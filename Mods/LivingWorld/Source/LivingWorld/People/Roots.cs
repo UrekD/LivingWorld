@@ -56,7 +56,7 @@ namespace LivingWorld
         public static void Notify(Settlement s, HomeNews news)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null || s == null || SimClock.InHistory) return;
+            if (comp == null || comp.preparedForRemoval || s == null || SimClock.InHistory) return; // a prepared save gains no memory of the mod (nor loses a parent to it)
             if (news == HomeNews.Razed) Kin.Notify_HomeRazed(s);
             ThoughtDef def = news switch
             {
@@ -90,6 +90,7 @@ namespace LivingWorld
         public static ThoughtDef LW_Visitor_HomeThriving;
         public static ThoughtDef LW_Visitor_KinReleased;
         public static ThoughtDef LW_Visitor_KinExecuted;
+        public static ThoughtDef LW_Visitor_ColonyRaided;
         public static ThoughtDef LW_HostedRuler;
         public static ThoughtDef LW_BetrayedHome;
         public static ThoughtDef LW_StoodUpForHome;
@@ -97,6 +98,9 @@ namespace LivingWorld
         public static ThoughtDef LW_FamilyVisit;
         public static ThoughtDef LW_MarkedForVengeance;
         public static ThoughtDef LW_FeudOver;
+        public static ThoughtDef LW_AttackedMyHome;
+        public static ThoughtDef LW_AttackedKinHome;
+        public static ThoughtDef LW_KinFellInOurAttack;
 
         static LWThoughtDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWThoughtDefOf));
     }

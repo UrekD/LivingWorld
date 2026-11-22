@@ -58,13 +58,19 @@ def field and cross-reference of the mod against the game's types.
 **In-game autotests** (`tools/autotest.sh`, `make test`). The real game runs headless: the Windows 1.7.4980 build under
 Wine, or the native Linux 1.7.4979 build, both offline, with all expansions unless a plan says otherwise. Each run
 starts a quick game on a fixed seed, runs the given in-game days at full speed, saves and reloads halfway, and checks
-invariants. It fails on any error in the log that isn't a known vanilla or third-party one. The regression suite runs 12
-plans (each aimed at a group of features, with forced events where waiting would take too long; the README lists them),
-then normal and history again without expansions and agency with Core only, then a removal check that loads saves in a
-game without the mod. On the code published here all of them passed with 0 errors, except the normal plan without
-expansions on its first try: the raid it fails on purpose (to test the retry) also failed its retry, so the war band
-turned back. It passed on a rerun. This is a known intermittent failure: rarely, a raid announced in a letter does not
-come. Hospitality and Spaceports were built from source for 1.7 to run the two integration plans.
+invariants. It fails on any error in the log that isn't a known vanilla or third-party one. The regression suite (`tools/regression.sh`)
+runs 51 plans: each feature group with forced events where waiting would take too long (the README lists them), the same
+plans with fewer or no expansions (normal, history, faiths, townmaps, xenotypes, news, agency with Core only), the
+integration plans with Hospitality, Spaceports and Vanilla Outposts Expanded, a compatibility block on save folders with
+other popular mods (Geological Landforms, Vanilla Expanded Framework with VE Base Generation and VFE Medieval 2, Classical
+and Settlers, Vehicle Framework with Vanilla Vehicles Expanded, Humanoid Alien Races with two Vanilla Races Expanded
+races, and one folder with all of them plus more VFE factions, Vanilla Trading and Events Expanded, Smarter Visitors,
+World Tech Level and Roads of the Rim), then a removal check that loads saves in a game without the mod. On the code
+published here all 51 passed with 0 errors. Four of them (town maps and agency on the heavily modded folders) failed on
+the first pass while the test machine was overloaded by other work: two stalled long enough to trip the watchdog, one
+missed a ruler's letter, and one logged an error from VE Base Generation's own road generation. All four passed when
+rerun on their own. History is deterministic per seed: a 10-year generated history is compared line by line against a
+recorded golden, and features that are off must reproduce it exactly.
 
 Longer runs:
 

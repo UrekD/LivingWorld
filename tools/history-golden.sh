@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Inert proof for history: runs the `history` plan (1 day after the 10 generated years) through tools/autotest.sh and keeps the
-# [LivingWorld:history] lines with the log timestamp prefix and every wall-clock token (\b\w*[Mm]s=<number>) stripped. The same seed
+# [LivingWorld:history] lines with the log timestamp prefix and every wall-clock token (ms=<number> or <name>Ms=<number>, e.g. dailyMs=; not items=, farms=) stripped. The same seed
 # and the same build must give the same lines, so a feature that is off (or whose DLC is absent) must reproduce the golden exactly.
 # Every run sets LIVINGWORLD_DETERMINISM=1, so the game also logs one [LivingWorld:det] line per history day (a checksum of the sim
 # state, Verse.Rand's seed and draws so far); they are kept with the history lines, so the first differing line names the first differing day.
 # The one [LivingWorld:detids] line (id counters, leaders' thing ids) is logged but not compared.
 # Usage: tools/history-golden.sh determinism <suffix>           two runs on one build and folder; the lines must be identical
-#        tools/history-golden.sh record <suffix>                write the golden <main checkout>/.work/golden/baseline-history<suffix>.txt
+#        tools/history-golden.sh record <suffix> [off,list]     write the golden <main checkout>/.work/golden/baseline-history<suffix>.txt
+#                                                               (with an off list: baseline-history<suffix>@off-<list>.txt, run with those settings off)
 #        tools/history-golden.sh compare <suffix> [off,list]    run (with LIVINGWORLD_SETTINGS_OFF=off,list) and diff against the golden
+#                                                               (the @off-<list> golden when one was recorded, else the plain one)
 # <suffix> is the save-data folder: "" (.work/savedata, all DLCs), -nodlc, -ideo, -bio, -roy, -ano, -ideobio (tools/make-savedata.sh).
 # The folder is looked up in this checkout's .work, then in the main checkout's; only its ModsConfig.xml is used (each run gets a scratch
 # folder .work/savedata-golden<suffix>-<tag>, so saves of other runs are untouched).
@@ -32,9 +34,13 @@ usage() { sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | grep '^#' | sed 's/^# \{0
 [[ $# -ge 2 ]] || usage
 cmd=$1 suffix=$2 off=${3:-}
 [[ $suffix =~ ^(-[a-z0-9]+)?$ ]] || { echo "suffix must be empty or -name (lower case), got '$suffix'" >&2; exit 2; }
-[[ $cmd == compare || -z $off ]] || usage
+[[ $cmd != determinism || -z $off ]] || usage
 case $cmd in determinism | record | compare) ;; *) usage ;; esac
 golden=$golden_dir/baseline-history$suffix.txt
+# A golden recorded with settings off (e.g. the inert proof of a feature whose plain golden was recorded with it on).
+[[ -z $off ]] || off_golden=$golden_dir/baseline-history$suffix@off-${off//,/+}.txt
+[[ $cmd == record && -n $off ]] && golden=$off_golden
+[[ $cmd == compare && -n $off && -f $off_golden ]] && golden=$off_golden
 label=${suffix:-"(all DLCs)"}
 
 config=
@@ -76,7 +82,7 @@ run() {
 # The history lines and the per-day checksums of a game log, in log order: no timestamp and level, no wall-clock token, blanks collapsed.
 extract() {
   grep -E '^[0-9:]+ +(INFO|WARN|ERROR) +\[LivingWorld:(history|det)\]' "$1" \
-    | sed -E 's/^[0-9:]+ +[A-Z]+ +//; s/\b\w*[Mm]s=[0-9.]+//g; s/ +/ /g; s/ +$//'
+    | sed -E 's/^[0-9:]+ +[A-Z]+ +//; s/\b(ms|[a-z]\w*Ms)=[0-9.]+//g; s/ +/ /g; s/ +$//'
 }
 
 tmp=$(mktemp -d)
@@ -102,12 +108,12 @@ case $cmd in
     fi
     ;;
   record)
-    run rec "" "$tmp/rec" || exit 1
+    run rec "$off" "$tmp/rec" || exit 1
     mkdir -p "$golden_dir"
     commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
     [[ -z $(git status --porcelain --untracked-files=no 2>/dev/null) ]] || commit+="+dirty"
     {
-      echo "# commit=$commit runner=$G folder=${suffix:-all} plan=history days=$days recorded=$(date +%F)"
+      echo "# commit=$commit runner=$G folder=${suffix:-all}${off:+ off=$off} plan=history days=$days recorded=$(date +%F)"
       cat "$tmp/rec"
     } > "$golden"
     echo "[history-golden] recorded $golden ($(wc -l < "$tmp/rec") lines, commit $commit)"

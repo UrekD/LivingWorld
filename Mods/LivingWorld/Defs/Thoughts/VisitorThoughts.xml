@@ -61,6 +61,14 @@
       <baseMoodEffect>-10</baseMoodEffect>
     </li></stages>
   </ThoughtDef>
+  <ThoughtDef ParentName="LW_VisitorHomeBase">
+    <defName>LW_Visitor_ColonyRaided</defName>
+    <stages><li>
+      <label>they raided my town</label>
+      <description>This colony's raiders came to my town and left its defenders down. I am a guest of the people who did it.</description>
+      <baseMoodEffect>-6</baseMoodEffect>
+    </li></stages>
+  </ThoughtDef>
   <ThoughtDef>
     <defName>LW_FamilyVisit</defName>
     <thoughtClass>Thought_MemorySocial</thoughtClass>
@@ -123,6 +131,19 @@
     <stages><li>
       <label>blamed for a dead prisoner</label>
       <description>A visitor blamed me for the prisoner who died here.</description>
+      <baseMoodEffect>-2</baseMoodEffect>
+      <baseOpinionOffset>-10</baseOpinionOffset>
+    </li></stages>
+  </ThoughtDef>
+  <ThoughtDef>
+    <defName>LW_HeardGrievance</defName>
+    <thoughtClass>Thought_MemorySocial</thoughtClass>
+    <durationDays>5</durationDays>
+    <stackLimit>3</stackLimit>
+    <stackLimitForSameOtherPawn>1</stackLimitForSameOtherPawn>
+    <stages><li>
+      <label>blamed for a raid</label>
+      <description>A visitor blamed me for the raid on their town.</description>
       <baseMoodEffect>-2</baseMoodEffect>
       <baseOpinionOffset>-10</baseOpinionOffset>
     </li></stages>

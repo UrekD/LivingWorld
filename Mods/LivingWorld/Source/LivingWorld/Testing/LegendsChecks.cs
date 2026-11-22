@@ -60,14 +60,16 @@ namespace LivingWorld.Testing
             }
             var nameField = AccessTools.Field(typeof(Faction), "name");
             string oldName = (string)nameField.GetValue(victim.faction);
-            int lastEntryId = comp.chronicle.entries.Count > 0 ? comp.chronicle.entries[comp.chronicle.entries.Count - 1].id : 0;
+            // A snapshot, not a rollback: the two Notables below may overflow the cap of notable entries, and a prune cannot be taken back.
+            ChronicleLog.State saved = comp.chronicle.Snapshot();
             string dir = Path.Combine(Path.GetTempPath(), "lw-legends-" + Guid.NewGuid().ToString("N"));
             try
             {
                 victim.faction.Name = Nasty;
-                // A notable def: a minor one at the cap would prune the oldest minor entries for good, which the rollback cannot undo.
-                comp.chronicle.Record(LWChronicleDefOf.LW_RulerVow, "The " + Nasty + " rose <b>boldly</b> & fell, as 'tis said.", victim.faction, silent: true);
-                comp.chronicle.Record(LWChronicleDefOf.LW_RulerVow, "Tinted <color=#ff0000>Red</color>\nline2 of the tale.", victim.faction, silent: true);
+                ChronicleEntry first1 = comp.chronicle.Record(LWChronicleDefOf.LW_RulerVow, "The " + Nasty + " rose <b>boldly</b> & fell, as 'tis said.", victim.faction, silent: true);
+                ChronicleEntry first2 = comp.chronicle.Record(LWChronicleDefOf.LW_RulerVow, "Tinted <color=#ff0000>Red</color>\nline2 of the tale.", victim.faction, silent: true);
+                // Not yet looked at and younger than the protected days: a prune at the cap cannot take them, so the export reads them.
+                if (comp.chronicle.Get(first1.id) == null || comp.chronicle.Get(first2.id) == null) bad.Add("legends: the entries just recorded were pruned");
                 string baseBefore = LegendsExport.BaseName();
                 LegendsExport.Result first = LegendsExport.Export(dir);
                 string html = File.Exists(first.htmlPath) ? File.ReadAllText(first.htmlPath) : "";
@@ -109,7 +111,7 @@ namespace LivingWorld.Testing
             finally
             {
                 nameField.SetValue(victim.faction, oldName);
-                comp.chronicle.RollbackAfter(lastEntryId);
+                comp.chronicle.Restore(saved);
                 try
                 {
                     if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);

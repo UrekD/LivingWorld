@@ -9,7 +9,7 @@ namespace LivingWorld
     /// <summary>Crowded, prosperous settlements send settlers to found new ones (ruins are resettled first).</summary>
     public static class Expansion
     {
-        /// <summary>Settlements founded through <see cref="Settle"/>, and arrivals turned away by the border rule (history logs).</summary>
+        /// <summary>Settlements founded through <see cref="Settle"/>, and arrivals turned away by the border rule or an occupied tile (history logs).</summary>
         public static int StatSettled, StatSettleRejected;
 
         /// <summary>A new world: the counters start over (same boundary as <see cref="Territory.Reset"/>).</summary>
@@ -60,7 +60,7 @@ namespace LivingWorld
             {
                 if (ruin.HasMap || ruin.Tile.Layer != near.Layer) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(near, ruin.Tile);
-                if (d >= 3f && d <= 12f && Find.WorldReachability.CanReach(near, ruin.Tile) && Territory.CanFound(faction, ruin.Tile))
+                if (d >= 3f && d <= 12f && Find.WorldReachability.CanReach(near, ruin.Tile) && Territory.CanFound(faction, ruin.Tile) && !OccupiedByOther(ruin.Tile, ruin))
                 {
                     site = ruin.Tile;
                     return true;
@@ -81,6 +81,17 @@ namespace LivingWorld
             return false;
         }
 
+        /// <summary>
+        /// Does a map parent other than <paramref name="except"/> sit on the tile (another mod's outpost or camp on a ruin)? World parties and caravans are not
+        /// map parents. <paramref name="ignoreSettlements"/>: a settlement is not counted (the caller already handles one).
+        /// </summary>
+        public static bool OccupiedByOther(PlanetTile tile, WorldObject except, bool ignoreSettlements = false)
+        {
+            foreach (WorldObject o in Find.WorldObjects.ObjectsAt(tile))
+                if (o is MapParent && o != except && !o.Destroyed && !(ignoreSettlements && o is Settlement)) return true;
+            return false;
+        }
+
         public static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people)
         {
             // Land can change hands while settlers walk: check again on arrival, before the ruin is touched.
@@ -90,10 +101,18 @@ namespace LivingWorld
                 return null;
             }
             DestroyedSettlement ruin = Find.WorldObjects.DestroyedSettlementAt(site);
+            // Something else holds the tile (an outpost on the ruin): settling would stack two map parents. A settlement is left to the check below.
+            if (OccupiedByOther(site, ruin != null && !ruin.HasMap ? ruin : null, ignoreSettlements: true))
+            {
+                StatSettleRejected++;
+                return null;
+            }
             if (ruin != null && !ruin.HasMap) ruin.Destroy();
             if (Find.WorldObjects.AnySettlementBaseAtOrAdjacent(site) || (!TileFinder.IsValidTileForNewSettlement(site) && ruin == null)) return null;
             Settlement s = SettlementOps.Found(f, site, people);
             StatSettled++;
+            Faiths.Notify_Founded(s.GetComponent<CompSettlementLife>(), origin?.GetComponent<CompSettlementLife>());
+            Peoples.Notify_Founded(s.GetComponent<CompSettlementLife>(), origin?.GetComponent<CompSettlementLife>());
             Rulers.Notify_Founded(comp, f);
             ChronicleEventDef def = ruin != null ? LWChronicleDefOf.LW_RuinResettled : LWChronicleDefOf.LW_SettlementFounded;
             comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), s.Label.Named("SETTLEMENT"), (origin?.Label ?? "?").Named("ORIGIN")).Resolve(), f, wo: s);

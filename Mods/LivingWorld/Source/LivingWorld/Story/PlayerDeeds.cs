@@ -21,7 +21,16 @@ namespace LivingWorld
             ChronicleEventDef def = LWChronicleDefOf.LW_PlayerDestroyedSettlement;
             ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), name.Named("SETTLEMENT"), victim.Name.Named("FACTION")).Resolve(),
                 Faction.OfPlayer, victim, tile: tile, silent: true);
-            Roots.Notify(s, HomeNews.Razed);
+            // The scope tells FriendsInside that a kin's death in this call is the colony's doing (an NPC raze has none).
+            int raze = FriendsInside.EnterPlayerRaze(s.ID);
+            try
+            {
+                Roots.Notify(s, HomeNews.Razed);
+            }
+            finally
+            {
+                FriendsInside.ExitPlayerRaze(raze);
+            }
             Demands.Notify_SettlementDestroyed(s.ID, victim);
             FactionState fs = comp.StateFor(victim);
             Diplomacy.AddGrudge(fs, Faction.OfPlayer, 50f, "LW_Grudge_DestroyedTown".Translate(name).Resolve());
@@ -55,7 +64,7 @@ namespace LivingWorld
         /// <summary>A group from a settlement arrived: they tell what happened lately around their home.</summary>
         public static void TellNews(IncidentContext ctx)
         {
-            if (ctx.kind == ContextKind.Raid || LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return;
+            if (ctx.Fights || LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             int now = SimClock.TicksAbs;
             var news = new List<string>();

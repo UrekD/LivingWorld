@@ -15,13 +15,17 @@ namespace LivingWorld
                 Faction f = p.Faction;
                 // Tribute was paid while they marched: they keep the bargain and go home.
                 bool truce = f != null && LivingWorldComponent.Instance.TributeTruce(f);
-                if (f != null && !truce && f.HostileTo(Faction.OfPlayer) && Bridge.ExecuteDeferred(p, ContextKind.Raid)) return true;
-                if (truce || f == null || !f.HostileTo(Faction.OfPlayer)) Bridge.StatWarBandsTurnedBack++; // a world reason (no way in is counted apart)
-                if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} turned back at the colony: hostile={f?.HostileTo(Faction.OfPlayer)} truce={truce}");
-                Messages.Message("LW_WarBandTurnedBack".Translate(p.Label), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                DeferredOutcome outcome = DeferredOutcome.NotApplicable;
+                if (f != null && !truce && f.HostileTo(Faction.OfPlayer) && Bridge.ExecuteDeferred(p, ContextKind.Raid, out outcome)) return true;
+                if (truce || f == null || !f.HostileTo(Faction.OfPlayer)) Bridge.StatWarBandsTurnedBack++; // a world reason (no way in, no pawns are counted apart)
+                if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} turned back at the colony: hostile={f?.HostileTo(Faction.OfPlayer)} truce={truce} outcome={outcome}");
+                // Nobody came out of the group makers (all rolls): the band says it held back, instead of the generic turn-back.
+                Bridge.SendTurnBackMessage(p, outcome == DeferredOutcome.NoPawns ? "LW_WarBandHeldBack" : "LW_WarBandTurnedBack");
                 CallOff(p);
                 return false;
             }
+            // A camped band storms only from Sieges.Step; anything else that arrives it (the dev gizmo) does nothing.
+            if (p.Besieging) return false;
             // Against another faction's settlement.
             if (p.Destination is not Settlement ts || !ts.Spawned || p.Faction == null)
             {
@@ -49,6 +53,7 @@ namespace LivingWorld
                 CallOff(p);
                 return false;
             }
+            if (!hired && Sieges.TryBegin(p, ts, life)) return false; // camps before the walls first
             BattleResult r = Battle.Resolve(p.Faction, p.Origin, life, p.strength);
             p.strength = r.attackerSurvivors;
             p.silver += r.loot;
@@ -104,7 +109,10 @@ namespace LivingWorld
             if (p.deferredParms != null)
             {
                 Faction f = p.Faction;
+                IncidentParms requested = p.deferredParms;
                 if (f != null && !f.HostileTo(Faction.OfPlayer) && Bridge.ExecuteDeferred(p, ContextKind.Trade)) return true;
+                // A requested caravan that did not come hands its request back (consumed first, so once).
+                RequestedTraders.HandBack(p, requested);
                 Messages.Message("LW_MerchantsTurnedBack".Translate(p.Label), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                 p.deferredParms = null;
                 p.TurnBack();
@@ -128,6 +136,15 @@ namespace LivingWorld
             }
             p.TurnBack();
             return false;
+        }
+
+        /// <summary>The way to the colony is gone: a requested caravan hands its request back, then the merchants turn back.</summary>
+        public override void DestinationLost(WorldParty p)
+        {
+            IncidentParms requested = p.deferredParms;
+            p.deferredParms = null;
+            RequestedTraders.HandBack(p, requested);
+            p.TurnBack();
         }
 
         public override void ArrivedHome(WorldParty p)

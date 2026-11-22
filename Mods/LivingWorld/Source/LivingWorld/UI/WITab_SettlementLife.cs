@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -11,6 +12,10 @@ namespace LivingWorld
     {
         private Vector2 scroll;
         private float lastHeight = 600f;
+        // Whether the town may send visitors is worked out once per town and game hour (vanilla's own checks allocate), not on every frame the tab is drawn.
+        private int visitsTownId = -1, visitsHour = -1;
+        private bool visitsVerdict;
+        internal int visitsChecks;
 
         public WITab_SettlementLife()
         {
@@ -33,7 +38,8 @@ namespace LivingWorld
             float y = 0f;
             Settlement st = s.Settlement;
             Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(0f, y, view.width, 30f), st.LabelCap);
+            Widgets.Label(new Rect(0f, y, view.width - 32f, 30f), st.LabelCap);
+            FollowButton.Draw(new Rect(view.width - 28f, y + 3f, 24f, 24f), FollowKind.Town, st.ID, st.LabelCap);
             y += 30f;
             Text.Font = GameFont.Small;
             Line(ref y, view.width, "LW_Inspect_Settlement".Translate(s.Tier.LabelCap, Mathf.RoundToInt(s.population), CompSettlementLife.ProsperityLabel(s.prosperity)));
@@ -50,11 +56,16 @@ namespace LivingWorld
                 Line(ref y, view.width, (season > 1f ? "LW_Tab_Harvest" : "LW_Tab_LeanSeason").Translate(season.ToString("F2"), CountLabel.Days(reserve)));
             else Line(ref y, view.width, "LW_Tab_FoodReserve".Translate(CountLabel.Days(reserve)));
             if (s.HoldsFairs) Line(ref y, view.width, "LW_Tab_YearlyFair".Translate(s.FairTwelfth.GetQuadrum().Label()));
-            if (Mathf.Abs(s.fame) > 0.05f) Line(ref y, view.width, "LW_Market_Fame".Translate(s.fame.ToStringPercent()));
+            if (Fame.Line(s, s.fame > 0f && LivingWorldMod.Settings.worldParties ? MayVisitThisHour(s, Find.TickManager.TicksGame) : null) is string fame) Line(ref y, view.width, fame);
+            if (ArmsTrade.TabLine(s) is string arms) Line(ref y, view.width, arms);
+            if (Sieges.TownLine(s) is string siege) Line(ref y, view.width, siege);
             AidRequest aid = AidRequests.ActiveFor(st.ID);
             if (aid != null) Line(ref y, view.width, "LW_Inspect_Aid".Translate(aid.commodity.label, Mathf.RoundToInt(aid.wanted - aid.delivered), (aid.deadlineTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
+            if (RoadContracts.TabLine(st) is string rc) Line(ref y, view.width, rc);
             if (Tributaries.HeldFor(st) is TributaryRecord held) TributaryBlock(ref y, view.width, held, st);
             y += 8f;
+            DrawFaiths(s, view.width, ref y);
+            DrawPeoples(s, view.width, ref y);
             // Market: stock against what the town wants, and the price it pays.
             Text.Font = GameFont.Tiny;
             GUI.color = Color.gray;
@@ -110,6 +121,96 @@ namespace LivingWorld
             Widgets.EndScrollView();
         }
 
+        /// <summary><see cref="Fame.MayVisit"/> for this town, asked again only when the town or the game hour changed.</summary>
+        internal bool MayVisitThisHour(CompSettlementLife s, int now)
+        {
+            int hour = now / GenDate.TicksPerHour;
+            if (visitsTownId != s.Settlement.ID || visitsHour != hour)
+            {
+                visitsVerdict = Fame.MayVisit(s);
+                visitsTownId = s.Settlement.ID;
+                visitsHour = hour;
+                visitsChecks++;
+            }
+            return visitsVerdict;
+        }
+
+        /// <summary>The town's faiths (Ideology): a bar in each faith's colour, and a row of name and share under it. Nothing when the part is inert.</summary>
+        private static void DrawFaiths(CompSettlementLife s, float width, ref float y)
+        {
+            if (!Dlc.Faiths || s.faithKeys == null || s.faithShares == null || s.faithKeys.Count == 0) return;
+            Text.Font = GameFont.Tiny;
+            GUI.color = Color.gray;
+            Widgets.Label(new Rect(0f, y, width, 18f), "LW_Tab_FaithHeader".Translate());
+            GUI.color = Color.white;
+            y += 18f;
+            var bar = new Rect(0f, y + 2f, 315f, 12f);
+            Widgets.DrawBoxSolid(bar, new Color(0.15f, 0.15f, 0.15f));
+            float x = bar.x;
+            for (int i = 0; i < s.faithKeys.Count && i < s.faithShares.Count; i++)
+            {
+                float w = bar.width * s.faithShares[i];
+                Widgets.DrawBoxSolid(new Rect(x, bar.y, w, bar.height), Faiths.Resolve(s.faithKeys[i])?.Color ?? Color.gray);
+                x += w;
+            }
+            string[] rows = Faiths.TabRows(s, out int[] index, out string tip);
+            TooltipHandler.TipRegion(bar, tip);
+            y += 18f;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                Widgets.DrawBoxSolid(new Rect(0f, y + 4f, 10f, 10f), Faiths.Resolve(s.faithKeys[index[i]])?.Color ?? Color.gray);
+                Widgets.Label(new Rect(16f, y, width - 16f, 18f), rows[i]);
+                y += 18f;
+            }
+            Text.Font = GameFont.Small;
+            y += 8f;
+        }
+
+        private static readonly Color[] PeoplesPalette =
+        {
+            new Color(0.80f, 0.60f, 0.35f), new Color(0.45f, 0.65f, 0.85f), new Color(0.55f, 0.80f, 0.50f), new Color(0.85f, 0.45f, 0.45f), new Color(0.70f, 0.55f, 0.85f),
+            new Color(0.85f, 0.80f, 0.40f), new Color(0.40f, 0.80f, 0.80f), new Color(0.85f, 0.55f, 0.75f), new Color(0.60f, 0.60f, 0.45f), new Color(0.55f, 0.55f, 0.75f),
+        };
+
+        /// <summary>The town's peoples (Biotech): a bar with a segment per people shown (one grey segment for the rest), and a row with the xenotype's icon, name and share under it. Nothing when the part is inert.</summary>
+        private static void DrawPeoples(CompSettlementLife s, float width, ref float y)
+        {
+            string[] rows = Peoples.TabRows(s, out int[] index, out string tip);
+            if (rows == null || rows.Length == 0) return;
+            Text.Font = GameFont.Tiny;
+            GUI.color = Color.gray;
+            Widgets.Label(new Rect(0f, y, width, 18f), "LW_Tab_PeoplesHeader".Translate());
+            GUI.color = Color.white;
+            y += 18f;
+            var bar = new Rect(0f, y + 2f, 315f, 12f);
+            Widgets.DrawBoxSolid(bar, new Color(0.45f, 0.45f, 0.45f));
+            float x = bar.x;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (index[i] < 0) continue;
+                float w = bar.width * s.xenoShares[index[i]];
+                Widgets.DrawBoxSolid(new Rect(x, bar.y, w, bar.height), PeoplesPalette[i % PeoplesPalette.Length]);
+                x += w;
+            }
+            TooltipHandler.TipRegion(bar, tip);
+            y += 18f;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                Widgets.DrawBoxSolid(new Rect(0f, y + 7f, 4f, 4f), index[i] < 0 ? new Color(0.45f, 0.45f, 0.45f) : PeoplesPalette[i % PeoplesPalette.Length]);
+                Texture2D icon = index[i] < 0 ? null : Peoples.Resolve(s.xenoKeys[index[i]])?.Icon;
+                if (icon != null)
+                {
+                    GUI.color = XenotypeDef.IconColor;
+                    GUI.DrawTexture(new Rect(8f, y + 1f, 16f, 16f), icon);
+                    GUI.color = Color.white;
+                }
+                Widgets.Label(new Rect(28f, y, width - 28f, 18f), rows[i]);
+                y += 18f;
+            }
+            Text.Font = GameFont.Small;
+            y += 8f;
+        }
+
         /// <summary>A town the colony holds: since when, how its faction stands with the colony, and the war its old masters wage for it.</summary>
         private static void TributaryBlock(ref float y, float width, TributaryRecord held, Settlement st)
         {
@@ -118,7 +219,7 @@ namespace LivingWorld
             GUI.color = new Color(0.75f, 0.9f, 1f);
             Line(ref y, width, "LW_Tab_Tributary".Translate(Tributaries.ColonyLabel(st)));
             GUI.color = Color.white;
-            Line(ref y, width, "LW_Tab_Tributary_Since".Translate((SimClock.Now - held.heldSinceTicks).ToStringTicksToPeriod()));
+            Line(ref y, width, "LW_Tab_Tributary_Since".Translate((SimClock.Now - held.heldSinceTicks).ToStringTicksToPeriod(allowSeconds: false)));
             Faction client = comp.FactionById(held.clientFactionId);
             if (client != null) Line(ref y, width, "LW_Faction_PlayerRelation".Translate(client.PlayerRelationKind.GetLabelCap(), client.PlayerGoodwill.ToStringWithSign()));
             foreach (War w in comp.wars)
@@ -137,6 +238,9 @@ namespace LivingWorld
                 Line(ref y, width, goods == null ? "LW_Tab_Tribute_Next".Translate(soon, silver).Resolve() : "LW_Tab_Tribute_NextGoods".Translate(soon, silver, Mathf.RoundToInt(units), goods.label).Resolve());
             }
             if (held.payments > 0 || held.missed > 0) Line(ref y, width, "LW_Tab_Tribute_Paid".Translate(Mathf.RoundToInt(held.paidTotal), held.payments, held.missed));
+            int now = SimClock.Now;
+            if (held.protectedUntilTick > now) Line(ref y, width, "LW_Tab_Tributary_Protected".Translate((held.protectedUntilTick - now).ToStringTicksToPeriod()));
+            if (held.abandonedUntilTick > now) Line(ref y, width, "LW_Tab_Tributary_Abandoned".Translate((held.abandonedUntilTick - now).ToStringTicksToPeriod()));
             if (life != null && life.unrest >= Tuning.T.tributaryWarnUnrest) Line(ref y, width, "LW_Tab_Tribute_Restless".Translate(life.unrest.ToStringPercent()));
         }
 

@@ -105,6 +105,12 @@ namespace LivingWorld
         /// <summary>Towns the colony has already been credited with joining by road (once each).</summary>
         public List<int> joinedTowns = new List<int>();
         public int lastCheckTick = FactionState.Never, lastDegradeTick = FactionState.Never, lastFameTick = FactionState.Never;
+        /// <summary>The colony's road contracts (Systems/RoadContracts.cs): at most one is open.</summary>
+        public List<RoadContract> contracts = new List<RoadContract>();
+        /// <summary>Pair → sim time before which it is not offered as a contract again.</summary>
+        public Dictionary<long, int> contractSkip = new Dictionary<long, int>();
+        /// <summary>When the next contract may be offered (<see cref="FactionState.Never"/>: the first search only sets the grace).</summary>
+        public int nextContractTick = FactionState.Never;
 
         // Derived indexes (not saved).
         private readonly Dictionary<long, RoadEdge> edgeByKey = new Dictionary<long, RoadEdge>();
@@ -169,12 +175,17 @@ namespace LivingWorld
             Scribe_Values.Look(ref lastCheckTick, "lastCheck", FactionState.Never);
             Scribe_Values.Look(ref lastDegradeTick, "lastDegrade", FactionState.Never);
             Scribe_Values.Look(ref lastFameTick, "lastFame", FactionState.Never);
+            Scribe_Collections.Look(ref contracts, "contracts", LookMode.Deep);
+            Scribe_Collections.Look(ref contractSkip, "contractSkip", LookMode.Value, LookMode.Value);
+            Scribe_Values.Look(ref nextContractTick, "nextContract", FactionState.Never);
             if (Scribe.mode != LoadSaveMode.PostLoadInit) return;
             edges ??= new List<RoadEdge>();
             routes ??= new List<RoadRoute>();
             traffic ??= new Dictionary<long, float>();
             backoff ??= new Dictionary<long, int>();
             joinedTowns ??= new List<int>();
+            contracts ??= new List<RoadContract>();
+            contractSkip ??= new Dictionary<long, int>();
             // A def removed since the save: its entries cannot be judged any more (their links stay as they are).
             edges.RemoveAll(e => e == null || e.WrittenDef == null || (e.baseline != null && e.BaselineDef == null));
             routes.RemoveAll(r => r == null || r.Def == null);
@@ -187,6 +198,32 @@ namespace LivingWorld
                 routeById[r.id] = r;
                 routeByPair[r.PairKey] = r;
             }
+            NormalizeContracts();
+        }
+
+        /// <summary>A hand-edited or corrupt save: no null contracts, the caravan list parallel to the edges, and at most one open contract (the lowest id stays).</summary>
+        internal void NormalizeContracts()
+        {
+            contracts.RemoveAll(c => c == null);
+            foreach (RoadContract c in contracts)
+            {
+                c.edges ??= new List<long>();
+                c.edgeCaravans ??= new List<int>();
+                while (c.edgeCaravans.Count < c.edges.Count) c.edgeCaravans.Add(-1);
+                if (c.edgeCaravans.Count > c.edges.Count) c.edgeCaravans.RemoveRange(c.edges.Count, c.edgeCaravans.Count - c.edges.Count);
+            }
+            RoadContract keep = null;
+            foreach (RoadContract c in contracts)
+                if (c.Open && (keep == null || c.id < keep.id)) keep = c;
+            int now = Current.Game?.tickManager?.TicksGame ?? 0, voided = 0;
+            foreach (RoadContract c in contracts)
+            {
+                if (!c.Open || c == keep) continue;
+                c.phase = RoadContractPhase.Void;
+                c.endedTick = now;
+                voided++;
+            }
+            if (voided > 0) LWLog.Warning($"road contracts: {voided} extra open contract(s) in the save made void (kept {keep.id})");
         }
     }
 }

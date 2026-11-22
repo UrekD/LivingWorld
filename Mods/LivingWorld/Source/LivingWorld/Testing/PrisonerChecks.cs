@@ -12,7 +12,7 @@ namespace LivingWorld.Testing
     /// gone home), one dies in captivity (grudge, chronicle, the town's visitors will hold it against the colony), one is
     /// set free (chronicle, kind words at home).
     /// </summary>
-    public static class PrisonerChecks
+    public static partial class PrisonerChecks
     {
         private static readonly List<string> problems = new List<string>();
 
@@ -20,6 +20,8 @@ namespace LivingWorld.Testing
         {
             if (AutoTest.Plan != "prisoners") return;
             AutoTest.OnBegin.Add(Run);
+            AutoTest.BeforeSave.Add(HostageBeforeSave);
+            AutoTest.AfterReload.Add(HostageAfterReload);
             AutoTest.Checks.Add(() => problems);
         }
 
@@ -80,8 +82,39 @@ namespace LivingWorld.Testing
             if (towns == 0) problems.Add("no town heard of its captives");
             FreedReturns(comp, map, freed, f);
             Pleas(comp, map);
+            RaidStoryChecks(comp);
             FeudChecks(comp, map, f);
             CareerChecks(comp, f);
+            HostageChecks(comp, map, f);
+        }
+
+        /// <summary>
+        /// The colony's raid on a town map (V8) is a story its visitors tell, for a fortnight; not for a town the colony holds as a tributary.
+        /// </summary>
+        private static void RaidStoryChecks(LivingWorldComponent comp)
+        {
+            CompSettlementLife life = comp.activeSettlements.FirstOrDefault(c => c.Active && c.Settlement.Faction != null && !c.Settlement.Faction.IsPlayer && Tributaries.RecordFor(c.Settlement.ID) == null);
+            if (life == null)
+            {
+                Log.Message("[LivingWorld:test] raid story: no town to raid (skipped)");
+                return;
+            }
+            Settlement town = life.Settlement;
+            (CaptiveNews news, int tick) captive = (life.captiveNews, life.captiveNewsTick);
+            life.captiveNews = CaptiveNews.None; // what the colony did with a captive outranks the raid
+            ChronicleEventDef def = LWChronicleDefOf.LW_ColonyRaidedTown;
+            comp.chronicle.Record(def, def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), town.Label.Named("SETTLEMENT"), town.Faction.Name.Named("FACTION"), "half".Named("SHARE")).Resolve(),
+                                  Faction.OfPlayer, town.Faction, wo: town, involvesPlayer: true, silent: true);
+            HomeStory raided = VisitorStories.StoryOf(comp, town);
+            var held = new TributaryRecord { id = comp.NextId(), settlementId = town.ID, state = TributaryState.Held };
+            comp.tributaries.Add(held);
+            HomeStory tributary = VisitorStories.StoryOf(comp, town);
+            comp.tributaries.Remove(held);
+            life.captiveNews = captive.news;
+            life.captiveNewsTick = captive.tick;
+            Log.Message($"[LivingWorld:test] raid story: {town.LabelCap} after the colony's raid tells {raided}, held as a tributary tells {tributary}");
+            if (raided != HomeStory.ColonyRaided) problems.Add($"raid story: visitors from a town the colony raided tell {raided}");
+            if (tributary == HomeStory.ColonyRaided) problems.Add("raid story: visitors from a town the colony holds still tell of the raid");
         }
 
         /// <summary>A merchant who keeps coming becomes a merchant prince; an old one retires and their child takes over.</summary>

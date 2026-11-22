@@ -141,12 +141,15 @@ namespace LivingWorld
         public static HistoryEventDef LW_SentAid;
         public static HistoryEventDef LW_FoughtOurEnemies;
         public static HistoryEventDef LW_IgnoredOurCall;
+        public static HistoryEventDef LW_StoodWithTributary;
         public static HistoryEventDef LW_MadePeace;
         public static HistoryEventDef LW_DemandedTribute;
         public static HistoryEventDef LW_AcceptedProposal;
         public static HistoryEventDef LW_DeclinedProposal;
         public static HistoryEventDef LW_TookEnemyTown;
         public static HistoryEventDef LW_HiredOurBand;
+        public static HistoryEventDef LW_ArmedOurEnemy;
+        public static HistoryEventDef LW_BrokeOurSiege;
 
         static LWHistoryDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWHistoryDefOf));
     }

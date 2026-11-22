@@ -35,20 +35,38 @@ namespace LivingWorld
         /// <summary>The feature's base range, stretched to reach the colony's nearest few towns.</summary>
         public static float Radius(PlanetTile home, float baseRange) => Mathf.Max(baseRange, Mathf.Min(MaxRadius, Reach(home)));
 
+        /// <summary>
+        /// <see cref="Radius"/> for a page or tab: the same value, but a stale cache is not refreshed. The simulation reads the cache, so a UI call must not stamp it with the moment
+        /// a window happened to be open.
+        /// </summary>
+        public static float RadiusNoStore(PlanetTile home, float baseRange) => Mathf.Max(baseRange, Mathf.Min(MaxRadius, ReachNoStore(home)));
+
         /// <summary>Distance to the colony's few nearest NPC towns (a little beyond the farthest of them).</summary>
         public static float Reach(PlanetTile home)
         {
             int now = Find.TickManager.TicksGame;
             if (home == cachedTile && now - cachedTick < GenDate.TicksPerDay) return cachedReach;
+            cachedReach = ComputeReach(home);
+            cachedTile = home;
+            cachedTick = now;
+            return cachedReach;
+        }
+
+        /// <summary><see cref="Reach"/> that never writes the cache (UI readers).</summary>
+        public static float ReachNoStore(PlanetTile home)
+        {
+            int now = Find.TickManager.TicksGame;
+            return home == cachedTile && now - cachedTick < GenDate.TicksPerDay ? cachedReach : ComputeReach(home);
+        }
+
+        private static float ComputeReach(PlanetTile home)
+        {
             distances.Clear();
             foreach (Settlement s in Find.WorldObjects.Settlements)
                 if (s.Faction != null && !s.Faction.IsPlayer && s.Tile.Layer == home.Layer)
                     distances.Add(Find.WorldGrid.ApproxDistanceInTiles(home, s.Tile));
             distances.Sort();
-            cachedReach = distances.Count == 0 ? 0f : distances[Mathf.Min(Towns, distances.Count) - 1] * 1.05f;
-            cachedTile = home;
-            cachedTick = now;
-            return cachedReach;
+            return distances.Count == 0 ? 0f : distances[Mathf.Min(Towns, distances.Count) - 1] * 1.05f;
         }
 
         public static void Reset()

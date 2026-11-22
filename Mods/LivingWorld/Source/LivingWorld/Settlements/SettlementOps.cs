@@ -67,7 +67,7 @@ namespace LivingWorld
         {
             Pawn leader = loser?.leader;
             // Only a ruler living quietly off-map: not one held by the player, in a caravan or pod, or wanted by a quest.
-            if (leader == null || leader.Dead || leader.Spawned || !Find.WorldPawns.Contains(leader) || Find.QuestManager.IsReservedByAnyQuest(leader)
+            if (leader == null || leader.Dead || leader.Spawned || !Find.WorldPawns.Contains(leader) || Find.QuestManager.IsReservedByAnyQuest(leader) || leader.IsPrisonerOfColony || leader.IsCaravanMember()
                 || !Rand.Chance(0.5f)) return;
             string name = leader.Name?.ToStringFull ?? leader.LabelShort;
             string title = loser.LeaderTitle;
@@ -95,6 +95,7 @@ namespace LivingWorld
         /// the capture sees the new owner and does not apply them twice). Everything else is the same.</param>
         public static void Capture(Settlement s, Faction conqueror, bool ownershipFirst = false)
         {
+            Peoples.Notify_Capturing(s.GetComponent<CompSettlementLife>());
             Faction loser = s.Faction;
             bool capital = loser != null && !loser.IsPlayer && CapitalOf(loser) == s;
             if (ownershipFirst) s.SetFaction(conqueror);

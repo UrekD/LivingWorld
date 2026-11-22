@@ -30,6 +30,18 @@
     <roadFameGain>0.01</roadFameGain>
     <roadFameCeiling>0.5</roadFameCeiling>
     <roadFameDays>10</roadFameDays>
+    <!-- Road contracts: base range from the colony (tiles), days between offers, days an offer stays open, path searches per offer search, price factor and least price (silver), silver the payer keeps after paying, days a declined or unplannable pair / an unaffordable pair is left alone, fame and goodwill a completed contract gives. -->
+    <roadContractRange>30</roadContractRange>
+    <roadContractIntervalDays>30</roadContractIntervalDays>
+    <roadContractDays>60</roadContractDays>
+    <roadContractPlanAttempts>2</roadContractPlanAttempts>
+    <roadContractPayFactor>1</roadContractPayFactor>
+    <roadContractMinPay>100</roadContractMinPay>
+    <roadContractReserve>800</roadContractReserve>
+    <roadContractSkipDays>120</roadContractSkipDays>
+    <roadContractPoorSkipDays>30</roadContractPoorSkipDays>
+    <roadContractFame>0.1</roadContractFame>
+    <roadContractGoodwill>6</roadContractGoodwill>
     <!-- Town maps: a lost attack scars the town in full for this many days, then the scar fades to nothing at the second number. -->
     <townScarFullDays>10</townScarFullDays>
     <townScarFadeDays>60</townScarFadeDays>
@@ -58,6 +70,50 @@
     <townMinStockScale>0.05</townMinStockScale>
     <townStockNormal>1.3</townStockNormal>
     <townMalnutritionMax>0.25</townMalnutritionMax>
+    <!-- Town maps, aftermath: a raid that takes this share of a town's defenders (v8LostThreshold) scars the town and costs it v8ProsperityHit of prosperity. -->
+    <v8LostThreshold>0.3</v8LostThreshold>
+    <v8ProsperityHit>0.05</v8ProsperityHit>
+    <!-- Friends inside: each freed captive living in a hostile town keeps friendsPerFigure of its defence away from the gate when the colony attacks it, at most friendsMaxShare together. -->
+    <friendsPerFigure>0.12</friendsPerFigure>
+    <friendsMaxShare>0.25</friendsMaxShare>
+    <!-- Faiths (Ideology): a town and a faction recompute their faith every faithStepDays days (staggered); a town keeps at most faithMaxPerTown faiths. -->
+    <faithStepDays>5</faithStepDays>
+    <faithMaxPerTown>3</faithMaxPerTown>
+    <faithMinShare>0.03</faithMinShare>
+    <!-- A faith below faithDropShare is erased at the town's step (faithMinShare only hides small faiths from the player). -->
+    <faithDropShare>0.001</faithDropShare>
+    <!-- Per step: the owner's faith gains faithOwnerPull of the gap (a steady gain g per step settles a foreign faith at about g / (pull x zeal)); a neighbour within faithDiffuseRange tiles gives faithDiffuse (all neighbours together at most faithDiffuseCap). -->
+    <faithOwnerPull>0.015</faithOwnerPull>
+    <faithDiffuse>0.013</faithDiffuse>
+    <faithDiffuseRange>6</faithDiffuseRange>
+    <faithDiffuseCap>0.01</faithDiffuseCap>
+    <!-- Goods bring faith: faithTrade for a delivery as large as the town's people, at most faithTradeCap per town between steps; conquest turns faithConquest of a town to the conqueror's faith. -->
+    <faithTrade>0.015</faithTrade>
+    <faithTradeCap>0.01</faithTradeCap>
+    <faithConquest>0.1</faithConquest>
+    <!-- Unrest from a town that mostly follows another faith than its owner's (up to faithUnrestMax); drift between two factions per point of meme compatibility; the faiths overlay's hysteresis. -->
+    <faithUnrest>0.15</faithUnrest>
+    <faithUnrestMax>0.3</faithUnrestMax>
+    <faithMemeScale>0.002</faithMemeScale>
+    <overlayFaithHysteresis>0.1</overlayFaithHysteresis>
+    <!-- Faith at the colony: a faction takes a foreign faith as a minor faith at minorAdoptShare of its people (times its primary faith's intolerance, at most 1), lets go of one it added below minorDropShare on two steps in a row, and holds at most minorMax it added. -->
+    <minorAdoptShare>0.15</minorAdoptShare>
+    <minorDropShare>0.08</minorDropShare>
+    <minorMax>2</minorMax>
+    <!-- Peoples (Biotech): a town recomputes its xenotype mix every xenoStepDays days (staggered) and keeps at most xenoMaxPerTown peoples (code cap 16); xenoMinShare only hides small peoples from the player; a people below xenoDropShare is erased at the town's step (never one of its owner's own). -->
+    <xenoStepDays>10</xenoStepDays>
+    <xenoMaxPerTown>12</xenoMaxPerTown>
+    <xenoMinShare>0.02</xenoMinShare>
+    <xenoDropShare>0.00001</xenoDropShare>
+    <!-- Per step: the owner's seed closes xenoOwnerPull of the gap (a steady gain g settles a foreign people at about g / pull); neighbours (faithDiffuseRange) give xenoDiffuse each, all together at most xenoDiffuseCap. -->
+    <xenoOwnerPull>0.01</xenoOwnerPull>
+    <xenoDiffuse>0.002</xenoDiffuse>
+    <xenoDiffuseCap>0.002</xenoDiffuseCap>
+    <!-- Goods carry people: xenoTrade (blend weight) for a delivery as large as the town's people, at most xenoTradeCap per town between steps; conquest adds xenoConquest of the conqueror's majority people; a new town's seed takes xenoBorderBlend of its foreign neighbours' peoples. -->
+    <xenoTrade>0.003</xenoTrade>
+    <xenoTradeCap>0.01</xenoTradeCap>
+    <xenoConquest>0.08</xenoConquest>
+    <xenoBorderBlend>0.15</xenoBorderBlend>
     <!-- Tributaries: at most this many at once, this many client factions made in a game, this many ended ones kept for the factions page; the goodwill a free town starts with towards the colony; days a yielded town waits for a quest to end. -->
     <tributaryMax>6</tributaryMax>
     <tributaryFactionBudget>10</tributaryFactionBudget>
@@ -96,6 +152,8 @@
     <tributaryAbandonedTerm>0.15</tributaryAbandonedTerm>
     <tributaryRoadTerm>-0.03</tributaryRoadTerm>
     <tributaryGiftPerCapita>2</tributaryGiftPerCapita>
+    <!-- Its wars: silver per point of garrison for the defenders a held town hires against a marching war band. -->
+    <tributaryDefenderSilverPerPoint>2.5</tributaryDefenderSilverPerPoint>
     <!-- Trade-route planner: the nearest this many reachable towns that trade; at most this many path searches or milliseconds per frame; a good is listed to sell where the player's sell price is at least this multiple of normal (within this many days); a route when the estimated sell price is at least this multiple of the buy price. -->
     <plannerTowns>40</plannerTowns>
     <plannerPathsPerFrame>3</plannerPathsPerFrame>
@@ -111,5 +169,39 @@
     <hireMaxActive>2</hireMaxActive>
     <hireMaxPerHirer>1</hireMaxPerHirer>
     <hireRefundShare>0.5</hireRefundShare>
+    <!-- Sieges: a war band camps before a village or bigger for siegeBaseHours (plus siegeHoursPerTier per tier above siegeMinTier) before it storms; the town's food drains meanwhile (share per day, per camped band). A band waiting on a town with a map gives up siegeMaxWaitHours past its window; a fight that left no lord for siegeEngagedTimeoutTicks no longer holds the siege; after a fight the camp storms no sooner than siegeResumeHours. A camp is broken below siegeBrokenShare of its strength or siegeBrokenMin, or in panic flight; breaking one gives siegeReliefGoodwill goodwill, siegeReliefFame fame and siegeReliefScoreBonus war score, at most siegeCreditsPerWar times per war (a pair without a war record: remembered siegeCreditWindowDays days). March alerts: a friend's town (goodwill from siegeAlertMinGoodwill) within siegeAlertRange tiles of the colony; one per town per siegeAlertGapHours, at most siegeAlertMaxPerDay a game day. -->
+    <siegeMinTier>1</siegeMinTier>
+    <siegeBaseHours>24</siegeBaseHours>
+    <siegeHoursPerTier>12</siegeHoursPerTier>
+    <siegeFoodDrainPerDay>0.25</siegeFoodDrainPerDay>
+    <siegeMaxWaitHours>120</siegeMaxWaitHours>
+    <siegeEngagedTimeoutTicks>2500</siegeEngagedTimeoutTicks>
+    <siegeResumeHours>6</siegeResumeHours>
+    <siegeBrokenShare>0.6</siegeBrokenShare>
+    <siegeBrokenMin>30</siegeBrokenMin>
+    <siegeReliefGoodwill>12</siegeReliefGoodwill>
+    <siegeReliefFame>0.1</siegeReliefFame>
+    <siegeReliefScoreBonus>30</siegeReliefScoreBonus>
+    <siegeCreditsPerWar>2</siegeCreditsPerWar>
+    <siegeCreditWindowDays>120</siegeCreditWindowDays>
+    <siegeAlertMinGoodwill>40</siegeAlertMinGoodwill>
+    <siegeAlertRange>25</siegeAlertRange>
+    <siegeAlertGapHours>24</siegeAlertGapHours>
+    <siegeAlertMaxPerDay>4</siegeAlertMaxPerDay>
+    <!-- Military aid from a real town: share of the garrison sent, share of the target garrison kept home, fewest points a town answers with, reach in tiles on foot and otherwise, unrest a held town's levy adds. -->
+    <aidShare>0.75</aidShare>
+    <aidReserve>0.3</aidReserve>
+    <aidMinPoints>100</aidMinPoints>
+    <aidReachFoot>10</aidReachFoot>
+    <aidReachAir>40</aidReachAir>
+    <aidLevyUnrest>0.2</aidLevyUnrest>
+    <!-- Request trader from a town: reach in tiles and the most towns offered. -->
+    <traderRequestReach>30</traderRequestReach>
+    <traderRequestMaxTowns>6</traderRequestMaxTowns>
+    <!-- Reclaim wars (specs/reclaim.md): claimant's daily drift against the holder, its war chance factor, a claimed town's target weight factor, the ruler's reclaim goal weight. Calibration may only lower them. -->
+    <reclaimDrift>0.2</reclaimDrift>
+    <reclaimWarFactor>1.2</reclaimWarFactor>
+    <reclaimTargetFactor>2</reclaimTargetFactor>
+    <reclaimGoalWeight>0.5</reclaimGoalWeight>
   </LivingWorld.LivingWorldTuningDef>
 </Defs>

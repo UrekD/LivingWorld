@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
+using UnityEngine;
 using Verse;
 using Verse.AI.Group;
 
@@ -31,7 +32,20 @@ namespace LivingWorld
             return Encounter(p, caravan);
         }
 
-        private static bool Encounter(WorldParty p, Caravan caravan)
+        /// <summary>Tries at a group before an encounter gives up (a draw can come up empty).</summary>
+        private const int GroupDraws = 5;
+
+        /// <summary>Tests: the first this many draws count as empty (none is made), and <see cref="LastDraws"/> reads how many the last encounter tried.</summary>
+        internal static int TestEmptyDraws, LastDraws;
+
+        /// <summary>Tests: an encounter that got its group does not queue its map (its pawns are discarded): the case ends with nothing pending.</summary>
+        internal static bool TestNoMap;
+
+        /// <summary>
+        /// The one encounter entry point: the band's pawns meet the caravan on a vanilla ambush map. An interception (<paramref name="relieved"/> null) disbands the party;
+        /// the colony's attack on a siege camp (the town it besieges) leaves it standing, and its outcome is the siege's (<see cref="Sieges.Notify_ReliefEnded"/>).
+        /// </summary>
+        internal static bool Encounter(WorldParty p, Caravan caravan, Settlement relieved = null)
         {
             Faction f = p.Faction;
             var parms = new PawnGroupMakerParms
@@ -42,7 +56,17 @@ namespace LivingWorld
                 tile = p.Tile,
                 generateFightersOnly = true,
             };
-            List<Pawn> enemies = PawnGroupMakerUtility.GeneratePawns(parms).ToList();
+            // A draw can come up empty with no error (a group maker whose options all weigh nothing for these parms): draw again before giving up.
+            List<Pawn> enemies = null;
+            int draw = 0;
+            while (draw < GroupDraws && (enemies == null || enemies.Count == 0))
+            {
+                enemies = TestEmptyDraws > 0 ? new List<Pawn>() : PawnGroupMakerUtility.GeneratePawns(parms).ToList();
+                if (TestEmptyDraws > 0) TestEmptyDraws--;
+                draw++;
+            }
+            LastDraws = draw;
+            if (draw > 1 && Testing.AutoTest.Active) LWLog.Message($"[encounter] group of {f.Name}: {draw - 1} empty draw(s) before {enemies.Count} pawns");
             if (enemies.Count == 0) return false;
             bool wasRaid = p.deferredParms != null;
             var ctx = new IncidentContext
@@ -56,24 +80,37 @@ namespace LivingWorld
                 points = p.strength,
                 createdTicks = Find.TickManager.TicksGame,
                 mapLabel = caravan.Label,
+                defendedTownId = relieved?.ID ?? -1,
             };
             string partyLabel = p.Label;
-            p.deferredParms = null;
-            p.Disband();
-            StatEncounters++;
+            int strength = Mathf.RoundToInt(p.strength), line = Mathf.RoundToInt(Sieges.BrokenLine(p.strength));
+            if (relieved == null)
+            {
+                p.deferredParms = null;
+                p.Disband();
+                StatEncounters++;
+            }
+            else
+            {
+                p.siegeEngagedTick = Find.TickManager.TicksGame;
+                Sieges.StatReliefs++;
+            }
+            if (TestNoMap)
+            {
+                foreach (Pawn x in enemies) Find.WorldPawns.PassToWorld(x, PawnDiscardDecideMode.Discard);
+                return true;
+            }
             LongEventHandler.QueueLongEvent(() =>
             {
                 Map map = CaravanIncidentUtility.SetupCaravanAttackMap(caravan, enemies, sendLetterIfRelatedPawns: false);
-                Bridge.Scope = ctx;
-                try
-                {
-                    LordMaker.MakeNewLord(f, new LordJob_AssaultColony(f, canKidnap: true, canTimeoutOrFlee: true), map, enemies);
-                }
-                finally
-                {
-                    Bridge.Scope = null;
-                }
+                MakeEncounterLord(f, map, enemies, ctx);
                 Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
+                if (relieved != null)
+                {
+                    Find.LetterStack.ReceiveLetter("LW_SiegeAttack_Label".Translate(), "LW_SiegeAttack_Text".Translate(caravan.Label.Named("CARAVAN"), f.Name.Named("FACTION"),
+                        relieved.Label.Named("TOWN"), strength.Named("STRENGTH"), line.Named("LINE")), LetterDefOf.ThreatBig, enemies, f);
+                    return; // no chronicle entry for an attack: only its outcome is written down
+                }
                 TaggedString text = "LW_InterceptText".Translate(caravan.Label.Named("CARAVAN"), partyLabel.Named("PARTY"), (ctx.originName ?? "?").Named("ORIGIN"));
                 if (wasRaid) text += "\n\n" + "LW_InterceptStoppedRaid".Translate();
                 Find.LetterStack.ReceiveLetter("LW_InterceptLabel".Translate(), text, LetterDefOf.ThreatBig, enemies, f);
@@ -82,6 +119,30 @@ namespace LivingWorld
                     (ctx.originName ?? "?").Named("ORIGIN")).Resolve(), Faction.OfPlayer, f, silent: true);
             }, "GeneratingMapForNewEncounter", doAsynchronously: false, null);
             return true;
+        }
+
+        /// <summary>The assault lord of an encounter's group, made under the context's scope (the bridge ties the lord to it) and measured: the combat power the group was made with.</summary>
+        internal static Lord MakeEncounterLord(Faction f, Map map, List<Pawn> enemies, IncidentContext ctx)
+        {
+            Lord lord;
+            Bridge.Scope = ctx;
+            try
+            {
+                lord = LordMaker.MakeNewLord(f, new LordJob_AssaultColony(f, canKidnap: true, canTimeoutOrFlee: true), map, enemies);
+            }
+            finally
+            {
+                Bridge.Scope = null;
+            }
+            if (Bridge.ContextOf(lord) is IncidentContext made)
+            {
+                float sum = 0f;
+                foreach (Pawn x in lord.ownedPawns) sum += x.kindDef?.combatPower ?? 40f; // after a warlord swap, with Notify_PawnExited's metric
+                made.generatedPower = sum;
+            }
+            else if (ctx.defendedTownId >= 0) LWLog.ErrorOnce("encounter: no context for the lord of a relief", 0x4c570b01); // its outcome is lost (the siege resumes by itself)
+            else LWLog.Warning("encounter: no context for the lord (a faction the simulation does not track): the interception's raid-ended is not sent"); // only LW_RaidEnded is lost
+            return lord;
         }
     }
 }

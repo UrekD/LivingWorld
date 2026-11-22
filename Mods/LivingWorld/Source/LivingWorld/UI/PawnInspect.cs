@@ -28,7 +28,7 @@ namespace LivingWorld
                 string story = life == null ? null : StoryLabel(VisitorStories.StoryOf(comp, home));
                 sb.Append("LW_Inspect_From".Translate(home.Label, home.Faction?.Name ?? "?"));
                 if (story != null) sb.Append(" · ").Append(story);
-                if (life != null && Mathf.Abs(life.fame) >= 0.05f) sb.Append(" · ").Append("LW_Inspect_FameThere".Translate(life.fame.ToStringPercent()));
+                if (Fame.ShortLine(life) is string fame) sb.Append(" · ").Append(fame);
             }
             if (Figures.Of(p) is Figure f)
             {
@@ -39,6 +39,7 @@ namespace LivingWorld
                 if (knows != null) sb.AppendLine().Append("LW_Inspect_Knows".Translate(knows));
                 if (f.commissionDef != null)
                     sb.AppendLine().Append("LW_Inspect_Order".Translate(f.commissionCount, f.commissionDef.label, Mathf.Max(0, f.commissionDue - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
+                if (PurchaseOrders.InspectLine(f) is string purchase) sb.AppendLine().Append(purchase);
             }
             else if (p.Faction.leader == p && comp.StateFor(p.Faction) is FactionState fs && fs.rulerTraits.Count > 0)
             {

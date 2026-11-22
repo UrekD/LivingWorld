@@ -14,7 +14,9 @@ namespace RemovalProbe
     /// load of a save that held nothing), and, when the save has a sidecar file (<c>SaveName.info</c>: the held town's settlement id and
     /// its client's faction id), checks the held town: it is a settlement of that faction, which is not hostile; a trade session with it
     /// opens and has tradeables; its map can be made, attacked and removed. Every pawn's ideo is registered. Then it saves, goes to the main
-    /// menu and loads its own save again: no error at all. It ends with <c>[LivingWorld:test] PASS|FAIL plan=removal</c>.
+    /// menu and loads its own save again: no error at all. A sidecar file of a save with a minor faith the mod added to a faction
+    /// (<c>minorFaction</c>, <c>minorIdeo</c>) wants the faction to still hold it; one with a kept pawn of the peoples part (<c>xenoPawn</c>, <c>xenoHash</c>) wants it to be a pawn of the same xenotype with genes. Every faction's faiths are checked in every save,
+    /// before and after the reload. It ends with <c>[LivingWorld:test] PASS|FAIL plan=removal</c>.
     /// </summary>
     [StaticConstructorOnStartup]
     public static class Starter
@@ -88,13 +90,20 @@ namespace RemovalProbe
             foreach (string e in Errors()) Log.Message("[LivingWorld:removal] load error: " + e);
             seen = new HashSet<string>(Errors());
             string info = Path.Combine(GenFilePaths.SavedGamesFolderPath, Save + ".info");
-            if (File.Exists(info)) CheckHeldTown(info);
+            if (File.Exists(info))
+            {
+                Dictionary<string, int> values = ReadInfo(info);
+                if (values.ContainsKey("settlement") || !values.ContainsKey("minorFaction")) CheckHeldTown(values);
+                if (values.ContainsKey("minorFaction")) CheckMinorFaith(values);
+                if (values.ContainsKey("xenoPawn")) CheckXenoPawn(values);
+            }
             else Log.Message("[LivingWorld:removal] no held town in this save: only the load and the ideos are checked");
             step = "ideos";
             if (ModsConfig.IdeologyActive)
                 foreach (Pawn p in PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead)
                     if (p.RaceProps.Humanlike && !p.DevelopmentalStage.Baby() && (p.ideo?.Ideo == null || !Find.IdeoManager.IdeosListForReading.Contains(p.ideo.Ideo)))
                         problems.Add($"{p.LabelShort} has no registered ideo");
+            CheckFactionFaiths();
             foreach (string e in Errors())
                 if (!seen.Contains(e)) problems.Add("error after the load: " + e);
             if (problems.Count > 0)
@@ -113,7 +122,7 @@ namespace RemovalProbe
             QueueLoad();
         }
 
-        private static void CheckHeldTown(string info)
+        private static Dictionary<string, int> ReadInfo(string info)
         {
             var values = new Dictionary<string, int>();
             foreach (string line in File.ReadAllLines(info))
@@ -121,6 +130,68 @@ namespace RemovalProbe
                 string[] kv = line.Split('=');
                 if (kv.Length == 2 && int.TryParse(kv[1], out int v)) values[kv[0]] = v;
             }
+            return values;
+        }
+
+        /// <summary>
+        /// What the mod leaves in the factions' faith lists must be ordinary: every faction's minor faiths exist (a list, no null, each one registered with the
+        /// ideo manager), none twice, and none that is also its primary faith. Vanilla reads these lists by reference, so one gap is an error at every load.
+        /// </summary>
+        private static void CheckFactionFaiths()
+        {
+            if (!ModsConfig.IdeologyActive) return;
+            step = "the faiths of the factions";
+            foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
+            {
+                if (f.ideos == null) continue;
+                List<Ideo> minors = f.ideos.IdeosMinorListForReading;
+                Expect(minors != null, $"{f.Name} has no list of minor faiths");
+                if (minors == null) continue;
+                Expect(minors.All(m => m != null && Find.IdeoManager.IdeosListForReading.Contains(m)), $"{f.Name} has a minor faith that is null or that the ideo manager does not know");
+                Expect(minors.Distinct().Count() == minors.Count, $"{f.Name} holds a minor faith twice");
+                Expect(f.ideos.PrimaryIdeo == null || !minors.Contains(f.ideos.PrimaryIdeo), $"{f.Name} holds its primary faith among its minors");
+            }
+        }
+
+        /// <summary>The faction the mod added a minor faith to still holds it, as a minor and not as its primary.</summary>
+        private static void CheckMinorFaith(Dictionary<string, int> values)
+        {
+            step = "the minor faith";
+            if (!values.TryGetValue("minorFaction", out int factionId) || !values.TryGetValue("minorIdeo", out int ideoId))
+            {
+                problems.Add("the sidecar file does not name the faction and its minor faith");
+                return;
+            }
+            Faction f = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x.loadID == factionId);
+            Ideo ideo = Find.IdeoManager.IdeosListForReading.FirstOrDefault(i => i.id == ideoId);
+            Expect(f?.ideos != null && ideo != null && f.ideos.IdeosMinorListForReading.Contains(ideo) && f.ideos.PrimaryIdeo != ideo,
+                $"the faction no longer holds the minor faith the mod added (faction found {f != null}, faith found {ideo != null})");
+        }
+
+        /// <summary>
+        /// The pawn the mod's peoples part made for a town (a xenotype outside its faction's set, kept in the world) is an ordinary pawn without the mod: it is
+        /// there, it has genes, its xenotype is still the one it was made with (a silent fall back to the baseliner would show here) and it has genes.
+        /// </summary>
+        private static void CheckXenoPawn(Dictionary<string, int> values)
+        {
+            step = "the xeno pawn";
+            if (!values.TryGetValue("xenoPawn", out int id) || !values.TryGetValue("xenoHash", out int hash))
+            {
+                problems.Add("the sidecar file does not name the xeno pawn and the hash of its xenotype");
+                return;
+            }
+            Pawn p = PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead.FirstOrDefault(x => x.thingIDNumber == id);
+            Expect(p != null, $"the xeno pawn {id} is not in the game");
+            if (p == null) return;
+            Expect(p.genes != null, $"{p.LabelShort} has no gene tracker");
+            if (p.genes == null) return;
+            Expect(GenText.StableStringHash(p.genes.Xenotype?.defName ?? "") == hash, $"{p.LabelShort} is a {p.genes.Xenotype?.defName}, not the xenotype it was made with");
+            Expect(p.genes.GenesListForReading.Count > 0, $"{p.LabelShort} has no genes");
+            Log.Message($"[LivingWorld:removal] xeno pawn {p.LabelShort}: {p.genes.Xenotype?.defName}");
+        }
+
+        private static void CheckHeldTown(Dictionary<string, int> values)
+        {
             if (!values.TryGetValue("settlement", out int settlementId) || !values.TryGetValue("faction", out int factionId))
             {
                 problems.Add("the sidecar file does not name the town and its faction");
@@ -172,6 +243,15 @@ namespace RemovalProbe
         private static void SecondLoad()
         {
             step = "the probe's own save";
+            CheckFactionFaiths();
+            // The minor faith the mod added must also survive the probe's own save and load (the sidecar file belongs to the original save).
+            string info = Path.Combine(GenFilePaths.SavedGamesFolderPath, Original + ".info");
+            if (File.Exists(info))
+            {
+                Dictionary<string, int> values = ReadInfo(info);
+                if (values.ContainsKey("minorFaction")) CheckMinorFaith(values);
+                if (values.ContainsKey("xenoPawn")) CheckXenoPawn(values);
+            }
             foreach (string e in Errors())
                 if (!seen.Contains(e)) problems.Add("error loading the probe's own save: " + e);
             Finish();

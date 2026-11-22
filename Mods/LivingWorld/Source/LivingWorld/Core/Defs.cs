@@ -158,6 +158,26 @@ namespace LivingWorld
         // Chronicle
         public int maxMinorEntries = 1500;
         public int digestMaxLines = 12;
+        // News (Story/NewsRelevance.cs, Follows.cs): what reaches the player first, what the player follows, and how much of the chronicle is kept
+        /// <summary>Notable and Major entries kept at most (the oldest unprotected quarter goes when it is passed; minor ones have maxMinorEntries).</summary>
+        public int maxMajorEntries = 3000;
+        /// <summary>Entries younger than this many game days, and the ones not yet delivered, are never pruned (the systems that look back over the chronicle: feuds 60 days, visitors 15).</summary>
+        public int newsProtectDays = 60;
+        /// <summary>Relevance of an entry: weight of a Major one (a Notable weighs 1, a Minor 0.5), and the factor when it touches the colony or something followed. Keep newsMajorWeight × newsFarFloor × newsTouchFactor below 1: a far Major never outranks a near Notable.</summary>
+        public float newsMajorWeight = 2f;
+        public float newsTouchFactor = 2f;
+        /// <summary>Tiles around the colony that count as near (stretched to its nearest few towns like the other neighbourhood ranges), the share of relevance left at three times that range and beyond, and the share for an entry with no place at all.</summary>
+        public float newsNearRange = 20f;
+        public float newsFarFloor = 0.15f;
+        public float newsUnknownProximity = 0.4f;
+        /// <summary>Things the player can follow at once, and the letters followed news may send in a game day (the rest goes to the digest).</summary>
+        public int followMax = 24;
+        public int followLettersPerDay = 3;
+        /// <summary>The Region page's "near you" list: how far back it looks (game days) and how many rows it shows.</summary>
+        public int regionNearDays = 30;
+        public int regionMaxRows = 15;
+        /// <summary>The Region page's open matters: at most this many rows (then one "n more" line).</summary>
+        public int regionMattersMax = 20;
         // Roads (Systems/Roads.cs)
         /// <summary>Decayed goods delivered between two towns that make them want a road (calibrate: ~10–30 routes in a 10-year world).</summary>
         public float roadTrafficThreshold = 500f;
@@ -193,6 +213,25 @@ namespace LivingWorld
         public float roadFameGain = 0.01f;
         public float roadFameCeiling = 0.5f;
         public int roadFameDays = 10;
+        // Road contracts (Systems/RoadContracts.cs)
+        /// <summary>Base range (tiles) for both towns from the colony; <c>Neighbourhood.Radius</c> stretches it to the 4th-nearest town (the stretch capped at 40).</summary>
+        public float roadContractRange = 30f;
+        /// <summary>Least days between two offers, and the days an offer stays open (also its letter's timeout).</summary>
+        public int roadContractIntervalDays = 30;
+        public int roadContractDays = 60;
+        /// <summary>Path searches one offer search may make.</summary>
+        public int roadContractPlanAttempts = 2;
+        /// <summary>The price: this times what the NPC builder would spend on the links with no road yet, at least the minimum.</summary>
+        public float roadContractPayFactor = 1f;
+        public int roadContractMinPay = 100;
+        /// <summary>Silver the payer must keep after paying, at offer time (the NPC builder's own reserve, kept separate so tests can lower it).</summary>
+        public float roadContractReserve = 800f;
+        /// <summary>A declined, lapsed or unplannable pair is not offered again for this long; a planned pair whose payer cannot afford the price, for the second number.</summary>
+        public int roadContractSkipDays = 120;
+        public int roadContractPoorSkipDays = 30;
+        /// <summary>What a completed contract gives: fame each town gains, goodwill each town's faction gains (once per faction).</summary>
+        public float roadContractFame = 0.1f;
+        public int roadContractGoodwill = 6;
         // Town maps (Settlements/CompSettlementLife.cs: scars)
         /// <summary>A lost attack shows in full this many days, then fades linearly to nothing at <see cref="townScarFadeDays"/>.</summary>
         public int townScarFullDays = 10;
@@ -236,6 +275,69 @@ namespace LivingWorld
         public float townStockNormal = 1.3f;
         /// <summary>The most severe malnutrition famine defenders start with (0.4 would be the moderate stage).</summary>
         public float townMalnutritionMax = 0.25f;
+        // Town maps: the aftermath of the colony's raid on a town's map (Settlements/TownMaps.cs, map removal)
+        /// <summary>The share of a town's defenders lost on its map (dead, downed or gone) from which the raid counts: a scar, lost prosperity, a chronicle entry.</summary>
+        public float v8LostThreshold = 0.3f;
+        /// <summary>The prosperity a town loses to such a raid.</summary>
+        public float v8ProsperityHit = 0.05f;
+        // Friends inside (People/FriendsInside.cs): freed captives living in a hostile town thin its defence when the colony attacks it
+        /// <summary>The share of a hostile town's defence each freed captive living there keeps away from the gate.</summary>
+        public float friendsPerFigure = 0.12f;
+        /// <summary>The most that all of them together keep away.</summary>
+        public float friendsMaxShare = 0.25f;
+        // Faiths (Factions/Faiths.cs, Ideology only): the mix of faiths in each town
+        /// <summary>Each town and each faction recomputes its faith every this many simulated days (staggered, so a fraction of the towns steps each day).</summary>
+        public int faithStepDays = 5;
+        public int faithMaxPerTown = 3;
+        /// <summary>The share below which a faith is not shown (inspect line, settlement tab).</summary>
+        public float faithMinShare = 0.03f;
+        /// <summary>The share below which a faith is erased from a town's mix at its step. Far below <see cref="faithMinShare"/>: a faith that gains a little each step settles at gain / pull, it must not be erased on the way.</summary>
+        public float faithDropShare = 0.001f;
+        /// <summary>Per step: the share of the rest of the town's mix the owner's faith takes. A steady gain g per step settles a foreign faith at about g / (pull × zeal).</summary>
+        public float faithOwnerPull = 0.015f;
+        /// <summary>Per step: gain from a neighbouring town whose majority faith differs, up to <see cref="faithDiffuseCap"/> in all; neighbours are towns within <see cref="faithDiffuseRange"/> tiles.</summary>
+        public float faithDiffuse = 0.013f;
+        public float faithDiffuseRange = 6f;
+        public float faithDiffuseCap = 0.01f;
+        /// <summary>Faith carried by a delivery of goods (scaled by its size), at most <see cref="faithTradeCap"/> per town between two steps.</summary>
+        public float faithTrade = 0.015f;
+        public float faithTradeCap = 0.01f;
+        /// <summary>Share of a captured town that takes the conqueror's faith (doubled in a holy war).</summary>
+        public float faithConquest = 0.1f;
+        /// <summary>Unrest of a town whose people mostly follow another faith than its owner's (scaled by the owner's intolerance), at most <see cref="faithUnrestMax"/>.</summary>
+        public float faithUnrest = 0.15f;
+        public float faithUnrestMax = 0.3f;
+        /// <summary>Drift per point of meme compatibility (the goodwill situations) between two factions' faiths.</summary>
+        public float faithMemeScale = 0.002f;
+        /// <summary>The faiths overlay changes a town's colour only when another faith leads the one shown by this much.</summary>
+        public float overlayFaithHysteresis = 0.1f;
+        // Faith at the colony (Faiths.MinorStep): minor faiths a faction takes up
+        /// <summary>A foreign faith is taken up as a minor faith of a faction once it holds this share of its people (times the primary faith's intolerance, at most 1), and let go below <see cref="minorDropShare"/>.</summary>
+        public float minorAdoptShare = 0.15f;
+        public float minorDropShare = 0.08f;
+        /// <summary>Most minor faiths the mod adds to one faction (ones the game gave it do not count).</summary>
+        public int minorMax = 2;
+        // Peoples (Settlements/Peoples.cs, Biotech only): the mix of xenotypes in each town. A steady gain g per step settles a foreign people at g / xenoOwnerPull.
+        /// <summary>Each town recomputes its peoples every this many simulated days (staggered).</summary>
+        public int xenoStepDays = 10;
+        /// <summary>The most peoples a town keeps (clamped to 1..<see cref="Peoples.MaxEntries"/>).</summary>
+        public int xenoMaxPerTown = 12;
+        /// <summary>The share below which a people is not shown (inspect line, settlement tab, Factions page); display only.</summary>
+        public float xenoMinShare = 0.02f;
+        /// <summary>The share below which a people is erased from a town's mix at its step and at seeding, except the owner's own seed peoples. Far below what a gain builds up to.</summary>
+        public float xenoDropShare = 0.00001f;
+        /// <summary>Per step: the share of the gap to the owner's seed the mix closes.</summary>
+        public float xenoOwnerPull = 0.01f;
+        /// <summary>Per step: gain from a neighbouring town whose majority people differs, up to <see cref="xenoDiffuseCap"/> in all (range: <see cref="faithDiffuseRange"/>).</summary>
+        public float xenoDiffuse = 0.002f;
+        public float xenoDiffuseCap = 0.002f;
+        /// <summary>People carried by a delivery of goods (the weight of the seller's mix, scaled by the delivery's size), at most <see cref="xenoTradeCap"/> per town between two steps.</summary>
+        public float xenoTrade = 0.003f;
+        public float xenoTradeCap = 0.01f;
+        /// <summary>Share of a captured town that is the conqueror's majority people.</summary>
+        public float xenoConquest = 0.08f;
+        /// <summary>Weight of the neighbouring factions' peoples in a new town's seed (times the share of its neighbours that are foreign).</summary>
+        public float xenoBorderBlend = 0.15f;
         // Tributaries (Story/Tributaries.cs): a conquered town kept as a free town allied to the colony
         /// <summary>Tributary records live at once (held towns, and towns that yielded and wait for the colonists to leave).</summary>
         public int tributaryMax = 6;
@@ -272,9 +374,13 @@ namespace LivingWorld
         public float tributaryRoadTerm = -0.03f;
         /// <summary>A gift to a held town costs this much silver per inhabitant.</summary>
         public float tributaryGiftPerCapita = 2f;
+        /// <summary>Defenders a held town hires against a marching war band cost this much silver per point of garrison.</summary>
+        public float tributaryDefenderSilverPerPoint = 2.5f;
         // Trade-route planner (Economy/TradePlanner.cs)
         /// <summary>The planner looks at this many of the nearest towns that can be reached and will trade.</summary>
         public int plannerTowns = 40;
+        /// <summary>A known market is named in a price tooltip when it pays this much more (a fraction) than the one being traded with.</summary>
+        public float marketBetterMargin = 0.1f;
         /// <summary>Path searches (a cold reachability check counts as one) the planner may make in a frame, or this many milliseconds, whichever comes first.</summary>
         public int plannerPathsPerFrame = 3;
         public float plannerPathMsPerFrame = 2f;
@@ -295,6 +401,83 @@ namespace LivingWorld
         public int hireMaxPerHirer = 1;
         /// <summary>The share of the fee that comes back, once, when a band is called off before it fights.</summary>
         public float hireRefundShare = 0.5f;
+        // Arms to the front (Economy/ArmsTrade.cs)
+        /// <summary>Silver of arms per garrison point: a supply adds (supply / this) / (garrison + 10) to a town's defence, at most <see cref="armsDefenceCap"/>.</summary>
+        public float armsSilverPerPoint = 20f;
+        public float armsDefenceCap = 0.2f;
+        /// <summary>A town keeps at most this many times the supply that reaches the cap.</summary>
+        public float armsStoreFactor = 2f;
+        /// <summary>The share of a town's supply used up by each battle at the town.</summary>
+        public float armsBattleUse = 0.35f;
+        /// <summary>The share of a supply kept each day while its owner is at war / at peace, and the amount below which it is gone.</summary>
+        public float armsDecayWar = 0.98f;
+        public float armsDecayPeace = 0.90f;
+        public float armsFloor = 10f;
+        /// <summary>The share of its market value medicine counts for (weapons count in full); deals under the minimum count for nothing.</summary>
+        public float armsMedicineWeight = 0.5f;
+        public float armsMinValue = 50f;
+        /// <summary>Grudge per counted silver (at most <see cref="armsGrudgeMax"/> per deal and enemy) and counted silver per goodwill point lost (at most <see cref="armsGoodwillMax"/> actually lost).</summary>
+        public float armsGrudgePerSilver = 0.01f;
+        public float armsGrudgeMax = 30f;
+        public float armsGoodwillPerSilver = 500f;
+        public int armsGoodwillMax = 5;
+        /// <summary>The cumulative sales to one side of a war (counted silver) that the chronicle notes, and what each side must have bought for "armed both sides".</summary>
+        public List<float> armsChronicleThresholds = new List<float> { 1000f, 5000f, 15000f };
+        public float armsBothSidesMin = 500f;
+        /// <summary>Sieges (<see cref="Sieges"/>): the smallest tier a war band camps before (1 = village), the camp's window in hours at that tier and what each tier above adds, and the share of a town's food each camped band eats per day.</summary>
+        public int siegeMinTier = 1;
+        public float siegeBaseHours = 24f;
+        public float siegeHoursPerTier = 12f;
+        public float siegeFoodDrainPerDay = 0.25f;
+        /// <summary>Past its window, a band waiting on a town that has a map gives up after this many hours; an attack with no lord after this many ticks no longer holds the siege; after a fight the camp storms no sooner than this many hours.</summary>
+        public float siegeMaxWaitHours = 120f;
+        public int siegeEngagedTimeoutTicks = 2500;
+        public float siegeResumeHours = 6f;
+        /// <summary>A camp is broken below this share of the strength it had, or below this strength, or in panic flight.</summary>
+        public float siegeBrokenShare = 0.6f;
+        public float siegeBrokenMin = 30f;
+        /// <summary>What breaking a siege earns: goodwill with the saved town's faction, the colony's fame there, war score on top of the strength killed.</summary>
+        public int siegeReliefGoodwill = 12;
+        public float siegeReliefFame = 0.1f;
+        public float siegeReliefScoreBonus = 30f;
+        /// <summary>Credited reliefs per war (per attacker and defender without a war record), and how long a pair-keyed credit is remembered.</summary>
+        public int siegeCreditsPerWar = 2;
+        public int siegeCreditWindowDays = 120;
+        /// <summary>March alerts: a town counts as a friend's from this goodwill (or an ally), within this many tiles of the colony; one alert (and one camp message) per town in this many hours, at most this many alerts a game day.</summary>
+        public int siegeAlertMinGoodwill = 40;
+        public float siegeAlertRange = 25f;
+        public float siegeAlertGapHours = 24f;
+        public int siegeAlertMaxPerDay = 4;
+        /// <summary>Military aid from a real town (Incidents/MilitaryAid.cs): at most this share of the town's garrison, and never below this share of its target garrison; below this many points the town cannot answer; reach in tiles on foot (below industrial) and otherwise; the held town's unrest rises by this times the share of its garrison taken.</summary>
+        public float aidShare = 0.75f;
+        public float aidReserve = 0.3f;
+        public float aidMinPoints = 100f;
+        public float aidReachFoot = 10f;
+        public float aidReachAir = 40f;
+        public float aidLevyUnrest = 0.2f;
+        /// <summary>Request trader from a town (Incidents/RequestedTraders.cs): towns of the faction within this many tiles are offered, at most this many.</summary>
+        public float traderRequestReach = 30f;
+        public int traderRequestMaxTowns = 6;
+        /// <summary>The caravan estimate (CaravanEta): ticks to cross a tile (vanilla's default), the detour, terrain and night-rest factor on top, and the share of the time to the storm a caravan may take to count as in time.</summary>
+        public float caravanEtaTicksPerTile = 3300f;
+        public float caravanEtaFactor = 1.95f;
+        public float caravanEtaInTimeShare = 0.8f;
+        /// <summary>Reclaim wars (Factions/Claims.cs): the daily goodwill drift a claimant adds against the holder of its towns (none while a ruler's vow against it already gives -0.3); the factor on the claimant's chance to declare war on the holder (none on top of a vow's x2); the factor on a claimed town's weight in its claimant's target choice (on top of a vow's x2); the weight of a ruler's goal to take them back, times conquer temperament times min(2, claimed towns).</summary>
+        public float reclaimDrift = 0.2f;
+        public float reclaimWarFactor = 1.2f;
+        public float reclaimTargetFactor = 2f;
+        public float reclaimGoalWeight = 0.5f;
+        /// <summary>Trade requests that read the world (Incidents/TradeRequests.cs): a town counts as short of a commodity from this price factor; a short town weighs 1 + this x (its worst price factor above that) in the town pick; filling a request raises the colony's fame in the town by questFame.</summary>
+        public float questShortAt = 1.15f;
+        public float questTownWeight = 10f;
+        public float questFame = 0.1f;
+        /// <summary>Hostages (Story/Hostages.cs): days between a held warlord's, ruler's or ruler's kin's ransom offers; each offer asks 1 + hostageRansomGrowth x (offers so far) times the first, at most hostageRansomMaxFactor; days until their town sends a rescue band (again for each one), at most hostageRescueMax of them; the chance that a rescue band's arrival sparks a prison break.</summary>
+        public int hostageOfferDays = 15;
+        public float hostageRansomGrowth = 0.25f;
+        public float hostageRansomMaxFactor = 2f;
+        public int hostageRescueDays = 30;
+        public int hostageRescueMax = 2;
+        public float hostageBreakoutChance = 0.5f;
     }
 
     [DefOf]
@@ -302,6 +485,8 @@ namespace LivingWorld
     {
         public static LivingWorldTuningDef LW_Tuning;
         public static CommodityDef LW_Food;
+        public static CommodityDef LW_Weapons;
+        public static CommodityDef LW_Medicine;
 
         static LWDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWDefOf));
     }
@@ -362,6 +547,7 @@ namespace LivingWorld
         public static ChronicleEventDef LW_KnowHowGained;
         public static ChronicleEventDef LW_NewPeopleArrive;
         public static ChronicleEventDef LW_CommissionDelivered;
+        public static ChronicleEventDef LW_TradeRequestFilled;
         public static ChronicleEventDef LW_PrisonerDied;
         public static ChronicleEventDef LW_PrisonerReleased;
         public static ChronicleEventDef LW_RulerGoalAbandoned;
@@ -372,10 +558,25 @@ namespace LivingWorld
         public static ChronicleEventDef LW_PlayerHiredBand;
         public static ChronicleEventDef LW_RoadJoined;
         public static ChronicleEventDef LW_ColonyRoadJoined;
+        public static ChronicleEventDef LW_FaithTookRoot;
+        public static ChronicleEventDef LW_FaithTolerated;
         public static ChronicleEventDef LW_PlayerTookTown;
+        public static ChronicleEventDef LW_ColonyRaidedTown;
+        public static ChronicleEventDef LW_FriendsInside;
+        public static ChronicleEventDef LW_AllyCameToAid;
+        public static ChronicleEventDef LW_AllyFellForColony;
+        public static ChronicleEventDef LW_HostagePeace;
+        public static ChronicleEventDef LW_HostageEscaped;
+        public static ChronicleEventDef LW_HostageSold;
         public static ChronicleEventDef LW_TributaryLost;
         public static ChronicleEventDef LW_TributaryReleased;
         public static ChronicleEventDef LW_TributaryRevolted;
+        public static ChronicleEventDef LW_TributaryAbandoned;
+        public static ChronicleEventDef LW_TributaryStoodWith;
+        public static ChronicleEventDef LW_ColonyArmedSide;
+        public static ChronicleEventDef LW_ColonyArmedBothSides;
+        public static ChronicleEventDef LW_ColonyBrokeSiege;
+        public static ChronicleEventDef LW_SettlementReclaimed;
 
         static LWChronicleDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWChronicleDefOf));
     }

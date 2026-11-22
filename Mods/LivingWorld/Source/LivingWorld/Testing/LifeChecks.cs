@@ -17,7 +17,7 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan != "life") return;
             AutoTest.DailyMetrics.Add(() =>
                 $"life visits={Bridge.StatVisitsArrived} trades={Bridge.StatTradesArrived} raids={Bridge.StatRaidsArrived} neighbours={Neighbours.StatSent} figures={LivingWorldComponent.Instance.figures.Count} " +
-                $"returning={LivingWorldComponent.Instance.figures.Count(f => f.visits >= 2)} orders={Commissions.StatOffers}/{Commissions.StatDelivered} pleas={VisitorPleas.StatPleas} " +
+                $"returning={LivingWorldComponent.Instance.figures.Count(f => f.visits >= 2)} orders={Commissions.StatOffers}/{Commissions.StatDelivered} unfunded={Commissions.StatUnfunded} pleas={VisitorPleas.StatPleas} " +
                 $"contracts={Mercenaries.StatContracts} rulerVisits={Figures.StatRulerVisits} kin={Kin.StatCreated} colonists={Find.AnyPlayerHomeMap?.mapPawns.FreeColonistsSpawnedCount ?? 0}");
             // Nobody manages the colony in a headless test: keep the colonists fed and steady so it lives the month (it starved
             // by day 14, then broke down and fought itself to death by day 12).
@@ -37,7 +37,7 @@ namespace LivingWorld.Testing
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Log.Message($"[LivingWorld:test] life: {Bridge.StatVisitsArrived} visits, {Bridge.StatTradesArrived} caravans, {Neighbours.StatSent} neighbourly arrivals, " +
-                        $"{comp.figures.Count} figures ({comp.figures.Count(f => f.visits >= 2)} returning), orders {Commissions.StatOffers} offered / {Commissions.StatDelivered} delivered, " +
+                        $"{comp.figures.Count} figures ({comp.figures.Count(f => f.visits >= 2)} returning), orders {Commissions.StatOffers} offered / {Commissions.StatDelivered} delivered / {Commissions.StatUnfunded} unfunded, " +
                         $"{VisitorPleas.StatPleas} pleas, {Mercenaries.StatContracts} contracts, {Figures.StatRulerVisits} ruler visits, {Kin.StatCreated} kin");
             // How often a merchant's town has something to order (a shortage of goods the colony could make).
             int towns = comp.activeSettlements.Count, needing = comp.activeSettlements.Count(s => Commissions.PickGood(s) != null);

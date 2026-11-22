@@ -53,6 +53,34 @@ namespace LivingWorld
         /// <summary>The last attack the town lost, in sim time (<see cref="SimClock.Now"/>), and how hard it was (0..1); town maps show it as a scar that fades.</summary>
         public int sackedTicks = FactionState.Never;
         public float sackSeverity;
+        /// <summary>
+        /// What the town's map was generated with (Settlements/TownMaps.cs, aftermath): the garrison and the count of defenders then, and the owner's faction
+        /// id. -1 / 0 / -1 when no map holds a record; set at generation, spent (back to -1) when the map is removed.
+        /// </summary>
+        public float mapGarrison = -1f;
+        public int mapDefenders;
+        public int mapFactionId = -1;
+        /// <summary>Arms the colony sold to this town's faction that still help its defence (silver of counted value), and that faction's load id (<see cref="ArmsTrade"/>).</summary>
+        public float armsSupplied;
+        public int armsFactionId = -1;
+        /// <summary>
+        /// The town's faiths (Ideology, <see cref="Faiths"/>): ideo load ids and their shares (summing to 1), null until the town's first faith step and
+        /// while the part is inert. Keys are plain strings: they survive the loss of the ideo, and of the DLC.
+        /// </summary>
+        public List<string> faithKeys;
+        public List<float> faithShares;
+        /// <summary>The foreign faith last announced as this town's majority (chronicled once).</summary>
+        public string faithMajority;
+        /// <summary>Faith the town took in through trade since its last faith step (capped per step).</summary>
+        [Unsaved] public float faithTradeUsed;
+        /// <summary>
+        /// The town's peoples (Biotech, <see cref="Peoples"/>): xenotype defNames and their shares (summing to 1), null until the town's first peoples step
+        /// and while the part is inert. Keys are plain strings: they survive the loss of the xenotype, and of the DLC.
+        /// </summary>
+        public List<string> xenoKeys;
+        public List<float> xenoShares;
+        /// <summary>Trade weight the town took in since its last peoples step (capped per step).</summary>
+        [Unsaved] public float xenoTradeUsed;
 
         /// <summary>The town's yearly fair falls in one of its six best growing twelfths (the warm half year), fixed per town.</summary>
         public Twelfth FairTwelfth => fairTwelfth ??= ComputeFairTwelfth();
@@ -223,6 +251,8 @@ namespace LivingWorld
             int territory = Territory.TileCount(parent);
             if (territory > 0) sb.Append("\n").Append("LW_Inspect_Territory".Translate(territory));
             if (Roads.InspectLine(Settlement) is string road) sb.Append("\n").Append(road);
+            if (Faiths.InspectLine(this) is string faith) sb.Append("\n").Append(faith);
+            if (Peoples.InspectLine(this) is string people) sb.Append("\n").Append(people);
             if (famineDays > 0) sb.Append("\n").Append("LW_Inspect_Famine".Translate(famineDays));
             if (Scar() >= ScarVisible)
             {
@@ -230,11 +260,15 @@ namespace LivingWorld
                 sb.Append("\n").Append(scarDays == 0 ? "LW_Inspect_Scarred_Today".Translate().Resolve() : CountLabel.Of("LW_Inspect_Scarred", scarDays));
             }
             if (TownMaps.DefendersLine(this) is string defenders) sb.Append("\n").Append(defenders);
+            if (FriendsInside.InspectLine(this) is string friends) sb.Append("\n").Append(friends);
+            if (Sieges.TownLine(this) is string siege) sb.Append("\n").Append(siege);
             if (unrest >= 0.3f) sb.Append("\n").Append("LW_Inspect_Restless".Translate(unrest.ToStringPercent()));
             if (FairOn) sb.Append("\n").Append("LW_Inspect_Fair".Translate((fairUntilTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
             AidRequest aid = AidRequests.ActiveFor(parent.ID);
             if (aid != null) sb.Append("\n").Append("LW_Inspect_Aid".Translate(aid.commodity.label, Mathf.RoundToInt(aid.wanted - aid.delivered), (aid.deadlineTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
             else if (shortest != null) sb.Append("\n").Append("LW_Inspect_ShortOf".Translate(shortest.label, worst.ToStringByStyle(ToStringStyle.FloatTwo)));
+            if (Commissions.TownLine(this) is string order) sb.Append("\n").Append(order);
+            if (PurchaseOrders.TownLine(this) is string purchase) sb.Append("\n").Append(purchase);
             if (Prefs.DevMode) sb.Append($"\n[dev] garrison {garrison:F0} unrest {unrest:P0} trade {recentTrade:F0}");
             return sb.ToString();
         }
@@ -243,6 +277,12 @@ namespace LivingWorld
         {
             foreach (Gizmo g in Tributaries.Gizmos(Settlement)) yield return g;
             foreach (Gizmo g in HiredBands.Gizmos(this)) yield return g;
+        }
+
+        public override IEnumerable<Gizmo> GetCaravanGizmos(Caravan caravan)
+        {
+            foreach (Gizmo g in base.GetCaravanGizmos(caravan)) yield return g;
+            foreach (Gizmo g in Commissions.CaravanGizmos(this, caravan)) yield return g;
         }
 
         public static string ProsperityLabel(float p) =>
@@ -271,8 +311,36 @@ namespace LivingWorld
             Scribe_Values.Look(ref captiveNewsTick, "lw_captiveNewsTick", FactionState.Never);
             Scribe_Values.Look(ref sackedTicks, "lw_sackedTicks", FactionState.Never);
             Scribe_Values.Look(ref sackSeverity, "lw_sackSeverity");
+            Scribe_Values.Look(ref mapGarrison, "lw_mapGarrison", -1f);
+            Scribe_Values.Look(ref mapDefenders, "lw_mapDefenders");
+            Scribe_Values.Look(ref mapFactionId, "lw_mapFactionId", -1);
+            Scribe_Values.Look(ref armsSupplied, "lw_arms");
+            Scribe_Values.Look(ref armsFactionId, "lw_armsFaction", -1);
             // Stock by commodity defName, so adding/removing commodity defs keeps saves loadable.
             CommodityScribe.Look(ref stock, "lw_stock");
+            // Faith mix: written only once the town has one, so a save of a world without Ideology (or with the part off) carries nothing new.
+            if (Scribe.mode != LoadSaveMode.Saving || faithKeys != null)
+            {
+                Scribe_Collections.Look(ref faithKeys, "lw_faithKeys", LookMode.Value);
+                Scribe_Collections.Look(ref faithShares, "lw_faithShares", LookMode.Value);
+            }
+            Scribe_Values.Look(ref faithMajority, "lw_faithMajority");
+            // Peoples: written only once the town has a mix, so a save of a world without Biotech (or with the part off) carries nothing new.
+            if (Scribe.mode != LoadSaveMode.Saving || xenoKeys != null)
+            {
+                Scribe_Collections.Look(ref xenoKeys, "lw_xenoKeys", LookMode.Value);
+                Scribe_Collections.Look(ref xenoShares, "lw_xenoShares", LookMode.Value);
+            }
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && xenoKeys != null && (xenoShares == null || xenoShares.Count != xenoKeys.Count || xenoKeys.Contains(null) || xenoShares.Exists(float.IsNaN)))
+            {
+                xenoKeys = null;
+                xenoShares = null;
+            }
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && faithKeys != null && (faithShares == null || faithShares.Count != faithKeys.Count || faithKeys.Contains(null)))
+            {
+                faithKeys = null;
+                faithShares = null;
+            }
         }
     }
 

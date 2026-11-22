@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using RimWorld;
@@ -166,15 +167,37 @@ namespace LivingWorld
     [HarmonyPatch(typeof(Tradeable), nameof(Tradeable.GetPriceTooltip))]
     public static class Patch_Tradeable_GetPriceTooltip
     {
-        public static void Postfix(Tradeable __instance, ref string __result)
+        public static void Postfix(Tradeable __instance, TradeAction action, ref string __result)
         {
+            // The warning comes before the market early returns: it shows with market prices off.
+            if (action == TradeAction.PlayerSells)
+            {
+                try
+                {
+                    if (ArmsTrade.TooltipLines(MarketTrade.CurrentOrigin(), TradeSession.trader?.Faction, Commodities.Of(__instance.ThingDef)) is string arms) __result += "\n\n" + arms;
+                }
+                catch (Exception e) { LWLog.ErrorOnce("arms tooltip: " + e, 0x4c57a202); }
+            }
             if (__instance.IsCurrency) return;
             float f = MarketTrade.PlayerPriceFactor(__instance.ThingDef, out CompSettlementLife origin, out CommodityDef c);
-            if (origin == null || (Mathf.Abs(f - 1f) < 0.01f && Mathf.Abs(origin.fame) < 0.05f && !origin.FairOn)) return;
-            string why = (f > 1f ? "LW_Market_Scarce" : "LW_Market_Plentiful").Translate(c.label);
-            __result += "\n\n" + "LW_Market_Tooltip".Translate(origin.Settlement.Label, f.ToString("F2"), why);
-            if (Mathf.Abs(origin.fame) > 0.05f) __result += "\n" + "LW_Market_Fame".Translate(origin.fame.ToStringPercent());
-            if (origin.FairOn) __result += "\n" + "LW_Market_Fair".Translate();
+            if (origin == null) return;
+            bool lines = Mathf.Abs(f - 1f) >= 0.01f || Fame.Shown(origin) || origin.FairOn;
+            if (lines)
+            {
+                string why = (f > 1f ? "LW_Market_Scarce" : "LW_Market_Plentiful").Translate(c.label);
+                __result += "\n\n" + "LW_Market_Tooltip".Translate(origin.Settlement.Label, f.ToString("F2"), why);
+                if (Fame.PriceLine(origin, action == TradeAction.PlayerBuys) is string fame) __result += "\n" + fame;
+                if (origin.FairOn) __result += "\n" + "LW_Market_Fair".Translate();
+            }
+            // A town the Markets page found that pays more: named with or without the lines above (it needs no scarcity, fame or fair).
+            if (action != TradeAction.PlayerSells) return;
+            try
+            {
+                if (TradePlanner.BetterMarket(origin, c, out SellRow row))
+                    __result += (lines ? "\n" : "\n\n") + "LW_Market_Better".Translate(row.town.Settlement.Label.Named("TOWN"), row.factor.ToString("F2").Named("FACTOR"), c.label.Named("GOOD"),
+                        row.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"));
+            }
+            catch (Exception e) { LWLog.ErrorOnce("better market tooltip: " + e, 0x4c57a203); }
         }
     }
 
@@ -185,7 +208,7 @@ namespace LivingWorld
         public static void Prefix(TradeDeal __instance, out List<(CommodityDef, float, float)> __state)
         {
             __state = null;
-            if (!LivingWorldMod.Settings.marketPrices || MarketTrade.CurrentOrigin() == null) return;
+            if (!(LivingWorldMod.Settings.marketPrices || LivingWorldMod.Settings.armsTrade) || MarketTrade.CurrentOrigin() == null) return;
             __state = new List<(CommodityDef, float, float)>();
             foreach (Tradeable t in __instance.AllTradeables)
             {
@@ -200,9 +223,16 @@ namespace LivingWorld
 
         public static void Postfix(bool actuallyTraded, List<(CommodityDef, float, float)> __state)
         {
-            if (!actuallyTraded || __state == null || __state.Count == 0) return;
+            if (__state == null || __state.Count == 0) return;
             CompSettlementLife origin = MarketTrade.CurrentOrigin();
-            if (origin != null) MarketTrade.ApplyDeal(origin, __state);
+            if (origin == null) return;
+            if (actuallyTraded && LivingWorldMod.Settings.marketPrices) MarketTrade.ApplyDeal(origin, __state);
+            // A gift hands the things over whatever goodwill it buys (vanilla's actuallyTraded is false for a gift that buys none).
+            if ((actuallyTraded || TradeSession.giftMode) && LivingWorldMod.Settings.armsTrade)
+            {
+                try { ArmsTrade.Notify_Deal(origin, TradeSession.trader?.Faction, __state, TradeSession.playerNegotiator); }
+                catch (Exception e) { LWLog.ErrorOnce("arms deal: " + e, 0x4c57a201); }
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -12,7 +13,7 @@ namespace LivingWorld.Testing
     /// Autotest for the storyteller bridge: fires a raid and a trade caravan the way the storyteller does (not forced),
     /// expects them to travel as world parties, arrive, and the survivors to head home.
     /// </summary>
-    public static class BridgeChecks
+    public static partial class BridgeChecks
     {
         private static bool fired, probed, roadTraded, neighboured;
         private static readonly HashSet<int> refired = new HashSet<int>();
@@ -27,6 +28,9 @@ namespace LivingWorld.Testing
         private static readonly List<string> probeProblems = new List<string>();
         private static int probeTradeables, probeHours;
         private static bool probeHadNegotiator, probeSawTrader;
+        private static bool retryTested;
+        private static readonly List<string> retryProblems = new List<string>();
+        private static PawnsArrivalModeDef noSpotMode;
 
         public static void Register()
         {
@@ -43,6 +47,14 @@ namespace LivingWorld.Testing
                 }
             });
             AutoTest.Hourly.Add(Hourly);
+            // Military aid from a real town (BridgeChecks.Aid.cs): a9 straddles the halfway reload, its call made before the state is snapshotted.
+            if (AutoTest.Plan == "normal")
+            {
+                AutoTest.BeforeSave.Insert(0, AidBeforeSave);
+                AutoTest.AfterReload.Add(AidAfterReload);
+                AutoTest.BeforeSave.Insert(0, TraderBeforeSave);
+                AutoTest.AfterReload.Add(TraderAfterReload);
+            }
             AutoTest.DailyMetrics.Add(() =>
                 $"bridge visitLords={Bridge.StatVisitLords} warBands={Bridge.StatWarBands} merchants={Bridge.StatMerchants} visitors={Bridge.StatVisitors} raidsArrived={Bridge.StatRaidsArrived} tradesArrived={Bridge.StatTradesArrived} visitsArrived={Bridge.StatVisitsArrived} returns={Bridge.StatReturns} parties={WorldParty.All.Count} contexts={LivingWorldComponent.Instance.contexts.Count}");
             AutoTest.Checks.Add(Checks);
@@ -51,6 +63,7 @@ namespace LivingWorld.Testing
         private static void Hourly()
         {
             if (Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_GameEnded>().Any()) colonyWiped = true;
+            AidHourly();
             if (AutoTest.Plan == "roadtrade" && roadCaravan != null && !roadTraded) TryRoadTrade();
             // Traders can only trade once they reached their spot: retry hourly for a day.
             if (!probed && Bridge.StatTradesArrived > 0)
@@ -63,6 +76,7 @@ namespace LivingWorld.Testing
                     probeProblems.AddRange(found);
                 }
             }
+            if ((AutoTest.Plan == "normal" || AutoTest.Plan == "bridge") && !retryTested && fired && Find.TickManager.TicksGame > GenDate.TicksPerHour * 2) RaidRetryTests();
             if (AutoTest.Plan == "normal" && !ropeTested && fired && Find.TickManager.TicksGame > GenDate.TicksPerHour * 3) RopeSwapTest();
             if (AutoTest.Plan == "normal") CommissionStep();
             if (AutoTest.Plan == "normal" && !audienceTested && Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_RulerAudience>().FirstOrDefault() is ChoiceLetter_RulerAudience audience)
@@ -229,7 +243,7 @@ namespace LivingWorld.Testing
         private static string inspectText;
 
         /// <summary>Goods as the colony would have made them, set aside (forbidden) as the order letter says.</summary>
-        private static void Stock(Map map, ThingDef def, int count)
+        internal static void Stock(Map map, ThingDef def, int count)
         {
             while (count > 0)
             {
@@ -238,6 +252,20 @@ namespace LivingWorld.Testing
                 count -= t.stackCount;
                 if (GenPlace.TryPlaceThing(t, map.Center, map, ThingPlaceMode.Near, out Thing placed)) placed.SetForbidden(true, warnOnFail: false);
             }
+        }
+
+        /// <summary>
+        /// The end-of-run verdict on the order the run took: a merchant who came back must have delivered and been paid. One who was killed on the map
+        /// (the run's raids, a berserk pawn or a mad animal fire at whoever is there) cannot deliver: the order must be over (its silver back with the
+        /// faction), and the run says it did not judge the delivery.
+        /// </summary>
+        /// <remarks><paramref name="alive"/> means the pawn is not dead: a merchant who retired, was captured or joined is alive here (their order may be on an heir), so an unpaid return fails.</remarks>
+        internal static (string problem, string skip) CommissionVerdict(string name, int visits, bool alive, bool orderOpen, int paid)
+        {
+            if (visits < 2 || paid > 0) return (null, null);
+            if (alive) return ($"commission: {name} came back but the order was not delivered and paid (paid {paid})", null);
+            if (orderOpen) return ($"commission: {name} died and the order is still open", null);
+            return (null, $"commission delivery skipped: {name} died before the hand-over");
         }
 
         /// <summary>A merchant's order: accept it, stock the goods; when they return, hand them over and get paid.</summary>
@@ -328,6 +356,565 @@ namespace LivingWorld.Testing
             if (swapped) figure.Kill(null);
         }
 
+        // ---- Raid retry (specs/raid-retry.md, rev 2) ----
+
+        /// <summary>Test arrival mode that never finds a spawn spot, like a colony walled in at the map's edge.</summary>
+        public class PawnsArrivalModeWorker_NoSpot : PawnsArrivalModeWorker
+        {
+            public override void Arrive(List<Pawn> pawns, IncidentParms parms) { }
+
+            public override bool TryResolveRaidSpawnCenter(IncidentParms parms) => false;
+        }
+
+        /// <summary>The bridge's counters, put back after a test so its war bands never count for the run's own checks.</summary>
+        private readonly struct BridgeStats
+        {
+            private readonly int bands, arrived, retries, noWayIn, noPawns, turnedBack, merchants, tradesArrived, returns;
+            private readonly Dictionary<string, int> messages;
+
+            private BridgeStats(int bands, int arrived, int retries, int noWayIn, int noPawns, int turnedBack, int merchants, int tradesArrived, int returns, Dictionary<string, int> messages)
+            {
+                this.merchants = merchants;
+                this.tradesArrived = tradesArrived;
+                this.returns = returns;
+                this.bands = bands;
+                this.arrived = arrived;
+                this.retries = retries;
+                this.noWayIn = noWayIn;
+                this.noPawns = noPawns;
+                this.turnedBack = turnedBack;
+                this.messages = messages;
+            }
+
+            public static BridgeStats Take() => new BridgeStats(Bridge.StatWarBands, Bridge.StatRaidsArrived, Bridge.StatRaidRetries, Bridge.StatRaidNoWayIn,
+                Bridge.StatRaidNoPawns, Bridge.StatWarBandsTurnedBack, Bridge.StatMerchants, Bridge.StatTradesArrived, Bridge.StatReturns, new Dictionary<string, int>(Bridge.StatTurnBackMessages));
+
+            /// <summary>Every counter this restores is what it was when <paramref name="then"/> was taken (after a <see cref="Restore"/>: a counter it forgot shows).</summary>
+            public bool Same(BridgeStats then) =>
+                bands == then.bands && arrived == then.arrived && retries == then.retries && noWayIn == then.noWayIn && noPawns == then.noPawns && turnedBack == then.turnedBack
+                && merchants == then.merchants && tradesArrived == then.tradesArrived && returns == then.returns
+                && messages.Count == then.messages.Count && messages.All(m => then.messages.TryGetValue(m.Key, out int n) && n == m.Value);
+
+            public int Arrived => Bridge.StatRaidsArrived - arrived;
+            public int Retries => Bridge.StatRaidRetries - retries;
+            public int NoWayIn => Bridge.StatRaidNoWayIn - noWayIn;
+            public int NoPawns => Bridge.StatRaidNoPawns - noPawns;
+            public int Message(string key) => (Bridge.StatTurnBackMessages.TryGetValue(key, out int now) ? now : 0) - (messages.TryGetValue(key, out int then) ? then : 0);
+
+            public void Restore()
+            {
+                Bridge.StatWarBands = bands;
+                Bridge.StatRaidsArrived = arrived;
+                Bridge.StatRaidRetries = retries;
+                Bridge.StatRaidNoWayIn = noWayIn;
+                Bridge.StatRaidNoPawns = noPawns;
+                Bridge.StatWarBandsTurnedBack = turnedBack;
+                Bridge.StatMerchants = merchants;
+                Bridge.StatTradesArrived = tradesArrived;
+                Bridge.StatReturns = returns;
+                Bridge.StatTurnBackMessages.Clear();
+                foreach (KeyValuePair<string, int> m in messages) Bridge.StatTurnBackMessages[m.Key] = m.Value;
+            }
+        }
+
+        /// <summary>Puts the bridge's counters back to <paramref name="at"/> and says so in <paramref name="problems"/> when one is not (a counter <see cref="BridgeStats.Restore"/> forgot).</summary>
+        private static void CloseCounters(BridgeStats at, List<string> problems, string half)
+        {
+            at.Restore();
+            if (!BridgeStats.Take().Same(at)) problems.Add($"{half}: the bridge counters were not all put back");
+        }
+
+        /// <summary>What the spec asks of the retry: a failed generation is rolled again this many times (the code's own constant is not
+        /// used here, or a code that rolls less would be judged by what it does).</summary>
+        private const int SpecRerolls = 2;
+
+        private static readonly System.Reflection.FieldInfo LiveMessagesField = AccessTools.Field(typeof(Messages), "liveMessages");
+
+        /// <summary>
+        /// What the retry tests' war bands and raids touch, and what is put back afterwards: the registered figures (figures are off while
+        /// the tests run, so none is registered or swapped into a test band; the list is compared and restored), the chronicle entries,
+        /// letters (stack and archive), live messages and their archive entries, raid count, last raid faction and garrisons the tests
+        /// added or changed, and the random stream (fixed while they run: the same draws on every run of a world, nothing taken from the
+        /// run's own). Pawn generation returns fresh, unrelated pawns meanwhile (<see cref="Patch_PawnGenerator_FreshUnrelated"/>), and
+        /// afterwards it is checked that no world pawn that existed before was removed and none gained a relation. Not restored: the
+        /// bridge's counters (<see cref="BridgeStats"/> does that), the chronicle's minor-entry count, and anything else a test raid's
+        /// arrival or lord touches on the map (the raiders themselves are destroyed).
+        /// </summary>
+        private sealed class Isolation
+        {
+            private readonly bool figuresSetting;
+            private readonly List<Figure> figures;
+            private readonly int chronicleMark, raids;
+            private readonly HashSet<Letter> letters;
+            private readonly List<IArchivable> archive;
+            private readonly List<Message> messages;
+            private readonly Map map;
+            private readonly Faction lastRaidFaction;
+            private readonly List<(CompSettlementLife life, float garrison)> garrisons = new List<(CompSettlementLife, float)>();
+            private readonly Dictionary<Pawn, int> relations = new Dictionary<Pawn, int>();
+            private readonly List<Pawn> worldPawns;
+
+            private Isolation(Map map, IEnumerable<Faction> factions)
+            {
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                this.map = map;
+                figuresSetting = LivingWorldMod.Settings.figures;
+                figures = comp.figures.ToList();
+                chronicleMark = comp.NextId();
+                raids = Find.StoryWatcher.statsRecord.numRaidsEnemy;
+                lastRaidFaction = map.StoryState.lastRaidFaction;
+                letters = new HashSet<Letter>(Find.LetterStack.LettersListForReading);
+                archive = Find.Archive.ArchivablesListForReading.ToList();
+                messages = (LiveMessagesField?.GetValue(null) as List<Message>)?.ToList();
+                foreach (Faction f in factions)
+                    foreach (CompSettlementLife s in comp.StateFor(f)?.settlements ?? new List<CompSettlementLife>())
+                        garrisons.Add((s, s.garrison));
+                worldPawns = Find.WorldPawns.AllPawnsAlive.ToList();
+                foreach (Pawn pawn in worldPawns.Concat(map.mapPawns.FreeColonists))
+                    if (pawn.relations != null) relations[pawn] = pawn.relations.DirectRelations.Count;
+            }
+
+            public static Isolation Take(Map map, IEnumerable<Faction> factions)
+            {
+                var iso = new Isolation(map, factions);
+                Patch_PawnGenerator_FreshUnrelated.Enable();
+                LivingWorldMod.Settings.figures = false;
+                Rand.PushState(0x52414944);
+                return iso;
+            }
+
+            /// <summary>Puts everything back; says so if a figure, a world pawn or a relation was touched all the same.</summary>
+            public string Restore()
+            {
+                Rand.PopState();
+                Patch_PawnGenerator_FreshUnrelated.Disable();
+                LivingWorldMod.Settings.figures = figuresSetting;
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                var problems = new List<string>();
+                if (!comp.figures.SequenceEqual(figures)) problems.Add("the test war bands changed the registered figures");
+                comp.figures.Clear();
+                comp.figures.AddRange(figures);
+                comp.chronicle.entries.RemoveAll(e => e.id > chronicleMark);
+                foreach (Letter l in Find.LetterStack.LettersListForReading.ToList())
+                    if (!letters.Contains(l)) Find.LetterStack.RemoveLetter(l);
+                // Messages first: a message is exempt from the archive's culling while it is live, so the archive is rebuilt with the live list back.
+                if (messages != null && LiveMessagesField.GetValue(null) is List<Message> live)
+                {
+                    live.Clear();
+                    live.AddRange(messages);
+                }
+                else problems.Add("the live messages could not be restored");
+                RestoreArchive();
+                Find.StoryWatcher.statsRecord.numRaidsEnemy = raids;
+                map.StoryState.lastRaidFaction = lastRaidFaction;
+                foreach ((CompSettlementLife life, float garrison) in garrisons) life.garrison = garrison;
+                Pawn removed = worldPawns.FirstOrDefault(p => p.Destroyed || !Find.WorldPawns.Contains(p));
+                if (removed != null) problems.Add($"a world pawn of before ({removed.LabelShort}) was removed or destroyed");
+                Pawn related = relations.Where(r => r.Key.relations != null && r.Key.relations.DirectRelations.Count > r.Value).Select(r => r.Key).FirstOrDefault();
+                if (related != null) problems.Add($"{related.LabelShort} gained a relation");
+                if (!Find.Archive.ArchivablesListForReading.SequenceEqual(archive)) problems.Add("the archive was not restored as it was");
+                if (messages != null && LiveMessagesField.GetValue(null) is List<Message> after && !after.SequenceEqual(messages)) problems.Add("the live messages were not restored as they were");
+                return problems.Count == 0 ? null : string.Join("; ", problems);
+            }
+
+            /// <summary>The archive as it was: the test's letters and messages out, and whatever their entries culled back in. The snapshot
+            /// goes back into the list as it is (<c>Archive.Add</c> would cull again, and the snapshot may be over the limit already).</summary>
+            private void RestoreArchive()
+            {
+                var before = new HashSet<IArchivable>(archive);
+                List<IArchivable> list = Find.Archive.ArchivablesListForReading;
+                foreach (IArchivable a in list.ToList())
+                    if (!before.Contains(a)) Find.Archive.Remove(a);
+                list.Clear();
+                list.AddRange(archive);
+            }
+        }
+
+        private static readonly List<WorldParty> testBands = new List<WorldParty>();
+
+        private static void RetryResult(string name, string result)
+        {
+            Log.Message($"[LivingWorld:test] raid retry, {name}: {result}");
+            if (result.StartsWith("FAILED")) retryProblems.Add($"raid retry, {name}: {result}");
+        }
+
+        /// <summary>One case: a throw is that case's failure (the others still run), and what it queued or left on the map goes.</summary>
+        private static void Case(Map map, string name, System.Action run)
+        {
+            try
+            {
+                run();
+            }
+            catch (System.Exception e)
+            {
+                RetryResult(name, "FAILED, threw " + e);
+            }
+            finally
+            {
+                Bridge.TestRaidFaults.Clear();
+                foreach (WorldParty band in testBands) RetireBand(map, band);
+                testBands.Clear();
+            }
+        }
+
+        /// <summary>
+        /// A war band as the storyteller sends one (not forced), through the bridge's own dispatch: a refusal leaves nothing behind (the
+        /// raid must not happen the vanilla way). Null if none set out.
+        /// </summary>
+        private static WorldParty DispatchBand(Map map, Faction enemy, float points, PawnsArrivalModeDef arrival, int? seed, int? sourceId = null)
+        {
+            IncidentParms raid = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
+            raid.faction = enemy;
+            raid.points = points;
+            raid.raidStrategy = RaidStrategyDefOf.ImmediateAttack;
+            raid.raidArrivalMode = arrival;
+            raid.pawnGroupMakerSeed = seed;
+            if (sourceId.HasValue) Bridge.PreferredSource[enemy.loadID] = sourceId.Value;
+            bool dispatched = Bridge.TryDispatchRaid(IncidentDefOf.RaidEnemy, raid);
+            Bridge.PreferredSource.Remove(enemy.loadID);
+            WorldParty band = dispatched ? WorldParty.All.FirstOrDefault(x => x.kind == LWPartyDefOf.LW_WarBand && x.deferredParms == raid) : null;
+            if (band != null) testBands.Add(band);
+            return band;
+        }
+
+        /// <summary>The raiders a test band brought leave again at once (they must not decide the colony's fate; they are plain generated
+        /// pawns, the figures being off), and its strength goes home. Does nothing for a band already retired.</summary>
+        private static int RetireBand(Map map, WorldParty band)
+        {
+            if (band.Destroyed) return 0;
+            int raiders = 0;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            foreach (Lord lord in map.lordManager.lords.ToList())
+            {
+                if (Bridge.ContextOf(lord)?.partyId != band.ID) continue;
+                foreach (Pawn pawn in lord.ownedPawns.ToList())
+                {
+                    raiders++;
+                    pawn.Destroy();
+                }
+                if (map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
+            }
+            comp.contexts.RemoveAll(c => c.partyId == band.ID);
+            CompSettlementLife life = band.Origin?.GetComponent<CompSettlementLife>();
+            if (life != null && life.initialized) life.garrison += band.strengthPaid;
+            band.Disband();
+            return raiders;
+        }
+
+        private static string Trace(IEnumerable<Bridge.RaidAttempt> attempts) =>
+            string.Join(", ", attempts.Select(a => $"{a.arrival} {a.points:F0}->{a.pointsAfter:F0} seed={(a.seed.HasValue ? a.seed.ToString() : "none")} {a.result}"));
+
+        /// <summary>The first seed whose group maker draw yields nobody at the points the raid will have after vanilla adjusted them, or null.</summary>
+        private static int? FindEmptyGroupSeed(Map map, Faction enemy, float rawPoints, PawnsArrivalModeDef arrival, out float adjusted)
+        {
+            adjusted = IncidentWorker_Raid.AdjustedRaidPoints(rawPoints, arrival, RaidStrategyDefOf.ImmediateAttack, enemy, PawnGroupKindDefOf.Combat, map);
+            // Vanilla logs an error when no maker can field anyone at all: that is another failure, not this one.
+            if (!PawnGroupMakerUtility.CanGenerateAnyNormalGroup(enemy, adjusted)) return null;
+            var parms = new IncidentParms { target = map, faction = enemy, points = adjusted, raidStrategy = RaidStrategyDefOf.ImmediateAttack, raidArrivalMode = arrival };
+            for (int seed = 1; seed <= 600; seed++)
+            {
+                parms.pawnGroupMakerSeed = seed;
+                PawnGroupMakerParms groupParms = IncidentParmsUtility.GetDefaultPawnGroupMakerParms(PawnGroupKindDefOf.Combat, parms);
+                if (!PawnGroupMakerUtility.GeneratePawnKindsExample(groupParms).Any()) return seed;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The war band's raid retry, case by case (normal, bridge). Each runs synchronously on its own war band(s); the bridge's counters and
+        /// everything else the bands touch are put back afterwards (see <see cref="Isolation"/>), so only the run's own raids are judged by the
+        /// final checks and the rest of the plan is the plan it would have been. A case fails only when the code under test misbehaves: where
+        /// correct code can end differently by chance (vanilla's empty group maker), that is reported as skipped, with the trace.
+        /// </summary>
+        private static void RaidRetryTests()
+        {
+            retryTested = true;
+            Map map = Find.AnyPlayerHomeMap;
+            if (map == null || !Bridge.RaidWorkerSwapped || !LivingWorldMod.Settings.raidsAsWarBands)
+            {
+                Log.Message("[LivingWorld:test] raid retry tests skipped: no colony map, or war bands are off");
+                return;
+            }
+            List<Faction> enemies = Find.FactionManager.AllFactionsListForReading
+                .Where(f => FactionState.IsSimulated(f) && f.HostileTo(Faction.OfPlayer) && !LivingWorldComponent.Instance.TributeTruce(f) && LivingWorldComponent.Instance.StateFor(f)?.settlements.Any(s => s.Active) == true)
+                .OrderBy(f => Bridge.NearestSettlement(f, map.Tile) is Settlement s ? Find.WorldGrid.ApproxDistanceInTiles(s.Tile, map.Tile) : 9999f).ToList();
+            if (enemies.Count == 0)
+            {
+                Log.Message("[LivingWorld:test] raid retry tests skipped: no hostile faction with an active town");
+                return;
+            }
+            // The run's forced first failure belongs to the run's own first war band, not to these.
+            bool forced = Bridge.TestFailNextRaid;
+            Bridge.TestFailNextRaid = false;
+            BridgeStats stats = BridgeStats.Take();
+            Isolation isolation = Isolation.Take(map, enemies);
+            try
+            {
+                Case(map, "seeded regression", () => SeededRegression(map, enemies));
+                Case(map, "edge cell cache", () => EdgeCellCacheKept(map));
+                Faction enemy = enemies.FirstOrDefault(f => Bridge.PartiesAllowed(f) && Bridge.PickSource(f, map.Tile, needStrength: true) != null);
+                if (enemy == null)
+                {
+                    RetryResult("held back", "skipped (no war band could set out)");
+                    RetryResult("no way in", "skipped (no war band could set out)");
+                }
+                else
+                {
+                    Case(map, "held back", () => AllRollsFail(map, enemy));
+                    Case(map, "no way in", () => NoWayInControl(map, enemy));
+                }
+            }
+            finally
+            {
+                Bridge.TestRaidFaults.Clear();
+                // A raid that came without the generation patch seeing a request means the patch never applied, and the check below proves nothing.
+                int seen = Patch_PawnGenerator_FreshUnrelated.Seen;
+                string touched = isolation.Restore();
+                if (stats.Arrived > 0 && seen == 0) touched = "the fresh-pawn patch never saw a request" + (touched != null ? "; " + touched : "");
+                if (touched != null) RetryResult("isolation", "FAILED, " + touched);
+                stats.Restore();
+                Bridge.TestFailNextRaid = forced;
+            }
+        }
+
+        private static readonly System.Reflection.FieldInfo EdgeCellsField = AccessTools.Field(typeof(CellFinder), "mapEdgeCells");
+        private static readonly System.Reflection.FieldInfo EdgeCellsSizeField = AccessTools.Field(typeof(CellFinder), "mapEdgeCellsSize");
+
+        /// <summary>
+        /// The spawn spot probe leaves <c>CellFinder</c>'s edge cell cache as it found it: the list (same reference, same order) and the map
+        /// size it was built for. The search is forced onto the cache (its first 100 draws are refused), with a cache built for another
+        /// size (rebuilt by the search), one for this size (shuffled in place) and none, each leaving normally and by a throw. Without the
+        /// size put back, a list of another map's cells would stay under this map's size.
+        /// </summary>
+        private static void EdgeCellCacheKept(Map map)
+        {
+            if (EdgeCellsField == null || EdgeCellsSizeField == null)
+            {
+                RetryResult("edge cell cache", "skipped (CellFinder's cache fields were not found)");
+                return;
+            }
+            object gameList = EdgeCellsField.GetValue(null);
+            object gameSize = EdgeCellsSizeField.GetValue(null);
+            try
+            {
+                var elsewhere = new IntVec3(map.Size.x + 1, 0, map.Size.z + 1);
+                var cases = new (string name, bool cached, IntVec3 size)[] { ("another size", true, elsewhere), ("this size", true, map.Size), ("no cache", false, elsewhere) };
+                var problems = new List<string>();
+                foreach ((string name, bool cached, IntVec3 size) in cases)
+                    foreach (bool throws in new[] { false, true })
+                    {
+                        var list = cached ? Enumerable.Range(0, 8).Select(i => new IntVec3(i, 0, 1)).ToList() : null;
+                        List<IntVec3> order = list?.ToList();
+                        EdgeCellsField.SetValue(null, list);
+                        EdgeCellsSizeField.SetValue(null, size);
+                        int calls = 0;
+                        try
+                        {
+                            Bridge.KeepingEdgeCells(() =>
+                            {
+                                CellFinder.TryFindRandomEdgeCellWith(c => ++calls > 100, map, 0f, out _);
+                                if (throws) throw new System.InvalidOperationException("test");
+                                return true;
+                            });
+                        }
+                        catch (System.InvalidOperationException) when (throws) { }
+                        string label = name + (throws ? ", thrown" : "");
+                        if (calls <= 100) problems.Add($"{label}: the search never reached the cache, nothing was tested");
+                        else if (!ReferenceEquals(EdgeCellsField.GetValue(null), list)) problems.Add($"{label}: the list is not the one from before");
+                        else if (!((IntVec3)EdgeCellsSizeField.GetValue(null)).Equals(size)) problems.Add($"{label}: the size is {EdgeCellsSizeField.GetValue(null)}, not {size}");
+                        else if (list != null && !list.SequenceEqual(order)) problems.Add($"{label}: the list is in another order");
+                    }
+                RetryResult("edge cell cache", problems.Count == 0 ? "ok" : "FAILED, " + string.Join("; ", problems));
+            }
+            finally
+            {
+                EdgeCellsField.SetValue(null, gameList);
+                EdgeCellsSizeField.SetValue(null, gameSize);
+            }
+        }
+
+        /// <summary>
+        /// The flake: a group maker that yields nobody at the band's points (Core's Pirate has a snipers-only one, 110 per pawn, while a
+        /// pawn may take only about a third of 270 points) fails the raid silently. The seed picks that maker. Before the fix the retry
+        /// kept the seed (the same maker again, whatever the arrival: every drop mode leaves enough points for it to stay a candidate) and
+        /// compounded the adjusted points, so it failed too; now the second attempt starts from the raw points with the seed cleared.
+        /// Also checks that the retry starts from the raw points (EdgeWalkInGroups takes a tenth off the points of every attempt).
+        /// The re-rolls are free draws of vanilla's: if every one of them comes up empty anyway (about 0.3 %), correct code ends the same
+        /// way, so that is a skip, never a failure; a retry that keeps the seed, changes the arrival or gives up early is a failure.
+        /// </summary>
+        private static void SeededRegression(Map map, List<Faction> enemies)
+        {
+            const float points = 300f;
+            Faction enemy = null;
+            int? seed = null;
+            float adjusted = 0f;
+            bool anyEmptyMaker = false;
+            foreach (Faction f in enemies)
+            {
+                seed = FindEmptyGroupSeed(map, f, points, PawnsArrivalModeDefOf.EdgeWalkInGroups, out adjusted);
+                if (!seed.HasValue) continue;
+                anyEmptyMaker = true;
+                // The first enemy with such a maker that can also send a band: the nearest may be at its limit of parties.
+                if (!Bridge.PartiesAllowed(f) || Bridge.PickSource(f, map.Tile, needStrength: true) == null) continue;
+                enemy = f;
+                break;
+            }
+            if (enemy == null)
+            {
+                string why = anyEmptyMaker ? "no war band could set out" : "no hostile faction has a group maker that yields nobody at these points";
+                RetryResult("seeded regression", "skipped (" + why + ")");
+                RetryResult("points restored", "skipped (" + why + ")");
+                return;
+            }
+            WorldParty band = DispatchBand(map, enemy, points, PawnsArrivalModeDefOf.EdgeWalkInGroups, seed);
+            if (band == null)
+            {
+                RetryResult("seeded regression", "skipped (the war band did not set out)");
+                RetryResult("points restored", "skipped (the war band did not set out)");
+                return;
+            }
+            Bridge.RaidAttempts.Clear();
+            bool ok = Bridge.ExecuteDeferred(band, ContextKind.Raid, out DeferredOutcome outcome);
+            List<Bridge.RaidAttempt> attempts = Bridge.RaidAttempts.ToList();
+            int raiders = RetireBand(map, band);
+            string trace = Trace(attempts);
+            string header = $"{enemy.Name} seed {seed} (adjusted {adjusted:F0})";
+            if (attempts.Count == 0 || attempts[0].result == DeferredOutcome.Done)
+            {
+                // The draw did not repeat (an age restriction changed the points): nothing was reproduced, which is said, not passed.
+                RetryResult("seeded regression", $"skipped, the first attempt did not fail ({header}: {trace})");
+                RetryResult("points restored", "skipped, the first attempt did not fail");
+                return;
+            }
+            Bridge.RaidAttempt first = attempts[0];
+            List<Bridge.RaidAttempt> later = attempts.Skip(1).ToList();
+            string detail = $"({header}: {trace}; {raiders} raiders)";
+            string regression;
+            if (first.result != DeferredOutcome.NoPawns) regression = $"FAILED, the seeded attempt ended {first.result}, not NoPawns {detail}";
+            else if (later.Count == 0) regression = $"FAILED, the raid was not rolled again after nobody came out: {outcome} {detail}";
+            else if (later.Any(a => a.seed.HasValue)) regression = $"FAILED, a retry kept the group seed {detail}";
+            else if (later.Any(a => a.arrival != first.arrival)) regression = $"FAILED, a retry changed the arrival {detail}";
+            else if (later[later.Count - 1].result != DeferredOutcome.Done)
+                regression = attempts.Count == 1 + SpecRerolls && later.All(a => a.result == DeferredOutcome.NoPawns)
+                    ? $"skipped, every re-roll drew the empty maker too (chance, about 0.3 %) {detail}"
+                    : $"FAILED, the raid did not come: {outcome} after {attempts.Count} attempts, the spec rolls up to {1 + SpecRerolls} times {detail}";
+            else if (!ok || outcome != DeferredOutcome.Done) regression = $"FAILED, the last attempt came but the outcome is {outcome} {detail}";
+            else if (raiders == 0) regression = $"FAILED, the raid came without pawns {detail}";
+            else regression = $"ok {detail}";
+            RetryResult("seeded regression", regression);
+            string restored = Mathf.Approximately(first.pointsAfter, first.points) ? "skipped, the failed attempt left the points as they were"
+                : later.Count == 0 ? "FAILED, no second attempt to start from the raw points"
+                : later.Any(a => !Mathf.Approximately(a.points, points)) ? $"FAILED, a retry started from {later.First(a => !Mathf.Approximately(a.points, points)).points:F0} points, not the raw {points:F0} (first attempt left {first.pointsAfter:F0})"
+                : "ok";
+            RetryResult("points restored", restored);
+        }
+
+        /// <summary>
+        /// Every roll comes up empty: the band turns back with its own message, counted as NoPawns (after three rolls, not before), and
+        /// its strength is back in the garrison. Fired explicitly through the band's arrival, like the world does, not through the run's own
+        /// raids. The arrival is one that always finds its spot, so the faults are the only thing that fails.
+        /// </summary>
+        private static void AllRollsFail(Map map, Faction enemy)
+        {
+            // From the town with the most men, so that the strength it pays is the band's whole strength.
+            CompSettlementLife strongest = LivingWorldComponent.Instance.StateFor(enemy).settlements.Where(s => s.Active).OrderByDescending(s => s.garrison).FirstOrDefault();
+            WorldParty band = DispatchBand(map, enemy, 150f, PawnsArrivalModeDefOf.EdgeWalkInGroups, null, strongest?.Settlement.ID);
+            if (band == null)
+            {
+                RetryResult("held back", "skipped (the war band did not set out)");
+                return;
+            }
+            CompSettlementLife life = band.Origin?.GetComponent<CompSettlementLife>();
+            float garrisonAfterDispatch = life?.garrison ?? 0f;
+            BridgeStats stats = BridgeStats.Take();
+            Bridge.RaidAttempts.Clear();
+            for (int i = 0; i < 1 + SpecRerolls; i++) Bridge.TestRaidFaults.Enqueue(DeferredOutcome.NoPawns);
+            bool arrived = band.kind.Worker.ArrivedAtDestination(band);
+            List<Bridge.RaidAttempt> attempts = Bridge.RaidAttempts.ToList();
+            var problems = new List<string>();
+            if (arrived) problems.Add("the band reported a raid");
+            if (stats.NoPawns != 1) problems.Add($"StatRaidNoPawns +{stats.NoPawns}");
+            if (stats.NoWayIn != 0) problems.Add($"StatRaidNoWayIn +{stats.NoWayIn}");
+            if (stats.Retries != SpecRerolls) problems.Add($"retries +{stats.Retries}, not {SpecRerolls}");
+            if (stats.Message("LW_WarBandHeldBack") != 1) problems.Add($"LW_WarBandHeldBack x{stats.Message("LW_WarBandHeldBack")}");
+            if (stats.Message("LW_WarBandTurnedBack") != 0) problems.Add($"LW_WarBandTurnedBack x{stats.Message("LW_WarBandTurnedBack")}");
+            if (attempts.Count != 1 + SpecRerolls || attempts.Any(a => a.result != DeferredOutcome.NoPawns)) problems.Add("attempts: " + Trace(attempts));
+            if (band.phase != PartyPhase.Returning) problems.Add($"phase {band.phase}");
+            if (band.deferredParms != null) problems.Add("deferredParms kept");
+            // What went home is what it took: the band's own way home (ArrivedHome) puts it all back into the garrison.
+            if (!band.Destroyed && life != null && life.initialized && band.strengthPaid > 0f)
+            {
+                band.kind.Worker.ArrivedHome(band);
+                if (!Mathf.Approximately(life.garrison, garrisonAfterDispatch + band.strengthPaid))
+                    problems.Add($"garrison {life.garrison:F0} after the band came home, expected {garrisonAfterDispatch + band.strengthPaid:F0} (took {band.strengthPaid:F0})");
+                band.Disband();
+            }
+            RetryResult("held back", problems.Count == 0 ? $"ok (paid {band.strengthPaid:F0}, {enemy.Name})" : "FAILED, " + string.Join("; ", problems));
+        }
+
+        /// <summary>
+        /// No way in: an arrival that cannot resolve a spawn spot is replaced by a walk-in one (the band marched, so never a drop), and
+        /// when that fails too the band turns back with the generic message and is counted as NoWayIn. The first case asserts the first
+        /// attempt and the re-pick; what the re-pick then rolls is vanilla's (a snipers-only maker may come up empty and be rolled again,
+        /// which is the retry working), so only the same arrival, a walk-in one, and the outcome are asserted.
+        /// </summary>
+        private static void NoWayInControl(Map map, Faction enemy)
+        {
+            noSpotMode ??= new PawnsArrivalModeDef { defName = "LW_TestNoSpot", workerClass = typeof(PawnsArrivalModeWorker_NoSpot), walkIn = true };
+            WorldParty band = DispatchBand(map, enemy, 150f, PawnsArrivalModeDefOf.EdgeWalkInGroups, null);
+            if (band == null)
+            {
+                RetryResult("no way in", "skipped (the war band did not set out)");
+            }
+            else
+            {
+                Bridge.RaidAttempts.Clear();
+                band.deferredParms.raidArrivalMode = noSpotMode;
+                bool ok = Bridge.ExecuteDeferred(band, ContextKind.Raid, out DeferredOutcome outcome);
+                List<Bridge.RaidAttempt> attempts = Bridge.RaidAttempts.ToList();
+                int raiders = RetireBand(map, band);
+                string trace = Trace(attempts);
+                string result;
+                if (attempts.Count == 0 || attempts[0].arrival != noSpotMode.defName || attempts[0].result != DeferredOutcome.NoWayIn) result = $"FAILED, the first attempt: {trace}";
+                else if (attempts.Count < 2) result = $"FAILED, no way in was not tried again: {outcome} ({trace})";
+                else if (DefDatabase<PawnsArrivalModeDef>.GetNamedSilentFail(attempts[1].arrival)?.walkIn != true) result = $"FAILED, the re-pick was {attempts[1].arrival}, not a walk-in mode ({trace})";
+                else if (attempts.Skip(2).Any(a => a.arrival != attempts[1].arrival)) result = $"FAILED, a re-roll changed the arrival ({trace})";
+                else if (attempts[1].result == DeferredOutcome.NoWayIn) result = $"skipped, the colony map cannot be entered on foot either ({trace})";
+                else if (attempts[attempts.Count - 1].result != DeferredOutcome.Done)
+                    result = attempts.Count == 2 + SpecRerolls && attempts.Skip(1).All(a => a.result == DeferredOutcome.NoPawns)
+                        ? $"skipped, every draw of the re-picked arrival came up empty (chance, about 0.02 %) ({trace})"
+                        : $"FAILED, the raid did not come: {outcome} ({trace})";
+                else if (!ok || outcome != DeferredOutcome.Done) result = $"FAILED, the last attempt came but the outcome is {outcome} ({trace})";
+                else if (raiders == 0) result = $"FAILED, the raid came without pawns ({trace})";
+                else result = $"ok ({trace}; {raiders} raiders)";
+                RetryResult("no way in", result);
+            }
+
+            // Both ways in blocked: nothing generated, the band goes home with the generic message.
+            band = DispatchBand(map, enemy, 150f, PawnsArrivalModeDefOf.EdgeWalkInGroups, null);
+            if (band == null)
+            {
+                RetryResult("no way in, both blocked", "skipped (the second war band did not set out)");
+                return;
+            }
+            var problems = new List<string>();
+            BridgeStats stats = BridgeStats.Take();
+            Bridge.RaidAttempts.Clear();
+            Bridge.TestRaidFaults.Enqueue(DeferredOutcome.NoWayIn);
+            Bridge.TestRaidFaults.Enqueue(DeferredOutcome.NoWayIn);
+            bool arrived = band.kind.Worker.ArrivedAtDestination(band);
+            List<Bridge.RaidAttempt> blocked = Bridge.RaidAttempts.ToList();
+            if (arrived) problems.Add("the blocked band reported a raid");
+            if (blocked.Count != 2 || DefDatabase<PawnsArrivalModeDef>.GetNamedSilentFail(blocked[1].arrival)?.walkIn != true) problems.Add("attempts: " + Trace(blocked) + " (the second is to be a walk-in arrival)");
+            if (stats.NoWayIn != 1) problems.Add($"StatRaidNoWayIn +{stats.NoWayIn}");
+            if (stats.NoPawns != 0) problems.Add($"StatRaidNoPawns +{stats.NoPawns}");
+            if (stats.Retries != 1) problems.Add($"retries +{stats.Retries}, not 1");
+            if (stats.Message("LW_WarBandTurnedBack") != 1) problems.Add($"LW_WarBandTurnedBack x{stats.Message("LW_WarBandTurnedBack")}");
+            if (stats.Message("LW_WarBandHeldBack") != 0) problems.Add($"LW_WarBandHeldBack x{stats.Message("LW_WarBandHeldBack")}");
+            if (band.phase != PartyPhase.Returning || band.deferredParms != null) problems.Add($"band phase {band.phase}, deferredParms kept {band.deferredParms != null}");
+            RetryResult("no way in, both blocked", problems.Count == 0 ? "ok" : "FAILED, " + string.Join("; ", problems));
+        }
+
         /// <summary>A friendly town nearby is made well-disposed and sends a neighbourly visit.</summary>
         private static void ForceNeighbourVisit()
         {
@@ -338,6 +925,13 @@ namespace LivingWorld.Testing
                 .Where(s => !s.Settlement.Faction.HostileTo(Faction.OfPlayer) && !s.Settlement.Faction.def.permanentEnemy && Neighbours.CanSendAnyone(s.Settlement.Faction, map)
                             && Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, map.Tile) <= Neighbourhood.Radius(map.Tile, Neighbours.Range))
                 .OrderBy(s => Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, map.Tile)).FirstOrDefault();
+            // Vanilla's visitor and trader incidents do nothing (and report success) with no colonist on the map: the small test colony can be dead by now.
+            if (map.mapPawns.FreeColonistsSpawnedCount == 0)
+            {
+                neighbourResult = "skipped (no free colonists on the home map)";
+                Log.Message($"[LivingWorld:test] neighbourly visit {neighbourResult}");
+                return;
+            }
             if (near == null)
             {
                 neighbourResult = "skipped (no friendly town in range)";
@@ -472,7 +1066,12 @@ namespace LivingWorld.Testing
             Figure ordered = commissionFigure >= 0 ? Figures.ById(commissionFigure) : null;
             if (inspectText != null && (!inspectText.Contains("LW_Inspect_From".Translate("", "").Resolve().Trim().Split(' ')[0]) || !inspectText.Contains("Ordered")))
                 yield return "merchant inspect pane lacks the world's lines";
-            if (ordered != null && ordered.visits >= 2 && commissionPaid <= 0) yield return $"commission: {ordered.name} came back but the order was not delivered and paid (paid {commissionPaid})";
+            if (ordered != null)
+            {
+                (string problem, string skip) = CommissionVerdict(ordered.name, ordered.visits, ordered.pawn?.Dead != true, ordered.commissionDef != null, commissionPaid);
+                if (problem != null) yield return problem;
+                if (skip != null) Log.Message("[LivingWorld:test] " + skip);
+            }
             if (audienceResult == "FAILED") yield return "ruler audience: accepting the proposal had no effect";
             // The audience letter is only checked in plan normal.
             if (AutoTest.Plan == "normal" && Figures.StatRulerVisits > 0 && !audienceTested) yield return "a ruler visited but no audience letter came";
@@ -494,15 +1093,23 @@ namespace LivingWorld.Testing
                 else Log.Message("[LivingWorld:test] market probe skipped: no colonist able to trade");
             }
             if (!Bridge.RaidWorkerSwapped) yield return "raid worker not swapped";
+            foreach (string p in AidChecks()) yield return p;
+            foreach (string p in TraderChecks()) yield return p;
             if (AutoTest.Plan != "bridge" && AutoTest.Plan != "normal" && AutoTest.Plan != "hospitality" && AutoTest.Plan != "spaceports") yield break;
+            if (AutoTest.Plan == "normal" || AutoTest.Plan == "bridge")
+            {
+                if (!retryTested) yield return "the raid retry tests never ran";
+                foreach (string p in retryProblems) yield return p;
+            }
             if (AutoTest.Plan == "normal")
             {
                 Log.Message($"[LivingWorld:test] raid retries: {Bridge.StatRaidRetries}, raids arrived {Bridge.StatRaidsArrived}");
                 if (Bridge.StatRaidsArrived > 0 && Bridge.StatRaidRetries == 0) yield return "the forced raid failure never went through the retry";
             }
             if (Bridge.StatWarBands == 0) yield return "no war band dispatched";
-            else if (Bridge.StatRaidsArrived == 0 && (Bridge.StatRaidNoWayIn > 0 || Bridge.StatWarBandsTurnedBack > 0))
-                Log.Message($"[LivingWorld:test] war band did not raid for a world reason: no way in {Bridge.StatRaidNoWayIn}, turned back {Bridge.StatWarBandsTurnedBack}");
+            else if (Bridge.StatRaidsArrived == 0 && (Bridge.StatRaidNoWayIn > 0 || Bridge.StatRaidNoPawns > 0 || Bridge.StatWarBandsTurnedBack > 0))
+                // No pawns counts only once every roll came up empty (a run that throws is no world reason: the error gate fails it).
+                Log.Message($"[LivingWorld:test] war band did not raid for a world reason: no way in {Bridge.StatRaidNoWayIn}, no pawns after {1 + Bridge.MaxGroupRerolls} rolls {Bridge.StatRaidNoPawns}, turned back {Bridge.StatWarBandsTurnedBack}");
             else if (Bridge.StatRaidsArrived == 0) yield return "war band never raided";
             if (AutoTest.Plan != "spaceports")
             {

@@ -31,11 +31,8 @@ namespace LivingWorld
             foreach (CompSettlementLife s in comp.activeSettlements)
             {
                 Faction f = s.Settlement.Faction;
-                if (f.HostileTo(Faction.OfPlayer) || f.def.permanentEnemy || f.PlayerGoodwill < 0) continue;
-                if (!able.TryGetValue(f.loadID, out bool can)) able[f.loadID] = can = CanSendAnyone(f, home);
-                if (!can) continue;
+                if (!Eligible(s, home, range, able)) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile);
-                if (d > range) continue;
                 // Daily chance: goodwill (neutral towns come now and then, friends often), the colony's name there, the town's
                 // trade and how close it is.
                 float score = 0.12f * ((f.PlayerGoodwill + 50f) / 125f) * (0.5f + Mathf.Max(0f, s.fame)) * s.Tier.tradeFactor * Mathf.Clamp01(1.3f - d / range) * (s.FairOn ? 2f : 1f)
@@ -78,6 +75,27 @@ namespace LivingWorld
             if (ok) StatSent++;
             if (Testing.AutoTest.Active) LWLog.Message($"[neighbours] {best.Settlement.Label} ({fac.Name}) sends {(trade ? "merchants" : "visitors")}: {ok}");
         }
+
+        /// <summary>
+        /// This town may send visitors or merchants to the colony: its faction is no enemy, its goodwill is not negative, it can send anyone (answers cached in <paramref name="able"/> by faction
+        /// when given) and it lies within <paramref name="range"/>. The daily check's own tests, in its order. Live only, no random numbers.
+        /// </summary>
+        internal static bool Eligible(CompSettlementLife s, Map home, float range, System.Collections.Generic.Dictionary<int, bool> able = null)
+        {
+            Faction f = s.Settlement.Faction;
+            if (f.HostileTo(Faction.OfPlayer) || f.def.permanentEnemy || f.PlayerGoodwill < 0) return false;
+            bool can;
+            if (able == null) can = CanSendAnyone(f, home);
+            else if (!able.TryGetValue(f.loadID, out can)) able[f.loadID] = can = CanSendAnyone(f, home);
+            if (!can) return false;
+            return Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile) <= range;
+        }
+
+        /// <summary>
+        /// <see cref="Eligible(CompSettlementLife, Map, float, System.Collections.Generic.Dictionary{int, bool})"/> with the daily check's range for this colony, for the UI: the
+        /// range is read without refreshing <see cref="Neighbourhood"/>'s cache, which only the simulation may write.
+        /// </summary>
+        internal static bool Eligible(CompSettlementLife s, Map home) => Eligible(s, home, Neighbourhood.RadiusNoStore(home.Tile, Range));
 
         /// <summary>The faction has a trader caravan it may send here (vanilla's own check: trader kinds, permits, ideology).</summary>
         public static bool CanSendTraders(Faction f, Map home) =>

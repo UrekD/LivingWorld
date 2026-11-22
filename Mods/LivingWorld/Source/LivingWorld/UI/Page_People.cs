@@ -41,7 +41,8 @@ namespace LivingWorld
                 GUI.color = fac?.Color ?? Color.gray;
                 Widgets.Label(new Rect(x, inner.y + 26f, 400f, 22f), $"{f.RoleLabel.CapitalizeFirst()} ({fac?.Name ?? "?"})");
                 GUI.color = Color.white;
-                Widgets.Label(new Rect(x + 410f, inner.y, 160f, 22f), ("LW_People_Status_" + f.status).Translate());
+                Widgets.Label(new Rect(x + 410f, inner.y, 130f, 22f), ("LW_People_Status_" + f.status).Translate());
+                FollowButton.Draw(new Rect(x + 546f, inner.y, 24f, 24f), FollowKind.Figure, f.id, f.name);
                 Widgets.Label(new Rect(x + 410f, inner.y + 22f, 160f, 22f), "LW_People_Visits".Translate(f.visits));
                 ChronicleEntry last = f.deeds.Count > 0 ? comp.chronicle.Get(f.deeds[f.deeds.Count - 1]) : null;
                 if (f.FeudOpen && f.Alive)

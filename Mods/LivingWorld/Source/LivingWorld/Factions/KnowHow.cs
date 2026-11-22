@@ -203,7 +203,7 @@ namespace LivingWorld
             List<ThingDef> list = null;
             // Within reason: at most five times the old weapon's worth (a rifle becomes a charge rifle, not a doomsday launcher).
             float cap = Mathf.Max(200f, old.def.BaseMarketValue * 5f);
-            for (TechLevel t = tech; t > old.def.techLevel && (list == null || list.Count == 0); t--) list = Candidates(t, old.def.IsRangedWeapon).Where(d => d.BaseMarketValue <= cap).ToList();
+            for (TechLevel t = tech; t > old.def.techLevel && (list == null || list.Count == 0); t--) list = Candidates(t, old.def.IsRangedWeapon).Where(d => d.BaseMarketValue <= cap && HarCompat.CanEquip(d, p.def)).ToList();
             if (list == null || list.Count == 0 || !list.TryRandomElementByWeight(d => 1f / (1f + d.BaseMarketValue / 200f), out ThingDef def)) return false;
             ThingDef stuff = def.MadeFromStuff ? GenStuff.DefaultStuffFor(def) : null;
             var weapon = (ThingWithComps)ThingMaker.MakeThing(def, stuff);

@@ -87,7 +87,7 @@ namespace LivingWorld.Testing
             r.payments = r.missed = 0;
             r.lastRateTick = r.lastGiftTick = r.lastWarningTick = FactionState.Never;
             r.rateDays = TributaryRecord.RateOpen;
-            r.protectedUntilTick = r.abandonedUntilTick = FactionState.Never;
+            r.protectedUntilTick = r.abandonedUntilTick = r.lastThreatLetterTick = FactionState.Never;
         }
 
         private static CompSettlementLife Life(Case x) => x.town.GetComponent<CompSettlementLife>();
@@ -757,6 +757,9 @@ namespace LivingWorld.Testing
         /// </summary>
         private static void EngineAgainstTable()
         {
+            List<string> faithKeys = null;
+            List<float> faithShares = null;
+            bool swapped = false;
             const string c = "loyalty: engine against the balance table";
             Case x = Fixture(c);
             if (x == null) return;
@@ -768,6 +771,15 @@ namespace LivingWorld.Testing
                 fs.treasury = 100000f;
                 Map colony = ColonyOf(x);
                 bool road = Roads.Connected(colony, x.town);
+                // The balance table is the tribute's alone: the town follows its owner's faith whole while it runs (no faith unrest term, D1).
+                (faithKeys, faithShares) = (life.faithKeys, life.faithShares);
+                Ideo own = Faiths.OwnerFaith(life);
+                if (own != null)
+                {
+                    life.faithKeys = new List<string> { Faiths.KeyOf(own) };
+                    life.faithShares = new List<float> { 1f };
+                    swapped = true;
+                }
                 float[] peaceTable = { 0.00f, 0.12f, 0.25f, 0.50f }, warTable = { 0.15f, 0.28f, 0.41f, 0.65f };
                 foreach (TributeRate rate in new[] { TributeRate.Suspended, TributeRate.Light, TributeRate.Normal, TributeRate.Heavy })
                     foreach (bool war in new[] { false, true })
@@ -791,6 +803,7 @@ namespace LivingWorld.Testing
             }
             finally
             {
+                if (swapped) (Life(x).faithKeys, Life(x).faithShares) = (faithKeys, faithShares);
                 Clean(x);
             }
         }
@@ -933,6 +946,7 @@ namespace LivingWorld.Testing
                 Expect(c, client.defeated && SettlementOps.SettlementCount(client) == 0, "the client that lost its only town is not defeated");
                 Expect(c, r.state == TributaryState.Lost, $"the record is {r.state}");
                 Expect(c, Chronicle(LWChronicleDefOf.LW_TownLiberated) == liberated + 1, "the liberation was not chronicled exactly once");
+                Expect(c, AgencyCampaign.ReturnedByRising(Comp, x.town.ID, x.town.Faction, x.old.loadID, life), "the A6 ledger does not read a rising as a return by rising");
                 Expect(c, !Tributaries.IsClient(client) && Tributaries.WasClient(client), "a client that lost the town is still a client");
             }
             finally
@@ -998,6 +1012,27 @@ namespace LivingWorld.Testing
         }
 
         // ---- Gifts -----------------------------------------------------------------------------------------
+
+        /// <summary>A held town answers a call for military aid (BridgeChecks.Aid.cs, t-aid): its unrest rises with the share of its garrison taken, and stops at 1.</summary>
+        private static void AidLevy()
+        {
+            const string c = "aid levy";
+            Case x = Fixture(c);
+            if (x == null) return;
+            CompSettlementLife life = Life(x);
+            float garrison = life.garrison, unrest = life.unrest, population = life.population;
+            try
+            {
+                BridgeChecks.TAid(x.town, what => problems.Add($"{c}: {what}"));
+            }
+            finally
+            {
+                life.garrison = garrison;
+                life.unrest = unrest;
+                life.population = population;
+                Clean(x);
+            }
+        }
 
         /// <summary>A gift: silver from the colony's stores into the client's treasury, the town calmer by min(0.2, N / (10 pop)), once in ten days; refused with no silver or no colony.</summary>
         private static void Gift()
@@ -1075,6 +1110,7 @@ namespace LivingWorld.Testing
             r.rate = TributeRate.Normal;
             Comp.StateFor(Comp.FactionById(r.clientFactionId)).treasury = 5000f;
             life.stock[LWDefOf.LW_Food.index] = 1.2f * life.TargetStock(LWDefOf.LW_Food) + 400f;
+            PrepareBoundaryLetters(r, s);
             boundarySignature = Sign();
         }
 
@@ -1097,6 +1133,7 @@ namespace LivingWorld.Testing
                 problems.Add($"{name}: the town is not charged after the load");
                 return;
             }
+            CheckBoundaryLetters(c, r);
             // By pod, so that the payment is counted the day it is made (a convoy counts when it arrives).
             Tributaries.TestRevolt = false;
             Tributaries.TestNoParty = true;
@@ -1115,7 +1152,7 @@ namespace LivingWorld.Testing
 
         /// <summary>The record's tribute state, for the round trip of the save (floats to the cent: the save writes seven digits).</summary>
         private static string TributeSign(TributaryRecord r) =>
-            $"{(int)r.rate}:{r.accruedSilver:F1}:{r.arrears:F1}:{r.shareDays:F1}:{r.accrualDays:F1}:{r.payments}:{r.missed}:{r.paidTotal:F1}:{r.convoyPartyId}:{r.lastRateTick}:{r.rateDays:F1}:{r.lastGiftTick}:{r.lastWarningTick}:{r.protectedUntilTick}:{r.abandonedUntilTick}";
+            $"{(int)r.rate}:{r.accruedSilver:F1}:{r.arrears:F1}:{r.shareDays:F1}:{r.accrualDays:F1}:{r.payments}:{r.missed}:{r.paidTotal:F1}:{r.convoyPartyId}:{r.lastRateTick}:{r.rateDays:F1}:{r.lastGiftTick}:{r.lastWarningTick}:{r.protectedUntilTick}:{r.abandonedUntilTick}:{r.lastThreatLetterTick}:{string.Join("/", r.toldWars ?? new List<int>())}";
 
         /// <summary>Hand-built XML of a record: A4's fields load, the ones it lacks load as defaults, and a rate byte out of range reads as the normal rate.</summary>
         private static void TributeMigration(string dir)
@@ -1124,7 +1161,9 @@ namespace LivingWorld.Testing
             TributaryRecord a = Load(dir, "<tr_id>9</tr_id><tr_state>1</tr_state><tr_rate>3</tr_rate><tr_accruedSilver>42.5</tr_accruedSilver><tr_accrualDays>4</tr_accrualDays><tr_payments>2</tr_payments><tr_paidTotal>900</tr_paidTotal><tr_lastRate>1234</tr_lastRate><tr_rateDays>4.5</tr_rateDays>");
             Expect(c, a != null && a.rate == TributeRate.Heavy && Math.Abs(a.accruedSilver - 42.5f) < 0.001f && a.accrualDays == 4f && a.payments == 2 && a.paidTotal == 900f && a.lastRateTick == 1234 && a.rateDays == 4.5f, "a record with A4's fields did not load them");
             Expect(c, a != null && a.arrears == 0f && a.shareDays == 0f && a.missed == 0 && a.convoyPartyId == -1 && a.lastGiftTick == FactionState.Never && a.lastWarningTick == FactionState.Never
-                && a.protectedUntilTick == FactionState.Never && a.abandonedUntilTick == FactionState.Never, "the fields the record lacks did not load as defaults");
+                && a.protectedUntilTick == FactionState.Never && a.abandonedUntilTick == FactionState.Never && a.lastThreatLetterTick == FactionState.Never && (a.toldWars?.Count ?? 0) == 0, "the fields the record lacks did not load as defaults");
+            TributaryRecord wars = Load(dir, "<tr_id>12</tr_id><tr_state>1</tr_state><tr_protectedUntil>5000</tr_protectedUntil><tr_abandonedUntil>6000</tr_abandonedUntil><tr_lastThreat>777</tr_lastThreat><tr_toldWars><li>5</li><li>9</li></tr_toldWars>");
+            Expect(c, wars != null && wars.protectedUntilTick == 5000 && wars.abandonedUntilTick == 6000 && wars.lastThreatLetterTick == 777 && wars.toldWars != null && wars.toldWars.SequenceEqual(new[] { 5, 9 }), "a record with A5's fields did not load them");
             TributaryRecord b = Load(dir, "<tr_id>10</tr_id><tr_state>1</tr_state><tr_rate>99</tr_rate>");
             Expect(c, b != null && b.rate == TributeRate.Normal, "a rate byte out of range did not load as the normal rate");
             TributaryRecord d = Load(dir, "<tr_id>11</tr_id><tr_state>1</tr_state>");

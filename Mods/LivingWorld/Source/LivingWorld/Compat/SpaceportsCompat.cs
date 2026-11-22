@@ -12,7 +12,7 @@ namespace LivingWorld
     {
         private static bool? active;
 
-        public static bool Active => active ??= ModsConfig.IsActive("zal.spaceports");
+        public static bool Active => active ??= ModLister.GetActiveModWithIdentifier("zal.spaceports", ignorePostfix: true) != null;
 
         /// <summary>Would Spaceports bring this faction's group by shuttle to this map?</summary>
         public static bool WouldFly(Map map, Faction faction)

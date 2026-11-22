@@ -440,7 +440,7 @@ namespace LivingWorld
 
             private static List<ChronicleEventDef> PlaceDefs() => new List<ChronicleEventDef>
             {
-                LWChronicleDefOf.LW_SettlementFounded, LWChronicleDefOf.LW_RuinResettled, LWChronicleDefOf.LW_SettlementCaptured, LWChronicleDefOf.LW_SettlementRazed,
+                LWChronicleDefOf.LW_SettlementFounded, LWChronicleDefOf.LW_RuinResettled, LWChronicleDefOf.LW_SettlementCaptured, LWChronicleDefOf.LW_SettlementReclaimed, LWChronicleDefOf.LW_SettlementRazed,
                 LWChronicleDefOf.LW_SettlementPlundered, LWChronicleDefOf.LW_AttackRepelled, LWChronicleDefOf.LW_TownLiberated, LWChronicleDefOf.LW_Rebellion,
             };
 

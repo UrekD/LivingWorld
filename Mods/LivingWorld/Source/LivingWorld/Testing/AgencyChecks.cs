@@ -88,6 +88,7 @@ namespace LivingWorld.Testing
             Run("filters", () => Filters(home));
             Run("travel", () => Travel(home));
             Run("staleness", () => Staleness(home));
+            Run("better market", () => BetterMarketCase(comp, home));
             Run("price factor", () => Factors(comp, home));
             Run("performance", () => Performance(home));
             int changed = 0;
@@ -732,6 +733,157 @@ namespace LivingWorld.Testing
             }
             TradePlanner.Rebuild(home, null, false);
             Drive(FrameLimit);
+        }
+
+        // ---- A better-paying known market (wave Q, Q5) ----
+
+        /// <summary>The tooltip of a thing the fake trader holds, when the player sells it (the live patch, through a real trade session).</summary>
+        private static string SellTooltip(CompSettlementLife origin, ThingDef def, Pawn negotiator)
+        {
+            bool was = LivingWorldMod.Stored.marketPrices;
+            LivingWorldMod.Stored.marketPrices = true;
+            var trader = new FakeTrader { kind = origin.Settlement.TraderKind, faction = origin.Settlement.Faction };
+            trader.goods.Add(ThingMaker.MakeThing(def, GenStuff.DefaultStuffFor(def)));
+            MarketTrade.TestOrigins[trader] = origin;
+            try
+            {
+                TradeSession.SetupWith(trader, negotiator, giftMode: false);
+                foreach (Tradeable t in TradeSession.deal.AllTradeables)
+                    if (!t.IsCurrency && t.ThingDef == def) return t.GetPriceTooltip(TradeAction.PlayerSells);
+                return null;
+            }
+            finally
+            {
+                TradeSession.Close();
+                MarketTrade.TestOrigins.Remove(trader);
+                LivingWorldMod.Stored.marketPrices = was;
+            }
+        }
+
+        private static string Plain(string text) => text == null ? null : ColoredText.StripTags(text).ToLowerInvariant();
+
+        private static void BetterMarketCase(LivingWorldComponent comp, Map home)
+        {
+            // The tooltip needs a trade session with a colonist able to trade (one that cannot makes vanilla log a disabled-stat error); the rest of the case reads the planner alone.
+            Pawn negotiator = home.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p));
+            if (negotiator == null) Log.Message("[LivingWorld:test] planner: no colonist able to trade (the better market tooltips are not checked)");
+            LivingWorldTuningDef t = Tuning.T;
+            float margin = t.marketBetterMargin;
+            TradePlanner.Rebuild(home, null, false);
+            Drive(FrameLimit);
+            bool setting = LivingWorldMod.Stored.marketPrices;
+            LivingWorldMod.Stored.marketPrices = true;
+            (float minPrice, float maxPrice) = (t.minPriceFactor, t.maxPriceFactor);
+            int? roadsWas = TradePlanner.TestRoadsVersion;
+            CompSettlementLife o = null;
+            float fame = 0f;
+            int fairUntil = 0;
+            try
+            {
+                // A shown sell row, and a town that pays clearly less for the same good (another trade partner of the colony's).
+                SellRow r = default;
+                foreach (SellRow row in TradePlanner.Sell)
+                {
+                    if (TradePlanner.RepsOf(row.good).Count == 0) continue;
+                    CompSettlementLife cand = comp.activeSettlements.FirstOrDefault(s => s != row.town && s.Settlement.TraderKind != null && s.Settlement.Faction != null && !s.Settlement.Faction.HostileTo(Faction.OfPlayer)
+                        && MarketTrade.PlayerFactorAt(s, row.good, playerBuys: false) < row.factor / (1f + margin));
+                    if (cand == null) continue;
+                    r = row;
+                    o = cand;
+                    break;
+                }
+                if (o == null)
+                {
+                    Log.Message($"[LivingWorld:test] planner: no shown sell row ({TradePlanner.Sell.Count}) with a town that pays less for its good (better market check skipped)");
+                    return;
+                }
+                fame = o.fame;
+                fairUntil = o.fairUntilTicks;
+                o.fame = 0f;
+                o.fairUntilTicks = int.MinValue / 2;
+                CommodityDef good = r.good;
+                Expect(TradePlanner.SellRowsFresh(home), "the rows just built are not fresh");
+                bool found = TradePlanner.BetterMarket(o, good, out SellRow better);
+                Expect(found && better.factor >= r.factor && better.good == good && better.town != o, $"{o.Settlement.Label} has no better market for {good.defName} (found {found}, factor {better.factor:F2}, a row of {r.town.Settlement.Label} pays {r.factor:F2})");
+                // Roads changed since the rows were built: nothing is read from them.
+                TradePlanner.TestRoadsVersion = Roads.Version + 1;
+                Expect(!TradePlanner.SellRowsFresh(home) && !TradePlanner.BetterMarket(o, good, out _), "a better market was named after the roads changed (the rows are not fresh)");
+                TradePlanner.TestRoadsVersion = roadsWas;
+                // The town of the best row turned hostile, or changed hands: its row is skipped (another town's row may stand in).
+                Settlement town = better.town.Settlement;
+                Faction owner = town.Faction, player = Faction.OfPlayer;
+                FactionRelation toColony = owner.RelationWith(player), fromColony = player.RelationWith(owner);
+                (int toGoodwill, FactionRelationKind toKind, int fromGoodwill, FactionRelationKind fromKind) = (toColony.baseGoodwill, toColony.kind, fromColony.baseGoodwill, fromColony.kind);
+                try
+                {
+                    foreach (FactionRelation rel in new[] { toColony, fromColony })
+                    {
+                        rel.baseGoodwill = -80;
+                        rel.kind = FactionRelationKind.Hostile;
+                    }
+                    Expect(!(TradePlanner.BetterMarket(o, good, out SellRow h) && h.town.Settlement == town), $"the row of {town.Label} was still named after its owner turned hostile");
+                }
+                finally
+                {
+                    toColony.baseGoodwill = toGoodwill;
+                    toColony.kind = toKind;
+                    fromColony.baseGoodwill = fromGoodwill;
+                    fromColony.kind = fromKind;
+                }
+                Faction friend = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => !f.IsPlayer && f != owner && !f.HostileTo(player) && !f.def.hidden && !f.def.permanentEnemy && FactionState.IsSimulated(f));
+                if (friend == null) Log.Message("[LivingWorld:test] planner: no friendly faction to take the town (the owner-change part of the better market check skipped)");
+                else
+                {
+                    try
+                    {
+                        town.SetFaction(friend);
+                        Expect(!(TradePlanner.BetterMarket(o, good, out SellRow h) && h.town.Settlement == town), $"the row of {town.Label} was still named after it changed hands");
+                    }
+                    finally
+                    {
+                        town.SetFaction(owner);
+                    }
+                }
+                Expect(TradePlanner.BetterMarket(o, good, out SellRow back) && back.factor >= r.factor, "after the town was put back no better market is named");
+                // A margin nothing clears.
+                t.marketBetterMargin = 100f;
+                Expect(!TradePlanner.BetterMarket(o, good, out _), "a better market was named with a margin of 100");
+                t.marketBetterMargin = margin;
+                // The tooltip: the live patch, through a trade session, with no fame and no fair at this market.
+                ThingDef rep = TradePlanner.RepsOf(good)[0];
+                bool branch = Mathf.Abs(MarketTrade.PlayerFactorAt(o, good, playerBuys: false) - 1f) < 0.01f;
+                string line = "LW_Market_Better".Translate(back.town.Settlement.Label.Named("TOWN"), back.factor.ToString("F2").Named("FACTOR"), good.label.Named("GOOD"),
+                    back.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA")).Resolve();
+                string tip = negotiator == null ? null : SellTooltip(o, rep, negotiator);
+                if (negotiator != null) Expect(tip != null && Plain(tip).Contains(Plain(line)), $"the sell tooltip of {rep.defName} at {o.Settlement.Label} reads '{tip}': it must say '{line}'");
+                Log.Message($"[LivingWorld:test] planner: better market: {o.Settlement.Label} sells {good.defName}, {back.town.Settlement.Label} pays x{back.factor:F2}; the scarcity there was {(branch ? "" : "not ")}within 0.01 of 1 (the early-return branch {(branch ? "hit" : "not hit")})");
+                // The same with a scarcity of exactly 1 (the market lines are not there: the early return of the patch).
+                t.minPriceFactor = t.maxPriceFactor = 1f;
+                bool flat = TradePlanner.BetterMarket(o, good, out SellRow flatRow);
+                if (flat && negotiator != null)
+                {
+                    string flatLine = "LW_Market_Better".Translate(flatRow.town.Settlement.Label.Named("TOWN"), flatRow.factor.ToString("F2").Named("FACTOR"), good.label.Named("GOOD"),
+                        flatRow.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA")).Resolve();
+                    string flatTip = SellTooltip(o, rep, negotiator);
+                    Expect(flatTip != null && Plain(flatTip).Contains(Plain(flatLine)), $"with a scarcity of 1 the sell tooltip reads '{flatTip}': it must say '{flatLine}'");
+                    Expect(flatTip != null && !Plain(flatTip).Contains(Plain("LW_Market_Plentiful".Translate(good.label).Resolve())) && !Plain(flatTip).Contains(Plain("LW_Market_Scarce".Translate(good.label).Resolve())),
+                        $"with a scarcity of 1, no fame and no fair the sell tooltip still has the market lines: '{flatTip}' (the case is not on the patch's early return)");
+                    Log.Message($"[LivingWorld:test] planner: better market: with a scarcity of 1 the early-return tooltip names {flatRow.town.Settlement.Label} (x{flatRow.factor:F2})");
+                }
+                else Log.Message($"[LivingWorld:test] planner: better market: no row pays 10% more than a flat market for {good.defName} (the early-return tooltip not checked)");
+            }
+            finally
+            {
+                t.marketBetterMargin = margin;
+                (t.minPriceFactor, t.maxPriceFactor) = (minPrice, maxPrice);
+                TradePlanner.TestRoadsVersion = roadsWas;
+                LivingWorldMod.Stored.marketPrices = setting;
+                if (o != null)
+                {
+                    o.fame = fame;
+                    o.fairUntilTicks = fairUntil;
+                }
+            }
         }
 
         private static bool ShowsTown(Settlement town) =>

@@ -22,7 +22,7 @@ namespace LivingWorld
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             WorldTalkExtension ext = interaction.GetModExtension<WorldTalkExtension>();
-            if (comp == null || ext == null || !initiator.IsColonist || !recipient.IsColonist) return 0f;
+            if (comp == null || comp.preparedForRemoval || ext == null || !initiator.IsColonist || !recipient.IsColonist) return 0f;
             if (!Relevant(comp, ext.topic, initiator)) return 0f;
             // The hunted colonist cannot stop talking about it.
             if (ext.topic == TalkTopic.Feud && IsHunted(comp, initiator)) return ext.weight * 3f;

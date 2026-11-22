@@ -332,7 +332,7 @@ namespace LivingWorld
             FactionState hs = LivingWorldComponent.Instance.StateFor(hirer);
             float att = strength * (hs?.TraitFactor(t => t.militarization) ?? 1f) * KnowHow.BattleFactor(hirer);
             float hills = target.Settlement.Tile.Tile?.hilliness >= Hilliness.LargeHills ? 1.2f : 1f;
-            float def = (target.garrison + 10f) * target.Tier.fortification * hills * KnowHow.BattleFactor(enemy);
+            float def = (target.garrison + 10f) * target.Tier.fortification * hills * KnowHow.BattleFactor(enemy) * ArmsTrade.DefenceFactor(target);
             return Battle.WinChance(att / Mathf.Max(0.01f, def));
         }
 
@@ -542,11 +542,17 @@ namespace LivingWorld
             }
             FactionState hs = comp.StateFor(hirer);
             if (hs != null) hs.treasury = Mathf.Max(0f, hs.treasury - amount);
-            Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
-            silver.stackCount = amount;
-            DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(map), map, new List<Thing> { silver }, forbid: false, faction: hirer);
+            DropSilverByPod(map, amount, hirer);
             StatRefunds++;
             return amount;
+        }
+
+        /// <summary>Silver by drop pod at the colony's trade drop spot, sent by the faction (a stack over its limit is split by the game on landing).</summary>
+        internal static void DropSilverByPod(Map map, int amount, Faction from)
+        {
+            Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
+            silver.stackCount = amount;
+            DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(map), map, new List<Thing> { silver }, forbid: false, faction: from);
         }
 
         /// <summary>The hirer turned on the colony: the contract is void (no refund) and the band is the hirer's own again.</summary>

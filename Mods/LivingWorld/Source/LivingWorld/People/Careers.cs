@@ -119,7 +119,9 @@ namespace LivingWorld
             heir.commissionCount = f.commissionCount;
             heir.commissionPrice = f.commissionPrice;
             heir.commissionDue = f.commissionDue;
+            heir.commissionId = f.commissionId;
             f.ClearCommission();
+            PurchaseOrders.Notify_FigureFate(f);
             heir.friends.AddRange(f.friends);
             return heir;
         }

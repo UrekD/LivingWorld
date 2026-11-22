@@ -16,9 +16,13 @@ namespace LivingWorld
             Commodities.Init();
             SettlementCompInjector.Inject();
             RoadCompInjector.Inject();
+            SiegeCompInjector.Inject();
             Bridge.SwapWorkers();
+            MilitaryAid.SwapWorker();
             var harmony = new Harmony(HarmonyId);
             PatchAllSafely(harmony);
+            MilitaryAid.CheckPatched(harmony);
+            RequestedTraders.CheckPatched(harmony);
             HospitalityCompat.Init(harmony);
             // The player's performance log (setting): times our systems and known heavy mods, one CSV line per day.
             if (LivingWorldMod.Stored.perfLog) PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false);
@@ -33,8 +37,15 @@ namespace LivingWorld
                 Testing.LifeChecks.Register();
                 Testing.AgesChecks.Register();
                 Testing.RoadChecks.Register();
+                Testing.FaithChecks.Register();
+                Testing.XenoChecks.Register();
+                Testing.DlcInertChecks.Register();
                 Testing.TributaryChecks.RegisterTributaries();
                 Testing.AgencyChecks.Register();
+                Testing.CommissionChecks.Register();
+                Testing.AgencyCampaign.Register();
+                Testing.LegibilityChecks.Register(); // before NewsChecks: its cases run first, its checks before the last one
+                Testing.NewsChecks.Register(); // last: its last check prepares the run's world for removal
                 Testing.Patch_StartJob_Diagnostics.Apply(harmony);
                 Testing.Patch_Storyteller_NoRoadTestCaravans.Apply(harmony);
                 // Tests of the player's performance log file (normal plan in tools/regression.sh).

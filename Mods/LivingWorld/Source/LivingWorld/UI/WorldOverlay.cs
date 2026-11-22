@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
+using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
 using Verse;
@@ -97,7 +98,7 @@ namespace LivingWorld
         public const float FillAlpha = 0.32f, EdgeAlpha = 0.35f, EdgeShade = 0.85f, EdgeWidth = 0.2f;
         private const float Eps = 1e-5f;
 
-        private readonly Dictionary<int, int> buckets;
+        protected readonly Dictionary<int, int> buckets;
 
         protected HeatPaint(Dictionary<int, int> buckets) => this.buckets = buckets;
 
@@ -125,7 +126,7 @@ namespace LivingWorld
             return c;
         }
 
-        public bool Paint(int sourceIndex, in TerritorySource src, out int group, out Color32 fill, out Color32 edge, out float edgeWidth)
+        public virtual bool Paint(int sourceIndex, in TerritorySource src, out int group, out Color32 fill, out Color32 edge, out float edgeWidth)
         {
             group = src.factionId;
             fill = edge = default;
@@ -133,18 +134,44 @@ namespace LivingWorld
             if (src.player || src.obj == null) return false;
             CompSettlementLife life = src.obj.GetComponent<CompSettlementLife>();
             if (life == null || !life.Active) return false;
-            bool had = buckets.TryGetValue(src.objectId, out int previous);
-            int bucket = Compute(life, had ? previous : -1);
-            if (!had || bucket != previous)
-            {
-                buckets[src.objectId] = bucket;
-                if (had) WorldOverlay.NoteBucketChange();
-                else WorldOverlay.NoteBucketSeed();
-            }
+            int bucket = Remember(src.objectId, life);
             fill = FillOf(bucket);
             edge = BordersPaint.Tint(src.color, EdgeShade, EdgeAlpha);
             edgeWidth = EdgeWidth;
             return true;
+        }
+
+        /// <summary>A town's remembered band appeared, changed or went (a mode that counts its changes overrides this).</summary>
+        protected virtual void BucketChanged()
+        {
+        }
+
+        /// <summary>
+        /// The town's band now, remembered with hysteresis (a change from the one before, or a first band, is counted for the redraw). A negative band
+        /// means the mode has nothing to show for the town: it is forgotten and the negative value returned.
+        /// </summary>
+        protected int Remember(int objectId, CompSettlementLife life)
+        {
+            bool had = buckets.TryGetValue(objectId, out int previous);
+            int bucket = Compute(life, had ? previous : -1);
+            if (bucket < 0)
+            {
+                if (had)
+                {
+                    buckets.Remove(objectId);
+                    BucketChanged();
+                    WorldOverlay.NoteBucketChange();
+                }
+                return bucket;
+            }
+            if (!had || bucket != previous)
+            {
+                buckets[objectId] = bucket;
+                BucketChanged();
+                if (had) WorldOverlay.NoteBucketChange();
+                else WorldOverlay.NoteBucketSeed();
+            }
+            return bucket;
         }
 
         public Color32 EdgeBetween(int group, Color32 ownEdge, float ownWidth, int neighbourGroup, out float width)
@@ -154,7 +181,7 @@ namespace LivingWorld
         }
 
         /// <summary>How many of the remembered towns are in each band.</summary>
-        internal string Histogram()
+        internal virtual string Histogram()
         {
             var counts = new int[BucketCount];
             foreach (int b in buckets.Values)
@@ -202,6 +229,114 @@ namespace LivingWorld
 
         protected override int Compute(CompSettlementLife life, int previous) =>
             BucketOf(life.prosperity, life.famineDays, previous, Tuning.T.overlayHeatHysteresis);
+    }
+
+    /// <summary>
+    /// The faiths overlay (Ideology): each simulated town's land in the colour of the faith most of its people follow (<see cref="Faiths"/>), the faith's
+    /// load id as the group, so a band runs along the line where two faiths meet. The shown faith changes only when another leads it by
+    /// <c>overlayFaithHysteresis</c>; the last one of each town is kept in the heat table (world object id → ideo id, not saved). The land of colonies,
+    /// of towns without a mix and of other settlements is drawn faint in its faction's colour; quest sites tint nothing.
+    /// </summary>
+    internal sealed class FaithPaint : HeatPaint
+    {
+        public static readonly FaithPaint Instance = new FaithPaint(WorldOverlay.HeatBuckets);
+
+        public const float FaintFillAlpha = 0.05f, FaintEdgeAlpha = 0.3f, FaithEdgeShade = 0.7f, StrongEdgeAlpha = 0.55f;
+        public const int NotShown = -1, MaxLegendFaiths = 8;
+        private const int FaintGroupBase = 0x40000000;
+
+        /// <summary>How many times a shown faith has changed (or been shown first) since the world began: the legend is made again when it moves.</summary>
+        public static int Changes;
+
+        private static readonly Dictionary<int, int> countScratch = new Dictionary<int, int>();
+
+        internal FaithPaint(Dictionary<int, int> buckets) : base(buckets)
+        {
+        }
+
+        protected override void BucketChanged() => Changes++;
+
+        public override int BucketCount => 0;
+
+        public override Color32 FillOf(int bucket) => FillFor(Faiths.ResolveId(bucket));
+
+        public override string NameOf(int bucket) => Faiths.ResolveId(bucket)?.name ?? "LW_Faith_Forgotten".Translate().Resolve();
+
+        private static Color32 FillFor(Ideo ideo) => BordersPaint.Tint(ideo?.Color ?? Color.gray, 1f, FillAlpha);
+
+        private static Color32 EdgeFor(Ideo ideo) => BordersPaint.Tint(ideo?.Color ?? Color.gray, FaithEdgeShade, StrongEdgeAlpha);
+
+        /// <summary>The faith the town's land shows now, as an ideo id (<see cref="NotShown"/>: none): the largest, unless the one shown before (<paramref name="previous"/>) is within the margin of it.</summary>
+        internal static int ChooseShown(CompSettlementLife life, int previous, float margin)
+        {
+            if (!Faiths.Dominant(life, out Ideo dominant, out float share)) return NotShown;
+            if (previous >= 0 && previous != dominant.id)
+            {
+                float held = ShareOf(life, previous);
+                if (held > 0f && share - held < margin) return previous;
+            }
+            return dominant.id;
+        }
+
+        private static float ShareOf(CompSettlementLife life, int ideoId)
+        {
+            for (int i = 0; i < life.faithKeys.Count && i < life.faithShares.Count; i++)
+                if (Faiths.Resolve(life.faithKeys[i])?.id == ideoId) return life.faithShares[i];
+            return 0f;
+        }
+
+        protected override int Compute(CompSettlementLife life, int previous) => ChooseShown(life, previous, Tuning.T.overlayFaithHysteresis);
+
+        public override bool Paint(int sourceIndex, in TerritorySource src, out int group, out Color32 fill, out Color32 edge, out float edgeWidth)
+        {
+            CompSettlementLife life = !src.player && src.obj != null ? src.obj.GetComponent<CompSettlementLife>() : null;
+            if (life != null && life.Active)
+            {
+                // No faith to show (the town lost its mix, its faiths are gone): it is forgotten and drawn faint from now on.
+                int bucket = Remember(src.objectId, life);
+                if (bucket != NotShown)
+                {
+                    Ideo ideo = Faiths.ResolveId(bucket);
+                    group = bucket;
+                    fill = FillFor(ideo);
+                    edge = EdgeFor(ideo);
+                    edgeWidth = EdgeWidth;
+                    return true;
+                }
+            }
+            if (src.faction == null)
+            {
+                group = src.factionId;
+                fill = edge = default;
+                edgeWidth = 0f;
+                return false;
+            }
+            group = FaintGroupBase + src.factionId;
+            fill = BordersPaint.Tint(src.color, 1f, FaintFillAlpha);
+            edge = BordersPaint.Tint(src.color, 0.85f, FaintEdgeAlpha);
+            edgeWidth = EdgeWidth;
+            return true;
+        }
+
+        /// <summary>The faiths shown, most towns first (ties: the lower id), at most <paramref name="max"/>, with their town counts.</summary>
+        internal void Top(int max, List<KeyValuePair<int, int>> into)
+        {
+            into.Clear();
+            countScratch.Clear();
+            foreach (int id in buckets.Values) countScratch[id] = countScratch.TryGetValue(id, out int n) ? n + 1 : 1;
+            foreach (KeyValuePair<int, int> kv in countScratch) into.Add(kv);
+            into.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : a.Key.CompareTo(b.Key));
+            if (into.Count > max) into.RemoveRange(max, into.Count - max);
+        }
+
+        internal override string Histogram()
+        {
+            var top = new List<KeyValuePair<int, int>>();
+            Top(MaxLegendFaiths, top);
+            var sb = new StringBuilder();
+            foreach (KeyValuePair<int, int> kv in top) sb.Append(sb.Length > 0 ? " " : "").Append(NameOf(kv.Key)).Append('=').Append(kv.Value);
+            return sb.ToString();
+        }
     }
 
     /// <summary>The price factor of one good (or, for any good, the consumption-weighted mean over the goods the town consumes, at least 1) from surplus blue to desperate red.</summary>
@@ -281,8 +416,9 @@ namespace LivingWorld
     /// </summary>
     public static class WorldOverlay
     {
-        // In the order of the menu.
-        private static readonly WorldOverlayMode[] implemented = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage };
+        // In the order of the menu: the modes every game has, and those with the faiths mode (Ideology: see Dlc.Faiths).
+        private static readonly WorldOverlayMode[] baseModes = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage };
+        private static readonly WorldOverlayMode[] modesWithFaiths = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage, WorldOverlayMode.Faiths };
 
         /// <summary>How many draw layers the last mode change or invalidation marked (tests: a change made outside a running game marks none).</summary>
         internal static int LayerCalls;
@@ -331,12 +467,15 @@ namespace LivingWorld
             }
         }
 
-        public static IReadOnlyList<WorldOverlayMode> ImplementedModes => implemented;
+        /// <summary>The modes this game can draw: the faiths mode only while the faiths part is on (Ideology, not classic mode).</summary>
+        public static IReadOnlyList<WorldOverlayMode> ImplementedModes => Modes;
+
+        private static WorldOverlayMode[] Modes => Dlc.Faiths ? modesWithFaiths : baseModes;
 
         /// <summary>More than Off and Borders can be chosen: the button opens a menu instead of switching.</summary>
-        public static bool UsesMenu => implemented.Length > 2;
+        public static bool UsesMenu => Modes.Length > 2;
 
-        internal static bool IsImplemented(WorldOverlayMode mode) => System.Array.IndexOf(implemented, mode) >= 0;
+        internal static bool IsImplemented(WorldOverlayMode mode) => System.Array.IndexOf(Modes, mode) >= 0;
 
         /// <summary>How many pairs of factions are at war now (real wars; autotests may add pairs, see <see cref="ForceWarPairForTest"/>).</summary>
         internal static int WarCount
@@ -403,7 +542,7 @@ namespace LivingWorld
             return changed;
         }
 
-        private static bool IsHeat(WorldOverlayMode m) => m == WorldOverlayMode.Prosperity || m == WorldOverlayMode.Shortage;
+        private static bool IsHeat(WorldOverlayMode m) => m == WorldOverlayMode.Prosperity || m == WorldOverlayMode.Shortage || m == WorldOverlayMode.Faiths;
 
         /// <summary>The territory tint layer draws in the current mode (the layer also needs a territory snapshot).</summary>
         public static bool TintMode
@@ -435,7 +574,7 @@ namespace LivingWorld
             get
             {
                 if (LivingWorldComponent.Instance == null) return false;
-                foreach (WorldOverlayMode m in implemented)
+                foreach (WorldOverlayMode m in ImplementedModes)
                     if (m != WorldOverlayMode.Off && Blocker(m) == OverlayBlock.None) return true;
                 return false;
             }
@@ -490,6 +629,7 @@ namespace LivingWorld
                     return s.simulateEconomy ? OverlayBlock.None : OverlayBlock.NeedsEconomy;
                 case WorldOverlayMode.Prosperity:
                 case WorldOverlayMode.Shortage:
+                case WorldOverlayMode.Faiths:
                     if (!s.borders) return OverlayBlock.NeedsTerritory;
                     return s.simulateEconomy ? OverlayBlock.None : OverlayBlock.NeedsEconomy;
                 default:
@@ -518,6 +658,7 @@ namespace LivingWorld
                 if (m == WorldOverlayMode.WarFronts && TintMode) return WarPaint.Instance;
                 if (m == WorldOverlayMode.Prosperity && TintMode) return ProsperityPaint.Instance;
                 if (m == WorldOverlayMode.Shortage && TintMode) return ShortagePaint.For(ShortageCommodity);
+                if (m == WorldOverlayMode.Faiths && TintMode) return FaithPaint.Instance;
                 return BordersPaint.Instance;
             }
         }
@@ -665,6 +806,7 @@ namespace LivingWorld
             LastRegionsFull = false;
             LastNotifyMs = 0d;
             bucketChanges = bucketSeeded = 0;
+            FaithPaint.Changes = 0;
         }
 
         /// <summary>One line of a menu: its text, what it does (null: disabled), and whether it is the current choice.</summary>
@@ -690,7 +832,7 @@ namespace LivingWorld
             var list = new List<MenuEntry>();
             LivingWorldSettings stored = LivingWorldMod.Stored;
             WorldOverlayMode current = stored?.overlayMode ?? WorldOverlayMode.Off;
-            foreach (WorldOverlayMode mode in implemented)
+            foreach (WorldOverlayMode mode in ImplementedModes)
             {
                 WorldOverlayMode m = mode;
                 string label = m == WorldOverlayMode.Shortage ? "LW_Overlay_Menu_Shortage".Translate().Resolve() : ModeLabel(m).CapitalizeFirst();

@@ -57,6 +57,12 @@ namespace LivingWorld
         public int goalTargetId = -1;
         public int goalSince;
         public int goalProgress;
+        /// <summary>Faith at the colony (Faiths.MinorStep): the ideo keys (load ids) the mod added to the faction's minor faiths, the only minors it may take away again.</summary>
+        public List<string> addedMinors = new List<string>();
+        /// <summary>Keys of those whose share was below the drop share at the faction's last faith step; below it again at the next step, a faith is let go.</summary>
+        public List<string> minorDropStreak = new List<string>();
+        /// <summary>Keys in <see cref="addedMinors"/> the colony holds (a recruit follows the faith): kept while it does, still counted toward the maximum, let go by the usual rule once it does not.</summary>
+        public List<string> colonyHeldMinors = new List<string>();
 
         /// <summary>When the colony last sent this faction an envoy (one every <see cref="PlayerDiplomacy.CooldownTicks"/>).</summary>
         public int lastPlayerEnvoyTick = Never;
@@ -77,6 +83,16 @@ namespace LivingWorld
         [Unsaved] public readonly List<CompSettlementLife> settlements = new List<CompSettlementLife>();
         [Unsaved] public float strength;
         [Unsaved] public float population;
+        /// <summary>The faction's faiths (Ideology): its towns' mixes weighted by population, recomputed at each faith step and when first needed after a load. Null until then (so for a short while after a load the pair drift reads a fresh aggregate instead of the last step's: harmless).</summary>
+        [Unsaved] public List<string> faithKeys;
+        [Unsaved] public List<float> faithShares;
+        /// <summary>Peoples (Biotech, <see cref="Peoples"/>): the seed of the faction's own people (what vanilla would generate for it), the primary ideo's id it was made with (−1: none; MinValue: not made yet), and the aggregate of its towns' mixes with the day it was made.</summary>
+        [Unsaved] public List<string> xenoSeedKeys;
+        [Unsaved] public List<float> xenoSeedShares;
+        [Unsaved] public int xenoSeedIdeo = int.MinValue;
+        [Unsaved] public List<string> xenoKeys;
+        [Unsaved] public List<float> xenoShares;
+        [Unsaved] public int xenoAggregateDay = int.MinValue;
 
         public string Name => faction?.Name ?? "?";
 
@@ -126,6 +142,10 @@ namespace LivingWorld
             Scribe_Values.Look(ref goalTargetId, "goalTarget", -1);
             Scribe_Values.Look(ref goalSince, "goalSince");
             Scribe_Values.Look(ref goalProgress, "goalProgress");
+            // Only when there is something to write: a save of a game without the faith part is the same as before.
+            if (Scribe.mode != LoadSaveMode.Saving || addedMinors?.Count > 0) Scribe_Collections.Look(ref addedMinors, "addedMinors", LookMode.Value);
+            if (Scribe.mode != LoadSaveMode.Saving || minorDropStreak?.Count > 0) Scribe_Collections.Look(ref minorDropStreak, "minorDropStreak", LookMode.Value);
+            if (Scribe.mode != LoadSaveMode.Saving || colonyHeldMinors?.Count > 0) Scribe_Collections.Look(ref colonyHeldMinors, "colonyHeldMinors", LookMode.Value);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 traits ??= new List<FactionTraitDef>();
@@ -133,6 +153,12 @@ namespace LivingWorld
                 grievances ??= new List<Grievance>();
                 rulerTraits ??= new List<RulerTraitDef>();
                 rulerFriends ??= new List<int>();
+                addedMinors ??= new List<string>();
+                minorDropStreak ??= new List<string>();
+                colonyHeldMinors ??= new List<string>();
+                addedMinors.RemoveAll(k => k == null);
+                minorDropStreak.RemoveAll(k => k == null);
+                colonyHeldMinors.RemoveAll(k => k == null);
                 rulerTraits.RemoveAll(t => t == null);
                 schemaVersion = Schema;
             }

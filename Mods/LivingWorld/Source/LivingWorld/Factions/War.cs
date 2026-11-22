@@ -22,6 +22,11 @@ namespace LivingWorld
         /// <summary>True for hostilities that predate the simulation (worldgen feuds).</summary>
         public bool ancient;
         public int chronicleId = -1;
+        /// <summary>What the colony sold to side A / B in this war (counted silver, <see cref="ArmsTrade"/>), and the chronicle thresholds already noted for each.</summary>
+        public float armsA, armsB;
+        public int armsNotedA, armsNotedB;
+        /// <summary>The colony has armed both sides (noted once).</summary>
+        public bool armsBoth;
 
         public bool Active => !ended;
 
@@ -55,6 +60,11 @@ namespace LivingWorld
             Scribe_Values.Look(ref cause, "cause");
             Scribe_Values.Look(ref ancient, "ancient");
             Scribe_Values.Look(ref chronicleId, "chronicleId", -1);
+            Scribe_Values.Look(ref armsA, "armsA");
+            Scribe_Values.Look(ref armsB, "armsB");
+            Scribe_Values.Look(ref armsNotedA, "armsNotedA");
+            Scribe_Values.Look(ref armsNotedB, "armsNotedB");
+            Scribe_Values.Look(ref armsBoth, "armsBoth");
         }
     }
 }

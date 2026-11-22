@@ -54,6 +54,8 @@ namespace LivingWorld
         public float population;
         /// <summary>The record this party works for: a hire contract (the envoy, the war band) or a tribute convoy's tributary record; -1 for none.</summary>
         public int recordId = -1;
+        /// <summary>A war band camped before a town (Sieges): the tick it storms (-1: not camped), the town owner's faction when the siege began, the tick the town's food was last drained to, and the tick the colony's attack on the camp began (-1: no fight open).</summary>
+        public int siegeUntilTick = -1, siegeFactionId = -1, siegeDrainTick = -1, siegeEngagedTick = -1;
 
         // Trade with player caravans (merchants only): stock generated on first contact.
         private ThingOwner<Thing> stock;
@@ -76,6 +78,10 @@ namespace LivingWorld
         private const int MaxPathRequestsPerTick = 3;
 
         public static readonly List<WorldParty> All = new List<WorldParty>();
+
+        /// <summary>The tile the party came from on its last step (on arrival: the neighbour it entered its goal's tile from).</summary>
+        internal PlanetTile CameFrom => prevTile;
+        public bool Besieging => siegeUntilTick >= 0;
 
         public Settlement Origin => LivingWorldComponent.WorldObjectById(originId) as Settlement;
         public WorldObject Destination => destinationId < 0 ? null : LivingWorldComponent.WorldObjectById(destinationId);
@@ -310,6 +316,11 @@ namespace LivingWorld
         {
             base.TickInterval(delta);
             if (!Spawned || Destroyed) return;
+            if (siegeUntilTick >= 0)
+            {
+                Sieges.Step(this, Find.TickManager.TicksGame);
+                return;
+            }
             if (needsPath && !TryRecomputePath()) return;
             if (!nextTile.Valid)
             {
@@ -372,6 +383,9 @@ namespace LivingWorld
                 return traderKind;
             }
         }
+
+        /// <summary>The kind of trader the party is (a requested caravan is the kind asked for, not the one its id would pick).</summary>
+        internal void SetTraderKind(TraderKindDef kind) => traderKind = kind;
 
         public IEnumerable<Thing> Goods
         {
@@ -580,9 +594,21 @@ namespace LivingWorld
         public override void DrawExtraSelectionOverlays()
         {
             base.DrawExtraSelectionOverlays();
-            if (path == null || needsPath) return;
             // Lifted off the surface like vanilla caravan paths, or terrain hides the line.
             const float lift = 0.08f;
+            if (Besieging)
+            {
+                if (Destination is { Spawned: true } town)
+                {
+                    Vector3 a = DrawPos;
+                    a += a.normalized * lift;
+                    Vector3 b = town.DrawPos;
+                    b += b.normalized * lift;
+                    GenDraw.DrawWorldLineBetween(a, b);
+                }
+                return;
+            }
+            if (path == null || needsPath) return;
             Vector3 from = DrawPos;
             from += from.normalized * lift;
             for (int i = pathIndex; i < path.Count; i++)
@@ -609,7 +635,7 @@ namespace LivingWorld
             if (phase == PartyPhase.Outbound && originName != null) Line("LW_Party_From".Translate(originName));
             Line("LW_Party_Strength".Translate(Mathf.RoundToInt(strength)));
             if (CargoValue > 1f) Line("LW_Party_Cargo".Translate(Mathf.RoundToInt(CargoValue)));
-            Line("LW_Party_ETA".Translate(TicksToArrive().ToStringTicksToPeriod()));
+            Line(Besieging ? Sieges.InspectLine(this) : "LW_Party_ETA".Translate(TicksToArrive().ToStringTicksToPeriod()).Resolve());
             Line(kind.Worker.InspectExtra(this));
             return sb.ToString();
         }
@@ -623,6 +649,11 @@ namespace LivingWorld
                     defaultLabel = "DEV: Arrive now",
                     action = () =>
                     {
+                        if (Besieging)
+                        {
+                            siegeUntilTick = Find.TickManager.TicksGame; // a camped band storms at its next step
+                            return;
+                        }
                         PlanetTile goal = GoalTile;
                         if (goal.Valid) Tile = goal;
                         nextTile = PlanetTile.Invalid;
@@ -656,6 +687,10 @@ namespace LivingWorld
             Scribe_Values.Look(ref mission, "mission");
             Scribe_Values.Look(ref population, "population");
             Scribe_Values.Look(ref recordId, "recordId", -1);
+            Scribe_Values.Look(ref siegeUntilTick, "siegeUntil", -1);
+            Scribe_Values.Look(ref siegeFactionId, "siegeFaction", -1);
+            Scribe_Values.Look(ref siegeDrainTick, "siegeDrain", -1);
+            Scribe_Values.Look(ref siegeEngagedTick, "siegeEngaged", -1);
             Scribe_Values.Look(ref prevTile, "prevTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref nextTile, "nextTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref costLeft, "costLeft");

@@ -210,6 +210,10 @@
     <label>ignored our call for help</label>
   </HistoryEventDef>
   <HistoryEventDef>
+    <defName>LW_StoodWithTributary</defName>
+    <label>stood with a free town against us</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
     <defName>LW_MadePeace</defName>
     <label>made peace</label>
   </HistoryEventDef>
@@ -232,6 +236,18 @@
   <HistoryEventDef>
     <defName>LW_HiredOurBand</defName>
     <label>hired our war band</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_ArmedOurEnemy</defName>
+    <label>armed our enemies</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_BuiltOurRoad</defName>
+    <label>built a road for us</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_BrokeOurSiege</defName>
+    <label>broke a siege of our town</label>
   </HistoryEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_Plague</defName>
@@ -269,6 +285,13 @@
     <text>The people of {SETTLEMENT} rose against {OCCUPIER} and returned to {FOUNDERS}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_SettlementReclaimed</defName>
+    <label>settlement reclaimed</label>
+    <category>War</category>
+    <importance>Major</importance>
+    <text>{ATTACKER} took {SETTLEMENT} back from {DEFENDER}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_PlayerDestroyedSettlement</defName>
     <label>colony destroyed a settlement</label>
     <category>Player</category>
@@ -281,6 +304,34 @@
     <category>Player</category>
     <importance>Major</importance>
     <text>{COLONY} took {SETTLEMENT} from {FACTION} and left its people their homes. {SETTLEMENT} is a free town now, and {FACTION} will want it back.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonyRaidedTown</defName>
+    <label>colony raided a town</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} raided {SETTLEMENT} of {FACTION} and left {SHARE} of its defenders down. The town still stands.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_FriendsInside</defName>
+    <label>friends inside a town</label>
+    <category>Player</category>
+    <importance>Minor</importance>
+    <text>{NAMES} got word out of {SETTLEMENT} of {FACTION} as {COLONY} attacked it.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_AllyCameToAid</defName>
+    <label>ally came to aid</label>
+    <category>War</category>
+    <importance>Minor</importance>
+    <text>{COUNT} fighters of {FACTION} from {ORIGIN} came to the aid of {COLONY}, and all came back.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_AllyFellForColony</defName>
+    <label>allies fell for the colony</label>
+    <category>War</category>
+    <importance>Notable</importance>
+    <text>{COUNT} fighters of {FACTION} from {ORIGIN} came to the aid of {COLONY}; {FALLEN} of them fell defending it.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_TributaryLost</defName>
@@ -302,6 +353,20 @@
     <category>Player</category>
     <importance>Minor</importance>
     <text>{COLONY} released {SETTLEMENT} of {FACTION}, which no longer has anything to do with the colony.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_TributaryAbandoned</defName>
+    <label>free town left to its fate</label>
+    <category>Player</category>
+    <importance>Minor</importance>
+    <text>{COLONY} stood aside while {ENEMY} made war on {SETTLEMENT}, the free town it held. Its people will not forget it.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_TributaryStoodWith</defName>
+    <label>colony stood with a free town</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} stood with {SETTLEMENT}, the free town it held, against {ENEMY}, and is at odds with {ENEMY} now.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_RulerFell</defName>
@@ -333,6 +398,22 @@
     <category>Player</category>
     <importance>Minor</importance>
     <text>{COLONY} delivered {COUNT} {THING} that {NAME} had ordered for {HOME}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_TradeRequestFilled</defName>
+    <label>trade request filled</label>
+    <category>Player</category>
+    <importance>Minor</importance>
+    <text>{COLONY} filled a special trade request from {TOWN}: {COUNT} {THING}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_PurchaseDelivered</defName>
+    <label>order delivered</label>
+    <category>Player</category>
+    <importance>Minor</importance>
+    <text>{NAME} of {HOME} brought {COLONY} the {COUNT} {THING} it had ordered.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -373,6 +454,30 @@
     <category>Player</category>
     <importance>Notable</importance>
     <text>{COLONY} set {NAME} of {HOME} free.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_HostagePeace</defName>
+    <label>peace for a hostage</label>
+    <category>Player</category>
+    <importance>Major</importance>
+    <text>{FACTION} made peace with {COLONY} for the return of {NAME} of {HOME}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_HostageEscaped</defName>
+    <label>hostage escaped</label>
+    <category>People</category>
+    <importance>Notable</importance>
+    <text>{NAME} of {HOME}, held by {COLONY} as a hostage, escaped.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_HostageSold</defName>
+    <label>hostage sold</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} sold {NAME} of {HOME}, held as a hostage, to slavers.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -456,6 +561,30 @@
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonyArmedSide</defName>
+    <label>colony armed a side</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} has sold at least {VALUE} silver worth of arms to {BUYER} in its war against {ENEMIES}, the latest of them at {SETTLEMENT}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonyArmedBothSides</defName>
+    <label>colony armed both sides</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} has sold arms to both {A} and {B} in their war. On both sides they call it a war profiteer.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonyBrokeSiege</defName>
+    <label>colony broke a siege</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} broke the siege of {SETTLEMENT}: the war band of {ATTACKER} was scattered before its walls, and {DEFENDER} remember who came.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_FeudSworn</defName>
     <label>blood feud sworn</label>
     <category>People</category>
@@ -528,5 +657,24 @@
     <category>Player</category>
     <importance>Notable</importance>
     <text>{COLONY} is joined to {SETTLEMENT} by a road.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_RoadContractDone</defName>
+    <label>road built under contract</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} built the road that joins {A} and {B}, paid by {PAYER}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_FaithTookRoot</defName>
+    <label>a faith took root</label>
+    <category>Settlement</category>
+    <text>{FAITH} has taken root in {SETTLEMENT} of {FACTION}: most of its people now follow it.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_FaithTolerated</defName>
+    <label>a faith tolerated</label>
+    <category>People</category>
+    <text>{FACTION} now tolerates {FAITH}: so many of its people follow it that its rulers have made room for it beside their own faith.</text>
   </LivingWorld.ChronicleEventDef>
 </Defs>

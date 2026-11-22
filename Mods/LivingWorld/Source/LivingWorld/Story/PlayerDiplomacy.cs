@@ -238,6 +238,22 @@ namespace LivingWorld
             if (!p.Destroyed) p.TurnBack();
         }
 
+        /// <summary>Goodwill raised to peace, the gift (if any) into the treasury, their vendettas against the colony called off (pending and queued), grievances and war weariness eased. False: something vanilla holds fast keeps them hostile (nothing else changed).</summary>
+        internal static bool MakePeace(LivingWorldComponent comp, Faction f, FactionState fs, int gift)
+        {
+            f.TryAffectGoodwillWith(Faction.OfPlayer, 5 - f.PlayerGoodwill, canSendMessage: false, canSendHostilityLetter: false, reason: LWHistoryDefOf.LW_MadePeace);
+            if (f.HostileTo(Faction.OfPlayer)) return false;
+            if (fs != null) fs.treasury += gift;
+            Revenge.CancelAllFor(comp, f);
+            if (fs != null)
+            {
+                foreach (Grievance g in fs.grievances)
+                    if (g.otherFactionId == Faction.OfPlayer.loadID) g.amount *= 0.5f;
+                fs.warWeariness *= 0.7f;
+            }
+            return true;
+        }
+
         private static void AnswerPeace(LivingWorldComponent comp, WorldParty p, Faction f, FactionState fs)
         {
             int gift = Mathf.RoundToInt(p.silver);
@@ -248,22 +264,13 @@ namespace LivingWorld
             }
             if (Roll(PeaceChance(f, gift)))
             {
-                f.TryAffectGoodwillWith(Faction.OfPlayer, 5 - f.PlayerGoodwill, canSendMessage: false, canSendHostilityLetter: false, reason: LWHistoryDefOf.LW_MadePeace);
-                if (f.HostileTo(Faction.OfPlayer))
+                if (!MakePeace(comp, f, fs, gift))
                 {
                     // Something vanilla holds fast (a quest): the offer cannot be taken up; the gift goes home.
                     Letter(p, "LW_Dipl_PeaceBlockedLabel", "LW_Dipl_PeaceBlockedText", f, LetterDefOf.NeutralEvent);
                     return;
                 }
                 p.silver = 0f;
-                if (fs != null) fs.treasury += gift;
-                comp.revenge.RemoveAll(r => r.factionId == f.loadID);
-                if (fs != null)
-                {
-                    foreach (Grievance g in fs.grievances)
-                        if (g.otherFactionId == Faction.OfPlayer.loadID) g.amount *= 0.5f;
-                    fs.warWeariness *= 0.7f;
-                }
                 Record(comp, LWChronicleDefOf.LW_PlayerPeace, f, gift);
                 Letter(p, "LW_Dipl_PeaceYesLabel", "LW_Dipl_PeaceYesText", f, LetterDefOf.PositiveEvent, gift);
                 return;

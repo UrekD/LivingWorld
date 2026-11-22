@@ -8,11 +8,11 @@ using Verse.AI.Group;
 namespace LivingWorld
 {
     /// <summary>What is going on at a group's home town, as its people carry it onto the colony map.</summary>
-    public enum HomeStory : byte { None, Sacked, Starving, War, Fair, Thriving, KinReleased, KinExecuted }
+    public enum HomeStory : byte { None, Sacked, Starving, War, Fair, Thriving, KinReleased, KinExecuted, ColonyRaided }
 
     /// <summary>
     /// Groups that walk in from a real town bring its story with them, without touching their AI: a mood thought for
-    /// what is happening at home (sacked, starving, at war, a fair, thriving), hunger when their town starves (guests
+    /// what is happening at home (sacked, raided by the colony, starving, at war, a fair, thriving), hunger when their town starves (guests
     /// then eat and buy food first), news they tell colonists they meet, and warm reunions of returning figures with
     /// colonists who know them.
     /// </summary>
@@ -28,12 +28,15 @@ namespace LivingWorld
             // What the colony did with one of their own, in the last month: that is what they talk about.
             if (life.captiveNews != CaptiveNews.None && Find.TickManager.TicksGame - life.captiveNewsTick < GenDate.TicksPerDay * 30)
                 return life.captiveNews == CaptiveNews.Executed ? HomeStory.KinExecuted : HomeStory.KinReleased;
-            // Sacked: plundered, captured or burned in the last fortnight.
+            // Sacked: plundered, captured or burned in the last fortnight; or raided by the colony (a town the colony holds as a tributary has made its peace with that).
             for (int i = comp.chronicle.entries.Count - 1; i >= 0; i--)
             {
                 ChronicleEntry e = comp.chronicle.entries[i];
                 if (now - e.ticksAbs > GenDate.TicksPerDay * 15) break;
-                if (e.worldObjectId == home.ID && (e.def == LWChronicleDefOf.LW_SettlementPlundered || e.def == LWChronicleDefOf.LW_SettlementCaptured)) return HomeStory.Sacked;
+                if (e.worldObjectId != home.ID) continue;
+                if (e.def == LWChronicleDefOf.LW_SettlementPlundered || e.def == LWChronicleDefOf.LW_SettlementCaptured
+                    || e.def == LWChronicleDefOf.LW_SettlementReclaimed) return HomeStory.Sacked;
+                if (e.def == LWChronicleDefOf.LW_ColonyRaidedTown && Tributaries.RecordFor(home.ID) == null) return HomeStory.ColonyRaided;
             }
             if (life.famineDays > 0 || life.hunger > 0.2f) return HomeStory.Starving;
             if (comp.AtWar(comp.StateFor(home.Faction))) return HomeStory.War;
@@ -46,7 +49,7 @@ namespace LivingWorld
         public static void Notify_GroupArrived(Lord lord, IncidentContext ctx)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return;
+            if (comp.preparedForRemoval || LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return; // a prepared save gains no memory of the mod
             HomeStory story = StoryOf(comp, home);
             ctx.story = (byte)story;
             ThoughtDef thought = story switch
@@ -58,6 +61,7 @@ namespace LivingWorld
                 HomeStory.Thriving => LWThoughtDefOf.LW_Visitor_HomeThriving,
                 HomeStory.KinReleased => LWThoughtDefOf.LW_Visitor_KinReleased,
                 HomeStory.KinExecuted => LWThoughtDefOf.LW_Visitor_KinExecuted,
+                HomeStory.ColonyRaided => LWThoughtDefOf.LW_Visitor_ColonyRaided,
                 _ => null,
             };
             foreach (Pawn p in lord.ownedPawns)
@@ -74,7 +78,7 @@ namespace LivingWorld
         {
             foreach (IncidentContext ctx in comp.contexts)
             {
-                if (ctx.kind == ContextKind.Raid || ctx.lordId < 0) continue;
+                if (ctx.Fights || ctx.lordId < 0) continue;
                 Lord lord = FindLord(ctx.lordId);
                 if (lord?.Map == null || !lord.Map.IsPlayerHome) continue;
                 colonists.Clear();
@@ -137,6 +141,7 @@ namespace LivingWorld
                 HomeStory.Fair => LWInteractionDefOf.LW_VisitorNewsFair,
                 HomeStory.KinReleased => LWInteractionDefOf.LW_VisitorNewsKinReleased,
                 HomeStory.KinExecuted => LWInteractionDefOf.LW_VisitorNewsKinExecuted,
+                HomeStory.ColonyRaided => LWInteractionDefOf.LW_VisitorNewsColonyRaided,
                 _ => LWInteractionDefOf.LW_VisitorNewsThriving,
             };
             foreach (Pawn teller in lord.ownedPawns)
@@ -222,6 +227,7 @@ namespace LivingWorld
         public static InteractionDef LW_Reunion;
         public static InteractionDef LW_VisitorNewsKinReleased;
         public static InteractionDef LW_VisitorNewsKinExecuted;
+        public static InteractionDef LW_VisitorNewsColonyRaided;
         public static InteractionDef LW_VisitorFeudWarning;
 
         static LWInteractionDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWInteractionDefOf));

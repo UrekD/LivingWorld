@@ -16,6 +16,8 @@ namespace LivingWorld
         public int figureId = -1;
         /// <summary>Handed to the storyteller's queue; the war band dispatch picks up the home settlement.</summary>
         public bool queued;
+        /// <summary>A hostage's rescue (Story/Hostages.cs): the hostage's thingIDNumber; -1 otherwise.</summary>
+        public int lw_rescuePawn = -1;
 
         public void ExposeData()
         {
@@ -25,6 +27,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref causeId, "cause", -1);
             Scribe_Values.Look(ref figureId, "figure", -1);
             Scribe_Values.Look(ref queued, "queued");
+            Scribe_Values.Look(ref lw_rescuePawn, "lw_rescue", -1);
         }
     }
 
@@ -75,17 +78,69 @@ namespace LivingWorld
         private static readonly System.Reflection.FieldInfo QueueField = HarmonyLib.AccessTools.Field(typeof(IncidentQueue), "queuedIncidents");
 
         /// <summary>The home settlement of the faction's queued vendetta (and forget it), or -1.</summary>
-        public static int TakeQueuedHome(Faction f)
+        public static int TakeQueuedHome(Faction f) => TakeQueued(f)?.homeId ?? -1;
+
+        /// <summary>A hostage's people come for them (Story/Hostages.cs): a vendetta like any other, tagged with the hostage's pawn id. False when Revenge's caps refuse it.</summary>
+        public static bool ScheduleRescue(Faction f, int homeId, int pawnId)
         {
+            if (!Schedule(f, homeId, -1)) return false;
             List<PendingRevenge> list = LivingWorldComponent.Instance.revenge;
-            for (int i = 0; i < list.Count; i++)
-                if (list[i].queued && list[i].factionId == f.loadID)
-                {
-                    int home = list[i].homeId;
-                    list.RemoveAt(i);
-                    return home;
-                }
-            return -1;
+            list[list.Count - 1].lw_rescuePawn = pawnId; // Schedule appended it
+            return true;
+        }
+
+        /// <summary>The hostage is gone (or no longer counts): every rescue of theirs is called off, pending or already handed to the storyteller.</summary>
+        public static void CancelRescue(LivingWorldComponent comp, int pawnId)
+        {
+            for (int i = comp.revenge.Count - 1; i >= 0; i--)
+            {
+                PendingRevenge r = comp.revenge[i];
+                if (r.lw_rescuePawn != pawnId) continue;
+                comp.revenge.RemoveAt(i);
+                if (r.queued) RemoveQueuedRaid(r.factionId);
+            }
+        }
+
+        /// <summary>Peace: every vendetta of the faction against the colony is called off, pending or queued (a queued raid whose entry is gone too: a failed dispatch is tried again later).</summary>
+        public static void CancelAllFor(LivingWorldComponent comp, Faction f)
+        {
+            comp.revenge.RemoveAll(r => r.factionId == f.loadID);
+            RemoveQueuedRaid(f.loadID);
+        }
+
+        /// <summary>One vendetta per faction at a time (Schedule), so the faction's queued LW_Revenge raid is the one of the entry just removed.</summary>
+        private static void RemoveQueuedRaid(int factionId)
+        {
+            var queue = (List<QueuedIncident>)QueueField.GetValue(Find.Storyteller.incidentQueue);
+            queue.RemoveAll(q => q.FiringIncident?.parms?.questTag == QuestTag && q.FiringIncident.parms.faction?.loadID == factionId);
+        }
+
+        /// <summary>The faction's queued vendetta (the war band dispatch reads where from), or null. The entry stays until the raid is consumed (<see cref="Forget"/>): a dispatch that fails leaves the raid in the storyteller's queue to be tried again, and release or peace must still find it.</summary>
+        public static PendingRevenge PeekQueued(Faction f)
+        {
+            foreach (PendingRevenge r in LivingWorldComponent.Instance.revenge)
+                if (r.queued && r.factionId == f.loadID) return r;
+            return null;
+        }
+
+        /// <summary>The queued vendetta's raid was consumed (a war band set out, or vanilla ran it): its entry is spent.</summary>
+        public static void Forget(PendingRevenge q)
+        {
+            if (q != null) LivingWorldComponent.Instance.revenge.Remove(q);
+        }
+
+        /// <summary>The faction's queued vendetta, forgotten, or null.</summary>
+        public static PendingRevenge TakeQueued(Faction f)
+        {
+            PendingRevenge q = PeekQueued(f);
+            Forget(q);
+            return q;
+        }
+
+        /// <summary>Vanilla ran a storyteller raid itself (no war band took it): a vendetta's entry is spent with it.</summary>
+        public static void Notify_RaidFiredByVanilla(IncidentParms parms, Faction asked)
+        {
+            if (parms.questTag == QuestTag && asked != null) TakeQueued(asked);
         }
 
         public static void DailyCheck(LivingWorldComponent comp)
@@ -106,6 +161,19 @@ namespace LivingWorld
                 if (r.figureId >= 0 && Figures.ById(r.figureId) is not { FeudOpen: true }) continue;
                 Faction f = comp.FactionById(r.factionId);
                 Map map = Neighbourhood.Home;
+                // A hostage's rescue goes where the hostage is: dropped when they no longer count, put off while they are on the road.
+                if (r.lw_rescuePawn >= 0)
+                {
+                    int verdict = Hostages.RescueCheck(r, out Map hostageMap);
+                    if (verdict < 0) continue;
+                    if (verdict == 0)
+                    {
+                        r.fireTicks = now + GenDate.TicksPerDay * 3;
+                        comp.revenge.Add(r);
+                        continue;
+                    }
+                    map = hostageMap;
+                }
                 if (f == null || f.defeated || map == null || !f.HostileTo(Faction.OfPlayer)) continue;
                 // Not on the heels of another big threat.
                 if (now - map.StoryState.LastThreatBigTick < MinGapTicks)
@@ -122,6 +190,7 @@ namespace LivingWorld
                 r.fireTicks = now;
                 comp.revenge.Add(r);
                 Find.Storyteller.incidentQueue.Add(IncidentDefOf.RaidEnemy, now + 10, parms, retryDurationTicks: GenDate.TicksPerDay);
+                if (r.lw_rescuePawn >= 0) Hostages.Notify_RescueQueued(r.lw_rescuePawn);
             }
         }
     }

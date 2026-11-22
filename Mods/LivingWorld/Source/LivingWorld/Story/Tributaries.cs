@@ -72,6 +72,10 @@ namespace LivingWorld
         public const float RateOpen = 100000f;
         /// <summary>Until when its defenders were paid for, or it was left to its fate (read by the unrest target; the wars of a held town set them).</summary>
         public int protectedUntilTick = FactionState.Never, abandonedUntilTick = FactionState.Never;
+        /// <summary>When a letter last told the colony of a war band marching on this town (one in a few days for each town, whatever bands come).</summary>
+        public int lastThreatLetterTick = FactionState.Never;
+        /// <summary>The wars (ids) the colony was told of for this town, by letter or message: a war is told once, whoever calls the hook again, across a load and after the letter has left the stack.</summary>
+        public List<int> toldWars = new List<int>();
 
         public bool Live => state == TributaryState.Yielded || state == TributaryState.Held;
 
@@ -114,6 +118,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref rateDays, "tr_rateDays", RateOpen);
             Scribe_Values.Look(ref protectedUntilTick, "tr_protectedUntil", FactionState.Never);
             Scribe_Values.Look(ref abandonedUntilTick, "tr_abandonedUntil", FactionState.Never);
+            Scribe_Values.Look(ref lastThreatLetterTick, "tr_lastThreat", FactionState.Never);
+            Scribe_Collections.Look(ref toldWars, "tr_toldWars", LookMode.Value);
             if (Scribe.mode == LoadSaveMode.LoadingVars)
             {
                 rate = rt > (byte)TributeRate.Heavy ? TributeRate.Normal : (TributeRate)rt;
@@ -125,6 +131,7 @@ namespace LivingWorld
             {
                 raiders ??= new List<Pawn>();
                 raiders.RemoveAll(p => p == null);
+                toldWars ??= new List<int>();
             }
         }
     }
@@ -922,6 +929,7 @@ namespace LivingWorld
         /// <summary>
         /// With Ideology and not in classic mode, the free town keeps the faith of the people it was made of: the old faction's primary ideo, when
         /// the client's kind can use it. Only the pointer moves; no ideo is ever removed, and the one the client was made with stays registered.
+        /// An old faith the manager already dropped is not taken; one it queued for removal (the old faction's last holder just went) is taken off the queue.
         /// </summary>
         internal static void AdoptOldIdeo(Faction old, Faction client)
         {
@@ -930,7 +938,7 @@ namespace LivingWorld
             if (ideo == null || client.ideos == null || client.ideos.PrimaryIdeo == ideo) return;
             IdeoGenerationParms parms = Rebellion.IdeoParms(client.def);
             if (TestForcedMemes != null) parms.forcedMemes = TestForcedMemes;
-            if (!IdeoUtility.CanUseIdeo(client.def, ideo, parms)) return;
+            if (!IdeoUtility.CanUseIdeo(client.def, ideo, parms) || !Faiths.Claim(ideo)) return;
             client.ideos.SetPrimary(ideo);
             client.leader?.ideo?.SetIdeo(ideo);
         }
@@ -978,11 +986,13 @@ namespace LivingWorld
         // ---- Stages 2 to 5 -------------------------------------------------------------------------------------
 
         /// <summary>Ownership changes (a town that submits again already belongs to its faction): the people are calm and half a garrison stands.</summary>
-        private static void StageCapture(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction client)
+        internal static void StageCapture(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction client)
         {
             if (!r.resubmit && s.Faction != client)
             {
                 Faction loser = s.Faction;
+                CompSettlementLife faithLife = s.GetComponent<CompSettlementLife>();
+                Faiths.Notify_Capturing(faithLife); // the town gets its mix while the old owner still is the owner
                 try
                 {
                     // Ownership first: what vanilla's capture does before it (a ruler's fall) must not be repeated by a retry.
@@ -1002,6 +1012,7 @@ namespace LivingWorld
                         LWLog.Error($"tributary: checking the old masters of {r.townName} for defeat: {e}");
                     }
                 }
+                Faiths.Notify_Rebelled(faithLife); // its people keep their faith: a majority against the client is not news (nor a conquest's doing)
             }
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
             if (life != null && life.initialized)
@@ -1080,7 +1091,7 @@ namespace LivingWorld
             string who = client.leader?.Name?.ToStringFull ?? "LW_Hold_NoLeader".Translate().Resolve();
             string text = "LW_Hold_HeldText".Translate(r.townName.Named("TOWN"), who.Named("LEADER"), (ally ? "LW_Hold_RelationAlly" : "LW_Hold_RelationNeutral").Translate().Named("RELATION"));
             if (r.reconquestWarId >= 0 && old != null) text += " " + "LW_Hold_HeldWar".Translate(old.NameColored.Named("OLD"));
-            if (Enabled) text += " " + "LW_Hold_HeldTribute".Translate(Tuning.T.tributeIntervalDays);
+            if (Enabled) text += " " + "LW_Hold_HeldTribute".Translate(Tuning.T.tributeIntervalDays) + " " + "LW_Hold_HeldWars".Translate();
             if (old != null && old.defeated) text += "\n\n" + "LetterFactionBaseDefeated_FactionDestroyed".Translate(old.Name).Resolve();
             if (!r.dealings.NullOrEmpty()) text += r.dealings;
             r.dealings = null;
@@ -1617,6 +1628,314 @@ namespace LivingWorld
                 {
                     LWLog.Error("tribute on the road could not be settled before the save was prepared: " + e);
                 }
+            }
+        }
+
+        // ---- Its wars ------------------------------------------------------------------------------------------
+
+        /// <summary>How long standing with a town (or leaving it to its fate) steadies (or sours) its people, and how long paid-for defenders do.</summary>
+        private const int StandDays = 60, DefendDays = 30, WarLetterDays = 3, ThreatGapDays = 5, ThreatMinTicks = 2500;
+
+        /// <summary>The held record of a faction that is a held town's client now (and stands: see <see cref="LiveHeld"/>).</summary>
+        private static TributaryRecord HeldOf(Faction f)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (f == null || comp == null) return null;
+            foreach (TributaryRecord r in comp.tributaries)
+                if (r.state == TributaryState.Held && r.clientFactionId == f.loadID) return LiveHeld(r, out _, out _) ? r : null;
+            return null;
+        }
+
+        private static Settlement TownOf(TributaryRecord r) => LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement;
+
+        /// <summary>
+        /// The record as the world is now, not as it was last reconciled (that runs every 250 ticks, and a capture or a quest does not touch records): held,
+        /// its client alive and no enemy of the colony, and the town still the client's. The conditions <see cref="Reconcile"/> ends a record on; every
+        /// letter and answer of the wars asks it, so none acts for a town that is already lost or revolted.
+        /// </summary>
+        private static bool LiveHeld(TributaryRecord r, out Faction client, out Settlement town)
+        {
+            client = null;
+            town = null;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (r == null || comp == null || r.state != TributaryState.Held) return false;
+            client = comp.FactionById(r.clientFactionId);
+            town = TownOf(r);
+            return client != null && !client.defeated && !client.HostileTo(Faction.OfPlayer) && town != null && !town.Destroyed && town.Faction == client;
+        }
+
+        /// <summary>The colony is told of this war for this town: true the first time (it is remembered, saved), false for every call after.</summary>
+        private static bool Tell(TributaryRecord r, War w)
+        {
+            r.toldWars ??= new List<int>();
+            if (r.toldWars.Contains(w.id)) return false;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            r.toldWars.RemoveAll(id => !comp.wars.Exists(x => x.id == id)); // wars the world forgot are never called again
+            r.toldWars.Add(w.id);
+            return true;
+        }
+
+        /// <summary>
+        /// A war began (every caller of <c>StartWar</c>) and a held town's client is on one side. The war a transfer opens against the old masters
+        /// never gets here as a letter: the record is not held until the transfer commits. Two free towns at war, or an enemy of the colony's
+        /// already, only get a message; any other enemy is a letter, and nothing changes until the colony answers it.
+        /// </summary>
+        public static void Notify_WarStarted(LivingWorldComponent comp, War w)
+        {
+            if (!Enabled || SimClock.InHistory || comp == null || w == null || comp.tributaries.Count == 0) return;
+            try
+            {
+                WarStarted(comp, w);
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("tributary war: " + e, 0x4c570a36);
+            }
+        }
+
+        private static void WarStarted(LivingWorldComponent comp, War w)
+        {
+            Faction a = comp.FactionById(w.factionA), b = comp.FactionById(w.factionB);
+            TributaryRecord ra = HeldOf(a), rb = HeldOf(b);
+            if (ra == null && rb == null) return;
+            if (ra != null && rb != null)
+            {
+                bool first = Tell(ra, w);
+                first |= Tell(rb, w);
+                if (!first) return;
+                Messages.Message("LW_TributaryWar_Both".Translate(ra.townName, rb.townName), MessageTypeDefOf.NeutralEvent, historical: false);
+                return;
+            }
+            TributaryRecord r = ra ?? rb;
+            Faction enemy = ra != null ? b : a;
+            Settlement town = TownOf(r);
+            if (enemy == null || enemy.IsPlayer || enemy.defeated || town == null || town.Destroyed) return;
+            if (!Tell(r, w)) return;
+            if (enemy.HostileTo(Faction.OfPlayer))
+            {
+                Messages.Message("LW_TributaryWar_Enemy".Translate(r.townName, enemy.Name), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent, historical: false);
+                return;
+            }
+            var letter = (ChoiceLetter_TributaryWar)LetterMaker.MakeLetter(LWLetterDefOf.LW_TributaryWar);
+            letter.Label = "LW_TributaryWar_Label".Translate(r.townName);
+            letter.Text = "LW_TributaryWar_Text".Translate(r.townName.Named("TOWN"), enemy.NameColored.Named("ENEMY"), StandDays.Named("DAYS"), (WarLetterDays * GenDate.TicksPerDay).ToStringTicksToPeriod().Named("TIMEOUT"));
+            letter.lookTargets = town;
+            letter.relatedFaction = enemy;
+            letter.recordId = r.id;
+            letter.warId = w.id;
+            letter.enemyFactionId = enemy.loadID;
+            letter.StartTimeout(WarLetterDays * GenDate.TicksPerDay);
+            Find.LetterStack.ReceiveLetter(letter);
+        }
+
+        /// <summary>
+        /// The war letter still holds: not answered, the subsystem on, the town still held by the colony (see <see cref="LiveHeld"/>: its client alive, no
+        /// enemy of the colony, the town still its own), the war still going and its enemy alive. False: nothing may be changed on its account.
+        /// </summary>
+        private static bool WarStands(ChoiceLetter_TributaryWar l, out TributaryRecord r, out Faction enemy)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            r = RecordById(l.recordId);
+            enemy = comp?.FactionById(l.enemyFactionId);
+            if (l.answered || !Enabled || comp == null || enemy == null || enemy.defeated || enemy.IsPlayer || !LiveHeld(r, out Faction client, out _)) return false;
+            War w = comp.wars.Find(x => x.id == l.warId);
+            return w != null && w.Active && w.Between(client.loadID, enemy.loadID);
+        }
+
+        /// <summary>Why the colony cannot stand with the town now (null: it can): it could not be made the enemy's enemy.</summary>
+        internal static string CannotStandWith(ChoiceLetter_TributaryWar l)
+        {
+            Faction enemy = LivingWorldComponent.Instance?.FactionById(l.enemyFactionId);
+            if (enemy == null) return "LW_Letter_NoLongerApplies".Translate().Resolve();
+            return Faction.OfPlayer.CanChangeGoodwillFor(enemy, -1) ? null : "LW_TributaryWar_CannotStand".Translate(enemy.Name).Resolve();
+        }
+
+        /// <summary>A letter whose conditions are gone: said once, and nothing is changed for it.</summary>
+        private static void Lapse() => Messages.Message("LW_Letter_NoLongerApplies".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+
+        /// <summary>The colony stands with the town: the enemy becomes its enemy too (asked of vanilla, and verified), and only then are the town's people steadier.</summary>
+        internal static void StandWith(ChoiceLetter_TributaryWar l)
+        {
+            if (l.answered) return;
+            if (!WarStands(l, out TributaryRecord r, out Faction enemy))
+            {
+                l.answered = true;
+                Lapse();
+                return;
+            }
+            l.answered = true;
+            Faction player = Faction.OfPlayer;
+            Settlement town = TownOf(r);
+            player.TryAffectGoodwillWith(enemy, player.GoodwillToMakeHostile(enemy), canSendMessage: false, canSendHostilityLetter: true, reason: LWHistoryDefOf.LW_StoodWithTributary, lookTarget: new GlobalTargetInfo(town));
+            if (!enemy.HostileTo(player))
+            {
+                Messages.Message("LW_TributaryWar_Refused".Translate(enemy.Name, r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
+            r.protectedUntilTick = SimClock.Now + StandDays * GenDate.TicksPerDay;
+            ChronicleEventDef def = LWChronicleDefOf.LW_TributaryStoodWith;
+            LivingWorldComponent.Instance.chronicle.Record(def, def.text.Formatted(player.Name.Named("COLONY"), r.townName.Named("SETTLEMENT"), enemy.Name.Named("ENEMY")).Resolve(), player, enemy, town, involvesPlayer: true, silent: true);
+        }
+
+        /// <summary>The colony leaves the town to its war: its people resent it for a while.</summary>
+        internal static void StandAside(ChoiceLetter_TributaryWar l)
+        {
+            if (l.answered) return;
+            if (!WarStands(l, out TributaryRecord r, out Faction enemy))
+            {
+                l.answered = true;
+                Lapse();
+                return;
+            }
+            l.answered = true;
+            Abandon(r, enemy);
+        }
+
+        /// <summary>The letter left the stack unanswered (it timed out, or was dismissed): the colony stands aside, if the war letter still holds.</summary>
+        internal static void WarLetterUnanswered(ChoiceLetter_TributaryWar l)
+        {
+            if (l.answered) return;
+            try
+            {
+                bool stands = WarStands(l, out TributaryRecord r, out Faction enemy);
+                l.answered = true;
+                if (stands) Abandon(r, enemy);
+            }
+            catch (Exception e)
+            {
+                l.answered = true; // the letter is out of the stack already: it is not tried again
+                LWLog.ErrorOnce("tributary war letter left unanswered: " + e, 0x4c570a39);
+            }
+        }
+
+        private static void Abandon(TributaryRecord r, Faction enemy)
+        {
+            Settlement town = TownOf(r);
+            r.abandonedUntilTick = SimClock.Now + StandDays * GenDate.TicksPerDay;
+            ChronicleEventDef def = LWChronicleDefOf.LW_TributaryAbandoned;
+            LivingWorldComponent.Instance.chronicle.Record(def, def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), r.townName.Named("SETTLEMENT"), enemy.Name.Named("ENEMY")).Resolve(), Faction.OfPlayer, enemy, town, involvesPlayer: true, silent: true);
+            Messages.Message("LW_TributaryWar_Aside".Translate(r.townName, enemy.Name), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent, historical: false);
+        }
+
+        /// <summary>
+        /// A war band was launched against a town (a battle with no room for a band is fought at once and never gets here). When the town is held and
+        /// the band's faction fights its client, the colony gets a letter, at most one for a town in a few days: how many defenders the town needs, and
+        /// what they cost.
+        /// </summary>
+        public static void Notify_Marching(WorldParty band, CompSettlementLife target)
+        {
+            if (!Enabled || SimClock.InHistory || band == null || target == null || band.Destroyed) return;
+            try
+            {
+                Marching(band, target);
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("tributary threat: " + e, 0x4c570a37);
+            }
+        }
+
+        private static void Marching(WorldParty band, CompSettlementLife target)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Settlement town = target.Settlement;
+            TributaryRecord r = HeldFor(town);
+            if (r == null || comp == null || band.Faction == null) return;
+            if (!LiveHeld(r, out Faction client, out _) || !band.Faction.HostileTo(client)) return;
+            int now = SimClock.Now;
+            if (now - r.lastThreatLetterTick < ThreatGapDays * GenDate.TicksPerDay) return;
+            // What the band could beat, less what stands there: at least a token force, at most what the town's faction would ever keep.
+            float targetGarrison = SettlementEconomy.TargetGarrison(target, comp.StateFor(client));
+            float needed = Mathf.Clamp(1.2f * band.strength - (target.garrison + 10f) * target.Tier.fortification, Mathf.Min(100f, targetGarrison), targetGarrison);
+            int price = Mathf.Max(50, Mathf.RoundToInt(needed * Tuning.T.tributaryDefenderSilverPerPoint / 50f) * 50);
+            int eta = Mathf.Max(ThreatMinTicks, band.TicksToArrive());
+            var letter = (ChoiceLetter_TributaryThreat)LetterMaker.MakeLetter(LWLetterDefOf.LW_TributaryThreat);
+            letter.Label = "LW_TributaryThreat_Label".Translate(r.townName);
+            letter.Text = "LW_TributaryThreat_Text".Translate(band.Faction.NameColored.Named("ATTACKER"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), r.townName.Named("TOWN"),
+                eta.ToStringTicksToPeriod().Named("ETA"), Mathf.RoundToInt(needed).Named("NEEDED"), price.Named("SILVER"), DefendDays.Named("DAYS"));
+            letter.lookTargets = town;
+            letter.relatedFaction = band.Faction;
+            letter.recordId = r.id;
+            letter.bandId = band.ID;
+            letter.needed = needed;
+            letter.price = price;
+            letter.StartTimeout(eta + Sieges.WindowTicks(band, target)); // the band camps before the walls first
+            r.lastThreatLetterTick = now;
+            Find.LetterStack.ReceiveLetter(letter);
+        }
+
+        /// <summary>
+        /// The threat letter still holds: not answered, the subsystem on, the town held (see <see cref="LiveHeld"/>), and the band on its way to that town and still its
+        /// client's enemy. False: nothing may be changed on its account.
+        /// </summary>
+        private static bool ThreatHolds(ChoiceLetter_TributaryThreat l, out TributaryRecord r, out Settlement town)
+        {
+            r = RecordById(l.recordId);
+            town = null;
+            if (l.answered || !Enabled || !LiveHeld(r, out Faction client, out town)) return false;
+            WorldParty band = WorldParty.All.Find(p => p.ID == l.bandId && !p.Destroyed);
+            return band != null && band.kind == LWPartyDefOf.LW_WarBand && band.phase == PartyPhase.Outbound && band.destinationId == town.ID && band.Faction != null && band.Faction.HostileTo(client);
+        }
+
+        /// <summary>The threat letter holds and there is a colony to pay from. False: nothing may be charged on its account.</summary>
+        private static bool ThreatStands(ChoiceLetter_TributaryThreat l, out TributaryRecord r, out Settlement town, out Map colony)
+        {
+            colony = null;
+            if (!ThreatHolds(l, out r, out town)) return false;
+            colony = ColonyFor(town).map;
+            return colony != null;
+        }
+
+        /// <summary>Why the colony cannot pay for the defenders now (null: it can).</summary>
+        internal static string CannotPayDefenders(ChoiceLetter_TributaryThreat l)
+        {
+            if (!ThreatHolds(l, out _, out Settlement town)) return "LW_Letter_NoLongerApplies".Translate().Resolve();
+            Map colony = ColonyFor(town).map;
+            if (colony == null) return "LW_TributaryThreat_NoColony".Translate().Resolve();
+            return Demands.ColonySilver(colony) < l.price ? "LW_TributaryThreat_NoSilver".Translate(l.price).Resolve() : null;
+        }
+
+        /// <summary>The colony leaves them to it: nothing changes; a letter that no longer holds (the band is gone or elsewhere, the town is not the colony's) says so, as any answer does.</summary>
+        internal static void LeaveThem(ChoiceLetter_TributaryThreat l)
+        {
+            if (l.answered) return;
+            bool holds = ThreatHolds(l, out _, out _);
+            l.answered = true;
+            if (!holds) Lapse();
+        }
+
+        /// <summary>The colony pays: its silver goes, the town's garrison grows by the defenders, and its people are steadier for a while.</summary>
+        internal static void PayDefenders(ChoiceLetter_TributaryThreat l)
+        {
+            if (l.answered) return;
+            if (!ThreatStands(l, out TributaryRecord r, out Settlement town, out Map colony) || Demands.ColonySilver(colony) < l.price)
+            {
+                l.answered = true;
+                Lapse();
+                return;
+            }
+            l.answered = true;
+            Demands.TakeColonySilver(colony, l.price);
+            CompSettlementLife life = town.GetComponent<CompSettlementLife>();
+            if (life != null) life.garrison += l.needed;
+            r.protectedUntilTick = Mathf.Max(r.protectedUntilTick, SimClock.Now + DefendDays * GenDate.TicksPerDay);
+            Messages.Message("LW_TributaryThreat_Paid".Translate(l.price, Mathf.RoundToInt(l.needed), r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.PositiveEvent, historical: false);
+        }
+
+        /// <summary>The battle of a band that was launched or fought at once: a held town that held out, or was plundered, says so (one that fell is Reconcile's, with its own letter).</summary>
+        public static void Notify_Attacked(CompSettlementLife target, Faction attacker, BattleResult r)
+        {
+            if (!Enabled || SimClock.InHistory || target == null || attacker == null || r.captured || r.razed) return;
+            try
+            {
+                TributaryRecord rec = HeldFor(target.Settlement);
+                if (!LiveHeld(rec, out _, out _)) return;
+                if (r.attackerWon) Messages.Message("LW_TributaryAttacked_Plundered".Translate(rec.townName, attacker.Name), new GlobalTargetInfo(target.Settlement), MessageTypeDefOf.NegativeEvent, historical: false);
+                else Messages.Message("LW_TributaryAttacked_Repelled".Translate(rec.townName, attacker.Name), new GlobalTargetInfo(target.Settlement), MessageTypeDefOf.PositiveEvent, historical: false);
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("tributary attacked: " + e, 0x4c570a38);
             }
         }
 

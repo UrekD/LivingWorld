@@ -18,7 +18,7 @@ namespace LivingWorld
 
         public static void Init(Harmony harmony)
         {
-            if (!ModsConfig.IsActive("Orion.Hospitality")) return;
+            if (ModLister.GetActiveModWithIdentifier("Orion.Hospitality", ignorePostfix: true) == null) return;
             try
             {
                 VisitorWorkerType = AccessTools.TypeByName("Hospitality.IncidentWorker_VisitorGroup");

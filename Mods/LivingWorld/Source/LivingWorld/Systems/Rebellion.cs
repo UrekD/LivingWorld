@@ -44,7 +44,9 @@ namespace LivingWorld
             string name = town.Label;
             HistoryTotals.Liberations++;
             if (s.Occupied) HistoryTotals.LiberationsOccupied++;
+            Faiths.Notify_Uprising(s);
             SettlementOps.Capture(town, founders);
+            Faiths.Notify_Rebelled(s);
             s.unrest = 0.1f;
             s.garrison = s.population * 1.5f;
             ChronicleEventDef def = LWChronicleDefOf.LW_TownLiberated;
@@ -72,7 +74,12 @@ namespace LivingWorld
         /// </summary>
         public static Faction CreateFaction(FactionDef def)
         {
-            Faction f = FactionGenerator.NewGeneratedFaction(Find.WorldGrid.Surface, new FactionGeneratorParms(def, IdeoParms(def), hidden: true));
+            Faction f;
+            using (FactionNaming.Scope(def))
+                f = FactionGenerator.NewGeneratedFaction(Find.WorldGrid.Surface, new FactionGeneratorParms(def, IdeoParms(def), hidden: true));
+            FactionNaming.EnsureUnique(f);
+            // A hidden faction reuses a registered ideo (vanilla's pick does not look at the removal queue): the one it got is held now.
+            Faiths.Claim(f.ideos?.PrimaryIdeo);
             Find.FactionManager.Add(f);
             f.hidden = null; // the generator already made a leader
             return f;
@@ -90,9 +97,11 @@ namespace LivingWorld
             Settlement town = s.Settlement;
             string townName = town.Label;
             if (s.Occupied) HistoryTotals.RisingsOccupied++;
+            Faiths.Notify_Uprising(s);
             s.unrest = 0.1f;
             s.prosperity = Mathf.Clamp01(s.prosperity + 0.1f);
             SettlementOps.Capture(town, rebels);
+            Faiths.Notify_Rebelled(s);
             // These people chose this: the town is the rebels' own, not occupied.
             s.unrest = 0.1f;
             s.originalFactionId = rebels.loadID;

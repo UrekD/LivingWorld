@@ -78,6 +78,7 @@ namespace LivingWorld
         {
             Reconcile(comp);
             if (!LivingWorldMod.Settings.simulateDiplomacy) return;
+            Claims.Rebuild(comp);
             var states = new List<FactionState>();
             foreach (FactionState fs in comp.factionStates)
                 if (fs.faction != null && Diplomatic(fs.faction) && fs.settlements.Count > 0) states.Add(fs);
@@ -113,7 +114,18 @@ namespace LivingWorld
             comp.warsSeeded = true;
         }
 
-        private static void PairDay(LivingWorldComponent comp, FactionState x, FactionState y, float pace)
+        /// <summary>
+        /// The drift two factions' primary ideoligions give them (0 when either has none): with the faith part on, <see cref="Faiths.PairDrift"/>; otherwise
+        /// the old fixed values, +0.2 for the same ideoligion and −0.1 for another.
+        /// </summary>
+        internal static float FaithDrift(FactionState x, FactionState y)
+        {
+            Ideo ia = x.faction.ideos?.PrimaryIdeo, ib = y.faction.ideos?.PrimaryIdeo;
+            if (ia == null || ib == null) return 0f;
+            return Dlc.Faiths ? Faiths.PairDrift(x, y) : ia == ib ? 0.2f : -0.1f;
+        }
+
+        internal static void PairDay(LivingWorldComponent comp, FactionState x, FactionState y, float pace)
         {
             Faction a = x.faction, b = y.faction;
             int gw = a.GoodwillWith(b);
@@ -123,13 +135,13 @@ namespace LivingWorld
             drift += NeighbourDrift(x, y);
             drift += Mathf.Min(0.5f, TradeBetween(comp, a, b) / 2000f);
             if (Mathf.Abs((int)KnowHow.Effective(a) - (int)KnowHow.Effective(b)) >= 2) drift -= 0.1f;
-            Ideo ia = a.ideos?.PrimaryIdeo, ib = b.ideos?.PrimaryIdeo;
-            if (ia != null && ib != null) drift += ia == ib ? 0.2f : -0.1f;
+            drift += FaithDrift(x, y);
             drift -= GrudgeAgainst(x, b) * 0.02f + GrudgeAgainst(y, a) * 0.02f;
             if (CommonEnemy(comp, x, y)) drift += 0.4f;
             // Rulers' goals: a sworn enemy is pushed toward war, a ruler set on prosperity seeks good terms.
             if (x.GoalAgainst(b)) drift -= 0.3f;
             if (y.GoalAgainst(a)) drift -= 0.3f;
+            if (Claims.Active) drift -= ClaimDrift(x, b) + ClaimDrift(y, a);
             if (x.goal == RulerGoalKind.Prosper) drift += 0.25f;
             if (y.goal == RulerGoalKind.Prosper) drift += 0.25f;
             drift -= 0.12f * (x.TraitFactor(t => t.warPropensity) + y.TraitFactor(t => t.warPropensity) - 2f);
@@ -265,26 +277,76 @@ namespace LivingWorld
             return n;
         }
 
+        /// <summary>The daily drift a claim adds against <paramref name="other"/>: none while the ruler's vow against it already gives its own.</summary>
+        internal static float ClaimDrift(FactionState x, Faction other) => x.GoalAgainst(other) || !Claims.Against(x, other) ? 0f : Tuning.T.reclaimDrift;
+
+        /// <summary>Tests: the drift carried for the pair (0 when none).</summary>
+        internal static float CarryOf(Faction a, Faction b) => driftCarry.TryGetValue(Key(a.loadID, b.loadID), out float carry) ? carry : 0f;
+
         internal static void ConsiderWar(LivingWorldComponent comp, FactionState x, FactionState y, float pace)
+        {
+            FactionState agg = AggressorOf(comp, x, y, pace);
+            if (agg == null) return; // two free towns of the colony's
+            FactionState def = agg == x ? y : x;
+            if (WarsOf(comp, agg.faction) >= 2) return;
+            if (!Rand.Chance(WarChance(agg, def, pace))) return;
+            string cause = CauseFor(comp, agg, def, out bool reclaim);
+            War w = DeclareWar(comp, agg.faction, def.faction, cause);
+            if (w != null && reclaim)
+            {
+                Claims.StatReclaimWars++;
+                if (Tributaries.IsClient(def.faction)) Claims.StatClientWars++;
+            }
+        }
+
+        /// <summary>Who would declare a war between the pair (null: neither can). Pure.</summary>
+        internal static FactionState AggressorOf(LivingWorldComponent comp, FactionState x, FactionState y, float pace)
         {
             // A free town the colony holds never starts a war (two of them never fight each other); the other side still can.
             bool xClient = Tributaries.IsClient(x.faction), yClient = Tributaries.IsClient(y.faction);
-            if (xClient && yClient) return;
+            if (xClient && yClient) return null;
             // Otherwise the more eager side decides.
             FactionState agg = xClient ? y : yClient ? x : x.TraitFactor(t => t.warPropensity) * (1f - x.warWeariness) >= y.TraitFactor(t => t.warPropensity) * (1f - y.warWeariness) ? x : y;
-            FactionState def = agg == x ? y : x;
-            if (WarsOf(comp, agg.faction) >= 2) return;
+            if (Claims.Active && !xClient && !yClient)
+            {
+                // The side that claims the other's towns takes over, unless that would lower the chance of a war.
+                bool xc = Claims.Against(x, y.faction), yc = Claims.Against(y, x.faction);
+                FactionState c = xc == yc ? null : xc ? x : y;
+                if (c != null && c != agg && WarsOf(comp, c.faction) < 2
+                    && (WarsOf(comp, agg.faction) >= 2 || Mathf.Min(1f, WarChance(c, agg, pace)) >= Mathf.Min(1f, WarChance(agg, c, pace))))
+                    agg = c;
+            }
+            return agg;
+        }
+
+        /// <summary>The chance per day that <paramref name="agg"/> declares war on <paramref name="def"/>, given a pair at -40 or worse. Pure.</summary>
+        internal static float WarChance(FactionState agg, FactionState def, float pace)
+        {
             float ratio = (agg.strength + 1f) / (def.strength + 1f);
             float chance = 0.03f * pace * agg.TraitFactor(t => t.warPropensity) * (1f - agg.warWeariness) * Mathf.Clamp(ratio, 0.3f, 2f);
             if (agg.GoalAgainst(def.faction)) chance *= 2f;
-            else if (agg.goal == RulerGoalKind.Prosper) chance *= 0.5f;
-            if (!Rand.Chance(chance)) return;
-            string cause = agg.GoalAgainst(def.faction) && agg.faction.leader != null ? "LW_WarCause_RulerVow".Translate(agg.faction.leader.Name.ToStringShort, Rulers.GoalLabel(comp, agg)).Resolve()
-                : GrudgeAgainst(agg, def.faction) > 20f ? "LW_WarCause_Grudge".Translate(def.faction.Name).Resolve()
+            else
+            {
+                if (Claims.Against(agg, def.faction)) chance *= Tuning.T.reclaimWarFactor;
+                if (agg.goal == RulerGoalKind.Prosper) chance *= 0.5f;
+            }
+            return chance;
+        }
+
+        /// <summary>Why <paramref name="agg"/> goes to war with <paramref name="def"/> (a noun phrase); <paramref name="reclaim"/> when it is the return of towns. Pure.</summary>
+        internal static string CauseFor(LivingWorldComponent comp, FactionState agg, FactionState def, out bool reclaim)
+        {
+            reclaim = false;
+            if (agg.GoalAgainst(def.faction) && agg.faction.leader != null) return "LW_WarCause_RulerVow".Translate(agg.faction.leader.Name.ToStringShort, Rulers.GoalLabel(comp, agg)).Resolve();
+            if (Claims.Against(agg, def.faction))
+            {
+                reclaim = true;
+                return Claims.CauseLabel(agg.faction, def.faction);
+            }
+            return GrudgeAgainst(agg, def.faction) > 20f ? "LW_WarCause_Grudge".Translate(def.faction.Name).Resolve()
                 : agg.TraitFactor(t => t.expansion) > 1.2f ? "LW_WarCause_Land".Translate().Resolve()
                 : Territory.Ready && Territory.SharedBorder(agg.faction, def.faction) == 0 ? "LW_WarCause_Escalation".Translate().Resolve()
                 : "LW_WarCause_Border".Translate().Resolve();
-            DeclareWar(comp, agg.faction, def.faction, cause);
         }
 
         public static War DeclareWar(LivingWorldComponent comp, Faction aggressor, Faction target, string cause)
@@ -330,6 +392,7 @@ namespace LivingWorld
                 ChronicleEventDef def = LWChronicleDefOf.LW_WarDeclared;
                 w.chronicleId = comp.chronicle.Record(def, def.text.Formatted(a.Name.Named("A"), b.Name.Named("B"), cause.Named("CAUSE")).Resolve(), a, b).id;
             }
+            Tributaries.Notify_WarStarted(comp, w); // a held town's war is the colony's to answer for
             return w;
         }
 

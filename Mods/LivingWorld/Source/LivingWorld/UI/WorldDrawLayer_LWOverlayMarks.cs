@@ -126,7 +126,7 @@ namespace LivingWorld
             ChronicleEventDef def = e.def;
             if (def == LWChronicleDefOf.LW_AttackRepelled) kind = BattleKind.Repelled;
             else if (def == LWChronicleDefOf.LW_SettlementPlundered) kind = BattleKind.Plundered;
-            else if (def == LWChronicleDefOf.LW_SettlementCaptured) kind = BattleKind.Captured;
+            else if (def == LWChronicleDefOf.LW_SettlementCaptured || def == LWChronicleDefOf.LW_SettlementReclaimed) kind = BattleKind.Captured;
             else if (def == LWChronicleDefOf.LW_SettlementRazed) kind = BattleKind.Razed;
             else
             {

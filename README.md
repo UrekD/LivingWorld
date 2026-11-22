@@ -20,12 +20,26 @@ Taken by the automated UI tour (`tools/uitour.sh`) on a test world after two yea
 
 | | |
 |---|---|
-| ![Chronicle: News](docs/screenshots/chronicle-news.png) | ![Chronicle: Factions](docs/screenshots/chronicle-factions.png) |
-| The Chronicle's news: wars, foundings, a warlord's death and the blood feud it started | Factions with their age, temperament, ruler, goal, strength and treasury |
-| ![Chronicle: Markets](docs/screenshots/chronicle-markets.png) | ![A war band on the world map](docs/screenshots/world-warband.png) |
-| What nearby towns pay for each kind of goods | A war band marching on an enemy town |
-| ![Settlement tab](docs/screenshots/world-settlement-tab.png) | ![Diplomacy dialog](docs/screenshots/diplomacy-dialog.png) |
-| A town's stores, prices, season and notable people, with a sworn avenger | Sending your own envoy: peace, a gift, or a blood price |
+| ![Chronicle: News](docs/screenshots/chronicle-news.png) | ![Chronicle: Region](docs/screenshots/chronicle-region.png) |
+| The Chronicle's news, ranked by how much it matters to you: wars, foundings, a warlord's death and the blood feud it started | Your region: open matters (war requests, aid, envoys, orders, hostages, contracts, feuds), followed towns and what happened near you |
+| ![Chronicle: Factions](docs/screenshots/chronicle-factions.png) | ![Chronicle: Markets](docs/screenshots/chronicle-markets.png) |
+| Factions with their age, temperament, ruler, goal, strength, treasury and borders (pin one to follow it) | What nearby towns pay for each kind of goods |
+| ![Borders on the world map](docs/screenshots/world-borders.png) | ![War fronts overlay](docs/screenshots/world-war-fronts.png) |
+| Borders: each town claims land by its size, roads join towns that trade | The war-fronts overlay: battles of the last 30 days and war bands on the march |
+| ![A war band on the world map](docs/screenshots/world-warband.png) | ![Settlement tab](docs/screenshots/world-settlement-tab-arms.png) |
+| A war band marching on an enemy town | A town's stores, prices and season, with the arms the colony sold it for its war |
+| ![Diplomacy dialog](docs/screenshots/diplomacy-dialog.png) | ![A town held as a tributary](docs/screenshots/world-tributary.png) |
+| Sending your own envoy: peace, a gift, or a blood price | A town the colony took and set free, paying tribute while its old master wants it back |
+| ![Road contract offer](docs/screenshots/world-road-contract.png) | ![Friends inside the walls](docs/screenshots/world-friends-inside.png) |
+| Two towns that trade but cannot afford a road pay the colony to build it | A captive you once freed thins the defence of their home town before your assault |
+| ![Attack the besiegers](docs/screenshots/world-siege.png) | ![A town's peoples and its siege](docs/screenshots/world-town-peoples-siege.png) |
+| A caravan next to a war band camped before a friendly town can attack it | A besieged town: when the band storms, its faith and the peoples (xenotypes) living there |
+| ![Military aid from a real town](docs/screenshots/aid-call.png) | ![Request a trader from a town](docs/screenshots/request-trader.png) |
+| Calling an ally for help: the fighters come from one of its towns, as many as that town can spare | Requesting a trader: pick the town, and its caravan walks from there with that town's goods |
+| ![Ordering goods from a merchant](docs/screenshots/purchase-order.png) | ![A hostage offer](docs/screenshots/hostage-letter.png) |
+| A merchant you know takes an order for goods their town has to spare, delivered on a later visit | A captured warlord shields their town from raids; their people offer silver, or peace for their return |
+| ![Handing over a commission](docs/screenshots/commission-handover.png) | |
+| Delivering a merchant's commission yourself, at their town |  |
 
 ## What it does
 
@@ -52,6 +66,10 @@ Taken by the automated UI tour (`tools/uitour.sh`) on a test world after two yea
   grow closer, wars are declared for reasons, allies join in, envoys carry peace offers and alliances.
 - **Wars:** war bands march on enemy settlements and plunder, conquer or (rarely) raze them. Factions can be wiped
   out. Occupied towns resent their masters and may rise up. Big factions can split, and rebels found a new faction.
+- **Fight in their wars:** you hear when a war band marches on a friendly or followed town near you. Before it storms a
+  village or bigger it camps outside the walls for a day or more while the town's food runs down. A caravan next to
+  the camp can *Attack the besiegers*: break the band and the town's people remember it (goodwill, fame, a deed, the
+  war swings their way); fall back and the siege goes on with whoever is left.
 - **Expansion:** settlers found new towns and rebuild ruins, on free land or their own faction's, never close to
   your colony.
 - **History before you land:** a new world first lives through some years (setting, default 2). It starts with wars,
@@ -65,10 +83,14 @@ Taken by the automated UI tour (`tools/uitour.sh`) on a test world after two yea
   stone. Roads decay when trade stops or the towns fall out. Your caravans can build roads too: *Build road…* on a
   caravan, then pick a tile up to 30 tiles away. A dirt road is work only; a stone road also needs 25 stone blocks
   per tile. In vanilla every road is equally fast, so the stone road is only for looks. A town joined to your colony
-  by road sends merchants and visitors more often and thinks better of you.
+  by road sends merchants and visitors more often and thinks better of you. Two busy towns near your colony that cannot
+  build their road themselves may offer your colony silver to build it (a letter; one offer at a time, by drop pod when done).
 - **Town maps follow the world:** when you attack a town, a city has bigger grounds than a hamlet, and the defenders
   follow its garrison. Loot follows its wealth, and stockpiles are thin when its stores are low. A recent sack leaves
   damage, rubble and ash, and starving defenders are underfed. The inspect pane says how strongly it would defend.
+- **Friends inside the walls:** a captive you once set free who lives in a town you assault gets word out: the town
+  defends with fewer people (12% per friend, at most 25%), a letter names them, and the inspect pane lists them.
+  Colonists with family or roots in a town your colony attacks take it badly.
 
 **You can see it happen**
 - Parties travel on the world map: merchants carrying goods between towns, war bands, envoys, settlers, travellers.
@@ -98,11 +120,19 @@ Taken by the automated UI tour (`tools/uitour.sh`) on a test world after two yea
   never reaches your colony.
 - Trade caravans and visitors also walk in from real towns. Afterwards they go home with what they earned, and
   raiders go home with their survivors. Losses weaken their home town.
+- **Military aid comes from a real town.** An ally answers the comms console (and the storyteller's unrequested
+  reinforcements) from one of its towns within reach, with at most three quarters of that town's garrison and never its
+  last defenders, never more than before. The town is weaker until its fighters come home, and its dead stay dead. A
+  **nerf** to aid from held towns and small allies, a **buff** to tribal allies, who now come on foot when they are
+  close. A held town's levy raises its unrest. *Request trader* lets you pick the town; its caravan walks from there.
 - **Recurring people:** the merchant who traded with you comes back with the next caravan from that town, and the
   warlord who raided you leads the next war band in person. Kill a warlord and their town is weakened and swears
   revenge.
 - **Markets:** trade prices follow the trader's home market. A starving town pays far more for food, and a town at
   war pays more for weapons. The price tooltip tells you why. Your trades move that market.
+- **Arms to the front:** weapons (and, at half weight, medicine) you sell to a town at war make its defence up to 20%
+  stronger for a while; the settlement tab shows the supply. The buyer's enemies hold it against you (a grudge, a
+  little goodwill), and the price tooltip warns you before you sell.
 - **Aid requests:** a nearby town in famine or shortage sends a messenger. Help it in time and you earn goodwill and
   fame there.
 - **Fame:** treat a town's visitors well and your name is good there, which means better prices. Friendly towns
@@ -129,10 +159,26 @@ Taken by the automated UI tour (`tools/uitour.sh`) on a test world after two yea
   free and that town remembers it kindly, let them die in your cells and it holds a grudge. Their next visitors
   say so to your colonists, and a captive you freed may come back one day with a gift, looking for the colonists
   who were kind to them.
+- **Hostages:** a warlord, a ruler or a ruler's close kin in your cells is a hostage, one per faction. While you hold
+  them their town's war bands come from the faction's other towns instead (never fewer raids), and while their people
+  are at war with you they renew the ransom offer, a little higher each time, with "peace for their return" beside
+  it. Hold them past a month and their town sends a rescue band, which may spark a prison break when it arrives
+  (setting *Hostages*). Fixes that came with it, for every prisoner: one who walks off the map is an escape, not a
+  release; a prisoner you sell or who is kidnapped is gone (the town's warlord can be replaced), not stuck alive; a
+  captive's figure is no longer pruned while you hold them; and peace made through an envoy now also calls off a
+  revenge raid already queued with the storyteller.
 - **Family in the world:** someone who joins you from a real town may leave a parent there. The parent may come with
   that town's visitors to see them, and if the town is razed your colonist may lose them.
 - **Commissions:** a merchant who knows you may order goods their town is short of (medicine, cloth, components,
   …) for their next visit, at a better price. Deliver and the town's shortage eases and your name rises there.
+- **Orders from merchants:** while a merchant who knows you stands in your colony, you can ask them to bring cloth,
+  components or medicine from their town's spare stores on a later visit. You pay when they arrive, a little more than a
+  trader would ask. The goods are set aside in the town's stores meanwhile; nobody can say when the merchant returns, and
+  the order lapses after 60 days (setting: *Orders from visiting merchants*).
+- **Handovers at a town:** an accepted order can also be carried to the merchant's town by a caravan and paid there.
+  Vanilla's special trade requests come mostly from nearby towns that are short of something, and ask for it (within
+  the usual value). Filling one, or an order, puts the goods into that town's stores and raises your name there.
+  *Trade requests read the world* in the settings switches the request part off.
 - **Visitors ask for help:** people from a starving town ask to buy meals; someone from a sacked town asks to stay;
   visitors from a town at war may hire your best spare fighter. The colonist travels there, fights for a few days and
   walks back in, usually with pay and plunder, sometimes wounded, rarely not at all. Someone grown always stays home.
@@ -186,6 +232,20 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
 - **Rimsential Spaceports (Continued)** (`zal.spaceports`): with a spaceport, spacefaring visitors and traders fly in
   instead of walking. Upstream Spaceports has no 1.7 build yet; `tools/compat/build-spaceports-1.7.sh` builds one from
   its source. Details: [docs/compat-hospitality-spaceports.md](docs/compat-hospitality-spaceports.md).
+- **Vanilla Outposts Expanded** (`vanillaexpanded.outposts`): compatible; outposts keep their tile on the border map, NPC
+  towns are never founded on or next to them. Outpost occupants don't count toward the colony's strength.
+- **Vanilla Base Generation Expanded, VFE Medieval 2 / Classical** (KCSG towns): town maps follow the town's strength,
+  starve, carry scars and remember your raid. The layout keeps its own size and walls, and has no separate loot pile.
+- **VFE Settlers** (its civil settlers): their towns keep Settlers' own layout and defenders; a raid there still costs the
+  town.
+- **Geological Landforms:** a landform that keeps traders or visitors out keeps Living World's traders, visitors and
+  commissioned merchants out too.
+- **Vehicle Framework / Vanilla Vehicles Expanded:** vehicle caravans can trade with merchants on the road, be
+  intercepted and attack besiegers, but can't build roads (form a caravan on foot for that).
+- **Humanoid Alien Races:** raiders' upgraded weapons and town defenders' xenotypes respect race restrictions.
+- **VFE Classical republics and other one-name factions:** a second faction of the kind gets a numbered name.
+- Tested together (smoke, no errors from Living World; the two known upstream errors are listed in docs/compat-hospitality-spaceports.md): VEF, VFE Empire/Tribals/Pirates/Deserters, VTE, VEE, VRE Saurid/Hussar, Smarter
+  Visitors, World Tech Level, Roads of the Rim, Map Preview.
 - Other mods that replace the vanilla raid, trader or visitor incident workers: Living World detects them, keeps
   their behaviour and only skips the "travel on the world map" part.
 - Odyssey: only surface settlements take part. Colonies off the surface get vanilla arrivals.
@@ -220,11 +280,13 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `history` | 10 years of pre-landing history with yearly balance lines |
 | `hospitality` | the same with Hospitality |
 | `spaceports` | a built spaceport with Spaceports + Hospitality: shuttles land |
+| `compat` | the mods that overlap most, by group: faction names, the adapters, landform and vehicle caravans, HAR restrictions, the upstream-error filters (each group runs only when its mod is active) |
+| `outposts` | Vanilla Outposts Expanded: no town is founded on or next to an outpost, outposts keep their tile in the territory and survive save/load, raids unaffected |
 | `roadtrade` | a player caravan trades with merchants on the road |
 | `intercept` | a player caravan meets a war band (encounter maps need a windowed run: `RW_WINDOWED=1`) |
 | `refugees` | a nearby disaster sends refugees (vanilla lodger quest, Royalty) |
 | `demands` | tribute: refusing or ignoring it starts a vendetta, paying uses silver on the map and keeps that faction's raids away; war request rewards; per-save removal switch |
-| `prisoners` | captives (ransom, death in captivity, release), visitors' pleas, mercenary contracts, kin, blood feuds (sworn, hunted, ended, avenged, blood price, warnings) and careers (merchant princes, dread warlords, retirement) |
+| `prisoners` | captives (ransom, death in captivity, release), visitors' pleas, mercenary contracts, kin, blood feuds (sworn, hunted, ended, avenged, blood price, warnings), careers (merchant princes, dread warlords, retirement) and hostages (the shield, renewing offers, peace for a return, rescue and breakout, escape, sale, kidnap, save/load) |
 | `ages` | raider weapons of a faction's learned age, a faction advancing and its old ways splitting off, a new people arriving, a deposed house leading a breakaway |
 | `diplomacy` | the colony's envoys: peace, tribute, call to arms (forced answers), and one envoy walking there and back; ruling houses; hiring a war band |
 | `life` | a month on Peaceful with nothing forced (colonists kept fed): what visits, orders and pleas happen on their own |
@@ -232,6 +294,7 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `agency` | holding conquered towns: the hold or raze choice, handover, tribute payments and rates, gifts, unrest, revolt, release, save/load |
 | `agencycore` | the same with Core only, no expansions |
 | `agencyremoval` | saves with a held town prepared for removal (used by `tools/removal-check.sh`) |
+| `faithsremoval` | saves with a faction holding a minor faith the mod added, prepared for removal or not, and the same world before the adoption (used by `tools/removal-check.sh`; Ideology) |
 | `ambush` | a vanilla caravan ambush still makes its map |
 | `load` | continues the last autotest save in a fresh process |
 | `stress` | full planet (about 900 settlements): performance per in-game day |

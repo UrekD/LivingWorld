@@ -11,6 +11,9 @@ using Verse;
 
 namespace LivingWorld
 {
+    /// <summary>Which generator's town step opened the context (never saved).</summary>
+    public enum TownGen : byte { Vanilla, Kcsg }
+
     /// <summary>What one town map was generated with (tests and the autotest log).</summary>
     public sealed class TownMapStats
     {
@@ -21,6 +24,12 @@ namespace LivingWorld
         public int defenders;
         public double ms;
         public string genStepDef;
+        /// <summary>Who made the town's map: "vanilla" (our parameters) or "kcsg" (KCSG's layout, only its points steered).</summary>
+        public string generator = "vanilla";
+        /// <summary>Only the aftermath's record was written (a step another mod replaced, a KCSG resolver we do not steer): no points, scars, thinning or hunger.</summary>
+        public bool recordOnly;
+        /// <summary>KCSG's multiplier on the points, as it stood when the town's symbol resolved (1 for vanilla's).</summary>
+        public float pointsFactor = 1f;
 
         // The state post pass (scars, emptier stockpiles, hungry defenders).
         /// <summary>The town's scar (0..1) the map was generated with.</summary>
@@ -52,6 +61,14 @@ namespace LivingWorld
         public float maxMalnutrition;
         /// <summary>The things the loot scatter spawned (thing id → stack count then): never thinned.</summary>
         public readonly Dictionary<int, int> lootStacks = new Dictionary<int, int>();
+
+        // Friends inside (People/FriendsInside.cs).
+        /// <summary>The share of the defence the friends keep away that was asked for, the cut actually made (0: none), and the points before it.</summary>
+        public float friendShare, friendCut, pointsWithoutFriends;
+        /// <summary>Why the friends did not cut the points ("none": nobody inside; null: they did).</summary>
+        public string friendSkip;
+        /// <summary>The ids of the friends the cut is credited to (empty without a cut).</summary>
+        public readonly List<int> friendIds = new List<int>();
     }
 
     /// <summary>
@@ -72,13 +89,20 @@ namespace LivingWorld
             public bool applied;
             public float strength;
             public string genStepDef;
+            public TownGen gen;
             public readonly Stopwatch clock = Stopwatch.StartNew();
             public readonly TownMapStats stats = new TownMapStats();
             /// <summary>Set when recording the loot scatter threw: what it spawned is unknown, so nothing is thinned.</summary>
             public bool lootFailed;
             /// <summary>Set when our loot hook recorded this map's loot scatter (its prefix ran and its finalizer followed): without it the loot is unknown.</summary>
             public bool lootRecorded;
+            /// <summary>The freed captives of the town inside it (none when the friends skip it) and the share of the defence they keep away.</summary>
+            public List<Figure> friends;
+            public float friendShare;
         }
+
+        /// <summary>The word the friends send when a map with a cut is made: kept until that map's generation is over, then sent once (not saved).</summary>
+        internal sealed class PendingFriends { public int mapId, townId, factionLoadId; public List<int> friendIds; public float cut, basePoints, points; }
 
         private const string DoneVar = "LW_TownMapDone";
         private const float MinRect = 20f;
@@ -152,12 +176,38 @@ namespace LivingWorld
         /// The defenders' raid points for this town's map, or null to leave vanilla's. The tier's normal force scaled by the town's strength, its
         /// faction's militarization and war footing, then held inside what one of the faction's pawn group makers of this kind can make.
         /// </summary>
-        public static float? PlannedPoints(CompSettlementLife life, PawnGroupKindDef kind = null)
+        public static float? PlannedPoints(CompSettlementLife life, PawnGroupKindDef kind = null) => PlannedPoints(life, kind, 0f);
+
+        /// <summary>The same with a share of the defence kept away from the gate by friends inside (the inspect line and the history log never pass one).</summary>
+        internal static float? PlannedPoints(CompSettlementLife life, PawnGroupKindDef kind, float friendShare)
         {
             Faction f = life.Settlement.Faction;
             if (f == null) return null;
             kind ??= PawnGroupKindDefOf.Settlement;
-            return ClampToIntervals(RawPoints(life.Tier, Strength(life), Militarization(life), WarFactor(life)), IntervalsOf(f.def, kind));
+            return ClampToIntervals(RawPoints(life.Tier, Strength(life), Militarization(life), WarFactor(life)) * (1f - friendShare), IntervalsOf(f.def, kind));
+        }
+
+        /// <summary>
+        /// The points with the friends' cut, or the points without it when it makes no difference (both clamped to a maker's minimum: "floor") or more than the
+        /// share asked for (a gap between two makers' ranges: "gap"). The cut may be below the share when an interval bound clamps the reduced points; never above.
+        /// </summary>
+        internal static float FriendPoints(float basePoints, float reducedPoints, float share, out float cut, out string skip)
+        {
+            skip = null;
+            cut = basePoints > 0f ? 1f - reducedPoints / basePoints : 0f;
+            if (cut < 0.001f)
+            {
+                cut = 0f;
+                skip = "floor";
+                return basePoints;
+            }
+            if (cut > share + 0.001f)
+            {
+                cut = 0f;
+                skip = "gap";
+                return basePoints;
+            }
+            return reducedPoints;
         }
 
         // The makers' ranges never change in a session, and the inspect line asks every frame the town is selected.
@@ -248,7 +298,7 @@ namespace LivingWorld
         /// Opens a context for the map of an eligible town if this is the town's own step: a def-backed step with vanilla fields (not the abandoned
         /// colony mutator's bare copy, not another mod's), once per generation.
         /// </summary>
-        internal static void Begin(GenStep_Settlement step, Map map)
+        internal static void Begin(GenStep_Settlement step, Map map, TownGen gen = TownGen.Vanilla)
         {
             open = null;
             if (map.uniqueID != lastMapId)
@@ -272,6 +322,8 @@ namespace LivingWorld
             }
             MapGenerator.SetVar(DoneVar, true);
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+            string friendSkip = FriendsInside.SkipReason(s);
+            List<Figure> friends = friendSkip == null ? FriendsInside.InsideOf(s) : new List<Figure>();
             open = new Context
             {
                 map = map,
@@ -281,7 +333,11 @@ namespace LivingWorld
                 tier = life.Tier,
                 strength = Strength(life),
                 genStepDef = step.def.defName,
+                gen = gen,
+                friends = friends,
+                friendShare = FriendsInside.ShareFor(friends.Count),
             };
+            open.stats.friendSkip = friendSkip ?? (friends.Count == 0 ? "none" : null);
         }
 
         /// <summary>Always closes the context, even if generation threw.</summary>
@@ -298,6 +354,63 @@ namespace LivingWorld
         // ---- Hook 2: the settlement symbol ----
 
         /// <summary>
+        /// The KCSG town symbol (KCSG's own step replaced vanilla's, so only its rect and the points it reads are ours to steer): sets the defenders' points KCSG reads, from the
+        /// town's state and the friends' cut, and records what its layout made. Never the rect, the loot value or the edge width: the layout owns its grounds and has no loot scatter.
+        /// KCSG multiplies the points by its layout's factor after this, so the stats keep the planned points and the factor apart. All-or-nothing, as <see cref="Apply"/>.
+        /// </summary>
+        internal static void ApplyKcsg(ref ResolveParams rp)
+        {
+            if (Testing.AutoTest.Active) SeenRect = rp.rect;
+            Context c = open;
+            if (c == null || c.applied || c.gen != TownGen.Kcsg || TestSkipResolve || BaseGen.globalSettings.map != c.map || (rp.faction != null && rp.faction != c.faction)) return;
+
+            CellRect rect = rp.rect;
+            PawnGroupKindDef kind = KcsgCompat.GroupKind();
+            float? basePts = !rp.settlementPawnGroupPoints.HasValue && rp.pawnGroupMakerParams == null && rp.settlementDontGeneratePawns != true
+                ? PlannedPoints(c.life, kind)
+                : null;
+            float? points = basePts;
+            float cut = 0f;
+            string friendSkip = c.stats.friendSkip;
+            if (c.friendShare > 0f)
+            {
+                if (!basePts.HasValue)
+                    friendSkip = rp.settlementPawnGroupPoints.HasValue || rp.pawnGroupMakerParams != null || rp.settlementDontGeneratePawns == true ? "points" : "vanilla";
+                else
+                {
+                    float? reduced = PlannedPoints(c.life, kind, c.friendShare); // same intervals as the base: not null when it is not
+                    points = FriendPoints(basePts.Value, reduced.Value, c.friendShare, out cut, out string cutSkip);
+                    if (cutSkip != null) friendSkip = cutSkip;
+                }
+            }
+            float factor = KcsgCompat.PointsFactor();
+
+            // Commit. Nothing below can throw; `applied` goes last.
+            TownMapStats st = c.stats;
+            st.vanillaRect = rect;
+            st.rect = rect;
+            st.strength = c.strength;
+            st.genStepDef = c.genStepDef;
+            st.generator = "kcsg";
+            st.pointsFactor = factor;
+            if (points.HasValue)
+            {
+                rp.settlementPawnGroupPoints = points;
+                st.points = points.Value;
+            }
+            st.pointsWithoutFriends = basePts ?? 0f;
+            st.friendShare = c.friendShare;
+            st.friendCut = cut;
+            st.friendSkip = friendSkip;
+            st.friendIds.Clear();
+            if (cut > 0f)
+                foreach (Figure f in c.friends) st.friendIds.Add(f.id);
+            // Read here: BaseGen clears its global settings (mainRect included) when generation ends. KCSG's one symbol made its rect the main one.
+            st.mainRect = BaseGen.globalSettings.mainRect;
+            c.applied = true;
+        }
+
+        /// <summary>
         /// Sets what the symbol leaves open (and never what another caller already set): the rect, the defenders' points, the loot value and the edge
         /// defences. The first call with the open context's map does it; <see cref="TestSkipResolve"/> turns it off. All-or-nothing: everything that
         /// can throw is computed first, and only plain assignments follow, so an exception leaves vanilla's generation and the context as they were.
@@ -306,13 +419,27 @@ namespace LivingWorld
         {
             if (Testing.AutoTest.Active) SeenRect = rp.rect;
             Context c = open;
-            if (c == null || c.applied || TestSkipResolve || BaseGen.globalSettings.map != c.map || (rp.faction != null && rp.faction != c.faction)) return;
+            if (c == null || c.applied || c.gen != TownGen.Vanilla || TestSkipResolve || BaseGen.globalSettings.map != c.map || (rp.faction != null && rp.faction != c.faction)) return;
 
             CellRect vanillaRect = rp.rect;
             CellRect rect = ScaledRect(c, vanillaRect);
-            float? points = !rp.settlementPawnGroupPoints.HasValue && rp.pawnGroupMakerParams == null && rp.settlementDontGeneratePawns != true
+            float? basePts = !rp.settlementPawnGroupPoints.HasValue && rp.pawnGroupMakerParams == null && rp.settlementDontGeneratePawns != true
                 ? PlannedPoints(c.life, rp.pawnGroupKindDef)
                 : null;
+            float? points = basePts;
+            float cut = 0f;
+            string friendSkip = c.stats.friendSkip;
+            if (c.friendShare > 0f)
+            {
+                if (!basePts.HasValue)
+                    friendSkip = rp.settlementPawnGroupPoints.HasValue || rp.pawnGroupMakerParams != null || rp.settlementDontGeneratePawns == true ? "points" : "vanilla";
+                else
+                {
+                    float? reduced = PlannedPoints(c.life, rp.pawnGroupKindDef, c.friendShare); // same intervals as the base: not null when it is not
+                    points = FriendPoints(basePts.Value, reduced.Value, c.friendShare, out cut, out string cutSkip);
+                    if (cutSkip != null) friendSkip = cutSkip;
+                }
+            }
             float? loot = rp.lootMarketValue.HasValue ? null : PlannedLoot(c.life);
             int? edge = !rp.edgeDefenseWidth.HasValue && c.tier.townMapEdgeDefense >= 0 ? c.tier.townMapEdgeDefense : null;
             List<CellRect> usedRects = MapGenerator.UsedRects;
@@ -328,6 +455,13 @@ namespace LivingWorld
                 rp.settlementPawnGroupPoints = points;
                 st.points = points.Value;
             }
+            st.pointsWithoutFriends = basePts ?? 0f;
+            st.friendShare = c.friendShare;
+            st.friendCut = cut;
+            st.friendSkip = friendSkip;
+            st.friendIds.Clear();
+            if (cut > 0f)
+                foreach (Figure f in c.friends) st.friendIds.Add(f.id);
             if (loot.HasValue)
             {
                 rp.lootMarketValue = loot;
@@ -456,13 +590,29 @@ namespace LivingWorld
         /// lost attack, stockpiles that hold what its stores hold, hungry defenders when it starves. It runs on its own random seed, so it is the same for
         /// a given tile and sack, whatever BaseGen and the pawn generation used. Each part is guarded on its own: one failing leaves the others.
         /// </summary>
-        internal static void PostPass(Map map)
+        internal static void PostPass(Map map, bool replaced = false)
         {
             Context c = open;
+            if (c != null && !c.applied && c.map == map && (replaced || c.gen == TownGen.Kcsg))
+            {
+                RecordOnly(c, replaced ? "replaced" : "kcsg resolver");
+                return;
+            }
             if (c == null || !c.applied || c.map != map) return;
             TownMapStats st = c.stats;
             foreach (Pawn p in map.mapPawns.AllPawnsSpawned)
                 if (p.Faction == c.faction && p.RaceProps.Humanlike && !p.Dead && st.rect.Contains(p.Position)) st.defenders++;
+            // The aftermath's record: what this map starts with (the whole map, by the predicate the removal counts with); nothing to compare against without defenders.
+            c.life.mapDefenders = CountDefenders(map, c.faction, standingOnly: false);
+            c.life.mapFactionId = c.faction.loadID;
+            // The friends' cut is in the record too: the defenders who stayed away from the gate are not dead when the raid is over.
+            c.life.mapGarrison = c.life.mapDefenders > 0 ? (st.friendCut > 0f ? c.life.garrison * (1f - st.friendCut) : c.life.garrison) : -1f;
+            if (st.friendCut > 0f)
+                AddFriendsPending(new PendingFriends
+                {
+                    mapId = map.uniqueID, townId = c.settlement.ID, factionLoadId = c.faction.loadID, friendIds = new List<int>(st.friendIds),
+                    cut = st.friendCut, basePoints = st.pointsWithoutFriends, points = st.points,
+                });
             st.scar = c.life.Scar();
             Rand.PushState(Gen.HashCombineInt(map.Tile.GetHashCode(), 0x4C57544D ^ c.life.sackedTicks));
             try
@@ -478,11 +628,79 @@ namespace LivingWorld
             st.ms = c.clock.Elapsed.TotalMilliseconds;
             Last = st;
             if (Testing.AutoTest.Active)
+            {
+                string friendsLog = st.friendShare > 0f
+                    ? $" friends={c.friends.Count} cut={st.friendCut:F2} base={st.pointsWithoutFriends:F0}{(st.friendCut > 0f ? "" : " friendSkip=" + st.friendSkip)}" : "";
                 Log.Message($"[LivingWorld:townmap] {c.settlement.LabelCap} tier={c.tier.defName} rect={st.rect.Width}x{st.rect.Height} (vanilla {st.vanillaRect.Width}x{st.vanillaRect.Height}) " +
                             $"points={(st.points > 0f ? st.points.ToString("F0") : "vanilla")} strength={st.strength:F2} defenders={st.defenders} loot={st.loot:F0} " +
                             $"stockpile={st.stockpileValueBefore:F0}->{st.stockpileValueAfter:F0}{(st.thinSkip != null ? $" (not thinned: {st.thinSkip})" : "")} scar={st.scar:F2} destroyed={st.destroyed} " +
                             $"roofHolders={st.roofHoldersBefore}/{st.roofHoldersAfter} doors={st.doorsBefore}/{st.doorsAfter} ash={st.ash} itemsRemoved={st.itemsRemoved}/{st.itemsBefore} " +
-                            $"hungry={st.hungry} ms={st.ms:F0} def={st.genStepDef}");
+                            $"hungry={st.hungry} ms={st.ms:F0} def={st.genStepDef}{(st.generator != "vanilla" ? $" gen={st.generator} factor={st.pointsFactor:F2}" : "")}{friendsLog}");
+            }
+        }
+
+        /// <summary>
+        /// The town's step ran without our parameters being applied and not as vanilla's own (another mod replaced the step, or the KCSG resolver is not the one we steer): only the
+        /// aftermath's record is written, from the pawns on the finished map: no points, scars, thinning or hunger. The stats say so (<see cref="TownMapStats.recordOnly"/>).
+        /// </summary>
+        private static void RecordOnly(Context c, string skip)
+        {
+            TownMapStats st = c.stats;
+            st.genStepDef = c.genStepDef;
+            st.generator = c.gen == TownGen.Kcsg ? "kcsg" : "vanilla";
+            st.recordOnly = true;
+            c.life.mapDefenders = CountDefenders(c.map, c.faction, standingOnly: false);
+            c.life.mapFactionId = c.faction.loadID;
+            c.life.mapGarrison = c.life.mapDefenders > 0 ? c.life.garrison : -1f;
+            st.ms = c.clock.Elapsed.TotalMilliseconds;
+            Last = st;
+            LastSkip = skip;
+            if (Testing.AutoTest.Active)
+                Log.Message($"[LivingWorld:townmap] {c.settlement.LabelCap} tier={c.tier.defName} record only ({skip}) gen={st.generator} def={st.genStepDef} defenders={c.life.mapDefenders} garrison={c.life.mapGarrison:F1} ms={st.ms:F0}");
+        }
+
+        // ---- Friends inside: the letter ----
+
+        internal static readonly List<PendingFriends> pendingFriends = new List<PendingFriends>();
+        private const int MaxPendingFriends = 8;
+
+        /// <summary>Keeps the word of a map with a cut until its generation is over. One entry per map; the oldest go first (only a generation that threw after the post pass leaves one behind).</summary>
+        internal static void AddFriendsPending(PendingFriends p)
+        {
+            pendingFriends.RemoveAll(o => o.mapId == p.mapId);
+            while (pendingFriends.Count >= MaxPendingFriends) pendingFriends.RemoveAt(0);
+            pendingFriends.Add(p);
+        }
+
+        /// <summary>The word of this map, taken out (another map's stays); null if none.</summary>
+        internal static PendingFriends TakeFriendsPending(int mapId)
+        {
+            int i = pendingFriends.FindIndex(o => o.mapId == mapId);
+            if (i < 0) return null;
+            PendingFriends p = pendingFriends[i];
+            pendingFriends.RemoveAt(i);
+            return p;
+        }
+
+        internal static void ClearFriendsPending() => pendingFriends.Clear();
+
+        /// <summary>
+        /// The map is complete: the friends' word for it goes out once. The entry is taken before anything is sent, so a failure cannot repeat it; a nested map's
+        /// generation takes only its own.
+        /// </summary>
+        internal static void FlushFriendsLetter(Map map)
+        {
+            if (map == null) return;
+            PendingFriends p = TakeFriendsPending(map.uniqueID);
+            if (p == null) return;
+            if (map.Parent is not Settlement s || s.ID != p.townId || s.Destroyed || s.Faction?.loadID != p.factionLoadId) return;
+            var friends = new List<Figure>();
+            foreach (int id in p.friendIds)
+                if (Figures.ById(id) is Figure f && f.Alive) friends.Add(f);
+            if (friends.Count == 0) return;
+            ChronicleEntry entry = FriendsInside.SendLetter(s, friends, p.cut);
+            if (Testing.AutoTest.Active)
+                Log.Message($"[LivingWorld:friends] {s.LabelCap} friends={string.Join(", ", friends.Select(f => f.name))} cut={p.cut:F2} points {p.basePoints:F0}->{p.points:F0} credited={entry?.figures?.Count ?? 0}");
         }
 
         private static void Part(Context c, string what, Action<Context> part)
@@ -509,13 +727,17 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// A building that holds a roof, a door, or a holder of things is never damaged by the scars: a destroyed roof holder would bring the roof down on
+        /// A building that holds a roof, a door, or a holder of things (or that cannot be destroyed) is never damaged by the scars: a destroyed roof holder would bring the roof down on
         /// the defenders, and vanilla's damage routine destroys the contents of a holder and any door that touches a destroyed building and has no wall
         /// beside it. Keeping every building that touches a door out of the damaged set (cardinally, as that routine looks) means no door is ever removed.
         /// </summary>
-        internal static bool Breakable(Building b, Map map)
+        internal static bool Breakable(Building b, Map map, bool keepPower = false)
         {
-            if (b.def.holdsRoof || b is IThingHolder || b is Building_Door) return false;
+            // A KCSG layout has its power grid built when the scars land (vanilla's own step comes after them): destroying conduits and consumers of a grid the map has not
+            // registered yet makes the power net manager log "registered connector it already had" when the map is finished, so the powered buildings stand.
+            if (keepPower && b.GetComp<CompPower>() != null) return false;
+            // A KCSG layout can hold what vanilla's towns never do: a building that cannot be destroyed (a steam geyser): the damage routine would only log an error for it.
+            if (b.def.holdsRoof || b is IThingHolder || b is Building_Door || !b.def.destroyable) return false;
             foreach (IntVec3 cell in b.OccupiedRect().AdjacentCellsCardinal)
                 if (cell.InBounds(map) && cell.GetDoor(map) != null) return false;
             return true;
@@ -550,7 +772,7 @@ namespace LivingWorld
             // 1. Buildings: a random share of those that can break, hit from one side by vanilla's own routine (it burns the floor under what it destroys).
             var breakable = new List<Building>();
             foreach (Building b in all)
-                if (Breakable(b, map)) breakable.Add(b);
+                if (Breakable(b, map, keepPower: c.gen == TownGen.Kcsg)) breakable.Add(b);
             int hitCount = Mathf.RoundToInt(breakable.Count * scar * BreakableShare);
             var hit = new List<Building>(hitCount);
             foreach (Building b in breakable.InRandomOrder())
@@ -707,6 +929,113 @@ namespace LivingWorld
                 st.afterBounds[commodity] = (bounds.low + unit * lowest, bounds.high + unit * highest);
                 st.stockpileValueBefore += unit * count;
                 st.stockpileValueAfter += unit * left;
+            }
+        }
+
+        // ---- Aftermath: what the colony's raid on a town's map leaves of the town ----
+
+        /// <summary>The last aftermath that looked at a town with a record: its id, why it did nothing (null: it charged the town), the share of defenders lost and the garrison taken (tests).</summary>
+        internal static (int town, string skip, float lost, float loss) LastAftermath = (-1, null, 0f, 0f);
+
+        /// <summary>A town's defender on its map: the owner's humanlike, standing on the map (down or not), not dead, not a prisoner, not a guest.</summary>
+        internal static bool IsDefender(Pawn p, Faction faction) =>
+            p.Faction == faction && p.RaceProps.Humanlike && p.Spawned && !p.Dead && !p.IsPrisoner && p.GuestStatus == null;
+
+        /// <summary>The faction's defenders on the map; with <paramref name="standingOnly"/>, those not downed.</summary>
+        internal static int CountDefenders(Map map, Faction faction, bool standingOnly)
+        {
+            int n = 0;
+            foreach (Pawn p in map.mapPawns.AllPawnsSpawned)
+                if (IsDefender(p, faction) && !(standingOnly && p.Downed)) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// A new generation of a town's map starts without a record: whatever an older map left (or a vanilla generation made) is not this map's. Only the first town step of a
+        /// generation forgets: once the town's own step has run (<see cref="DoneVar"/>), a later step on the same map (the abandoned colony mutator's bare copy) must keep its record.
+        /// </summary>
+        internal static void ForgetRecord(Map map)
+        {
+            if (map.Parent is not Settlement s) return;
+            if (MapGenerator.TryGetVar(DoneVar, out bool done) && done) return;
+            CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+            if (life != null) life.mapGarrison = -1f;
+        }
+
+        /// <summary>The generated map is complete: its record counts the defenders standing on it now (none left: no record).</summary>
+        internal static void RecountRecord(Map map)
+        {
+            if (map?.Parent is not Settlement s || s.Faction == null) return;
+            CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+            if (life == null || life.mapGarrison < 0f || life.mapFactionId != s.Faction.loadID) return;
+            life.mapDefenders = CountDefenders(map, s.Faction, standingOnly: false);
+            if (life.mapDefenders <= 0) life.mapGarrison = -1f;
+        }
+
+        /// <summary>The word for the share of defenders lost in the chronicle line.</summary>
+        internal static string LostWord(float lost) =>
+            (lost < 0.6f ? "LW_Aftermath_Few" : lost < 0.85f ? "LW_Aftermath_Many" : "LW_Aftermath_Most").Translate().Resolve();
+
+        /// <summary>Why the aftermath leaves this town alone (null: it applies). Everything but the record itself is read from the town as it is at removal.</summary>
+        private static string AftermathSkip(Settlement s, CompSettlementLife life)
+        {
+            if (life.mapGarrison < 0f || life.mapDefenders <= 0) return "none";
+            // A town destroyed with its map open (a quest, another mod) does not stand to be charged.
+            if (s.Destroyed || !s.Spawned) return "gone";
+            Faction f = s.Faction;
+            if (f == null || f.IsPlayer || f.loadID != life.mapFactionId) return "owner";
+            if (!f.HostileTo(Faction.OfPlayer)) return "peaceful";
+            // A yielded town's outcome (held, or driven out) belongs to the hold flow.
+            if (Tributaries.RecordFor(s.ID) is { state: TributaryState.Yielded }) return "tributary";
+            if (LivingWorldComponent.TestNoSim || LivingWorldComponent.Instance == null || LivingWorldComponent.Instance.preparedForRemoval) return "off";
+            if (SimClock.InHistory) return "history";
+            return null;
+        }
+
+        /// <summary>
+        /// The map of a town the colony fought on is about to go away and the town stays: the share of its defenders no longer standing (dead, downed, gone)
+        /// takes the same share of the garrison the map was generated with, off what the town has now. Losing at least <c>v8LostThreshold</c> of them is a raid
+        /// the world remembers: a scar, less prosperity, the chronicle, the colonists from there. One charge per generated map: the record is spent whatever happens.
+        /// Runs while the pawns still stand on the map, before anything touches them.
+        /// </summary>
+        internal static void Aftermath(Settlement s)
+        {
+            CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+            if (life == null || !s.HasMap) return;
+            try
+            {
+                bool recorded = life.mapGarrison >= 0f;
+                string skip = AftermathSkip(s, life);
+                if (skip != null)
+                {
+                    LastAftermath = (s.ID, skip, 0f, 0f);
+                    if (recorded && Testing.AutoTest.Active) Log.Message($"[LivingWorld:aftermath] {s.LabelCap} skipped ({skip})");
+                    return;
+                }
+                Faction faction = s.Faction;
+                int standing = CountDefenders(s.Map, faction, standingOnly: true);
+                float lost = Mathf.Clamp01(1f - standing / (float)life.mapDefenders);
+                float before = life.garrison;
+                float loss = Mathf.Min(life.garrison, life.mapGarrison * lost);
+                life.garrison -= loss;
+                LastAftermath = (s.ID, null, lost, loss);
+                ChronicleEntry entry = null;
+                if (lost >= Tuning.T.v8LostThreshold)
+                {
+                    life.Notify_Sacked(Mathf.Max(life.Scar(), lost));
+                    life.prosperity = Mathf.Max(0f, life.prosperity - Tuning.T.v8ProsperityHit);
+                    ChronicleEventDef def = LWChronicleDefOf.LW_ColonyRaidedTown;
+                    entry = LivingWorldComponent.Instance.chronicle.Record(def, def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), s.Label.Named("SETTLEMENT"),
+                        faction.Name.Named("FACTION"), LostWord(lost).Named("SHARE")).Resolve(), Faction.OfPlayer, faction, wo: s, involvesPlayer: true, silent: true);
+                    Roots.Notify(s, HomeNews.Plundered);
+                }
+                if (Testing.AutoTest.Active)
+                    Log.Message($"[LivingWorld:aftermath] {s.LabelCap} defenders={life.mapDefenders} standing={standing} lost={lost:F2} garrison {before:F1}->{life.garrison:F1} " +
+                                $"scar={life.Scar():F2} entry={(entry != null ? "yes" : "no")}");
+            }
+            finally
+            {
+                life.mapGarrison = -1f;
             }
         }
 
@@ -874,8 +1203,11 @@ namespace LivingWorld
     {
         public static void Prefix(GenStep_Settlement __instance, Map map)
         {
+            // The town's people are generated in this scope (faiths, peoples): set before and apart from the checks of Begin, cleared by the finalizer.
+            TownMixScope.MapTown = map.Parent is Settlement owner && map.ParentFaction == owner.Faction ? owner.GetComponent<CompSettlementLife>() : null;
             try
             {
+                TownMaps.ForgetRecord(map);
                 TownMaps.Begin(__instance, map);
             }
             catch (Exception e)
@@ -884,11 +1216,11 @@ namespace LivingWorld
             }
         }
 
-        public static void Postfix(Map map)
+        public static void Postfix(Map map, bool __runOriginal)
         {
             try
             {
-                TownMaps.PostPass(map);
+                TownMaps.PostPass(map, replaced: !__runOriginal);
             }
             catch (Exception e)
             {
@@ -898,6 +1230,7 @@ namespace LivingWorld
 
         public static Exception Finalizer(Exception __exception)
         {
+            TownMixScope.MapTown = null;
             TownMaps.End();
             return __exception;
         }
@@ -923,19 +1256,60 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>Map removal: a town's map is about to be removed; its defenders go to the world without the famine's malnutrition (the pawns are passed to the world after this call).</summary>
+    /// <summary>
+    /// Map removal: a town's map is about to be removed. The aftermath of the colony's raid is judged first, from the pawns as they stand; then its defenders go to the world
+    /// without the famine's malnutrition (the pawns are passed to the world after this call). Low priority: the tributary snapshot (normal) is taken before either touches a pawn.
+    /// </summary>
     [HarmonyPatch(typeof(MapParent), nameof(MapParent.Notify_MyMapAboutToBeRemoved))]
     public static class Patch_MapParent_Notify_MyMapAboutToBeRemoved_TownMaps
     {
+        [HarmonyPriority(Priority.Low)]
         public static void Prefix(MapParent __instance)
         {
+            if (__instance is not Settlement s || !s.HasMap) return;
             try
             {
-                if (__instance is Settlement && __instance.HasMap) TownMaps.ClearFamineHunger(__instance.Map);
+                TownMaps.Aftermath(s);
+            }
+            catch (Exception e)
+            {
+                TownMaps.Fail("aftermath", e);
+            }
+            try
+            {
+                TownMaps.ClearFamineHunger(s.Map);
             }
             catch (Exception e)
             {
                 TownMaps.Fail("map removal", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The aftermath's record counts the defenders when the whole map is made: steps after the town's own (Odyssey's tile mutators raise structures
+    /// over the grounds) can take some away, and the colony must not be charged for those.
+    /// </summary>
+    [HarmonyPatch(typeof(MapGenerator), nameof(MapGenerator.GenerateMap))]
+    public static class Patch_MapGenerator_GenerateMap_TownMaps
+    {
+        public static void Postfix(Map __result)
+        {
+            try
+            {
+                TownMaps.RecountRecord(__result);
+            }
+            catch (Exception e)
+            {
+                TownMaps.Fail("aftermath recount", e);
+            }
+            try
+            {
+                TownMaps.FlushFriendsLetter(__result);
+            }
+            catch (Exception e)
+            {
+                TownMaps.Fail("friends letter", e);
             }
         }
     }

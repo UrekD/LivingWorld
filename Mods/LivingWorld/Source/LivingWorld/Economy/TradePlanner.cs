@@ -862,6 +862,34 @@ namespace LivingWorld
             return candidateOf.TryGetValue(town, out Candidate c) && (s.TraderKind != c.kind || s.Faction != c.faction);
         }
 
+        // ---- A better-paying known market (read-only: for the price tooltip) ----
+
+        /// <summary>The shown sell rows were built for this colony today, on these roads and the price setting as it is: nothing is rebuilt or searched to read them.</summary>
+        public static bool SellRowsFresh(Map home) =>
+            status == Status.Ready && !dirty && home != null && home == homeMap && home.Tile == homeTile && DayNow == builtDay && RoadsNow == builtRoads
+            && LivingWorldMod.Settings.marketPrices == builtPrices;
+
+        /// <summary>
+        /// A shown row for the same good at another town that pays at least <see cref="LivingWorldTuningDef.marketBetterMargin"/> more than this market does (the highest factor, then
+        /// fewer ticks, then the town id), and whose town is still as the row was built. False unless the rows are fresh. At most <see cref="SellShown"/> rows: no allocation, no path work.
+        /// </summary>
+        public static bool BetterMarket(CompSettlementLife here, CommodityDef c, out SellRow best)
+        {
+            best = default;
+            if (here == null || c == null || !SellRowsFresh(Neighbourhood.Home)) return false;
+            float need = MarketTrade.PlayerFactorAt(here, c, playerBuys: false) * (1f + Tuning.T.marketBetterMargin);
+            bool found = false;
+            for (int i = 0; i < sell.Count; i++)
+            {
+                SellRow r = sell[i];
+                if (r.good != c || r.town == here || r.factor < need || Stale(r.town)) continue;
+                if (found && !(r.factor > best.factor || (r.factor == best.factor && (r.ticks < best.ticks || (r.ticks == best.ticks && r.town.Settlement.ID < best.town.Settlement.ID))))) continue;
+                best = r;
+                found = true;
+            }
+            return found;
+        }
+
         /// <summary>The line of the daily metrics.</summary>
         public static string MetricsLine() =>
             $"planner ms={LastRebuildMs + LastRowsMs:F2} pathMsMax={PathMsMax:F2} longest={LongestSearchMs:F2} paths={StatSearches} maxPerFrame={MaxPathsInFrame} coldReach={StatColdReach} rebuilds={StatRebuilds} towns={reachable}/{eligible.Count} sell={sell.Count} routes={routes.Count} rowsMsMax={RowsMsMax:F2}";

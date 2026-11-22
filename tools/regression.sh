@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Regression suite: runs the autotest plans in parallel on the native Linux build (no Wine lock) and prints one
 # PASS/FAIL line per plan. Core plans need only Harmony + the game; the compat plans run when their save-data
-# folders exist (.work/savedata-hosp with Hospitality enabled, .work/savedata-sp with Hospitality + Spaceports;
-# see docs/compat-hospitality-spaceports.md for building those mods). The no-DLC runs (normal-nodlc, history-nodlc) are skipped without
-# .work/savedata-nodlc (tools/make-savedata.sh --all).
+# folders exist (.work/savedata-hosp with Hospitality enabled, .work/savedata-sp with Hospitality + Spaceports,
+# .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, history-nodlc, faiths-nodlc) are skipped without
+# .work/savedata-nodlc (tools/make-savedata.sh --all); the Ideology-only runs (faiths-ideo, faiths-classic) without .work/savedata-ideo.
+# The compat wave C block runs the heavy mod set from RW_HEAVY_DIR (default ~/rw-heavy), when it links this checkout.
 # Usage: tools/regression.sh     Env: RW_GAME_DIR (default ~/RimWorld-linux), RW_PARALLEL (games at once, default 4;
 # each game takes a few GB of memory; every game also takes a shared machine-wide slot, tools/rw-slot.sh)
 set -uo pipefail
@@ -11,15 +12,33 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 G=${RW_GAME_DIR:-$HOME/RimWorld-linux}
 P=${RW_PARALLEL:-4}
+# Every run the suite is bound to report (a plan that is skipped is not in it); the summary walks this list, never the log files, so a run whose launcher died before writing its log still shows.
+scheduled=()
 run() { # name days plan savedata
   local sd=$PWD/.work/savedata-reg-$1
   mkdir -p "$sd/Config"
-  cp "$4/Config/ModsConfig.xml" "$sd/Config/" 2>/dev/null || return 0
+  if ! cp "$4/Config/ModsConfig.xml" "$sd/Config/" 2>/dev/null; then
+    # A plan whose folder is optional is skipped; a required one (STRICT, the compat wave C runs) leaves a failing result, so the summary cannot lose it.
+    [[ -z ${STRICT:-} ]] || { scheduled+=("$1"); echo "LivingWorld:test] FAIL setup: cannot copy $4/Config/ModsConfig.xml" > "$PWD/.work/run/reg-$1.log"; }
+    return 0
+  fi
+  scheduled+=("$1")
   while (( $(jobs -rp | wc -l) >= P )); do wait -n; done
   rm -f "$PWD/.work/run/reg-$1.log"
-  RW_GAME_DIR=$G RW_SAVEDATA=$sd RW_LOG=$PWD/.work/run/reg-$1.log RW_TIMEOUT=900 tools/autotest.sh "$2" "$3" > "$PWD/.work/run/reg-$1.out" 2>&1 &
+  RW_GAME_DIR=${GAME:-$G} RW_SAVEDATA=$sd RW_LOG=$PWD/.work/run/reg-$1.log RW_TIMEOUT=900 tools/autotest.sh "$2" "$3" > "$PWD/.work/run/reg-$1.out" 2>&1 &
+}
+summary() { # one line per scheduled run: its result line, or "no result" when it left none (a launcher that failed before the log); fails unless every one passed
+  local status=0 name line
+  for name in "${scheduled[@]}"; do
+    line=$(grep -ohE "LivingWorld:test\] (PASS|FAIL).*" ".work/run/reg-$name.log" 2>/dev/null | head -1 | cut -c1-240)
+    printf "%-12s %s\n" "$name" "${line:-no result}"
+    [[ $line == *PASS* ]] || status=1
+  done
+  return $status
 }
 mkdir -p .work/run
+# Logs of plans this script no longer runs (or of manual runs) must not show as stale results.
+rm -f .work/run/reg-*.log .work/run/reg-*.out
 run history 1 history .work/savedata
 LIVINGWORLD_PERFLOG=file run normal 5 normal .work/savedata
 run roadtrade 2 roadtrade .work/savedata
@@ -28,23 +47,61 @@ run demands 1 demands .work/savedata
 run diplomacy 5 diplomacy .work/savedata
 run prisoners 1 prisoners .work/savedata
 run ages 1 ages .work/savedata
+run commissions 1 commissions .work/savedata
+run news 3 news .work/savedata
+run news-nodlc 3 news .work/savedata-nodlc
 run townmaps 1 townmaps .work/savedata
 run agency 3 agency .work/savedata
 [[ -d .work/savedata-core ]] && run agencycore 3 agencycore .work/savedata-core
 run normal-nodlc 5 normal .work/savedata-nodlc
+run normal-bio 5 normal .work/savedata-bio
 run history-nodlc 1 history .work/savedata-nodlc
+# Faiths (Ideology, D1): all DLCs, Ideology alone, none (the part must show as inert), the setting off, and classic mode.
+run faiths-all 4 faiths .work/savedata
+run faiths-ideo 4 faiths .work/savedata-ideo
+run faiths-nodlc 4 faiths .work/savedata-nodlc
+LIVINGWORLD_SETTINGS_OFF=faiths run faiths-off 4 faiths .work/savedata
+LIVINGWORLD_IDEO_CLASSIC=1 run faiths-classic 4 faiths .work/savedata-ideo
+# Town maps with the faith part on (Ideology alone: the defenders carry the town's faiths) and with no DLC (D2).
+run townmaps-ideo 1 townmaps .work/savedata-ideo
+run townmaps-nodlc 1 townmaps .work/savedata-nodlc
+# Peoples (Biotech, D4): all DLCs, Biotech alone, none (the part must show as inert), the setting off; the town maps with the defenders from a town's mix.
+run xenotypes-all 4 xenotypes .work/savedata
+run xenotypes-bio 4 xenotypes .work/savedata-bio
+run xenotypes-nodlc 4 xenotypes .work/savedata-nodlc
+LIVINGWORLD_SETTINGS_OFF=xenotypes run xenotypes-off 4 xenotypes .work/savedata
+run townmaps-bio 1 townmaps .work/savedata-bio
 [[ -d .work/savedata-hosp ]] && run hospitality 4 hospitality .work/savedata-hosp
 [[ -d .work/savedata-sp ]] && run spaceports 4 spaceports .work/savedata-sp
+[[ -d .work/savedata-voe && -e $G/Mods/VOE ]] && run outposts 4 outposts .work/savedata-voe
+# Compat wave C (specs/compat-wave-c.md): the heavy mod set (.work/testmods/README-heavy.md), only when ~/rw-heavy links this checkout (else one line says why);
+# then a missing folder or mod fails the suite.
+H=${RW_HEAVY_DIR:-$HOME/rw-heavy}
+wavec() { # name days plan folder mods...
+  local miss=""
+  [[ -f $4/Config/ModsConfig.xml ]] || miss="$4/Config/ModsConfig.xml"
+  for m in "${@:5}"; do [[ -e $H/Mods/$m ]] || miss+=" $H/Mods/$m"; done
+  if [[ -n $miss ]]; then scheduled+=("$1"); echo "LivingWorld:test] FAIL setup: missing$miss" > ".work/run/reg-$1.log"; else GAME=$H STRICT=1 run "$1" "$2" "$3" "$4"; fi
+}
+if [[ -e $H/Mods/VEF && $(readlink -f "$H/Mods/LivingWorld") == $(readlink -f Mods/LivingWorld) ]]; then
+  K="VEF VBGE VFE-Medieval2 VFE-Classical VFE-Settlers"
+  wavec gl-normal 5 normal .work/savedata-gl GeologicalLandforms
+  wavec gl-compat 1 compat .work/savedata-gl GeologicalLandforms
+  for p in "normal 5" "townmaps 1" "agency 3" "compat 1" "xenotypes 4"; do set -- $p; wavec kcsg-$1 $2 $1 .work/savedata-kcsg $K; done
+  V="VEF VehicleFramework VVE"
+  wavec vf-normal 5 normal .work/savedata-vf $V
+  wavec vf-compat 1 compat .work/savedata-vf $V
+  R="VEF HAR VRE-Saurid VRE-Hussar"
+  for p in "normal 5" "townmaps 1" "compat 1"; do set -- $p; wavec har-$1 $2 $1 .work/savedata-har $R; done
+  A="GeologicalLandforms MapPreview VEF VBGE VFE-Medieval2 VFE-Classical VFE-Settlers VFE-Empire VFE-Tribals VFE-Pirates VFE-Deserters VehicleFramework VVE VTE VEE VRE-Saurid VRE-Hussar HAR SmarterVisitors WorldTechLevel RoadsOfTheRim"
+  for p in "normal 5" "townmaps 1" "agency 3" "compat 1"; do set -- $p; wavec heavy-$1 $2 $1 .work/savedata-heavy $A; done
+else echo "compat wave C: $H missing or linked to another checkout, skipped"; fi
+run compat 1 compat .work/savedata
+run compat-nodlc 1 compat .work/savedata-nodlc
 wait
 # The removal gate: two runs of its own (the saves, then the loads without the mod), one after the other.
+scheduled+=(removal)
 rm -f .work/run/reg-removal.log
 RW_GAME_DIR=$G tools/removal-check.sh > .work/run/reg-removal.out 2>&1
 grep -hE "LivingWorld:test\] (PASS|FAIL)" .work/run/reg-removal.out | tail -n 1 > .work/run/reg-removal.log
-status=0
-for f in .work/run/reg-*.log; do
-  name=$(basename "$f" .log); name=${name#reg-}
-  line=$(grep -ohE "LivingWorld:test\] (PASS|FAIL).*" "$f" | head -1 | cut -c1-240)
-  printf "%-12s %s\n" "$name" "${line:-no result}"
-  [[ $line == *PASS* ]] || status=1
-done
-exit $status
+summary

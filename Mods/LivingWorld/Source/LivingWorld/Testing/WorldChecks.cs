@@ -20,6 +20,7 @@ namespace LivingWorld.Testing
             AutoTest.DailyMetrics.Add(Metrics);
             AutoTest.DailyMetrics.Add(TerritoryMetrics);
             AutoTest.DailyMetrics.Add(OverlayChecks.Metrics);
+            AutoTest.DailyMetrics.Add(DlcMetrics);
             AutoTest.Checks.Add(Invariants);
             AutoTest.Checks.Add(TerritoryProblems);
             AutoTest.Checks.Add(TerritoryChecks.Controlled);
@@ -102,9 +103,75 @@ namespace LivingWorld.Testing
                 treasury += fs.treasury;
                 traits += fs.traits.Count;
             }
+            // The DLC parts' own state, only while one is on (a run without any carries the line it always had).
+            string dlc = (Dlc.Faiths ? $" faiths={FaithChecks.StateHash()}" : "") + (Dlc.Xenotypes ? $" xeno={Peoples.StateHash(c):x}" : "");
             // Held towns: the count and each record's state in order, the factions made for them and the budget spent; each one's rate, payments made and days into the period.
             string held = $"{c.tributaries.Count}:{string.Join(",", c.tributaries.Select(r => (int)r.state))}:{c.clientFactionIds.Count}:{c.clientFactionsCreated}:{string.Join(",", c.tributaries.Select(r => (int)r.rate))}:{c.tributaries.Sum(r => r.payments)}:{string.Join(",", c.tributaries.Select(r => r.accrualDays.ToString("F1")))}";
-            return $"settlements={init} pop={pop:F1} garrison={gar:F1} stock={stock:F1} factions={c.factionStates.Count} traits={traits} treasury={treasury:F1} chronicle={c.chronicle.Count} scars={scars} scarSum={scarSum:F4} scarTicks={scarTicks} tributaries={held}";
+            return $"settlements={init} pop={pop:F1} garrison={gar:F1} stock={stock:F1} factions={c.factionStates.Count} traits={traits} treasury={treasury:F1} chronicle={c.chronicle.Count} scars={scars} scarSum={scarSum:F4} scarTicks={scarTicks} tributaries={held}{dlc}";
+        }
+
+        /// <summary>The daily DLC line: the cost of the DLC parts in the last daily step and what they hold. Null (no line at all) while no DLC part is on.</summary>
+        internal static string DlcMetrics()
+        {
+            if (!Dlc.Any) return null;
+            LivingWorldComponent c = LivingWorldComponent.Instance;
+            string faiths = "";
+            if (Dlc.Faiths)
+            {
+                Faiths.FaithCounts n = Faiths.Counts(c);
+                faiths = $" faithTowns={n.withMix}/{n.towns} foreign20={n.foreign20} foreignMajority={n.foreignMajority} faithSteps={Faiths.StatTownSteps}";
+            }
+            string peoples = "";
+            if (Dlc.Xenotypes)
+            {
+                Peoples.PeopleCounts p = Peoples.Counts(c);
+                peoples = $" peopleTowns={p.withMix}/{p.towns} mixed5={p.mixed5} peopleSteps={Peoples.StatTownSteps}";
+            }
+            return $"dlc ms={c.lastDlcMs:F2}{faiths}{peoples}";
+        }
+
+        /// <summary>
+        /// The history lines of the DLC parts that are on, after the totals line (none while no part is on, so the golden files of runs without a DLC
+        /// are unchanged): the faith map's spread and the uprisings split by whether faith could be behind them.
+        /// </summary>
+        public static void LogDlc(LivingWorldComponent c)
+        {
+            if (Dlc.Xenotypes) Log.Message(PeoplesLine(c, ""));
+            if (Dlc.Faiths)
+            {
+                Log.Message(FaithCountsLine(c, ""));
+                Faiths.FaithCounts n = Faiths.Counts(c);
+                // Watch items: the towns that feel a faith unrest term (risen towns of another faith among them), and the size of the per-step gains (none, <.002, <.005, <.01, <.02, <.03, more).
+                Log.Message($"[LivingWorld:history] dlc faiths unrestTowns={n.unrestTowns} meanUnrestTerm={(n.unrestTowns == 0 ? 0f : n.unrestSum / n.unrestTowns):F3} " +
+                            $"stepsByDiffuseGain={Faiths.GainHistogram(Faiths.StatGainDiffuse)} stepsByTradeGain={Faiths.GainHistogram(Faiths.StatGainTrade)}");
+            }
+        }
+
+        /// <summary>
+        /// The faith counts line (<paramref name="at"/> empty: the final one; "year=N " the yearly ones, so the trend can be read). Spread is what the Balance
+        /// table judges; inherited is a handover's old faith (conquest, liberation, rising), which only the owner's pull wears down. The drift means are over
+        /// the world's different-faith pairs: the raw term (re-centred to −0.1 by <see cref="Faiths.PairDrift"/>) and the final drift.
+        /// </summary>
+        private static string FaithCountsLine(LivingWorldComponent c, string at)
+        {
+            Faiths.FaithCounts n = Faiths.Counts(c);
+            Faiths.DriftStats(c, out int driftPairs, out float meanRaw, out float meanFinal);
+            return $"[LivingWorld:history] dlc faiths {at}towns={n.towns} withMix={n.withMix} foreign20={n.foreign20} ({(n.towns == 0 ? 0f : 100f * n.foreign20 / n.towns):F1}%) " +
+                   $"(spread20={n.spread20} ({(n.towns == 0 ? 0f : 100f * n.spread20 / n.towns):F1}%) inherited20={n.inherited20}) foreignMajority={n.foreignMajority} " +
+                   $"(spread={n.spreadMajority} inherited={n.inheritedMajority}) tookRoot={Faiths.StatTookRoot} uprisings occupiedForeignFaith={Faiths.StatUprisingsOccupiedForeign} otherwise={Faiths.StatUprisingsOther} " +
+                   $"driftPairs={driftPairs} meanRawDrift={meanRaw:F4} meanPairDrift={meanFinal:F4}";
+        }
+
+        /// <summary>
+        /// The peoples line (<paramref name="at"/> empty: the final one; "year=N " the yearly ones). Under its own tag, never under the history tag the golden
+        /// comparison reads. Reads only (it may compute faction seeds, which is arithmetic inside a pushed random state).
+        /// </summary>
+        private static string PeoplesLine(LivingWorldComponent c, string at)
+        {
+            Peoples.PeopleCounts n = Peoples.Counts(c);
+            float tradeW = Peoples.StatTradeSteps == 0 ? 0f : (float)(Peoples.StatTradeWeightSum / Peoples.StatTradeSteps);
+            return $"[LivingWorld:peoples] {at}towns={n.towns} withMix={n.withMix} mixed5={n.mixed5} foreign5={n.foreign5} foreignMax={n.foreignMax:F3} meanEntries={n.meanEntries:F2} " +
+                   $"singlePure={n.singlePure}/{n.singleTowns} seeded={Peoples.StatSeeded} anchored={Patch_PawnGenerator_XenotypesAvailableFor.Anchored} tradeW={tradeW:F5} hash={Peoples.StateHash(c):x}";
         }
 
         /// <summary>Yearly line during history generation (long-run balance).</summary>
@@ -169,19 +236,25 @@ namespace LivingWorld.Testing
                     Log.Message($"[LivingWorld:history] faction {fs.Name} ({KnowHow.Label(fs)}, {string.Join("/", fs.traits.ConvertAll(t => t.defName.Replace("LW_", "")))}) " +
                                 $"settlements={n} pop={fs.population:F0} capacity={cap:F0} prosperity={pros / n:F2} hunger={hunger / n:F2} garrison={garrison:F0} treasury={fs.treasury:F0} weariness={fs.warWeariness:F2}");
                 }
+            if (Dlc.Faiths) Log.Message(FaithCountsLine(c, $"year={year} "));
+            if (Dlc.Xenotypes) Log.Message(PeoplesLine(c, $"year={year} "));
             Log.Message($"[LivingWorld:history] year={year} {Metrics()} factionsAlive={alive} activeWars={wars} ruins={Find.WorldObjects.DestroyedSettlements.Count} " +
                         $"pairs hostile/neutral/ally={hostile}/{neutral}/{ally} avgGoodwill={(pairs == 0 ? 0 : gw / pairs):F0} parties={WorldParty.All.Count} " +
                         $"settled={Expansion.StatSettled} settleRejected={Expansion.StatSettleRejected} {Territory.Summary()} {Roads.Summary()}");
+            if (Claims.Active) Log.Message(Claims.YearLine(c, year));
         }
 
         /// <summary>
         /// The final history line: the counts the balance targets of the DLC steps compare against the golden files (specs/dlc.md, D0). Printed
         /// last of the history lines; later steps append their own lines, this one stays as it is.
         /// </summary>
-        public static void LogTotals(LivingWorldComponent c) =>
+        public static void LogTotals(LivingWorldComponent c)
+        {
             Log.Message($"[LivingWorld:history] totals rebellions={c.rebellions} liberations={HistoryTotals.Liberations} liberationsOccupied={HistoryTotals.LiberationsOccupied} " +
                         $"risingsOccupied={HistoryTotals.RisingsOccupied} warsStarted={HistoryTotals.WarsStarted} battles={HistoryTotals.Battles} battlesEmpire={HistoryTotals.BattlesEmpire} " +
                         $"captures={HistoryTotals.Captures} razes={HistoryTotals.Razes} defeated={HistoryTotals.Defeated}");
+            if (Claims.Active) Log.Message(Claims.TotalsLine(c));
+        }
 
         private static string Metrics()
         {

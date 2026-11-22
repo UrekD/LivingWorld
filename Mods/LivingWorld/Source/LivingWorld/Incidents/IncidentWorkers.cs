@@ -11,17 +11,46 @@ namespace LivingWorld
     {
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
+            Faction asked = parms.faction; // a vendetta's raid names its faction; the tribute truce or vanilla may put another in its place
+            // What a failed attempt may have resolved for another faction: strategy, arrival and (scaled) points belong to the faction they were picked for.
+            RaidStrategyDef strategy = parms.raidStrategy;
+            PawnsArrivalModeDef arrival = parms.raidArrivalMode;
+            float points = parms.points;
+            bool ran = TryExecuteFor(parms, asked);
+            // The storyteller tries a failed incident again with these same parms: a vendetta's raid keeps its faction (the queue's entry, release and peace find it by it),
+            // and everything resolved with the faction goes back with it, so a retry never pairs one faction with another's strategy.
+            if (!ran && parms.questTag == Revenge.QuestTag)
+            {
+                parms.faction = asked;
+                parms.raidStrategy = strategy;
+                parms.raidArrivalMode = arrival;
+                parms.points = points;
+            }
+            return ran;
+        }
+
+        private bool TryExecuteFor(IncidentParms parms, Faction asked)
+        {
             // Tribute was paid: this faction's raids go to someone else for a while (storyteller raids only).
             if (!Bridge.Bypass && !parms.forced && parms.quest == null && parms.faction != null && LivingWorldComponent.Instance?.TributeTruce(parms.faction) == true)
                 parms.faction = null;
-            if (Bridge.Bypass || !LivingWorldMod.Settings.raidsAsWarBands || Bridge.TravelTarget(parms) == null) return base.TryExecuteWorker(parms);
+            if (Bridge.Bypass || !LivingWorldMod.Settings.raidsAsWarBands || Bridge.TravelTarget(parms) == null) return RunVanilla(parms, asked);
             ResolveRaidPoints(parms);
             if (!TryResolveRaidFaction(parms)) return false;
             ResolveRaidStrategy(parms, parms.pawnGroupKind ?? PawnGroupKindDefOf.Combat);
             if (parms.raidArrivalMode == null && !TryResolveRaidArriveMode(parms)) return false;
             // A defeated faction sends no war bands, but quest/dev raids of it still run the vanilla way.
-            if (parms.faction.defeated) return base.TryExecuteWorker(parms);
-            return Bridge.TryDispatchRaid(def, parms) || base.TryExecuteWorker(parms);
+            if (parms.faction.defeated) return RunVanilla(parms, asked);
+            if (Bridge.TryDispatchRaid(def, parms)) return true;
+            return RunVanilla(parms, asked);
+        }
+
+        /// <summary>The storyteller's raid runs the vanilla way (no war band took it): a vendetta's entry is spent with it. Not for the war band's own arrival (<see cref="ExecuteNow"/>, or Bypass).</summary>
+        private bool RunVanilla(IncidentParms parms, Faction asked)
+        {
+            bool ran = base.TryExecuteWorker(parms);
+            if (ran && !Bridge.Bypass) Revenge.Notify_RaidFiredByVanilla(parms, asked);
+            return ran;
         }
 
         /// <summary>The war band reached the colony: the vanilla raid, without storyteller bookkeeping.</summary>

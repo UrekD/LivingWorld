@@ -38,6 +38,41 @@
   visitor/trader lords (`LordJob_ShuttleVisitColony`, `LordJob_ShuttleTradeWithColony`) are tied to their home
   settlement like any other group.
 
+## Vanilla Outposts Expanded
+
+- Mod: Vanilla Outposts Expanded (workshop 2688941031, `vanillaexpanded.outposts`); the outpost class
+  (`Outposts.Outpost : MapParent`) is in VE Framework (workshop 2023507013, `OskarPotocki.VanillaFactionsExpanded.Core`).
+- What it does to the world: an outpost never generates a map, is never raided and holds its occupants off the map. Its
+  placement check knows nothing of ruins or Living World's borders.
+- Living World side (`Compat/OutpostsCompat.cs`): outposts are territory sources that keep their own tile and claim nothing
+  more (`Territory.CollectSources`); `Territory.CanFound` refuses the tile and its neighbours, like vanilla does for
+  settlements. Independent of the mod, `Expansion` never founds on a tile where another map parent already sits (it skips
+  such ruins, and settlers arriving there turn back). Outpost occupants are not counted in the colony's strength, kin grief
+  or news relevance, as with caravans.
+- Test: plan `outposts` with save-data `.work/savedata-voe` (Harmony, Core, the DLCs, VEF, VOE, Living World).
+- Fetching the test mods: steamcmd (anonymous login works for RimWorld items; in docker it needs `--security-opt seccomp=unconfined`), app 294100, workshop items
+  2023507013 and 2688941031, into the game's `Mods/` folder (symlinks as for the other test mods).
+
+## Heavy mod set (wave C)
+
+- The mods and their Workshop ids are in `.work/testmods/README-heavy.md` (VEF-latest 2023507013, VBGE 3209927822, VFE Medieval 2
+  3444347874, VFE Classical 2787850474, VFE Settlers 2052918119, VFE Empire 2938820380, VFE Tribals 3079786283, VFE Pirates 2723801948,
+  VFE Deserters 3025493377, Geological Landforms 2773943594 and Map Preview 2800857642, Vehicle Framework 3014915404, VVE 3014906877,
+  HAR 839005762, VRE Saurid 2880990495, VRE Hussar 2893586390, VTE 2785616901, VEE 1938420742, Smarter Visitors 3012491521, World Tech
+  Level 3414187030, Roads of the Rim 2280318231). They were fetched with steamcmd in docker and copied (`cp -a`) into `.work/testmods/`;
+  the copies are pinned (a Workshop update changes nothing here).
+- `~/rw-heavy` is `cp -al ~/RimWorld-linux ~/rw-heavy` with `Mods/LivingWorld` replaced by a link to the checkout under test and one
+  link per mod to its `.work/testmods` folder (`Mods/VEF` -> `VEF-latest`). Nothing under `.work/testmods` is ever written.
+- Five save-data folders hold the mod lists (`ModsConfig.xml`): `savedata-gl` (Geological Landforms), `savedata-kcsg` (VEF, VBGE, Medieval 2,
+  Classical, Settlers), `savedata-vf` (VEF, Vehicle Framework, VVE), `savedata-har` (VEF, HAR, VRE Saurid and Hussar), `savedata-heavy` (all).
+- `tools/regression.sh` runs `normal 5`, `townmaps 1`, `agency 3`, `compat 1` and `xenotypes 4` on them (the plans each folder has a use
+  for) when `~/rw-heavy` links this checkout; otherwise it prints why it skipped. When it does run, a missing folder, folder without `Config/ModsConfig.xml`, or mod is a FAIL line.
+  Plan `compat` also runs on the plain and no-DLC folders (the naming, adapter, twin-type and upstream-filter cases run everywhere).
+- Known upstream errors in these runs (filtered by exact frames in the autotest, counted as `upstreamErrors`): vanilla's start-up spouse
+  check (`Accessing TicksAbs ...`, with HAR and VRE seeding the pawn) and KCSG's room generation spawning a pawn def (a `kcsg_` symbol, a
+  NullReferenceException whose top frame is `Pawn.get_Dead` or Vehicle Framework's `RegisterThingSpawned`, below `GenSpawn.Spawn(ThingDef)` under `SymbolUtils.Generate`;
+  no frame of ours, and no patch line of ours but our two KCSG hooks). KCSG's layouts are not seeded, so two maps of one KCSG town differ.
+
 ## Test setup (local)
 
 - Built test copies live in `.work/testmods/` (gitignored) and are symlinked into the native Linux build's `Mods/`

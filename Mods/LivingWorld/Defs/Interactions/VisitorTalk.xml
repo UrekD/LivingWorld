@@ -68,6 +68,16 @@
     </rulesStrings></logRulesInitiator>
   </InteractionDef>
   <InteractionDef ParentName="LW_VisitorNewsBase">
+    <defName>LW_VisitorNewsColonyRaided</defName>
+    <label>bitterness over a raid</label>
+    <symbol>Things/Mote/SpeechSymbols/Insult</symbol>
+    <recipientThought>LW_HeardGrievance</recipientThought>
+    <logRulesInitiator><rulesStrings>
+      <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] how the colony's raiders had left [INITIATOR_possessive] town's defenders down.</li>
+      <li>r_logentry->[INITIATOR_nameDef] spoke stiffly to [RECIPIENT_nameDef] about the raid on [INITIATOR_possessive] home town.</li>
+    </rulesStrings></logRulesInitiator>
+  </InteractionDef>
+  <InteractionDef ParentName="LW_VisitorNewsBase">
     <defName>LW_Reunion</defName>
     <label>reunion</label>
     <symbol>Things/Mote/SpeechSymbols/KindWords</symbol>

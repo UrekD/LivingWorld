@@ -24,7 +24,7 @@ namespace LivingWorld
         /// <summary>Hourly, for each visiting group with a story: asks once, a few hours after arriving.</summary>
         public static void TryPlea(LivingWorldComponent comp, IncidentContext ctx, Lord lord)
         {
-            if (ctx.pleaAsked || ctx.kind == ContextKind.Raid || Find.TickManager.TicksGame - ctx.createdTicks < GenDate.TicksPerHour * 3) return;
+            if (ctx.pleaAsked || ctx.Fights || Find.TickManager.TicksGame - ctx.createdTicks < GenDate.TicksPerHour * 3) return;
             var story = (HomeStory)ctx.story;
             if (story != HomeStory.Starving && story != HomeStory.Sacked && story != HomeStory.War) return;
             ctx.pleaAsked = true;

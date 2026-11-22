@@ -10,7 +10,8 @@ namespace LivingWorld
 {
     public enum FigureRole : byte { Merchant, Warlord, Traveller, Freed, Kin }
 
-    public enum FigureStatus : byte { Active, Dead, Captured, Joined, Retired }
+    /// <summary>Gone: sold or taken away (a hostage sold to slavers, a captive kidnapped).</summary>
+    public enum FigureStatus : byte { Active, Dead, Captured, Joined, Retired, Gone }
 
     /// <summary>
     /// A notable person of the world: a real world pawn the simulation keeps alive and brings back (the merchant who
@@ -52,11 +53,14 @@ namespace LivingWorld
         public bool renownTold;
         public int successorOf = -1;
         public int commissionCount, commissionPrice, commissionDue, commissionSummoned = FactionState.Never;
+        /// <summary>Which order the open commission is (from <c>NextId()</c> when the colony accepts it; -1: none, or one open before orders had ids). The delivery letter carries it.</summary>
+        public int commissionId = -1;
 
         public void ClearCommission()
         {
             commissionDef = null;
             commissionCount = commissionPrice = 0;
+            commissionId = -1;
         }
 
         public bool Alive => status == FigureStatus.Active && pawn != null && !pawn.Dead && !pawn.Discarded;
@@ -102,6 +106,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref commissionPrice, "commissionPrice");
             Scribe_Values.Look(ref commissionDue, "commissionDue");
             Scribe_Values.Look(ref commissionSummoned, "commissionSummoned", FactionState.Never);
+            Scribe_Values.Look(ref commissionId, "commissionId", -1);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 deeds ??= new List<int>();
@@ -159,7 +164,7 @@ namespace LivingWorld
             {
                 keep.Clear();
                 foreach (Figure f in comp.figures)
-                    if (f.Alive || f.status == FigureStatus.Retired && f.pawn != null && !f.pawn.Dead && !f.pawn.Destroyed && !f.pawn.Discarded) keep.Add(f.pawn); // retired: their heir's parent
+                    if (f.Alive || f.status == FigureStatus.Retired && f.pawn != null && !f.pawn.Dead && !f.pawn.Destroyed && !f.pawn.Discarded || HeldCaptive(f)) keep.Add(f.pawn); // retired: their heir's parent
                 keepBuiltTick = now;
             }
             return keep.Contains(p);
@@ -186,21 +191,26 @@ namespace LivingWorld
             return f;
         }
 
+        /// <summary>A captive of the colony whose pawn lives: kept (not pruned, not reused) while held; their record and the colony's captives bound the set.</summary>
+        private static bool HeldCaptive(Figure f) => f.status == FigureStatus.Captured && f.pawn != null && !f.pawn.Dead && !f.pawn.Destroyed && !f.pawn.Discarded;
+
         private static void PruneOld(LivingWorldComponent comp)
         {
             // Forget the dead first, then the least remarkable.
             // (A retiree whose heir carries on stays: they are the heir's parent.)
-            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && f.deeds.Count < 2 && f.id != PruneProtectId && !HasLivingSuccessor(comp, f));
+            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && f.deeds.Count < 2 && f.id != PruneProtectId && !HasLivingSuccessor(comp, f) && !HeldCaptive(f));
             while (comp.figures.Count >= MaxFigures)
             {
                 Figure least = null;
                 foreach (Figure f in comp.figures)
                 {
                     if (f.Alive && (f.FeudOpen || f.role == FigureRole.Kin)) continue; // a sworn avenger or a colonist's parent stays
-                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && HasLivingSuccessor(comp, f)) continue;
+                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && HasLivingSuccessor(comp, f) || HeldCaptive(f)) continue;
                     if (least == null || f.visits + f.deeds.Count < least.visits + least.deeds.Count) least = f;
                 }
                 if (least == null) break;
+                Commissions.End(least); // forgotten: the silver set aside for their order goes back
+                PurchaseOrders.Notify_FigureFate(least);
                 comp.figures.Remove(least);
             }
         }
@@ -251,6 +261,7 @@ namespace LivingWorld
             Careers.Notify_Led(f);
             Messages.Message("LW_MerchantReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.PositiveEvent);
             Commissions.Notify_MerchantOnMap(f, home, lord.Map);
+            PurchaseOrders.Notify_MerchantOnMap(f, home, lord.Map);
         }
 
         private static void WarbandArrived(Lord lord, Settlement home)
@@ -445,6 +456,8 @@ namespace LivingWorld
             Figure f = Of(p);
             if (f == null || f.status != FigureStatus.Active) return;
             f.status = FigureStatus.Dead;
+            Commissions.End(f);
+            PurchaseOrders.Notify_FigureFate(f);
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Faction faction = comp.FactionById(f.factionId);
             // The colony's doing: its blow, its home, or a colonist downed them and they died of it (anywhere: a caravan's fight too).
@@ -469,6 +482,7 @@ namespace LivingWorld
                 Revenge.Schedule(faction, f.homeId, e.id);
             }
             else if (f.FeudOpen) Feuds.Close(comp, f, null); // an avenger dead by other hands: the oath dies with them
+            FriendsInside.Notify_FigureDied(f, p);
         }
 
         /// <summary>A figure became the player's prisoner or joined the player.</summary>
@@ -485,6 +499,8 @@ namespace LivingWorld
             if (p.Faction == Faction.OfPlayer) f.status = FigureStatus.Joined;
             else if (p.IsPrisonerOfColony) f.status = FigureStatus.Captured;
             else return;
+            Commissions.End(f); // they cannot deliver now (joined the colony or in its cells)
+            PurchaseOrders.Notify_FigureFate(f);
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             ChronicleEventDef def = f.status == FigureStatus.Joined ? LWChronicleDefOf.LW_FigureJoined : LWChronicleDefOf.LW_FigureCaptured;
             ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(f.name.Named("NAME"), f.RoleLabel.Named("ROLE")).Resolve(),

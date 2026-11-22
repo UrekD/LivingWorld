@@ -70,6 +70,7 @@ namespace LivingWorld
             CancelledJobs.Clear();
             StatMaxTraffic = 0f;
             ClearCaches();
+            RoadContracts.Reset();
         }
 
         /// <summary>The root surface when there is one.</summary>
@@ -474,6 +475,29 @@ namespace LivingWorld
                     bfsDepth.Add(bfsDepth[head] + 1);
                 }
             }
+        }
+
+        private static readonly HashSet<int> joinedTiles = new HashSet<int>();
+
+        /// <summary>
+        /// A chain of visible road links joins the two surface tiles (at most the tuning's number of links, links in <paramref name="excluded"/> counted as
+        /// absent). Read-only; false off the surface.
+        /// </summary>
+        internal static bool Joined(int fromTile, int toTile, HashSet<long> excluded)
+        {
+            PlanetLayer surface = Surface();
+            if (surface == null || fromTile < 0 || toTile < 0) return false;
+            joinedTiles.Clear();
+            Follow(surface, fromTile, Tuning.T.roadConnectEdges, joinedTiles, excluded);
+            return joinedTiles.Contains(toTile);
+        }
+
+        /// <summary>The town as an active simulated settlement, null if it is gone or out of the simulation (the same rule as the NPC planner's).</summary>
+        internal static CompSettlementLife ActiveTown(int objectId)
+        {
+            if (!(LivingWorldComponent.WorldObjectById(objectId) is Settlement s)) return null;
+            CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+            return life != null && life.Active ? life : null;
         }
 
         /// <summary>The settlement is joined to this colony by road: a chain of visible road links from the colony's tile to its own. No side effects.</summary>

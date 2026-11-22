@@ -16,7 +16,7 @@ namespace LivingWorld
     /// <summary>The "Chronicle" main tab: the living world at a glance (news, factions, settlements).</summary>
     public class MainTabWindow_Chronicle : MainTabWindow
     {
-        private readonly List<ChroniclePage> pages = new List<ChroniclePage> { new Page_News(), new Page_Factions(), new Page_Relations(), new Page_Wars(), new Page_Settlements(), new Page_Markets(), new Page_People(), new Page_Legends() };
+        private readonly List<ChroniclePage> pages = new List<ChroniclePage> { new Page_News(), new Page_Region(), new Page_Factions(), new Page_Relations(), new Page_Wars(), new Page_Settlements(), new Page_Markets(), new Page_People(), new Page_Legends() };
         private int current;
 
         public override Vector2 RequestedTabSize => new Vector2(1010f, 684f);
@@ -61,10 +61,13 @@ namespace LivingWorld
         private Vector2 scroll;
         private Filter filter = Filter.Notable;
         private readonly List<ChronicleEntry> shown = new List<ChronicleEntry>();
-        private int builtCount = -1;
+        private ChronicleLog builtLog;
+        private int builtRevision = -1;
         private Filter builtFilter;
 
         public override string Label => "LW_Tab_News".Translate();
+
+        public override void OnOpen() => builtLog = null;
 
         public override void Draw(Rect rect)
         {
@@ -73,12 +76,12 @@ namespace LivingWorld
             if (Widgets.ButtonText(top.LeftPartPixels(220f), ("LW_NewsFilter_" + filter).Translate()))
             {
                 filter = (Filter)(((int)filter + 1) % 3);
-                builtCount = -1;
+                builtLog = null;
             }
             Text.Anchor = TextAnchor.MiddleRight;
             Widgets.Label(top.RightPartPixels(300f), CountLabel.Of("LW_NewsCount", log.Count));
             Text.Anchor = TextAnchor.UpperLeft;
-            if (builtCount != log.Count || builtFilter != filter) Rebuild(log);
+            if (builtLog != log || builtRevision != log.Revision || builtFilter != filter) Rebuild(log);
             Rect list = rect;
             list.yMin += 36f;
             const float rowH = 46f;
@@ -88,25 +91,29 @@ namespace LivingWorld
             int last = Mathf.Min(shown.Count, first + (int)(list.height / rowH) + 3);
             for (int i = first; i < last; i++)
             {
-                ChronicleEntry e = shown[i];
-                var row = new Rect(0f, i * rowH, view.width, rowH - 2f);
-                if (i % 2 == 0) Widgets.DrawLightHighlight(row);
-                if (e.def.importance == ChronicleImportance.Major) Widgets.DrawBoxSolid(row.LeftPartPixels(4f), new Color(0.9f, 0.6f, 0.2f));
-                else if (e.involvesPlayer) Widgets.DrawBoxSolid(row.LeftPartPixels(4f), new Color(0.3f, 0.7f, 1f));
-                Text.Font = GameFont.Tiny;
-                GUI.color = Color.gray;
-                Widgets.Label(new Rect(row.x + 10f, row.y, 220f, 18f), e.DateString);
-                GUI.color = Color.white;
-                Text.Font = GameFont.Small;
-                Widgets.Label(new Rect(row.x + 10f, row.y + 16f, row.width - 20f, rowH - 16f), e.text.Truncate(row.width - 20f));
-                if (Mouse.IsOver(row))
-                {
-                    Widgets.DrawHighlight(row);
-                    TooltipHandler.TipRegion(row, e.text);
-                }
-                if (Widgets.ButtonInvisible(row) && e.Target.IsValid) CameraJumper.TryJumpAndSelect(e.Target);
+                DrawEntry(new Rect(0f, i * rowH, view.width, rowH - 2f), shown[i], i);
             }
             Widgets.EndScrollView();
+        }
+
+        /// <summary>One row of the feed (also the Region page's): date, text, a bar for major or your own events, a click jumps to where it happened.</summary>
+        internal static void DrawEntry(Rect row, ChronicleEntry e, int i)
+        {
+            if (i % 2 == 0) Widgets.DrawLightHighlight(row);
+            if (e.def.importance == ChronicleImportance.Major) Widgets.DrawBoxSolid(row.LeftPartPixels(4f), new Color(0.9f, 0.6f, 0.2f));
+            else if (e.involvesPlayer) Widgets.DrawBoxSolid(row.LeftPartPixels(4f), new Color(0.3f, 0.7f, 1f));
+            Text.Font = GameFont.Tiny;
+            GUI.color = Color.gray;
+            Widgets.Label(new Rect(row.x + 10f, row.y, 220f, 18f), e.DateString);
+            GUI.color = Color.white;
+            Text.Font = GameFont.Small;
+            Widgets.Label(new Rect(row.x + 10f, row.y + 16f, row.width - 20f, row.height - 14f), e.text.Truncate(row.width - 20f));
+            if (Mouse.IsOver(row))
+            {
+                Widgets.DrawHighlight(row);
+                TooltipHandler.TipRegion(row, e.text);
+            }
+            if (Widgets.ButtonInvisible(row) && e.Target.IsValid) CameraJumper.TryJumpAndSelect(e.Target);
         }
 
         private void Rebuild(ChronicleLog log)
@@ -119,7 +126,8 @@ namespace LivingWorld
                 if (filter == Filter.Player && !e.involvesPlayer) continue;
                 shown.Add(e);
             }
-            builtCount = log.Count;
+            builtLog = log;
+            builtRevision = log.Revision;
             builtFilter = filter;
         }
     }
@@ -138,7 +146,10 @@ namespace LivingWorld
             foreach (FactionState fs in comp.factionStates)
                 if (fs.faction != null && !fs.faction.defeated) states.Add(fs);
             states.SortByDescending(fs => fs.strength);
-            const float rowH = 96f, nameW = 360f, statsW = 190f;
+            // A line more under each faction while the faiths are on (Ideology): the rows are as they always were otherwise.
+            // And one more while the peoples are on (Biotech).
+            float rowH = 96f + (Dlc.Faiths ? 16f : 0f) + (Dlc.Xenotypes ? 16f : 0f);
+            const float nameW = 360f, statsW = 190f;
             var view = new Rect(0f, 0f, rect.width - 16f, states.Count * rowH);
             Widgets.BeginScrollView(rect, ref scroll, view);
             for (int i = 0; i < states.Count; i++)
@@ -154,8 +165,9 @@ namespace LivingWorld
                 GUI.color = Color.white;
                 float x = icon.xMax + 8f;
                 Text.Font = GameFont.Medium;
-                Widgets.Label(new Rect(x, inner.y - 2f, nameW, 30f), f.Name);
+                Widgets.Label(new Rect(x, inner.y - 2f, nameW - 30f, 30f), f.Name);
                 Text.Font = GameFont.Small;
+                FollowButton.Draw(new Rect(x + nameW - 26f, inner.y, 24f, 24f), FollowKind.Faction, f.loadID, f.Name);
                 var traits = new List<string>();
                 foreach (FactionTraitDef t in fs.traits) traits.Add(t.label);
                 GUI.color = new Color(0.8f, 0.8f, 0.8f);
@@ -189,6 +201,22 @@ namespace LivingWorld
                     var borderRect = new Rect(cx, inner.y + 60f, statsW, 22f);
                     Widgets.Label(borderRect, line.Truncate(statsW));
                     if (names.Count > 0) TooltipHandler.TipRegion(borderRect, string.Join("\n", detail));
+                }
+                if (Faiths.FactionLine(fs) is string faith)
+                {
+                    var faithRect = new Rect(x, inner.y + 80f, nameW + statsW + 10f, 18f);
+                    Text.Font = GameFont.Tiny;
+                    Widgets.Label(faithRect, faith.Truncate(faithRect.width));
+                    Text.Font = GameFont.Small;
+                    TooltipHandler.TipRegion(faithRect, faith);
+                }
+                if (Peoples.FactionLine(fs) is string peoples)
+                {
+                    var peoplesRect = new Rect(x, inner.y + 80f + (Dlc.Faiths ? 16f : 0f), nameW + statsW + 10f, 18f);
+                    Text.Font = GameFont.Tiny;
+                    Widgets.Label(peoplesRect, peoples.Truncate(peoplesRect.width));
+                    Text.Font = GameFont.Small;
+                    TooltipHandler.TipRegion(peoplesRect, peoples);
                 }
                 float rx = cx + statsW + 10f;
                 bool button = PlayerDiplomacy.Enabled && !f.def.permanentEnemy && f.HasGoodwill;

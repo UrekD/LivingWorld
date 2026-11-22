@@ -40,9 +40,114 @@ namespace LivingWorld.Testing
         private static int lastDay = -1;
         private static int lastHour = -1;
         private static int startTick;
+        /// <summary>The game tick the run's own clock started at (the halfway save is at half of the run's days after it).</summary>
+        internal static int StartTick => startTick;
         private static bool reloaded;
         private static readonly Stopwatch wall = new Stopwatch();
         public static int ErrorCount, UpstreamErrorCount;
+        /// <summary>Upstream errors by reason (the narrow filters of <see cref="UpstreamReason"/>); <see cref="UpstreamErrorCount"/> stays the total of all upstream filters.</summary>
+        internal static readonly Dictionary<string, int> UpstreamBy = new Dictionary<string, int>();
+
+        /// <summary>
+        /// Whether an error line is a known fault of another mod or of vanilla's start-up, by its text and the stack it was logged from: "vanilla start-up spouse check",
+        /// "KCSG room generation", "vanilla projectile past the map edge", or null (ours until proven otherwise).
+        /// </summary>
+        private static readonly System.Text.RegularExpressions.Regex KcsgSpawnsDef =
+            new System.Text.RegularExpressions.Regex(@"GenSpawn\.Spawn\(ThingDef[^\r\n]*\r?\n\s*at KCSG\.SymbolUtils\.Generate\(", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>BaseGen's "Error while resolving symbol" text for one of KCSG's symbols (the room generation, the settlement).</summary>
+        internal static bool KcsgSymbolError(string text) => text.Contains("resolving symbol \"kcsg_");
+
+        /// <summary>
+        /// The null reference's top frame: Pawn.get_Dead (the fault itself), or Vehicle Framework's spawn prefix, which throws the same null reference when it runs first.
+        /// A null reference from anywhere else under the spawn of a def is not this fault.
+        /// </summary>
+        private static readonly System.Text.RegularExpressions.Regex KcsgTopFrame =
+            new System.Text.RegularExpressions.Regex(@"NullReferenceException[^\r\n]*\r?\n(\s*\[Ref [^\r\n]*\r?\n)?\s*at (Verse\.Pawn\.get_Dead\(\)|Vehicles\.Patch_Construction\.RegisterThingSpawned\()", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>
+        /// A line naming us that this fault's text may carry: Harmony's patch list under a patched frame ("- PREFIX owner: target &lt;- patch") for one of our two KCSG hooks.
+        /// A stack frame ("at LivingWorld.Patch_KcsgSettlement_Resolve.Prefix(...)") is never allowed: it would hide a fault in the hook itself.
+        /// </summary>
+        private static bool HookPatchLine(string line)
+        {
+            string t = line.TrimStart();
+            // The exact patch methods (both are prefixes): a longer name ("Patch_KcsgSettlement_ResolveOther") or another method of the class is not ours to allow.
+            return t.StartsWith("- PREFIX ", StringComparison.Ordinal)
+                && (t.Contains(" LivingWorld.Patch_KcsgSettlement_Resolve:Prefix(") || t.Contains(" LivingWorld.Patch_KcsgGenStep_ScatterAt:Prefix("));
+        }
+
+        private static bool OursBesidesKcsgHooks(string text) =>
+            text.Split('\n').Any(l => !HookPatchLine(l) && l.IndexOf("livingworld", StringComparison.OrdinalIgnoreCase) >= 0);
+
+        /// <summary>
+        /// The only frames of ours the start-up spouse check's stack may hold: the counting postfix that reads the stack, and the harness chain that starts the game
+        /// (Root.Update postfix → AutoTest.Update → AutoTest.StartGame). Any other frame of ours (a gameplay patch under the divorce or the tale) would make the error ours.
+        /// </summary>
+        private static readonly string[] StartupOwnFrames =
+        {
+            "LivingWorld.Testing.Patch_Log_Error_Count.Postfix(", "LivingWorld.Testing.AutoTest.StartGame(", "LivingWorld.Testing.AutoTest.Update(", "LivingWorld.Testing.Patch_Root_Update_AutoTest.Postfix(",
+        };
+
+        /// <summary>Frames only ("at ..."): Environment.StackTrace also prints Harmony's patch list under a patched frame ("- PREFIX UrekD.LivingWorld: ..."), which names patches that ran beside it, not frames in it.</summary>
+        private static bool OnlyOwnFrames(string stack, string[] allowed) =>
+            stack.Split('\n').Select(l => l.TrimStart()).Where(l => l.StartsWith("at ", StringComparison.Ordinal))
+                .All(l => l.IndexOf("livingworld", StringComparison.OrdinalIgnoreCase) < 0 || allowed.Any(f => l.Contains(f)));
+
+        private static bool OnlyStartupOwnFrames(string stack) => OnlyOwnFrames(stack, StartupOwnFrames);
+
+        /// <summary>
+        /// The only frames of ours a projectile's map-edge fault may sit under: the counting postfix and the harness's tick driver (TickFrame → the game's tick → the tick lists →
+        /// Projectile.TickInterval, none of it ours). Any other frame of ours (a gameplay patch or system anywhere in the stack) would make the error ours.
+        /// </summary>
+        private static readonly string[] TickOwnFrames =
+        {
+            "LivingWorld.Testing.Patch_Log_Error_Count.Postfix(", "LivingWorld.Testing.AutoTest.TickFrame(", "LivingWorld.Testing.AutoTest.Update(", "LivingWorld.Testing.Patch_Root_Update_AutoTest.Postfix(",
+        };
+
+        // Vanilla 1.7, Projectile.TickInterval: a projectile that flew past the map edge is given the cell it is over (out of bounds) as its Position, and Destroy()ed. The position setter
+        // registers it in the ThingGrid, which warns "tried to register out of bounds ... Destroying." and destroys it itself; that destroy de-registers a thing that was never
+        // registered (error), asks the region grid for the cell (error), and the setter then reads the map the destroy cleared (null reference, "Exception ticking <Bullet>").
+        // Any shot that misses toward an edge in a fight can do it; nothing of ours touches projectiles or the thing grid.
+        private static readonly System.Text.RegularExpressions.Regex DeregisterOutOfBounds =
+            new System.Text.RegularExpressions.Regex(@"^\S+ tried to de-register out of bounds at \(-?\d+, -?\d+, -?\d+\)$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex RegionOutOfBounds =
+            new System.Text.RegularExpressions.Regex(@"^Tried to get valid region out of bounds at \(-?\d+, -?\d+, -?\d+\)$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex ProjectileSetPositionNull =
+            new System.Text.RegularExpressions.Regex(@"^Exception ticking \S+: System\.NullReferenceException[^\r\n]*\r?\n(\s*\[Ref [^\r\n]*\r?\n)?\s*at Verse\.Thing\.set_Position\(IntVec3 value\)\r?\n\s*at Verse\.Projectile\.TickInterval\(", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>An error text of the projectile edge fault's three kinds (the stack is read after this, by <see cref="UpstreamReason"/>).</summary>
+        internal static bool ProjectileEdgeText(string text) =>
+            DeregisterOutOfBounds.IsMatch(text) || RegionOutOfBounds.IsMatch(text) || ProjectileSetPositionNull.IsMatch(text);
+
+        /// <summary>The two errors logged below the destroy: Projectile.TickInterval → Thing.set_Position → ThingGrid.Register, in that order (top frame first in the stack).</summary>
+        private static bool UnderProjectileRegister(string stack)
+        {
+            int register = stack.IndexOf("Verse.ThingGrid.Register(", StringComparison.Ordinal);
+            int setter = register < 0 ? -1 : stack.IndexOf("Verse.Thing.set_Position(", register, StringComparison.Ordinal);
+            return setter >= 0 && stack.IndexOf("Verse.Projectile.TickInterval(", setter, StringComparison.Ordinal) >= 0;
+        }
+
+        internal static string UpstreamReason(string text, string stack)
+        {
+            // Vanilla's game start: the start-up pawn's ideo forbids the spouse the scenario gave it, and the divorce records a tale before the game clock is set.
+            // No frame of ours but the counting postfix and the harness's start may be in the stack: a gameplay patch of ours under the divorce would be a fault of ours.
+            if (text.StartsWith("Accessing TicksAbs", StringComparison.Ordinal) && stack != null && stack.Contains("RimWorld.Scenario.PostIdeoChosen") && stack.Contains("SpouseRelationUtility.DoDivorce") && OnlyStartupOwnFrames(stack))
+                return "vanilla start-up spouse check";
+            // KCSG spawns a thing by def in a room layout (a pawn def, which has no pawn to spawn): the null reference is thrown below its own GenSpawn.Spawn(ThingDef) call, whichever
+            // frame is on top (Pawn.get_Dead, or a prefix of another mod such as Vehicle Framework's), and BaseGen embeds the exception in the message. Nothing of ours may be in
+            // it, not a frame and not a patch line.
+            // The same fault surfaces through the settlement symbol too (its building placement generates the same layouts). Our own two KCSG hooks sit on that symbol's and the step's
+            // stacks and so print as patch lines in every such text: those lines are ours by design; any other line of ours (a frame, another patch) is not allowed.
+            if (KcsgSymbolError(text) && KcsgTopFrame.IsMatch(text) && KcsgSpawnsDef.IsMatch(text) && !OursBesidesKcsgHooks(text))
+                return "KCSG room generation";
+            // A projectile past the map edge (see ProjectileEdgeText): its two errors must be logged below Projectile.TickInterval's position change, its null reference names that
+            // frame itself, and the stack must hold no frame of ours but the harness's tick driver. The text of the null reference is the exception's, with no frame of ours either.
+            if (stack != null && ProjectileEdgeText(text) && OnlyOwnFrames(stack, TickOwnFrames) && text.IndexOf("livingworld", StringComparison.OrdinalIgnoreCase) < 0
+                && (ProjectileSetPositionNull.IsMatch(text) || UnderProjectileRegister(stack)))
+                return "vanilla projectile past the map edge";
+            return null;
+        }
         public static readonly List<string> FirstErrors = new List<string>();
 
         // Watchdog: an unattended run must fail with a reason instead of idling until the harness timeout. While the run is ticking it
@@ -70,6 +175,11 @@ namespace LivingWorld.Testing
         public static readonly List<Func<IEnumerable<string>>> Checks = new List<Func<IEnumerable<string>>>();
         /// <summary>Runs once the game is up, before the first tick (plan setup).</summary>
         public static readonly List<Action> OnBegin = new List<Action>();
+        /// <summary>
+        /// Runs when a new world's components are initialised, before the first tick (and so before the pre-landing history, which the first tick starts):
+        /// what a test must set up for the world as it is generated. Not run for a loaded save.
+        /// </summary>
+        public static readonly List<Action<World>> OnWorldReady = new List<Action<World>>();
         /// <summary>Runs right before the halfway save, and once the reloaded game is up (round-trip checks).</summary>
         public static readonly List<Action> BeforeSave = new List<Action>();
         public static readonly List<Action> AfterReload = new List<Action>();
@@ -81,6 +191,12 @@ namespace LivingWorld.Testing
         public static void Notify_Loaded()
         {
             if (Active && reloaded) Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        }
+
+        public static void Notify_WorldReady(World world)
+        {
+            if (!Active) return;
+            foreach (Action<World> a in OnWorldReady) a(world);
         }
 
         public static void CheckCommandLine()
@@ -247,15 +363,18 @@ namespace LivingWorld.Testing
             Current.Game.InitData = new GameInitData();
             Current.Game.Scenario = ScenarioDefOf.Crashlanded.scenario;
             Find.Scenario.PreConfigure();
-            // "life": no threats, so the colony lives long enough for visitors, orders and contracts to come on their own.
-            DifficultyDef difficulty = Plan == "life" ? DefDatabase<DifficultyDef>.GetNamed("Peaceful") : DifficultyDefOf.Rough;
+            // "life": no threats, so the colony lives long enough for visitors, orders and contracts to come on their own. The campaign's colony must be there for 120 days to be paid.
+            DifficultyDef difficulty = Plan == "life" || Plan == "agencycampaign" ? DefDatabase<DifficultyDef>.GetNamed("Peaceful") : DifficultyDefOf.Rough;
             Current.Game.storyteller = new Storyteller(StorytellerDefOf.Cassandra, difficulty);
             // stress: a full planet (about three times the settlements).
             float coverage = Plan == "stress" ? 1f : 0.3f;
-            Current.Game.World = WorldGenerator.GenerateWorld(coverage, "livingworld", OverallRainfall.Normal, OverallTemperature.Normal,
+            // LIVINGWORLD_SEED: another world for balance runs over several seeds (the goldens and every plan use the default).
+            string seed = Environment.GetEnvironmentVariable("LIVINGWORLD_SEED");
+            Current.Game.World = WorldGenerator.GenerateWorld(coverage, string.IsNullOrEmpty(seed) ? "livingworld" : seed, OverallRainfall.Normal, OverallTemperature.Normal,
                 Plan == "stress" ? OverallPopulation.High : OverallPopulation.Normal, LandmarkDensity.Normal);
             ChooseStartingTile();
             Find.GameInitData.mapSize = 100;
+            ChooseClassicIdeo();
             // The same colonists every run (seeded like the start tile): they and the relatives the generator gives them are world pawns
             // and thing ids that history's leader generation reads (redress pool, relations, ids), so a clock-seeded pick made history differ.
             Rand.PushState(20261028);
@@ -268,6 +387,55 @@ namespace LivingWorld.Testing
                 Rand.PopState();
             }
             PageUtility.InitGameStart();
+        }
+
+        /// <summary>
+        /// LIVINGWORLD_IDEO_CLASSIC=1: the "Play classic" choice of vanilla's ideoligion page (Page_ChooseIdeoPreset), made where that page comes: after the world
+        /// is generated (the player's faction exists, the factions have their own ideoligions) and before the ideoligion is chosen (PostIdeoChosen). The classic
+        /// ideo is made and becomes the player's, then classic mode is switched on and every faction takes it, as the page's DoNext/DoClassic do.
+        /// </summary>
+        private static void ChooseClassicIdeo()
+        {
+            if (Environment.GetEnvironmentVariable("LIVINGWORLD_IDEO_CLASSIC") != "1" || !ModsConfig.IdeologyActive) return;
+            Rand.PushState(20261030);
+            try
+            {
+                Faction player = Faction.OfPlayer;
+                var genParms = new IdeoGenerationParms(player.def);
+                if (!DefDatabase<CultureDef>.AllDefs.Where(x => player.def.allowedCultures.Contains(x)).TryRandomElement(out CultureDef culture))
+                    culture = DefDatabase<CultureDef>.AllDefs.RandomElement();
+                Ideo classic = IdeoGenerator.GenerateClassicIdeo(culture, genParms, noExpansionIdeo: false);
+                // Page_ChooseIdeoPreset.PostOpen: the factions that came without memes choose again (classic mode is still off), the classic ideo is the player's.
+                foreach (Faction f in Find.FactionManager.AllFactions)
+                {
+                    if (f == player || f.ideos == null || !f.ideos.PrimaryIdeo.memes.NullOrEmpty()) continue;
+                    FactionDef def = f.def;
+                    if (def.fixedIdeo)
+                        f.ideos.ChooseOrGenerateIdeo(new IdeoGenerationParms(def, forceNoExpansionIdeo: false, null, null, name: def.ideoName, styles: def.styles, deities: def.deityPresets,
+                            hidden: def.hiddenIdeo, description: def.ideoDescription, forcedMemes: def.forcedMemes, classicExtra: false, forceNoWeaponPreference: false,
+                            forNewFluidIdeo: false, fixedIdeo: true, requiredPreceptsOnly: def.requiredPreceptsOnly));
+                    else f.ideos.ChooseOrGenerateIdeo(new IdeoGenerationParms(def));
+                }
+                player.ideos.SetPrimary(classic);
+                foreach (Ideo i in Find.IdeoManager.IdeosListForReading) i.initialPlayerIdeo = false;
+                classic.initialPlayerIdeo = true;
+                Find.IdeoManager.Add(classic);
+                Find.IdeoManager.RemoveUnusedStartingIdeos();
+                // DoNext and DoClassic: classic mode on, and every faction (the player's too) holds the classic ideo alone.
+                Find.IdeoManager.classicMode = true;
+                foreach (Faction f in Find.FactionManager.AllFactions)
+                {
+                    if (f.ideos == null) continue;
+                    f.ideos.RemoveAll();
+                    f.ideos.SetPrimary(classic);
+                }
+                Find.IdeoManager.RemoveUnusedStartingIdeos();
+                LWLog.Message("[LivingWorld:test] classic mode: every faction holds the classic ideo, as after the ideoligion page's \"Play classic\"");
+            }
+            finally
+            {
+                Rand.PopState();
+            }
         }
 
         /// <summary>
@@ -458,10 +626,13 @@ namespace LivingWorld.Testing
         {
             var problems = new List<string>();
             if (ErrorCount > 0) problems.Add($"{ErrorCount} errors logged (first: {string.Join(" | ", FirstErrors)})");
+            // The checks run after the error count was read above: an error one of them logs (a case that catches, logs and carries on) must still fail the run.
+            int errorsBeforeChecks = ErrorCount;
             foreach (Func<IEnumerable<string>> check in Checks)
                 foreach (string p in check())
                     problems.Add(p);
-            string summary = $"days={days} errors={ErrorCount}{(UpstreamErrorCount > 0 ? $" upstreamErrors={UpstreamErrorCount}" : "")} wall={wall.Elapsed.TotalSeconds:F0}s";
+            if (ErrorCount > errorsBeforeChecks) problems.Add($"{ErrorCount - errorsBeforeChecks} errors logged while the end-of-run checks ran (first: {string.Join(" | ", FirstErrors)})");
+            string summary = $"days={days} errors={ErrorCount}{(UpstreamErrorCount > 0 ? $" upstreamErrors={UpstreamErrorCount}" : "")}{(UpstreamBy.Count > 0 ? $" ({string.Join(", ", UpstreamBy.Select(kv => $"{kv.Key} {kv.Value}"))})" : "")} wall={wall.Elapsed.TotalSeconds:F0}s";
             Finish(problems.Count == 0, summary + (problems.Count > 0 ? " PROBLEMS: " + string.Join("; ", problems) : ""));
         }
 
@@ -530,6 +701,19 @@ namespace LivingWorld.Testing
                 AutoTest.UpstreamErrorCount++;
                 Log.Message("[LivingWorld:test] upstream (vanilla fire spew past the map edge): " + (text.Length > 120 ? text.Substring(0, 120) : text));
                 return;
+            }
+            // Narrow filters (AutoTest.UpstreamReason): the text names it, the stack is read only then.
+            if (text.StartsWith("Accessing TicksAbs", StringComparison.Ordinal) || AutoTest.KcsgSymbolError(text) || AutoTest.ProjectileEdgeText(text))
+            {
+                string reason = AutoTest.UpstreamReason(text, System.Environment.StackTrace);
+                if (reason != null)
+                {
+                    AutoTest.UpstreamErrorCount++;
+                    AutoTest.UpstreamBy.TryGetValue(reason, out int n);
+                    AutoTest.UpstreamBy[reason] = n + 1;
+                    Log.Message($"[LivingWorld:test] upstream ({reason}): " + (text.Length > 160 ? text.Substring(0, 160) : text));
+                    return;
+                }
             }
             AutoTest.ErrorCount++;
             if (AutoTest.FirstErrors.Count < 5) AutoTest.FirstErrors.Add(text.Length > 300 ? text.Substring(0, 300) : text);

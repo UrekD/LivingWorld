@@ -451,6 +451,9 @@ namespace LivingWorld
             // Sites (camps, quest sites, some of them factionless) keep their tile too.
             foreach (Site site in Find.WorldObjects.Sites)
                 if (!site.Destroyed && OnSurface(site.Tile, surface)) sourceBuf.Add(Source(site, 0, 0f, false));
+            // Vanilla Outposts Expanded: an outpost keeps its tile and claims nothing more.
+            foreach (WorldObject outpost in OutpostsCompat.Outposts())
+                if (OnSurface(outpost.Tile, surface)) sourceBuf.Add(Source(outpost, 0, 0f, false));
         }
 
         private static TerritorySource Source(WorldObject o, int reach, float priority, bool player) => new TerritorySource
@@ -662,10 +665,12 @@ namespace LivingWorld
 
         /// <summary>
         /// May this faction found a settlement here: unclaimed land or its own, and never inside a colony's reach. The colonies'
-        /// reach is worked out live (the snapshot is a day old at most); the rest comes from the snapshot. Borders off: always.
+        /// reach is worked out live (the snapshot is a day old at most); the rest comes from the snapshot. Never on or next to a Vanilla
+        /// Outposts Expanded outpost (that refusal is not counted in <see cref="StatChecks"/> / <see cref="StatRejected"/>). Borders off: otherwise always.
         /// </summary>
         public static bool CanFound(Faction faction, PlanetTile tile)
         {
+            if (NextToOutpost(tile)) return false;
             if (!LivingWorldMod.Settings.borders) return true;
             StatChecks++;
             bool ok = !InColonyReach(tile);
@@ -676,6 +681,39 @@ namespace LivingWorld
             }
             if (!ok) StatRejected++;
             return ok;
+        }
+
+        /// <summary>The tile is an outpost's or borders one, as vanilla keeps settlements apart (only with Vanilla Outposts Expanded).</summary>
+        private static bool NextToOutpost(PlanetTile tile)
+        {
+            if (!OutpostsCompat.Active) return false;
+            PlanetLayer surface = Find.WorldGrid?.Surface;
+            if (!OnSurface(tile, surface)) return false;
+            if (outpostHolder != Find.WorldObjects || outpostTilesDirty) RebuildOutpostTiles(surface);
+            return outpostTiles.Count > 0 && outpostTiles.Contains(tile.tileId);
+        }
+
+        // Surface tiles of every outpost and its neighbours. Outposts do not move, so it only changes when a world object comes or goes.
+        private static readonly HashSet<int> outpostTiles = new HashSet<int>();
+        private static readonly List<PlanetTile> outpostNeighbours = new List<PlanetTile>();
+        private static WorldObjectsHolder outpostHolder;
+        private static bool outpostTilesDirty = true;
+
+        /// <summary>An object was added to or removed from the world: the outpost tiles are worked out again on next use.</summary>
+        internal static void Notify_OutpostsMayHaveChanged() => outpostTilesDirty = true;
+
+        private static void RebuildOutpostTiles(PlanetLayer surface)
+        {
+            outpostTiles.Clear();
+            foreach (WorldObject o in OutpostsCompat.Outposts())
+            {
+                if (!OnSurface(o.Tile, surface)) continue;
+                outpostTiles.Add(o.Tile.tileId);
+                surface.GetTileNeighbors(o.Tile, outpostNeighbours);
+                foreach (PlanetTile n in outpostNeighbours) outpostTiles.Add(n.tileId);
+            }
+            outpostHolder = Find.WorldObjects;
+            outpostTilesDirty = false;
         }
 
         private static bool InColonyReach(PlanetTile tile)

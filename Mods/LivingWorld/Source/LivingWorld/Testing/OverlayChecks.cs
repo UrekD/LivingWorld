@@ -200,7 +200,7 @@ namespace LivingWorld.Testing
             var scratch = new LivingWorldSettings();
             Expect(bad, g, scratch.overlayMode == WorldOverlayMode.Borders && scratch.overlayCommodity == "", "the defaults are not Borders and no commodity");
             scratch.overlayModeRaw = 99;
-            Expect(bad, g, scratch.overlayMode == WorldOverlayMode.Shortage, "99 does not clamp to the last mode");
+            Expect(bad, g, scratch.overlayMode == WorldOverlayMode.Faiths, "99 does not clamp to the last mode");
             scratch.overlayModeRaw = -1;
             Expect(bad, g, scratch.overlayMode == WorldOverlayMode.Off, "-1 does not clamp to Off");
             scratch.overlayMode = WorldOverlayMode.WarFronts;
@@ -296,6 +296,7 @@ namespace LivingWorld.Testing
                 RoundTrip(bad, g, dir, "mode out of range", "<overlayMode>99</overlayMode>", WorldOverlayMode.Borders, showBordersWritten: false);
                 RoundTrip(bad, g, dir, "shortage good", "<overlayMode>5</overlayMode><overlayCommodity>LW_Food</overlayCommodity>", WorldOverlayMode.Shortage, showBordersWritten: false, commodity: "LW_Food");
                 RoundTrip(bad, g, dir, "no shortage good (any: not written)", "<overlayMode>5</overlayMode>", WorldOverlayMode.Shortage, showBordersWritten: false);
+                RoundTrip(bad, g, dir, "faiths mode (kept in the file whether or not Ideology is there)", "<overlayMode>6</overlayMode>", WorldOverlayMode.Faiths, showBordersWritten: false);
             }
             finally
             {
@@ -353,8 +354,10 @@ namespace LivingWorld.Testing
         {
             const string g = "button";
             IReadOnlyList<WorldOverlayMode> modes = WorldOverlay.ImplementedModes;
+            // The faiths mode comes last, and only while the faith part is on (Ideology, not classic mode, the setting on).
             WorldOverlayMode[] expected = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage };
-            Expect(bad, g, modes.SequenceEqual(expected), $"the implemented modes are {string.Join(", ", modes)}, not Off, Borders, War fronts, Trade routes, Prosperity, Shortage");
+            if (Dlc.Faiths) expected = expected.Append(WorldOverlayMode.Faiths).ToArray();
+            Expect(bad, g, modes.SequenceEqual(expected), $"the implemented modes are {string.Join(", ", modes)}, not {string.Join(", ", expected)}");
             Expect(bad, g, WorldOverlay.UsesMenu, "the button does not use a menu with more than Off and Borders implemented");
             LivingWorldSettings stored = LivingWorldMod.Stored;
             bool borders = stored.borders, economy = stored.simulateEconomy, prepared = c.preparedForRemoval;
@@ -1042,7 +1045,7 @@ namespace LivingWorld.Testing
                 string d = e.defName;
                 if (d == "LW_AttackRepelled") kind = BattleKind.Repelled;
                 else if (d == "LW_SettlementPlundered") kind = BattleKind.Plundered;
-                else if (d == "LW_SettlementCaptured") kind = BattleKind.Captured;
+                else if (d == "LW_SettlementCaptured" || d == "LW_SettlementReclaimed") kind = BattleKind.Captured;
                 else if (d == "LW_SettlementRazed") kind = BattleKind.Razed;
                 else continue;
                 if (!result.TryGetValue(e.tile.tileId, out var old) || e.ticksAbs > old.ticks || (e.ticksAbs == old.ticks && e.id > old.id)) result[e.tile.tileId] = (e.ticksAbs, e.id, kind);

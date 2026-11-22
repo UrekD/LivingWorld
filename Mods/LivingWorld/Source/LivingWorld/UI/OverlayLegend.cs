@@ -101,6 +101,12 @@ namespace LivingWorld
         {
             if (mode == WorldOverlayMode.WarFronts) return WarItems.Length;
             if (mode == WorldOverlayMode.Trade) return TradeItems.Length;
+            if (mode == WorldOverlayMode.Faiths)
+            {
+                var top = new List<KeyValuePair<int, int>>();
+                FaithPaint.Instance.Top(FaithPaint.MaxLegendFaiths, top);
+                return top.Count;
+            }
             Bands(mode, commodity, out _, out int count);
             return count;
         }
@@ -139,7 +145,7 @@ namespace LivingWorld
             int day = SimClock.Now / GenDate.TicksPerDay;
             // The war count changes at the day's first hourly check, a few ticks after the day begins: it is part of what the text depends on. The trade
             // legend depends on whether a ribbon is drawn (1), none is but some pair has traffic (2), or there is no traffic at all (0).
-            int extra = mode == WorldOverlayMode.WarFronts ? WorldOverlay.LastWarSetChanges : mode == WorldOverlayMode.Trade ? TradeState() : 0;
+            int extra = mode == WorldOverlayMode.WarFronts ? WorldOverlay.LastWarSetChanges : mode == WorldOverlayMode.Trade ? TradeState() : mode == WorldOverlayMode.Faiths ? FaithPaint.Changes : 0;
             if (!built || mode != cachedMode || commodity != cachedCommodity || day != cachedDay || extra != cachedExtra || !ReferenceEquals(cachedLanguage, LanguageDatabase.activeLanguage))
                 Build(mode, commodity, day, extra);
             Rect box = BoxRect();
@@ -234,6 +240,14 @@ namespace LivingWorld
                     string text = key == "LW_Overlay_Legend_TradeRoute" && extra != 1 ? (extra == 2 ? "LW_Overlay_Legend_TradeQuiet" : "LW_Overlay_Legend_TradeNone") : key;
                     Add(text.Translate().Resolve(), colour, shape);
                 }
+            }
+            else if (mode == WorldOverlayMode.Faiths)
+            {
+                // The faiths the map shows, most towns first: a swatch in the colour the land has, the faith's name and how many towns show it.
+                title = WorldOverlay.ModeLabel(mode).CapitalizeFirst();
+                var top = new List<KeyValuePair<int, int>>();
+                FaithPaint.Instance.Top(FaithPaint.MaxLegendFaiths, top);
+                foreach (KeyValuePair<int, int> kv in top) Add($"{FaithPaint.Instance.NameOf(kv.Key)} ({kv.Value})", FaithPaint.Instance.FillOf(kv.Key), Swatch.Square);
             }
             else
             {

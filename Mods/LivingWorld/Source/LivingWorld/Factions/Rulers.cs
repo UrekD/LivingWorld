@@ -196,10 +196,13 @@ namespace LivingWorld
             };
             if (grudgeTarget != null) options.Add((RulerGoalKind.Avenge, grudgeTarget, 1.2f * GoalWeight(fs, t => t.avengeWeight) * Mathf.Min(3f, worst / 30f)));
             if (prey != null) options.Add((RulerGoalKind.Conquer, prey, 1f * GoalWeight(fs, t => t.conquerWeight) * Mathf.Min(2f, bestRatio - 0.5f)));
+            Faction holder = Claims.StrongestHolder(comp, fs, out int claimed);
+            if (holder != null) options.Add((RulerGoalKind.Conquer, holder, Tuning.T.reclaimGoalWeight * GoalWeight(fs, t => t.conquerWeight) * Mathf.Min(2f, claimed)));
             // A ruler who just finished (or gave up) a goal rarely takes up the same one again at once.
             if (!options.TryRandomElementByWeight(o => o.kind == previous && previous != RulerGoalKind.Hold ? o.w * 0.3f : o.w, out var pick)) pick = options[0];
             fs.goal = pick.kind;
             fs.goalTargetId = pick.target?.loadID ?? -1;
+            if (holder != null && pick.kind == RulerGoalKind.Conquer && pick.target == holder) Claims.StatGoals++;
         }
 
         /// <summary>Daily: goals are reached, become moot, or are given up after a while.</summary>
@@ -321,7 +324,8 @@ namespace LivingWorld
         {
             Faction target = comp.FactionById(fs.goalTargetId);
             string name = target == null ? "?" : target.IsPlayer ? (string)"LW_Ruler_TheColony".Translate(target.Name) : target.Name;
-            return ("LW_RulerGoal_" + fs.goal).Translate(name).Resolve();
+            bool reclaim = fs.goal == RulerGoalKind.Conquer && target != null && !target.IsPlayer && Claims.CountNow(comp, fs.faction, target) > 0;
+            return (reclaim ? "LW_RulerGoal_Reclaim" : "LW_RulerGoal_" + fs.goal).Translate(name).Resolve();
         }
 
         /// <summary>"Queen: Name, of House X — ambitious, cruel; wants to conquer Y" (null without a leader); a ruler not yet rolled has only title and name.</summary>

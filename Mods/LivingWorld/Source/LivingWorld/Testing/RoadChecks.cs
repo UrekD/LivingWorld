@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
@@ -100,8 +101,11 @@ namespace LivingWorld.Testing
         {
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1") return;
             AutoTest.DailyMetrics.Add(() => Roads.Summary());
+            AutoTest.DailyMetrics.Add(() => RoadContracts.Summary());
             AutoTest.Checks.Add(Controlled);
             AutoTest.Checks.Add(LiveProblems);
+            // First of all, ahead of every module's pre-save snapshot (WorldChecks takes treasury and chronicle): the paid contract changes both.
+            AutoTest.BeforeSave.Insert(0, ContractLive.Notify_BeforeSave);
             AutoTest.BeforeSave.Add(() =>
             {
                 if (AutoTest.Plan == "normal") Live.Notify_BeforeSave(); // puts the held job into its travelling phase: the snapshot is of that state
@@ -114,11 +118,13 @@ namespace LivingWorld.Testing
                 if (after != snapshot) liveProblems.Add($"roads: save/load round trip changed state: before [{snapshot}] after [{after}]");
                 else Log.Message($"{Tag}round trip ok: {after}");
                 Live.Notify_Reloaded();
+                ContractLive.Notify_Reloaded();
             });
             if (AutoTest.Plan == "normal")
             {
                 AutoTest.Hourly.Add(Live.Hourly);
                 AutoTest.Checks.Insert(0, Live.Finish); // before Controlled: it puts the test tuning back
+                AutoTest.Checks.Insert(0, ContractLive.Finish); // likewise, and the contract case count is complete when Controlled reads it
             }
         }
 
@@ -166,6 +172,14 @@ namespace LivingWorld.Testing
             foreach (KeyValuePair<long, float> kv in st.traffic) trafficHash += Mix(Mix(3L, kv.Key), (long)Math.Round(kv.Value * 1000d));
             foreach (KeyValuePair<long, int> kv in st.backoff) backoffHash += Mix(Mix(5L, kv.Key), kv.Value);
             long joinedHash = st.joinedTowns.Aggregate(13L, (h, id) => Mix(h, id));
+            long contractHash = 0, skipHash = 0;
+            foreach (RoadContract k in st.contracts)
+            {
+                long h = Mix(Mix(Mix(Mix(Mix(k.id, (long)k.phase), k.paid ? 1 : 0), k.amount), k.gapEdges), Mix(Mix(Mix(k.payerTownId, k.otherTownId), k.payerFactionId), k.otherFactionId));
+                h = Mix(Mix(Mix(h, k.deadlineTick), k.endedTick), Mix(Hash(k.def), Hash(k.payerTownName)));
+                contractHash += Mix(Mix(h, k.edges.Aggregate(3L, (a, e) => Mix(a, e))), k.edgeCaravans.Aggregate(5L, (a, e) => Mix(a, e)));
+            }
+            foreach (KeyValuePair<long, int> kv in st.contractSkip) skipHash += Mix(Mix(7L, kv.Key), kv.Value);
             var jobs = new List<string>();
             foreach (Caravan c in Find.WorldObjects.Caravans)
             {
@@ -177,7 +191,8 @@ namespace LivingWorld.Testing
             jobs.Sort(StringComparer.Ordinal);
             foreach (string j in jobs) jobHash = Mix(jobHash, Hash(j));
             return $"edges={st.edges.Count}/{edgeHash} routes={st.routes.Count}/{routeHash} traffic={st.traffic.Count}/{trafficHash} backoff={st.backoff.Count}/{backoffHash} joined={st.joinedTowns.Count}/{joinedHash} " +
-                   $"timers={st.lastCheckTick}/{st.lastDegradeTick}/{st.lastFameTick} links={links}/{linkHash} jobs=[{string.Join("; ", jobs)}]";
+                   $"timers={st.lastCheckTick}/{st.lastDegradeTick}/{st.lastFameTick} links={links}/{linkHash} contracts={st.contracts.Count}/{contractHash} skip={st.contractSkip.Count}/{skipHash} " +
+                   $"next={st.nextContractTick} jobs=[{string.Join("; ", jobs)}]";
         }
 
         // ---- Controlled cases (end of the run) ----
@@ -211,7 +226,15 @@ namespace LivingWorld.Testing
                 Guard(bad, "merge and split", () => MergeAndSplit(bad));
                 Guard(bad, "player link drawn", () => PlayerLinkDrawn(bad));
                 Guard(bad, "redraw", () => Redraw(bad));
+                Guard(bad, "contracts", () => Contracts(bad, c));
                 Guard(bad, "removal", () => Removal(bad, c)); // last: it switches this save off and back on
+                if (AutoTest.Plan == "normal" && RoadContracts.Active)
+                {
+                    // The two live cases need a run of four days; the scheduler case (R-T11) is skipped in a world with no second pair of towns.
+                    int expected = (AutoTest.Days >= 4 ? ContractCaseCount : ContractCaseCount - 2) - (ContractLive.Skipped ? 1 : 0);
+                    Log.Message($"{Tag}contracts cases={contractCases}/{expected}");
+                    if (contractCases < expected) bad.Add($"roads (contracts): only {contractCases} of {expected} cases reached their last assertion");
+                }
             }
             finally
             {
@@ -1019,14 +1042,23 @@ namespace LivingWorld.Testing
             public readonly List<Caravan> caravans = new List<Caravan>();
             private readonly List<(int a, int b, RoadDef was)> links = new List<(int, int, RoadDef)>();
 
-            /// <summary>A caravan of <paramref name="pawns"/> temporary colonists at the tile, null if none could be made.</summary>
-            public Caravan Make(PlanetTile at, int pawns)
+            /// <summary>
+            /// A caravan of <paramref name="pawns"/> temporary colonists at the tile, null if none could be made. A caravan that <paramref name="walksAtNight"/>
+            /// has no pawn with a rest need: a case that walks it with the clock frozen (the pather moves nothing during the night's rest at the tile's own
+            /// longitude) would otherwise pass or stall by the seed.
+            /// </summary>
+            public Caravan Make(PlanetTile at, int pawns, bool walksAtNight = false)
             {
                 var list = new List<Pawn>();
                 for (int i = 0; i < pawns; i++)
                 {
                     Pawn p = TempColonist();
                     if (p == null) return null;
+                    if (walksAtNight && p.needs?.rest != null)
+                    {
+                        p.needs.AllNeeds.Remove(p.needs.rest);
+                        p.needs.rest = null;
+                    }
                     list.Add(p);
                 }
                 Caravan car = MakeCaravan(at, list.ToArray());
@@ -1286,6 +1318,19 @@ namespace LivingWorld.Testing
         /// </summary>
         private static void Removal(List<string> bad, LivingWorldComponent c)
         {
+            ContractRemoval contract = ContractRemoval.Begin(bad, c);
+            try
+            {
+                RemovalJobs(bad, c, contract);
+            }
+            finally
+            {
+                contract?.Dispose();
+            }
+        }
+
+        private static void RemovalJobs(List<string> bad, LivingWorldComponent c, ContractRemoval contract)
+        {
             PlanetLayer surface = Find.WorldGrid.Surface;
             if (!FindJobSites(surface, 3, 6, null, out PlanetTile start, out PlanetTile dest))
             {
@@ -1323,7 +1368,9 @@ namespace LivingWorld.Testing
                 Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
                 try
                 {
+                    contract?.Snapshot();
                     LivingWorldMod.PrepareForRemoval();
+                    contract?.Prepared(bad);
                     if (cw.HasJob || ct.HasJob) bad.Add("roads (removal): a job survived 'prepare for removal'");
                     if (t.pather.Moving) bad.Add("roads (removal): the job's own walk was left going");
                     if (walking && (!e.pather.Moving || e.pather.Destination != away)) bad.Add("roads (removal): an ordinary walk was stopped along with the jobs");
@@ -1343,6 +1390,7 @@ namespace LivingWorld.Testing
                     Roads.Notify_RoadsSettingChanged();
                 }
                 if (!Roads.Active) bad.Add("roads (removal): roads are not active after the save was switched back on");
+                contract?.Reenabled(bad);
             }
         }
 
@@ -1499,6 +1547,1498 @@ namespace LivingWorld.Testing
             }
         }
 
+        // ---- Road contracts ----
+
+        /// <summary>Cases that reached their last assertion (pass or fail): an unwired or skipped case cannot pass (see <see cref="Controlled"/>).</summary>
+        private static int contractCases;
+        private const int ContractCaseCount = 11;
+        private static readonly FieldInfo randSeed = typeof(Rand).GetField("seed", BindingFlags.NonPublic | BindingFlags.Static);
+        private static readonly FieldInfo randIterations = typeof(Rand).GetField("iterations", BindingFlags.NonPublic | BindingFlags.Static);
+
+        /// <summary>Rand's seed and the draws since it was set: equal strings mean nothing drew.</summary>
+        private static string RandState() => $"{randSeed.GetValue(null)}/{randIterations.GetValue(null)}";
+
+        private static void Chk(List<string> bad, string id, bool ok, string why)
+        {
+            if (!ok) bad.Add($"roads (contracts {id}): {why}");
+        }
+
+        private static float TreasuryOf(LivingWorldComponent c, Faction f) => c.ExistingStateFor(f)?.treasury ?? 0f;
+
+        private static int PodsOn(Map map) => map == null ? 0 : map.listerThings.ThingsOfDef(ThingDefOf.DropPodIncoming).Count;
+
+        private static int DoneEntries(LivingWorldComponent c, string a, string b) =>
+            c.chronicle.entries.Count(e => e.defName == LWRoadContractDefOf.LW_RoadContractDone.defName && e.text != null && e.text.Contains(a) && e.text.Contains(b));
+
+        private static int DeedsWith(LivingWorldComponent c, string text) => c.deeds.Count(d => d.text == text);
+
+        private static List<ChoiceLetter_RoadContract> ContractLetters(int id) =>
+            Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_RoadContract>().Where(l => l.contractId == id).ToList();
+
+        /// <summary>An option's label (the field is protected).</summary>
+        private static string OptionText(DiaOption o) => (string)AccessTools.Field(typeof(DiaOption), "text").GetValue(o);
+
+        private static (bool yes, ContractBlock block) Candidate(LivingWorldComponent c, ContractFixture fx, float range = 1000f)
+        {
+            bool yes = RoadContracts.IsCandidate(c, c.roadState, fx.pair, Neighbourhood.Home, range, Find.TickManager.TicksGame, out ContractBlock block);
+            return (yes, block);
+        }
+
+        private static List<int> PlanFor(ContractFixture fx)
+        {
+            var tiles = new List<int>();
+            Roads.PlanRoute(fx.payer.Settlement.Tile, fx.other.Settlement.Tile, Tuning.T.roadPlayerMaxEdges, tiles, out RouteReject _);
+            return tiles;
+        }
+
+        /// <summary>The player's links over the whole route, recorded the way a job's commit records them (only a link made out of nothing counts).</summary>
+        private static void LayRoute(ContractRig rig, List<int> plan, Caravan builder)
+        {
+            for (int i = 0; i + 1 < plan.Count; i++)
+            {
+                bool had = Roads.RoadBetween(plan[i], plan[i + 1]) != null;
+                LayResult r = rig.Lay(plan[i], plan[i + 1], LWRoadDefOf.DirtRoad, player: true);
+                if (r == LayResult.Changed && !had) RoadContracts.Notify_PlayerNewEdge(builder, Roads.EdgeKey(plan[i], plan[i + 1]));
+            }
+        }
+
+        /// <summary>
+        /// A bare buildable link from the tile to a neighbour that is not on the route (a spur): the neighbour's id, -1 if there is none. The neighbour must
+        /// have no road of its own: one that touches the NPC roads would make the spur a bypass, and then no single link of the route is necessary on its own.
+        /// </summary>
+        private static int SpurFrom(PlanetLayer surface, int tile, List<int> route)
+        {
+            var around = new List<PlanetTile>();
+            surface.GetTileNeighbors(tile, around);
+            foreach (PlanetTile n in around)
+                if (!route.Contains(n.tileId) && Roads.Buildable(surface, tile, n.tileId) && Roads.RoadBetween(tile, n.tileId) == null && !HasRoad(surface, n.tileId)) return n.tileId;
+            return -1;
+        }
+
+        private static bool HasRoad(PlanetLayer surface, int tile)
+        {
+            var around = new List<PlanetTile>();
+            surface.GetTileNeighbors(tile, around);
+            foreach (PlanetTile n in around)
+                if (Roads.RoadBetween(tile, n.tileId) != null) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// A spur for a case: the one beside <paramref name="preferred"/> if it has one, else beside any other tile of the route (a spur is never needed
+        /// to join the towns, so where it leaves the route does not matter). False when the route has none anywhere.
+        /// </summary>
+        private static bool SpurAlong(PlanetLayer surface, int preferred, List<int> route, out int from, out int to)
+        {
+            from = preferred;
+            to = SpurFrom(surface, preferred, route);
+            if (to >= 0) return true;
+            foreach (int tile in route)
+            {
+                to = SpurFrom(surface, tile, route);
+                if (to < 0) continue;
+                from = tile;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The faction's goodwill can be changed by a gift. Its standing does not matter: a controlled rig puts both factions at neutral zero (field by
+        /// field, put back at the end) so that the gifts of one case cannot cross a threshold, whatever the world did meanwhile, and the live rigs give
+        /// no goodwill at all. (A window on the standing instead left no pair on the no-DLC seed whenever its one other faction sat just under +75.)
+        /// </summary>
+        /// <summary>
+        /// The index of a link of the route with no road that the towns cannot do without once every other link is laid, -1 if there is none. Lays the
+        /// whole route as a trial and puts it back (the rig's own record).
+        /// </summary>
+        private static int NecessaryGapLink(ContractRig rig, List<int> plan)
+        {
+            var gaps = new List<int>();
+            for (int i = 0; i + 1 < plan.Count; i++)
+                if (Roads.RoadBetween(plan[i], plan[i + 1]) == null) gaps.Add(i);
+            foreach (int i in gaps) rig.Lay(plan[i], plan[i + 1], LWRoadDefOf.DirtRoad, player: false);
+            int found = -1;
+            foreach (int i in gaps)
+                if (!Roads.Joined(plan[0], plan[plan.Count - 1], new HashSet<long> { Roads.EdgeKey(plan[i], plan[i + 1]) }))
+                {
+                    found = i;
+                    break;
+                }
+            rig.RestoreLinks();
+            return found;
+        }
+
+        private static bool GoodwillFits(Faction f, Faction player) =>
+            f.RelationWith(player, allowNull: true) != null && f.CanChangeGoodwillFor(player, Tuning.T.roadContractGoodwill);
+
+        internal sealed class ContractFixture
+        {
+            public CompSettlementLife payer, other;
+            public long pair;
+            public List<int> tiles;
+        }
+
+        /// <summary>
+        /// Two live towns for a contract case, the first pair (in pair-key order) that passes: friendly to the colony and to each other, not held, a
+        /// goodwill gift that fits, no route record, not joined, a route of 3-30 links with at least two of them gaps (no road) planned from the payer (the town of the richer faction now: the
+        /// cases set their treasuries by role, so the payer stays the payer) over links with no ledger entry and clear of <paramref name="avoidTiles"/>.
+        /// <paramref name="sameFaction"/> asks for one faction's two towns instead.
+        /// </summary>
+        internal static ContractFixture FindContractPair(LivingWorldComponent comp, bool distinctFactions, HashSet<int> avoidTiles, bool sameFaction = false)
+        {
+            lastFound = false;
+            RoadState st = comp.roadState;
+            LivingWorldTuningDef t = Tuning.T;
+            Faction player = Faction.OfPlayer;
+            List<CompSettlementLife> towns = comp.activeSettlements.Where(s => s.Active && !s.Settlement.Destroyed).OrderBy(s => s.Settlement.ID).ToList();
+            var pairs = new List<(long key, CompSettlementLife a, CompSettlementLife b)>();
+            for (int i = 0; i < towns.Count; i++)
+                for (int j = i + 1; j < towns.Count; j++)
+                    pairs.Add((Roads.PairKey(towns[i].Settlement.ID, towns[j].Settlement.ID), towns[i], towns[j]));
+            pairs.Sort((x, y) => x.key.CompareTo(y.key));
+            var plan = new List<int>();
+            int searches = 0;
+            var why = new SortedDictionary<string, int>();
+            bool Reject(string reason)
+            {
+                why.TryGetValue(reason, out int n);
+                why[reason] = n + 1;
+                return true;
+            }
+            foreach ((long key, CompSettlementLife a, CompSettlementLife b) in pairs)
+            {
+                Faction fa = a.Settlement.Faction, fb = b.Settlement.Faction;
+                if ((distinctFactions && fa == fb) || (sameFaction && fa != fb)) { Reject("factions"); continue; }
+                if (Roads.Hostile(comp, fa, fb) || Roads.Hostile(comp, fa, player) || Roads.Hostile(comp, fb, player)) { Reject("hostile"); continue; }
+                if (Tributaries.HeldFor(a.Settlement) != null || Tributaries.HeldFor(b.Settlement) != null) { Reject("held"); continue; }
+                if (!GoodwillFits(fa, player) || !GoodwillFits(fb, player))
+                {
+                    foreach (Faction f in new[] { fa, fb })
+                        if (!GoodwillFits(f, player)) Reject($"{f.Name}'s goodwill cannot be changed");
+                    continue;
+                }
+                if (st.RouteFor(key) != null) { Reject("route record"); continue; }
+                if (Find.WorldGrid.ApproxDistanceInTiles(a.Settlement.Tile, b.Settlement.Tile) > t.roadPlayerMaxEdges * 1.25f) { Reject("far"); continue; }
+                CompSettlementLife payer = TreasuryOf(comp, fa) >= TreasuryOf(comp, fb) ? a : b, other = payer == a ? b : a;
+                if (searches++ >= 60) { Reject("search budget"); break; }
+                if (!Roads.PlanRoute(payer.Settlement.Tile, other.Settlement.Tile, t.roadPlayerMaxEdges, plan, out RouteReject _)) { Reject("no plan"); continue; }
+                if (plan.Count - 1 < 3 || plan.Count - 1 > t.roadPlayerMaxEdges) { Reject("plan length"); continue; }
+                if (Roads.Joined(plan[0], plan[plan.Count - 1], null)) { Reject("joined"); continue; }
+                bool avoided = false, ledger = false;
+                int gaps = 0;
+                for (int i = 0; i < plan.Count; i++)
+                {
+                    if (avoidTiles != null && avoidTiles.Contains(plan[i])) avoided = true;
+                    if (i + 1 < plan.Count && st.Edge(Roads.EdgeKey(plan[i], plan[i + 1])) != null) ledger = true;
+                    if (i + 1 < plan.Count && Roads.RoadBetween(plan[i], plan[i + 1]) == null) gaps++;
+                }
+                if (avoided) { Reject("tiles in use"); continue; }
+                if (ledger) { Reject("ledger links"); continue; }
+                if (gaps < 2) { Reject("fewer than two gaps"); continue; } // R-T2 lays one link as a dirt path and prices the rest: it needs a gap on each side of that
+                fixtureWhy = "";
+                lastFound = true;
+                return new ContractFixture { payer = payer, other = other, pair = key, tiles = new List<int>(plan) };
+            }
+            fixtureWhy = $"{pairs.Count} pairs, rejected: " + string.Join(", ", why.Select(kv => $"{kv.Key} {kv.Value}"));
+            return null;
+        }
+
+        /// <summary>Why the last <see cref="FindContractPair"/> found nothing (the pairs turned down, by reason).</summary>
+        private static string fixtureWhy = "";
+
+        /// <summary>True iff the last <see cref="FindContractPair"/> returned a pair (a skip that is taken while it is true dropped a pair that was found).</summary>
+        private static bool lastFound;
+
+        /// <summary>
+        /// What a contract case changes, put back: it holds ids (towns, factions), not references, so a live case can keep one across the reload. The
+        /// pair's traffic and backoff, the skip list, the next offer, the test statics and the Tuning fields the cases lower are always saved; a controlled
+        /// rig also saves the contracts, both factions' treasuries, relations and both towns' fame, and the joined towns (the live ones leave
+        /// those alone: the simulation changes them meanwhile).
+        /// </summary>
+        internal sealed class ContractRig : IDisposable
+        {
+            private readonly long pair;
+            private readonly int payerFaction, otherFaction, payerTown, otherTown;
+            private readonly bool controlled, hadTraffic, hadBackoff, noColony;
+            private readonly float traffic, reserve, payFactor, fame;
+            private readonly int backoff, next, minPay, perFaction, worldwide, goodwill;
+            private readonly Dictionary<long, int> skip;
+            private readonly float? range;
+            private readonly long? only;
+            private readonly List<RoadContract> contracts;
+            private readonly List<int> joined;
+            private readonly Dictionary<int, float> treasuries = new Dictionary<int, float>();
+            private readonly Dictionary<int, float> fames = new Dictionary<int, float>();
+            private readonly Dictionary<int, (FactionRelationKind kindTo, int goodwillTo, FactionRelationKind kindFrom, int goodwillFrom)> relations =
+                new Dictionary<int, (FactionRelationKind, int, FactionRelationKind, int)>();
+            private readonly List<(int a, int b, RoadDef was)> links = new List<(int, int, RoadDef)>();
+            private readonly List<int> routes = new List<int>();
+
+            public ContractRig(ContractFixture fx, bool controlled)
+            {
+                RoadState st = Roads.State;
+                LivingWorldTuningDef t = Tuning.T;
+                this.controlled = controlled;
+                pair = fx.pair;
+                payerTown = fx.payer.Settlement.ID;
+                otherTown = fx.other.Settlement.ID;
+                payerFaction = fx.payer.Settlement.Faction.loadID;
+                otherFaction = fx.other.Settlement.Faction.loadID;
+                hadTraffic = st.traffic.TryGetValue(pair, out traffic);
+                hadBackoff = st.backoff.TryGetValue(pair, out backoff);
+                skip = new Dictionary<long, int>(st.contractSkip);
+                next = st.nextContractTick;
+                range = RoadContracts.TestRange;
+                only = RoadContracts.TestOnlyPair;
+                noColony = Tributaries.TestNoColony;
+                reserve = t.roadContractReserve;
+                minPay = t.roadContractMinPay;
+                payFactor = t.roadContractPayFactor;
+                goodwill = t.roadContractGoodwill;
+                fame = t.roadContractFame;
+                perFaction = t.roadOpenPerFaction;
+                worldwide = t.roadOpenWorldwide;
+                if (!controlled) return;
+                Faction player = Faction.OfPlayer;
+                contracts = new List<RoadContract>(st.contracts);
+                joined = new List<int>(st.joinedTowns);
+                fames[payerTown] = fx.payer.fame;
+                fames[otherTown] = fx.other.fame;
+                foreach (Faction f in new[] { fx.payer.Settlement.Faction, fx.other.Settlement.Faction })
+                {
+                    if (relations.ContainsKey(f.loadID)) continue;
+                    FactionRelation toPlayer = f.RelationWith(player), fromPlayer = player.RelationWith(f);
+                    relations[f.loadID] = (toPlayer.kind, toPlayer.baseGoodwill, fromPlayer.kind, fromPlayer.baseGoodwill);
+                }
+            }
+
+            /// <summary>Saves the faction's treasury the first time, then sets it.</summary>
+            public void SetTreasury(Faction f, float v)
+            {
+                FactionState fs = LivingWorldComponent.Instance.StateFor(f);
+                if (!treasuries.ContainsKey(f.loadID)) treasuries[f.loadID] = fs.treasury;
+                fs.treasury = v;
+            }
+
+            public void RestoreTreasuries()
+            {
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                foreach (KeyValuePair<int, float> kv in treasuries)
+                    if (comp.ExistingStateFor(comp.FactionById(kv.Key)) is FactionState fs) fs.treasury = kv.Value;
+                treasuries.Clear();
+            }
+
+            /// <summary>Both factions neutral at zero towards the colony, field by field (no relation notification): a gift cannot cross a threshold. Put back by <see cref="Dispose"/>.</summary>
+            public void Neutral()
+            {
+                Faction player = Faction.OfPlayer;
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                foreach (int id in relations.Keys)
+                {
+                    Faction f = comp.FactionById(id);
+                    if (f == null) continue;
+                    foreach (FactionRelation rel in new[] { f.RelationWith(player), player.RelationWith(f) })
+                    {
+                        rel.kind = FactionRelationKind.Neutral;
+                        rel.baseGoodwill = 0;
+                    }
+                }
+            }
+
+            /// <summary>The pair is busy and the NPC planner would not build it (a backoff of ten days).</summary>
+            public void Block()
+            {
+                RoadState st = Roads.State;
+                st.traffic.TryGetValue(pair, out float v);
+                st.traffic[pair] = Math.Max(2f * Tuning.T.roadTrafficThreshold, v);
+                st.backoff[pair] = Find.TickManager.TicksGame + 10 * GenDate.TicksPerDay;
+            }
+
+            /// <summary>Lays the link, remembering what it was.</summary>
+            public LayResult Lay(int a, int b, RoadDef def, bool player)
+            {
+                links.Add((a, b, Roads.RoadBetween(a, b)));
+                return Roads.LaySegment(a, b, def, -1, player);
+            }
+
+            /// <summary>Remembers the link as it is (for links a job or a route lays).</summary>
+            public void Record(int a, int b) => links.Add((a, b, Roads.RoadBetween(a, b)));
+
+            /// <summary>Newest first: the oldest record holds the original.</summary>
+            public void RestoreLinks()
+            {
+                for (int i = links.Count - 1; i >= 0; i--) Roads.RestoreLink(links[i].a, links[i].b, links[i].was);
+                links.Clear();
+            }
+
+            public void RestoreTuning()
+            {
+                LivingWorldTuningDef t = Tuning.T;
+                t.roadContractReserve = reserve;
+                t.roadContractMinPay = minPay;
+                t.roadContractPayFactor = payFactor;
+                t.roadContractGoodwill = goodwill;
+                t.roadContractFame = fame;
+                t.roadOpenPerFaction = perFaction;
+                t.roadOpenWorldwide = worldwide;
+            }
+
+            /// <summary>An NPC route the case made: dropped on disposal.</summary>
+            public void Track(RoadRoute r) => routes.Add(r.id);
+
+            public void Dispose()
+            {
+                RoadState st = Roads.State;
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                Faction player = Faction.OfPlayer;
+                if (st != null)
+                {
+                    foreach (RoadContract k in st.contracts.ToList())
+                        if (k.Open && k.PairKey == pair) RoadContracts.Decline(k.id);
+                    List<int> ids = st.contracts.Where(k => k.PairKey == pair).Select(k => k.id).ToList();
+                    foreach (Letter l in Find.LetterStack.LettersListForReading.ToArray())
+                        if (l is ChoiceLetter_RoadContract rc && ids.Contains(rc.contractId)) Find.LetterStack.RemoveLetter(l);
+                    foreach (int id in routes)
+                        if (st.Route(id) is RoadRoute r) st.Drop(r);
+                }
+                RestoreLinks();
+                if (st != null)
+                {
+                    if (hadTraffic) st.traffic[pair] = traffic;
+                    else st.traffic.Remove(pair);
+                    if (hadBackoff) st.backoff[pair] = backoff;
+                    else st.backoff.Remove(pair);
+                    st.contractSkip.Clear();
+                    foreach (KeyValuePair<long, int> kv in skip) st.contractSkip[kv.Key] = kv.Value;
+                    st.nextContractTick = next;
+                }
+                RoadContracts.TestRange = range;
+                RoadContracts.TestOnlyPair = only;
+                Tributaries.TestNoColony = noColony;
+                RestoreTuning();
+                RestoreTreasuries();
+                if (!controlled || st == null) return;
+                st.contracts.Clear();
+                st.contracts.AddRange(contracts);
+                st.joinedTowns.Clear();
+                st.joinedTowns.AddRange(joined);
+                foreach (KeyValuePair<int, float> kv in fames)
+                    if (LivingWorldComponent.WorldObjectById(kv.Key) is Settlement s && s.GetComponent<CompSettlementLife>() is CompSettlementLife life) life.fame = kv.Value;
+                foreach (KeyValuePair<int, (FactionRelationKind kindTo, int goodwillTo, FactionRelationKind kindFrom, int goodwillFrom)> kv in relations)
+                {
+                    Faction f = comp.FactionById(kv.Key);
+                    if (f == null) continue;
+                    FactionRelation toPlayer = f.RelationWith(player), fromPlayer = player.RelationWith(f);
+                    toPlayer.kind = kv.Value.kindTo;
+                    toPlayer.baseGoodwill = kv.Value.goodwillTo;
+                    fromPlayer.kind = kv.Value.kindFrom;
+                    fromPlayer.baseGoodwill = kv.Value.goodwillFrom;
+                }
+            }
+        }
+
+        /// <summary>A controlled case's start: a rig, no contracts, the offer step quiet (unless the case tests offering), the pair the only candidate, payer 5000 and the other town's faction 100, the pair blocked.</summary>
+        private static ContractRig ContractSetup(LivingWorldComponent c, ContractFixture fx, bool offering = false)
+        {
+            RoadState st = c.roadState;
+            var rig = new ContractRig(fx, controlled: true);
+            st.contracts.Clear();
+            if (!offering) st.nextContractTick = Find.TickManager.TicksGame + 1000 * GenDate.TicksPerDay;
+            RoadContracts.TestRange = 1000f;
+            RoadContracts.TestOnlyPair = fx.pair;
+            rig.SetTreasury(fx.payer.Settlement.Faction, 5000f);
+            if (fx.other.Settlement.Faction != fx.payer.Settlement.Faction) rig.SetTreasury(fx.other.Settlement.Faction, 100f);
+            rig.Block();
+            rig.Neutral();
+            return rig;
+        }
+
+        private static void ContractCase(List<string> bad, string name, Action test) => Guard(bad, "contracts " + name, test);
+
+        /// <summary>Road contracts, the controlled cases (R-T1 to R-T6, R-T9, R-T10): each runs in its own rig and puts back what it touched.</summary>
+        private static void Contracts(List<string> bad, LivingWorldComponent c)
+        {
+            if (AutoTest.Plan != "normal" || !RoadContracts.Active)
+            {
+                Log.Message($"{Tag}contract cases not run (plan {AutoTest.Plan}, contracts {(RoadContracts.Active ? "on" : "off")})");
+                return;
+            }
+            ContractFixture fx = FindContractPair(c, distinctFactions: true, avoidTiles: null);
+            if (fx == null) bad.Add($"roads (contracts): no pair of towns of two factions for the contract cases (the seed world has towns): {fixtureWhy}");
+            else
+            {
+                Log.Message($"{Tag}contract fixture: {fx.payer.Settlement.Label} pays {fx.other.Settlement.Label}, {fx.tiles.Count - 1} links");
+                RoadContracts.StatMaxAttempts = 0;
+                ContractCase(bad, "R-T1", () => ContractCandidates(bad, c, fx));
+                ContractCase(bad, "R-T2", () => ContractOffer(bad, c, fx));
+                ContractCase(bad, "R-T3", () => ContractCompletion(bad, c, fx));
+                ContractCase(bad, "R-T4", () => ContractJoinedByOthers(bad, c, fx));
+                ContractCase(bad, "R-T5", () => ContractVoids(bad, c, fx));
+                ContractCase(bad, "R-T6", () => ContractLapseAndOff(bad, c, fx));
+                ContractCase(bad, "R-T9", () => ContractLines(bad, c, fx));
+                if (RoadContracts.StatMaxAttempts > Tuning.T.roadContractPlanAttempts)
+                    bad.Add($"roads (contracts): one offer search made {RoadContracts.StatMaxAttempts} path searches (budget {Tuning.T.roadContractPlanAttempts})");
+            }
+            ContractCase(bad, "R-T10", () => ContractLoads(bad));
+        }
+
+        // R-T1
+
+        private static void ContractCandidates(List<string> bad, LivingWorldComponent c, ContractFixture fx)
+        {
+            const string id = "R-T1";
+            RoadState st = c.roadState;
+            LivingWorldTuningDef t = Tuning.T;
+            Map home = Neighbourhood.Home;
+            int now = Find.TickManager.TicksGame;
+            Faction fp = fx.payer.Settlement.Faction, fo = fx.other.Settlement.Faction;
+            using (ContractRig rig = ContractSetup(c, fx))
+            {
+                string rand = RandState();
+                // A control before each gate: blocked (a backoff), so the pair is a candidate, then one gate closes.
+                void Control(string gate)
+                {
+                    rig.Block();
+                    var control = Candidate(c, fx);
+                    Chk(bad, id, control.yes, $"the control before '{gate}' is not a candidate");
+                }
+                var r = Candidate(c, fx);
+                Chk(bad, id, r.yes && r.block == ContractBlock.Plan, $"a pair in backoff is {(r.yes ? r.block.ToString() : "not a candidate")}, not a Plan block");
+                // The planner would build it: no backoff, no cap, a treasury to spare.
+                st.backoff.Remove(fx.pair);
+                t.roadOpenPerFaction = 99;
+                t.roadOpenWorldwide = 999;
+                r = Candidate(c, fx);
+                Chk(bad, id, !r.yes, "a pair the NPC planner would build is a candidate");
+                // Poor: both treasuries under the reserve.
+                rig.SetTreasury(fp, 100f);
+                rig.SetTreasury(fo, 100f);
+                r = Candidate(c, fx);
+                Chk(bad, id, r.yes && r.block == ContractBlock.Treasury, $"two poor towns give {(r.yes ? r.block.ToString() : "no candidate")}, not a Treasury block");
+                // Caps full world-wide.
+                t.roadOpenWorldwide = 0;
+                r = Candidate(c, fx);
+                Chk(bad, id, r.yes && r.block == ContractBlock.Cap, $"a full world cap gives {(r.yes ? r.block.ToString() : "no candidate")}, not a Cap block");
+                t.roadOpenWorldwide = 999;
+                rig.SetTreasury(fp, 5000f);
+                if (fo != fp) rig.SetTreasury(fo, 100f);
+                // An old route record on the pair (a record that is being built is not a candidate: the NPC is on it).
+                RoadRoute route = Roads.CreateRoute(c, st, fx.payer, fx.other, fx.tiles);
+                rig.Track(route);
+                route.state = RouteState.Finished;
+                r = Candidate(c, fx);
+                Chk(bad, id, r.yes && r.block == ContractBlock.Record, $"a finished route record gives {(r.yes ? r.block.ToString() : "no candidate")}, not a Record block");
+                route.state = RouteState.Open;
+                Chk(bad, id, !Candidate(c, fx).yes, "a pair the NPC is building is a candidate");
+                st.Drop(route);
+                Control("traffic");
+                st.traffic[fx.pair] = t.roadTrafficThreshold - 1f;
+                Chk(bad, id, !Candidate(c, fx).yes, "a pair under the traffic threshold is a candidate");
+                Control("skip list");
+                st.contractSkip[fx.pair] = now + GenDate.TicksPerDay;
+                Chk(bad, id, !Candidate(c, fx).yes, "a pair on the skip list is a candidate");
+                st.contractSkip.Remove(fx.pair);
+                // A town held by the colony (a record is enough for the lookup).
+                Control("held town");
+                var held = new TributaryRecord { id = -78, settlementId = fx.other.Settlement.ID, state = TributaryState.Held };
+                c.tributaries.Add(held);
+                try
+                {
+                    Chk(bad, id, !Candidate(c, fx).yes, "a pair with a town held by the colony is a candidate");
+                }
+                finally
+                {
+                    c.tributaries.Remove(held);
+                }
+                // Joined already by road (any road counts).
+                Control("joined");
+                for (int i = 0; i + 1 < fx.tiles.Count; i++) rig.Lay(fx.tiles[i], fx.tiles[i + 1], LWRoadDefOf.DirtRoad, player: false);
+                Chk(bad, id, !Candidate(c, fx).yes, "a pair joined by road is a candidate");
+                rig.RestoreLinks();
+                // Out of range: the explicit radius, not the stretched one.
+                Control("range");
+                float far = Math.Max(Find.WorldGrid.ApproxDistanceInTiles(home.Tile, fx.payer.Settlement.Tile), Find.WorldGrid.ApproxDistanceInTiles(home.Tile, fx.other.Settlement.Tile));
+                Chk(bad, id, !Candidate(c, fx, 0.5f * far).yes, "a pair out of the colony's range is a candidate");
+                // Another pair only.
+                Control("test pair");
+                RoadContracts.TestOnlyPair = fx.pair ^ 1L;
+                Chk(bad, id, !Candidate(c, fx).yes, "a pair other than the test pair is a candidate");
+                RoadContracts.TestOnlyPair = fx.pair;
+                Chk(bad, id, RandState() == rand, "IsCandidate drew from Rand");
+            }
+            contractCases++;
+        }
+
+        // R-T2
+
+        private static void ContractOffer(List<string> bad, LivingWorldComponent c, ContractFixture fx)
+        {
+            const string id = "R-T2";
+            RoadState st = c.roadState;
+            LivingWorldTuningDef t = Tuning.T;
+            int now = Find.TickManager.TicksGame;
+            Faction fp = fx.payer.Settlement.Faction;
+            using (ContractRig rig = ContractSetup(c, fx, offering: true))
+            {
+                // One link of the route as a dirt path (below both payer roads) that the replanned route still follows: it has a road, so it is not paid for.
+                int gapsBefore = 0, dirtLink = -1;
+                for (int i = 0; i + 1 < fx.tiles.Count; i++)
+                    if (Roads.RoadBetween(fx.tiles[i], fx.tiles[i + 1]) == null) gapsBefore++;
+                var plan = new List<int>();
+                for (int i = 0; gapsBefore >= 2 && dirtLink < 0 && i + 1 < fx.tiles.Count; i++)
+                {
+                    int a = fx.tiles[i], b = fx.tiles[i + 1];
+                    if (Roads.RoadBetween(a, b) != null || rig.Lay(a, b, LWRoadDefOf.DirtPath, player: false) != LayResult.Changed) continue;
+                    plan = PlanFor(fx);
+                    bool on = false;
+                    for (int j = 0; j + 1 < plan.Count; j++)
+                        if (Roads.EdgeKey(plan[j], plan[j + 1]) == Roads.EdgeKey(a, b)) on = true;
+                    if (on) dirtLink = i;
+                    else rig.RestoreLinks();
+                }
+                if (dirtLink < 0)
+                {
+                    // Without it the independent price below uses the same formula as the code, and mutation 11 passes unseen.
+                    bad.Add($"roads (contracts R-T2): no link of the {gapsBefore}-gap route could be laid as a dirt path and stay on the replanned route, the price case cannot tell a gap from an upgrade");
+                    return;
+                }
+                int offered0 = RoadContracts.StatOffered;
+                RoadContract k = RoadContracts.TryOffer(c, now, force: true);
+                if (k == null)
+                {
+                    bad.Add("roads (contracts R-T2): no offer for the fixture pair");
+                    return;
+                }
+                Chk(bad, id, st.contracts.Count(x => x.Open) == 1 && RoadContracts.OpenContract() == k && k.PairKey == fx.pair, "there is not exactly one open contract, on the pair");
+                Chk(bad, id, RoadContracts.StatOffered == offered0 + 1, "the offer was not counted");
+                Chk(bad, id, k.payerTownId == fx.payer.Settlement.ID, "the payer is not the richer faction's town");
+                RoadDef def = KnowHow.Effective(fp) <= TechLevel.Neolithic ? LWRoadDefOf.DirtRoad : LWRoadDefOf.StoneRoad;
+                Chk(bad, id, k.def == def.defName, $"the road is {k.def}, the payer's tech gives {def.defName}");
+                // The price: the links with no road, recomputed from a fresh plan from the payer.
+                var again = PlanFor(fx);
+                float sum = 0f;
+                int gaps = 0;
+                for (int j = 0; j + 1 < again.Count; j++)
+                {
+                    if (Roads.RoadBetween(again[j], again[j + 1]) != null) continue;
+                    sum += Roads.NpcCost(def, again[j], again[j + 1]);
+                    gaps++;
+                }
+                int expected = Math.Max(t.roadContractMinPay, Mathf.RoundToInt(t.roadContractPayFactor * sum / 10f) * 10);
+                Chk(bad, id, k.amount == expected && k.gapEdges == gaps, $"the offer is {k.amount} for {k.gapEdges} links, the links with no road cost {expected} for {gaps}");
+                if (dirtLink >= 0) Chk(bad, id, k.gapEdges < again.Count - 1, "the link that already has a (dirt path) road was priced");
+                // The letter.
+                List<ChoiceLetter_RoadContract> letters = ContractLetters(k.id);
+                Chk(bad, id, letters.Count == 1, $"{letters.Count} offer letters on the stack");
+                if (letters.Count == 1)
+                {
+                    List<DiaOption> choices = letters[0].Choices.ToList();
+                    Chk(bad, id, choices.Count == 3 && OptionText(choices[0]) == "LW_RoadContract_Agree".Translate().Resolve() && OptionText(choices[1]) == "LW_RoadContract_Decline".Translate().Resolve(),
+                        "the offer's choices are not Agree, Decline and Postpone");
+                    Chk(bad, id, st.nextContractTick == now + t.roadContractIntervalDays * GenDate.TicksPerDay, "the next offer is not an interval away");
+                    Chk(bad, id, RoadContracts.TryOffer(c, now, force: false) == null, "a second offer came the same tick");
+                    // Decline, through the letter's own button.
+                    if (choices.Count == 3) choices[1].action();
+                    Chk(bad, id, k.phase == RoadContractPhase.Declined, $"a declined offer is {k.phase}");
+                    Chk(bad, id, ContractLetters(k.id).Count == 0, "the declined offer's letter is still on the stack");
+                    Chk(bad, id, st.contractSkip.TryGetValue(fx.pair, out int until) && until == now + t.roadContractSkipDays * GenDate.TicksPerDay, "a declined pair is not left alone for the skip days");
+                    Chk(bad, id, RoadContracts.ById(k.id) is RoadContract found && !found.Open, "the declined contract is open or gone");
+                    Chk(bad, id, letters[0].Choices.Count() == 1, "a stale letter of an ended contract offers more than Close");
+                }
+                // Affordability: the payer keeps its reserve after paying. The least price is lowered so that a short route's price is its own (at the
+                // default minimum the cheap gate in front of the price gate would decide); the rig puts it back.
+                t.roadContractMinPay = 10;
+                st.contracts.Clear();
+                st.contractSkip.Remove(fx.pair);
+                rig.SetTreasury(fp, 5000f);
+                RoadContract probe = RoadContracts.TryOffer(c, now, force: true);
+                if (probe == null)
+                {
+                    bad.Add("roads (contracts R-T2): no offer with the least price lowered");
+                    return;
+                }
+                int amount = probe.amount;
+                RoadContracts.Decline(probe.id);
+                st.contracts.Clear();
+                st.contractSkip.Remove(fx.pair);
+                rig.SetTreasury(fp, amount + t.roadContractReserve - 1f);
+                Chk(bad, id, RoadContracts.TryOffer(c, now, force: true) == null, "an offer came with the payer one silver short of the reserve");
+                Chk(bad, id, st.contractSkip.TryGetValue(fx.pair, out int poorUntil) && poorUntil == now + t.roadContractPoorSkipDays * GenDate.TicksPerDay, "an unaffordable pair is not skipped for the poor days");
+                st.contractSkip.Remove(fx.pair);
+                rig.SetTreasury(fp, amount + t.roadContractReserve);
+                RoadContract exact = RoadContracts.TryOffer(c, now, force: true);
+                Chk(bad, id, exact != null, "no offer with the payer exactly at the reserve after paying");
+                if (exact != null) RoadContracts.Decline(exact.id);
+                // Too poor for even the least offer: counted, no search, no skip.
+                st.contractSkip.Remove(fx.pair);
+                RoadContracts.StatMaxAttempts = 0;
+                int poor0 = RoadContracts.StatPoor;
+                rig.SetTreasury(fp, t.roadContractMinPay + t.roadContractReserve - 1f);
+                Chk(bad, id, RoadContracts.TryOffer(c, now, force: true) == null, "an offer came from a payer that cannot afford the least offer");
+                Chk(bad, id, RoadContracts.StatPoor == poor0 + 1 && !st.contractSkip.ContainsKey(fx.pair) && RoadContracts.StatMaxAttempts == 0,
+                    "a payer too poor for the least offer was not counted, or was skipped, or cost a path search");
+                // Grace: the first search after a new game (or an old save) only sets it.
+                st.contracts.Clear();
+                st.nextContractTick = FactionState.Never;
+                int candidates0 = RoadContracts.StatCandidates;
+                Chk(bad, id, RoadContracts.TryOffer(c, now, force: false) == null && st.nextContractTick == now + t.roadCheckDays * GenDate.TicksPerDay && RoadContracts.StatCandidates == candidates0,
+                    "the first search did not only set the grace");
+            }
+            contractCases++;
+        }
+
+        // R-T3
+
+        private static void ContractCompletion(List<string> bad, LivingWorldComponent c, ContractFixture fx)
+        {
+            const string id = "R-T3";
+            RoadState st = c.roadState;
+            LivingWorldTuningDef t = Tuning.T;
+            PlanetLayer surface = Find.WorldGrid.Surface;
+            Faction player = Faction.OfPlayer, fp = fx.payer.Settlement.Faction, fo = fx.other.Settlement.Faction;
+            int now = Find.TickManager.TicksGame;
+            Map colony = Tributaries.ColonyFor(fx.payer.Settlement).map;
+            if (colony == null)
+            {
+                bad.Add("roads (contracts R-T3): no colony map for the payout");
+                return;
+            }
+            int Expected(Faction f)
+            {
+                int baseGoodwill = f.RelationWith(player).baseGoodwill;
+                return Mathf.Clamp(baseGoodwill + f.CalculateAdjustedGoodwillChange(player, t.roadContractGoodwill), -100, 100) - baseGoodwill;
+            }
+            int BaseOf(Faction f) => f.RelationWith(player).baseGoodwill;
+            using (ContractRig rig = ContractSetup(c, fx))
+            {
+                int wantP = Expected(fp), wantO = Expected(fo), baseP = BaseOf(fp), baseO = BaseOf(fo);
+                RoadContract k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null)
+                {
+                    bad.Add("roads (contracts R-T3): no offer for the fixture pair");
+                    return;
+                }
+                float fameP = fx.payer.fame, fameO = fx.other.fame;
+                var expectEdges = new List<long>();
+                using (var cars = new Rig())
+                {
+                    PlanetTile start = fx.payer.Settlement.Tile, dest = fx.other.Settlement.Tile;
+                    Caravan car = cars.Make(start, 2, walksAtNight: true);
+                    if (car == null || !cars.Job(car, start, dest, false, out CompRoadBuilder comp))
+                    {
+                        bad.Add("roads (contracts R-T3): could not start the road job");
+                        return;
+                    }
+                    List<int> jobTiles = comp.JobTiles.ToList();
+                    for (int i = 0; i + 1 < jobTiles.Count; i++)
+                    {
+                        rig.Record(jobTiles[i], jobTiles[i + 1]);
+                        if (Roads.RoadBetween(jobTiles[i], jobTiles[i + 1]) == null) expectEdges.Add(Roads.EdgeKey(jobTiles[i], jobTiles[i + 1]));
+                    }
+                    for (int guard = 0; comp.HasJob && guard < 4 * jobTiles.Count + 8; guard++)
+                    {
+                        if (comp.Phase == RoadPhase.Working) comp.Test_CompleteLinkNow();
+                        Walk(car);
+                        comp.CompTickInterval(250);
+                    }
+                    Chk(bad, id, !comp.HasJob, $"the road job did not finish: {comp.Phase} at link {jobTiles.IndexOf(Roads.SurfaceId(surface, car.Tile))}/{jobTiles.Count - 1}, night resting {car.NightResting}, moving {car.pather.Moving}, cantMove {car.CantMove}");
+                    Chk(bad, id, k.edges.SequenceEqual(expectEdges), $"the contract recorded {k.edges.Count} links, the job made {expectEdges.Count} out of nothing");
+                    Chk(bad, id, k.edgeCaravans.Count == k.edges.Count && k.edgeCaravans.All(x => x == car.ID), "a recorded link is not the job caravan's");
+                    Chk(bad, id, RoadContracts.Pending, "the job's links did not mark the contract for judging");
+                    // The tick hook (one tick in 2500 is the component's hourly one: the check is called directly then).
+                    int ticks = Find.TickManager.TicksGame;
+                    int paid0 = RoadContracts.StatPaid, pods0 = PodsOn(colony), done0 = DoneEntries(c, k.payerTownName, k.otherTownName);
+                    string deedText = "LW_RoadContract_Deed".Translate(k.payerTownName, k.otherTownName).Resolve();
+                    int deeds0 = DeedsWith(c, deedText);
+                    var workers = new List<Pawn>();
+                    CompRoadBuilder.Workers(car, workers);
+                    Pawn best = null;
+                    foreach (Pawn p in workers)
+                        if (best == null || p.skills.GetSkill(SkillDefOf.Construction).Level > best.skills.GetSkill(SkillDefOf.Construction).Level) best = p;
+                    if (ticks % GenDate.TicksPerHour == 7)
+                    {
+                        Log.Message(Tag + "contract R-T3: the tick is the hourly one, TickCheck called directly");
+                        RoadContracts.TickCheck(c);
+                    }
+                    else c.WorldComponentTick();
+                    Chk(bad, id, k.phase == RoadContractPhase.Done && k.paid, $"the finished road's contract is {k.phase}");
+                    Chk(bad, id, RoadContracts.StatPaid == paid0 + 1 && !RoadContracts.Pending, "the payment was not counted once, or the contract is still pending");
+                    Chk(bad, id, Math.Abs(TreasuryOf(c, fp) - (5000f - k.amount)) < 0.01f, $"the payer's treasury is {TreasuryOf(c, fp):F2}, not {5000f - k.amount:F2}");
+                    Chk(bad, id, PodsOn(colony) == pods0 + 1, "the silver did not come by one drop pod");
+                    ChronicleEntry newest = c.chronicle.entries.LastOrDefault(e => e.defName == LWRoadContractDefOf.LW_RoadContractDone.defName && e.text != null && e.text.Contains(k.payerTownName) && e.text.Contains(k.otherTownName));
+                    Chk(bad, id, DoneEntries(c, k.payerTownName, k.otherTownName) == done0 + 1 && newest != null && newest.involvesPlayer && newest.text.Contains(colony.Parent?.Label ?? player.Name),
+                        "the road is not chronicled once, with the colony and both towns, as the colony's");
+                    Chk(bad, id, DeedsWith(c, deedText) == deeds0 + 1 && c.deeds.Any(d => d.text == deedText && d.pawn == best), "the deed did not go once to the caravan's best builder");
+                    Chk(bad, id, Math.Abs(fx.payer.fame - Mathf.Clamp(fameP + t.roadContractFame, -1f, 1f)) < 0.001f && Math.Abs(fx.other.fame - Mathf.Clamp(fameO + t.roadContractFame, -1f, 1f)) < 0.001f,
+                        "a town's fame did not rise by the contract fame");
+                    Chk(bad, id, BaseOf(fp) - baseP == wantP && BaseOf(fo) - baseO == wantO, $"goodwill rose by {BaseOf(fp) - baseP}/{BaseOf(fo) - baseO}, not {wantP}/{wantO}");
+                    Chk(bad, id, Find.HistoryEventsManager.GetLastTicksGame(LWRoadContractDefOf.LW_BuiltOurRoad, fp) == ticks, "the history event was not recorded for the payer");
+                    Chk(bad, id, ContractLetters(k.id).Count == 0, "the offer letter is still on the stack");
+                    // Exactly once: a repeat of everything that can pay changes nothing.
+                    int chronicle0 = c.chronicle.entries.Count;
+                    RoadContracts.Notify_PlayerNewEdge(null, Roads.EdgeKey(jobTiles[0], jobTiles[1]));
+                    RoadContracts.TickCheck(c);
+                    RoadContracts.DailyCheck(c);
+                    RoadContracts.DailyCheck(c);
+                    Chk(bad, id, RoadContracts.StatPaid == paid0 + 1 && Math.Abs(TreasuryOf(c, fp) - (5000f - k.amount)) < 0.01f && PodsOn(colony) == pods0 + 1 && c.chronicle.entries.Count == chronicle0,
+                        "a repeat of the checks paid again");
+                }
+                // 3b: no colony on the surface, two caravans: the spur one is not the road's builder.
+                rig.RestoreLinks();
+                rig.SetTreasury(fp, 5000f);
+                st.contractSkip.Remove(fx.pair);
+                rig.Block();
+                Tributaries.TestNoColony = true;
+                RoadContract forfeit = RoadContracts.Offer(c, fx.pair, now);
+                if (forfeit == null) bad.Add("roads (contracts R-T3b): no offer for the no-colony case");
+                else
+                {
+                    using (var cars = new Rig())
+                    {
+                        PlanetTile at = fx.payer.Settlement.Tile;
+                        Caravan p = cars.Make(at, 1), q = cars.Make(at, 1);
+                        if (p == null || q == null) bad.Add("roads (contracts R-T3b): no colonists for the two caravans");
+                        else
+                        {
+                            List<int> route = PlanFor(fx);
+                            LayRoute(rig, route, p);
+                            // Q's link is a spur, the newest one (mutation 14 gives it the deed): beside the other town if it has room, else anywhere along the route.
+                            if (!SpurAlong(surface, Roads.SurfaceId(surface, fx.other.Settlement.Tile), route, out int spurFrom, out int spur))
+                            {
+                                bad.Add("roads (contracts R-T3b): no spur link beside the route, the second caravan has no link and the deed case cannot tell the builders apart");
+                                return;
+                            }
+                            if (rig.Lay(spurFrom, spur, LWRoadDefOf.DirtRoad, player: true) != LayResult.Changed)
+                            {
+                                bad.Add("roads (contracts R-T3b): the spur link was not laid");
+                                return;
+                            }
+                            RoadContracts.Notify_PlayerNewEdge(q, Roads.EdgeKey(spurFrom, spur));
+                            string deedText = "LW_RoadContract_Deed".Translate(forfeit.payerTownName, forfeit.otherTownName).Resolve();
+                            int deeds0 = DeedsWith(c, deedText), pods0 = PodsOn(colony);
+                            RoadContracts.Judge(c, forfeit, now);
+                            Chk(bad, id + "b", forfeit.phase == RoadContractPhase.Done && forfeit.paid, $"a road built with a spur beside it is {forfeit.phase}");
+                            Chk(bad, id + "b", Math.Abs(TreasuryOf(c, fp) - 5000f) < 0.01f && PodsOn(colony) == pods0, "silver was paid with no colony to send it to");
+                            string label = "LW_RoadContract_DoneLabel".Translate(forfeit.payerTownName.Named("A"), forfeit.otherTownName.Named("B")).Resolve();
+                            string lost = "LW_RoadContract_DoneLostText".Translate(forfeit.payerTownName.Named("A"), forfeit.otherTownName.Named("B"), forfeit.payerName.Named("PAYER"),
+                                forfeit.amount.Named("SILVER"), player.Name.Named("COLONY")).CapitalizeFirst().Resolve();
+                            Chk(bad, id + "b", Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>().Any(l => l.Label.Resolve() == label && l.Text.Resolve() == lost), "no forfeit letter on the stack");
+                            Chk(bad, id + "b", DeedsWith(c, deedText) == deeds0 + 1 && c.deeds.Any(d => d.text == deedText && d.pawn == p.PawnsListForReading[0]) && !c.deeds.Any(d => d.text == deedText && d.pawn == q.PawnsListForReading[0]),
+                                "the deed did not go to the builder of the necessary link");
+                        }
+                    }
+                }
+                // 3c: a payer that spent meanwhile pays what it has, down to nothing.
+                rig.RestoreLinks();
+                Tributaries.TestNoColony = false;
+                rig.SetTreasury(fp, 5000f);
+                st.contractSkip.Remove(fx.pair);
+                rig.Block();
+                RoadContract poor = RoadContracts.Offer(c, fx.pair, now);
+                if (poor == null) bad.Add("roads (contracts R-T3c): no offer for the depleted payer case");
+                else
+                {
+                    LayRoute(rig, PlanFor(fx), null);
+                    rig.SetTreasury(fp, poor.amount / 2f);
+                    int pods0 = PodsOn(colony);
+                    RoadContracts.Judge(c, poor, now);
+                    Chk(bad, id + "c", poor.phase == RoadContractPhase.Done && TreasuryOf(c, fp) == 0f && PodsOn(colony) == pods0 + 1, $"a payer with half the price paid: {poor.phase}, treasury {TreasuryOf(c, fp):F2}, pods +{PodsOn(colony) - pods0}");
+                }
+                rig.RestoreLinks();
+            }
+            // 3d: one faction's two towns: its goodwill changes once.
+            ContractFixture same = FindContractPair(c, distinctFactions: false, avoidTiles: null, sameFaction: true);
+            if (same == null) Log.Message(Tag + "contract R-T3d: no same-faction pair");
+            else
+            {
+                Faction fs = same.payer.Settlement.Faction;
+                using (ContractRig rig = ContractSetup(c, same))
+                {
+                    int want = Expected(fs), baseS = BaseOf(fs);
+                    Tributaries.TestNoColony = true;
+                    RoadContract k = RoadContracts.Offer(c, same.pair, now);
+                    if (k == null) bad.Add("roads (contracts R-T3d): no offer for the same-faction pair");
+                    else
+                    {
+                        LayRoute(rig, PlanFor(same), null);
+                        RoadContracts.Judge(c, k, now);
+                        Chk(bad, id + "d", k.phase == RoadContractPhase.Done && BaseOf(fs) - baseS == want, $"a same-faction road: {k.phase}, goodwill rose by {BaseOf(fs) - baseS}, once is {want}");
+                    }
+                }
+            }
+            contractCases++;
+        }
+
+        // R-T4
+
+        private static void ContractJoinedByOthers(List<string> bad, LivingWorldComponent c, ContractFixture fx)
+        {
+            const string id = "R-T4";
+            RoadState st = c.roadState;
+            PlanetLayer surface = Find.WorldGrid.Surface;
+            int now = Find.TickManager.TicksGame;
+            Faction fp = fx.payer.Settlement.Faction;
+            int payerTile = Roads.SurfaceId(surface, fx.payer.Settlement.Tile);
+            // (a) The NPC builds a road on another path: the towns are joined without the player's links: void.
+            using (ContractRig rig = ContractSetup(c, fx))
+            {
+                rig.SetTreasury(fp, 20000f); // a stone-building payer pays 50 a link and the NPC route stops below the reserve
+                RoadContract k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null)
+                {
+                    bad.Add("roads (contracts R-T4a): no offer for the fixture pair");
+                    return;
+                }
+                List<int> plan = PlanFor(fx);
+                if (!SpurAlong(surface, payerTile, plan, out int spurFrom, out int spur) || rig.Lay(spurFrom, spur, LWRoadDefOf.DirtRoad, player: true) != LayResult.Changed)
+                {
+                    bad.Add("roads (contracts R-T4a): no spur link beside the route to lay as the player's link");
+                    return;
+                }
+                RoadContracts.Notify_PlayerNewEdge(null, Roads.EdgeKey(spurFrom, spur));
+                RoadRoute route = Roads.CreateRoute(c, st, fx.payer, fx.other, plan);
+                rig.Track(route);
+                for (int i = 0; i + 1 < plan.Count; i++) rig.Record(plan[i], plan[i + 1]);
+                for (int steps = 0; route.state == RouteState.Open && steps < plan.Count + 3; steps++) Roads.StepOneRoute(c, route);
+                Chk(bad, id + "a", route.state == RouteState.Finished, $"the NPC route is {route.state}, not finished");
+                int paid0 = RoadContracts.StatPaid, void0 = RoadContracts.StatVoid;
+                // The void must be the join without the player's links, not another reason (a gone town, a hostile payer).
+                Chk(bad, id + "a", k.edges.Count > 0 && Roads.Joined(plan[0], plan[plan.Count - 1], new HashSet<long>(k.edges)), "the towns are not joined without the player's links before the daily check");
+                RoadContracts.DailyCheck(c);
+                Chk(bad, id + "a", k.phase == RoadContractPhase.Void && !k.paid && RoadContracts.StatPaid == paid0 && RoadContracts.StatVoid == void0 + 1,
+                    $"a pair joined by the NPC on another path: the contract is {k.phase} (paid {k.paid})");
+                Chk(bad, id + "a", Math.Abs((20000f - TreasuryOf(c, fp)) - route.paid) < 0.05f, $"the payer's treasury is down {20000f - TreasuryOf(c, fp):F2}, the NPC route cost {route.paid:F2}");
+            }
+            // (b) The player's one link is on the shared chain: necessary, so the colony is paid, and the payer pays the NPC route as well. (A payer that
+            // builds dirt skips the player's link; one that builds stone upgrades it, and the upgrade is in route.paid: the sum holds either way.)
+            using (ContractRig rig = ContractSetup(c, fx))
+            {
+                rig.SetTreasury(fp, 20000f);
+                RoadContract k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null)
+                {
+                    bad.Add("roads (contracts R-T4b): no offer for the fixture pair");
+                    return;
+                }
+                List<int> plan = PlanFor(fx);
+                // The player's link is one the towns cannot do without: a link with no road (one that had a road is not made "out of nothing" and is not
+                // recorded) such that, with the whole route laid, they are not joined without it. Not every gap is one: the payer's other roads can
+                // lead to the chain further along, and then the player's link is void-worthy like any other that the join does not need.
+                int mine = NecessaryGapLink(rig, plan);
+                if (mine < 0 || rig.Lay(plan[mine], plan[mine + 1], LWRoadDefOf.DirtRoad, player: true) != LayResult.Changed)
+                {
+                    bad.Add("roads (contracts R-T4b): no link without a road on the route that the towns cannot do without, to lay as the player's link");
+                    return;
+                }
+                RoadContracts.Notify_PlayerNewEdge(null, Roads.EdgeKey(plan[mine], plan[mine + 1]));
+                RoadRoute route = Roads.CreateRoute(c, st, fx.payer, fx.other, plan);
+                rig.Track(route);
+                for (int i = 0; i + 1 < plan.Count; i++)
+                    if (i != mine) rig.Record(plan[i], plan[i + 1]);
+                for (int steps = 0; route.state == RouteState.Open && steps < plan.Count + 3; steps++) Roads.StepOneRoute(c, route);
+                Chk(bad, id + "b", route.state == RouteState.Finished, $"the NPC route is {route.state}, not finished");
+                RoadContracts.DailyCheck(c);
+                Chk(bad, id + "b", k.phase == RoadContractPhase.Done && k.paid, $"a road the player's link is necessary for: the contract is {k.phase} (link {mine} of {plan.Count - 1}, {k.edges.Count} recorded)");
+                Chk(bad, id + "b", Math.Abs((20000f - TreasuryOf(c, fp)) - (route.paid + k.amount)) < 0.05f,
+                    $"the payer's treasury is down {20000f - TreasuryOf(c, fp):F2}, the NPC route cost {route.paid:F2} and the contract {k.amount}");
+            }
+            contractCases++;
+        }
+
+        // R-T5
+
+        private static void ContractVoids(List<string> bad, LivingWorldComponent c, ContractFixture fx)
+        {
+            const string id = "R-T5";
+            Faction player = Faction.OfPlayer, fp = fx.payer.Settlement.Faction;
+            int now = Find.TickManager.TicksGame;
+            FactionRelation toPlayer = fp.RelationWith(player), fromPlayer = player.RelationWith(fp);
+            FactionRelationKind kindTo = toPlayer.kind, kindFrom = fromPlayer.kind;
+            int goodwillTo = toPlayer.baseGoodwill, goodwillFrom = fromPlayer.baseGoodwill;
+            using (ContractRig rig = ContractSetup(c, fx))
+            {
+                int paid0 = RoadContracts.StatPaid;
+                // (a) A town that changed hands (a stand-in: the saved faction is not the town's).
+                RoadContract k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null)
+                {
+                    bad.Add("roads (contracts R-T5): no offer for the fixture pair");
+                    return;
+                }
+                k.otherFactionId = player.loadID;
+                RoadContracts.DailyCheck(c);
+                Chk(bad, id + "a", k.phase == RoadContractPhase.Void && !k.paid, $"a town that changed hands: the contract is {k.phase}");
+                // (c) A town that is gone.
+                k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null) bad.Add("roads (contracts R-T5c): no second offer");
+                else
+                {
+                    k.otherTownId = 2_000_000_000;
+                    RoadContracts.DailyCheck(c);
+                    Chk(bad, id + "c", k.phase == RoadContractPhase.Void && !k.paid, $"a town that is gone: the contract is {k.phase}");
+                }
+                // (b) The payer turned hostile (field by field: the setter refuses factions that use goodwill), the road built: not paid.
+                k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null) bad.Add("roads (contracts R-T5b): no third offer");
+                else
+                {
+                    LayRoute(rig, PlanFor(fx), null);
+                    foreach (FactionRelation rel in new[] { toPlayer, fromPlayer })
+                    {
+                        rel.baseGoodwill = -80;
+                        rel.kind = FactionRelationKind.Hostile;
+                    }
+                    Chk(bad, id + "b", fp.HostileTo(player), "the payer could not be made hostile to the colony");
+                    RoadContracts.DailyCheck(c);
+                    Chk(bad, id + "b", k.phase == RoadContractPhase.Void && !k.paid, $"a hostile payer's contract is {k.phase} (paid {k.paid})");
+                }
+                Chk(bad, id, RoadContracts.StatPaid == paid0, "a void contract was paid");
+            }
+            Chk(bad, id, toPlayer.kind == kindTo && toPlayer.baseGoodwill == goodwillTo && fromPlayer.kind == kindFrom && fromPlayer.baseGoodwill == goodwillFrom, "the rig did not put the relation back");
+            contractCases++;
+        }
+
+        // R-T6
+
+        private static void ContractLapseAndOff(List<string> bad, LivingWorldComponent c, ContractFixture fx)
+        {
+            const string id = "R-T6";
+            RoadState st = c.roadState;
+            LivingWorldTuningDef t = Tuning.T;
+            Map home = Neighbourhood.Home;
+            int now = Find.TickManager.TicksGame;
+            Faction fp = fx.payer.Settlement.Faction;
+            using (ContractRig rig = ContractSetup(c, fx))
+            {
+                // Lapse: nothing built by the deadline.
+                RoadContract k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null)
+                {
+                    bad.Add("roads (contracts R-T6): no offer for the fixture pair");
+                    return;
+                }
+                k.deadlineTick = now - 1;
+                int paid0 = RoadContracts.StatPaid;
+                RoadContracts.DailyCheck(c);
+                Chk(bad, id, k.phase == RoadContractPhase.Lapsed && RoadContracts.StatPaid == paid0 && Math.Abs(TreasuryOf(c, fp) - 5000f) < 0.01f && ContractLetters(k.id).Count == 0,
+                    $"an overdue offer is {k.phase}, or something was paid, or its letter stayed");
+                Chk(bad, id, st.contractSkip.TryGetValue(fx.pair, out int until) && until == now + t.roadContractSkipDays * GenDate.TicksPerDay, "a lapsed pair is not left alone for the skip days");
+                st.contractSkip.Remove(fx.pair);
+                // The road is judged before the deadline: a join found past it still pays.
+                k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null) bad.Add("roads (contracts R-T6): no second offer");
+                else
+                {
+                    LayRoute(rig, PlanFor(fx), null);
+                    k.deadlineTick = now - 1;
+                    RoadContracts.Judge(c, k, now);
+                    Chk(bad, id, k.phase == RoadContractPhase.Done && k.paid, $"a road laid in time but judged past the deadline is {k.phase}");
+                    Chk(bad, id, !RoadContracts.Pending, "an ended contract left the pending flag set (the laid road marked it, nothing cleared it)");
+                    rig.RestoreLinks();
+                    rig.SetTreasury(fp, 5000f);
+                }
+                // The hook is gated while contracts are off, before any daily check; the daily check withdraws.
+                foreach (string name in new[] { "roadContracts", "simulateEconomy", "roads" })
+                {
+                    k = RoadContracts.Offer(c, fx.pair, now);
+                    if (k == null)
+                    {
+                        bad.Add($"roads (contracts R-T6): no offer for the '{name}' switch case");
+                        continue;
+                    }
+                    int edges0 = k.edges.Count, withdrawn0 = RoadContracts.StatWithdrawn;
+                    bool pending0 = RoadContracts.Pending; // whatever an earlier sub-case left: the gate is judged against it, not against the order of the cases
+                    SetSwitch(name, false);
+                    try
+                    {
+                        RoadContracts.Notify_PlayerNewEdge(null, Roads.EdgeKey(fx.tiles[0], fx.tiles[1]));
+                        Chk(bad, id, k.edges.Count == edges0 && RoadContracts.Pending == pending0, $"a link was recorded with '{name}' off");
+                        if (name != "roads")
+                        {
+                            RoadContracts.DailyCheck(c);
+                            Chk(bad, id, k.phase == RoadContractPhase.Withdrawn && RoadContracts.StatWithdrawn == withdrawn0 + 1, $"with '{name}' off the daily check left the contract {k.phase}");
+                        }
+                    }
+                    finally
+                    {
+                        SetSwitch(name, true);
+                    }
+                    if (k.Open) RoadContracts.Decline(k.id);
+                    st.contractSkip.Remove(fx.pair);
+                }
+                // The settings window's own call.
+                k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null) bad.Add("roads (contracts R-T6): no offer for the settings case");
+                else
+                {
+                    SetSwitch("roadContracts", false);
+                    try
+                    {
+                        RoadContracts.Notify_SwitchedOff();
+                        Chk(bad, id, k.phase == RoadContractPhase.Withdrawn && ContractLetters(k.id).Count == 0, $"switching contracts off left the offer {k.phase}, or its letter");
+                    }
+                    finally
+                    {
+                        SetSwitch("roadContracts", true);
+                    }
+                }
+                // Off with nothing open: no offer, no line, no search, no random numbers.
+                SetSwitch("roadContracts", false);
+                try
+                {
+                    string rand = RandState();
+                    int candidates0 = RoadContracts.StatCandidates;
+                    Chk(bad, id, RoadContracts.TryOffer(c, now, force: true) == null && RoadContracts.TabLine(fx.payer.Settlement) == null, "an offer or a tab line with contracts off");
+                    RoadContracts.DailyCheck(c);
+                    Chk(bad, id, RoadContracts.StatCandidates == candidates0 && RandState() == rand, "the daily check searched or drew random numbers with contracts off");
+                }
+                finally
+                {
+                    SetSwitch("roadContracts", true);
+                }
+                // The decision path draws no random numbers.
+                k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null) bad.Add("roads (contracts R-T6): no offer for the random number case");
+                else
+                {
+                    string rand = RandState();
+                    RoadContracts.TestOnlyPair = null;
+                    foreach (long key in st.traffic.Keys.ToList()) RoadContracts.IsCandidate(c, st, key, home, 1000f, now, out ContractBlock _);
+                    RoadContracts.TestOnlyPair = fx.pair;
+                    RoadContracts.Price(LWRoadDefOf.DirtRoad, fx.tiles, out int _);
+                    RoadContracts.Judge(c, k, now);
+                    Chk(bad, id, k.Open && RandState() == rand, "the decision path drew random numbers, or ended an open, unjoined contract that was not overdue");
+                }
+            }
+            contractCases++;
+        }
+
+        private static void SetSwitch(string name, bool on)
+        {
+            LivingWorldSettings s = LivingWorldMod.Stored;
+            if (name == "roadContracts") s.roadContracts = on;
+            else if (name == "simulateEconomy") s.simulateEconomy = on;
+            else s.roads = on;
+        }
+
+        // R-T9
+
+        private static void ContractLines(List<string> bad, LivingWorldComponent c, ContractFixture fx)
+        {
+            const string id = "R-T9";
+            int now = Find.TickManager.TicksGame;
+            using (ContractRig rig = ContractSetup(c, fx))
+            {
+                RoadContract k = RoadContracts.Offer(c, fx.pair, now);
+                if (k == null)
+                {
+                    bad.Add("roads (contracts R-T9): no offer for the fixture pair");
+                    return;
+                }
+                // The offer text counts the gap in words ("1 link has", never "about 1 links").
+                ChoiceLetter_RoadContract offer = ContractLetters(k.id).FirstOrDefault();
+                string gap = CountLabel.Of("LW_RoadContract_Gap", k.gapEdges);
+                Chk(bad, id, offer != null && offer.Text.Resolve().Contains(gap) && !offer.Text.Resolve().Contains(" 1 links"), $"the offer text does not carry the gap '{gap}' ({k.gapEdges} links) once and in the right number");
+                Chk(bad, id, CountLabel.Of("LW_RoadContract_Gap", 1) == "1 link has no road yet" && CountLabel.Of("LW_RoadContract_Gap", 2) == "about 2 links have no road yet", "the gap text has no singular");
+                Settlement third = c.activeSettlements.Where(s => s.Active && s.Settlement.ID != fx.payer.Settlement.ID && s.Settlement.ID != fx.other.Settlement.ID).Select(s => s.Settlement).FirstOrDefault();
+                string line = RoadContracts.TabLine(fx.payer.Settlement);
+                Chk(bad, id, line != null && RoadContracts.TabLine(fx.other.Settlement) != null && line.Contains(k.amount.ToString()) && line.Contains(k.payerName), "an end of the open contract has no (or a wrong) tab line");
+                Chk(bad, id, third == null || RoadContracts.TabLine(third) == null, "a town outside the contract has a tab line");
+                Chk(bad, id, RoadContracts.Summary().Contains($"open={k.id} "), $"the summary does not name the open contract: {RoadContracts.Summary()}");
+                RoadContracts.Decline(k.id);
+                Chk(bad, id, RoadContracts.TabLine(fx.payer.Settlement) == null && RoadContracts.TabLine(fx.other.Settlement) == null, "a declined contract still has a tab line");
+                Chk(bad, id, RoadContracts.Summary().Contains("open=- "), $"the summary names an open contract after the decline: {RoadContracts.Summary()}");
+            }
+            contractCases++;
+        }
+
+        // R-T10
+
+        /// <summary>A scribe node read from a hand-written file (as the tributary migration case does).</summary>
+        private static T LoadNode<T>(string dir, string body) where T : class, IExposable
+        {
+            string file = Path.Combine(dir, "node.xml");
+            File.WriteAllText(file, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Block><rec Class=\"" + typeof(T).FullName + "\">" + body + "</rec></Block>");
+            T loaded = null;
+            Scribe.loader.InitLoading(file);
+            try
+            {
+                Scribe_Deep.Look(ref loaded, "rec");
+            }
+            finally
+            {
+                Scribe.loader.FinalizeLoading();
+            }
+            return loaded;
+        }
+
+        private static void ContractLoads(List<string> bad)
+        {
+            const string id = "R-T10";
+            if (Scribe.mode != LoadSaveMode.Inactive)
+            {
+                bad.Add("roads (contracts R-T10): a Scribe session is open");
+                return;
+            }
+            string dir = Path.Combine(Path.GetTempPath(), "lw-roadcontracts-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                RoadState old = LoadNode<RoadState>(dir, "<lastCheck>5</lastCheck>");
+                Chk(bad, id, old != null && old.contracts != null && old.contracts.Count == 0 && old.contractSkip != null && old.contractSkip.Count == 0 && old.nextContractTick == FactionState.Never,
+                    "a road state from before contracts did not load with empty lists and the grace marker");
+                Chk(bad, id, new RoadState().nextContractTick == FactionState.Never, "a new road state does not start in grace");
+                RoadContract bare = LoadNode<RoadContract>(dir, "<rc_id>7</rc_id>");
+                Chk(bad, id, bare != null && bare.id == 7 && bare.payerTownId == -1 && bare.otherTownId == -1 && bare.payerFactionId == -1 && bare.otherFactionId == -1 && bare.endedTick == -1
+                             && bare.edges != null && bare.edges.Count == 0 && bare.edgeCaravans != null && bare.edgeCaravans.Count == 0, "a contract with only an id did not load with the defaults");
+                RoadContract odd = LoadNode<RoadContract>(dir, "<rc_id>8</rc_id><rc_phase>200</rc_phase>");
+                Chk(bad, id, odd != null && odd.phase == RoadContractPhase.Void && RoadContracts.ReadPhase((byte)RoadContractPhase.Done) == RoadContractPhase.Done, "a phase out of range did not read as void");
+                RoadState two = LoadNode<RoadState>(dir,
+                    "<contracts><li Class=\"LivingWorld.RoadContract\"><rc_id>3</rc_id><rc_edges><li>11</li><li>12</li></rc_edges><rc_edgeCaravans><li>5</li></rc_edgeCaravans></li>" +
+                    "<li Class=\"LivingWorld.RoadContract\"><rc_id>9</rc_id></li></contracts>");
+                RoadContract first = two?.contracts.FirstOrDefault(x => x.id == 3), second = two?.contracts.FirstOrDefault(x => x.id == 9);
+                Chk(bad, id, first != null && second != null && first.Open && second.phase == RoadContractPhase.Void && first.edgeCaravans.Count == first.edges.Count,
+                    "two open contracts in a save did not leave the lowest id open, the other void, and the caravan list as long as the edges");
+                // Prune: the newest ended ones and the open one stay.
+                var scratch = new RoadState();
+                for (int i = 1; i <= 12; i++) scratch.contracts.Add(new RoadContract { id = i, phase = RoadContractPhase.Done, endedTick = i });
+                scratch.contracts.Add(new RoadContract { id = 100 });
+                RoadContracts.Prune(scratch);
+                Chk(bad, id, scratch.contracts.Count == RoadContracts.KeepEnded + 1 && scratch.contracts.Any(x => x.Open) && scratch.contracts.Where(x => !x.Open).All(x => x.id >= 3), "pruning did not keep the open contract and the newest ten ended ones");
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(dir, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+            contractCases++;
+        }
+
+        // R-T7 (inside the removal case)
+
+        /// <summary>An open contract and its letter, set up before "prepare for removal" and judged after it and after the save is switched back on.</summary>
+        private sealed class ContractRemoval : IDisposable
+        {
+            private readonly ContractRig rig;
+            private readonly RoadContract k;
+            private readonly LivingWorldComponent c;
+            private readonly int paid0, withdrawn0;
+            private readonly Faction payer;
+            private float treasuryBefore, refund;
+            /// <summary>The links the open contract has when the removal starts: the travelling job's first link can be laid after the offer (the contract counts it), and a withdrawn contract must not count another.</summary>
+            private int edges0;
+            private string shape;
+
+            private ContractRemoval(LivingWorldComponent c, ContractFixture fx, ContractRig rig, RoadContract k)
+            {
+                this.c = c;
+                this.rig = rig;
+                this.k = k;
+                payer = fx.payer.Settlement.Faction;
+                paid0 = RoadContracts.StatPaid;
+                withdrawn0 = RoadContracts.StatWithdrawn;
+            }
+
+            public static ContractRemoval Begin(List<string> bad, LivingWorldComponent c)
+            {
+                if (AutoTest.Plan != "normal" || !RoadContracts.Active) return null;
+                ContractFixture fx = FindContractPair(c, distinctFactions: true, avoidTiles: null);
+                if (fx == null)
+                {
+                    bad.Add($"roads (contracts R-T7): no pair of towns for the removal case: {fixtureWhy}");
+                    return null;
+                }
+                ContractRig rig = ContractSetup(c, fx);
+                RoadContract k = RoadContracts.Offer(c, fx.pair, Find.TickManager.TicksGame);
+                if (k == null)
+                {
+                    rig.Dispose();
+                    bad.Add("roads (contracts R-T7): no offer for the removal case");
+                    return null;
+                }
+                Chk(bad, "R-T7", ContractLetters(k.id).Count == 1, "the open contract has no letter before the removal");
+                return new ContractRemoval(c, fx, rig, k);
+            }
+
+            /// <summary>
+            /// Just before "prepare for removal": the payer's treasury, and what the removal itself gives back to it. An order a live figure of the payer's faction
+            /// has open (the commission case's, delivered on a later visit) is refunded to that faction's treasury (<c>Commissions.Notify_PreparedForRemoval</c>),
+            /// so only the change beyond that refund can be the contract's.
+            /// </summary>
+            public void Snapshot()
+            {
+                treasuryBefore = TreasuryOf(c, payer);
+                refund = c.figures.Where(f => f.commissionDef != null && f.commissionPrice > 0 && f.factionId == payer.loadID).Sum(f => f.commissionPrice);
+                edges0 = k.edges.Count;
+            }
+
+            /// <summary>Right after "prepare for removal".</summary>
+            public void Prepared(List<string> bad)
+            {
+                Chk(bad, "R-T7", k.phase == RoadContractPhase.Withdrawn && RoadContracts.StatWithdrawn == withdrawn0 + 1, $"after 'prepare for removal' the open contract is {k.phase}");
+                Chk(bad, "R-T7", ContractLetters(k.id).Count == 0 && !Find.Archive.ArchivablesListForReading.Any(a => a is ChoiceLetter_RoadContract l && l.contractId == k.id), "the offer letter is still on the stack or in the archive");
+                Chk(bad, "R-T7", RoadContracts.StatPaid == paid0 && Math.Abs(TreasuryOf(c, payer) - (treasuryBefore + refund)) < 0.01f && !RoadContracts.Pending,
+                    $"something was paid, or the contract is pending, after the removal (paid {paid0} -> {RoadContracts.StatPaid}, {payer.Name} treasury {treasuryBefore:F2} before the removal, " +
+                    $"{TreasuryOf(c, payer):F2} after, {refund:F2} of it the refund of open orders, pending {RoadContracts.Pending})");
+                RoadContracts.Notify_PlayerNewEdge(null, 1L);
+                RoadContracts.TickCheck(c);
+                RoadContracts.DailyCheck(c);
+                shape = $"{k.phase}/{k.edges.Count}/{RoadContracts.StatWithdrawn}/{RoadContracts.StatPaid}/{RoadContracts.Pending}";
+                Chk(bad, "R-T7", shape == $"{RoadContractPhase.Withdrawn}/{edges0}/{withdrawn0 + 1}/{paid0}/False", $"the checks after the removal changed something ({shape}; the contract had {edges0} links before the removal)");
+            }
+
+            /// <summary>After the case's own re-enable steps.</summary>
+            public void Reenabled(List<string> bad)
+            {
+                Chk(bad, "R-T7", k.phase == RoadContractPhase.Withdrawn && RoadContracts.OpenContract() == null, $"after the save was switched back on the contract is {k.phase}");
+                contractCases++;
+            }
+
+            public void Dispose() => rig.Dispose();
+        }
+
+        // R-T8 and R-T11 (live: the halfway save)
+
+        /// <summary>
+        /// A contract paid and one left open with its whole road laid cross the halfway save (the open one is paid by the component's own first daily
+        /// step after the reload, with no new link: the unsaved pending flag is gone; judged in <see cref="Finish"/>); the same scheduler then makes an
+        /// offer on its own, with no test call, before the end. The first live daily check must only have set the grace. The setup runs ahead of every
+        /// module's pre-save snapshot (see <c>Register</c>), and nothing is paid inside an AfterReload hook.
+        /// </summary>
+        private static class ContractLive
+        {
+            private static ContractRig first, second;
+            private static int xId = -1, zId = -1, reloadTick, offered0, paid0, named0, deeds0;
+            private static string deedText;
+            private static long secondPair = -1;
+            private static List<int> zTiles = new List<int>();
+            private static bool began, zBaselined;
+            private static readonly List<string> problems = new List<string>();
+            /// <summary>Why the scheduler case (R-T11) had no second pair of towns to run on (the search's tally); null when it ran.</summary>
+            private static string secondSkip;
+
+            /// <summary>R-T11 found no second pair in this world: a logged skip, one case fewer.</summary>
+            internal static bool Skipped => secondSkip != null;
+
+            private static bool Applies => AutoTest.Plan == "normal" && AutoTest.Days >= 4 && RoadContracts.Active;
+
+            private static void Lower()
+            {
+                LivingWorldTuningDef t = Tuning.T;
+                t.roadContractReserve = 0f;
+                t.roadContractMinPay = 10;
+                t.roadContractPayFactor = 0.01f;
+                // The live rigs are not controlled: what a payment gives must not reach the world the other modules read (BridgeChecks' ally transition).
+                t.roadContractGoodwill = 0;
+                t.roadContractFame = 0f;
+            }
+
+            public static void Notify_BeforeSave()
+            {
+                if (!Applies) return;
+                began = true;
+                try
+                {
+                    BeforeSave();
+                }
+                catch (Exception e)
+                {
+                    problems.Add($"roads (contracts live): {e.GetType().Name}: {e.Message} (before the save)");
+                }
+                finally
+                {
+                    first?.RestoreTuning();
+                }
+            }
+
+            private static void BeforeSave()
+            {
+                LivingWorldComponent c = LivingWorldComponent.Instance;
+                RoadState st = c.roadState;
+                int now = Find.TickManager.TicksGame;
+                // R-T11, part 1: the first live daily check set the grace and searched nothing.
+                if (st.nextContractTick == FactionState.Never || st.nextContractTick <= now || RoadContracts.StatOffered != 0 || RoadContracts.StatCandidates != 0)
+                    problems.Add($"roads (contracts R-T11): before the save the next offer is {(st.nextContractTick == FactionState.Never ? "never set" : (st.nextContractTick - now).ToString() + " ticks away")}, offered {RoadContracts.StatOffered}, candidates {RoadContracts.StatCandidates}: the first daily check did not only set the grace");
+                var avoid = new HashSet<int>(Live.UsedTiles());
+                if (Neighbourhood.Home != null) avoid.Add(Neighbourhood.Home.Tile.tileId);
+                ContractFixture fz = FindContractPair(c, distinctFactions: true, avoidTiles: avoid);
+                if (fz == null)
+                {
+                    problems.Add($"roads (contracts R-T8): no pair of towns for the save case: {fixtureWhy}");
+                    return;
+                }
+                first = new ContractRig(fz, controlled: false);
+                Lower();
+                RoadContracts.TestRange = 1000f;
+                RoadContracts.TestOnlyPair = fz.pair;
+                first.Block();
+                // X: paid, its road put back at once.
+                RoadContract x = RoadContracts.Offer(c, fz.pair, now);
+                if (x == null)
+                {
+                    problems.Add("roads (contracts R-T8): no first offer");
+                    return;
+                }
+                xId = x.id;
+                LayRoute(first, PlanFor(fz), null);
+                RoadContracts.Judge(c, x, now);
+                if (x.phase != RoadContractPhase.Done || !x.paid) problems.Add($"roads (contracts R-T8): the first contract is {x.phase} (paid {x.paid}) before the save");
+                first.RestoreLinks();
+                // Z: its whole road is laid, and it is not judged.
+                RoadContract z = RoadContracts.Offer(c, fz.pair, now);
+                if (z == null)
+                {
+                    problems.Add("roads (contracts R-T8): no second offer");
+                    return;
+                }
+                zId = z.id;
+                zTiles = PlanFor(fz);
+                LayRoute(first, zTiles, null);
+                if (z.edges.Count == 0 || !RoadContracts.Pending) problems.Add($"roads (contracts R-T8): the open contract has {z.edges.Count} links, pending {RoadContracts.Pending}");
+                Log.Message($"{Tag}contracts live: {xId} paid, {zId} open with {z.edges.Count} links on {fz.payer.Settlement.Label}-{fz.other.Settlement.Label}");
+            }
+
+            public static void Notify_Reloaded()
+            {
+                if (!began) return;
+                try
+                {
+                    Reloaded();
+                }
+                catch (Exception e)
+                {
+                    problems.Add($"roads (contracts live): {e.GetType().Name}: {e.Message} (after the reload)");
+                }
+            }
+
+            private static void Reloaded()
+            {
+                LivingWorldComponent c = LivingWorldComponent.Instance;
+                RoadState st = c.roadState;
+                int now = Find.TickManager.TicksGame;
+                RoadContract x = RoadContracts.ById(xId), z = RoadContracts.ById(zId);
+                if (x == null || z == null)
+                {
+                    problems.Add($"roads (contracts R-T8): a contract is gone after the reload (x {x != null}, z {z != null})");
+                    return;
+                }
+                // Baselines now: the statics were reset by the new component.
+                paid0 = RoadContracts.StatPaid;
+                named0 = DoneEntries(c, z.payerTownName, z.otherTownName);
+                deedText = "LW_RoadContract_Deed".Translate(z.payerTownName, z.otherTownName).Resolve();
+                deeds0 = DeedsWith(c, deedText);
+                var bad = new List<string>();
+                Chk(bad, "R-T8", !RoadContracts.Pending && z.Open && z.edges.Count > 0 && z.edgeCaravans.Count == z.edges.Count, $"after the reload the open contract is {z.phase} with {z.edges.Count} links, pending {RoadContracts.Pending}");
+                Chk(bad, "R-T8", x.phase == RoadContractPhase.Done && x.paid && named0 == 1, $"after the reload the first contract is {x.phase} (paid {x.paid}) with {named0} chronicle entries for its towns");
+                RoadContracts.TickCheck(c);
+                Chk(bad, "R-T8", z.Open, "the tick check judged an open contract that had no new link");
+                problems.AddRange(bad);
+                zBaselined = true;
+                // The road-complete contract is left to the component's own daily step (judged in Finish). Its payment must not reach the world: the
+                // live goodwill and fame go off again (the BeforeSave hook put the tuning back after the save) until the rigs are disposed, the second
+                // one made first so that it saves the real values.
+                // R-T11, part 2: due now, nobody calls an offer API.
+                var avoid = new HashSet<int>(Live.UsedTiles());
+                avoid.UnionWith(zTiles);
+                if (Neighbourhood.Home != null) avoid.Add(Neighbourhood.Home.Tile.tileId);
+                ContractFixture fw = FindContractPair(c, distinctFactions: true, avoidTiles: avoid);
+                if (fw == null)
+                {
+                    // A world with too few friendly pairs has none: R-T11 is skipped (and R-T8's repeat check still runs). A pair the search did find must never be dropped.
+                    if (lastFound) problems.Add("roads (contracts R-T11): skipped although a pair was found");
+                    else if (!ForeignModActive()) problems.Add($"roads (contracts R-T11): no second pair in a world with no mod besides ours, which has one: {fixtureWhy}");
+                    else
+                    {
+                        secondSkip = fixtureWhy;
+                        Log.Message($"{Tag}contract R-T11: SKIP no second pair: {fixtureWhy}");
+                    }
+                    Lower();
+                    return;
+                }
+                second = new ContractRig(fw, controlled: false);
+                Lower();
+                RoadContracts.TestRange = 1000f;
+                RoadContracts.TestOnlyPair = fw.pair;
+                second.Block();
+                st.nextContractTick = now;
+                secondPair = fw.pair;
+                reloadTick = now;
+                offered0 = RoadContracts.StatOffered;
+            }
+
+            /// <summary>A mod besides the game's own, ours and Harmony is active: only such a world may lack a second pair (R-T11's skip); the plain world must give one.</summary>
+            private static bool ForeignModActive() =>
+                ModsConfig.ActiveModsInLoadOrder.Any(m => !m.Official && m.PackageIdNonUnique != "urekd.livingworld" && m.PackageIdNonUnique != "brrainz.harmony");
+
+            /// <summary>R-T8 after the reload: the open contract with its road laid was paid, once, by the component's own daily step.</summary>
+            private static void JudgeReloaded(List<string> bad)
+            {
+                RoadContract z = RoadContracts.ById(zId);
+                if (!zBaselined || z == null) return;
+                LivingWorldComponent c = LivingWorldComponent.Instance;
+                Chk(bad, "R-T8", z.phase == RoadContractPhase.Done && z.paid && RoadContracts.StatPaid == paid0 + 1, $"the daily step after the reload left the road-complete contract {z.phase} (paid {z.paid}, {RoadContracts.StatPaid - paid0} payments)");
+                Chk(bad, "R-T8", DoneEntries(c, z.payerTownName, z.otherTownName) == named0 + 1, "the second contract is not chronicled once");
+                Chk(bad, "R-T8", DeedsWith(c, deedText) == deeds0, "a deed was given for links no caravan is known to have made");
+                // The silver, the treasury and the drop pod are not read here: the simulation moves the treasury every day and the pod lands within the
+                // hour (R-T3 holds the debit and the pod to the exact amount).
+            }
+
+            /// <summary>After the R-T11 reading (a daily check may offer): one more daily check changes nothing of the paid contract.</summary>
+            private static void RepeatDaily(List<string> bad)
+            {
+                RoadContract z = RoadContracts.ById(zId);
+                if (!zBaselined || z == null) return;
+                LivingWorldComponent c = LivingWorldComponent.Instance;
+                RoadContracts.DailyCheck(c);
+                Chk(bad, "R-T8", RoadContracts.StatPaid == paid0 + 1 && DoneEntries(c, z.payerTownName, z.otherTownName) == named0 + 1, "a repeated daily check paid again");
+                contractCases++;
+            }
+
+            /// <summary>End of the run, before the controlled cases: the real daily check must have made the offer.</summary>
+            public static IEnumerable<string> Finish()
+            {
+                var bad = new List<string>(problems);
+                try
+                {
+                    if (!began) return bad;
+                    JudgeReloaded(bad);
+                    if (second == null && secondSkip == null)
+                    {
+                        bad.Add("roads (contracts R-T11): the scheduler case never started");
+                        return bad;
+                    }
+                    if (second != null)
+                    {
+                        RoadState st = LivingWorldComponent.Instance.roadState;
+                        RoadContract made = st.contracts.FirstOrDefault(k => k.PairKey == secondPair && k.offeredTick >= reloadTick);
+                        if (made == null) bad.Add("roads (contracts R-T11): the daily check made no offer on the due pair");
+                        else
+                        {
+                            Chk(bad, "R-T11", RoadContracts.StatOffered == offered0 + 1, $"the offers rose by {RoadContracts.StatOffered - offered0}, not one");
+                            Chk(bad, "R-T11", !made.Open || ContractLetters(made.id).Count == 1, "the open offer has no letter on the stack");
+                            Log.Message($"{Tag}contracts live: the daily check offered {made.payerTownName} pays {made.amount} for {made.otherTownName} ({made.phase})");
+                        }
+                    }
+                    RepeatDaily(bad);
+                    if (second != null) contractCases++;
+                }
+                finally
+                {
+                    second?.Dispose();
+                    second = null;
+                    first?.Dispose();
+                    first = null;
+                }
+                return bad;
+            }
+        }
+
         // ---- Live caravans (normal plan) ----
 
         /// <summary>
@@ -1541,6 +3081,13 @@ namespace LivingWorld.Testing
             private static (int a, int b, RoadDef was)? prelaid;
 
             private static bool Applies => AutoTest.Days >= 4;
+
+            /// <summary>The tiles of the live road cases' routes (the contract cases keep their own roads clear of them).</summary>
+            public static IEnumerable<int> UsedTiles()
+            {
+                foreach (Case k in all)
+                    foreach (int t in k.route) yield return t;
+            }
 
             private static Caravan CaravanOf(Case k)
             {

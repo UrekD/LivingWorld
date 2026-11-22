@@ -287,6 +287,8 @@ namespace LivingWorld
         public static LetterDef LW_RulerAudience;
         public static LetterDef LW_VisitorPlea;
         public static LetterDef LW_Commission;
+        public static LetterDef LW_TributaryWar;
+        public static LetterDef LW_TributaryThreat;
 
         static LWLetterDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWLetterDefOf));
     }

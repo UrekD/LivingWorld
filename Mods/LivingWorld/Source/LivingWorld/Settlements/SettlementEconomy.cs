@@ -131,6 +131,14 @@ namespace LivingWorld
         public static float RegrowthTarget(CompSettlementLife s, FactionState fs, bool atWar, bool includePay = true) =>
             TargetGarrison(s, fs, includePay) * (atWar ? WarGarrisonFactor : 1f);
 
+        /// <summary>
+        /// The unrest a town drifts toward: hunger, war and poverty, plus resentment of its rulers. Resentment is the stronger of the occupation and the faith
+        /// (Ideology) term, never their sum: a freshly conquered town of another faith is no angrier than any occupied town. The faith term is 0 when inert,
+        /// so the resentment is then the occupation alone.
+        /// </summary>
+        internal static float UnrestTarget(float hungerShare, bool atWar, float prosperity, float occupation, float faithTerm, float tributaryTerm = 0f) =>
+            Mathf.Clamp01(0.6f * hungerShare + (atWar ? 0.1f : 0f) + (0.5f - prosperity) * 0.3f + Mathf.Max(occupation, faithTerm) + tributaryTerm);
+
         /// <summary>One day of life. Returns the tier change (+1 grew, -1 shrank, 0 none) for the chronicle.</summary>
         public static int DailyStep(CompSettlementLife s, FactionState fs, float pace, bool atWar)
         {
@@ -192,7 +200,7 @@ namespace LivingWorld
             // Unrest: famine and war raise it, prosperity calms it.
             // Occupied towns resent their new masters for years.
             float occupation = s.Occupied && SimClock.Now - s.occupiedSinceTicks < GenDate.TicksPerYear * 3 ? 0.45f : 0f;
-            float unrestTarget = Mathf.Clamp01(0.6f * hungerShare + (atWar ? 0.1f : 0f) + (0.5f - s.prosperity) * 0.3f + occupation + Tributaries.UnrestTerm(s));
+            float unrestTarget = UnrestTarget(hungerShare, atWar, s.prosperity, occupation, Faiths.UnrestTerm(s), Tributaries.UnrestTerm(s));
             if (s.originalFactionId < 0) s.originalFactionId = s.Settlement.Faction?.loadID ?? -1;
             s.unrest = Mathf.Clamp01(Mathf.MoveTowards(s.unrest, unrestTarget, 0.02f * pace));
             // Garrison recovers toward its target (recruiting), or shrinks if over it.

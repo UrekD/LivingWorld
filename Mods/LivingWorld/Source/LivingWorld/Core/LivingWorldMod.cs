@@ -1,3 +1,5 @@
+using HarmonyLib;
+using System.Linq;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -7,7 +9,7 @@ namespace LivingWorld
     public enum LetterPolicy : byte { Off, Digest, All }
 
     /// <summary>What the world map overlay shows (one at a time). Saved as an int, so the order is a format: append only.</summary>
-    public enum WorldOverlayMode : byte { Off, Borders, WarFronts, Trade, Prosperity, Shortage }
+    public enum WorldOverlayMode : byte { Off, Borders, WarFronts, Trade, Prosperity, Shortage, Faiths }
 
     public class LivingWorldSettings : ModSettings
     {
@@ -21,14 +23,38 @@ namespace LivingWorld
         public bool tributaries = true;
         /// <summary>The colony may pay a faction to send a war band against a town of a common enemy (Story/HiredBands.cs); needs diplomacy, parties and warfare too.</summary>
         public bool hireWarBands = true;
+        /// <summary>Weapons (and medicine) the colony sells or gives a town whose faction is at war strengthen its defence and anger its enemies (Economy/ArmsTrade.cs).</summary>
+        public bool armsTrade = true;
+        /// <summary>A war band camps before a village or bigger for a day or two before it storms, the colony is told of marches on friends, and a caravan can attack the camp (Parties/Sieges.cs).</summary>
+        public bool sieges = true;
+        /// <summary>A faction that lost towns it founded has a claim on them: relations with the holder sour, rulers vow to take them back, wars are declared for their return, and war bands prefer those towns (Factions/Claims.cs).</summary>
+        public bool reclaimWars = true;
         public bool worldParties = true;
         public bool raidsAsWarBands = true;
+        /// <summary>Military aid (the comms console, the storyteller's reinforcements) comes from a real town of the ally (Incidents/MilitaryAid.cs).</summary>
+        public bool aidFromTowns = true;
+        /// <summary>Request trader lets the colony pick the town that sends the caravan, which walks from there (Incidents/RequestedTraders.cs).</summary>
+        public bool requestedCaravansWalk = true;
         public bool marketPrices = true;
         public bool figures = true;
+        /// <summary>Vanilla special trade requests come mostly from towns that are short of something and ask for it; filling one restocks the town and raises the colony's fame there (Incidents/TradeRequests.cs).</summary>
+        public bool questsReadWorld = true;
+        /// <summary>A merchant who visits the colony can be asked to bring goods from their town's spare stores on a later visit, paid on arrival (People/PurchaseOrders.cs).</summary>
+        public bool purchaseOrders = true;
         public bool borders = true;
         public bool roads = true;
+        /// <summary>Towns near the colony that trade a lot but cannot build a road may pay it to build one (Systems/RoadContracts.cs); needs roads and the economy.</summary>
+        public bool roadContracts = true;
         /// <summary>Maps of NPC towns are generated from the town's state (Settlements/TownMaps.cs).</summary>
         public bool townMaps = true;
+        /// <summary>Freed captives living in a hostile town thin its defence when the colony attacks it; colonists feel the attack on their home or their parent's town (People/FriendsInside.cs).</summary>
+        public bool friendsInside = true;
+        /// <summary>A warlord, ruler or ruler's close kin held in the colony's cells keeps their town's war bands away (they come from its other towns), renews the ransom offer, offers peace and brings a rescue band in time (Story/Hostages.cs).</summary>
+        public bool hostages = true;
+        /// <summary>Faiths spread between towns and shape relations (Ideology only; Factions/Faiths.cs).</summary>
+        public bool faiths = true;
+        /// <summary>Every town keeps a mix of xenotypes that its group generation uses (Biotech only; Settlements/Peoples.cs).</summary>
+        public bool xenotypes = true;
         // Presentation
         public LetterPolicy letterPolicy = LetterPolicy.Digest;
         public int digestDays = 5;
@@ -50,13 +76,13 @@ namespace LivingWorld
         /// <summary>The overlay mode, clamped to the enum.</summary>
         public WorldOverlayMode overlayMode
         {
-            get => (WorldOverlayMode)Mathf.Clamp(overlayModeRaw, 0, (int)WorldOverlayMode.Shortage);
+            get => (WorldOverlayMode)Mathf.Clamp(overlayModeRaw, 0, (int)WorldOverlayMode.Faiths);
             set => overlayModeRaw = (int)value;
         }
 
         /// <summary>A settings file from before the overlay modes has no mode (-1): the old checkbox decides. A value outside the enum is treated the same.</summary>
         internal static int MigrateOverlayMode(int raw, bool showBorders) =>
-            raw >= 0 && raw <= (int)WorldOverlayMode.Shortage ? raw : (int)(showBorders ? WorldOverlayMode.Borders : WorldOverlayMode.Off);
+            raw >= 0 && raw <= (int)WorldOverlayMode.Faiths ? raw : (int)(showBorders ? WorldOverlayMode.Borders : WorldOverlayMode.Off);
 
         public override void ExposeData()
         {
@@ -67,13 +93,25 @@ namespace LivingWorld
             Scribe_Values.Look(ref allowExpansion, "allowExpansion", true);
             Scribe_Values.Look(ref tributaries, "tributaries", true);
             Scribe_Values.Look(ref hireWarBands, "hireWarBands", true);
+            Scribe_Values.Look(ref armsTrade, "armsTrade", true);
+            Scribe_Values.Look(ref sieges, "sieges", true);
+            Scribe_Values.Look(ref reclaimWars, "reclaimWars", true);
             Scribe_Values.Look(ref worldParties, "worldParties", true);
             Scribe_Values.Look(ref raidsAsWarBands, "raidsAsWarBands", true);
+            Scribe_Values.Look(ref aidFromTowns, "aidFromTowns", true);
+            Scribe_Values.Look(ref requestedCaravansWalk, "requestedCaravansWalk", true);
             Scribe_Values.Look(ref marketPrices, "marketPrices", true);
             Scribe_Values.Look(ref figures, "figures", true);
+            Scribe_Values.Look(ref questsReadWorld, "questsReadWorld", true);
+            Scribe_Values.Look(ref purchaseOrders, "purchaseOrders", true);
             Scribe_Values.Look(ref borders, "borders", true);
             Scribe_Values.Look(ref roads, "roads", true);
+            Scribe_Values.Look(ref roadContracts, "roadContracts", true);
             Scribe_Values.Look(ref townMaps, "townMaps", true);
+            Scribe_Values.Look(ref friendsInside, "friendsInside", true);
+            Scribe_Values.Look(ref hostages, "hostages", true);
+            Scribe_Values.Look(ref faiths, "faiths", true);
+            Scribe_Values.Look(ref xenotypes, "xenotypes", true);
             Scribe_Values.Look(ref letterPolicy, "letterPolicy", LetterPolicy.Digest);
             Scribe_Values.Look(ref digestDays, "digestDays", 5);
             // Kept in step for older builds. Scribe_Values writes it only when false: an older build reads a missing one as true.
@@ -102,8 +140,8 @@ namespace LivingWorld
         /// <summary>Everything switched off: what a save prepared for removing the mod runs with.</summary>
         private static readonly LivingWorldSettings Off = new LivingWorldSettings
         {
-            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, tributaries = false, hireWarBands = false,
-            worldParties = false, raidsAsWarBands = false, marketPrices = false, figures = false, borders = false, roads = false, townMaps = false, showBorders = false, letterPolicy = LetterPolicy.Off,
+            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, tributaries = false, hireWarBands = false, armsTrade = false, sieges = false, reclaimWars = false,
+            worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, showBorders = false, letterPolicy = LetterPolicy.Off,
             overlayModeRaw = (int)WorldOverlayMode.Off,
         };
 
@@ -145,34 +183,108 @@ namespace LivingWorld
             int n = 0;
             // Before the parties go: contracts under way end here, not as a band or an envoy lost on the road.
             HiredBands.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            RequestedTraders.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // requested caravans on the road go back to vanilla's queue
             foreach (WorldParty p in WorldParty.All.ToArray())
             {
                 p.Destroy();
                 n++;
             }
             // Letters of our own class would not load without the mod (the archive keeps them too).
-            // Every letter class of this mod (tribute, ransom, audience, plea): marked answered so removing it fires nothing.
+            // Every letter class of this mod (tribute, ransom, audience, plea, a free town's war and threat): marked answered so removing it fires nothing.
             foreach (Letter l in Find.LetterStack.LettersListForReading.ToArray())
                 if (l.GetType().Assembly == typeof(LivingWorldMod).Assembly)
                 {
                     if (l is ChoiceLetter_TributeDemand t) t.answered = true;
                     if (l is ChoiceLetter_RulerAudience r) r.answered = true;
+                    if (l is ChoiceLetter_TributaryWar w) w.MarkAnswered();
+                    if (l is ChoiceLetter_TributaryThreat th) th.MarkAnswered();
                     Find.LetterStack.RemoveLetter(l);
                 }
             foreach (IArchivable a in Find.Archive.ArchivablesListForReading.ToArray())
                 if (a.GetType().Assembly == typeof(LivingWorldMod).Assembly) Find.Archive.Remove(a);
             Tributaries.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            Commissions.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            PurchaseOrders.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            RoadContracts.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            FriendsInside.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // also resets its statics (its own three thoughts are covered below as well)
+            Sieges.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            RemoveOwnThoughts();
+            RemoveOwnInteractions();
+            LivingWorldComponent.Instance.followed.Clear(); // no follow letters while a prepared save still runs
+            Follows.Revision++;
             LivingWorldComponent.Instance.preparedForRemoval = true;
             Territory.Clear();
             Roads.Notify_PreparedForRemoval();
             Messages.Message("LW_Settings_PreparedRemoval".Translate(n), MessageTypeDefOf.TaskCompletion, historical: false);
         }
 
+        /// <summary>
+        /// Takes every memory whose def this mod added (<see cref="Def.modContentPack"/> is its pack: the LW_ thoughts of Defs/Thoughts) from every pawn that can be saved
+        /// (world pawns alive or dead, caravans, maps, passengers of world parties, temporary pawns), so a save loaded without the mod has no unknown ThoughtDef.
+        /// Situational thoughts are not saved, and the mod has no hediff, trait or record defs (the interactions are <see cref="RemoveOwnInteractions"/>). Returns how many memories went.
+        /// </summary>
+        internal static int RemoveOwnThoughts()
+        {
+            ModContentPack pack = LoadedModManager.GetMod<LivingWorldMod>()?.Content;
+            if (pack == null) return 0;
+            int n = 0;
+            foreach (Pawn p in PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead.ToList())
+            {
+                MemoryThoughtHandler memories = p.needs?.mood?.thoughts?.memories;
+                if (memories == null) continue;
+                foreach (Thought_Memory m in memories.Memories.Where(m => m.def?.modContentPack == pack).ToList())
+                {
+                    memories.RemoveMemory(m);
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// The two vanilla fields <see cref="RemoveOwnInteractions"/> reads. Held in a class of their own (initialised on first use, not with the Mod class): FieldRefAccess throws for a
+        /// field a game patch renamed, and that must break the removal only, not the mod.
+        /// </summary>
+        private static class RemovalAccess
+        {
+            internal static readonly AccessTools.FieldRef<PlayLogEntry_Interaction, InteractionDef> PlayLogInteraction =
+                AccessTools.FieldRefAccess<PlayLogEntry_Interaction, InteractionDef>("intDef");
+            internal static readonly AccessTools.FieldRef<Pawn_InteractionsTracker, InteractionDef> LastInteraction =
+                AccessTools.FieldRefAccess<Pawn_InteractionsTracker, InteractionDef>("lastInteractionDef");
+        }
+
+        /// <summary>
+        /// Takes the mod's interactions (the world talk and the visitors' news, <see cref="InteractionDef"/>s of its pack) out of what is saved: the play log entries of them and the last
+        /// interaction a pawn remembers (null is its state before any), since a save loaded without the mod has no such InteractionDef. Returns how many went.
+        /// </summary>
+        internal static int RemoveOwnInteractions()
+        {
+            ModContentPack pack = LoadedModManager.GetMod<LivingWorldMod>()?.Content;
+            if (pack == null) return 0;
+            int n = Find.PlayLog?.AllEntries.RemoveAll(e => e is PlayLogEntry_Interaction i && RemovalAccess.PlayLogInteraction(i)?.modContentPack == pack) ?? 0;
+            foreach (Pawn p in PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead.ToList())
+            {
+                Pawn_InteractionsTracker t = p.interactions;
+                if (t == null || RemovalAccess.LastInteraction(t)?.modContentPack != pack) continue;
+                RemovalAccess.LastInteraction(t) = null;
+                n++;
+            }
+            return n;
+        }
+
+        // The window is a scroll view: the first column alone is taller than the 584 px the mod settings dialog gives (a toggle past the bottom could not be
+        // clicked). The height is the tallest column of the last frame, so the first frame clips and every later one shows it all.
+        private Vector2 settingsScroll;
+        private float settingsHeight;
+
         public override void DoSettingsWindowContents(Rect inRect)
         {
             LivingWorldSettings s = stored;
-            var list = new Listing_Standard { ColumnWidth = (inRect.width - 34f) / 2f };
-            list.Begin(inRect);
+            bool contractsOn = Current.ProgramState == ProgramState.Playing && RoadContracts.Active;
+            var view = new Rect(0f, 0f, inRect.width - 16f, Mathf.Max(settingsHeight, inRect.height));
+            Widgets.BeginScrollView(inRect, ref settingsScroll, view);
+            var list = new Listing_Standard { ColumnWidth = (view.width - 34f) / 2f, maxOneColumn = true };
+            list.Begin(view);
             list.Label("LW_Settings_Simulation".Translate());
             bool economy = s.simulateEconomy;
             list.CheckboxLabeled("LW_Settings_Economy".Translate(), ref s.simulateEconomy, "LW_Settings_EconomyDesc".Translate());
@@ -182,18 +294,53 @@ namespace LivingWorld
             list.CheckboxLabeled("LW_Settings_Conquest".Translate(), ref s.allowConquest, "LW_Settings_ConquestDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Tributaries".Translate(), ref s.tributaries, "LW_Settings_TributariesDesc".Translate());
             list.CheckboxLabeled("LW_Settings_HireBands".Translate(), ref s.hireWarBands, "LW_Settings_HireBandsDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_ArmsTrade".Translate(), ref s.armsTrade, "LW_Settings_ArmsTradeDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_Sieges".Translate(), ref s.sieges, "LW_Settings_SiegesDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_ReclaimWars".Translate(), ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Expansion".Translate(), ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Parties".Translate(), ref s.worldParties, "LW_Settings_PartiesDesc".Translate());
             list.CheckboxLabeled("LW_Settings_WarBands".Translate(), ref s.raidsAsWarBands, "LW_Settings_WarBandsDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_AidFromTowns".Translate(), ref s.aidFromTowns,
+                "LW_Settings_AidFromTownsDesc".Translate(Tuning.T.aidShare.ToStringPercent(), Tuning.T.aidReachFoot.ToString("0"), Tuning.T.aidReachAir.ToString("0")));
+            list.CheckboxLabeled("LW_Settings_RequestedCaravansWalk".Translate(), ref s.requestedCaravansWalk, "LW_Settings_RequestedCaravansWalkDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Markets".Translate(), ref s.marketPrices, "LW_Settings_MarketsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Figures".Translate(), ref s.figures, "LW_Settings_FiguresDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_QuestsReadWorld".Translate(), ref s.questsReadWorld, "LW_Settings_QuestsReadWorldDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_PurchaseOrders".Translate(), ref s.purchaseOrders, "LW_Settings_PurchaseOrdersDesc".Translate());
             bool borders = s.borders;
             list.CheckboxLabeled("LW_Settings_Borders".Translate(), ref s.borders, "LW_Settings_BordersDesc".Translate());
             if (s.borders != borders) Territory.Notify_BordersSettingChanged();
             bool roads = s.roads;
             list.CheckboxLabeled("LW_Settings_Roads".Translate(), ref s.roads, "LW_Settings_RoadsDesc".Translate());
             if (s.roads != roads) Roads.Notify_RoadsSettingChanged();
+            list.CheckboxLabeled("LW_Settings_RoadContracts".Translate(), ref s.roadContracts, "LW_Settings_RoadContractsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_TownMaps".Translate(), ref s.townMaps, "LW_Settings_TownMapsDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_FriendsInside".Translate(), ref s.friendsInside,
+                "LW_Settings_FriendsInsideDesc".Translate(Tuning.T.friendsPerFigure.ToStringPercent(), Tuning.T.friendsMaxShare.ToStringPercent()));
+            list.CheckboxLabeled("LW_Settings_Hostages".Translate(), ref s.hostages, "LW_Settings_HostagesDesc".Translate());
+            list.Gap(6f);
+            list.Label("LW_Settings_Dlc".Translate());
+            if (ModsConfig.IdeologyActive)
+            {
+                bool faiths = s.faiths;
+                list.CheckboxLabeled("LW_Settings_Faiths".Translate(), ref s.faiths, "LW_Settings_FaithsDesc".Translate());
+                if (s.faiths != faiths && Current.ProgramState == ProgramState.Playing) WorldOverlay.InvalidateAll(); // the faiths layer must not keep its colours
+            }
+            else
+            {
+                // The part needs its DLC: shown, greyed, and not switchable.
+                GUI.color = Color.gray;
+                list.Label("LW_Settings_Faiths".Translate() + " (" + "LW_Settings_NeedsDlc".Translate("Ideology") + ")", tooltip: "LW_Settings_FaithsDesc".Translate());
+                GUI.color = Color.white;
+            }
+            if (ModsConfig.BiotechActive)
+                list.CheckboxLabeled("LW_Settings_Xenotypes".Translate(), ref s.xenotypes, "LW_Settings_XenotypesDesc".Translate());
+            else
+            {
+                GUI.color = Color.gray;
+                list.Label("LW_Settings_Xenotypes".Translate() + " (" + "LW_Settings_NeedsDlc".Translate("Biotech") + ")", tooltip: "LW_Settings_XenotypesDesc".Translate());
+                GUI.color = Color.white;
+            }
             list.NewColumn();
             list.Label("LW_Settings_Presentation".Translate());
             if (list.ButtonTextLabeled("LW_Settings_Letters".Translate(), ("LW_LetterPolicy_" + s.letterPolicy).Translate()))
@@ -234,7 +381,10 @@ namespace LivingWorld
                 Territory.Rebuild(comp); // a fresh picture before anything reads it
                 Messages.Message("LW_Settings_ReEnabled".Translate(), MessageTypeDefOf.TaskCompletion, historical: false);
             }
+            if (contractsOn && !RoadContracts.Active) RoadContracts.Notify_SwitchedOff();
+            settingsHeight = list.MaxColumnHeightSeen + 6f;
             list.End();
+            Widgets.EndScrollView();
         }
     }
 }

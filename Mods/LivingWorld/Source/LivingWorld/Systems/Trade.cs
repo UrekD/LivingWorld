@@ -112,6 +112,8 @@ namespace LivingWorld
             profit = amount * Mathf.Max(0.1f, price - 0.8f);
             Diplomacy.AddTrade(seller?.Faction, buyer.Settlement.Faction, amount);
             Roads.NoteDelivery(seller, buyer.Settlement, amount);
+            Faiths.Notify_Delivery(seller, buyer, amount);
+            Peoples.Notify_Delivery(seller, buyer, amount);
         }
 
         public static void Earn(LivingWorldComponent comp, Settlement home, float profit, float volume)

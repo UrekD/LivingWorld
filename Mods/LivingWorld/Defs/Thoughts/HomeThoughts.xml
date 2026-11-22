@@ -74,4 +74,44 @@
       </li>
     </stages>
   </ThoughtDef>
+  <ThoughtDef>
+    <defName>LW_AttackedMyHome</defName>
+    <durationDays>10</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>we attacked my home town</label>
+        <description>Our colony attacked the town I come from. I still know people there.</description>
+        <baseMoodEffect>-4</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
+  <ThoughtDef>
+    <defName>LW_AttackedKinHome</defName>
+    <durationDays>15</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>we attacked the town where {0} lives</label>
+        <description>My family lives in that town, and we attacked it anyway.</description>
+        <baseMoodEffect>-8</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
+  <!-- No "Died" in the defName: Kin.Notify_HomeRazed gives the vanilla parent grief unless a memory about the parent has it. -->
+  <ThoughtDef>
+    <defName>LW_KinFellInOurAttack</defName>
+    <durationDays>30</durationDays>
+    <stackLimit>1</stackLimit>
+    <nullifyingHediffs>
+      <li MayRequire="Ludeon.RimWorld.Anomaly">Inhumanized</li>
+    </nullifyingHediffs>
+    <stages>
+      <li>
+        <label>{0} died when we destroyed their town</label>
+        <description>We destroyed the town my family lived in, and now they are dead. I will not forgive that easily.</description>
+        <baseMoodEffect>-10</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
 </Defs>

@@ -10,14 +10,22 @@ namespace LivingWorld.Testing
     /// <summary>
     /// Plan "spaceports": builds a powered spaceport (landing pad, beacon, power, conduits) at the start and expects
     /// visitors to come by shuttle (Spaceports' own arrivals, tagged by our contexts) instead of walking the world map.
+    /// Plan "outposts": Vanilla Outposts Expanded outposts and ruins in founding and territory (see <see cref="OutpostCases"/>).
+    /// Plan "compat": the mods that overlap Living World most, by group (CompatChecks.WaveC.cs).
     /// </summary>
-    public static class CompatChecks
+    public static partial class CompatChecks
     {
         private static bool shuttleSeen, flown;
         private static int built;
 
         public static void Register()
         {
+            AutoTest.BeforeSave.Add(RelationAudit.BeforeSave); // every plan: which relations point at pawns the save will not keep (a log line, never a problem)
+            if (AutoTest.Plan == "compat")
+            {
+                RegisterWaveC();
+                return;
+            }
             if (AutoTest.Plan == "demands")
             {
                 var problems = new List<string>();
@@ -133,6 +141,11 @@ namespace LivingWorld.Testing
                 AutoTest.Checks.Add(() => Refugees.StatQuests > 0 ? new string[0] : new[] { "no refugee quest" });
                 return;
             }
+            if (AutoTest.Plan == "outposts")
+            {
+                RegisterOutposts();
+                return;
+            }
             if (AutoTest.Plan != "spaceports") return;
             AutoTest.OnBegin.Add(BuildSpaceport);
             AutoTest.Hourly.Add(() =>
@@ -230,6 +243,268 @@ namespace LivingWorld.Testing
             if (built < 3) yield return $"spaceport not built ({built} buildings)";
             if (!shuttleSeen) yield return "no shuttle landed at the spaceport";
             if (Bridge.StatVisitLords == 0) yield return "no visiting group arrived";
+        }
+
+        // ---- Plan "outposts": Vanilla Outposts Expanded ----
+
+        private static readonly List<string> outpostProblems = new List<string>();
+        private static int outpostCases, outpostCasesTotal, warBandsBefore;
+        private static bool bandSeen, outpostsSkipped;
+        private static readonly List<(int id, int tile, int pawns)> outpostsSaved = new List<(int, int, int)>();
+        private static readonly List<PlanetTile> tileBuf = new List<PlanetTile>();
+
+        private static void RegisterOutposts()
+        {
+            AutoTest.OnBegin.Add(() =>
+            {
+                // Soft dependency: without VOE there is nothing to test, and the plan passes.
+                if (!OutpostsCompat.Active)
+                {
+                    outpostsSkipped = true;
+                    Log.Message("[LivingWorld:outposts] SKIP Vanilla Outposts Expanded not active");
+                    return;
+                }
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                comp.RebuildIndexes(seedMissing: true);
+                warBandsBefore = Bridge.StatWarBands;
+                FoundingCases(comp);
+                TerritoryCase(comp);
+                Territory.Rebuild(comp);
+            });
+            // Case 5: the first storyteller raid of the run (BridgeChecks fires it) still sends its war band at the colony with an
+            // outpost in the world; the outpost holds no map and is not a target.
+            AutoTest.Hourly.Add(() =>
+            {
+                Map home = Find.AnyPlayerHomeMap;
+                if (outpostsSkipped || bandSeen || home == null) return;
+                if (WorldParty.All.Any(p => p.kind == LWPartyDefOf.LW_WarBand && p.Destination != null && p.Destination.Tile == home.Tile)) bandSeen = true;
+            });
+            AutoTest.BeforeSave.Add(() =>
+            {
+                if (outpostsSkipped) return;
+                outpostsSaved.Clear();
+                foreach (WorldObject o in OutpostsCompat.Outposts()) outpostsSaved.Add((o.ID, o.Tile.tileId, OccupantCount(o)));
+                Log.Message($"[LivingWorld:test] outposts: {outpostsSaved.Count} before save");
+            });
+            AutoTest.AfterReload.Add(() =>
+            {
+                if (outpostsSkipped) return;
+                // Case 6: the outposts came back with their tile and occupants, and the rebuilt territory lists them.
+                var bad = new List<string>();
+                if (outpostsSaved.Count == 0) bad.Add("no outpost was saved");
+                foreach ((int id, int tile, int pawns) in outpostsSaved)
+                {
+                    WorldObject o = OutpostsCompat.Outposts().FirstOrDefault(x => x.ID == id);
+                    if (o == null) bad.Add($"outpost {id} did not survive the reload");
+                    else if (o.Tile.tileId != tile || OccupantCount(o) != pawns) bad.Add($"outpost {id} came back changed (tile {tile}->{o.Tile.tileId}, occupants {pawns}->{OccupantCount(o)})");
+                    else if (LivingWorldMod.Settings.borders && Territory.OwnerOf(o.Tile) != o) bad.Add($"outpost {id} is not in the rebuilt territory");
+                }
+                FinishCase(bad, "save/reload");
+            });
+            AutoTest.Checks.Add(() =>
+            {
+                if (outpostsSkipped) return Enumerable.Empty<string>();
+                var bad = new List<string>();
+                if (!bandSeen) bad.Add("no war band set out for the colony");
+                if (Bridge.StatWarBands <= warBandsBefore) bad.Add("the storyteller raid dispatched no war band");
+                foreach (WorldObject o in OutpostsCompat.Outposts())
+                    if (o is MapParent mp && mp.HasMap) bad.Add($"outpost {o.ID} generated a map");
+                FinishCase(bad, "raid sanity");
+                Log.Message($"[LivingWorld:outposts] cases={outpostCases}/{outpostCasesTotal}");
+                return outpostProblems.Concat(outpostCases == outpostCasesTotal ? new string[0] : new[] { $"outposts: {outpostCases}/{outpostCasesTotal} cases passed" });
+            });
+        }
+
+        private static int OccupantCount(WorldObject outpost) => Traverse.Create(outpost).Property("PawnCount").GetValue<int>();
+
+        /// <summary>One case done: no problems means it passed; problems are kept for the verdict and logged.</summary>
+        private static void FinishCase(List<string> bad, string name)
+        {
+            outpostCasesTotal++;
+            if (bad.Count == 0) outpostCases++;
+            foreach (string b in bad)
+            {
+                outpostProblems.Add($"outposts ({name}): {b}");
+                Log.Message($"[LivingWorld:test] outposts ({name}): FAIL {b}");
+            }
+            if (bad.Count == 0) Log.Message($"[LivingWorld:test] outposts ({name}): ok");
+        }
+
+        /// <summary>An outpost the way VOE's Dialog_CreateCamp makes one: made from its def, named, placed, flown by the player. No occupants unless asked.</summary>
+        private static WorldObject MakeOutpost(PlanetTile tile, string name, bool withPawn, List<string> bad)
+        {
+            WorldObject o = WorldObjectMaker.MakeWorldObject(DefDatabase<WorldObjectDef>.GetNamed("Outpost_Farming"));
+            o.Tile = tile;
+            o.SetFaction(Faction.OfPlayer);
+            Traverse.Create(o).Field("Name").SetValue(name);
+            Find.WorldObjects.Add(o);
+            if (withPawn)
+            {
+                // An empty outpost abandons itself on its first tick; the occupant is added through VOE's own AddPawn.
+                Pawn pawn = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
+                if (!(bool)AccessTools.Method(OutpostsCompat.OutpostType, "AddPawn").Invoke(o, new object[] { pawn })) bad.Add("VOE refused the outpost's occupant");
+            }
+            return o;
+        }
+
+        private static void RemoveObject(WorldObject o)
+        {
+            if (o != null && !o.Destroyed) o.Destroy();
+        }
+
+        private static DestroyedSettlement MakeRuin(PlanetTile tile, Faction faction)
+        {
+            var ruin = (DestroyedSettlement)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.DestroyedSettlement);
+            ruin.Tile = tile;
+            ruin.SetFaction(faction);
+            Find.WorldObjects.Add(ruin);
+            return ruin;
+        }
+
+        /// <summary>A tile 3 to 12 tiles from the town where a ruin may be resettled by its faction: free, reachable, valid, open to it.</summary>
+        private static bool FindRuinTile(Settlement town, out PlanetTile tile)
+        {
+            tile = PlanetTile.Invalid;
+            Territory.PassableWithin(town.Tile, 16, tileBuf);
+            foreach (PlanetTile t in tileBuf)
+            {
+                float d = Find.WorldGrid.ApproxDistanceInTiles(town.Tile, t);
+                if (d < 3f || d > 12f || Find.WorldObjects.AnyWorldObjectAt(t) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t)) continue;
+                if (!TileFinder.IsValidTileForNewSettlement(t) || !Find.WorldReachability.CanReach(town.Tile, t) || !Territory.CanFound(town.Faction, t)) continue;
+                tile = t;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Cases 1 to 3 (1 and 2 for an outpost and for another map parent) on the first NPC town where the control (a bare ruin is the founding site) holds.</summary>
+        private static void FoundingCases(LivingWorldComponent comp)
+        {
+            Territory.Rebuild(comp);
+            var ruinBranch = new List<string>();
+            var ruinOther = new List<string>();
+            var settle = new List<string>();
+            var settleOther = new List<string>();
+            var control = new List<string>();
+            int tried = 0;
+            bool done = false;
+            foreach (Settlement town in Find.WorldObjects.Settlements.Where(s => s.Faction != null && !s.Faction.IsPlayer && FactionState.IsSimulated(s.Faction)).ToList())
+            {
+                if (tried >= 12 || done) break;
+                if (!FindRuinTile(town, out PlanetTile at)) continue;
+                tried++;
+                done = FoundingOn(comp, town, at, ruinBranch, ruinOther, settle, settleOther, control);
+            }
+            if (!done)
+                foreach (List<string> bad in new[] { ruinBranch, ruinOther, settle, settleOther, control })
+                    bad.Add("no town with a usable ruin site was found");
+            FinishCase(ruinBranch, "ruin branch, outpost");
+            FinishCase(ruinOther, "ruin branch, other map parent");
+            FinishCase(settle, "settle, outpost");
+            FinishCase(settleOther, "settle, other map parent");
+            FinishCase(control, "control, no outpost");
+            Territory.Rebuild(comp);
+        }
+
+        /// <summary>The founding cases on one ruin; false (nothing recorded) when the town's site search does not pick the bare ruin first.</summary>
+        private static bool FoundingOn(LivingWorldComponent comp, Settlement town, PlanetTile at, List<string> ruinBranch, List<string> ruinOther, List<string> settle, List<string> settleOther, List<string> control)
+        {
+            DestroyedSettlement ruin = MakeRuin(at, town.Faction);
+            Settlement made = null;
+            WorldObject blocker = null;
+            // Case 3 founds a real town: its ruler progress, chronicle entry and counter are put back afterwards (as FaithChecks does).
+            int lastId = comp.chronicle.entries.Count == 0 ? 0 : comp.chronicle.entries[comp.chronicle.entries.Count - 1].id;
+            int goal = comp.StateFor(town.Faction)?.goalProgress ?? 0, settled = Expansion.StatSettled;
+            try
+            {
+                // The control first: another ruin found before this one makes the town no use.
+                if (!Expansion.TryFindSite(town.Faction, town.Tile, out PlanetTile site) || site != at) return false;
+                // Case 1: an outpost on the ruin takes it off the list.
+                blocker = MakeOutpost(at, "Test outpost A", withPawn: false, settle);
+                if (Expansion.TryFindSite(town.Faction, town.Tile, out site) && site == at) ruinBranch.Add($"the site search still picks the ruin at tile {at.tileId} with an outpost on it");
+                // Case 2: settlers arriving at that ruin turn back, the ruin stays.
+                int rejected = Expansion.StatSettleRejected;
+                made = Expansion.Settle(comp, town.Faction, null, at, 5f);
+                if (made != null) settle.Add("settlers founded a town on an outpost");
+                if (ruin.Destroyed || !ruin.Spawned) settle.Add("the ruin under the outpost was destroyed");
+                if (Expansion.StatSettleRejected != rejected + 1) settle.Add("the rejection was not counted");
+                if (Find.WorldObjects.Settlements.Any(s => s.Tile == at)) settle.Add("a settlement stands on the outpost's tile");
+                RemoveObject(made);
+                made = null;
+                RemoveObject(blocker);
+                if (ruin.Destroyed) ruin = MakeRuin(at, town.Faction);
+                // Cases 1b and 2b: the guards do not rest on the outpost rule. Any other map parent counts, here a site that the stale
+                // territory snapshot knows nothing about (a rebuild would close the tile before the guards run).
+                blocker = WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.Site);
+                blocker.Tile = at;
+                blocker.SetFaction(null);
+                Find.WorldObjects.Add(blocker);
+                if (Expansion.TryFindSite(town.Faction, town.Tile, out site) && site == at) ruinOther.Add($"the site search still picks the ruin at tile {at.tileId} with a site on it");
+                made = Expansion.Settle(comp, town.Faction, null, at, 5f);
+                if (made != null) settleOther.Add("settlers founded a town on a site");
+                if (ruin.Destroyed || !ruin.Spawned) settleOther.Add("the ruin under the site was destroyed");
+                RemoveObject(made);
+                made = null;
+                RemoveObject(blocker);
+                if (ruin.Destroyed) ruin = MakeRuin(at, town.Faction);
+                // Case 3: the same ruin with nothing on it is still found and settled, so the guard is what stopped the rest.
+                if (!Expansion.TryFindSite(town.Faction, town.Tile, out site) || site != at) control.Add("the bare ruin is not the founding site");
+                made = Expansion.Settle(comp, town.Faction, null, at, 5f);
+                if (made == null) control.Add("settlers could not resettle the bare ruin");
+                else if (made.Tile != at) control.Add("the new town is not on the ruin's tile");
+                return true;
+            }
+            finally
+            {
+                RemoveObject(made);
+                RemoveObject(blocker);
+                RemoveObject(ruin);
+                if (comp.StateFor(town.Faction) is FactionState fs) fs.goalProgress = goal;
+                comp.chronicle.entries.RemoveAll(e => e.id > lastId);
+                Expansion.StatSettled = settled;
+                comp.RebuildIndexes(seedMissing: false);
+            }
+        }
+
+        /// <summary>Case 4: an outpost inside an NPC town's land keeps its tile, and the tile next to it is closed to founding. The outpost stays (with an occupant) for the rest of the run.</summary>
+        private static void TerritoryCase(LivingWorldComponent comp)
+        {
+            var bad = new List<string>();
+            Territory.Rebuild(comp);
+            TerritorySnapshot snap = Territory.Current;
+            PlanetLayer surface = Find.WorldGrid.Surface;
+            if (snap == null)
+            {
+                bad.Add("borders are off, no territory to check");
+                FinishCase(bad, "territory");
+                return;
+            }
+            foreach (int t in snap.Claimed)
+            {
+                if (!(snap.sources[snap.SourceIndexAt(t)].obj is Settlement town) || town.Faction == null || town.Faction.IsPlayer || !FactionState.IsSimulated(town.Faction) || t == town.Tile.tileId) continue;
+                var at = new PlanetTile(t, surface);
+                if (Find.WorldObjects.AnyWorldObjectAt(at) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(at)) continue;
+                // A neighbour that is the town's land, empty, and open to the town's faction as things stand.
+                surface.GetTileNeighbors(at, tileBuf);
+                PlanetTile next = PlanetTile.Invalid;
+                foreach (PlanetTile n in tileBuf)
+                    if (snap.SourceIndexAt(n.tileId) == snap.SourceIndexAt(t) && !Find.WorldObjects.AnyWorldObjectAt(n) && Territory.CanFound(town.Faction, n))
+                    {
+                        next = n;
+                        break;
+                    }
+                if (!next.Valid) continue;
+                WorldObject outpost = MakeOutpost(at, "Test outpost B", withPawn: true, bad);
+                Territory.Rebuild(comp);
+                if (Territory.OwnerOf(at) != outpost) bad.Add($"tile {at.tileId} is owned by {Territory.OwnerOf(at)?.Label ?? "nobody"}, not by the outpost");
+                if (Territory.FactionOf(at) != Faction.OfPlayer) bad.Add($"the outpost's tile reads as {Territory.FactionOf(at)?.Name ?? "no faction"}'s");
+                if (Territory.CanFound(town.Faction, at)) bad.Add("the outpost's own tile is open to founding");
+                if (Territory.CanFound(town.Faction, next)) bad.Add($"tile {next.tileId} next to the outpost is open to {town.Faction.Name}");
+                FinishCase(bad, "territory");
+                return;
+            }
+            bad.Add("no tile in an NPC town's land with a free neighbour was found");
+            FinishCase(bad, "territory");
         }
     }
 }

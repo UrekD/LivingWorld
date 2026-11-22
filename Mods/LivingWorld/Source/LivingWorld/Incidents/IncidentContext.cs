@@ -2,7 +2,7 @@ using Verse;
 
 namespace LivingWorld
 {
-    public enum ContextKind : byte { Raid, Trade, Visit }
+    public enum ContextKind : byte { Raid, Trade, Visit, Aid }
 
     /// <summary>
     /// Where a group on the player's map came from and what became of it: tied to the group's Lord (by loadID) when
@@ -37,6 +37,19 @@ namespace LivingWorld
         public bool reunited;
         /// <summary>The group has made (or passed on) its plea to the colony (VisitorPleas).</summary>
         public bool pleaAsked;
+        /// <summary>A colony caravan's attack on a siege camp (Sieges): the besieged town's world object id (-1: an ordinary group), and the combat power the lord's group was made with.</summary>
+        public int defendedTownId = -1;
+        public float generatedPower;
+        /// <summary>The colonist who called the aid (<see cref="MilitaryAid"/>): thingIDNumber, -1 for none (storyteller aid, other kinds).</summary>
+        public int callerId = -1;
+        /// <summary>
+        /// The aid call that made this context (<see cref="MilitaryAid.NextCall"/>), so a call allocates its own and not those of a call nested in it. Not saved: every context is
+        /// allocated, and read, before the call returns; a loaded one has 0 (no call).
+        /// </summary>
+        public int aidCall;
+
+        /// <summary>A group that fights on the map (a raid, or allies come to aid), as opposed to a peaceful one.</summary>
+        public bool Fights => kind == ContextKind.Raid || kind == ContextKind.Aid;
 
         public IncidentContext CloneForLord(int newLordId)
         {
@@ -69,6 +82,9 @@ namespace LivingWorld
             Scribe_Values.Look(ref warnedOfFeud, "warnedOfFeud");
             Scribe_Values.Look(ref reunited, "reunited");
             Scribe_Values.Look(ref pleaAsked, "pleaAsked");
+            Scribe_Values.Look(ref defendedTownId, "defendedTown", -1);
+            Scribe_Values.Look(ref generatedPower, "generatedPower");
+            Scribe_Values.Look(ref callerId, "caller", -1);
         }
     }
 }

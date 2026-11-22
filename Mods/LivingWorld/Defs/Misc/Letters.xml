@@ -25,4 +25,24 @@
     <letterClass>LivingWorld.ChoiceLetter_Commission</letterClass>
     <color>(150, 190, 120)</color>
   </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_TributaryWar</defName>
+    <letterClass>LivingWorld.ChoiceLetter_TributaryWar</letterClass>
+    <color>(210, 120, 70)</color>
+  </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_TributaryThreat</defName>
+    <letterClass>LivingWorld.ChoiceLetter_TributaryThreat</letterClass>
+    <color>(220, 70, 60)</color>
+  </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_RoadContract</defName>
+    <letterClass>LivingWorld.ChoiceLetter_RoadContract</letterClass>
+    <color>(150, 170, 200)</color>
+  </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_Purchase</defName>
+    <letterClass>LivingWorld.ChoiceLetter_Purchase</letterClass>
+    <color>(150, 190, 120)</color>
+  </LetterDef>
 </Defs>

@@ -14,6 +14,8 @@ namespace LivingWorld
     {
         public const float MaxRaidRange = 16f;
         private static readonly List<CompSettlementLife> near = new List<CompSettlementLife>();
+        /// <summary>Tests and balance gates (game time only, never saved): bands launched as parties, battles fought at once for want of room, expedition days a faction skipped for having three bands out.</summary>
+        public static int StatLiveParties, StatLiveInstant, StatFactionCapSkips;
 
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
@@ -21,7 +23,11 @@ namespace LivingWorld
             foreach (FactionState fs in comp.factionStates)
             {
                 if (fs.faction == null || fs.faction.defeated || fs.settlements.Count == 0) continue;
-                if (PartyBudget.CountOf(LWPartyDefOf.LW_WarBand, fs.faction) >= 3) continue;
+                if (PartyBudget.CountOf(LWPartyDefOf.LW_WarBand, fs.faction) >= 3)
+                {
+                    if (!SimClock.InHistory) StatFactionCapSkips++;
+                    continue;
+                }
                 // About one expedition every two weeks for an ordinary faction at war.
                 float eagerness = 0.07f * pace * fs.TraitFactor(t => t.warPropensity) * (1f - 0.6f * fs.warWeariness);
                 if (!Rand.Chance(eagerness)) continue;
@@ -37,11 +43,15 @@ namespace LivingWorld
                     from = s;
                     target = t;
                 }
-                if (from != null) Attack(comp, fs, from, target, from.garrison * Rand.Range(0.4f, 0.6f));
+                if (from != null)
+                {
+                    if (Claims.ClaimantOf(target) == fs.factionId) Claims.StatBands++;
+                    Attack(comp, fs, from, target, from.garrison * Rand.Range(0.4f, 0.6f));
+                }
             }
         }
 
-        private static CompSettlementLife PickTarget(LivingWorldComponent comp, FactionState fs, CompSettlementLife from)
+        internal static CompSettlementLife PickTarget(LivingWorldComponent comp, FactionState fs, CompSettlementLife from)
         {
             CompSettlementLife best = null;
             float bestW = 0f;
@@ -54,8 +64,7 @@ namespace LivingWorld
                 if (tf == fs.faction || !fs.faction.HostileTo(tf)) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(tile, t.Settlement.Tile);
                 if (d > MaxRaidRange) continue;
-                float w = (t.prosperity + 0.3f) * (1f + t.Stock(LWDefOf.LW_Food) / 500f) / ((t.garrison + 60f) * Mathf.Pow(d + 3f, 1.5f));
-                if (fs.GoalAgainst(tf)) w *= 2f; // the ruler's sworn enemy
+                float w = TargetWeight(fs, t, d);
                 if (w > bestW && Find.WorldReachability.CanReach(tile, t.Settlement.Tile))
                 {
                     bestW = w;
@@ -63,6 +72,15 @@ namespace LivingWorld
                 }
             }
             return best;
+        }
+
+        /// <summary>How much a band of <paramref name="fs"/> wants <paramref name="t"/>, <paramref name="d"/> tiles away. Pure.</summary>
+        internal static float TargetWeight(FactionState fs, CompSettlementLife t, float d)
+        {
+            float w = (t.prosperity + 0.3f) * (1f + t.Stock(LWDefOf.LW_Food) / 500f) / ((t.garrison + 60f) * Mathf.Pow(d + 3f, 1.5f));
+            if (fs.GoalAgainst(t.Settlement.Faction)) w *= 2f; // the ruler's sworn enemy
+            if (Claims.ClaimantOf(t) == fs.factionId) w *= Tuning.T.reclaimTargetFactor; // a town the faction wants back
+            return w;
         }
 
         public static void Attack(LivingWorldComponent comp, FactionState fs, CompSettlementLife from, CompSettlementLife target, float strength) =>
@@ -80,9 +98,13 @@ namespace LivingWorld
                 WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_WarBand, fs.faction, from.Settlement, target.Settlement);
                 p.strength = strength;
                 p.strengthPaid = strength;
+                Tributaries.Notify_Marching(p, target); // a held town under threat may be defended
+                Sieges.Notify_Marching(p, target); // a friend's or followed town under threat is announced
+                if (!SimClock.InHistory) StatLiveParties++;
                 return new BandLaunch { party = p };
             }
             // No room on the map: the battle happens at once and the survivors are home again.
+            if (!SimClock.InHistory) StatLiveInstant++;
             BattleResult r = Battle.Resolve(fs.faction, from.Settlement, target, strength);
             from.garrison += r.attackerSurvivors;
             FactionState home = comp.StateFor(fs.faction);
@@ -114,6 +136,8 @@ namespace LivingWorld
         internal static bool TestNoFall;
         /// <summary>Test switch: the fall roll of a won attack is not rolled but forced (1: razed, 2: captured); null: the real roll.</summary>
         internal static int? TestFall;
+        /// <summary>Tests: the defence of the last <see cref="Resolve"/>, after its dice and the colony's arms (not saved, in no checksum).</summary>
+        internal static float LastDefence;
 
         /// <summary>
         /// The chance an attack beats the defence when its strength is <paramref name="ratio"/> times the defence (both before the dice): P(U1·ratio &gt; U2)
@@ -129,6 +153,9 @@ namespace LivingWorld
             return Mathf.Clamp01((ratio * b * b / 2f + a * a / (2f * ratio) - a * b) / w);
         }
 
+        /// <summary>Test switch: a won attack that could take the town takes it (no raze or capture roll), so a test can force a conquest.</summary>
+        internal static bool TestForceCapture;
+
         /// <summary>How hard a lost attack hit the town (0..1): 0.35 at an even match, 0.85 at twice the defence, 1 when it was captured.</summary>
         public static float SackSeverity(float ratio, bool captured) => captured ? 1f : Mathf.Clamp01(0.35f + 0.5f * (ratio - 1f));
 
@@ -142,6 +169,10 @@ namespace LivingWorld
             float att = strength * Rand.Range(0.75f, 1.25f) * (fa?.TraitFactor(t => t.militarization) ?? 1f) * KnowHow.BattleFactor(attacker);
             float hills = ts.Tile.Tile?.hilliness >= Hilliness.LargeHills ? 1.2f : 1f;
             float def = (target.garrison + 10f) * target.Tier.fortification * hills * Rand.Range(0.75f, 1.25f) * KnowHow.BattleFactor(defender);
+            // The colony's arms in the town (after both dice are drawn): 1 when there are none, the setting is off or the owner changed.
+            float arms = ArmsTrade.UseInBattle(target);
+            if (arms != 1f) def *= arms;
+            LastDefence = def;
             War war = defender != null ? Diplomacy.ActiveWar(comp, attacker, defender) : null;
             var r = new BattleResult { plunder = new float[Commodities.Count] };
             HistoryTotals.Battles++;
@@ -178,7 +209,8 @@ namespace LivingWorld
                     // Big factions overreach: each town beyond the typical size makes holding a new one harder.
                     float overreach = fa == null ? 1f : 1f / (1f + 0.15f * Mathf.Max(0f, fa.settlements.Count - LivingWorldComponent.Instance.initialAvgSettlements));
                     float captureChance = attacker.def.permanentEnemy ? 0f : 0.35f * (fa?.TraitFactor(t => t.expansion) ?? 1f) * Mathf.Clamp01(ratio - 1.4f) * overreach;
-                    if (TestFall != null)
+                    if (TestForceCapture) r.captured = true;
+                    else if (TestFall != null)
                     {
                         r.razed = TestFall == 1;
                         r.captured = TestFall == 2;
@@ -200,7 +232,8 @@ namespace LivingWorld
                 }
                 else if (r.captured)
                 {
-                    ce = LWChronicleDefOf.LW_SettlementCaptured;
+                    bool reclaimed = Claims.ClaimantOf(target) == attacker.loadID; // before anything changes hands
+                    ce = reclaimed ? LWChronicleDefOf.LW_SettlementReclaimed : LWChronicleDefOf.LW_SettlementCaptured;
                     text = ce.text.Formatted(attacker.Name.Named("ATTACKER"), ts.Label.Named("SETTLEMENT"), defender.Name.Named("DEFENDER")).Resolve();
                     comp.chronicle.Record(ce, text, attacker, defender, ts, causeId: war?.chronicleId ?? -1);
                     HistoryTotals.Captures++;
@@ -208,7 +241,11 @@ namespace LivingWorld
                     target.garrison = r.attackerSurvivors * 0.6f;
                     r.attackerSurvivors *= 0.4f;
                     Roots.Notify(ts, HomeNews.Conquered);
+                    Faiths.Notify_Capturing(target);
+                    if (reclaimed) Claims.Notify_Reclaimed(target, attacker);
                     SettlementOps.Capture(ts, attacker);
+                    Faiths.Notify_Conquered(target, attacker, holyWar: false); // holy wars come with the war's own record (D3)
+                    Peoples.Notify_Conquered(target, attacker);
                 }
                 else
                 {
@@ -230,6 +267,7 @@ namespace LivingWorld
             }
             if (fa != null) fa.warWeariness = Mathf.Clamp01(fa.warWeariness + (r.attackerWon ? 0.01f : 0.04f));
             if (fd != null) fd.warWeariness = Mathf.Clamp01(fd.warWeariness + (r.attackerWon ? 0.05f : 0.01f));
+            Tributaries.Notify_Attacked(target, attacker, r);
             return r;
         }
     }

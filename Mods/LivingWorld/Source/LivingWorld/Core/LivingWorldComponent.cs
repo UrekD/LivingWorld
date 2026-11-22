@@ -37,6 +37,8 @@ namespace LivingWorld
         public List<PendingRevenge> revenge = new List<PendingRevenge>();
         public List<AidRequest> aidRequests = new List<AidRequest>();
         public List<PawnRoot> roots = new List<PawnRoot>();
+        /// <summary>What the player follows (Story/Follows.cs).</summary>
+        public List<FollowKey> followed = new List<FollowKey>();
         public int rebellions;
         public int lastRebellionTick = int.MinValue / 2;
         /// <summary>Renewal: the last arrival of a new people, and how many peoples the world started with.</summary>
@@ -52,6 +54,10 @@ namespace LivingWorld
         public int clientFactionsCreated;
         /// <summary>The colony's contracts with factions to send a war band (Story/HiredBands.cs).</summary>
         public List<HireContract> hires = new List<HireContract>();
+        /// <summary>Reliefs of sieges the colony was credited for, per war (or per attacker and defender without a war record): the cap (Parties/Sieges.cs).</summary>
+        public List<SiegeCredit> siegeCredits = new List<SiegeCredit>();
+        /// <summary>Goods the colony ordered from a merchant's town, set aside from its stores until the merchant brings them (People/PurchaseOrders.cs).</summary>
+        public List<PurchaseOrder> purchaseOrders = new List<PurchaseOrder>();
         public int lastWarRequestTick = FactionState.Never, lastTributeTick = FactionState.Never, lastNeighbourVisitTick = FactionState.Never;
         /// <summary>"Prepare this save for removing the mod" was used: the simulation is off in this save.</summary>
         public bool preparedForRemoval;
@@ -102,9 +108,17 @@ namespace LivingWorld
             TradePlanner.Reset();
             Expansion.ResetStatics();
             Tributaries.ResetStatics();
+            FriendsInside.ResetStatics();
+            Sieges.ResetStatics();
+            Claims.ResetStatics();
             HistoryTotals.ResetStatics();
             KnowHow.ResetStatics();
+            Faiths.ResetStatics();
+            Peoples.ResetStatics();
+            MilitaryAid.ResetStatics();
+            RequestedTraders.ResetStatics();
             Feuds.Hunters.Clear();
+            Hostages.ResetStatics();
             objectIndexTick = -1;
             objectIndexDirty = true;
         }
@@ -117,17 +131,18 @@ namespace LivingWorld
             WorldOverlay.ForgetWarSet();
             PerfLog.ResetClock();
             if (fromLoad) Testing.AutoTest.Notify_Loaded();
+            else Testing.AutoTest.Notify_WorldReady(world);
             // Borders need resolved references and the settlements' sim state: build them once the load or generation is over.
             Territory.ScheduleInitial(this, world);
         }
 
         [Unsaved] private bool indexesBuilt;
 
-        private static readonly bool testNoSim = System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1";
+        internal static readonly bool TestNoSim = System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1";
 
         public override void WorldComponentTick()
         {
-            if (testNoSim || preparedForRemoval) return;
+            if (TestNoSim || preparedForRemoval) return;
             int ticks = Find.TickManager.TicksGame;
             if (!indexesBuilt)
             {
@@ -138,10 +153,15 @@ namespace LivingWorld
             }
             if (!historyDone) StartHistory(ticks);
             Roads.FlushRedraw(); // before the hourly early return: a burst of road changes costs one rebuild of the roads layer
+            RoadContracts.TickCheck(this); // a link the player laid for an open road contract is judged at once
             if (ticks % 250 == 0) Tributaries.TickSafe(this); // yielded towns whose maps are gone, and the held ones' identity
             if (ticks % GenDate.TicksPerHour != 7) return;
             if (Territory.PlayerHomesChanged()) Territory.Rebuild(this); // a colony landed, left or moved
-            if (!SimClock.InHistory) VisitorStories.HourlyTick(this);
+            if (!SimClock.InHistory)
+            {
+                VisitorStories.HourlyTick(this);
+                chronicle.FollowTick(); // before the daily step, whose digest may take the entries
+            }
             if (lastDailyTick < 0 || ticks - lastDailyTick >= GenDate.TicksPerDay)
             {
                 lastDailyTick = ticks;
@@ -160,8 +180,12 @@ namespace LivingWorld
         }
 
         /// <summary>One simulated day for the whole world.</summary>
-        [Unsaved] private readonly double[] sectionMs = new double[10];
-        private static readonly string[] SectionNames = { "index", "territory", "economy", "trade", "expand", "shocks", "diplomacy", "military", "rest", "roads" };
+        [Unsaved] private readonly double[] sectionMs = new double[11];
+        private static readonly string[] SectionNames = { "index", "territory", "economy", "trade", "expand", "shocks", "diplomacy", "military", "rest", "roads", "dlc" };
+        /// <summary>Time spent in the DLC parts today (their daily steps, plus the effects they have in other systems: unrest, pair drift, deliveries), a sub-total also counted in the section that calls them (printed only while a DLC part is on).</summary>
+        [Unsaved] private readonly Stopwatch dlcWatch = new Stopwatch();
+        /// <summary>Wall-clock cost of the DLC parts in the last daily step (ms).</summary>
+        public double lastDlcMs;
 
         private void Mark(Stopwatch sw, int section, ref double last)
         {
@@ -174,6 +198,7 @@ namespace LivingWorld
         {
             var sw = Stopwatch.StartNew();
             double last = 0;
+            dlcWatch.Reset();
             LivingWorldSettings settings = LivingWorldMod.Settings;
             float pace = settings.pace;
             RebuildIndexes(seedMissing: true);
@@ -195,6 +220,10 @@ namespace LivingWorld
                 KnowHow.DailyStep(this, pace);
                 Mark(sw, 2, ref last);
                 Trade.DailyStep(this, pace);
+                dlcWatch.Start();
+                Faiths.DailyStep(this, pace);
+                Peoples.DailyStep(this, pace);
+                dlcWatch.Stop();
                 Mark(sw, 3, ref last);
                 Expansion.DailyStep(this, pace);
                 Mark(sw, 4, ref last);
@@ -222,10 +251,14 @@ namespace LivingWorld
                 Feuds.DailyCheck(this);
                 Careers.DailyCheck(this);
                 AidRequests.DailyCheck(this);
+                ArmsTrade.DailyStep(this, pace);
                 Refugees.DailyCheck(this);
                 Demands.DailyCheck(this);
                 Prisoners.DailyCheck(this);
                 Commissions.DailyCheck(this);
+                PurchaseOrders.DailyCheck(this);
+                RoadContracts.DailyCheck(this);
+                Sieges.DailyCheck(this);
                 Neighbours.DailyCheck(this);
                 PruneContexts();
                 HiredBands.Prune(this);
@@ -233,11 +266,14 @@ namespace LivingWorld
             }
             Mark(sw, 8, ref last);
             lastDailyMs = sw.Elapsed.TotalMilliseconds;
+            lastDlcMs = dlcWatch.Elapsed.TotalMilliseconds + Faiths.TakeEffectMs() + Peoples.TakeEffectMs();
+            sectionMs[10] = lastDlcMs;
             if (!SimClock.InHistory) PerfLog.Notify_Day(this);
             if (lastDailyMs > 15 && Testing.AutoTest.Active && !SimClock.InHistory)
             {
                 var parts = new System.Text.StringBuilder();
-                for (int i = 0; i < sectionMs.Length; i++) parts.Append($" {SectionNames[i]}={sectionMs[i]:F1}");
+                int shown = Dlc.Any ? sectionMs.Length : sectionMs.Length - 1; // the dlc sub-total only while a DLC part is on
+                for (int i = 0; i < shown; i++) parts.Append($" {SectionNames[i]}={sectionMs[i]:F1}");
                 LWLog.Message($"slow daily step {lastDailyMs:F1} ms:{parts}");
             }
         }
@@ -346,7 +382,11 @@ namespace LivingWorld
         }
 
         /// <summary>An object was added to or removed from the world: the id index no longer matches (see <see cref="Patch_WorldObjects_Membership"/>).</summary>
-        internal static void Notify_WorldObjectsChanged() => objectIndexDirty = true;
+        internal static void Notify_WorldObjectsChanged()
+        {
+            objectIndexDirty = true;
+            Territory.Notify_OutpostsMayHaveChanged();
+        }
 
         /// <summary>
         /// World object by id. The index is rebuilt when the world changes, when any object comes or goes (the count alone misses a
@@ -393,6 +433,7 @@ namespace LivingWorld
             Scribe_Collections.Look(ref revenge, "revenge", LookMode.Deep);
             Scribe_Collections.Look(ref aidRequests, "aidRequests", LookMode.Deep);
             Scribe_Collections.Look(ref roots, "roots", LookMode.Deep);
+            Scribe_Collections.Look(ref followed, "followed", LookMode.Deep);
             Scribe_Values.Look(ref rebellions, "rebellions");
             Scribe_Values.Look(ref lastRebellionTick, "lastRebellion", int.MinValue / 2);
             Scribe_Values.Look(ref lastRenewalTick, "lastRenewal", int.MinValue / 2);
@@ -406,6 +447,8 @@ namespace LivingWorld
             Scribe_Collections.Look(ref clientFactionIds, "lw_clientFactions", LookMode.Value);
             Scribe_Values.Look(ref clientFactionsCreated, "lw_clientFactionsCreated");
             Scribe_Collections.Look(ref hires, "hires", LookMode.Deep);
+            Scribe_Collections.Look(ref siegeCredits, "siegeCredits", LookMode.Deep);
+            Scribe_Collections.Look(ref purchaseOrders, "purchaseOrders", LookMode.Deep);
             Scribe_Values.Look(ref lastWarRequestTick, "lastWarRequestTick", FactionState.Never);
             Scribe_Values.Look(ref lastTributeTick, "lastTributeTick", FactionState.Never);
             Scribe_Values.Look(ref lastNeighbourVisitTick, "lastNeighbourVisitTick", FactionState.Never);
@@ -426,6 +469,8 @@ namespace LivingWorld
                 revenge ??= new List<PendingRevenge>();
                 aidRequests ??= new List<AidRequest>();
                 roots ??= new List<PawnRoot>();
+                followed ??= new List<FollowKey>();
+                followed.RemoveAll(k => k == null || k.kind > FollowKind.Figure);
                 refugees ??= new List<PendingRefugees>();
                 warRequests ??= new List<WarRequest>();
                 prisoners ??= new List<PrisonerRecord>();
@@ -435,6 +480,9 @@ namespace LivingWorld
                 clientFactionIds ??= new List<int>();
                 hires ??= new List<HireContract>();
                 hires.RemoveAll(h => h == null);
+                siegeCredits ??= new List<SiegeCredit>();
+                siegeCredits.RemoveAll(c => c == null);
+                PurchaseOrders.Normalize(this);
                 prisoners.RemoveAll(r => r?.pawn == null);
                 tributeTruces ??= new Dictionary<int, int>();
                 feudEnded ??= new Dictionary<int, int>();

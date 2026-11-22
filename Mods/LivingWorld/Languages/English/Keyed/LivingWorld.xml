@@ -11,23 +11,43 @@
   <LW_Settings_Conquest>Conquest and razing</LW_Settings_Conquest>
   <LW_Settings_ConquestDesc>Settlements can be captured or destroyed, and factions can be wiped out.</LW_Settings_ConquestDesc>
   <LW_Settings_Tributaries>Hold conquered towns</LW_Settings_Tributaries>
-  <LW_Settings_TributariesDesc>When your people win an assault on a settlement, you may hold it instead of razing it: its people keep their homes and it becomes a free town allied to you, and its old masters will want it back. A held town pays you tribute (you set the rate) and may rise against you if pressed too hard. Off: a won assault destroys the town, as in vanilla. Towns you already hold stay as they are, but pay nothing and do not rise.</LW_Settings_TributariesDesc>
+  <LW_Settings_TributariesDesc>When your people win an assault on a settlement, you may hold it instead of razing it: its people keep their homes and it becomes a free town allied to you, and its old masters will want it back. A held town pays you tribute (you set the rate) and may rise against you if pressed too hard. When it is at war you are asked whether to stand with it or aside, and when a war band marches on it you may pay for defenders. Off: a won assault destroys the town, as in vanilla. Towns you already hold stay as they are, but pay nothing and do not rise.</LW_Settings_TributariesDesc>
   <LW_Settings_Expansion>New settlements</LW_Settings_Expansion>
   <LW_Settings_ExpansionDesc>Prosperous factions send settlers to found new settlements.</LW_Settings_ExpansionDesc>
   <LW_Settings_Parties>Parties on the world map</LW_Settings_Parties>
   <LW_Settings_PartiesDesc>Merchants, war bands, settlers and envoys travel visibly across the world map.</LW_Settings_PartiesDesc>
   <LW_Settings_WarBands>Raids come from real settlements</LW_Settings_WarBands>
   <LW_Settings_WarBandsDesc>When the storyteller sends a raid, a war band sets out from a hostile settlement and travels to your colony. You get a warning and can meet it on the way.</LW_Settings_WarBandsDesc>
+  <LW_Settings_AidFromTowns>Military aid from real towns</LW_Settings_AidFromTowns>
+  <LW_Settings_AidFromTownsDesc>An ally answers a call for military aid (and sends its own reinforcements) from one of its towns near you, with at most {0} of that town's garrison, never its last defenders. The town is weaker until its fighters return, and those who fall do not. Peoples below the industrial age come on foot from up to {1} tiles; others from up to {2}. A held town's levy stirs unrest. Off: vanilla aid.</LW_Settings_AidFromTownsDesc>
+  <LW_Settings_RequestedCaravansWalk>Requested caravans walk from a town</LW_Settings_RequestedCaravansWalk>
+  <LW_Settings_RequestedCaravansWalkDesc>When you request a trade caravan, you pick which town sends it, and it walks to you from there with that town's goods. Off: vanilla.</LW_Settings_RequestedCaravansWalkDesc>
   <LW_Settings_Markets>Dynamic market prices</LW_Settings_Markets>
   <LW_Settings_MarketsDesc>Trade prices follow each settlement's supply and demand.</LW_Settings_MarketsDesc>
   <LW_Settings_Figures>Notable people</LW_Settings_Figures>
   <LW_Settings_FiguresDesc>Leaders, warlords and merchants with their own history, who come back to your colony.</LW_Settings_FiguresDesc>
+  <LW_Settings_QuestsReadWorld>Trade requests read the world</LW_Settings_QuestsReadWorld>
+  <LW_Settings_QuestsReadWorldDesc>Special trade requests come mostly from nearby towns that are short of something, and ask for what they lack (within the usual value). Filling one restocks that town and raises your name there. Off: vanilla trade requests.</LW_Settings_QuestsReadWorldDesc>
+  <LW_Settings_PurchaseOrders>Orders from visiting merchants</LW_Settings_PurchaseOrders>
+  <LW_Settings_PurchaseOrdersDesc>A merchant who visits your colony can bring cloth, components or medicine from their town's spare stores on a later visit, at a premium paid when the goods arrive. Off: no new orders; open ones are called off and the goods go back to the town.</LW_Settings_PurchaseOrdersDesc>
   <LW_Settings_Borders>Territory and borders</LW_Settings_Borders>
   <LW_Settings_BordersDesc>Settlements claim the land around them. Factions whose lands touch grow rivalrous faster, new towns are only founded on free or their own land, and nobody settles inside your colony's reach. Off: the older rivalry by distance alone, and founding anywhere.</LW_Settings_BordersDesc>
   <LW_Settings_TownMaps>Town maps follow the world</LW_Settings_TownMaps>
   <LW_Settings_TownMapsDesc>When you attack a town, its map reflects the town's state in the simulation: bigger towns have larger grounds, defenders follow how full its garrison is against what it wants, and loot follows its wealth. Quest settlements keep vanilla maps. Switch off for vanilla maps; maps already generated stay as they are.</LW_Settings_TownMapsDesc>
+  <LW_Settings_FriendsInside>Friends inside the walls</LW_Settings_FriendsInside>
+  <LW_Settings_FriendsInsideDesc>Captives you set free who live in a hostile town keep part of its defence away from the gate when you attack it ({0} weaker for each, at most {1}), and send word when its map is made. Needs Town maps. Colonists with family or a home in a town you attack take it hard, and harder if their family dies when the colony destroys it.</LW_Settings_FriendsInsideDesc>
+  <LW_Settings_Hostages>Hostages</LW_Settings_Hostages>
+  <LW_Settings_HostagesDesc>A warlord, ruler or ruler's close kin held in your cells keeps their town's war bands away: they come from its other towns instead (never fewer raids). While at war with you, their people renew the ransom offer, offer peace for their return, and in time come to free them. One hostage per faction counts.</LW_Settings_HostagesDesc>
+  <LW_Settings_Dlc>Expansions</LW_Settings_Dlc>
+  <LW_Settings_NeedsDlc>needs {0}</LW_Settings_NeedsDlc>
+  <LW_Settings_Faiths>Faiths spread between towns</LW_Settings_Faiths>
+  <LW_Settings_FaithsDesc>Every town has a mix of ideoligions. Its rulers' faith pulls on it, neighbouring towns and trade bring other faiths in, and conquerors leave theirs behind. A town whose people mostly follow another faith than their rulers' is restless, and the faiths of two factions change how they feel about each other. See it in the faiths world overlay, on each town and on the Factions page. Needs Ideology (and not classic mode); the data stays when this is switched off.</LW_Settings_FaithsDesc>
+  <LW_Settings_Xenotypes>Peoples of the towns</LW_Settings_Xenotypes>
+  <LW_Settings_XenotypesDesc>Every town has a mix of xenotypes, seeded from what its faction's people are and its neighbours. Neighbours, trade, conquest and settlers move it. Raiders, guards, traders and visitors from a town are its people, at the same raid strength. Needs Biotech; the data stays when this is switched off.</LW_Settings_XenotypesDesc>
   <LW_Settings_Roads>Roads</LW_Settings_Roads>
   <LW_Settings_RoadsDesc>Towns that trade a lot build roads between them (and let them decay when the trade stops or war comes), and your caravans can build roads. A road joins your colony to the towns along it: their merchants and visitors come more often and think better of you. Built roads stay when this is switched off.</LW_Settings_RoadsDesc>
+  <LW_Settings_RoadContracts>Road contracts</LW_Settings_RoadContracts>
+  <LW_Settings_RoadContractsDesc>Towns near your colony that trade a lot but cannot build a road may offer your colony silver to build it for them (needs Roads and the economy). At most one offer is open at a time, and offers come at most once a month.</LW_Settings_RoadContractsDesc>
   <LW_Settings_Presentation>News</LW_Settings_Presentation>
   <LW_Settings_Letters>World news letters</LW_Settings_Letters>
   <LW_LetterPolicy_Off>off (chronicle only)</LW_LetterPolicy_Off>
@@ -40,6 +60,7 @@
   <LW_Overlay_Mode_Borders>faction territory and borders</LW_Overlay_Mode_Borders>
   <LW_Overlay_Mode_WarFronts>war fronts and recent battles</LW_Overlay_Mode_WarFronts>
   <LW_Overlay_Mode_Trade>trade routes and merchants</LW_Overlay_Mode_Trade>
+  <LW_Overlay_Mode_Faiths>faith of each town's land</LW_Overlay_Mode_Faiths>
   <LW_Overlay_Mode_Prosperity>prosperity of each town's land</LW_Overlay_Mode_Prosperity>
   <LW_Overlay_Mode_Shortage>overall shortage of goods</LW_Overlay_Mode_Shortage>
   <LW_Overlay_Mode_ShortageAnyTip>Each town's price factor over the goods it consumes, weighted by how much of each it consumes and never below 1: a scarce good shows in proportion to how much the town needs it.</LW_Overlay_Mode_ShortageAnyTip>
@@ -110,6 +131,15 @@
   <LW_Inspect_Territory>Territory: {0} tiles</LW_Inspect_Territory>
   <LW_Inspect_Territory_One>Territory: {0} tile</LW_Inspect_Territory_One>
   <LW_Inspect_Famine>Famine: {0} days of hunger</LW_Inspect_Famine>
+  <LW_Inspect_Faith>Faith: {0}</LW_Inspect_Faith>
+  <LW_Faith_Forgotten>A forgotten faith</LW_Faith_Forgotten>
+  <LW_Tab_FaithHeader>Faith of its people</LW_Tab_FaithHeader>
+  <LW_Faction_Faith>Faith: {0} ({1} of its people)</LW_Faction_Faith>
+  <LW_Faction_FaithAlso>also {0}</LW_Faction_FaithAlso>
+  <LW_Inspect_People>People: {0}</LW_Inspect_People>
+  <LW_Tab_PeoplesHeader>Peoples</LW_Tab_PeoplesHeader>
+  <LW_Tab_PeoplesOthers>Others: {0}</LW_Tab_PeoplesOthers>
+  <LW_Faction_Peoples>Peoples: {0}</LW_Faction_Peoples>
   <LW_Inspect_Scarred>Scarred by an attack {0} days ago</LW_Inspect_Scarred>
   <LW_Inspect_Scarred_One>Scarred by an attack {0} day ago</LW_Inspect_Scarred_One>
   <LW_Inspect_Scarred_Today>Scarred by an attack today</LW_Inspect_Scarred_Today>
@@ -130,6 +160,49 @@
   <LW_DigestLabel>World news</LW_DigestLabel>
   <LW_DigestIntro>Travellers and radio chatter bring news from across the world:</LW_DigestIntro>
   <LW_DigestMore>…and {0} more events (see the Chronicle).</LW_DigestMore>
+
+  <!-- Follow and the Region page -->
+  <LW_FollowLetterLabel>{0}: news</LW_FollowLetterLabel>
+  <LW_Follow>Follow</LW_Follow>
+  <LW_Unfollow>Unfollow</LW_Unfollow>
+  <LW_FollowMax>You are following {0} things already, the most there is room for. Unfollow one first.</LW_FollowMax>
+  <LW_Tab_Region>Region</LW_Tab_Region>
+  <LW_Region_Followed>Followed</LW_Region_Followed>
+  <LW_Region_FollowedNone>Nothing followed yet. Use the pin on a faction, a town or a person to get their news in a letter of its own.</LW_Region_FollowedNone>
+  <LW_Region_FollowedQuiet>No news yet.</LW_Region_FollowedQuiet>
+  <LW_Region_Gone>{0} (gone)</LW_Region_Gone>
+  <LW_Region_Near>Near you, the last {0} days</LW_Region_Near>
+  <LW_Region_NearNone>Nothing worth telling has happened nearby.</LW_Region_NearNone>
+  <LW_Region_Matters>Open matters</LW_Region_Matters>
+  <LW_Region_MattersNone>Nothing is waiting on you.</LW_Region_MattersNone>
+  <LW_Region_MattersMore>{0} more</LW_Region_MattersMore>
+  <LW_Matter_Siege>{FACTION}'s war band ({STRENGTH}) before {TOWN}</LW_Matter_Siege>
+  <LW_Matter_March>{FACTION}'s war band ({STRENGTH}) marches on {TOWN}</LW_Matter_March>
+  <LW_Matter_Caravan>a caravan from {COLONY}: about {CARAVAN}</LW_Matter_Caravan>
+  <LW_Matter_CaravanInTime>a caravan from {COLONY}: about {CARAVAN}, may be in time</LW_Matter_CaravanInTime>
+  <LW_Matter_CaravanLate>a caravan from {COLONY}: about {CARAVAN}, likely too late</LW_Matter_CaravanLate>
+  <LW_Matter_CaravanNoWay>no caravan of yours can reach it over land</LW_Matter_CaravanNoWay>
+  <LW_Matter_Commission>{NAME} of {HOME} ordered {COUNT} {THING} for {PRICE} silver</LW_Matter_Commission>
+  <LW_Matter_OnHand> ({0} on hand)</LW_Matter_OnHand>
+  <LW_Matter_Aid>{TOWN} needs {COMMODITY}: {SILVER} silver worth still to deliver</LW_Matter_Aid>
+  <LW_Matter_Road>{PAYER} pays {SILVER} silver to join {A} and {B} by road</LW_Matter_Road>
+  <LW_Matter_WarRequest>{ASKER} wants {TARGET} destroyed, for {REWARD} silver</LW_Matter_WarRequest>
+  <LW_Matter_Hire>{HIRER}'s hired band ({STRENGTH}) marches from {SOURCE} against {TARGET}</LW_Matter_Hire>
+  <LW_Matter_Feud>{NAME} of {HOME} has sworn to kill {NEMESIS}, avenging {AVENGES}</LW_Matter_Feud>
+  <LW_Matter_Tribute>{TOWN} owes you tribute</LW_Matter_Tribute>
+  <LW_Matter_TributeRoad>Tribute from {TOWN} is on the road</LW_Matter_TributeRoad>
+  <LW_Matter_Hostage>{NAME} of {HOME} is your hostage: {HOME}'s war bands go elsewhere</LW_Matter_Hostage>
+  <LW_Matter_HostageHeld>{NAME} of {HOME} is your hostage</LW_Matter_HostageHeld>
+  <LW_Matter_HostageRescueIn>{HOME} may come for {NAME} after {0}</LW_Matter_HostageRescueIn>
+  <LW_Matter_HostageRescueAny>{HOME} may come for {NAME} any day</LW_Matter_HostageRescueAny>
+  <LW_Matter_Due>due in {0}</LW_Matter_Due>
+  <LW_Matter_Lapses>due now; lapses in {0}</LW_Matter_Lapses>
+  <LW_Matter_Left>{0} left</LW_Matter_Left>
+  <LW_Matter_Purchase>{NAME} of {HOME} brings {COUNT} {THING} for {PRICE} silver</LW_Matter_Purchase>
+  <LW_Matter_PurchaseLapses>on a later visit; lapses in {0}</LW_Matter_PurchaseLapses>
+  <LW_Matter_Overdue>past its deadline</LW_Matter_Overdue>
+  <LW_Matter_Arrives>arrives in about {0}</LW_Matter_Arrives>
+  <LW_Matter_PaysIn>next payment in {0}</LW_Matter_PaysIn>
 
   <!-- Settings: travel -->
   <LW_Settings_WarBandHours>War bands reach you within {0} hours at most</LW_Settings_WarBandHours>
@@ -153,7 +226,18 @@ They will be here in about {ETA}. Their strength is about {POINTS}.
 
 You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_WarBandTurnedBack>{0} turned back.</LW_WarBandTurnedBack>
+  <LW_WarBandHeldBack>{BAND} reached {COLONY} but did not attack, and turned back.</LW_WarBandHeldBack>
   <LW_MerchantsOnTheWay>A trade caravan from {ORIGIN} ({FACTION}) is on its way to {COLONY}. It will arrive in about {ETA}.</LW_MerchantsOnTheWay>
+  <LW_MilAid_From>from {TOWN} ({TILES} tiles), up to {POINTS}</LW_MilAid_From>
+  <LW_MilAid_NoTownInReach>No town of {FACTION} within {TILES} tiles can send fighters to {COLONY}.</LW_MilAid_NoTownInReach>
+  <LW_MilAid_TooWeak>{TOWN} could spare only {POINTS} of its {GARRISON} defenders; it takes at least {MIN}.</LW_MilAid_TooWeak>
+  <LW_MilAid_NoWayOnFoot>{FACTION} cannot reach {COLONY} on foot.</LW_MilAid_NoWayOnFoot>
+  <LW_MilAid_LetterFrom>They come from {TOWN}, {TILES} tiles away. Its garrison is {PAID} weaker until they return.</LW_MilAid_LetterFrom>
+  <LW_MilAid_LetterLevy>The levy is resented in {TOWN}.</LW_MilAid_LetterLevy>
+  <LW_Deed_AllyFell>called the fighters of {ORIGIN} ({FACTION}) to the colony's defence; {FALLEN} of them fell there</LW_Deed_AllyFell>
+  <LW_RequestTrader_ChooseTown>Which town should send the caravan?</LW_RequestTrader_ChooseTown>
+  <LW_RequestTrader_Town>{TOWN} ({TILES} tiles)</LW_RequestTrader_Town>
+  <LW_RequestTrader_Rerouted>The caravan from {TOWN} could not reach {COLONY}. {FACTION} will send one the usual way.</LW_RequestTrader_Rerouted>
   <LW_MerchantsTurnedBack>{0} turned back.</LW_MerchantsTurnedBack>
 
   <!-- Diplomacy and war -->
@@ -259,9 +343,16 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_People_Status_Dead>dead</LW_People_Status_Dead>
   <LW_People_Status_Captured>your prisoner</LW_People_Status_Captured>
   <LW_People_Status_Joined>joined you</LW_People_Status_Joined>
+  <LW_People_Status_Gone>taken away</LW_People_Status_Gone>
   <LW_VisitorsOnTheWay>Travellers from {ORIGIN} ({FACTION}) are on their way to visit {COLONY}. They will arrive in about {ETA}.</LW_VisitorsOnTheWay>
-  <LW_Market_Fame>Your reputation there: {0} (better prices)</LW_Market_Fame>
+  <LW_Fame_Line>Your name in {TOWN}: {FAME}.</LW_Fame_Line>
+  <LW_Fame_Good> There you pay {PCT} less and get {PCT} more for market goods (before scarcity and fairs).</LW_Fame_Good>
+  <LW_Fame_Bad> There you pay {PCT} more and get {PCT} less for market goods (before scarcity and fairs).</LW_Fame_Bad>
+  <LW_Fame_Visits> Its people are more likely to visit you.</LW_Fame_Visits>
+  <LW_Fame_Price>Your name in {TOWN}: {FAME}, so this price is {PCT} better for you.</LW_Fame_Price>
+  <LW_Fame_PriceBad>Your name in {TOWN}: {FAME}, so this price is {PCT} worse for you.</LW_Fame_PriceBad>
   <LW_Market_Fair>A great fair is on there (better prices)</LW_Market_Fair>
+  <LW_Market_Better>{TOWN} pays ×{FACTOR} for {GOOD} (about {ETA} from your colony, Markets page).</LW_Market_Better>
   <LW_Inspect_Fair>Great fair: {0} left</LW_Inspect_Fair>
   <LW_Tab_Growth_Growing>Growing</LW_Tab_Growth_Growing>
   <LW_Tab_Growth_FedSize>Not growing: as many people as the land and trade can feed</LW_Tab_Growth_FedSize>
@@ -313,7 +404,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Settings_PerfLogFile>Log file: {0}</LW_Settings_PerfLogFile>
   <LW_Settings_PerfLogStarted>Living World performance log started: {0}</LW_Settings_PerfLogStarted>
   <LW_Settings_PrepareRemoval>Prepare this save for removing the mod</LW_Settings_PrepareRemoval>
-  <LW_Settings_PrepareRemovalConfirm>Disband all parties on the world map and switch the whole simulation off in this save, so it can be loaded without Living World? Other saves are not affected. Save the game afterwards.</LW_Settings_PrepareRemovalConfirm>
+  <LW_Settings_PrepareRemovalConfirm>Disband all parties on the world map and switch the whole simulation off in this save, so it can be loaded without Living World? The colonists' memories from the mod and its social log lines are removed too (they do not come back). Other saves are not affected. Save the game afterwards.</LW_Settings_PrepareRemovalConfirm>
   <LW_Settings_PreparedRemoval>Living World is off: {0} parties disbanded. Save the game now; it can be loaded without the mod.</LW_Settings_PreparedRemoval>
 
   <!-- Demands -->
@@ -450,20 +541,60 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Dipl_MissionShort_PlayerMercenary>mercenary contract</LW_Dipl_MissionShort_PlayerMercenary>
   <LW_Plea_RefugeJoined>{PAWN_nameDef} has joined the colony.</LW_Plea_RefugeJoined>
   <LW_Commission_OfferLabel>An order from {0}</LW_Commission_OfferLabel>
-  <LW_Commission_OfferText>{PAWN_nameFull} says {HOME} is short of goods and asks whether your colony could make {COUNT} {THING} for {PAWN_objective} to collect on {PAWN_possessive} next visit, in about {DAYS} days.\n\n{PAWN_pronoun} offers {SILVER} silver for them — more than the market pays. Forbid them once made, so your colonists don't use them up; they are handed over all the same.</LW_Commission_OfferText>
+  <LW_Commission_OfferText>{PAWN_nameFull} says {HOME} is short of goods and asks whether your colony could make {COUNT} {THING} for {PAWN_objective} to collect on {PAWN_possessive} next visit, in about {DAYS} days.\n\n{PAWN_pronoun} offers {SILVER} silver for them — more than the market pays. Forbid them once made, so your colonists don't use them up; they are handed over all the same.\n\nYou may also bring them to {HOME} by caravan before then and be paid there.</LW_Commission_OfferText>
   <LW_Commission_Accept>Take the order ({0} silver on delivery)</LW_Commission_Accept>
   <LW_Commission_DeliveryLabel>{0} has come for the order</LW_Commission_DeliveryLabel>
   <LW_Commission_DeliveryText>{PAWN_nameFull} has come to collect the {COUNT} {THING} you promised, and brings {SILVER} silver.</LW_Commission_DeliveryText>
   <LW_Commission_Deliver>Hand over the goods ({0} silver)</LW_Commission_Deliver>
   <LW_Commission_NotEnough>Not enough {1} in your stores (needed: {0}).</LW_Commission_NotEnough>
+  <LW_Commission_Unfunded>{NAME}'s people can no longer afford the order; it is off.</LW_Commission_Unfunded>
   <LW_Commission_NotYet>{PAWN_nameDef} asks after the {COUNT} {THING}; it is not due yet, and {PAWN_pronoun} will come back for it.</LW_Commission_NotYet>
   <LW_Commission_Missing>{PAWN_nameDef} came for {COUNT} {THING}, but your stores do not have them. {PAWN_pronoun} leaves disappointed.</LW_Commission_Missing>
+  <LW_Handover_Label>Hand over the order</LW_Handover_Label>
+  <LW_Handover_Desc>{NAME} of {HOME} ordered {COUNT} {THING} from your colony. Hand them over here, and {HOME} pays the {SILVER} silver set aside for the order into this caravan.</LW_Handover_Desc>
+  <LW_Handover_DueIn>Due in {0}.</LW_Handover_DueIn>
+  <LW_Handover_LapsesIn>Overdue: {NAME} may come to your colony for it any day; it lapses in {0}.</LW_Handover_LapsesIn>
+  <LW_Handover_Confirm>Hand over {COUNT} {THING} to {HOME} for {NAME}'s order and take {SILVER} silver?</LW_Handover_Confirm>
+  <LW_Handover_Lacking>The caravan does not carry {0}.</LW_Handover_Lacking>
+  <LW_Handover_NotTheirs>{HOME} no longer belongs to {FACTION}. {NAME} will come to your colony for the order instead.</LW_Handover_NotTheirs>
+  <LW_Handover_Gone>The order is no longer open.</LW_Handover_Gone>
+  <LW_Handover_Done>{HOME} took the {COUNT} {THING} for {NAME}'s order and paid {SILVER} silver.</LW_Handover_Done>
+  <LW_Inspect_TownOrder>Your order for {NAME}: {COUNT} {THING}, {SILVER} silver (a caravan can hand it over here)</LW_Inspect_TownOrder>
+  <LW_TradeRequest_Restocked>{TOWN} restocks its {GOOD} with your delivery, and your name rises there.</LW_TradeRequest_Restocked>
+  <LW_Purchase_Gizmo>Order goods</LW_Purchase_Gizmo>
+  <LW_Purchase_GizmoDesc>Ask {NAME} to bring goods from {HOME}'s spare stores on a later visit. You pay when they arrive, more than a trader asks. Nobody can say when that will be; the order lapses after {DAYS} days.</LW_Purchase_GizmoDesc>
+  <LW_Purchase_Option>{COUNT} {THING}: {SILVER} silver</LW_Purchase_Option>
+  <LW_Purchase_NoSurplus>{THING}: {HOME} has none to spare</LW_Purchase_NoSurplus>
+  <LW_Purchase_CannotMake>{THING}: {HOME}'s people cannot make it</LW_Purchase_CannotMake>
+  <LW_Purchase_NotReady>{HOME}'s stores are still being counted; let the game run a moment.</LW_Purchase_NotReady>
+  <LW_Purchase_TownClosed>{HOME} cannot sell to you now.</LW_Purchase_TownClosed>
+  <LW_Purchase_CannotTalk>{NAME} cannot take an order now.</LW_Purchase_CannotTalk>
+  <LW_Purchase_AlreadyOpen>{NAME} is already bringing you {COUNT} {THING}.</LW_Purchase_AlreadyOpen>
+  <LW_Purchase_TooMany>You have {0} open orders; wait for one to arrive.</LW_Purchase_TooMany>
+  <LW_Purchase_HomeGone>{NAME} cannot speak for {HOME} now.</LW_Purchase_HomeGone>
+  <LW_Purchase_Confirm>{NAME} will set aside {COUNT} {THING} from {HOME}'s stores and bring them on a later visit from {HOME}. You pay {SILVER} silver when they arrive, more than a trader asks. There is no set date: the order lapses after {DAYS} days, and is off if {NAME} cannot come again.</LW_Purchase_Confirm>
+  <LW_Purchase_Placed>{NAME} will bring {COUNT} {THING} from {HOME} on a later visit.</LW_Purchase_Placed>
+  <LW_Purchase_Stale>The terms have changed; ask again.</LW_Purchase_Stale>
+  <LW_Purchase_DeliveryLabel>{0} brought your order</LW_Purchase_DeliveryLabel>
+  <LW_Purchase_DeliveryText>{NAME} has brought the {COUNT} {THING} you ordered from {HOME}, and asks {SILVER} silver for them.</LW_Purchase_DeliveryText>
+  <LW_Purchase_Pay>Pay {0} silver and take them</LW_Purchase_Pay>
+  <LW_Purchase_NotEnoughSilver>Not enough silver (needed: {0}).</LW_Purchase_NotEnoughSilver>
+  <LW_Purchase_NoRoom>There is no free spot to set the goods down; clear some space and answer again.</LW_Purchase_NoRoom>
+  <LW_Purchase_Left>{NAME} has left; your order comes with {NAME}'s next visit.</LW_Purchase_Left>
+  <LW_Purchase_Delivered>{NAME} hands over the {COUNT} {THING} from {HOME} for {SILVER} silver.</LW_Purchase_Delivered>
+  <LW_Purchase_Declined>You turned {NAME} away with the goods; {HOME} takes them back and thinks less of you.</LW_Purchase_Declined>
+  <LW_Purchase_Lapsed>Your order of {COUNT} {THING} from {HOME} lapsed; the goods go back to its stores.</LW_Purchase_Lapsed>
+  <LW_Purchase_Off>{NAME} cannot bring your order of {COUNT} {THING} from {HOME} now; it is off.</LW_Purchase_Off>
   <LW_Inspect_From>From {0} ({1})</LW_Inspect_From>
-  <LW_Inspect_FameThere>your name there {0}</LW_Inspect_FameThere>
+  <LW_Fame_Short>your name in {TOWN}: {FAME}</LW_Fame_Short>
+  <LW_Fame_ShortGood> (market prices {PCT} better)</LW_Fame_ShortGood>
+  <LW_Fame_ShortBad> (market prices {PCT} worse)</LW_Fame_ShortBad>
   <LW_Inspect_Figure>{0}, visit {1}</LW_Inspect_Figure>
   <LW_Inspect_Traded>traded {0} silver with you</LW_Inspect_Traded>
   <LW_Inspect_Knows>Knows: {0}</LW_Inspect_Knows>
   <LW_Inspect_Order>Ordered {0} {1} from you (due in {2})</LW_Inspect_Order>
+  <LW_Inspect_Purchase>Bringing your order from {HOME}: {COUNT} {THING} for {SILVER} silver (lapses in {LEFT})</LW_Inspect_Purchase>
+  <LW_Inspect_TownPurchase>Set aside for your order with {NAME}: {COUNT} {THING}</LW_Inspect_TownPurchase>
   <LW_Inspect_Ruler>Ruler: {0}; wants to {1}</LW_Inspect_Ruler>
   <LW_Inspect_Story_Sacked>home was sacked</LW_Inspect_Story_Sacked>
   <LW_Inspect_Story_Starving>hunger at home</LW_Inspect_Story_Starving>
@@ -472,6 +603,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Inspect_Story_Thriving>home is thriving</LW_Inspect_Story_Thriving>
   <LW_Inspect_Story_KinReleased>you freed one of theirs</LW_Inspect_Story_KinReleased>
   <LW_Inspect_Story_KinExecuted>one of theirs died your prisoner</LW_Inspect_Story_KinExecuted>
+  <LW_Inspect_Story_ColonyRaided>you raided their town</LW_Inspect_Story_ColonyRaided>
   <LW_Tab_Legends>Legends</LW_Tab_Legends>
   <LW_Legends_Renown>{0}: {2} (renown {1})</LW_Legends_Renown>
   <LW_Legends_RenownTip>Your name travels: friendly neighbours visit {0}% more often, and merchants who know you place orders more readily.</LW_Legends_RenownTip>
@@ -591,6 +723,26 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_RansomAccept>Accept {0} silver</LW_RansomAccept>
   <LW_RansomGone>The prisoner is no longer yours to give</LW_RansomGone>
   <LW_Grudge_PrisonerDied>{0} died as their prisoner</LW_Grudge_PrisonerDied>
+  <LW_HostageKind_Warlord>warlord of {0}</LW_HostageKind_Warlord>
+  <LW_HostageKind_Ruler>ruler of {0}</LW_HostageKind_Ruler>
+  <LW_HostageKind_RulerKin>kin of the ruler of {0}</LW_HostageKind_RulerKin>
+  <LW_HostageTaken>{PAWN_nameDef}, {KIND}, is your hostage. While {PAWN_pronoun} is held, {HOME}'s war bands will come at you from other towns of {FACTION}, if it has any.</LW_HostageTaken>
+  <LW_HostageOfferLabel>{FACTION} want {0} back</LW_HostageOfferLabel>
+  <LW_HostageOfferText>A messenger from {HOME} comes for {PAWN_nameFull}, {KIND}. {FACTION} offer {AMOUNT} silver for {PAWN_possessive} return.</LW_HostageOfferText>
+  <LW_HostageOfferNoSilver>A messenger from {HOME} comes for {PAWN_nameFull}, {KIND}. {FACTION} cannot pay a ransom.</LW_HostageOfferNoSilver>
+  <LW_HostageOfferPeace>\n\n{FACTION} are at war with you. They will make peace for {PAWN_possessive} return instead.</LW_HostageOfferPeace>
+  <LW_HostageOfferShield>\n\nWhile {PAWN_pronoun} is in your hands, {HOME}'s war bands go elsewhere.</LW_HostageOfferShield>
+  <LW_HostageOfferRescue>\n\nHold {PAWN_objective} too long, and {HOME} will come for {PAWN_objective}.</LW_HostageOfferRescue>
+  <LW_HostagePeaceAccept>Peace for {0}'s return</LW_HostagePeaceAccept>
+  <LW_HostagePeaceMoot>They are no longer at war with you</LW_HostagePeaceMoot>
+  <LW_HostagePeaceCapped>Something holds them hostile (a quest or their beliefs)</LW_HostagePeaceCapped>
+  <LW_HostagePeaceNotCounting>Another of their people in your hands matters more to them now</LW_HostagePeaceNotCounting>
+  <LW_HostagePeaceDone>{FACTION} made peace with you. {PAWN_nameDef} goes home to {HOME}.</LW_HostagePeaceDone>
+  <LW_HostagePeaceBlocked>{FACTION} cannot make peace now. {PAWN_nameDef} stays in your hands.</LW_HostagePeaceBlocked>
+  <LW_RansomNotHere>The prisoner must be in your cells at home to be handed over</LW_RansomNotHere>
+  <LW_Grudge_HostageSold>{0} was sold to slavers</LW_Grudge_HostageSold>
+  <LW_HostageRescueIntro>{0} have come for {NAME}. Warriors from {ORIGIN} mean to free {NAME} from your cells.</LW_HostageRescueIntro>
+  <LW_HostageBreakout>As the war band from {FACTION} arrives, {PAWN_nameDef} makes a break for it.</LW_HostageBreakout>
   <LW_Grudge_PrisonerReleased>they set {0} free</LW_Grudge_PrisonerReleased>
   <!-- Roads -->
   <LW_Inspect_RoadJoined>Joined to {0} by road</LW_Inspect_RoadJoined>
@@ -602,6 +754,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Roads_Stone>Stone road (looks only): {0} stone blocks per tile (the caravan has {1})</LW_Roads_Stone>
   <LW_Roads_Stone_One>Stone road (looks only): {0} stone block per tile (the caravan has {1})</LW_Roads_Stone_One>
   <LW_Roads_NoWorkers>No colonist in the caravan can do construction work.</LW_Roads_NoWorkers>
+  <LW_Roads_Vehicle>A vehicle caravan cannot build roads. Form a caravan on foot for that.</LW_Roads_Vehicle>
   <LW_Roads_CantMove>The caravan cannot move now.</LW_Roads_CantMove>
   <LW_Roads_Moving>The caravan is on the move.</LW_Roads_Moving>
   <LW_Roads_TargetLabel>Road to here: about {0} tiles (at most {1})</LW_Roads_TargetLabel>
@@ -630,6 +783,23 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Roads_InspectResting>resting for the night</LW_Roads_InspectResting>
   <LW_Roads_AndMore>and {0} more</LW_Roads_AndMore>
   <LW_Roads_Deed>Led the building of the road to {0}.</LW_Roads_Deed>
+  <LW_RoadContract_OfferLabel>Road contract: {A} and {B}</LW_RoadContract_OfferLabel>
+  <LW_RoadContract_OfferText>{A} and {B} trade often, but no road joins them and they cannot build one now. {PAYER} offers {SILVER} silver to whoever joins the two towns by road within {DAYS} days.\n\nSend a caravan with colonists who can build to {A} and build a road to {B} (Build road… on the caravan; {GAP}). Any road counts, dirt or stone, and so do roads already there. You owe nothing if you let the offer pass. If the towns end up joined by road without the links your colonists build, the offer is void.</LW_RoadContract_OfferText>
+  <LW_RoadContract_Gap>about {0} links have no road yet</LW_RoadContract_Gap>
+  <LW_RoadContract_Gap_One>1 link has no road yet</LW_RoadContract_Gap_One>
+  <LW_RoadContract_Agree>We'll build it</LW_RoadContract_Agree>
+  <LW_RoadContract_Decline>Turn it down</LW_RoadContract_Decline>
+  <LW_RoadContract_DoneLabel>Road contract paid: {A} and {B}</LW_RoadContract_DoneLabel>
+  <LW_RoadContract_DoneText>Your colonists have joined {A} and {B} by road. {PAYER} pays the {SILVER} silver it promised, by drop pod to {COLONY}. Both towns think better of you.</LW_RoadContract_DoneText>
+  <LW_RoadContract_DoneLostText>Your colonists have joined {A} and {B} by road, but you have no colony on the surface for {PAYER} to send its {SILVER} silver to: the silver is forfeited. Both towns think better of you.</LW_RoadContract_DoneLostText>
+  <LW_RoadContract_Void_Joined>{A} and {B} were joined by road without your builders' work: the road contract is void.</LW_RoadContract_Void_Joined>
+  <LW_RoadContract_Void_Gone>{TOWN} is gone: the road contract between {A} and {B} is void.</LW_RoadContract_Void_Gone>
+  <LW_RoadContract_Void_Hands>{TOWN} has changed hands: the road contract between {A} and {B} is void.</LW_RoadContract_Void_Hands>
+  <LW_RoadContract_Void_Hostile>{FACTION} has turned against you: the road contract between {A} and {B} is void.</LW_RoadContract_Void_Hostile>
+  <LW_RoadContract_Lapsed>The road contract between {A} and {B} has lapsed: no road was built in time.</LW_RoadContract_Lapsed>
+  <LW_RoadContract_Withdrawn>Road contracts are switched off: the offer for a road between {A} and {B} is withdrawn.</LW_RoadContract_Withdrawn>
+  <LW_RoadContract_Deed>Built the road joining {0} and {1} under contract.</LW_RoadContract_Deed>
+  <LW_Tab_RoadContract>Road contract: {PAYER} pays {SILVER} silver for a road joining {A} and {B} ({LEFT} left)</LW_Tab_RoadContract>
   <!-- Legends export (Story/LegendsExport.cs) -->
   <LW_Legends_Export>Export legends</LW_Legends_Export>
   <LW_Legends_ExportTip>Write the world's legends (factions, wars, settlements, figures, the colony's deeds and the whole chronicle by year) to a web page and a plain-text file.</LW_Legends_ExportTip>
@@ -711,7 +881,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Export_Year>Year {0}</LW_Export_Year>
   <!-- Holding conquered towns -->
   <LW_Hold_Title>{0} has fallen</LW_Hold_Title>
-  <LW_Hold_Text>The last defenders of {TOWN} have fallen or fled. About {POP} people still live there. Raze it as conquerors do, or hold it: its people keep their homes and become a free town, as friendly to you as it can be (an ally, when nothing stands in the way), and its old masters will want it back. It will pay you tribute every {DAYS} days, and if you press it too hard it may rise against you. You cannot settle on a town you hold.</LW_Hold_Text>
+  <LW_Hold_Text>The last defenders of {TOWN} have fallen or fled. About {POP} people still live there. Raze it as conquerors do, or hold it: its people keep their homes and become a free town, as friendly to you as it can be (an ally, when nothing stands in the way), and its old masters will want it back. It will pay you tribute every {DAYS} days, and if you press it too hard it may rise against you. Its enemies become yours to answer for. You cannot settle on a town you hold.</LW_Hold_Text>
   <LW_Hold_Option>Hold {0}</LW_Hold_Option>
   <LW_Hold_Raze>Raze {0}</LW_Hold_Raze>
   <LW_Hold_Cap>you already hold {0} towns, the most you can</LW_Hold_Cap>
@@ -725,6 +895,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Hold_HeldText>Your people have left {TOWN}. Its people keep their homes under {LEADER}, and the town is a free town now, {RELATION}.</LW_Hold_HeldText>
   <LW_Hold_HeldTribute>It will pay you tribute every {0} days (you set how much with the town's buttons); press it too hard and it may rise against you.</LW_Hold_HeldTribute>
   <LW_Hold_HeldWar>{OLD} wants it back and is at war with it.</LW_Hold_HeldWar>
+  <LW_Hold_HeldWars>When it is at war you will be asked whether to stand with it or aside, and when a war band marches on it you may pay for defenders.</LW_Hold_HeldWars>
   <LW_Hold_RelationAlly>your ally</LW_Hold_RelationAlly>
   <LW_Hold_RelationNeutral>neutral toward you</LW_Hold_RelationNeutral>
   <LW_Hold_NoLeader>a leader of its own</LW_Hold_NoLeader>
@@ -737,6 +908,14 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_WarCause_Reconquest>the loss of {0}</LW_WarCause_Reconquest>
   <LW_Grudge_TookTown>took our town {0}</LW_Grudge_TookTown>
   <LW_PlayerTookTownAgain>{COLONY} took {SETTLEMENT} again, and its people submitted to the colony once more.</LW_PlayerTookTownAgain>
+  <LW_Aftermath_Few>a few</LW_Aftermath_Few>
+  <LW_Aftermath_Many>many</LW_Aftermath_Many>
+  <LW_Aftermath_Most>most</LW_Aftermath_Most>
+  <LW_FriendsInsideLabel>Friends inside {TOWN}</LW_FriendsInsideLabel>
+  <LW_FriendsInsideText>Word has come out of {TOWN}. {NAMES}, whom your colony once set free, got a message to your people: the gates are thinly held, and the defence is about {SHARE} weaker than it would have been.\n\nYour friends keep out of sight and out of the fight.</LW_FriendsInsideText>
+  <LW_Inspect_FriendsInside>Friends inside: {0}</LW_Inspect_FriendsInside>
+  <LW_AttackedMyHomeMsg>{PAWN_nameDef} came from {TOWN}, which your colony has just attacked.</LW_AttackedMyHomeMsg>
+  <LW_AttackedKinHomeMsg>{PAWN_nameDef} is shaken: {KIN_nameFull}, {PAWN_possessive} parent, lives in {TOWN}, which your colony has just attacked.</LW_AttackedKinHomeMsg>
   <LW_Tributary_LostLabel>Free town lost: {0}</LW_Tributary_LostLabel>
   <LW_Tributary_LostText>{TOWN}, the free town you held, is no longer its own: {OWNER} rules it now.</LW_Tributary_LostText>
   <LW_Tributary_GoneText>{TOWN}, the free town you held, is gone.</LW_Tributary_GoneText>
@@ -787,6 +966,101 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Tribute_Short>{0} could not pay what was asked of it: its treasury ran short.</LW_Tribute_Short>
   <LW_Party_TributeFor>Tribute for {0}: {1} silver</LW_Party_TributeFor>
   <LW_Party_TributeHome>Tribute turned back to {0}: {1} silver</LW_Party_TributeHome>
+  <!-- Its wars -->
+  <LW_Letter_NoLongerApplies>That no longer applies.</LW_Letter_NoLongerApplies>
+  <LW_TributaryWar_Label>{0} is at war</LW_TributaryWar_Label>
+  <LW_TributaryWar_Text>{TOWN}, the free town you hold, is at war with {ENEMY}. Standing with {TOWN} makes {ENEMY} your enemy, and its people will be steadier for {DAYS} days. Standing aside leaves {TOWN} to face {ENEMY} alone, and its people will resent it for {DAYS} days. If you do not answer within {TIMEOUT}, you stand aside.</LW_TributaryWar_Text>
+  <LW_TributaryWar_StandWith>Stand with {0}</LW_TributaryWar_StandWith>
+  <LW_TributaryWar_StandAside>Stand aside</LW_TributaryWar_StandAside>
+  <LW_TributaryWar_CannotStand>you cannot be made enemies with {0} now: something binds you and it, such as a quest</LW_TributaryWar_CannotStand>
+  <LW_TributaryWar_Refused>{0} did not turn against you: the change of heart was refused, so you have not stood with {1}.</LW_TributaryWar_Refused>
+  <LW_TributaryWar_Aside>You stood aside while {1} made war on {0}.</LW_TributaryWar_Aside>
+  <LW_TributaryWar_Both>{0} and {1}, two free towns you hold, are at war with each other.</LW_TributaryWar_Both>
+  <LW_TributaryWar_Enemy>{0}, a free town you hold, is at war with {1}, which is your enemy already.</LW_TributaryWar_Enemy>
+  <LW_TributaryThreat_Label>War band marching on {0}</LW_TributaryThreat_Label>
+  <LW_TributaryThreat_Text>A war band of {ATTACKER} (strength {STRENGTH}) is marching on {TOWN}, the free town you hold, and will arrive in about {ETA}. {TOWN} can have {NEEDED} more defenders for {SILVER} silver from your colony's stores, and its people will be steadier for {DAYS} days. Or you can leave them to face it alone.</LW_TributaryThreat_Text>
+  <LW_TributaryThreat_Pay>Pay {0} silver for defenders</LW_TributaryThreat_Pay>
+  <LW_TributaryThreat_Leave>Leave them</LW_TributaryThreat_Leave>
+  <LW_TributaryThreat_NoColony>you have no colony to pay from</LW_TributaryThreat_NoColony>
+  <LW_TributaryThreat_NoSilver>you do not have {0} silver at hand in your colony</LW_TributaryThreat_NoSilver>
+  <LW_TributaryThreat_Paid>{0} silver paid: {1} defenders now stand in {2}.</LW_TributaryThreat_Paid>
+  <LW_TributaryAttacked_Plundered>{0} was plundered by {1}, but it is still a free town of yours.</LW_TributaryAttacked_Plundered>
+  <LW_TributaryAttacked_Repelled>{0} held out against {1}.</LW_TributaryAttacked_Repelled>
+  <LW_Tab_Tributary_Protected>Defended by your colony: its people are steadier for {0} more.</LW_Tab_Tributary_Protected>
+  <LW_Tab_Tributary_Abandoned>You stood aside from its war: its people resent it for {0} more.</LW_Tab_Tributary_Abandoned>
   <LW_Faction_FreeTown>Free town under your colony ({0})</LW_Faction_FreeTown>
   <LW_Faction_FormerClient>Formerly under your colony</LW_Faction_FormerClient>
+  <!-- Arms to the front -->
+  <LW_Settings_ArmsTrade>Arms to the front</LW_Settings_ArmsTrade>
+  <LW_Settings_ArmsTradeDesc>Weapons you sell or give to a town whose faction is at war (medicine at half its value) strengthen that town's defence, by at most 20 %. The arms are used up in battles and over time, faster at peace. Its enemies who are not yet hostile to you hold it against you (at most 5 goodwill per deal). Off: sales count for nothing, and arms already sold no longer help (they are kept as they are until it is on again).</LW_Settings_ArmsTradeDesc>
+  <LW_Arms_TooltipWar>{0} is at war with {1}. Arms sold here strengthen its defence.</LW_Arms_TooltipWar>
+  <LW_Arms_TooltipGrudge>{0} will hear of it and hold it against you.</LW_Arms_TooltipGrudge>
+  <LW_Arms_TooltipNoGrudge>Its enemies are already yours.</LW_Arms_TooltipNoGrudge>
+  <LW_Arms_TooltipRoom>{0} can use about {1} silver more of arms.</LW_Arms_TooltipRoom>
+  <LW_Arms_TooltipFull>{0} holds all the arms it can use: more adds nothing to its defence, but its enemies still hear of it.</LW_Arms_TooltipFull>
+  <LW_Arms_TooltipMedicine>Medicine counts at half its value.</LW_Arms_TooltipMedicine>
+  <LW_Tab_Arms>Arms from the colony: {0} silver worth (defence {1})</LW_Tab_Arms>
+  <LW_Grudge_ArmedEnemy>sold arms to {0}, our enemy</LW_Grudge_ArmedEnemy>
+  <LW_Deed_ArmedBothSides>sold arms to both {0} and {1} in their war</LW_Deed_ArmedBothSides>
+  <!-- Sieges and relief -->
+  <LW_Settings_Sieges>Sieges and relief</LW_Settings_Sieges>
+  <LW_Settings_SiegesDesc>A war band that reaches a village, town or city camps before its walls for a day or two (longer for bigger towns) before it storms them, and the town eats into its food meanwhile. A caravan of yours on the camp or next to it can attack the camp: break the band and the siege lifts, and the town's people remember who saved them. You are told when an enemy of yours marches on a friend's town near you, or on a town or faction you follow. Off: bands storm when they arrive, as before.</LW_Settings_SiegesDesc>
+  <LW_SiegeAlert>{FACTION}'s war band ({STRENGTH}) marches on {TOWN}{REASON}. It arrives in about {ETA}.</LW_SiegeAlert>
+  <LW_SiegeAlert_Friend>, a town of your friends {DEFENDER}</LW_SiegeAlert_Friend>
+  <LW_SiegeAlert_Followed>, which you follow</LW_SiegeAlert_Followed>
+  <LW_SiegeAlert_Window> It will camp before the walls for about {HOURS} hours before it storms them.</LW_SiegeAlert_Window>
+  <LW_SiegeCamp>{FACTION}'s war band ({STRENGTH}) has camped before {TOWN}. It storms the walls in {ETA}. A caravan of yours on the camp or next to it can attack it.</LW_SiegeCamp>
+  <LW_SiegeAlert_Short>{FACTION}'s war band marches on {TOWN} ({DEFENDER}); a caravan from {COLONY} would likely arrive too late.</LW_SiegeAlert_Short>
+  <LW_SiegeAlert_ShortNoWay>{FACTION}'s war band marches on {TOWN} ({DEFENDER}); no caravan of yours can reach it over land.</LW_SiegeAlert_ShortNoWay>
+  <LW_SiegeAlert_Caravan> A caravan from {COLONY} needs about {CARAVAN}: it may arrive in time.</LW_SiegeAlert_Caravan>
+  <LW_SiegeAlert_TooFar> A caravan from {COLONY} needs about {CARAVAN}: likely too late for the storm in about {STORM}.</LW_SiegeAlert_TooFar>
+  <LW_SiegeAlert_NoWay> No caravan of yours can reach it over land.</LW_SiegeAlert_NoWay>
+  <LW_SiegeState_Marching>marching, arrives in about {ETA}</LW_SiegeState_Marching>
+  <LW_SiegeState_MarchingWindow>marching, arrives in about {ETA} and camps about {HOURS} hours</LW_SiegeState_MarchingWindow>
+  <LW_SiegeState_Camped>storms in {ETA}</LW_SiegeState_Camped>
+  <LW_SiegeState_Waiting>storms in {ETA}, but not while your people are at {TOWN}</LW_SiegeState_Waiting>
+  <LW_SiegeState_Overdue>overdue: storms the moment your people leave {TOWN} (gives up in about {GIVEUP})</LW_SiegeState_Overdue>
+  <LW_SiegeState_Fighting>fighting your caravan</LW_SiegeState_Fighting>
+  <LW_SiegeState_ChangedOff>{TOWN} has changed hands: the camp is called off (the band reinforces its own town or goes home)</LW_SiegeState_ChangedOff>
+  <LW_SiegeState_ChangedCamp>{TOWN} has changed hands: the band camps afresh for about {HOURS} hours</LW_SiegeState_ChangedCamp>
+  <LW_SiegeState_ChangedWait>, once your people leave {TOWN} (gives up in about {GIVEUP})</LW_SiegeState_ChangedWait>
+  <LW_Siege_CampPlace>{DIR} of {TOWN}</LW_Siege_CampPlace>
+  <LW_Siege_CampOnTown>on {TOWN}'s own tile</LW_Siege_CampOnTown>
+  <LW_Dir_North>north</LW_Dir_North>
+  <LW_Dir_NorthEast>north-east</LW_Dir_NorthEast>
+  <LW_Dir_East>east</LW_Dir_East>
+  <LW_Dir_SouthEast>south-east</LW_Dir_SouthEast>
+  <LW_Dir_South>south</LW_Dir_South>
+  <LW_Dir_SouthWest>south-west</LW_Dir_SouthWest>
+  <LW_Dir_West>west</LW_Dir_West>
+  <LW_Dir_NorthWest>north-west</LW_Dir_NorthWest>
+  <LW_Siege_OverdueNotice>{FACTION}'s war band ({STRENGTH}) camps {PLACE}. It is {STATE}.</LW_Siege_OverdueNotice>
+  <LW_Siege_Inspect>Besieging {0}: {1}</LW_Siege_Inspect>
+  <LW_Siege_TownLine>Besieged by {0} ({1}), camped {2}: {3}</LW_Siege_TownLine>
+  <LW_Siege_Gizmo>Attack the besiegers of {0}</LW_Siege_Gizmo>
+  <LW_Siege_GizmoOf>Attack {1}'s camp ({2}) before {0}</LW_Siege_GizmoOf>
+  <LW_Siege_GizmoDesc>Fall on the camp of {FACTION}'s war band ({STRENGTH}) before {TOWN}. The camp lies {PLACE} ({STATE}).\n\nLeave fewer than {LINE} of them standing, or put them to flight, and the siege is broken: {DEFENDER} will thank the colony, and their war turns. Fall back, and the siege goes on with whoever is left.</LW_Siege_GizmoDesc>
+  <LW_Siege_GizmoNoCredit>{DEFENDER} have thanked the colony enough in this war: breaking this siege lifts it, but earns nothing more.</LW_Siege_GizmoNoCredit>
+  <LW_Siege_Busy>Your people are already on their way to a fight.</LW_Siege_Busy>
+  <LW_Siege_Engaged>Your people are already fighting this camp.</LW_Siege_Engaged>
+  <LW_Siege_InsideWalls>Your caravan is inside the town. Move it onto the camp ({0}) or next to it to attack.</LW_Siege_InsideWalls>
+  <LW_Siege_NoField>There is no room for a battle here. Move the caravan onto the camp ({0}) or next to it.</LW_Siege_NoField>
+  <LW_Siege_NoFighters>No one in the caravan can fight.</LW_Siege_NoFighters>
+  <LW_Siege_NoBattle>The war band before {0} could not be met.</LW_Siege_NoBattle>
+  <LW_SiegeAttack_Label>Attack on a siege camp</LW_SiegeAttack_Label>
+  <LW_SiegeAttack_Text>{CARAVAN} falls on the camp of {FACTION}'s war band before {TOWN}. They are {STRENGTH} strong. Leave fewer than {LINE} of them standing, or put them to flight, and the siege is broken; fall back, and it goes on with whoever is left.</LW_SiegeAttack_Text>
+  <LW_SiegeBroken_Label>Siege of {TOWN} broken</LW_SiegeBroken_Label>
+  <LW_SiegeBroken_Text>The war band of {ATTACKER} that besieged {TOWN} is broken: {REMAINING} of its {BEFORE} strength drag themselves home. {DEFENDER} will not forget who saved the town.</LW_SiegeBroken_Text>
+  <LW_Siege_BrokenNoCredit>The war band of {0} before {1} is broken and goes home. {2} have thanked the colony enough in this war.</LW_Siege_BrokenNoCredit>
+  <LW_Siege_BrokenQuiet>The war band of {0} before {1} is broken and goes home.</LW_Siege_BrokenQuiet>
+  <LW_Siege_Holds>The war band of {0} before {1} holds: {2} of its {3} strength still stand. It storms the town in {4}.</LW_Siege_Holds>
+  <LW_Siege_GaveUp>The war band of {0} gives up its siege of {1} and goes home.</LW_Siege_GaveUp>
+  <LW_Deed_BrokeSiege>broke the siege of {0}</LW_Deed_BrokeSiege>
+
+  <!-- Reclaim wars -->
+  <LW_Settings_ReclaimWars>Wars to take back lost towns</LW_Settings_ReclaimWars>
+  <LW_Settings_ReclaimWarsDesc>A faction that lost towns it founded wants them back from whoever holds them now. That includes a town you hold as a free town, which its old masters want back. Relations with the holder sour, rulers swear to take the towns back, wars are declared for their return, and war bands prefer those towns. A town taken back is chronicled as reclaimed. This changes how the world's history unfolds. Off: as before.</LW_Settings_ReclaimWarsDesc>
+  <LW_WarCause_Reclaim>the return of {0}</LW_WarCause_Reclaim>
+  <LW_WarCause_ReclaimMany>the return of {0} and {1} more of their towns</LW_WarCause_ReclaimMany>
+  <LW_RulerGoal_Reclaim>take back their towns from {0}</LW_RulerGoal_Reclaim>
 </LanguageData>

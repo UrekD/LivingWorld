@@ -93,7 +93,7 @@ namespace LivingWorld
             if (!avenger.FeudOpen) return;
             // The colonist they were sworn to kill can breathe again (unless they are what ended it, by dying).
             Pawn hunted = avenger.nemesis;
-            if (!hunted.Dead && hunted.Faction == Faction.OfPlayer) hunted.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_FeudOver);
+            if (!comp.preparedForRemoval && !hunted.Dead && hunted.Faction == Faction.OfPlayer) hunted.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_FeudOver);
             avenger.nemesis = null;
             avenger.nemesisDownedTick = -1;
             if (avenger.pawn != null) Hunters.Remove(avenger.pawn);

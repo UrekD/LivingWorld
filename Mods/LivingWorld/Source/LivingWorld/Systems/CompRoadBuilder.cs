@@ -132,9 +132,23 @@ namespace LivingWorld
         public override IEnumerable<Gizmo> GetGizmos()
         {
             Caravan c = Caravan;
-            // Only the plain caravan: a subclass (a vehicle caravan, say) may move with a pather of its own that the job does not drive.
-            if (!Roads.Active || c == null || parent.GetType() != typeof(Caravan) || !c.Spawned || !c.IsPlayerControlled || Find.WorldSelector.SingleSelectedObject != c
+            // Only the plain caravan: a subclass may move with a pather of its own that the job does not drive. A vehicle caravan is shown the command, disabled, so its player is told why.
+            bool vehicle = VehiclesCompat.IsVehicleCaravan(parent);
+            if (!Roads.Active || c == null || (parent.GetType() != typeof(Caravan) && !vehicle) || !c.Spawned || !c.IsPlayerControlled || Find.WorldSelector.SingleSelectedObject != c
                 || Roads.SurfaceId(Roads.Surface(), c.Tile) < 0) yield break;
+            if (vehicle)
+            {
+                var refused = new Command_Action
+                {
+                    defaultLabel = "LW_Roads_Build".Translate(),
+                    defaultDesc = "LW_Roads_BuildDesc".Translate(),
+                    icon = Icon,
+                    action = OpenMenu,
+                };
+                refused.Disable("LW_Roads_Vehicle".Translate());
+                yield return refused;
+                yield break;
+            }
             if (HasJob)
             {
                 yield return new Command_Action
@@ -213,6 +227,12 @@ namespace LivingWorld
         /// </summary>
         internal bool OnTargetChosen(RoadDef def, PlanetTile start, GlobalTargetInfo target)
         {
+            // A vehicle caravan moves with a pather the job does not drive: refused, and the targeting ends (there is no click that would work).
+            if (VehiclesCompat.IsVehicleCaravan(parent))
+            {
+                Messages.Message("LW_Roads_Vehicle".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                return true;
+            }
             Caravan c = Caravan;
             if (!Roads.Active || !StillAt(start) || c.Shuttle != null || Workers(c, workersTmp) <= 0f)
             {
@@ -331,6 +351,7 @@ namespace LivingWorld
             {
                 changed++;
                 if (!hadRoad) (newEdges ??= new List<long>()).Add(Roads.EdgeKey(tiles[index], tiles[index + 1]));
+                if (!hadRoad) RoadContracts.Notify_PlayerNewEdge(c, Roads.EdgeKey(tiles[index], tiles[index + 1]));
                 float xp = Tuning.T.roadXpPerEdge / Mathf.Max(1, workersTmp.Count);
                 foreach (Pawn p in workersTmp) p.skills.Learn(SkillDefOf.Construction, xp);
             }

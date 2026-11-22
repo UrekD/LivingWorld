@@ -9,6 +9,20 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
+    /// <summary>Why a deferred incident did (not) happen at the colony, from the step that failed.</summary>
+    public enum DeferredOutcome
+    {
+        Done,
+        /// <summary>Nothing was run (no stored incident, the map is no longer a home), a trade/visit that did not happen, or a raid that failed
+        /// before the arrival and group steps (its faction was replaced, or is no longer hostile): not retried, the band turns back.</summary>
+        NotApplicable,
+        /// <summary>The arrival mode could not resolve a spawn spot (walled in by rock or water).</summary>
+        NoWayIn,
+        /// <summary>The arrival resolved, but generation produced nobody (see <see cref="Bridge.ExecuteDeferred(WorldParty, ContextKind, out DeferredOutcome)"/>).</summary>
+        NoPawns,
+        Threw,
+    }
+
     /// <summary>
     /// The storyteller bridge: raids and trade caravans set out from real settlements and travel to the colony as
     /// world parties; groups on the colony map are tied to their home settlement and go home afterwards.
@@ -27,8 +41,27 @@ namespace LivingWorld
         public static readonly Dictionary<int, int> PreferredSource = new Dictionary<int, int>();
         public static readonly Dictionary<int, int> PreferredTradeSource = new Dictionary<int, int>();
         public static readonly Dictionary<int, int> PreferredVisitSource = new Dictionary<int, int>();
+        /// <summary>Test hook: the first attempt of the next war band raid fails as "no way in" (exercises the retry).</summary>
         public static bool TestFailNextRaid;
-        public static int StatRaidRetries, StatRaidNoWayIn, StatWarBandsTurnedBack;
+        /// <summary>Test hook: the next trade caravan's arrival fails before the incident runs (exercises the hand-back of a requested caravan).</summary>
+        internal static bool TestFailNextTrade;
+        /// <summary>Test hook: the next raid attempts of war bands fail with these outcomes, one each, instead of reaching vanilla
+        /// (NoPawns: after the arrival's spawn spot resolved, so generation was the step that came up empty).</summary>
+        public static readonly Queue<DeferredOutcome> TestRaidFaults = new Queue<DeferredOutcome>();
+        public static int StatRaidRetries, StatRaidNoWayIn, StatRaidNoPawns, StatWarBandsTurnedBack;
+        /// <summary>Turn-back messages sent, by message key (tests hook letters only).</summary>
+        public static readonly Dictionary<string, int> StatTurnBackMessages = new Dictionary<string, int>();
+        /// <summary>One raid attempt of a deferred war band (autotests only): what vanilla was given and how it ended.</summary>
+        public struct RaidAttempt
+        {
+            public float points, pointsAfter;
+            public string arrival;
+            public int? seed;
+            public DeferredOutcome result;
+        }
+        public static readonly List<RaidAttempt> RaidAttempts = new List<RaidAttempt>();
+        /// <summary>A failed raid attempt is tried again at most this many times with a fresh group (cleared seed).</summary>
+        public const int MaxGroupRerolls = 2;
 
         /// <summary>Faction loadID → (origin settlement id, tick) of a visit just delivered whose lord may be made later
         /// (Hospitality creates it in a dialog callback, after our scope ended).</summary>
@@ -65,15 +98,20 @@ namespace LivingWorld
         }
 
         /// <summary>The colony map a world party can walk to (surface home map), or null.</summary>
-        public static Map TravelTarget(IncidentParms parms)
+        public static Map TravelTarget(IncidentParms parms) => parms.target is Map m ? TravelTarget(m) : null;
+
+        public static Map TravelTarget(Map map)
         {
-            if (parms.target is not Map map || !map.IsPlayerHome || map.Parent == null || !map.Tile.Valid) return null;
+            if (map == null || !map.IsPlayerHome || map.Parent == null || !map.Tile.Valid) return null;
             if (map.Tile.Layer == null || !map.Tile.Layer.IsRootSurface) return null;
             return map;
         }
 
         /// <summary>A settlement of the faction that can send a party to the tile: near ones weighted by strength.</summary>
-        public static Settlement PickSource(Faction faction, PlanetTile target, bool needStrength)
+        public static Settlement PickSource(Faction faction, PlanetTile target, bool needStrength) => PickSource(faction, target, needStrength, float.MaxValue, null);
+
+        /// <summary>As above, from towns within <paramref name="maxTiles"/> that pass <paramref name="ok"/>: both cut the candidates before the 5 nearest are kept.</summary>
+        public static Settlement PickSource(Faction faction, PlanetTile target, bool needStrength, float maxTiles, System.Predicate<CompSettlementLife> ok = null)
         {
             FactionState fs = LivingWorldComponent.Instance.StateFor(faction);
             if (fs == null) return null;
@@ -81,14 +119,26 @@ namespace LivingWorld
             var near = new List<(CompSettlementLife s, float d)>();
             foreach (CompSettlementLife s in fs.settlements)
             {
-                if (!s.Active || !Find.WorldReachability.CanReach(s.Settlement.Tile, target)) continue;
-                near.Add((s, Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, target)));
+                if (!s.Active || (ok != null && !ok(s)) || !Find.WorldReachability.CanReach(s.Settlement.Tile, target)) continue;
+                float dist = Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, target);
+                if (dist > maxTiles) continue;
+                near.Add((s, dist));
             }
             if (near.Count == 0) return null;
             near.SortBy(x => x.d);
             if (near.Count > 5) near.RemoveRange(5, near.Count - 5);
             (CompSettlementLife s, float d) pick = near.RandomElementByWeight(x => (needStrength ? x.s.garrison + 50f : 100f) / Mathf.Pow(x.d + 5f, 2f));
             return pick.s.Settlement;
+        }
+
+        /// <summary>The town a war band at the colony sets out from: <see cref="PickSource"/>, but not the town of a hostage the colony holds (Story/Hostages.cs) while another can send it.</summary>
+        internal static Settlement RaidSource(Faction f, PlanetTile target)
+        {
+            int shield = Hostages.ShieldedHome(f);
+            if (shield < 0) return PickSource(f, target, true);
+            Hostages.StatShieldedRaids++;
+            // The second pick runs only when no other town qualifies: at most one draw.
+            return PickSource(f, target, true, float.MaxValue, s => s.Settlement.ID != shield) ?? PickSource(f, target, true);
         }
 
         public static bool PartiesAllowed(Faction faction)
@@ -105,12 +155,15 @@ namespace LivingWorld
             Map map = TravelTarget(parms);
             if (map == null || parms.raidArrivalMode == null || !parms.raidArrivalMode.walkIn || !PartiesAllowed(parms.faction)) return false;
             Settlement source = null;
-            int prefId = revenge ? Revenge.TakeQueuedHome(parms.faction) : -1;
+            PendingRevenge q = revenge ? Revenge.PeekQueued(parms.faction) : null; // forgotten once the band is out: a failed dispatch leaves the raid queued, and its entry with it
+            int prefId = q?.homeId ?? -1;
+            bool prefFromQueue = prefId >= 0;
             if (prefId < 0 && PreferredSource.TryGetValue(parms.faction.loadID, out int testPref)) prefId = testPref;
             PreferredSource.Remove(parms.faction.loadID);
-            if (LivingWorldComponent.WorldObjectById(prefId) is Settlement pref && pref.Faction == parms.faction && Find.WorldReachability.CanReach(pref.Tile, map.Tile))
+            if (LivingWorldComponent.WorldObjectById(prefId) is Settlement pref && pref.Faction == parms.faction && Find.WorldReachability.CanReach(pref.Tile, map.Tile)
+                && !Hostages.Diverts(parms.faction, pref, prefFromQueue ? q : null))
                 source = pref;
-            source ??= PickSource(parms.faction, map.Tile, needStrength: true);
+            source ??= RaidSource(parms.faction, map.Tile);
             if (source == null) return false;
             CompSettlementLife life = source.GetComponent<CompSettlementLife>();
             float paid = Mathf.Min(life.garrison, parms.points);
@@ -130,6 +183,7 @@ namespace LivingWorld
                 return false;
             }
             life.garrison -= paid;
+            Revenge.Forget(q);
             // A dread warlord at its head draws more to the band.
             Figure warlord = LivingWorldMod.Settings.figures && Figures.FindFor(source.ID, FigureRole.Warlord) is Figure w && w.Available ? w : null;
             if (warlord != null && warlord.Renowned)
@@ -141,7 +195,10 @@ namespace LivingWorld
             int eta = p.TicksToArrive();
             TaggedString text = "LW_WarBandSpottedText".Translate(parms.faction.NameColored, source.Label.Named("ORIGIN"), map.Parent.Label.Named("COLONY"),
                 eta.ToStringTicksToPeriod().Named("ETA"), Mathf.RoundToInt(parms.points).Named("POINTS"));
-            if (revenge) text = "LW_RevengeIntro".Translate(parms.faction.NameColored, source.Label.Named("ORIGIN")) + "\n\n" + text;
+            if (revenge)
+                text = (q != null && Hostages.IsRescueFor(q)
+                    ? "LW_HostageRescueIntro".Translate(parms.faction.NameColored, Hostages.NameOf(q).Named("NAME"), source.Label.Named("ORIGIN"))
+                    : "LW_RevengeIntro".Translate(parms.faction.NameColored, source.Label.Named("ORIGIN"))) + "\n\n" + text;
             FactionState raiders = LivingWorldComponent.Instance.StateFor(parms.faction);
             if (raiders != null && raiders.goal == RulerGoalKind.Avenge && raiders.goalTargetId == Faction.OfPlayer.loadID && parms.faction.leader != null)
                 text += "\n\n" + "LW_WarBandRulerVengeance".Translate(parms.faction.leader.Name.ToStringFull.Named("NAME"));
@@ -164,17 +221,76 @@ namespace LivingWorld
             if (parms.forced || parms.quest != null) return Refused("traders", "forced/quest");
             Map map = TravelTarget(parms);
             if (map == null || !PartiesAllowed(parms.faction) || parms.faction.HostileTo(Faction.OfPlayer)) return Refused("traders", $"map {map != null}, parties allowed {PartiesAllowed(parms.faction)}");
-            Settlement source = TakePreferred(PreferredTradeSource, parms.faction, map) ?? PickSource(parms.faction, map.Tile, needStrength: false);
+            Settlement source = TakePreferred(PreferredTradeSource, parms.faction, map) ?? PurchaseOrders.OriginFor(parms.faction, map) ?? PickSource(parms.faction, map.Tile, needStrength: false);
             if (source == null) return Refused("traders", "no source settlement");
-            WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Merchants, parms.faction, source, map.Parent);
-            p.strength = parms.points > 0f ? parms.points : 300f;
-            p.deferredDef = def;
-            p.deferredParms = parms;
-            parms.spawnCenter = IntVec3.Invalid;
-            p.LimitTravelTime(Mathf.RoundToInt(LivingWorldMod.Settings.merchantMaxHours * GenDate.TicksPerHour));
+            WorldParty p = LaunchTraders(def, parms, map, source);
             Messages.Message("LW_MerchantsOnTheWay".Translate(source.Label.Named("ORIGIN"), parms.faction.Name.Named("FACTION"), map.Parent.Label.Named("COLONY"),
                 p.TicksToArrive().ToStringTicksToPeriod().Named("ETA")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
             StatMerchants++;
+            return true;
+        }
+
+        /// <summary>Merchants set out from <paramref name="source"/> carrying the incident, to arrive in the time the walk takes (capped by the setting).</summary>
+        internal static WorldParty LaunchTraders(IncidentDef def, IncidentParms parms, Map map, Settlement source)
+        {
+            WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Merchants, parms.faction, source, map.Parent);
+            try
+            {
+                p.strength = parms.points > 0f ? parms.points : 300f;
+                p.deferredDef = def;
+                p.deferredParms = parms;
+                if (parms.traderKind != null) p.SetTraderKind(parms.traderKind); // the caravan met on the road trades what was asked for
+                parms.spawnCenter = IntVec3.Invalid;
+                if (RequestedTraders.TestLaunchThrows) throw new System.InvalidOperationException("test: the launch throws");
+                p.LimitTravelTime(Mathf.RoundToInt(LivingWorldMod.Settings.merchantMaxHours * GenDate.TicksPerHour));
+            }
+            catch
+            {
+                // A party that was not launched owns nothing: the caller's request goes on (to the queue) with one owner.
+                p.deferredParms = null;
+                p.Disband();
+                throw;
+            }
+            return p;
+        }
+
+        /// <summary>
+        /// The colony asked a town for a caravan (Request trader, <see cref="RequestedTraders"/>): the merchants walk from that town. False = the request goes to
+        /// vanilla's queue as it was made (the town is no longer fit, no party could be made, or the walk had no route).
+        /// </summary>
+        public static bool TryDispatchRequestedTraders(IncidentDef def, IncidentParms parms, Settlement source)
+        {
+            Map map = TravelTarget(parms);
+            if (map == null || source == null || parms.faction == null || parms.faction.HostileTo(Faction.OfPlayer) || !PartiesAllowed(parms.faction) || !RequestedTraders.TownOk(parms.faction, source, map))
+                return false;
+            WorldParty p;
+            // A route that fails inside the launch is the launch's failure: the request goes to the queue below, not back to it from the party.
+            RequestedTraders.Launching = true;
+            try
+            {
+                p = LaunchTraders(def, parms, map, source);
+                if (RequestedTraders.TestLaunchFails && !p.Destroyed) p.kind.Worker.DestinationLost(p);
+            }
+            finally
+            {
+                RequestedTraders.Launching = false;
+            }
+            if (p.Destroyed || p.phase != PartyPhase.Outbound || p.deferredParms == null)
+            {
+                if (!p.Destroyed) p.Disband();
+                return false;
+            }
+            StatMerchants++;
+            RequestedTraders.StatLaunched++;
+            try
+            {
+                Messages.Message("LW_MerchantsOnTheWay".Translate(source.Label.Named("ORIGIN"), parms.faction.Name.Named("FACTION"), map.Parent.Label.Named("COLONY"),
+                    p.TicksToArrive().ToStringTicksToPeriod().Named("ETA")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+            }
+            catch (System.Exception e)
+            {
+                LWLog.Error("requested caravan departure message: " + e); // the caravan is on its way: a message that fails must not queue the request a second time
+            }
             return true;
         }
 
@@ -240,14 +356,37 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>Runs a party's stored incident at the colony, with its context in scope. True if it happened.</summary>
-        public static bool ExecuteDeferred(WorldParty p, ContextKind kind)
+        /// <summary>A war band turns back at the colony: the message says why (by key), and the test counter for that key goes up.</summary>
+        public static void SendTurnBackMessage(WorldParty p, string key)
         {
+            StatTurnBackMessages[key] = (StatTurnBackMessages.TryGetValue(key, out int n) ? n : 0) + 1;
+            TaggedString text = key == "LW_WarBandHeldBack"
+                ? key.Translate(p.Label.Named("BAND"), (p.Destination?.Label ?? "?").Named("COLONY"))
+                : key.Translate(p.Label);
+            Messages.Message(text, new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+        }
+
+        /// <summary>Runs a party's stored incident at the colony, with its context in scope. True if it happened.</summary>
+        public static bool ExecuteDeferred(WorldParty p, ContextKind kind) => ExecuteDeferred(p, kind, out _);
+
+        /// <summary>
+        /// As above, and says why a war band's raid did not come. A failed raid is tried again from the request as it was made: no way in →
+        /// another walk-in arrival, once; nobody generated (vanilla returns false without a log when the group maker it drew cannot field
+        /// anyone at that many points) → a fresh group with the seed cleared, up to <see cref="MaxGroupRerolls"/> more times.
+        /// </summary>
+        public static bool ExecuteDeferred(WorldParty p, ContextKind kind, out DeferredOutcome outcome)
+        {
+            outcome = DeferredOutcome.NotApplicable;
             IncidentParms parms = p.deferredParms;
             if (parms == null || p.deferredDef == null) return false;
             if (parms.target is not Map map || map.Parent == null || !map.IsPlayerHome || !Find.Maps.Contains(map)) return false;
             // Consumed now: an incident that throws must not fire again on the next tick.
             p.deferredParms = null;
+            if (TestFailNextTrade && kind == ContextKind.Trade)
+            {
+                TestFailNextTrade = false;
+                return false;
+            }
             Scope = new IncidentContext
             {
                 kind = kind,
@@ -265,49 +404,34 @@ namespace LivingWorld
             {
                 parms.spawnCenter = IntVec3.Invalid;
                 bool ok;
-                try
+                if (kind == ContextKind.Raid && p.deferredDef.Worker is IncidentWorker_RaidEnemy_LW raid)
                 {
-                    // Tests: the first attempt of the next war band raid counts as "found no way in" (exercises the retry).
-                    if (TestFailNextRaid && kind == ContextKind.Raid)
-                    {
-                        TestFailNextRaid = false;
-                        ok = false;
-                    }
-                    else ok = p.deferredDef.Worker switch
-                    {
-                        IncidentWorker_RaidEnemy_LW raid => raid.ExecuteNow(parms),
-                        IncidentWorker_TraderCaravanArrival_LW trade => trade.ExecuteNow(parms),
-                        IncidentWorker_VisitorGroup_LW visit => visit.ExecuteNow(parms),
-                        // Other workers (Hospitality's): run the worker itself, not TryExecute (the storyteller counted it at dispatch).
-                        _ => ExecuteWorkerDirect(p.deferredDef.Worker, parms),
-                    };
+                    outcome = ExecuteRaid(p, raid, parms);
+                    ok = outcome == DeferredOutcome.Done;
+                    // No way in: the colony cannot be entered from the map's edge (walled in by rock or water); the war band turns back
+                    // (PartyWorker_WarBand), as a vanilla raid with nowhere to enter would not happen.
+                    if (outcome == DeferredOutcome.NoWayIn) StatRaidNoWayIn++;
+                    if (outcome == DeferredOutcome.NoPawns) StatRaidNoPawns++;
                 }
-                catch (System.Exception e)
+                else
                 {
-                    LWLog.Error($"deferred {p.deferredDef.defName} from {p.Label} failed: {e}");
-                    ok = false;
-                }
-                // A war band that marched all the way does not just vanish: if vanilla found no way in (no spawn spot for
-                // the chosen arrival), let it pick the arrival again once.
-                if (!ok && kind == ContextKind.Raid && p.deferredDef.Worker is IncidentWorker_RaidEnemy_LW again)
-                {
-                    if (Testing.AutoTest.Active)
-                        LWLog.Message($"[bridge] raid of {parms.faction?.Name} failed: hostile={parms.faction?.HostileTo(Faction.OfPlayer)} arrival={parms.raidArrivalMode?.defName} " +
-                                      $"strategy={parms.raidStrategy?.defName} points={parms.points:F0} spawnCenter={parms.spawnCenter}; retrying with a fresh arrival");
-                    StatRaidRetries++;
-                    parms.raidArrivalMode = null;
-                    parms.spawnCenter = IntVec3.Invalid;
                     try
                     {
-                        ok = again.ExecuteNow(parms);
+                        ok = p.deferredDef.Worker switch
+                        {
+                            IncidentWorker_TraderCaravanArrival_LW trade => trade.ExecuteNow(parms),
+                            IncidentWorker_VisitorGroup_LW visit => visit.ExecuteNow(parms),
+                            // Other workers (Hospitality's): run the worker itself, not TryExecute (the storyteller counted it at dispatch).
+                            _ => ExecuteWorkerDirect(p.deferredDef.Worker, parms),
+                        };
+                        outcome = ok ? DeferredOutcome.Done : DeferredOutcome.NotApplicable;
                     }
                     catch (System.Exception e)
                     {
-                        LWLog.Error($"deferred raid retry from {p.Label} failed: {e}");
+                        LWLog.Error($"deferred {p.deferredDef.defName} from {p.Label} failed: {e}");
+                        ok = false;
+                        outcome = DeferredOutcome.Threw;
                     }
-                    // Still no spawn spot: the colony has no way in from the map's edge (walled in by rock or water); the
-                    // war band turns back (PartyWorker_WarBand), as a vanilla raid with nowhere to enter would not happen.
-                    if (!ok && !parms.spawnCenter.IsValid) StatRaidNoWayIn++;
                 }
                 if (ok && kind == ContextKind.Raid) StatRaidsArrived++;
                 if (ok && kind == ContextKind.Trade) StatTradesArrived++;
@@ -316,7 +440,7 @@ namespace LivingWorld
                     StatVisitsArrived++;
                     if (p.Faction != null) PendingVisitOrigin[p.Faction.loadID] = (p.originId, Find.TickManager.TicksGame);
                 }
-                if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} arrived: {kind} executed={ok}");
+                if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} arrived: {kind} executed={ok} ({outcome})");
                 return ok;
             }
             finally
@@ -324,6 +448,163 @@ namespace LivingWorld
                 Bypass = false;
                 Scope = null;
             }
+        }
+
+        /// <summary>The war band's raid: attempts until one brings the raid or the way to retry is used up.</summary>
+        private static DeferredOutcome ExecuteRaid(WorldParty p, IncidentWorker_RaidEnemy_LW worker, IncidentParms parms)
+        {
+            // The request as it was made. Vanilla adjusts the points in place and may resolve an arrival, age restriction or spawn spot
+            // of its own, so every attempt starts from here (a retry from the leftovers would compound the points).
+            float points = parms.points;
+            RaidStrategyDef strategy = parms.raidStrategy;
+            RaidAgeRestrictionDef age = parms.raidAgeRestriction;
+            PawnsArrivalModeDef arrival = parms.raidArrivalMode;
+            int? seed = parms.pawnGroupMakerSeed;
+            // Of a specified group (quest and aid raids; vanilla's SpawnThreats reads both): the request, not scratch.
+            int count = parms.pawnCount;
+            PawnKindDef kind = parms.pawnKind;
+            bool repicked = false;
+            int rerolls = 0;
+            while (true)
+            {
+                Restore();
+                DeferredOutcome result = TryRaidOnce(p, worker, parms);
+                if (result == DeferredOutcome.Done || result == DeferredOutcome.Threw) return result;
+                string failedArrival = arrival?.defName, why;
+                if (result == DeferredOutcome.NoWayIn && !repicked)
+                {
+                    // The band walked there: another way in on foot, same strategy.
+                    Restore();
+                    PawnsArrivalModeDef next = PickWalkInArrival(parms, arrival);
+                    if (next == null) return result;
+                    repicked = true;
+                    arrival = next;
+                    why = $"another walk-in arrival ({next.defName})";
+                }
+                else if (result == DeferredOutcome.NoPawns && rerolls < MaxGroupRerolls)
+                {
+                    rerolls++;
+                    seed = null;
+                    why = $"a fresh group ({rerolls}/{MaxGroupRerolls})";
+                }
+                else return result;
+                if (Testing.AutoTest.Active)
+                    LWLog.Message($"[bridge] raid of {parms.faction?.Name} failed: {result} hostile={parms.faction?.HostileTo(Faction.OfPlayer)} arrival={failedArrival} " +
+                                  $"strategy={strategy?.defName} points={points:F0}; retrying with {why}");
+                StatRaidRetries++;
+            }
+
+            void Restore()
+            {
+                parms.points = points;
+                parms.raidStrategy = strategy;
+                parms.raidAgeRestriction = age;
+                parms.raidArrivalMode = arrival;
+                parms.pawnGroupMakerSeed = seed;
+                parms.spawnCenter = IntVec3.Invalid;
+                parms.pawnCount = count;
+                parms.pawnKind = kind;
+            }
+        }
+
+        /// <summary>One try at the raid, from the parms as they stand. Which step failed is told by asking the arrival mode for its spawn
+        /// spot again (without drawing from the game's random stream), not by the spot left in the parms (modes that need none cannot fail
+        /// there). A failure with the faction replaced or no longer hostile is neither: vanilla stopped before the arrival and group steps
+        /// (or another mod's patch refused), so it is NotApplicable and not retried.</summary>
+        private static DeferredOutcome TryRaidOnce(WorldParty p, IncidentWorker_RaidEnemy_LW worker, IncidentParms parms)
+        {
+            var entry = new RaidAttempt { points = parms.points, arrival = parms.raidArrivalMode?.defName, seed = parms.pawnGroupMakerSeed };
+            Faction faction = parms.faction;
+            DeferredOutcome result;
+            if (TestFailNextRaid)
+            {
+                TestFailNextRaid = false;
+                result = DeferredOutcome.NoWayIn;
+            }
+            else if (TestRaidFaults.Count > 0)
+            {
+                result = TestRaidFaults.Dequeue();
+                if (result == DeferredOutcome.NoPawns && !SpawnSpotResolves(parms)) result = DeferredOutcome.NoWayIn;
+            }
+            else
+            {
+                try
+                {
+                    result = worker.ExecuteNow(parms) ? DeferredOutcome.Done
+                        : parms.faction != faction || parms.faction == null || !parms.faction.HostileTo(Faction.OfPlayer) ? DeferredOutcome.NotApplicable
+                        : SpawnSpotResolves(parms) ? DeferredOutcome.NoPawns : DeferredOutcome.NoWayIn;
+                }
+                catch (System.Exception e)
+                {
+                    LWLog.Error($"deferred {p.deferredDef.defName} from {p.Label} failed: {e}");
+                    result = DeferredOutcome.Threw;
+                }
+            }
+            if (Testing.AutoTest.Active)
+            {
+                entry.pointsAfter = parms.points;
+                entry.result = result;
+                RaidAttempts.Add(entry);
+            }
+            return result;
+        }
+
+        private static readonly System.Reflection.FieldInfo MapEdgeCellsField = AccessTools.Field(typeof(CellFinder), "mapEdgeCells");
+        private static readonly System.Reflection.FieldInfo MapEdgeCellsSizeField = AccessTools.Field(typeof(CellFinder), "mapEdgeCellsSize");
+
+        /// <summary>The raid's arrival mode finds its spawn spot (asked on a copy: the parms of the real attempt stay as they are). The
+        /// resolvers draw from the random stream and the edge search shuffles <c>CellFinder</c>'s cached list of edge cells in place (or
+        /// rebuilds it for the map's size), so both are put back: the probe must not change what the game rolls or which edge cell its
+        /// next search finds. Only walk-in modes get here: a drop mode's resolver rewrites the arrival and delay and keeps static caches.)</summary>
+        private static bool SpawnSpotResolves(IncidentParms parms)
+        {
+            if (parms.raidArrivalMode == null) return false;
+            IncidentParms probe = parms.ShallowCopy();
+            probe.spawnCenter = IntVec3.Invalid;
+            Rand.PushState();
+            try
+            {
+                return KeepingEdgeCells(() => probe.raidArrivalMode.Worker.TryResolveRaidSpawnCenter(probe));
+            }
+            finally
+            {
+                Rand.PopState();
+            }
+        }
+
+        /// <summary>Runs <paramref name="body"/> and leaves <c>CellFinder</c>'s edge cell cache as it was, on every exit: the list the game
+        /// had (same reference, same order), or none if the body was the first to need one, and the map size the list was built for (the
+        /// game rebuilds the list when the size differs, so a list put back under another map's size would pass for that map's edge).</summary>
+        internal static T KeepingEdgeCells<T>(System.Func<T> body)
+        {
+            if (MapEdgeCellsField == null || MapEdgeCellsSizeField == null) return body();
+            var edgeCells = MapEdgeCellsField.GetValue(null) as List<IntVec3>;
+            object size = MapEdgeCellsSizeField.GetValue(null);
+            List<IntVec3> order = edgeCells?.ToList();
+            try
+            {
+                return body();
+            }
+            finally
+            {
+                MapEdgeCellsField.SetValue(null, edgeCells);
+                MapEdgeCellsSizeField.SetValue(null, size);
+                if (edgeCells != null)
+                {
+                    edgeCells.Clear();
+                    edgeCells.AddRange(order);
+                }
+            }
+        }
+
+        /// <summary>A walk-in arrival of the raid's strategy that fits the colony map, by vanilla's weights; the one that just failed
+        /// only if it is the only one.</summary>
+        private static PawnsArrivalModeDef PickWalkInArrival(IncidentParms parms, PawnsArrivalModeDef failed)
+        {
+            if (parms.raidStrategy?.arriveModes == null) return null;
+            List<PawnsArrivalModeDef> modes = parms.raidStrategy.arriveModes.Where(m => m.walkIn && m.Worker.CanUseWith(parms) && m.Worker.GetSelectionWeight(parms) > 0f).ToList();
+            if (modes.Count > 1) modes.Remove(failed);
+            return modes.TryRandomElementByWeight(m => m.Worker.GetSelectionWeight(parms), out PawnsArrivalModeDef pick) ? pick : null;
         }
 
         // ---- Groups on the colony map ----
@@ -346,6 +627,8 @@ namespace LivingWorld
                     PendingVisitOrigin.Remove(lord.faction.loadID);
                     origin = LivingWorldComponent.WorldObjectById(pending.originId) as Settlement;
                 }
+                // A vanilla caravan (parties off or full, or one that came without a dispatch) also brings an open order's merchant: the ordering town, no draw.
+                if (kind == ContextKind.Trade) origin ??= PurchaseOrders.OriginFor(lord.faction, map);
                 origin ??= NearestSettlement(lord.faction, map.Tile);
                 if (origin == null) return;
                 ctx = new IncidentContext
@@ -374,6 +657,7 @@ namespace LivingWorld
                 {
                     RaidMorale.Notify_RaidLordMade(lord, ctx);
                     RaidGear.Notify_RaidLordMade(lord);
+                    Hostages.Notify_RaidLordMade(lord, map);
                 }
             }
             // Trade caravans carry what their home market can spare.
@@ -449,6 +733,12 @@ namespace LivingWorld
             if (ctx == null) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             comp.contexts.Remove(ctx);
+            if (ctx.kind == ContextKind.Aid && comp.preparedForRemoval) return; // a prepared world gains nothing from the mod
+            if (ctx.defendedTownId >= 0)
+            {
+                Sieges.Notify_ReliefEnded(ctx, lord); // a colony caravan's attack on a siege camp: the survivors are still the camped band
+                return;
+            }
             Faction f = lord.faction;
             int start = Mathf.Max(lord.numPawnsEverGained, ctx.pawnsExited);
             int fallen = start - ctx.pawnsExited;
@@ -466,30 +756,34 @@ namespace LivingWorld
                 comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), (ctx.originName ?? "?").Named("ORIGIN"), (ctx.mapLabel ?? "?").Named("COLONY"),
                     start.Named("COUNT"), fallen.Named("FALLEN")).Resolve(), f, Faction.OfPlayer, origin, silent: true);
             }
+            if (ctx.kind == ContextKind.Aid && start > 0) MilitaryAid.Notify_AidEnded(ctx, f, start, fallen, origin);
             if (ctx.kind == ContextKind.Visit && life != null && life.initialized && f.HasGoodwill) Fame.Notify_VisitEnded(ctx, life, f.PlayerGoodwill - ctx.goodwillAtStart);
             if (ctx.pawnsExited == 0 || origin == null || !origin.Spawned || origin.Faction != f) return;
             PartyKindDef kind = ctx.kind switch
             {
-                ContextKind.Raid => LWPartyDefOf.LW_WarBand,
+                ContextKind.Raid or ContextKind.Aid => LWPartyDefOf.LW_WarBand,
                 ContextKind.Trade => LWPartyDefOf.LW_Merchants,
                 _ => LWPartyDefOf.LW_Visitors,
             };
             Map map = lord.Map;
             if (map == null || !map.Tile.Valid) return;
+            // Allies who came to aid bring home the share of what their town paid, not the points they were made with.
+            float power = ctx.kind == ContextKind.Aid ? MilitaryAid.ReturnStrength(ctx) : ctx.exitedPower;
+            if (ctx.kind == ContextKind.Aid && power <= 0f) return;
             if (!PartiesAllowed(f))
             {
                 // No room on the map for another party: they are home at once.
-                kind.Worker.ArrivedHomeInstant(origin, ctx.exitedPower, Mathf.Max(0f, ctx.exitedSilver - ctx.silverAtStart));
+                kind.Worker.ArrivedHomeInstant(origin, power, Mathf.Max(0f, ctx.exitedSilver - ctx.silverAtStart));
                 return;
             }
             WorldParty p = WorldParty.Launch(kind, f, origin, null, map.Tile);
             p.Tile = map.Tile;
             p.phase = PartyPhase.Returning;
-            p.strength = ctx.exitedPower;
+            p.strength = power;
             // Only what they earned here counts as profit, not the purse they arrived with.
             p.silver = Mathf.Max(0f, ctx.exitedSilver - ctx.silverAtStart);
             StatReturns++;
-            if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} heads home: {ctx.pawnsExited} pawns, power {ctx.exitedPower:F0}, silver {ctx.exitedSilver:F0}");
+            if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} heads home: {ctx.pawnsExited} pawns, power {power:F0}, silver {ctx.exitedSilver:F0}");
         }
     }
 

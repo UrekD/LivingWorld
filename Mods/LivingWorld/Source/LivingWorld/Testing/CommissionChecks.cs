@@ -266,6 +266,8 @@ namespace LivingWorld.Testing
             handoverCases = 0;
             List<FactionState> hFactions = HandoverFactions(comp);
             HandoverCases(comp, map, hFactions);
+            // Selling an order on the spot (S1-S3): the merchants it makes go into made too.
+            SellNowCases(comp, map, fs, home);
             foreach (Letter l in Find.LetterStack.LettersListForReading.Where(l => l is ChoiceLetter_Commission).ToList()) Find.LetterStack.RemoveLetter(l);
             comp.figures.RemoveAll(x => made.Contains(x));
             made.Clear();
@@ -273,7 +275,7 @@ namespace LivingWorld.Testing
             // H8 sets up after the sweep: its figures are not in made, nothing summons them, and it prefers a faction other than case 9's.
             HandoverAcrossSave(comp, map, hFactions, fs);
             QuestChecks.Run();
-            Log.Message($"[LivingWorld:test] commissions: cases done, {problems.Count} problems, {Commissions.StatUnfunded} unfunded handover cases={handoverCases}/{HandoverTotal} quests cases={QuestChecks.CasesDone}/{QuestChecks.CasesTotal}");
+            Log.Message($"[LivingWorld:test] commissions: cases done, {problems.Count} problems, {Commissions.StatUnfunded} unfunded handover cases={handoverCases}/{HandoverTotal} sell now cases={sellNowCases}/{SellNowTotal} quests cases={QuestChecks.CasesDone}/{QuestChecks.CasesTotal}");
         }
 
         /// <summary>The figure with the open order: a retired one has handed it to their heir.</summary>

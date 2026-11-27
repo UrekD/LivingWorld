@@ -114,10 +114,10 @@ namespace LivingWorld.Testing
                     }
                     finally { AidGood.commissionGoods = commissionGoods; }
                     text = offer.Text.Resolve().StripTags();
-                    string goods = GenLabel.ThingLabel(offer.thing, null, offer.count).CapitalizeFirst();
-                    Expect(offer.thing == ThingDefOf.MealSimple && text.StartsWith($"{goods} for a fixed payout of {offer.price} silver."), "missing exact order or fixed payout");
-                    Expect(text.Contains("Accept within " + day.ToStringTicksToPeriod(allowSeconds: false)) && offer.disappearAtTick == now + day, "missing one-day acceptance window");
-                    Expect(text.Contains($"The order is due {Commissions.DueDays} days after you accept.") && text.Contains("Hand over the order"), "missing due date or original owner's route");
+                    bool Has(string part) => text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
+                    Expect(offer.thing == ThingDefOf.MealSimple && Has($"wants to buy {offer.count} {Commissions.LabelFor(offer.thing, offer.count)} from you for {offer.price} silver, paid to you on delivery."), "missing who buys what, the count before the noun, or the payout to the colony");
+                    Expect(Has("accept within " + day.ToStringTicksToPeriod(allowSeconds: false)) && offer.disappearAtTick == now + day, "missing one-day acceptance window");
+                    Expect(Has($"due {Commissions.DueDays} days after you accept") && Has("Hand over the order"), "missing due date or original owner's route");
                     Log.Message("[LivingWorld:test] notices commission offer: " + text.Replace('\n', ' '));
                     comp.figures.Add(merchant);
                     FactionState payer = comp.ExistingStateFor(town.Faction);
@@ -142,7 +142,9 @@ namespace LivingWorld.Testing
                     try
                     {
                         var captured = CommissionChecks.FundedTermsOffer(life, out _, merchant);
-                        Expect(captured.Text.Resolve().Contains("Caravan handover is currently unavailable") && captured.Text.Resolve().Contains(owner.Name), "friendly takeover advertised a route to the former owner");
+                        string unavailable = captured.Text.Resolve();
+                        Expect(unavailable.Contains("Caravan handover is currently unavailable") && unavailable.Contains(owner.Name), "friendly takeover advertised a route to the former owner");
+                        Expect(!unavailable.Contains("by caravan") && !unavailable.Contains("A caravan can also"), "friendly takeover letter still tells the player to go by caravan");
                     }
                     finally { town.SetFaction(owner); }
                 }

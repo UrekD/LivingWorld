@@ -82,10 +82,14 @@ namespace LivingWorld
         }
 
         /// <summary>A handover command shaped like vanilla's "fulfil trade request": its icon, a confirmation, one callback.</summary>
-        public static Command_Action Command(string label, string desc, string confirmText, Action confirmed, string disabledReason)
+        public static Command_Action Command(string label, string desc, string confirmText, Action confirmed, string disabledReason) =>
+            Command<Command_Action>(label, desc, confirmText, confirmed, disabledReason);
+
+        /// <summary>The same command as a subclass of <see cref="Command_Action"/>, so that its owner can recognise it among the gizmos.</summary>
+        public static T Command<T>(string label, string desc, string confirmText, Action confirmed, string disabledReason) where T : Command_Action, new()
         {
             icon ??= ContentFinder<Texture2D>.Get("UI/Commands/FulfillTradeRequest");
-            var command = new Command_Action
+            var command = new T
             {
                 defaultLabel = label,
                 defaultDesc = desc,

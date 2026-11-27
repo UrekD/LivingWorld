@@ -91,7 +91,9 @@ changenote=${CHANGENOTE:-$(git log -1 --format=%s)}
 steam_args=(+login "${steam_user:-your_steam_login}" +workshop_build_item "$vdf_arg" +quit)
 if [[ $runner == docker ]]; then
     tty=-i; [[ -t 0 ]] && tty=-it
-    command=(docker run --rm "$tty" -v "$docker_volume:/root/Steam" -v "$dist_dir:/dist" -v "$mod_dir/About:/mod/About:ro" "$docker_image" "${steam_args[@]}")
+    # Docker's default seccomp filter blocks the 32-bit socketcall SteamCMD uses (CreateBoundSocket error 38),
+    # so this one container runs unconfined.
+    command=(docker run --rm "$tty" --security-opt seccomp=unconfined -v "$docker_volume:/root/Steam" -v "$dist_dir:/dist" -v "$mod_dir/About:/mod/About:ro" "$docker_image" "${steam_args[@]}")
 else
     command=("${steamcmd:-steamcmd}" "${steam_args[@]}")
 fi

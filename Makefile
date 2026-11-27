@@ -36,11 +36,24 @@ test: lint
 link:
 	tools/link-mod.sh
 
-dist: build
-	rm -rf -- "$$DIST_DIR/LivingWorld" && mkdir -p -- "$$DIST_DIR/LivingWorld"
-	cp -r $(MOD_DIR)/About $(MOD_DIR)/Assemblies $(MOD_DIR)/Defs $(MOD_DIR)/Patches $(MOD_DIR)/Languages $(MOD_DIR)/Textures $(MOD_DIR)/Analyzer.xml "$$DIST_DIR/LivingWorld/"
-	cd "$$DIST_DIR" && rm -f LivingWorld.zip && python3 -m zipfile -c LivingWorld.zip LivingWorld
-	@echo "Copy $$DIST_DIR/LivingWorld/ (or unzip LivingWorld.zip) into RimWorld/Mods/ on the gaming PC"
+# The DLL and the package are file targets: `make dist`/`make publish` rebuild only when a source or content
+# file changed (`make build` still always asks dotnet, which is incremental).
+MOD_DLL     := $(MOD_DIR)/Assemblies/LivingWorld.dll
+MOD_SOURCES := $(shell find $(MOD_DIR)/Source -type f \( -name '*.cs' -o -name '*.csproj' \) -not -path '*/obj/*' -not -path '*/bin/*')
+MOD_CONTENT := $(shell find $(MOD_DIR)/About $(MOD_DIR)/Defs $(MOD_DIR)/Patches $(MOD_DIR)/Languages $(MOD_DIR)/Textures -type f) $(MOD_DIR)/Analyzer.xml
+DIST_ZIP    := $(DIST_DIR)/LivingWorld.zip
+
+$(MOD_DLL): $(MOD_SOURCES)
+	dotnet build $(MOD_PROJ) -c Release
+	@touch $@
+
+$(DIST_ZIP): $(MOD_DLL) $(MOD_CONTENT)
+	rm -rf -- "$(DIST_DIR)/LivingWorld" && mkdir -p -- "$(DIST_DIR)/LivingWorld"
+	cp -r $(MOD_DIR)/About $(MOD_DIR)/Assemblies $(MOD_DIR)/Defs $(MOD_DIR)/Patches $(MOD_DIR)/Languages $(MOD_DIR)/Textures $(MOD_DIR)/Analyzer.xml "$(DIST_DIR)/LivingWorld/"
+	cd "$(DIST_DIR)" && rm -f LivingWorld.zip && python3 -m zipfile -c LivingWorld.zip LivingWorld
+	@echo "Copy $(DIST_DIR)/LivingWorld/ (or unzip LivingWorld.zip) into RimWorld/Mods/ on the gaming PC"
+
+dist: $(DIST_ZIP)
 
 publish publish-dry: dist
 	@tools/publish-workshop.sh "$@" "$$DIST_DIR" "$(MOD_DIR)"

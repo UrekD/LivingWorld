@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_MerchantSuccession>{PAWN_nameDef} has taken over from {PREDECESSOR} as the merchant of {HOME}.</LW_MerchantSuccession>
+  <LW_MerchantSuccessionOrder>{PAWN_nameDef} has taken over from {PREDECESSOR} as the merchant of {HOME} and is honoring the agreement for {COUNT} × {THING}.</LW_MerchantSuccessionOrder>
+</LanguageData>

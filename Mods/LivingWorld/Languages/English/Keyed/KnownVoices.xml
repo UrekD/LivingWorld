@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_KnownVoices_AskReport>Ask about home</LW_KnownVoices_AskReport>
+  <LW_KnownVoices_AskHome>Ask where they're from</LW_KnownVoices_AskHome>
+  <LW_KnownVoices_AskDesc>Ask {0} about their recorded home.</LW_KnownVoices_AskDesc>
+  <LW_KnownVoices_Home>{1} is {0}'s recorded home.</LW_KnownVoices_Home>
+  <LW_KnownVoices_Report>Report brought on {0}\n{1}</LW_KnownVoices_Report>
+  <LW_KnownVoices_ShowTown>Show town</LW_KnownVoices_ShowTown>
+  <LW_KnownVoices_StorySacked>The town was recently sacked.</LW_KnownVoices_StorySacked>
+  <LW_KnownVoices_StoryStarving>Food is short at home.</LW_KnownVoices_StoryStarving>
+  <LW_KnownVoices_StoryWar>Their faction is at war.</LW_KnownVoices_StoryWar>
+  <LW_KnownVoices_StoryFair>A fair was underway at home.</LW_KnownVoices_StoryFair>
+  <LW_KnownVoices_StoryThriving>The town has been prospering.</LW_KnownVoices_StoryThriving>
+  <LW_KnownVoices_StoryKinReleased>Someone from home was released by your colony.</LW_KnownVoices_StoryKinReleased>
+  <LW_KnownVoices_StoryKinExecuted>Someone from home was executed by your colony.</LW_KnownVoices_StoryKinExecuted>
+  <LW_KnownVoices_StoryColonyRaided>Your colony recently raided the town.</LW_KnownVoices_StoryColonyRaided>
+</LanguageData>

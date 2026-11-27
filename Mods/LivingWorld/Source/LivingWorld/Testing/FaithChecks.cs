@@ -1898,7 +1898,7 @@ namespace LivingWorld.Testing
                 Expect(bad, g, TownMixScope.For(fa) == a, "an origin that is no town hid the map's town");
                 Bridge.Scope = null;
                 var thrown = new InvalidOperationException("test");
-                Expect(bad, g, Patch_GenStep_Settlement_ScatterAt.Finalizer(thrown) == thrown && TownMixScope.MapTown == null, "the gen step's finalizer did not clear the map's town, or swallowed the exception");
+                Expect(bad, g, Patch_GenStep_Settlement_ScatterAt.Finalizer(thrown, __state: true) == thrown && TownMixScope.MapTown == null, "the gen step's finalizer did not clear the map's town, or swallowed the exception");
                 TownMixScope.MapTown = a;
                 TownMixScope.ResetStatics();
                 Expect(bad, g, TownMixScope.MapTown == null && TownMixScope.For(fa) == null, "a new world left a scope behind");

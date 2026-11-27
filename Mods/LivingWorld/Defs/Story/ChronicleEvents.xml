@@ -214,6 +214,14 @@
     <label>stood with a free town against us</label>
   </HistoryEventDef>
   <HistoryEventDef>
+    <defName>LW_TaughtOurPeople</defName>
+    <label>taught our people</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_DefendedOurTown</defName>
+    <label>defended our town</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
     <defName>LW_MadePeace</defName>
     <label>made peace</label>
   </HistoryEventDef>
@@ -481,6 +489,39 @@
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_BountyPaid</defName>
+    <label>bounty paid</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <letterDef>PositiveEvent</letterDef>
+    <text>{POSTER} paid {COLONY} {SILVER} silver for the death of {NAME}, {ROLE}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_BountyHandedOver</defName>
+    <label>bounty collected</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} handed {NAME}, {ROLE}, over to {POSTER} for {SILVER} silver.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_WarDeadReturned</defName>
+    <label>the dead brought home</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} brought {NAME}, {ROLE}, home to {HOME}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_FeudLaidToRest</defName>
+    <label>blood feud laid to rest</label>
+    <category>People</category>
+    <importance>Notable</importance>
+    <text>{NAME}, sworn to avenge {FALLEN}, laid down the oath when {COLONY} brought {FALLEN} home.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_RulerVisited</defName>
     <label>a ruler visits the colony</label>
     <category>Player</category>
@@ -582,6 +623,22 @@
     <category>Player</category>
     <importance>Notable</importance>
     <text>{COLONY} broke the siege of {SETTLEMENT}: the war band of {ATTACKER} was scattered before its walls, and {DEFENDER} remember who came.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonyTaught</defName>
+    <label>taught abroad</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{PAWN} of {COLONY} taught the people of {SETTLEMENT} for {DAYS} days. {FACTION} came closer to a new age.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonyDefended</defName>
+    <label>came home to fight</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{PAWN} of {COLONY} came home to {SETTLEMENT} and helped hold it against {ATTACKER}.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>

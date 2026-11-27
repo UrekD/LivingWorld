@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_DigestFreshRaid>Fresh raid on {DATE}. {REPORT}</LW_DigestFreshRaid>
+  <LW_DigestRaidCount>This issue covers {0} raids on this town.</LW_DigestRaidCount>
+  <LW_DigestRaidCountWithAttackers>This issue covers {TOTAL} raids on this town, {ATTACKERS}.</LW_DigestRaidCountWithAttackers>
+  <LW_DigestPreviouslyReported>An earlier raid was reported on {0}.</LW_DigestPreviouslyReported>
+</LanguageData>

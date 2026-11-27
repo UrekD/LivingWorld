@@ -87,10 +87,11 @@ namespace LivingWorld
             return best != null && Find.WorldReachability.CanReach(tile, best.Settlement.Tile);
         }
 
-        private static void Send(LivingWorldComponent comp, CompSettlementLife from, CompSettlementLife to, CommodityDef good, float amount)
+        internal static void Send(LivingWorldComponent comp, CompSettlementLife from, CompSettlementLife to, CommodityDef good, float amount)
         {
+            bool travel = PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Merchants);
             from.stock[good.index] -= amount;
-            if (PartyBudget.CanLaunchNpc())
+            if (travel)
             {
                 WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Merchants, from.Settlement.Faction, from.Settlement, to.Settlement);
                 p.cargo[good.index] = amount;

@@ -35,6 +35,36 @@ namespace LivingWorld
             }
         }
 
+        [Unsaved] private Type failedClass;
+        [Unsaved] private bool warned;
+
+        internal bool UsableWorker
+        {
+            get
+            {
+                if (failedClass != workerClass) failedClass = null;
+                if (workerInt != null && workerInt.GetType() == workerClass) return true;
+                if (workerClass != null && failedClass == workerClass) return false;
+                if (workerClass != null && typeof(PartyWorker).IsAssignableFrom(workerClass))
+                {
+                    try
+                    {
+                        if (Worker.GetType() == workerClass) return true;
+                    }
+                    catch (Exception e)
+                    {
+                        failedClass = workerClass;
+                        if (!warned) LWLog.Warning($"{defName}: party worker unavailable: {e.GetBaseException().Message}");
+                        warned = true;
+                        return false;
+                    }
+                }
+                if (!warned) LWLog.Warning($"{defName}: unusable party worker declaration; travel unavailable");
+                warned = true;
+                return false;
+            }
+        }
+
         /// <summary>Main thread only (texture loading).</summary>
         public Texture2D Icon => iconTex ??= ContentFinder<Texture2D>.Get(iconPath, reportFailure: true) ?? BaseContent.BadTex;
     }

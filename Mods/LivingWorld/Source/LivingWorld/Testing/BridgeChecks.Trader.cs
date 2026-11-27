@@ -271,38 +271,111 @@ namespace LivingWorld.Testing
             Bridge.TestFailNextTrade = true;
             AidOk(!p1.kind.Worker.ArrivedAtDestination(p1), "a failed arrival reported success");
             CheckHandedBack("arrival failure", r, kind, queued, 1);
-            // A lost route.
+            // Both definitions have a cold, throwing worker. The paid arrival must settle once.
+            IncidentDef ColdThrowingDef() => new IncidentDef { defName = "LW_TestPaidThrowing", category = IncidentDefOf.TraderCaravanArrival.category, workerClass = typeof(CompatChecks.FixtureWorker) };
+            var throwing = ColdThrowingDef();
+            CheckPaidQueue(r, throwing, invalidSaved: throwing, failArrival: true);
+            // A live non-trader can report success without delivering. The saved trader lacks its execution category.
+            var nonTrader = new IncidentDef { defName = "LW_TestPaidNonTrader", category = IncidentDefOf.TraderCaravanArrival.category, workerClass = typeof(QueueWitness) };
+            var cached = (QueueWitness)nonTrader.Worker;
+            nonTrader.workerClass = typeof(IncidentWorker_TraderCaravanArrival);
+            var uncategorized = new IncidentDef { defName = "LW_TestPaidNoCategory", workerClass = typeof(IncidentWorker_TraderCaravanArrival) };
+            CheckPaidQueue(r, nonTrader, invalidSaved: uncategorized);
+            AidOk(cached.executions == 0, "the queue ran the cached non-trader for a paid request");
+            var lost = LaunchRequested(r, r.T1.Settlement, kind);
+            if (lost == null) { aidNow.Add("lost-route fixture did not launch"); return; }
             queued = CaravansQueued(r.A).Count;
-            WorldParty p2 = LaunchRequested(r, r.T1.Settlement, kind);
-            if (p2 == null)
-            {
-                aidNow.Add("the second caravan did not set out");
-                return;
-            }
-            p2.deferredParms.spawnCenter = new IntVec3(3, 0, 3);
-            p2.kind.Worker.DestinationLost(p2);
+            lost.kind.Worker.DestinationLost(lost);
             CheckHandedBack("lost route", r, kind, queued, 1);
-            // The mod removed while one is on the road (the other parties of the run keep what they carry: the call is made on every live party).
-            queued = CaravansQueued(r.A).Count;
-            WorldParty p3 = LaunchRequested(r, r.T1.Settlement, kind);
-            if (p3 == null)
-            {
-                aidNow.Add("the third caravan did not set out");
-                return;
-            }
-            var others = WorldParty.All.Where(p => p != p3 && p.deferredParms != null).Select(p => (p, p.deferredParms)).ToList();
+            // No def remains on the party or in the incident slot. Settle before the request is cleared.
+            WorldParty orphan = LaunchRequested(r, r.T1.Settlement, kind);
+            if (orphan == null) { aidNow.Add("missing-def fixture did not launch"); return; }
+            var original = IncidentDefOf.TraderCaravanArrival;
+            int previousTick = r.A.lastTraderRequestTick;
+            int baseGoodwill = r.A.BaseGoodwillWith(Faction.OfPlayer);
             try
             {
-                RequestedTraders.Notify_PreparedForRemoval(AidComp);
-                CheckHandedBack("removal", r, kind, queued, 1);
-                AidOk(p3.deferredParms == null, "removal left the request on the party");
-                queued = CaravansQueued(r.A).Count;
-                RequestedTraders.Notify_PreparedForRemoval(AidComp);
-                CheckHandedBack("removal, again", r, kind, queued, 0);
+                orphan.deferredDef = IncidentDefOf.TraderCaravanArrival = null;
+                r.A.lastTraderRequestTick = orphan.departedTicks;
+                orphan.kind.Worker.ArrivedAtDestination(orphan);
+                AidOk(orphan.deferredParms == null && r.A.lastTraderRequestTick == Find.TickManager.TicksGame - 240000
+                    && r.A.BaseGoodwillWith(Faction.OfPlayer) == Math.Min(100, baseGoodwill + 19), "absent def lost the settlement or kept the cooldown");
             }
             finally
             {
-                foreach ((WorldParty p, IncidentParms parms) in others) p.deferredParms = parms;
+                IncidentDefOf.TraderCaravanArrival = original;
+                r.A.lastTraderRequestTick = previousTick;
+                r.A.ChangeGoodwill_Debug(Faction.OfPlayer, baseGoodwill - r.A.BaseGoodwillWith(Faction.OfPlayer));
+            }
+            // Removal with a broken current definition still has the healthy saved trader.
+            CheckPaidQueue(r, ColdThrowingDef());
+        }
+
+        public sealed class QueueWitness : IncidentWorker
+        {
+            internal int executions;
+            protected override bool TryExecuteWorker(IncidentParms parms)
+            {
+                executions++;
+                return true;
+            }
+        }
+
+        private static void CheckPaidQueue(AidRig r, IncidentDef currentCandidate, IncidentDef invalidSaved = null, bool failArrival = false)
+        {
+            bool settle = invalidSaved != null;
+            var storyteller = Find.Storyteller;
+            var queue = storyteller.incidentQueue;
+            var current = IncidentDefOf.TraderCaravanArrival;
+            int lastIncident = storyteller.LastIncidentTick;
+            if (settle) r.SetRelation(r.A, Faction.OfPlayer, 80, FactionRelationKind.Ally); // two credits would be visible below the cap
+            int goodwill = r.A.PlayerGoodwill;
+            var paid = RequestFrom(r, towns => towns.First());
+            var party = paid?.party;
+            if (party == null) { aidNow.Add("paid caravan did not set out"); return; }
+            var request = party.deferredParms;
+            request.spawnCenter = new IntVec3(3, 0, 3);
+            int charged = r.A.BaseGoodwillWith(Faction.OfPlayer);
+            int cooldown = r.A.lastTraderRequestTick;
+            AidOk(r.A.PlayerGoodwill < goodwill && cooldown == party.departedTicks, "request did not spend goodwill and start its cooldown");
+            var others = WorldParty.All.Where(p => p != party && p.deferredParms != null).Select(p => (p, p.deferredParms)).ToList();
+            var lords = r.map.lordManager.lords.ToHashSet();
+            try
+            {
+                foreach (var (p, _) in others) p.deferredParms = null;
+                storyteller.incidentQueue = new IncidentQueue();
+                IncidentDefOf.TraderCaravanArrival = currentCandidate;
+                if (settle) party.deferredDef = invalidSaved;
+                if (failArrival)
+                    AidOk(!party.kind.Worker.ArrivedAtDestination(party) && party.phase == PartyPhase.Returning, "broken trader did not turn back");
+                else RequestedTraders.Notify_PreparedForRemoval(AidComp);
+                RequestedTraders.Notify_PreparedForRemoval(AidComp);
+                AidOk(party.deferredParms == null, "party still owns the paid request");
+                int now = Find.TickManager.TicksGame;
+                if (settle)
+                    AidOk(QueueList.Count == 0 && r.A.BaseGoodwillWith(Faction.OfPlayer) == Math.Min(100, charged + 19)
+                        && r.A.lastTraderRequestTick == now - 240000, "broken trader was queued or the paid request was not settled");
+                else
+                    AidOk(QueueList.Count == 1 && QueueList[0].FiringIncident.def == current && QueueList[0].FiringIncident.parms == request
+                        && QueueList[0].RetryDurationTicks == 240000 && QueueList[0].FireTick == now && !request.spawnCenter.IsValid
+                        && r.A.BaseGoodwillWith(Faction.OfPlayer) == charged && r.A.lastTraderRequestTick == cooldown, "healthy saved trader lost the request or retry terms");
+
+                // Rev60 walks the sorted queue backwards. An older due incident runs after the handback.
+                var witness = new IncidentDef { defName = "LW_TestLaterIncident", category = new IncidentCategoryDef(), workerClass = typeof(QueueWitness) };
+                storyteller.incidentQueue.Add(witness, now - 1, new IncidentParms { forced = true, target = r.map });
+                storyteller.incidentQueue.IncidentQueueTick();
+                storyteller.incidentQueue.IncidentQueueTick();
+                int delivered = r.map.lordManager.lords.Count(l => !lords.Contains(l) && l.faction == r.A && l.LordJob is LordJob_TradeWithColony
+                    && l.ownedPawns.Any(p => p.TraderKind == paid.kind));
+                AidOk(delivered == (settle ? 0 : 1) && ((QueueWitness)witness.Worker).executions == 1 && QueueList.Count == 0,
+                    $"paid caravans delivered {delivered}, later incidents fired {((QueueWitness)witness.Worker).executions}, remaining queue {QueueList.Count}");
+            }
+            finally
+            {
+                storyteller.incidentQueue = queue;
+                AccessTools.Field(typeof(Storyteller), "lastIncidentTick").SetValue(storyteller, lastIncident);
+                IncidentDefOf.TraderCaravanArrival = current;
+                foreach (var (p, parms) in others) p.deferredParms = parms;
             }
         }
 

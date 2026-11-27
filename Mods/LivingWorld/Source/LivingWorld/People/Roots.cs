@@ -42,7 +42,7 @@ namespace LivingWorld
         public static void Notify_Joined(Pawn p, Faction oldFaction, Lord oldLord)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null || p == null || !p.RaceProps.Humanlike || oldFaction == null || !FactionState.IsSimulated(oldFaction) || Of(p) != null) return;
+            if (comp?.CanAllocate != true || p == null || !p.RaceProps.Humanlike || oldFaction == null || !FactionState.IsSimulated(oldFaction) || Of(p) != null) return;
             Settlement home = null;
             IncidentContext ctx = Bridge.ContextOf(oldLord);
             if (ctx != null) home = LivingWorldComponent.WorldObjectById(ctx.originId) as Settlement;
@@ -101,6 +101,7 @@ namespace LivingWorld
         public static ThoughtDef LW_AttackedMyHome;
         public static ThoughtDef LW_AttackedKinHome;
         public static ThoughtDef LW_KinFellInOurAttack;
+        public static ThoughtDef LW_CallHomeRefused;
 
         static LWThoughtDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWThoughtDefOf));
     }
@@ -108,14 +109,23 @@ namespace LivingWorld
     [HarmonyPatch(typeof(Pawn), nameof(Pawn.SetFaction))]
     public static class Patch_Pawn_SetFaction_Roots
     {
-        public static void Prefix(Pawn __instance, out (Faction, Lord) __state) => __state = (__instance.Faction, __instance.GetLord());
-
-        public static void Postfix(Pawn __instance, Faction newFaction, (Faction, Lord) __state)
+        public static void Prefix(Pawn __instance, Faction newFaction, out (Pawn pawn, Faction prior, Lord lord) __state)
         {
-            if (Current.ProgramState != ProgramState.Playing || newFaction == null || !newFaction.IsPlayer || __state.Item1 == null || __state.Item1.IsPlayer) return;
+            __state = default;
+            if (Current.ProgramState != ProgramState.Playing || newFaction == null || newFaction != Faction.OfPlayerSilentFail) return;
+            Faction prior = __instance?.Faction;
+            if (prior == null || prior.IsPlayer || !FactionState.IsSimulated(prior)) return;
+            __state = (__instance, prior, __instance.GetLord());
+        }
+
+        public static void Postfix(Pawn __instance, Faction newFaction, (Pawn pawn, Faction prior, Lord lord) __state)
+        {
+            if (Current.ProgramState != ProgramState.Playing || __instance == null || __instance != __state.pawn
+                || newFaction == null || newFaction != Faction.OfPlayerSilentFail || __instance.Faction != newFaction
+                || __state.prior == null || __state.prior.IsPlayer || !FactionState.IsSimulated(__state.prior)) return;
             try
             {
-                Roots.Notify_Joined(__instance, __state.Item1, __state.Item2);
+                Roots.Notify_Joined(__instance, __state.prior, __state.lord);
             }
             catch (System.Exception e)
             {

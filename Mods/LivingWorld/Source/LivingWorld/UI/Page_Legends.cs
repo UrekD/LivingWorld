@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -11,13 +12,14 @@ namespace LivingWorld
     public class Page_Legends : ChroniclePage
     {
         private Vector2 scroll;
-        private float lastHeight = 400f;
         // Rows (a pawn, or the name of one gone from the game) and their deeds, rebuilt when deeds or colonists change.
         private readonly List<(Pawn pawn, string name, List<Deed> deeds)> rows = new List<(Pawn, string, List<Deed>)>();
         private int cachedDeeds = -1, cachedRoster = -1;
         private Deed cachedLast;
 
         public override string Label => "LW_Tab_Legends".Translate();
+
+        public override void OnOpen() => scroll = Vector2.zero;
 
         public override void Draw(Rect rect)
         {
@@ -46,18 +48,60 @@ namespace LivingWorld
                 if (m.IsPlayerHome) colonists.AddRange(m.mapPawns.FreeColonists);
             Deed last = comp.deeds.Count > 0 ? comp.deeds[comp.deeds.Count - 1] : null;
             if (cachedDeeds != comp.deeds.Count || cachedLast != last || cachedRoster != RosterKey(colonists)) Rebuild(comp, colonists);
-            if (rows.Count == 0)
+            ChronicleLog log = comp.chronicle;
+            var places = DeedPlaces.Latest().ToArray();
+            if (rows.Count == 0 && places.Length == 0)
             {
                 Widgets.Label(outer, "LW_Legends_None".Translate());
                 return;
             }
-            var view = new Rect(0f, 0f, outer.width - 16f, lastHeight);
+            const float headingHeight = 28f, gap = 4f, buttonWidth = 120f, buttonHeight = 30f, padding = 6f;
+            float width = outer.width - 16f, textWidth = width - buttonWidth - 3f * padding;
+            bool oldWrap = Text.WordWrap;
+            Text.WordWrap = true;
+            var placeRows = places.Select(place =>
+            {
+                var (entry, town) = place;
+                string text = "LW_PlacesEvent".Translate(entry.DateString, entry.text).Resolve();
+                return (entry, town, text, height: Mathf.Max(buttonHeight, Text.CalcHeight(text, textWidth)) + 2f * padding);
+            }).ToArray();
+            float height = rows.Sum(row => PersonalHeight(row.deeds) + gap);
+            if (places.Length > 0) height += headingHeight + placeRows.Sum(row => row.height + gap);
+            var view = new Rect(0f, 0f, width, height);
+            scroll.y = Mathf.Clamp(scroll.y, 0f, Mathf.Max(0f, height - outer.height));
             Widgets.BeginScrollView(outer, ref scroll, view);
             float y = 0f;
+            System.Func<bool> showTown = null;
+            if (places.Length > 0)
+            {
+                Widgets.Label(new Rect(0f, y, width, headingHeight), "LW_DeedPlacesHeading".Translate());
+                y += headingHeight;
+                string caption = "LW_DeedPlacesShowTown".Translate();
+                foreach (var (entry, town, text, rowHeight) in placeRows)
+                {
+                    var row = new Rect(0f, y, width, rowHeight);
+                    Widgets.DrawMenuSection(row);
+                    Rect inner = row.ContractedBy(padding);
+                    Widgets.Label(new Rect(inner.x, inner.y, textWidth, inner.height), text);
+                    var button = new Rect(inner.xMax - buttonWidth, inner.y + (inner.height - buttonHeight) / 2f, buttonWidth, buttonHeight);
+                    bool clicked = Widgets.ButtonText(button, caption, doMouseoverSound: false);
+                    string tip = "LW_DeedPlacesShowTownTip".Translate(town.LabelCap).Resolve();
+                    TooltipHandler.TipRegion(button, tip);
+                    bool observe = Testing.UiTour.ExpectsDeedPlaceRepaint && y >= scroll.y && row.yMax <= scroll.y + outer.height;
+                    if (clicked || observe)
+                    {
+                        bool ShowTown() => TryShowDeedTown(comp, log, entry);
+                        if (clicked) showTown = ShowTown;
+                        if (observe) Testing.UiTour.DeedPlaceRepaint(text, caption, tip, ShowTown);
+                    }
+                    y += rowHeight + gap;
+                }
+            }
+            Text.WordWrap = oldWrap;
             Vector2 longLat = Neighbourhood.Home is Map home ? Find.WorldGrid.LongLatOf(home.Tile) : Vector2.zero;
             foreach ((Pawn p, string name, List<Deed> deeds) in rows)
             {
-                float h = 34f + Mathf.Max(1, deeds.Count) * 18f;
+                float h = PersonalHeight(deeds);
                 var row = new Rect(0f, y, view.width, h);
                 Widgets.DrawMenuSection(row);
                 Rect inner = row.ContractedBy(6f);
@@ -73,10 +117,39 @@ namespace LivingWorld
                     ly += 18f;
                 }
                 Text.Font = GameFont.Small;
-                y += h + 4f;
+                y += h + gap;
             }
-            lastHeight = y;
             Widgets.EndScrollView();
+            showTown?.Invoke();
+        }
+
+        private static float PersonalHeight(List<Deed> deeds) => 34f + Mathf.Max(1, deeds.Count) * 18f;
+
+        internal static bool TryShowDeedTown(LivingWorldComponent comp, ChronicleLog log, ChronicleEntry entry)
+        {
+            if (comp == null || comp != TraceContext.Live || log == null || comp.chronicle != log
+                || Find.UIRoot is not UIRoot_Play { mainButtonsRoot.tabs: { } tabs } || Find.WindowStack == null
+                || tabs.OpenTab?.tabWindowClass != typeof(MainTabWindow_Chronicle)
+                || comp.world.UI?.selector is not WorldSelector selector || comp.world.UI.inspectPane == null
+                || comp.world.renderer is not { } renderer || Find.WorldCameraDriver is not { } camera
+                || WorldComponent_GravshipController.CutsceneInProgress)
+                return false;
+
+            Settlement town = DeedPlaces.ResolveLatestTown(comp, entry);
+            if (town == null) return false;
+
+            // CameraJumper's world transition plays TabOpen, which can advance the simulation RNG.
+            using var random = Rand.Block(0);
+            tabs.EscapeCurrentTab(playSound: false);
+            if (!WorldRendererUtility.WorldSelected)
+            {
+                AmbientSoundManager.EnsureWorldAmbientSoundCreated();
+                renderer.wantedMode = WorldRenderMode.Planet;
+            }
+            camera.JumpTo(town.Tile);
+            selector.ClearSelection();
+            selector.Select(town, playSound: false);
+            return true;
         }
 
         /// <summary>

@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+
+namespace LivingWorld.Testing
+{
+    internal static partial class NoticesChecks
+    {
+        internal static CommodityDef AidGood => DefDatabase<CommodityDef>.GetNamed("LW_Food");
+        private static string Lead(string text) => text.Split("\n\n")[0];
+
+        static partial void RegisterTerms()
+        {
+            string[] problems = { "notices terms: the midpoint reload did not run the checks" };
+            AutoTest.AfterReload.Add(() => problems = CheckTerms());
+            AutoTest.Checks.Add(() => problems);
+        }
+
+        internal static ChoiceLetter AidReceipt(CompSettlementLife life, AidRequest request, int now)
+        {
+            AidRequests.SendLetter(request, life, famine: false, now);
+            return Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>().Last(l => l.def == LetterDefOf.NeutralEvent
+                && l.lookTargets.PrimaryTarget.WorldObject == life.Settlement
+                && l.Label == "LW_AidLabel".Translate(life.Settlement.Label));
+        }
+
+        private static string[] CheckTerms()
+        {
+            var problems = new List<string>();
+            void Expect(bool ok, string what) { if (!ok) problems.Add("notices terms: " + what); }
+            using var random = Rand.Block(0);
+            try
+            {
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                CompSettlementLife life = AgencyChecks.TradeMemoryFixture.FindTown(s =>
+                    GenDate.LocalTicksOffsetFromLongitude(Find.WorldGrid.LongLatOf(s.Tile).x) != 0)
+                    ?? throw new InvalidOperationException("no trade town outside the zero-offset time zone");
+                Settlement town = life.Settlement;
+                int now = Find.TickManager.TicksGame, day = GenDate.TicksPerDay;
+                var location = Find.WorldGrid.LongLatOf(town.Tile);
+                long deadline = (GenTicks.TicksAbs / day + 15L) * day - (GenDate.LocalTicksOffsetFromLongitude(location.x) > 0 ? 1 : 0);
+                string localDate = GenDate.DateFullStringAt(deadline, location);
+                Expect(localDate != GenDate.DateFullStringAt(deadline, Vector2.zero), "the fixture needs a different date at zero longitude");
+                var request = new AidRequest { settlementId = town.ID, settlementName = town.Label, commodity = AidGood,
+                    wanted = 300, deadlineTicks = now + (int)(deadline - GenTicks.TicksAbs) };
+                var archive = Find.Archive.ArchivablesListForReading;
+                IArchivable[] archived = archive.ToArray();
+                var messages = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
+                Message[] liveMessages = messages.ToArray();
+                var ids = Find.UniqueIDsManager;
+                var messageId = AccessTools.FieldRefAccess<UniqueIDsManager, int>("nextMessageID");
+                var letterId = AccessTools.FieldRefAccess<UniqueIDsManager, int>("nextLetterID");
+                var worldObjectId = AccessTools.FieldRefAccess<UniqueIDsManager, int>("nextWorldObjectID");
+                var fixtureIds = (messageId(ids), letterId(ids), worldObjectId(ids));
+                var speed = Find.TickManager.CurTimeSpeed;
+                var market = new CommissionChecks.MarketSnap(life);
+                var old = (life.consumptionPerCapita, life.fairUntilTicks, life.LastTrade, comp.aidRequests, comp.lastAidRequestTick);
+                try
+                {
+                    using var trade = new AgencyChecks.TradeMemoryFixture(life);
+                    life.consumptionPerCapita = new float[Commodities.Count];
+                    life.consumptionPerCapita[AidGood.index] = 1f;
+                    life.producedDaily = new float[Commodities.Count];
+                    life.importsDaily = new float[Commodities.Count];
+                    life.stock[AidGood.index] = 0;
+                    LivingWorldMod.Stored.marketPrices = true;
+                    life.fame = 0;
+                    life.fairUntilTicks = now;
+                    Expect(life.PriceFactor(AidGood) == 2.5f, "expected raw scarcity of 2.5");
+                    string plain = AidReceipt(life, request, now).Text.Resolve();
+                    string lead = $"Sell 300 silver worth of food to {town.Label} by {localDate} (town time).";
+                    string closure = $"The request ends on {localDate} (town time), or earlier if {town.Label} is lost or turns hostile.";
+                    Expect(plain.StartsWith(lead + "\n\n" + closure + "\n\n"), "the request and plain-language closure must come first");
+                    const string credit = "While the request is open, completed sales count at the goods' market value, which can differ from your proceeds. Gifts count only if they earn goodwill.";
+                    string estimate = Mathf.Pow(2.5f, 0.75f).ToString("F2");
+                    Expect(plain.EndsWith($"\n\n{credit}\n\nWhen sent, the estimated sell price was ×{estimate} the usual price, subject to normal trade limits."),
+                        "the original credit rule and softened estimate belong in the secondary text");
+                    Log.Message("[LivingWorld:test] notices aid receipt: " + plain.StripTags().Replace('\n', ' '));
+                    LivingWorldMod.Stored.marketPrices = false;
+                    string unpriced = AidReceipt(life, request, now).Text.Resolve();
+                    Expect(unpriced == plain.Substring(0, plain.LastIndexOf("\n\n", StringComparison.Ordinal)),
+                        "pricing off must omit only the price estimate");
+                    LivingWorldMod.Stored.marketPrices = true;
+                    life.fame = 1;
+                    life.fairUntilTicks = now + day;
+                    request.delivered = 299.996f;
+                    ChoiceLetter modified = AidReceipt(life, request, now);
+                    string text = modified.Text.Resolve();
+                    Expect(modified.relatedFaction == town.Faction, "missing aid receipt faction");
+                    Expect(text.Contains("×" + (Mathf.Pow(2.5f, 0.75f) * 1.08f * 1.1f).ToString("F2")), "aid estimate omits fame or fair");
+                    Expect(Lead(text) == $"Sell less than {0.01f:F2} silver worth of food to {town.Label} by {localDate} (town time).",
+                        "the request must show the positive sub-cent remainder and local deadline");
+
+                    request.delivered = 0;
+                    comp.aidRequests = new() { request };
+                    comp.lastAidRequestTick = now;
+                    CheckAidSales(comp, life, request, trade, now, Expect);
+
+                    life.consumptionPerCapita[request.commodity.index] = 0f;
+                    life.consumptionPerCapita[AidGood.index] = 1f;
+                    life.producedDaily[AidGood.index] = life.stock[AidGood.index] = 0f;
+                    var commissionGoods = AidGood.commissionGoods;
+                    ChoiceLetter_Commission offer;
+                    Figure merchant;
+                    try
+                    {
+                        AidGood.commissionGoods = commissionGoods.Where(g => g.thing == ThingDefOf.MealSimple).ToList();
+                        offer = CommissionChecks.FundedTermsOffer(life, out merchant);
+                    }
+                    finally { AidGood.commissionGoods = commissionGoods; }
+                    text = offer.Text.Resolve().StripTags();
+                    string goods = GenLabel.ThingLabel(offer.thing, null, offer.count).CapitalizeFirst();
+                    Expect(offer.thing == ThingDefOf.MealSimple && text.StartsWith($"{goods} for a fixed payout of {offer.price} silver."), "missing exact order or fixed payout");
+                    Expect(text.Contains("Accept within " + day.ToStringTicksToPeriod(allowSeconds: false)) && offer.disappearAtTick == now + day, "missing one-day acceptance window");
+                    Expect(text.Contains($"The order is due {Commissions.DueDays} days after you accept.") && text.Contains("Hand over the order"), "missing due date or original owner's route");
+                    Log.Message("[LivingWorld:test] notices commission offer: " + text.Replace('\n', ' '));
+                    comp.figures.Add(merchant);
+                    FactionState payer = comp.ExistingStateFor(town.Faction);
+                    float treasury = payer.treasury;
+                    int nextId = comp.IdHighWater;
+                    try
+                    {
+                        payer.treasury = 100000;
+                        Expect(Commissions.Accept(offer) && merchant.commissionDue == now + Commissions.DueDays * day, "acceptance did not start the due interval");
+                    }
+                    finally
+                    {
+                        comp.figures.Remove(merchant);
+                        payer.treasury = treasury;
+                        AccessTools.Field(typeof(LivingWorldComponent), "nextId").SetValue(comp, nextId);
+                    }
+
+                    Faction owner = town.Faction;
+                    Faction friendly = Find.FactionManager.AllFactionsListForReading.First(f => f != owner && !f.IsPlayer && !f.HostileTo(Faction.OfPlayer) && FactionState.IsSimulated(f));
+                    merchant.ClearCommission();
+                    town.SetFaction(friendly);
+                    try
+                    {
+                        var captured = CommissionChecks.FundedTermsOffer(life, out _, merchant);
+                        Expect(captured.Text.Resolve().Contains("Caravan handover is currently unavailable") && captured.Text.Resolve().Contains(owner.Name), "friendly takeover advertised a route to the former owner");
+                    }
+                    finally { town.SetFaction(owner); }
+                }
+                finally
+                {
+                    (life.consumptionPerCapita, life.fairUntilTicks, life.LastTrade, comp.aidRequests, comp.lastAidRequestTick) = old;
+                    market.Restore();
+                    archive.Clear();
+                    archive.AddRange(archived);
+                    messages.Clear();
+                    messages.AddRange(liveMessages);
+                    (messageId(ids), letterId(ids), worldObjectId(ids)) = fixtureIds;
+                    Find.TickManager.CurTimeSpeed = speed;
+                }
+            }
+            catch (Exception e) { problems.Add("notices terms fixture: " + e); }
+            Log.Message($"[LivingWorld:test] notices terms: {problems.Count} problems after midpoint reload");
+            return problems.ToArray();
+        }
+
+        private static void CheckAidSales(LivingWorldComponent comp, CompSettlementLife life, AidRequest request,
+            AgencyChecks.TradeMemoryFixture trade, int now, Action<bool, string> expect)
+        {
+            const int count = 2;
+            ChoiceLetter original = null;
+            float initialEstimate = 0f, initialPrice = 0f, credit = 0f;
+            expect(trade.Run("partial aid sale", d => d.Exchanged && d.SaleHeld && d.Sale.stackCount == count
+                && !request.done && Mathf.Approximately(request.delivered, credit), d =>
+                {
+                    request.commodity = Commodities.Of(d.Sale.def);
+                    life.consumptionPerCapita[request.commodity.index] = 1f;
+                    life.stock[request.commodity.index] = 0f;
+                    initialEstimate = MarketTrade.PlayerFactorAt(life, request.commodity, playerBuys: false);
+                    original = AidReceipt(life, request, now);
+                    credit = d.Sale.MarketValue * count;
+                    initialPrice = d.Sell(count).GetPriceFor(TradeAction.PlayerSells);
+                }, records: null, report: false), "a partial sale did not credit goods value");
+
+            CommodityDef good = request.commodity;
+            life.producedDaily[good.index] = life.DailyConsumption(good);
+            life.stock[good.index] = life.TargetStock(good);
+            expect(MarketTrade.PlayerFactorAt(life, good, playerBuys: false) < initialEstimate, "market failed to reprice");
+            original.OpenLetter();
+            var window = Find.WindowStack.WindowOfType<Dialog_NodeTreeWithFactionInfo>();
+            try
+            {
+                var node = AccessTools.Field(typeof(Dialog_NodeTree), "curNode").GetValue(window) as DiaNode;
+                expect(node != null && Lead(node.text.Resolve()).StartsWith("Sell 300 silver worth of")
+                    && node.text.Resolve().Contains("×" + initialEstimate.ToString("F2")), "reopened letter lost its original amount or price estimate");
+            }
+            finally { window?.Close(doCloseSound: false); }
+
+            request.deadlineTicks = now;
+            AidRequests.DailyCheck(comp);
+            expect(!request.Expired && !request.done, "the sweep closed the request at its exact deadline");
+            request.deadlineTicks = now - 1;
+            float repriced = 0f;
+            expect(request.Expired && trade.Run("post-deadline aid sale", d => d.Exchanged && !request.done && repriced < initialPrice
+                && Mathf.Approximately(request.delivered, 2 * credit), d => repriced = d.Sell(count).GetPriceFor(TradeAction.PlayerSells),
+                records: null, report: false), "a repriced sale before the sweep did not credit the same goods value");
+
+            AidRequests.DailyCheck(comp);
+            float closedCredit = request.delivered;
+            expect(request.done && trade.Run("aid sale after sweep", d => d.Exchanged && request.delivered == closedCredit,
+                d => d.Sell(count), records: null, report: false), "the expiry sweep did not stop credit on a completed sale");
+        }
+    }
+
+    public static partial class CommissionChecks
+    {
+        internal static ChoiceLetter_Commission FundedTermsOffer(CompSettlementLife life, out Figure merchant, Figure formerOwner = null)
+        {
+            Settlement town = life.Settlement;
+            merchant = formerOwner ?? new Figure { id = -1234, pawn = town.Faction.leader, factionId = town.Faction.loadID, homeId = town.ID, name = town.Faction.leader.LabelShort };
+            FactionState payer = LivingWorldComponent.Instance.ExistingStateFor(merchant.pawn.Faction);
+            var old = (payer.treasury, Commissions.StatOffers, Commissions.TestAlways);
+            try
+            {
+                payer.treasury = Rich;
+                Visit(merchant, town, Neighbourhood.Home);
+                return Letters(merchant, delivery: false).Last();
+            }
+            finally { (payer.treasury, Commissions.StatOffers, Commissions.TestAlways) = old; }
+        }
+    }
+}

@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using Verse;
+
+namespace LivingWorld.Testing
+{
+    internal static partial class NoticesChecks
+    {
+        static partial void RegisterFairs()
+        {
+            bool ran = false;
+            AutoTest.AfterReload.Add(() =>
+            {
+                FairReceipts();
+                CheckFairDates();
+                ran = true;
+            });
+            AutoTest.Checks.Add(() => ran ? Array.Empty<string>() : new[] { "notices fairs: midpoint checks did not run" });
+        }
+
+        private static void CheckFairDates()
+        {
+            const int day = GenDate.TicksPerDay, hour = GenDate.TicksPerHour, year = GenDate.TicksPerYear;
+            const int now = day + 7, next = now + day, justEligible = next - 30 * day - 1;
+            long? Check(long abs, int lastFair, float longitude = 0, int lastDaily = now) =>
+                Shocks.ExpectedFairCheck(now, abs, lastDaily, lastFair, longitude, Twelfth.First);
+            if (Check(year - 1, justEligible) != next || Check(-1, justEligible) != next
+                || Check(year - day + 1, justEligible, 15) != next || Check(year - day + 1, justEligible, -15) != next + day
+                || Check(year - hour, justEligible, lastDaily: now - hour + 1) != next)
+                throw new InvalidOperationException("forecast missed a local boundary or the hourly daily-check phase");
+            if (Check(year - 1, justEligible + 1) != next + day || Check(year - 1, justEligible + 2) != next + day
+                || Check(year, now + GenDate.TicksPerTwelfth - 30 * day - 1) != null)
+                throw new InvalidOperationException("forecast must use the strict cooldown and exclude the end of the fair twelfth");
+        }
+
+        internal static IArchivable FairReceipts()
+        {
+            const int day = GenDate.TicksPerDay, previewTick = 31 * day + 7;
+            using var random = Rand.Block(0);
+            var comp = TraceContext.Live ?? throw new InvalidOperationException("no live fair world");
+            PlanetTile home = Neighbourhood.Home.Tile;
+            var life = comp.activeSettlements.Where(s => s.Active && !s.Settlement.Faction.HostileTo(Faction.OfPlayer))
+                .OrderBy(s => Find.WorldGrid.ApproxDistanceInTiles(home, s.Settlement.Tile)).First();
+            Settlement town = life.Settlement;
+            var longLat = Find.WorldGrid.LongLatOf(town.Tile);
+            var clock = Find.TickManager;
+            int boundary = GenDate.TicksPerYear + (int)life.FairTwelfth * GenDate.TicksPerTwelfth;
+            long openingAbs = boundary - GenDate.LocalTicksOffsetFromLongitude(longLat.x) + day - 1;
+            var oldTime = (clock.TicksGame, clock.gameStartAbsTick, clock.CurTimeSpeed, comp.lastDailyTick);
+            var oldTown = (life.population, life.prosperity, life.recentTrade, life.lastFairTicks, life.fairUntilTicks, life.fairNoticeTicks, town.trader);
+            var active = comp.activeSettlements.ToArray();
+            var chronicle = comp.chronicle.Snapshot();
+            var nextId = AccessTools.FieldRefAccess<LivingWorldComponent, int>("nextId");
+            int oldId = nextId(comp);
+            var ids = Find.UniqueIDsManager;
+            var nextMessageId = AccessTools.FieldRefAccess<UniqueIDsManager, int>("nextMessageID");
+            var nextLetterId = AccessTools.FieldRefAccess<UniqueIDsManager, int>("nextLetterID");
+            var oldReceiptIds = (nextMessageId(ids), nextLetterId(ids));
+            var range = Traverse.Create(typeof(Neighbourhood));
+            var rangeFields = new[] { range.Field("cachedTile"), range.Field("cachedTick"), range.Field("cachedReach") };
+            var rangeValues = rangeFields.Select(field => field.GetValue()).ToArray();
+            var archive = Find.Archive.ArchivablesListForReading;
+            var archived = archive.ToArray();
+            var live = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
+            var letters = Find.LetterStack.LettersListForReading;
+            var queue = AccessTools.FieldRefAccess<LetterStack, List<Letter>>("letterQueue")(Find.LetterStack);
+            var (liveBefore, lettersBefore, queueBefore) = (live.ToArray(), letters.ToArray(), queue.ToArray());
+            try
+            {
+                comp.activeSettlements.Clear();
+                comp.activeSettlements.Add(life);
+                life.population = DefDatabase<SettlementTierDef>.AllDefsListForReading.First(t => t.order == 2).minPopulation;
+                life.prosperity = 0.8f;
+                life.lastFairTicks = life.fairNoticeTicks = FactionState.Never;
+                life.fairUntilTicks = -1;
+                town.trader = new Settlement_TraderTracker(town);
+                clock.gameStartAbsTick = (int)openingAbs - previewTick - day;
+                clock.DebugSetTicksGame(previewTick);
+                comp.lastDailyTick = previewTick + GenDate.TicksPerTwelfth;
+                Shocks.DailyStep(comp, 0f);
+                if (life.fairNoticeTicks != previewTick || archive.Except(archived).OfType<Message>().Any())
+                    throw new InvalidOperationException("an empty forecast must still stamp the one-shot notice gate");
+                life.fairNoticeTicks = FactionState.Never;
+                comp.lastDailyTick = previewTick;
+                Shocks.DailyStep(comp, 0f);
+                if (life.fairNoticeTicks != previewTick || life.FairOn) throw new InvalidOperationException("preview must stamp at the daily check without opening the fair");
+                var preview = archive.Except(archived).OfType<Message>().SingleOrDefault(m =>
+                    m.def == MessageTypeDefOf.NeutralEvent && m.lookTargets.PrimaryTarget.WorldObject == town);
+
+                life.prosperity = 0.4f;
+                clock.DebugSetTicksGame(comp.lastDailyTick = previewTick + day);
+                Shocks.DailyStep(comp, 0f);
+                if (life.FairOn || life.lastFairTicks != FactionState.Never || !letters.SequenceEqual(lettersBefore))
+                    throw new InvalidOperationException("the fair must skip its forecast date when the town loses prosperity");
+
+                string expected = $"Expected to open {GenDate.DateFullStringAt(openingAbs, longLat)} if the town remains prosperous and its faction retains control.";
+                Log.Message($"[LivingWorld:test] notices fairs preview: {preview?.text ?? "(missing)"}");
+                if (preview == null || !archive.Contains(preview) || !preview.text.Contains(expected))
+                    throw new InvalidOperationException("missing conditional forecast in the Archive: " + expected);
+
+                life.prosperity = 0.8f;
+                clock.DebugSetTicksGame(comp.lastDailyTick = previewTick + 2 * day);
+                Shocks.DailyStep(comp, 0f);
+                var opening = letters.Except(lettersBefore).SingleOrDefault(l => l.Label == "LW_FairLabel".Translate(town.Label));
+                if (opening?.def != LetterDefOf.PositiveEvent || opening.lookTargets.PrimaryTarget.WorldObject != town
+                    || life.lastFairTicks != previewTick + 2 * day || life.fairUntilTicks != previewTick + 9 * day
+                    || life.fairNoticeTicks != previewTick || comp.chronicle.Count != chronicle.entries.Count + 1)
+                    throw new InvalidOperationException("opening must retain the Core letter, town jump, Chronicle entry and seven-day duration");
+
+                return preview;
+            }
+            finally
+            {
+                (life.population, life.prosperity, life.recentTrade, life.lastFairTicks, life.fairUntilTicks, life.fairNoticeTicks, town.trader) = oldTown;
+                comp.activeSettlements.Clear();
+                comp.activeSettlements.AddRange(active);
+                comp.chronicle.Restore(chronicle);
+                nextId(comp) = oldId;
+                clock.DebugSetTicksGame(oldTime.TicksGame);
+                (clock.gameStartAbsTick, clock.CurTimeSpeed, comp.lastDailyTick) = (oldTime.gameStartAbsTick, oldTime.CurTimeSpeed, oldTime.lastDailyTick);
+                for (int i = 0; i < rangeFields.Length; i++) rangeFields[i].SetValue(rangeValues[i]);
+                live.Clear();
+                live.AddRange(liveBefore);
+                foreach (Letter letter in letters.Except(lettersBefore).ToArray())
+                    Find.LetterStack.RemoveLetter(letter);
+                queue.RemoveAll(l => !queueBefore.Contains(l));
+                archive.Clear();
+                archive.AddRange(archived);
+                (nextMessageId(ids), nextLetterId(ids)) = oldReceiptIds;
+                if (!archive.SequenceEqual(archived) || !live.SequenceEqual(liveBefore)
+                    || !letters.SequenceEqual(lettersBefore) || !queue.SequenceEqual(queueBefore)
+                    || (nextMessageId(ids), nextLetterId(ids)) != oldReceiptIds)
+                    throw new InvalidOperationException("the fair fixture left synthetic receipts or changed receipt IDs");
+            }
+        }
+    }
+}

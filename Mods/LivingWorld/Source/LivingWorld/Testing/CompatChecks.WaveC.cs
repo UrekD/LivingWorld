@@ -34,7 +34,9 @@ namespace LivingWorld.Testing
         private static void RegisterWaveC()
         {
             AutoTest.BeforeSave.Add(WaveBeforeSave);
+            AutoTest.BeforeSave.Add(RuntimeIdBeforeSave);
             AutoTest.AfterReload.Add(WaveAfterReload);
+            AutoTest.AfterReload.Insert(0, RuntimeIdAfterReload);
             AutoTest.Checks.Add(WaveChecks);
         }
 
@@ -57,16 +59,25 @@ namespace LivingWorld.Testing
             Group("gl", LandformsCompat.Expected, "Geological Landforms not active");
             Group("vf", VehiclesCompat.Expected, "Vehicle Framework not active");
             Group("har", HarCompat.Expected, "Humanoid Alien Races not active");
+            WaveDGroupsE1(Group);
+            WaveDGroupsE2(Group);
             var cases = new List<(string group, string name, Func<string> body)>
             {
                 ("everywhere", "a1", A1), ("everywhere", "n1", N1), ("everywhere", "n2", N2), ("everywhere", "n3", N3), ("everywhere", "n4", N4), ("everywhere", "n5", N5),
                 ("everywhere", "g3", G3), ("everywhere", "u1", () => U(1)), ("everywhere", "u2", () => U(2)), ("everywhere", "u3", () => U(3)), ("everywhere", "u4", () => U(4)),
                 ("everywhere", "u5", () => U(5)), ("everywhere", "u6", () => U(6)), ("everywhere", "u7", () => U(7)), ("everywhere", "u8", () => U(8)), ("everywhere", "k6f", K6F),
+                ("everywhere", "p1", PerfLogForeignInvokerCase), ("everywhere", "f1", ScatterFinalizerOwnershipCase),
+                ("everywhere", "rc1", RuntimeStartupCase), ("everywhere", "rc10a", RuntimeChronicleCase),
+                ("everywhere", "rc8", RuntimeTileCase),
+                ("everywhere", "rc3", RuntimePawnIngressCase),
+                ("everywhere", "rc11", RuntimeTraceEntryCase), ("everywhere", "rc12", RuntimeTraceBudgetCase),
                 ("classical", "n6", N6),
                 ("gl", "g1", G1), ("gl", "g2", G2),
                 ("vf", "v1", V1), ("vf", "v2", V2), ("vf", "v3", V3), ("vf", "v4", V4), ("vf", "v5", V5), ("vf", "v6", V6),
                 ("har", "h1", H1), ("har", "h2", H2),
             };
+            WaveDCasesE1(cases);
+            WaveDCasesE2(cases);
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             comp?.RebuildIndexes(seedMissing: true);
             foreach ((string group, string name, Func<string> body) in cases)
@@ -87,10 +98,11 @@ namespace LivingWorld.Testing
                 }
                 // An error logged while the case ran (a catch of ours that logs and carries on, a seam that throws) is its failure, whatever its asserts read.
                 if (AutoTest.ErrorCount != errors) wcProblems.Add($"compat ({name}): {AutoTest.ErrorCount - errors} errors were logged while it ran (first: {string.Join(" | ", AutoTest.FirstErrors.Skip(errors).Take(1))})");
-                if (skip != null && !SkipAllowed(name, skip)) wcProblems.Add($"compat ({name}): skipped for '{skip}', which is not a skip the spec allows for this case");
-                if (skip != null && wcProblems.Count == before) wcSkipped.Add($"{name} ({skip})");
-                else if (completed && wcProblems.Count == before) wcRan++;
+                if (skip != null) wcSkipped.Add($"{name} ({skip})");
+                // A failed check still counts as a case that reached the end of its body.
+                else if (completed) wcRan++;
                 Log.Message($"{WTag}{name}: {(wcProblems.Count != before ? "FAIL" : skip != null ? "SKIP (" + skip + ")" : "PASS")} errors+{AutoTest.ErrorCount - errors}");
+                if (skip != null && !SkipAllowed(name, skip)) wcProblems.Add($"compat ({name}): skipped for '{skip}', which is not a skip the spec allows for this case");
             }
             Log.Message($"{WTag}cases={wcRan}/{wcExpected} groups=[{string.Join(", ", groups)}] skipped=[{string.Join("; ", skippedGroups.Concat(wcSkipped))}]");
             if (wcRan + wcSkipped.Count < wcExpected) wcProblems.Add($"compat: {wcRan} cases ran and {wcSkipped.Count} skipped of {wcExpected} expected: {wcExpected - wcRan - wcSkipped.Count} did not reach their end");
@@ -108,7 +120,11 @@ namespace LivingWorld.Testing
                 case "v4": return skip == "sieges are off" || skip == "no hostile faction with a town" || skip == "no town to besiege";
                 case "h1": return skip == "no Industrial ranged candidate within the cap";
                 case "h2": return skip == "Biotech is not active";
-                default: return false;
+                default:
+                    bool allowed = false;
+                    WaveDSkipE1(name, skip, ref allowed);
+                    WaveDSkipE2(name, skip, ref allowed);
+                    return allowed;
             }
         }
 

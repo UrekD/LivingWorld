@@ -21,8 +21,14 @@ namespace LivingWorld
         public static int TestOutcome = -1;
 
         /// <summary>Whether the colonist can set out now (healthy, at home, not drafted or busy with a gathering).</summary>
-        public static bool CanGo(Pawn p) => p != null && p.Spawned && !p.Dead && !p.Downed && !p.Drafted && !p.InMentalState && p.GetLord() == null
-            && p.Faction == Faction.OfPlayer && !p.IsQuestLodger() && !p.IsBorrowedByAnyFaction() && p.health.summaryHealth.SummaryHealthPercent > 0.9f && !p.WorkTagIsDisabled(WorkTags.Violent);
+        public static bool CanGo(Pawn p) => CanTravel(p) && !p.WorkTagIsDisabled(WorkTags.Violent);
+
+        /// <summary><see cref="CanGo"/> without the violence clause: whoever can walk away for days (a teacher, a student).</summary>
+        public static bool CanTravel(Pawn p) => p != null && p.Spawned && !p.Dead && !p.Downed && !p.Drafted && !p.InMentalState && p.GetLord() == null
+            && p.Faction == Faction.OfPlayer && !p.IsQuestLodger() && !p.IsBorrowedByAnyFaction() && p.health.summaryHealth.SummaryHealthPercent > 0.9f;
+
+        /// <summary>0 unhurt (or paid), 1 wounded, 2 killed: <see cref="TestOutcome"/>, else two draws, the second only when the first said no.</summary>
+        internal static int Roll(float unhurt = 0.7f, float woundedShare = 0.83f) => TestOutcome >= 0 ? TestOutcome : Rand.Value < unhurt ? 0 : Rand.Value < woundedShare ? 1 : 2;
 
         /// <summary>The colony's best fighter who can be spared (see CanGo; never the last colonist).</summary>
         public static Pawn BestFighter(Map map)
@@ -42,7 +48,7 @@ namespace LivingWorld
             Map map = fighter.MapHeld;
             // Rechecked at acceptance: someone grown must still stay behind (the letter may have waited a day).
             bool spare = map != null && map.mapPawns.FreeAdultColonistsSpawned.Any(c => c != fighter);
-            if (!CanGo(fighter) || !spare || map?.Parent is not Settlement colony || town == null || !town.Spawned || employer == null)
+            if (!PartyBudget.CanMake(LWPartyDefOf.LW_Envoy) || !CanGo(fighter) || !spare || map?.Parent is not Settlement colony || town == null || !town.Spawned || employer == null)
             {
                 Messages.Message("LW_Merc_CannotGo".Translate(fighter.Named("PAWN")), fighter, MessageTypeDefOf.RejectInput, historical: false);
                 return null;
@@ -74,7 +80,7 @@ namespace LivingWorld
                 return;
             }
             StatFights++;
-            int roll = TestOutcome >= 0 ? TestOutcome : Rand.Value < 0.7f ? 0 : Rand.Value < 0.83f ? 1 : 2;
+            int roll = Roll();
             CompSettlementLife town = (p.Destination as Settlement)?.GetComponent<CompSettlementLife>();
             if (town != null)
             {

@@ -11,7 +11,7 @@ namespace LivingWorld
     public enum HostageKind : byte { Unknown, None, Warlord, RulerKin, Ruler }
 
     /// <summary>How a prisoner's record ended. Never saved.</summary>
-    public enum HostageEnd : byte { Died, Escaped, Joined, Enslaved, Released, Ransomed, Peace, Sold, Lost }
+    public enum HostageEnd : byte { Died, Escaped, Joined, Enslaved, Released, Ransomed, Peace, Sold, Lost, HandedOver }
 
     /// <summary>
     /// Hostages (specs/hostages.md): a warlord, a ruler or a ruler's close kin in the colony's cells keeps their town's war bands away (they come from the
@@ -24,7 +24,7 @@ namespace LivingWorld
         public static bool Active => LivingWorldMod.Settings.hostages && EntryAllowed;
 
         /// <summary>The mod runs in this world and the clock is not in history: what the escape and sale patches need whatever the setting says.</summary>
-        internal static bool EntryAllowed => LivingWorldComponent.Instance is { preparedForRemoval: false } && !SimClock.InHistory;
+        internal static bool EntryAllowed => LivingWorldComponent.Instance is { preparedForRemoval: false, CanAllocate: true } && !SimClock.InHistory;
 
         private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
 
@@ -381,7 +381,7 @@ namespace LivingWorld
             if (fig != null)
             {
                 if (end == HostageEnd.Died && fig.status == FigureStatus.Captured) fig.status = FigureStatus.Dead;
-                else if ((end == HostageEnd.Sold || end == HostageEnd.Lost) && (fig.status == FigureStatus.Active || fig.status == FigureStatus.Captured)) fig.status = FigureStatus.Gone;
+                else if ((end == HostageEnd.Sold || end == HostageEnd.Lost || end == HostageEnd.HandedOver) && (fig.status == FigureStatus.Active || fig.status == FigureStatus.Captured)) fig.status = FigureStatus.Gone;
                 Figures.ResetCache();
             }
             if (!counting) return;

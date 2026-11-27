@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Introduction_Command>Introduce colonist…</LW_Introduction_Command>
+  <LW_Introduction_Description>Choose a nearby colonist to greet {0} and become acquainted.</LW_Introduction_Description>
+  <LW_Introduction_Full>This visitor's acquaintance list is full.</LW_Introduction_Full>
+  <LW_Introduction_NoColonist>No nearby unacquainted colonist can talk right now.</LW_Introduction_NoColonist>
+  <LW_Introduction_TooLate>That introduction is no longer possible.</LW_Introduction_TooLate>
+  <LW_Introduction_Met>{0} met {1}.</LW_Introduction_Met>
+  <LW_Introduction_More>{0} and {1} more</LW_Introduction_More>
+</LanguageData>

@@ -62,7 +62,7 @@ namespace LivingWorld
                 }
             }
             if (need == null && TestAlways) need = Commodities.All.FirstOrDefault(c => !c.commissionGoods.NullOrEmpty());
-            return need?.commissionGoods.Where(g => g.thing != null).RandomElementWithFallback();
+            return need?.commissionGoods.Where(g => g.thing != null && WtlCompat.AllowsWorld(g.thing)).RandomElementWithFallback();
         }
 
         private static void Offer(Figure f, Settlement home)
@@ -78,10 +78,20 @@ namespace LivingWorld
                 return;
             }
             StatOffers++;
+            const int acceptanceTicks = GenDate.TicksPerDay;
             var letter = (ChoiceLetter_Commission)LetterMaker.MakeLetter(LWLetterDefOf.LW_Commission);
             letter.Label = "LW_Commission_OfferLabel".Translate(f.name);
-            letter.Text = "LW_Commission_OfferText".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), good.count.Named("COUNT"), good.thing.label.Named("THING"),
-                price.Named("SILVER"), DueDays.Named("DAYS"));
+            Faction owner = LivingWorldComponent.Instance.FactionById(f.factionId);
+            Settlement town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
+            bool townHandover = owner != null && town is { Spawned: true, Visitable: true } && town.Faction == owner
+                && !owner.HostileTo(Faction.OfPlayer) && town.GetComponent<CompSettlementLife>() != null
+                && Find.WorldObjects.SettlementBases.Contains(town);
+            TaggedString route = (townHandover ? "LW_Notices_CommissionTownHandover" : "LW_Notices_CommissionTownUnavailable")
+                .Translate((town?.Label ?? f.homeName ?? home.Label).Named("HOME"), (owner?.Name ?? "?").Named("FACTION"),
+                    "LW_Handover_Label".Translate().Named("ACTION"));
+            letter.Text = "LW_Notices_CommissionTerms".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"),
+                GenLabel.ThingLabel(good.thing, null, good.count).Named("GOODS"), price.Named("SILVER"),
+                acceptanceTicks.ToStringTicksToPeriod(allowSeconds: false).Named("WINDOW"), DueDays.Named("DAYS")) + "\n\n" + route;
             letter.lookTargets = f.pawn;
             letter.relatedFaction = f.pawn.Faction;
             letter.figureId = f.id;
@@ -89,7 +99,7 @@ namespace LivingWorld
             letter.count = good.count;
             letter.price = price;
             letter.delivery = false;
-            letter.StartTimeout(GenDate.TicksPerDay);
+            letter.StartTimeout(acceptanceTicks);
             Find.LetterStack.ReceiveLetter(letter);
         }
 
@@ -123,6 +133,7 @@ namespace LivingWorld
         /// <summary>False when it cannot be done now (the letter stays, e.g. to unforbid the goods during the visit).</summary>
         public static bool Accept(ChoiceLetter_Commission l)
         {
+            if (LivingWorldComponent.Instance?.CanAllocate != true) return false;
             Figure f = Figures.ById(l.figureId);
             if (f == null || !f.Alive) return true; // the merchant is gone: nothing to do, drop the letter
             if (!l.delivery)
@@ -348,12 +359,8 @@ namespace LivingWorld
                 Faction fac = f.pawn.Faction;
                 if (fac == null || fac.HostileTo(Faction.OfPlayer)) continue;
                 f.commissionSummoned = now;
-                Bridge.PreferredTradeSource[fac.loadID] = f.homeId;
-                IncidentParms parms = StorytellerUtility.DefaultParmsNow(IncidentDefOf.TraderCaravanArrival.category, home);
-                parms.faction = fac;
-                bool ok = IncidentDefOf.TraderCaravanArrival.Worker.CanFireNow(parms) && IncidentDefOf.TraderCaravanArrival.Worker.TryExecute(parms);
-                Bridge.PreferredTradeSource.Remove(fac.loadID);
-                if (Testing.AutoTest.Active) LWLog.Message($"[commissions] {f.name} of {f.homeName} sent for the order: {ok}");
+                var result = Neighbours.Send(IncidentDefOf.TraderCaravanArrival, Bridge.PreferredTradeSource, fac, f.homeId, home, notifyStoryteller: false);
+                if (Testing.AutoTest.Active) LWLog.Message($"[commissions] {f.name} of {f.homeName} sent for the order: {result}");
             }
         }
 
@@ -396,7 +403,7 @@ namespace LivingWorld
         {
             get
             {
-                if (ArchivedOnly)
+                if (ArchivedOnly || LivingWorldComponent.Instance?.CanAllocate != true)
                 {
                     yield return Option_Close;
                     yield break;

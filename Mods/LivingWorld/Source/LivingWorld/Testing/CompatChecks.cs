@@ -1,9 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using RimWorld.Planet;
 using RimWorld;
 using Verse;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace LivingWorld.Testing
 {
@@ -17,6 +20,78 @@ namespace LivingWorld.Testing
     {
         private static bool shuttleSeen, flown;
         private static int built;
+
+        private static string PerfLogForeignInvokerCase()
+        {
+            const string name = "p1";
+            MethodInfo prefix = AccessTools.Method(typeof(PerfLog), "Prefix");
+            MethodBase known = AccessTools.Method(typeof(CompatChecks), nameof(PerfLogForeignInvokerCase));
+            MethodBase unknown = AccessTools.Method(typeof(object), nameof(object.GetType));
+
+            var fixture = new PerfLog.Slot("fixture");
+            fixture.Add(17);
+            PerfLog.Registration snapshot = PerfLog.Registration.Empty.WithSlot(known, fixture);
+            int warned = 0, attempts = 0;
+            Action warn = () => attempts++;
+            void Sample(long start, MethodBase method) => PerfLog.RecordSample(snapshot, start, method, ref warned, warn);
+
+            var prefixArgs = new object[] { null };
+            long before = Stopwatch.GetTimestamp();
+            prefix.Invoke(null, prefixArgs);
+            long after = Stopwatch.GetTimestamp();
+            long state = (long)prefixArgs[0];
+            WChk(name, state > 0 && state >= before && state <= after, "the prefix timestamp fell outside the clock readings around the call");
+
+            Sample(state, null);
+            Sample(0L, null);
+            WChk(name, attempts == 1, $"two invalid samples attempted {attempts} warnings, expected one");
+            Sample(state, unknown);
+            Sample(0L, known);
+            Sample(long.MaxValue, known);
+            WChk(name, fixture.Drain() == (17L, 1), "an invalid sample changed the fixture's ticks or calls");
+
+            long minimumElapsed = Math.Max(1, Stopwatch.Frequency / 1000);
+            Sample(Stopwatch.GetTimestamp() - minimumElapsed, known);
+            (long ticks, int calls) = fixture.Drain();
+            WChk(name, calls == 1 && ticks >= minimumElapsed, "a valid sample did not add one call and at least the known elapsed ticks");
+            return null;
+        }
+
+        private static string ScatterFinalizerOwnershipCase()
+        {
+            const string name = "f1";
+            FieldInfo open = AccessTools.Field(typeof(TownMaps), "open");
+            object priorContext = open.GetValue(null);
+            CompSettlementLife priorTown = TownMixScope.MapTown;
+            var context = new TownMaps.Context();
+            var town = new CompSettlementLife();
+            var error = new InvalidOperationException("fixture");
+
+            void Check(string source, Func<Exception, bool, Exception> finalize)
+            {
+                open.SetValue(null, context);
+                TownMixScope.MapTown = town;
+                Exception result = finalize(error, false); // The nested prefix never ran.
+                WChk(name, ReferenceEquals(open.GetValue(null), context) && ReferenceEquals(TownMixScope.MapTown, town),
+                    $"{source} finalizer cleared an outer scatter's context");
+                WChk(name, ReferenceEquals(result, error), $"{source} finalizer replaced the incoming exception");
+
+                finalize(error, true);
+                WChk(name, open.GetValue(null) == null && TownMixScope.MapTown == null, $"{source} finalizer left its own context open");
+            }
+
+            try
+            {
+                Check("vanilla", Patch_GenStep_Settlement_ScatterAt.Finalizer);
+                Check("KCSG", Patch_KcsgGenStep_ScatterAt.Finalizer);
+            }
+            finally
+            {
+                open.SetValue(null, priorContext);
+                TownMixScope.MapTown = priorTown;
+            }
+            return null;
+        }
 
         public static void Register()
         {

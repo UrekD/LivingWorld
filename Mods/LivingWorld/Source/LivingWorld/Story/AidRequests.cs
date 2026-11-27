@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -11,6 +10,7 @@ namespace LivingWorld
     {
         public int id;
         public int settlementId = -1;
+        public int issuerFactionId = -1;
         public string settlementName;
         public CommodityDef commodity;
         /// <summary>Silver worth of goods wanted.</summary>
@@ -18,6 +18,7 @@ namespace LivingWorld
         public float delivered;
         public int deadlineTicks;
         public bool done;
+        public bool expiredByDeadline, renewed;
 
         public bool Expired => !done && Find.TickManager.TicksGame > deadlineTicks;
 
@@ -25,12 +26,15 @@ namespace LivingWorld
         {
             Scribe_Values.Look(ref id, "id");
             Scribe_Values.Look(ref settlementId, "settlement", -1);
+            Scribe_Values.Look(ref issuerFactionId, "issuerFactionId", -1);
             Scribe_Values.Look(ref settlementName, "settlementName");
             Scribe_Defs.Look(ref commodity, "commodity");
             Scribe_Values.Look(ref wanted, "wanted");
             Scribe_Values.Look(ref delivered, "delivered");
             Scribe_Values.Look(ref deadlineTicks, "deadline");
             Scribe_Values.Look(ref done, "done");
+            Scribe_Values.Look(ref expiredByDeadline, "expiredByDeadline");
+            Scribe_Values.Look(ref renewed, "renewed");
         }
     }
 
@@ -38,7 +42,7 @@ namespace LivingWorld
     /// The colony-facing story loop: towns near you that starve or run short (war, famine) send a messenger asking for
     /// help; relief earns goodwill, fame and a reward, and is remembered in the chronicle.
     /// </summary>
-    public static class AidRequests
+    public static partial class AidRequests
     {
         public const float MaxRange = 15f;
 
@@ -66,7 +70,8 @@ namespace LivingWorld
                 if (r.Expired)
                 {
                     r.done = true;
-                    Messages.Message("LW_AidExpired".Translate(r.settlementName, r.commodity.label), MessageTypeDefOf.NeutralEvent);
+                    r.expiredByDeadline = true;
+                    Messages.Message("LW_AidExpired".Translate(r.settlementName, r.commodity?.label ?? "?"), MessageTypeDefOf.NeutralEvent);
                 }
                 if (r.done && now - r.deadlineTicks > GenDate.TicksPerDay * 30) comp.aidRequests.RemoveAt(i);
             }
@@ -102,6 +107,7 @@ namespace LivingWorld
             {
                 id = comp.NextId(),
                 settlementId = best.Settlement.ID,
+                issuerFactionId = best.Settlement.Faction.loadID,
                 settlementName = best.Settlement.Label,
                 commodity = bestGood,
                 wanted = Mathf.Round(Mathf.Clamp(best.DailyConsumption(bestGood) * 5f * bestGood.silverPerUnit, 300f, 2500f) / 50f) * 50f,
@@ -109,12 +115,21 @@ namespace LivingWorld
             };
             comp.aidRequests.Add(req);
             comp.lastAidRequestTick = now;
-            Faction fac = best.Settlement.Faction;
-            string why = bestGood.essential && best.hunger > 0.2f ? "LW_AidWhy_Famine".Translate().Resolve() : "LW_AidWhy_Shortage".Translate(bestGood.label).Resolve();
-            Find.LetterStack.ReceiveLetter("LW_AidLabel".Translate(best.Settlement.Label),
-                "LW_AidText".Translate(best.Settlement.Label.Named("SETTLEMENT"), fac.NameColored.Named("FACTION"), why.Named("WHY"), bestGood.label.Named("GOOD"),
-                    Mathf.RoundToInt(req.wanted).Named("AMOUNT"), 15.Named("DAYS"), best.PriceFactor(bestGood).ToString("F1").Named("PRICE")),
-                LetterDefOf.NeutralEvent, best.Settlement, fac);
+            req.renewed = IsRenewal(comp, req);
+            if (!req.renewed || Follows.Is(FollowKind.Town, req.settlementId) || Follows.Is(FollowKind.Faction, req.issuerFactionId))
+                SendLetter(req, best, bestGood.essential && best.hunger > 0.2f, now);
+        }
+
+        private static bool IsRenewal(LivingWorldComponent comp, AidRequest request)
+        {
+            if (request.settlementId < 0 || request.issuerFactionId < 0 || request.commodity == null) return false;
+            AidRequest previous = null;
+            foreach (AidRequest candidate in comp.aidRequests)
+                if (candidate.settlementId == request.settlementId && candidate.id < request.id
+                    && (previous == null || candidate.id > previous.id))
+                    previous = candidate;
+            return previous is { done: true, expiredByDeadline: true } && previous.issuerFactionId == request.issuerFactionId
+                && previous.commodity == request.commodity && previous.wanted == request.wanted;
         }
 
         /// <summary>The player sold goods to a settlement's market (directly or via its merchants).</summary>
@@ -150,6 +165,8 @@ namespace LivingWorld
         public static HistoryEventDef LW_HiredOurBand;
         public static HistoryEventDef LW_ArmedOurEnemy;
         public static HistoryEventDef LW_BrokeOurSiege;
+        public static HistoryEventDef LW_TaughtOurPeople;
+        public static HistoryEventDef LW_DefendedOurTown;
 
         static LWHistoryDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWHistoryDefOf));
     }

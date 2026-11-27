@@ -203,6 +203,15 @@ namespace LivingWorld.Testing
             Add("tribute: short", Short);
             Add("tribute: rate", RateCase);
             Add("tribute: goods", Goods);
+            Add("tribute: goods g1 asked", GoodsAsked);
+            Add("tribute: goods g2 none to spare", GoodsAskedShort);
+            Add("tribute: goods g3 the cap", GoodsAskedCap);
+            Add("tribute: goods g4 keep", GoodsKept);
+            Add("tribute: goods g5 silver unchanged", GoodsSilverSame);
+            Add("tribute: goods g6 lock", GoodsLock);
+            Add("tribute: goods g7 preview is the payment", GoodsPreview);
+            Add("tribute: goods g8 preview reads only", GoodsReadsOnly);
+            Add("tribute: goods g9 cargo fixed", GoodsCargoFixed);
             Add("tribute: delivery", Delivery);
             Add("tribute: pods", PodsCase);
             Add("tribute: colony gone", ColonyGone);
@@ -228,6 +237,7 @@ namespace LivingWorld.Testing
             Add("wars: threat letter", WarThreat);
             Add("wars: threat letter lasts through the siege", WarThreatSiege);
             Add("legibility: t-matters", TributeMatters);
+            Add("legibility: t-goods", TributeGoodsMatters);
             Add("legibility: t-overdue", OverdueBeforeHeld);
             Add("wars: attacked and taken", WarTaken);
             Add("wars: taken back by the old masters", WarTakenBack);
@@ -409,7 +419,14 @@ namespace LivingWorld.Testing
             Expect(c, Chronicle(LWChronicleDefOf.LW_PlayerDestroyedSettlement) == destroyed && Chronicle(LWChronicleDefOf.LW_PlayerTookTown) == took, "yielding chronicled something");
             Expect(c, goodwill.All(kv => kv.Key.PlayerGoodwill == kv.Value), "yielding changed goodwill (the +20 comes with the transfer)");
             int records = Comp.tributaries.Count;
-            SettlementDefeatUtility.CheckDefeated(s);
+            var counter = AccessTools.Field(typeof(LivingWorldComponent), "nextId");
+            int saved = Comp.IdHighWater;
+            try
+            {
+                counter.SetValue(Comp, int.MaxValue);
+                SettlementDefeatUtility.CheckDefeated(s);
+            }
+            finally { counter.SetValue(Comp, saved); }
             Expect(c, Comp.tributaries.Count == records && !s.Destroyed && !Find.WorldObjects.AnyDestroyedSettlementAt(s.Tile), "a second defeat check did something");
             Leave(a);
             Expect(c, r.snapshot == DefeatSnapshot.Defeated, $"the snapshot at the map's removal is {r.snapshot}");
@@ -1766,6 +1783,13 @@ namespace LivingWorld.Testing
             Log.Message($"{Tag}before the save: {Comp.tributaries.Count} records ({string.Join(", ", Comp.tributaries.GroupBy(r => r.state).Select(g => g.Count() + " " + g.Key))}), {queue.Count} cases not run");
             if (queue.Count > 0) problems.Add($"{queue.Count} cases had not run when the game was saved");
             if (!Comp.tributaries.Any(r => r.state == TributaryState.Yielded && r.snapshot == DefeatSnapshot.Defeated && r.settlementId == waitingTownId)) problems.Add("the yielded town with a snapshot is not there to be saved");
+            if (LivingWorldComponent.WorldObjectById(takenBackTownId) is Settlement town)
+            {
+                town.questTags?.Remove(TakenBackProtectionTag);
+                if (takenBackQuestTagsWereNull && town.questTags?.Count == 0) town.questTags = null;
+                takenBackGarrisonAtSave = town.GetComponent<CompSettlementLife>().garrison;
+                Log.Message($"{Tag}saving reclaimed town {town.Name} (id {town.ID}) with garrison {takenBackGarrisonAtSave:G9}");
+            }
         }
 
         private static void AfterReload()
@@ -1984,8 +2008,8 @@ namespace LivingWorld.Testing
         // -- Town state a case sets, and puts back --
 
         private static readonly Dictionary<int, float> garrisonsWas = new Dictionary<int, float>();
-        private static int silverWas = -1;
-        private static Map silverMap;
+        private static readonly List<Thing> silverSetAside = new List<Thing>();
+        private static readonly List<Thing> fixtureSilver = new List<Thing>();
 
         /// <summary>A town's garrison set; what it was is kept (the first time) for <see cref="PutBack"/>.</summary>
         private static void SetGarrison(CompSettlementLife life, float garrison)
@@ -2004,10 +2028,12 @@ namespace LivingWorld.Testing
 
         private static void PutBackSilver()
         {
-            if (silverWas < 0) return;
-            if (silverMap != null && Find.Maps.Contains(silverMap)) PlaceSilver(silverMap, silverWas);
-            silverWas = -1;
-            silverMap = null;
+            foreach (Thing stack in fixtureSilver)
+                if (!stack.Destroyed) stack.Destroy();
+            fixtureSilver.Clear();
+            foreach (Thing stack in silverSetAside)
+                if (!stack.Destroyed) stack.SetForbidden(false);
+            silverSetAside.Clear();
         }
 
         /// <summary>The factions a case may use as the colony's neutral or hostile one: not the town's client or old masters, never a client, with goodwill to play with, no quest binding it to the colony, nothing of it on the ground (no raid, visitors or traders, no site).</summary>
@@ -2083,26 +2109,31 @@ namespace LivingWorld.Testing
             return was;
         }
 
-        /// <summary>Silver at hand in the colony: exactly this much, unforbidden, on the ground near the drop spot. What there was is kept (the first time) for <see cref="PutBack"/>.</summary>
+        /// <summary>Set aside spendable silver and put the case's own stacks on empty ground. <see cref="PutBackSilver"/> restores the original stacks in place.</summary>
         private static void SetColonySilver(Map colony, int amount)
         {
-            if (silverWas < 0)
+            PutBackSilver();
+            foreach (Thing stack in colony.listerThings.ThingsOfDef(ThingDefOf.Silver))
             {
-                silverWas = Demands.ColonySilver(colony);
-                silverMap = colony;
+                if (!stack.Spawned || stack.IsForbidden(Faction.OfPlayer)) continue;
+                silverSetAside.Add(stack);
+                stack.SetForbidden(true);
             }
-            PlaceSilver(colony, amount);
-        }
-
-        private static void PlaceSilver(Map colony, int amount)
-        {
-            Demands.TakeColonySilver(colony, Demands.ColonySilver(colony));
-            for (; amount > 0; amount -= ThingDefOf.Silver.stackLimit)
+            int remaining = amount;
+            foreach (IntVec3 cell in colony.AllCells)
             {
+                if (remaining == 0) break;
+                if (cell.Fogged(colony) || !cell.Standable(colony) || cell.GetThingList(colony).Count != 0) continue;
                 Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
-                silver.stackCount = Math.Min(amount, ThingDefOf.Silver.stackLimit);
-                GenPlace.TryPlaceThing(silver, DropCellFinder.TradeDropSpot(colony), colony, ThingPlaceMode.Near);
+                silver.stackCount = Math.Min(remaining, silver.def.stackLimit);
+                silver.SetForbidden(false);
+                fixtureSilver.Add(silver);
+                if (!GenPlace.TryPlaceThing(silver, cell, colony, ThingPlaceMode.Direct)) break;
+                remaining -= silver.stackCount;
             }
+            int actual = Demands.ColonySilver(colony);
+            if (remaining != 0 || actual != amount)
+                throw new InvalidOperationException($"silver fixture on map {colony.uniqueID} needed {amount} silver at hand, found {actual} ({remaining} unplaced)");
         }
 
         private static ChoiceLetter_TributaryWar OpenWar(string c, TributaryRecord r, Faction enemy, out War war)
@@ -2492,11 +2523,15 @@ namespace LivingWorld.Testing
                     ChoiceLetter_TributaryWar aside = OpenWar(what, r, enemy, out _), leaving = OpenWar(what, r, enemy, out _);
                     if (aside == null || leaving == null) return;
                     // Every dialog is open before the world moves.
-                    List<DiaOption> standWith = o.war.Choices.ToList(), standAside = aside.Choices.ToList(), pay = o.threat.Choices.ToList();
                     SetColonySilver(colony, o.threat.price + 100);
+                    List<DiaOption> standWith = o.war.Choices.ToList(), standAside = aside.Choices.ToList(), pay = o.threat.Choices.ToList();
                     int stood = Chronicle(LWChronicleDefOf.LW_TributaryStoodWith), abandoned = Chronicle(LWChronicleDefOf.LW_TributaryAbandoned), silver = Demands.ColonySilver(colony), goodwill = player.GoodwillWith(enemy);
                     float garrison = life.garrison;
-                    Expect(what, Tributaries.CannotPayDefenders(o.threat) == null, "the threat letter does not hold before the world moved (the case cannot tell)");
+                    if (pay[0].disabled)
+                    {
+                        problems.Add($"{what}: paying before the world moved is disabled: {pay[0].disabledReason}");
+                        return;
+                    }
                     // The world moves under the letters.
                     if (k == 0) x.town.SetFaction(x.old);
                     else if (k == 1) Relate(player, client, FactionRelationKind.Hostile, -80);
@@ -2660,18 +2695,26 @@ namespace LivingWorld.Testing
                 SetColonySilver(colony, 0);
                 List<DiaOption> options = l.Choices.ToList();
                 Expect(c, options.Count == 3 && options[0].disabled && options[0].disabledReason == "LW_TributaryThreat_NoSilver".Translate(l.price).Resolve(), "paying for defenders with no silver at hand is not disabled for it");
-                SetColonySilver(colony, l.price + 100);
+                SetColonySilver(colony, 2 * l.price);
                 options = l.Choices.ToList();
-                Expect(c, !options[0].disabled, "paying for defenders with the silver at hand is disabled: " + options[0].disabledReason);
+                if (options[0].disabled)
+                {
+                    problems.Add($"{c}: paying for defenders with the silver at hand is disabled: {options[0].disabledReason}");
+                    return;
+                }
                 int stores = Demands.ColonySilver(colony);
                 float garrison = life.garrison;
                 r.protectedUntilTick = SimClock.Now + 50 * GenDate.TicksPerDay;
                 options[0].action();
-                Expect(c, stores - Demands.ColonySilver(colony) == l.price, $"{stores - Demands.ColonySilver(colony)} silver was taken, the price was {l.price}");
-                Expect(c, Math.Abs(life.garrison - (garrison + l.needed)) < 0.01f, $"the garrison is {life.garrison:F1}, expected {garrison + l.needed:F1}");
+                int silverAfterFirst = Demands.ColonySilver(colony);
+                float garrisonAfterFirst = life.garrison;
+                Expect(c, stores - silverAfterFirst == l.price, $"{stores - silverAfterFirst} silver was taken, the price was {l.price}");
+                Expect(c, Math.Abs(garrisonAfterFirst - (garrison + l.needed)) < 0.01f, $"the garrison is {garrisonAfterFirst:F1}, expected {garrison + l.needed:F1}");
                 Expect(c, r.protectedUntilTick == SimClock.Now + 50 * GenDate.TicksPerDay && l.answered && !InStack(l), "an answer shortened the protection that was longer already, or the letter is still open");
                 options[0].action();
-                Expect(c, Demands.ColonySilver(colony) == stores - l.price && Math.Abs(life.garrison - (garrison + l.needed)) < 0.01f, "a second click paid again");
+                int silverAfterSecond = Demands.ColonySilver(colony);
+                Expect(c, silverAfterSecond == silverAfterFirst && life.garrison == garrisonAfterFirst,
+                    $"the second click changed silver from {silverAfterFirst} to {silverAfterSecond} or garrison from {garrisonAfterFirst:F1} to {life.garrison:F1}");
                 r.protectedUntilTick = FactionState.Never;
                 // Defenders paid for where nothing protected the town: it is protected for the days they were bought for.
                 r.lastThreatLetterTick = FactionState.Never;
@@ -2814,6 +2857,58 @@ namespace LivingWorld.Testing
                 r.rate = rate;
                 r.rateDays = rateDays;
                 r.lastRateTick = lastRate;
+                if (convoy != null && !convoy.Destroyed) convoy.Destroy();
+                Clean(x);
+            }
+        }
+
+        /// <summary>
+        /// t-goods (g10): the owed row says what was asked of the goods only while a request is pending; a town with no request, and a convoy on the road, read as before.
+        /// </summary>
+        private static void TributeGoodsMatters()
+        {
+            const string c = "legibility t-goods";
+            Case x = Fixture(c);
+            if (x == null) return;
+            TributaryRecord r = x.record;
+            WorldParty convoy = null;
+            try
+            {
+                GoodsFixture f = GoodsS(c, x);
+                if (f == null) return;
+                int now = Find.TickManager.TicksGame;
+                List<Matter> Mine() => OpenMatters.Build(now).Where(m => m.kind == MatterKind.Tribute && m.target.IsValid && ((m.target.HasWorldObject && m.target.WorldObject == x.town) || (convoy != null && m.target.WorldObject == convoy))).ToList();
+                string Plain(string t) => t == null ? null : ColoredText.StripTags(t).ToLowerInvariant();
+                int days = Tributaries.DaysToPayment(r);
+                string what = "LW_Matter_Tribute".Translate(x.town.Label.Named("TOWN")).Resolve(), paysIn = "LW_Matter_PaysIn".Translate(CountLabel.Days(days)).Resolve();
+                List<Matter> rows = Mine();
+                Expect(c, rows.Count == 1 && rows[0].what == what && rows[0].due == paysIn, $"automatic: {rows.Count} rows, '{(rows.Count > 0 ? rows[0].what : "-")}' / '{(rows.Count > 0 ? rows[0].due : "-")}', expected '{what}' / '{paysIn}'");
+                string asked = Plain("LW_Matter_TributeAsked".Translate(f.med.label).Resolve()), short_ = Plain("LW_Matter_TributeShort".Translate(f.med.label).Resolve()), kept = Plain("LW_Matter_TributeKept".Translate().Resolve());
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                rows = Mine();
+                Expect(c, rows.Count == 1 && rows[0].what == what && Plain(rows[0].due).Contains(Plain(paysIn)) && Plain(rows[0].due).Contains(asked), $"asked, with a surplus: '{(rows.Count > 0 ? rows[0].due : "-")}' lacks '{asked}'");
+                r.goodsRequest = null;
+                FreshPeriod(x);
+                f = GoodsS(c, x, 0f);
+                if (f == null) return;
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                rows = Mine();
+                Expect(c, rows.Count == 1 && Plain(rows[0].due).Contains(short_), $"asked, none to spare: '{(rows.Count > 0 ? rows[0].due : "-")}' lacks '{short_}'");
+                r.goodsRequest = null;
+                Tributaries.AskGoods(r, GoodsAsk.Keep, null);
+                rows = Mine();
+                Expect(c, rows.Count == 1 && Plain(rows[0].due).Contains(kept), $"keep: '{(rows.Count > 0 ? rows[0].due : "-")}' lacks '{kept}'");
+                // A convoy on the road: the same row as before, request or not.
+                convoy = WorldParty.Launch(LWPartyDefOf.LW_Tribute, ClientOf(r), x.town, ColonyOf(x).Parent);
+                convoy.silver = 100;
+                convoy.strength = 20f;
+                convoy.recordId = r.id;
+                rows = Mine();
+                string road = "LW_Matter_TributeRoad".Translate(x.town.Label.Named("TOWN")).Resolve();
+                Expect(c, rows.Count == 1 && rows[0].what == road && !Plain(rows[0].due).Contains(kept) && !Plain(rows[0].due).Contains(asked) && !Plain(rows[0].due).Contains(short_), $"with a convoy: {rows.Count} rows, '{(rows.Count > 0 ? rows[0].what : "-")}' / '{(rows.Count > 0 ? rows[0].due : "-")}' carries a goods clause");
+            }
+            finally
+            {
                 if (convoy != null && !convoy.Destroyed) convoy.Destroy();
                 Clean(x);
             }
@@ -3208,7 +3303,10 @@ namespace LivingWorld.Testing
             }
         }
 
+        private const string TakenBackProtectionTag = "lwtest-reclaimed";
         private static int takenBackTownId = -1, takenBackOldId = -1, takenBackEntryId = -1;
+        private static bool takenBackQuestTagsWereNull;
+        private static float takenBackGarrisonAtSave;
 
         /// <summary>The old masters' army takes the held town back: reclaimed in the chronicle, theirs as founders (not occupied), no longer anyone's claim, and the A6 ledger reads a recapture, not a rising.</summary>
         private static void WarTakenBack()
@@ -3221,11 +3319,12 @@ namespace LivingWorld.Testing
                 problems.Add($"{c}: precondition missing: no held town whose old masters can take it back");
                 return;
             }
+            CompSettlementLife life = Life(x);
+            float garrisonBeforeBattle = life.garrison;
             try
             {
                 TributaryRecord r = x.record;
                 Faction client = ClientOf(r);
-                CompSettlementLife life = Life(x);
                 if (!Foe(c, r, x.town, x.old, out FactionState foe, out CompSettlementLife from)) return;
                 if (foe.faction != x.old)
                 {
@@ -3262,11 +3361,14 @@ namespace LivingWorld.Testing
                 takenBackTownId = x.town.ID;
                 takenBackOldId = x.old.loadID;
                 takenBackEntryId = Comp.chronicle.entries.Last(e => e.def == LWChronicleDefOf.LW_SettlementReclaimed && e.worldObjectId == x.town.ID).id;
-                life.garrison = 1e5f; // no band takes the town before the save
+                // Keep the reclaimed town from rebelling or falling before the save. Remove the tag before serialization.
+                takenBackQuestTagsWereNull = x.town.questTags == null;
+                (x.town.questTags ??= new List<string>()).Add(TakenBackProtectionTag);
             }
             finally
             {
                 Battle.TestFall = null;
+                life.garrison = garrisonBeforeBattle;
                 Tidy(x.record);
                 PutBack();
                 Comp.clientFactionsCreated = x.created;
@@ -3347,6 +3449,8 @@ namespace LivingWorld.Testing
                 return;
             }
             Expect(c, s.Faction == old, $"the owner is {s.Faction?.Name}, not the old masters {old.Name}");
+            Expect(c, life.garrison == takenBackGarrisonAtSave, $"the garrison is {life.garrison:G9}, expected {takenBackGarrisonAtSave:G9} from the save");
+            Expect(c, s.questTags?.Contains(TakenBackProtectionTag) != true, "the temporary protection tag survived the save");
             Expect(c, life.originalFactionId == takenBackOldId && life.occupiedSinceTicks == -1 && !life.Occupied, $"origin {life.originalFactionId} (expected {takenBackOldId}), occupiedSince {life.occupiedSinceTicks}, occupied {life.Occupied}");
             Expect(c, Claims.ClaimantOf(life) == -1, $"the claim on the town is {Claims.ClaimantOf(life)}");
             ChronicleEntry e = Comp.chronicle.entries.FirstOrDefault(en => en.id == takenBackEntryId);
@@ -3658,11 +3762,16 @@ namespace LivingWorld.Testing
                 bool convoy = WorldParty.All.Any(p => p.kind == LWPartyDefOf.LW_Tribute && p.recordId == r.id);
                 if (!convoy && r.payments == 0) bad.Add($"removal: no tribute on the road after {Tuning.T.tributeIntervalDays} days (accrued {r.accruedSilver:F1}, parties {WorldParty.All.Count})");
                 var purchases = PurchaseOrderChecks.RemovalFixture(bad); // a merchant's open order, its letters and a delivered stack (specs/orders.md, R)
+                var invitation = BridgeChecks.InviteRemovalFixture(bad, s.Faction, out string inviteInfo);
+                // The arrivals cleanup removes map things and lords created after its snapshot. Take it after the saved invitation visit.
+                var arrivals = BridgeChecks.ArrivalRemovalFixture(bad); // a merchant party held at the colony's door, its letter in the stack and the archive (specs/arrivals.md, R)
                 bad.AddRange(PrepareWithLetters("removal", r, s, LivingWorldMod.PrepareForRemoval)); // both letters of a free town's war open
                 bad.AddRange(purchases());
+                bad.AddRange(arrivals());
+                bad.AddRange(invitation());
                 if (r.payments != 1 || WorldParty.All.Any(p => p.kind == LWPartyDefOf.LW_Tribute)) bad.Add($"removal: the tribute on the road was not delivered by the preparation ({r.payments} payments, {WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Tribute)} convoys left)");
                 GameDataSaveLoader.SaveGame("LW-removal");
-                File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, "LW-removal.info"), info);
+                File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, "LW-removal.info"), info + inviteInfo);
                 Log.Message($"{Tag}removal saves made: {s.Label} is the free town of {ClientOf(r)?.Name} (tribute on the road: {convoy}, payments {r.payments})");
             }
             catch (Exception e)

@@ -13,18 +13,18 @@ namespace LivingWorld
         private static Texture2D pin, outline;
 
         /// <summary>Draws the pin in <paramref name="r"/> (draw it before the row's own invisible button, so its click comes first). True when it was clicked and the list changed.</summary>
-        internal static bool Draw(Rect r, FollowKind kind, int id, string label)
+        internal static bool Draw(Rect r, FollowKind kind, int id, string label, bool doMouseoverSound = true)
         {
             bool on = Follows.Is(kind, id);
             pin ??= ContentFinder<Texture2D>.Get("UI/Icons/Pin");
             outline ??= ContentFinder<Texture2D>.Get("UI/Icons/Pin-Outline");
             TooltipHandler.TipRegion(r, (on ? "LW_Unfollow" : "LW_Follow").Translate());
-            return Widgets.ButtonImage(r, on ? pin : outline, on ? Color.white : Off, Color.white) && Follows.Toggle(kind, id, label);
+            return Widgets.ButtonImage(r, on ? pin : outline, on ? Color.white : Off, Color.white, doMouseoverSound) && Follows.Toggle(kind, id, label);
         }
     }
 
     /// <summary>The Region page: the news of what the player follows, and what happened near the colony lately.</summary>
-    public class Page_Region : ChroniclePage
+    public partial class Page_Region : ChroniclePage
     {
         /// <summary>One followed key with its newest matching entry (null: none) and whether its target is still in the world.</summary>
         internal sealed class FollowRow
@@ -46,11 +46,15 @@ namespace LivingWorld
         private ChronicleLog newestLog;
         // What the lists were built from; they are rebuilt when it changes, at most twice a second.
         private ChronicleLog builtLog;
+        private NewsRelevance.Context builtContext;
         private int builtRevision = -1, builtFollowRevision = -1, builtDay = -1;
         private float builtAt;
+        private const float HeaderHeight = 30f, HintHeight = 26f;
         /// <summary>The open matters (capped at <see cref="LivingWorldTuningDef.regionMattersMax"/>), how many more there were, and how often they were built.</summary>
         internal readonly List<Matter> matters = new List<Matter>();
         internal int mattersMore, mattersBuilds;
+        private List<Matter> matterUnits = new List<Matter>();
+        private int mattersPage;
         private int mattersHour = -1, mattersRevision = -1;
         private float mattersAt;
         private bool mattersBuilt;
@@ -62,26 +66,48 @@ namespace LivingWorld
             scroll = Vector2.zero;
             builtLog = null;
             newestLog = null; // no hold on the log of a game that has been left
+            anniversaryLog = null;
+            anniversary = default;
             mattersBuilt = false;
+            mattersPage = 0;
         }
 
         public override void Draw(Rect rect)
         {
-            Refresh(LivingWorldComponent.Instance.chronicle, Find.TickManager.TicksGame, Time.realtimeSinceStartup);
-            const float rowH = 46f, headH = 30f;
-            float height = headH * 3 + (matters.Count == 0 ? 26f : matters.Count * rowH + (mattersMore > 0 ? 26f : 0f)) + (followRows.Count == 0 ? 26f : followRows.Count * rowH)
-                           + (near.Count == 0 ? 26f : near.Count * rowH);
-            var view = new Rect(0f, 0f, rect.width - 16f, height);
+            if (LivingWorldComponent.Instance?.chronicle is not { } log) return;
+            Refresh(log, Find.TickManager.TicksGame, Time.realtimeSinceStartup);
+            const float rowH = 46f;
+            float width = rect.width - 16f;
+            bool wrap = Text.WordWrap;
+            Text.WordWrap = true;
+            Text.Font = GameFont.Small;
+            float height = HeaderHeight * 3 + MattersHeight(width)
+                           + (followRows.Count == 0 ? HintHeight : followRows.Count * rowH)
+                           + (near.Count == 0 ? HintHeight : near.Count * rowH) + AnniversaryHeight(rowH);
+            var view = new Rect(0f, 0f, width, height);
             Widgets.BeginScrollView(rect, ref scroll, view);
             float y = 0f;
             Header(ref y, view.width, "LW_Region_Matters".Translate());
             if (matters.Count == 0) Hint(ref y, view.width, "LW_Region_MattersNone".Translate());
             for (int i = 0; i < matters.Count; i++)
             {
-                DrawMatter(new Rect(0f, y, view.width, rowH - 2f), matters[i], i);
-                y += rowH;
+                Matter unit = matters[i];
+                if (unit.groupedAfter == null)
+                {
+                    DrawMatter(ref y, 0f, width, unit, i);
+                    continue;
+                }
+
+                float heading = TradeHeaderHeight(unit, width);
+                Widgets.Label(new Rect(8f, y + 2f, width - 16f, heading - 4f), unit.groupHeader);
+                y += heading;
+                DrawMatter(ref y, TradeIndent, width - TradeIndent, unit, i);
+                foreach (Matter action in unit.groupedAfter)
+                    DrawMatter(ref y, TradeIndent, width - TradeIndent, action, i);
             }
-            if (mattersMore > 0) Hint(ref y, view.width, "LW_Region_MattersMore".Translate(mattersMore));
+            DrawMattersPager(ref y, width);
+            Text.WordWrap = wrap;
+            DrawAnniversary(ref y, view.width, rowH, rect.height);
             Header(ref y, view.width, "LW_Region_Followed".Translate());
             if (followRows.Count == 0) Hint(ref y, view.width, "LW_Region_FollowedNone".Translate());
             for (int i = 0; i < followRows.Count; i++)
@@ -100,40 +126,104 @@ namespace LivingWorld
         }
 
         /// <summary>What <see cref="Draw"/> does before it draws: rebuilds what the log, the follow list, the day or the hour have made stale (the lists and the matters each on their own stamps).</summary>
-        internal void Refresh(ChronicleLog log, int now, float realNow)
+        internal void Refresh(ChronicleLog log, int now, float realNow, int? ticksAbs = null)
         {
+            PlanetTile home = Neighbourhood.Home?.Tile ?? PlanetTile.Invalid;
             bool changed = builtLog != log || builtFollowRevision != Follows.Revision;
-            if (changed || ((builtRevision != log.Revision || builtDay != GenDate.DaysPassed) && realNow - builtAt >= RebuildSeconds)) Rebuild(log);
+            if (changed || builtContext?.home != home
+                || ((builtRevision != log.Revision || builtDay != GenDate.DaysPassed) && realNow - builtAt >= RebuildSeconds))
+                Rebuild(log, NewsRelevance.Build(home));
             RefreshMatters(now, realNow, force: changed, log.Revision);
+            RefreshAnniversary(TraceContext.Live == null ? null : log, now, ticksAbs ?? SimClock.TicksAbs, realNow, builtContext);
         }
 
         private static void Header(ref float y, float width, string text)
         {
             Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(0f, y, width, 30f), text);
+            Widgets.Label(new Rect(0f, y, width, HeaderHeight), text);
             Text.Font = GameFont.Small;
-            y += 30f;
+            y += HeaderHeight;
         }
 
         private static void Hint(ref float y, float width, string text)
         {
             GUI.color = Color.gray;
-            Widgets.Label(new Rect(8f, y, width - 8f, 26f), text);
+            Widgets.Label(new Rect(8f, y, width - 8f, HintHeight), text);
             GUI.color = Color.white;
-            y += 26f;
+            y += HintHeight;
         }
 
-        private static void DrawMatter(Rect row, Matter m, int i)
+        private const float TradeIndent = 12f;
+        private const float PagerHeight = 30f;
+
+        private bool HasMattersPager => mattersPage > 0 || mattersMore > 0;
+
+        private float MattersHeight(float width)
         {
+            float height = HasMattersPager ? PagerHeight : 0f;
+            if (matters.Count == 0) return height + HintHeight;
+            foreach (Matter unit in matters)
+            {
+                if (unit.groupedAfter == null)
+                {
+                    height += MatterHeight(unit, width);
+                    continue;
+                }
+
+                height += TradeHeaderHeight(unit, width) + MatterHeight(unit, width - TradeIndent);
+                foreach (Matter action in unit.groupedAfter) height += MatterHeight(action, width - TradeIndent);
+            }
+            return height;
+        }
+
+        private static float TradeHeaderHeight(Matter m, float width) => Text.CalcHeight(m.groupHeader, width - 16f) + 4f;
+
+        private static bool WrapMatter(Matter m) => m.kind is MatterKind.Aid or MatterKind.Commission;
+
+        private static (float action, float due) MatterTextHeight(Matter m, float width)
+        {
+            if (!WrapMatter(m)) return (22f, 18f);
+            float action = Text.CalcHeight(m.what, width - 16f);
+            if (m.due == null) return (action, 0f);
+            Text.Font = GameFont.Tiny;
+            float due = Text.CalcHeight(m.due, width - 16f);
+            Text.Font = GameFont.Small;
+            return (action, due);
+        }
+
+        private static float MatterHeight(Matter m, float width)
+        {
+            var (action, due) = MatterTextHeight(m, width);
+            return action + due + 6f;
+        }
+
+        private void DrawMattersPager(ref float y, float width)
+        {
+            if (!HasMattersPager) return;
+            float buttonWidth = (width - 8f) / 2f;
+            if (mattersPage > 0 && Widgets.ButtonText(new Rect(0f, y, buttonWidth, PagerHeight - 4f), "LW_Notices2_MattersPrevious".Translate()))
+                TurnMattersPage(-1);
+            else if (mattersMore > 0 && Widgets.ButtonText(new Rect(buttonWidth + 8f, y, buttonWidth, PagerHeight - 4f), "LW_Notices2_MattersNext".Translate(mattersMore)))
+                TurnMattersPage(1);
+            y += PagerHeight;
+        }
+
+        private static void DrawMatter(ref float y, float x, float width, Matter m, int i)
+        {
+            var (action, due) = MatterTextHeight(m, width);
+            var row = new Rect(x, y, width, action + due + 4f);
+            y += row.height + 2f;
             if (i % 2 == 0) Widgets.DrawLightHighlight(row);
-            float x = row.x + 8f, w = row.width - 16f;
+            x += 8f;
+            float w = width - 16f;
+            bool wrap = WrapMatter(m);
             Text.Anchor = TextAnchor.UpperLeft;
-            Widgets.Label(new Rect(x, row.y + 2f, w, 24f), m.what.Truncate(w));
+            Widgets.Label(new Rect(x, row.y + 2f, w, action), wrap ? m.what : m.what.Truncate(w));
             if (m.due != null)
             {
                 Text.Font = GameFont.Tiny;
                 GUI.color = m.urgent ? ColorLibrary.RedReadable : Color.gray;
-                Widgets.Label(new Rect(x, row.y + 24f, w, 18f), m.due.Truncate(w));
+                Widgets.Label(new Rect(x, row.y + 2f + action, w, due), wrap ? m.due : m.due.Truncate(w));
                 GUI.color = Color.white;
                 Text.Font = GameFont.Small;
             }
@@ -194,12 +284,8 @@ namespace LivingWorld
         {
             int hour = now / GenDate.TicksPerHour;
             if (!force && mattersBuilt && ((hour == mattersHour && revision == mattersRevision) || realNow - mattersAt < RebuildSeconds)) return false;
-            List<Matter> all = OpenMatters.Build(now);
-            int max = Tuning.T.regionMattersMax;
-            mattersMore = Mathf.Max(0, all.Count - max);
-            if (mattersMore > 0) all.RemoveRange(max, mattersMore);
-            matters.Clear();
-            matters.AddRange(all);
+            matterUnits = OpenMatters.BuildRegionUnits(now);
+            TurnMattersPage(0);
             mattersHour = hour;
             mattersRevision = revision;
             mattersAt = realNow;
@@ -208,15 +294,27 @@ namespace LivingWorld
             return true;
         }
 
+        internal void TurnMattersPage(int direction)
+        {
+            int max = Mathf.Max(1, Tuning.T.regionMattersMax);
+            int lastPage = Mathf.Max(0, matterUnits.Count - 1) / max;
+            mattersPage = Mathf.Clamp(mattersPage + direction, 0, lastPage);
+            int start = mattersPage * max;
+            int end = Mathf.Min(start + max, matterUnits.Count);
+            matters.Clear();
+            for (int i = start; i < end; i++) matters.Add(matterUnits[i]);
+            mattersMore = matterUnits.Count - end;
+        }
+
         /// <summary>Rebuilds both lists: no drawing, no path search; one pass back over the last days of the chronicle and one over what is new for the followed keys.</summary>
-        internal void Rebuild(ChronicleLog log)
+        internal void Rebuild(ChronicleLog log, NewsRelevance.Context context = null)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             UpdateNewest(log, comp.followed);
             followRows.Clear();
             foreach (FollowKey k in comp.followed)
                 followRows.Add(new FollowRow { key = k, newest = newestId.TryGetValue((k.kind, k.id), out int id) && id >= 0 ? log.Get(id) : null, exists = Follows.Exists(k) });
-            NewsRelevance.Context context = NewsRelevance.Build();
+            context ??= NewsRelevance.Build();
             near.Clear();
             int since = SimClock.TicksAbs - Tuning.T.regionNearDays * GenDate.TicksPerDay;
             for (int i = log.entries.Count - 1; i >= 0; i--)
@@ -228,6 +326,7 @@ namespace LivingWorld
             NewsRelevance.Sort(near, context);
             if (near.Count > Tuning.T.regionMaxRows) near.RemoveRange(Tuning.T.regionMaxRows, near.Count - Tuning.T.regionMaxRows);
             builtLog = log;
+            builtContext = context;
             builtRevision = log.Revision;
             builtFollowRevision = Follows.Revision;
             builtDay = GenDate.DaysPassed;

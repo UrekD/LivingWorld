@@ -1001,7 +1001,7 @@ namespace LivingWorld
         internal static void Aftermath(Settlement s)
         {
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
-            if (life == null || !s.HasMap) return;
+            if (life == null || !s.HasMap || LivingWorldComponent.Instance?.CanAllocate != true) return;
             try
             {
                 bool recorded = life.mapGarrison >= 0f;
@@ -1201,12 +1201,14 @@ namespace LivingWorld
     [HarmonyPatch(typeof(GenStep_Settlement), "ScatterAt")]
     public static class Patch_GenStep_Settlement_ScatterAt
     {
-        public static void Prefix(GenStep_Settlement __instance, Map map)
+        public static void Prefix(GenStep_Settlement __instance, Map map, out bool __state)
         {
-            // The town's people are generated in this scope (faiths, peoples): set before and apart from the checks of Begin, cleared by the finalizer.
-            TownMixScope.MapTown = map.Parent is Settlement owner && map.ParentFaction == owner.Faction ? owner.GetComponent<CompSettlementLife>() : null;
+            __state = map != null && __instance != null;
+            if (!__state) return;
             try
             {
+                // Faiths and peoples use the town even if Begin leaves the map's parameters alone.
+                TownMixScope.MapTown = map.Parent is Settlement owner && map.ParentFaction == owner.Faction ? owner.GetComponent<CompSettlementLife>() : null;
                 TownMaps.ForgetRecord(map);
                 TownMaps.Begin(__instance, map);
             }
@@ -1216,8 +1218,9 @@ namespace LivingWorld
             }
         }
 
-        public static void Postfix(Map map, bool __runOriginal)
+        public static void Postfix(Map map, bool __runOriginal, bool __state)
         {
+            if (!__state) return;
             try
             {
                 TownMaps.PostPass(map, replaced: !__runOriginal);
@@ -1228,10 +1231,13 @@ namespace LivingWorld
             }
         }
 
-        public static Exception Finalizer(Exception __exception)
+        public static Exception Finalizer(Exception __exception, bool __state)
         {
-            TownMixScope.MapTown = null;
-            TownMaps.End();
+            if (__state)
+            {
+                TownMixScope.MapTown = null;
+                TownMaps.End();
+            }
             return __exception;
         }
     }

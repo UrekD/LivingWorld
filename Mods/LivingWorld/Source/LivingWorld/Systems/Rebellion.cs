@@ -93,6 +93,7 @@ namespace LivingWorld
 
         private static void Rise(LivingWorldComponent comp, CompSettlementLife s, Faction parent, string cause = null, string claimantHouse = null, int claimantGenerations = 0)
         {
+            if (!comp.HasIds(2)) return; // the uprising and its war both need an ID
             Faction rebels = CreateFaction(parent.def);
             Settlement town = s.Settlement;
             string townName = town.Label;

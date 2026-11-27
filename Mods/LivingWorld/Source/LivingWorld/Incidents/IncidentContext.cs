@@ -47,6 +47,8 @@ namespace LivingWorld
         /// allocated, and read, before the call returns; a loaded one has 0 (no call).
         /// </summary>
         public int aidCall;
+        /// <summary>The figure (Figures id) that rides with the band that brought this group (People/Riders.cs): -1 for none. Not saved: it is read only while the lord is made.</summary>
+        public int lw_figureId = -1;
 
         /// <summary>A group that fights on the map (a raid, or allies come to aid), as opposed to a peaceful one.</summary>
         public bool Fights => kind == ContextKind.Raid || kind == ContextKind.Aid;

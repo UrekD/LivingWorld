@@ -5,6 +5,7 @@
     <label>chronicle</label>
     <description>The living world: news, factions, settlements and their history.</description>
     <tabWindowClass>LivingWorld.MainTabWindow_Chronicle</tabWindowClass>
+    <workerClass>LivingWorld.MainButtonWorker_Chronicle</workerClass>
     <order>91</order>
     <validWithoutMap>true</validWithoutMap>
     <minimized>True</minimized>

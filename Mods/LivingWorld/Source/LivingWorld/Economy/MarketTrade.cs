@@ -154,7 +154,7 @@ namespace LivingWorld
 
         public static void Postfix(Tradeable __instance, bool __state, ref float ___pricePlayerBuy, ref float ___pricePlayerSell)
         {
-            if (!__state || __instance.IsCurrency || ___pricePlayerBuy <= 0f) return;
+            if (!__state || __instance == null || __instance.IsCurrency || ___pricePlayerBuy <= 0f) return;
             float f = MarketTrade.PlayerPriceFactor(__instance.ThingDef, out CompSettlementLife origin, out _);
             (float fameBuy, float fameSell) = MarketTrade.Modifiers(origin);
             if (f == 1f && fameBuy == 1f) return;
@@ -169,6 +169,7 @@ namespace LivingWorld
     {
         public static void Postfix(Tradeable __instance, TradeAction action, ref string __result)
         {
+            if (__instance == null) return;
             // The warning comes before the market early returns: it shows with market prices off.
             if (action == TradeAction.PlayerSells)
             {
@@ -204,33 +205,44 @@ namespace LivingWorld
     [HarmonyPatch(typeof(TradeDeal), nameof(TradeDeal.TryExecute))]
     public static class Patch_TradeDeal_TryExecute
     {
+        internal sealed record CapturedRows(List<(CommodityDef, float, float)> Moves, MarketReceipt Receipt = null);
+
         // The deal resets its tradeables after executing: capture what moves first.
-        public static void Prefix(TradeDeal __instance, out List<(CommodityDef, float, float)> __state)
+        internal static void Prefix(TradeDeal __instance, out CapturedRows __state)
         {
             __state = null;
-            if (!(LivingWorldMod.Settings.marketPrices || LivingWorldMod.Settings.armsTrade) || MarketTrade.CurrentOrigin() == null) return;
-            __state = new List<(CommodityDef, float, float)>();
-            foreach (Tradeable t in __instance.AllTradeables)
+            var dialog = __instance != null ? MarketReceipt.Begin() : null;
+            if (__instance?.AllTradeables is not { } rows || LivingWorldMod.Settings is not { } settings
+                || !(settings.marketPrices || settings.armsTrade) || MarketTrade.CurrentOrigin() is not { } origin) return;
+            var moves = new List<(CommodityDef, float, float)>();
+            foreach (Tradeable t in rows)
             {
-                if (t.IsCurrency || t.CountToTransfer == 0) continue;
+                if (t == null || t.IsCurrency || t.CountToTransfer == 0) continue;
                 CommodityDef c = Commodities.Of(t.ThingDef);
-                if (c == null) continue;
-                float value = t.AnyThing.MarketValue * Mathf.Abs(t.CountToTransfer);
-                if (t.ActionToDo == TradeAction.PlayerSells) __state.Add((c, value, 0f));
-                else if (t.ActionToDo == TradeAction.PlayerBuys) __state.Add((c, 0f, value));
+                if (c == null || t.AnyThing is not Thing item) continue;
+                float value = item.MarketValue * Mathf.Abs(t.CountToTransfer);
+                if (t.ActionToDo == TradeAction.PlayerSells) moves.Add((c, value, 0f));
+                else if (t.ActionToDo == TradeAction.PlayerBuys) moves.Add((c, 0f, value));
             }
+            __state = new CapturedRows(moves, moves.Count > 0 ? MarketReceipt.Capture(__instance, origin, dialog) : null);
         }
 
-        public static void Postfix(bool actuallyTraded, List<(CommodityDef, float, float)> __state)
+        internal static void Postfix(bool actuallyTraded, CapturedRows __state, bool __runOriginal, bool __result)
         {
-            if (__state == null || __state.Count == 0) return;
+            if (__state?.Moves is not { Count: > 0 } moves) return;
             CompSettlementLife origin = MarketTrade.CurrentOrigin();
             if (origin == null) return;
-            if (actuallyTraded && LivingWorldMod.Settings.marketPrices) MarketTrade.ApplyDeal(origin, __state);
-            // A gift hands the things over whatever goodwill it buys (vanilla's actuallyTraded is false for a gift that buys none).
-            if ((actuallyTraded || TradeSession.giftMode) && LivingWorldMod.Settings.armsTrade)
+            if (actuallyTraded && LivingWorldMod.Settings?.marketPrices == true)
             {
-                try { ArmsTrade.Notify_Deal(origin, TradeSession.trader?.Faction, __state, TradeSession.playerNegotiator); }
+                MarketReceipt receipt = __runOriginal && __result ? __state.Receipt : null;
+                var before = receipt?.BeforeStock(origin, moves);
+                MarketTrade.ApplyDeal(origin, moves);
+                if (before != null) receipt.AfterStock(before);
+            }
+            // A gift hands the things over whatever goodwill it buys (vanilla's actuallyTraded is false for a gift that buys none).
+            if ((actuallyTraded || TradeSession.giftMode) && LivingWorldMod.Settings?.armsTrade == true)
+            {
+                try { ArmsTrade.Notify_Deal(origin, TradeSession.trader?.Faction, moves, TradeSession.playerNegotiator); }
                 catch (Exception e) { LWLog.ErrorOnce("arms deal: " + e, 0x4c57a201); }
             }
         }

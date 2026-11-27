@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_People_FirstVisit>First visit: {0}</LW_People_FirstVisit>
+  <LW_People_LastVisit>Last visit: {0}</LW_People_LastVisit>
+  <LW_People_VisitWithAge>{0} · Age {1}</LW_People_VisitWithAge>
+</LanguageData>

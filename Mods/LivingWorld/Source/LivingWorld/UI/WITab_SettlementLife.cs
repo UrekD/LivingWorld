@@ -8,9 +8,10 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>World inspect tab for NPC settlements: their people, market, notable people and history.</summary>
-    public class WITab_SettlementLife : WITab
+    public partial class WITab_SettlementLife : WITab
     {
         private Vector2 scroll;
+        internal Vector2 TradeTourScroll { get => scroll; set => scroll = value; }
         private float lastHeight = 600f;
         // Whether the town may send visitors is worked out once per town and game hour (vanilla's own checks allocate), not on every frame the tab is drawn.
         private int visitsTownId = -1, visitsHour = -1;
@@ -26,6 +27,8 @@ namespace LivingWorld
         private CompSettlementLife Life => (SelObject as Settlement)?.GetComponent<CompSettlementLife>();
 
         public override bool IsVisible => Life != null && Life.Active;
+
+        protected override void UpdateSize() => size.y = Mathf.Clamp(PaneTopY - 38f, 140f, 560f);
 
         protected override void FillTab()
         {
@@ -67,11 +70,40 @@ namespace LivingWorld
             DrawFaiths(s, view.width, ref y);
             DrawPeoples(s, view.width, ref y);
             // Market: stock against what the town wants, and the price it pays.
+            bool traceRepaint = Testing.UiTour.ExpectsTraceRepaint(this);
+            bool marketRepaint = traceRepaint && Testing.UiTour.IsMarketAdviceStep;
+            bool memoryRepaint = traceRepaint && Testing.UiTour.IsTownMemoryStep;
+            float marketTop = y;
             Text.Font = GameFont.Tiny;
             GUI.color = Color.gray;
             Widgets.Label(new Rect(0f, y, view.width, 18f), "LW_Tab_MarketHeader".Translate());
             GUI.color = Color.white;
             y += 18f;
+            List<string> visibleTradeRows = traceRepaint && !marketRepaint ? new List<string>() : null;
+            float tradeTop = y, tradeBottom = y;
+            (int? entryId, string row) memory = default;
+            if (TraceContext.Live != null && s.LastTrade != null)
+            {
+                Text.Font = GameFont.Small;
+                foreach (string row in SettlementTradeMemory.Lines(s))
+                {
+                    float top = y;
+                    Line(ref y, view.width, row);
+                    if (top >= scroll.y && y <= scroll.y + outer.height) visibleTradeRows?.Add(row);
+                }
+                tradeBottom = y;
+                memory = ReadTownMemory(s);
+                if (memory.row != null)
+                {
+                    float top = y;
+                    Line(ref y, view.width, memory.row);
+                    if (memoryRepaint && top >= scroll.y && y <= scroll.y + outer.height) visibleTradeRows?.Add(memory.row);
+                }
+                if (memoryRepaint) tradeBottom = y;
+                Text.Font = GameFont.Tiny;
+                y += 4f;
+            }
+            DrawMarketAdvice(s, view.width, ref y);
             foreach (CommodityDef c in Commodities.All)
             {
                 float target = s.TargetStock(c);
@@ -87,6 +119,7 @@ namespace LivingWorld
                 GUI.color = Color.white;
                 y += 18f;
             }
+            if (marketRepaint) (tradeTop, tradeBottom) = (marketTop, y);
             Text.Font = GameFont.Small;
             y += 8f;
             // Notable people from here.
@@ -105,11 +138,12 @@ namespace LivingWorld
             y += 4f;
             // Recent history of the town.
             Text.Font = GameFont.Tiny;
+            var history = comp.chronicle?.entries;
             int shown = 0;
-            for (int i = comp.chronicle.entries.Count - 1; i >= 0 && shown < 12; i--)
+            for (int i = (history?.Count ?? 0) - 1; i >= 0 && shown < 12; i--)
             {
-                ChronicleEntry e = comp.chronicle.entries[i];
-                if (e.worldObjectId != st.ID) continue;
+                ChronicleEntry e = history[i];
+                if (e == null || e.worldObjectId != st.ID || e.id == memory.entryId) continue;
                 shown++;
                 string text = $"{e.DateString}: {e.text}";
                 float h = Text.CalcHeight(text, view.width);
@@ -119,6 +153,13 @@ namespace LivingWorld
             Text.Font = GameFont.Small;
             lastHeight = y + 10f;
             Widgets.EndScrollView();
+            if (traceRepaint)
+            {
+                if (tradeTop < scroll.y || tradeBottom > scroll.y + outer.height)
+                    scroll.y = Mathf.Max(0f, tradeTop - (marketRepaint ? 8f : 30f));
+                else
+                    Testing.UiTour.TraceRepaint(this, marketRepaint ? MarketAdvice : visibleTradeRows);
+            }
         }
 
         /// <summary><see cref="Fame.MayVisit"/> for this town, asked again only when the town or the game hour changed.</summary>
@@ -230,13 +271,8 @@ namespace LivingWorld
             Line(ref y, width, "LW_Tab_Tribute_Rate".Translate(Tributaries.RateLabel(held.rate), Tributaries.Share(held.rate).ToStringPercent()));
             if (held.rate == TributeRate.Suspended) Line(ref y, width, "LW_Tab_Tribute_Suspended".Translate());
             else if (!Tributaries.Demanded(held, st)) Line(ref y, width, "LW_Tab_Tribute_NoColony".Translate());
-            else
-            {
-                Line(ref y, width, "LW_Tab_Tribute_Accrued".Translate(Mathf.RoundToInt(held.accruedSilver)));
-                int silver = Tributaries.EstimateNextPayment(held, out CommodityDef goods, out float units);
-                string soon = CountLabel.Days(Tributaries.DaysToPayment(held));
-                Line(ref y, width, goods == null ? "LW_Tab_Tribute_Next".Translate(soon, silver).Resolve() : "LW_Tab_Tribute_NextGoods".Translate(soon, silver, Mathf.RoundToInt(units), goods.label).Resolve());
-            }
+            else Line(ref y, width, "LW_Tab_Tribute_Accrued".Translate(Mathf.RoundToInt(held.accruedSilver)));
+            foreach (string goodsLine in Tributaries.GoodsLines(held, st)) Line(ref y, width, goodsLine);
             if (held.payments > 0 || held.missed > 0) Line(ref y, width, "LW_Tab_Tribute_Paid".Translate(Mathf.RoundToInt(held.paidTotal), held.payments, held.missed));
             int now = SimClock.Now;
             if (held.protectedUntilTick > now) Line(ref y, width, "LW_Tab_Tributary_Protected".Translate((held.protectedUntilTick - now).ToStringTicksToPeriod()));

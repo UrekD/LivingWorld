@@ -16,7 +16,7 @@ namespace LivingWorld.Testing
     /// Handovers (H1-H9): an accepted order can be handed over by a caravan at the merchant's town, once, by order id, with the same rewards as the
     /// colony route, and the town restocks. The quest checks (QuestChecks, Q0-Q8) run after them, in the same run.
     /// </summary>
-    public static class CommissionChecks
+    public static partial class CommissionChecks
     {
         private const float Rich = 100000f;
         internal static readonly List<string> problems = new List<string>();
@@ -40,6 +40,9 @@ namespace LivingWorld.Testing
             AutoTest.AfterReload.Add(H8AfterReload);
             AutoTest.BeforeSave.Add(Snapshot);
             AutoTest.AfterReload.Add(AfterReload);
+            AutoTest.BeforeSave.Insert(0, SuccessionBeforeSave);
+            AutoTest.BeforeSave.Insert(1, SuccessionSaveClean);
+            AutoTest.AfterReload.Add(SuccessionAfterReload);
             AutoTest.Checks.Add(() => problems);
         }
 
@@ -103,7 +106,9 @@ namespace LivingWorld.Testing
             v = BridgeChecks.CommissionVerdict("M", 2, alive: true, orderOpen: false, paid: 240);
             Expect(v.problem == null && v.skip == null, "j1: a paid delivery is fine");
             v = BridgeChecks.CommissionVerdict("M", 1, alive: true, orderOpen: true, paid: -1);
-            Expect(v.problem == null && v.skip == null, "j1: a merchant who has not come back is not judged");
+            Expect(v.problem != null && v.skip == null, "j1: a living merchant who has not come back fails delivery coverage");
+            v = BridgeChecks.CommissionVerdict("M", 1, alive: true, orderOpen: false, paid: 240);
+            Expect(v.problem != null && v.skip == null, "j1: payment alone does not prove a second visit");
             v = BridgeChecks.CommissionVerdict("M", 2, alive: false, orderOpen: false, paid: 0);
             Expect(v.problem == null && v.skip != null, "j1: a merchant killed on the map, the order over, is skipped by name, not failed");
             v = BridgeChecks.CommissionVerdict("M", 2, alive: false, orderOpen: true, paid: -1);
@@ -471,9 +476,9 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>An open order for two parkas (what the merchant of the case ordered is replaced: the price stays what was set aside).</summary>
-        private static Figure ParkaOrder(TownFixture t, Map map, string label)
+        private static Figure ParkaOrder(TownFixture t, Map map, string label, Figure f = null)
         {
-            Figure f = NewMerchant(t.fs.faction, t.town);
+            f ??= NewMerchant(t.fs.faction, t.town);
             if (f == null || Take(f, t.fs, t.town, map, label) <= 0)
             {
                 problems.Add($"commissions: {label}: fixture: no order could be opened");
@@ -505,6 +510,7 @@ namespace LivingWorld.Testing
                 return;
             }
             TownFixture t = MakeTown(factions[0]);
+            handoverTownId = t.town.ID;
             float treasury0 = t.fs.treasury;
             var market = new MarketSnap(t.life);
             var caravans = new List<Caravan>();

@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
@@ -29,6 +32,7 @@ namespace LivingWorld
         public string name;
         public int sinceTicks;
         public int visits;
+        public int firstColonyVisitAbs = -1, lastColonyVisitAbs = -1;
         public float tradedSilver;
         public int kills;
         public List<int> deeds = new List<int>();
@@ -86,6 +90,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref name, "name");
             Scribe_Values.Look(ref sinceTicks, "since");
             Scribe_Values.Look(ref visits, "visits");
+            Scribe_Values.Look(ref firstColonyVisitAbs, "firstColonyVisitAbs", -1);
+            Scribe_Values.Look(ref lastColonyVisitAbs, "lastColonyVisitAbs", -1);
             Scribe_Values.Look(ref tradedSilver, "traded");
             Scribe_Values.Look(ref kills, "kills");
             Scribe_Collections.Look(ref deeds, "deeds", LookMode.Value);
@@ -116,7 +122,7 @@ namespace LivingWorld
     }
 
     /// <summary>Creates, finds and brings back figures; reacts to their fate.</summary>
-    public static class Figures
+    public static partial class Figures
     {
         public const int MaxFigures = 60;
         /// <summary>A figure pruning must leave alone for now (a retiree while their heir is registered).</summary>
@@ -141,7 +147,7 @@ namespace LivingWorld
 
         public static Figure Of(Pawn p)
         {
-            if (p == null || LivingWorldComponent.Instance == null) return null;
+            if (p == null || LivingWorldComponent.Instance?.CanAllocate != true) return null;
             foreach (Figure f in List)
                 if (f.pawn == p) return f;
             return null;
@@ -149,8 +155,17 @@ namespace LivingWorld
 
         public static Figure FindFor(int homeId, FigureRole role)
         {
+            // A captured town can have living visitors from more than one tenure.
+            if (role is FigureRole.Merchant or FigureRole.Traveller
+                && LivingWorldComponent.WorldObjectById(homeId) is Settlement { Faction: { } owner }
+                && FindFor(homeId, role, owner.loadID) is Figure current) return current;
+            return FindFor(homeId, role, null);
+        }
+
+        private static Figure FindFor(int homeId, FigureRole role, int? factionId)
+        {
             foreach (Figure f in List)
-                if (f.homeId == homeId && f.role == role && f.Alive) return f;
+                if (f.homeId == homeId && f.role == role && (factionId == null || f.factionId == factionId) && f.Alive) return f;
             return null;
         }
 
@@ -205,7 +220,7 @@ namespace LivingWorld
                 foreach (Figure f in comp.figures)
                 {
                     if (f.Alive && (f.FeudOpen || f.role == FigureRole.Kin)) continue; // a sworn avenger or a colonist's parent stays
-                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && HasLivingSuccessor(comp, f) || HeldCaptive(f)) continue;
+                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && HasLivingSuccessor(comp, f) || HeldCaptive(f) || Riders.Riding(f) || Bounties.For(f) != null) continue;
                     if (least == null || f.visits + f.deeds.Count < least.visits + least.deeds.Count) least = f;
                 }
                 if (least == null) break;
@@ -231,42 +246,70 @@ namespace LivingWorld
         }
 
         /// <summary>A group from a settlement just arrived on the player's map: bring back its known people, or remember new ones.</summary>
-        public static void Notify_GroupArrived(Lord lord, IncidentContext ctx)
+        public static void Notify_GroupArrived(Lord lord, IncidentContext ctx) => Notify_GroupArrived(lord, ctx, false);
+
+        public static void Notify_GroupArrived(Lord lord, IncidentContext ctx, bool suppressVisitFigures)
         {
             if (!LivingWorldMod.Settings.figures || ctx.originId < 0) return;
             if (LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return;
             if (ctx.kind == ContextKind.Trade) MerchantArrived(lord, home);
-            else if (ctx.kind == ContextKind.Raid) WarbandArrived(lord, home);
+            else if (ctx.kind == ContextKind.Raid) WarbandArrived(lord, home, ctx);
             // Hospitality sets up its guests itself: only vanilla visitor groups get recurring travellers.
-            else if (ctx.kind == ContextKind.Visit && lord.LordJob is LordJob_VisitColony && !RulerVisits(lord, home) && !FreedReturns(lord, home) && !Kin.Visits(lord, home)) TravellerArrived(lord, home);
+            else if (ctx.kind == ContextKind.Visit && !suppressVisitFigures && lord.LordJob is LordJob_VisitColony && !RulerVisits(lord, home) && !FreedReturns(lord, home) && !Kin.Visits(lord, home)) TravellerArrived(lord, home);
         }
 
         private static void MerchantArrived(Lord lord, Settlement home)
         {
             Pawn trader = TraderCaravanUtility.FindTrader(lord);
             if (trader == null) return;
-            Figure f = FindFor(home.ID, FigureRole.Merchant);
+            Figure f = FindFor(home.ID, FigureRole.Merchant, trader.Faction?.loadID ?? -1);
             if (f == null)
             {
                 f = Register(trader, FigureRole.Merchant, home);
                 if (f != null)
                 {
                     f.visits = 1;
+                    RecordColonyVisit(f, lord);
                     Commissions.Notify_MerchantOnMap(f, home, lord.Map);
                 }
                 return;
             }
             if (!f.Available || !Swap(lord, trader, f.pawn, asTrader: true)) return;
+            TaggedString? succession = MerchantSuccessionMessage(f, home, lord.Map);
             f.visits++;
+            RecordColonyVisit(f, lord);
             Careers.Notify_Led(f);
-            Messages.Message("LW_MerchantReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.PositiveEvent);
+            Messages.Message(succession ?? "LW_MerchantReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.PositiveEvent);
             Commissions.Notify_MerchantOnMap(f, home, lord.Map);
             PurchaseOrders.Notify_MerchantOnMap(f, home, lord.Map);
         }
 
-        private static void WarbandArrived(Lord lord, Settlement home)
+        internal static TaggedString? MerchantSuccessionMessage(Figure heir, Settlement home, Map map)
         {
-            Figure f = FindFor(home.ID, FigureRole.Warlord);
+            if (TraceContext.Live == null || heir?.pawn == null || heir.role != FigureRole.Merchant
+                || heir.visits != 0 || heir.successorOf < 0 || home == null || heir.homeId != home.ID
+                || map == null || !Find.Maps.Contains(map) || !map.IsPlayerHome) return null;
+
+            Figure predecessor = ById(heir.successorOf);
+            if (predecessor == null || predecessor.id == heir.id || predecessor.role != FigureRole.Merchant
+                || predecessor.homeId != heir.homeId || string.IsNullOrWhiteSpace(predecessor.name)) return null;
+
+            var pawn = heir.pawn.Named("PAWN");
+            var former = predecessor.name.Named("PREDECESSOR");
+            var town = home.Label.Named("HOME");
+            ThingDef good = heir.commissionDef;
+            if (good != null && heir.commissionCount > 0 && !string.IsNullOrWhiteSpace(good.label)
+                && Find.TickManager.TicksGame <= (long)heir.commissionDue + GenDate.TicksPerDay * Commissions.DueDays)
+                return "LW_MerchantSuccessionOrder".Translate(pawn, former, town, heir.commissionCount.Named("COUNT"), good.label.Named("THING"));
+
+            return "LW_MerchantSuccession".Translate(pawn, former, town);
+        }
+
+        private static void WarbandArrived(Lord lord, Settlement home, IncidentContext ctx)
+        {
+            Figure rider = Riders.RiderOf(ctx);
+            Figure f = rider ?? FindFor(home.ID, FigureRole.Warlord);
+            if (rider == null && f != null && Riders.Active && (ctx.partyId >= 0 || Riders.RidesElsewhere(f, -1))) return; // a warlord on the road with a band is that band's: nobody else's swap
             Pawn strongest = null;
             foreach (Pawn p in lord.ownedPawns)
                 if (p.RaceProps.Humanlike && (strongest == null || p.kindDef.combatPower > strongest.kindDef.combatPower)) strongest = p;
@@ -280,6 +323,8 @@ namespace LivingWorld
             if (!f.Available || !Swap(lord, strongest, f.pawn, asTrader: false)) return;
             f.visits++;
             Careers.Notify_Led(f);
+            if (rider != null) Riders.StatSwapped++;
+            Bounties.Notify_TargetOnMap(f, lord.Map);
             Feuds.Notify_AvengerArrived(f, lord);
             // The war band letter already named them: a message is enough next to the raid letter.
             Messages.Message("LW_WarlordReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.ThreatSmall);
@@ -370,38 +415,67 @@ namespace LivingWorld
                 if (p.RaceProps.Humanlike && p.Spawned && !p.mindState.wantsToTradeWithColony // not the group's small trader
                     && (guest == null || p.ageTracker.AgeBiologicalYears > guest.ageTracker.AgeBiologicalYears)) guest = p;
             if (guest == null) return;
-            Figure f = FindFor(home.ID, FigureRole.Traveller);
+            Figure f = FindFor(home.ID, FigureRole.Traveller, guest.Faction?.loadID ?? -1);
             if (f == null)
             {
                 f = Register(guest, FigureRole.Traveller, home);
-                if (f != null) f.visits = 1;
+                if (f != null)
+                {
+                    f.visits = 1;
+                    RecordColonyVisit(f, lord);
+                }
                 return;
             }
             if (!f.Available || !Swap(lord, guest, f.pawn, asTrader: false)) return;
             f.visits++;
+            RecordColonyVisit(f, lord);
             Messages.Message("LW_TravellerReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.PositiveEvent);
+        }
+
+        // The stamp witnesses this pawn at the colony. The group's town attribution is independent.
+        private static void RecordColonyVisit(Figure figure, Lord lord)
+        {
+            if (!KnownVoices.CanRead(out _) || lord?.Map is not { IsPlayerHome: true } map
+                || figure?.pawn is not { Spawned: true } pawn || pawn.Map != map || !Find.Maps.Contains(map)
+                || lord.ownedPawns?.Contains(pawn) != true) return;
+            int now = SimClock.TicksAbs;
+            if (figure.visits == 1) figure.firstColonyVisitAbs = now;
+            figure.lastColonyVisitAbs = now;
         }
 
         /// <summary>Puts a world pawn in the place of a freshly generated one (same spot, same lord, same goods).</summary>
         internal static bool Swap(Lord lord, Pawn generated, Pawn figure, bool asTrader)
         {
-            Map map = lord.Map;
-            if (map == null || !generated.Spawned || figure.Faction != generated.Faction || !lord.CanAddPawn(figure)) return false;
+            Map map = lord?.Map;
+            if (map == null || generated?.Spawned != true || figure == null || figure.Faction != generated.Faction || !lord.CanAddPawn(figure)) return false;
+            if (!GiddyUpCompat.TryPrepare(lord, generated, figure, out var mountHandoff)) return false;
             IntVec3 cell = generated.Position;
-            // Free whatever the generated pawn had claimed (it may have started a job already).
-            generated.jobs?.StopAll();
-            map.reservationManager.ReleaseAllClaimedBy(generated);
+            // A mounted rider keeps its jobs until the lord accepts the replacement.
+            if (mountHandoff == null)
+            {
+                generated.jobs?.StopAll();
+                map.reservationManager.ReleaseAllClaimedBy(generated);
+            }
             if (Find.WorldPawns.Contains(figure)) Find.WorldPawns.RemovePawn(figure);
             GenSpawn.Spawn(figure, cell, map);
             figure.jobs?.StopAll();
             figure.jobs?.ClearQueuedJobs();
+            int originalCount = lord.numPawnsEverGained;
             lord.AddPawn(figure);
-            if (figure.GetLord() != lord)
+            if (figure.GetLord() != lord || mountHandoff?.TryTransfer(generated, figure) == false)
             {
-                // The lord refused (toil can't take pawns now): put the figure back, keep the generated pawn.
+                bool staged = figure.GetLord() == lord;
+                if (staged) lord.RemovePawn(figure);
+                lord.numPawnsEverGained = originalCount;
                 figure.DeSpawn();
                 Find.WorldPawns.PassToWorld(figure);
+                if (staged) lord.CurLordToil?.UpdateAllDuties();
                 return false;
+            }
+            if (mountHandoff != null)
+            {
+                generated.jobs?.StopAll();
+                map.reservationManager.ReleaseAllClaimedBy(generated);
             }
             if (asTrader)
             {
@@ -443,6 +517,7 @@ namespace LivingWorld
         public static void Notify_Died(Pawn p, DamageInfo? dinfo, Hediff exactCulprit = null)
         {
             if (LivingWorldComponent.Instance == null) return;
+            Corpse body = p.Corpse;
             if (p.Faction == Faction.OfPlayer && p.RaceProps.Humanlike)
             {
                 Feuds.Notify_ColonistDied(LivingWorldComponent.Instance, p, dinfo, exactCulprit);
@@ -454,40 +529,55 @@ namespace LivingWorld
                 }
             }
             Figure f = Of(p);
-            if (f == null || f.status != FigureStatus.Active) return;
-            f.status = FigureStatus.Dead;
-            Commissions.End(f);
-            PurchaseOrders.Notify_FigureFate(f);
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
-            Faction faction = comp.FactionById(f.factionId);
-            // The colony's doing: its blow, its home, or a colonist downed them and they died of it (anywhere: a caravan's fight too).
-            Pawn slayer = Feuds.SlayerOf(f, dinfo);
-            bool byPlayer = dinfo?.Instigator?.Faction == Faction.OfPlayer || (p.MapHeld != null && p.MapHeld.IsPlayerHome) || slayer != null;
-            ChronicleEventDef def = f.role == FigureRole.Warlord ? LWChronicleDefOf.LW_WarlordFell : LWChronicleDefOf.LW_FigureDied;
-            string where = p.MapHeld?.Parent?.Label ?? "LW_Figure_FarAway".Translate().Resolve();
-            ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(f.name.Named("NAME"), f.RoleLabel.Named("ROLE"), where.Named("PLACE"),
-                (faction?.Name ?? "?").Named("FACTION")).Resolve(), faction, byPlayer ? Faction.OfPlayer : null, LivingWorldComponent.WorldObjectById(f.homeId));
-            AddDeed(f, e);
-            if (slayer != null)
-                Legends.Add(slayer, "LW_Deed_SlewFigure".Translate(f.name, f.RoleLabel).Resolve());
-            if (f.role == FigureRole.Warlord && byPlayer)
+            if (f == null) return;
+            bool deathGrudge = false;
+            int vendettaCause = -1;
+            try
             {
-                // The home town is weakened and its people swear revenge.
-                if (LivingWorldComponent.WorldObjectById(f.homeId) is Settlement home && home.GetComponent<CompSettlementLife>() is { initialized: true } life)
-                    life.garrison *= 0.85f;
-                FactionState fs = comp.StateFor(faction);
-                Diplomacy.AddGrudge(fs, Faction.OfPlayer, 25f, "LW_Grudge_KilledWarlord".Translate(f.name).Resolve());
-                // The feud first: slaying a sworn avenger closes it and calls off its return raid, which would block this one.
-                Feuds.Notify_WarlordSlain(comp, f, slayer, LivingWorldComponent.WorldObjectById(f.homeId) as Settlement);
-                Revenge.Schedule(faction, f.homeId, e.id);
+                if (f.status != FigureStatus.Active) return;
+                f.status = FigureStatus.Dead;
+                Commissions.End(f);
+                PurchaseOrders.Notify_FigureFate(f);
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                Faction faction = comp.FactionById(f.factionId);
+                // The colony's doing: its blow, its home, or a colonist downed them and they died of it (anywhere: a caravan's fight too).
+                Pawn slayer = Feuds.SlayerOf(f, dinfo);
+                bool byPlayer = dinfo?.Instigator?.Faction == Faction.OfPlayer || (p.MapHeld != null && p.MapHeld.IsPlayerHome) || slayer != null;
+                ChronicleEventDef def = f.role == FigureRole.Warlord ? LWChronicleDefOf.LW_WarlordFell : LWChronicleDefOf.LW_FigureDied;
+                string where = p.MapHeld?.Parent?.Label ?? "LW_Figure_FarAway".Translate().Resolve();
+                ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(f.name.Named("NAME"), f.RoleLabel.Named("ROLE"), where.Named("PLACE"),
+                    (faction?.Name ?? "?").Named("FACTION")).Resolve(), faction, byPlayer ? Faction.OfPlayer : null, LivingWorldComponent.WorldObjectById(f.homeId));
+                AddDeed(f, e);
+                Bounties.Notify_TargetDied(f, byPlayer);
+                if (slayer != null)
+                    Legends.Add(slayer, "LW_Deed_SlewFigure".Translate(f.name, f.RoleLabel).Resolve());
+                if (f.role == FigureRole.Warlord && byPlayer)
+                {
+                    // The home town is weakened and its people swear revenge.
+                    if (LivingWorldComponent.WorldObjectById(f.homeId) is Settlement home && home.GetComponent<CompSettlementLife>() is { initialized: true } life)
+                        life.garrison *= 0.85f;
+                    FactionState fs = comp.StateFor(faction);
+                    Diplomacy.AddGrudge(fs, Faction.OfPlayer, 25f, "LW_Grudge_KilledWarlord".Translate(f.name).Resolve());
+                    deathGrudge = fs != null;
+                    // The feud first: slaying a sworn avenger closes it and calls off its return raid, which would block this one.
+                    Feuds.Notify_WarlordSlain(comp, f, slayer, LivingWorldComponent.WorldObjectById(f.homeId) as Settlement);
+                    if (Revenge.Schedule(faction, f.homeId, e.id)) vendettaCause = e.id;
+                }
+                else if (f.FeudOpen) Feuds.Close(comp, f, null); // an avenger dead by other hands: the oath dies with them
+                FriendsInside.Notify_FigureDied(f, p);
             }
-            else if (f.FeudOpen) Feuds.Close(comp, f, null); // an avenger dead by other hands: the oath dies with them
-            FriendsInside.Notify_FigureDied(f, p);
+            finally
+            {
+                // Registering the avenger can prune f. Keep the reference and the effects of this particular death.
+                try { WarDead.Notify_Died(p, body, dinfo, f, deathGrudge, vendettaCause); }
+                catch (System.Exception e) { LWLog.ErrorOnce("war dead death: " + e, 0x4c570c04); }
+            }
         }
 
         /// <summary>A figure became the player's prisoner or joined the player.</summary>
         public static void Notify_FactionOrGuestChanged(Pawn p)
         {
+            Invitations.Notify_FactionOrGuestChanged(p);
             Figure f = Of(p);
             if (f == null) return;
             if (f.status == FigureStatus.Captured && p.Faction != null && p.Faction.loadID == f.factionId && !p.IsPrisoner)
@@ -545,32 +635,30 @@ namespace LivingWorld
         }
     }
 
-    [HarmonyPatch(typeof(Pawn), nameof(Pawn.Kill))]
+    [HarmonyPatch(typeof(Pawn), nameof(Pawn.Kill), typeof(DamageInfo?), typeof(Hediff))]
     public static class Patch_Pawn_Kill_Figures
     {
-        public static void Prefix(Pawn __instance)
+        internal static void Prefix(Pawn __instance, out PrisonerRecord __state)
         {
-            try
-            {
-                Prisoners.Notify_Dying(__instance);
-            }
-            catch (System.Exception e)
-            {
-                LWLog.Error("prisoner death: " + e);
-            }
+            __state = null;
+            try { __state = Prisoners.DeathRecordAtEntry(__instance); }
+            catch (Exception e) { LWLog.ErrorOnce("prisoner death: " + e, 0x4c570c05); }
         }
 
-        public static void Postfix(Pawn __instance, DamageInfo? dinfo, Hediff exactCulprit)
+        internal static void Postfix(Pawn __instance, DamageInfo? dinfo, Hediff exactCulprit, PrisonerRecord __state)
         {
-            if (!__instance.Dead) return;
-            try
+            if (__instance?.health?.Dead != true) return;
+
+            // Defer the captive write until observation. A cancelled, reversed or unwound call
+            // can drop its wrapper-local snapshot without restoring a record or releasing ancestry.
+            if (__state != null)
             {
-                Figures.Notify_Died(__instance, dinfo, exactCulprit);
+                try { Prisoners.MarkDeathInCaptivity(__instance, __state); }
+                catch (Exception e) { LWLog.ErrorOnce("prisoner death: " + e, 0x4c570c05); }
             }
-            catch (System.Exception e)
-            {
-                LWLog.Error("figure death: " + e);
-            }
+
+            try { Figures.Notify_Died(__instance, dinfo, exactCulprit); }
+            catch (Exception e) { LWLog.ErrorOnce("figure death: " + e, 0x4c570c06); }
         }
     }
 
@@ -589,6 +677,489 @@ namespace LivingWorld
         public static void Postfix(Pawn __instance)
         {
             if (LivingWorldComponent.Instance != null && Current.ProgramState == ProgramState.Playing) Figures.Notify_FactionOrGuestChanged(__instance);
+        }
+    }
+    internal enum InviteSwap : byte { Refused, RecoveredError, Prepared }
+
+    internal sealed class InviteTransfer : IThingHolder
+    {
+        internal readonly VisitExecution visit;
+        internal readonly Pawn parent, displaced;
+        internal readonly Lord lord;
+        internal readonly Figure figure;
+        internal readonly CompSettlementLife town;
+        internal readonly int slot, lordSlot, everGained, silverBefore;
+        internal readonly bool retainedInWorld;
+        internal readonly IntVec3 cell;
+        internal readonly ThingOwner<Pawn> held;
+        internal int silverDelta;
+        internal bool committed, rollingBack, rolledBack, detachStarted, slotsWritten, slotsRestored, displacedRestored, guestRestored;
+        internal int pawnCredits;
+        internal Action restoreGuest;
+
+        internal InviteTransfer(VisitExecution visit, Lord lord, int slot, Pawn parent)
+        {
+            this.visit = visit;
+            this.lord = lord;
+            this.slot = slot;
+            this.parent = parent;
+            figure = Invitations.LiveFigure(visit.booking.figureId);
+            town = Invitations.LiveTown(visit.booking.townId);
+            displaced = visit.roster[slot];
+            lordSlot = lord.ownedPawns.IndexOf(displaced);
+            everGained = lord.numPawnsEverGained;
+            cell = displaced.Position;
+            silverBefore = visit.initialSilverByPawn[displaced];
+            retainedInWorld = Figures.WasRetainedInWorld(parent);
+            held = new ThingOwner<Pawn>(this, oneStackOnly: true);
+        }
+
+        public IThingHolder ParentHolder => null;
+        public ThingOwner GetDirectlyHeldThings() => held;
+        public void GetChildHolders(List<IThingHolder> children) => ThingOwnerUtility.AppendThingHoldersFromThings(children, held);
+
+        internal bool OwnsParent(Pawn pawn) => pawn == parent && Figures.HasSpawnedMapCustody(parent, visit.map) && parent.lord == lord
+            && !Figures.HasWorldCustody(parent) && lord.ownedPawns.Count(p => p == parent) == 1;
+    }
+
+    public static partial class Figures
+    {
+        private static readonly FieldInfo InviteLetterQueue = AccessTools.DeclaredField(typeof(LetterStack), "letterQueue");
+        private static readonly FieldInfo InviteLiveMessages = AccessTools.DeclaredField(typeof(Messages), "liveMessages");
+        private static readonly AccessTools.FieldRef<WorldPawns, HashSet<Pawn>> AliveWorldPawns =
+            AccessTools.FieldRefAccess<WorldPawns, HashSet<Pawn>>("pawnsAlive");
+        private static readonly AccessTools.FieldRef<WorldPawns, HashSet<Pawn>> MothballedWorldPawns =
+            AccessTools.FieldRefAccess<WorldPawns, HashSet<Pawn>>("pawnsMothballed");
+        private static readonly AccessTools.FieldRef<WorldPawns, HashSet<Pawn>> DeadWorldPawns =
+            AccessTools.FieldRefAccess<WorldPawns, HashSet<Pawn>>("pawnsDead");
+
+        // SpawnSetup adds the pawn to the map's ThingOwner. DeSpawn removes it.
+        internal static bool HasSpawnedMapCustody(Pawn pawn, Map map) =>
+            pawn is { Spawned: true, holdingOwner: not null } && map != null && pawn.Map == map && pawn.holdingOwner == map.spawnedThings;
+
+        internal static bool HasWorldCustody(Pawn pawn)
+        {
+            WorldPawns world = Find.WorldPawns;
+            return AliveWorldPawns(world).Contains(pawn) || MothballedWorldPawns(world).Contains(pawn) || DeadWorldPawns(world).Contains(pawn);
+        }
+
+        internal static bool WasRetainedInWorld(Pawn pawn) => Find.WorldPawns.ForcefullyKeptPawns.Contains(pawn);
+
+        internal static bool CanReplacePublishedPawn(VisitExecution visit, Pawn pawn) =>
+            PublicationExclusion(visit, pawn) == null;
+
+        private static string PublicationExclusion(VisitExecution visit, Pawn pawn)
+        {
+            if (pawn == null) return "missing pawn";
+            if (Invitations.QuestReserved(pawn)) return "quest reservation";
+            if (pawn.IsBorrowedByAnyFaction()) return "borrowed by a faction";
+            if (PawnUtility.IsKidnappedPawn(pawn)) return "kidnapped";
+            if (QuestPublishesPawn(pawn)) return "quest look target or unreadable quest manager";
+            return PublishedTargetExclusion(pawn) ?? StandInExclusion(visit, pawn);
+        }
+
+        private static string StandInExclusion(VisitExecution visit, Pawn pawn)
+        {
+            if (visit?.preSpawnPawns == null) return "missing pre-spawn ownership snapshot";
+            if (visit.preSpawnPawns.Contains(pawn)) return "pre-existing pawn in ownership snapshot";
+            if (visit.workerType == InviteWorker.Hospitality && visit.freshGuests?.Contains(pawn) != true) return "no fresh guest provenance";
+            if (pawn.Faction?.leader == pawn) return "faction leader";
+            if (Of(pawn) != null) return "registered figure";
+            if (PawnUtility.EverBeenColonistOrTameAnimal(pawn)) return "former colonist or colony animal";
+            if (pawn.IsPrisoner || pawn.IsSlave || pawn.teleporting) return "captive or teleporting";
+            if (Invitations.InBorrowedCustody(pawn)) return "borrowed custody";
+            if (pawn.relations?.RelatedToAnyoneOrAnyoneRelatedToMe != false) return "existing relations or missing relation tracker";
+            if (pawn.roping?.HasAnyRope == true) return "roped";
+            if (Invitations.InKidnapCustody(pawn)) return "kidnap custody";
+            if (Invitations.HasDirectQuestReservation(pawn)) return "direct quest reservation";
+            return null;
+        }
+
+        private static bool TargetsPawn(LookTargets targets, Pawn pawn) =>
+            targets?.targets?.Any(t => ReferenceEquals(t.Thing, pawn)) == true;
+
+        private static bool QuestPublishesPawn(Pawn pawn) => Find.QuestManager == null
+            || Find.QuestManager.QuestsListForReading.Any(q => q.QuestLookTargets.Any(t => ReferenceEquals(t.Thing, pawn)));
+
+        private static string PublishedTargetExclusion(Pawn pawn)
+        {
+            LetterStack stack = Find.LetterStack;
+            if (stack == null || Find.Archive == null
+                || InviteLetterQueue?.GetValue(stack) is not List<Letter> queued
+                || InviteLiveMessages?.GetValue(null) is not List<Message> messages) return "unreadable letter, archive or message sources";
+            if (Find.Archive.ArchivablesListForReading.Any(a => TargetsPawn(a.LookTargets, pawn))) return "archive look target";
+            if (stack.LettersListForReading.Any(l => TargetsPawn(l?.lookTargets, pawn))) return "active letter look target";
+            if (queued.Any(l => TargetsPawn(l?.lookTargets, pawn))) return "queued letter look target";
+            if (messages.Any(m => TargetsPawn(m?.lookTargets, pawn))) return "live message look target";
+            return null;
+        }
+
+        internal static bool NeutralRosterMatches(VisitExecution visit, Pawn displaced = null, Pawn parent = null, int slot = -1)
+        {
+            List<Pawn> stored = visit.parms.storeGeneratedNeutralPawns;
+            if (!ReferenceEquals(stored, visit.neutralStore)) return false;
+            if (stored == null) return true;
+            if (visit.neutralPrefix == null || visit.originalPawns == null || stored.Count != visit.neutralPrefix.Length + visit.originalPawns.Length) return false;
+            int offset = visit.neutralPrefix.Length;
+            for (int i = 0; i < offset; ++i)
+                if (!ReferenceEquals(stored[i], visit.neutralPrefix[i])) return false;
+            for (int i = 0; i < visit.originalPawns.Length; ++i)
+                if (!ReferenceEquals(stored[offset + i], i == slot ? parent : visit.originalPawns[i])) return false;
+            return displaced == null || stored.Count(p => p == displaced) == (slot < 0 ? 1 : 0);
+        }
+
+        internal static int FindInviteReplacement(VisitExecution visit)
+        {
+            if (visit?.roster == null || visit.lord == null) return -1;
+            if (!NeutralRosterMatches(visit))
+            {
+                visit.observeReplacement?.Invoke(-1, null, "storeGeneratedNeutralPawns reference, prefix or appended roster changed");
+                return -1;
+            }
+            int index = -1;
+            Pawn best = null;
+            for (int i = 0; i < visit.roster.Count; ++i)
+            {
+                Pawn pawn = visit.roster[i];
+                string exclusion = ReplacementExclusion(visit, i, pawn);
+                visit.observeReplacement?.Invoke(i, pawn, exclusion);
+                if (exclusion != null) continue;
+                if (best == null || pawn.ageTracker.AgeBiologicalTicks > best.ageTracker.AgeBiologicalTicks
+                    || (pawn.ageTracker.AgeBiologicalTicks == best.ageTracker.AgeBiologicalTicks && pawn.thingIDNumber < best.thingIDNumber))
+                {
+                    best = pawn;
+                    index = i;
+                }
+            }
+            return index;
+        }
+
+        private static bool ReplaceableMember(VisitExecution visit, int i, Pawn pawn) =>
+            ReplacementExclusion(visit, i, pawn) == null;
+
+        private static string ReplacementExclusion(VisitExecution visit, int i, Pawn pawn)
+        {
+            if (pawn == null) return "missing pawn";
+            if (pawn.GetLord() != visit.lord) return "different lord on ownership query";
+            if (Find.WorldPawns.Contains(pawn)) return "still in WorldPawns";
+            return PublicationExclusion(visit, pawn) ?? MemberExclusion(visit, i, pawn);
+        }
+
+        private static bool MatchesReplaceableMember(VisitExecution visit, int i, Pawn pawn) =>
+            MemberExclusion(visit, i, pawn) == null;
+
+        private static string MemberExclusion(VisitExecution visit, int i, Pawn pawn)
+        {
+            if (pawn is not { Dead: false, Destroyed: false, Discarded: false }) return "not a live pawn";
+            if (!HasSpawnedMapCustody(pawn, visit.map)) return "not spawned under the visit map's owner";
+            if (pawn.mindState == null || pawn.ageTracker == null || pawn.story == null || pawn.Name == null || !pawn.RaceProps.Humanlike)
+                return "non-humanlike or missing visitor trackers";
+            if (pawn.Faction != visit.lord.faction || pawn.lord != visit.lord
+                || visit.lord.ownedPawns.Count(p => p == pawn) != 1 || HasWorldCustody(pawn)) return "faction, lord or world custody mismatch";
+            if (pawn.mindState.wantsToTradeWithColony || pawn.trader?.traderKind != null) return "active trader";
+            if (visit.originalPawns == null || i >= visit.originalPawns.Length || visit.originalPawns[i] != pawn
+                || i >= visit.roster.Count || visit.roster[i] != pawn || visit.roster.Count(p => p == pawn) != 1
+                || !visit.initialSilverByPawn.ContainsKey(pawn)) return "original roster slot or membership changed";
+            if (visit.neutralStore != null && visit.neutralStore.Count(p => p == pawn) != 1) return "duplicate or missing stored neutral pawn";
+            return StandInExclusion(visit, pawn);
+        }
+
+        internal static InviteSwap TrySwapInvited(VisitExecution visit, Lord lord, List<Pawn> original, int index, Pawn parent, out InviteTransfer transfer)
+        {
+            transfer = null;
+            if (visit == null || visit.transferTaken || lord == null || lord != visit.lord || original == null || original != visit.roster
+                || index < 0 || index >= original.Count)
+                return RefuseTransfer(visit, "transfer entry or roster mismatch");
+            if (parent?.story == null || parent.Name == null || parent.mindState == null)
+                return RefuseTransfer(visit, "parent is missing story, name or mind state");
+            if (parent.Faction != lord.faction || !Find.WorldPawns.Contains(parent) || parent.Spawned || parent.holdingOwner != null)
+                return RefuseTransfer(visit, "parent faction or world ownership changed");
+            visit.transferTaken = true;
+            InviteTransfer handle = null;
+            try
+            {
+                Pawn displaced = original[index];
+                if (!lord.CanAddPawn(parent)) return RefuseTransfer(visit, "visiting lord refused parent");
+                string exclusion = MemberExclusion(visit, index, displaced);
+                if (exclusion != null) return RefuseTransfer(visit, exclusion);
+                handle = new InviteTransfer(visit, lord, index, parent);
+                if (visit.workerType == InviteWorker.Hospitality && !HospitalityCompat.CaptureInviteGuestState(parent, visit, out handle.restoreGuest))
+                    return RefuseTransfer(visit, "guest state could not be captured");
+                if (Invitations.QuestReserved(parent)) return RefuseTransfer(visit, "parent became quest reserved");
+                exclusion = ReplacementExclusion(visit, index, displaced);
+                if (exclusion != null) return RefuseTransfer(visit, exclusion);
+                if (!FreeTransferParent(handle) || !LivingUnowned(parent) || parent.lord != null || !HasWorldCustody(parent))
+                    return RefuseTransfer(visit, "parent is no longer free in WorldPawns");
+                if (!UnchangedTransferLists(handle)) return RefuseTransfer(visit, "roster or stored neutral list changed during preparation");
+                visit.transfer = handle;
+                Find.WorldPawns.RemovePawn(parent);
+                if (!FreeTransferParent(handle) || !LivingUnowned(parent) || parent.lord != null || HasWorldCustody(parent))
+                    return RefuseTransfer(visit, "parent custody changed during world removal", handle);
+                GenSpawn.Spawn(parent, handle.cell, visit.map);
+                if (parent.GetLord() != null || !lord.CanAddPawn(parent) || !DetachedOnVisitMap(handle, parent) || !FreeTransferParent(handle))
+                    return RefuseTransfer(visit, "parent custody or lord acceptance changed during spawn", handle);
+                AddTransferPawn(handle, parent);
+                if (!MatchesReplaceableMember(visit, index, displaced) || !PreparedParent(handle) || !UnchangedTransferLists(handle))
+                    return RefuseTransfer(visit, "ownership or roster changed during AddPawn", handle);
+                displaced.jobs?.StopAll();
+                visit.map.reservationManager.ReleaseAllClaimedBy(displaced);
+                if (!ReplaceableMember(visit, index, displaced) || !PreparedParent(handle)
+                    || !UnchangedTransferLists(handle)) return RefuseTransfer(visit, "ownership or roster changed while releasing reservations", handle);
+                handle.detachStarted = true;
+                lord.RemovePawn(displaced);
+                if (!ProbeRestorable(displaced) || !DetachedOnVisitMap(handle, displaced) || !Restorable(displaced, lord)
+                    || !PreparedParent(handle)) return RefuseTransfer(visit, "ownership changed during stand-in lord removal", handle);
+                displaced.DeSpawn();
+                if (!LivingUnowned(displaced) || displaced.lord != null || !Restorable(displaced, lord)
+                    || !PreparedParent(handle)) return RefuseTransfer(visit, "ownership changed during stand-in despawn", handle);
+                if (!handle.held.TryAdd(displaced, canMergeWithExistingStacks: false))
+                    return RefuseTransfer(visit, "could not hold the displaced pawn", handle);
+                if (!HeldStandIn(handle) || !PreparedParent(handle) || !UnchangedTransferLists(handle)
+                    || handle.lordSlot < 0 || handle.lordSlot >= lord.ownedPawns.Count)
+                    return RefuseTransfer(visit, "ownership or roster changed before writing the slots", handle);
+                RemoveTransferCredits(handle);
+                int actualIndex = lord.ownedPawns.IndexOf(parent);
+                lord.ownedPawns.RemoveAt(actualIndex);
+                lord.ownedPawns.Insert(handle.lordSlot, parent);
+                original[index] = parent;
+                if (visit.neutralStore != null) visit.neutralStore[visit.neutralPrefix.Length + index] = parent;
+                handle.slotsWritten = true;
+                transfer = handle;
+                return InviteSwap.Prepared;
+            }
+            catch (Exception error)
+            {
+                if (handle != null && visit.transfer == handle) RollbackInvited(handle);
+                LWLog.Error("invitation pawn transfer: " + error);
+                return InviteSwap.RecoveredError;
+            }
+        }
+
+        private static InviteSwap RefuseTransfer(VisitExecution visit, string reason, InviteTransfer handle = null)
+        {
+            if (visit != null) visit.transferRefusal = reason;
+            if (handle != null) RollbackInvited(handle);
+            return InviteSwap.Refused;
+        }
+
+        // Collect extensible evidence before reading the fields used by the seal.
+        internal static bool ProbePreparedRoster(InviteTransfer handle)
+        {
+            foreach (Pawn pawn in handle.visit.roster.ToArray())
+                if (pawn == null || pawn.GetLord() != handle.lord || Find.WorldPawns.Contains(pawn)) return false;
+            return true;
+        }
+
+        internal static bool MatchesPreparedOwnership(InviteTransfer handle)
+        {
+            if (handle == null || handle.rollingBack || handle.slotsRestored || handle.committed) return false;
+            VisitExecution visit = handle.visit;
+            Pawn parent = handle.parent, displaced = handle.displaced;
+            if (handle.lord.LordJob != visit.job || !PreparedParent(handle) || !HeldStandIn(handle)
+                || handle.lord.numPawnsEverGained != handle.everGained
+                || visit.roster.Count != visit.originalPawns.Length || visit.roster.Count(p => p == parent) != 1
+                || !NeutralRosterMatches(visit, displaced, parent, handle.slot))
+                return false;
+            for (int i = 0; i < visit.roster.Count; ++i)
+            {
+                Pawn pawn = visit.roster[i];
+                if (pawn != (i == handle.slot ? parent : visit.originalPawns[i]) || !HasSpawnedMapCustody(pawn, visit.map)
+                    || pawn.lord != handle.lord || pawn.Faction != visit.party.Faction
+                    || handle.lord.ownedPawns.Count(p => p == pawn) != 1 || HasWorldCustody(pawn)) return false;
+            }
+            return true;
+        }
+
+        internal static bool RetainsStandIn(InviteTransfer handle) => StandInExclusion(handle.visit, handle.displaced) == null;
+
+        private static bool UnchangedTransferLists(InviteTransfer handle) => handle.slot < handle.visit.roster.Count
+            && handle.visit.roster[handle.slot] == handle.displaced && !handle.visit.roster.Any(p => ReferenceEquals(p, handle.parent))
+            && handle.visit.neutralStore?.Any(p => ReferenceEquals(p, handle.parent)) != true && NeutralRosterMatches(handle.visit);
+
+        private static bool DetachedOnVisitMap(InviteTransfer handle, Pawn pawn) =>
+            HasSpawnedMapCustody(pawn, handle.visit.map) && pawn.lord == null && !HasWorldCustody(pawn);
+
+        private static bool ProbeRestorable(Pawn pawn) => !Invitations.QuestReserved(pawn)
+            && !pawn.IsBorrowedByAnyFaction() && !PawnUtility.IsKidnappedPawn(pawn) && !pawn.IsQuestLodger();
+
+        private static bool FreeTransferParent(InviteTransfer handle) => SafeCustody(handle.parent, handle.lord)
+            && handle.parent.Faction.leader != handle.parent && !Invitations.HasDirectQuestReservation(handle.parent);
+
+        private static bool PreparedParent(InviteTransfer handle) => handle.OwnsParent(handle.parent)
+            && SafeCustody(handle.parent, handle.lord) && !Invitations.HasDirectQuestReservation(handle.parent);
+
+        private static bool HeldStandIn(InviteTransfer handle) => handle.displaced.holdingOwner == handle.held
+            && !handle.displaced.Spawned && handle.displaced.lord == null && Restorable(handle.displaced, handle.lord);
+
+        private static bool Restorable(Pawn pawn, Lord lord) => SafeCustody(pawn, lord)
+            && !HasWorldCustody(pawn) && !Invitations.HasDirectQuestReservation(pawn);
+
+        private static bool SafeCustody(Pawn pawn, Lord lord) =>
+            !pawn.Dead && !pawn.Destroyed && !pawn.Discarded && pawn.Faction == lord.faction
+            && !pawn.IsQuestLodger() && !pawn.IsPrisoner && !pawn.IsSlave && !pawn.teleporting
+            && !Invitations.InKidnapCustody(pawn) && !Invitations.InBorrowedCustody(pawn);
+
+        private static void AddTransferPawn(InviteTransfer handle, Pawn pawn)
+        {
+            int count = handle.lord.numPawnsEverGained;
+            try { handle.lord.AddPawn(pawn); }
+            finally
+            {
+                if (handle.lord.numPawnsEverGained > count && pawn.lord == handle.lord) handle.pawnCredits++;
+            }
+        }
+
+        private static void RemoveTransferCredits(InviteTransfer handle)
+        {
+            handle.lord.numPawnsEverGained -= handle.pawnCredits;
+            handle.pawnCredits = 0;
+        }
+
+        internal static void RollbackInvited(InviteTransfer handle)
+        {
+            if (handle == null || handle.committed || handle.rolledBack || handle.rollingBack) return;
+            handle.rollingBack = true;
+            try { RollbackOwnedTransfer(handle); }
+            finally { handle.rollingBack = false; }
+        }
+
+        private static void RollbackOwnedTransfer(InviteTransfer handle)
+        {
+            // Native setup and publication consume these lists. Settle their owned entries before
+            // releasing either pawn. A transient spawn/AddPawn fault gets an immediate retry.
+            if (!handle.slotsRestored)
+            {
+                bool liveGroup = handle.visit.LiveGroup();
+                if (liveGroup) RetryTransferCleanup(() => RestoreDisplaced(handle));
+                handle.displacedRestored = IsRestored(handle);
+                bool restoreSlot = handle.displacedRestored || (!liveGroup && !handle.displaced.Spawned
+                    && !handle.displaced.Dead && !handle.displaced.Destroyed && !handle.displaced.Discarded);
+                RepairTransferSlot(handle, handle.visit.roster, restoreSlot);
+                RepairTransferSlot(handle, handle.visit.neutralStore, restoreSlot);
+                handle.slotsRestored = true;
+            }
+
+            bool parentReleased = RetryTransferCleanup(() => RestoreInvitedParent(handle));
+            bool displacedReleased = RetryTransferCleanup(() =>
+            {
+                if (handle.held.Contains(handle.displaced)) handle.held.Remove(handle.displaced);
+                ReleaseInvitedPawn(handle.displaced, null);
+            });
+            RemoveTransferCredits(handle);
+            handle.rolledBack = parentReleased && displacedReleased;
+            if (handle.rolledBack && handle.visit.transfer == handle) handle.visit.transfer = null;
+        }
+
+        private static bool RetryTransferCleanup(Action cleanup)
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                try { cleanup(); return true; }
+                catch (Exception error) { LWLog.Error("invitation rollback: " + error); }
+            }
+            return false;
+        }
+
+        private static bool IsRestored(InviteTransfer handle)
+        {
+            Pawn pawn = handle.displaced;
+            return HasSpawnedMapCustody(pawn, handle.visit.map) && pawn.lord == handle.lord && handle.lord.ownedPawns.Contains(pawn)
+                && handle.visit.map.lordManager.lords.Contains(handle.lord) && SafeCustody(pawn, handle.lord) && !HasWorldCustody(pawn);
+        }
+
+        private static void RestoreDisplaced(InviteTransfer handle)
+        {
+            Pawn pawn = handle.displaced;
+            Lord lord = handle.lord;
+            Map map = handle.visit.map;
+            if (!handle.detachStarted || !map.lordManager.lords.Contains(lord)) return;
+            if (handle.held.Contains(pawn)) handle.held.Remove(pawn);
+            if (pawn.lord == null && ProbeRestorable(pawn) && Restorable(pawn, lord) && pawn.lord == null
+                && (LivingUnowned(pawn) || HasSpawnedMapCustody(pawn, map)))
+            {
+                if (!pawn.Spawned) GenSpawn.Spawn(pawn, handle.cell, map);
+                if (lord.CanAddPawn(pawn) && ProbeRestorable(pawn) && Restorable(pawn, lord)
+                    && DetachedOnVisitMap(handle, pawn) && map.lordManager.lords.Contains(lord)) AddTransferPawn(handle, pawn);
+            }
+            if (IsRestored(handle) && lord.ownedPawns.Remove(pawn))
+                lord.ownedPawns.Insert(Math.Min(handle.lordSlot, lord.ownedPawns.Count), pawn);
+        }
+
+        private static void RepairTransferSlot(InviteTransfer handle, List<Pawn> roster, bool restoreSlot)
+        {
+            if (roster == null) return;
+            if (handle.slotsWritten)
+            {
+                int slot = roster.FindIndex(pawn => ReferenceEquals(pawn, handle.parent));
+                if (slot >= 0 && restoreSlot && !roster.Any(pawn => ReferenceEquals(pawn, handle.displaced)))
+                    roster[slot] = handle.displaced;
+                roster.RemoveAll(pawn => ReferenceEquals(pawn, handle.parent));
+            }
+            if (handle.detachStarted && !restoreSlot) roster.RemoveAll(pawn => ReferenceEquals(pawn, handle.displaced));
+        }
+
+        private static void RestoreInvitedParent(InviteTransfer handle)
+        {
+            Pawn parent = handle.parent;
+            Lord lord = handle.lord;
+            if (PawnUtility.IsKidnappedPawn(parent) || !SafeCustody(parent, lord)) return;
+            if (HasSpawnedMapCustody(parent, handle.visit.map) && (parent.lord == lord || parent.lord == null))
+            {
+                if (parent.lord == lord) lord.RemovePawn(parent);
+                if (DetachedOnVisitMap(handle, parent) && SafeCustody(parent, lord))
+                    parent.DeSpawn();
+            }
+            if (!LivingUnowned(parent) || parent.lord != null || !SafeCustody(parent, lord)) return;
+            if (!handle.guestRestored)
+            {
+                handle.restoreGuest?.Invoke();
+                handle.guestRestored = true;
+            }
+            if (SafeCustody(parent, lord)) ReleaseInvitedPawn(parent, null, handle.retainedInWorld);
+        }
+
+        internal static void ReleaseCommittedTransfer(InviteTransfer handle)
+        {
+            if (handle == null || !handle.committed) return;
+            if (handle.held.Contains(handle.displaced))
+            {
+                handle.held.Remove(handle.displaced);
+                ReleaseInvitedPawn(handle.displaced, handle.lord);
+            }
+        }
+
+        internal static void ReconcileCommittedTransfer(InviteTransfer handle)
+        {
+            if (handle?.committed != true) return;
+            ReleaseCommittedTransfer(handle);
+            ReconcileVisitPawn(handle.parent, handle.lord);
+            ReleaseInvitedPawn(handle.displaced, handle.lord);
+        }
+
+        internal static void ReconcileVisitPawn(Pawn pawn, Lord lord)
+        {
+            ReleaseInvitedPawn(pawn, lord);
+            if (LivingUnowned(pawn)) HospitalityCompat.ClearRetiredGuestLord(pawn, lord);
+        }
+
+        private static bool LivingUnowned(Pawn pawn) => pawn is { Spawned: false, Destroyed: false, Dead: false, Discarded: false, holdingOwner: null };
+
+        private static void ReleaseInvitedPawn(Pawn pawn, Lord oldLord, bool retain = false)
+        {
+            if (!LivingUnowned(pawn) || PawnUtility.IsKidnappedPawn(pawn)) return;
+            Lord reportedLord = pawn.GetLord();
+            if (!LivingUnowned(pawn) || pawn.IsPrisoner || pawn.IsSlave || pawn.teleporting
+                || Invitations.InKidnapCustody(pawn) || Invitations.InBorrowedCustody(pawn)) return;
+            if (oldLord != null && reportedLord == oldLord && pawn.lord == oldLord)
+            {
+                oldLord.ownedPawns.Remove(pawn);
+                pawn.lord = null;
+                if (pawn.mindState != null) pawn.mindState.duty = null;
+            }
+            else if (reportedLord != null || pawn.lord != null) return;
+            if (!HasWorldCustody(pawn))
+                Find.WorldPawns.PassToWorld(pawn, retain ? PawnDiscardDecideMode.KeepForever : PawnDiscardDecideMode.Decide);
+            else if (retain) Find.WorldPawns.ForcefullyKeptPawns.Add(pawn);
         }
     }
 }

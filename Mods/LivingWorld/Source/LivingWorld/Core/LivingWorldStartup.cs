@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using HarmonyLib;
 using Verse;
 
@@ -13,19 +14,32 @@ namespace LivingWorld
 
         static LivingWorldStartup()
         {
-            Commodities.Init();
-            SettlementCompInjector.Inject();
-            RoadCompInjector.Inject();
-            SiegeCompInjector.Inject();
-            Bridge.SwapWorkers();
-            MilitaryAid.SwapWorker();
+            Step("commodity registry", () =>
+            {
+                Commodities.Init();
+                RefreshSimulationReady();
+                if (!SimulationReady) LWLog.Warning("world simulation unavailable: required tuning, commodity or settlement tier defs are missing");
+            });
+            Step("party defs", PartyBudget.VerifyDefs);
+            Step("settlement comps", SettlementCompInjector.Inject);
+            Step("road comps", RoadCompInjector.Inject);
+            Step("siege comps", SiegeCompInjector.Inject);
+            Step("storyteller worker declarations", Bridge.SwapWorkers);
+            Step("aid worker declaration", MilitaryAid.SwapWorker);
             var harmony = new Harmony(HarmonyId);
-            PatchAllSafely(harmony);
-            MilitaryAid.CheckPatched(harmony);
-            RequestedTraders.CheckPatched(harmony);
-            HospitalityCompat.Init(harmony);
-            // The player's performance log (setting): times our systems and known heavy mods, one CSV line per day.
-            if (LivingWorldMod.Stored.perfLog) PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false);
+            Type[] types = PatchTypes();
+            RuntimeCompatProbe.RegisterWithRuntimeTrace(LivingWorldMod.Stored.runtimeCompatProbe, types, () =>
+            {
+                PatchAllSafely(harmony, types);
+                Step("military aid hooks", () => MilitaryAid.CheckPatched(harmony));
+                Step("requested trader hooks", () => RequestedTraders.CheckPatched(harmony));
+                Step("Hospitality adapter", () => HospitalityCompat.Init(harmony));
+                Step("storyteller workers", Bridge.VerifyWorkers);
+                Step("aid worker", MilitaryAid.VerifyWorker);
+                // The player's performance log (setting): times our systems and known heavy mods, one CSV line per day.
+                if (LivingWorldMod.Stored.perfLog)
+                    Step("performance log", () => PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false));
+            }, RuntimeCompatProbe.Prepare, RuntimeCompatProbe.Install);
             Testing.AutoTest.CheckCommandLine();
             if (Testing.AutoTest.Active)
             {
@@ -43,8 +57,11 @@ namespace LivingWorld
                 Testing.TributaryChecks.RegisterTributaries();
                 Testing.AgencyChecks.Register();
                 Testing.CommissionChecks.Register();
+                Testing.KnownVoicesChecks.Register();
                 Testing.AgencyCampaign.Register();
                 Testing.LegibilityChecks.Register(); // before NewsChecks: its cases run first, its checks before the last one
+                Testing.CommsHubChecks.Register(); // diplomacy plan only, after the other diplomacy checks
+                Testing.NoticesChecks.Register();
                 Testing.NewsChecks.Register(); // last: its last check prepares the run's world for removal
                 Testing.Patch_StartJob_Diagnostics.Apply(harmony);
                 Testing.Patch_Storyteller_NoRoadTestCaravans.Apply(harmony);
@@ -69,15 +86,44 @@ namespace LivingWorld
             Log.Message("[LivingWorld] loaded");
         }
 
+        internal static bool SimulationReady { get; private set; }
+
+        internal static void RefreshSimulationReady() =>
+            SimulationReady = Tuning.T != null && LWDefOf.LW_Food != null && LWDefOf.LW_Weapons != null
+                && LWDefOf.LW_Medicine != null && CompSettlementLife.TierFor(0f) != null;
+
+        internal static void Step(string name, Action apply)
+        {
+            try { apply(); }
+            catch (Exception e) { LWLog.Warning($"{name} unavailable: {e.GetBaseException().Message}"); }
+        }
+
+        private static Type[] PatchTypes()
+        {
+            try { return typeof(LivingWorldStartup).Assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException e)
+            {
+                foreach (Exception failure in e.LoaderExceptions ?? Array.Empty<Exception>())
+                    if (failure != null) LWLog.Warning($"patch type unavailable: {failure.GetBaseException().Message}");
+                return e.Types;
+            }
+            catch (Exception e)
+            {
+                LWLog.Warning($"patch discovery unavailable: {e.GetBaseException().Message}");
+                return Array.Empty<Type>();
+            }
+        }
+
         /// <summary>Patches class by class so one broken target (game update) does not disable every other patch.</summary>
-        private static void PatchAllSafely(Harmony harmony)
+        private static void PatchAllSafely(Harmony harmony, Type[] types)
         {
             int ok = 0, failed = 0;
-            foreach (Type type in typeof(LivingWorldStartup).Assembly.GetTypes())
+            foreach (Type type in types)
             {
-                if (!type.IsDefined(typeof(HarmonyPatch), false)) continue;
+                if (type == null) continue;
                 try
                 {
+                    if (!type.IsDefined(typeof(HarmonyPatch), false)) continue;
                     harmony.CreateClassProcessor(type).Patch();
                     ok++;
                 }
@@ -87,7 +133,7 @@ namespace LivingWorld
                     LWLog.Error($"patch {type.Name} failed: {e.GetBaseException().Message}");
                 }
             }
-            LWLog.Message($"harmony: {ok} patch classes applied, {failed} failed");
+            LWLog.Message($"harmony: {ok} patch classes processed, {failed} failed");
             PatchFailures = failed;
         }
     }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Dipl_PeaceRoute>The envoy leaves from {PAYER}, which pays for any gift, and reaches {TOWN} in about {ETA}. Current relations: {RELATION}.</LW_Dipl_PeaceRoute>
+  <LW_Dipl_PeaceEstimate>These are today's odds. The faction decides on arrival based on war weariness, the gift, grudges, relative strength and disposition.</LW_Dipl_PeaceEstimate>
+  <LW_Dipl_PeaceCap>Peace is blocked while this faction's maximum goodwill is {0}.</LW_Dipl_PeaceCap>
+  <LW_Dipl_PeaceUnavailable>Peace odds are unavailable until this faction's goodwill is known.</LW_Dipl_PeaceUnavailable>
+</LanguageData>

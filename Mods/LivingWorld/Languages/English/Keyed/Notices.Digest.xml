@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_DigestPlunders>{TOWN} was plundered {COUNT} (latest: {DATE}).</LW_DigestPlunders>
+  <LW_DigestPlundersOneAttacker>{TOWN} was plundered {COUNT} by {FACTION} (latest: {DATE}).</LW_DigestPlundersOneAttacker>
+  <LW_DigestPlundersWithAttackers>{TOWN} was plundered {COUNT}, {ATTACKERS} (latest: {DATE}).</LW_DigestPlundersWithAttackers>
+  <LW_DigestPlundersBy>{COUNT} by {FACTION}</LW_DigestPlundersBy>
+  <LW_DigestPlundersOnce>once</LW_DigestPlundersOnce>
+  <LW_DigestPlundersTwice>twice</LW_DigestPlundersTwice>
+  <LW_DigestPlundersTimes>{0} times</LW_DigestPlundersTimes>
+  <LW_DigestPlundersUnknownTown>A town</LW_DigestPlundersUnknownTown>
+</LanguageData>

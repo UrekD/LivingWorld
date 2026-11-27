@@ -176,7 +176,8 @@ foreach (string f in Directory.EnumerateFiles(Path.Combine(modDir, "Defs"), "*.x
     foreach (XElement e in doc.Root!.Elements())
     {
         Type t = FindType(e.Name.LocalName);
-        if (t == null) { Report(f, e, $"unknown def type '{e.Name.LocalName}'"); continue; }
+        // Vanilla's loader honours a top-level MayRequire: a def of another mod's type is dropped when that mod is absent.
+        if (t == null) { if (e.Attribute("MayRequire") == null) Report(f, e, $"unknown def type '{e.Name.LocalName}'"); continue; }
         string parent = e.Attribute("ParentName")?.Value;
         if (parent != null && !abstractNames.Contains(parent)) Report(f, e, $"unknown ParentName '{parent}'");
         CheckFields(f, e, t);

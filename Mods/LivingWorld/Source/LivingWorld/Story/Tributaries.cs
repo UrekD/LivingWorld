@@ -66,6 +66,7 @@ namespace LivingWorld
         /// <summary>The convoy sent last (a tribute party id); payments made, payments that fell short, and the worth (silver and goods) delivered.</summary>
         public int convoyPartyId = -1, payments, missed;
         public float paidTotal;
+        public int lastPaymentTick = FactionState.Never, lastShortTick = FactionState.Never;
         public int lastWarningTick = FactionState.Never, lastGiftTick = FactionState.Never, lastRateTick = FactionState.Never;
         /// <summary>Simulated days (real days times the pace, as unrest moves) since the rate was last changed; a record that never changed it stands at <see cref="RateOpen"/>, so its first change is free.</summary>
         public float rateDays = RateOpen;
@@ -76,6 +77,9 @@ namespace LivingWorld
         public int lastThreatLetterTick = FactionState.Never;
         /// <summary>The wars (ids) the colony was told of for this town, by letter or message: a war is told once, whoever calls the hook again, across a load and after the letter has left the stack.</summary>
         public List<int> toldWars = new List<int>();
+        public const string KeepGoods = "*keep";
+        /// <summary>null: automatic; <see cref="KeepGoods"/>; else a requestable CommodityDef's defName. For the next payment only (Pay clears it). Saved "tr_goods".</summary>
+        public string goodsRequest;
 
         public bool Live => state == TributaryState.Yielded || state == TributaryState.Held;
 
@@ -112,6 +116,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref payments, "tr_payments");
             Scribe_Values.Look(ref missed, "tr_missed");
             Scribe_Values.Look(ref paidTotal, "tr_paidTotal");
+            Scribe_Values.Look(ref lastPaymentTick, "tr_lastPayment", FactionState.Never);
+            Scribe_Values.Look(ref lastShortTick, "tr_lastShort", FactionState.Never);
             Scribe_Values.Look(ref lastWarningTick, "tr_lastWarning", FactionState.Never);
             Scribe_Values.Look(ref lastGiftTick, "tr_lastGift", FactionState.Never);
             Scribe_Values.Look(ref lastRateTick, "tr_lastRate", FactionState.Never);
@@ -120,6 +126,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref abandonedUntilTick, "tr_abandonedUntil", FactionState.Never);
             Scribe_Values.Look(ref lastThreatLetterTick, "tr_lastThreat", FactionState.Never);
             Scribe_Collections.Look(ref toldWars, "tr_toldWars", LookMode.Value);
+            Scribe_Values.Look(ref goodsRequest, "tr_goods");
             if (Scribe.mode == LoadSaveMode.LoadingVars)
             {
                 rate = rt > (byte)TributeRate.Heavy ? TributeRate.Normal : (TributeRate)rt;
@@ -132,8 +139,32 @@ namespace LivingWorld
                 raiders ??= new List<Pawn>();
                 raiders.RemoveAll(p => p == null);
                 toldWars ??= new List<int>();
+                if (goodsRequest != null && goodsRequest != KeepGoods && !Tributaries.Requestable(DefDatabase<CommodityDef>.GetNamedSilentFail(goodsRequest))) goodsRequest = null;
             }
         }
+    }
+
+    /// <summary>What the colony asked of a held town's next payment: its own choice, no goods, or one commodity. Never saved.</summary>
+    public enum GoodsAsk : byte { Auto, Keep, Commodity }
+
+    /// <summary>Why an asked commodity sends no goods. Never saved.</summary>
+    public enum GoodsShort : byte { None, NoSurplus, TooLittle, NotMade }
+
+    /// <summary>The goods of a payment (or of its preview): the one selection the payment and the lines the colony reads share.</summary>
+    public struct GoodsPick
+    {
+        public GoodsAsk ask;
+        /// <summary>The asked commodity (Commodity, also when short), or the automatic choice; null for Keep and for none. Test <see cref="Any"/>, not this.</summary>
+        public CommodityDef commodity;
+        public TributeGoods.GoodsPlan plan;
+        /// <summary>Commodity units debited and carried.</summary>
+        public float units;
+        /// <summary>Commodity only.</summary>
+        public GoodsShort shortage;
+        /// <summary>Commodity: the stock of the asked commodity, and 1.2 times its target stock (what the town keeps).</summary>
+        public float stock, kept;
+
+        public bool Any => plan.Any && units > 0f;
     }
 
     /// <summary>
@@ -166,6 +197,8 @@ namespace LivingWorld
         internal static readonly List<string> TestProblems = new List<string>();
         /// <summary>Requested +20 goodwill changes with enemies of a town's old masters, over the game's life (the deed must run once).</summary>
         internal static int StatEnemyBonus;
+        /// <summary>Payments whose asked commodity was short (reset in <see cref="ResetStatics"/>).</summary>
+        internal static int StatAskShort;
         /// <summary>Memes the client's kind must have, as a modded kind could demand (the old faith is checked against them).</summary>
         internal static List<MemeDef> TestForcedMemes;
         /// <summary>Forces the roll of a revolt (true: the town rises, false: it never does), and the choice between going back to its old masters and breaking free.</summary>
@@ -179,6 +212,7 @@ namespace LivingWorld
         {
             pendingChoice.Clear();
             razeChosen.Clear();
+            StatAskShort = 0;
             mapsTick = mapsCount = -1;
             TestChoice = null;
             TestFailAt = null;
@@ -389,6 +423,7 @@ namespace LivingWorld
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null) return true;
             TributaryRecord y = YieldedFor(comp, s.ID);
+            if (!comp.CanAllocate) return y == null || s.Faction?.loadID != y.oldFactionId;
             if (y != null)
             {
                 // Yielded: never destroyed while it is the old masters' and its map lives. The defeat is judged at the map's removal.
@@ -602,6 +637,7 @@ namespace LivingWorld
         {
             r.state = to;
             r.endedTicks = SimClock.Now;
+            r.goodsRequest = null;
             string town = r.townName;
             ReturnAccrued(comp, r, s);
             // Tribute on the road is only ever delivered to a colony its client is still a friend of.
@@ -677,7 +713,10 @@ namespace LivingWorld
         internal static void Notify_PreparedForRemoval(LivingWorldComponent comp)
         {
             foreach (TributaryRecord r in comp.tributaries.ToArray())
+            {
+                r.goodsRequest = null;
                 if (r.state == TributaryState.Yielded) PrepareYielded(comp, r);
+            }
             pendingChoice.Clear();
             razeChosen.Clear();
         }
@@ -1077,7 +1116,7 @@ namespace LivingWorld
         /// <summary>The old masters want the town back: a war between them and the client, unless they are gone or at peace with it (or one is already on record).</summary>
         private static void StageWar(LivingWorldComponent comp, TributaryRecord r, Faction old, Faction client)
         {
-            if (r.resubmit || old == null || old.defeated || !old.HostileTo(client)) return;
+            if (!comp.CanAllocate || r.resubmit || old == null || old.defeated || !old.HostileTo(client)) return;
             War w = Diplomacy.ActiveWar(comp, client, old) ?? Diplomacy.StartWar(comp, client, old, "LW_WarCause_Reconquest".Translate(r.townName).Resolve(), ancient: false, announce: false);
             if (w.chronicleId < 0) w.chronicleId = r.chronicleId;
             r.reconquestWarId = w.id;
@@ -1108,6 +1147,7 @@ namespace LivingWorld
             if (r == null || comp == null || r.state != TributaryState.Held) return;
             r.state = TributaryState.Released;
             r.endedTicks = SimClock.Now;
+            r.goodsRequest = null;
             Faction client = comp.FactionById(r.clientFactionId);
             client?.TryAffectGoodwillWith(Faction.OfPlayer, 15, canSendMessage: false, canSendHostilityLetter: false);
             var s = LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement;
@@ -1285,6 +1325,190 @@ namespace LivingWorld
             Messages.Message("LW_Tributary_GiftSent".Translate(price, r.townName), new GlobalTargetInfo(s), MessageTypeDefOf.PositiveEvent, historical: false);
         }
 
+        // -- Goods requests --
+
+        /// <summary>A commodity the colony may ask a town for: the filter the automatic pick applies (it can be made into things and has a price).</summary>
+        public static bool Requestable(CommodityDef c) => c != null && !c.commissionGoods.NullOrEmpty() && c.silverPerUnit > 0f;
+
+        /// <summary>What the record asks of its next payment: automatic unless a held town has a request that still names a requestable commodity (or keep).</summary>
+        public static GoodsAsk AskOf(TributaryRecord r, out CommodityDef asked)
+        {
+            asked = null;
+            if (r == null || r.state != TributaryState.Held || r.goodsRequest == null) return GoodsAsk.Auto;
+            if (r.goodsRequest == TributaryRecord.KeepGoods) return GoodsAsk.Keep;
+            CommodityDef c = DefDatabase<CommodityDef>.GetNamedSilentFail(r.goodsRequest);
+            if (!Requestable(c)) return GoodsAsk.Auto;
+            asked = c;
+            return GoodsAsk.Commodity;
+        }
+
+        /// <summary>
+        /// The goods of a payment (or of its preview) for what was asked: the automatic pick, none (keep), or the one asked commodity at the same reserve, share, cap
+        /// and tech, with no fallback to another commodity. A short ask keeps its commodity and says why it sends nothing.
+        /// </summary>
+        internal static GoodsPick PickGoods(CompSettlementLife life, float avgShare, TechLevel tech, GoodsAsk ask, CommodityDef asked)
+        {
+            if (ask == GoodsAsk.Keep) return new GoodsPick { ask = GoodsAsk.Keep };
+            if (ask == GoodsAsk.Commodity && Requestable(asked)) return PickAsked(life, avgShare, tech, asked);
+            var pick = new GoodsPick { ask = GoodsAsk.Auto };
+            if (avgShare <= 0f) return pick;
+            var candidates = new List<(CommodityDef c, float surplus)>();
+            foreach (CommodityDef c in Commodities.All)
+            {
+                if (c.commissionGoods.NullOrEmpty() || c.silverPerUnit <= 0f) continue;
+                float surplus = life.Stock(c) - 1.2f * life.TargetStock(c);
+                if (surplus > 0f) candidates.Add((c, surplus));
+            }
+            candidates.Sort((a, b) =>
+            {
+                bool sa = a.c == life.specialty, sb = b.c == life.specialty;
+                if (sa != sb) return sa ? -1 : 1;
+                int byValue = (b.surplus * b.c.silverPerUnit).CompareTo(a.surplus * a.c.silverPerUnit);
+                return byValue != 0 ? byValue : string.CompareOrdinal(a.c.defName, b.c.defName);
+            });
+            foreach ((CommodityDef c, float surplus) in candidates)
+            {
+                float want = Mathf.Min(avgShare * surplus, Tuning.T.tributeGoodsMaxValue / c.silverPerUnit);
+                TributeGoods.GoodsPlan p = TributeGoods.Plan(c, want * c.silverPerUnit, tech);
+                if (!p.Any) continue;
+                pick.commodity = c;
+                pick.plan = p;
+                pick.units = Mathf.Min(surplus, p.madeValue / c.silverPerUnit);
+                return pick;
+            }
+            return pick;
+        }
+
+        private static GoodsPick PickAsked(CompSettlementLife life, float avgShare, TechLevel tech, CommodityDef asked)
+        {
+            float stock = life.Stock(asked), kept = 1.2f * life.TargetStock(asked), surplus = stock - kept;
+            var pick = new GoodsPick { ask = GoodsAsk.Commodity, commodity = asked, stock = stock, kept = kept };
+            if (surplus <= 0f)
+            {
+                pick.shortage = GoodsShort.NoSurplus;
+                return pick;
+            }
+            float cap = Tuning.T.tributeGoodsMaxValue;
+            TributeGoods.GoodsPlan one = TributeGoods.Plan(asked, cap, tech);
+            if (!one.Any)
+            {
+                pick.shortage = GoodsShort.NotMade;
+                return pick;
+            }
+            float want = Mathf.Min(avgShare * surplus, cap / asked.silverPerUnit);
+            TributeGoods.GoodsPlan p = avgShare > 0f ? TributeGoods.Plan(asked, want * asked.silverPerUnit, tech) : default;
+            if (!p.Any)
+            {
+                // The item it would make is named for the line (its count stays 0: no goods).
+                pick.plan = new TributeGoods.GoodsPlan { def = one.def, stuff = one.stuff };
+                pick.shortage = GoodsShort.TooLittle;
+                return pick;
+            }
+            pick.plan = p;
+            pick.units = Mathf.Min(surplus, p.madeValue / asked.silverPerUnit);
+            return pick;
+        }
+
+        /// <summary>Why the colony cannot ask this town for goods now (null: it can). A request holds until the payment it was made for.</summary>
+        public static string CannotAskGoods(TributaryRecord r, Settlement s)
+        {
+            CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
+            if (r == null || r.state != TributaryState.Held || life == null || !life.initialized || !Enabled) return "LW_Tributary_NoLongerApplies".Translate().Resolve();
+            if (ColonyFor(s).map == null) return "LW_Tributary_NoColony".Translate().Resolve();
+            if (r.rate == TributeRate.Suspended) return "LW_Tab_Tribute_Suspended".Translate().Resolve();
+            if (!Demanded(r, s)) return "LW_Tributary_NoColony".Translate().Resolve();
+            return r.goodsRequest != null ? "LW_Tributary_GoodsLocked".Translate(CountLabel.Days(DaysToPayment(r))).Resolve() : null;
+        }
+
+        /// <summary>Asks for one commodity (or none) in the next payment. Refused, with a message and no write, while the town cannot be asked.</summary>
+        public static void AskGoods(TributaryRecord r, GoodsAsk ask, CommodityDef c)
+        {
+            var s = r == null ? null : LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement;
+            string why = ask == GoodsAsk.Auto || (ask == GoodsAsk.Commodity && !Requestable(c)) ? "LW_Tributary_NoLongerApplies".Translate().Resolve() : CannotAskGoods(r, s);
+            if (why != null)
+            {
+                Messages.Message(why, MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
+            r.goodsRequest = ask == GoodsAsk.Keep ? TributaryRecord.KeepGoods : c.defName;
+        }
+
+        /// <summary>The choices of the Goods button: its own choice (the one now), keep, then every requestable commodity with what it would send.</summary>
+        internal static List<FloatMenuOption> GoodsOptions(TributaryRecord r)
+        {
+            var options = new List<FloatMenuOption>
+            {
+                new FloatMenuOption("LW_Tributary_GoodsAutoOption".Translate().Resolve() + " " + "LW_Tributary_RateCurrent".Translate(), null),
+                new FloatMenuOption("LW_Tributary_GoodsKeepOption".Translate(), () => AskGoods(r, GoodsAsk.Keep, null)),
+            };
+            foreach (CommodityDef c in Commodities.All)
+            {
+                if (!Requestable(c)) continue;
+                CommodityDef chosen = c;
+                EstimateNextPayment(r, GoodsAsk.Commodity, c, out GoodsPick pick);
+                options.Add(new FloatMenuOption(OptionLabel(c, pick), () => AskGoods(r, GoodsAsk.Commodity, chosen)));
+            }
+            return options;
+        }
+
+        private static string OptionLabel(CommodityDef c, GoodsPick pick)
+        {
+            if (pick.Any) return "LW_Tributary_GoodsOption".Translate(c.label, pick.plan.count, pick.plan.def.label).Resolve();
+            switch (pick.shortage)
+            {
+                case GoodsShort.NoSurplus: return "LW_Tributary_GoodsOptionShort".Translate(c.label, Mathf.RoundToInt(pick.stock), Mathf.RoundToInt(pick.kept)).Resolve();
+                case GoodsShort.TooLittle: return "LW_Tributary_GoodsOptionTooLittle".Translate(c.label, pick.plan.def?.label ?? c.label).Resolve();
+                default: return "LW_Tributary_GoodsOptionNotMade".Translate(c.label).Resolve();
+            }
+        }
+
+        /// <summary>The ask as the Goods button names it.</summary>
+        private static string AskLabel(TributaryRecord r)
+        {
+            GoodsAsk ask = AskOf(r, out CommodityDef asked);
+            return ask == GoodsAsk.Keep ? "LW_Tributary_GoodsKeep".Translate().Resolve() : ask == GoodsAsk.Commodity ? asked.label : "LW_Tributary_GoodsAuto".Translate().Resolve();
+        }
+
+        /// <summary>
+        /// What the tab says of the next payment's goods. Tribute demanded: the next payment (silver and the items), what was asked of the goods, and why an asked
+        /// commodity would send none. Otherwise only the ask, when one is pending.
+        /// </summary>
+        internal static List<string> GoodsLines(TributaryRecord r, Settlement s)
+        {
+            var lines = new List<string>();
+            GoodsAsk ask = AskOf(r, out CommodityDef asked);
+            if (!Demanded(r, s))
+            {
+                if (ask != GoodsAsk.Auto) lines.Add(AskLine(ask, asked));
+                return lines;
+            }
+            int silver = EstimateNextPayment(r, ask, asked, out GoodsPick pick);
+            string soon = CountLabel.Days(DaysToPayment(r));
+            lines.Add(pick.Any ? "LW_Tab_Tribute_NextGoods".Translate(soon, silver, pick.plan.count, pick.plan.def.label).Resolve() : "LW_Tab_Tribute_Next".Translate(soon, silver).Resolve());
+            lines.Add(AskLine(ask, asked));
+            if (ask == GoodsAsk.Commodity && pick.shortage != GoodsShort.None)
+                switch (pick.shortage)
+                {
+                    case GoodsShort.NoSurplus: lines.Add("LW_Tab_Tribute_GoodsShort".Translate(asked.label, Mathf.RoundToInt(pick.stock), Mathf.RoundToInt(pick.kept)).Resolve()); break;
+                    case GoodsShort.TooLittle: lines.Add("LW_Tab_Tribute_GoodsTooLittle".Translate(asked.label, pick.plan.def?.label ?? asked.label).Resolve()); break;
+                    default: lines.Add("LW_Tab_Tribute_GoodsNotMade".Translate(asked.label).Resolve()); break;
+                }
+            return lines;
+        }
+
+        private static string AskLine(GoodsAsk ask, CommodityDef asked) =>
+            ask == GoodsAsk.Keep ? "LW_Tab_Tribute_GoodsKept".Translate().Resolve() : ask == GoodsAsk.Commodity ? "LW_Tab_Tribute_GoodsAsked".Translate(asked.label).Resolve() : "LW_Tab_Tribute_GoodsAuto".Translate().Resolve();
+
+        /// <summary>The clause an owed row of the open matters carries while a request is pending (null: none, nothing is read but the record and the stores).</summary>
+        internal static string GoodsClause(TributaryRecord r)
+        {
+            GoodsAsk ask = AskOf(r, out CommodityDef asked);
+            if (ask == GoodsAsk.Auto) return null;
+            if (ask == GoodsAsk.Keep) return "LW_Matter_TributeKept".Translate().Resolve();
+            EstimateNextPayment(r, ask, asked, out GoodsPick pick);
+            return (pick.shortage != GoodsShort.None ? "LW_Matter_TributeShort" : "LW_Matter_TributeAsked").Translate(asked.label).Resolve();
+        }
+
         // -- The day --
 
         public static void DailyStepSafe(LivingWorldComponent comp, float pace)
@@ -1354,42 +1578,14 @@ namespace LivingWorld
             r.accrualDays += pace;
         }
 
-        /// <summary>
-        /// The goods of a payment: of the commodities the town has a surplus of (above 1.2 times its target stock) that can be made into things, its
-        /// specialty first, else the most valuable surplus (ties by name); at the period's average share of the surplus and worth at most the cap. The first
-        /// that makes at least one item. False: silver only.
-        /// </summary>
+        /// <summary>The automatic pick (see the pick for an ask): false means silver only.</summary>
         internal static bool PickGoods(CompSettlementLife life, float avgShare, TechLevel tech, out CommodityDef goods, out TributeGoods.GoodsPlan plan, out float units)
         {
-            goods = null;
-            plan = default;
-            units = 0f;
-            if (avgShare <= 0f) return false;
-            var candidates = new List<(CommodityDef c, float surplus)>();
-            foreach (CommodityDef c in Commodities.All)
-            {
-                if (c.commissionGoods.NullOrEmpty() || c.silverPerUnit <= 0f) continue;
-                float surplus = life.Stock(c) - 1.2f * life.TargetStock(c);
-                if (surplus > 0f) candidates.Add((c, surplus));
-            }
-            candidates.Sort((a, b) =>
-            {
-                bool sa = a.c == life.specialty, sb = b.c == life.specialty;
-                if (sa != sb) return sa ? -1 : 1;
-                int byValue = (b.surplus * b.c.silverPerUnit).CompareTo(a.surplus * a.c.silverPerUnit);
-                return byValue != 0 ? byValue : string.CompareOrdinal(a.c.defName, b.c.defName);
-            });
-            foreach ((CommodityDef c, float surplus) in candidates)
-            {
-                float want = Mathf.Min(avgShare * surplus, Tuning.T.tributeGoodsMaxValue / c.silverPerUnit);
-                TributeGoods.GoodsPlan p = TributeGoods.Plan(c, want * c.silverPerUnit, tech);
-                if (!p.Any) continue;
-                goods = c;
-                plan = p;
-                units = Mathf.Min(surplus, p.madeValue / c.silverPerUnit);
-                return true;
-            }
-            return false;
+            GoodsPick pick = PickGoods(life, avgShare, tech, GoodsAsk.Auto, null);
+            goods = pick.Any ? pick.commodity : null;
+            plan = pick.Any ? pick.plan : default;
+            units = pick.Any ? pick.units : 0f;
+            return pick.Any;
         }
 
         /// <summary>A payment falls due: the silver in tens, the goods out of the town's stock, a message when it fell short, then on its way.</summary>
@@ -1399,17 +1595,25 @@ namespace LivingWorld
             int silver = Mathf.FloorToInt(r.accruedSilver / 10f) * 10;
             bool fellShort = silver < 0.5f * (silver + r.arrears);
             TechLevel tech = KnowHow.Effective(client);
-            bool anyGoods = PickGoods(life, avgShare, tech, out CommodityDef goods, out TributeGoods.GoodsPlan plan, out float units);
-            if (anyGoods) life.stock[goods.index] = Mathf.Max(0f, life.stock[goods.index] - units);
+            GoodsPick pick = PickGoods(life, avgShare, tech, AskOf(r, out CommodityDef asked), asked);
+            bool anyGoods = pick.Any;
+            if (anyGoods) life.stock[pick.commodity.index] = Mathf.Max(0f, life.stock[pick.commodity.index] - pick.units);
             r.accruedSilver -= silver; // what does not make a ten stays accrued
             if (fellShort)
             {
                 r.missed++;
+                r.lastShortTick = SimClock.Now;
                 Messages.Message("LW_Tribute_Short".Translate(r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.NegativeEvent, historical: false);
             }
+            if (pick.ask == GoodsAsk.Commodity && pick.shortage != GoodsShort.None)
+            {
+                StatAskShort++;
+                Messages.Message("LW_Tribute_AskShort".Translate(r.townName, pick.commodity.label), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent, historical: false);
+            }
+            r.goodsRequest = null; // a request is for one payment, whatever it carried
             r.accrualDays = r.shareDays = r.arrears = 0f;
             if (silver <= 0 && !anyGoods) return;
-            Dispatch(r, town, life, client, silver, anyGoods ? goods : null, units, tech);
+            Dispatch(r, town, life, client, silver, anyGoods ? pick.commodity : null, pick.units, tech);
         }
 
         /// <summary>The payment goes to the nearest colony: by a convoy when it can be reached on the map and there is room for one, else at once by drop pods.</summary>
@@ -1426,7 +1630,7 @@ namespace LivingWorld
             var cargo = new float[Commodities.Count];
             if (goods != null) cargo[goods.index] = units;
             LivingWorldSettings settings = LivingWorldMod.Settings;
-            if (reachable && settings.worldParties && !TestNoParty && WorldParty.All.Count < settings.maxParties)
+            if (reachable && PartyBudget.CanMake(LWPartyDefOf.LW_Tribute) && settings.worldParties && !TestNoParty && WorldParty.All.Count < settings.maxParties)
             {
                 WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Tribute, client, town, map.Parent);
                 p.silver = silver;
@@ -1501,6 +1705,7 @@ namespace LivingWorld
                     {
                         r.paidTotal += delivered;
                         r.payments++;
+                        r.lastPaymentTick = SimClock.Now;
                     }
                     return;
                 }
@@ -1508,31 +1713,52 @@ namespace LivingWorld
             {
                 r.paidTotal += made + silver;
                 r.payments++;
+                r.lastPaymentTick = SimClock.Now;
             }
             string what = silver > 0 && goodsText != null ? "LW_Tribute_SilverAndGoods".Translate(silver, goodsText).Resolve() : silver > 0 ? "LW_Tribute_Silver".Translate(silver).Resolve() : goodsText;
             Messages.Message("LW_Tribute_Arrived".Translate(town?.Label ?? r?.townName ?? "?", what), placed.Count > 0 ? new LookTargets(placed) : new LookTargets(map.Parent), MessageTypeDefOf.PositiveEvent, historical: false);
         }
 
-        /// <summary>A rough look at the next payment: what has accrued plus the days left at today's rate, and the goods the surplus would give. For the lines the colony reads.</summary>
+        /// <summary>A rough look at the next payment: what has accrued plus the days left at today's rate, and the goods the surplus would give (units of the commodity). For the lines the colony reads.</summary>
         public static int EstimateNextPayment(TributaryRecord r, out CommodityDef goods, out float units)
         {
-            goods = null;
-            units = 0f;
+            int silver = EstimateNextPayment(r, out GoodsPick pick);
+            goods = pick.Any ? pick.commodity : null;
+            units = pick.Any ? pick.units : 0f;
+            return silver;
+        }
+
+        /// <summary>The next payment with the goods of what the record asks.</summary>
+        public static int EstimateNextPayment(TributaryRecord r, out GoodsPick goods)
+        {
+            GoodsAsk ask = AskOf(r, out CommodityDef asked);
+            return EstimateNextPayment(r, ask, asked, out goods);
+        }
+
+        /// <summary>
+        /// The one preview: the next payment's silver, and the goods <see cref="PickGoods(CompSettlementLife, float, TechLevel, GoodsAsk, CommodityDef)"/> would pick today for the ask given.
+        /// Reads only: a client with no state yet gives 0 and no goods (nothing here makes a state or draws a number).
+        /// </summary>
+        internal static int EstimateNextPayment(TributaryRecord r, GoodsAsk ask, CommodityDef asked, out GoodsPick goods)
+        {
+            goods = default;
             var s = r == null ? null : LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement;
             CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Faction client = comp?.FactionById(r.clientFactionId);
             if (life == null || client == null || !Demanded(r, s)) return 0;
+            FactionState fs = comp.ExistingStateFor(client);
+            if (fs == null) return 0;
             float pace = LivingWorldMod.Settings.pace;
             LivingWorldTuningDef t = Tuning.T;
             int daysLeft = DaysToPayment(r);
             float share = Share(r.rate);
             // The client pays only what its treasury holds above the reserve, as Accrue takes it.
             float comingDue = daysLeft * share * life.population * t.taxPerCapitaPerDay * (0.4f + life.prosperity) * pace;
-            float silver = r.accruedSilver + Mathf.Min(comingDue, Mathf.Max(0f, (comp.StateFor(client)?.treasury ?? 0f) - t.tributeTreasuryReserve));
+            float silver = r.accruedSilver + Mathf.Min(comingDue, Mathf.Max(0f, fs.treasury - t.tributeTreasuryReserve));
             float days = r.accrualDays + daysLeft * pace;
             float avg = days <= 0f ? share : (r.shareDays + daysLeft * share * pace) / days;
-            if (PickGoods(life, avg, KnowHow.Effective(client), out goods, out TributeGoods.GoodsPlan plan, out units)) units = plan.madeValue / goods.silverPerUnit;
+            goods = PickGoods(life, avg, KnowHow.Effective(client), ask, asked);
             return Mathf.FloorToInt(silver / 10f) * 10;
         }
 
@@ -1636,6 +1862,12 @@ namespace LivingWorld
         /// <summary>How long standing with a town (or leaving it to its fate) steadies (or sours) its people, and how long paid-for defenders do.</summary>
         private const int StandDays = 60, DefendDays = 30, WarLetterDays = 3, ThreatGapDays = 5, ThreatMinTicks = 2500;
 
+        internal static int StoodAsideTick(TributaryRecord r) => r.abandonedUntilTick >= 0
+            ? r.abandonedUntilTick - StandDays * GenDate.TicksPerDay : FactionState.Never;
+
+        internal static bool LiveClientOwns(Faction client, Settlement town) =>
+            client is { defeated: false } && town is { Destroyed: false } && town.Faction == client && !client.HostileTo(Faction.OfPlayer);
+
         /// <summary>The held record of a faction that is a held town's client now (and stands: see <see cref="LiveHeld"/>).</summary>
         private static TributaryRecord HeldOf(Faction f)
         {
@@ -1661,7 +1893,7 @@ namespace LivingWorld
             if (r == null || comp == null || r.state != TributaryState.Held) return false;
             client = comp.FactionById(r.clientFactionId);
             town = TownOf(r);
-            return client != null && !client.defeated && !client.HostileTo(Faction.OfPlayer) && town != null && !town.Destroyed && town.Faction == client;
+            return LiveClientOwns(client, town);
         }
 
         /// <summary>The colony is told of this war for this town: true the first time (it is remembered, saved), false for every call after.</summary>
@@ -1978,6 +2210,7 @@ namespace LivingWorld
         /// <summary>Gizmos of a held town: the rate of tribute, a gift, release.</summary>
         internal static IEnumerable<Gizmo> Gizmos(Settlement s)
         {
+            if (TributaryHistory.Command(s) is { } history) yield return history;
             TributaryRecord r = Enabled ? HeldFor(s) : null;
             if (r == null) yield break;
             bool colony = ColonyFor(s).map != null;
@@ -1992,6 +2225,16 @@ namespace LivingWorld
             if (!colony) rate.Disable("LW_Tributary_NoColony".Translate());
             else if (locked != null) rate.Disable(locked);
             yield return rate;
+            var goods = new Command_Action
+            {
+                defaultLabel = "LW_Tributary_GoodsButton".Translate(AskLabel(r)),
+                defaultDesc = "LW_Tributary_GoodsDesc".Translate(s.Label, Mathf.RoundToInt(Tuning.T.tributeGoodsMaxValue)),
+                icon = ContentFinder<Texture2D>.Get("UI/Commands/FulfillTradeRequest"),
+                action = () => Find.WindowStack.Add(new FloatMenu(GoodsOptions(r))),
+            };
+            string noGoods = CannotAskGoods(r, s);
+            if (noGoods != null) goods.Disable(noGoods);
+            yield return goods;
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
             if (life != null && life.initialized)
             {

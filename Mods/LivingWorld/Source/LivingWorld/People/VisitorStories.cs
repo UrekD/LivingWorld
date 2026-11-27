@@ -52,7 +52,13 @@ namespace LivingWorld
             if (comp.preparedForRemoval || LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return; // a prepared save gains no memory of the mod
             HomeStory story = StoryOf(comp, home);
             ctx.story = (byte)story;
-            ThoughtDef thought = story switch
+            foreach (Pawn p in lord.ownedPawns) ApplyArrivalStory(p, ctx.story);
+        }
+
+        internal static void ApplyArrivalStory(Pawn pawn, byte story)
+        {
+            if (!pawn.RaceProps.Humanlike) return;
+            ThoughtDef thought = (HomeStory)story switch
             {
                 HomeStory.Sacked => LWThoughtDefOf.LW_Visitor_HomeSacked,
                 HomeStory.Starving => LWThoughtDefOf.LW_Visitor_HomeStarving,
@@ -64,13 +70,9 @@ namespace LivingWorld
                 HomeStory.ColonyRaided => LWThoughtDefOf.LW_Visitor_ColonyRaided,
                 _ => null,
             };
-            foreach (Pawn p in lord.ownedPawns)
-            {
-                if (!p.RaceProps.Humanlike) continue;
-                if (thought != null) p.needs?.mood?.thoughts.memories.TryGainMemory(thought);
-                // People from a starving town arrive hungry (and eat or buy food first).
-                if (story == HomeStory.Starving && p.needs?.food != null) p.needs.food.CurLevelPercentage = Mathf.Min(p.needs.food.CurLevelPercentage, 0.25f);
-            }
+            if (thought != null) pawn.needs?.mood?.thoughts.memories.TryGainMemory(thought);
+            if (story == (byte)HomeStory.Starving && pawn.needs?.food != null)
+                pawn.needs.food.CurLevelPercentage = Mathf.Min(pawn.needs.food.CurLevelPercentage, 0.25f);
         }
 
         /// <summary>Hourly: someone from each group tells a colonist nearby about home; old acquaintances greet each other.</summary>

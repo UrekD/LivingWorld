@@ -478,6 +478,44 @@ namespace LivingWorld
         public int hostageRescueDays = 30;
         public int hostageRescueMax = 2;
         public float hostageBreakoutChance = 0.5f;
+        /// <summary>Colonists abroad (Story/Abroad.cs): the goodwill a town must have to be offered; days of a teaching and of a learning stay; the teacher's least level, the share of an age per level and per age of gap (at most abroadTeachMax), days before the same faction is taught again; goodwill and fame for a taught town; experience per day abroad and the flat bonus for a full stay; food and rest are at most this when they come home.</summary>
+        public int abroadMinGoodwill = 25;
+        public int abroadTeachDays = 10;
+        public int abroadLearnDays = 15;
+        public int abroadTeachMinLevel = 6;
+        public float abroadTeachPerLevel = 0.01f;
+        public float abroadTeachMax = 0.2f;
+        public int abroadTeachCooldownDays = 30;
+        public int abroadTeachGoodwill = 10;
+        public float abroadTeachFame = 0.15f;
+        public float abroadLearnXpPerDay = 1500f;
+        public float abroadLearnXpFlat = 1000f;
+        public float abroadBackNeedMax = 0.4f;
+        /// <summary>The call home: days a guard waits at the town; the share of the town's defence per level of the better of Shooting and Melee, and its cap over all guards there; goodwill and fame when the town held.</summary>
+        public int callHomeMaxDays = 6;
+        public float callHomeFactorPerLevel = 0.0125f;
+        public float callHomeFactorCap = 0.25f;
+        public int callHomeGoodwill = 8;
+        public float callHomeFame = 0.2f;
+        /// <summary>Bounties on named people (Story/Bounties.cs): the daily chance of a posting, days between postings, records open at once, days an offer stands, days to hand a captive over, the reward as a share of the colony's threat points (and its floor, ceiling and the share of the poster's treasury it may cost), goodwill for a payment, the poster's least goodwill, and how far from the colony (tiles, as a neighbourhood radius) target and poster lie.</summary>
+        public float bountyChancePerDay = 0.1f;
+        public int bountyGapDays = 20;
+        public int bountyMaxOpen = 2;
+        public int bountyDays = 60;
+        public int bountyHandOverDays = 15;
+        public float bountyThreatFactor = 0.8f;
+        public int bountyMin = 300;
+        public int bountyMax = 3000;
+        public float bountyTreasuryShare = 0.3f;
+        public int bountyGoodwill = 10;
+        public int bountyMinGoodwill = 0;
+        public float bountyRange = 20f;
+        /// <summary>Return of the war dead (Story/WarDead.cs): days a request for a fallen figure's body stands, requests open at once, goodwill for a body returned that the colony did not kill, the most grudge it eases, home town fame.</summary>
+        public int warDeadDays = 60;
+        public int warDeadMaxOpen = 4;
+        public int warDeadGoodwill = 10;
+        public float warDeadGrudgeRelief = 15f;
+        public float warDeadFame = 0.2f;
     }
 
     [DefOf]
@@ -577,6 +615,12 @@ namespace LivingWorld
         public static ChronicleEventDef LW_ColonyArmedBothSides;
         public static ChronicleEventDef LW_ColonyBrokeSiege;
         public static ChronicleEventDef LW_SettlementReclaimed;
+        public static ChronicleEventDef LW_ColonyTaught;
+        public static ChronicleEventDef LW_ColonyDefended;
+        public static ChronicleEventDef LW_BountyPaid;
+        public static ChronicleEventDef LW_BountyHandedOver;
+        public static ChronicleEventDef LW_WarDeadReturned;
+        public static ChronicleEventDef LW_FeudLaidToRest;
 
         static LWChronicleDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWChronicleDefOf));
     }

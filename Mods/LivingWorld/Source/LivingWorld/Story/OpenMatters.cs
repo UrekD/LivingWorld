@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -7,7 +9,9 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>What an open matter is about (the tie-break after the sort tick, in this order). Never saved.</summary>
-    public enum MatterKind : byte { Siege, Commission, Aid, Road, WarRequest, Hire, Envoy, Feud, Tribute, Purchase, Hostage }
+    public enum MatterKind : byte { Siege, Commission, Aid, Road, WarRequest, Hire, Envoy, Feud, Tribute, Purchase, Hostage, Arrival, Abroad, Bounty, WarDead, Invite }
+
+    internal readonly record struct TradeMatterKey(int TownId, CommodityDef Commodity);
 
     /// <summary>One line of the Region page's open matters: resolved text, the tick it is sorted by, and where a click goes. Never saved.</summary>
     public sealed class Matter
@@ -22,6 +26,9 @@ namespace LivingWorld
         /// <summary>The sort tick (absolute game ticks); -1: none (sorts last).</summary>
         public int dueTick = -1;
         public bool urgent;
+        internal TradeMatterKey? tradeKey;
+        internal string groupHeader;
+        internal List<Matter> groupedAfter;
         /// <summary>Where a click goes; invalid when the thing it names is gone.</summary>
         public GlobalTargetInfo target;
     }
@@ -46,12 +53,39 @@ namespace LivingWorld
             AddWarRequests(list, comp, now);
             AddHires(list, comp, now);
             AddEnvoys(list, now);
+            AddAbroad(list, now);
+            AddArrivals(list, now);
+            if (Invitations.MatterAt(now) is Matter invitation) list.Add(invitation);
             AddFeuds(list, comp);
             AddTributes(list, comp, now);
             AddHostages(list, comp, now);
+            foreach (Matter m in Bounties.Matters(now)) list.Add(m);
+            foreach (Matter m in WarDead.Matters(now)) list.Add(m);
             list.Sort(Compare);
             return list;
         }
+
+        /// <summary>Keep the first action of each mixed trade group in its sorted position, followed by all its other actions.</summary>
+        internal static List<Matter> BuildRegionUnits(int now)
+        {
+            List<Matter> sorted = Build(now);
+            var grouped = new HashSet<Matter>();
+            foreach (var actions in sorted.Where(m => m.tradeKey.HasValue).GroupBy(m => m.tradeKey.Value))
+            {
+                if (!actions.Any(m => m.kind == MatterKind.Aid) || !actions.Any(m => m.kind == MatterKind.Commission)) continue;
+                Matter first = actions.First();
+                TradeMatterKey key = actions.Key;
+                first.groupHeader = "LW_Notices2_TradeMatters".Translate(
+                    TownLabel(key.TownId, null).Named("TOWN"), key.Commodity.label.Named("GOOD")).Resolve();
+                first.groupedAfter = actions.Skip(1).ToList();
+                grouped.UnionWith(first.groupedAfter);
+            }
+            sorted.RemoveAll(grouped.Contains);
+            return sorted;
+        }
+
+        private static TradeMatterKey? TradeKey(Settlement town, CommodityDef good) =>
+            town is { Spawned: true, Destroyed: false, ID: >= 0 } && good != null ? new TradeMatterKey(town.ID, good) : null;
 
         /// <summary>The thing a click would jump to still exists.</summary>
         internal static bool Alive(GlobalTargetInfo t) => t.HasWorldObject ? !t.WorldObject.Destroyed : t.HasThing && !t.Thing.Destroyed;
@@ -143,10 +177,16 @@ namespace LivingWorld
             foreach (Figure f in comp.figures)
             {
                 if (f.commissionDef == null) continue;
-                string what = "LW_Matter_Commission".Translate(f.name.Named("NAME"), TownLabel(f.homeId, f.homeName).Named("HOME"), f.commissionCount.Named("COUNT"), f.commissionDef.label.Named("THING"),
-                    f.commissionPrice.Named("PRICE")).Resolve();
+                Settlement town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
+                string home = town?.Label ?? f.homeName ?? "?";
+                string goods = f.commissionCount == 1
+                    ? "LW_Notices_MattersSingleItem".Translate(f.commissionDef.label).Resolve()
+                    : GenLabel.ThingLabel(f.commissionDef, null, f.commissionCount);
+                string what = "LW_Notices2_MattersCommission".Translate((f.name ?? "?").Named("NAME"), home.Named("HOME"),
+                    goods.Named("GOODS"), f.commissionPrice.Named("PRICE")).Resolve();
                 Map map = f.pawn?.MapHeld ?? Neighbourhood.Home;
-                if (map != null) what += "LW_Matter_OnHand".Translate(Commissions.CountOn(map, f.commissionDef)).Resolve();
+                if (map?.Parent is { } source) what += "LW_Notices2_MattersOnHand".Translate(
+                    Commissions.CountOn(map, f.commissionDef).Named("COUNT"), source.Label.Named("MAP")).Resolve();
                 int lapse = f.commissionDue + Commissions.DueDays * GenDate.TicksPerDay;
                 int tick;
                 string due;
@@ -160,9 +200,28 @@ namespace LivingWorld
                     tick = lapse;
                     due = now > lapse ? "LW_Matter_Overdue".Translate().Resolve() : "LW_Matter_Lapses".Translate(Left(lapse - now)).Resolve();
                 }
+                bool townHandover = LivingWorldMod.Settings.figures && f.Alive && town is { Spawned: true, Visitable: true, Faction: { } owner }
+                    && owner.loadID == f.factionId && !owner.HostileTo(Faction.OfPlayer)
+                    && town.GetComponent<CompSettlementLife>() != null && Find.WorldObjects.SettlementBases.Contains(town);
+                string route = townHandover
+                    ? "LW_Notices2_MattersHandoverTown".Translate("LW_Handover_Label".Translate()).Resolve()
+                    : CollectionRoute(f, town);
                 GlobalTargetInfo target = f.pawn != null && f.pawn.Spawned ? new GlobalTargetInfo(f.pawn) : TownTarget(f.homeId);
-                Add(list, now, MatterKind.Commission, f.id, what, tick, due, target, urgent: now > lapse);
+                Add(list, now, MatterKind.Commission, f.id, what + " · " + route, tick, due, target, urgent: now > lapse)
+                    .tradeKey = TradeKey(town, Commodities.Of(f.commissionDef));
             }
+        }
+
+        private static string CollectionRoute(Figure f, Settlement town)
+        {
+            if (!f.Alive) return "LW_Notices_MattersHandoverUnavailable".Translate().Resolve();
+            if (Find.LetterStack.LettersListForReading.Any(letter => letter is ChoiceLetter_Commission { delivery: true } delivery
+                && delivery.figureId == f.id && Commissions.IsCurrent(delivery, f)))
+                return "LW_Notices_MattersHandoverLetter".Translate().Resolve();
+            if (town is not { Spawned: true }) return "LW_Notices_MattersHandoverUnavailable".Translate().Resolve();
+            if (!LivingWorldMod.Settings.figures)
+                return "LW_Notices_MattersFiguresOff".Translate("LW_Settings_Figures".Translate()).Resolve();
+            return "LW_Notices2_MattersHandoverReturn".Translate().Resolve();
         }
 
         private static void AddPurchases(List<Matter> list, LivingWorldComponent comp, int now)
@@ -185,9 +244,23 @@ namespace LivingWorld
             foreach (AidRequest r in comp.aidRequests)
             {
                 if (r.done) continue;
-                string what = "LW_Matter_Aid".Translate(TownLabel(r.settlementId, r.settlementName).Named("TOWN"), r.commodity.label.Named("COMMODITY"),
-                    Mathf.RoundToInt(r.wanted - r.delivered).Named("SILVER")).Resolve();
-                Add(list, now, MatterKind.Aid, r.id, what, r.deadlineTicks, LeftLine(r.deadlineTicks, now), TownTarget(r.settlementId), urgent: r.deadlineTicks < now);
+                Settlement town = LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement;
+                string separator = "LW_Notices_NumberDecimalSeparator".Translate().Resolve();
+                var numbers = new NumberFormatInfo { NumberDecimalSeparator = separator.NullOrEmpty() ? "." : separator };
+                float remaining = Mathf.Max(0f, r.wanted - r.delivered);
+                string amount = remaining > 0f && remaining < 0.01f
+                    ? "LW_Notices_AidSmallValue".Translate(0.01f.ToString("F2", numbers)).Resolve()
+                    : remaining.ToString("0.##", numbers);
+                bool pricing = LivingWorldMod.Settings.marketPrices;
+                bool canCredit = pricing && r.commodity != null && town is { Spawned: true, Destroyed: false, Faction: { } owner }
+                    && !owner.HostileTo(Faction.OfPlayer) && MarketTrade.OriginOf(town) != null;
+                string key = canCredit ? "LW_Notices2_MattersAidSale" : "LW_Notices2_MattersAidNeed";
+                string what = key.Translate((town?.Label ?? r.settlementName ?? "?").Named("TOWN"),
+                    (r.commodity?.label ?? "?").Named("GOOD"), amount.Named("AMOUNT")).Resolve();
+                if (!pricing) what += " · " + "LW_Notices2_MattersAidPricesOff".Translate("LW_Settings_Markets".Translate()).Resolve();
+                if (r.renewed) what = "LW_Notices2_MattersRenewed".Translate(what.Named("ACTION")).Resolve();
+                Add(list, now, MatterKind.Aid, r.id, what, r.deadlineTicks, LeftLine(r.deadlineTicks, now),
+                    TownTarget(r.settlementId), urgent: r.deadlineTicks < now).tradeKey = TradeKey(town, r.commodity);
             }
         }
 
@@ -234,8 +307,37 @@ namespace LivingWorld
             for (int i = 0; i < WorldParty.All.Count; i++)
             {
                 WorldParty p = WorldParty.All[i];
-                if (p.Destroyed || p.kind != LWPartyDefOf.LW_Envoy || p.Faction != Faction.OfPlayer) continue;
+                if (p.Destroyed || p.kind != LWPartyDefOf.LW_Envoy || p.Faction != Faction.OfPlayer || Abroad.Is(p)) continue;
                 Add(list, now, MatterKind.Envoy, p.ID, PlayerDiplomacy.EnvoyStatus(p), now + p.TicksToArrive(), null, new GlobalTargetInfo(p));
+            }
+        }
+
+        /// <summary>Colonists abroad (Story/Abroad.cs): on the way, staying at the town, defending it, walking home.</summary>
+        private static void AddAbroad(List<Matter> list, int now)
+        {
+            for (int i = 0; i < WorldParty.All.Count; i++)
+            {
+                WorldParty p = WorldParty.All[i];
+                if (p.Destroyed || p.kind != LWPartyDefOf.LW_Envoy || p.Faction != Faction.OfPlayer || !Abroad.Is(p)) continue;
+                string what = Abroad.MatterText(p, now, out string due, out int dueTick);
+                Add(list, now, MatterKind.Abroad, p.ID, what, dueTick, due, new GlobalTargetInfo(p));
+            }
+        }
+
+        // ---- Arrivals waiting outside the colony ----------------------------------------------------------------------
+
+        /// <summary>A merchant or visitor party held at the colony's door by enemies of theirs on the map (Incidents/ArrivalHolds.cs), until its wait runs out.</summary>
+        private static void AddArrivals(List<Matter> list, int now)
+        {
+            if (!ArrivalHolds.Active) return;
+            for (int i = 0; i < WorldParty.All.Count; i++)
+            {
+                WorldParty p = WorldParty.All[i];
+                if (!ArrivalHolds.IsWaiting(p) || Invitations.OwnsHeldMatter(p)) continue;
+                string colony = (p.deferredParms?.target as Map)?.Parent?.Label ?? "?";
+                string what = "LW_Matter_Arrival".Translate(p.Label.Named("GROUP"), colony.Named("COLONY"), ArrivalHolds.BlockerText(p).Named("BLOCKER")).Resolve().CapitalizeFirst();
+                string due = "LW_Matter_ArrivalLeft".Translate(Left(p.holdUntilTick - now)).Resolve();
+                Add(list, now, MatterKind.Arrival, p.ID, what, p.holdUntilTick, due, new GlobalTargetInfo(p));
             }
         }
 
@@ -268,7 +370,9 @@ namespace LivingWorld
                 else
                 {
                     int days = Tributaries.DaysToPayment(r), tick = now + days * GenDate.TicksPerDay;
-                    Add(list, now, MatterKind.Tribute, r.id, "LW_Matter_Tribute".Translate(town.Label.Named("TOWN")).Resolve(), tick, "LW_Matter_PaysIn".Translate(CountLabel.Days(days)).Resolve(), new GlobalTargetInfo(town));
+                    string due = "LW_Matter_PaysIn".Translate(CountLabel.Days(days)).Resolve(), clause = Tributaries.GoodsClause(r);
+                    if (clause != null) due += " · " + clause;
+                    Add(list, now, MatterKind.Tribute, r.id, "LW_Matter_Tribute".Translate(town.Label.Named("TOWN")).Resolve(), tick, due, new GlobalTargetInfo(town));
                 }
             }
         }

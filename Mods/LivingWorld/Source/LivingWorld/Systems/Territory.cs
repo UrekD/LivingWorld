@@ -285,8 +285,10 @@ namespace LivingWorld
             WorldGrid grid = Find.WorldGrid;
             if (!tile.Valid || grid == null) return null;
             int id = tileLayerId(ref tile);
-            if (id < 0) return grid.Surface; // the game's own reading of a negative layer id
-            return grid.PlanetLayers.TryGetValue(id, out PlanetLayer layer) ? layer : null;
+            PlanetLayer layer;
+            if (id < 0) layer = grid.Surface; // the game's own reading of a negative layer id
+            else if (!grid.PlanetLayers.TryGetValue(id, out layer)) return null;
+            return layer != null && (uint)tile.tileId < (uint)layer.TilesCount ? layer : null;
         }
 
         private static bool OnSurface(PlanetTile tile, PlanetLayer surface) => surface != null && LayerOf(tile) == surface;

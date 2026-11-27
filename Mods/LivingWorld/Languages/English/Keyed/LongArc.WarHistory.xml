@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_WarHistory_PreviousAccount>Previous war ended · {0} · {1}</LW_WarHistory_PreviousAccount>
+  <LW_WarHistory_Account>War ended · {0} · {1}</LW_WarHistory_Account>
+  <LW_WarHistory_PreviousDate>Previous war ended on {0}</LW_WarHistory_PreviousDate>
+  <LW_WarHistory_Date>War ended on {0}</LW_WarHistory_Date>
+</LanguageData>

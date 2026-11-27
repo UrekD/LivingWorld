@@ -51,12 +51,13 @@ namespace LivingWorld
         }
 
         /// <summary>A kind of people to arrive: need 1 = simple (up to medieval), 2 = advanced (industrial+), 0 = any.</summary>
-        private static FactionDef PickKind(int need)
+        internal static FactionDef PickKind(int need)
         {
             var kinds = new List<FactionDef>();
             foreach (FactionDef d in DefDatabase<FactionDef>.AllDefsListForReading)
             {
                 if (!Rebellion.CanSplit(d) || d.permanentEnemy || d.pawnGroupMakers.NullOrEmpty()) continue;
+                if (d.techLevel > WtlCompat.Cap(d)) continue; // a world capped below the kind (World Tech Level) has no such people
                 if (need == 1 && d.techLevel > TechLevel.Medieval) continue;
                 if (need == 2 && d.techLevel < TechLevel.Industrial) continue;
                 kinds.Add(d);

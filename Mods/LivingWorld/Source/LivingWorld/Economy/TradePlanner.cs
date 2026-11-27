@@ -47,6 +47,8 @@ namespace LivingWorld
         private const int BucketTicks = 15000;
         private const int VanillaTicksPerMove = 3300;
         private const float CaravanTicksPerTile = VanillaTicksPerMove * 1.3f;
+        // Largest float below int.MaxValue, so rounding cannot narrow an out-of-range value.
+        private const float MaxApproxTicks = 2147483520f;
         /// <summary>Towns taken into the rows in one frame, so the work of a rebuild is spread over a few frames.</summary>
         private const int MaxTownsPerFrame = 10;
         /// <summary>Frames the path work waits after a frame that went over its time budget (one search can be far over it), at most.</summary>
@@ -107,6 +109,7 @@ namespace LivingWorld
         private static readonly List<Candidate> eligible = new List<Candidate>(), near = new List<Candidate>();
         private static readonly List<SellItem> sellPool = new List<SellItem>(), sellTop = new List<SellItem>();
         private static readonly List<RouteItem> routePool = new List<RouteItem>(), routeTop = new List<RouteItem>();
+        private static readonly List<PlanetTile> overCutoffBuyers = new List<PlanetTile>();
         private static readonly Dictionary<Faction, string> factionFaults = new Dictionary<Faction, string>();
         private static readonly List<SellRow> sell = new List<SellRow>();
         private static readonly List<RouteRow> routes = new List<RouteRow>();
@@ -127,6 +130,7 @@ namespace LivingWorld
         private static bool onlyHave, dirty = true;
         private static int builtDay = -1, builtRoads = -1, stampRoads = -1, stampBucket = -1, probeIndex, reachable, lastStepFrame = -1;
         private static bool builtPrices;
+        private static CaravanOptionsCompat.Snapshot caravanOptions = CaravanOptionsCompat.Absent;
         private static float negotiatorGain;
         private static string negotiatorName;
         private static float tradeLoss;
@@ -157,7 +161,7 @@ namespace LivingWorld
         /// <summary>The towns the planner is looking at (reachable ones first, in order of distance).</summary>
         public static int TownCount => reachable;
 
-        /// <summary>Shown legs still waiting for the estimator (the colony's trips to the towns; the leg between two towns is only ever approximate).</summary>
+        /// <summary>Shown home legs and buyers beyond the rough cutoff still waiting for the estimator.</summary>
         public static int Pending
         {
             get
@@ -167,6 +171,8 @@ namespace LivingWorld
                     if (!r.exact && !Failed(homeTile, r.town.Settlement.Tile)) n++;
                 foreach (RouteRow r in routes)
                     if (!Cached(homeTile, r.buyAt.Settlement.Tile) && !Failed(homeTile, r.buyAt.Settlement.Tile)) n++;
+                foreach (PlanetTile buyer in overCutoffBuyers)
+                    if (!pathCache.ContainsKey(Key(homeTile, buyer))) n++;
                 return n;
             }
         }
@@ -208,6 +214,7 @@ namespace LivingWorld
             near.Clear();
             sellPool.Clear();
             routePool.Clear();
+            overCutoffBuyers.Clear();
             sell.Clear();
             routes.Clear();
             pathCache.Clear();
@@ -218,6 +225,7 @@ namespace LivingWorld
             reps = null;
             repSellFactor = null;
             status = Status.Idle;
+            caravanOptions = CaravanOptionsCompat.Absent;
             homeMap = null;
             homeTile = PlanetTile.Invalid;
             filter = null;
@@ -241,11 +249,13 @@ namespace LivingWorld
         /// <summary>Rebuilds when the page's inputs, the day, the colony or the roads changed, or a shown row went stale. True when it did.</summary>
         public static bool RebuildIfStale(Map home, CommodityDef goodFilter, bool haveOnly)
         {
+            CaravanOptionsCompat.Bind();
+            CaravanOptionsCompat.Snapshot options = CaravanOptionsCompat.Read();
             bool sameWorld = !dirty && home == homeMap && home != null && home.Tile == homeTile && DayNow == builtDay
-                             && RoadsNow == builtRoads && LivingWorldMod.Settings.marketPrices == builtPrices;
+                             && RoadsNow == builtRoads && LivingWorldMod.Settings.marketPrices == builtPrices && options == caravanOptions;
             if (sameWorld && goodFilter == filter && haveOnly == onlyHave) return false;
             if (sameWorld) Refilter(goodFilter, haveOnly);
-            else Rebuild(home, goodFilter, haveOnly);
+            else Rebuild(home, goodFilter, haveOnly, options);
             return true;
         }
 
@@ -260,6 +270,7 @@ namespace LivingWorld
             var sw = Stopwatch.StartNew();
             sellPool.Clear();
             routePool.Clear();
+            overCutoffBuyers.Clear();
             CountHave(homeMap);
             foreach (Candidate c in near) AddRows(c);
             Resort();
@@ -270,12 +281,19 @@ namespace LivingWorld
         /// <summary>Takes the candidate towns and works out every row from the markets as they are now. No path search runs here (<see cref="StepPaths"/> does those).</summary>
         public static void Rebuild(Map home, CommodityDef goodFilter, bool haveOnly)
         {
+            CaravanOptionsCompat.Bind();
+            Rebuild(home, goodFilter, haveOnly, CaravanOptionsCompat.Read());
+        }
+
+        private static void Rebuild(Map home, CommodityDef goodFilter, bool haveOnly, CaravanOptionsCompat.Snapshot options)
+        {
             var sw = Stopwatch.StartNew();
             eligible.Clear();
             near.Clear();
             candidateOf.Clear();
             sellPool.Clear();
             routePool.Clear();
+            overCutoffBuyers.Clear();
             sell.Clear();
             routes.Clear();
             probeIndex = reachable = 0;
@@ -284,11 +302,13 @@ namespace LivingWorld
             PathMsMax = LongestSearchMs = RowsMsMax = 0d;
             PlanetTile newTile = home?.Tile ?? PlanetTile.Invalid;
             if (newTile != homeTile) pathStore.Clear();
+            bool settingsChanged = options != caravanOptions;
+            caravanOptions = options;
             homeMap = home;
             homeTile = newTile;
             filter = goodFilter;
             onlyHave = haveOnly;
-            ApplyStamp();
+            ApplyStamp(settingsChanged);
             dirty = false;
             builtDay = DayNow;
             builtRoads = RoadsNow;
@@ -299,6 +319,7 @@ namespace LivingWorld
             else
             {
                 status = Status.Ready;
+                CaravanOptionsCompat.WarnUnavailable(options);
                 tradeLoss = Find.Storyteller.difficulty.tradePriceFactorLoss;
                 FindNegotiator(home);
                 CountHave(home);
@@ -338,13 +359,20 @@ namespace LivingWorld
         /// </summary>
         internal static string CandidateFault(CompSettlementLife life, Map home) => Fault(life, home, null);
 
+        internal static string TownCandidateFault(CompSettlementLife life, out TraderKindDef trader) =>
+            TownFault(life, null, out trader);
+
+        private static string Fault(CompSettlementLife life, Map home, Dictionary<Faction, string> memo) =>
+            TownFault(life, memo, out _) ?? (home == null || life.Settlement.Tile.Layer != home.Tile.Layer ? "layer" : null);
+
         /// <summary>What a faction's towns are excluded for, whatever the town: the player's own, permanent enemies, hostile ones (null: none).</summary>
         private static string FactionFault(Faction f) =>
             f.IsPlayer ? "player" : f.def.permanentEnemy ? "permanentEnemy" : f.HostileTo(Faction.OfPlayer) ? "hostile" : null;
 
         /// <summary>The fault of a town; the answers per faction are kept in <paramref name="memo"/> (a scan over every town asks the same few factions again and again).</summary>
-        private static string Fault(CompSettlementLife life, Map home, Dictionary<Faction, string> memo)
+        private static string TownFault(CompSettlementLife life, Dictionary<Faction, string> memo, out TraderKindDef trader)
         {
+            trader = null;
             Settlement s = life?.Settlement;
             if (s == null || !s.Spawned || s.Destroyed) return "gone";
             if (!life.Active) return "inactive";
@@ -355,9 +383,9 @@ namespace LivingWorld
             if (memo == null) byFaction = FactionFault(f);
             else if (!memo.TryGetValue(f, out byFaction)) memo[f] = byFaction = FactionFault(f);
             if (byFaction != null) return byFaction;
-            if (s.TraderKind == null) return "noTrader";
+            trader = s.TraderKind;
+            if (trader == null) return "noTrader";
             if (!s.CanTradeNow) return "cannotTradeNow";
-            if (home == null || s.Tile.Layer != home.Tile.Layer) return "layer";
             return null;
         }
 
@@ -542,7 +570,7 @@ namespace LivingWorld
         /// </summary>
         private static void AddRows(Candidate t)
         {
-            int n = Commodities.Count;
+            int n = Commodities.Count, sellCount = sellPool.Count;
             float minSell = Tuning.T.plannerMinSellFactor, minProfit = Tuning.T.plannerMinProfit;
             for (int i = 0; i < n; i++)
             {
@@ -558,6 +586,10 @@ namespace LivingWorld
                     AddRoute(t, u, i, minProfit);
                 }
             }
+            // With custom road costs the rough time can exceed the cutoff even when the exact trip fits.
+            if (caravanOptions.Status == CaravanOptionsCompat.State.Supported && sellPool.Count > sellCount &&
+                t.homeApprox / (float)GenDate.TicksPerDay > Tuning.T.plannerMaxDays)
+                overCutoffBuyers.Add(t.tile);
         }
 
         /// <summary>A trip for a good, buying at one town and selling at the other, when some representative fits and the estimate is worth listing.</summary>
@@ -573,7 +605,15 @@ namespace LivingWorld
             routePool.Add(new RouteItem { buy = buyAt, sell = sellAt, good = i, rep = reps[i][bit], est = est });
         }
 
-        private static int ApproxTicks(PlanetTile a, PlanetTile b) => Mathf.RoundToInt(Find.WorldGrid.ApproxDistanceInTiles(a, b) * CaravanTicksPerTile);
+        private static int ApproxTicks(PlanetTile a, PlanetTile b) => ApproxTicks(Find.WorldGrid.ApproxDistanceInTiles(a, b), caravanOptions.Speed);
+
+        internal static int ApproxTicks(float distance, float speed)
+        {
+            float ticks = distance * CaravanTicksPerTile / speed;
+            return float.IsNaN(ticks) ? 0 : Mathf.RoundToInt(Mathf.Clamp(ticks, 0f, MaxApproxTicks));
+        }
+
+        internal static float RouteDays(int homeTicks, int onwardTicks) => ((long)homeTicks + onwardTicks) / (float)GenDate.TicksPerDay;
 
         private static long Key(PlanetTile a, PlanetTile b) => ((long)a.tileId << 32) | (uint)b.tileId;
 
@@ -655,7 +695,7 @@ namespace LivingWorld
                 RouteItem it = routePool[k];
                 it.ticksOnward = it.buy.approx[it.sell.slot];
                 it.exact = it.buy.homeExact;
-                float days = (it.buy.homeTicks + it.ticksOnward) / (float)GenDate.TicksPerDay;
+                float days = RouteDays(it.buy.homeTicks, it.ticksOnward);
                 it.score = (it.est - 1f) / (1f + days / 5f);
                 TakeRoute(it);
             }
@@ -682,17 +722,18 @@ namespace LivingWorld
 
         /// <summary>
         /// The times are kept for one departure bucket (six hours) and one road network. A new bucket drops the times but keeps the paths (the next steps only
-        /// work the estimate out along them again); a road change drops both, and rebuilds.
+        /// work the estimate out along them again). A road network or CaravanOptions settings change discards both.
         /// </summary>
-        private static void ApplyStamp()
+        private static void ApplyStamp(bool discardPaths = false)
         {
             int roads = RoadsNow, bucket = TicksAbsNow / BucketTicks;
-            if (roads == stampRoads && bucket == stampBucket) return;
+            if (!discardPaths && roads == stampRoads && bucket == stampBucket) return;
             if (roads != stampRoads)
             {
                 if (stampRoads >= 0) dirty = true;
-                pathStore.Clear();
+                discardPaths = true;
             }
+            if (discardPaths) pathStore.Clear();
             stampRoads = roads;
             stampBucket = bucket;
             pathCache.Clear();
@@ -700,8 +741,9 @@ namespace LivingWorld
 
         /// <summary>
         /// Once per frame (repeated IMGUI events in a frame do nothing): decides who is within reach, nearest first (a few towns a frame), then asks for the
-        /// colony's travel time to the towns of the shown rows, in order (the leg between two towns is only ever approximate). A time is a path search, or, for a
-        /// path found before in this bucket's predecessor, a cheap estimate along it. Stops at <c>plannerPathsPerFrame</c> searches (a cold reachability check
+        /// colony's travel time to the towns of the shown rows, followed by buyers whose rough time exceeds the cutoff with CaravanOptions active.
+        /// The leg between two towns is only ever approximate. An exact time comes from a path search or an estimate along a kept path.
+        /// Stops at <c>plannerPathsPerFrame</c> searches (a cold reachability check
         /// counts as one) or <c>plannerPathMsPerFrame</c> milliseconds, whichever comes first. A single search cannot be divided and can run far past the time,
         /// so a frame that did leaves the next ones without path work, in proportion, and the average stays within the time. New results re-sort the rows.
         /// </summary>
@@ -712,7 +754,7 @@ namespace LivingWorld
             lastStepFrame = frame;
             PathsLastFrame = ColdReachLastFrame = 0;
             PathMsLastFrame = FrameLongestMs = 0d;
-            if (status != Status.Ready || homeMap == null) return;
+            if (status != Status.Ready || homeMap == null || caravanOptions != CaravanOptionsCompat.Read()) return;
             var sw = Stopwatch.StartNew();
             double rowsMs = 0d;
             int bucketBefore = stampBucket;
@@ -768,6 +810,11 @@ namespace LivingWorld
                     PlanetTile b = r.buyAt.Settlement.Tile;
                     if (!Cached(homeTile, b) && Within()) got |= Search(homeTile, b);
                 }
+                foreach (PlanetTile buyer in overCutoffBuyers)
+                {
+                    if (!Within()) break;
+                    got |= Search(homeTile, buyer);
+                }
             }
             if (got)
             {
@@ -791,31 +838,64 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The estimator's time for one trip, unless this pair has been tried for this departure bucket (an answer of 0 is kept as "no path"). A path found
+        /// The estimator's time for one trip, unless this pair has been tried for this departure bucket (unusable times keep the rough leg). A path found
         /// before is estimated along again (no search, not counted as one); otherwise this is a path search.
         /// </summary>
         private static bool Search(PlanetTile a, PlanetTile b)
         {
             long key = Key(a, b);
             if (pathCache.ContainsKey(key)) return false;
+            if (caravanOptions.Status == CaravanOptionsCompat.State.Unavailable)
+            {
+                pathCache[key] = -1;
+                return false;
+            }
             long t0 = Stopwatch.GetTimestamp();
-            int ticks;
-            bool searched = false;
+            int ticks = 0;
             if (pathStore.TryGetValue(key, out WorldPath kept))
             {
-                ticks = kept == null ? 0 : CaravanArrivalTimeEstimator.EstimatedTicksToArrive(a, b, kept, 0f, VanillaTicksPerMove, TicksAbsNow);
+                if (kept != null) ticks = EstimatePath(a, b, kept);
             }
             else
             {
-                searched = true;
-                using WorldPath found = a.Layer.Pather.FindPath(a, b, null);
-                ticks = found.Found ? CaravanArrivalTimeEstimator.EstimatedTicksToArrive(a, b, found, 0f, VanillaTicksPerMove, TicksAbsNow) : 0;
-                pathStore[key] = found.Found ? Copy(found) : null;
+                PathsLastFrame++;
+                using WorldPath found = FindPath(a, b);
+                if (found != null)
+                {
+                    if (found.Found) ticks = EstimatePath(a, b, found);
+                    pathStore[key] = found.Found ? Copy(found) : null;
+                }
             }
             Longest((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency);
-            pathCache[key] = ticks > 0 ? ticks : -1;
-            if (searched) PathsLastFrame++;
-            return ticks > 0;
+            bool usable = ticks > 0 && (ticks < int.MaxValue || caravanOptions.Status == CaravanOptionsCompat.State.Absent);
+            pathCache[key] = usable ? ticks : -1;
+            return usable;
+        }
+
+        private static WorldPath FindPath(PlanetTile a, PlanetTile b)
+        {
+            try
+            {
+                return a.Layer.Pather.FindPath(a, b, null);
+            }
+            catch (System.Exception e) when (caravanOptions.Status == CaravanOptionsCompat.State.Supported)
+            {
+                CaravanOptionsCompat.WarnCall("find a trade path", e);
+                return null;
+            }
+        }
+
+        private static int EstimatePath(PlanetTile a, PlanetTile b, WorldPath path)
+        {
+            try
+            {
+                return CaravanArrivalTimeEstimator.EstimatedTicksToArrive(a, b, path, 0f, VanillaTicksPerMove, TicksAbsNow);
+            }
+            catch (System.Exception e) when (caravanOptions.Status == CaravanOptionsCompat.State.Supported)
+            {
+                CaravanOptionsCompat.WarnCall("estimate a trade path", e);
+                return 0;
+            }
         }
 
         /// <summary>A path of its own (the found one goes back to the game's pool, which counts them against the caravans).</summary>
@@ -851,6 +931,7 @@ namespace LivingWorld
             // The pools may hold the same town: they stay empty until the rebuild.
             sellPool.Clear();
             routePool.Clear();
+            overCutoffBuyers.Clear();
             dirty = true;
         }
 
@@ -864,10 +945,10 @@ namespace LivingWorld
 
         // ---- A better-paying known market (read-only: for the price tooltip) ----
 
-        /// <summary>The shown sell rows were built for this colony today, on these roads and the price setting as it is: nothing is rebuilt or searched to read them.</summary>
+        /// <summary>The shown sell rows match this colony, day, roads and settings. Checking them does no rebuild or search.</summary>
         public static bool SellRowsFresh(Map home) =>
             status == Status.Ready && !dirty && home != null && home == homeMap && home.Tile == homeTile && DayNow == builtDay && RoadsNow == builtRoads
-            && LivingWorldMod.Settings.marketPrices == builtPrices;
+            && LivingWorldMod.Settings.marketPrices == builtPrices && caravanOptions == CaravanOptionsCompat.Read();
 
         /// <summary>
         /// A shown row for the same good at another town that pays at least <see cref="LivingWorldTuningDef.marketBetterMargin"/> more than this market does (the highest factor, then

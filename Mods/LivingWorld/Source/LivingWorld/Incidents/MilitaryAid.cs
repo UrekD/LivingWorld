@@ -33,7 +33,7 @@ namespace LivingWorld
         }
 
         /// <summary>Our worker is the one RaidFriendly runs (process-level: the swap happens once, at startup).</summary>
-        public static bool WorkerSwapped { get; private set; }
+        public static bool WorkerSwapped => IncidentWorkers.Ready(IncidentDefOf.RaidFriendly, typeof(IncidentWorker_RaidFriendly_LW));
         /// <summary>Our prefix is on CallForAid and our postfix on RequestMilitaryAidOption (process-level, proven after patching).</summary>
         public static bool CommsPatched { get; private set; }
         /// <summary>
@@ -43,7 +43,7 @@ namespace LivingWorld
         public static bool CapPatched { get; private set; }
 
         /// <summary>The setting, our worker, the cap on the points and play (comms also needs <see cref="CommsPatched"/>).</summary>
-        public static bool Active => LivingWorldMod.Settings.aidFromTowns && WorkerSwapped && CapPatched && !SimClock.InHistory;
+        public static bool Active => LivingWorldMod.Settings.aidFromTowns && Tuning.T != null && WorkerSwapped && CapPatched && !SimClock.InHistory;
 
         // Set by the comms patches around the vanilla call, read by the worker.
         internal static bool InCommsCall;
@@ -88,14 +88,10 @@ namespace LivingWorld
         internal static int StatSourced, StatRefused, StatLevies;
 
         /// <summary>Startup, after <see cref="Bridge.SwapWorkers"/>: our worker takes RaidFriendly's (only a vanilla one is replaced).</summary>
-        public static void SwapWorker()
-        {
-            IncidentDef def = IncidentDefOf.RaidFriendly;
-            if (def.workerClass == typeof(IncidentWorker_RaidFriendly)) def.workerClass = typeof(IncidentWorker_RaidFriendly_LW);
-            else LWLog.Warning($"RaidFriendly uses {def.workerClass?.FullName} (another mod); military aid will not come from towns");
-            WorkerSwapped = def.workerClass == typeof(IncidentWorker_RaidFriendly_LW) && def.Worker is IncidentWorker_RaidFriendly_LW;
-            if (def.workerClass == typeof(IncidentWorker_RaidFriendly_LW) && !WorkerSwapped) LWLog.Warning("RaidFriendly worker was created before our swap; military aid from towns disabled");
-        }
+        public static void SwapWorker() => IncidentWorkers.Swap(IncidentDefOf.RaidFriendly, nameof(IncidentDefOf.RaidFriendly),
+            typeof(IncidentWorker_RaidFriendly), typeof(IncidentWorker_RaidFriendly_LW));
+
+        internal static void VerifyWorker() => _ = WorkerSwapped;
 
         /// <summary>After patching: the comms console is ours only when both private methods carry our patch (a failed patch leaves vanilla's call).</summary>
         public static void CheckPatched(Harmony harmony)
@@ -475,11 +471,12 @@ namespace LivingWorld
         public override bool FactionCanBeGroupSource(Faction f, IncidentParms parms, bool desperate = false)
         {
             if (!base.FactionCanBeGroupSource(f, parms, desperate)) return false;
-            return !(MilitaryAid.Active && parms.target is Map map && MilitaryAid.IsStorytellerAid(parms) && MilitaryAid.Plan(f, map).state == AidState.Refused);
+            return !(MilitaryAid.Active && IncidentWorkers.Ready(def, typeof(IncidentWorker_RaidFriendly_LW), this) && parms.target is Map map && MilitaryAid.IsStorytellerAid(parms) && MilitaryAid.Plan(f, map).state == AidState.Refused);
         }
 
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
+            if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_RaidFriendly_LW), this)) return base.TryExecuteWorker(parms);
             // The comms call's flag is the first incident's to read: another RaidFriendly run inside this one is not a comms call.
             bool comms = MilitaryAid.InCommsCall;
             MilitaryAid.InCommsCall = false;

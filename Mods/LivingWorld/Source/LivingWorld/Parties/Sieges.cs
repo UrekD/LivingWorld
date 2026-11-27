@@ -27,25 +27,15 @@ namespace LivingWorld
     /// <summary>The gizmo of a colony caravan on or next to a besieging camp: attack it (see <see cref="Sieges.ReliefGizmos"/>). Saves nothing.</summary>
     public class CompSiegeRelief : WorldObjectComp
     {
-        public override IEnumerable<Gizmo> GetGizmos() => Sieges.ReliefGizmos(parent as Caravan);
+        public override IEnumerable<Gizmo> GetGizmos() => SiegeCompInjector.Ready(parent?.def) ? Sieges.ReliefGizmos(parent as Caravan) : Array.Empty<Gizmo>();
     }
 
     /// <summary>Adds <see cref="CompSiegeRelief"/> to every Caravan-class world object def.</summary>
     public static class SiegeCompInjector
     {
-        public static void Inject()
-        {
-            int n = 0;
-            foreach (WorldObjectDef def in DefDatabase<WorldObjectDef>.AllDefsListForReading)
-            {
-                if (def.worldObjectClass == null || !typeof(Caravan).IsAssignableFrom(def.worldObjectClass)) continue;
-                def.comps ??= new List<WorldObjectCompProperties>();
-                if (def.comps.Exists(p => p.compClass == typeof(CompSiegeRelief))) continue;
-                def.comps.Add(new WorldObjectCompProperties { compClass = typeof(CompSiegeRelief) });
-                n++;
-            }
-            LWLog.Message($"siege relief comp attached to {n} caravan defs");
-        }
+        internal static readonly WorldCompSetup Setup = new(typeof(Caravan), typeof(CompSiegeRelief));
+        internal static bool Ready(WorldObjectDef def) => Setup.Ready(def) && Tuning.T != null;
+        public static void Inject() => Setup.Inject(DefDatabase<WorldObjectDef>.AllDefsListForReading);
     }
 
     /// <summary>What a war band is doing about a town, in the words the player reads (see <see cref="Sieges.StateOf"/>). Never saved.</summary>
@@ -71,7 +61,7 @@ namespace LivingWorld
         /// <summary>Tests: as if a long event were queued.</summary>
         internal static bool TestEventPending;
 
-        public static bool Active => LivingWorldMod.Settings.sieges;
+        public static bool Active => LivingWorldMod.Settings.sieges && Tuning.T != null;
 
         /// <summary>Once one relief has queued its encounter, nothing else can start until it has run.</summary>
         internal static bool ReliefBlocked => LongEventHandler.AnyEventNowOrWaiting || TestEventPending;
@@ -161,6 +151,7 @@ namespace LivingWorld
             TaggedString text = "LW_SiegeAlert".Translate(band.Faction.Name.Named("FACTION"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), town.Label.Named("TOWN"),
                 reason.Translate(town.Faction.Name.Named("DEFENDER")).Named("REASON"), band.TicksToArrive().ToStringTicksToPeriod().Named("ETA"));
             if (window > 0) text += "LW_SiegeAlert_Window".Translate((window / GenDate.TicksPerHour).Named("HOURS"));
+            text += Riders.AlertClause(band);
             text += CaravanClause(e, stormIn);
             LastAlertText = text.Resolve();
             LastAlertShort = false;
@@ -183,7 +174,7 @@ namespace LivingWorld
         /// <summary><see cref="AlertReason"/> without the setting: what the Region page and the overdue notice ask (a camp outlives the setting).</summary>
         private static string Reason(Settlement town, Faction bandFaction)
         {
-            if (SimClock.InHistory || town == null || bandFaction == null || !bandFaction.HostileTo(Faction.OfPlayer)) return null;
+            if (Tuning.T == null || SimClock.InHistory || town == null || bandFaction == null || !bandFaction.HostileTo(Faction.OfPlayer)) return null;
             Faction d = town.Faction;
             if (d == null || d.IsPlayer || d.HostileTo(Faction.OfPlayer)) return null;
             if (Tributaries.HeldFor(town) != null) return null; // A5's threat letter covers the march
@@ -231,6 +222,7 @@ namespace LivingWorld
             band.siegeEngagedTick = -1;
             band.Tile = CampTile(town, band.Tile == town.Tile ? band.CameFrom : band.Tile);
             StatBegun++;
+            Abroad.Notify_Threat(band, life); // a colonist from the town may ask to go and defend it
             SyncThreatLetters(band, band.siegeUntilTick);
             if (CampRelevant(town, band))
             {
@@ -289,6 +281,15 @@ namespace LivingWorld
                 return;
             }
             LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (Tuning.T == null || LWDefOf.LW_Food == null)
+            {
+                // A live map battle still owns the survivors. EndRelief releases them when its lord leaves.
+                if (band.siegeEngagedTick >= 0 && comp.contexts.Exists(c => c?.partyId == band.ID && c.defendedTownId >= 0
+                    && Find.Maps.Exists(m => m.lordManager.lords.Exists(l => l.loadID == c.lordId)))) return;
+                ClearSiege(band);
+                band.TurnBack();
+                return;
+            }
             if (band.siegeEngagedTick >= 0)
             {
                 if (HasReliefContext(comp, band) || now - band.siegeEngagedTick < Tuning.T.siegeEngagedTimeoutTicks)
@@ -571,11 +572,17 @@ namespace LivingWorld
                 return;
             }
             float remaining = before * Mathf.Clamp01((ctx.exitedPower + heldPower) / gen);
-            bool broken = Broken(before, remaining, routed);
             band.strength = remaining;
             band.strengthPaid = Mathf.Min(band.strengthPaid, remaining); // a later call-off must not bring the dead back
+            if (Tuning.T == null || LWDefOf.LW_Food == null)
+            {
+                ClearSiege(band);
+                if (remaining < 5f) band.Disband();
+                else if (band.phase == PartyPhase.Outbound) band.TurnBack();
+                return;
+            }
             Settlement town = band.Destination as Settlement;
-            if (!broken)
+            if (!Broken(before, remaining, routed))
             {
                 if (!band.Besieging)
                 {

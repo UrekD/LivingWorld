@@ -132,14 +132,27 @@ namespace LivingWorld
         [Unsaved] private SettlementTierDef tierCache;
 
         public Settlement Settlement => (Settlement)parent;
+        internal SettlementTradeMemory LastTrade;
 
         /// <summary>Takes part in the simulation: initialized, on the surface, owned by a simulated faction.</summary>
-        public bool Active => initialized && parent.Spawned && IsSimulatable(Settlement);
+        public bool Active => initialized && parent?.Spawned == true && IsSimulatable(Settlement);
+        internal bool HasEconomyProfile => productionPerCapita != null && consumptionPerCapita != null;
+
+        internal bool CanOpenTownDiplomacy =>
+            UnityData.IsInMainThread && Current.ProgramState == ProgramState.Playing && !SimClock.InHistory
+            && LivingWorldStartup.SimulationReady && !LivingWorldMod.PreparingForRemoval
+            && LivingWorldComponent.Instance is { historyDone: true, preparedForRemoval: false, CanAllocate: true } world
+            && world.world != null && world.world == Find.World && Find.WorldObjects != null
+            && LivingWorldMod.Settings is { simulateDiplomacy: true, worldParties: true }
+            && parent is Settlement { ID: >= 0, Destroyed: false, Faction: { } owner }
+            && owner is { def: { permanentEnemy: false }, loadID: >= 0, Hidden: false, temporary: false, defeated: false, HasGoodwill: true }
+            && Active && world.ExistingStateFor(owner)?.faction == owner;
 
         public static bool IsSimulatable(Settlement s)
         {
-            Faction f = s.Faction;
-            return f != null && !f.IsPlayer && s.Tile.Valid && s.Tile.Layer != null && s.Tile.Layer.IsRootSurface && FactionState.IsSimulated(f);
+            Faction f = s?.Faction;
+            return f != null && !f.IsPlayer && LivingWorldComponent.Instance?.CanAllocate == true && SettlementCompInjector.Ready(s.def)
+                && Territory.LayerOf(s.Tile)?.IsRootSurface == true && FactionState.IsSimulated(f);
         }
 
         public SettlementTierDef Tier
@@ -269,20 +282,50 @@ namespace LivingWorld
             else if (shortest != null) sb.Append("\n").Append("LW_Inspect_ShortOf".Translate(shortest.label, worst.ToStringByStyle(ToStringStyle.FloatTwo)));
             if (Commissions.TownLine(this) is string order) sb.Append("\n").Append(order);
             if (PurchaseOrders.TownLine(this) is string purchase) sb.Append("\n").Append(purchase);
+            if (WarDead.TownLine(this) is string dead) sb.Append("\n").Append(dead);
             if (Prefs.DevMode) sb.Append($"\n[dev] garrison {garrison:F0} unrest {unrest:P0} trade {recentTrade:F0}");
             return sb.ToString();
         }
 
         public override IEnumerable<Gizmo> GetGizmos()
         {
+            if (!SettlementCompInjector.Ready(parent?.def)) yield break;
             foreach (Gizmo g in Tributaries.Gizmos(Settlement)) yield return g;
             foreach (Gizmo g in HiredBands.Gizmos(this)) yield return g;
+            foreach (Gizmo g in Abroad.Gizmos(this)) yield return g;
+            if (CanOpenTownDiplomacy)
+            {
+                Game game = Current.Game;
+                int revision = LivingWorldMod.RemovalRevision;
+                yield return new Command_Action
+                {
+                    defaultLabel = "LW_TownDiplomacy_Gizmo".Translate(),
+                    defaultDesc = "LW_TownDiplomacy_GizmoDesc".Translate(),
+                    icon = MainButtonDefOf.Factions?.Icon,
+                    groupKey = 0x4C575444, // LWTD
+                    groupable = false,
+                    action = () =>
+                    {
+                        if (game == Current.Game && revision == LivingWorldMod.RemovalRevision && CanOpenTownDiplomacy)
+                            Find.WindowStack?.Add(new Dialog_Diplomacy(Settlement));
+                    },
+                };
+            }
         }
 
         public override IEnumerable<Gizmo> GetCaravanGizmos(Caravan caravan)
         {
             foreach (Gizmo g in base.GetCaravanGizmos(caravan)) yield return g;
+            if (!SettlementCompInjector.Ready(parent?.def)) yield break;
             foreach (Gizmo g in Commissions.CaravanGizmos(this, caravan)) yield return g;
+            foreach (Gizmo g in WarDead.CaravanGizmos(this, caravan)) yield return g;
+        }
+
+        public override IEnumerable<FloatMenuOption> GetFloatMenuOptions(Caravan caravan)
+        {
+            foreach (FloatMenuOption o in base.GetFloatMenuOptions(caravan)) yield return o;
+            if (!SettlementCompInjector.Ready(parent?.def)) yield break;
+            foreach (FloatMenuOption o in WarDead.FloatMenuOptions(this, caravan)) yield return o;
         }
 
         public static string ProsperityLabel(float p) =>
@@ -290,6 +333,7 @@ namespace LivingWorld
 
         public override void PostExposeData()
         {
+            SettlementTradeMemory.Look(ref LastTrade);
             Scribe_Values.Look(ref initialized, "lw_initialized");
             Scribe_Values.Look(ref schemaVersion, "lw_schema");
             Scribe_Values.Look(ref population, "lw_population");
@@ -347,26 +391,32 @@ namespace LivingWorld
     /// <summary>Adds <see cref="CompSettlementLife"/> to every Settlement-class world object def (incl. modded ones).</summary>
     public static class SettlementCompInjector
     {
-        public static void Inject()
+        internal static readonly WorldCompSetup Setup = new(typeof(Settlement), typeof(CompSettlementLife), PrepareTabs);
+        internal static bool Ready(WorldObjectDef def) => Setup.Ready(def) && LivingWorldStartup.SimulationReady;
+        public static void Inject() => Setup.Inject(DefDatabase<WorldObjectDef>.AllDefsListForReading);
+
+        private static bool PrepareTabs(WorldObjectDef def)
         {
-            int n = 0;
-            foreach (WorldObjectDef def in DefDatabase<WorldObjectDef>.AllDefsListForReading)
+            if (def.inspectorTabs?.Contains(null) == true || def.inspectorTabsResolved?.Contains(null) == true)
             {
-                if (def.worldObjectClass == null || !typeof(Settlement).IsAssignableFrom(def.worldObjectClass)) continue;
-                def.comps ??= new List<WorldObjectCompProperties>();
-                if (def.comps.Exists(p => p.compClass == typeof(CompSettlementLife))) continue;
-                def.comps.Add(new WorldObjectCompProperties { compClass = typeof(CompSettlementLife) });
-                // The "Living world" inspect tab (defs resolved their tabs already: add to both lists).
-                def.inspectorTabs ??= new List<System.Type>();
-                def.inspectorTabsResolved ??= new List<InspectTabBase>();
-                if (!def.inspectorTabs.Contains(typeof(WITab_SettlementLife)))
-                {
-                    def.inspectorTabs.Add(typeof(WITab_SettlementLife));
-                    def.inspectorTabsResolved.Add(InspectTabManager.GetSharedInstance(typeof(WITab_SettlementLife)));
-                }
-                n++;
+                WorldCompSetup.Warn(def, "inspect tab entry is missing; skipped LW settlement setup");
+                return false;
             }
-            LWLog.Message($"settlement comp attached to {n} world object defs");
+            var type = typeof(WITab_SettlementLife);
+            bool addResolved = def.inspectorTabsResolved?.Exists(t => t.GetType() == type) != true;
+            if (addResolved)
+            {
+                var tab = InspectTabManager.GetSharedInstance(type);
+                if (tab == null)
+                {
+                    WorldCompSetup.Warn(def, "LW settlement inspect tab could not be resolved");
+                    return false;
+                }
+                (def.inspectorTabsResolved ??= new List<InspectTabBase>()).Add(tab);
+            }
+            if (def.inspectorTabs?.Contains(type) != true)
+                (def.inspectorTabs ??= new List<System.Type>()).Add(type);
+            return true;
         }
     }
 }

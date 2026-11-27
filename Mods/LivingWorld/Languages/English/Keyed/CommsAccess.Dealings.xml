@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Dealings_Open>Recent dealings</LW_Dealings_Open>
+  <LW_Dealings_Title>Recent dealings with {FACTION}</LW_Dealings_Title>
+  <LW_Dealings_Scope>Up to 8 recorded adjustments from the last 60 days. Amounts can differ from changes in standing. Some dealings may be missing from the record.</LW_Dealings_Scope>
+  <LW_Dealings_Row>{DATE} · {REASON} · Recorded adjustment {AMOUNT}</LW_Dealings_Row>
+  <LW_Dealings_WarmStanding>Current standing is {RELATION} ({GOODWILL}).</LW_Dealings_WarmStanding>
+  <LW_Dealings_ColdStanding>Current relation is {RELATION}. Current goodwill is unavailable.</LW_Dealings_ColdStanding>
+  <LW_Dealings_NoStanding>Current standing is unavailable.</LW_Dealings_NoStanding>
+  <LW_Dealings_Quiet>No recorded adjustments in the last 60 days.</LW_Dealings_Quiet>
+  <LW_Dealings_Unavailable>Recent dealings are unavailable.</LW_Dealings_Unavailable>
+  <LW_Dealings_Back>Back to Regional desk</LW_Dealings_Back>
+</LanguageData>

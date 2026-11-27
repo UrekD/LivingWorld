@@ -8,9 +8,13 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>What the colony can ask of a faction, each with its odds and cost; sending closes the dialog.</summary>
-    public class Dialog_Diplomacy : Window
+    public partial class Dialog_Diplomacy : Window
     {
         private readonly Faction faction;
+        private readonly Settlement selectedTown;
+        private readonly Func<bool> contextIsCurrent;
+        private readonly Game game = Current.Game;
+        private readonly int revision = LivingWorldMod.RemovalRevision;
         private Vector2 scroll;
 
         private struct Option
@@ -21,47 +25,82 @@ namespace LivingWorld
         }
 
         // Worked out once when the dialog opens (pathfinding and threat points are too costly for every GUI pass).
-        private List<Option> options;
-        private string cannot, intro;
+        private List<Option> options = new();
+        private Settlement previewedDestination;
+        private string cannot, intro, peaceStatus;
+
+        partial void DrawFactionNewsPin(Rect inRect, ref float titleWidth);
+        partial void DrawFactionNews(Rect inRect, ref float y);
 
         public Dialog_Diplomacy(Faction faction)
         {
             this.faction = faction;
             forcePause = true;
-            doCloseX = true;
+            soundAppear = soundClose = null;
             closeOnClickedOutside = true;
             absorbInputAroundWindow = true;
         }
 
+        internal Dialog_Diplomacy(Settlement town) : this(town.Faction)
+        {
+            selectedTown = town;
+            contextIsCurrent = () => town.Faction == faction && town.GetComponent<CompSettlementLife>()?.CanOpenTownDiplomacy == true;
+        }
+
+        internal Dialog_Diplomacy(Faction faction, Func<bool> contextIsCurrent) : this(faction)
+        {
+            this.contextIsCurrent = contextIsCurrent;
+        }
+
+        private bool LiveContext() =>
+            Current.ProgramState == ProgramState.Playing && game != null && Current.Game == game
+            && revision == LivingWorldMod.RemovalRevision && !LivingWorldMod.PreparingForRemoval
+            && faction is { def: not null, defeated: false, IsPlayer: false }
+            && LivingWorldComponent.Instance is { historyDone: true, preparedForRemoval: false } world
+            && world.world == Find.World && Find.World?.factionManager != null && world.FactionById(faction.loadID) == faction
+            && (contextIsCurrent?.Invoke() ?? true);
+
+        private void SendGuardedHire(Action send)
+        {
+            WindowStack stack = Find.WindowStack;
+            var existing = new HashSet<Window>(stack.Windows);
+            send();
+            // HiredBands opens a confirmation synchronously when the price changes. Carry the entry's
+            // validity check over to both ways of accepting it and to any subsequent re-quote.
+            foreach (Window window in stack.Windows)
+            {
+                if (existing.Contains(window) || window is not Dialog_MessageBox confirmation) continue;
+                Action accept = confirmation.acceptAction;
+                if (accept == null || confirmation.buttonAAction != accept) continue;
+                confirmation.buttonAAction = confirmation.acceptAction = () =>
+                {
+                    if (LiveContext() && stack.IsOpen(confirmation) && stack.GetsInput(confirmation)
+                        && PlayerDiplomacy.DeskHome() != null) SendGuardedHire(accept);
+                };
+            }
+        }
+
         public override Vector2 InitialSize => new Vector2(620f, 520f);
 
-        private List<Option> Options()
+        private List<Option> Options(Map home, FactionState state, FactionRelation relation, int? cap)
         {
             var list = new List<Option>();
-            Map home = Neighbourhood.Home;
-            int silver = home == null ? 0 : Demands.ColonySilver(home);
-            if (faction.HostileTo(Faction.OfPlayer) && !PlayerDiplomacy.PeaceCapped(faction))
-            {
-                int gift = PlayerDiplomacy.SuggestedGift();
-                list.Add(new Option
-                {
-                    label = "LW_Dipl_PeaceGift".Translate(gift), desc = "LW_Dipl_PeaceGiftDesc".Translate(), chance = PlayerDiplomacy.PeaceChance(faction, gift),
-                    disabled = silver < gift ? "LW_Dipl_NotEnoughSilver".Translate().Resolve() : null,
-                    send = () => PlayerDiplomacy.Send(faction, EnvoyMission.PlayerPeace, gift),
-                });
-                list.Add(new Option
-                {
-                    label = "LW_Dipl_PeaceNoGift".Translate(), desc = "LW_Dipl_PeaceNoGiftDesc".Translate(), chance = PlayerDiplomacy.PeaceChance(faction, 0),
-                    send = () => PlayerDiplomacy.Send(faction, EnvoyMission.PlayerPeace),
-                });
-            }
-            foreach (Faction enemy in PlayerDiplomacy.CallToArmsTargets(faction))
+            int silver = Demands.ColonySilver(home);
+            if (relation.kind == FactionRelationKind.Hostile && Diplomacy.Diplomatic(faction))
+                AddPeaceOptions(list, home, state, cap, silver);
+            foreach (Faction enemy in PlayerDiplomacy.CallToArmsTargets(faction, preview: true))
             {
                 Faction e = enemy;
                 list.Add(new Option
                 {
                     label = "LW_Dipl_Call".Translate(e.Name), desc = "LW_Dipl_CallDesc".Translate(e.Name), chance = PlayerDiplomacy.CallToArmsChance(faction, e),
-                    send = () => PlayerDiplomacy.Send(faction, EnvoyMission.PlayerCallToArms, enemy: e),
+                    send = () =>
+                    {
+                        var enemyState = LivingWorldComponent.Instance.ExistingStateFor(e);
+                        if (enemyState?.faction == e && PlayerDiplomacy.PreviewEnemy(faction, enemyState)
+                            && PlayerDiplomacy.CallToArmsValid(faction, e))
+                            PlayerDiplomacy.Send(faction, EnvoyMission.PlayerCallToArms, enemy: e);
+                    },
                 });
             }
             if (Feuds.HasOpenFeud(faction))
@@ -80,7 +119,10 @@ namespace LivingWorld
                     label = "LW_Dipl_Tribute".Translate(PlayerDiplomacy.TributeAmount(faction)), desc = "LW_Dipl_TributeDesc".Translate(),
                     chance = PlayerDiplomacy.TributeChance(faction), send = () => PlayerDiplomacy.Send(faction, EnvoyMission.PlayerTribute),
                 });
-            foreach (HireOffer offer in HiredBands.Offers(faction))
+            IEnumerable<HireOffer> hires = cap.HasValue
+                ? HiredBands.Offers(faction, Math.Min(cap.Value, relation.baseGoodwill), home, cannot)
+                : Array.Empty<HireOffer>();
+            foreach (HireOffer offer in hires)
             {
                 HireOffer o = offer;
                 if (o.target == null || o.source == null)
@@ -93,8 +135,23 @@ namespace LivingWorld
                 {
                     label = "LW_Hire_Option".Translate(o.enemy.Name, Mathf.RoundToInt(o.strength), o.source.Label, o.target.Label, o.price), desc = HiredBands.Describe(o),
                     chance = o.acceptChance, disabled = o.cannot ?? (silver < o.price ? "LW_Dipl_NotEnoughSilver".Translate().Resolve() : null),
-                    send = () => HiredBands.Send(o),
+                    send = () => SendGuardedHire(() => HiredBands.Send(o)),
                 });
+            }
+            int opening = ID;
+            for (int i = 0; i < list.Count; i++)
+            {
+                Option option = list[i];
+                Action send = option.send;
+                if (send == null) continue;
+                bool enabled = cannot == null && option.disabled == null;
+                option.send = () =>
+                {
+                    if (enabled && ID == opening && LiveContext()
+                        && Find.WindowStack is WindowStack stack && stack.IsOpen(this) && stack.GetsInput(this)
+                        && PlayerDiplomacy.DeskHome() != null) send();
+                };
+                list[i] = option;
             }
             return list;
         }
@@ -102,37 +159,72 @@ namespace LivingWorld
         public override void PreOpen()
         {
             base.PreOpen();
-            cannot = PlayerDiplomacy.CannotSend(faction);
-            Map home = Neighbourhood.Home;
-            Settlement dest = home == null ? null : PlayerDiplomacy.Destination(faction, home);
+            ResetRecentDealings();
+            options.Clear();
+            intro = peaceStatus = null;
+            previewedDestination = null;
+            cannot = "LW_Dipl_PreviewUnavailable".Translate();
+            if (!LiveContext() || Faction.OfPlayer is not Faction player
+                || faction.RelationWith(player, allowNull: true) is not FactionRelation relation
+                || LivingWorldComponent.Instance.ExistingStateFor(faction) is not FactionState state || state.faction != faction)
+                return;
+            Map home = PlayerDiplomacy.DeskHome();
+            int? cap = PlayerDiplomacy.PreviewGoodwillCap(faction);
+            Settlement dest = previewedDestination = home == null ? null : PlayerDiplomacy.Destination(faction, home, state, preview: true);
+            cannot = !PlayerDiplomacy.Enabled ? "LW_Dipl_Off".Translate().Resolve()
+                : home == null ? "LW_Dipl_NoColony".Translate().Resolve()
+                : !Diplomacy.Diplomatic(faction) ? "LW_Dipl_NoTalk".Translate().Resolve()
+                : PlayerDiplomacy.EnvoyBlocker(faction, state) ?? (dest == null ? "LW_Dipl_NoRoute".Translate().Resolve() : null);
+            string standing = relation.kind.GetLabelCap() + (cap.HasValue ? " (" + Math.Min(cap.Value, relation.baseGoodwill).ToStringWithSign() + ")" : "");
             if (dest != null)
             {
                 int eta = CaravanArrivalTimeEstimator.EstimatedTicksToArrive(home.Tile, dest.Tile, null);
-                intro = "LW_Dipl_Intro".Translate(dest.Label.Named("TOWN"), eta.ToStringTicksToPeriod().Named("ETA"),
-                    (faction.PlayerRelationKind.GetLabelCap() + " (" + faction.PlayerGoodwill.ToStringWithSign() + ")").Named("RELATION"));
+                intro = relation.kind == FactionRelationKind.Hostile && Diplomacy.Diplomatic(faction)
+                    ? "LW_Dipl_PeaceRoute".Translate(home.Parent.Label.Named("PAYER"), dest.Label.Named("TOWN"),
+                        eta.ToStringTicksToPeriod().Named("ETA"), standing.Named("RELATION"))
+                    : "LW_Dipl_Intro".Translate(dest.Label.Named("TOWN"), eta.ToStringTicksToPeriod().Named("ETA"), standing.Named("RELATION"));
             }
-            options = Options();
+            if (selectedTown != null)
+                intro = "LW_TownDiplomacy_SelectedTown".Translate(selectedTown.Label).Resolve() + (intro == null ? "" : "\n" + intro);
+            if (home != null) options = Options(home, state, relation, cap);
         }
 
         public override void DoWindowContents(Rect inRect)
         {
-            Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(inRect.x, inRect.y, inRect.width, 34f), "LW_Dipl_Title".Translate(faction.Name));
-            Text.Font = GameFont.Small;
-            float y = inRect.y + 40f;
-            if (intro != null)
+            if (!LiveContext() || (selectedTown != null && previewedDestination != null && previewedDestination.Faction != faction))
             {
-                float h = Text.CalcHeight(intro, inRect.width);
-                Widgets.Label(new Rect(inRect.x, y, inRect.width, h), intro);
+                Close(doCloseSound: false);
+                return;
+            }
+            if (dealings is DealingsSnapshot snapshot)
+            {
+                DrawRecentDealings(inRect, snapshot);
+                return;
+            }
+            Text.Font = GameFont.Medium;
+            float titleWidth = inRect.width - 24f;
+            DrawFactionNewsPin(inRect, ref titleWidth);
+            if (DrawRecentDealingsAction(inRect, ref titleWidth)) return;
+            string title = "LW_Dipl_Title".Translate(faction.Name);
+            float titleHeight = Text.CalcHeight(title, titleWidth);
+            Widgets.Label(new Rect(inRect.x, inRect.y, titleWidth, titleHeight), title);
+            if (Widgets.ButtonImage(new Rect(inRect.xMax - 18f, inRect.y, 18f, 18f), TexButton.CloseXSmall, doMouseoverSound: false))
+            {
+                Close(doCloseSound: false);
+                return;
+            }
+            Text.Font = GameFont.Small;
+            float y = inRect.y + Mathf.Max(titleHeight, DealingsActionHeight) + 8f;
+            foreach (string line in new[] { intro, peaceStatus, cannot })
+            {
+                if (line == null) continue;
+                float h = Text.CalcHeight(line, inRect.width);
+                if (line == cannot) GUI.color = ColorLibrary.RedReadable;
+                Widgets.Label(new Rect(inRect.x, y, inRect.width, h), line);
+                GUI.color = Color.white;
                 y += h + 10f;
             }
-            if (cannot != null)
-            {
-                GUI.color = ColorLibrary.RedReadable;
-                Widgets.Label(new Rect(inRect.x, y, inRect.width, 24f), cannot);
-                GUI.color = Color.white;
-                y += 30f;
-            }
+            DrawFactionNews(inRect, ref y);
             if (options.Count == 0)
             {
                 Widgets.Label(new Rect(inRect.x, y, inRect.width, 60f), "LW_Dipl_NoOptions".Translate());
@@ -171,9 +263,9 @@ namespace LivingWorld
                 GUI.color = Color.white;
                 Text.Font = GameFont.Small;
                 var button = new Rect(inner.xMax - 100f, inner.y + 22f, 100f, 30f);
-                bool can = cannot == null && o.disabled == null;
+                bool can = cannot == null && o.disabled == null && o.send != null;
                 if (!can) GUI.color = new Color(1f, 1f, 1f, 0.4f); // greyed out: cannot send this one now
-                bool clicked = Widgets.ButtonText(button, "LW_Dipl_Send".Translate(), active: can);
+                bool clicked = Widgets.ButtonText(button, "LW_Dipl_Send".Translate(), doMouseoverSound: false, active: can);
                 GUI.color = Color.white;
                 if (clicked && can)
                 {

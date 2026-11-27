@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
+using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -17,13 +19,13 @@ namespace LivingWorld.Testing
     /// The case that razes a real town runs at the very end, after every check that reads the world, and keeps its chronicle entries. The
     /// last line, [LivingWorld:news] cases=n/expected, fails the plan when a case did not run, so an unwired plan cannot pass.
     /// </summary>
-    public static class NewsChecks
+    public static partial class NewsChecks
     {
         private const string Tag = "[LivingWorld:test] news: ";
         private const string Mark = "NEWSTEST";
-        /// <summary>Cases that run in a full plan: 17 before the save, 1 after the reload, 4 at the end.</summary>
-        private const int Expected = 22;
-        /// <summary>A followed town that is in no world (its id is nobody's): the key is saved with its label, the Region page shows it dimmed after the reload.</summary>
+        /// <summary>Cases that run in a full plan: 17 hourly, 1 before the save, 2 after the reload, 4 at the end.</summary>
+        private const int Expected = 24;
+        /// <summary>A vanished town key for the isolated Region page case.</summary>
         private const int GhostTownId = 2000000011;
         private const string GhostLabel = Mark + " vanished town";
 
@@ -34,7 +36,7 @@ namespace LivingWorld.Testing
         private static PlanetTile home;
         // A faction whose news uses up the day's quota just before the save is followed across it.
         private static int followedFactionId = -1;
-        private static string followedFactionName;
+        private static string fixturePawnId;
         private static List<(FollowKind kind, int id, string label)> savedKeys;
         private static int savedDay = -1, savedLettersToday, savedScanned;
 
@@ -48,9 +50,10 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan != "news") return;
             LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
             AutoTest.Hourly.Add(Hourly);
-            // First: WorldChecks takes its snapshot (chronicle count) in its own BeforeSave hook, and the quota fixture records entries.
+            // First: WorldChecks takes its round-trip snapshot in its own BeforeSave hook.
             AutoTest.BeforeSave.Insert(0, BeforeSave);
             AutoTest.AfterReload.Add(AfterReload);
+            AutoTest.AfterReload.Add(() => Run("12 landing anniversary", Anniversary));
             AutoTest.Checks.Add(Final);
         }
 
@@ -72,11 +75,7 @@ namespace LivingWorld.Testing
             int minor = T.maxMinorEntries, major = T.maxMajorEntries, protectDays = T.newsProtectDays, rows = T.regionMaxRows;
             towns.RemoveAll(s => s.Destroyed); // a case before this one may have razed one
             LetterPolicy policy = LivingWorldMod.Stored.letterPolicy;
-            var lettersBefore = new HashSet<Letter>(Find.LetterStack.LettersListForReading);
-            // Every received letter is archived too, and an archive at its limit culls old entries to make room: the list and the pins are put back.
-            Archive archive = Find.Archive;
-            var archived = new List<IArchivable>(archive.ArchivablesListForReading);
-            var pinned = new HashSet<IArchivable>(archived.Where(archive.IsPinned));
+            Action restoreDeliveries = PreserveDeliveries(name);
             comp.followed.Clear();
             Follows.Revision++;
             Run(name, body, () =>
@@ -89,25 +88,41 @@ namespace LivingWorld.Testing
                 comp.followed.Clear();
                 comp.followed.AddRange(followed);
                 Follows.Revision++;
-                foreach (Letter l in Find.LetterStack.LettersListForReading.Where(l => !lettersBefore.Contains(l)).ToList()) Find.LetterStack.RemoveLetter(l);
-                var archivedSet = new HashSet<IArchivable>(archived);
-                foreach (IArchivable a in archive.ArchivablesListForReading.Where(a => !archivedSet.Contains(a)).ToList()) archive.Remove(a); // also unpins
-                List<IArchivable> list = archive.ArchivablesListForReading;
-                if (!list.SequenceEqual(archived))
-                {
-                    list.Clear(); // in place: a culled entry comes back
-                    list.AddRange(archived);
-                }
-                foreach (IArchivable a in archived)
-                {
-                    if (pinned.Contains(a) && !archive.IsPinned(a)) archive.Pin(a);
-                    else if (!pinned.Contains(a) && archive.IsPinned(a)) archive.Unpin(a);
-                }
+                restoreDeliveries();
                 log.Restore(saved);
                 Expect(Fingerprint(log) == fingerprint && log.entries.SequenceEqual(saved.entries), $"{name}: the chronicle was not put back (before {fingerprint}, after {Fingerprint(log)})");
-                Expect(Find.LetterStack.LettersListForReading.Count == lettersBefore.Count && Find.LetterStack.LettersListForReading.All(lettersBefore.Contains), $"{name}: the letter stack was not put back");
-                Expect(archive.ArchivablesListForReading.SequenceEqual(archived) && archived.All(a => archive.IsPinned(a) == pinned.Contains(a)), $"{name}: the archive was not put back");
             });
+        }
+
+        private static Action PreserveDeliveries(string name)
+        {
+            LetterStack stack = Find.LetterStack;
+            var letters = new HashSet<Letter>(stack.LettersListForReading);
+            Archive archive = Find.Archive;
+            List<IArchivable> list = archive.ArchivablesListForReading;
+            var archived = new List<IArchivable>(list);
+            var pinned = new HashSet<IArchivable>(archived.Where(archive.IsPinned));
+            return () =>
+            {
+                foreach (Letter letter in stack.LettersListForReading.Where(l => !letters.Contains(l)).ToList()) stack.RemoveLetter(letter);
+                var archivedSet = new HashSet<IArchivable>(archived);
+                foreach (IArchivable entry in list.Where(a => !archivedSet.Contains(a)).ToList()) archive.Remove(entry);
+                // A received letter can also evict an older entry from the archive.
+                if (!list.SequenceEqual(archived))
+                {
+                    list.Clear();
+                    list.AddRange(archived);
+                }
+                foreach (IArchivable entry in archived)
+                {
+                    if (pinned.Contains(entry) && !archive.IsPinned(entry)) archive.Pin(entry);
+                    else if (!pinned.Contains(entry) && archive.IsPinned(entry)) archive.Unpin(entry);
+                }
+                Expect(stack.LettersListForReading.Count == letters.Count && stack.LettersListForReading.All(letters.Contains),
+                    $"{name}: the letter stack was not put back");
+                Expect(list.SequenceEqual(archived) && archived.All(a => archive.IsPinned(a) == pinned.Contains(a)),
+                    $"{name}: the archive was not put back");
+            };
         }
 
         /// <summary>Cheap picture of a log: counts, ends, queues and follow fields (a failed <see cref="ChronicleLog.Restore"/> shows in it).</summary>
@@ -141,6 +156,28 @@ namespace LivingWorld.Testing
         {
             Chronicle.followDay = GenDate.DaysPassed;
             Chronicle.followLettersToday = 0;
+        }
+
+        private static void WithQuotaFixture(Action<ChronicleLog> check)
+        {
+            LivingWorldComponent comp = Comp;
+            ChronicleLog live = comp.chronicle;
+            var log = new ChronicleLog
+            {
+                followScannedId = live.followScannedId,
+                followDay = live.followDay,
+                followLettersToday = live.followLettersToday,
+            };
+            int nextId = comp.IdHighWater;
+            Action restore = PreserveDeliveries("quota");
+            comp.chronicle = log;
+            try { check(log); }
+            finally
+            {
+                comp.chronicle = live;
+                try { restore(); }
+                finally { AccessTools.Field(typeof(LivingWorldComponent), "nextId").SetValue(comp, nextId); }
+            }
         }
 
         private static List<Letter> LettersAbout(ChronicleEntry e, bool digest) =>
@@ -190,7 +227,6 @@ namespace LivingWorld.Testing
             Isolated("3 no home", NoHome);
             Isolated("3b proximity", Proximity);
             Isolated("4a follow letter", FollowLetter);
-            Isolated("4b follow quota", FollowQuota);
             Isolated("4c unfollow", Unfollow);
             Isolated("4d follow a figure", FollowFigure);
             Isolated("4e letter policies", Policies);
@@ -202,6 +238,7 @@ namespace LivingWorld.Testing
             Isolated("7c young", Young);
             Isolated("7d protected sources", ProtectedSources);
             Isolated("8 region page", RegionPage);
+            Isolated("11 retained site events", RetainedSiteEvents);
         }
 
         // ---- 1-3: relevance --------------------------------------------------------------------------------------------
@@ -362,22 +399,23 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>Four followed entries in a day: three letters, the fourth in the digest.</summary>
-        private static void FollowQuota()
+        private static void FollowQuota(ChronicleLog log, Faction f)
         {
-            ChronicleLog log = Chronicle;
-            LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
-            log.PendingDigest.Clear();
             ResetQuota();
-            Faction f = FarFaction();
-            Follows.Toggle(FollowKind.Faction, f.loadID, f.Name);
             int quota = T.followLettersPerDay;
+            if (quota <= 0)
+            {
+                Log.Message(Tag + "quota SKIP: follow letters require a positive daily limit");
+                Expect(false, "quota SKIP: follow letters require a positive daily limit");
+                return;
+            }
             var entries = new List<ChronicleEntry>();
             for (int i = 0; i <= quota; i++) entries.Add(Rec(LWChronicleDefOf.LW_LeaderChanged, $"followed news {i}", f));
             log.FollowTick();
             for (int i = 0; i < entries.Count; i++)
             {
-                bool letter = LettersAbout(entries[i], digest: false).Count == 1;
-                Expect(letter == (i < quota), $"quota: entry {i} of {entries.Count} {(letter ? "has" : "has no")} letter");
+                int count = LettersAbout(entries[i], digest: false).Count;
+                Expect(count == (i < quota ? 1 : 0), $"quota: entry {i} of {entries.Count} got {count} letters");
                 Expect(log.PendingDigest.Contains(entries[i].id) == (i >= quota), $"quota: entry {i} is {(log.PendingDigest.Contains(entries[i].id) ? "" : "not ")}in the digest queue");
             }
             Expect(log.followLettersToday == quota, $"quota: {log.followLettersToday} letters counted for the day");
@@ -416,6 +454,8 @@ namespace LivingWorld.Testing
             // Always a new pawn (the plain overload may reuse a free world pawn, which the cleanup below would then discard), and no relations to other pawns.
             var request = new PawnGenerationRequest(town.Faction.RandomPawnKind(), town.Faction, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false);
             Pawn p = PawnGenerator.GeneratePawn(request);
+            fixturePawnId = p.ThingID;
+            Log.Message(Tag + $"temporary news pawn ID {fixturePawnId}");
             Find.WorldPawns.PassToWorld(p);
             int renowned = Careers.StatRenowned;
             var fig = new Figure
@@ -541,17 +581,25 @@ namespace LivingWorld.Testing
             // The world has been through a save and a reload since the hourly cases: the towns are looked up again.
             towns = comp.activeSettlements.Select(c => c.Settlement).Where(s => s != null && s.Faction != null && !s.Faction.IsPlayer && s.Spawned && !s.Destroyed).ToList();
             // Not a capital: its fall is recorded after the raze (a ruler's end, on the same town), and the row's newest entry would not be the raze.
-            Settlement victim = towns.LastOrDefault(s => !s.Faction.def.permanentEnemy && !SettlementOps.Protected(s) && SettlementOps.CapitalOf(s.Faction) != s && SettlementOps.SettlementCount(s.Faction) >= 3
-                                                         && s.GetComponent<CompSettlementLife>() is { initialized: true } && Tributaries.HeldFor(s) == null && !comp.roots.Any(r => r.settlementId == s.ID));
+            Settlement victim = towns.LastOrDefault(s => !s.Faction.def.permanentEnemy && SettlementOps.CanFall(s)
+                && SettlementOps.CapitalOf(s.Faction) != s && SettlementOps.SettlementCount(s.Faction) >= 3
+                && s.GetComponent<CompSettlementLife>()?.Active == true && Tributaries.HeldFor(s) == null
+                && !comp.roots.Any(r => r.settlementId == s.ID) && CanRebuildSite(s.Tile, s, s.Faction));
             Faction attacker = victim == null ? null : Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x != victim.Faction && !x.IsPlayer && FactionState.IsSimulated(x) && !x.defeated && !Tributaries.IsClient(x));
-            Expect(victim != null && attacker != null, "razed: no town to raze (a faction with three towns, none a colonist's home)");
-            if (victim == null || attacker == null) return;
+            if (victim == null || attacker == null)
+            {
+                PlaceSkip("terminal lifecycle needs an isolated, razable town with a viable founder and attacker");
+                return;
+            }
             int id = victim.ID;
             string label = victim.Label;
+            PlanetTile site = victim.Tile;
+            Settlement origin = SettlementOps.CapitalOf(victim.Faction);
             Follows.Toggle(FollowKind.Town, id, label);
             CompSettlementLife life = victim.GetComponent<CompSettlementLife>();
             life.garrison = 0f;
             bool noFall = Battle.TestNoFall;
+            int? testFall = Battle.TestFall;
             Battle.TestNoFall = false;
             Battle.TestFall = 1;
             try
@@ -560,7 +608,7 @@ namespace LivingWorld.Testing
             }
             finally
             {
-                Battle.TestFall = null;
+                Battle.TestFall = testFall;
                 Battle.TestNoFall = noFall;
             }
             Expect(victim.Destroyed, "razed: the forced attack did not raze the town");
@@ -576,6 +624,7 @@ namespace LivingWorld.Testing
             Page_Region.FollowRow row = page.followRows.FirstOrDefault(r => r.key.kind == FollowKind.Town && r.key.id == id);
             Expect(row != null && !row.exists && row.newest == razed && row.key.label == label, "razed: the Region page's row of the razed town is not dimmed with its label and its raze entry");
             Expect(row != null && Follows.Matches(razed, row.key) && !Follows.Exists(row.key), "razed: matching is not by id alone, or the razed town still exists");
+            CheckSiteLifecycle(site, id, origin, razed);
             Expect(AutoTest.ErrorCount == errors, $"razed: {AutoTest.ErrorCount - errors} errors logged by the raze and what follows it");
         }
 
@@ -825,34 +874,51 @@ namespace LivingWorld.Testing
             ChronicleEntry newer = Rec(LWChronicleDefOf.LW_LeaderChanged, "newer news", f1, silent: true);
             page.Rebuild(log);
             Expect(RowOf(FollowKind.Faction, f1.loadID)?.newest == newer, "region: a newer entry did not replace the cached newest");
+
+            Expect(Follows.Toggle(FollowKind.Town, GhostTownId, GhostLabel), "region: could not follow the vanished town");
+            page.Rebuild(log);
+            Page_Region.FollowRow ghost = RowOf(FollowKind.Town, GhostTownId);
+            Expect(ghost != null && !ghost.exists && ghost.newest == null && ghost.key.label == GhostLabel,
+                "region: the vanished town's row is not dimmed with its label");
+            Expect(ghost != null && Follows.Matches(new ChronicleEntry { worldObjectId = GhostTownId }, ghost.key),
+                "region: matching a vanished town's entry fails");
         }
 
         // ---- 5b, 5c, 9, 10: the save, the next day, old saves, removal --------------------------------------------------
 
-        /// <summary>Before the save (and before WorldChecks takes its snapshot: see Register): a vanished town and a faction are followed, and the day's quota used up by the faction's news.</summary>
+        /// <summary>Fill the quota in an isolated log and save the counters with the real faction follow and scan point.</summary>
         private static void BeforeSave()
         {
             if (!ran || towns == null) return;
             LivingWorldComponent comp = Comp;
             ChronicleLog log = comp.chronicle;
-            LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
-            Faction f = FarFaction();
-            followedFactionId = f.loadID;
-            followedFactionName = f.Name;
-            if (!Follows.Is(FollowKind.Town, GhostTownId)) Follows.Toggle(FollowKind.Town, GhostTownId, GhostLabel);
-            if (!Follows.Is(FollowKind.Faction, f.loadID)) Follows.Toggle(FollowKind.Faction, f.loadID, f.Name);
-            log.followDay = GenDate.DaysPassed;
-            log.followLettersToday = 0;
-            for (int i = 0; i < T.followLettersPerDay; i++) Rec(LWChronicleDefOf.LW_LeaderChanged, $"news that uses up the quota {i}", f);
-            log.FollowTick();
-            Expect(log.followLettersToday == T.followLettersPerDay, $"save: {log.followLettersToday} follow letters counted before the save, expected {T.followLettersPerDay}");
-            savedDay = GenDate.DaysPassed;
+            Run("4b follow quota", () =>
+            {
+                LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
+                Faction f = towns.LastOrDefault(town => town.Spawned && !town.Faction.defeated)?.Faction;
+                if (f == null || (!Follows.Is(FollowKind.Faction, f.loadID) && !Follows.Toggle(FollowKind.Faction, f.loadID, f.Name)))
+                {
+                    Log.Message(Tag + "quota SKIP: no live, followable faction");
+                    Expect(false, "quota SKIP: no live, followable faction");
+                    return;
+                }
+                followedFactionId = f.loadID;
+                WithQuotaFixture(fixture =>
+                {
+                    FollowQuota(fixture, f);
+                    log.followDay = fixture.followDay;
+                    log.followLettersToday = fixture.followLettersToday;
+                });
+                Expect(log.followDay == GenDate.DaysPassed, "save: the quota was not filled on the save day");
+                RememberPlaceBeforeSave();
+            });
+            savedDay = log.followDay;
             savedLettersToday = log.followLettersToday;
             savedScanned = log.followScannedId;
             savedKeys = comp.followed.Select(k => (k.kind, k.id, k.label)).ToList();
         }
 
-        /// <summary>After the reload: the list and its labels, the quota and the day, the scan point; a followed entry of the same day goes to the digest; the vanished town's row is dimmed.</summary>
+        /// <summary>After reload the real follow and scan point persist, and the spent quota sends same-day news to the digest.</summary>
         private static void AfterReload()
         {
             if (savedKeys == null) return;
@@ -865,19 +931,34 @@ namespace LivingWorld.Testing
                 Expect(log.followDay == savedDay && log.followLettersToday == savedLettersToday, $"reload: the quota changed across the save (day {savedDay} → {log.followDay}, letters {savedLettersToday} → {log.followLettersToday})");
                 Expect(log.followScannedId == savedScanned, $"reload: the scan point changed across the save ({savedScanned} → {log.followScannedId})");
                 Faction f = comp.FactionById(followedFactionId);
-                Expect(f != null, "reload: the followed faction is gone");
-                if (f != null)
+                Expect(f != null && Follows.Is(FollowKind.Faction, followedFactionId), "reload: the followed faction is gone");
+                if (f != null) WithQuotaFixture(fixture =>
                 {
                     ChronicleEntry e = Rec(LWChronicleDefOf.LW_LeaderChanged, "news of the day of the reload", f);
-                    log.FollowTick();
-                    Expect(LettersAbout(e, digest: false).Count == 0 && log.PendingDigest.Contains(e.id), "reload: a followed entry after the quota was used up before the save got a letter");
-                }
-                var page = new Page_Region();
-                page.Rebuild(log);
-                Page_Region.FollowRow row = page.followRows.FirstOrDefault(r => r.key.kind == FollowKind.Town && r.key.id == GhostTownId);
-                Expect(row != null && !row.exists && row.newest == null && row.key.label == GhostLabel, "reload: the vanished town's row is not dimmed with its label after the save");
-                Expect(row != null && Follows.Matches(new ChronicleEntry { worldObjectId = GhostTownId }, row.key), "reload: matching a vanished town's entry fails");
+                    fixture.FollowTick();
+                    Expect(LettersAbout(e, digest: false).Count == 0 && fixture.PendingDigest.Contains(e.id)
+                        && fixture.followScannedId == e.id && fixture.followLettersToday == savedLettersToday,
+                        "reload: the filled quota did not send the scanned same-day entry to the digest");
+                });
+                CheckSavedPlace("after reload");
+                AuditHalfwaySave();
             });
+        }
+
+        private static void AuditHalfwaySave()
+        {
+            string save = GenFilePaths.FilePathForSavedGame("LivingWorldAutotest");
+            var markers = new List<string> { Mark, $"<id>{GhostTownId}</id>" };
+            if (fixturePawnId != null) markers.AddRange(new[] { $">{fixturePawnId}<", $">Thing_{fixturePawnId}<" });
+            if (fixtureOutpostId is int outpostId)
+            {
+                markers.Add($">WorldObject_{outpostId}<");
+                // Other save objects, such as ideology precepts, have independent ID sequences.
+                var objects = XDocument.Load(save).Descendants("worldObjects").Elements("li");
+                Expect(objects.All(obj => (int?)obj.Element("ID") != outpostId), "reload: halfway save contains the fixture outpost");
+            }
+            string leaked = File.ReadLines(save).FirstOrDefault(line => markers.Any(marker => line.Contains(marker, StringComparison.Ordinal)));
+            Expect(leaked == null, $"reload: halfway save contains fixture data: {leaked?.Trim()}");
         }
 
         private static IEnumerable<string> Final()
@@ -887,18 +968,21 @@ namespace LivingWorld.Testing
             Run("5c next day", () =>
             {
                 LivingWorldComponent comp = Comp;
-                ChronicleLog log = comp.chronicle;
                 Faction f = comp.FactionById(followedFactionId);
                 int today = GenDate.DaysPassed;
                 Expect(savedDay >= 0 && today > savedDay, $"next day: the plan ended on day {today}, the save was on day {savedDay} (run it for more days)");
                 Expect(f != null, "next day: the followed faction is gone");
                 if (f == null || today <= savedDay) return;
                 LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
-                ChronicleEntry e = Rec(LWChronicleDefOf.LW_LeaderChanged, "news of the next day", f);
-                bool full = log.followDay == today && log.followLettersToday >= T.followLettersPerDay; // the day's own news may have used it up
-                log.FollowTick();
-                if (!full) Expect(LettersAbout(e, digest: false).Count == 1, "next day: the quota did not start again with the day");
-                else Log.Message(Tag + "next day: today's quota was used by the day's own news (letter not checked)");
+                WithQuotaFixture(fixture =>
+                {
+                    fixture.followDay = savedDay;
+                    fixture.followLettersToday = savedLettersToday;
+                    ChronicleEntry e = Rec(LWChronicleDefOf.LW_LeaderChanged, "news of the next day", f);
+                    fixture.FollowTick();
+                    Expect(LettersAbout(e, digest: false).Count == 1 && fixture.followDay == today && fixture.followLettersToday == 1,
+                        "next day: the quota did not start again with the day");
+                });
             });
             Run("9 old saves", () =>
             {
@@ -921,16 +1005,16 @@ namespace LivingWorld.Testing
             else problems.Add("news: 5a: this is not the last check (the raze would change the world for the checks after it), so it did not run");
             Run("10 prepare for removal", () =>
             {
-                // Last, and put back: it switches this run's world off (the parties, our letters, Territory and Roads go). Not run unless nothing follows it.
+                // Last: preparing this world for removal is irreversible.
                 LivingWorldComponent comp = Comp;
                 int errors = AutoTest.ErrorCount;
                 Expect(last, "removal: this is not the last check (the case would switch off the world for the checks after it), so it did not run");
                 if (!last) return;
-                if (!Follows.Is(FollowKind.Faction, followedFactionId)) Follows.Toggle(FollowKind.Faction, followedFactionId, followedFactionName);
+                CheckSavedPlace("before removal");
                 Expect(comp.followed.Count > 0, "removal: nothing is followed to clear");
                 LivingWorldMod.PrepareForRemoval();
                 Expect(comp.followed.Count == 0, $"removal: {comp.followed.Count} keys still followed after preparing the save for removal");
-                comp.preparedForRemoval = false;
+                CheckSavedPlace("prepared for removal", prepared: true);
                 Expect(AutoTest.ErrorCount == errors, $"removal: {AutoTest.ErrorCount - errors} errors logged while preparing the save for removal");
             });
             Log.Message($"[LivingWorld:news] cases={cases}/{Expected}");

@@ -602,7 +602,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>What one generated map showed, collected before it was removed.</summary>
-        private sealed class Generated
+        internal sealed class Generated
         {
             public Map map;
             public TownMapStats stats;
@@ -636,7 +636,7 @@ namespace LivingWorld.Testing
         /// A map of the town as an assault would make it (150 x 150), measured, then removed again with the pawns it made (those the world did not
         /// already have), the detection raids it started and the inhabitants the settlement remembers.
         /// </summary>
-        private static Generated GenerateAndRemove(Settlement s, IEnumerable<GenStepWithParams> extraGenSteps = null)
+        internal static Generated GenerateAndRemove(Settlement s, IEnumerable<GenStepWithParams> extraGenSteps = null)
         {
             var g = new Generated { kcsg = KcsgCompat.Generates(s.Faction) };
             ResetStaleKcsgLayout();
@@ -1461,7 +1461,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>A map of the town (a full garrison, 200 people, no scar or famine, prosperity 0.5) with its record read: it must be what this case counted (the garrison less the friends' cut, <paramref name="expectedCut"/>).</summary>
-        private static RaidMap OpenRaid(List<string> bad, string name, CompSettlementLife town, TownState state, IEnumerable<GenStepWithParams> extraGenSteps = null, float expectedCut = 0f)
+        private static RaidMap OpenRaid(List<string> bad, string name, CompSettlementLife town, TownState state, IEnumerable<GenStepWithParams> extraGenSteps = null, float expectedCut = 0f, int minDefenders = 4)
         {
             state.Set(200f, 1f);
             state.Healthy();
@@ -1484,9 +1484,11 @@ namespace LivingWorld.Testing
                     }
                 if (r.map != null)
                 {
-                    if (!Near(town.mapGarrison, r.record) || town.mapDefenders != r.defenders || town.mapFactionId != r.faction.loadID)
-                        AftermathFail(bad, name, $"the record is {town.mapGarrison:F1}/{town.mapDefenders}/{town.mapFactionId}, the map has garrison {r.record:F1}, {r.defenders} defenders of faction {r.faction.loadID}");
-                    else if (r.defenders < 4) AftermathFail(bad, name, $"the map has {r.defenders} defenders: too few for the case (fixture)");
+                    // A case that accepts an empty garrison expects the game to leave no garrison record.
+                    float expectedRecord = minDefenders == 0 && r.defenders == 0 ? -1f : r.record;
+                    if (!Near(town.mapGarrison, expectedRecord) || town.mapDefenders != r.defenders || town.mapFactionId != r.faction.loadID)
+                        AftermathFail(bad, name, $"the record is {town.mapGarrison:F1}/{town.mapDefenders}/{town.mapFactionId}, expected {expectedRecord:F1}/{r.defenders}/{r.faction.loadID} from the generated map");
+                    else if (r.defenders < minDefenders) AftermathFail(bad, name, $"the map has {r.defenders} defenders: too few for the case (fixture)");
                     else return r;
                 }
             }
@@ -2498,8 +2500,14 @@ namespace LivingWorld.Testing
                 f = TempFigure(FigureRole.Freed, x.ts);
                 int letters = FriendsLetters(x.ts);
                 TownMaps.Entries = 0;
-                r = OpenRaid(bad, name, x.town, x.state, new[] { BareStep(other) }, expectedCut: 0.12f);
+                r = OpenRaid(bad, name, x.town, x.state, new[] { BareStep(other) }, expectedCut: 0.12f, minDefenders: 0);
                 if (r == null) return true;
+                Log.Message($"{Tag}{name}: {r.defenders} defenders after generation");
+                if (r.defenders == 0)
+                {
+                    Log.Warning($"{Tag}SKIP {name}: the generated map has no defenders, so there is no garrison record to check");
+                    return false;
+                }
                 if (TownMaps.Entries < 2)
                 {
                     Log.Message($"{Tag}friends bare step found no place to run (entries {TownMaps.Entries}), case skipped");

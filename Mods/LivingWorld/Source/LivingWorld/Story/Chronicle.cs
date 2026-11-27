@@ -1,5 +1,8 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using System.Text;
+using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -43,13 +46,12 @@ namespace LivingWorld
             }
         }
 
-        public string DateString
+        public string DateString => DateStringAt(ticksAbs);
+
+        internal string DateStringAt(int tick)
         {
-            get
-            {
-                Vector2 ll = tile.Valid ? Find.WorldGrid.LongLatOf(tile) : Vector2.zero;
-                return GenDate.DateFullStringAt(ticksAbs, ll);
-            }
+            Vector2 ll = Territory.LayerOf(tile) != null ? Find.WorldGrid.LongLatOf(tile) : Vector2.zero;
+            return GenDate.DateFullStringAt(tick, ll);
         }
 
         public bool Concerns(Faction f) => f != null && (factionA == f.loadID || factionB == f.loadID);
@@ -61,9 +63,9 @@ namespace LivingWorld
                 if (worldObjectId >= 0)
                 {
                     WorldObject wo = LivingWorldComponent.WorldObjectById(worldObjectId);
-                    if (wo != null && wo.Spawned) return wo;
+                    if (wo != null && wo.Spawned && Territory.LayerOf(wo.Tile) != null) return wo;
                 }
-                return tile.Valid ? new GlobalTargetInfo(tile) : GlobalTargetInfo.Invalid;
+                return Territory.LayerOf(tile) != null ? new GlobalTargetInfo(tile) : GlobalTargetInfo.Invalid;
             }
         }
 
@@ -91,8 +93,13 @@ namespace LivingWorld
     /// </summary>
     public class ChronicleLog : IExposable
     {
+        private const int PlunderContextTicks = 30 * GenDate.TicksPerDay;
+        private static readonly FieldInfo LetterQueue = AccessTools.DeclaredField(typeof(LetterStack), "letterQueue");
+
         public List<ChronicleEntry> entries = new List<ChronicleEntry>();
         private List<int> pendingDigest = new List<int>();
+        // Exact town ID → last visible raid and the absolute tick at which the digest reported it.
+        private Dictionary<int, PlunderReport> plunderReports = new Dictionary<int, PlunderReport>();
         /// <summary>Saved: silent entries (notable or major, not the colony's own) since the last FollowTick. They are in no digest queue, but a followed target's news still gets its letter.</summary>
         private List<int> followCandidates = new List<int>();
         private int lastDigestTick = -1;
@@ -109,16 +116,35 @@ namespace LivingWorld
         /// <summary>Tests: prunes run so far (a prune builds the protected set).</summary>
         internal int PruneRuns;
 
+        internal bool ConflictsWith(int next) => followScannedId >= next
+            || entries?.Exists(e => e != null && (e.id >= next || e.causeId >= next || e.figures?.Exists(id => id >= next) == true)) == true
+            || pendingDigest?.Exists(id => id >= next) == true || followCandidates?.Exists(id => id >= next) == true;
+
         public int Count => entries.Count;
         /// <summary>Minor entries (the ones maxMinorEntries caps).</summary>
         internal int MinorCount => minorCount;
 
         public ChronicleEntry Record(ChronicleEventDef def, string text, Faction a = null, Faction b = null, WorldObject wo = null,
-            PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1)
+            PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1) =>
+            Record(true, def, text, a, b, wo, tile, involvesPlayer, silent, causeId);
+
+        /// <summary>Records optional news. Returns null when no ID can be issued.</summary>
+        internal ChronicleEntry RecordIfAvailable(ChronicleEventDef def, string text, Faction a = null, Faction b = null, WorldObject wo = null,
+            PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1) =>
+            Record(false, def, text, a, b, wo, tile, involvesPlayer, silent, causeId);
+
+        private ChronicleEntry Record(bool required, ChronicleEventDef def, string text, Faction a, Faction b, WorldObject wo,
+            PlanetTile? tile, bool involvesPlayer, bool silent, int causeId)
         {
+            var owner = LivingWorldComponent.Instance;
+            if (!required && owner?.CanAllocate != true)
+            {
+                owner?.ReportIdFailure();
+                return null;
+            }
+            bool history = SimClock.InHistory;
             var e = new ChronicleEntry
             {
-                id = LivingWorldComponent.Instance.NextId(),
                 ticksAbs = SimClock.TicksAbs,
                 def = def,
                 text = text,
@@ -130,15 +156,22 @@ namespace LivingWorld
                 placeName = wo is Settlement ? wo.Label : null,
                 causeId = causeId,
             };
+            // Reading a settlement label can reenter the Chronicle and use the last ID.
+            if (!required && !owner.CanAllocate)
+            {
+                owner.ReportIdFailure();
+                return null;
+            }
+            e.id = owner.NextId();
             entries.Add(e);
             Revision++;
-            if (SimClock.InHistory) followScannedId = e.id; // the past is never scanned for follow letters
+            if (history) followScannedId = e.id; // the past is never scanned for follow letters
             if (def.importance == ChronicleImportance.Minor)
             {
                 if (++minorCount > Tuning.T.maxMinorEntries && minorCount > minorRetryAbove) Prune(minor: true);
             }
             else if (++MajorCount > Tuning.T.maxMajorEntries && MajorCount > majorRetryAbove) Prune(minor: false);
-            if (!SimClock.InHistory)
+            if (!history)
             {
                 if (!silent) Announce(e);
                 else if (def.importance >= ChronicleImportance.Notable && !e.involvesPlayer) followCandidates.Add(e.id); // no letter about the colony's own deeds
@@ -228,6 +261,8 @@ namespace LivingWorld
             if (!forceDigest && now - lastDigestTick < LivingWorldMod.Settings.digestDays * GenDate.TicksPerDay) return;
             forceDigest = false;
             lastDigestTick = now;
+            int issueAbs = SimClock.TicksAbs;
+            PrunePlunderReports(issueAbs);
             if (pendingDigest.Count == 0) return;
             var news = new List<ChronicleEntry>(pendingDigest.Count);
             foreach (int id in pendingDigest)
@@ -235,12 +270,149 @@ namespace LivingWorld
             pendingDigest.Clear();
             if (news.Count == 0) return;
             NewsRelevance.Sort(news, NewsRelevance.Build());
+
+            var rows = new List<(ChronicleEntry latest, List<ChronicleEntry> plunders)>(news.Count);
+            var plunderRows = new Dictionary<int, int>();
+            foreach (ChronicleEntry e in news)
+            {
+                if (e.def == LWChronicleDefOf.LW_SettlementPlundered && e.worldObjectId >= 0)
+                {
+                    if (plunderRows.TryGetValue(e.worldObjectId, out int index))
+                    {
+                        var (latest, plunders) = rows[index];
+                        plunders ??= new List<ChronicleEntry> { latest };
+                        plunders.Add(e);
+                        if (e.ticksAbs > latest.ticksAbs || (e.ticksAbs == latest.ticksAbs && e.id > latest.id)) latest = e;
+                        rows[index] = (latest, plunders);
+                        continue;
+                    }
+                    plunderRows.Add(e.worldObjectId, rows.Count);
+                }
+                rows.Add((e, null));
+            }
+
             int max = Tuning.T.digestMaxLines;
+            int hidden = news.Count;
+            var visiblePlunders = new List<ChronicleEntry>();
+            List<int> incidentKeys = null;
             var sb = new StringBuilder("LW_DigestIntro".Translate().Resolve());
-            for (int i = 0; i < news.Count && i < max; i++) sb.Append("\n\n• ").Append(news[i].text);
-            if (news.Count > max) sb.Append("\n\n").Append("LW_DigestMore".Translate(news.Count - max).Resolve());
-            Find.LetterStack.ReceiveLetter("LW_DigestLabel".Translate(), sb.ToString(), LetterDefOf.NeutralEvent, new LookTargets(news[0].Target));
+            for (int i = 0; i < rows.Count && i < max; i++)
+            {
+                var (latest, plunders) = rows[i];
+                string line = latest.text;
+                if (latest.def == LWChronicleDefOf.LW_SettlementPlundered && latest.worldObjectId >= 0)
+                {
+                    visiblePlunders.Add(latest);
+                    line = DigestPlunderText(latest, plunders, out bool fresh);
+                    if (fresh && !latest.placeName.NullOrEmpty()
+                        && (incidentKeys == null || incidentKeys.Count / 2 < DigestIncidentHistory.MaxLinks))
+                    {
+                        incidentKeys ??= new List<int>();
+                        incidentKeys.Add(latest.worldObjectId);
+                        incidentKeys.Add(latest.id);
+                    }
+                }
+                sb.Append("\n\n• ").Append(line);
+                hidden -= plunders?.Count ?? 1;
+            }
+            if (hidden > 0) sb.Append("\n\n").Append("LW_DigestMore".Translate(hidden).Resolve());
+            var stack = Find.LetterStack;
+            if (stack == null) return;
+            var issue = LetterMaker.MakeLetter("LW_DigestLabel".Translate(), sb.ToString(), LetterDefOf.NeutralEvent, new LookTargets(news[0].Target));
+            if (incidentKeys != null) DigestIncidentHistory.Bind(this, issue, incidentKeys);
+            stack.ReceiveLetter(issue);
+            if (visiblePlunders.Count > 0 && WasReceived(stack, issue))
+                foreach (ChronicleEntry raid in visiblePlunders)
+                    plunderReports[raid.worldObjectId] = new PlunderReport { entryId = raid.id, issuedAbs = issueAbs };
         }
+
+        private static bool WasReceived(LetterStack stack, Letter issue) =>
+            stack.LettersListForReading.Any(letter => ReferenceEquals(letter, issue))
+            || Find.Archive?.ArchivablesListForReading.Any(letter => ReferenceEquals(letter, issue)) == true
+            || (LetterQueue?.GetValue(stack) is List<Letter> queued && queued.Any(letter => ReferenceEquals(letter, issue)));
+
+        private string DigestPlunderText(ChronicleEntry latest, List<ChronicleEntry> plunders, out bool fresh)
+        {
+            fresh = false;
+            if (!plunderReports.TryGetValue(latest.worldObjectId, out PlunderReport report)
+                || Get(report.entryId) is not ChronicleEntry previous
+                || previous.ticksAbs > latest.ticksAbs || (previous.ticksAbs == latest.ticksAbs && previous.id >= latest.id))
+                return plunders == null ? latest.text : RepeatedPlunderText(latest, plunders);
+
+            fresh = true;
+            string line = "LW_DigestFreshRaid".Translate(latest.DateString.Named("DATE"), latest.text.Named("REPORT")).Resolve();
+            if (plunders != null) line += "\n" + RepeatedPlunderText(latest, plunders, withFreshReport: true);
+            return line + "\n" + "LW_DigestPreviouslyReported".Translate(previous.DateStringAt(report.issuedAbs)).Resolve();
+        }
+
+        private void PrunePlunderReports(int? issueAbs = null)
+        {
+            foreach (var (townId, report) in plunderReports)
+            {
+                if (townId < 0 || report is not { entryId: >= 0, issuedAbs: >= 0 } || Get(report.entryId) is not ChronicleEntry raid
+                    || raid.worldObjectId != townId || raid.def != LWChronicleDefOf.LW_SettlementPlundered
+                    || report.issuedAbs < raid.ticksAbs
+                    || (issueAbs.HasValue && (report.issuedAbs > issueAbs.Value || (long)issueAbs.Value - raid.ticksAbs > PlunderContextTicks)))
+                    plunderReports.Remove(townId);
+            }
+        }
+
+        private static string RepeatedPlunderText(ChronicleEntry latest, List<ChronicleEntry> plunders, bool withFreshReport = false)
+        {
+            var comp = LivingWorldComponent.Instance;
+            var attackers = new List<(string name, int count)>();
+            var reports = new List<ChronicleEntry>();
+            foreach (var raids in plunders.GroupBy(e => e.factionA))
+            {
+                string name = raids.Key >= 0 ? comp.FactionById(raids.Key)?.Name : null;
+                if (string.IsNullOrEmpty(name)) reports.AddRange(raids);
+                else attackers.Add((name, raids.Count()));
+            }
+
+            bool oneAttacker = attackers.Count == 1 && reports.Count == 0;
+            string attribution = attackers.Count > 0 && (withFreshReport || !oneAttacker)
+                ? attackers.Select(a => "LW_DigestPlundersBy"
+                    .Translate(PlunderFrequency(a.count).Named("COUNT"), a.name.Named("FACTION")).Resolve()).ToCommaList(useAnd: true)
+                : null;
+            string summary;
+            if (withFreshReport)
+            {
+                summary = attribution == null
+                    ? "LW_DigestRaidCount".Translate(plunders.Count).Resolve()
+                    : "LW_DigestRaidCountWithAttackers".Translate(plunders.Count.Named("TOTAL"), attribution.Named("ATTACKERS")).Resolve();
+                reports.Remove(latest); // The fresh report already includes its recorded text.
+            }
+            else
+            {
+                string townName = latest.placeName;
+                if (string.IsNullOrEmpty(townName) && LivingWorldComponent.WorldObjectById(latest.worldObjectId) is Settlement { Spawned: true } live)
+                    townName = live.Label;
+                if (string.IsNullOrEmpty(townName))
+                {
+                    townName = "LW_DigestPlundersUnknownTown".Translate().Resolve();
+                    if (!reports.Contains(latest)) reports.Insert(0, latest);
+                }
+
+                var town = townName.Named("TOWN");
+                var number = PlunderFrequency(plunders.Count).Named("COUNT");
+                var date = latest.DateString.Named("DATE");
+                if (oneAttacker)
+                    summary = "LW_DigestPlundersOneAttacker".Translate(town, number, attackers[0].name.Named("FACTION"), date).Resolve();
+                else if (attribution != null)
+                    summary = "LW_DigestPlundersWithAttackers".Translate(town, number, attribution.Named("ATTACKERS"), date).Resolve();
+                else
+                    summary = "LW_DigestPlunders".Translate(town, number, date).Resolve();
+            }
+
+            return reports.Count == 0 ? summary : summary + "\n" + string.Join("\n", reports.Select(e => e.text));
+        }
+
+        private static string PlunderFrequency(int count) => count switch
+        {
+            1 => "LW_DigestPlundersOnce".Translate().Resolve(),
+            2 => "LW_DigestPlundersTwice".Translate().Resolve(),
+            _ => "LW_DigestPlundersTimes".Translate(count).Resolve(),
+        };
 
         public ChronicleEntry Get(int id)
         {
@@ -330,6 +502,7 @@ namespace LivingWorld
             entries.RemoveAll(e => e.id > lastId);
             pendingDigest.RemoveAll(id => id > lastId);
             followCandidates.RemoveAll(id => id > lastId);
+            PrunePlunderReports();
             Recount();
             Revision++;
         }
@@ -352,12 +525,26 @@ namespace LivingWorld
         {
             internal List<ChronicleEntry> entries;
             internal List<int> pending, candidates;
+            internal Dictionary<int, PlunderReport> plunderReports;
             internal int lastDigestTick, minorCount, majorCount, followScannedId, followDay, followLettersToday, minorRetryAbove, majorRetryAbove;
+        }
+
+        internal sealed class PlunderReport : IExposable
+        {
+            internal int entryId;
+            internal int issuedAbs;
+
+            public void ExposeData()
+            {
+                Scribe_Values.Look(ref entryId, "entryId", -1);
+                Scribe_Values.Look(ref issuedAbs, "issuedAbs", -1);
+            }
         }
 
         internal State Snapshot() => new State
         {
             entries = new List<ChronicleEntry>(entries), pending = new List<int>(pendingDigest), candidates = new List<int>(followCandidates), lastDigestTick = lastDigestTick, minorCount = minorCount,
+            plunderReports = new Dictionary<int, PlunderReport>(plunderReports),
             majorCount = MajorCount, followScannedId = followScannedId, followDay = followDay, followLettersToday = followLettersToday,
             minorRetryAbove = minorRetryAbove, majorRetryAbove = majorRetryAbove,
         };
@@ -370,6 +557,7 @@ namespace LivingWorld
             pendingDigest.AddRange(s.pending);
             followCandidates.Clear();
             followCandidates.AddRange(s.candidates);
+            plunderReports = new Dictionary<int, PlunderReport>(s.plunderReports);
             lastDigestTick = s.lastDigestTick;
             minorCount = s.minorCount;
             MajorCount = s.majorCount;
@@ -386,6 +574,7 @@ namespace LivingWorld
             Scribe_Collections.Look(ref entries, "entries", LookMode.Deep);
             Scribe_Collections.Look(ref pendingDigest, "pendingDigest", LookMode.Value);
             Scribe_Collections.Look(ref followCandidates, "followCandidates", LookMode.Value);
+            Scribe_Collections.Look(ref plunderReports, "plunderReports", LookMode.Value, LookMode.Deep);
             Scribe_Values.Look(ref lastDigestTick, "lastDigestTick", -1);
             Scribe_Values.Look(ref followScannedId, "followScannedId");
             Scribe_Values.Look(ref followDay, "followDay", -1);
@@ -402,6 +591,8 @@ namespace LivingWorld
             pendingDigest.RemoveAll(id => Get(id) == null);
             followCandidates ??= new List<int>();
             followCandidates.RemoveAll(id => Get(id) == null);
+            plunderReports ??= new Dictionary<int, PlunderReport>();
+            PrunePlunderReports();
             if (followScannedId == 0 && entries.Count > 0) followScannedId = entries[entries.Count - 1].id;
             Recount();
             Revision++;

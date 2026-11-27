@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_DeedPlacesHeading>Colony deeds at places</LW_DeedPlacesHeading>
+  <LW_DeedPlacesShowTown>Show town</LW_DeedPlacesShowTown>
+  <LW_DeedPlacesShowTownTip>Show {0} on the world map.</LW_DeedPlacesShowTownTip>
+  <LW_DeedPlacesLocal>Colony deed: {0} — {1}</LW_DeedPlacesLocal>
+</LanguageData>

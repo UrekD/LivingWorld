@@ -38,6 +38,7 @@ namespace LivingWorld
     public static class Revenge
     {
         public const string QuestTag = "LW_Revenge";
+        internal const int MinDelayDays = 5;
         private const int MinGapTicks = GenDate.TicksPerDay * 8;
         public const int MaxPending = 2;
         public const float PointsFactor = 1.1f;
@@ -53,7 +54,7 @@ namespace LivingWorld
             {
                 factionId = f.loadID,
                 homeId = homeId,
-                fireTicks = Find.TickManager.TicksGame + (int)(GenDate.TicksPerDay * Rand.Range(5f, 12f)),
+                fireTicks = Find.TickManager.TicksGame + (int)(GenDate.TicksPerDay * Rand.Range((float)MinDelayDays, 12f)),
                 causeId = causeId,
                 figureId = figureId,
             });
@@ -99,6 +100,22 @@ namespace LivingWorld
                 comp.revenge.RemoveAt(i);
                 if (r.queued) RemoveQueuedRaid(r.factionId);
             }
+        }
+
+        /// <summary>The kill that sparked a vendetta was answered: every entry of the faction with this cause is called off, pending or queued (a feud's return or a hostage's rescue is not this).</summary>
+        public static bool CancelCause(LivingWorldComponent comp, int factionId, int causeId)
+        {
+            if (causeId < 0) return false;
+            bool any = false;
+            for (int i = comp.revenge.Count - 1; i >= 0; i--)
+            {
+                PendingRevenge r = comp.revenge[i];
+                if (r.causeId != causeId || r.factionId != factionId || r.figureId >= 0 || r.lw_rescuePawn >= 0) continue;
+                comp.revenge.RemoveAt(i);
+                any = true;
+                if (r.queued) RemoveQueuedRaid(r.factionId);
+            }
+            return any;
         }
 
         /// <summary>Peace: every vendetta of the faction against the colony is called off, pending or queued (a queued raid whose entry is gone too: a failed dispatch is tried again later).</summary>
@@ -155,7 +172,7 @@ namespace LivingWorld
                     if (now - r.fireTicks > GenDate.TicksPerDay * 2) comp.revenge.RemoveAt(i);
                     continue;
                 }
-                if (now < r.fireTicks) continue;
+                if (now < r.fireTicks || IncidentWorkers.Read(IncidentDefOf.RaidEnemy) == null) continue;
                 comp.revenge.RemoveAt(i);
                 // A feud's return whose feud has ended meanwhile does not come.
                 if (r.figureId >= 0 && Figures.ById(r.figureId) is not { FeudOpen: true }) continue;

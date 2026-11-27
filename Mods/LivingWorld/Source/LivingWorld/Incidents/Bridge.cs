@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
@@ -27,12 +30,21 @@ namespace LivingWorld
     /// The storyteller bridge: raids and trade caravans set out from real settlements and travel to the colony as
     /// world parties; groups on the colony map are tied to their home settlement and go home afterwards.
     /// </summary>
-    public static class Bridge
+    public static partial class Bridge
     {
         /// <summary>Set while a deferred incident executes: the lords it makes get this context.</summary>
         public static IncidentContext Scope;
-        /// <summary>Set while a deferred incident executes, so the swapped workers run the vanilla path.</summary>
-        public static bool Bypass;
+        private sealed record DeferredWorker(IncidentWorker Worker, IncidentParms Parms, DeferredWorker Previous);
+        [ThreadStatic] private static DeferredWorker deferredWorker;
+
+        internal static bool BypassesDispatch(IncidentWorker worker, IncidentParms parms)
+        {
+            for (DeferredWorker frame = deferredWorker; frame != null; frame = frame.Previous)
+                if (ReferenceEquals(frame.Worker, worker) && ReferenceEquals(frame.Parms, parms)) return true;
+            return ExactVisit(worker, parms) != null;
+        }
+
+        internal static Action<IncidentContext, WorldParty> ObserveVisitReturn;
 
         public static bool RaidWorkerSwapped, TraderWorkerSwapped, VisitorWorkerSwapped;
 
@@ -70,40 +82,29 @@ namespace LivingWorld
         /// <summary>Counters for the autotest (not saved).</summary>
         public static int StatWarBands, StatMerchants, StatVisitors, StatRaidsArrived, StatTradesArrived, StatVisitsArrived, StatReturns, StatVisitLords;
 
-        /// <summary>Startup: swap the vanilla raid and trade caravan workers for ours (only if no other mod did).</summary>
+        /// <summary>Startup edits declarations without constructing a worker or changing a cached worker.</summary>
         public static void SwapWorkers()
         {
-            IncidentDef raid = IncidentDefOf.RaidEnemy;
-            if (raid.workerClass == typeof(IncidentWorker_RaidEnemy))
-            {
-                raid.workerClass = typeof(IncidentWorker_RaidEnemy_LW);
-                RaidWorkerSwapped = true;
-            }
-            else LWLog.Warning($"RaidEnemy uses {raid.workerClass?.FullName} (another mod); raids will not travel as war bands");
-            IncidentDef trader = IncidentDefOf.TraderCaravanArrival;
-            if (trader.workerClass == typeof(IncidentWorker_TraderCaravanArrival))
-            {
-                trader.workerClass = typeof(IncidentWorker_TraderCaravanArrival_LW);
-                TraderWorkerSwapped = true;
-            }
-            else LWLog.Warning($"TraderCaravanArrival uses {trader.workerClass?.FullName} (another mod); trade caravans will not travel visibly");
-            // Visitors: vanilla worker swapped here; Hospitality's worker gets a prefix (HospitalityCompat).
-            if (RaidWorkerSwapped && raid.Worker.GetType() != raid.workerClass) LWLog.Warning("RaidEnemy worker was created before our swap; war bands disabled");
-            IncidentDef visitors = IncidentDefOf.VisitorGroup;
-            if (visitors.workerClass == typeof(IncidentWorker_VisitorGroup))
-            {
-                visitors.workerClass = typeof(IncidentWorker_VisitorGroup_LW);
-                VisitorWorkerSwapped = true;
-            }
+            IncidentWorkers.Swap(IncidentDefOf.RaidEnemy, nameof(IncidentDefOf.RaidEnemy), typeof(IncidentWorker_RaidEnemy), typeof(IncidentWorker_RaidEnemy_LW));
+            IncidentWorkers.Swap(IncidentDefOf.TraderCaravanArrival, nameof(IncidentDefOf.TraderCaravanArrival),
+                typeof(IncidentWorker_TraderCaravanArrival), typeof(IncidentWorker_TraderCaravanArrival_LW));
+            IncidentWorkers.Swap(IncidentDefOf.VisitorGroup, nameof(IncidentDefOf.VisitorGroup), typeof(IncidentWorker_VisitorGroup), typeof(IncidentWorker_VisitorGroup_LW));
+        }
+
+        internal static void VerifyWorkers()
+        {
+            RaidWorkerSwapped = IncidentWorkers.Ready(IncidentDefOf.RaidEnemy, typeof(IncidentWorker_RaidEnemy_LW));
+            TraderWorkerSwapped = IncidentWorkers.Ready(IncidentDefOf.TraderCaravanArrival, typeof(IncidentWorker_TraderCaravanArrival_LW));
+            VisitorWorkerSwapped = (!HospitalityCompat.Active || IncidentDefOf.VisitorGroup?.workerClass != HospitalityCompat.VisitorWorkerType)
+                && IncidentWorkers.Ready(IncidentDefOf.VisitorGroup, typeof(IncidentWorker_VisitorGroup_LW));
         }
 
         /// <summary>The colony map a world party can walk to (surface home map), or null.</summary>
-        public static Map TravelTarget(IncidentParms parms) => parms.target is Map m ? TravelTarget(m) : null;
+        public static Map TravelTarget(IncidentParms parms) => parms?.target is Map m ? TravelTarget(m) : null;
 
         public static Map TravelTarget(Map map)
         {
-            if (map == null || !map.IsPlayerHome || map.Parent == null || !map.Tile.Valid) return null;
-            if (map.Tile.Layer == null || !map.Tile.Layer.IsRootSurface) return null;
+            if (map == null || map.Parent == null || Territory.LayerOf(map.Tile)?.IsRootSurface != true || !map.IsPlayerHome) return null;
             return map;
         }
 
@@ -153,14 +154,15 @@ namespace LivingWorld
             bool revenge = parms.questTag == Revenge.QuestTag;
             if (!LivingWorldMod.Settings.raidsAsWarBands || parms.forced || parms.quest != null || (!parms.questTag.NullOrEmpty() && !revenge)) return false;
             Map map = TravelTarget(parms);
-            if (map == null || parms.raidArrivalMode == null || !parms.raidArrivalMode.walkIn || !PartiesAllowed(parms.faction)) return false;
+            if (!PartyBudget.CanMake(LWPartyDefOf.LW_WarBand) || map == null || parms.raidArrivalMode == null || !parms.raidArrivalMode.walkIn || !PartiesAllowed(parms.faction)) return false;
             Settlement source = null;
             PendingRevenge q = revenge ? Revenge.PeekQueued(parms.faction) : null; // forgotten once the band is out: a failed dispatch leaves the raid queued, and its entry with it
             int prefId = q?.homeId ?? -1;
             bool prefFromQueue = prefId >= 0;
             if (prefId < 0 && PreferredSource.TryGetValue(parms.faction.loadID, out int testPref)) prefId = testPref;
             PreferredSource.Remove(parms.faction.loadID);
-            if (LivingWorldComponent.WorldObjectById(prefId) is Settlement pref && pref.Faction == parms.faction && Find.WorldReachability.CanReach(pref.Tile, map.Tile)
+            if (LivingWorldComponent.WorldObjectById(prefId) is Settlement pref && pref.Faction == parms.faction
+                && pref.GetComponent<CompSettlementLife>()?.Active == true && Find.WorldReachability.CanReach(pref.Tile, map.Tile)
                 && !Hostages.Diverts(parms.faction, pref, prefFromQueue ? q : null))
                 source = pref;
             source ??= RaidSource(parms.faction, map.Tile);
@@ -172,20 +174,20 @@ namespace LivingWorld
             p.strengthPaid = paid;
             p.deferredDef = def;
             p.deferredParms = parms;
-            parms.spawnCenter = IntVec3.Invalid;
             LivingWorldSettings st = LivingWorldMod.Settings;
             p.LimitTravelTime(Mathf.RoundToInt(st.warBandMaxHours * GenDate.TicksPerHour));
             if (p.Destroyed || p.phase != PartyPhase.Outbound || p.deferredParms == null)
             {
                 // No way there after all: the storyteller's raid happens the vanilla way.
                 if (!p.Destroyed) p.Disband();
-                parms.spawnCenter = IntVec3.Invalid;
                 return false;
             }
+            parms.spawnCenter = IntVec3.Invalid;
             life.garrison -= paid;
             Revenge.Forget(q);
             // A dread warlord at its head draws more to the band.
-            Figure warlord = LivingWorldMod.Settings.figures && Figures.FindFor(source.ID, FigureRole.Warlord) is Figure w && w.Available ? w : null;
+            Figure warlord = LivingWorldMod.Settings.figures && Figures.FindFor(source.ID, FigureRole.Warlord) is Figure w && w.Available && w.factionId == parms.faction.loadID && !Riders.RidesElsewhere(w, -1) ? w : null;
+            if (warlord != null && Riders.Active) p.lw_figureId = warlord.id;
             if (warlord != null && warlord.Renowned)
             {
                 // Not on top of a revenge raid's own bonus (the larger one counts), and never past vanilla's threat cap.
@@ -220,12 +222,12 @@ namespace LivingWorld
         {
             if (parms.forced || parms.quest != null) return Refused("traders", "forced/quest");
             Map map = TravelTarget(parms);
-            if (map == null || !PartiesAllowed(parms.faction) || parms.faction.HostileTo(Faction.OfPlayer)) return Refused("traders", $"map {map != null}, parties allowed {PartiesAllowed(parms.faction)}");
-            Settlement source = TakePreferred(PreferredTradeSource, parms.faction, map) ?? PurchaseOrders.OriginFor(parms.faction, map) ?? PickSource(parms.faction, map.Tile, needStrength: false);
+            if (!PartyBudget.CanMake(LWPartyDefOf.LW_Merchants) || map == null || !PartiesAllowed(parms.faction) || parms.faction.HostileTo(Faction.OfPlayer)) return Refused("traders", $"map {map != null}, parties allowed {PartiesAllowed(parms.faction)}");
+            Settlement source = TakePreferred(PreferredTradeSource, parms.faction, map, def, parms) ?? PurchaseOrders.OriginFor(parms.faction, map) ?? PickSource(parms.faction, map.Tile, needStrength: false);
             if (source == null) return Refused("traders", "no source settlement");
             WorldParty p = LaunchTraders(def, parms, map, source);
-            Messages.Message("LW_MerchantsOnTheWay".Translate(source.Label.Named("ORIGIN"), parms.faction.Name.Named("FACTION"), map.Parent.Label.Named("COLONY"),
-                p.TicksToArrive().ToStringTicksToPeriod().Named("ETA")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+            parms.spawnCenter = IntVec3.Invalid;
+            AnnounceDeparture("LW_MerchantsOnTheWay", def, p, source, parms, map);
             StatMerchants++;
             return true;
         }
@@ -240,7 +242,6 @@ namespace LivingWorld
                 p.deferredDef = def;
                 p.deferredParms = parms;
                 if (parms.traderKind != null) p.SetTraderKind(parms.traderKind); // the caravan met on the road trades what was asked for
-                parms.spawnCenter = IntVec3.Invalid;
                 if (RequestedTraders.TestLaunchThrows) throw new System.InvalidOperationException("test: the launch throws");
                 p.LimitTravelTime(Mathf.RoundToInt(LivingWorldMod.Settings.merchantMaxHours * GenDate.TicksPerHour));
             }
@@ -261,10 +262,11 @@ namespace LivingWorld
         public static bool TryDispatchRequestedTraders(IncidentDef def, IncidentParms parms, Settlement source)
         {
             Map map = TravelTarget(parms);
-            if (map == null || source == null || parms.faction == null || parms.faction.HostileTo(Faction.OfPlayer) || !PartiesAllowed(parms.faction) || !RequestedTraders.TownOk(parms.faction, source, map))
+            if (!RequestedTraders.Active || map == null || source == null || parms.faction == null || parms.faction.HostileTo(Faction.OfPlayer) || !PartiesAllowed(parms.faction) || !RequestedTraders.TownOk(parms.faction, source, map))
                 return false;
             WorldParty p;
             // A route that fails inside the launch is the launch's failure: the request goes to the queue below, not back to it from the party.
+            bool previousLaunch = RequestedTraders.Launching;
             RequestedTraders.Launching = true;
             try
             {
@@ -273,25 +275,36 @@ namespace LivingWorld
             }
             finally
             {
-                RequestedTraders.Launching = false;
+                RequestedTraders.Launching = previousLaunch;
             }
             if (p.Destroyed || p.phase != PartyPhase.Outbound || p.deferredParms == null)
             {
                 if (!p.Destroyed) p.Disband();
                 return false;
             }
+            parms.spawnCenter = IntVec3.Invalid;
             StatMerchants++;
             RequestedTraders.StatLaunched++;
+            AnnounceDeparture("LW_MerchantsOnTheWay", def, p, source, parms, map);
+            return true;
+        }
+
+        private static void AnnounceDeparture(string key, IncidentDef def, WorldParty p, Settlement source, IncidentParms parms, Map map)
+        {
             try
             {
-                Messages.Message("LW_MerchantsOnTheWay".Translate(source.Label.Named("ORIGIN"), parms.faction.Name.Named("FACTION"), map.Parent.Label.Named("COLONY"),
-                    p.TicksToArrive().ToStringTicksToPeriod().Named("ETA")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                bool merchants = key == "LW_MerchantsOnTheWay";
+                if (merchants && (p == null || p.Destroyed || !p.Spawned || p.phase != PartyPhase.Outbound
+                    || p.deferredParms != parms || p.deferredDef != def)) return;
+                int eta = p.TicksToArrive();
+                if (merchants && eta < 6 * GenDate.TicksPerHour) return;
+                Messages.Message(key.Translate(source.Label.Named("ORIGIN"), parms.faction.Name.Named("FACTION"), map.Parent.Label.Named("COLONY"),
+                    eta.ToStringTicksToPeriod().Named("ETA")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
             }
             catch (System.Exception e)
             {
-                LWLog.Error("requested caravan departure message: " + e); // the caravan is on its way: a message that fails must not queue the request a second time
+                IncidentWorkers.Warn(def, $"departure message failed: {e.GetBaseException().Message}");
             }
-            return true;
         }
 
         /// <summary>The faction has peaceful groups (visitors) to send.</summary>
@@ -305,11 +318,17 @@ namespace LivingWorld
         }
 
         /// <summary>A settlement asked for by the caller (neighbourly visits, tests), if it can still send the group.</summary>
-        private static Settlement TakePreferred(Dictionary<int, int> preferred, Faction faction, Map map)
+        internal static Settlement TakePreferred(Dictionary<int, int> preferred, Faction faction, Map map, IncidentDef def, IncidentParms parms)
         {
-            if (!preferred.TryGetValue(faction.loadID, out int id)) return null;
-            preferred.Remove(faction.loadID);
-            return LivingWorldComponent.WorldObjectById(id) is Settlement s && s.Faction == faction && Find.WorldReachability.CanReach(s.Tile, map.Tile) ? s : null;
+            int id;
+            if (preferredFrame is PreferredVisitFrame frame && ReferenceEquals(frame.parms, parms) && frame.def == def && frame.faction == faction)
+            {
+                id = frame.townId;
+                frame.townId = -1;
+            }
+            else if (!preferred.Remove(faction.loadID, out id)) return null;
+            return LivingWorldComponent.WorldObjectById(id) is Settlement s && s.Faction == faction
+                && s.GetComponent<CompSettlementLife>()?.Active == true && Find.WorldReachability.CanReach(s.Tile, map.Tile) ? s : null;
         }
 
         private static readonly Dictionary<System.Type, System.Reflection.MethodInfo> workerMethods = new Dictionary<System.Type, System.Reflection.MethodInfo>();
@@ -325,33 +344,34 @@ namespace LivingWorld
         /// <summary>Visitors: a group sets out from a friendly settlement. False = arrive the vanilla (or Hospitality) way.</summary>
         public static bool TryDispatchVisitors(IncidentDef def, IncidentParms parms)
         {
-            if (parms.forced || parms.quest != null) return false;
+            if (parms == null || parms.forced || parms.quest != null) return false;
             Map map = TravelTarget(parms);
-            if (map == null) return false;
+            if (map == null || !PartyBudget.CanMake(LWPartyDefOf.LW_Visitors)) return false;
             // The group's faction may not be chosen yet: pick a friendly simulated faction with a settlement in reach.
-            if (parms.faction == null)
+            Faction faction = parms.faction;
+            if (faction == null)
             {
                 var candidates = new List<Faction>();
                 foreach (FactionState fs in LivingWorldComponent.Instance.factionStates)
                     if (fs.faction != null && fs.settlements.Count > 0 && !fs.faction.HostileTo(Faction.OfPlayer) && !fs.faction.def.permanentEnemy
                         && CanSendVisitors(fs.faction))
                         candidates.Add(fs.faction);
-                if (!candidates.TryRandomElement(out parms.faction)) return false;
+                if (!candidates.TryRandomElement(out faction)) return false;
             }
             // A faction without peaceful groups (the Empire) cannot walk in as visitors at all: leave it to vanilla.
-            if (!CanSendVisitors(parms.faction)) return Refused("visitors", "no peaceful group makers");
+            if (!CanSendVisitors(faction)) return Refused("visitors", "no peaceful group makers");
             // Spaceports flies Hospitality guests in by shuttle (only those): leave them to it.
-            if (!PartiesAllowed(parms.faction) || parms.faction.HostileTo(Faction.OfPlayer) || (HospitalityCompat.Active && SpaceportsCompat.WouldFly(map, parms.faction))) return false;
-            Settlement source = TakePreferred(PreferredVisitSource, parms.faction, map) ?? PickSource(parms.faction, map.Tile, needStrength: false);
+            if (!PartiesAllowed(faction) || faction.HostileTo(Faction.OfPlayer) || (HospitalityCompat.Active && SpaceportsCompat.WouldFly(map, faction))) return false;
+            Settlement source = TakePreferred(PreferredVisitSource, faction, map, def, parms) ?? PickSource(faction, map.Tile, needStrength: false);
             if (source == null) return false;
-            WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Visitors, parms.faction, source, map.Parent);
+            WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Visitors, faction, source, map.Parent);
+            parms.faction = faction;
             p.strength = parms.points > 0f ? parms.points : 80f;
             p.deferredDef = def;
             p.deferredParms = parms;
             parms.spawnCenter = IntVec3.Invalid;
             p.LimitTravelTime(Mathf.RoundToInt(LivingWorldMod.Settings.merchantMaxHours * GenDate.TicksPerHour));
-            Messages.Message("LW_VisitorsOnTheWay".Translate(source.Label.Named("ORIGIN"), parms.faction.Name.Named("FACTION"), map.Parent.Label.Named("COLONY"),
-                p.TicksToArrive().ToStringTicksToPeriod().Named("ETA")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+            AnnounceDeparture("LW_VisitorsOnTheWay", def, p, source, parms, map);
             StatVisitors++;
             return true;
         }
@@ -374,12 +394,23 @@ namespace LivingWorld
         /// another walk-in arrival, once; nobody generated (vanilla returns false without a log when the group maker it drew cannot field
         /// anyone at that many points) → a fresh group with the seed cleared, up to <see cref="MaxGroupRerolls"/> more times.
         /// </summary>
-        public static bool ExecuteDeferred(WorldParty p, ContextKind kind, out DeferredOutcome outcome)
+        public static bool ExecuteDeferred(WorldParty p, ContextKind kind, out DeferredOutcome outcome) =>
+            ExecuteDeferred(p, kind, p?.deferredParms == null ? null : IncidentWorkers.ReadDeferred(p.deferredDef), out outcome, out _);
+
+        internal static bool ExecuteDeferred(WorldParty p, ContextKind kind, IncidentWorker worker, out DeferredOutcome outcome, out bool visitOwned)
         {
+            visitOwned = kind == ContextKind.Visit && (IsExecutingVisit(p) || IsDispatchingParty(p));
             outcome = DeferredOutcome.NotApplicable;
-            IncidentParms parms = p.deferredParms;
-            if (parms == null || p.deferredDef == null) return false;
+            IncidentParms parms = p?.deferredParms;
+            if (visitOwned || parms == null || worker == null || p.deferredDef != worker.def) return false;
             if (parms.target is not Map map || map.Parent == null || !map.IsPlayerHome || !Find.Maps.Contains(map)) return false;
+            if (kind == ContextKind.Visit && BookingForVisit(p, worker) is Invitation booking)
+            {
+                visitOwned = true;
+                bool visited = ExecuteVisit(p, worker, booking);
+                outcome = visited ? DeferredOutcome.Done : DeferredOutcome.NotApplicable;
+                return visited;
+            }
             // Consumed now: an incident that throws must not fire again on the next tick.
             p.deferredParms = null;
             if (TestFailNextTrade && kind == ContextKind.Trade)
@@ -387,7 +418,10 @@ namespace LivingWorld
                 TestFailNextTrade = false;
                 return false;
             }
-            Scope = new IncidentContext
+            IncidentContext previousScope = Scope;
+            DeferredWorker previousWorker = deferredWorker;
+            ArrivalNotice previousNotice = arrivalNotice;
+            var context = new IncidentContext
             {
                 kind = kind,
                 originId = p.originId,
@@ -398,13 +432,16 @@ namespace LivingWorld
                 points = parms.points,
                 createdTicks = Find.TickManager.TicksGame,
                 mapLabel = map.Parent.Label,
+                lw_figureId = p.lw_figureId,
             };
-            Bypass = true;
+            Scope = context;
+            deferredWorker = new DeferredWorker(worker, parms, previousWorker);
             try
             {
+                arrivalNotice = TrackArrival(p, kind, worker, parms, map);
                 parms.spawnCenter = IntVec3.Invalid;
                 bool ok;
-                if (kind == ContextKind.Raid && p.deferredDef.Worker is IncidentWorker_RaidEnemy_LW raid)
+                if (kind == ContextKind.Raid && worker is IncidentWorker_RaidEnemy_LW raid && raid.GetType() == typeof(IncidentWorker_RaidEnemy_LW))
                 {
                     outcome = ExecuteRaid(p, raid, parms);
                     ok = outcome == DeferredOutcome.Done;
@@ -417,12 +454,12 @@ namespace LivingWorld
                 {
                     try
                     {
-                        ok = p.deferredDef.Worker switch
+                        ok = worker switch
                         {
-                            IncidentWorker_TraderCaravanArrival_LW trade => trade.ExecuteNow(parms),
-                            IncidentWorker_VisitorGroup_LW visit => visit.ExecuteNow(parms),
+                            IncidentWorker_TraderCaravanArrival_LW trade when trade.GetType() == typeof(IncidentWorker_TraderCaravanArrival_LW) => trade.ExecuteNow(parms),
+                            IncidentWorker_VisitorGroup_LW visit when visit.GetType() == typeof(IncidentWorker_VisitorGroup_LW) => visit.ExecuteNow(parms),
                             // Other workers (Hospitality's): run the worker itself, not TryExecute (the storyteller counted it at dispatch).
-                            _ => ExecuteWorkerDirect(p.deferredDef.Worker, parms),
+                            _ => ExecuteWorkerDirect(worker, parms),
                         };
                         outcome = ok ? DeferredOutcome.Done : DeferredOutcome.NotApplicable;
                     }
@@ -438,15 +475,18 @@ namespace LivingWorld
                 if (ok && kind == ContextKind.Visit)
                 {
                     StatVisitsArrived++;
-                    if (p.Faction != null) PendingVisitOrigin[p.Faction.loadID] = (p.originId, Find.TickManager.TicksGame);
+                    if (p.Faction != null && !LivingWorldComponent.Instance.contexts.Any(c => c.partyId == p.ID))
+                        PendingVisitOrigin[p.Faction.loadID] = (p.originId, Find.TickManager.TicksGame);
                 }
                 if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} arrived: {kind} executed={ok} ({outcome})");
+                if (ok) NameArrival(arrivalNotice, p, context);
                 return ok;
             }
             finally
             {
-                Bypass = false;
-                Scope = null;
+                arrivalNotice = previousNotice;
+                deferredWorker = previousWorker;
+                Scope = previousScope;
             }
         }
 
@@ -510,7 +550,7 @@ namespace LivingWorld
         /// <summary>One try at the raid, from the parms as they stand. Which step failed is told by asking the arrival mode for its spawn
         /// spot again (without drawing from the game's random stream), not by the spot left in the parms (modes that need none cannot fail
         /// there). A failure with the faction replaced or no longer hostile is neither: vanilla stopped before the arrival and group steps
-        /// (or another mod's patch refused), so it is NotApplicable and not retried.</summary>
+        /// (or another mod's patch refused, Combat Extended's embargo among them), so it is NotApplicable and not retried.</summary>
         private static DeferredOutcome TryRaidOnce(WorldParty p, IncidentWorker_RaidEnemy_LW worker, IncidentParms parms)
         {
             var entry = new RaidAttempt { points = parms.points, arrival = parms.raidArrivalMode?.defName, seed = parms.pawnGroupMakerSeed };
@@ -531,8 +571,11 @@ namespace LivingWorld
                 try
                 {
                     result = worker.ExecuteNow(parms) ? DeferredOutcome.Done
-                        : parms.faction != faction || parms.faction == null || !parms.faction.HostileTo(Faction.OfPlayer) ? DeferredOutcome.NotApplicable
+                        : parms.faction != faction || parms.faction == null || !parms.faction.HostileTo(Faction.OfPlayer) || !CeCompat.CanRaid(faction) ? DeferredOutcome.NotApplicable
                         : SpawnSpotResolves(parms) ? DeferredOutcome.NoPawns : DeferredOutcome.NoWayIn;
+                    // Combat Extended's prefix refused the raid (the faction was broken after the band set out): nothing to reroll.
+                    if (result == DeferredOutcome.NotApplicable && faction != null && !CeCompat.CanRaid(faction) && Testing.AutoTest.Active)
+                        LWLog.Message($"[bridge] raid of {faction.Name}: CE embargo, the band's raid is not made");
                 }
                 catch (System.Exception e)
                 {
@@ -609,18 +652,32 @@ namespace LivingWorld
 
         // ---- Groups on the colony map ----
 
+        // A visit already on the map continues under its existing lord. Drop the bookkeeping that could send a Living World return party.
+        internal static void Notify_VisitsPreparedForRemoval(LivingWorldComponent comp)
+        {
+            comp.contexts.RemoveAll(ctx => ctx.kind == ContextKind.Visit);
+            PendingVisitOrigin.Clear();
+        }
+
         /// <summary>A new lord on a player home map: tie it to its home settlement.</summary>
-        public static void Notify_LordMade(Lord lord, Map map)
+        public static void Notify_LordMade(Lord lord, Map map) => Notify_LordMade(lord, map, null);
+
+        public static void Notify_LordMade(Lord lord, Map map, IEnumerable<Pawn> startingPawns)
         {
             if (lord == null || map == null || lord.faction == null || !FactionState.IsSimulated(lord.faction)) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null) return;
+            if (comp?.CanAllocate != true || !map.lordManager.lords.Contains(lord) || ContextOf(lord) != null) return;
+            if (!ShouldAttributeOrdinaryLord(lord, map, startingPawns)) return;
             IncidentContext ctx = null;
-            if (Scope != null) ctx = Scope.CloneForLord(lord.loadID);
+            if (Scope != null && Scope != visitExecution?.template)
+            {
+                if (Scope.kind == ContextKind.Visit && comp.preparedForRemoval) return;
+                ctx = Scope.CloneForLord(lord.loadID);
+            }
             else if (map.IsPlayerHome && map.Tile.Valid)
             {
                 ContextKind? kind = KindOf(lord);
-                if (kind == null) return;
+                if (kind == null || (kind == ContextKind.Visit && comp.preparedForRemoval)) return;
                 Settlement origin = null;
                 if (kind == ContextKind.Visit && PendingVisitOrigin.TryGetValue(lord.faction.loadID, out var pending) && Find.TickManager.TicksGame - pending.tick < GenDate.TicksPerDay)
                 {
@@ -683,11 +740,13 @@ namespace LivingWorld
 
         public static Settlement NearestSettlement(Faction f, PlanetTile tile)
         {
+            PlanetLayer layer = Territory.LayerOf(tile);
+            if (layer == null) return null;
             Settlement best = null;
             float bestD = float.MaxValue;
             foreach (Settlement s in Find.WorldObjects.Settlements)
             {
-                if (s.Faction != f || !s.Tile.Valid || s.Tile.Layer != tile.Layer) continue;
+                if (s == null || s.Faction != f || Territory.LayerOf(s.Tile) != layer) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(s.Tile, tile);
                 if (d < bestD)
                 {
@@ -717,7 +776,7 @@ namespace LivingWorld
             ctx.exitedSilver += SilverOf(pawn);
         }
 
-        private static int SilverOf(Pawn pawn)
+        internal static int SilverOf(Pawn pawn)
         {
             int n = 0;
             if (pawn.inventory != null)
@@ -732,8 +791,10 @@ namespace LivingWorld
             IncidentContext ctx = ContextOf(lord);
             if (ctx == null) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (!comp.CanAllocate) return;
             comp.contexts.Remove(ctx);
-            if (ctx.kind == ContextKind.Aid && comp.preparedForRemoval) return; // a prepared world gains nothing from the mod
+            if (SuppressProvisionalReturn(ctx)) return;
+            if (comp.preparedForRemoval && ctx.kind is ContextKind.Aid or ContextKind.Visit) return; // also covers saves prepared by older versions
             if (ctx.defendedTownId >= 0)
             {
                 Sieges.Notify_ReliefEnded(ctx, lord); // a colony caravan's attack on a siege camp: the survivors are still the camped band
@@ -770,10 +831,16 @@ namespace LivingWorld
             // Allies who came to aid bring home the share of what their town paid, not the points they were made with.
             float power = ctx.kind == ContextKind.Aid ? MilitaryAid.ReturnStrength(ctx) : ctx.exitedPower;
             if (ctx.kind == ContextKind.Aid && power <= 0f) return;
-            if (!PartiesAllowed(f))
+            if (!PartyBudget.CanMake(kind) || !PartiesAllowed(f))
             {
                 // No room on the map for another party: they are home at once.
-                kind.Worker.ArrivedHomeInstant(origin, power, Mathf.Max(0f, ctx.exitedSilver - ctx.silverAtStart));
+                PartyWorker worker = kind?.Worker ?? (ctx.kind switch
+                {
+                    ContextKind.Raid or ContextKind.Aid => new PartyWorker_WarBand(),
+                    ContextKind.Trade => new PartyWorker_Merchants(),
+                    _ => null,
+                });
+                worker?.ArrivedHomeInstant(origin, power, Mathf.Max(0f, ctx.exitedSilver - ctx.silverAtStart));
                 return;
             }
             WorldParty p = WorldParty.Launch(kind, f, origin, null, map.Tile);
@@ -783,6 +850,7 @@ namespace LivingWorld
             // Only what they earned here counts as profit, not the purse they arrived with.
             p.silver = Mathf.Max(0f, ctx.exitedSilver - ctx.silverAtStart);
             StatReturns++;
+            ObserveVisitReturn?.Invoke(ctx, p);
             if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} heads home: {ctx.pawnsExited} pawns, power {power:F0}, silver {ctx.exitedSilver:F0}");
         }
     }
@@ -790,11 +858,11 @@ namespace LivingWorld
     [HarmonyPatch(typeof(LordMaker), nameof(LordMaker.MakeNewLord))]
     public static class Patch_LordMaker_MakeNewLord
     {
-        public static void Postfix(Lord __result, Map map)
+        public static void Postfix(Lord __result, Map map, IEnumerable<Pawn> startingPawns)
         {
             try
             {
-                Bridge.Notify_LordMade(__result, map);
+                Bridge.Notify_LordMade(__result, map, startingPawns);
             }
             catch (System.Exception e)
             {
@@ -833,6 +901,881 @@ namespace LivingWorld
             catch (System.Exception e)
             {
                 LWLog.Error("lord removed: " + e);
+            }
+        }
+    }
+    internal enum InviteLaunchPhase : byte { Checking, Armed, Entered, Staged, Committed }
+
+    internal sealed class InviteLaunch
+    {
+        internal readonly Game game = Current.Game;
+        internal readonly LivingWorldComponent comp = LivingWorldComponent.Instance;
+        internal readonly Invitation booking;
+        internal readonly IncidentDef def;
+        internal readonly IncidentWorker worker;
+        internal readonly InviteWorker workerType;
+        internal readonly IncidentParms parms;
+        internal readonly CompSettlementLife town;
+        internal readonly Settlement source;
+        internal readonly Map ordinaryHome, home;
+        internal readonly MapParent ordinaryParent, homeParent;
+        internal readonly Faction faction;
+        internal readonly int childId, parentId, gapBefore;
+        internal readonly int? traderStamp;
+        internal readonly IntVec3 spawnCenter;
+        internal InviteLaunchPhase phase;
+        internal InviteLaunch previous;
+        internal WorldParty stage;
+        internal bool started, wrapperTaken, workerTicket, storytellerAttempted, comingAttempted;
+
+        internal InviteLaunch(Invitation booking, IncidentDef def, IncidentWorker worker, IncidentParms parms,
+            CompSettlementLife town, Map ordinaryHome, Map home, Pawn parent, int gapBefore, int? traderStamp)
+        {
+            this.booking = booking;
+            this.def = def;
+            this.worker = worker;
+            workerType = Invitations.WorkerOf(def, worker);
+            this.parms = parms;
+            this.town = town;
+            source = town.Settlement;
+            faction = source.Faction;
+            this.ordinaryHome = ordinaryHome;
+            this.home = home;
+            ordinaryParent = ordinaryHome.Parent;
+            homeParent = home.Parent;
+            childId = booking.childId;
+            parentId = parent.thingIDNumber;
+            this.gapBefore = gapBefore;
+            this.traderStamp = traderStamp;
+            spawnCenter = parms.spawnCenter;
+        }
+    }
+
+    public static partial class Bridge
+    {
+        private sealed class PreferredVisitFrame
+        {
+            internal IncidentDef def;
+            internal IncidentParms parms;
+            internal Faction faction;
+            internal int townId;
+        }
+
+        private sealed class ExecuteWrapper
+        {
+            internal ExecuteWrapper previous;
+            internal InviteLaunch launch;
+        }
+
+        [ThreadStatic] private static PreferredVisitFrame preferredFrame;
+        private static volatile InviteLaunch inviteLaunch;
+        [ThreadStatic] private static InviteLaunch fireCheck;
+        [ThreadStatic] private static ExecuteWrapper executeWrapper;
+        private static bool fireCacheVerified, workerCallVerified, coreMakerVerified;
+
+        internal static bool InviteDispatchReady => fireCacheVerified && workerCallVerified;
+        internal static bool CoreInviteReady => coreMakerVerified;
+
+        internal static void ResetInvitationStatics()
+        {
+            inviteLaunch = null;
+            fireCheck = null;
+            executeWrapper = null;
+            preferredFrame = null;
+            visitExecution = null;
+            finishingVisit = null;
+            deferredWorker = null;
+            ObserveVisitReturn = null;
+            deferredInviteSaves.Clear();
+        }
+
+        internal static T WithPreferred<T>(Dictionary<int, int> fallbacks, IncidentDef def, IncidentParms parms, Faction faction, int townId, Func<T> body)
+        {
+            PreferredVisitFrame previous = preferredFrame;
+            bool had = fallbacks.Remove(faction.loadID, out int old);
+            preferredFrame = new PreferredVisitFrame { def = def, parms = parms, faction = faction, townId = townId };
+            try { return body(); }
+            finally
+            {
+                preferredFrame = previous;
+                if (had) fallbacks[faction.loadID] = old;
+                else fallbacks.Remove(faction.loadID);
+            }
+        }
+
+        internal static InviteLaunch NewInviteLaunch(Invitation booking, IncidentDef def, IncidentWorker worker, IncidentParms parms,
+            CompSettlementLife from, Map ordinaryHome, Map childHome, int gapBefore, int? traderStamp)
+        {
+            if (!UnityData.IsInMainThread || booking == null || booking != Invitations.Current || booking.state != InviteState.Pending
+                || parms == null || worker == null || from == null || parms.target != childHome || parms.faction != from.Settlement.Faction
+                || parms.forced || parms.quest != null || !parms.questTag.NullOrEmpty() || !Invitations.GoodHome(ordinaryHome) || !Invitations.GoodHome(childHome)
+                || !PartyBudget.CanMake(LWPartyDefOf.LW_Visitors) || !Invitations.CanBindWorker(def, worker, childHome, parms.faction)) return null;
+            Figure figure = Invitations.LiveFigure(booking.figureId);
+            return figure?.pawn == null ? null : new InviteLaunch(booking, def, worker, parms, from, ordinaryHome, childHome, figure.pawn, gapBefore, traderStamp);
+        }
+
+        internal static InviteSend ExecuteInvitation(InviteLaunch request, Action<InviteLaunch> announce)
+        {
+            if (!UnityData.IsInMainThread || request == null || request.started || request.game != Current.Game || request.booking != Invitations.Current
+                || !InviteDispatchReady || request.phase != InviteLaunchPhase.Checking) return InviteSend.Declined;
+            request.started = true;
+            request.previous = inviteLaunch;
+            inviteLaunch = request;
+            try
+            {
+                return WithPreferred(PreferredVisitSource, request.def, request.parms, request.faction, -1, () =>
+                {
+                    bool unbound = false;
+                    Exception error = null;
+                    try
+                    {
+                        InviteLaunch old = fireCheck;
+                        fireCheck = request;
+                        bool allowed;
+                        try { allowed = request.worker.CanFireNow(request.parms); }
+                        finally { fireCheck = old; }
+                        if (allowed)
+                        {
+                            request.phase = InviteLaunchPhase.Armed;
+                            unbound = request.worker.TryExecute(request.parms) && request.phase != InviteLaunchPhase.Committed;
+                        }
+                    }
+                    catch (Exception e) { error = e; }
+                    finally
+                    {
+                        if (request.phase != InviteLaunchPhase.Committed)
+                        {
+                            try { RollbackStaged(request); }
+                            catch (Exception e) { error ??= e; }
+                        }
+                    }
+                    if (request.phase == InviteLaunchPhase.Committed)
+                    {
+                        if (error != null) LWLog.Error("committed invitation worker: " + error);
+                        if (announce != null) Invitations.Present(() => announce(request));
+                        return InviteSend.Committed;
+                    }
+                    if (!unbound && error == null) return InviteSend.Declined;
+                    Invitations.StatUnbound++;
+                    LWLog.Warning($"invitation departure did not bind: {error?.ToString() ?? "the worker returned true without a party"}");
+                    return InviteSend.Unbound;
+                });
+            }
+            finally
+            {
+                inviteLaunch = request.previous;
+                request.previous = null;
+                FlushInviteSaves();
+            }
+        }
+
+        internal static bool IsDispatchingParty(WorldParty party)
+        {
+            if (party == null) return false;
+            for (InviteLaunch launch = inviteLaunch; launch != null; launch = launch.previous)
+                if (launch.stage == party && launch.game == Current.Game) return true;
+            return false;
+        }
+
+        internal static bool IsStagedInvitation(WorldParty party)
+        {
+            if (!IsDispatchingParty(party)) return false;
+            for (InviteLaunch launch = inviteLaunch; launch != null; launch = launch.previous)
+                if (launch.stage == party) return launch.phase != InviteLaunchPhase.Committed;
+            return false;
+        }
+
+        internal static bool TryDispatchInvitation(IncidentWorker worker, IncidentParms parms, out bool ran)
+        {
+            ran = false;
+            InviteLaunch request = inviteLaunch;
+            while (request != null && (!ReferenceEquals(request.parms, parms) || !ReferenceEquals(request.worker, worker))) request = request.previous;
+            if (request == null) return false;
+            if (!UnityData.IsInMainThread) return true;
+            if (request != inviteLaunch || request.phase != InviteLaunchPhase.Armed || !request.workerTicket || executeWrapper?.launch != request)
+                return true;
+            request.workerTicket = false;
+            request.phase = InviteLaunchPhase.Entered;
+            if (!CheckLaunch(request, null)) return true;
+            WorldParty stage = WorldParty.Launch(LWPartyDefOf.LW_Visitors, request.faction, request.source, request.homeParent, null, party =>
+            {
+                request.stage = party;
+                request.phase = InviteLaunchPhase.Staged;
+                party.deferredDef = request.def;
+                party.deferredParms = parms;
+                party.strength = parms.points > 0f ? parms.points : 80f;
+                parms.spawnCenter = IntVec3.Invalid;
+            });
+            if (stage.Spawned && stage.phase == PartyPhase.Outbound)
+                stage.LimitTravelTime(Mathf.RoundToInt(LivingWorldMod.Settings.merchantMaxHours * GenDate.TicksPerHour));
+            ran = TryBindInvitation(request, stage);
+            return true;
+        }
+
+        private static bool CheckLaunch(InviteLaunch r, WorldParty stage)
+        {
+            if (!LaunchIdentity(r, stage)) return false;
+            PlanetTile from = r.source.Tile, home = r.home.Tile, ordinary = r.ordinaryHome.Tile;
+            int now = Invitations.Now;
+            if ((long)now - r.gapBefore < Neighbours.MinGapTicks || !InviteSpacing(r.home, r, now) || !InviteSpacing(r.ordinaryHome, r, now)
+                || !InviteConditions(r.home) || !InviteConditions(r.ordinaryHome)
+                || (r.worker is IncidentWorker_PawnsArrive worker
+                    && (!worker.FactionCanBeGroupSource(r.faction, r.parms)
+                        || (r.home != r.ordinaryHome && !worker.FactionCanBeGroupSource(r.faction,
+                            new IncidentParms { target = r.ordinaryHome, faction = r.faction }))))
+                || !Invitations.ProbeLaunchPeople(r, out Pawn parent, out Pawn child)
+                || Invitations.CheckWalking(r.town, r.ordinaryHome, null, stage, checkWorker: false) != InviteBlock.None
+                || (r.home != r.ordinaryHome && Invitations.CheckWalking(r.town, r.home, null, stage, checkWorker: false) != InviteBlock.None)
+                || !Invitations.CanBindWorker(r.def, r.worker, r.home, r.faction))
+                return false;
+            return LaunchIdentity(r, stage) && Invitations.TryTile(r.source.Tile, out _) && from == r.source.Tile
+                && home == r.home.Tile && ordinary == r.ordinaryHome.Tile
+                && !r.faction.defeated && !r.faction.HostileTo(Faction.OfPlayer) && r.faction.PlayerGoodwill >= 0
+                && InviteConditions(r.home) && InviteConditions(r.ordinaryHome)
+                && InviteSpacing(r.home, r, Invitations.Now) && InviteSpacing(r.ordinaryHome, r, Invitations.Now)
+                && Invitations.FinalLaunchPeople(r, parent, child);
+        }
+
+        private static bool InviteConditions(Map map) => !map.GameConditionManager.ActiveConditions
+            .Any(c => c.def.preventIncidents || c.def.preventNeutralVisitors);
+
+        private static bool InviteSpacing(Map map, InviteLaunch r, int now) => Invitations.GoodHome(map)
+            && !Neighbours.RecentVanilla(map, IncidentDefOf.VisitorGroup, now)
+            && (!Neighbours.RecentVanilla(map, IncidentDefOf.TraderCaravanArrival, now)
+                || (map == r.ordinaryHome && r.traderStamp.HasValue && map.StoryState.lastFireTicks[IncidentDefOf.TraderCaravanArrival] == r.traderStamp.Value));
+
+        private static bool LaunchIdentity(InviteLaunch r, WorldParty stage)
+        {
+            if (r == null || !PartyBudget.CanMake(LWPartyDefOf.LW_Visitors) || r != inviteLaunch || !Invitations.Active || !Invitations.Ready || Current.Game != r.game
+                || LivingWorldComponent.Instance != r.comp || r.booking != Invitations.Current || r.booking.state != InviteState.Pending
+                || Invitations.Now >= r.booking.expiresTick || r.comp.lastNeighbourVisitTick != (r.traderStamp ?? r.gapBefore)
+                || r.parms.target != r.home || r.parms.faction != r.faction || r.parms.forced || r.parms.quest != null || !r.parms.questTag.NullOrEmpty()
+                || Invitations.WorkerOf(r.def, r.worker) != r.workerType || r.workerType == InviteWorker.None
+                || !Invitations.GoodHome(r.home) || !Invitations.GoodHome(r.ordinaryHome) || r.home.Parent != r.homeParent
+                || r.ordinaryHome.Parent != r.ordinaryParent || !r.town.Active || r.source != r.town.Settlement
+                || r.source.Faction != r.faction || Invitations.LiveTown(r.booking.townId) != r.town) return false;
+            if (stage == null) return WorldParty.All.Count < LivingWorldMod.Settings.maxParties;
+            return stage == r.stage && stage.Spawned && !stage.Destroyed && Find.WorldObjects.Contains(stage)
+                && WorldParty.All.Count <= LivingWorldMod.Settings.maxParties && WorldParty.All.Count(p => p == stage) == 1
+                && stage.kind == LWPartyDefOf.LW_Visitors && stage.originId == r.source.ID && stage.Faction == r.faction
+                && ReferenceEquals(stage.deferredParms, r.parms) && stage.deferredDef == r.def && stage.HasOutboundPathTo(r.homeParent)
+                && Invitations.TrySurfaceTile(r.source.Tile, out _) && stage.Tile == r.source.Tile;
+        }
+
+        internal static bool TryBindInvitation(InviteLaunch request, WorldParty party) =>
+            party != null && request?.phase == InviteLaunchPhase.Staged && CheckLaunch(request, party) && Invitations.CommitDeparture(request, party);
+
+        internal static void RollbackStaged(InviteLaunch request)
+        {
+            WorldParty stage = request?.stage;
+            if (stage == null || request.phase == InviteLaunchPhase.Committed) return;
+            try
+            {
+                if (Find.WorldObjects.Contains(stage)) Find.WorldObjects.Remove(stage);
+            }
+            catch
+            {
+                if (Find.WorldObjects.Contains(stage)) Find.WorldObjects.Remove(stage);
+                throw;
+            }
+            finally
+            {
+                try
+                {
+                    if (!Find.WorldObjects.Contains(stage) && !stage.RemovalCleaned) stage.CleanupRemoval();
+                }
+                finally
+                {
+                    if (stage.deferredParms == request.parms) stage.deferredParms = null;
+                    if (stage.deferredDef == request.def) stage.deferredDef = null;
+                    if (request.parms.spawnCenter == IntVec3.Invalid) request.parms.spawnCenter = request.spawnCenter;
+                }
+            }
+            if (Find.WorldObjects.Contains(stage) || WorldParty.All.Contains(stage))
+                throw new InvalidOperationException("staged visitor party remained registered after rollback");
+        }
+
+        private static bool IsFirstPrefix(MethodBase target, MethodInfo prefix)
+        {
+            var patches = Harmony.GetPatchInfo(target);
+            return patches != null && PatchProcessor.GetSortedPatchMethods(target, patches.Prefixes.ToArray()).FirstOrDefault() == prefix;
+        }
+
+        [HarmonyPatch(typeof(IncidentWorker), nameof(IncidentWorker.TryExecute))]
+        private static class InviteWorkerCall
+        {
+            [HarmonyPriority(Priority.First + 1)]
+            private static void Prefix(IncidentWorker __instance, IncidentParms parms, MethodBase __originalMethod, out ExecuteWrapper __state)
+            {
+                __state = null;
+                if (!UnityData.IsInMainThread || inviteLaunch == null) return;
+                var frame = new ExecuteWrapper { previous = executeWrapper };
+                if (inviteLaunch.phase == InviteLaunchPhase.Armed && !inviteLaunch.wrapperTaken
+                    && inviteLaunch.worker == __instance && ReferenceEquals(inviteLaunch.parms, parms)
+                    && IsFirstPrefix(__originalMethod, AccessTools.DeclaredMethod(typeof(InviteWorkerCall), nameof(Prefix))))
+                {
+                    inviteLaunch.wrapperTaken = true;
+                    frame.launch = inviteLaunch;
+                }
+                executeWrapper = __state = frame;
+            }
+
+            private static Exception Finalizer(ExecuteWrapper __state, Exception __exception)
+            {
+                if (__state != null && executeWrapper == __state)
+                {
+                    if (__state.launch != null) __state.launch.workerTicket = false;
+                    executeWrapper = __state.previous;
+                }
+                return __exception;
+            }
+
+            private static void OpenTicket()
+            {
+                if (executeWrapper?.launch is not InviteLaunch launch || launch != inviteLaunch || launch.phase != InviteLaunchPhase.Armed)
+                    return;
+                MethodInfo entry = AccessTools.DeclaredMethod(launch.worker.GetType(), "TryExecuteWorker", new[] { typeof(IncidentParms) });
+                MethodInfo gate = launch.workerType == InviteWorker.Core ? Patch_CoreInvitationWorker.Gate
+                    : AccessTools.DeclaredMethod(typeof(HospitalityCompat), nameof(HospitalityCompat.Prefix_TryExecuteWorker));
+                // An earlier foreign prefix could recurse before the claimed entry has begun.
+                launch.workerTicket = entry != null && IsFirstPrefix(entry, gate);
+            }
+
+            private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var body = instructions.ToList();
+                MethodInfo worker = AccessTools.DeclaredMethod(typeof(IncidentWorker), "TryExecuteWorker", new[] { typeof(IncidentParms) });
+                var sites = body.Where(i => i.opcode == OpCodes.Callvirt && Equals(i.operand, worker)).ToArray();
+                workerCallVerified = sites.Length == 1 && sites[0].blocks.Count == 0;
+                if (!workerCallVerified) return body;
+                CodeInstruction site = sites[0];
+                var open = new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InviteWorkerCall), nameof(OpenTicket)));
+                open.labels.AddRange(site.labels);
+                site.labels.Clear();
+                body.Insert(body.IndexOf(site), open);
+                return body;
+            }
+        }
+
+        [HarmonyPatch(typeof(IncidentWorker), nameof(IncidentWorker.CanFireNow))]
+        private static class InviteFireCache
+        {
+            private static bool IsSpecial(IncidentWorker worker) => fireCheck?.worker == worker && fireCheck.game == Current.Game;
+
+            private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+            {
+                var body = instructions.ToList();
+                FieldInfo tick = AccessTools.DeclaredField(typeof(IncidentWorker), "lastCheckCanRunTick");
+                FieldInfo result = AccessTools.DeclaredField(typeof(IncidentWorker), "lastCanRunResult");
+                fireCacheVerified = tick?.FieldType == typeof(int) && result?.FieldType == typeof(bool)
+                    && Count(body, tick, OpCodes.Ldfld) == 1 && Count(body, tick, OpCodes.Stfld) == 1
+                    && Count(body, result, OpCodes.Ldfld) == 2 && Count(body, result, OpCodes.Stfld) == 2
+                    && body.Where(i => Equals(i.operand, tick) || Equals(i.operand, result))
+                        .All(i => i.blocks.Count == 0 && (i.opcode == OpCodes.Ldfld || i.opcode == OpCodes.Stfld));
+                if (!fireCacheVerified) return body;
+                LocalBuilder special = generator.DeclareLocal(typeof(bool));
+                LocalBuilder localTick = generator.DeclareLocal(typeof(int));
+                LocalBuilder localResult = generator.DeclareLocal(typeof(bool));
+                var edited = new List<CodeInstruction>
+                {
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(InviteFireCache), nameof(IsSpecial))),
+                    new CodeInstruction(OpCodes.Stloc, special),
+                    new CodeInstruction(OpCodes.Ldc_I4_M1),
+                    new CodeInstruction(OpCodes.Stloc, localTick),
+                };
+                foreach (CodeInstruction instruction in body)
+                {
+                    LocalBuilder local = Equals(instruction.operand, tick) ? localTick : Equals(instruction.operand, result) ? localResult : null;
+                    if (local == null) { edited.Add(instruction); continue; }
+                    bool write = instruction.opcode == OpCodes.Stfld;
+                    Label native = generator.DefineLabel(), done = generator.DefineLabel();
+                    var useLocal = new CodeInstruction(OpCodes.Ldloc, special);
+                    useLocal.labels.AddRange(instruction.labels);
+                    instruction.labels.Clear();
+                    instruction.labels.Add(native);
+                    edited.Add(useLocal);
+                    edited.Add(new CodeInstruction(OpCodes.Brfalse, native));
+                    if (write) edited.Add(new CodeInstruction(OpCodes.Stloc, local));
+                    edited.Add(new CodeInstruction(OpCodes.Pop));
+                    if (!write) edited.Add(new CodeInstruction(OpCodes.Ldloc, local));
+                    edited.Add(new CodeInstruction(OpCodes.Br, done));
+                    edited.Add(instruction);
+                    var end = new CodeInstruction(OpCodes.Nop);
+                    end.labels.Add(done);
+                    edited.Add(end);
+                }
+                return edited;
+            }
+
+            private static int Count(List<CodeInstruction> body, FieldInfo field, OpCode opcode) =>
+                body.Count(i => i.opcode == opcode && Equals(i.operand, field));
+        }
+    }
+    internal enum GuestArrivalOutcome : byte { Waiting, LiveGroup, NativeHandledNoGroup, NeedsTurnback, Stale }
+
+    internal sealed class VisitExecution
+    {
+        internal readonly Game game = Current.Game;
+        internal readonly LivingWorldComponent comp = LivingWorldComponent.Instance;
+        internal readonly WorldParty party;
+        internal readonly IncidentDef def;
+        internal readonly IncidentWorker worker;
+        internal readonly InviteWorker workerType;
+        internal readonly IncidentParms parms;
+        internal readonly Map map;
+        internal readonly Invitation booking;
+        internal readonly IncidentContext template;
+        internal readonly HashSet<Lord> seen = new HashSet<Lord>();
+        internal VisitExecution previous, previousFinish;
+        internal LordJob job;
+        internal Lord lord, makerResult;
+        internal List<Pawn> roster, neutralStore;
+        internal Pawn[] originalPawns, neutralPrefix;
+        internal HashSet<Pawn> preSpawnPawns, freshGuests;
+        internal Action<int, Pawn, string> observeReplacement;
+        internal string transferRefusal;
+        internal Dictionary<Pawn, int> initialSilverByPawn;
+        internal IncidentContext context;
+        internal InviteTransfer transfer;
+        internal Pawn reunionParent;
+        internal Pawn reunionChild;
+        internal Settlement reunionTown;
+        internal InviteEnd? failureEnd;
+        internal InviteFailure failureReason;
+        internal bool makerOpen, ambiguous, transferTaken, letterTaken, committed, counted, payoffTaken, finishTaken, nativeScheduling, explicitRefusal;
+        internal GuestDecisionToken decision;
+        internal readonly GuestSpawnLedger guest = new GuestSpawnLedger();
+
+        internal VisitExecution(WorldParty party, IncidentWorker worker, Invitation booking)
+        {
+            this.party = party;
+            def = party.deferredDef;
+            this.worker = worker;
+            workerType = booking.worker;
+            parms = party.deferredParms;
+            map = (Map)parms.target;
+            this.booking = booking;
+            template = new IncidentContext
+            {
+                kind = ContextKind.Visit, originId = party.originId, originName = party.originName, factionId = party.Faction.loadID,
+                partyId = party.ID, strengthPaid = party.strengthPaid, points = parms.points, createdTicks = Invitations.Now,
+                mapLabel = map.Parent.Label, lw_figureId = party.lw_figureId,
+            };
+        }
+
+        internal bool LiveOwner() => game == Current.Game && comp == LivingWorldComponent.Instance && party.Spawned && !party.Destroyed
+            && WorldParty.All.Contains(party) && party.phase == PartyPhase.Outbound && party.kind == LWPartyDefOf.LW_Visitors
+            && party.deferredDef == def && Invitations.GoodHome(map) && party.destinationId == map.Parent.ID
+            && Invitations.ValidPartyTiles(party) && party.destinationTile == map.Tile && party.Tile == map.Tile && parms.target == map && parms.faction == party.Faction;
+
+        internal bool LiveGroup() => lord != null && lord.Map == map && map.lordManager.lords.Contains(lord)
+            && lord.ownedPawns.Any(p => p is { Spawned: true } && p.Map == map && p.lord == lord)
+            && (originalPawns?.Any(p => p is { Spawned: true } && p.Map == map && p.lord == lord) == true
+                || transfer?.parent is { Spawned: true } parent && parent.Map == map && parent.lord == lord);
+    }
+
+    public static partial class Bridge
+    {
+        [ThreadStatic] private static VisitExecution visitExecution, finishingVisit;
+        [ThreadStatic] internal static WorldParty ArrivingParty;
+        private static readonly List<(Game game, string name)> deferredInviteSaves = new List<(Game, string)>();
+
+        private static Invitation BookingForVisit(WorldParty party, IncidentWorker worker)
+        {
+            if (!UnityData.IsInMainThread || party?.deferredDef == null || party.deferredParms?.target is not Map map
+                || !Invitations.GoodHome(map) || !Invitations.ValidPartyTiles(party) || party.Tile != map.Tile) return null;
+            if (Invitations.Current is not { state: InviteState.Dispatched } inv || inv.partyId != party.ID || !Invitations.EnsureReady()
+                || !Invitations.Active || inv.expectedWorker != worker || Invitations.WorkerOf(party.deferredDef, worker) != inv.worker
+                || inv != Invitations.Current) return null;
+            return inv;
+        }
+
+        internal static bool IsExecutingVisit(WorldParty party)
+        {
+            if (party == null) return false;
+            for (VisitExecution visit = visitExecution; visit != null; visit = visit.previous)
+                if (visit.party == party && visit.game == Current.Game) return true;
+            for (VisitExecution visit = finishingVisit; visit != null; visit = visit.previousFinish)
+                if (visit.party == party && visit.game == Current.Game) return true;
+            return false;
+        }
+
+        internal static VisitExecution ExactVisit(IncidentWorker worker, IncidentParms parms)
+        {
+            if (!UnityData.IsInMainThread || worker == null || parms == null) return null;
+            VisitExecution visit = visitExecution;
+            return visit != null && visit.game == Current.Game && visit.worker == worker && ReferenceEquals(visit.parms, parms)
+                ? visit : null;
+        }
+
+        internal static VisitExecution CurrentVisit => UnityData.IsInMainThread ? visitExecution : null;
+
+        private static bool ExecuteVisit(WorldParty party, IncidentWorker worker, Invitation booking)
+        {
+            var visit = new VisitExecution(party, worker, booking);
+            return WithVisit(visit, () =>
+            {
+                bool ran = false;
+                Exception error = null;
+                try
+                {
+                    visit.parms.spawnCenter = IntVec3.Invalid;
+                    if (visit.workerType == InviteWorker.Core)
+                        ran = ((IncidentWorker_VisitorGroup_LW)visit.worker).ExecuteNow(visit.parms);
+                    else ran = ExecuteWorkerDirect(visit.worker, visit.parms);
+                }
+                catch (Exception e) { error = e; }
+                if (visit.workerType == InviteWorker.Core)
+                    CaptureSurvivingRoster(visit, lord => lord.LordJob is LordJob_VisitColony);
+                GuestArrivalOutcome outcome = visit.workerType == InviteWorker.Hospitality
+                    ? HospitalityCompat.FinishGuestSpawn(visit, ran, error)
+                    : visit.committed || visit.LiveGroup() || (ran && visit.lord == null)
+                        ? GuestArrivalOutcome.LiveGroup : GuestArrivalOutcome.NeedsTurnback;
+                if (error != null) LWLog.Error("invited visitor execution: " + error);
+                return FinishVisit(visit, outcome, asynchronous: false);
+            });
+        }
+
+        internal static T WithVisit<T>(VisitExecution visit, Func<T> body)
+        {
+            if (!UnityData.IsInMainThread || visit == null || visit.game != Current.Game || body == null || IsExecutingVisit(visit.party)) return default;
+            IncidentContext oldScope = Scope;
+            visit.previous = visitExecution;
+            visitExecution = visit;
+            Scope = visit.template;
+            try
+            {
+                if (visit.party.deferredParms != visit.parms) return default;
+                visit.party.deferredParms = null;
+                return body();
+            }
+            finally
+            {
+                try
+                {
+                    if (visit.transfer?.committed == true) Invitations.Present(() => Figures.ReconcileCommittedTransfer(visit.transfer));
+                    else if (visit.transfer != null) Invitations.Present(() => Figures.RollbackInvited(visit.transfer));
+                }
+                finally
+                {
+                    Scope = oldScope;
+                    visitExecution = visit.previous;
+                    visit.previous = null;
+                    FlushInviteSaves();
+                }
+            }
+        }
+
+        internal static bool FinishVisit(VisitExecution visit, GuestArrivalOutcome outcome, bool asynchronous)
+        {
+            if (visit == null || visit != visitExecution || visit.finishTaken || !visit.LiveOwner()) return false;
+            if (outcome == GuestArrivalOutcome.LiveGroup)
+            {
+                CountInviteVisit(visit, nativeSucceeded: true);
+                if (!visit.committed)
+                {
+                    bool supported = Invitations.WorkerOf(visit.def, visit.worker) == visit.workerType;
+                    Invitations.FinishArrival(visit, supported ? visit.failureEnd ?? InviteEnd.Failed : InviteEnd.Unsupported,
+                        supported && visit.failureEnd.HasValue ? visit.failureReason : InviteFailure.Group);
+                }
+            }
+            else if (outcome is GuestArrivalOutcome.NativeHandledNoGroup or GuestArrivalOutcome.NeedsTurnback)
+                Invitations.FinishArrival(visit, visit.failureEnd is InviteEnd.Off or InviteEnd.Unsupported or InviteEnd.TownLost
+                    ? visit.failureEnd.Value : InviteEnd.DidNotCome);
+            bool disband = PartyWorker_Visitors.CompleteVisit(visit, outcome);
+            if (!disband) return false;
+            if (asynchronous)
+            {
+                visit.party.Disband();
+                return true;
+            }
+            if (ArrivingParty == visit.party)
+            {
+                visit.previousFinish = finishingVisit;
+                finishingVisit = visit;
+            }
+            return true;
+        }
+
+        internal static void ReleaseVisitFinish(WorldParty party)
+        {
+            if (finishingVisit?.party != party) return;
+            finishingVisit = finishingVisit.previousFinish;
+            FlushInviteSaves();
+        }
+
+        internal static void CaptureCoreJob(IncidentWorker worker, IncidentParms parms, LordJob job, List<Pawn> pawns)
+        {
+            VisitExecution visit = ExactVisit(worker, parms);
+            if (visit == null || visit.workerType != InviteWorker.Core) return;
+            if (visit.job != null || job == null || pawns == null)
+            {
+                visit.ambiguous = true;
+                return;
+            }
+            visit.job = job;
+            visit.roster = pawns;
+            visit.originalPawns = pawns.ToArray();
+        }
+
+        internal static void CaptureBeforeVisitSpawn(VisitExecution visit)
+        {
+            visit.preSpawnPawns = new HashSet<Pawn>(PawnsFinder.All_AliveOrDead);
+            visit.neutralStore = visit.parms.storeGeneratedNeutralPawns;
+            visit.neutralPrefix = visit.neutralStore?.ToArray();
+        }
+
+        private static void CaptureCoreBeforeSpawn(IncidentWorker_VisitorGroup worker, IncidentParms parms)
+        {
+            VisitExecution visit = ExactVisit(worker, parms);
+            if (visit != null && visit.workerType == InviteWorker.Core) CaptureBeforeVisitSpawn(visit);
+        }
+
+        private static Lord MakeCoreVisitorLord(Faction faction, LordJob job, Map map, IEnumerable<Pawn> pawns) =>
+            MakeInviteLord(visitExecution, faction, job, map, pawns, InviteWorker.Core);
+
+        internal static Lord MakeInviteLord(VisitExecution visit, Faction faction, LordJob job, Map map, IEnumerable<Pawn> pawns, InviteWorker kind)
+        {
+            if (visit == null || visit != visitExecution || visit.workerType != kind || visit.job != job || visit.roster != pawns
+                || map != visit.map || faction != visit.party.Faction || visit.makerOpen || visit.lord != null)
+                return LordMaker.MakeNewLord(faction, job, map, pawns);
+            visit.makerOpen = true;
+            try
+            {
+                Lord lord = LordMaker.MakeNewLord(faction, job, map, pawns);
+                if (lord == null || !map.lordManager.lords.Contains(lord) || lord.LordJob != job || lord.Map != map || lord.faction != faction)
+                {
+                    visit.ambiguous = true;
+                    return lord;
+                }
+                if (visit.makerResult != lord || !visit.roster.All(p => p?.lord == lord)) visit.ambiguous = true;
+                CaptureVisitRoster(visit, lord);
+                return lord;
+            }
+            finally { visit.makerOpen = false; }
+        }
+
+        private static bool ShouldAttributeOrdinaryLord(Lord lord, Map map, IEnumerable<Pawn> startingPawns)
+        {
+            VisitExecution visit = visitExecution;
+            if (visit == null || visit.game != Current.Game || visit.map != map) return true;
+            if (!visit.seen.Add(lord)) return false;
+            if (Scope != null && Scope != visit.template && (visit.roster == null || !lord.ownedPawns.Any(visit.roster.Contains)))
+                return true;
+            if (visit.roster != null && startingPawns != null && !ReferenceEquals(startingPawns, visit.roster)
+                && !startingPawns.Any(visit.roster.Contains) && !lord.ownedPawns.Any(visit.roster.Contains)) return true;
+            if (!visit.makerOpen || !ReferenceEquals(startingPawns, visit.roster) || lord.LordJob != visit.job || visit.makerResult != null)
+                visit.ambiguous = true;
+            else visit.makerResult = lord;
+            return false;
+        }
+
+        internal static void CaptureSurvivingRoster(VisitExecution visit, Predicate<Lord> acceptsLord)
+        {
+            if (visit.lord != null || visit.originalPawns == null) return;
+            Lord actual = null;
+            foreach (Pawn pawn in visit.originalPawns)
+            {
+                if (pawn is not { Spawned: true, lord: not null } || pawn.Map != visit.map) continue;
+                Lord lord = pawn.lord;
+                if (lord.Map != visit.map || lord.faction != visit.party.Faction || !visit.map.lordManager.lords.Contains(lord)
+                    || !lord.ownedPawns.Contains(pawn) || !acceptsLord(lord)) continue;
+                if (actual != null && actual != lord) return;
+                actual = lord;
+            }
+            if (actual == null) return;
+            visit.ambiguous = true;
+            visit.job = actual.LordJob;
+            Invitations.Present(() => CaptureVisitRoster(visit, actual));
+        }
+
+        internal static void CaptureVisitRoster(VisitExecution visit, Lord lord)
+        {
+            visit.lord = lord;
+            visit.seen.Add(lord);
+            if (visit.comp != LivingWorldComponent.Instance || !visit.comp.CanAllocate || visit.comp.preparedForRemoval || ContextOf(lord) != null) return;
+            IncidentContext ctx = visit.template.CloneForLord(lord.loadID);
+            visit.context = ctx;
+            visit.initialSilverByPawn = new Dictionary<Pawn, int>();
+            foreach (Pawn pawn in lord.ownedPawns)
+            {
+                if (pawn == null) continue;
+                int silver = SilverOf(pawn);
+                visit.initialSilverByPawn[pawn] = silver;
+                ctx.silverAtStart += silver;
+            }
+            ctx.goodwillAtStart = lord.faction.HasGoodwill ? lord.faction.PlayerGoodwill : 0;
+            visit.comp.contexts.Add(ctx);
+            if (visit.workerType == InviteWorker.Hospitality)
+            {
+                ctx.story = (byte)VisitorStories.StoryOf(visit.comp, Invitations.LiveTown(ctx.originId)?.Settlement);
+                return;
+            }
+            Figures.Notify_GroupArrived(lord, ctx, suppressVisitFigures: Invitations.Expects(visit, lord, visit.roster));
+            PlayerDeeds.TellNews(ctx);
+            VisitorStories.Notify_GroupArrived(lord, ctx);
+        }
+
+        private static bool SuppressProvisionalReturn(IncidentContext context)
+        {
+            for (VisitExecution visit = visitExecution; visit != null; visit = visit.previous)
+                if (visit.context == context) return !visit.counted;
+            return false;
+        }
+
+        internal static void CountInviteVisit(VisitExecution visit, bool nativeSucceeded = false)
+        {
+            if (visit.counted || !(nativeSucceeded || visit.committed || visit.LiveGroup())) return;
+            visit.counted = true;
+            StatVisitsArrived++;
+            if (visit.context != null) StatVisitLords++;
+        }
+
+        internal static void TryInviteIntoRoster(VisitExecution visit, List<Pawn> pawns)
+        {
+            if (visit == null || visit.committed) return;
+            PrepareInviteTransfer(visit, pawns);
+            if (visit.transfer != null) SealInviteTransfer(visit);
+            if (visit.LiveGroup())
+            {
+                CountInviteVisit(visit);
+            }
+        }
+
+        internal static void PrepareInviteTransfer(VisitExecution visit, List<Pawn> pawns)
+        {
+            if (visit?.booking == null || visit.booking != Invitations.Current) return;
+            try
+            {
+                InviteEnd? end = Invitations.ValidateArrival(visit, visit.lord, pawns, out Figure figure, out _, out InviteFailure failure);
+                if (end.HasValue) { RecordArrivalFailure(visit, end.Value, failure); return; }
+                if (visit.workerType == InviteWorker.Hospitality && !HospitalityCompat.CanPrepareInvitedGuest(figure.pawn, visit.parms))
+                {
+                    RecordArrivalFailure(visit, InviteEnd.Failed, InviteFailure.NotFree);
+                    return;
+                }
+                int slot = Figures.FindInviteReplacement(visit);
+                if (slot < 0)
+                {
+                    RecordArrivalFailure(visit, InviteEnd.Failed, InviteFailure.NoPlace);
+                    return;
+                }
+                InviteSwap result = Figures.TrySwapInvited(visit, visit.lord, pawns, slot, figure.pawn, out _);
+                if (result != InviteSwap.Prepared)
+                    RecordArrivalFailure(visit, InviteEnd.Failed, result == InviteSwap.RecoveredError ? InviteFailure.Error : InviteFailure.NoPlace);
+            }
+            catch (Exception error)
+            {
+                if (visit.transfer != null) Figures.RollbackInvited(visit.transfer);
+                RecordArrivalFailure(visit, InviteEnd.Failed, InviteFailure.Error);
+                LWLog.Error("invitation prepare: " + error);
+            }
+        }
+
+        internal static bool SealInviteTransfer(VisitExecution visit)
+        {
+            InviteTransfer handle = visit?.transfer;
+            if (handle == null || handle.committed) return false;
+            try
+            {
+                Pawn knownChild = Invitations.KnownChild(visit.booking.childId);
+                bool rosterProof = Figures.ProbePreparedRoster(handle);
+                handle.silverDelta = SilverOf(handle.parent) - handle.silverBefore;
+                bool reserved = Invitations.QuestReserved(handle.parent);
+                bool borrowed = handle.parent.IsBorrowedByAnyFaction();
+                bool standIn = Figures.CanReplacePublishedPawn(visit, handle.displaced);
+                bool registered = visit.workerType != InviteWorker.Hospitality || HospitalityCompat.Registered(visit);
+                // The quest and native probes above can reenter. Read current direct ownership and
+                // attribution again after them before changing the record or applying any payoff.
+                InviteEnd? end = Invitations.ReadArrival(visit, visit.lord, visit.roster, handle.parent, knownChild,
+                    reserved, borrowed, out Figure figure, out Pawn child, out CompSettlementLife town, out InviteFailure failure);
+                if (end == null && figure == handle.figure && town == handle.town && rosterProof && standIn && registered
+                    && Figures.RetainsStandIn(handle) && Figures.MatchesPreparedOwnership(handle)
+                    && Invitations.CommitReunion(visit, figure, child, town))
+                {
+                    visit.reunionParent = handle.parent;
+                    visit.reunionChild = child;
+                    visit.reunionTown = town.Settlement;
+                    Invitations.Present(() => Figures.ReleaseCommittedTransfer(handle));
+                    Invitations.Present(() => visit.lord.CurLordToil?.UpdateAllDuties());
+                    if (visit.workerType == InviteWorker.Core)
+                        Invitations.Present(() => VisitorStories.ApplyArrivalStory(handle.parent, visit.context.story));
+                    return true;
+                }
+                RecordArrivalFailure(visit, end ?? InviteEnd.Failed, end.HasValue ? failure : InviteFailure.Group);
+            }
+            catch (Exception error)
+            {
+                RecordArrivalFailure(visit, InviteEnd.Failed, InviteFailure.Error);
+                LWLog.Error("invitation seal: " + error);
+            }
+            Figures.RollbackInvited(handle);
+            return false;
+        }
+
+        internal static void RecordArrivalFailure(VisitExecution visit, InviteEnd end, InviteFailure failure)
+        {
+            visit.failureEnd = end;
+            visit.failureReason = failure;
+        }
+
+        internal static void PresentReunion(VisitExecution visit)
+        {
+            if (!visit.committed || visit.payoffTaken || visit.comp.preparedForRemoval) return;
+            visit.payoffTaken = true;
+            Kin.Reunite(visit.reunionParent, visit.reunionChild, visit.reunionTown, invited: true);
+        }
+
+        private static void FlushInviteSaves()
+        {
+            if (visitExecution != null || inviteLaunch != null || finishingVisit != null || deferredInviteSaves.Count == 0) return;
+            var saves = deferredInviteSaves.ToArray();
+            deferredInviteSaves.Clear();
+            foreach (var save in saves)
+                if (save.game == Current.Game) Invitations.Present(() => GameDataSaveLoader.SaveGame(save.name));
+        }
+
+        [HarmonyPatch(typeof(GameDataSaveLoader), nameof(GameDataSaveLoader.SaveGame), typeof(string))]
+        private static class SaveInvitation
+        {
+            private static bool Prefix(string fileName)
+            {
+                if (!UnityData.IsInMainThread) return true;
+                if (visitExecution != null || inviteLaunch != null || finishingVisit != null)
+                {
+                    var save = (Current.Game, fileName);
+                    if (!deferredInviteSaves.Contains(save)) deferredInviteSaves.Add(save);
+                    return false;
+                }
+                HospitalityCompat.ResolveClosedDecisionsBeforeSave();
+                return true;
+            }
+        }
+
+        [HarmonyPatch(typeof(IncidentWorker_VisitorGroup), "TryExecuteWorker")]
+        private static class InviteCoreMaker
+        {
+            private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var body = instructions.ToList();
+                MethodInfo make = AccessTools.DeclaredMethod(typeof(LordMaker), nameof(LordMaker.MakeNewLord));
+                MethodInfo spawn = AccessTools.DeclaredMethod(typeof(IncidentWorker_NeutralGroup), "SpawnPawns");
+                CodeInstruction[] makers = body.Where(i => i.opcode == OpCodes.Call && Equals(i.operand, make)).ToArray();
+                CodeInstruction[] spawns = body.Where(i => i.Calls(spawn)).ToArray();
+                coreMakerVerified = makers.Length == 1 && spawns.Length == 1 && spawns[0].blocks.Count == 0;
+                if (!coreMakerVerified) return body;
+                makers[0].operand = AccessTools.DeclaredMethod(typeof(Bridge), nameof(MakeCoreVisitorLord));
+                CodeInstruction call = spawns[0];
+                var receiver = new CodeInstruction(OpCodes.Ldarg_0);
+                receiver.labels.AddRange(call.labels);
+                call.labels.Clear();
+                body.InsertRange(body.IndexOf(call), new[]
+                {
+                    receiver, new CodeInstruction(OpCodes.Ldarg_1),
+                    new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(Bridge), nameof(CaptureCoreBeforeSpawn))),
+                });
+                return body;
             }
         }
     }

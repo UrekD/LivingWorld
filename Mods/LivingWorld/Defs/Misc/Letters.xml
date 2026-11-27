@@ -45,4 +45,19 @@
     <letterClass>LivingWorld.ChoiceLetter_Purchase</letterClass>
     <color>(150, 190, 120)</color>
   </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_ArrivalHold</defName>
+    <letterClass>LivingWorld.ChoiceLetter_ArrivalHold</letterClass>
+    <color>(200, 170, 100)</color>
+  </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_CallHome</defName>
+    <letterClass>LivingWorld.ChoiceLetter_CallHome</letterClass>
+    <color>(200, 140, 80)</color>
+  </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_BountyHandOver</defName>
+    <letterClass>LivingWorld.ChoiceLetter_BountyHandOver</letterClass>
+    <color>(190, 150, 90)</color>
+  </LetterDef>
 </Defs>

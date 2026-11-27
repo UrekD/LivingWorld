@@ -6,7 +6,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>NPC missions, then the colony's own (<see cref="PlayerDiplomacy"/>).</summary>
-    public enum EnvoyMission : byte { Peace, Alliance, PlayerPeace, PlayerCallToArms, PlayerTribute, PlayerMercenary, PlayerWeregild, PlayerHireBand }
+    public enum EnvoyMission : byte { Peace, Alliance, PlayerPeace, PlayerCallToArms, PlayerTribute, PlayerMercenary, PlayerWeregild, PlayerHireBand, PlayerTeach, PlayerLearn, PlayerHomeguard }
 
     /// <summary>Diplomacy travels: an envoy party carries a peace offer or alliance; it takes effect on arrival.</summary>
     public static class Envoys
@@ -28,7 +28,7 @@ namespace LivingWorld
                         dest = t.Settlement;
                     }
                 }
-            if (origin == null || !PartyBudget.CanLaunchNpc())
+            if (origin == null || !PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Envoy))
             {
                 Apply(comp, from.faction, to.faction, mission);
                 return;
@@ -54,6 +54,7 @@ namespace LivingWorld
     {
         public override bool ArrivedAtDestination(WorldParty p)
         {
+            if (Abroad.Is(p)) return Abroad.Arrived(p);
             if (PlayerDiplomacy.IsPlayerMission((EnvoyMission)p.mission))
             {
                 PlayerDiplomacy.Answer(p);
@@ -65,8 +66,19 @@ namespace LivingWorld
             return false;
         }
 
+        public override void DestinationLost(WorldParty p)
+        {
+            if (Abroad.Is(p)) Abroad.DestinationLost(p);
+            else p.TurnBack();
+        }
+
         public override void ArrivedHome(WorldParty p)
         {
+            if (Abroad.Is(p))
+            {
+                Abroad.Home(p);
+                return;
+            }
             if (PlayerDiplomacy.IsPlayerMission((EnvoyMission)p.mission)) PlayerDiplomacy.Notify_Home(p);
             else base.ArrivedHome(p);
         }

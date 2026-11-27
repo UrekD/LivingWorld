@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <InteractionDef>
+    <defName>LW_VisitorIntroduction</defName>
+    <label>introduction</label>
+    <workerClass>InteractionWorker</workerClass>
+    <symbol>Things/Mote/SpeechSymbols/Chitchat</symbol>
+    <logRulesInitiator><rulesStrings>
+      <li>r_logentry->[INITIATOR_nameDef] greeted [RECIPIENT_nameDef] and introduced themselves.</li>
+    </rulesStrings></logRulesInitiator>
+  </InteractionDef>
+</Defs>

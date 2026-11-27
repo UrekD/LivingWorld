@@ -4,7 +4,8 @@
 # folders exist (.work/savedata-hosp with Hospitality enabled, .work/savedata-sp with Hospitality + Spaceports,
 # .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, history-nodlc, faiths-nodlc) are skipped without
 # .work/savedata-nodlc (tools/make-savedata.sh --all); the Ideology-only runs (faiths-ideo, faiths-classic) without .work/savedata-ideo.
-# The compat wave C block runs the heavy mod set from RW_HEAVY_DIR (default ~/rw-heavy), when it links this checkout.
+# The compat wave C block runs the heavy mod set from RW_HEAVY_DIR (default ~/rw-heavy), when it links this checkout; the compat wave D block runs the waved mod
+# set (Combat Extended, Trader Ships, Faction Control, Empire Refactored, Rim War, World Tech Level, DPA and RimHUD) from RW_WAVED_DIR (default ~/rw-waved), likewise.
 # Usage: tools/regression.sh     Env: RW_GAME_DIR (default ~/RimWorld-linux), RW_PARALLEL (games at once, default 4;
 # each game takes a few GB of memory; every game also takes a shared machine-wide slot, tools/rw-slot.sh)
 set -uo pipefail
@@ -45,13 +46,23 @@ run roadtrade 2 roadtrade .work/savedata
 run refugees 2 refugees .work/savedata
 run demands 1 demands .work/savedata
 run diplomacy 5 diplomacy .work/savedata
+run commshub 1 commshub .work/savedata
+run commshub-nodlc 1 commshub .work/savedata-nodlc
+run comms-access-dealings 1 comms-access-dealings .work/savedata
+# The radio call check clicks real Chronicle widgets, so it needs a rendered (windowed) game.
+RW_WINDOWED=1 run comms-access-call 1 comms-access-call .work/savedata
+run knownvoices 1 knownvoices .work/savedata
 run prisoners 1 prisoners .work/savedata
 run ages 1 ages .work/savedata
 run commissions 1 commissions .work/savedata
+run arrivals 1 arrivals .work/savedata
 run news 3 news .work/savedata
+run notices 1 notices .work/savedata
 run news-nodlc 3 news .work/savedata-nodlc
 run townmaps 1 townmaps .work/savedata
 run agency 3 agency .work/savedata
+run markettraces 1 markettraces .work/savedata
+run markettraces-lifecycle 1 markettraces-lifecycle .work/savedata
 [[ -d .work/savedata-core ]] && run agencycore 3 agencycore .work/savedata-core
 run normal-nodlc 5 normal .work/savedata-nodlc
 run normal-bio 5 normal .work/savedata-bio
@@ -72,16 +83,20 @@ run xenotypes-nodlc 4 xenotypes .work/savedata-nodlc
 LIVINGWORLD_SETTINGS_OFF=xenotypes run xenotypes-off 4 xenotypes .work/savedata
 run townmaps-bio 1 townmaps .work/savedata-bio
 [[ -d .work/savedata-hosp ]] && run hospitality 4 hospitality .work/savedata-hosp
+[[ -d .work/savedata-hosp ]] && run commshub-hosp 1 commshub .work/savedata-hosp
+[[ -d .work/savedata-hosp ]] && run knownvoices-hosp 1 knownvoices .work/savedata-hosp
 [[ -d .work/savedata-sp ]] && run spaceports 4 spaceports .work/savedata-sp
+[[ -d .work/savedata-hosp ]] && run compat-hosp 1 compat .work/savedata-hosp
 [[ -d .work/savedata-voe && -e $G/Mods/VOE ]] && run outposts 4 outposts .work/savedata-voe
+[[ -d .work/savedata-gu2 && -e $G/Mods/GiddyUp2Continued ]] && LIVINGWORLD_REQUIRE_GIDDYUP=1 run giddyup-normal 5 normal .work/savedata-gu2
 # Compat wave C (specs/compat-wave-c.md): the heavy mod set (.work/testmods/README-heavy.md), only when ~/rw-heavy links this checkout (else one line says why);
 # then a missing folder or mod fails the suite.
 H=${RW_HEAVY_DIR:-$HOME/rw-heavy}
-wavec() { # name days plan folder mods...
-  local miss=""
+wavec() { # name days plan folder mods...   (the install is WAVE_DIR when set, else the heavy one)
+  local miss="" h=${WAVE_DIR:-$H}
   [[ -f $4/Config/ModsConfig.xml ]] || miss="$4/Config/ModsConfig.xml"
-  for m in "${@:5}"; do [[ -e $H/Mods/$m ]] || miss+=" $H/Mods/$m"; done
-  if [[ -n $miss ]]; then scheduled+=("$1"); echo "LivingWorld:test] FAIL setup: missing$miss" > ".work/run/reg-$1.log"; else GAME=$H STRICT=1 run "$1" "$2" "$3" "$4"; fi
+  for m in "${@:5}"; do [[ -e $h/Mods/$m ]] || miss+=" $h/Mods/$m"; done
+  if [[ -n $miss ]]; then scheduled+=("$1"); echo "LivingWorld:test] FAIL setup: missing$miss" > ".work/run/reg-$1.log"; else GAME=$h STRICT=1 run "$1" "$2" "$3" "$4"; fi
 }
 if [[ -e $H/Mods/VEF && $(readlink -f "$H/Mods/LivingWorld") == $(readlink -f Mods/LivingWorld) ]]; then
   K="VEF VBGE VFE-Medieval2 VFE-Classical VFE-Settlers"
@@ -95,7 +110,23 @@ if [[ -e $H/Mods/VEF && $(readlink -f "$H/Mods/LivingWorld") == $(readlink -f Mo
   for p in "normal 5" "townmaps 1" "compat 1"; do set -- $p; wavec har-$1 $2 $1 .work/savedata-har $R; done
   A="GeologicalLandforms MapPreview VEF VBGE VFE-Medieval2 VFE-Classical VFE-Settlers VFE-Empire VFE-Tribals VFE-Pirates VFE-Deserters VehicleFramework VVE VTE VEE VRE-Saurid VRE-Hussar HAR SmarterVisitors WorldTechLevel RoadsOfTheRim"
   for p in "normal 5" "townmaps 1" "agency 3" "compat 1"; do set -- $p; wavec heavy-$1 $2 $1 .work/savedata-heavy $A; done
+  wavec heavy-markettraces 1 markettraces .work/savedata-heavy $A
+  wavec heavy-commshub 1 commshub .work/savedata-heavy $A
+  wavec heavy-knownvoices 1 knownvoices .work/savedata-heavy $A
 else echo "compat wave C: $H missing or linked to another checkout, skipped"; fi
+# Compat wave D (specs/compat-wave-d.md): .work/testmods/README-waved.md on RW_WAVED_DIR (default ~/rw-waved), only when it links this checkout; Rim War only for the conflict notice
+# (its town maps and caravans are known to break: it is detected and warned about, not supported).
+W=${RW_WAVED_DIR:-$HOME/rw-waved}
+if [[ -e $W/Mods/CombatExtended && $(readlink -f "$W/Mods/LivingWorld") == $(readlink -f Mods/LivingWorld) ]]; then
+  for p in "normal 5" "townmaps 1" "agency 3" "compat 1"; do set -- $p; WAVE_DIR=$W wavec ce-$1 $2 $1 .work/savedata-ce CombatExtended; done
+  WAVE_DIR=$W wavec ts-townmaps 1 townmaps .work/savedata-ts TraderShips; WAVE_DIR=$W wavec ts-compat 1 compat .work/savedata-ts TraderShips
+  WAVE_DIR=$W wavec fc-normal 5 normal .work/savedata-fc FactionControl
+  WAVE_DIR=$W wavec er-normal 5 normal .work/savedata-er EmpireRefactored
+  WAVE_DIR=$W wavec rw-compat 1 compat .work/savedata-rw RimWar
+  WAVE_DIR=$W wavec wtl-compat 1 compat .work/savedata-wtl WorldTechLevel
+  LIVINGWORLD_WTL_LEVEL=Medieval WAVE_DIR=$W wavec wtlcap-compat 1 compat .work/savedata-wtl WorldTechLevel
+  WAVE_DIR=$W wavec perf-normal 5 normal .work/savedata-perf DPA RimHUD; WAVE_DIR=$W wavec perf-compat 1 compat .work/savedata-perf DPA RimHUD
+else echo "compat wave D: $W missing or linked to another checkout, skipped"; fi
 run compat 1 compat .work/savedata
 run compat-nodlc 1 compat .work/savedata-nodlc
 wait

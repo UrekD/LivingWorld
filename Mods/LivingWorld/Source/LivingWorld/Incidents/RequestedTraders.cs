@@ -21,7 +21,8 @@ namespace LivingWorld
         public static bool Patched { get; private set; }
 
         /// <summary>The setting, our trader worker, both patches and play.</summary>
-        public static bool Active => LivingWorldMod.Settings.requestedCaravansWalk && Bridge.TraderWorkerSwapped && Patched && !SimClock.InHistory;
+        public static bool Active => LivingWorldMod.Settings.requestedCaravansWalk && Tuning.T != null && PartyBudget.CanMake(LWPartyDefOf.LW_Merchants)
+            && IncidentWorkers.Ready(IncidentDefOf.TraderCaravanArrival, typeof(IncidentWorker_TraderCaravanArrival_LW)) && Patched && !SimClock.InHistory;
 
         /// <summary>After patching: both patches are installed by this mod, or Request trader stays vanilla's.</summary>
         public static void CheckPatched(Harmony harmony)
@@ -115,6 +116,23 @@ namespace LivingWorld
             if (requested == null || !requested.forced || requested.quest != null || Launching) return;
             Faction f = requested.faction ?? p?.Faction;
             if (f == null || f.HostileTo(Faction.OfPlayer) || requested.target is not Map map || !Find.Maps.Contains(map) || !map.IsPlayerHome) return;
+            // The queue executes the live worker, which reads its category after a successful arrival.
+            static IncidentDef QueueableTrader(IncidentDef candidate) =>
+                IncidentWorkers.ReadDeferred(candidate) is IncidentWorker_TraderCaravanArrival trader && trader.def.category != null ? trader.def : null;
+            var def = QueueableTrader(IncidentDefOf.TraderCaravanArrival) ?? QueueableTrader(p?.deferredDef);
+            if (def == null)
+            {
+                // Old parties did not store the charge. Rev60 charges 15 goodwill plus at most 4
+                // for moving towards natural goodwill. Settle at the upper bound, capped as usual.
+                var player = Faction.OfPlayer;
+                int goodwill = Math.Min(100, player.BaseGoodwillWith(f) + 19);
+                player.RelationWith(f).baseGoodwill = f.RelationWith(player).baseGoodwill = goodwill;
+                if (f.lastTraderRequestTick == p.departedTicks) f.lastTraderRequestTick = Find.TickManager.TicksGame - 240000;
+                p.deferredParms = null;
+                player.Notify_GoodwillSituationsChanged(f, false, null, null);
+                Messages.Message("LW_RequestTrader_Settled".Translate(f.Name), MessageTypeDefOf.NeutralEvent);
+                return;
+            }
             // What the failed attempt resolved is not the request's: vanilla finds a fresh entry cell.
             requested.spawnCenter = IntVec3.Invalid;
             requested.spawnRotation = Rot4.South;
@@ -123,7 +141,8 @@ namespace LivingWorld
             scopeFactionId = scopeTownId = -1;
             try
             {
-                Find.Storyteller.incidentQueue.Add(IncidentDefOf.TraderCaravanArrival, Find.TickManager.TicksGame, requested, 240000);
+                Find.Storyteller.incidentQueue.Add(def, Find.TickManager.TicksGame, requested, 240000);
+                p.deferredParms = null;
             }
             finally
             {
@@ -138,10 +157,10 @@ namespace LivingWorld
         {
             foreach (WorldParty p in WorldParty.All.ToArray())
             {
-                if (p.kind != LWPartyDefOf.LW_Merchants || p.deferredParms == null) continue;
+                if (!p.CarriesTraderIncident) continue;
                 IncidentParms requested = p.deferredParms;
-                p.deferredParms = null;
                 HandBack(p, requested);
+                p.deferredParms = null;
             }
         }
 

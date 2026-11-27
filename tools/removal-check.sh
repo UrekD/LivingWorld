@@ -20,6 +20,10 @@
 # Usage: tools/removal-check.sh      Env: RIMWORLD_DIR, RW_GAME_DIR (as the other scripts), RW_RUNNER, RW_TIMEOUT, RW_NO_DLC=1 (Core only)
 # Output: .work/removal/*.log; the last line is "[LivingWorld:test] PASS|FAIL plan=removal". Exit 0 PASS, 1 FAIL.
 set -uo pipefail
+# Autotest sets RW_WAIT_FOR itself. When it calls this script as its runner, clear the watcher before launching the game.
+if [[ -n ${RW_REMOVAL_SAVE_RUNNER:-} ]]; then
+  RW_WAIT_FOR= exec "$RW_REMOVAL_SAVE_RUNNER" "$@"
+fi
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 export RIMWORLD_DIR=${RIMWORLD_DIR:-$("$root/tools/rimworld-dir.sh")} || { echo "no RimWorld install found; set RIMWORLD_DIR" >&2; exit 1; }
@@ -48,9 +52,13 @@ if [[ ! -e $dest && ! -L $dest ]]; then ln -s "$root/tools/removal-probe" "$dest
 [[ $(realpath -m "$dest") == "$(realpath "$root/tools/removal-probe")" ]] || fail "$dest is not the probe"
 
 # 1. The saves.
+make_saves() { # save-data folder, autotest plan
+  RW_RUNNER=$root/tools/removal-check.sh RW_REMOVAL_SAVE_RUNNER=$runner \
+    RW_SAVEDATA=$work/$1 RW_LOG=$work/$1.log tools/autotest.sh 1 "$2" > "$work/$1.out" 2>&1
+}
 mods brrainz.harmony "${core[@]}" urekd.livingworld > "$work/make/Config/ModsConfig.xml"
 rm -rf "$work/make/Saves"
-RW_SAVEDATA=$work/make RW_LOG=$work/make.log tools/autotest.sh 1 agencyremoval > "$work/make.out" 2>&1
+make_saves make agencyremoval
 rc=$?
 [[ $rc -eq 0 ]] || { tail -n 30 "$work/make.out"; fail "the run that makes the saves ended with $rc"; }
 names=(LW-baseline LW-removal LW-baseline-raw LW-removal-raw LW-thoughts LW-thoughts-raw)
@@ -62,7 +70,7 @@ if [[ -z ${RW_NO_DLC:-} ]]; then
   faithnames=(LW-faiths-baseline LW-faiths-baseline-raw LW-faiths LW-faiths-raw)
   mods brrainz.harmony "${core[@]}" urekd.livingworld > "$work/makef/Config/ModsConfig.xml"
   rm -rf "$work/makef/Saves"
-  RW_SAVEDATA=$work/makef RW_LOG=$work/makef.log tools/autotest.sh 1 faithsremoval > "$work/makef.out" 2>&1
+  make_saves makef faithsremoval
   rc=$?
   [[ $rc -eq 0 ]] || { tail -n 30 "$work/makef.out"; fail "the run that makes the faith saves ended with $rc"; }
   for n in "${faithnames[@]}"; do [[ -f $work/makef/Saves/$n.rws ]] || fail "no save $n"; done
@@ -78,12 +86,18 @@ allnames=("${names[@]}" "${faithnames[@]}")
 mods "${core[@]}" urekd.livingworldremovalprobe > "$work/probe/Config/ModsConfig.xml"
 source "$root/tools/rw-slot.sh"
 rw_slot_acquire
+# The launcher's optional timing watcher can override a successful exit during cleanup.
 for n in "${allnames[@]}"; do
-  RW_SAVEDATA=$work/probe RW_LOG=$work/probe-$n.log RW_TIMEOUT=${RW_TIMEOUT:-900} RW_WAIT_FOR='LivingWorld:test\] (PASS|FAIL) plan=removal' \
+  log=$work/probe-$n.log
+  rm -f -- "$log" || fail "cannot clear the probe log on $n"
+  RW_SAVEDATA=$work/probe RW_LOG=$log RW_TIMEOUT=${RW_TIMEOUT:-900} RW_WAIT_FOR= \
     setsid --wait "$runner" "-removal-probe=$n" < /dev/null > "$work/probe-$n.out" 2>&1
-  line=$(grep -ohE "LivingWorld:test\] (PASS|FAIL) plan=removal.*" "$work/probe-$n.log" | head -1 | cut -c1-400)
+  rc=$?
+  line=$(grep -oE -m 1 '\[LivingWorld:test\] (PASS|FAIL) plan=removal([[:space:]].*|$)' "$log" 2>/dev/null | cut -c1-400)
   echo "[removal-check] $n: ${line:-no result}"
-  [[ $line == *PASS* ]] || fail "the probe did not pass on $n"
+  [[ $rc -eq 0 ]] || fail "the probe exited $rc on $n"
+  [[ -n $line ]] || fail "no result on $n"
+  [[ $line == '[LivingWorld:test] PASS plan=removal'* ]] || fail "the probe did not pass on $n"
 done
 
 # The errors of a held town's load are all among those of the load that held nothing.

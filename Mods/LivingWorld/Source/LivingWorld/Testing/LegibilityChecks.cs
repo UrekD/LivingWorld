@@ -29,6 +29,7 @@ namespace LivingWorld.Testing
 
         public static void Register()
         {
+            WarHistoryChecks.Register();
             if (AutoTest.Plan != "news") return;
             AutoTest.Hourly.Add(Hourly);
             AutoTest.Checks.Add(Final);

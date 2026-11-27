@@ -141,6 +141,7 @@ if [[ $published_id == 0 ]]; then
     printf 'Saved Workshop item ID %s to %s/%s. Commit this file for future updates.\n' "$uploaded_id" "$3" "$id_file"
 elif [[ $uploaded_id != "$published_id" ]] && ! grep -qE 'Committing update\.\.\.[[:space:]]*Success' <<< "$output"; then
     # An update reports "Committing update...Success." without repeating the item ID.
+    hint
     die "SteamCMD did not report a successful upload for Workshop item $published_id."
 fi
 printf 'Uploaded Workshop item %s.\n' "${uploaded_id:-$published_id}"

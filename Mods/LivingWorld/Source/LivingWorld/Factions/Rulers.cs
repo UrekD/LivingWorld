@@ -356,7 +356,7 @@ namespace LivingWorld
 
         public static void Postfix(Faction __instance, bool __result, HashSet<Pawn> __state)
         {
-            if (!__result || __state == null || __instance.leader == null || LivingWorldComponent.Instance?.ExistingStateFor(__instance) is not FactionState fs || fs.house == null) return;
+            if (!__result || __state == null || __instance?.leader == null || LivingWorldComponent.Instance?.ExistingStateFor(__instance) is not FactionState fs || fs.house == null) return;
             try
             {
                 Rulers.Succeed(fs, __instance.leader, succession: true, knownBefore: __state.Contains(__instance.leader));

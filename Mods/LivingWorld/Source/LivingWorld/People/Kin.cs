@@ -66,7 +66,7 @@ namespace LivingWorld
             Figure f = null;
             Pawn child = null;
             foreach (Figure k in LivingWorldComponent.Instance.figures)
-                if (k.role == FigureRole.Kin && k.homeId == home.ID && k.Available && ColonistOf(k, lord.Map) is Pawn c)
+                if (k.role == FigureRole.Kin && k.homeId == home.ID && k.Available && !Invitations.Reserves(k) && ColonistOf(k, lord.Map) is Pawn c)
                 {
                     f = k;
                     child = c;
@@ -79,11 +79,34 @@ namespace LivingWorld
             if (stand == null || !Figures.Swap(lord, stand, f.pawn, asTrader: false)) return false;
             f.visits++;
             StatVisits++;
-            child.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_FamilyVisit, f.pawn);
-            f.pawn.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_FamilyVisit, child);
-            Find.LetterStack.ReceiveLetter("LW_KinVisitLabel".Translate(child.LabelShort), "LW_KinVisitText".Translate(f.pawn.Named("PARENT"), child.Named("CHILD"), home.Label.Named("HOME")),
-                LetterDefOf.PositiveEvent, new LookTargets(f.pawn, child), f.pawn.Faction);
+            Reunite(f.pawn, child, home, invited: false);
             return true;
+        }
+
+        internal static void Reunite(Pawn parent, Pawn child, Settlement home, bool invited)
+        {
+            if (parent == null || child == null || home == null) return;
+            void ChildMemory() => child.needs?.mood?.thoughts?.memories?.TryGainMemory(LWThoughtDefOf.LW_FamilyVisit, parent);
+            void ParentMemory() => parent.needs?.mood?.thoughts?.memories?.TryGainMemory(LWThoughtDefOf.LW_FamilyVisit, child);
+            void Letter()
+            {
+                TaggedString text = "LW_KinVisitText".Translate(parent.Named("PARENT"), child.Named("CHILD"), home.Label.Named("HOME"));
+                if (invited) text += " " + "LW_Invite_CameClause".Translate().Resolve().TrimStart();
+                Find.LetterStack.ReceiveLetter("LW_KinVisitLabel".Translate(child.LabelShort), text,
+                    LetterDefOf.PositiveEvent, new LookTargets(parent, child), parent.Faction);
+            }
+            if (invited)
+            {
+                Invitations.Present(ChildMemory);
+                Invitations.Present(ParentMemory);
+                Invitations.Present(Letter);
+            }
+            else
+            {
+                ChildMemory();
+                ParentMemory();
+                Letter();
+            }
         }
 
         /// <summary>The kin's town was razed: they die there, or flee to another town of their people.</summary>

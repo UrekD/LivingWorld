@@ -84,22 +84,25 @@ namespace LivingWorld
         }
 
         public static void Attack(LivingWorldComponent comp, FactionState fs, CompSettlementLife from, CompSettlementLife target, float strength) =>
-            LaunchBand(comp, fs, from, target, strength);
+            LaunchBand(comp, fs, from, target, strength, withRider: true);
 
         /// <summary>
         /// Sends part of a town's garrison against another town: a war band on the map, or (no room for one) the battle at once with the
         /// survivors home again and the loot in the treasury. Either way the caller gets what happened.
         /// </summary>
-        public static BandLaunch LaunchBand(LivingWorldComponent comp, FactionState fs, CompSettlementLife from, CompSettlementLife target, float strength)
+        public static BandLaunch LaunchBand(LivingWorldComponent comp, FactionState fs, CompSettlementLife from, CompSettlementLife target, float strength, bool withRider = false)
         {
+            bool travel = PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_WarBand);
             from.garrison -= strength;
-            if (PartyBudget.CanLaunchNpc())
+            if (travel)
             {
                 WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_WarBand, fs.faction, from.Settlement, target.Settlement);
                 p.strength = strength;
                 p.strengthPaid = strength;
+                if (withRider) Riders.Assign(p, from.Settlement);
                 Tributaries.Notify_Marching(p, target); // a held town under threat may be defended
                 Sieges.Notify_Marching(p, target); // a friend's or followed town under threat is announced
+                Abroad.Notify_Threat(p, target); // a colonist from the town may ask to go and defend it
                 if (!SimClock.InHistory) StatLiveParties++;
                 return new BandLaunch { party = p };
             }
@@ -172,6 +175,8 @@ namespace LivingWorld
             // The colony's arms in the town (after both dice are drawn): 1 when there are none, the setting is off or the owner changed.
             float arms = ArmsTrade.UseInBattle(target);
             if (arms != 1f) def *= arms;
+            float guard = Abroad.DefenceFactor(target); // colonists home from abroad to defend it (specs/abroad.md)
+            if (guard != 1f) def *= guard;
             LastDefence = def;
             War war = defender != null ? Diplomacy.ActiveWar(comp, attacker, defender) : null;
             var r = new BattleResult { plunder = new float[Commodities.Count] };
@@ -268,6 +273,7 @@ namespace LivingWorld
             if (fa != null) fa.warWeariness = Mathf.Clamp01(fa.warWeariness + (r.attackerWon ? 0.01f : 0.04f));
             if (fd != null) fd.warWeariness = Mathf.Clamp01(fd.warWeariness + (r.attackerWon ? 0.05f : 0.01f));
             Tributaries.Notify_Attacked(target, attacker, r);
+            Abroad.Notify_Battle(ts.ID, r.attackerWon);
             return r;
         }
     }

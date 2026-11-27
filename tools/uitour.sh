@@ -5,12 +5,12 @@
 set -uo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 runner=${RW_RUNNER:-$root/../colony-scale/tools/headless/run-game.sh}
-shots=$root/.work/shots
-savedata=$root/.work/savedata-ui
-log=$root/.work/run/uitour.log
-mkdir -p "$shots" "$savedata/Config" "$root/.work/run"
+shots=${RW_SHOTS:-$root/.work/shots}
+savedata=${RW_SAVEDATA:-$root/.work/savedata-ui}
+log=${RW_LOG:-$root/.work/run/uitour.log}
+mkdir -p "$shots" "$savedata/Config" "$(dirname "$log")"
 rm -f "$shots"/*.png "$log"
-[[ -f $savedata/Config/ModsConfig.xml ]] || cp "$root/.work/savedata/Config/ModsConfig.xml" "$savedata/Config/"
+[[ -f $savedata/Config/ModsConfig.xml ]] || cp "$root/.work/savedata/Config/ModsConfig.xml" "$savedata/Config/" || exit 1
 cat > "$savedata/Config/Prefs.xml" <<'P'
 <?xml version="1.0" encoding="utf-8"?>
 <PrefsData>
@@ -28,20 +28,80 @@ P
 source "$root/tools/rw-slot.sh"
 rw_slot_acquire
 RIMWORLD_DIR=${RIMWORLD_DIR:-$("$root/tools/rimworld-dir.sh")} RW_GAME_DIR=${RW_GAME_DIR:-$HOME/RimWorld-linux} RW_WINDOWED=1 RW_RES=1280x720 \
-  RW_SAVEDATA=$savedata RW_LOG=$log RW_TIMEOUT=${RW_TIMEOUT:-1500} setsid --wait "$runner" -livingworld-test=99 -livingworld-plan=uitour < /dev/null &
+  RW_SAVEDATA=$savedata RW_LOG=$log RW_TIMEOUT=${RW_TIMEOUT:-2100} setsid --wait "$runner" -livingworld-test=99 -livingworld-plan=uitour "$@" < /dev/null &
 runner_pid=$!
 fb=$(dirname "$log")/Xvfb_screen0
-taken=""
-while kill -0 $runner_pid 2>/dev/null; do
-  sleep 3
+pending=$shots/.capture-$$.png
+trap 'rm -f "$pending"' EXIT
+declare -A taken=()
+last_ready=
+capture_at=0
+
+latest_step() {
+  grep -oE '\[LivingWorld:ui\] step [0-9]+ [a-z0-9-]+' "$log" | tail -n 1
+}
+
+valid_png() {
+  python3 -I - "$1" <<'PY'
+import struct
+import sys
+import zlib
+
+with open(sys.argv[1], 'rb') as file:
+    assert file.read(8) == b'\x89PNG\r\n\x1a\n'
+    pixels = bytearray()
+    seen_header = False
+    while True:
+        size, kind = struct.unpack('>I4s', file.read(8))
+        data = file.read(size)
+        assert len(data) == size and zlib.crc32(kind + data) == struct.unpack('>I', file.read(4))[0]
+        if kind == b'IHDR':
+            assert struct.unpack('>IIBBBBB', data) == (1280, 720, 8, 2, 0, 0, 0)
+            seen_header = True
+        elif kind == b'IDAT':
+            pixels.extend(data)
+        elif kind == b'IEND':
+            assert seen_header and size == 0 and not file.read(1)
+            assert len(zlib.decompress(pixels)) == 720 * (1 + 1280 * 3)
+            break
+PY
+}
+
+while kill -0 "$runner_pid" 2>/dev/null; do
+  sleep 1
   [[ -f $log ]] || continue
-  while read -r n name; do
-    [[ " $taken " == *" $n "* ]] && continue
-    sleep 14   # let the window draw a few frames (software Vulkan is slow)
-    python3 "$(dirname "$runner")/xwd2png.py" "$fb" "$shots/$(printf %02d "$n")-$name.png" 2>/dev/null \
-      && echo "[uitour] shot $n $name" >&2
-    taken="$taken $n"
-  done < <(grep -oE "\[LivingWorld:ui\] step [0-9]+ [a-z0-9-]+" "$log" | awk '{print $3, $4}')
+  ready=$(grep -oE '\[LivingWorld:ui\] ready [0-9]+ [a-z0-9-]+' "$log" | tail -n 1)
+  [[ -n $ready && $(latest_step) == "${ready/ ready / step }" ]] || continue
+  read -r _ _ n name <<< "$ready"
+  key=$n:$name
+  [[ ! ${taken[$key]+captured} ]] || continue
+  if [[ $ready != "$last_ready" ]]; then
+    last_ready=$ready
+    capture_at=$((SECONDS + 14))  # allow the repaint to reach the framebuffer and camera moves to finish
+  fi
+  if (( SECONDS >= capture_at )) && python3 "$(dirname "$runner")/xwd2png.py" "$fb" "$pending" 2>/dev/null \
+      && valid_png "$pending" 2>/dev/null && [[ $(latest_step) == "${ready/ ready / step }" ]] \
+      && mv -f "$pending" "$shots/$(printf %02d "$n")-$name.png"; then
+    taken[$key]=1
+    echo "[uitour] shot $n $name" >&2
+  fi
 done
-wait $runner_pid
+wait "$runner_pid" || exit "$?"
+manifest=$(sed -n 's/^.*\[LivingWorld:ui\] manifest //p' "$log")
+if [[ -z $manifest ]] || ! grep -qF '[LivingWorld:ui] done' "$log" \
+    || ! grep -qF '[LivingWorld:test] PASS plan=uitour' "$log" || grep -qF '[LivingWorld:test] FAIL' "$log"; then
+  echo "[uitour] tour failed or did not report its manifest and completion" >&2
+  exit 1
+fi
+missing=0
+read -r -a expected <<< "$manifest"
+for key in "${expected[@]}"; do
+  n=${key%%:*}
+  name=${key#*:}
+  if [[ ! ${taken[$key]+captured} || ! -s $shots/$(printf %02d "$n")-$name.png ]]; then
+    echo "[uitour] missing repaint or valid PNG for $n $name" >&2
+    missing=1
+  fi
+done
+(( missing == 0 )) || exit 1
 ls "$shots"

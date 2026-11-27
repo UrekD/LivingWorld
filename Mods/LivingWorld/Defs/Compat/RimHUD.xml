@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- RimHUD: a widget for its layout editor ("Living World"). Loaded only when RimHUD is active (the def type is RimHUD's). -->
+  <RimHUD.CustomValueDef MayRequire="Jaxe.RimHUD">
+    <defName>LW_PawnStory</defName>
+    <label>Living World</label>
+    <apiVersion>1</apiVersion>
+    <defClass>LivingWorld.RimHudCompat</defClass>
+  </RimHUD.CustomValueDef>
+</Defs>

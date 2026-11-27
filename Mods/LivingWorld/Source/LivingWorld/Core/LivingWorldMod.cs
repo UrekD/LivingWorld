@@ -1,6 +1,7 @@
 using HarmonyLib;
 using System.Linq;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -35,6 +36,8 @@ namespace LivingWorld
         public bool aidFromTowns = true;
         /// <summary>Request trader lets the colony pick the town that sends the caravan, which walks from there (Incidents/RequestedTraders.cs).</summary>
         public bool requestedCaravansWalk = true;
+        /// <summary>Merchants or visitors who reach the colony while a group of their enemies is on the map wait outside for up to a day, or go home when sent away (Incidents/ArrivalHolds.cs).</summary>
+        public bool arrivalHolds = true;
         public bool marketPrices = true;
         public bool figures = true;
         /// <summary>Vanilla special trade requests come mostly from towns that are short of something and ask for it; filling one restocks the town and raises the colony's fame there (Incidents/TradeRequests.cs).</summary>
@@ -51,6 +54,12 @@ namespace LivingWorld
         public bool friendsInside = true;
         /// <summary>A warlord, ruler or ruler's close kin held in the colony's cells keeps their town's war bands away (they come from its other towns), renews the ransom offer, offers peace and brings a rescue band in time (Story/Hostages.cs).</summary>
         public bool hostages = true;
+        /// <summary>A colonist can be sent to teach at a friendly town that knows less, or to learn at one that knows more; a colonist whose home town is attacked may ask to go and defend it (Story/Abroad.cs).</summary>
+        public bool abroad = true;
+        /// <summary>A faction at war may put a price on a named warlord of its enemy who threatens the colony, and a town's warlord rides out with one of its war bands at a time (Story/Bounties.cs, People/Riders.cs).</summary>
+        public bool bounties = true;
+        /// <summary>When a person of another faction you know by name dies and leaves a body, their people ask for it: a caravan can carry it home (Story/WarDead.cs).</summary>
+        public bool warDead = true;
         /// <summary>Faiths spread between towns and shape relations (Ideology only; Factions/Faiths.cs).</summary>
         public bool faiths = true;
         /// <summary>Every town keeps a mix of xenotypes that its group generation uses (Biotech only; Settlements/Peoples.cs).</summary>
@@ -72,6 +81,7 @@ namespace LivingWorld
         public float merchantMaxHours = 48f;
         // Diagnostics
         public bool perfLog;
+        public bool runtimeCompatProbe;
 
         /// <summary>The overlay mode, clamped to the enum.</summary>
         public WorldOverlayMode overlayMode
@@ -100,6 +110,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref raidsAsWarBands, "raidsAsWarBands", true);
             Scribe_Values.Look(ref aidFromTowns, "aidFromTowns", true);
             Scribe_Values.Look(ref requestedCaravansWalk, "requestedCaravansWalk", true);
+            Scribe_Values.Look(ref arrivalHolds, "arrivalHolds", true);
             Scribe_Values.Look(ref marketPrices, "marketPrices", true);
             Scribe_Values.Look(ref figures, "figures", true);
             Scribe_Values.Look(ref questsReadWorld, "questsReadWorld", true);
@@ -110,6 +121,9 @@ namespace LivingWorld
             Scribe_Values.Look(ref townMaps, "townMaps", true);
             Scribe_Values.Look(ref friendsInside, "friendsInside", true);
             Scribe_Values.Look(ref hostages, "hostages", true);
+            Scribe_Values.Look(ref abroad, "abroad", true);
+            Scribe_Values.Look(ref bounties, "bounties", true);
+            Scribe_Values.Look(ref warDead, "warDead", true);
             Scribe_Values.Look(ref faiths, "faiths", true);
             Scribe_Values.Look(ref xenotypes, "xenotypes", true);
             Scribe_Values.Look(ref letterPolicy, "letterPolicy", LetterPolicy.Digest);
@@ -130,6 +144,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref warBandMaxHours, "warBandMaxHours", 48f);
             Scribe_Values.Look(ref merchantMaxHours, "merchantMaxHours", 48f);
             Scribe_Values.Look(ref perfLog, "perfLog");
+            Scribe_Values.Look(ref runtimeCompatProbe, "runtimeCompatProbe");
         }
     }
 
@@ -141,7 +156,7 @@ namespace LivingWorld
         private static readonly LivingWorldSettings Off = new LivingWorldSettings
         {
             simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, tributaries = false, hireWarBands = false, armsTrade = false, sieges = false, reclaimWars = false,
-            worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, showBorders = false, letterPolicy = LetterPolicy.Off,
+            worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, showBorders = false, letterPolicy = LetterPolicy.Off,
             overlayModeRaw = (int)WorldOverlayMode.Off,
         };
 
@@ -153,10 +168,10 @@ namespace LivingWorld
         /// loaded or played (maps are generated in MapInitializing too), not at the main menu; the component must belong to the current world, so
         /// one left over from a previous game never switches anything off.
         /// </summary>
-        public static LivingWorldSettings Settings => PreparedForRemoval ? Off : stored;
+        public static LivingWorldSettings Settings => GameplayDisabled ? Off : stored;
 
-        private static bool PreparedForRemoval =>
-            Current.ProgramState != ProgramState.Entry && LivingWorldComponent.Instance is { } c && c.world == Find.World && c.preparedForRemoval;
+        private static bool GameplayDisabled =>
+            Current.ProgramState != ProgramState.Entry && LivingWorldComponent.Instance is { } c && c.world == Find.World && (c.preparedForRemoval || !c.CanAllocate);
 
         public LivingWorldMod(ModContentPack content) : base(content)
         {
@@ -172,6 +187,20 @@ namespace LivingWorld
             Messages.Message("LW_Settings_PerfLogStarted".Translate(PerfLog.FilePath), MessageTypeDefOf.NeutralEvent, historical: false);
         }
 
+        internal static int RemovalRevision { get; private set; }
+        internal static bool PreparingForRemoval { get; private set; }
+
+        private sealed class RemovalScope : System.IDisposable
+        {
+            public RemovalScope()
+            {
+                PreparingForRemoval = true;
+                RemovalRevision++;
+            }
+
+            public void Dispose() => PreparingForRemoval = false;
+        }
+
         /// <summary>
         /// Leaves a save that loads cleanly without the mod: world parties (our own world object class) and our letters
         /// are removed, and this save runs with every subsystem off (other saves keep the player's settings).
@@ -179,11 +208,16 @@ namespace LivingWorld
         /// </summary>
         public static void PrepareForRemoval()
         {
+            if (PreparingForRemoval) return;
+            using var removal = new RemovalScope();
             Tributaries.Notify_PartiesLeaving(); // tribute on the road was paid already: it is set down at the colony before the parties go
             int n = 0;
             // Before the parties go: contracts under way end here, not as a band or an envoy lost on the road.
+            Invitations.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            Bridge.Notify_VisitsPreparedForRemoval(LivingWorldComponent.Instance);
             HiredBands.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             RequestedTraders.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // requested caravans on the road go back to vanilla's queue
+            Abroad.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // colonists on a trip (and mercenaries) walk back into the colony
             foreach (WorldParty p in WorldParty.All.ToArray())
             {
                 p.Destroy();
@@ -202,20 +236,33 @@ namespace LivingWorld
                 }
             foreach (IArchivable a in Find.Archive.ArchivablesListForReading.ToArray())
                 if (a.GetType().Assembly == typeof(LivingWorldMod).Assembly) Find.Archive.Remove(a);
+            RemovalAccess.LetterQueue(Find.LetterStack).RemoveAll(l => l is ChoiceLetter_ArrivalHold);
             Tributaries.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             Commissions.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             PurchaseOrders.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             RoadContracts.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             FriendsInside.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // also resets its statics (its own three thoughts are covered below as well)
             Sieges.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            Bounties.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open bounties end and refund their escrow
+            WarDead.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open requests for a body end silently
             RemoveOwnThoughts();
             RemoveOwnInteractions();
             LivingWorldComponent.Instance.followed.Clear(); // no follow letters while a prepared save still runs
             Follows.Revision++;
             LivingWorldComponent.Instance.preparedForRemoval = true;
+            foreach (Settlement town in Find.WorldObjects.Settlements)
+                if (town.GetComponent<CompSettlementLife>() is { } life) life.LastTrade = null;
             Territory.Clear();
             Roads.Notify_PreparedForRemoval();
             Messages.Message("LW_Settings_PreparedRemoval".Translate(n), MessageTypeDefOf.TaskCompletion, historical: false);
+        }
+
+        internal static void ReEnable(LivingWorldComponent comp)
+        {
+            comp.preparedForRemoval = false;
+            Tributaries.ReconcileSafe(comp); // what happened to held towns meanwhile, before anything else acts on them
+            Territory.Rebuild(comp); // a fresh picture before anything reads it
+            Messages.Message("LW_Settings_ReEnabled".Translate(), MessageTypeDefOf.TaskCompletion, historical: false);
         }
 
         /// <summary>
@@ -242,11 +289,13 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The two vanilla fields <see cref="RemoveOwnInteractions"/> reads. Held in a class of their own (initialised on first use, not with the Mod class): FieldRefAccess throws for a
+        /// Vanilla fields used by removal preparation. Held in a class of their own (initialised on first use, not with the Mod class): FieldRefAccess throws for a
         /// field a game patch renamed, and that must break the removal only, not the mod.
         /// </summary>
         private static class RemovalAccess
         {
+            internal static readonly AccessTools.FieldRef<LetterStack, System.Collections.Generic.List<Letter>> LetterQueue =
+                AccessTools.FieldRefAccess<LetterStack, System.Collections.Generic.List<Letter>>("letterQueue");
             internal static readonly AccessTools.FieldRef<PlayLogEntry_Interaction, InteractionDef> PlayLogInteraction =
                 AccessTools.FieldRefAccess<PlayLogEntry_Interaction, InteractionDef>("intDef");
             internal static readonly AccessTools.FieldRef<Pawn_InteractionsTracker, InteractionDef> LastInteraction =
@@ -285,6 +334,26 @@ namespace LivingWorld
             Widgets.BeginScrollView(inRect, ref settingsScroll, view);
             var list = new Listing_Standard { ColumnWidth = (view.width - 34f) / 2f, maxOneColumn = true };
             list.Begin(view);
+            // Conflicting mods (IncompatibleMods): each line in red, first; nothing is switched off.
+            System.Collections.Generic.List<string> conflicts = null;
+            try
+            {
+                conflicts = IncompatibleMods.Lines();
+            }
+            catch (System.Exception e)
+            {
+                LWLog.ErrorOnce("conflict lines: " + e, 0x4c57_1003);
+            }
+            if (conflicts != null && conflicts.Count > 0)
+            {
+                foreach (string line in conflicts)
+                {
+                    GUI.color = ColorLibrary.RedReadable;
+                    list.Label(line);
+                }
+                GUI.color = Color.white;
+                list.Gap();
+            }
             list.Label("LW_Settings_Simulation".Translate());
             bool economy = s.simulateEconomy;
             list.CheckboxLabeled("LW_Settings_Economy".Translate(), ref s.simulateEconomy, "LW_Settings_EconomyDesc".Translate());
@@ -298,13 +367,16 @@ namespace LivingWorld
             list.CheckboxLabeled("LW_Settings_Sieges".Translate(), ref s.sieges, "LW_Settings_SiegesDesc".Translate());
             list.CheckboxLabeled("LW_Settings_ReclaimWars".Translate(), ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Expansion".Translate(), ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate());
+            bool hadParties = s.worldParties, hadFigures = s.figures;
             list.CheckboxLabeled("LW_Settings_Parties".Translate(), ref s.worldParties, "LW_Settings_PartiesDesc".Translate());
             list.CheckboxLabeled("LW_Settings_WarBands".Translate(), ref s.raidsAsWarBands, "LW_Settings_WarBandsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_AidFromTowns".Translate(), ref s.aidFromTowns,
                 "LW_Settings_AidFromTownsDesc".Translate(Tuning.T.aidShare.ToStringPercent(), Tuning.T.aidReachFoot.ToString("0"), Tuning.T.aidReachAir.ToString("0")));
             list.CheckboxLabeled("LW_Settings_RequestedCaravansWalk".Translate(), ref s.requestedCaravansWalk, "LW_Settings_RequestedCaravansWalkDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_ArrivalHolds".Translate(), ref s.arrivalHolds, "LW_Settings_ArrivalHoldsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Markets".Translate(), ref s.marketPrices, "LW_Settings_MarketsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Figures".Translate(), ref s.figures, "LW_Settings_FiguresDesc".Translate());
+            if ((hadParties && !s.worldParties) || (hadFigures && !s.figures)) Invitations.ObserveSettings();
             list.CheckboxLabeled("LW_Settings_QuestsReadWorld".Translate(), ref s.questsReadWorld, "LW_Settings_QuestsReadWorldDesc".Translate());
             list.CheckboxLabeled("LW_Settings_PurchaseOrders".Translate(), ref s.purchaseOrders, "LW_Settings_PurchaseOrdersDesc".Translate());
             bool borders = s.borders;
@@ -318,6 +390,9 @@ namespace LivingWorld
             list.CheckboxLabeled("LW_Settings_FriendsInside".Translate(), ref s.friendsInside,
                 "LW_Settings_FriendsInsideDesc".Translate(Tuning.T.friendsPerFigure.ToStringPercent(), Tuning.T.friendsMaxShare.ToStringPercent()));
             list.CheckboxLabeled("LW_Settings_Hostages".Translate(), ref s.hostages, "LW_Settings_HostagesDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_Abroad".Translate(), ref s.abroad, "LW_Settings_AbroadDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_Bounties".Translate(), ref s.bounties, "LW_Settings_BountiesDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_WarDead".Translate(), ref s.warDead, "LW_Settings_WarDeadDesc".Translate());
             list.Gap(6f);
             list.Label("LW_Settings_Dlc".Translate());
             if (ModsConfig.IdeologyActive)
@@ -371,16 +446,37 @@ namespace LivingWorld
                 list.Label("LW_Settings_PerfLogFile".Translate(PerfLog.FilePath));
                 Text.Font = GameFont.Small;
             }
+            list.CheckboxLabeled("LW_Settings_RuntimeCompat".Translate(), ref s.runtimeCompatProbe, "LW_Settings_RuntimeCompatRestart".Translate());
+            if (s.runtimeCompatProbe)
+            {
+                list.Label("LW_Settings_RuntimeCompatRestart".Translate());
+                list.Label("LW_Settings_RuntimeCompatStatus".Translate(
+                    ("LW_RuntimeCompat_" + RuntimeCompatProbe.InstallStatus).Translate(),
+                    ("LW_RuntimeCompat_" + RuntimeCompatProbe.SinkStatus).Translate(),
+                    ("LW_RuntimeCompat_" + RuntimeCompatProbe.SaveStatus).Translate()));
+                list.Label("LW_Settings_RuntimeCompatProgress".Translate(RuntimeCompatProbe.Progress(false), RuntimeCompatProbe.Progress(true)));
+                list.Label((RuntimeCompatProbe.SawWorldAcrossDay
+                    ? "LW_Settings_RuntimeCompatWorldViewObserved" : "LW_Settings_RuntimeCompatWorldViewPending").Translate());
+                if (RuntimeCompatProbe.FilePath is string path)
+                {
+                    list.Label("LW_Settings_RuntimeCompatFile".Translate(path));
+                    if (list.ButtonText((LegendsExport.CanOpenFolder ? "LW_Legends_OpenFolder" : "LW_Legends_ShowFolder").Translate()))
+                    {
+                        try
+                        {
+                            if (LegendsExport.CanOpenFolder) Application.OpenURL(RuntimeCompatProbe.Folder);
+                            else Find.WindowStack.Add(new Dialog_MessageBox(System.IO.Path.GetFullPath(RuntimeCompatProbe.Folder)));
+                        }
+                        catch (System.Exception) { }
+                    }
+                }
+            }
             LivingWorldComponent comp = Current.ProgramState == ProgramState.Playing ? LivingWorldComponent.Instance : null;
             if (comp != null && !comp.preparedForRemoval && list.ButtonText("LW_Settings_PrepareRemoval".Translate()))
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("LW_Settings_PrepareRemovalConfirm".Translate(), PrepareForRemoval, destructive: true));
-            if (comp != null && comp.preparedForRemoval && list.ButtonText("LW_Settings_ReEnable".Translate()))
-            {
-                comp.preparedForRemoval = false;
-                Tributaries.ReconcileSafe(comp); // what happened to held towns meanwhile, before anything else acts on them
-                Territory.Rebuild(comp); // a fresh picture before anything reads it
-                Messages.Message("LW_Settings_ReEnabled".Translate(), MessageTypeDefOf.TaskCompletion, historical: false);
-            }
+            if (comp != null && !comp.CanAllocate) list.Label("LW_IdUnavailable".Translate(comp.IdHighWater));
+            if (comp != null && comp.CanAllocate && comp.preparedForRemoval && list.ButtonText("LW_Settings_ReEnable".Translate()))
+                ReEnable(comp);
             if (contractsOn && !RoadContracts.Active) RoadContracts.Notify_SwitchedOff();
             settingsHeight = list.MaxColumnHeightSeen + 6f;
             list.End();

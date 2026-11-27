@@ -126,7 +126,7 @@ namespace LivingWorld
         // ---- The quote ----
 
         /// <summary>The most advanced of the commodity's goods the town's people can make: the thing's tech level (none: any), a production above nothing, and one stack.</summary>
-        private static bool Makeable(CommodityDef c, TechLevel tech, out ThingDef thing, out int count)
+        internal static bool Makeable(CommodityDef c, TechLevel tech, out ThingDef thing, out int count)
         {
             thing = null;
             count = 0;
@@ -134,7 +134,7 @@ namespace LivingWorld
             foreach (CommissionGood g in c.commissionGoods)
             {
                 ThingDef d = g.thing;
-                if (d == null || g.count <= 0 || g.count > d.stackLimit) continue;
+                if (d == null || g.count <= 0 || g.count > d.stackLimit || !WtlCompat.AllowsWorld(d)) continue;
                 if (d.techLevel != TechLevel.Undefined && d.techLevel > tech) continue;
                 if (thing == null || d.techLevel > thing.techLevel)
                 {
@@ -217,8 +217,8 @@ namespace LivingWorld
 
         // ---- Placing ----
 
-        /// <summary>One option per commodity (the quote, or why not); a quote opens a confirmation whose callback holds values only.</summary>
-        internal static List<FloatMenuOption> MenuOptions(Figure f, Map map)
+        /// <summary>One option per commodity (the quote, or why not); a quote opens a confirmation, optionally tied to a live trade window.</summary>
+        internal static List<FloatMenuOption> MenuOptions(Figure f, Map map, Func<bool> stillCurrent = null)
         {
             var options = new List<FloatMenuOption>();
             if (!Active) return options;
@@ -234,7 +234,14 @@ namespace LivingWorld
                 (int figureId, CommodityDef commodity, int price) = (f.id, c, q.price);
                 string label = Say("LW_Purchase_Option", q.count.Named("COUNT"), q.thing.label.Named("THING"), q.price.Named("SILVER"));
                 string confirm = Say("LW_Purchase_Confirm", f.name.Named("NAME"), q.count.Named("COUNT"), q.thing.label.Named("THING"), life.Settlement.Label.Named("HOME"), q.price.Named("SILVER"), Days.Named("DAYS"));
-                options.Add(new FloatMenuOption(label, () => Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirm, () => Place(figureId, commodity, price, map)))));
+                options.Add(new FloatMenuOption(label, () =>
+                {
+                    if (stillCurrent?.Invoke() == false) return;
+                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirm, () =>
+                    {
+                        if (stillCurrent?.Invoke() != false) Place(figureId, commodity, price, map);
+                    }));
+                }));
             }
             return options;
         }
@@ -643,14 +650,29 @@ namespace LivingWorld
     {
         public static void Postfix(Pawn __instance, ref IEnumerable<Gizmo> __result)
         {
-            if (__instance.Faction == null || __instance.Faction.IsPlayer) return;
-            __result = Wrap(__result, __instance);
+            if (__result == null || __instance?.Faction is not Faction faction || faction.IsPlayer) return;
+            if (__result is PurchaseGizmos existing && existing.Pawn == __instance) return;
+            __result = new PurchaseGizmos(__result, __instance);
         }
 
-        private static IEnumerable<Gizmo> Wrap(IEnumerable<Gizmo> inner, Pawn p)
+        private sealed class PurchaseGizmos : IEnumerable<Gizmo>
         {
-            foreach (Gizmo g in inner) yield return g;
-            foreach (Gizmo g in PurchaseOrders.GizmosSafe(p)) yield return g;
+            private readonly IEnumerable<Gizmo> original;
+            internal readonly Pawn Pawn;
+
+            internal PurchaseGizmos(IEnumerable<Gizmo> original, Pawn pawn)
+            {
+                this.original = original;
+                Pawn = pawn;
+            }
+
+            public IEnumerator<Gizmo> GetEnumerator()
+            {
+                foreach (Gizmo gizmo in original) yield return gizmo;
+                foreach (Gizmo gizmo in PurchaseOrders.GizmosSafe(Pawn)) yield return gizmo;
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
     }
 }

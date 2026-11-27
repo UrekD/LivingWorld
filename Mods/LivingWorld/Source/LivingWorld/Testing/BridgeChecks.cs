@@ -1,10 +1,15 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
 using Verse;
+using Verse.AI;
 using Verse.AI.Group;
 
 namespace LivingWorld.Testing
@@ -15,16 +20,24 @@ namespace LivingWorld.Testing
     /// </summary>
     public static partial class BridgeChecks
     {
+        private const string LegacyNormalRaidMarker = "LW_TestNormalRaidLeave";
+        private const string NormalRaidOutboundSave = "LivingWorldAutotestOutboundRaid";
+        private static Harmony normalRaidHooks;
+        private static bool normalRaidTracking;
+        private static readonly HashSet<int> activeNormalRaidBands = new HashSet<int>();
+        private static readonly Dictionary<int, NormalRaidCheck> normalRaidChecks = new Dictionary<int, NormalRaidCheck>();
         private static bool fired, probed, roadTraded, neighboured;
         private static readonly HashSet<int> refired = new HashSet<int>();
         private static bool colonyWiped;
         private static string neighbourResult;
-        private static bool rulerVisitAsked, merchantKilled, ropeTested, audienceTested;
+        private static bool rulerVisitAsked, merchantKilled, audienceTested, returnVisitAttempted;
+        private static int returnVisitsPassed;
         private static string audienceResult;
         private static string ropeResult;
         private static int merchantKillTick = -1;
         private static Caravan roadCaravan;
         private static string roadTradeResult;
+        private static bool normalRaidOutboundSaved;
         private static readonly List<string> probeProblems = new List<string>();
         private static int probeTradeables, probeHours;
         private static bool probeHadNegotiator, probeSawTrader;
@@ -32,32 +45,102 @@ namespace LivingWorld.Testing
         private static readonly List<string> retryProblems = new List<string>();
         private static PawnsArrivalModeDef noSpotMode;
 
+        private sealed record NormalRaidCheck(int OriginId, int FactionId)
+        {
+            public readonly Dictionary<int, NormalRaidLordCheck> Lords = new Dictionary<int, NormalRaidLordCheck>();
+        }
+
+        private sealed record NormalRaidLordCheck(int ContextId)
+        {
+            public readonly List<PawnLostCondition> Losses = new List<PawnLostCondition>();
+            public (int PartyId, int Pawns)? Return;
+        }
+
         public static void Register()
         {
             if (System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1") return;
-            if (AutoTest.Plan == "life") return; // nothing forced: LifeChecks watches what the world does on its own
+            if (AutoTest.Plan == "life")
+            {
+                InviteRegister();
+                return; // the invitation observer uses ordinary traffic only
+            }
             AutoTest.OnBegin.Add(() =>
             {
                 fired = false;
                 // normal: the first war band's first attempt fails on purpose; the retry must still bring the raid.
                 if (AutoTest.Plan == "normal")
                 {
+                    CheckNormalRaidLords();
+                    BeginNormalRaidTracking();
                     Bridge.TestFailNextRaid = true;
                     Commissions.TestAlways = true; // the first merchant orders something; the test fills it
                 }
             });
             AutoTest.Hourly.Add(Hourly);
-            // Military aid from a real town (BridgeChecks.Aid.cs): a9 straddles the halfway reload, its call made before the state is snapshotted.
+            // a9 and b6 round-trip the live aid lord and requested caravan across the halfway reload.
             if (AutoTest.Plan == "normal")
             {
-                AutoTest.BeforeSave.Insert(0, AidBeforeSave);
+                normalRaidHooks = new Harmony(LivingWorldStartup.HarmonyId + ".normalraid");
+                normalRaidHooks.Patch(AccessTools.Method(typeof(RaidStrategyWorker), nameof(RaidStrategyWorker.MakeLords)),
+                    prefix: new HarmonyMethod(typeof(BridgeChecks), nameof(BeforeNormalRaidLords)),
+                    postfix: new HarmonyMethod(typeof(BridgeChecks), nameof(RetreatNormalRaid)));
+                normalRaidHooks.Patch(AccessTools.Method(typeof(Lord), nameof(Lord.Notify_PawnLost)),
+                    prefix: new HarmonyMethod(typeof(BridgeChecks), nameof(ObserveNormalRaidPawnLoss)));
+                AutoTest.DailyMetrics.Add(() => $"colony freeColonists={Find.AnyPlayerHomeMap?.mapPawns.FreeColonistsSpawnedCount ?? 0}");
+                AutoTest.BeforeSave.Insert(0, () =>
+                {
+                    Action restoreHistory = IsolateFactionHistory();
+                    try
+                    {
+                        TraderBeforeSave();
+                        AidBeforeSave();
+                    }
+                    finally
+                    {
+                        restoreHistory();
+                    }
+                });
+                AutoTest.AfterReload.Add(BeginNormalRaidTracking);
                 AutoTest.AfterReload.Add(AidAfterReload);
-                AutoTest.BeforeSave.Insert(0, TraderBeforeSave);
                 AutoTest.AfterReload.Add(TraderAfterReload);
+                // Run the on-map death only after the halfway save is written, even if cleanup throws.
+                AutoTest.AfterReload.Add(RopeSwapTest);
             }
+            ArrivalRegister();
+            InviteRegister();
             AutoTest.DailyMetrics.Add(() =>
                 $"bridge visitLords={Bridge.StatVisitLords} warBands={Bridge.StatWarBands} merchants={Bridge.StatMerchants} visitors={Bridge.StatVisitors} raidsArrived={Bridge.StatRaidsArrived} tradesArrived={Bridge.StatTradesArrived} visitsArrived={Bridge.StatVisitsArrived} returns={Bridge.StatReturns} parties={WorldParty.All.Count} contexts={LivingWorldComponent.Instance.contexts.Count}");
             AutoTest.Checks.Add(Checks);
+        }
+
+        private static int freshLeaseCount;
+        private static bool ownsFreshPatch;
+
+        private static System.IDisposable FreshUnrelatedLease()
+        {
+            if (freshLeaseCount == 0)
+            {
+                ownsFreshPatch = !Patch_PawnGenerator_FreshUnrelated.On;
+                if (ownsFreshPatch) Patch_PawnGenerator_FreshUnrelated.Enable();
+            }
+            freshLeaseCount++;
+            return new FreshLease();
+        }
+
+        private sealed class FreshLease : System.IDisposable
+        {
+            private bool disposed;
+
+            public void Dispose()
+            {
+                if (disposed) return;
+                disposed = true;
+                if (--freshLeaseCount == 0 && ownsFreshPatch)
+                {
+                    ownsFreshPatch = false;
+                    Patch_PawnGenerator_FreshUnrelated.Disable();
+                }
+            }
         }
 
         private static void Hourly()
@@ -77,7 +160,12 @@ namespace LivingWorld.Testing
                 }
             }
             if ((AutoTest.Plan == "normal" || AutoTest.Plan == "bridge") && !retryTested && fired && Find.TickManager.TicksGame > GenDate.TicksPerHour * 2) RaidRetryTests();
-            if (AutoTest.Plan == "normal" && !ropeTested && fired && Find.TickManager.TicksGame > GenDate.TicksPerHour * 3) RopeSwapTest();
+            if (AutoTest.Plan == "normal" && !returnVisitAttempted && fired && Find.TickManager.TicksGame > GenDate.TicksPerHour * 3)
+            {
+                returnVisitAttempted = true;
+                ReturnVisitTest(dispatch: false);
+                ReturnVisitTest(dispatch: true);
+            }
             if (AutoTest.Plan == "normal") CommissionStep();
             if (AutoTest.Plan == "normal" && !audienceTested && Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_RulerAudience>().FirstOrDefault() is ChoiceLetter_RulerAudience audience)
                 AudienceTest(audience);
@@ -99,7 +187,7 @@ namespace LivingWorld.Testing
             }
             // Each figure is called back once, as soon as it is free again (after day 2.5).
             if (fired && Find.TickManager.TicksGame > GenDate.TicksPerDay * 5 / 2) FireAgain();
-            if (AutoTest.Plan == "normal" && fired && !neighboured && Find.TickManager.TicksGame > GenDate.TicksPerDay * 3) ForceNeighbourVisit();
+            if (AutoTest.Plan == "normal" && fired && !neighboured && Find.TickManager.TicksGame > GenDate.TicksPerHour * 3) ForceNeighbourVisit();
             // Wait for the first daily step (settlement state seeded), then fire both once.
             if (fired || LivingWorldComponent.Instance.lastDailyTick < 0) return;
             fired = true;
@@ -110,12 +198,7 @@ namespace LivingWorld.Testing
                 .FirstOrDefault();
             if (enemy != null)
             {
-                IncidentParms raid = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
-                raid.faction = enemy;
-                raid.points = 150f;
-                raid.raidStrategy = RaidStrategyDefOf.ImmediateAttack;
-                raid.raidArrivalMode = PawnsArrivalModeDefOf.EdgeWalkIn;
-                bool ok = IncidentDefOf.RaidEnemy.Worker.TryExecute(raid);
+                bool ok = FireRaid(map, enemy);
                 Log.Message($"[LivingWorld:test] fired raid by {enemy.Name}: {ok}, war bands {Bridge.StatWarBands}");
                 if (AutoTest.Plan == "intercept") PlaceCaravanOnRoute(map);
                 if (AutoTest.Plan == "ambush") VanillaAmbush();
@@ -192,13 +275,15 @@ namespace LivingWorld.Testing
             foreach (string p in problems) yield return p;
         }
 
-        /// <summary>Second visit from the same towns: the merchant and (if alive) the warlord should come back in person.</summary>
+        /// <summary>Send more traffic from the same towns to exercise ruler visits, merchant commissions and the merchant death case.</summary>
         private static void FireAgain()
         {
             Map map = Find.AnyPlayerHomeMap;
-            foreach (Figure f in LivingWorldComponent.Instance.figures)
+            foreach (Figure f in LivingWorldComponent.Instance.figures.OrderByDescending(f => f.id == commissionFigure))
             {
-                if (refired.Count >= 3) break; // the first figures only: their visits make new ones
+                // Keep a call available for the accepted order even if other figures become free sooner.
+                if (f.id != commissionFigure && refired.Count >= (commissionTaken && commissionPaid <= 0 ? 2 : 3)) continue;
+                if (f.role is FigureRole.Freed or FigureRole.Kin) continue; // these return of their own accord
                 if (!f.Available || !refired.Add(f.pawn.thingIDNumber)) continue;
                 Log.Message($"[LivingWorld:test] figure {f.name} ({f.role}, {f.homeName}) status={f.status} visits={f.visits}: calling back");
                 Faction fac = f.pawn.Faction;
@@ -210,7 +295,6 @@ namespace LivingWorld.Testing
                     trade.faction = fac;
                     Log.Message($"[LivingWorld:test] second trade caravan from {f.homeName}: {IncidentDefOf.TraderCaravanArrival.Worker.TryExecute(trade)}");
                 }
-                else if (f.role == FigureRole.Freed || f.role == FigureRole.Kin) continue; // come with visits of their own accord
                 else if (f.role == FigureRole.Traveller)
                 {
                     // normal: this visit brings the faction's ruler along (goodwill raised, chance forced).
@@ -228,12 +312,459 @@ namespace LivingWorld.Testing
                 }
                 else
                 {
-                    IncidentParms raid = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
-                    raid.faction = fac;
-                    raid.points = 150f;
-                    raid.raidStrategy = RaidStrategyDefOf.ImmediateAttack;
-                    raid.raidArrivalMode = PawnsArrivalModeDefOf.EdgeWalkIn;
-                    Log.Message($"[LivingWorld:test] second raid from {f.homeName}: {IncidentDefOf.RaidEnemy.Worker.TryExecute(raid)}");
+                    Log.Message($"[LivingWorld:test] second raid from {f.homeName}: {FireRaid(map, fac)}");
+                }
+            }
+        }
+
+        private static bool FireRaid(Map map, Faction faction)
+        {
+            IncidentParms raid = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
+            raid.faction = faction;
+            raid.points = 150f;
+            raid.raidStrategy = RaidStrategyDefOf.ImmediateAttack;
+            raid.raidArrivalMode = PawnsArrivalModeDefOf.EdgeWalkIn;
+            bool executed = IncidentDefOf.RaidEnemy.Worker.TryExecute(raid);
+            if (AutoTest.Plan == "normal")
+            {
+                WorldParty band = WorldParty.All.FirstOrDefault(p => p.phase == PartyPhase.Outbound && ReferenceEquals(p.deferredParms, raid));
+                if (!executed || band == null)
+                    probeProblems.Add("normal fixture raid did not dispatch an outbound war band");
+                else
+                {
+                    activeNormalRaidBands.Add(band.ID);
+                    normalRaidChecks.Add(band.ID, new NormalRaidCheck(band.originId, faction.loadID));
+                    if (!normalRaidOutboundSaved) CheckOutboundRaidSave(band.ID);
+                }
+            }
+            return executed;
+        }
+
+        private static void CheckOutboundRaidSave(int partyId)
+        {
+            GameDataSaveLoader.SaveGame(NormalRaidOutboundSave);
+            string save = File.ReadAllText(GenFilePaths.FilePathForSavedGame(NormalRaidOutboundSave));
+            XElement band = XDocument.Parse(save).Descendants("li").FirstOrDefault(node =>
+                (string)node.Attribute("Class") == typeof(WorldParty).FullName && (int?)node.Element("ID") == partyId);
+            if (band == null || (string)band.Element("kind") != LWPartyDefOf.LW_WarBand.defName ||
+                ((string)band.Element("phase") ?? nameof(PartyPhase.Outbound)) != nameof(PartyPhase.Outbound) ||
+                (string)band.Element("deferredDef") != IncidentDefOf.RaidEnemy.defName ||
+                band.Element("deferredParms")?.HasElements != true)
+                throw new InvalidOperationException($"Normal raid save did not contain outbound band {partyId} with deferred parms");
+            if (save.Contains(LegacyNormalRaidMarker, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Normal raid save contained {LegacyNormalRaidMarker} with outbound band {partyId} present");
+            normalRaidOutboundSaved = true;
+            Log.Message($"[LivingWorld:test] normal raid save: outbound band {partyId} with deferred parms, marker absent");
+        }
+
+        private static void BeginNormalRaidTracking()
+        {
+            // Rebind only pending bands from this run after the old world has been torn down.
+            foreach (WorldParty band in WorldParty.All)
+                if (band.phase == PartyPhase.Outbound && band.deferredDef == IncidentDefOf.RaidEnemy && band.deferredParms != null &&
+                    normalRaidChecks.TryGetValue(band.ID, out NormalRaidCheck check) && check.Lords.Count == 0 &&
+                    band.originId == check.OriginId && band.Faction?.loadID == check.FactionId)
+                    activeNormalRaidBands.Add(band.ID);
+            Bridge.ObserveVisitReturn += ObserveNormalRaidReturn;
+            normalRaidTracking = true;
+        }
+
+        internal static void EndNormalRaidTracking(bool finished)
+        {
+            if (normalRaidHooks == null) return;
+            normalRaidTracking = false;
+            Bridge.ObserveVisitReturn -= ObserveNormalRaidReturn;
+            activeNormalRaidBands.Clear();
+            if (!finished) return;
+            normalRaidHooks.UnpatchAll(normalRaidHooks.Id);
+            normalRaidHooks = null;
+            normalRaidChecks.Clear();
+        }
+
+        private static void BeforeNormalRaidLords(IncidentParms parms, out HashSet<Lord> __state)
+        {
+            __state = Bridge.Scope is { kind: ContextKind.Raid } scope && activeNormalRaidBands.Contains(scope.partyId)
+                ? new HashSet<Lord>(((Map)parms.target).lordManager.lords)
+                : null;
+        }
+
+        private static void RetreatNormalRaid(IncidentParms parms, List<Pawn> pawns, HashSet<Lord> __state)
+        {
+            if (__state == null || Bridge.Scope is not { kind: ContextKind.Raid } scope || !activeNormalRaidBands.Remove(scope.partyId)) return;
+            NormalRaidCheck check = normalRaidChecks[scope.partyId];
+            foreach (Lord lord in NormalRaidLords(pawns, ((Map)parms.target).lordManager.lords, __state))
+            {
+                IncidentContext ctx = Bridge.ContextOf(lord);
+                if (ctx == null || ctx.kind != ContextKind.Raid || ctx.partyId != scope.partyId || ctx.lordId != lord.loadID ||
+                    ctx.originId != check.OriginId || ctx.factionId != check.FactionId || !lord.ownedPawns.Any(p => p.Spawned))
+                {
+                    probeProblems.Add($"normal raid band {scope.partyId} lord {lord.loadID} did not get its raid context and spawned pawns");
+                    continue;
+                }
+
+                if (!pawns.Any(pawn => pawn.lord == lord))
+                    Log.Message($"[LivingWorld:test] normal raid band {scope.partyId} lord {lord.loadID}: found by map lord tracking after the generated raiders were replaced");
+                check.Lords.Add(lord.loadID, new NormalRaidLordCheck(ctx.id));
+                if (!TryRaidTimeout(lord))
+                {
+                    probeProblems.Add($"normal raid band {scope.partyId} lord {lord.loadID} did not take its assault timeout transition");
+                    continue;
+                }
+                RefreshNormalRaidExitDuties(lord);
+                Log.Message($"[LivingWorld:test] normal raid band {scope.partyId} lord {lord.loadID}: {lord.ownedPawns.Count} raiders withdrawing via assault timeout");
+            }
+        }
+
+        private static List<Lord> NormalRaidLords(IEnumerable<Pawn> pawns, IEnumerable<Lord> mapLords, HashSet<Lord> existingLords)
+        {
+            // Generated raiders can join a lord already on the map. A returning warlord can also replace
+            // the only generated raider, so include new map lords even when they have no generated pawns left.
+            return pawns.Select(pawn => pawn.lord).Where(lord => lord != null)
+                .Union(mapLords.Where(lord => !existingLords.Contains(lord))).ToList();
+        }
+
+        private static void CheckNormalRaidLords()
+        {
+            var reused = new Lord();
+            var unrelated = new Lord();
+            var created = new Lord();
+            var replacement = new Lord();
+            var pawns = new[] { new Pawn { lord = reused }, new Pawn { lord = created }, new Pawn() };
+            var existingLords = new HashSet<Lord> { reused, unrelated };
+            List<Lord> lords = NormalRaidLords(pawns, new[] { reused, unrelated, created, replacement }, existingLords);
+            const string label = "normal raid split lords";
+            if (lords.Count != 3 || !lords.Contains(reused) || !lords.Contains(created) || !lords.Contains(replacement))
+            {
+                string problem = $"{label}: expected the reused, new, and replacement lords once each; got {lords.Count} candidates (reused: {lords.Contains(reused)})";
+                probeProblems.Add(problem);
+                Log.Message($"[LivingWorld:test] {problem}");
+            }
+            else
+                Log.Message($"[LivingWorld:test] {label} PASS: reused, new, and replacement lords selected once each");
+        }
+
+        private static void RefreshNormalRaidExitDuties(Lord lord)
+        {
+            var exit = (LordToil_ExitMap)lord.CurLordToil;
+            List<Pawn> skipped = lord.ownedPawns.Where(pawn => pawn.mindState.duty?.def != exit.ExitDuty).ToList();
+            if (skipped.Count == 0) return;
+
+            // An edge pawn can leave synchronously when the timeout interrupts its job, shifting the roster
+            // while vanilla assigns duties. Stop jobs without starting new ones before refreshing the exit toil.
+            Log.Message($"[LivingWorld:test] normal raid lord {lord.loadID}: refreshing exit duties skipped for {string.Join(", ", skipped.Select(pawn => pawn.LabelShort))}");
+            foreach (Pawn pawn in lord.ownedPawns.ToList())
+                if (pawn.jobs.curJob != null)
+                    pawn.jobs.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
+            exit.UpdateAllDuties();
+            if (lord.ownedPawns.Any(pawn => pawn.mindState.duty?.def != exit.ExitDuty))
+                probeProblems.Add($"normal raid lord {lord.loadID} still had raiders without an exit duty after the assault timeout");
+        }
+
+        private static bool TryRaidTimeout(Lord lord)
+        {
+            Transition transition = lord.Graph.transitions.FirstOrDefault(t => t.target is LordToil_ExitMap &&
+                t.sources.Contains(lord.CurLordToil) && t.triggers.Any(trigger => trigger is Trigger_TicksPassed));
+            if (transition?.triggers.OfType<Trigger_TicksPassed>().FirstOrDefault() is not { data: TriggerData_TicksPassed timer } timeout)
+                return false;
+
+            // Advance the timer for this check only. Vanilla still evaluates the map-exit filter and executes the transition.
+            int elapsed = timer.ticksPassed;
+            try
+            {
+                timer.ticksPassed += timeout.TicksLeft;
+                return transition.CheckSignal(lord, TriggerSignal.ForTick) && lord.CurLordToil == transition.target;
+            }
+            finally
+            {
+                timer.ticksPassed = elapsed;
+            }
+        }
+
+        private static void ObserveNormalRaidPawnLoss(Lord __instance, Pawn pawn, PawnLostCondition cond)
+        {
+            // Read vanilla's loss signal before the last pawn can remove the lord and trigger its return.
+            // Keep the observation independent of Bridge's exit accounting and across the halfway reload.
+            if (!normalRaidTracking || pawn == null || !__instance.ownedPawns.Contains(pawn)) return;
+            foreach (NormalRaidCheck raid in normalRaidChecks.Values)
+            {
+                if (!raid.Lords.TryGetValue(__instance.loadID, out NormalRaidLordCheck lord)) continue;
+                lord.Losses.Add(cond);
+                return;
+            }
+        }
+
+        private static void ObserveNormalRaidReturn(IncidentContext ctx, WorldParty party)
+        {
+            if (!normalRaidChecks.TryGetValue(ctx.partyId, out NormalRaidCheck check) ||
+                !check.Lords.TryGetValue(ctx.lordId, out NormalRaidLordCheck lord) || ctx.id != lord.ContextId) return;
+            if (party == null || !party.Spawned || !WorldParty.All.Contains(party))
+            {
+                probeProblems.Add($"normal raid band {ctx.partyId} lord {ctx.lordId} reported a return party that was not registered in the world");
+                return;
+            }
+            if (ctx.kind != ContextKind.Raid || ctx.pawnsExited <= 0 || lord.Return.HasValue ||
+                party.kind != LWPartyDefOf.LW_WarBand || party.phase != PartyPhase.Returning ||
+                party.originId != check.OriginId || party.Faction?.loadID != check.FactionId || party.strength != ctx.exitedPower)
+            {
+                probeProblems.Add($"normal raid band {ctx.partyId} lord {ctx.lordId} had an invalid or duplicate return");
+                return;
+            }
+            lord.Return = (party.ID, ctx.pawnsExited);
+        }
+
+        private static IEnumerable<string> NormalRaidReturnProblems()
+        {
+            bool sawReturn = false;
+            foreach ((int partyId, NormalRaidCheck raid) in normalRaidChecks)
+            {
+                if (raid.Lords.Count == 0)
+                    yield return $"normal raid band {partyId} never arrived with a retreating raid lord";
+
+                foreach ((int lordId, NormalRaidLordCheck observed) in raid.Lords)
+                {
+                    string label = $"normal raid band {partyId} lord {lordId}";
+                    int exited = observed.Losses.Count(cond => cond == PawnLostCondition.ExitedMap);
+                    Lord live = Find.Maps.SelectMany(map => map.lordManager.lords).FirstOrDefault(lord => lord.loadID == lordId);
+                    if (observed.Return is { } returning)
+                    {
+                        if (returning.Pawns != exited || live != null)
+                            yield return $"{label} recorded a return of {returning.Pawns} pawns after {exited} observed exits (lord still active: {live != null})";
+                        else
+                        {
+                            sawReturn = true;
+                            Log.Message($"[LivingWorld:test] {label} PASS: {exited} exited and launched returning war band {returning.PartyId} to settlement {raid.OriginId}");
+                        }
+                    }
+                    else if (live != null)
+                    {
+                        int spawned = live.ownedPawns.Count(pawn => pawn.Spawned && pawn.Map == live.Map);
+                        IncidentContext ctx = Bridge.ContextOf(live);
+                        if (spawned == 0)
+                            yield return $"{label} was still active at cutoff with no raiders spawned on its map";
+                        else if (ctx?.id != observed.ContextId || ctx.pawnsExited != exited)
+                            yield return $"{label} had {exited} observed exits but its active context recorded {ctx?.pawnsExited.ToString() ?? "no count"}";
+                        else
+                            Log.Message($"[LivingWorld:test] {label} SKIP: lord still on the map at cutoff ({spawned} pawns still spawned, {exited} exited, toil={live.CurLordToil?.GetType().Name})");
+                    }
+                    else if (exited > 0)
+                        yield return $"{label} had no recorded return for {exited} observed pawn exits";
+                    else if (observed.Losses.Count == 0)
+                        yield return $"{label} ended without a recorded return or any observed pawn losses";
+                    else
+                    {
+                        string losses = string.Join(", ", observed.Losses.GroupBy(cond => cond).Select(group => $"{group.Key}={group.Count()}"));
+                        Log.Message($"[LivingWorld:test] {label} SKIP: lord ended without a surviving pawn exit ({losses})");
+                    }
+                }
+            }
+            if (!sawReturn) yield return "normal raid return SKIP: no fixture lord provided exit and return evidence";
+        }
+
+        /// <summary>Check pawn substitution directly and through a pair of ordinary visitor incidents.</summary>
+        private static void ReturnVisitTest(bool dispatch)
+        {
+            string tag = $"recurring traveller ({(dispatch ? "incident" : "swap")}):";
+            void Report(string outcome, string detail)
+            {
+                Log.Message($"[LivingWorld:test] {tag} {outcome} {detail}");
+                if (outcome == "PASS") returnVisitsPassed++;
+                else probeProblems.Add($"{tag} {outcome} {detail}");
+            }
+
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Map map = Find.AnyPlayerHomeMap;
+            IncidentDef def = IncidentDefOf.VisitorGroup;
+            string unavailable = map == null ? "no home map"
+                : !LivingWorldMod.Settings.figures ? "notable people are disabled"
+                : comp.figures.Count >= Figures.MaxFigures - (dispatch ? 1 : 0) ? "the figure list is full"
+                : dispatch && !LivingWorldMod.Settings.worldParties ? "world parties are disabled"
+                : dispatch && WorldParty.All.Count >= LivingWorldMod.Settings.maxParties ? "the world party list is full"
+                : dispatch && def.requireColonistsPresent && map.mapPawns.FreeColonistsSpawnedCount == 0 ? "no colonist present for the incident"
+                : null;
+            if (unavailable != null)
+            {
+                Report("SKIP", unavailable);
+                return;
+            }
+            // Prefer a distant town with a nearer alternative, so nearest-town attribution cannot satisfy the incident check.
+            var (home, kind) = comp.activeSettlements.Where(s => s.Active).Select(s => s.Settlement)
+                .Where(s => s.Faction != null && !s.Faction.HostileTo(Faction.OfPlayer) && Bridge.CanSendVisitors(s.Faction)
+                    && comp.ExistingStateFor(s.Faction) != null
+                    && !comp.figures.Any(f => f.homeId == s.ID && (f.role == FigureRole.Traveller || f.role == FigureRole.Freed || f.role == FigureRole.Kin))
+                    && (!dispatch || (Find.WorldReachability.CanReach(s.Tile, map.Tile) && !NeutralGroupIncidentUtility.AnyBlockingHostileLord(map, s.Faction)
+                        && Bridge.NearestSettlement(s.Faction, map.Tile) != s)))
+                .Select(s => (home: s, kind: s.Faction.def.pawnGroupMakers.Where(m => m.kindDef == PawnGroupKindDefOf.Peaceful && m.options != null)
+                    .SelectMany(m => m.options).Select(o => o.kind).FirstOrDefault(k => k?.race == ThingDefOf.Human)))
+                .Where(x => x.kind != null)
+                .OrderByDescending(x => dispatch ? Find.WorldGrid.ApproxDistanceInTiles(x.home.Tile, map.Tile) : 0f)
+                .FirstOrDefault();
+            if (home == null)
+            {
+                Report("SKIP", "no suitable friendly town with human visitors and no competing visitor figure");
+                return;
+            }
+
+            Faction faction = home.Faction;
+            FactionState state = comp.ExistingStateFor(faction);
+            int lastRulerVisit = state.lastRulerVisitTick;
+            int visitLords = Bridge.StatVisitLords, visitors = Bridge.StatVisitors, arrivals = Bridge.StatVisitsArrived, returns = Bridge.StatReturns;
+            bool hadPreferred = Bridge.PreferredVisitSource.TryGetValue(faction.loadID, out int preferred);
+            bool hadPending = Bridge.PendingVisitOrigin.TryGetValue(faction.loadID, out var pending);
+            var questTick = AccessTools.Field(typeof(Storyteller), "lastQuestGiverTraderTick");
+            object previousQuestTick = questTick.GetValue(Find.Storyteller);
+            List<Figure> figures = comp.figures.ToList();
+            AidMark mark = AidMark.Take(map, departedPawns: true);
+            Isolation isolation = Isolation.Take(map, new[] { faction });
+            try
+            {
+                IntVec3 cell = IntVec3.Invalid;
+                if (dispatch ? !RCellFinder.TryFindRandomPawnEntryCell(out _, map, CellFinder.EdgeRoadChance_Neutral)
+                    : !CellFinder.TryFindRandomCellNear(map.Center, map, 12, c => c.Standable(map) && !c.Fogged(map), out cell))
+                {
+                    Report("SKIP", dispatch ? "no visitor entry cell" : "no standable map cell");
+                    return;
+                }
+                LivingWorldMod.Settings.figures = true;
+                state.lastRulerVisitTick = Find.TickManager.TicksGame; // Leave the guest slot free for the traveller.
+                // Simulate the roster left by a town capture while its former traveller is still active.
+                Figure former = null;
+                if (dispatch)
+                {
+                    Pawn previous = Find.FactionManager.AllFactionsListForReading
+                        .Where(f => f != faction && !f.IsPlayer).Select(f => f.leader)
+                        .First(p => p is { Dead: false, Discarded: false, Faction: not null } && p.Faction != faction);
+                    former = new Figure { pawn = previous, factionId = previous.Faction.loadID, homeId = home.ID,
+                        role = FigureRole.Traveller, visits = 1, firstColonyVisitAbs = 0, lastColonyVisitAbs = 0 };
+                    comp.figures.Insert(0, former);
+                }
+
+                Lord Visit(int number, List<Pawn> generated)
+                {
+                    if (!dispatch)
+                    {
+                        Pawn guest = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, faction));
+                        generated.Add(guest);
+                        GenSpawn.Spawn(guest, cell, map);
+                        IncidentContext previous = Bridge.Scope;
+                        Bridge.Scope = new IncidentContext
+                        {
+                            kind = ContextKind.Visit, originId = home.ID, originName = home.Label, factionId = faction.loadID,
+                            createdTicks = Find.TickManager.TicksGame, mapLabel = map.Parent?.Label,
+                        };
+                        try
+                        {
+                            return LordMaker.MakeNewLord(faction, new LordJob_VisitColony(faction, cell), map, generated);
+                        }
+                        finally
+                        {
+                            Bridge.Scope = previous;
+                        }
+                    }
+
+                    IncidentParms visit = StorytellerUtility.DefaultParmsNow(def.category, map);
+                    visit.faction = faction;
+                    visit.points = 120f;
+                    visit.storeGeneratedNeutralPawns = generated;
+                    Bridge.PreferredVisitSource[faction.loadID] = home.ID;
+                    bool sent = def.Worker.TryExecute(visit);
+                    WorldParty party = WorldParty.All.SingleOrDefault(p => p.kind == LWPartyDefOf.LW_Visitors && p.deferredParms == visit);
+                    if (!sent || party == null || party.originId != home.ID)
+                    {
+                        Report("FAIL", $"visit {number}: expected dispatch from {home.Label}, sent={sent}, origin={party?.Origin?.Label ?? "none"}");
+                        return null;
+                    }
+                    int travelTicks = party.TicksToArrive();
+                    if (party.Tile == map.Tile || !party.HasOutboundPathTo(map.Parent) || travelTicks <= 0 || ArrIntervalMethod == null)
+                    {
+                        Report("FAIL", $"visit {number}: the dispatched party has no outbound journey");
+                        return null;
+                    }
+                    ArrIntervalMethod.Invoke(party, new object[] { travelTicks + 1 });
+                    if (!party.Destroyed || party.Tile != map.Tile)
+                    {
+                        Report("FAIL", $"visit {number}: the dispatched visitors did not arrive");
+                        return null;
+                    }
+                    Lord lord = map.lordManager.lords.SingleOrDefault(l => Bridge.ContextOf(l)?.partyId == party.ID);
+                    IncidentContext context = lord == null ? null : Bridge.ContextOf(lord);
+                    if (context?.kind != ContextKind.Visit || context.originId != home.ID || lord.LordJob is not LordJob_VisitColony)
+                    {
+                        Report("FAIL", $"visit {number}: the arriving lord has origin {context?.originName ?? "none"}, expected {home.Label}");
+                        return null;
+                    }
+                    return lord;
+                }
+
+                var firstRoster = new List<Pawn>();
+                Lord first = Visit(1, firstRoster);
+                if (first == null) return;
+                Figure figure = Figures.FindFor(home.ID, FigureRole.Traveller);
+                Pawn traveller = figure?.pawn;
+                if (traveller == null || !firstRoster.Contains(traveller) || !first.ownedPawns.Contains(traveller) || figure.visits != 1)
+                {
+                    Report("FAIL", "the first visit did not register its guest");
+                    return;
+                }
+                int firstVisit = Find.TickManager.TicksAbs;
+                if (figure.firstColonyVisitAbs != firstVisit || figure.lastColonyVisitAbs != firstVisit)
+                    Report("FAIL", "the first exact arrival did not stamp both dates");
+                if (!dispatch) comp.contexts.Remove(Bridge.ContextOf(first));
+                foreach (Pawn guest in first.ownedPawns.ToArray()) guest.ExitMap(false, Rot4.Invalid);
+                if (!figure.Available)
+                {
+                    Report("FAIL", "the first guest was unavailable after leaving the map");
+                    return;
+                }
+
+                var secondRoster = new List<Pawn>();
+                figure.lastColonyVisitAbs = -1; // Both visits can arrive on the same tick in this probe.
+                Lord second = Visit(2, secondRoster);
+                if (second == null) return;
+                if (figure.visits != 2 || traveller.Map != map || !second.ownedPawns.Contains(traveller)
+                    || !secondRoster.Any(p => p.RaceProps.Humanlike && !second.ownedPawns.Contains(p)))
+                {
+                    Report("FAIL", "the second group did not bring back the first guest in place of a generated visitor");
+                    return;
+                }
+                if (figure.firstColonyVisitAbs != firstVisit || figure.lastColonyVisitAbs != Find.TickManager.TicksAbs)
+                {
+                    Report("FAIL", "the exact return did not update last seen and retain the first visit");
+                    return;
+                }
+                if (former != null && (!comp.figures.Contains(former) || !former.Alive || former.visits != 1
+                    || former.firstColonyVisitAbs != 0 || former.lastColonyVisitAbs != 0))
+                {
+                    Report("FAIL", "the new owner's visits changed the former traveller's record");
+                    return;
+                }
+                Report("PASS", $"{figure.name} ({traveller.ThingID}) from {home.Label} joined the second group in person");
+            }
+            catch (System.Exception e)
+            {
+                Report("FAIL", e.ToString());
+            }
+            finally
+            {
+                state.lastRulerVisitTick = lastRulerVisit;
+                Bridge.StatVisitLords = visitLords;
+                Bridge.StatVisitors = visitors;
+                Bridge.StatVisitsArrived = arrivals;
+                Bridge.StatReturns = returns;
+                if (hadPreferred) Bridge.PreferredVisitSource[faction.loadID] = preferred;
+                else Bridge.PreferredVisitSource.Remove(faction.loadID);
+                if (hadPending) Bridge.PendingVisitOrigin[faction.loadID] = pending;
+                else Bridge.PendingVisitOrigin.Remove(faction.loadID);
+                questTick.SetValue(Find.Storyteller, previousQuestTick);
+                comp.figures.RemoveAll(f => !figures.Contains(f));
+                Figures.ResetCache();
+                try
+                {
+                    mark.Cleanup(map);
+                }
+                finally
+                {
+                    string touched = isolation.Restore();
+                    if (touched != null) probeProblems.Add(tag + " isolation: " + touched);
                 }
             }
         }
@@ -255,15 +786,17 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>
-        /// The end-of-run verdict on the order the run took: a merchant who came back must have delivered and been paid. One who was killed on the map
+        /// The end-of-run verdict on the order the run took: the merchant must come back, deliver and be paid. One who was killed on the map
         /// (the run's raids, a berserk pawn or a mad animal fire at whoever is there) cannot deliver: the order must be over (its silver back with the
         /// faction), and the run says it did not judge the delivery.
         /// </summary>
         /// <remarks><paramref name="alive"/> means the pawn is not dead: a merchant who retired, was captured or joined is alive here (their order may be on an heir), so an unpaid return fails.</remarks>
         internal static (string problem, string skip) CommissionVerdict(string name, int visits, bool alive, bool orderOpen, int paid)
         {
-            if (visits < 2 || paid > 0) return (null, null);
-            if (alive) return ($"commission: {name} came back but the order was not delivered and paid (paid {paid})", null);
+            if (visits >= 2 && paid > 0) return (null, null);
+            if (alive)
+                return (visits < 2 ? $"commission: {name} never came back with the order (visits {visits})"
+                    : $"commission: {name} came back but the order was not delivered and paid (paid {paid})", null);
             if (orderOpen) return ($"commission: {name} died and the order is still open", null);
             return (null, $"commission delivery skipped: {name} died before the hand-over");
         }
@@ -327,33 +860,270 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>
-        /// A figure takes the place of a visitor leading an animal on a rope: the rope must pass to the figure intact
-        /// (holder and animal agree), and the animal must be fine after the figure dies.
+        /// A figure takes over a visitor's animal. Vanilla checks both ends of the rope and cleanup on death.
+        /// With NPC mounting enabled, check the mounted job, reciprocal reservation and pack stock.
         /// </summary>
         private static void RopeSwapTest()
         {
-            ropeTested = true;
-            Map map = Find.AnyPlayerHomeMap;
-            Faction f = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => FactionState.IsSimulated(x) && !x.HostileTo(Faction.OfPlayer) && Bridge.CanSendVisitors(x));
-            PawnKindDef chickenKind = DefDatabase<PawnKindDef>.GetNamedSilentFail("Chicken");
-            if (f == null || chickenKind == null || !CellFinder.TryFindRandomCellNear(map.Center, map, 8, c => c.Standable(map), out IntVec3 cell))
-            {
-                ropeResult = "skipped";
-                return;
-            }
-            Pawn generated = PawnGenerator.GeneratePawn(f.RandomPawnKind(), f);
-            GenSpawn.Spawn(generated, cell, map);
-            Pawn chicken = PawnGenerator.GeneratePawn(chickenKind, f);
-            GenSpawn.Spawn(chicken, cell, map);
-            Lord lord = LordMaker.MakeNewLord(f, new LordJob_VisitColony(f, cell), map, new List<Pawn> { generated, chicken });
-            generated.roping.RopePawn(chicken);
-            Pawn figure = PawnGenerator.GeneratePawn(f.RandomPawnKind(), f);
-            Find.WorldPawns.PassToWorld(figure);
-            bool swapped = Figures.Swap(lord, generated, figure, asTrader: false);
-            bool intact = chicken.roping.RopedByPawn == figure && figure.roping.Ropees.Contains(chicken);
-            ropeResult = !swapped ? "skipped (swap refused)" : intact ? "ok" : $"FAILED (animal held by {chicken.roping.RopedByPawn?.LabelShort ?? "nobody"}, figure lists it: {figure.roping.Ropees.Contains(chicken)})";
+            ropeResult = CheckRopeSwap();
             Log.Message($"[LivingWorld:test] rope swap: {ropeResult}");
-            if (swapped) figure.Kill(null);
+        }
+
+        private static string CheckRopeSwap()
+        {
+            Map map = Find.AnyPlayerHomeMap;
+            if (map == null) return "SKIP: no colony map";
+            Faction f = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => FactionState.IsSimulated(x) && !x.HostileTo(Faction.OfPlayer) && Bridge.CanSendVisitors(x));
+            if (f == null) return "SKIP: no friendly visitor faction";
+            bool mounts = ModsConfig.IsActive("memegoddess.giddyup");
+            if (mounts)
+                mounts = (bool)AccessTools.Field(AccessTools.TypeByName("GiddyUp.ModSettings_GiddyUp"), "caravansEnabled").GetValue(null);
+            if (!mounts && Environment.GetEnvironmentVariable("LIVINGWORLD_REQUIRE_GIDDYUP") == "1")
+                return "FAILED: Giddy-Up and NPC caravan mounts are required for this profile";
+            PawnKindDef chickenKind = DefDatabase<PawnKindDef>.GetNamedSilentFail("Chicken");
+            if (chickenKind == null) return "SKIP: Chicken pawn kind unavailable";
+
+            AidMark mark = AidMark.Take(map, departedPawns: true);
+            Isolation isolation = Isolation.Take(map, new[] { f });
+            List<Pawn> mountedFixture = mounts ? new List<Pawn>() : null;
+            try
+            {
+                // ThoughtUtility.Witnessed checks for pawns within 12 cells of the death.
+                if (!CellFinder.TryFindRandomCell(map, c => c.Standable(map)
+                    && !map.mapPawns.AllPawnsSpawned.Any(p => p.Position.InHorDistOf(c, 12f)), out IntVec3 cell))
+                    return "SKIP: no standable cell outside witness range";
+                Pawn generated = PawnGenerator.GeneratePawn(f.RandomPawnKind(), f);
+                GenSpawn.Spawn(generated, cell, map);
+                if (mounts)
+                {
+                    mountedFixture.Add(generated);
+                    return CheckMountedVisit(map, f, cell, generated, mountedFixture);
+                }
+                Pawn chicken = PawnGenerator.GeneratePawn(chickenKind, f);
+                GenSpawn.Spawn(chicken, cell, map);
+                Lord lord = LordMaker.MakeNewLord(f, new LordJob_VisitColony(f, cell), map, new List<Pawn> { generated, chicken });
+                if (generated.roping == null || chicken.roping == null) return "SKIP: visitor or chicken lacks a rope tracker";
+                generated.roping.RopePawn(chicken);
+                if (chicken.roping.RopedByPawn != generated || !generated.roping.Ropees.Contains(chicken))
+                    return "SKIP: the fixture could not rope the chicken to the visitor";
+                Pawn figure = PawnGenerator.GeneratePawn(f.RandomPawnKind(), f);
+                // Death can drop gear into existing stacks and mark them forbidden.
+                figure.inventory?.DestroyAll();
+                figure.equipment?.DestroyAllEquipment();
+                Find.WorldPawns.PassToWorld(figure);
+                if (!Figures.Swap(lord, generated, figure, asTrader: false)) return "SKIP: swap refused";
+                Pawn_RopeTracker replacementRope = figure.roping;
+                bool listed = replacementRope?.Ropees.Contains(chicken) == true;
+                if (chicken.roping.RopedByPawn != figure || !listed)
+                    return $"FAILED (animal held by {chicken.roping.RopedByPawn?.LabelShort ?? "nobody"}, figure lists it: {listed})";
+
+                figure.Kill(null);
+                if (!figure.Dead) return "FAILED: the replacement visitor survived the kill";
+                Log.Message($"[LivingWorld:test] rope swap: killed fixture pawn {figure.ThingID} (visitor {generated.ThingID}, chicken {chicken.ThingID})");
+                if (chicken.Map != map || chicken.Dead || chicken.roping.IsRoped || replacementRope.Ropees.Contains(chicken))
+                    return "FAILED: the chicken was not alive, spawned and unroped after the replacement died";
+                return "ok";
+            }
+            finally
+            {
+                try { mark.Cleanup(map); }
+                finally
+                {
+                    try
+                    {
+                        if (mountedFixture?.Count > 0) RemoveMountedFixtureData(mountedFixture);
+                    }
+                    finally
+                    {
+                        string touched = isolation.Restore();
+                        if (touched != null) probeProblems.Add("rope swap isolation: " + touched);
+                    }
+                }
+            }
+        }
+
+        private static void RemoveMountedFixtureData(List<Pawn> pawns)
+        {
+            Type type = AccessTools.TypeByName("GiddyUp.ExtendedDataStorage");
+            object storage = AccessTools.Property(type, "Singleton").GetValue(null);
+            var store = (IDictionary)AccessTools.Property(type, "ExtendedPawnDataStore").GetValue(storage);
+            var mounted = (HashSet<int>)AccessTools.Field(type, "isMounted").GetValue(null);
+            foreach (Pawn pawn in pawns)
+            {
+                store.Remove(pawn.thingIDNumber);
+                mounted.Remove(pawn.thingIDNumber);
+            }
+        }
+
+        private static Pawn_JobTracker deferredMountTracker;
+        private static int deferredMountOrders;
+
+        private static bool DeferMountedOrder(Pawn_JobTracker __instance, Job job, JobTag? tag, ref bool __result)
+        {
+            if (__instance != deferredMountTracker || job.def.defName != "Mounted") return true;
+            __instance.jobQueue.EnqueueLast(job, tag);
+            deferredMountOrders++;
+            __result = true;
+            return false;
+        }
+
+        private static string CheckMountedVisit(Map map, Faction faction, IntVec3 cell, Pawn generated, List<Pawn> fixture)
+        {
+            Type utility = AccessTools.TypeByName("GiddyUp.MountUtility");
+            object instant = Enum.Parse(utility.GetNestedType("GiveJobMethod"), "Instant");
+            var goMount = AccessTools.Method(utility, "GoMount");
+            var dismount = AccessTools.Method(utility, "Dismount");
+            var getData = AccessTools.Method(AccessTools.TypeByName("GiddyUp.StorageUtility"), "GetExtendedPawnData");
+            var isMounted = AccessTools.Method(getData.DeclaringType, "IsMounted", new[] { typeof(Thing) });
+            Type data = getData.ReturnType;
+            object Data(Pawn pawn) => getData.Invoke(null, new object[] { pawn });
+            Pawn Link(Pawn pawn, string name) => (Pawn)AccessTools.Property(data, name).GetValue(Data(pawn));
+            void SetLink(Pawn pawn, string name, Pawn value) => AccessTools.Property(data, name).SetValue(Data(pawn), value);
+            bool Mounted(Pawn pawn) => (bool)isMounted.Invoke(null, new object[] { pawn });
+            void Mount(Pawn rider, Pawn animal) => goMount.Invoke(null, new object[] { rider, animal, instant, null, null });
+            Pawn NewPawn(PawnKindDef kind, bool spawn)
+            {
+                Pawn pawn = PawnGenerator.GeneratePawn(kind, faction);
+                fixture.Add(pawn);
+                if (spawn) GenSpawn.Spawn(pawn, cell, map);
+                else Find.WorldPawns.PassToWorld(pawn);
+                return pawn;
+            }
+
+            Pawn mount = NewPawn(DefDatabase<PawnKindDef>.GetNamed("Muffalo"), spawn: true);
+            Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
+            silver.stackCount = 37;
+            if (!mount.inventory.innerContainer.TryAdd(silver, canMergeWithExistingStacks: false))
+                return "FAILED: could not load the visitor's mount";
+            Mount(generated, mount);
+            Lord lord = LordMaker.MakeNewLord(faction, new LordJob_VisitColony(faction, cell), map, new List<Pawn> { generated, mount });
+            bool JobTargets(Pawn pawn) => mount.CurJobDef?.defName == "Mounted" && mount.CurJob.targetA.Pawn == pawn;
+            if (!JobTargets(generated) || !Mounted(generated) || Link(generated, "ReservedMount") != mount
+                || Link(mount, "ReservedBy") != generated || Link(mount, "Rider") != generated)
+                return "FAILED: fixture could not mount the generated visitor";
+
+            Pawn figure = NewPawn(faction.RandomPawnKind(), spawn: false);
+            Pawn spare = NewPawn(mount.kindDef, spawn: true);
+            SetLink(figure, "ReservedMount", spare);
+            SetLink(spare, "ReservedBy", figure);
+            int rosterCount = lord.numPawnsEverGained;
+            if (Figures.Swap(lord, generated, figure, asTrader: false))
+                return "FAILED: swap accepted a replacement with a live reservation";
+            if (!Find.WorldPawns.Contains(figure) || lord.numPawnsEverGained != rosterCount || generated.GetLord() != lord
+                || !JobTargets(generated) || Link(mount, "ReservedBy") != generated || Link(figure, "ReservedMount") != spare
+                || Link(spare, "ReservedBy") != figure)
+                return "FAILED: the refused swap changed the roster or the reservations";
+            SetLink(figure, "ReservedMount", null);
+            SetLink(spare, "ReservedBy", null);
+
+            // Force the ordered job to defer after Giddy-Up has written the new links.
+            var order = AccessTools.Method(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.TryTakeOrderedJob));
+            var hook = new Harmony("urekd.livingworld.test.mount-defer");
+            var defer = new HarmonyMethod(typeof(BridgeChecks), nameof(DeferMountedOrder));
+            JobDef waitDef = DefDatabase<JobDef>.GetNamed("WaitForRider");
+            Job waitBefore = JobMaker.MakeJob(waitDef, generated);
+            Job unrelated = JobMaker.MakeJob(JobDefOf.Wait, 30);
+            Job waitAfter = JobMaker.MakeJob(waitDef, generated);
+            mount.jobs.jobQueue.EnqueueLast(waitBefore, JobTag.Misc);
+            mount.jobs.jobQueue.EnqueueLast(unrelated, JobTag.Idle);
+            mount.jobs.jobQueue.EnqueueLast(waitAfter);
+            bool deferred;
+            try
+            {
+                hook.Patch(order, prefix: defer);
+                deferredMountTracker = mount.jobs;
+                deferredMountOrders = 0;
+                bool swapped = Figures.Swap(lord, generated, figure, asTrader: false);
+                JobQueue queue = mount.jobs.jobQueue;
+                deferred = !swapped && deferredMountOrders > 0
+                    && generated.Spawned && generated.GetLord() == lord && lord.numPawnsEverGained == rosterCount
+                    && !figure.Spawned && Find.WorldPawns.Contains(figure)
+                    && JobTargets(generated) && Mounted(generated) && !Mounted(figure)
+                    && Link(generated, "Mount") == mount && Link(generated, "ReservedMount") == mount
+                    && Link(mount, "Rider") == generated && Link(mount, "ReservedBy") == generated
+                    && Link(figure, "Mount") == null && Link(figure, "ReservedMount") == null
+                    && mount.inventory.innerContainer.Contains(silver) && silver.stackCount == 37
+                    && queue.Count == 3 && queue[0].job == waitBefore && queue[0].tag == JobTag.Misc
+                    && queue[1].job == unrelated && queue[1].tag == JobTag.Idle && queue[2].job == waitAfter;
+            }
+            finally
+            {
+                deferredMountTracker = null;
+                hook.Unpatch(order, HarmonyPatchType.Prefix, hook.Id);
+            }
+            Log.Message($"[LivingWorld:test] Giddy-Up deferred mounted job: {(deferred ? "ok" : "FAILED")}");
+
+            Pawn queuedRider = NewPawn(faction.RandomPawnKind(), spawn: true);
+            Pawn queuedMount = NewPawn(mount.kindDef, spawn: true);
+            Pawn queuedFigure = NewPawn(faction.RandomPawnKind(), spawn: false);
+            Lord queuedLord = LordMaker.MakeNewLord(faction, new LordJob_VisitColony(faction, cell), map, new List<Pawn> { queuedRider, queuedMount });
+            int queuedRoster = queuedLord.numPawnsEverGained;
+            var apparel = ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("Apparel_BasicShirt"), ThingDefOf.Cloth);
+            var removal = JobMaker.MakeJob(JobDefOf.RemoveApparel, apparel);
+            var pending = JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("Mounted"), queuedRider);
+            bool QueueIntact() => queuedMount.CurJob == removal && queuedMount.jobs.jobQueue.Count == 1
+                && queuedMount.jobs.jobQueue[0].job == pending && queuedMount.jobs.jobQueue[0].tag == JobTag.Misc
+                && pending.targetA.Pawn == queuedRider;
+            bool SwapRefused() => QueueIntact() && !Figures.Swap(queuedLord, queuedRider, queuedFigure, asTrader: false)
+                && queuedRider.Spawned && queuedRider.GetLord() == queuedLord && queuedLord.numPawnsEverGained == queuedRoster
+                && !queuedFigure.Spawned && Find.WorldPawns.Contains(queuedFigure) && QueueIntact();
+            bool queued, outsideRoster;
+            var bindings = AccessTools.Field(typeof(GiddyUpCompat), "api");
+            object originalBindings = bindings.GetValue(null);
+            try
+            {
+                queuedMount.jobs.StartJob(removal, JobCondition.InterruptForced);
+                queuedMount.jobs.jobQueue.EnqueueLast(pending, JobTag.Misc);
+                bindings.SetValue(null, null);
+                queued = SwapRefused();
+                queuedLord.RemovePawn(queuedMount);
+                outsideRoster = queued && queuedMount.Map == map && queuedMount.Spawned
+                    && !queuedLord.ownedPawns.Contains(queuedMount) && SwapRefused();
+            }
+            finally
+            {
+                bindings.SetValue(null, originalBindings);
+                if (queuedMount.CurJob == removal) queuedMount.jobs.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
+                apparel.Destroy();
+            }
+            Log.Message($"[LivingWorld:test] Giddy-Up Mounted queued behind RemoveApparel with missing bindings: {(queued ? "ok" : "FAILED")}");
+            Log.Message($"[LivingWorld:test] Giddy-Up Mounted queued outside the lord with missing bindings: {(outsideRoster ? "ok" : "FAILED")}");
+
+            SetLink(spare, "ReservedBy", generated);
+            bool outsideLink = spare.Map == map && spare.Spawned && !lord.ownedPawns.Contains(spare)
+                && !Figures.Swap(lord, generated, figure, asTrader: false)
+                && generated.Spawned && generated.GetLord() == lord && lord.numPawnsEverGained == rosterCount
+                && !figure.Spawned && Find.WorldPawns.Contains(figure) && JobTargets(generated)
+                && Link(mount, "ReservedBy") == generated && Link(spare, "ReservedBy") == generated;
+            SetLink(spare, "ReservedBy", null);
+            Log.Message($"[LivingWorld:test] Giddy-Up reservation targeting the rider from outside the lord: {(outsideLink ? "ok" : "FAILED")}");
+            if (!deferred || !queued || !outsideRoster || !outsideLink) return "FAILED: Giddy-Up mount refusal checks";
+
+            if (!Figures.Swap(lord, generated, figure, asTrader: false)) return "FAILED: mounted visitor swap refused";
+            if (!JobTargets(figure) || !Mounted(figure) || Mounted(generated)
+                || Link(figure, "Mount") != mount || Link(figure, "ReservedMount") != mount
+                || Link(mount, "ReservedBy") != figure || Link(mount, "Rider") != figure
+                || Link(generated, "Mount") != null || Link(generated, "ReservedMount") != null)
+                return $"FAILED: mount still targets {mount.CurJob?.targetA.Pawn?.ThingID ?? "nobody"} after replacing {generated.ThingID} with {figure.ThingID}";
+            if (mount.Map != map || mount.GetLord() != lord || !mount.inventory.innerContainer.Contains(silver) || silver.stackCount != 37)
+                return "FAILED: the replacement visitor lost the mount or its stock";
+            if (mount.jobs.jobQueue.Count != 1 || mount.jobs.jobQueue[0].job != unrelated || mount.jobs.jobQueue[0].tag != JobTag.Idle)
+                return "FAILED: the successful swap changed unrelated queued work";
+            mount.jobs.ClearQueuedJobs();
+
+            dismount.Invoke(null, new object[] { figure, mount, Data(figure), false, default(IntVec3), false, false });
+            mount.jobs.EndCurrentJob(Verse.AI.JobCondition.InterruptForced, startNewJob: false);
+            var wait = JobMaker.MakeJob(waitDef, figure);
+            mount.jobs.jobQueue.EnqueueLast(wait);
+            Pawn next = NewPawn(faction.RandomPawnKind(), spawn: false);
+            if (!Figures.Swap(lord, figure, next, asTrader: false) || Link(next, "ReservedMount") != mount
+                || Link(mount, "ReservedBy") != next || Link(mount, "Rider") != null
+                || Link(figure, "ReservedMount") != null || Mounted(next) || mount.jobs.jobQueue.Count != 0
+                || lord.numPawnsEverGained != rosterCount)
+                return "FAILED: parked mount reservation or queued job was not handed off";
+            dismount.Invoke(null, new object[] { next, mount, Data(next), true, default(IntVec3), false, false });
+            Log.Message($"[LivingWorld:test] mounted visitor: {mount.ThingID} and its stock passed from {generated.ThingID} to {figure.ThingID}, then parked for {next.ThingID}");
+            return "ok";
         }
 
         // ---- Raid retry (specs/raid-retry.md, rev 2) ----
@@ -430,6 +1200,43 @@ namespace LivingWorld.Testing
 
         private static readonly System.Reflection.FieldInfo LiveMessagesField = AccessTools.Field(typeof(Messages), "liveMessages");
 
+        // Goodwill changes append to vanilla's history and can evict older records at the per-event cap.
+        private static Action IsolateFactionHistory()
+        {
+            HistoryEventsManager manager = Find.HistoryEventsManager;
+            var historyField = AccessTools.DeclaredField(typeof(HistoryEventsManager), "eventsAffectingFaction");
+            if (historyField?.GetValue(manager) is not IDictionary history)
+                throw new InvalidOperationException("faction goodwill history is unavailable");
+
+            var copy = (IDictionary)Activator.CreateInstance(history.GetType());
+            Type mapType = history.GetType().GetGenericArguments()[1];
+            Type recordType = mapType.GetGenericArguments()[1];
+            var valuesField = AccessTools.DeclaredField(mapType, "values");
+            var ticksField = AccessTools.DeclaredField(recordType, "ticksGame");
+            var goodwillField = AccessTools.DeclaredField(recordType, "customGoodwill");
+            if (valuesField == null || ticksField == null || goodwillField == null)
+                throw new InvalidOperationException("faction goodwill history records are unavailable");
+
+            foreach (DictionaryEntry entry in history)
+            {
+                object map = Activator.CreateInstance(mapType);
+                var records = (IList)valuesField.GetValue(entry.Value);
+                var cloned = (IList)valuesField.GetValue(map);
+                for (int i = 0; i < records.Count; i++)
+                {
+                    object record = records[i]; // Boxing copies the history record, whose lists need their own copies.
+                    if (ticksField.GetValue(record) is List<int> ticks)
+                        ticksField.SetValue(record, new List<int>(ticks));
+                    if (goodwillField.GetValue(record) is List<int> goodwill)
+                        goodwillField.SetValue(record, new List<int>(goodwill));
+                    cloned[i] = record;
+                }
+                copy.Add(entry.Key, map);
+            }
+            historyField.SetValue(manager, copy);
+            return () => historyField.SetValue(manager, history);
+        }
+
         /// <summary>
         /// What the retry tests' war bands and raids touch, and what is put back afterwards: the registered figures (figures are off while
         /// the tests run, so none is registered or swapped into a test band; the list is compared and restored), the chronicle entries,
@@ -437,14 +1244,15 @@ namespace LivingWorld.Testing
         /// added or changed, and the random stream (fixed while they run: the same draws on every run of a world, nothing taken from the
         /// run's own). Pawn generation returns fresh, unrelated pawns meanwhile (<see cref="Patch_PawnGenerator_FreshUnrelated"/>), and
         /// afterwards it is checked that no world pawn that existed before was removed and none gained a relation. Not restored: the
-        /// bridge's counters (<see cref="BridgeStats"/> does that), the chronicle's minor-entry count, and anything else a test raid's
+        /// bridge's counters (<see cref="BridgeStats"/> does that) and anything else a test raid's
         /// arrival or lord touches on the map (the raiders themselves are destroyed).
         /// </summary>
-        private sealed class Isolation
+        internal sealed class Isolation
         {
             private readonly bool figuresSetting;
             private readonly List<Figure> figures;
-            private readonly int chronicleMark, raids;
+            private readonly ChronicleLog.State chronicle;
+            private readonly int raids;
             private readonly HashSet<Letter> letters;
             private readonly List<IArchivable> archive;
             private readonly List<Message> messages;
@@ -453,6 +1261,8 @@ namespace LivingWorld.Testing
             private readonly List<(CompSettlementLife life, float garrison)> garrisons = new List<(CompSettlementLife, float)>();
             private readonly Dictionary<Pawn, int> relations = new Dictionary<Pawn, int>();
             private readonly List<Pawn> worldPawns;
+            private readonly Action restoreFactionHistory;
+            private IDisposable fresh;
 
             private Isolation(Map map, IEnumerable<Faction> factions)
             {
@@ -460,7 +1270,7 @@ namespace LivingWorld.Testing
                 this.map = map;
                 figuresSetting = LivingWorldMod.Settings.figures;
                 figures = comp.figures.ToList();
-                chronicleMark = comp.NextId();
+                chronicle = comp.chronicle.Snapshot();
                 raids = Find.StoryWatcher.statsRecord.numRaidsEnemy;
                 lastRaidFaction = map.StoryState.lastRaidFaction;
                 letters = new HashSet<Letter>(Find.LetterStack.LettersListForReading);
@@ -472,12 +1282,13 @@ namespace LivingWorld.Testing
                 worldPawns = Find.WorldPawns.AllPawnsAlive.ToList();
                 foreach (Pawn pawn in worldPawns.Concat(map.mapPawns.FreeColonists))
                     if (pawn.relations != null) relations[pawn] = pawn.relations.DirectRelations.Count;
+                restoreFactionHistory = IsolateFactionHistory();
             }
 
             public static Isolation Take(Map map, IEnumerable<Faction> factions)
             {
                 var iso = new Isolation(map, factions);
-                Patch_PawnGenerator_FreshUnrelated.Enable();
+                iso.fresh = FreshUnrelatedLease();
                 LivingWorldMod.Settings.figures = false;
                 Rand.PushState(0x52414944);
                 return iso;
@@ -487,14 +1298,15 @@ namespace LivingWorld.Testing
             public string Restore()
             {
                 Rand.PopState();
-                Patch_PawnGenerator_FreshUnrelated.Disable();
+                fresh.Dispose();
+                restoreFactionHistory();
                 LivingWorldMod.Settings.figures = figuresSetting;
                 LivingWorldComponent comp = LivingWorldComponent.Instance;
                 var problems = new List<string>();
                 if (!comp.figures.SequenceEqual(figures)) problems.Add("the test war bands changed the registered figures");
                 comp.figures.Clear();
                 comp.figures.AddRange(figures);
-                comp.chronicle.entries.RemoveAll(e => e.id > chronicleMark);
+                comp.chronicle.Restore(chronicle);
                 foreach (Letter l in Find.LetterStack.LettersListForReading.ToList())
                     if (!letters.Contains(l)) Find.LetterStack.RemoveLetter(l);
                 // Messages first: a message is exempt from the archive's culling while it is live, so the archive is rebuilt with the live list back.
@@ -535,7 +1347,8 @@ namespace LivingWorld.Testing
         private static void RetryResult(string name, string result)
         {
             Log.Message($"[LivingWorld:test] raid retry, {name}: {result}");
-            if (result.StartsWith("FAILED")) retryProblems.Add($"raid retry, {name}: {result}");
+            if (result != "ok" && !result.StartsWith("ok ", StringComparison.Ordinal))
+                retryProblems.Add($"raid retry, {name}: {result}");
         }
 
         /// <summary>One case: a throw is that case's failure (the others still run), and what it queued or left on the map goes.</summary>
@@ -579,7 +1392,7 @@ namespace LivingWorld.Testing
 
         /// <summary>The raiders a test band brought leave again at once (they must not decide the colony's fate; they are plain generated
         /// pawns, the figures being off), and its strength goes home. Does nothing for a band already retired.</summary>
-        private static int RetireBand(Map map, WorldParty band)
+        internal static int RetireBand(Map map, WorldParty band)
         {
             if (band.Destroyed) return 0;
             int raiders = 0;
@@ -623,16 +1436,19 @@ namespace LivingWorld.Testing
         /// <summary>
         /// The war band's raid retry, case by case (normal, bridge). Each runs synchronously on its own war band(s); the bridge's counters and
         /// everything else the bands touch are put back afterwards (see <see cref="Isolation"/>), so only the run's own raids are judged by the
-        /// final checks and the rest of the plan is the plan it would have been. A case fails only when the code under test misbehaves: where
-        /// correct code can end differently by chance (vanilla's empty group maker), that is reported as skipped, with the trace.
+        /// final checks and the rest of the plan is the plan it would have been. A case that cannot demonstrate coverage reports a skip
+        /// with the reason and blocks the plan from passing.
         /// </summary>
         private static void RaidRetryTests()
         {
             retryTested = true;
             Map map = Find.AnyPlayerHomeMap;
-            if (map == null || !Bridge.RaidWorkerSwapped || !LivingWorldMod.Settings.raidsAsWarBands)
+            string missing = map == null ? "no colony map"
+                : !LivingWorldMod.Settings.raidsAsWarBands ? "war bands are disabled"
+                : !Bridge.RaidWorkerSwapped ? "the bridge raid worker is unavailable" : null;
+            if (missing != null)
             {
-                Log.Message("[LivingWorld:test] raid retry tests skipped: no colony map, or war bands are off");
+                RetryResult("suite", "SKIP: " + missing);
                 return;
             }
             List<Faction> enemies = Find.FactionManager.AllFactionsListForReading
@@ -640,7 +1456,7 @@ namespace LivingWorld.Testing
                 .OrderBy(f => Bridge.NearestSettlement(f, map.Tile) is Settlement s ? Find.WorldGrid.ApproxDistanceInTiles(s.Tile, map.Tile) : 9999f).ToList();
             if (enemies.Count == 0)
             {
-                Log.Message("[LivingWorld:test] raid retry tests skipped: no hostile faction with an active town");
+                RetryResult("suite", "SKIP: no hostile faction with an active town");
                 return;
             }
             // The run's forced first failure belongs to the run's own first war band, not to these.
@@ -655,8 +1471,8 @@ namespace LivingWorld.Testing
                 Faction enemy = enemies.FirstOrDefault(f => Bridge.PartiesAllowed(f) && Bridge.PickSource(f, map.Tile, needStrength: true) != null);
                 if (enemy == null)
                 {
-                    RetryResult("held back", "skipped (no war band could set out)");
-                    RetryResult("no way in", "skipped (no war band could set out)");
+                    RetryResult("held back", "SKIP: no war band could set out");
+                    RetryResult("no way in", "SKIP: no war band could set out");
                 }
                 else
                 {
@@ -690,7 +1506,7 @@ namespace LivingWorld.Testing
         {
             if (EdgeCellsField == null || EdgeCellsSizeField == null)
             {
-                RetryResult("edge cell cache", "skipped (CellFinder's cache fields were not found)");
+                RetryResult("edge cell cache", "SKIP: CellFinder's cache fields were not found");
                 return;
             }
             object gameList = EdgeCellsField.GetValue(null);
@@ -740,7 +1556,7 @@ namespace LivingWorld.Testing
         /// compounded the adjusted points, so it failed too; now the second attempt starts from the raw points with the seed cleared.
         /// Also checks that the retry starts from the raw points (EdgeWalkInGroups takes a tenth off the points of every attempt).
         /// The re-rolls are free draws of vanilla's: if every one of them comes up empty anyway (about 0.3 %), correct code ends the same
-        /// way, so that is a skip, never a failure; a retry that keeps the seed, changes the arrival or gives up early is a failure.
+        /// way. That skips the case and blocks a passing verdict. A retry that keeps the seed, changes the arrival or gives up early fails the case.
         /// </summary>
         private static void SeededRegression(Map map, List<Faction> enemies)
         {
@@ -762,15 +1578,15 @@ namespace LivingWorld.Testing
             if (enemy == null)
             {
                 string why = anyEmptyMaker ? "no war band could set out" : "no hostile faction has a group maker that yields nobody at these points";
-                RetryResult("seeded regression", "skipped (" + why + ")");
-                RetryResult("points restored", "skipped (" + why + ")");
+                RetryResult("seeded regression", "SKIP: " + why);
+                RetryResult("points restored", "SKIP: " + why);
                 return;
             }
             WorldParty band = DispatchBand(map, enemy, points, PawnsArrivalModeDefOf.EdgeWalkInGroups, seed);
             if (band == null)
             {
-                RetryResult("seeded regression", "skipped (the war band did not set out)");
-                RetryResult("points restored", "skipped (the war band did not set out)");
+                RetryResult("seeded regression", "SKIP: the war band did not set out");
+                RetryResult("points restored", "SKIP: the war band did not set out");
                 return;
             }
             Bridge.RaidAttempts.Clear();
@@ -782,8 +1598,8 @@ namespace LivingWorld.Testing
             if (attempts.Count == 0 || attempts[0].result == DeferredOutcome.Done)
             {
                 // The draw did not repeat (an age restriction changed the points): nothing was reproduced, which is said, not passed.
-                RetryResult("seeded regression", $"skipped, the first attempt did not fail ({header}: {trace})");
-                RetryResult("points restored", "skipped, the first attempt did not fail");
+                RetryResult("seeded regression", $"SKIP: the first attempt did not fail ({header}: {trace})");
+                RetryResult("points restored", "SKIP: the first attempt did not fail");
                 return;
             }
             Bridge.RaidAttempt first = attempts[0];
@@ -796,13 +1612,13 @@ namespace LivingWorld.Testing
             else if (later.Any(a => a.arrival != first.arrival)) regression = $"FAILED, a retry changed the arrival {detail}";
             else if (later[later.Count - 1].result != DeferredOutcome.Done)
                 regression = attempts.Count == 1 + SpecRerolls && later.All(a => a.result == DeferredOutcome.NoPawns)
-                    ? $"skipped, every re-roll drew the empty maker too (chance, about 0.3 %) {detail}"
+                    ? $"SKIP: every re-roll drew the empty maker too (chance, about 0.3 %) {detail}"
                     : $"FAILED, the raid did not come: {outcome} after {attempts.Count} attempts, the spec rolls up to {1 + SpecRerolls} times {detail}";
             else if (!ok || outcome != DeferredOutcome.Done) regression = $"FAILED, the last attempt came but the outcome is {outcome} {detail}";
             else if (raiders == 0) regression = $"FAILED, the raid came without pawns {detail}";
             else regression = $"ok {detail}";
             RetryResult("seeded regression", regression);
-            string restored = Mathf.Approximately(first.pointsAfter, first.points) ? "skipped, the failed attempt left the points as they were"
+            string restored = Mathf.Approximately(first.pointsAfter, first.points) ? "SKIP: the failed attempt left the points as they were"
                 : later.Count == 0 ? "FAILED, no second attempt to start from the raw points"
                 : later.Any(a => !Mathf.Approximately(a.points, points)) ? $"FAILED, a retry started from {later.First(a => !Mathf.Approximately(a.points, points)).points:F0} points, not the raw {points:F0} (first attempt left {first.pointsAfter:F0})"
                 : "ok";
@@ -821,11 +1637,22 @@ namespace LivingWorld.Testing
             WorldParty band = DispatchBand(map, enemy, 150f, PawnsArrivalModeDefOf.EdgeWalkInGroups, null, strongest?.Settlement.ID);
             if (band == null)
             {
-                RetryResult("held back", "skipped (the war band did not set out)");
+                RetryResult("held back", "SKIP: the war band did not set out");
+                return;
+            }
+            float paid = band.strengthPaid;
+            if (paid <= 0f)
+            {
+                RetryResult("held back", $"SKIP: the war band paid no garrison strength ({band.Origin?.Label})");
                 return;
             }
             CompSettlementLife life = band.Origin?.GetComponent<CompSettlementLife>();
-            float garrisonAfterDispatch = life?.garrison ?? 0f;
+            if (life == null || !life.initialized)
+            {
+                RetryResult("held back", "FAILED, the paying town has no initialized garrison");
+                return;
+            }
+            float garrisonAfterDispatch = life.garrison;
             BridgeStats stats = BridgeStats.Take();
             Bridge.RaidAttempts.Clear();
             for (int i = 0; i < 1 + SpecRerolls; i++) Bridge.TestRaidFaults.Enqueue(DeferredOutcome.NoPawns);
@@ -842,14 +1669,15 @@ namespace LivingWorld.Testing
             if (band.phase != PartyPhase.Returning) problems.Add($"phase {band.phase}");
             if (band.deferredParms != null) problems.Add("deferredParms kept");
             // What went home is what it took: the band's own way home (ArrivedHome) puts it all back into the garrison.
-            if (!band.Destroyed && life != null && life.initialized && band.strengthPaid > 0f)
+            if (band.Destroyed) problems.Add("the band was destroyed before it could return its strength");
+            else
             {
                 band.kind.Worker.ArrivedHome(band);
-                if (!Mathf.Approximately(life.garrison, garrisonAfterDispatch + band.strengthPaid))
-                    problems.Add($"garrison {life.garrison:F0} after the band came home, expected {garrisonAfterDispatch + band.strengthPaid:F0} (took {band.strengthPaid:F0})");
+                if (!Mathf.Approximately(life.garrison, garrisonAfterDispatch + paid))
+                    problems.Add($"garrison {life.garrison:F0} after the band came home, expected {garrisonAfterDispatch + paid:F0} (took {paid:F0})");
                 band.Disband();
             }
-            RetryResult("held back", problems.Count == 0 ? $"ok (paid {band.strengthPaid:F0}, {enemy.Name})" : "FAILED, " + string.Join("; ", problems));
+            RetryResult("held back", problems.Count == 0 ? $"ok (paid {paid:F0}, {enemy.Name})" : "FAILED, " + string.Join("; ", problems));
         }
 
         /// <summary>
@@ -864,7 +1692,7 @@ namespace LivingWorld.Testing
             WorldParty band = DispatchBand(map, enemy, 150f, PawnsArrivalModeDefOf.EdgeWalkInGroups, null);
             if (band == null)
             {
-                RetryResult("no way in", "skipped (the war band did not set out)");
+                RetryResult("no way in", "SKIP: the war band did not set out");
             }
             else
             {
@@ -879,10 +1707,10 @@ namespace LivingWorld.Testing
                 else if (attempts.Count < 2) result = $"FAILED, no way in was not tried again: {outcome} ({trace})";
                 else if (DefDatabase<PawnsArrivalModeDef>.GetNamedSilentFail(attempts[1].arrival)?.walkIn != true) result = $"FAILED, the re-pick was {attempts[1].arrival}, not a walk-in mode ({trace})";
                 else if (attempts.Skip(2).Any(a => a.arrival != attempts[1].arrival)) result = $"FAILED, a re-roll changed the arrival ({trace})";
-                else if (attempts[1].result == DeferredOutcome.NoWayIn) result = $"skipped, the colony map cannot be entered on foot either ({trace})";
+                else if (attempts[1].result == DeferredOutcome.NoWayIn) result = $"SKIP: the colony map cannot be entered on foot either ({trace})";
                 else if (attempts[attempts.Count - 1].result != DeferredOutcome.Done)
                     result = attempts.Count == 2 + SpecRerolls && attempts.Skip(1).All(a => a.result == DeferredOutcome.NoPawns)
-                        ? $"skipped, every draw of the re-picked arrival came up empty (chance, about 0.02 %) ({trace})"
+                        ? $"SKIP: every draw of the re-picked arrival came up empty (chance, about 0.02 %) ({trace})"
                         : $"FAILED, the raid did not come: {outcome} ({trace})";
                 else if (!ok || outcome != DeferredOutcome.Done) result = $"FAILED, the last attempt came but the outcome is {outcome} ({trace})";
                 else if (raiders == 0) result = $"FAILED, the raid came without pawns ({trace})";
@@ -894,7 +1722,7 @@ namespace LivingWorld.Testing
             band = DispatchBand(map, enemy, 150f, PawnsArrivalModeDefOf.EdgeWalkInGroups, null);
             if (band == null)
             {
-                RetryResult("no way in, both blocked", "skipped (the second war band did not set out)");
+                RetryResult("no way in, both blocked", "SKIP: the second war band did not set out");
                 return;
             }
             var problems = new List<string>();
@@ -915,40 +1743,96 @@ namespace LivingWorld.Testing
             RetryResult("no way in, both blocked", problems.Count == 0 ? "ok" : "FAILED, " + string.Join("; ", problems));
         }
 
-        /// <summary>A friendly town nearby is made well-disposed and sends a neighbourly visit.</summary>
+        /// <summary>A nearby fixture town holds a fair and the daily neighbour check dispatches a party.</summary>
         private static void ForceNeighbourVisit()
         {
             neighboured = true;
-            Map map = Find.AnyPlayerHomeMap;
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
-            CompSettlementLife near = comp.activeSettlements
-                .Where(s => !s.Settlement.Faction.HostileTo(Faction.OfPlayer) && !s.Settlement.Faction.def.permanentEnemy && Neighbours.CanSendAnyone(s.Settlement.Faction, map)
-                            && Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, map.Tile) <= Neighbourhood.Radius(map.Tile, Neighbours.Range))
-                .OrderBy(s => Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, map.Tile)).FirstOrDefault();
-            // Vanilla's visitor and trader incidents do nothing (and report success) with no colonist on the map: the small test colony can be dead by now.
-            if (map.mapPawns.FreeColonistsSpawnedCount == 0)
+            var result = new InviteCaseResult();
+            Map map = Neighbourhood.Home;
+            if (map == null || map.mapPawns.FreeColonistsSpawnedCount == 0)
+                result.Missing("a surface home with a free colonist");
+            else if (map.GameConditionManager.ActiveConditions.FirstOrDefault(c => c.def.preventNeutralVisitors) is GameCondition blocker)
+                result.Missing($"neutral arrivals are blocked by {blocker.def.defName}");
+            else if (!LivingWorldMod.Settings.worldParties || WorldParty.All.Count >= LivingWorldMod.Settings.maxParties)
+                result.Missing("room for a world party");
+            else
             {
-                neighbourResult = "skipped (no free colonists on the home map)";
-                Log.Message($"[LivingWorld:test] neighbourly visit {neighbourResult}");
-                return;
+                Faction faction = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => CanSupplyVisits(f, map)
+                    && !NeutralGroupIncidentUtility.AnyBlockingHostileLord(map, f));
+                if (faction == null) result.Missing("a friendly faction whose visitor worker can send to the colony");
+                else
+                {
+                    try { CheckNeighbourVisit(map, faction, result); }
+                    catch (Exception e) { result.errors.Add(e.ToString()); }
+                }
             }
-            if (near == null)
+            neighbourResult = result.Outcome + (result.Outcome == "PASS" ? "" : ": " + string.Join("; ", result.errors.Concat(result.missing)));
+            Log.Message($"[LivingWorld:test] neighbourly visit {neighbourResult}");
+        }
+
+        private static void CheckNeighbourVisit(Map map, Faction faction, InviteCaseResult result)
+        {
+            using var fixture = new InviteFixture();
+            var comp = fixture.comp;
+            ChronicleLog.State chronicle = comp.chronicle.Snapshot();
+            var recent = (List<IncidentDef>)AccessTools.Field(typeof(StoryState), "recentRandomIncidents").GetValue(map.StoryState);
+            var recentBefore = recent.ToList();
+            var questTick = AccessTools.Field(typeof(Storyteller), "lastQuestGiverTraderTick");
+            object previousQuestTick = questTick.GetValue(Find.Storyteller);
+            Traverse rangeCache = Traverse.Create(typeof(Neighbourhood));
+            var rangeFields = new[] { rangeCache.Field("cachedTile"), rangeCache.Field("cachedTick"), rangeCache.Field("cachedReach") };
+            object[] rangeBefore = rangeFields.Select(field => field.GetValue()).ToArray();
+            AidMark mark = AidMark.Take(map, departedPawns: true);
+            try
             {
-                neighbourResult = "skipped (no friendly town in range)";
-                Log.Message($"[LivingWorld:test] neighbourly visit {neighbourResult}");
-                return;
+                CompSettlementLife town = fixture.AddTown(faction, result, "Neighbour visit test town");
+                if (town == null) return;
+                fixture.ClearFireCaches();
+                int letters = Find.LetterStack.LettersListForReading.Count;
+                Shocks.StartFair(comp, town);
+                result.Check(town.FairOn && Find.LetterStack.LettersListForReading.Count > letters, "the fair started and sent an invitation");
+
+                comp.lastNeighbourVisitTick = FactionState.Never;
+                // Give the weighted daily selection one candidate so the fair town must be chosen.
+                CompSettlementLife[] active = comp.activeSettlements.ToArray();
+                HashSet<WorldParty> beforeDispatch;
+                int traffic, sent;
+                try
+                {
+                    comp.activeSettlements.Clear();
+                    comp.activeSettlements.Add(town);
+                    beforeDispatch = new HashSet<WorldParty>(WorldParty.All);
+                    traffic = Bridge.StatMerchants + Bridge.StatVisitors;
+                    sent = Neighbours.StatSent;
+                    Neighbours.DailyCheck(comp, force: true);
+                }
+                finally
+                {
+                    comp.activeSettlements.Clear();
+                    comp.activeSettlements.AddRange(active);
+                }
+                int townId = town.Settlement.ID;
+                WorldParty[] dispatched = WorldParty.All.Where(p => !beforeDispatch.Contains(p)).ToArray();
+                result.Check(Neighbours.StatSent > sent && Bridge.StatMerchants + Bridge.StatVisitors > traffic
+                    && dispatched.Length == 1 && dispatched[0].originId == townId
+                    && dispatched[0].phase == PartyPhase.Outbound && dispatched[0].destinationId == map.Parent.ID
+                    && dispatched[0].deferredParms?.target == map
+                    && (dispatched[0].kind == LWPartyDefOf.LW_Merchants || dispatched[0].kind == LWPartyDefOf.LW_Visitors),
+                    $"expected exactly one outbound visiting or trading party from fair town {townId} to the colony");
+                Log.Message($"[LivingWorld:test] neighbour fixture town {townId}; sent {Neighbours.StatSent - sent}, party origins [{string.Join(", ", dispatched.Select(p => p.originId))}]");
             }
-            Faction fac = near.Settlement.Faction;
-            int letters = Find.LetterStack.LettersListForReading.Count;
-            Shocks.StartFair(comp, near);
-            if (!near.FairOn || Find.LetterStack.LettersListForReading.Count <= letters) neighbourResult = "FAILED (fair not started or no invitation)";
-            if (fac.PlayerGoodwill < 40) fac.TryAffectGoodwillWith(Faction.OfPlayer, 40 - fac.PlayerGoodwill, canSendMessage: false, canSendHostilityLetter: false);
-            int before = Bridge.StatMerchants + Bridge.StatVisitors, sent = Neighbours.StatSent;
-            comp.lastNeighbourVisitTick = FactionState.Never;
-            Neighbours.DailyCheck(comp, force: true);
-            if (neighbourResult == null) neighbourResult = Neighbours.StatSent > sent && Bridge.StatMerchants + Bridge.StatVisitors > before ? "ok"
-                : $"FAILED (sent {Neighbours.StatSent - sent}, parties {Bridge.StatMerchants + Bridge.StatVisitors - before})";
-            Log.Message($"[LivingWorld:test] neighbourly visit from {near.Settlement.Label}: {neighbourResult}");
+            finally
+            {
+                try { mark.Cleanup(map); }
+                finally
+                {
+                    comp.chronicle.Restore(chronicle);
+                    recent.Clear();
+                    recent.AddRange(recentBefore);
+                    questTick.SetValue(Find.Storyteller, previousQuestTick);
+                    for (int i = 0; i < rangeFields.Length; i++) rangeFields[i].SetValue(rangeBefore[i]);
+                }
+            }
         }
 
         /// <summary>intercept: a colonist caravan waits a few tiles ahead on the war band's route.</summary>
@@ -1034,6 +1918,8 @@ namespace LivingWorld.Testing
             {
                 if (!roadTraded) yield return "caravan never met the merchants";
                 else if (roadTradeResult == null || roadTradeResult.StartsWith("FAILED") || roadTradeResult.StartsWith("merchants had")) yield return "road trade: " + roadTradeResult;
+                string adviceProblem = CommsHubChecks.Run("selected town", TownMarketAdviceChecks.Check, "market advice");
+                if (adviceProblem != null) yield return adviceProblem;
                 yield break;
             }
             if (AutoTest.Plan == "ambush")
@@ -1052,17 +1938,18 @@ namespace LivingWorld.Testing
                 if (f.visits >= 2) returning++;
                 Log.Message($"[LivingWorld:test] figure at end: {f.name} ({f.role}, {f.homeName}) status={f.status} visits={f.visits} deeds={f.deeds.Count}");
             }
-            if ((AutoTest.Plan == "normal" || AutoTest.Plan == "hospitality" || AutoTest.Plan == "spaceports") && Bridge.StatTradesArrived > 0)
+            if (AutoTest.Plan == "normal" || AutoTest.Plan == "hospitality" || AutoTest.Plan == "spaceports")
             {
                 if (figures == 0) yield return "no figures registered";
-                // Only testable if someone could be called back (a raid may kill every figure first).
-                else if (returning == 0 && refired.Count > 0 && colonyWiped) Log.Message("[LivingWorld:test] recurring figures skipped: the colony was wiped out before the second visits arrived");
+                else if (returning == 0 && refired.Count > 0 && colonyWiped) yield return "recurring figures SKIP: the colony was wiped out before the second visits arrived";
                 else if (returning == 0 && refired.Count > 0) yield return "no figure came back for a second visit";
-                else if (returning == 0) Log.Message("[LivingWorld:test] recurring figures skipped: no figure was free to be called back");
+                else if (returning == 0) yield return "recurring figures SKIP: no figure was free to be called back";
             }
+            if (AutoTest.Plan == "normal" && returnVisitsPassed != 2)
+                yield return $"recurring traveller: {returnVisitsPassed}/2 checks passed";
             foreach (string p in probeProblems) yield return p;
-            if (AutoTest.Plan == "normal" && neighbourResult != null && neighbourResult.StartsWith("FAILED")) yield return "neighbourly visit " + neighbourResult;
-            if (ropeResult != null && ropeResult.StartsWith("FAILED")) yield return "rope swap " + ropeResult;
+            if (AutoTest.Plan == "normal" && neighbourResult != "PASS") yield return "neighbourly visit " + (neighbourResult ?? "SKIP: fixture never ran");
+            if (AutoTest.Plan == "normal" && ropeResult != "ok") yield return "rope swap " + (ropeResult ?? "SKIP: fixture never ran");
             Figure ordered = commissionFigure >= 0 ? Figures.ById(commissionFigure) : null;
             if (inspectText != null && (!inspectText.Contains("LW_Inspect_From".Translate("", "").Resolve().Trim().Split(' ')[0]) || !inspectText.Contains("Ordered")))
                 yield return "merchant inspect pane lacks the world's lines";
@@ -1070,8 +1957,10 @@ namespace LivingWorld.Testing
             {
                 (string problem, string skip) = CommissionVerdict(ordered.name, ordered.visits, ordered.pawn?.Dead != true, ordered.commissionDef != null, commissionPaid);
                 if (problem != null) yield return problem;
-                if (skip != null) Log.Message("[LivingWorld:test] " + skip);
+                if (skip != null) yield return "SKIP: " + skip;
             }
+            else if (AutoTest.Plan == "normal")
+                yield return commissionTaken ? "commission: the merchant for the accepted order is missing" : "commission SKIP: no merchant order to accept";
             if (audienceResult == "FAILED") yield return "ruler audience: accepting the proposal had no effect";
             // The audience letter is only checked in plan normal.
             if (AutoTest.Plan == "normal" && Figures.StatRulerVisits > 0 && !audienceTested) yield return "a ruler visited but no audience letter came";
@@ -1098,13 +1987,18 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan != "bridge" && AutoTest.Plan != "normal" && AutoTest.Plan != "hospitality" && AutoTest.Plan != "spaceports") yield break;
             if (AutoTest.Plan == "normal" || AutoTest.Plan == "bridge")
             {
-                if (!retryTested) yield return "the raid retry tests never ran";
+                if (!retryTested) yield return "raid retry SKIP: fixtures never ran";
                 foreach (string p in retryProblems) yield return p;
             }
             if (AutoTest.Plan == "normal")
             {
                 Log.Message($"[LivingWorld:test] raid retries: {Bridge.StatRaidRetries}, raids arrived {Bridge.StatRaidsArrived}");
                 if (Bridge.StatRaidsArrived > 0 && Bridge.StatRaidRetries == 0) yield return "the forced raid failure never went through the retry";
+                if (!normalRaidOutboundSaved) yield return "normal raid save check never saw an outbound fixture band";
+                foreach (string problem in NormalRaidReturnProblems()) yield return problem;
+                int colonists = Find.AnyPlayerHomeMap?.mapPawns.FreeColonistsSpawnedCount ?? 0;
+                Log.Message($"[LivingWorld:test] colony survived with {colonists} free colonists");
+                if (colonyWiped || colonists == 0) yield return "the normal colony did not survive";
             }
             if (Bridge.StatWarBands == 0) yield return "no war band dispatched";
             else if (Bridge.StatRaidsArrived == 0 && (Bridge.StatRaidNoWayIn > 0 || Bridge.StatRaidNoPawns > 0 || Bridge.StatWarBandsTurnedBack > 0))

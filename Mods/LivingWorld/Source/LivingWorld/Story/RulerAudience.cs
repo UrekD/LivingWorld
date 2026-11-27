@@ -141,6 +141,7 @@ namespace LivingWorld
 
         public static void Accept(ChoiceLetter_RulerAudience l)
         {
+            if (LivingWorldComponent.Instance?.CanAllocate != true) return;
             Remember(l, accepted: true);
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Faction f = l.faction;
@@ -216,7 +217,7 @@ namespace LivingWorld
         {
             get
             {
-                if (ArchivedOnly)
+                if (ArchivedOnly || LivingWorldComponent.Instance?.CanAllocate != true)
                 {
                     yield return Option_Close;
                     yield break;
@@ -250,7 +251,7 @@ namespace LivingWorld
         public override void Removed()
         {
             base.Removed();
-            if (answered) return;
+            if (answered || LivingWorldComponent.Instance?.CanAllocate != true) return;
             answered = true;
             if (proposal == AudienceProposal.Gift) RulerAudience.Accept(this);
             else RulerAudience.Decline(this);

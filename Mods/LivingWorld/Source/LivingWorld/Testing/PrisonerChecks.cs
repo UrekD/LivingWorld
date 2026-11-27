@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
@@ -15,14 +16,439 @@ namespace LivingWorld.Testing
     public static partial class PrisonerChecks
     {
         private static readonly List<string> problems = new List<string>();
+        private static bool custodyCleanupFailed;
+        internal static Action<WorldParty, Pawn, WorldParty.CustodyBoundary> CustodyFault { get; private set; }
+
+        private static void FixtureSkip(string check, string reason)
+        {
+            string result = $"{check} SKIP {reason}";
+            Log.Message("[LivingWorld:test] " + result);
+            problems.Add(result);
+        }
 
         public static void Register()
         {
             if (AutoTest.Plan != "prisoners") return;
+            AutoTest.OnBegin.Add(() => CustodyChecks(saving: false));
             AutoTest.OnBegin.Add(Run);
+            AutoTest.BeforeSave.Add(() =>
+            {
+                if (custodyCleanupFailed) throw new InvalidOperationException("Custody fixture cleanup was incomplete. Halfway save refused.");
+            });
             AutoTest.BeforeSave.Add(HostageBeforeSave);
             AutoTest.AfterReload.Add(HostageAfterReload);
+            AutoTest.BeforeSave.Add(AbroadBeforeSave);
+            AutoTest.AfterReload.Add(AbroadAfterReload);
+            AutoTest.BeforeSave.Add(BountyBeforeSave);
+            AutoTest.AfterReload.Add(BountyAfterReload);
+            AutoTest.BeforeSave.Add(WarDeadBeforeSave);
+            AutoTest.AfterReload.Add(WarDeadAfterReload);
+            AutoTest.BeforeSave.Add(() => CustodyChecks(saving: true));
+            AutoTest.AfterReload.Add(CustodyAfterReload);
             AutoTest.Checks.Add(() => problems);
+        }
+
+        private static void CustodyChecks(bool saving)
+        {
+            (string name, System.Action<CustodyFixture> run)[] cases = saving ?
+            [
+                ("retry-stock-rejected", x => x.CheckDurableArrivalRetry(rejectStock: true)),
+                ("retry-registration-rejected", x => x.CheckDurableArrivalRetry(rejectBothAdds: true)),
+                ("silver-lister-interrupted", x => x.CheckSilverListerInterruption())
+            ] :
+            [
+                ("board-gap", x =>
+                {
+                    Pawn pawn = x.SpawnPawn();
+                    IntVec3 cell = pawn.Position;
+                    x.Arm(pawn, WorldParty.CustodyBoundary.BoardDespawned, () => x.Unowned(pawn));
+                    x.Require(!x.Party.Board(pawn), "boarding succeeded after the interruption");
+                    x.Require(pawn.Map == x.Map && pawn.Position == cell && x.OneOwner(pawn, x.Map.GetDirectlyHeldThings()), "departure cell did not regain custody");
+                }),
+                ("board-foreign", x =>
+                {
+                    Pawn pawn = x.SpawnPawn();
+                    ThingOwner foreign = x.SpawnPawn().carryTracker.GetDirectlyHeldThings();
+                    WorldParty other = x.Launch();
+                    x.Arm(pawn, WorldParty.CustodyBoundary.BoardDespawned, () => x.Unowned(pawn), () =>
+                    {
+                        x.Require(!other.Board(pawn), "another party reentered boarding for the same pawn");
+                        x.Require(foreign.TryAdd(pawn), "the live carrier did not take custody");
+                    });
+                    x.Require(!x.Party.Board(pawn) && x.OneOwner(pawn, foreign), "boarding disturbed the live carrier's custody");
+                    x.Require(!x.Stock.Any() && !other.Passengers.Any(), "boarding left a partial party");
+                }),
+                ("board-committed", x =>
+                {
+                    Pawn pawn = x.SpawnPawn();
+                    x.Arm(pawn, WorldParty.CustodyBoundary.BoardInserted, () => x.OneOwner(pawn, x.Stock));
+                    x.Require(x.Party.Board(pawn) && x.OneOwner(pawn, x.Stock), "committed boarding did not return true with the exact pawn in stock");
+                }),
+                ("disembark-retry", x =>
+                {
+                    Pawn earlier = x.BoardPawn();
+                    Pawn pawn = x.BoardPawn();
+                    x.Arm(pawn, WorldParty.CustodyBoundary.DisembarkRemoved,
+                        () => x.Unowned(pawn) && x.OneOwner(earlier, x.Map.GetDirectlyHeldThings()));
+                    var arrived = x.Party.Disembark(x.Map);
+                    x.Require(arrived.SequenceEqual(new[] { earlier }) && x.OneOwner(earlier, x.Map.GetDirectlyHeldThings()) && x.OneOwner(pawn, x.Stock),
+                        "interrupted return lost the earlier arrival or the retained passenger");
+                    x.Require(x.Party.Disembark(x.Map).SequenceEqual(new[] { pawn }) && x.OneOwner(pawn, x.Map.GetDirectlyHeldThings()) && !x.Stock.Any(),
+                        "retry did not return the retained passenger exactly once");
+                }),
+                ("caravan-insertion", x =>
+                {
+                    Pawn pawn = x.BoardPawn();
+                    Caravan stage = null;
+                    x.Arm(pawn, WorldParty.CustodyBoundary.CaravanInserted, () =>
+                    {
+                        stage = pawn.holdingOwner?.Owner as Caravan;
+                        return x.IsFixtureCaravan(stage) && x.OneOwner(pawn, stage.GetDirectlyHeldThings(), incompleteCaravan: true);
+                    });
+                    x.Party.ReleaseToWorld();
+                    x.Require(x.IsFixtureCaravan(stage) && x.OneOwner(pawn, stage.GetDirectlyHeldThings()) && Find.WorldPawns.Contains(pawn)
+                        && !x.Stock.Any(), "the registered caravan and its pawn reference were not completed");
+                }),
+                ("world-fallback", x =>
+                {
+                    Pawn pawn = x.BoardPawn();
+                    Caravan stage = null;
+                    x.Arm(pawn, WorldParty.CustodyBoundary.BeforeCaravanInsert, () =>
+                    {
+                        stage = Find.WorldObjects.Caravans.SingleOrDefault(x.IsFixtureCaravan);
+                        return stage != null && !stage.PawnsListForReading.Any() && x.Unowned(pawn);
+                    });
+                    x.Party.ReleaseToWorld();
+                    x.Require(stage.Destroyed && !Find.WorldObjects.Contains(stage) && !x.Stock.Any() && x.OneOwner(pawn, null) && Find.WorldPawns.ForcefullyKeptPawns.Contains(pawn),
+                        "fallback did not register the exact pawn and remove its empty caravan stage");
+                }),
+                ("corpse-retry", x =>
+                {
+                    Pawn pawn = x.BoardPawn();
+                    // Build the vanilla corpse state without running funeral, mood, or death-letter callbacks.
+                    x.Require(x.Stock.Remove(pawn), "could not remove the fixture pawn to create its corpse");
+                    pawn.health.SetDead();
+                    Corpse corpse = pawn.MakeCorpse(null, null);
+                    x.Corpses.Add(corpse);
+                    x.Require(corpse != null && x.Stock.TryAdd(corpse, canMergeWithExistingStacks: false), "could not place the fixture corpse in party stock");
+                    pawn.Destroy(DestroyMode.KillFinalize);
+                    x.Require(pawn.Dead && pawn.Destroyed && !pawn.Discarded && x.Stock.Any(t => ReferenceEquals(t, corpse))
+                        && x.In(pawn, corpse.GetDirectlyHeldThings()), "fixture death did not leave the exact dead pawn in its corpse");
+                    if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
+                    x.Require(x.OneOwner(pawn, corpse.GetDirectlyHeldThings()), "fixture corpse did not have exclusive custody before release");
+                    x.Arm(pawn, WorldParty.CustodyBoundary.BeforeWorldRegistration,
+                        () => corpse.InnerPawn == null && x.Stock.Any(t => ReferenceEquals(t, corpse)) && x.Unowned(pawn));
+                    System.Exception failure = null;
+                    try { x.Party.ReleaseToWorld(); }
+                    catch (System.Exception ex) { failure = ex; }
+                    x.Require(failure != null && !corpse.Destroyed && ReferenceEquals(corpse.InnerPawn, pawn) && x.In(pawn, corpse.GetDirectlyHeldThings())
+                        && x.Stock.Any(t => ReferenceEquals(t, corpse)), "failed registry handoff did not restore the inner pawn to its retained corpse");
+                    x.Party.ReleaseToWorld();
+                    x.Require(corpse.Destroyed && !x.Stock.Any() && x.OneOwner(pawn, null) && Find.WorldPawns.ForcefullyKeptPawns.Contains(pawn),
+                        "retry did not register the inner pawn and clear the corpse shell");
+                }),
+                ("removal-notification", x =>
+                {
+                    Pawn pawn = x.BoardPawn();
+                    x.Arm(pawn, WorldParty.CustodyBoundary.RemovalNotification,
+                        () => !Find.WorldObjects.Contains(x.Party) && x.IsFixtureCaravan(pawn.holdingOwner?.Owner as Caravan)
+                            && x.OneOwner(pawn, pawn.holdingOwner));
+                    Find.WorldObjects.Remove(x.Party);
+                    ThingOwner owner = pawn.holdingOwner;
+                    x.Require(x.IsFixtureCaravan(owner?.Owner as Caravan) && Find.WorldPawns.Contains(pawn) && x.OneOwner(pawn, owner)
+                        && !x.Stock.Any() && !Find.WorldObjects.Contains(x.Party) && !WorldParty.All.Contains(x.Party),
+                        "notification failure blocked passenger rescue or left the party registered");
+                }),
+                ("disband-notification", x =>
+                {
+                    Pawn pawn = x.BoardPawn();
+                    x.Party.Tile = x.Map.Tile;
+                    x.Arm(pawn, WorldParty.CustodyBoundary.RemovalNotification,
+                        () => !Find.WorldObjects.Contains(x.Party) && x.OneOwner(pawn, x.Map.GetDirectlyHeldThings()),
+                        () => pawn.DeSpawn(), matchPassenger: false);
+                    try { x.Party.Disband(); }
+                    catch (System.InvalidOperationException)
+                    {
+                        x.Require(!x.Party.Destroyed && x.Party.Spawned && x.OneOwner(pawn, x.Stock),
+                            "failed disband did not restore the live party and its passenger");
+                        x.Party.Disband();
+                    }
+                    x.Require(x.Party.Destroyed && (x.OneOwner(pawn, null) || x.OneOwner(pawn, x.Map.GetDirectlyHeldThings())),
+                        "disband removed the party and orphaned the evacuated passenger");
+                }),
+                ("arrival-pay-once", x => x.CheckArrivalPayOnce()),
+                ("removal-retry", x => x.CheckRemovalRetry(() => Find.WorldObjects.Remove(x.Party))),
+                ("preparation-retry", x => x.CheckRemovalRetry(() => Abroad.RecoverPassengers(x.Party))),
+                ("preparation-notification", x => x.CheckPreparationNotification()),
+                ("durable-arrival-retry", x => x.CheckDurableArrivalRetry()),
+                ("failed-map-removal", x => x.CheckFailedMapRemoval()),
+                ("interrupted-silver-placement", x => x.CheckInterruptedSilverPlacement())
+            ];
+            foreach (var (name, run) in cases)
+            {
+                Map map = Neighbourhood.Home;
+                Faction player = Faction.OfPlayer;
+                PlanetTile road = Find.WorldObjects.Settlements.Select(t => t.Tile).FirstOrDefault(t => t != map?.Tile
+                    && Invitations.TrySurfaceTile(t, out _) && t.LayerDef.canFormCaravans && Find.World.pathGrid.Passable(t), PlanetTile.Invalid);
+                if (map?.Parent is not Settlement home || !Invitations.GoodHome(map) || player == null || !road.Valid
+                    || LWPartyDefOf.LW_Envoy == null || !CellFinder.TryFindRandomCellNear(map.Center, map, 10, c => c.Standable(map), out IntVec3 cell))
+                {
+                    if (saving) problems.Add($"custody {name}: no valid home or road for the save fixture");
+                    Log.Message($"[LivingWorld:test] custody {name} SKIP (needs a registered player settlement map, a standable cell, the envoy def, and a passable off-home surface tile)");
+                    continue;
+                }
+                var fixture = new CustodyFixture(map, home, road, cell);
+                string failed = null;
+                Rand.PushState();
+                try
+                {
+                    fixture.Party = fixture.Launch();
+                    run(fixture);
+                    if (saving) fixture.RetainForReload(name);
+                }
+                catch (System.Exception ex) { failed = $"{ex.Message} ({ex.TargetSite?.DeclaringType?.Name}.{ex.TargetSite?.Name})"; }
+                finally
+                {
+                    try { if (!fixture.AwaitingReload) fixture.Cleanup(); }
+                    catch (System.Exception ex)
+                    {
+                        custodyCleanupFailed = true;
+                        failed = $"{failed} cleanup: {ex}";
+                    }
+                    finally { Rand.PopState(); }
+                }
+                if (fixture.AwaitingReload) continue;
+                if (fixture.Hits != fixture.ExpectedHits || !fixture.Witnessed)
+                    failed = $"{failed} expected {fixture.ExpectedHits} exact boundary hits";
+                if (failed != null) problems.Add($"custody {name}: {failed.Trim()}");
+                Log.Message($"[LivingWorld:test] custody {name} {(failed == null ? "PASS" : "FAIL")} (hits={fixture.Hits}, exact={fixture.Witnessed}) {failed?.Trim()}");
+            }
+        }
+
+        private sealed partial class CustodyFixture
+        {
+            internal readonly Map Map;
+            private readonly Settlement home;
+            private readonly PlanetTile road;
+            private readonly IntVec3 cell;
+            private readonly World world = Find.World;
+            private readonly bool gameEnding = Find.GameEnder.gameEnding;
+            private readonly HashSet<Caravan> priorCaravans = Find.WorldObjects.Caravans.ToHashSet();
+            private readonly HashSet<Letter> priorLetters = CurrentLetters().ToHashSet();
+            private readonly List<Pawn> pawns = new();
+            private readonly List<WorldParty> parties = new();
+            internal readonly List<Corpse> Corpses = new();
+            private Dictionary<Thing, int> silverBefore;
+            private System.Exception injected;
+            internal WorldParty Party;
+            internal int Hits;
+            internal int ExpectedHits = 1;
+            internal bool Witnessed;
+            internal ThingOwner Stock => Party.GetDirectlyHeldThings();
+
+            internal CustodyFixture(Map map, Settlement home, PlanetTile road, IntVec3 cell)
+            {
+                Map = map;
+                this.home = home;
+                this.road = road;
+                this.cell = cell;
+            }
+
+            internal WorldParty Launch()
+            {
+                WorldParty party = WorldParty.Launch(LWPartyDefOf.LW_Envoy, Faction.OfPlayer, home, null);
+                parties.Add(party);
+                party.Tile = road;
+                Require(Find.WorldObjects.Contains(party) && WorldParty.All.Contains(party), "fixture party was not registered");
+                return party;
+            }
+
+            internal Pawn SpawnPawn()
+            {
+                var request = new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, PawnGenerationContext.NonPlayer,
+                    forceGenerateNewPawn: true, canGeneratePawnRelations: false);
+                Pawn pawn = PawnGenerator.GeneratePawn(request);
+                pawns.Add(pawn);
+                GenSpawn.Spawn(pawn, cell, Map);
+                Require(pawn.Faction == Faction.OfPlayer && !pawn.Dead && OneOwner(pawn, Map.GetDirectlyHeldThings()), "fixture pawn did not spawn as a living colonist");
+                return pawn;
+            }
+
+            internal Pawn BoardPawn()
+            {
+                Pawn pawn = SpawnPawn();
+                Require(Party.Board(pawn) && OneOwner(pawn, Stock), "fixture passenger did not board");
+                return pawn;
+            }
+
+            internal void Arm(Pawn pawn, WorldParty.CustodyBoundary boundary, System.Func<bool> witness,
+                System.Action whenFired = null, bool matchPassenger = true)
+            {
+                injected = new System.InvalidOperationException($"custody fixture fault at {boundary}");
+                CustodyFault = (party, observed, at) =>
+                {
+                    if (Find.World != world || !ReferenceEquals(party, Party)
+                        || (matchPassenger && observed?.thingIDNumber != pawn.thingIDNumber) || at != boundary) return;
+                    CustodyFault = null;
+                    Hits++;
+                    Witnessed = (!matchPassenger || ReferenceEquals(observed, pawn)) && witness();
+                    whenFired?.Invoke();
+                    throw injected;
+                };
+            }
+
+            internal void CheckArrivalPayOnce()
+            {
+                Pawn pawn = BoardPawn();
+                Party.Tile = Map.Tile;
+                Party.phase = PartyPhase.Returning;
+                Party.mission = (byte)EnvoyMission.PlayerMercenary;
+                Party.silver = 237;
+                silverBefore = SilverStacks().ToDictionary(t => t, t => t.stackCount);
+                ExpectedHits = 2;
+                Witnessed = true;
+                CustodyFault = (party, observed, at) =>
+                {
+                    if (Find.World != world || !ReferenceEquals(party, Party) || !ReferenceEquals(observed, pawn)) return;
+                    if (at == WorldParty.CustodyBoundary.BeforeWorldRegistration)
+                    {
+                        Hits++;
+                        Witnessed &= Unowned(pawn);
+                    }
+                    else if (at != WorldParty.CustodyBoundary.DisembarkRemoved && at != WorldParty.CustodyBoundary.BeforeCaravanInsert)
+                        return;
+                    throw new System.InvalidOperationException("custody fixture repeatedly rejected the returning mercenary");
+                };
+                var tick = HarmonyLib.AccessTools.DeclaredMethod(typeof(WorldParty), "TickInterval");
+                int now = Find.TickManager.TicksGame;
+                int escaped = 0;
+                try
+                {
+                    foreach (int elapsed in new[] { 0, 15, 30, GenDate.TicksPerHour, GenDate.TicksPerHour + 15 })
+                    {
+                        Find.TickManager.DebugSetTicksGame(now + elapsed);
+                        try { tick.Invoke(Party, new object[] { 15 }); }
+                        catch (System.Reflection.TargetInvocationException) { escaped++; }
+                    }
+                    int paid = SilverStacks().Sum(t => t.stackCount) - silverBefore.Values.Sum();
+                    Log.Message($"[LivingWorld:test] custody mercenary retry paid={paid} registry attempts={Hits} escaped={escaped}");
+                    Require(paid == 237 && escaped == 0 && Hits == ExpectedHits && Party.Spawned && OneOwner(pawn, Stock),
+                        "arrival reissued pay, retried too often, or lost its retained passenger");
+                    CustodyFault = null;
+                    Find.TickManager.DebugSetTicksGame(now + GenDate.TicksPerHour * 8);
+                    tick.Invoke(Party, new object[] { 15 });
+                    Require(Party.Destroyed && OneOwner(pawn, Map.GetDirectlyHeldThings())
+                        && SilverStacks().Sum(t => t.stackCount) - silverBefore.Values.Sum() == 237, "recovery did not finish the once-paid arrival");
+                }
+                finally { Find.TickManager.DebugSetTicksGame(now); }
+            }
+
+            private IEnumerable<Thing> SilverStacks() => Map.listerThings.ThingsOfDef(ThingDefOf.Silver);
+
+            internal bool IsFixtureCaravan(Caravan caravan) => caravan != null && !priorCaravans.Contains(caravan)
+                && Find.WorldObjects.Contains(caravan) && caravan.Tile == road && caravan.Faction == Faction.OfPlayer;
+
+            internal bool In(Pawn pawn, ThingOwner owner) => owner != null && ReferenceEquals(pawn.holdingOwner, owner)
+                && owner.Count(t => t.thingIDNumber == pawn.thingIDNumber && ReferenceEquals(pawn, t)) == 1;
+
+            internal bool Unowned(Pawn pawn) => !pawn.Spawned && pawn.holdingOwner == null && !Find.WorldPawns.Contains(pawn)
+                && !Owners(pawn).Any();
+
+            private IEnumerable<ThingOwner> Owners(Pawn pawn)
+            {
+                IEnumerable<ThingOwner> holders = Find.Maps.Select(m => m.GetDirectlyHeldThings())
+                    .Concat(Find.WorldObjects.Caravans.Select(c => c.GetDirectlyHeldThings()))
+                    .Concat(WorldParty.All.Concat(parties).Distinct().Select(p => p.GetDirectlyHeldThings()))
+                    .Concat(pawns.Select(p => p.carryTracker.GetDirectlyHeldThings()))
+                    .Concat(pawns.Select(p => p.Corpse?.GetDirectlyHeldThings()));
+                return holders.Where(h => h != null).SelectMany(h => h.Where(t => t.thingIDNumber == pawn.thingIDNumber).Select(_ => h));
+            }
+
+            internal bool OneOwner(Pawn pawn, ThingOwner expected, bool incompleteCaravan = false)
+            {
+                Pawn[] entries = Find.WorldPawns.AllPawnsAliveOrDead.Where(p => p.thingIDNumber == pawn.thingIDNumber).ToArray();
+                bool inRegistry = entries.Length == 1 && ReferenceEquals(entries[0], pawn);
+                if (expected == null) return !pawn.Spawned && pawn.holdingOwner == null && !Owners(pawn).Any()
+                    && inRegistry;
+                return In(pawn, expected) && Owners(pawn).SequenceEqual(new[] { expected }) && (expected.Owner is Map) == pawn.Spawned
+                    && (expected.Owner is Caravan && !incompleteCaravan ? inRegistry : entries.Length == 0);
+            }
+
+            internal void CheckRemovalRetry(System.Action remove)
+            {
+                Pawn pawn = BoardPawn();
+                var foreign = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => FactionState.IsSimulated(f));
+                Require(foreign != null && !foreign.IsPlayer, "fixture needs a foreign faction");
+                pawn.SetFaction(foreign);
+                Arm(pawn, WorldParty.CustodyBoundary.BeforeWorldRegistration, () => Unowned(pawn));
+                System.Exception failure = null;
+                try { remove(); }
+                catch (System.Exception ex) { failure = ex; }
+                bool CausedByFault(System.Exception ex) => ReferenceEquals(ex, injected)
+                    || (ex is System.AggregateException aggregate ? aggregate.InnerExceptions.Any(CausedByFault) : ex?.InnerException != null && CausedByFault(ex.InnerException));
+                Require(failure != null && CausedByFault(failure) && !Party.Destroyed && Find.WorldObjects.Contains(Party)
+                    && WorldParty.All.Contains(Party) && OneOwner(pawn, Stock), "failed evacuation did not propagate its cause and restore a live retryable party");
+                remove();
+                Require(OneOwner(pawn, null) && !Stock.Any() && !Find.WorldObjects.Contains(Party) && !WorldParty.All.Contains(Party),
+                    "retry did not evacuate the passenger and remove the party");
+            }
+
+            internal void Require(bool condition, string message)
+            {
+                if (!condition) throw new System.InvalidOperationException(message);
+            }
+
+            internal void Cleanup()
+            {
+                CustodyFault = null;
+                var failures = new List<Exception>();
+                void Clean(Action action)
+                {
+                    try { action(); }
+                    catch (Exception ex) { failures.Add(ex); }
+                }
+                Caravan[] stages = Find.WorldObjects.Caravans.Where(c => !priorCaravans.Contains(c)).ToArray();
+                bool emptyStage = stages.Any(c => !c.PawnsListForReading.Any());
+                if (silverBefore != null)
+                    foreach (Thing stack in SilverStacks().ToArray())
+                        Clean(() =>
+                        {
+                            if (silverBefore.TryGetValue(stack, out int count)) stack.stackCount = count;
+                            else stack.Destroy();
+                        });
+                foreach (Pawn pawn in pawns)
+                {
+                    Clean(() => { if (pawn.Corpse is Corpse corpse) Corpses.Add(corpse); });
+                    Clean(() => { if (!pawn.Spawned) pawn.holdingOwner?.Remove(pawn); });
+                    Clean(() => { if (!pawn.Destroyed) pawn.Destroy(); });
+                    Clean(() => { if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn); });
+                }
+                foreach (Corpse corpse in Corpses.Where(c => c != null).Distinct())
+                    Clean(() => { if (!corpse.Destroyed) corpse.Destroy(); });
+                foreach (Caravan stage in stages)
+                    Clean(() => { if (stage.Spawned) stage.Destroy(); });
+                foreach (WorldParty party in parties)
+                    Clean(() => { if (!party.Destroyed) party.Disband(); });
+                foreach (Letter letter in CurrentLetters().Where(l => !priorLetters.Contains(l)).ToArray())
+                {
+                    Clean(() => { if (Find.LetterStack.LettersListForReading.Contains(letter)) Find.LetterStack.RemoveLetter(letter); });
+                    Clean(() => Find.Archive.Remove(letter));
+                }
+                Find.GameEnder.gameEnding = gameEnding;
+                if (failures.Count > 0) throw new AggregateException("Fixture cleanup failed.", failures);
+                Require(pawns.All(p => p.Destroyed && p.holdingOwner == null && !Owners(p).Any()
+                    && !Find.WorldPawns.AllPawnsAliveOrDead.Any(entry => entry.thingIDNumber == p.thingIDNumber)), "a fixture pawn remained");
+                Require(Corpses.All(c => c == null || c.Destroyed), "a fixture corpse remained");
+                Require(Find.WorldObjects.Caravans.All(priorCaravans.Contains), "a fixture caravan remained");
+                Require(CurrentLetters().All(priorLetters.Contains), "a fixture letter remained in the stack or archive");
+                Require(parties.All(p => !Find.WorldObjects.Contains(p) && !WorldParty.All.Contains(p)), "a fixture party remained registered");
+                Require(silverBefore == null || SilverStacks().ToDictionary(t => t, t => t.stackCount).Count == silverBefore.Count
+                    && SilverStacks().All(t => silverBefore.TryGetValue(t, out int count) && t.stackCount == count), "fixture silver remained");
+                if (emptyStage) problems.Add("custody: an empty fixture caravan was left registered");
+            }
+
+            private static IEnumerable<Letter> CurrentLetters() => Find.LetterStack.LettersListForReading
+                .Union(Find.Archive.ArchivablesListForReading.OfType<Letter>());
         }
 
         private static Pawn Capture(Faction f, Map map)
@@ -82,10 +508,14 @@ namespace LivingWorld.Testing
             if (towns == 0) problems.Add("no town heard of its captives");
             FreedReturns(comp, map, freed, f);
             Pleas(comp, map);
+            WoundCheck();
             RaidStoryChecks(comp);
             FeudChecks(comp, map, f);
-            CareerChecks(comp, f);
+            CareerChecks(comp, map, f);
             HostageChecks(comp, map, f);
+            AbroadChecks(comp, map);
+            BountyChecks(comp, map);
+            WarDeadChecks(comp, map);
         }
 
         /// <summary>
@@ -118,12 +548,59 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>A merchant who keeps coming becomes a merchant prince; an old one retires and their child takes over.</summary>
-        private static void CareerChecks(LivingWorldComponent comp, Faction f)
+        private static void CareerChecks(LivingWorldComponent comp, Map map, Faction f)
         {
-            Settlement town = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Faction == f && Figures.FindFor(x.ID, FigureRole.Merchant) == null);
+            if (!LivingWorldMod.Settings.figures)
+            {
+                FixtureSkip("careers:", "notable people are disabled");
+                return;
+            }
+
+            BridgeChecks.AidMark mark = BridgeChecks.AidMark.Take(map, departedPawns: true);
+            BridgeChecks.Isolation isolation = BridgeChecks.Isolation.Take(map, new[] { f });
+            List<Figure> figures = comp.figures;
+            bool retireNow = Careers.TestRetireNow;
+            int warBands = Bridge.StatWarBands, retired = Careers.StatRetired, renowned = Careers.StatRenowned, silver = Careers.StatPrinceSilver;
+            try
+            {
+                // DailyCheck and the figure cap must act only on these fixtures.
+                comp.figures = new List<Figure>();
+                LivingWorldMod.Settings.figures = true;
+                CheckCareers(comp, map, f);
+            }
+            catch (System.Exception e)
+            {
+                problems.Add("careers: " + e);
+                Log.Message("[LivingWorld:test] careers: FAIL " + e);
+            }
+            finally
+            {
+                comp.figures = figures;
+                Figures.ResetCache();
+                Careers.TestRetireNow = retireNow;
+                Bridge.StatWarBands = warBands;
+                Careers.StatRetired = retired;
+                Careers.StatRenowned = renowned;
+                Careers.StatPrinceSilver = silver;
+                try
+                {
+                    mark.Cleanup(map);
+                }
+                finally
+                {
+                    string touched = isolation.Restore();
+                    if (touched != null) problems.Add("careers isolation: " + touched);
+                }
+            }
+        }
+
+        private static void CheckCareers(LivingWorldComponent comp, Map map, Faction f)
+        {
+            Settlement town = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Faction == f);
             if (town == null)
             {
-                Log.Message("[LivingWorld:test] careers skipped (no town without a merchant)");
+                FixtureSkip("careers merchant:", "no town for a merchant");
+                DreadCareerCheck(comp, map, f);
                 return;
             }
             var request = new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, fixedBiologicalAge: 70f, fixedChronologicalAge: 70f);
@@ -143,7 +620,6 @@ namespace LivingWorld.Testing
             else if (heir.pawn.GetFather() != old && heir.pawn.GetMother() != old) problems.Add("careers: the successor is not the old merchant's child");
             if (!Figures.ShouldKeep(old)) problems.Add("careers: the retired merchant is not kept for their heir");
             // A merchant prince brings a heavier purse when leading their caravan in.
-            Map map = Neighbourhood.Home;
             Figure prince = Figures.FindFor(town.ID, FigureRole.Merchant);
             if (prince != null && map != null)
             {
@@ -159,41 +635,7 @@ namespace LivingWorld.Testing
                 prince.pawn.DeSpawn();
                 Find.WorldPawns.PassToWorld(prince.pawn);
             }
-            // A dread warlord's war band is stronger (×1.2 at dispatch).
-            if (!f.HostileTo(Faction.OfPlayer)) f.TryAffectGoodwillWith(Faction.OfPlayer, -200, canSendMessage: false, canSendHostilityLetter: false);
-            Settlement camp = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Faction == f && x != town && Figures.FindFor(x.ID, FigureRole.Warlord) is Figure wl && wl.Available)
-                              ?? Find.WorldObjects.Settlements.FirstOrDefault(x => x.Faction == f && x != town && Figures.FindFor(x.ID, FigureRole.Warlord) == null);
-            if (camp != null && map != null)
-            {
-                Figure dread = Figures.FindFor(camp.ID, FigureRole.Warlord);
-                if (dread == null)
-                {
-                    Pawn wp = PawnGenerator.GeneratePawn(new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true));
-                    Find.WorldPawns.PassToWorld(wp);
-                    dread = Figures.Register(wp, FigureRole.Warlord, camp);
-                }
-                dread.visits = Careers.DreadRaids;
-                camp.GetComponent<CompSettlementLife>().garrison += 2000f;
-                IncidentParms raid = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
-                raid.faction = f;
-                raid.points = 500f;
-                raid.raidArrivalMode = PawnsArrivalModeDefOf.EdgeWalkIn;
-                raid.raidStrategy = RaidStrategyDefOf.ImmediateAttack;
-                Bridge.PreferredSource[f.loadID] = camp.ID;
-                bool sent = Bridge.TryDispatchRaid(IncidentDefOf.RaidEnemy, raid);
-                Log.Message($"[LivingWorld:test] careers: dread warlord's war band sent={sent}, points 500 -> {raid.points:F0}");
-                if (sent && System.Math.Abs(raid.points - 500f * Careers.DreadWarlordPoints) > 1f) problems.Add("careers: a dread warlord's war band is not stronger");
-                if (!sent) Log.Message("[LivingWorld:test] careers: dread warlord check skipped (no war band could set out)");
-                // Old now, but leading that band in: no retirement until it has arrived.
-                if (sent)
-                {
-                    dread.pawn.ageTracker.AgeBiologicalTicks = (long)(70f * GenDate.TicksPerYear);
-                    Careers.TestRetireNow = true;
-                    Careers.DailyCheck(comp);
-                    if (dread.status != FigureStatus.Active) problems.Add("careers: a warlord retired while leading a war band to the colony");
-                }
-                foreach (WorldParty band in WorldParty.All.Where(x => x.deferredParms == raid).ToList()) band.Disband();
-            }
+            DreadCareerCheck(comp, map, f);
 
             // Vanilla must not reuse a retired parent as some group's random pawn.
             var isValid = HarmonyLib.AccessTools.Method(typeof(PawnGenerator), "IsValidCandidateToRedress");
@@ -208,11 +650,18 @@ namespace LivingWorld.Testing
                 Find.WorldPawns.PassToWorld(old3);
                 Figure m3 = Figures.Register(old3, FigureRole.Merchant, town3);
                 bool was = LivingWorldMod.Stored.figures;
-                LivingWorldMod.Stored.figures = false;
-                Figure none = Careers.Retire(comp, m3);
-                LivingWorldMod.Stored.figures = was;
-                if (none != null || m3.status != FigureStatus.Active) problems.Add("careers: a figure retired while notable people were off");
+                try
+                {
+                    LivingWorldMod.Stored.figures = false;
+                    if (Careers.Retire(comp, m3) != null || m3.status != FigureStatus.Active)
+                        problems.Add("careers: a figure retired while notable people were off");
+                }
+                finally
+                {
+                    LivingWorldMod.Stored.figures = was;
+                }
             }
+            else FixtureSkip("careers retirement with figures off:", "no second town for a merchant");
             // Retiring with the list full: the retiree (the heir's parent) must survive the pruning that registering the heir does.
             var request2 = new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, fixedBiologicalAge: 70f, fixedChronologicalAge: 70f);
             Settlement town2 = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Faction == f && x != town && Figures.FindFor(x.ID, FigureRole.Warlord) == null);
@@ -238,6 +687,100 @@ namespace LivingWorld.Testing
                 comp.figures.RemoveAll(fillers.Contains);
                 Log.Message($"[LivingWorld:test] careers: retired at the cap, retiree kept={kept}, heir={heir2?.name}");
                 if (!kept || heir2 == null) problems.Add("careers: retiring at the figure cap lost the retiree or the heir");
+            }
+            else FixtureSkip("careers retirement at the cap:", "no second town for a warlord");
+        }
+
+        /// <summary>A dread warlord strengthens their own band and stays active while leading it.</summary>
+        private static void DreadCareerCheck(LivingWorldComponent comp, Map map, Faction f)
+        {
+            const string check = "careers dread warlord:";
+            const string tag = "[LivingWorld:test] " + check;
+            if (!LivingWorldMod.Settings.raidsAsWarBands || !LivingWorldMod.Settings.worldParties)
+            {
+                FixtureSkip(check, "war-band travel is disabled");
+                return;
+            }
+            if (WorldParty.All.Count >= LivingWorldMod.Settings.maxParties)
+            {
+                FixtureSkip(check, "the world party list is full");
+                return;
+            }
+            var (life, dread) = comp.activeSettlements
+                .Where(s => s.Active && s.Settlement.Faction == f && Find.WorldReachability.CanReach(s.Settlement.Tile, map.Tile)
+                    && !WorldParty.All.Any(p => p.kind == LWPartyDefOf.LW_WarBand && p.originId == s.Settlement.ID && p.deferredParms != null))
+                .Select(s => (life: s, warlord: Figures.FindFor(s.Settlement.ID, FigureRole.Warlord)))
+                .Where(x => x.warlord == null || (x.warlord.Available && !x.warlord.FeudOpen && !Riders.Riding(x.warlord)))
+                .OrderBy(x => x.warlord == null)
+                .FirstOrDefault();
+            if (life == null)
+            {
+                FixtureSkip(check, "no reachable active camp with room for a free warlord");
+                return;
+            }
+            Settlement camp = life.Settlement;
+            if (dread == null)
+            {
+                if (comp.figures.Count >= Figures.MaxFigures)
+                {
+                    FixtureSkip(check, $"no room to register a warlord at {camp.Label}");
+                    return;
+                }
+                Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(f.RandomPawnKind(), f, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                Find.WorldPawns.PassToWorld(pawn);
+                dread = Figures.Register(pawn, FigureRole.Warlord, camp);
+                if (dread == null || !dread.Available)
+                {
+                    problems.Add($"{check} could not register a free warlord at {camp.Label}");
+                    Log.Message($"{tag} FAIL could not register a free warlord at {camp.Label}");
+                    return;
+                }
+            }
+
+            const float points = 500f;
+            IncidentParms raid = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
+            raid.faction = f;
+            raid.points = points;
+            raid.raidArrivalMode = PawnsArrivalModeDefOf.EdgeWalkIn;
+            raid.raidStrategy = RaidStrategyDefOf.ImmediateAttack;
+            bool hadPreference = Bridge.PreferredSource.TryGetValue(f.loadID, out int preference);
+            int visits = dread.visits;
+            long age = dread.pawn.ageTracker.AgeBiologicalTicks;
+            float garrison = life.garrison;
+            try
+            {
+                dread.visits = Careers.DreadRaids;
+                life.garrison = System.Math.Max(garrison, points);
+                Bridge.PreferredSource[f.loadID] = camp.ID;
+                bool sent = Bridge.TryDispatchRaid(IncidentDefOf.RaidEnemy, raid);
+                WorldParty band = WorldParty.All.SingleOrDefault(p => p.kind == LWPartyDefOf.LW_WarBand && p.deferredParms == raid);
+                if (!sent || band == null || band.originId != camp.ID)
+                {
+                    string detail = $"expected a war band from {camp.Label}, sent={sent}, origin={band?.Origin?.Label ?? "none"}";
+                    problems.Add($"{check} {detail}");
+                    Log.Message($"{tag} FAIL {detail}");
+                    return;
+                }
+
+                int before = problems.Count;
+                const float expected = 600f;
+                if (!(System.Math.Abs(raid.points - expected) <= 1f && System.Math.Abs(band.strength - expected) <= 1f))
+                    problems.Add($"{check} expected {expected:F0} encounter strength and raid points, got {band.strength:F0} and {raid.points:F0}");
+                if (Riders.Active && band.lw_figureId != dread.id)
+                    problems.Add($"{check} the band lacks its warlord");
+                dread.pawn.ageTracker.AgeBiologicalTicks = (long)(70f * GenDate.TicksPerYear);
+                Careers.TestRetireNow = true;
+                Careers.DailyCheck(comp);
+                if (dread.status != FigureStatus.Active) problems.Add("careers: a warlord retired while leading a war band to the colony");
+                Log.Message($"{tag} {(problems.Count == before ? "PASS" : "FAIL")} band from {camp.Label}, {points:F0} -> {raid.points:F0} raid points, {band.strength:F0} encounter strength, warlord {dread.status} ({dread.pawn.ThingID})");
+            }
+            finally
+            {
+                life.garrison = garrison;
+                dread.visits = visits;
+                dread.pawn.ageTracker.AgeBiologicalTicks = age;
+                if (hadPreference) Bridge.PreferredSource[f.loadID] = preference;
+                else Bridge.PreferredSource.Remove(f.loadID);
             }
         }
 
@@ -352,16 +895,49 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>Field wounds, many times over on one pawn: never an untended wound (a stump) to carry home.</summary>
-        private static void WoundCheck(Map map, List<string> problems)
+        private static void WoundCheck()
         {
-            Pawn p = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
-            for (int i = 0; i < 12 && !p.Dead && !p.Downed; i++) Mercenaries.Wound(p);
-            int untended = p.health.hediffSet.hediffs.Count(h => h.TendableNow());
-            int missing = p.health.hediffSet.hediffs.Count(h => h is Hediff_MissingPart);
-            Log.Message($"[LivingWorld:test] merc: repeated field wounds -> {p.health.hediffSet.hediffs.Count} hediffs, missing parts {missing}, untended {untended}, dead={p.Dead}");
-            if (untended > 0) problems.Add("mercenary: repeated field wounds left an untended wound");
-            if (missing > 0) problems.Add("mercenary: a field wound took a part off");
-            p.Destroy();
+            const string check = "merc: repeated field wounds";
+            const string tag = "[LivingWorld:test] " + check;
+            Pawn p = null;
+            Rand.PushState(0x574F554E);
+            try
+            {
+                p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                p.health.Reset();
+                float severity = 0f;
+                for (int i = 1; i <= 12; i++)
+                {
+                    Mercenaries.Wound(p);
+                    var hediffs = p.health.hediffSet.hediffs;
+                    float wounded = hediffs.OfType<Hediff_Injury>().Sum(h => h.Severity);
+                    int missing = hediffs.Count(h => h is Hediff_MissingPart);
+                    int untended = hediffs.Count(h => h.TendableNow());
+                    if (p.Dead || missing > 0 || untended > 0 || wounded <= severity)
+                    {
+                        string details = $"call {i}: injury severity {severity:F1} -> {wounded:F1}, {missing} missing parts, {untended} untended, dead={p.Dead}";
+                        problems.Add("mercenary: " + details);
+                        Log.Message($"{tag} FAIL {details}");
+                        return;
+                    }
+                    severity = wounded;
+                    if (p.Downed && i == 1)
+                    {
+                        FixtureSkip(check, "the pawn was downed before a second call");
+                        return;
+                    }
+                    if (p.Downed || i == 12)
+                    {
+                        Log.Message($"{tag} PASS {i} calls checked, injury severity {severity:F1}, downed={p.Downed}");
+                        return;
+                    }
+                }
+            }
+            finally
+            {
+                Rand.PopState();
+                p?.Destroy();
+            }
         }
 
         /// <summary>The warlord's home town fell to another faction before the colony slew them: their own people swear it.</summary>
@@ -707,7 +1283,6 @@ namespace LivingWorld.Testing
                     if (Demands.ColonySilver(map) <= silverBefore) problems.Add("mercenary: no pay brought home");
                 }
                 StrandedCheck(map, merc, problems);
-                WoundCheck(map, problems);
                 FlightCheck(map, problems);
             }
             VisitorPleas.TestAlways = false;

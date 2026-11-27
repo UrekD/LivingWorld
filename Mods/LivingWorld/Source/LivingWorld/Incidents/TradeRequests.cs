@@ -231,7 +231,7 @@ namespace LivingWorld
         /// <summary>The town pick of one of our nodes starts: vanilla's validator is watched from here until <see cref="EndTowns"/>.</summary>
         internal static bool BeginTowns(QuestNode node, PlanetTile origin)
         {
-            if (!Active || !IsOurs(node)) return false;
+            if (collectingTowns || !Active || !IsOurs(node)) return false;
             towns.Clear();
             townOrigin = origin;
             collectingTowns = true;
@@ -268,13 +268,13 @@ namespace LivingWorld
         }
 
         /// <summary>The item pick of one of our nodes starts: remembers the town it is for (the slate's town) when that is a simulated town.</summary>
-        internal static void BeginItems(QuestNode node, Slate slate)
+        internal static bool BeginItems(QuestNode node, Slate slate)
         {
-            itemTown = null;
-            if (!Active || slate == null || !IsOurs(node) || !slate.TryGet(TownVar, out Settlement s) || s == null) return;
+            if (itemTown != null || !Active || slate == null || !IsOurs(node) || !slate.TryGet(TownVar, out Settlement s) || s == null) return false;
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
-            if (life == null || !life.Active) return;
+            if (life == null || !life.Active) return false;
             itemTown = s;
+            return true;
         }
 
         internal static void EndItems()
@@ -287,7 +287,7 @@ namespace LivingWorld
         /// <summary>Vanilla's thing pick starts for one of our item nodes at a simulated town: its validator is watched until <see cref="EndThings"/>.</summary>
         internal static bool BeginThings()
         {
-            if (itemTown == null) return false;
+            if (itemTown == null || collectingThings) return false;
             things.Clear();
             collectingThings = true;
             return true;
@@ -429,7 +429,6 @@ namespace LivingWorld
             }
             catch (Exception e)
             {
-                TradeRequests.ClearTowns();
                 LWLog.ErrorOnce("trade requests: the town pick failed to start: " + e, 0x51A701);
             }
         }
@@ -447,9 +446,9 @@ namespace LivingWorld
             }
         }
 
-        static Exception Finalizer(Exception __exception)
+        static Exception Finalizer(Exception __exception, bool __state)
         {
-            TradeRequests.ClearTowns();
+            if (__state) TradeRequests.ClearTowns();
             return __exception;
         }
     }
@@ -462,7 +461,7 @@ namespace LivingWorld
 
         static void Postfix(Settlement settlement, bool __result)
         {
-            if (!TradeRequests.CollectingTowns) return;
+            if (settlement == null || !TradeRequests.CollectingTowns) return;
             try
             {
                 if (__result) TradeRequests.CollectTown(settlement);
@@ -482,23 +481,23 @@ namespace LivingWorld
         static bool Prepare() => TradeRequests.Prepared(TradeRequests.ItemRunMethod, "QuestNode_TradeRequest_GetRequestedThing.RunInt");
         static MethodBase TargetMethod() => TradeRequests.ItemRunMethod;
 
-        static void Prefix(QuestNode_TradeRequest_GetRequestedThing __instance)
+        static void Prefix(QuestNode_TradeRequest_GetRequestedThing __instance, out bool __state)
         {
+            __state = false;
             if (!TradeRequests.Active) return;
             try
             {
-                TradeRequests.BeginItems(__instance, QuestGen.slate);
+                __state = TradeRequests.BeginItems(__instance, QuestGen.slate);
             }
             catch (Exception e)
             {
-                TradeRequests.EndItems();
                 LWLog.ErrorOnce("trade requests: the item pick failed to start: " + e, 0x51A704);
             }
         }
 
-        static Exception Finalizer(Exception __exception)
+        static Exception Finalizer(Exception __exception, bool __state)
         {
-            TradeRequests.EndItems();
+            if (__state) TradeRequests.EndItems();
             return __exception;
         }
     }
@@ -509,23 +508,23 @@ namespace LivingWorld
         static bool Prepare() => TradeRequests.Prepared(TradeRequests.ItemTestRunMethod, "QuestNode_TradeRequest_GetRequestedThing.TestRunInt");
         static MethodBase TargetMethod() => TradeRequests.ItemTestRunMethod;
 
-        static void Prefix(QuestNode_TradeRequest_GetRequestedThing __instance, Slate slate)
+        static void Prefix(QuestNode_TradeRequest_GetRequestedThing __instance, Slate slate, out bool __state)
         {
+            __state = false;
             if (!TradeRequests.Active) return;
             try
             {
-                TradeRequests.BeginItems(__instance, slate);
+                __state = TradeRequests.BeginItems(__instance, slate);
             }
             catch (Exception e)
             {
-                TradeRequests.EndItems();
                 LWLog.ErrorOnce("trade requests: the item pick failed to start: " + e, 0x51A705);
             }
         }
 
-        static Exception Finalizer(Exception __exception)
+        static Exception Finalizer(Exception __exception, bool __state)
         {
-            TradeRequests.EndItems();
+            if (__state) TradeRequests.EndItems();
             return __exception;
         }
     }
@@ -546,7 +545,6 @@ namespace LivingWorld
             }
             catch (Exception e)
             {
-                TradeRequests.ClearThings();
                 LWLog.ErrorOnce("trade requests: the thing pick failed to start: " + e, 0x51A706);
             }
         }
@@ -569,9 +567,9 @@ namespace LivingWorld
             }
         }
 
-        static Exception Finalizer(Exception __exception)
+        static Exception Finalizer(Exception __exception, bool __state)
         {
-            TradeRequests.ClearThings();
+            if (__state) TradeRequests.ClearThings();
             return __exception;
         }
     }

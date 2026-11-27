@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_TownMarketAdvice_Buy>Consider buying {GOOD} here (usual buy price ×{FACTOR}).</LW_TownMarketAdvice_Buy>
+  <LW_TownMarketAdvice_Sell>Consider selling {GOOD} here (usual sell price ×{FACTOR}).</LW_TownMarketAdvice_Sell>
+  <LW_TownMarketAdvice_Quiet>No clear buy or sell suggestion right now.</LW_TownMarketAdvice_Quiet>
+</LanguageData>

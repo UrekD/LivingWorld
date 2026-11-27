@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_ArrivalCaravanTown>A caravan from {TOWN} ({FACTION}) has arrived. They are a {KIND}.</LW_ArrivalCaravanTown>
+</LanguageData>

@@ -1,0 +1,57 @@
+using System;
+using HarmonyLib;
+using RimWorld;
+using Verse;
+
+namespace LivingWorld.Testing
+{
+    public static partial class UiTour
+    {
+        [HarmonyPatch(typeof(UiTour), nameof(Build))]
+        private static class NoticesTermsTour
+        {
+            private static bool Prepare()
+            {
+                if (!GenCommandLine.TryGetCommandLineArg("livingworld-plan", out string plan) || plan.NullOrEmpty())
+                    plan = Environment.GetEnvironmentVariable("LIVINGWORLD_PLAN");
+                return plan == "uitour";
+            }
+
+            private static void Postfix()
+            {
+                // Keep the notices on the standard repaint path, immediately after the trace range.
+                steps.Insert(endTraceStep, ("aid-request-terms", () => OpenTermsLetter(life =>
+                {
+                    int now = Find.TickManager.TicksGame;
+                    return NoticesChecks.AidReceipt(life, new AidRequest
+                    {
+                        settlementId = life.Settlement.ID,
+                        settlementName = life.Settlement.Label,
+                        commodity = NoticesChecks.AidGood,
+                        wanted = 350,
+                        delivered = 50,
+                        deadlineTicks = now + 15 * GenDate.TicksPerDay,
+                    }, now);
+                })));
+                steps.Insert(endTraceStep + 1, ("commission-offer-terms", () => OpenTermsLetter(life => CommissionChecks.FundedTermsOffer(life, out _))));
+            }
+        }
+
+        private static void OpenTermsLetter(Func<CompSettlementLife, ChoiceLetter> receive)
+        {
+            CloseDialogs();
+            CompSettlementLife life = AgencyChecks.TradeMemoryFixture.FindTown() ?? throw new InvalidOperationException("No notices tour town");
+            Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+            CameraJumper.TryHideWorld();
+            using var random = Rand.Block(0);
+            ChoiceLetter letter = receive(life);
+            HoldTraceFixture(() =>
+            {
+                CloseDialogs();
+                if (Find.LetterStack.LettersListForReading.Contains(letter)) Find.LetterStack.RemoveLetter(letter);
+                Find.Archive.Remove(letter);
+            });
+            letter.OpenLetter();
+        }
+    }
+}

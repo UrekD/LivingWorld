@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_TownDiplomacy_Gizmo>Diplomacy</LW_TownDiplomacy_Gizmo>
+  <LW_TownDiplomacy_GizmoDesc>Open diplomacy with this town's faction.</LW_TownDiplomacy_GizmoDesc>
+  <LW_TownDiplomacy_SelectedTown>Selected town: {0}</LW_TownDiplomacy_SelectedTown>
+</LanguageData>

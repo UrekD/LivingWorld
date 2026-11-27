@@ -22,6 +22,8 @@
   <LW_Settings_AidFromTownsDesc>An ally answers a call for military aid (and sends its own reinforcements) from one of its towns near you, with at most {0} of that town's garrison, never its last defenders. The town is weaker until its fighters return, and those who fall do not. Peoples below the industrial age come on foot from up to {1} tiles; others from up to {2}. A held town's levy stirs unrest. Off: vanilla aid.</LW_Settings_AidFromTownsDesc>
   <LW_Settings_RequestedCaravansWalk>Requested caravans walk from a town</LW_Settings_RequestedCaravansWalk>
   <LW_Settings_RequestedCaravansWalkDesc>When you request a trade caravan, you pick which town sends it, and it walks to you from there with that town's goods. Off: vanilla.</LW_Settings_RequestedCaravansWalkDesc>
+  <LW_Settings_ArrivalHolds>Arrivals wait out a quarrel</LW_Settings_ArrivalHolds>
+  <LW_Settings_ArrivalHoldsDesc>Merchants or visitors who reach your colony while a group of their enemies is on your map wait nearby for up to a day, or go home if you send them away. Off: they come in at once, as before. Hospitality's guests keep Hospitality's own question.</LW_Settings_ArrivalHoldsDesc>
   <LW_Settings_Markets>Dynamic market prices</LW_Settings_Markets>
   <LW_Settings_MarketsDesc>Trade prices follow each settlement's supply and demand.</LW_Settings_MarketsDesc>
   <LW_Settings_Figures>Notable people</LW_Settings_Figures>
@@ -38,6 +40,12 @@
   <LW_Settings_FriendsInsideDesc>Captives you set free who live in a hostile town keep part of its defence away from the gate when you attack it ({0} weaker for each, at most {1}), and send word when its map is made. Needs Town maps. Colonists with family or a home in a town you attack take it hard, and harder if their family dies when the colony destroys it.</LW_Settings_FriendsInsideDesc>
   <LW_Settings_Hostages>Hostages</LW_Settings_Hostages>
   <LW_Settings_HostagesDesc>A warlord, ruler or ruler's close kin held in your cells keeps their town's war bands away: they come from its other towns instead (never fewer raids). While at war with you, their people renew the ransom offer, offer peace for their return, and in time come to free them. One hostage per faction counts.</LW_Settings_HostagesDesc>
+  <LW_Settings_Abroad>Colonists abroad</LW_Settings_Abroad>
+  <LW_Settings_AbroadDesc>Send a colonist to teach at a friendly town that knows less than your colony (goodwill and fame) or to learn at one that knows more (skill). A colonist whose home town is attacked may ask to go and defend it.</LW_Settings_AbroadDesc>
+  <LW_Settings_Bounties>Bounties</LW_Settings_Bounties>
+  <LW_Settings_BountiesDesc>A faction at war may put a price on a named warlord of its enemy who threatens you: kill them, or take them alive and hand them over, and it pays. A town's warlord rides out with one of its war bands at a time, and the band shows who leads it.</LW_Settings_BountiesDesc>
+  <LW_Settings_WarDead>Return the war dead</LW_Settings_WarDead>
+  <LW_Settings_WarDeadDesc>When someone of another faction you know by name dies and leaves a body, their people may ask you to bring it home in a caravan. They remember the return and may offer goodwill when the death was outside your responsibility. A raid to avenge them can be called off before it sets out, and an oath sworn for them may be laid down.</LW_Settings_WarDeadDesc>
   <LW_Settings_Dlc>Expansions</LW_Settings_Dlc>
   <LW_Settings_NeedsDlc>needs {0}</LW_Settings_NeedsDlc>
   <LW_Settings_Faiths>Faiths spread between towns</LW_Settings_Faiths>
@@ -191,10 +199,25 @@
   <LW_Matter_Feud>{NAME} of {HOME} has sworn to kill {NEMESIS}, avenging {AVENGES}</LW_Matter_Feud>
   <LW_Matter_Tribute>{TOWN} owes you tribute</LW_Matter_Tribute>
   <LW_Matter_TributeRoad>Tribute from {TOWN} is on the road</LW_Matter_TributeRoad>
+  <LW_Matter_TributeAsked>{0} asked</LW_Matter_TributeAsked>
+  <LW_Matter_TributeKept>goods kept</LW_Matter_TributeKept>
+  <LW_Matter_TributeShort>no {0} to spare</LW_Matter_TributeShort>
   <LW_Matter_Hostage>{NAME} of {HOME} is your hostage: {HOME}'s war bands go elsewhere</LW_Matter_Hostage>
   <LW_Matter_HostageHeld>{NAME} of {HOME} is your hostage</LW_Matter_HostageHeld>
   <LW_Matter_HostageRescueIn>{HOME} may come for {NAME} after {0}</LW_Matter_HostageRescueIn>
   <LW_Matter_HostageRescueAny>{HOME} may come for {NAME} any day</LW_Matter_HostageRescueAny>
+  <LW_Matter_AbroadGoing>{PAWN} is on the way to {TOWN}</LW_Matter_AbroadGoing>
+  <LW_Matter_AbroadTeach>{PAWN} is teaching at {TOWN}</LW_Matter_AbroadTeach>
+  <LW_Matter_AbroadLearn>{PAWN} is learning at {TOWN}</LW_Matter_AbroadLearn>
+  <LW_Matter_AbroadGuard>{PAWN} is defending {TOWN}</LW_Matter_AbroadGuard>
+  <LW_Matter_AbroadReturning>{PAWN} is walking home from {TOWN}</LW_Matter_AbroadReturning>
+  <LW_Matter_AbroadDue>back to work in {0}</LW_Matter_AbroadDue>
+  <LW_Matter_Bounty>{POSTER} pay {SILVER} silver for {NAME}, {ROLE}</LW_Matter_Bounty>
+  <LW_Matter_BountyRides>, who rides with the war band from {ORIGIN}</LW_Matter_BountyRides>
+  <LW_Matter_BountyHeld>Hand {NAME} over to {POSTER} for {SILVER} silver</LW_Matter_BountyHeld>
+  <LW_Matter_BountyDue>{POSTER} owe you {SILVER} silver for {NAME}: it comes once you have a home</LW_Matter_BountyDue>
+  <LW_Matter_WarDead>Bring {NAME} home to {HOME}</LW_Matter_WarDead>
+  <LW_Matter_WarDeadCarried>, carried by {CARAVAN}</LW_Matter_WarDeadCarried>
   <LW_Matter_Due>due in {0}</LW_Matter_Due>
   <LW_Matter_Lapses>due now; lapses in {0}</LW_Matter_Lapses>
   <LW_Matter_Left>{0} left</LW_Matter_Left>
@@ -203,6 +226,8 @@
   <LW_Matter_Overdue>past its deadline</LW_Matter_Overdue>
   <LW_Matter_Arrives>arrives in about {0}</LW_Matter_Arrives>
   <LW_Matter_PaysIn>next payment in {0}</LW_Matter_PaysIn>
+  <LW_Matter_Arrival>{GROUP} wait outside {COLONY} while {BLOCKER} are there</LW_Matter_Arrival>
+  <LW_Matter_ArrivalLeft>they go home in {0}</LW_Matter_ArrivalLeft>
 
   <!-- Settings: travel -->
   <LW_Settings_WarBandHours>War bands reach you within {0} hours at most</LW_Settings_WarBandHours>
@@ -217,6 +242,7 @@
   <LW_Figure_FarAway>an unknown place far from any town</LW_Figure_FarAway>
   <LW_Party_Strength>Strength: {0}</LW_Party_Strength>
   <LW_Party_Cargo>Carrying goods worth {0} silver</LW_Party_Cargo>
+  <LW_Party_WorkerUnavailable>Travel paused. The worker for this party kind is unavailable.</LW_Party_WorkerUnavailable>
   <LW_Party_ETA>Arrives in {0}</LW_Party_ETA>
   <LW_Party_RaidTarget>Marching to raid your colony.</LW_Party_RaidTarget>
   <LW_WarBandSpottedLabel>War band: {0}</LW_WarBandSpottedLabel>
@@ -237,8 +263,19 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Deed_AllyFell>called the fighters of {ORIGIN} ({FACTION}) to the colony's defence; {FALLEN} of them fell there</LW_Deed_AllyFell>
   <LW_RequestTrader_ChooseTown>Which town should send the caravan?</LW_RequestTrader_ChooseTown>
   <LW_RequestTrader_Town>{TOWN} ({TILES} tiles)</LW_RequestTrader_Town>
+  <LW_RequestTrader_Settled>The requested caravan can no longer arrive. {0} has credited the colony up to 19 goodwill in compensation.</LW_RequestTrader_Settled>
   <LW_RequestTrader_Rerouted>The caravan from {TOWN} could not reach {COLONY}. {FACTION} will send one the usual way.</LW_RequestTrader_Rerouted>
   <LW_MerchantsTurnedBack>{0} turned back.</LW_MerchantsTurnedBack>
+  <LW_Arrival_People>the people of {0}</LW_Arrival_People>
+  <LW_Arrival_SomeoneElse>others</LW_Arrival_SomeoneElse>
+  <LW_Arrival_HoldLabel>{GROUP} wait outside</LW_Arrival_HoldLabel>
+  <LW_Arrival_HoldText>{GROUP} have reached {COLONY}, but {BLOCKER} are on your map, and the two are enemies. They will wait nearby for up to {WAIT} and come in as soon as the way is clear; if their enemies are still there then, they go home.\n\nSending them away costs this visit. Open orders and commissions keep their own deadlines, which run on while they wait.</LW_Arrival_HoldText>
+  <LW_Arrival_Wait>Let them wait</LW_Arrival_Wait>
+  <LW_Arrival_SendHome>Send them home</LW_Arrival_SendHome>
+  <LW_Arrival_GaveUp>{GROUP} waited outside {COLONY}, but {BLOCKER} are still there; they go home.</LW_Arrival_GaveUp>
+  <LW_Arrival_SentHome>{GROUP} go home from {COLONY}.</LW_Arrival_SentHome>
+  <LW_Arrival_Inspect>Waiting outside {COLONY} until {BLOCKER} leave; goes home in {LEFT}</LW_Arrival_Inspect>
+  <LW_Arrival_InspectSentHome>Turning back from {COLONY}</LW_Arrival_InspectSentHome>
 
   <!-- Diplomacy and war -->
   <LW_WarCause_Ancient>an old feud</LW_WarCause_Ancient>
@@ -329,6 +366,55 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_KinDiedLabel>{0}'s family</LW_KinDiedLabel>
   <LW_KinDiedText>When {HOME} was razed, {PARENT_nameFull} died there. {CHILD_nameDef} has lost {CHILD_possessive} {PARENT_gender ? father : mother}.</LW_KinDiedText>
   <LW_KinFled>{PARENT_nameDef}, family of {CHILD_nameDef}, escaped the fall of {HOME} and now lives in {REFUGE}.</LW_KinFled>
+
+  <LW_Invite_Button>Invite</LW_Invite_Button>
+  <LW_Invite_Withdraw>Withdraw</LW_Invite_Withdraw>
+  <LW_Invite_Unknown>unknown</LW_Invite_Unknown>
+  <LW_Invite_StateUnavailable>unavailable</LW_Invite_StateUnavailable>
+  <LW_Invite_StateCannot>cannot come now</LW_Invite_StateCannot>
+  <LW_Invite_StatePending>invited · {0} left</LW_Invite_StatePending>
+  <LW_Invite_StateRoad>on the way</LW_Invite_StateRoad>
+  <LW_Invite_StateHeld>waiting outside · {0} left</LW_Invite_StateHeld>
+  <LW_Invite_StateGuestDecision>awaiting your decision</LW_Invite_StateGuestDecision>
+  <LW_Invite_StateUnsupported>waiting for visitors</LW_Invite_StateUnsupported>
+  <LW_Invite_WaitUnsupported>The current visitor route cannot carry the invitation. It can still lapse.</LW_Invite_WaitUnsupported>
+  <LW_Invite_Desc>Ask {PARENT} of {HOME} to visit {CHILD} at {COLONY}. The child must be a free colonist on the surface and on the map. {PARENT} can join visitors when {HOME} sends an ordinary neighbour group. The invitation lapses after {DAYS} days if nobody sets out. The reunion gives the usual family memory. The invitation grants no gifts or recruitment. Normal arrest and recruitment remain possible. Departure starts a {COOLDOWN}-day wait before inviting this parent again. A reunion restarts that wait. One invitation can be open at a time.</LW_Invite_Desc>
+  <LW_Invite_Sent>You invited {PARENT} of {HOME} to visit {CHILD}.</LW_Invite_Sent>
+  <LW_Invite_Coming>{PARENT} is coming with visitors from {HOME} to see {CHILD}.</LW_Invite_Coming>
+  <LW_Invite_CameClause xml:space="preserve"> This reunion followed your invitation.</LW_Invite_CameClause>
+  <LW_Invite_Why_Off>Notable people or travelling groups are switched off.</LW_Invite_Why_Off>
+  <LW_Invite_Why_NotKin>This person is no longer an eligible parent.</LW_Invite_Why_NotKin>
+  <LW_Invite_Why_Invited>{PARENT} already has an invitation.</LW_Invite_Why_Invited>
+  <LW_Invite_Why_OtherOpen>{OTHER} already has the open invitation.</LW_Invite_Why_OtherOpen>
+  <LW_Invite_Why_Quest>{PARENT} is reserved for a quest.</LW_Invite_Why_Quest>
+  <LW_Invite_Why_NotFree>{PARENT} is unavailable to travel.</LW_Invite_Why_NotFree>
+  <LW_Invite_Why_Cooldown>You can invite {PARENT} again in {0}.</LW_Invite_Why_Cooldown>
+  <LW_Invite_Why_NoChild>The child must be a free colonist present on a surface colony map.</LW_Invite_Why_NoChild>
+  <LW_Invite_Why_TownGone>{HOME} can no longer send visitors.</LW_Invite_Why_TownGone>
+  <LW_Invite_Why_Hostile>{FACTION} is hostile.</LW_Invite_Why_Hostile>
+  <LW_Invite_Why_Cold>{FACTION} thinks too poorly of the colony.</LW_Invite_Why_Cold>
+  <LW_Invite_Why_NoVisitors>{FACTION} cannot send visitors here just now.</LW_Invite_Why_NoVisitors>
+  <LW_Invite_Why_Far>{HOME} is outside the colony's neighbour visit range.</LW_Invite_Why_Far>
+  <LW_Invite_Why_NoRoute>There is no walking route from {HOME} to {COLONY}.</LW_Invite_Why_NoRoute>
+  <LW_Invite_Why_Parties>Travelling groups are at their limit.</LW_Invite_Why_Parties>
+  <LW_Invite_Fail_Quest>{PARENT} was reserved for a quest</LW_Invite_Fail_Quest>
+  <LW_Invite_Fail_NotFree>{PARENT} was unavailable to travel</LW_Invite_Fail_NotFree>
+  <LW_Invite_Fail_NotHome>{CHILD} was away from the colony</LW_Invite_Fail_NotHome>
+  <LW_Invite_Fail_NoPlace>there was no place for {PARENT} in the group</LW_Invite_Fail_NoPlace>
+  <LW_Invite_Fail_Group>the visiting group could not take {PARENT}</LW_Invite_Fail_Group>
+  <LW_Invite_Fail_Error>the reunion could not take place</LW_Invite_Fail_Error>
+  <LW_Invite_End_Failed>{PARENT} missed the visit from {HOME} because {REASON}.</LW_Invite_End_Failed>
+  <LW_Invite_End_Expired>The invitation to {PARENT} lapsed before visitors from {HOME} could set out.</LW_Invite_End_Expired>
+  <LW_Invite_End_Unavailable>The invitation to {PARENT} has ended. The family visit is no longer possible.</LW_Invite_End_Unavailable>
+  <LW_Invite_End_TownLost>The invitation to {PARENT} has ended because {HOME} can no longer send visitors.</LW_Invite_End_TownLost>
+  <LW_Invite_End_DidNotCome>The trip from {HOME} ended before {PARENT} could visit {CHILD}.</LW_Invite_End_DidNotCome>
+  <LW_Invite_End_Withdrawn>You withdrew the invitation to {PARENT}.</LW_Invite_End_Withdrawn>
+  <LW_Matter_Invite>{PARENT} of {HOME} invited to see {CHILD}</LW_Matter_Invite>
+  <LW_Matter_InviteLapses>lapses in {0}</LW_Matter_InviteLapses>
+  <LW_Matter_InviteRoad>{PARENT} on the way from {HOME} to see {CHILD}</LW_Matter_InviteRoad>
+  <LW_Matter_InviteHeld>{PARENT} waiting outside with the visitors from {HOME}</LW_Matter_InviteHeld>
+  <LW_Matter_InviteGuestDecision>{PARENT} is with the guests awaiting your decision</LW_Matter_InviteGuestDecision>
+  <LW_Matter_InviteNoEta>arrival time unavailable</LW_Matter_InviteNoEta>
   <LW_FreedReturnsLabel>{0} comes back</LW_FreedReturnsLabel>
   <LW_FreedReturnsText>{PAWN_nameFull}, whom your colony once held prisoner and set free, has come back with the visitors from {HOME}.\n\n{PAWN_pronoun} brings {SILVER} silver as thanks, and looks for the people who were kind to {PAWN_objective}.</LW_FreedReturnsText>
   <LW_MerchantReturns>{PAWN_nameDef}, the merchant from {HOME}, is back with the caravan (visit {VISITS}).</LW_MerchantReturns>
@@ -416,6 +502,64 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_TributeNoSilver>Not enough silver in your stores (unforbidden, on the home map)</LW_TributeNoSilver>
   <LW_WarRequestMoot>{1} is no longer in enemy hands: the request from {0} lapses.</LW_WarRequestMoot>
   <LW_WarRequestExpired>{0} asked you to destroy {1}, and you did nothing. They will remember.</LW_WarRequestExpired>
+  <LW_BountyLabel>A price on {0}</LW_BountyLabel>
+  <LW_BountyText>{POSTER} offer {SILVER} silver for {NAME}, {ROLE}, dead or alive.</LW_BountyText>
+  <LW_BountyRides>\n\n{PAWN_pronoun} rides with the war band from {ORIGIN}, bound for {DEST}.</LW_BountyRides>
+  <LW_BountyAtHome>\n\n{PAWN_pronoun} is at {HOME} and rides out with its war bands.</LW_BountyAtHome>
+  <LW_BountyHow>\n\nKill {PAWN_objective} when {PAWN_pronoun} raids you or when a caravan of yours meets {PAWN_possessive} band, or take {PAWN_objective} alive and hand {PAWN_objective} over. The offer stands for {DAYS} days.</LW_BountyHow>
+  <LW_BountyHandOverLabel>{POSTER} want {0}</LW_BountyHandOverLabel>
+  <LW_BountyHandOverText>{POSTER} will pay {SILVER} silver if you hand {PAWN_nameFull} over to them. They will take {PAWN_objective} away, and {FACTION} will not forgive it.\n\n{PAWN_pronoun} must be in your cells at home. The offer stands for {DAYS} days.</LW_BountyHandOverText>
+  <LW_BountyHandOver>Hand {0} over for {1} silver</LW_BountyHandOver>
+  <LW_BountyKeep>Keep {0}</LW_BountyKeep>
+  <LW_BountyOff>The bounty is off</LW_BountyOff>
+  <LW_BountyHandedOverMsg>{POSTER}'s people took {PAWN_nameDef} away. Their silver is on its way.</LW_BountyHandedOverMsg>
+  <LW_BountyStands>{NAME} is free again. {POSTER}'s bounty on {NAME} stands.</LW_BountyStands>
+  <LW_BountyTargetHere>{PAWN_nameDef} is here: {POSTER} pay {SILVER} silver for {PAWN_objective}, dead or alive.</LW_BountyTargetHere>
+  <LW_BountyOwed>{POSTER} owe you {SILVER} silver for {NAME}. It will come once you have a home.</LW_BountyOwed>
+  <LW_BountyEnd_Expired>Nobody collected {POSTER}'s bounty on {NAME}. They withdrew it.</LW_BountyEnd_Expired>
+  <LW_BountyEnd_PosterPeace>{POSTER} made peace with {FACTION}: the bounty on {NAME} is off.</LW_BountyEnd_PosterPeace>
+  <LW_BountyEnd_PosterHostile>{POSTER} are your enemies now: their bounty on {NAME} is off.</LW_BountyEnd_PosterHostile>
+  <LW_BountyEnd_PosterGone>{POSTER} are no more: the bounty on {NAME} is off.</LW_BountyEnd_PosterGone>
+  <LW_BountyEnd_TargetPeace>You are at peace with {FACTION}: {POSTER} withdrew the bounty on {NAME}.</LW_BountyEnd_TargetPeace>
+  <LW_BountyEnd_FellElsewhere>{NAME} died, but not at your hands: {POSTER}'s bounty is off.</LW_BountyEnd_FellElsewhere>
+  <LW_BountyEnd_Retired>{NAME} has laid down arms: {POSTER} withdrew the bounty.</LW_BountyEnd_Retired>
+  <LW_BountyEnd_TargetGone>{NAME} is beyond anyone's reach now: {POSTER}'s bounty is off.</LW_BountyEnd_TargetGone>
+  <LW_BountyEnd_Declined>You kept {NAME}: {POSTER}'s offer lapsed.</LW_BountyEnd_Declined>
+  <LW_BountyEnd_LetGo>You let {NAME} go: {POSTER}'s bounty is off.</LW_BountyEnd_LetGo>
+  <LW_Grudge_HandedOver>{0} was handed over to their enemies</LW_Grudge_HandedOver>
+  <LW_Rider_Inspect>Led by {0}, {1}.</LW_Rider_Inspect>
+  <LW_Rider_Bounty>Bounty: {0} silver from {1}.</LW_Rider_Bounty>
+  <LW_SiegeAlert_Rider> {0}, {1}, leads it.</LW_SiegeAlert_Rider>
+  <LW_SiegeAlert_RiderBounty> {0} pay {1} silver for {2}.</LW_SiegeAlert_RiderBounty>
+  <LW_WarDeadAskLabel>{NAME}'s people ask for the body</LW_WarDeadAskLabel>
+  <LW_WarDeadAskText>{FACTION} at {HOME} ask for the body of {NAME}, {ROLE}, to bury among their own.\n\nHaul the body into storage, pack it in a caravan, take it to {HOME} and hand it over there. A rotting or dried body still counts. Butchering, burning, eating or losing the body ends the request. You have {DAYS} to return the body.</LW_WarDeadAskText>
+  <LW_WarDeadAskTruce>\n\nYou are at war, but a caravan that brings their dead may stand at {HOME} under a flag of truce.</LW_WarDeadAskTruce>
+  <LW_WarDeadAskFeud>\n\n{AVENGER} has sworn to avenge {NAME}.</LW_WarDeadAskFeud>
+  <LW_WarDead_Label>Bring {NAME} home</LW_WarDead_Label>
+  <LW_WarDead_Desc>Hand the body of {NAME}, {ROLE}, over to their people at {HOME}. {FACTION} will remember it.</LW_WarDead_Desc>
+  <LW_WarDead_Confirm>Hand the body of {NAME} over to their people at {HOME}?</LW_WarDead_Confirm>
+  <LW_WarDead_NotHere>{NAME}'s people want the body brought to {HOME}.</LW_WarDead_NotHere>
+  <LW_WarDead_Moving>The caravan must stop at {HOME} first.</LW_WarDead_Moving>
+  <LW_WarDead_Gone>Nobody asks for this body any more.</LW_WarDead_Gone>
+  <LW_WarDead_Unavailable>Returning the war dead is unavailable.</LW_WarDead_Unavailable>
+  <LW_WarDead_NotCarried>This caravan no longer carries the body.</LW_WarDead_NotCarried>
+  <LW_WarDead_CaptivePending>Wait for their people to hear of the death before handing over the body.</LW_WarDead_CaptivePending>
+  <LW_WarDead_HandoverFailed>The handover could not be completed.</LW_WarDead_HandoverFailed>
+  <LW_WarDead_Truce>Bring {NAME} home to {HOME} under a flag of truce</LW_WarDead_Truce>
+  <LW_WarDead_TruceMsg>The caravan goes to {HOME} under a flag of truce. Hand {NAME}'s body over when it gets there.</LW_WarDead_TruceMsg>
+  <LW_WarDeadReturnedLabel>{NAME} is home</LW_WarDeadReturnedLabel>
+  <LW_WarDeadReturnedText>{HOME} mourns {NAME}, {ROLE}, and buries them among their own. {FACTION} will remember that {COLONY} brought them home.</LW_WarDeadReturnedText>
+  <LW_WarDeadReturned_Vendetta>\n\nThe raid they were readying to avenge {NAME} is called off.</LW_WarDeadReturned_Vendetta>
+  <LW_WarDeadReturned_FeudEnded>\n\n{AVENGER} has laid down the oath to avenge {NAME}.</LW_WarDeadReturned_FeudEnded>
+  <LW_WarDeadReturned_FeudSoftened>\n\n{AVENGER} still hunts {SLAYER}, but will not ride against you again for {NAME}.</LW_WarDeadReturned_FeudSoftened>
+  <LW_WarDeadEnd_Lost>Nothing is left of {NAME} to bring home to {HOME}.</LW_WarDeadEnd_Lost>
+  <LW_WarDeadEnd_TownGone>{NAME}'s people are no more: nobody waits for the body.</LW_WarDeadEnd_TownGone>
+  <LW_WarDeadEnd_Lapsed>{FACTION} no longer ask for {NAME}'s body.</LW_WarDeadEnd_Lapsed>
+  <LW_WarDead_TownLine>Asks for the body of {NAME} ({0} left).</LW_WarDead_TownLine>
+  <LW_WarDead_CorpseLine>{FACTION} at {HOME} ask for this body ({0} left).</LW_WarDead_CorpseLine>
+  <LW_ReturnPassengers>Bring passengers home</LW_ReturnPassengers>
+  <LW_NewerSchema>This save uses Living World data version {0}. This build supports version {1} and has paused the simulation. Keep the original save and open it with the newer build to continue.</LW_NewerSchema>
+  <LW_IdUnavailable>Living World has paused its simulation in this save because the next record ID ({0}) is invalid or exhausted. You can continue playing and saving, restore an earlier save, or prepare this save for removing the mod in Settings.</LW_IdUnavailable>
   <LW_Settings_ReEnable>Switch Living World back on for this save</LW_Settings_ReEnable>
   <LW_Settings_ReEnabled>Living World is running again in this save.</LW_Settings_ReEnabled>
   <LW_TributeRefuse>Refuse</LW_TributeRefuse>
@@ -537,6 +681,59 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Merc_CannotGo>{PAWN_nameDef} cannot set out now (drafted, not in the colony, or the town is gone).</LW_Merc_CannotGo>
   <LW_PartyStrandedLabel>Colonist stranded abroad</LW_PartyStrandedLabel>
   <LW_PartyStrandedText>{PAWN_nameDef} was on the way home, but the colony's home is gone. {PAWN_pronoun} goes on as a caravan from where {PAWN_pronoun} stands.</LW_PartyStrandedText>
+  <LW_Abroad_Gizmo>Send abroad</LW_Abroad_Gizmo>
+  <LW_Abroad_GizmoDesc>Send one of your colonists to {0}: to teach its people what your colony knows, or to learn what they know.</LW_Abroad_GizmoDesc>
+  <LW_Abroad_MenuTeach>{PAWN_nameDef} ({SKILL} {LEVEL}): teach for {DAYS} days, about {AMOUNT} of the way to the {TECH} age</LW_Abroad_MenuTeach>
+  <LW_Abroad_MenuTeachLow>{PAWN_nameDef} ({SKILL} {LEVEL}): knows too little to teach (needs {MIN})</LW_Abroad_MenuTeachLow>
+  <LW_Abroad_MenuLearn>{PAWN_nameDef}: learn {SKILL} for {DAYS} days, about {XP} experience</LW_Abroad_MenuLearn>
+  <LW_Abroad_MenuNone>Nobody can be spared now (someone grown must stay)</LW_Abroad_MenuNone>
+  <LW_Abroad_ConfirmTeach>{PAWN_nameDef} will walk to {TOWN} (about {ETA}), teach there for {DAYS} days and walk back. {FACTION} will come closer to the {TECH} age, and will remember who taught them.</LW_Abroad_ConfirmTeach>
+  <LW_Abroad_ConfirmLearn>{PAWN_nameDef} will walk to {TOWN} (about {ETA}), study {SKILL} there for {DAYS} days and walk back.</LW_Abroad_ConfirmLearn>
+  <LW_Abroad_ConfirmAway>\n\nWhile away, {PAWN_pronoun} cannot work, does not grow older, and heals nothing; {PAWN_pronoun} comes home hungry and tired.</LW_Abroad_ConfirmAway>
+  <LW_Abroad_Off>Colonists abroad is off</LW_Abroad_Off>
+  <LW_Abroad_NoColony>You have no colony to send anyone from</LW_Abroad_NoColony>
+  <LW_Abroad_NoRoute>No way leads there from your colony</LW_Abroad_NoRoute>
+  <LW_Abroad_Goodwill>{0} must think well of you (goodwill {1} or more)</LW_Abroad_Goodwill>
+  <LW_Abroad_Busy>A colonist of yours is already on a trip to {0}</LW_Abroad_Busy>
+  <LW_Abroad_SameAge>{0} know as much as your colony: nothing to teach or learn</LW_Abroad_SameAge>
+  <LW_Abroad_CannotLearn>{0} cannot learn more now</LW_Abroad_CannotLearn>
+  <LW_Abroad_Cooldown>{0} had a teacher of yours lately; again in {1}</LW_Abroad_Cooldown>
+  <LW_Abroad_SetOut>{PAWN_nameDef} sets out for {TOWN}, about {ETA} away.</LW_Abroad_SetOut>
+  <LW_Abroad_Arrived>{PAWN_nameDef} reached {TOWN} and will stay {DAYS} days.</LW_Abroad_Arrived>
+  <LW_Abroad_TurnedBack>{PAWN_nameDef} turned back: {TOWN} is gone or no longer friendly.</LW_Abroad_TurnedBack>
+  <LW_Abroad_CutShort>{PAWN_nameDef} had to leave {TOWN} early.</LW_Abroad_CutShort>
+  <LW_Abroad_Back>{PAWN_nameDef} is back from {TOWN}.</LW_Abroad_Back>
+  <LW_Abroad_TaughtLabel>Taught at {0}</LW_Abroad_TaughtLabel>
+  <LW_Abroad_TaughtText>{PAWN_nameDef} taught the people of {TOWN} for {DAYS} days. {FACTION} came {AMOUNT} closer to the {TECH} age, and think better of you.</LW_Abroad_TaughtText>
+  <LW_Abroad_NothingLabel>Nothing left to teach</LW_Abroad_NothingLabel>
+  <LW_Abroad_NothingText>{FACTION} know as much as {PAWN_nameDef} could teach them by now.</LW_Abroad_NothingText>
+  <LW_Abroad_LearnedLabel>Learned at {0}</LW_Abroad_LearnedLabel>
+  <LW_Abroad_LearnedText>{PAWN_nameDef} studied {SKILL} at {TOWN} for {DAYS} days ({XP} experience).</LW_Abroad_LearnedText>
+  <LW_Abroad_WalkingHome>{PAWN_pronoun} is walking home.</LW_Abroad_WalkingHome>
+  <LW_Deed_Taught>taught the people of {0}</LW_Deed_Taught>
+  <LW_Deed_Learned>studied {1} at {0}</LW_Deed_Learned>
+  <LW_Deed_Homeguard>came home to defend {0}, and it held</LW_Deed_Homeguard>
+  <LW_Deed_HomeguardLost>came home to defend {0}, and saw it fall</LW_Deed_HomeguardLost>
+  <LW_Deed_HomeguardFell>fell defending {0}, home</LW_Deed_HomeguardFell>
+  <LW_CallHome_Label>{PAWN_nameDef} is called home</LW_CallHome_Label>
+  <LW_CallHome_Text>{FACTION}'s war band {STATE} {TOWN}, where {PAWN_nameDef} grew up. {PAWN_pronoun} asks to go and defend it.\n\nThe walk takes about {WALK}; the attack comes in about {STORM}. While {PAWN_pronoun} is there, the town's defence is stronger (+{BONUS}). {PAWN_pronoun} may come back hurt, or not at all.\n\nKept here, {PAWN_pronoun} will resent it for a season.</LW_CallHome_Text>
+  <LW_CallHome_Marching>is marching on</LW_CallHome_Marching>
+  <LW_CallHome_Camped>is camped before</LW_CallHome_Camped>
+  <LW_CallHome_Go>Let {0} go</LW_CallHome_Go>
+  <LW_CallHome_Refuse>Keep {0} here</LW_CallHome_Refuse>
+  <LW_CallHome_TooLate>{0} could no longer get there in time</LW_CallHome_TooLate>
+  <LW_CallHome_CannotGo>{0} cannot set out now</LW_CallHome_CannotGo>
+  <LW_CallHome_Safe>The threat to {0} is over</LW_CallHome_Safe>
+  <LW_CallHome_Silence>{PAWN_nameDef} was not let go to defend {TOWN}.</LW_CallHome_Silence>
+  <LW_CallHome_HeldLabel>{0} held</LW_CallHome_HeldLabel>
+  <LW_CallHome_HeldText>{PAWN_nameDef} stood on the walls of {TOWN}, and the attack of {ATTACKER} was beaten back. {FACTION} will remember it.</LW_CallHome_HeldText>
+  <LW_CallHome_FellLabel>{0} fell</LW_CallHome_FellLabel>
+  <LW_CallHome_FellText>{PAWN_nameDef} fought for {TOWN}, but {ATTACKER} took the walls.</LW_CallHome_FellText>
+  <LW_CallHome_Unhurt>\n\n{PAWN_pronoun} is coming home unhurt.</LW_CallHome_Unhurt>
+  <LW_CallHome_Wounded>\n\n{PAWN_pronoun} is coming home wounded.</LW_CallHome_Wounded>
+  <LW_CallHome_Killed>\n\n{PAWN_nameDef} did not survive. {PAWN_possessive} body is being brought home.</LW_CallHome_Killed>
+  <LW_CallHome_Passed>The danger to {TOWN} passed without a fight. {PAWN_nameDef} is walking home.</LW_CallHome_Passed>
+  <LW_CallHome_TimeUp>{PAWN_nameDef} could not wait at {TOWN} any longer and is walking home before the attack.</LW_CallHome_TimeUp>
   <LW_Envoy_Mission_PlayerMercenary>Taking a fighter of yours to {0}.</LW_Envoy_Mission_PlayerMercenary>
   <LW_Dipl_MissionShort_PlayerMercenary>mercenary contract</LW_Dipl_MissionShort_PlayerMercenary>
   <LW_Plea_RefugeJoined>{PAWN_nameDef} has joined the colony.</LW_Plea_RefugeJoined>
@@ -564,16 +761,16 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Purchase_Gizmo>Order goods</LW_Purchase_Gizmo>
   <LW_Purchase_GizmoDesc>Ask {NAME} to bring goods from {HOME}'s spare stores on a later visit. You pay when they arrive, more than a trader asks. Nobody can say when that will be; the order lapses after {DAYS} days.</LW_Purchase_GizmoDesc>
   <LW_Purchase_Option>{COUNT} {THING}: {SILVER} silver</LW_Purchase_Option>
-  <LW_Purchase_NoSurplus>{THING}: {HOME} has none to spare</LW_Purchase_NoSurplus>
+  <LW_Purchase_NoSurplus>{THING}: {HOME} has too little spare stock for this bundle</LW_Purchase_NoSurplus>
   <LW_Purchase_CannotMake>{THING}: {HOME}'s people cannot make it</LW_Purchase_CannotMake>
   <LW_Purchase_NotReady>{HOME}'s stores are still being counted; let the game run a moment.</LW_Purchase_NotReady>
   <LW_Purchase_TownClosed>{HOME} cannot sell to you now.</LW_Purchase_TownClosed>
   <LW_Purchase_CannotTalk>{NAME} cannot take an order now.</LW_Purchase_CannotTalk>
-  <LW_Purchase_AlreadyOpen>{NAME} is already bringing you {COUNT} {THING}.</LW_Purchase_AlreadyOpen>
+  <LW_Purchase_AlreadyOpen>You have an open order with {NAME} for {COUNT} {THING}.</LW_Purchase_AlreadyOpen>
   <LW_Purchase_TooMany>You have {0} open orders; wait for one to arrive.</LW_Purchase_TooMany>
   <LW_Purchase_HomeGone>{NAME} cannot speak for {HOME} now.</LW_Purchase_HomeGone>
-  <LW_Purchase_Confirm>{NAME} will set aside {COUNT} {THING} from {HOME}'s stores and bring them on a later visit from {HOME}. You pay {SILVER} silver when they arrive, more than a trader asks. There is no set date: the order lapses after {DAYS} days, and is off if {NAME} cannot come again.</LW_Purchase_Confirm>
-  <LW_Purchase_Placed>{NAME} will bring {COUNT} {THING} from {HOME} on a later visit.</LW_Purchase_Placed>
+  <LW_Purchase_Confirm>Ask {NAME} to set aside {COUNT} {THING} from {HOME} at a fixed price of {SILVER} silver? The order lasts up to {DAYS} days. You pay only if you accept a later delivery.</LW_Purchase_Confirm>
+  <LW_Purchase_Placed>{NAME} took your order for {COUNT} {THING} from {HOME}.</LW_Purchase_Placed>
   <LW_Purchase_Stale>The terms have changed; ask again.</LW_Purchase_Stale>
   <LW_Purchase_DeliveryLabel>{0} brought your order</LW_Purchase_DeliveryLabel>
   <LW_Purchase_DeliveryText>{NAME} has brought the {COUNT} {THING} you ordered from {HOME}, and asks {SILVER} silver for them.</LW_Purchase_DeliveryText>
@@ -634,6 +831,12 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Settings_HireBandsDesc>Pay a faction that is not your enemy, and is already at war with one of yours, to send a war band against one of that enemy's towns. Needs faction diplomacy, parties on the world map and warfare between factions as well. Off: nothing can be hired, and a hire whose envoy has not yet answered comes to nothing (the silver comes home). A band already marching still fights.</LW_Settings_HireBandsDesc>
   <LW_Envoy_Mission_PlayerHireBand>Carrying silver to {0} to hire a war band against {1}.</LW_Envoy_Mission_PlayerHireBand>
   <LW_Dipl_MissionShort_PlayerHireBand>war band hire</LW_Dipl_MissionShort_PlayerHireBand>
+  <LW_Envoy_Mission_PlayerTeach>Taking a teacher of yours to {0}.</LW_Envoy_Mission_PlayerTeach>
+  <LW_Envoy_Mission_PlayerLearn>Taking a colonist of yours to learn from {0}.</LW_Envoy_Mission_PlayerLearn>
+  <LW_Envoy_Mission_PlayerHomeguard>Taking a colonist of yours home, to defend a town of {0}.</LW_Envoy_Mission_PlayerHomeguard>
+  <LW_Dipl_MissionShort_PlayerTeach>teaching</LW_Dipl_MissionShort_PlayerTeach>
+  <LW_Dipl_MissionShort_PlayerLearn>learning</LW_Dipl_MissionShort_PlayerLearn>
+  <LW_Dipl_MissionShort_PlayerHomeguard>the call home</LW_Dipl_MissionShort_PlayerHomeguard>
   <LW_Hire_Off_Setting>Hiring war bands is switched off in the settings</LW_Hire_Off_Setting>
   <LW_Hire_Off_Diplomacy>Hiring war bands needs faction diplomacy, which is switched off</LW_Hire_Off_Diplomacy>
   <LW_Hire_Off_Parties>Hiring war bands needs parties on the world map, which are switched off</LW_Hire_Off_Parties>
@@ -712,6 +915,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Inspect_Sworn>Sworn to kill {0} (avenging {1})</LW_Inspect_Sworn>
   <LW_WarBandAvenger>Scouts say {PAWN_nameFull} leads them, sworn to kill {SLAYER} for the death of {FALLEN}. End {PAWN_objective} here and the feud with {HOME} ends too.</LW_WarBandAvenger>
   <LW_Deed_SlewFigure>slew {0}, {1}</LW_Deed_SlewFigure>
+  <LW_Deed_BroughtHome>brought {0}, {1}, home to {2}</LW_Deed_BroughtHome>
   <LW_Deed_Merc>fought as a mercenary for {0}</LW_Deed_Merc>
   <LW_Deed_MercFell>fell fighting as a mercenary for {0}</LW_Deed_MercFell>
   <LW_Deed_SpokeForHome>spoke up for {0}, and the colony listened</LW_Deed_SpokeForHome>
@@ -937,9 +1141,15 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Tab_Tribute_NoColony>No colony of yours it could pay: nothing accrues.</LW_Tab_Tribute_NoColony>
   <LW_Tab_Tribute_Accrued>Taken since the last payment: {0} silver</LW_Tab_Tribute_Accrued>
   <LW_Tab_Tribute_Next>Next payment in about {0}: about {1} silver</LW_Tab_Tribute_Next>
-  <LW_Tab_Tribute_NextGoods>Next payment in about {0}: about {1} silver and {2} units of {3}</LW_Tab_Tribute_NextGoods>
+  <LW_Tab_Tribute_NextGoods>Next payment in about {0}: about {1} silver and {2} {3}</LW_Tab_Tribute_NextGoods>
   <LW_Tab_Tribute_Paid>Paid so far: {0} in value over {1} payments, {2} fell short</LW_Tab_Tribute_Paid>
   <LW_Tab_Tribute_Restless>The people are restless ({0}): it may rise against you.</LW_Tab_Tribute_Restless>
+  <LW_Tab_Tribute_GoodsAuto>Goods: its own choice (its specialty, else its largest surplus).</LW_Tab_Tribute_GoodsAuto>
+  <LW_Tab_Tribute_GoodsAsked>Goods asked for the next payment: {0}.</LW_Tab_Tribute_GoodsAsked>
+  <LW_Tab_Tribute_GoodsKept>Goods: none, it keeps them all this time.</LW_Tab_Tribute_GoodsKept>
+  <LW_Tab_Tribute_GoodsShort>It has no {0} to spare: its stores hold {1}, it keeps {2}. Silver only, unless that changes before the payment.</LW_Tab_Tribute_GoodsShort>
+  <LW_Tab_Tribute_GoodsTooLittle>Its spare {0} would not make one {1}: silver only for now.</LW_Tab_Tribute_GoodsTooLittle>
+  <LW_Tab_Tribute_GoodsNotMade>It can make no {0} goods allowed in this world: silver only.</LW_Tab_Tribute_GoodsNotMade>
   <LW_TributeRate_Suspended>suspended</LW_TributeRate_Suspended>
   <LW_TributeRate_Light>light</LW_TributeRate_Light>
   <LW_TributeRate_Normal>normal</LW_TributeRate_Normal>
@@ -949,6 +1159,17 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Tributary_RateOption>{0}: takes {1} of its income · unrest target +{2} · defenders funded {3}</LW_Tributary_RateOption>
   <LW_Tributary_RateCurrent>(now)</LW_Tributary_RateCurrent>
   <LW_Tributary_RateLocked>The rate was changed lately: it can be changed again in {0}.</LW_Tributary_RateLocked>
+  <LW_Tributary_GoodsButton>Goods: {0}</LW_Tributary_GoodsButton>
+  <LW_Tributary_GoodsDesc>Ask {0} for one kind of goods in its next tribute payment, or let it keep all its goods. It sends only what its stores hold above what it keeps for itself, at the rate's share and at most {1} silver in value; with none to spare it sends silver only. The silver it pays does not change. A request holds until that payment is made.</LW_Tributary_GoodsDesc>
+  <LW_Tributary_GoodsAuto>its choice</LW_Tributary_GoodsAuto>
+  <LW_Tributary_GoodsKeep>none</LW_Tributary_GoodsKeep>
+  <LW_Tributary_GoodsAutoOption>Its choice: its specialty, else its largest surplus</LW_Tributary_GoodsAutoOption>
+  <LW_Tributary_GoodsKeepOption>Keep all goods: silver only</LW_Tributary_GoodsKeepOption>
+  <LW_Tributary_GoodsOption>{0}: about {1} {2}</LW_Tributary_GoodsOption>
+  <LW_Tributary_GoodsOptionShort>{0}: none to spare (holds {1}, keeps {2})</LW_Tributary_GoodsOptionShort>
+  <LW_Tributary_GoodsOptionTooLittle>{0}: too little to spare for one {1}</LW_Tributary_GoodsOptionTooLittle>
+  <LW_Tributary_GoodsOptionNotMade>{0}: nothing it can make</LW_Tributary_GoodsOptionNotMade>
+  <LW_Tributary_GoodsLocked>Goods were asked for the next payment: the request holds until it is paid, in about {0}.</LW_Tributary_GoodsLocked>
   <LW_Tributary_NoColony>you have no colony it could pay tribute to</LW_Tributary_NoColony>
   <LW_Tributary_NoLongerApplies>That no longer applies.</LW_Tributary_NoLongerApplies>
   <LW_Tributary_GiftButton>Send a gift ({0} silver)</LW_Tributary_GiftButton>
@@ -964,6 +1185,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Tribute_Silver>{0} silver</LW_Tribute_Silver>
   <LW_Tribute_SilverAndGoods>{0} silver and {1}</LW_Tribute_SilverAndGoods>
   <LW_Tribute_Short>{0} could not pay what was asked of it: its treasury ran short.</LW_Tribute_Short>
+  <LW_Tribute_AskShort>{0} could not spare the {1} you asked for: it sent silver only.</LW_Tribute_AskShort>
   <LW_Party_TributeFor>Tribute for {0}: {1} silver</LW_Party_TributeFor>
   <LW_Party_TributeHome>Tribute turned back to {0}: {1} silver</LW_Party_TributeHome>
   <!-- Its wars -->
@@ -1063,4 +1285,33 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_WarCause_Reclaim>the return of {0}</LW_WarCause_Reclaim>
   <LW_WarCause_ReclaimMany>the return of {0} and {1} more of their towns</LW_WarCause_ReclaimMany>
   <LW_RulerGoal_Reclaim>take back their towns from {0}</LW_RulerGoal_Reclaim>
+
+  <!-- Conflicting mods -->
+  <LW_Conflict_LetterLabel>Mod conflict</LW_Conflict_LetterLabel>
+  <LW_Conflict_LetterText>Living World does not work well with:\n{LIST}\n\nIt keeps running; choose which mod should run the world. This notice comes once each time the game starts and stays in Living World's settings.</LW_Conflict_LetterText>
+  <LW_Conflict_RimWar>Rim War: a second world simulation. Town maps ignore Living World's garrisons, and caravans log save errors.</LW_Conflict_RimWar>
+  <LW_Conflict_WorldDomination>World Domination: it blocks war bands when they arrive and conquers towns its own way.</LW_Conflict_WorldDomination>
+  <LW_Conflict_Worker>{MOD} replaced the {DEF} incident: those arrivals don't travel the world.</LW_Conflict_Worker>
+  <LW_Settings_RuntimeCompat>Record runtime compatibility diagnostics</LW_Settings_RuntimeCompat>
+  <LW_Settings_RuntimeCompatRestart>Restart RimWorld to apply this setting.</LW_Settings_RuntimeCompatRestart>
+  <LW_Settings_RuntimeCompatStatus>Performance callback: {0}. Trace file: {1}. Save: {2}.</LW_Settings_RuntimeCompatStatus>
+  <LW_Settings_RuntimeCompatProgress>Normal speed: {0}. Maximum speed: {1}.</LW_Settings_RuntimeCompatProgress>
+  <LW_Settings_RuntimeCompatWorldViewObserved>World map across a Living World day: observed.</LW_Settings_RuntimeCompatWorldViewObserved>
+  <LW_Settings_RuntimeCompatWorldViewPending>World map across a Living World day: awaiting observation.</LW_Settings_RuntimeCompatWorldViewPending>
+  <LW_Settings_RuntimeCompatFile>Runtime compatibility file: {0}</LW_Settings_RuntimeCompatFile>
+  <LW_RuntimeCompat_Unavailable>unavailable</LW_RuntimeCompat_Unavailable>
+  <LW_RuntimeCompat_Installed>installed, awaiting observation</LW_RuntimeCompat_Installed>
+  <LW_RuntimeCompat_Observed>tick callback observed with its expected target</LW_RuntimeCompat_Observed>
+  <LW_RuntimeCompat_BindFailed>observer binding failed</LW_RuntimeCompat_BindFailed>
+  <LW_RuntimeCompat_Unobserved>unobserved</LW_RuntimeCompat_Unobserved>
+  <LW_RuntimeCompat_Unconfirmed>unconfirmed</LW_RuntimeCompat_Unconfirmed>
+  <LW_RuntimeCompat_Pending>awaiting the latest save result</LW_RuntimeCompat_Pending>
+  <LW_RuntimeCompat_ObservationLost>latest save observation lost</LW_RuntimeCompat_ObservationLost>
+  <LW_RuntimeCompat_SaverReturned>saver returned, write unconfirmed</LW_RuntimeCompat_SaverReturned>
+  <LW_RuntimeCompat_Written>write observed</LW_RuntimeCompat_Written>
+  <LW_RuntimeCompat_Skipped>original skipped</LW_RuntimeCompat_Skipped>
+  <LW_RuntimeCompat_Recording>recording</LW_RuntimeCompat_Recording>
+  <LW_RuntimeCompat_Preview>preview</LW_RuntimeCompat_Preview>
+  <LW_RuntimeCompat_Finalized>finalized</LW_RuntimeCompat_Finalized>
+  <LW_RuntimeCompat_Partial>partial</LW_RuntimeCompat_Partial>
 </LanguageData>

@@ -34,6 +34,9 @@ namespace LivingWorld.Testing
                 ReliefRegister();
                 return;
             }
+            if (AutoTest.Plan is "commshub" or "news") RegisterFactionNews();
+            RegisterPeaceConversation();
+            if (AutoTest.Plan == "commshub") RegisterRulerGoals();
             if (AutoTest.Plan != "diplomacy") return;
             AutoTest.BeforeSave.Add(() => hireSnapshot = HireSnapshot());
             AutoTest.AfterReload.Add(AfterReloadHires);
@@ -57,6 +60,9 @@ namespace LivingWorld.Testing
             });
             AutoTest.Checks.Add(Checks);
         }
+
+        static partial void RegisterFactionNews();
+        static partial void RegisterPeaceConversation();
 
         /// <summary>Successive new leaders of one faction: each is of the ruling house (renamed heir) or founds a new one.</summary>
         private static void Houses(LivingWorldComponent comp)
@@ -1126,7 +1132,8 @@ namespace LivingWorld.Testing
                 HExpect(c, against.Any(o => o.hirer == h && o.cannot == null), $"{h.Name} is missing from the menu of offers against {hTarget.Label}");
             // The diplomacy dialog lists the hire for a faction that fights the enemy.
             var dialog = new Dialog_Diplomacy(hHirers[0]);
-            var options = (System.Collections.IList)AccessTools.Method(typeof(Dialog_Diplomacy), "Options").Invoke(dialog, null);
+            Find.WindowStack.Add(dialog);
+            var options = CommsHubChecks.Field<System.Collections.IList>(dialog, "options");
             bool listed = false, sendable = false;
             foreach (object option in options)
             {
@@ -1137,6 +1144,41 @@ namespace LivingWorld.Testing
                 sendable = t.Field("disabled").GetValue<string>() == null && t.Field("send").GetValue<Action>() != null;
             }
             HExpect(c, listed && sendable, $"the diplomacy dialog for {hHirers[0].Name} does not list a hire against {hTarget.Label} that can be sent (listed {listed})");
+            dialog.Close(doCloseSound: false);
+            var kind = LWPartyDefOf.LW_WarBand;
+            int previousGoodwill = hHirers[0].BaseGoodwillWith(Faction.OfPlayer);
+            var previousRelation = hHirers[0].PlayerRelationKind;
+            try
+            {
+                LWPartyDefOf.LW_WarBand = null;
+                // The hirer still has a qualifying enemy and source. Opening the panel must
+                // leave the ordinary call-to-arms action available without estimating a band's ETA.
+                Faction ally = hHirers[0];
+                ally.TryAffectGoodwillWith(Faction.OfPlayer, 200, canSendMessage: false, canSendHostilityLetter: false);
+                dialog = new Dialog_Diplomacy(ally);
+                Find.WindowStack.Add(dialog);
+                var rows = CommsHubChecks.Field<System.Collections.IList>(dialog, "options");
+                string call = "LW_Dipl_Call".Translate(hEnemy.Name).Resolve();
+                object row = rows.Cast<object>().FirstOrDefault(r => Traverse.Create(r).Field("label").GetValue<string>() == call);
+                HExpect(c, row != null && HiredBands.Offers(ally).Count == 0, "missing war-band kind broke the remaining envoy options");
+                if (row != null)
+                {
+                    var before = new HashSet<WorldParty>(WorldParty.All);
+                    Traverse.Create(row).Field("send").GetValue<Action>()();
+                    var envoy = WorldParty.All.FirstOrDefault(p => !before.Contains(p) && p.kind == LWPartyDefOf.LW_Envoy);
+                    HExpect(c, envoy != null, "the unrelated call-to-arms option did not dispatch its envoy");
+                    envoy?.Disband();
+                }
+            }
+            finally
+            {
+                dialog.Close(doCloseSound: false);
+                LWPartyDefOf.LW_WarBand = kind;
+                var ally = hHirers[0];
+                ally.ChangeGoodwill_Debug(Faction.OfPlayer, previousGoodwill - ally.BaseGoodwillWith(Faction.OfPlayer));
+                ally.RelationWith(Faction.OfPlayer).kind = Faction.OfPlayer.RelationWith(ally).kind = previousRelation;
+                HireReset();
+            }
         }
 
         private static void MercenaryCase()
@@ -2306,7 +2348,7 @@ namespace LivingWorld.Testing
             TradeSession.SetupWith(tr, aNegotiator, giftMode: true);
             try
             {
-                Patch_TradeDeal_TryExecute.Postfix(actuallyTraded: false, Moves(600f));
+                Patch_TradeDeal_TryExecute.Postfix(actuallyTraded: false, new(Moves(600f)), __runOriginal: false, __result: false);
             }
             finally
             {
@@ -2319,7 +2361,7 @@ namespace LivingWorld.Testing
             TradeSession.SetupWith(NewTrader(aT, aB), aNegotiator, giftMode: false);
             try
             {
-                Patch_TradeDeal_TryExecute.Postfix(actuallyTraded: false, Moves(600f));
+                Patch_TradeDeal_TryExecute.Postfix(actuallyTraded: false, new(Moves(600f)), __runOriginal: false, __result: false);
             }
             finally
             {
@@ -3233,7 +3275,7 @@ namespace LivingWorld.Testing
         private static void SiegeOff()
         {
             const string c = "s7";
-            WorldParty b = Camped(200f), engaged = Camped(150f);
+            WorldParty b = Camped(200f), engaged = Camped(150f), missingTuning = Camped(150f), missingFood = Camped(160f);
             int battles = Battles();
             int now = Find.TickManager.TicksGame;
             LivingWorldMod.Stored.sieges = false;
@@ -3247,6 +3289,28 @@ namespace LivingWorld.Testing
             hComp.contexts.Remove(ctx);
             Sieges.Step(engaged, now + Tuning.T.siegeEngagedTimeoutTicks);
             SExpect(c, Battles() == battles + 1 && !engaged.Besieging, "with the setting off the band did not storm once the fight was over");
+            float returningStrength = missingTuning.strength;
+            missingTuning.siegeEngagedTick = now;
+            var tuning = LWDefOf.LW_Tuning;
+            try
+            {
+                LWDefOf.LW_Tuning = null;
+                Sieges.Step(missingTuning, now);
+                SExpect(c, !missingTuning.Besieging && missingTuning.phase == PartyPhase.Returning
+                    && missingTuning.strength == returningStrength, "a saved engaged band lost strength or stayed camped without tuning");
+            }
+            finally { LWDefOf.LW_Tuning = tuning; }
+            LivingWorldMod.Stored.sieges = true;
+            var food = LWDefOf.LW_Food;
+            try
+            {
+                LWDefOf.LW_Food = null;
+                battles = Battles();
+                Sieges.Step(missingFood, now + GenDate.TicksPerHour);
+                SExpect(c, !missingFood.Besieging && missingFood.phase == PartyPhase.Returning && missingFood.strength == 160f
+                    && Battles() == battles, "camp missing its food def failed to return intact");
+            }
+            finally { LWDefOf.LW_Food = food; }
         }
 
         private static void SiegeOwner()
@@ -3703,6 +3767,28 @@ namespace LivingWorld.Testing
                 BandLaunch l = Launch(200f, sT);
                 SExpect(c, l.instant && l.party == null && Battles() == battles + 1 && Military.StatLiveInstant == instant + 1 && Sieges.StatAlerts == alerts && WorldParty.All.Count(p => p.Besieging) == camped, $"{what}: instant {l.instant}, battles {Battles() - battles}, counted {Military.StatLiveInstant - instant}, alerts {Sieges.StatAlerts - alerts}");
             }
+            st.worldParties = true;
+            st.maxParties = WorldParty.All.Count + PartyBudget.ReservedForPlayer + 1;
+            var kind = LWPartyDefOf.LW_WarBand;
+            var partyDef = LWPartyDefOf.LW_Party;
+            try
+            {
+                foreach (bool missingKind in new[] { true, false })
+                {
+                    LWPartyDefOf.LW_WarBand = missingKind ? null : kind;
+                    LWPartyDefOf.LW_Party = missingKind ? partyDef : null;
+                    int before = Battles(), count = WorldParty.All.Count;
+                    BandLaunch result = Launch(200f, sT);
+                    SExpect(c, result.instant && result.party == null && Battles() == before + 1 && WorldParty.All.Count == count
+                        && Mathf.Abs(sFrom.garrison - (4800f + result.result.attackerSurvivors)) < 0.01f,
+                        "missing party def lost the garrison or skipped the instant battle");
+                }
+            }
+            finally
+            {
+                LWPartyDefOf.LW_WarBand = kind;
+                LWPartyDefOf.LW_Party = partyDef;
+            }
             // The boundary: the last party that fits, and one more.
             st.worldParties = true;
             st.maxParties = WorldParty.All.Count + PartyBudget.ReservedForPlayer;
@@ -4099,6 +4185,9 @@ namespace LivingWorld.Testing
         private static ReliefStep rStep = ReliefStep.Fixture;
         private static int rCases, rEId = -1, rDId = -1, rTId = -1, rFromId = -1, rBandId = -1, rBand2Id = -1, rLordId = -1, rCtxId = -1, rFixtureTries, rResolved0, rR2Band = -1;
         private static PlanetTile rTile = PlanetTile.Invalid;
+        /// <summary>w1 (specs/bounties.md): the figure that rides with r1's camped band, and whether the case made it (a temp warlord of the band's origin).</summary>
+        private static int rRiderId = -1;
+        private static bool rRiderTemp;
 
         private sealed class ReliefSnapshot
         {
@@ -4291,6 +4380,7 @@ namespace LivingWorld.Testing
                 return;
             }
             if (ca.groupable || ca2.groupable) ReliefProblem("r1: a relief command is groupable");
+            ReliefRider(a);
             int reliefs = Sieges.StatReliefs, encounters = Interception.StatEncounters;
             int now = Find.TickManager.TicksGame;
             ca.action();
@@ -4299,6 +4389,49 @@ namespace LivingWorld.Testing
                 ReliefProblem($"r1: after two clicks in one frame A engaged {a.siegeEngagedTick} (expected {now}), A2 engaged {a2.siegeEngagedTick} (expected -1), reliefs {Sieges.StatReliefs - reliefs} (expected 1), encounters {Interception.StatEncounters - encounters} (expected 0)");
             ReliefFreezeAfterMap(rTile, rBandId); // a fight left running kidnaps and kills colonists: the deeds' headcount below would depend on it
             rStep = ReliefStep.R1Map;
+        }
+
+        /// <summary>w1: the camped band carries its origin's free warlord (else a temp one registered there) into the fight; with neither, the case is skipped (logged).</summary>
+        private static void ReliefRider(WorldParty a)
+        {
+            rRiderId = -1;
+            rRiderTemp = false;
+            Settlement origin = a.Origin;
+            if (origin == null || !Riders.Active)
+            {
+                Log.Message("[LivingWorld:test] relief: w1 SKIP (no origin town, or riders off)");
+                return;
+            }
+            Figure rider = Figures.FindFor(origin.ID, FigureRole.Warlord);
+            if (rider == null)
+            {
+                Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(origin.Faction.RandomPawnKind(), origin.Faction, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                Find.WorldPawns.PassToWorld(p);
+                rider = Figures.Register(p, FigureRole.Warlord, origin);
+                rRiderTemp = rider != null;
+                if (rider == null) Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
+            }
+            if (rider == null || !rider.Available || rider.FeudOpen || Riders.Riding(rider))
+            {
+                Log.Message($"[LivingWorld:test] relief: w1 SKIP (no warlord of {origin.Label} to ride with the band)");
+                if (rRiderTemp && rider != null) ReliefDropRider();
+                return;
+            }
+            a.lw_figureId = rider.id;
+            rRiderId = rider.id;
+        }
+
+        /// <summary>The temp warlord the case made goes (the figure and their pawn).</summary>
+        private static void ReliefDropRider()
+        {
+            if (!rRiderTemp) return;
+            Figure t = Figures.ById(rRiderId) ?? hComp.figures.LastOrDefault(f => f.role == FigureRole.Warlord && f.homeId == rFromId);
+            rRiderTemp = false;
+            rRiderId = -1;
+            if (t == null) return;
+            hComp.figures.Remove(t);
+            if (t.pawn != null && Find.WorldPawns.Contains(t.pawn)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(t.pawn);
+            Figures.ResetCache();
         }
 
         private static void ReliefR1()
@@ -4321,6 +4454,12 @@ namespace LivingWorld.Testing
                 rStep = ReliefStep.Done;
                 return;
             }
+            // w1: the band's rider is spawned in the relief lord.
+            if (rRiderId >= 0)
+            {
+                Figure rider = Figures.ById(rRiderId);
+                if (rider?.pawn == null || !rider.pawn.Spawned || rider.pawn.GetLord() != lord) ReliefProblem($"w1: the band's rider {rider?.name} was not spawned in the relief lord (spawned {rider?.pawn?.Spawned}, lord {rider?.pawn?.GetLord() == lord})");
+            }
             ReliefSnapshot before = ReliefTake(a, ctx, lord, town);
             float remaining = a.strength * Mathf.Clamp01(ctx.exitedPower / ctx.generatedPower);
             foreach (Pawn p in lord.ownedPawns.ToList())
@@ -4340,6 +4479,7 @@ namespace LivingWorld.Testing
             if (after.returns != before.returns || after.raidEnded != before.raidEnded) ReliefProblem($"{c}: a relief sent a return party or wrote a raid entry");
             if (after.intercepted != before.intercepted) ReliefProblem($"{c}: an attack on a camp was written down as an interception");
             Current.Game.DeinitAndRemoveMap(map, false);
+            ReliefDropRider();
             if (PartyById(rBand2Id) is WorldParty a2) a2.Disband();
             rCases++;
             Log.Message($"[LivingWorld:test] relief: case 'r1 break the camp' done ({problems.Count(p => p.StartsWith("relief r1"))} problems)");

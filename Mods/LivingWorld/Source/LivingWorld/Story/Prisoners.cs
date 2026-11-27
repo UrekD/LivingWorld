@@ -68,7 +68,7 @@ namespace LivingWorld
         public static void Notify_Captured(Pawn p)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null || SimClock.InHistory || p?.Faction == null || !FactionState.IsSimulated(p.Faction) || !p.RaceProps.Humanlike || RecordOf(p) != null) return;
+            if (comp?.CanAllocate != true || SimClock.InHistory || p?.Faction == null || !FactionState.IsSimulated(p.Faction) || !p.RaceProps.Humanlike || RecordOf(p) != null) return;
             Settlement home = HomeOf(comp, p);
             if (home == null) return;
             var r = new PrisonerRecord
@@ -84,6 +84,7 @@ namespace LivingWorld
                 Messages.Message(key.Translate(p.Named("PAWN"), Hostages.KindLabel(r).Named("KIND"), home.Label.Named("HOME"), p.Faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
             }
             else Messages.Message("LW_PrisonerFrom".Translate(p.Named("PAWN"), home.Label.Named("HOME"), p.Faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
+            Bounties.Notify_Captured(r);
         }
 
         /// <summary>The town the pawn came with (the group's context), else the nearest town of their faction.</summary>
@@ -97,10 +98,13 @@ namespace LivingWorld
             return p.MapHeld != null ? Bridge.NearestSettlement(p.Faction, p.MapHeld.Tile) : null;
         }
 
-        /// <summary>The pawn is about to die: remember whether it happened in captivity.</summary>
-        public static void Notify_Dying(Pawn p)
+        internal static PrisonerRecord DeathRecordAtEntry(Pawn p) =>
+            p?.health?.Dead == false && p.IsPrisonerOfColony && LivingWorldComponent.Instance?.CanAllocate == true ? RecordOf(p) : null;
+
+        internal static void MarkDeathInCaptivity(Pawn p, PrisonerRecord record)
         {
-            if (p.IsPrisonerOfColony && RecordOf(p) is PrisonerRecord r) r.diedCaptive = true;
+            if (p.IsPrisonerOfColony && LivingWorldComponent.Instance?.CanAllocate == true && RecordOf(p) == record)
+                record.diedCaptive = true;
         }
 
         public static void DailyCheck(LivingWorldComponent comp)
@@ -204,6 +208,7 @@ namespace LivingWorld
         public static void AcceptRansom(Pawn prisoner, int amount, int captured = -1)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp?.CanAllocate != true) return;
             PrisonerRecord r = RecordOf(prisoner);
             if (r == null || Hostages.ReturnBlocked(prisoner, captured) != null) return;
             Map map = prisoner.Map;
@@ -241,6 +246,7 @@ namespace LivingWorld
             {
                 LWLog.Error($"hostage end ({end}): {e}");
             }
+            Bounties.Notify_CaptivityEnded(r, end);
             comp.prisoners.Remove(r);
         }
 
@@ -314,7 +320,7 @@ namespace LivingWorld
         {
             get
             {
-                if (ArchivedOnly)
+                if (ArchivedOnly || LivingWorldComponent.Instance?.CanAllocate != true)
                 {
                     yield return Option_Close;
                     yield break;
@@ -376,9 +382,23 @@ namespace LivingWorld
     [HarmonyPatch(typeof(Pawn_GuestTracker), nameof(Pawn_GuestTracker.SetGuestStatus))]
     public static class Patch_GuestTracker_SetGuestStatus_Prisoners
     {
-        public static void Postfix(Pawn_GuestTracker __instance, Faction newHost, GuestStatus guestStatus, Pawn ___pawn)
+        public static void Prefix(Pawn_GuestTracker __instance, Faction newHost, GuestStatus guestStatus, Pawn ___pawn,
+            out (Pawn pawn, Pawn_GuestTracker tracker, Faction host, bool prisoner) __state)
         {
-            if (newHost != null && newHost.IsPlayer && guestStatus == GuestStatus.Prisoner && LivingWorldComponent.Instance != null) Prisoners.Notify_Captured(___pawn);
+            __state = default;
+            if (__instance == null || ___pawn?.guest != __instance || newHost == null || newHost != Faction.OfPlayerSilentFail
+                || guestStatus != GuestStatus.Prisoner || Current.ProgramState != ProgramState.Playing) return;
+            __state = (___pawn, __instance, __instance.HostFaction, __instance.IsPrisoner);
+        }
+
+        public static void Postfix(Pawn_GuestTracker __instance, Faction newHost, GuestStatus guestStatus, Pawn ___pawn,
+            (Pawn pawn, Pawn_GuestTracker tracker, Faction host, bool prisoner) __state)
+        {
+            if (__instance == null || __instance != __state.tracker || ___pawn == null || ___pawn != __state.pawn
+                || ___pawn.guest != __instance || Current.ProgramState != ProgramState.Playing
+                || newHost == null || newHost != Faction.OfPlayerSilentFail || guestStatus != GuestStatus.Prisoner
+                || (__state.host == newHost && __state.prisoner) || __instance.HostFaction != newHost || !__instance.IsPrisoner) return;
+            Prisoners.Notify_Captured(___pawn);
         }
     }
 

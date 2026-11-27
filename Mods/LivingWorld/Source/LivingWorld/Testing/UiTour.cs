@@ -1,4 +1,5 @@
 using HarmonyLib;
+using LudeonTK;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
@@ -6,6 +7,7 @@ using RimWorld.Planet;
 using RimWorld.QuestGen;
 using UnityEngine;
 using Verse;
+using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
@@ -13,12 +15,19 @@ namespace LivingWorld.Testing
     /// Plan "uitour" (windowed runs): steps through the mod's UI on a real-time timer and logs
     /// "[LivingWorld:ui] step N name" so tools/uitour.sh can screenshot each step. Quits at the end.
     /// </summary>
-    public static class UiTour
+    public static partial class UiTour
     {
         private const float StepSeconds = 25f;
+        private const float RepaintTimeout = 60f;
         private static int step = -1;
         private static float nextAt;
         private static readonly List<(string name, System.Action action)> steps = new List<(string, System.Action)>();
+        private static int firstTraceStep, endTraceStep;
+        private static bool waitingForRepaint, finished;
+        private static object expectedTracePanel;
+        private static System.Func<IReadOnlyList<string>, bool> expectedTraceRows;
+        private static System.Action traceCleanup;
+        private static string keepTraceThrough;
         private const int TownMaxLinks = 8;
         private const int BareLinks = 5;
         private const float TradeShotTiles = 12f;
@@ -54,7 +63,13 @@ namespace LivingWorld.Testing
         private static Pawn hostagePawn;
         private static Figure hostageFigure;
         private static ChoiceLetter_Ransom hostageLetter;
+        // The settings and conflict-letter steps' made-up conflict: its letter, and whether the session had sent one before.
+        private static Letter conflictLetter;
+        private static bool conflictLetterWas;
         private static (FactionState fs, float treasury)? hostageTreasury;
+        // The arrival-hold step's prompt and what puts its party, lord and relations back.
+        private static ChoiceLetter_ArrivalHold arrivalLetter;
+        private static System.Action arrivalCleanUp;
         private static AidRequest mattersAid;
         private static WarRequest mattersWar;
         private static int mattersSeeded;
@@ -64,19 +79,150 @@ namespace LivingWorld.Testing
         private static HashSet<Letter> requestLetters;
         private static readonly List<System.Action> requestUndo = new List<System.Action>();
 
+        static partial void RegisterTradeMemoryTour();
+        static partial void RegisterPlaceHistoryTour();
+        static partial void RegisterSuccessionTour();
+        static partial void RegisterRoadLinksTour();
+        static partial void AddPeaceConversationSteps(List<(string, System.Action)> steps);
+        static partial void AddFactionNewsTour();
+
+        private static void AddTraceStep(string name, System.Action setup) => steps.Add((name, setup));
+
+        private static void HoldTraceFixture(System.Action cleanup, string throughStep = null)
+        {
+            if (traceCleanup != null) throw new System.InvalidOperationException("A trace tour fixture is already active");
+            traceCleanup = cleanup ?? throw new System.ArgumentNullException(nameof(cleanup));
+            keepTraceThrough = throughStep;
+        }
+
+        private static void ReleaseTraceFixture(string next = null)
+        {
+            if (next != null && next == keepTraceThrough)
+            {
+                keepTraceThrough = null;
+                return;
+            }
+            System.Action cleanup = traceCleanup;
+            traceCleanup = null;
+            keepTraceThrough = null;
+            cleanup?.Invoke();
+        }
+
+        private static void ExpectTraceRepaint(object panel, System.Func<IReadOnlyList<string>, bool> matchesRows)
+        {
+            expectedTracePanel = panel ?? throw new System.ArgumentNullException(nameof(panel));
+            expectedTraceRows = matchesRows ?? throw new System.ArgumentNullException(nameof(matchesRows));
+        }
+
+        private static bool IsTraceStep => step >= firstTraceStep && step < endTraceStep;
+
+        internal static bool IsMarketAdviceStep => IsTraceStep && steps[step].name == "town-market-advice";
+
+        internal static bool ExpectsTraceRepaint(object panel) => waitingForRepaint && IsTraceStep
+            && nextFrame == null && expectedTracePanel != null && ReferenceEquals(panel, expectedTracePanel)
+            && Event.current?.type == EventType.Repaint;
+
+        internal static void TraceRepaint(object panel, IReadOnlyList<string> visibleRows)
+        {
+            if (ExpectsTraceRepaint(panel) && expectedTraceRows(visibleRows)) MarkReady();
+        }
+
+        private static void LegacyRepaint()
+        {
+            if (waitingForRepaint && !IsTraceStep && nextFrame == null && Event.current?.type == EventType.Repaint)
+                MarkReady();
+        }
+
+        private static void MarkReady()
+        {
+            waitingForRepaint = false;
+            nextAt = Time.realtimeSinceStartup + StepSeconds;
+            Log.Message($"[LivingWorld:ui] ready {step} {steps[step].name}");
+        }
+
         public static void Update()
         {
-            if (steps.Count == 0) Build();
-            if (nextFrame != null)
+            if (finished) return;
+            try
             {
-                System.Action pending = nextFrame;
-                nextFrame = null;
-                pending();
+                if (digestTourGame != null && !InDigestTourGame)
+                    throw new System.InvalidOperationException("The tour left the game holding the plunder fixture");
+                if (steps.Count == 0)
+                {
+                    Build();
+                    if (GenCommandLine.TryGetCommandLineArg("livingworld-tour-focus", out string focus))
+                    {
+                        var index = steps.FindIndex(s => s.name == focus);
+                        if (index < 0) throw new System.InvalidOperationException($"Unknown tour step {focus}");
+                        steps.RemoveAll(s => s.name != focus);
+                        (firstTraceStep, endTraceStep) = (0, IsTraceIndex(index) ? 1 : 0);
+                    }
+                    if (steps.Any(s => s.action == null || !System.Text.RegularExpressions.Regex.IsMatch(s.name ?? "", @"\A[a-z0-9-]+\z"))
+                        || steps.Select(s => s.name).Distinct().Count() != steps.Count)
+                        throw new System.InvalidOperationException("Invalid or duplicate tour step registration");
+                    Log.Message("[LivingWorld:ui] manifest " + string.Join(" ", steps.Select((s, i) => $"{i}:{s.name}")));
+                    if (GenCommandLine.TryGetCommandLineArg("livingworld-tour-register", out _))
+                    {
+                        FinishTour();
+                        return;
+                    }
+                    SuppressTourOverlays();
+                    if (System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_CAPTURE") == "1")
+                    {
+                        // Turn off Development mode before opening the first fixture, without an Options window taking input.
+                        Prefs.DevMode = false;
+                        Prefs.AdaptiveTrainingEnabled = false; // The Learning helper can cover the page being captured.
+                        Log.Message("[LivingWorld:ui] capture profile: Development mode off");
+                    }
+                }
+                if (nextFrame != null)
+                {
+                    System.Action pending = nextFrame;
+                    nextFrame = null;
+                    pending();
+                }
+                if (Time.realtimeSinceStartup < nextAt) return;
+                if (waitingForRepaint) throw new System.TimeoutException($"No expected repaint for {steps[step].name}");
+
+                if (step + 1 == steps.Count)
+                {
+                    FinishTour();
+                    return;
+                }
+                step++;
+                ReleaseTraceFixture(steps[step].name);
+                expectedTracePanel = null;
+                expectedTraceRows = null;
+                steps[step].action();
+                CloseDiagnosticWindows();
+                waitingForRepaint = true;
+                nextAt = Time.realtimeSinceStartup + RepaintTimeout;
+                Log.Message($"[LivingWorld:ui] step {step} {steps[step].name}");
             }
-            if (Time.realtimeSinceStartup < nextAt) return;
-            step++;
-            if (step >= steps.Count)
+            catch (System.Exception e)
             {
+                Log.Error($"[LivingWorld] ui tour failed: {e}");
+                FinishTour(failed: true);
+            }
+        }
+
+        private static bool IsTraceIndex(int index) => index >= firstTraceStep && index < endTraceStep;
+
+        private static void FinishTour(bool failed = false)
+        {
+            finished = true;
+            nextFrame = null;
+            expectedTracePanel = null;
+            expectedTraceRows = null;
+            try { ReleaseTraceFixture(); }
+            catch (System.Exception e)
+            {
+                failed = true;
+                Log.Error($"[LivingWorld] ui tour fixture cleanup failed: {e}");
+            }
+            if (step >= 0)
+            {
+                CleanUpConflict();
                 CleanUpRoads();
                 CleanUpRoadContract();
                 CleanUpTownShots();
@@ -85,21 +231,56 @@ namespace LivingWorld.Testing
                 CleanUpArms();
                 CleanUpSiege();
                 CleanUpOrderSteps();
-                Log.Message("[LivingWorld:ui] done");
-                Log.Message($"[LivingWorld:test] {(AutoTest.ErrorCount == 0 ? "PASS" : "FAIL")} plan=uitour errors={AutoTest.ErrorCount} {string.Join(" | ", AutoTest.FirstErrors)}");
-                Root.Shutdown();
-                return;
+                CleanUpBounty();
+                CleanUpWarDead();
+                CleanUpInvite();
             }
-            try
+            if (!failed) Log.Message("[LivingWorld:ui] done");
+            Log.Message($"[LivingWorld:test] {(!failed && AutoTest.ErrorCount == 0 ? "PASS" : "FAIL")} plan=uitour errors={AutoTest.ErrorCount} {string.Join(" | ", AutoTest.FirstErrors)}");
+            Root.Shutdown();
+        }
+
+        private static ref bool LogCanAutoOpen => ref AccessTools.StaticFieldRefAccess<bool>(typeof(EditWindow_Log), "canAutoOpen");
+
+        private static bool SkipMessageDrawing() => false;
+
+        private static void SuppressTourOverlays()
+        {
+            // Messages can arrive after the step marker, while uitour.sh waits for the window to draw.
+            var harmony = new Harmony("urekd.livingworld.test.uitour");
+            var drawMessages = AccessTools.Method(typeof(Messages), nameof(Messages.MessagesDoGUI));
+            var drawUi = AccessTools.Method(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI));
+            bool wasAutoOpen = LogCanAutoOpen;
+            // Both normal completion and an autotest abort call Root.Shutdown().
+            Application.quitting += RestoreOverlays;
+            LogCanAutoOpen = false;
+            harmony.Patch(drawMessages, prefix: new HarmonyMethod(typeof(UiTour), nameof(SkipMessageDrawing)));
+            harmony.Patch(drawUi, postfix: new HarmonyMethod(typeof(UiTour), nameof(LegacyRepaint)));
+            void RestoreOverlays()
             {
-                steps[step].action();
-                Log.Message($"[LivingWorld:ui] step {step} {steps[step].name}");
+                Application.quitting -= RestoreOverlays;
+                try { ReleaseTraceFixture(); }
+                finally
+                {
+                    LogCanAutoOpen = wasAutoOpen;
+                    harmony.Unpatch(drawMessages, HarmonyPatchType.Prefix, harmony.Id);
+                    harmony.Unpatch(drawUi, HarmonyPatchType.Postfix, harmony.Id);
+                }
             }
-            catch (System.Exception e)
-            {
-                Log.Error($"[LivingWorld] ui tour step {steps[step].name} failed: {e}");
-            }
-            nextAt = Time.realtimeSinceStartup + StepSeconds;
+        }
+
+        private static void CloseDiagnosticWindows()
+        {
+            // UIRoot may still have an open request from before the tour disabled auto-open.
+            EditWindow_Log.wantsToOpen = false;
+            WindowStack windows = Find.WindowStack;
+            windows.TryRemove(typeof(EditWindow_Log), doCloseSound: false);
+            windows.TryRemove(typeof(EditWindow_DebugInspector), doCloseSound: false);
+            windows.TryRemove(typeof(EditWindow_TweakValues), doCloseSound: false);
+            windows.TryRemove(typeof(Dialog_Debug), doCloseSound: false);
+            bool devPalette = DebugSettings.devPalette;
+            if (windows.TryRemove(typeof(Dialog_DevPalette), doCloseSound: false))
+                DebugSettings.devPalette = devPalette; // PostClose switches the setting off.
         }
 
         private static bool seededEnvoy, seededFeud;
@@ -152,6 +333,7 @@ namespace LivingWorld.Testing
                     seededFeud = Feuds.HasOpenFeud(feudFaction);
                 }
             }));
+            steps.Add(("introduce-visitor", IntroduceVisitorTour));
             string[] pages = { "news", "region", "factions", "relations", "wars", "settlements", "markets", "people", "legends" };
             for (int i = 0; i < pages.Length; i++)
             {
@@ -269,12 +451,24 @@ namespace LivingWorld.Testing
                 Find.WindowStack.TryRemove(typeof(FloatMenu), doCloseSound: false);
                 WorldOverlay.SetMode(WorldOverlayMode.Borders); // the overlay is left as it was before the heatmap and war steps
                 CameraJumper.TryHideWorld();
+                // A made-up conflict (Rim War) for this step and the next: the red line atop the settings and the letter (put back by CleanUpConflict at the step after).
+                conflictLetterWas = IncompatibleMods.LetterSent;
+                IncompatibleMods.TestActive.Add("rimwar");
+                IncompatibleMods.Invalidate();
                 Mod mod = LoadedModManager.GetMod<LivingWorldMod>();
                 Find.WindowStack.Add(new Dialog_ModSettings(mod));
             }));
-            steps.Add(("world-road-gizmo", () =>
+            steps.Add(("conflict-letter", () =>
             {
                 Find.WindowStack.TryRemove(typeof(Dialog_ModSettings), doCloseSound: false);
+                IncompatibleMods.LetterSent = false;
+                conflictLetter = IncompatibleMods.Notify_GameReady();
+                Log.Message($"[LivingWorld:ui] conflict letter: {(conflictLetter == null ? "missing" : $"'{conflictLetter.Label.Resolve()}'")}, lines: {string.Join(" | ", IncompatibleMods.Lines())}");
+                (conflictLetter as ChoiceLetter)?.OpenLetter();
+            }));
+            steps.Add(("world-road-gizmo", () =>
+            {
+                CleanUpConflict();
                 Map home = Neighbourhood.Home;
                 PlanetLayer surface = Roads.Surface();
                 if (!Roads.Active || home == null || Roads.SurfaceId(surface, home.Tile) < 0)
@@ -349,6 +543,11 @@ namespace LivingWorld.Testing
             steps.Add(("commission-handover", CommissionHandover));
             steps.Add(("trade-request-quest", TradeRequestQuest));
             steps.Add(("hostage-letter", HostageLetter));
+            steps.Add(("arrival-hold", ArrivalHoldLetter));
+            steps.Add(("abroad-menu", AbroadMenu));
+            steps.Add(("call-home", CallHomeLetter));
+            steps.Add(("bounty-letter", BountyLetter));
+            steps.Add(("war-dead", WarDeadStep));
             steps.Add(("open-matters", () => OpenMatters(chronicle)));
             // The nearest town's map as an attack would find it: healthy stores, then sacked and starving. Each map goes at the next step (and at the end).
             steps.Add(("town-healthy", () =>
@@ -362,9 +561,203 @@ namespace LivingWorld.Testing
                 TownShots.Show(sacked: false);
             }));
             steps.Add(("town-sacked", () => TownShots.Show(sacked: true)));
-            // Last: holding a town changes the world for good (a new faction, a war), so no step comes after these two.
+            // These steps leave the held town in the world. The invitation uses another active town.
             steps.Add(("hold-dialog", HoldDialog));
             steps.Add(("tributary-tab", TributaryTab));
+            steps.Add(("tribute-goods", TributeGoodsStep));
+            steps.Add(("invite", InviteTour));
+            firstTraceStep = steps.Count;
+            RegisterTradeMemoryTour();
+            RegisterPlaceHistoryTour();
+            RegisterSuccessionTour();
+            RegisterRoadLinksTour();
+            RegisterMarketAdviceTour();
+            endTraceStep = steps.Count;
+            AddPeaceConversationSteps(steps);
+            AddFactionNewsTour();
+        }
+
+        private static void IntroduceVisitorTour()
+        {
+            if (!AutoTest.BridgeFiredForTour || !KnownVoices.CanRead(out var comp))
+            {
+                nextFrame = IntroduceVisitorTour;
+                return;
+            }
+            Map home = Find.CurrentMap;
+            object[] selected = Find.Selector.SelectedObjectsListForReading.ToArray();
+            TimeSpeed speed = Find.TickManager.CurTimeSpeed;
+            TourVisit fixture = null;
+            Lord lord = null;
+            FloatMenu menu = null;
+            HoldTraceFixture(() =>
+            {
+                if (menu != null) Find.WindowStack.TryRemove(menu, doCloseSound: false);
+                if (lord != null)
+                {
+                    comp.contexts.Remove(Bridge.ContextOf(lord));
+                    home.lordManager.RemoveLord(lord);
+                }
+                fixture?.End();
+                Find.Selector.ClearSelection();
+                foreach (object obj in selected) Find.Selector.Select(obj, playSound: false);
+                Find.TickManager.CurTimeSpeed = speed;
+            });
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+            fixture = MakeVisit(home, _ => true) ?? throw new System.InvalidOperationException("No town for the introduction tour");
+            PutOnMap(fixture);
+            Pawn visitor = fixture.figure.pawn;
+            fixture.figure.visits = 1;
+            IncidentContext previous = Bridge.Scope;
+            try
+            {
+                Bridge.Scope = new IncidentContext
+                {
+                    kind = ContextKind.Trade, originId = fixture.Town.ID, originName = fixture.Town.Label,
+                    factionId = visitor.Faction.loadID, createdTicks = Find.TickManager.TicksGame,
+                };
+                lord = LordMaker.MakeNewLord(visitor.Faction, new LordJob_TradeWithColony(visitor.Faction, visitor.Position), home, new[] { visitor });
+            }
+            finally { Bridge.Scope = previous; }
+            Pawn colonist = KnownVoicesChecks.PositionForIntroduction(home, visitor);
+            CameraJumper.TryJumpAndSelect(visitor);
+            if (!KnownVoices.TryResolve(visitor, Current.Game, out var arrival) || arrival.Town != fixture.Town || arrival.Lord != lord)
+                throw new System.InvalidOperationException("Introduction tour arrival is not bound to its town and group");
+            var option = KnownVoicesChecks.OpenIntroduction(visitor, colonist, out menu);
+            menu.vanishIfMouseDistant = false;
+            Log.Message($"[LivingWorld:ui] introduce visitor {visitor.LabelShort} with {option.Label}");
+        }
+
+        private static void RegisterMarketAdviceTour() => AddTraceStep("town-market-advice", () =>
+        {
+            var life = TownMarketAdviceChecks.Pick();
+            var tab = TownMarketAdviceChecks.Tab;
+            var old = (life.consumptionPerCapita, life.fame, life.fairUntilTicks, tab.TradeTourScroll);
+            HoldTraceFixture(() => (life.consumptionPerCapita, life.fame, life.fairUntilTicks, tab.TradeTourScroll) = old);
+            bool quiet = System.Environment.GetEnvironmentVariable("LIVINGWORLD_UI_TOUR_MARKET_QUIET") == "1";
+            if (quiet) (life.consumptionPerCapita, life.fame, life.fairUntilTicks) = (null, 0, -1);
+            var expected = quiet ? new[] { TownMarketAdviceChecks.Quiet } : TownMarketAdviceChecks.Expected(life);
+            CloseDialogs();
+            ExpectTraceRepaint(tab, rows => Find.WorldSelector.SingleSelectedObject == life.Settlement
+                && rows?.Where(TownMarketAdviceChecks.IsAdvice).SequenceEqual(expected) == true);
+            Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+            CameraJumper.TryJumpAndSelect(life.Settlement);
+            nextFrame = () => Find.World.UI.inspectPane.OpenTabType = typeof(WITab_SettlementLife);
+        });
+
+        private static System.Action inviteCleanup;
+
+        private static void InviteTour()
+        {
+            CleanUpInvite();
+            CleanUpHold();
+            Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+            Find.WindowStack.TryRemove(typeof(FloatMenu), doCloseSound: false);
+            CameraJumper.TryHideWorld();
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Map map = Neighbourhood.Home;
+            Pawn child = map?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !p.IsQuestLodger() && !p.IsSlave);
+            if (child == null)
+            {
+                Log.Error("[LivingWorld] ui tour: no eligible invitation child");
+                return;
+            }
+
+            CompSettlementLife town = comp.activeSettlements
+                .Where(t => t.Active && Bridge.PartiesAllowed(t.Settlement.Faction)
+                    && Invitations.CheckWalking(t, map, null) == InviteBlock.None)
+                .OrderBy(t => Find.WorldGrid.ApproxDistanceInTiles(t.Settlement.Tile, map.Tile)).FirstOrDefault();
+            if (town == null)
+            {
+                Log.Error("[LivingWorld] ui tour: no eligible invitation town");
+                return;
+            }
+
+            Invitation old = comp.invitation;
+            bool oldFigures = LivingWorldMod.Settings.figures, oldParties = LivingWorldMod.Settings.worldParties;
+            TimeSpeed oldSpeed = Find.TickManager.CurTimeSpeed;
+            List<Message> messages = (List<Message>)AccessTools.DeclaredField(typeof(Messages), "liveMessages").GetValue(null);
+            var oldMessages = messages.ToArray();
+            List<IArchivable> archive = Find.Archive.ArchivablesListForReading;
+            var oldArchive = archive.ToArray();
+            var windows = new HashSet<Window>(Find.WindowStack.Windows);
+            Pawn parent = null;
+            Figure figure = null;
+            inviteCleanup = () =>
+            {
+                foreach (Dialog_MessageBox dialog in Find.WindowStack.Windows.OfType<Dialog_MessageBox>().Where(w => !windows.Contains(w)).ToArray())
+                    Find.WindowStack.TryRemove(dialog, doCloseSound: false);
+                comp.invitation = old;
+                if (figure != null) comp.figures.Remove(figure);
+                if (parent != null)
+                {
+                    child.relations.RemoveDirectRelation(PawnRelationDefOf.Parent, parent);
+                    if (Find.WorldPawns.Contains(parent)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(parent);
+                }
+                Figures.ResetCache();
+                messages.Clear();
+                messages.AddRange(oldMessages);
+                archive.Clear();
+                archive.AddRange(oldArchive);
+                LivingWorldMod.Settings.figures = oldFigures;
+                LivingWorldMod.Settings.worldParties = oldParties;
+                Find.TickManager.CurTimeSpeed = oldSpeed;
+            };
+
+            LivingWorldMod.Settings.figures = LivingWorldMod.Settings.worldParties = true;
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+            comp.invitation = null;
+            Rand.PushState(0x494E5654);
+            try
+            {
+                Faction faction = town.Settlement.Faction;
+                parent = PawnGenerator.GeneratePawn(new PawnGenerationRequest(faction.RandomPawnKind(), faction,
+                    PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                Find.WorldPawns.PassToWorld(parent, PawnDiscardDecideMode.KeepForever);
+                figure = Figures.Register(parent, FigureRole.Kin, town.Settlement);
+                figure.kinOfId = child.thingIDNumber;
+                child.relations.AddDirectRelation(PawnRelationDefOf.Parent, parent);
+            }
+            finally { Rand.PopState(); }
+
+            bool Confirm(bool stale)
+            {
+                Page_People.ConfirmInvite(figure.id);
+                Dialog_MessageBox dialog = Find.WindowStack.Windows.OfType<Dialog_MessageBox>().LastOrDefault(w => !windows.Contains(w));
+                if (dialog?.buttonAAction == null) return false;
+                if (stale) comp.figures.Remove(figure);
+                try { dialog.buttonAAction(); }
+                finally
+                {
+                    if (stale) comp.figures.Add(figure);
+                    Find.WindowStack.TryRemove(dialog, doCloseSound: false);
+                }
+                return stale ? Invitations.Current == null : Invitations.Current?.figureId == figure.id;
+            }
+
+            var hit = Page_People.InviteHitRects(new UnityEngine.Rect(0f, 0f, 640f, 84f), 640f);
+            if (hit.action.Overlaps(hit.pin) || hit.jump.Overlaps(hit.action) || hit.jump.Overlaps(hit.pin)
+                || !Confirm(stale: true) || !Confirm(stale: false) || !Invitations.Withdraw(Invitations.Current) || !Confirm(stale: false))
+            {
+                Log.Error("[LivingWorld] ui tour: invitation controls did not produce a live booking");
+                return;
+            }
+
+            Current.Game.CurrentMap = map;
+            Find.MainTabsRoot.SetCurrentTab(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle"), playSound: false);
+            MainTabWindow_Chronicle chronicle = Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>();
+            chronicle?.SelectPage(7);
+            if (chronicle != null && AccessTools.DeclaredField(typeof(MainTabWindow_Chronicle), "pages").GetValue(chronicle) is List<ChroniclePage> pages
+                && pages[7] is Page_People people) people.ScrollToFigure(figure.id);
+            int matters = LivingWorld.OpenMatters.Build(Find.TickManager.TicksGame).Count(m => m.kind == MatterKind.Invite);
+            Log.Message($"[LivingWorld:ui] invite: {figure.id}/{parent.LabelShort} of {town.Settlement.ID}/{town.Settlement.Label} for {child.thingIDNumber}/{child.LabelShort}; state={Invitations.Current.state}; matters Invite={matters}");
+        }
+
+        private static void CleanUpInvite()
+        {
+            System.Action cleanup = inviteCleanup;
+            inviteCleanup = null;
+            cleanup?.Invoke();
         }
 
         /// <summary>
@@ -442,6 +835,45 @@ namespace LivingWorld.Testing
             nextFrame = () => Find.World.UI.inspectPane.OpenTabType = typeof(WITab_SettlementLife);
             Log.Message($"[LivingWorld:ui] tributary tab: {s.LabelCap} held by {comp.FactionById(r.clientFactionId)?.Name}, abandoned until {(r.abandonedUntilTick > SimClock.Now ? "day +" + ((r.abandonedUntilTick - SimClock.Now) / GenDate.TicksPerDay) : "never (no war letter)")}, " +
                         $"tab line: {(Tributaries.InspectLine(s) ?? "none")}");
+        }
+
+        /// <summary>
+        /// The colony asks the town it holds for medicine (food in surplus too, so the town's own choice would have been food; medicine for at least two items at the projected share):
+        /// the world view opens on the town's tab, which says what it would send, and the Goods menu's options are logged.
+        /// </summary>
+        private static void TributeGoodsStep()
+        {
+            const string tag = "[LivingWorld:ui] tribute goods: ";
+            Settlement s = holdTown;
+            TributaryRecord r = s == null ? null : Tributaries.RecordFor(s.ID);
+            CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
+            if (r == null || r.state != TributaryState.Held || life == null || !life.initialized)
+            {
+                Log.Message(tag + "the tour holds no town, step skipped");
+                return;
+            }
+            CommodityDef med = LWDefOf.LW_Medicine, food = LWDefOf.LW_Food;
+            TributeGoods.GoodsPlan one = TributeGoods.Plan(med, Tuning.T.tributeGoodsMaxValue, KnowHow.Effective(LivingWorldComponent.Instance.FactionById(r.clientFactionId)));
+            float share = Tributaries.Share(r.rate);
+            if (!one.Any || share <= 0f)
+            {
+                Log.Message(tag + $"{s.LabelCap}: no medicine to plan ({(one.Any ? "rate " + r.rate : "none within the cap")}), step skipped");
+                return;
+            }
+            life.stock[food.index] = 1.2f * life.TargetStock(food) + 400f;
+            life.stock[med.index] = 1.2f * life.TargetStock(med) + Mathf.Ceil(2f * one.madeValue / one.count / (share * med.silverPerUnit)) + 1f;
+            Tributaries.AskGoods(r, GoodsAsk.Commodity, med);
+            if (r.goodsRequest != med.defName) Log.Error($"[LivingWorld] ui tour: the ask for medicine was rejected ({Tributaries.CannotAskGoods(r, s) ?? "no reason"})");
+            Tributaries.EstimateNextPayment(r, out GoodsPick pick);
+            List<string> lines = Tributaries.GoodsLines(r, s).Select(l => ColoredText.StripTags(l)).ToList();
+            string item = pick.Any ? $"{pick.plan.count} {pick.plan.def.label}" : null;
+            if (item == null || !lines.Any(l => l.Contains(item))) Log.Error($"[LivingWorld] ui tour: no line of the tab says the planned goods ('{item}'): {string.Join(" / ", lines)}");
+            List<FloatMenuOption> options = Tributaries.GoodsOptions(r);
+            Find.WorldSelector.ClearSelection();
+            CameraJumper.TryShowWorld();
+            CameraJumper.TryJumpAndSelect(s);
+            nextFrame = () => Find.World.UI.inspectPane.OpenTabType = typeof(WITab_SettlementLife);
+            Log.Message(tag + $"{s.LabelCap} asked medicine; lines '{lines.ElementAtOrDefault(1)}' '{lines.ElementAtOrDefault(0)}'; options {options.Count}: {string.Join(" | ", options.Select(o => ColoredText.StripTags(o.Label)))}");
         }
 
         /// <summary>A war between the held town's client and a faction the colony is at peace with, as the game would tell it: the letter comes, and the colony stands aside. The made-up war ends at once.</summary>
@@ -887,6 +1319,22 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>Every dialog and float menu the order steps open goes (a letter's dialog is a subclass of Dialog_NodeTree, a comms dialog too: TryRemove(typeof) would miss them).</summary>
+        /// <summary>The conflict steps' made-up Rim War, its letter (stack and archive) and the "sent" flag are as they were.</summary>
+        private static void CleanUpConflict()
+        {
+            if (!IncompatibleMods.TestActive.Remove("rimwar")) return;
+            CloseDialogs();
+            Find.WindowStack.TryRemove(typeof(Dialog_ModSettings), doCloseSound: false);
+            if (conflictLetter != null)
+            {
+                if (Find.LetterStack.LettersListForReading.Contains(conflictLetter)) Find.LetterStack.RemoveLetter(conflictLetter);
+                Find.Archive.Remove(conflictLetter);
+                conflictLetter = null;
+            }
+            IncompatibleMods.LetterSent = conflictLetterWas;
+            IncompatibleMods.Invalidate();
+        }
+
         private static void CloseDialogs()
         {
             for (Window w = Find.WindowStack.WindowOfType<FloatMenu>(); w != null; w = Find.WindowStack.WindowOfType<FloatMenu>()) Find.WindowStack.TryRemove(w, doCloseSound: false);
@@ -900,10 +1348,14 @@ namespace LivingWorld.Testing
             CloseDialogs();
             CleanUpMatters();
             CleanUpHostage();
+            CleanUpArrival();
             CleanUpRequestQuest();
             CleanUpVisit(ref commission);
             CleanUpVisit(ref purchase);
             CleanUpAid();
+            CleanUpAbroad();
+            CleanUpBounty();
+            CleanUpWarDead();
         }
 
         // ---- The comms console: military aid and requested traders ----
@@ -1450,6 +1902,632 @@ namespace LivingWorld.Testing
             }
         }
 
+        // ---- A merchant party waiting at the colony's door: the prompt ----
+
+        /// <summary>
+        /// Merchants of one faction reach the colony while a group of its enemies is on the map: the real arrival gate holds them, and the letter that asks the player to let them
+        /// wait or send them home is opened over the colony map. The party stays through the open-matters step (its row says when they give up) and goes, with the enemies'
+        /// lord and the relations the fixture set, by <see cref="CleanUpArrival"/>.
+        /// </summary>
+        private static void ArrivalHoldLetter()
+        {
+            CloseDialogs();
+            CleanUpHostage();
+            CleanUpArrival();
+            Map home = Neighbourhood.Home;
+            if (home == null || !ArrivalHolds.Active || !Bridge.TraderWorkerSwapped)
+            {
+                Log.Message("[LivingWorld:ui] arrival hold: no colony, holds off or the trader worker not swapped, step skipped");
+                return;
+            }
+            arrivalLetter = BridgeChecks.ArrivalTourFixture(home, out arrivalCleanUp, out string why);
+            if (arrivalLetter == null)
+            {
+                Log.Message($"[LivingWorld:ui] arrival hold: {why}, step skipped");
+                return;
+            }
+            Messages.Clear();
+            CameraJumper.TryHideWorld();
+            CameraJumper.TryJump(new GlobalTargetInfo(home.Center, home));
+            Log.Message($"[LivingWorld:ui] arrival hold: '{arrivalLetter.Label}', options: {string.Join(" / ", arrivalLetter.Choices.Select(BridgeChecks.AidRig.TextOf))}");
+            arrivalLetter.OpenLetter();
+        }
+
+        // ---- Colonists abroad: the menu and the call home ----
+
+        // What the two steps made of the world (put back by CleanUpAbroad): relations they set, the colonist, their root, the band, the letter.
+        private static readonly List<(FactionRelation relation, int goodwill, FactionRelationKind kind)> abroadRelations = new List<(FactionRelation, int, FactionRelationKind)>();
+        private static Pawn abroadPawn;
+        private static PawnRoot abroadRoot;
+        private static WorldParty abroadBand;
+        private static ChoiceLetter_CallHome abroadLetter;
+        private static bool abroadTouched;
+
+        /// <summary>Sets the stance of a faction towards the colony and another faction, remembering what it was (<see cref="CleanUpAbroad"/>).</summary>
+        private static void AbroadStance(Faction f, Faction enemy)
+        {
+            void Set(FactionRelation rel, int goodwill, FactionRelationKind kind)
+            {
+                abroadRelations.Add((rel, rel.baseGoodwill, rel.kind));
+                rel.baseGoodwill = goodwill;
+                rel.kind = kind;
+            }
+            Set(f.RelationWith(Faction.OfPlayer), 60, FactionRelationKind.Neutral);
+            Set(Faction.OfPlayer.RelationWith(f), 60, FactionRelationKind.Neutral);
+            if (enemy == null) return;
+            Set(f.RelationWith(enemy), -100, FactionRelationKind.Hostile);
+            Set(enemy.RelationWith(f), -100, FactionRelationKind.Hostile);
+        }
+
+        /// <summary>The town nearest the colony of a faction that can still learn an age (and, with <paramref name="enemy"/>, has another faction with a town to be at war with).</summary>
+        private static CompSettlementLife AbroadTown(Map home, out Faction enemy, bool needEnemy)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            enemy = null;
+            foreach (CompSettlementLife s in comp.activeSettlements.OrderBy(x => Find.WorldGrid.ApproxDistanceInTiles(home.Tile, x.Settlement.Tile)))
+            {
+                Faction f = s.Settlement.Faction;
+                if (!s.Active || f == null || f.IsPlayer || f.defeated || !f.HasGoodwill || f.def.permanentEnemy || !KnowHow.Teachable(comp.StateFor(f))
+                    || s.Settlement.Tile.Layer != home.Tile.Layer || !Find.WorldReachability.CanReach(home.Tile, s.Settlement.Tile)) continue;
+                if (!needEnemy) return s;
+                enemy = comp.factionStates.FirstOrDefault(o => o.faction != f && o.faction != null && !o.faction.IsPlayer && FactionState.IsSimulated(o.faction) && o.settlements.Any(t => t.Active))?.faction;
+                if (enemy != null) return s;
+            }
+            return null;
+        }
+
+        /// <summary>A town of a faction that knows less than the colony (the colony's age is set one above), selected, with the gizmo's menu open.</summary>
+        private static void AbroadMenu()
+        {
+            CloseDialogs();
+            CleanUpAbroad();
+            Map home = Neighbourhood.Home;
+            CompSettlementLife life = home == null || !Abroad.Active ? null : AbroadTown(home, out _, needEnemy: false);
+            if (life == null)
+            {
+                Log.Error("[LivingWorld] ui tour: abroad menu: no colony, colonists abroad off, or no town of a faction that can learn (the tour makes its own stance and colonist, so this is a failure, not a skip)");
+                return;
+            }
+            Settlement town = life.Settlement;
+            abroadTouched = true;
+            AbroadStance(town.Faction, null);
+            Abroad.TestColonyTech = (TechLevel)System.Math.Min((int)KnowHow.Effective(town.Faction) + 1, (int)TechLevel.Archotech);
+            Find.WorldSelector.ClearSelection();
+            CameraJumper.TryShowWorld();
+            CameraJumper.TryJump(town.Tile);
+            Find.WorldSelector.Select(town, playSound: false);
+            Command_Action gizmo = Abroad.Gizmos(life).OfType<Command_Action>().FirstOrDefault();
+            AbroadOffer offer = Abroad.Offer(town);
+            List<FloatMenuOption> options = Abroad.MenuOptions(town);
+            Log.Message($"[LivingWorld:ui] abroad menu: {town.LabelCap}, {offer.kind}, {options.Count} options, first '{options.FirstOrDefault()?.Label ?? "-"}'");
+            if (gizmo == null || gizmo.Disabled) Log.Error($"[LivingWorld] ui tour: the abroad gizmo of {town.LabelCap} is {(gizmo == null ? "missing" : "disabled: " + gizmo.disabledReason)}");
+            else gizmo.action();
+        }
+
+        /// <summary>A colonist who grew up in a friendly town, a hostile band launched at it, and the letter that asks whether to let them go, open over the colony map.</summary>
+        private static void CallHomeLetter()
+        {
+            CloseDialogs();
+            Find.WindowStack.TryRemove(typeof(FloatMenu), doCloseSound: false);
+            CleanUpAbroad();
+            Map home = Neighbourhood.Home;
+            Faction foe = null;
+            CompSettlementLife life = home == null || !Abroad.Active ? null : AbroadTown(home, out foe, needEnemy: true);
+            Settlement from = foe == null ? null : LivingWorldComponent.Instance.StateFor(foe).settlements.FirstOrDefault(t => t.Active)?.Settlement;
+            if (life == null || from == null)
+            {
+                Log.Error("[LivingWorld] ui tour: call home: no colony, colonists abroad off, or no friendly town and a faction to threaten it (the tour makes its own stance and colonist, so this is a failure, not a skip)");
+                return;
+            }
+            Settlement town = life.Settlement;
+            abroadTouched = true;
+            AbroadStance(town.Faction, foe);
+            foreach (Map m in Find.Maps) m.attackTargetsCache.Notify_FactionHostilityChanged(Faction.OfPlayer, town.Faction);
+            for (int i = 0; i < 40 && abroadPawn == null; i++)
+            {
+                Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                if (p.skills == null || p.needs?.mood == null || p.WorkTagIsDisabled(WorkTags.Violent) || p.skills.GetSkill(SkillDefOf.Shooting).TotallyDisabled)
+                {
+                    p.Discard(silentlyRemoveReferences: true);
+                    continue;
+                }
+                GenSpawn.Spawn(p, CellFinder.RandomClosewalkCellNear(home.Center, home, 10), home);
+                if (!Abroad.CanSend(p, true))
+                {
+                    p.DeSpawn();
+                    p.Discard(silentlyRemoveReferences: true);
+                    continue;
+                }
+                abroadPawn = p;
+            }
+            if (abroadPawn == null)
+            {
+                Log.Error("[LivingWorld] ui tour: call home: no colonist who can fight could be made (the tour makes its own stance and colonist, so this is a failure, not a skip)");
+                return;
+            }
+            abroadPawn.skills.GetSkill(SkillDefOf.Shooting).Level = System.Math.Max(abroadPawn.skills.GetSkill(SkillDefOf.Shooting).Level, 10);
+            abroadRoot = new PawnRoot { pawn = abroadPawn, settlementId = town.ID, settlementName = town.Label, factionId = town.Faction.loadID };
+            LivingWorldComponent.Instance.roots.Add(abroadRoot);
+            Abroad.TestAlwaysInTime = true;
+            abroadBand = WorldParty.Launch(LWPartyDefOf.LW_WarBand, foe, from, town);
+            abroadBand.strength = 150f;
+            Abroad.Notify_Threat(abroadBand, life);
+            abroadLetter = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_CallHome>().FirstOrDefault(l => l.pawn == abroadPawn);
+            Messages.Clear();
+            CameraJumper.TryHideWorld();
+            CameraJumper.TryJumpAndSelect(abroadPawn);
+            Log.Message($"[LivingWorld:ui] call home: {abroadPawn.LabelShort} of {town.LabelCap}, letter {(abroadLetter == null ? "missing" : "'" + abroadLetter.Label + "'")}, go {(abroadLetter == null ? "-" : Abroad.CannotGo(abroadLetter) ?? "enabled")}");
+            if (abroadLetter == null) Log.Error($"[LivingWorld] ui tour: no call home letter for {abroadPawn.LabelShort} of {town.LabelCap}");
+            else abroadLetter.OpenLetter();
+        }
+
+        /// <summary>The letter (answered first: no resentment), the band, the colonist and their root, and the relations and test switches the two steps set go.</summary>
+        private static void CleanUpAbroad()
+        {
+            if (!abroadTouched) return;
+            try
+            {
+                CloseDialogs();
+                Find.WindowStack.TryRemove(typeof(FloatMenu), doCloseSound: false);
+                Find.Selector.ClearSelection();
+                Find.WorldSelector.ClearSelection();
+                if (abroadLetter != null)
+                {
+                    abroadLetter.answered = true;
+                    if (Find.LetterStack.LettersListForReading.Contains(abroadLetter)) Find.LetterStack.RemoveLetter(abroadLetter);
+                    Find.Archive.Remove(abroadLetter);
+                }
+                if (abroadBand != null && !abroadBand.Destroyed) abroadBand.Disband();
+                if (abroadRoot != null) LivingWorldComponent.Instance.roots.Remove(abroadRoot);
+                if (abroadPawn != null && !abroadPawn.Discarded)
+                {
+                    if (abroadPawn.Spawned) abroadPawn.DeSpawn();
+                    if (!Find.WorldPawns.Contains(abroadPawn)) Find.WorldPawns.PassToWorld(abroadPawn);
+                    Find.WorldPawns.RemoveAndDiscardPawnViaGC(abroadPawn);
+                }
+                foreach ((FactionRelation relation, int goodwill, FactionRelationKind kind) r in abroadRelations.AsEnumerable().Reverse())
+                {
+                    r.relation.baseGoodwill = r.goodwill;
+                    r.relation.kind = r.kind;
+                }
+                foreach (Map m in Find.Maps)
+                    foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
+                        if (!f.IsPlayer) m.attackTargetsCache.Notify_FactionHostilityChanged(Faction.OfPlayer, f);
+                Abroad.TestAlwaysInTime = false;
+                Abroad.TestColonyTech = null;
+                Messages.Clear();
+            }
+            catch (System.Exception e)
+            {
+                Log.Error($"[LivingWorld] ui tour abroad clean-up failed: {e}");
+            }
+            finally
+            {
+                abroadRelations.Clear();
+                abroadPawn = null;
+                abroadRoot = null;
+                abroadBand = null;
+                abroadLetter = null;
+                abroadTouched = false;
+            }
+        }
+
+        // ---- Bounties: the letter ----
+
+        // What the step made of the world (put back by CleanUpBounty): the relations it set, the war record it made, the warlord and their pawn, the band, the bounties it posted.
+        private static readonly List<(FactionRelation relation, int goodwill, FactionRelationKind kind)> bountyRelations = new List<(FactionRelation, int, FactionRelationKind)>();
+        private static War bountyWar;
+        private static Figure bountyFigure;
+        private static WorldParty bountyBand;
+        private static List<Bounty> bountiesBefore;
+        private static bool bountyTouched;
+        // The knobs the step set so the daily check finds its warlord (put back by CleanUpBounty, as the b-cases' fixture does): the range and the chance, the poster's treasury, the town's garrison, the gap's clock.
+        private static float bountyRangeBefore, bountyChanceBefore, bountyTreasuryBefore, bountyGarrisonBefore;
+        private static int bountyLastBefore;
+        private static FactionState bountyPosterState;
+        private static CompSettlementLife bountyTown;
+
+        /// <summary>
+        /// A hostile faction's town without a warlord, a friendly faction at war with it (a made-up war if need be), a renowned warlord made for the town riding with a band of its own, and the
+        /// real daily check posting the price: the letter that says so open over the world map with the band selected.
+        /// </summary>
+        private static void BountyLetter()
+        {
+            CloseDialogs();
+            Find.WindowStack.TryRemove(typeof(FloatMenu), doCloseSound: false);
+            CleanUpAbroad();
+            CleanUpBounty();
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Map home = Neighbourhood.Home;
+            if (comp == null || home == null || !Bounties.Active)
+            {
+                Log.Message("[LivingWorld:ui] bounty letter: no colony, or bounties off, step skipped");
+                return;
+            }
+            CompSettlementLife Town(Faction fac, System.Func<CompSettlementLife, bool> also) =>
+                comp.StateFor(fac).settlements.Where(l => l.Active && l.Settlement.Faction == fac && l.Settlement.Tile.Layer == home.Tile.Layer && Find.WorldReachability.CanReach(home.Tile, l.Settlement.Tile) && also(l))
+                    .OrderBy(l => Find.WorldGrid.ApproxDistanceInTiles(home.Tile, l.Settlement.Tile)).FirstOrDefault();
+            Faction f = null, p = null;
+            CompSettlementLife tl = null, ul = null;
+            foreach (Faction cand in Find.FactionManager.AllFactionsListForReading.Where(a => FactionState.IsSimulated(a) && !a.defeated && !a.def.permanentEnemy && comp.StateFor(a) != null))
+            {
+                tl = Town(cand, l => !comp.figures.Any(g => g.homeId == l.Settlement.ID && g.role == FigureRole.Warlord));
+                if (tl == null) continue;
+                p = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(o => o != cand && FactionState.IsSimulated(o) && o.HasGoodwill && Diplomacy.Diplomatic(o) && !Tributaries.IsClient(o) && comp.StateFor(o) != null && Town(o, _ => true) != null
+                    && !comp.bounties.Any(b => b.posterId == o.loadID));
+                if (p == null) continue;
+                f = cand;
+                ul = Town(p, _ => true);
+                break;
+            }
+            if (f == null || p == null || ul == null)
+            {
+                Log.Message("[LivingWorld:ui] bounty letter: no hostile-able faction with a town without a warlord and a friend to pay, step skipped");
+                return;
+            }
+            bountyTouched = true;
+            bountiesBefore = comp.bounties.ToList();
+            // As the b-cases' fixture (BFixture): a range that reaches the towns, no chance roll of its own accord, a poster rich enough for the least reward, the gap passed.
+            LivingWorldTuningDef tuning = Tuning.T;
+            bountyRangeBefore = tuning.bountyRange;
+            bountyChanceBefore = tuning.bountyChancePerDay;
+            tuning.bountyRange = 1000f;
+            tuning.bountyChancePerDay = 0f;
+            bountyPosterState = comp.StateFor(p);
+            bountyTreasuryBefore = bountyPosterState.treasury;
+            bountyPosterState.treasury = System.Math.Max(bountyTreasuryBefore, 20000f);
+            bountyLastBefore = comp.lastBountyTick;
+            comp.lastBountyTick = FactionState.Never;
+            bountyTown = tl;
+            bountyGarrisonBefore = tl.garrison;
+            void Set(FactionRelation rel, int goodwill, FactionRelationKind kind)
+            {
+                bountyRelations.Add((rel, rel.baseGoodwill, rel.kind));
+                rel.baseGoodwill = goodwill;
+                rel.kind = kind;
+            }
+            Set(f.RelationWith(Faction.OfPlayer), -100, FactionRelationKind.Hostile);
+            Set(Faction.OfPlayer.RelationWith(f), -100, FactionRelationKind.Hostile);
+            Set(p.RelationWith(Faction.OfPlayer), 60, FactionRelationKind.Neutral);
+            Set(Faction.OfPlayer.RelationWith(p), 60, FactionRelationKind.Neutral);
+            Set(p.RelationWith(f), -100, FactionRelationKind.Hostile);
+            Set(f.RelationWith(p), -100, FactionRelationKind.Hostile);
+            foreach (Map m in Find.Maps)
+                foreach (Faction changed in new[] { f, p }) m.attackTargetsCache.Notify_FactionHostilityChanged(Faction.OfPlayer, changed);
+            if (Diplomacy.ActiveWar(comp, p, f) == null)
+            {
+                bountyWar = new War { id = comp.NextId(), factionA = p.loadID, factionB = f.loadID, nameA = p.Name, nameB = f.Name, startTicks = Find.TickManager.TicksGame };
+                comp.wars.Add(bountyWar);
+            }
+            Settlement town = tl.Settlement;
+            Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.KeepForever);
+            bountyFigure = Figures.Register(pawn, FigureRole.Warlord, town);
+            if (bountyFigure == null)
+            {
+                Log.Error("[LivingWorld] ui tour: bounty letter: the warlord could not be registered (notable people off?)");
+                return;
+            }
+            bountyFigure.visits = Careers.DreadRaids;
+            tl.garrison = System.Math.Max(tl.garrison, 400f);
+            bountyBand = Military.LaunchBand(comp, comp.StateFor(f), tl, ul, 120f, withRider: true).party;
+            if (bountyBand == null || !Riders.Riding(bountyFigure))
+            {
+                Log.Error($"[LivingWorld] ui tour: bounty letter: no band with the warlord as its rider (band {bountyBand != null})");
+                return;
+            }
+            Bounties.TestPostNow = true;
+            Bounties.DailyCheck(comp);
+            Bounties.TestPostNow = false;
+            Bounty b = Bounties.For(bountyFigure);
+            if (b == null)
+            {
+                // Another warlord ranked first (or the daily check found none): the price on this one is posted as the daily check would have, by the poster chosen above.
+                int reward = Bounties.Reward(bountyFigure, p, home);
+                if (reward <= 0) reward = Tuning.T.bountyMin;
+                b = Bounties.Post(bountyFigure, p, reward);
+                Log.Message($"[LivingWorld:ui] bounty letter: the daily check posted nothing on {bountyFigure.name}, posted directly ({reward} silver)");
+            }
+            ChoiceLetter letter = b == null ? null : Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>().LastOrDefault(l => l.Label.Resolve().Contains(b.name));
+            Messages.Clear();
+            Find.Selector.ClearSelection();
+            Find.WorldSelector.ClearSelection();
+            CameraJumper.TryShowWorld();
+            CameraJumper.TryJumpAndSelect(bountyBand);
+            if (b == null || letter == null)
+            {
+                Log.Error($"[LivingWorld] ui tour: no bounty letter for {bountyFigure.name} (bounty {(b == null ? "missing" : "posted")})");
+                return;
+            }
+            Log.Message($"[LivingWorld:ui] bounty letter: {b.name} of {town.Label}, poster {b.posterName}, {b.reward} silver, band {bountyBand.Label}, inspect '{Riders.InspectLine(bountyBand)}'");
+            letter.OpenLetter();
+        }
+
+        /// <summary>The letter (stack and archive), the bounties the step posted (refunded), the band, the warlord and their pawn, the made-up war and the relations the step set go.</summary>
+        private static void CleanUpBounty()
+        {
+            if (!bountyTouched) return;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            try
+            {
+                CloseDialogs();
+                Find.WorldSelector.ClearSelection();
+                foreach (Bounty b in comp.bounties.Where(x => !bountiesBefore.Contains(x)).ToList()) Bounties.End(b, BountyEnd.Removal);
+                // The refunds above went to the posters' treasuries; the poster of this step gets the silver it had.
+                if (bountyPosterState != null) bountyPosterState.treasury = bountyTreasuryBefore;
+                Tuning.T.bountyRange = bountyRangeBefore;
+                Tuning.T.bountyChancePerDay = bountyChanceBefore;
+                comp.lastBountyTick = bountyLastBefore;
+                if (bountyTown != null) bountyTown.garrison = bountyGarrisonBefore;
+                foreach (Letter l in Find.LetterStack.LettersListForReading.Where(l => l.Label.Resolve().Contains(bountyFigure?.name ?? "\0")).ToList())
+                {
+                    Find.LetterStack.RemoveLetter(l);
+                    if (l is IArchivable a) Find.Archive.Remove(a);
+                }
+                if (bountyBand != null && !bountyBand.Destroyed) bountyBand.Disband();
+                if (bountyFigure != null)
+                {
+                    comp.figures.Remove(bountyFigure);
+                    if (bountyFigure.pawn != null && !bountyFigure.pawn.Discarded)
+                    {
+                        if (!Find.WorldPawns.Contains(bountyFigure.pawn)) Find.WorldPawns.PassToWorld(bountyFigure.pawn);
+                        Find.WorldPawns.RemoveAndDiscardPawnViaGC(bountyFigure.pawn);
+                    }
+                    Figures.ResetCache();
+                }
+                if (bountyWar != null) comp.wars.Remove(bountyWar);
+                foreach ((FactionRelation relation, int goodwill, FactionRelationKind kind) r in bountyRelations.AsEnumerable().Reverse())
+                {
+                    r.relation.baseGoodwill = r.goodwill;
+                    r.relation.kind = r.kind;
+                }
+                foreach (Map m in Find.Maps)
+                    foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
+                        if (!f.IsPlayer) m.attackTargetsCache.Notify_FactionHostilityChanged(Faction.OfPlayer, f);
+                Bounties.TestPostNow = false;
+                Messages.Clear();
+            }
+            catch (System.Exception e)
+            {
+                Log.Error($"[LivingWorld] ui tour bounty clean-up failed: {e}");
+            }
+            finally
+            {
+                bountyRelations.Clear();
+                bountyWar = null;
+                bountyFigure = null;
+                bountyBand = null;
+                bountiesBefore = null;
+                bountyPosterState = null;
+                bountyTown = null;
+                bountyTouched = false;
+            }
+        }
+
+        // ---- War dead: the command ----
+
+        private static System.Action warDeadCleanup;
+
+        /// <summary>Show the handover command on the hostile town's tile, with the identified body in the selected caravan.</summary>
+        private static void WarDeadStep()
+        {
+            CleanUpBounty();
+            CleanUpWarDead();
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Map home = Neighbourhood.Home;
+            if (comp == null || home == null || !WarDead.Active)
+            {
+                Log.Message("[LivingWorld:ui] war dead: no colony, or the part is off, step skipped");
+                return;
+            }
+            CompSettlementLife life = comp.activeSettlements
+                .Where(l => l.Settlement is { Spawned: true } s && s.Tile.Layer == home.Tile.Layer && s.Faction is { defeated: false } f
+                    && FactionState.IsSimulated(f) && !f.def.permanentEnemy)
+                .OrderBy(l => Find.WorldGrid.ApproxDistanceInTiles(home.Tile, l.Settlement.Tile)).FirstOrDefault();
+            if (life == null)
+            {
+                Log.Message("[LivingWorld:ui] war dead: no faction with a town, step skipped");
+                return;
+            }
+            SetupWarDeadShot(comp, home, life);
+        }
+
+        private static void SetupWarDeadShot(LivingWorldComponent comp, Map home, CompSettlementLife life)
+        {
+            Settlement town = life.Settlement;
+            Faction faction = town.Faction;
+            FactionState state = comp.StateFor(faction);
+            var grievances = state.grievances.Select(g => (g, g.amount, g.reason)).ToList();
+            var relations = new[] { faction.RelationWith(Faction.OfPlayer), Faction.OfPlayer.RelationWith(faction) }
+                .Select(r => (r, r.baseGoodwill, r.kind)).ToList();
+            float garrison = life.garrison;
+            Pawn leader = faction.leader;
+            var deeds = comp.deeds.ToList();
+            ChronicleLog.State chronicle = comp.chronicle.Snapshot();
+            TimeSpeed speed = Find.TickManager.CurTimeSpeed;
+            bool armed = WarDead.Armed;
+            IncidentContext context = Interception.LastContext;
+            var lettersBefore = new HashSet<Letter>(Find.LetterStack.LettersListForReading);
+            var archiveBefore = new HashSet<IArchivable>(Find.Archive.ArchivablesListForReading);
+            var windowsBefore = new HashSet<Window>(Find.WindowStack.Windows);
+            var liveMessages = (List<Message>)AccessTools.Field(typeof(Messages), "liveMessages").GetValue(null);
+            var messagesBefore = liveMessages.ToList();
+            var letters = new List<Letter>();
+            var archive = new List<IArchivable>();
+            var pawns = new List<Pawn>();
+            var figures = new List<Figure>();
+            var requests = new List<WarDeadRecord>();
+            Caravan caravan = null;
+
+            warDeadCleanup = () =>
+            {
+                try
+                {
+                    foreach (WarDeadRecord r in requests) WarDead.End(r, WarDeadEnd.Removal);
+                    if (caravan != null)
+                    {
+                        if (Find.WorldSelector.IsSelected(caravan)) Find.WorldSelector.Deselect(caravan);
+                        RoadChecks.DisposeCaravan(caravan);
+                    }
+                    foreach (Letter letter in letters)
+                        if (Find.LetterStack.LettersListForReading.Contains(letter)) Find.LetterStack.RemoveLetter(letter);
+                    foreach (IArchivable item in archive) Find.Archive.Remove(item);
+                    foreach (Pawn p in pawns.Concat(figures.Select(f => f.pawn)).Distinct())
+                    {
+                        if (p == null || p.Discarded) continue;
+                        if (p.Corpse is { Destroyed: false } body) body.Destroy();
+                        if (Find.WorldPawns.Contains(p)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
+                        else if (!p.Dead && !p.Destroyed) p.Destroy();
+                    }
+                }
+                finally
+                {
+                    Figures.ResetCache();
+                    state.grievances.Clear();
+                    foreach (var (g, amount, reason) in grievances)
+                    {
+                        g.amount = amount;
+                        g.reason = reason;
+                        state.grievances.Add(g);
+                    }
+                    life.garrison = garrison;
+                    faction.leader = leader;
+                    comp.deeds.Clear();
+                    comp.deeds.AddRange(deeds);
+                    comp.chronicle.Restore(chronicle);
+                    foreach (var (relation, goodwill, kind) in relations)
+                    {
+                        relation.baseGoodwill = goodwill;
+                        relation.kind = kind;
+                    }
+                    foreach (Map m in Find.Maps) m.attackTargetsCache.Notify_FactionHostilityChanged(Faction.OfPlayer, faction);
+                    Find.TickManager.CurTimeSpeed = speed;
+                }
+            };
+
+            Rand.PushState(0x57445549);
+            try
+            {
+                Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+                WarDead.Armed = true;
+                var worldFigures = comp.figures;
+                var worldRequests = comp.warDead;
+                var worldRevenge = comp.revenge;
+                comp.figures = figures;
+                comp.warDead = requests;
+                comp.revenge = new List<PendingRevenge>();
+                Figures.ResetCache();
+                WarDeadRecord request;
+                try
+                {
+                    foreach (var (relation, _, _) in relations)
+                    {
+                        relation.baseGoodwill = -100;
+                        relation.kind = FactionRelationKind.Hostile;
+                    }
+                    foreach (Map m in Find.Maps) m.attackTargetsCache.Notify_FactionHostilityChanged(Faction.OfPlayer, faction);
+                    IntVec3 Cell() => CellFinder.TryFindRandomCellNear(home.Center, home, 12, c => c.Standable(home), out IntVec3 c) ? c : home.Center;
+                    Pawn Generate(PawnKindDef kind, Faction f)
+                    {
+                        Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                        pawns.Add(p);
+                        return p;
+                    }
+                    Pawn colonist = Generate(PawnKindDefOf.Colonist, Faction.OfPlayer);
+                    GenSpawn.Spawn(colonist, Cell(), home);
+                    Pawn pawn = Generate(faction.RandomPawnKind(), faction);
+                    pawn.equipment?.DestroyAllEquipment();
+                    pawn.inventory?.DestroyAll();
+                    if (Figures.Register(pawn, FigureRole.Warlord, town) == null) throw new System.InvalidOperationException("The warlord could not be registered.");
+                    GenSpawn.Spawn(pawn, Cell(), home);
+                    pawn.Kill(new DamageInfo(DamageDefOf.Cut, 999f, instigator: colonist));
+                    WarDead.DailyCheck(comp);
+                    request = WarDead.For(pawn);
+                    if (request?.asked != true || WarDead.BodyOf(request) is not Corpse body) throw new System.InvalidOperationException("The kill left no request with an identified body.");
+                    Pawn carrier = Generate(PawnKindDefOf.Colonist, Faction.OfPlayer);
+                    caravan = RoadChecks.MakeCaravan(town.Tile, carrier);
+                    if (body.Spawned) body.DeSpawn();
+                    CaravanInventoryUtility.GiveThing(caravan, body);
+                }
+                finally
+                {
+                    comp.figures = worldFigures;
+                    comp.warDead = worldRequests;
+                    comp.warDead.AddRange(requests);
+                    comp.revenge = worldRevenge;
+                    WarDead.Armed = armed;
+                    Interception.LastContext = context;
+                    Figures.ResetCache();
+                    letters.AddRange(Find.LetterStack.LettersListForReading.Where(l => !lettersBefore.Contains(l)));
+                    archive.AddRange(Find.Archive.ArchivablesListForReading.Where(a => !archiveBefore.Contains(a)));
+                    liveMessages.RemoveAll(m => !messagesBefore.Contains(m));
+                    liveMessages.InsertRange(0, messagesBefore.Where(m => !liveMessages.Contains(m)).ToList());
+                    foreach (Window w in Find.WindowStack.Windows.Where(w => !windowsBefore.Contains(w)).ToList())
+                        Find.WindowStack.TryRemove(w, doCloseSound: false);
+                }
+
+                Find.Selector.ClearSelection();
+                Find.WorldSelector.ClearSelection();
+                CameraJumper.TryShowWorld();
+                CameraJumper.TryJumpAndSelect(caravan);
+                string label = "LW_WarDead_Label".Translate(request.name.Named("NAME")).Resolve();
+                Command_Action command = caravan.GetGizmos().OfType<Command_Action>().SingleOrDefault(c => c.defaultLabel == label);
+                if (command == null || command.Disabled)
+                    throw new System.InvalidOperationException($"The handover command for {request.name} at {town.Label} is {command?.disabledReason ?? "missing"}.");
+                Log.Message($"[LivingWorld:ui] war dead: {request.name} of {town.Label}, gizmo '{command.defaultLabel}' enabled {!command.Disabled}");
+            }
+            catch
+            {
+                CleanUpWarDead();
+                throw;
+            }
+            finally
+            {
+                Rand.PopState();
+            }
+        }
+
+        private static void CleanUpWarDead()
+        {
+            if (warDeadCleanup == null) return;
+            System.Action cleanup = warDeadCleanup;
+            warDeadCleanup = null;
+            Rand.PushState(0x5744434c);
+            try
+            {
+                cleanup();
+            }
+            catch (System.Exception e)
+            {
+                Log.Error($"[LivingWorld] ui tour war dead clean-up failed: {e}");
+            }
+            finally
+            {
+                Rand.PopState();
+            }
+        }
+
+        /// <summary>The held party, the enemies' lord and its people, the letter (stack and archive) and the relations the step set go.</summary>
+        private static void CleanUpArrival()
+        {
+            if (arrivalCleanUp == null) return;
+            try
+            {
+                CloseDialogs();
+                arrivalCleanUp();
+                Messages.Clear();
+            }
+            catch (System.Exception e)
+            {
+                Log.Error($"[LivingWorld] ui tour arrival clean-up failed: {e}");
+            }
+            finally
+            {
+                arrivalCleanUp = null;
+                arrivalLetter = null;
+            }
+        }
+
         // ---- The Region page's open matters ----
 
         /// <summary>
@@ -1458,7 +2536,9 @@ namespace LivingWorld.Testing
         /// </summary>
         private static void OpenMatters(MainButtonDef chronicle)
         {
-            CloseDialogs(); // the hostage letter's
+            CloseDialogs(); // the arrival letter's
+            CleanUpBounty();
+            CleanUpWarDead();
             CleanUpMatters();
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Map home = Neighbourhood.Home;

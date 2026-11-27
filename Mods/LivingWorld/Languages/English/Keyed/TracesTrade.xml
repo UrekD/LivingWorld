@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<LanguageData>
+  <LW_TradeMemory_Date>Last verified caravan exchange: {0}</LW_TradeMemory_Date>
+  <LW_TradeMemory_Owner>Owner at the exchange: {0}. Current owner: {1}.</LW_TradeMemory_Owner>
+  <LW_TradeMemory_Scarred>Visible sack damage since the exchange.</LW_TradeMemory_Scarred>
+  <LW_TradeMemory_Recovered>The sack damage visible at the exchange has faded.</LW_TradeMemory_Recovered>
+</LanguageData>

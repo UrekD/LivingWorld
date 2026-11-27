@@ -70,6 +70,8 @@ namespace LivingWorld
         public int lastRulerVisitTick = Never;
         /// <summary>Trade pact with the colony (a ruler's audience) until this tick: their merchants come more often.</summary>
         public int tradePactUntil = Never;
+        /// <summary>When a colonist of the player last taught this faction (Story/Abroad.cs).</summary>
+        public int lw_lastTaughtTick = Never;
         /// <summary>Ages learned beyond the faction's kind (KnowHow), and progress toward the next one.</summary>
         public int techBonus;
         public float techProgress;
@@ -127,6 +129,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref lastPlayerTributeTick, "lastPlayerTribute", Never);
             Scribe_Values.Look(ref lastRulerVisitTick, "lastRulerVisit", Never);
             Scribe_Values.Look(ref tradePactUntil, "tradePactUntil", Never);
+            Scribe_Values.Look(ref lw_lastTaughtTick, "lw_lastTaught", Never);
             Scribe_Values.Look(ref techBonus, "techBonus");
             Scribe_Values.Look(ref techProgress, "techProgress");
             Scribe_Collections.Look(ref rulerFriends, "rulerFriends", LookMode.Value);

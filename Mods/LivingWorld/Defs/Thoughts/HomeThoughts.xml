@@ -49,6 +49,18 @@
     </stages>
   </ThoughtDef>
   <ThoughtDef>
+    <defName>LW_CallHomeRefused</defName>
+    <durationDays>15</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>kept from defending my home</label>
+        <description>My home town was attacked, and I was not allowed to go and help.</description>
+        <baseMoodEffect>-6</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
+  <ThoughtDef>
     <defName>LW_MarkedForVengeance</defName>
     <workerClass>LivingWorld.ThoughtWorker_MarkedForVengeance</workerClass>
     <nullifyingTraits>

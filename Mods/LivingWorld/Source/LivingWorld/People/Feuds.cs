@@ -9,6 +9,9 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
+    /// <summary>What bringing a fallen warlord's body home did to a blood feud sworn for them. Never saved.</summary>
+    public enum FeudRest : byte { None, Ended, Softened }
+
     /// <summary>
     /// Blood feuds: a colonist who slays a warlord (or downs one who then dies of it) makes a sworn enemy. The warlord's
     /// child (or, for a young warlord, a comrade-in-arms) takes up the war bands of that town, sworn to kill the slayer:
@@ -104,7 +107,7 @@ namespace LivingWorld
             if (def == null) return;
             WorldObject home = LivingWorldComponent.WorldObjectById(avenger.homeId);
             string slayerName = slayer?.Name?.ToStringShort ?? slayer?.LabelShort ?? Faction.OfPlayer.Name;
-            ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(avenger.name.Named("NAME"), (avenger.avenges ?? "?").Named("FALLEN"), slayerName.Named("SLAYER"),
+            ChronicleEntry e = comp.chronicle.RecordIfAvailable(def, def.text.Formatted(avenger.name.Named("NAME"), (avenger.avenges ?? "?").Named("FALLEN"), slayerName.Named("SLAYER"),
                 (home?.Label ?? avenger.homeName ?? "?").Named("HOME"), Faction.OfPlayer.Name.Named("COLONY")).Resolve(), comp.FactionById(avenger.factionId), Faction.OfPlayer, home);
             Figures.AddDeed(avenger, e);
         }
@@ -131,6 +134,7 @@ namespace LivingWorld
         /// </summary>
         public static void Notify_ColonistDied(LivingWorldComponent comp, Pawn colonist, DamageInfo? dinfo, Hediff exactCulprit = null)
         {
+            if (!comp.CanAllocate) return;
             foreach (Figure f in comp.figures.ToArray())
             {
                 if (f.nemesis != colonist || !f.FeudOpen) continue;
@@ -236,6 +240,28 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>The body of the fallen was brought home (Story/WarDead.cs): the open feud of the faction sworn for this name is laid down (an heir) or loses its return raids (a comrade).</summary>
+        public static FeudRest Notify_BodyReturned(LivingWorldComponent comp, int factionId, string fallenName, out Figure avenger)
+        {
+            avenger = null;
+            foreach (Figure a in comp.figures)
+            {
+                if (!a.FeudOpen || !a.Alive || a.factionId != factionId || a.avenges != fallenName) continue;
+                avenger = a;
+                if (a.heirOfFallen)
+                {
+                    // The child lays the oath down: the feud ends like any other (cooldown, return raid, thought).
+                    Close(comp, a, LWChronicleDefOf.LW_FeudLaidToRest);
+                    return FeudRest.Ended;
+                }
+                // A comrade still hunts the slayer where they meet, but their town no longer rides for the fallen.
+                a.feudReturns = MaxReturns;
+                Revenge.CancelFor(comp, a);
+                return FeudRest.Softened;
+            }
+            return FeudRest.None;
+        }
+
         /// <summary>Downed: remember the colonist who did it (a figure), or the avenger's people downing their nemesis.</summary>
         public static void Notify_Downed(Pawn p, DamageInfo? dinfo)
         {
@@ -298,7 +324,7 @@ namespace LivingWorld
     {
         public static void Postfix(Pawn pawn)
         {
-            if (Feuds.Hunters.Count == 0 || !Feuds.Hunters.TryGetValue(pawn, out Pawn nemesis)) return;
+            if (Feuds.Hunters.Count == 0 || pawn?.mindState == null || !Feuds.Hunters.TryGetValue(pawn, out Pawn nemesis) || nemesis == null) return;
             // Only while assaulting: a breaking war band's defend-self/exit duties must still get them off the map.
             if (pawn.mindState.duty?.def != DutyDefOf.AssaultColony) return;
             if (nemesis.Dead || nemesis.Downed || !nemesis.Spawned || nemesis.Map != pawn.Map || !pawn.CanReach(nemesis, PathEndMode.Touch, Danger.Deadly)) return;

@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
+using Verse.AI.Group;
 
 namespace RemovalProbe
 {
@@ -96,8 +98,11 @@ namespace RemovalProbe
                 if (values.ContainsKey("settlement") || !values.ContainsKey("minorFaction")) CheckHeldTown(values);
                 if (values.ContainsKey("minorFaction")) CheckMinorFaith(values);
                 if (values.ContainsKey("xenoPawn")) CheckXenoPawn(values);
+                if (Original == "LW-removal") CheckInvite(values);
             }
+            else if (Original == "LW-removal") CheckInvite(new Dictionary<string, int>());
             else Log.Message("[LivingWorld:removal] no held town in this save: only the load and the ideos are checked");
+            if (Original == "LW-removal") CheckPreparedInviteXml();
             step = "ideos";
             if (ModsConfig.IdeologyActive)
                 foreach (Pawn p in PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead)
@@ -240,6 +245,66 @@ namespace RemovalProbe
             }
         }
 
+        private static void CheckInvite(Dictionary<string, int> values)
+        {
+            step = "invitation ownership";
+            int before = problems.Count;
+            if (!values.TryGetValue("inviteWorldPawn", out int worldId)
+                || !values.TryGetValue("inviteVisitingPawn", out int visitId)
+                || !values.TryGetValue("inviteChild", out int childId)
+                || !values.TryGetValue("inviteMapParent", out int mapId)
+                || !values.TryGetValue("inviteLord", out int lordId)
+                || !values.TryGetValue("inviteNativeLetter", out int nativeId)
+                || !values.TryGetValue("inviteFamilyLetter", out int familyId))
+            {
+                problems.Add("invitation ownership IDs missing from the prepared sidecar");
+                Log.Message($"[LivingWorld:removal] invite phase={phase} FAIL missing sidecar IDs");
+                return;
+            }
+            Map map = Find.Maps.Find(m => m.Parent?.ID == mapId);
+            Pawn world = Find.WorldPawns.AllPawnsAlive.FirstOrDefault(p => p.thingIDNumber == worldId);
+            Pawn visiting = map?.mapPawns.AllPawnsSpawned.FirstOrDefault(p => p.thingIDNumber == visitId);
+            Pawn child = map?.mapPawns.AllPawnsSpawned.FirstOrDefault(p => p.thingIDNumber == childId);
+            Lord lord = map?.lordManager.lords.FirstOrDefault(l => l.loadID == lordId);
+            List<Pawn> worldPawns = Find.WorldPawns.AllPawnsAliveOrDead;
+            Expect(world != null && !world.Dead && !world.Spawned && world.holdingOwner == null && world.GetLord() == null
+                && Find.WorldPawns.ForcefullyKeptPawns.Contains(world) && worldPawns.Count(p => p.thingIDNumber == worldId) == 1,
+                "open invitation parent lost its unique living vanilla world owner");
+            Expect(visiting != null && !visiting.Dead && visiting.holdingOwner == map.spawnedThings
+                && lord?.LordJob?.GetType() == typeof(LordJob_VisitColony) && visiting.GetLord() == lord && visiting.Faction == lord.faction
+                && lord.ownedPawns.Count(p => p == visiting) == 1 && worldPawns.All(p => p.thingIDNumber != visitId)
+                && Find.Maps.Sum(m => m.lordManager.lords.Sum(l => l.ownedPawns.Count(p => p.thingIDNumber == visitId))) == 1,
+                "committed parent lost its unique Core map owner or visiting lord");
+            Expect(visiting?.guest?.GetType() == typeof(Pawn_GuestTracker) && visiting.guest.HostFaction == null
+                && visiting.guest.GuestStatus == GuestStatus.Guest, "committed parent lost its ordinary vanilla guest tracker");
+            Expect(child != null && world != null && visiting != null && child.relations.DirectRelationExists(PawnRelationDefOf.Parent, world)
+                && child.relations.DirectRelationExists(PawnRelationDefOf.Parent, visiting), "vanilla parent relations did not survive");
+            Expect(child != null && new[] { world, visiting, child }.All(p => p != null &&
+                p.needs?.mood?.thoughts?.memories?.Memories.Any(m => m.def?.defName == "LW_FamilyVisit") != true),
+                "child missing or an invitation family thought survived");
+            Expect(InviteLetterSurvived(nativeId, LetterDefOf.NeutralEvent, visiting)
+                && InviteLetterSurvived(familyId, LetterDefOf.PositiveEvent, visiting, child), "vanilla arrival or family letter lost its exact targets");
+            Log.Message($"[LivingWorld:removal] invite phase={phase} {(problems.Count == before ? "PASS" : "FAIL")} world={worldId} visiting={visitId} child={childId} map={mapId} lord={lordId}");
+        }
+
+        private static bool InviteLetterSurvived(int id, LetterDef def, params Pawn[] pawns)
+        {
+            Letter letter = Find.LetterStack.LettersListForReading.FirstOrDefault(l => l.ID == id);
+            return letter != null && letter.def == def && letter.GetType().Assembly == typeof(Letter).Assembly
+                && Find.Archive.Contains(letter) && pawns.All(p => p != null && letter.lookTargets?.targets.Any(t => t.Thing == p) == true);
+        }
+
+        private static void CheckPreparedInviteXml()
+        {
+            var xml = XDocument.Load(GenFilePaths.FilePathForSavedGame(Original));
+            Expect(!xml.Descendants("lw_invitation").Any(n => n.HasElements)
+                && !xml.Descendants("lw_inviteCooldowns").Any(n => n.Descendants("li").Any())
+                && !xml.Descendants("def").Any(n => n.Value == "LW_FamilyVisit" || n.Value == "LW_ArrivalHold")
+                && !xml.Descendants("contexts").Elements("li").Any(n => (string)n.Element("kind") == "Visit")
+                && !xml.Descendants().Attributes("Class").Any(a => a.Value == "LivingWorld.WorldParty" || a.Value == "LivingWorld.ChoiceLetter_ArrivalHold"),
+                "prepared XML retained an invitation, visit context, cooldown, party, hold letter or family memory");
+        }
+
         private static void SecondLoad()
         {
             step = "the probe's own save";
@@ -251,7 +316,9 @@ namespace RemovalProbe
                 Dictionary<string, int> values = ReadInfo(info);
                 if (values.ContainsKey("minorFaction")) CheckMinorFaith(values);
                 if (values.ContainsKey("xenoPawn")) CheckXenoPawn(values);
+                if (Original == "LW-removal") CheckInvite(values);
             }
+            else if (Original == "LW-removal") CheckInvite(new Dictionary<string, int>());
             foreach (string e in Errors())
                 if (!seen.Contains(e)) problems.Add("error loading the probe's own save: " + e);
             Finish();

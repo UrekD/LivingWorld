@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Traces_Roads>Road links</LW_Traces_Roads>
+  <LW_Traces_RoadLink>{0} to tile {1} — {2}</LW_Traces_RoadLink>
+  <LW_Traces_RoadPlayer>Player-built</LW_Traces_RoadPlayer>
+  <LW_Traces_RoadTowns>Maintained by {0}</LW_Traces_RoadTowns>
+  <LW_Traces_RoadSupported>Supported by a route</LW_Traces_RoadSupported>
+  <LW_Traces_RoadNeglected>Neglected at last check</LW_Traces_RoadNeglected>
+  <LW_Traces_RoadUnknown>Maintainer unknown</LW_Traces_RoadUnknown>
+</LanguageData>

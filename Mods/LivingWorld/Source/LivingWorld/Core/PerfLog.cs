@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using HarmonyLib;
 using RimWorld;
 using Verse;
@@ -30,30 +31,75 @@ namespace LivingWorld
             "Hospitality.Hospitality_MapComponent:MapComponentTick",
         };
 
-        private class Slot
+        internal sealed class Slot
         {
-            public string name;
-            public long ticks;
-            public int calls;
+            internal readonly string Name;
+            private readonly object gate = new object();
+            private long ticks;
+            private int calls;
+
+            internal Slot(string name) => Name = name;
+
+            internal void Add(long elapsed)
+            {
+                lock (gate)
+                {
+                    ticks += elapsed;
+                    calls++;
+                }
+            }
+
+            internal (long ticks, int calls) Drain()
+            {
+                lock (gate)
+                {
+                    var sample = (ticks, calls);
+                    ticks = 0;
+                    calls = 0;
+                    return sample;
+                }
+            }
         }
 
-        private static readonly Dictionary<MethodBase, Slot> slots = new Dictionary<MethodBase, Slot>();
-        private static readonly List<Slot> order = new List<Slot>();
+        // Copy on registration. Existing slots keep their counters across snapshots.
+        internal sealed class Registration
+        {
+            internal static readonly Registration Empty = new Registration(new Dictionary<MethodBase, Slot>(), new List<Slot>());
+            private readonly Dictionary<MethodBase, Slot> slots;
+            internal IReadOnlyList<Slot> Order { get; }
+
+            private Registration(Dictionary<MethodBase, Slot> slots, List<Slot> order)
+            {
+                this.slots = slots;
+                Order = order.AsReadOnly();
+            }
+
+            internal bool TryGetSlot(MethodBase method, out Slot slot) => slots.TryGetValue(method, out slot);
+
+            internal Registration WithSlot(MethodBase method, Slot slot) =>
+                new Registration(new Dictionary<MethodBase, Slot>(slots) { { method, slot } }, new List<Slot>(Order) { slot });
+        }
+
+        private static readonly object registrationLock = new object();
+        private static volatile Registration registration = Registration.Empty;
         private static Harmony harmony;
         private static string filePath;
         private static long lastStamp;
         private static int lastTick = -1;
         private static bool headerWritten;
+        private static int warnedInvalidSample;
+        private static readonly System.Action warnInvalidSample = () =>
+            LWLog.Warning("performance log: skipped a sample with an unknown method or invalid timestamp. Tick timings may be missing or incomplete if another mod runs the tick loop.");
 
         /// <summary>A game was started or loaded: the next line measures from now (not across the loading).</summary>
         public static void ResetClock()
         {
-            lastStamp = Stopwatch.GetTimestamp();
-            lastTick = -1;
-            foreach (Slot s in order)
+            lock (registrationLock)
             {
-                s.ticks = 0;
-                s.calls = 0;
+                Registration snapshot = registration;
+                lastStamp = Stopwatch.GetTimestamp();
+                lastTick = -1;
+                foreach (Slot s in snapshot.Order) s.Drain();
             }
         }
 
@@ -65,9 +111,15 @@ namespace LivingWorld
         /// <summary>Starts timing (once per session; more targets can be added later). toFile: write the CSV.</summary>
         public static void Enable(IEnumerable<string> targets, bool toFile, bool warnMissing)
         {
+            lock (registrationLock) EnableLocked(targets, toFile, warnMissing);
+        }
+
+        private static void EnableLocked(IEnumerable<string> targets, bool toFile, bool warnMissing)
+        {
             harmony ??= new Harmony("urekd.livingworld.perflog");
             var prefix = new HarmonyMethod(typeof(PerfLog), nameof(Prefix)) { priority = Priority.First };
             var postfix = new HarmonyMethod(typeof(PerfLog), nameof(Postfix)) { priority = Priority.Last };
+            Registration snapshot = registration;
             foreach (string entry in targets)
             {
                 string[] parts = entry.Trim().Split(':');
@@ -78,11 +130,20 @@ namespace LivingWorld
                     if (warnMissing) Log.Warning($"[LivingWorld:profile] not found: {entry}");
                     continue;
                 }
-                if (slots.ContainsKey(m)) continue;
-                var slot = new Slot { name = type.Name + "." + m.Name };
-                slots[m] = slot;
-                order.Add(slot);
-                harmony.Patch(m, prefix, postfix);
+                if (snapshot.TryGetSlot(m, out _)) continue;
+                Registration next = snapshot.WithSlot(m, new Slot(type.Name + "." + m.Name));
+                // A callback can run as soon as Harmony installs it. Daily output waits for this registration to finish.
+                registration = next;
+                try
+                {
+                    harmony.Patch(m, prefix, postfix);
+                }
+                catch
+                {
+                    registration = snapshot;
+                    throw;
+                }
+                snapshot = next;
             }
             if (toFile && filePath == null)
             {
@@ -96,13 +157,44 @@ namespace LivingWorld
             lastTick = Current.Game?.tickManager?.TicksGame ?? -1; // no game yet when enabled at startup
         }
 
-        private static void Prefix(out long __state) => __state = Stopwatch.GetTimestamp();
-
-        private static void Postfix(long __state, MethodBase __originalMethod)
+        private static void Prefix(out long __state)
         {
-            if (!slots.TryGetValue(__originalMethod, out Slot s)) return;
-            s.ticks += Stopwatch.GetTimestamp() - __state;
-            s.calls++;
+            try
+            {
+                __state = Stopwatch.GetTimestamp();
+            }
+            catch
+            {
+                // Profiling must never interrupt the profiled method.
+                __state = 0;
+            }
+        }
+
+        private static void Postfix(long __state, MethodBase __originalMethod) =>
+            RecordSample(registration, __state, __originalMethod, ref warnedInvalidSample, warnInvalidSample);
+
+        internal static void RecordSample(Registration snapshot, long start, MethodBase method, ref int warned, System.Action warn)
+        {
+            try
+            {
+                // A positive start at or before now is plausible. Stale, replayed, or cross-call timestamps can still be charged to this slot.
+                if (start > 0 && method is not null && snapshot.TryGetSlot(method, out Slot slot))
+                {
+                    long now = Stopwatch.GetTimestamp();
+                    if (now >= start)
+                    {
+                        slot.Add(now - start);
+                        return;
+                    }
+                }
+
+                // A replacement tick loop can invoke the callbacks without Harmony's method or state.
+                if (Volatile.Read(ref warned) == 0 && Interlocked.Exchange(ref warned, 1) == 0) warn();
+            }
+            catch
+            {
+                // Fail open even if method lookup, timing, or the warning itself fails.
+            }
         }
 
         private static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
@@ -110,26 +202,30 @@ namespace LivingWorld
         /// <summary>Once per in-game day: one line with everything since the last one, then reset.</summary>
         public static void Notify_Day(LivingWorldComponent comp)
         {
+            lock (registrationLock) WriteDay(comp);
+        }
+
+        private static void WriteDay(LivingWorldComponent comp)
+        {
             if (!Enabled) return;
+            Registration snapshot = registration;
             long now = Stopwatch.GetTimestamp();
             int tick = Find.TickManager.TicksGame;
             double realSeconds = (now - lastStamp) / (double)Stopwatch.Frequency;
-            Slot tickSlot = order.Find(s => s.name == "TickManager.DoSingleTick"), frameSlot = order.Find(s => s.name == "Root_Play.Update");
             int pawns = 0;
             foreach (Map m in Find.Maps) pawns += m.mapPawns.AllPawnsSpawnedCount;
-            var line = new StringBuilder();
-            line.Append(System.DateTime.Now.ToString("HH:mm:ss")).Append(',').Append(tick).Append(',').Append(GenDate.DaysPassed).Append(',')
-                .Append(Find.TickManager.CurTimeSpeed).Append(',').Append(lastTick < 0 ? "" : realSeconds.ToString("F1")).Append(',')
-                .Append(tickSlot == null || tickSlot.calls == 0 ? "" : (Ms(tickSlot.ticks) / tickSlot.calls).ToString("F3")).Append(',')
-                .Append(frameSlot == null || frameSlot.calls == 0 ? "" : (Ms(frameSlot.ticks) / frameSlot.calls).ToString("F2")).Append(',')
-                .Append(comp.lastDailyMs.ToString("F1")).Append(',').Append(WorldParty.All.Count).Append(',').Append(Find.Maps.Count).Append(',').Append(pawns);
+            var totals = new StringBuilder();
             var summary = new StringBuilder("profile");
-            foreach (Slot s in order)
+            string avgTick = null, avgFrame = null;
+            foreach (Slot s in snapshot.Order)
             {
-                line.Append(',').Append(Ms(s.ticks).ToString("F1")).Append(',').Append(s.calls);
-                summary.Append(' ').Append(s.name).Append('=').Append(Ms(s.ticks).ToString("F1")).Append("ms/").Append(s.calls);
-                s.ticks = 0;
-                s.calls = 0;
+                (long ticks, int calls) = s.Drain();
+                double ms = Ms(ticks);
+                if (avgTick == null && s.Name == "TickManager.DoSingleTick") avgTick = calls == 0 ? "" : (ms / calls).ToString("F3");
+                if (avgFrame == null && s.Name == "Root_Play.Update") avgFrame = calls == 0 ? "" : (ms / calls).ToString("F2");
+                string total = ms.ToString("F1");
+                totals.Append(',').Append(total).Append(',').Append(calls);
+                summary.Append(' ').Append(s.Name).Append('=').Append(total).Append("ms/").Append(calls);
             }
             LastLine = summary.Append($" realSecondsPerDay={realSeconds:F1}").ToString();
             if (filePath != null)
@@ -139,11 +235,17 @@ namespace LivingWorld
                     if (!headerWritten)
                     {
                         var header = new StringBuilder("realTime,gameTick,day,speed,realSecondsPerDay,avgTickMs,avgFrameMs,lwDailyMs,worldParties,maps,pawnsSpawned");
-                        foreach (Slot s in order) header.Append(',').Append(s.name).Append("_ms,").Append(s.name).Append("_calls");
+                        foreach (Slot s in snapshot.Order) header.Append(',').Append(s.Name).Append("_ms,").Append(s.Name).Append("_calls");
                         File.WriteAllText(filePath, header.Append('\n').ToString());
                         headerWritten = true;
                     }
-                    File.AppendAllText(filePath, line.Append('\n').ToString());
+                    var line = new StringBuilder();
+                    line.Append(System.DateTime.Now.ToString("HH:mm:ss")).Append(',').Append(tick).Append(',').Append(GenDate.DaysPassed).Append(',')
+                        .Append(Find.TickManager.CurTimeSpeed).Append(',').Append(lastTick < 0 ? "" : realSeconds.ToString("F1")).Append(',')
+                        .Append(avgTick).Append(',').Append(avgFrame).Append(',')
+                        .Append(comp.lastDailyMs.ToString("F1")).Append(',').Append(WorldParty.All.Count).Append(',').Append(Find.Maps.Count).Append(',').Append(pawns)
+                        .Append(totals).Append('\n');
+                    File.AppendAllText(filePath, line.ToString());
                 }
                 catch (IOException e)
                 {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -7,44 +8,95 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>Wars: who fights whom, why, since when, and who is winning; recent peace treaties below.</summary>
-    public class Page_Wars : ChroniclePage
+    public partial class Page_Wars : ChroniclePage
     {
+        private const float MetadataTop = 26f;
         private Vector2 scroll;
 
         public override string Label => "LW_Tab_Wars".Translate();
 
+        public override void OnOpen() => scroll = Vector2.zero;
+
         public override void Draw(Rect rect)
         {
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
-            var active = new List<War>();
-            var ended = new List<War>();
-            foreach (War w in comp.wars) (w.Active ? active : ended).Add(w);
-            ended.SortByDescending(w => w.endTicks);
-            if (ended.Count > 15) ended.RemoveRange(15, ended.Count - 15);
-            const float rowH = 52f;
-            float height = (active.Count + ended.Count) * rowH + 70f;
-            var view = new Rect(0f, 0f, rect.width - 16f, height);
-            Widgets.BeginScrollView(rect, ref scroll, view);
-            float y = 0f;
-            Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(0f, y, view.width, 30f), active.Count == 0 ? "LW_Wars_None".Translate().Resolve() : CountLabel.Of("LW_Wars_Active", active.Count));
+            var comp = LivingWorldComponent.Instance;
+            if (comp?.wars == null || comp.world != Current.Game?.World) return;
+            var painted = Testing.UiTour.ExpectsTraceRepaint(this) ? new List<string>() : null;
+            var unchanged = painted != null ? Testing.WarHistoryChecks.CaptureReadState(comp) : null;
+            var active = comp.wars.Where(w => w?.Active == true).ToList();
+            var ended = comp.wars.Where(w => w?.ended == true).OrderByDescending(w => w.endTicks).Take(15).ToList();
+            const float historyGap = 6f;
+            float width = rect.width - 16f;
+            float innerWidth = width - 12f;
             Text.Font = GameFont.Small;
-            y += 32f;
-            foreach (War w in active) y = DrawWar(comp, w, view.width, y, rowH);
-            if (ended.Count > 0)
+            bool wordWrap = Text.WordWrap;
+            Text.WordWrap = true;
+            var rows = active.Concat(ended).Select(w =>
             {
-                Text.Font = GameFont.Medium;
-                Widgets.Label(new Rect(0f, y + 6f, view.width, 30f), "LW_Wars_Ended".Translate());
-                Text.Font = GameFont.Small;
-                y += 38f;
-                foreach (War w in ended) y = DrawWar(comp, w, view.width, y, rowH);
+                var (ending, hasAccount) = EndingLine(w);
+                string metadata = WarMetadata(w);
+                if (!w.Active && !hasAccount && ending != null)
+                {
+                    metadata += " · " + ending;
+                    ending = null;
+                }
+                float metadataHeight = Mathf.Max(22f, Text.CalcHeight(metadata, innerWidth));
+                float endingHeight = ending == null ? 0f : Text.CalcHeight(ending, innerWidth);
+                float height = MetadataTop + metadataHeight + 4f + (ending == null ? 0f : endingHeight + historyGap);
+                return (war: w, metadata, metadataHeight, ending, endingHeight, height);
+            }).ToArray();
+            float height = 32f + (ended.Count > 0 ? 38f : 0f) + rows.Sum(r => r.height);
+            var view = new Rect(0f, 0f, width, height);
+            scroll.y = Mathf.Clamp(scroll.y, 0f, Mathf.Max(0f, height - rect.height));
+            Widgets.BeginScrollView(rect, ref scroll, view);
+            var viewport = new Rect(scroll.x, scroll.y, width, rect.height);
+            void DrawLabel(Rect label, string text)
+            {
+                Widgets.Label(label, text);
+                if (painted != null && viewport.Contains(label.min) && label.xMax <= viewport.xMax && label.yMax <= viewport.yMax)
+                    painted.Add(text);
+            }
+
+            Text.Font = GameFont.Medium;
+            Widgets.Label(new Rect(0f, 0f, width, 30f), active.Count == 0 ? "LW_Wars_None".Translate().Resolve() : CountLabel.Of("LW_Wars_Active", active.Count));
+            Text.Font = GameFont.Small;
+            float y = 32f;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (i == active.Count)
+                {
+                    Text.Font = GameFont.Medium;
+                    Widgets.Label(new Rect(0f, y + 6f, width, 30f), "LW_Wars_Ended".Translate());
+                    Text.Font = GameFont.Small;
+                    y += 38f;
+                }
+                var (war, metadata, metadataHeight, ending, endingHeight, rowHeight) = rows[i];
+                DrawWar(comp, war, new Rect(0f, y, width, rowHeight - 4f));
+                GUI.color = new Color(0.75f, 0.75f, 0.75f);
+                DrawLabel(new Rect(6f, y + MetadataTop, innerWidth, metadataHeight), metadata);
+                GUI.color = Color.white;
+                if (ending != null) DrawLabel(new Rect(6f, y + MetadataTop + metadataHeight, innerWidth, endingHeight), ending);
+                y += rowHeight;
             }
             Widgets.EndScrollView();
+            Text.WordWrap = wordWrap;
+            if (painted != null)
+            {
+                if (!unchanged()) throw new System.InvalidOperationException("Wars repaint changed simulation state");
+                Testing.UiTour.TraceRepaint(this, painted);
+            }
         }
 
-        private static float DrawWar(LivingWorldComponent comp, War w, float width, float y, float rowH)
+        private static string WarMetadata(War w)
         {
-            var row = new Rect(0f, y, width, rowH - 4f);
+            string state = w.Active
+                ? "LW_Wars_Since".Translate((SimClock.Now - w.startTicks).ToStringTicksToPeriod(false, true)).Resolve()
+                : "LW_Wars_Lasted".Translate((w.endTicks - w.startTicks).ToStringTicksToPeriod(false, true)).Resolve();
+            return $"{CauseText(w)} · {state} · " + CountLabel.Of("LW_Wars_Battles", w.battles);
+        }
+
+        private static void DrawWar(LivingWorldComponent comp, War w, Rect row)
+        {
             Widgets.DrawMenuSection(row);
             Rect inner = row.ContractedBy(6f);
             Faction a = comp.FactionById(w.factionA), b = comp.FactionById(w.factionB);
@@ -54,10 +106,6 @@ namespace LivingWorld
             Widgets.Label(new Rect(inner.x + 262f, inner.y, 30f, 22f), "vs");
             GUI.color = b?.Color ?? Color.gray;
             Widgets.Label(new Rect(inner.x + 292f, inner.y, 260f, 22f), w.nameB);
-            GUI.color = new Color(0.75f, 0.75f, 0.75f);
-            string since = (SimClock.Now - w.startTicks).ToStringTicksToPeriod(allowSeconds: false, shortForm: true);
-            string state = w.Active ? "LW_Wars_Since".Translate(since).Resolve() : "LW_Wars_Lasted".Translate((w.endTicks - w.startTicks).ToStringTicksToPeriod(false, true)).Resolve();
-            Widgets.Label(new Rect(inner.x, inner.y + 20f, 560f, 22f), $"{w.cause.CapitalizeFirst()} · {state} · " + CountLabel.Of("LW_Wars_Battles", w.battles));
             GUI.color = Color.white;
             // Score bar: who is winning.
             var bar = new Rect(inner.xMax - 220f, inner.y + 8f, 220f, 18f);
@@ -66,7 +114,6 @@ namespace LivingWorld
             Widgets.DrawBoxSolid(bar.LeftPart(share), (a?.Color ?? Color.gray) * 0.8f);
             Widgets.DrawBoxSolid(bar.RightPart(1f - share), (b?.Color ?? Color.gray) * 0.8f);
             TooltipHandler.TipRegion(bar, "LW_Wars_ScoreTip".Translate(w.nameA, w.nameB, Mathf.RoundToInt(w.score)));
-            return y + rowH;
         }
     }
 
@@ -117,10 +164,9 @@ namespace LivingWorld
 
         private void DrawPrices(Rect rect)
         {
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
             Map home = Find.AnyPlayerHomeMap;
             rows.Clear();
-            foreach (CompSettlementLife s in comp.activeSettlements)
+            foreach (CompSettlementLife s in LiveSettlements())
                 if (!s.Settlement.Faction.HostileTo(Faction.OfPlayer)) rows.Add(s);
             if (home != null) rows.SortBy(s => Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile));
             if (rows.Count > 30) rows.RemoveRange(30, rows.Count - 30);
@@ -157,18 +203,21 @@ namespace LivingWorld
                 Widgets.Label(new Rect(0f, row.y, nameW, rowH), s.Settlement.Label.Truncate(nameW - 4f));
                 GUI.color = Color.white;
                 Widgets.Label(new Rect(nameW, row.y, distW, rowH), home == null ? "-" : Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile).ToString("F0"));
-                Text.Anchor = TextAnchor.MiddleCenter;
-                for (int i = 0; i < n; i++)
+                if (s.HasEconomyProfile)
                 {
-                    float f = s.PriceFactor(Commodities.All[i]);
-                    var cell = new Rect(nameW + distW + i * colW, row.y, colW, rowH);
-                    // Red: they pay a lot (sell to them); green: cheap there (buy from them).
-                    GUI.color = f > 1.15f ? Color.Lerp(Color.white, new Color(1f, 0.45f, 0.35f), Mathf.Clamp01((f - 1f) / 1.2f))
-                        : f < 0.87f ? Color.Lerp(Color.white, new Color(0.45f, 1f, 0.45f), Mathf.Clamp01((1f - f) / 0.5f)) : Color.white;
-                    Widgets.Label(cell, "×" + f.ToString("F1"));
+                    Text.Anchor = TextAnchor.MiddleCenter;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float f = s.PriceFactor(Commodities.All[i]);
+                        var cell = new Rect(nameW + distW + i * colW, row.y, colW, rowH);
+                        // Red: they pay a lot (sell to them); green: cheap there (buy from them).
+                        GUI.color = f > 1.15f ? Color.Lerp(Color.white, new Color(1f, 0.45f, 0.35f), Mathf.Clamp01((f - 1f) / 1.2f))
+                            : f < 0.87f ? Color.Lerp(Color.white, new Color(0.45f, 1f, 0.45f), Mathf.Clamp01((1f - f) / 0.5f)) : Color.white;
+                        Widgets.Label(cell, "×" + f.ToString("F1"));
+                    }
+                    GUI.color = Color.white;
+                    Text.Anchor = TextAnchor.UpperLeft;
                 }
-                GUI.color = Color.white;
-                Text.Anchor = TextAnchor.UpperLeft;
                 if (Mouse.IsOver(row)) Widgets.DrawHighlight(row);
                 if (Widgets.ButtonInvisible(row)) CameraJumper.TryJumpAndSelect(s.Settlement);
             }

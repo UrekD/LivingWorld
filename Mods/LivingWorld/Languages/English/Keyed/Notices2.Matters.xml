@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Notices2_TradeMatters>{TOWN} · {GOOD}</LW_Notices2_TradeMatters>
+  <LW_Notices2_MattersRenewed>{ACTION} · Renewed</LW_Notices2_MattersRenewed>
+  <LW_Notices2_MattersAidSale>Sell {AMOUNT} silver worth of {GOOD} to {TOWN}. Qualifying sales credit aid.</LW_Notices2_MattersAidSale>
+  <LW_Notices2_MattersAidNeed>Aid for {TOWN}: {AMOUNT} silver worth of {GOOD}</LW_Notices2_MattersAidNeed>
+  <LW_Notices2_MattersAidPricesOff>Sales do not credit aid while “{0}” is off.</LW_Notices2_MattersAidPricesOff>
+  <LW_Notices2_MattersCommission>Hand over {GOODS} to {NAME} of {HOME} to fill the commission for a fixed {PRICE} silver</LW_Notices2_MattersCommission>
+  <LW_Notices2_MattersOnHand> ({COUNT} on hand on the {MAP} map)</LW_Notices2_MattersOnHand>
+  <LW_Notices2_MattersHandoverTown>At town, use “{0}” with a caravan carrying the order</LW_Notices2_MattersHandoverTown>
+  <LW_Notices2_MattersHandoverReturn>Use the collection letter if one arrives</LW_Notices2_MattersHandoverReturn>
+  <LW_Notices2_MattersPrevious>Previous matters</LW_Notices2_MattersPrevious>
+  <LW_Notices2_MattersNext>Show more ({0})</LW_Notices2_MattersNext>
+</LanguageData>

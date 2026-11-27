@@ -127,6 +127,7 @@ namespace LivingWorld
 
         internal static void PairDay(LivingWorldComponent comp, FactionState x, FactionState y, float pace)
         {
+            if (!comp.HasIds(2)) return; // drift itself can start an announced war
             Faction a = x.faction, b = y.faction;
             int gw = a.GoodwillWith(b);
             War war = ActiveWar(comp, a, b);
@@ -349,8 +350,12 @@ namespace LivingWorld
                 : "LW_WarCause_Border".Translate().Resolve();
         }
 
-        public static War DeclareWar(LivingWorldComponent comp, Faction aggressor, Faction target, string cause)
+        public static War DeclareWar(LivingWorldComponent comp, Faction aggressor, Faction target, string cause) =>
+            DeclareWar(comp, aggressor, target, cause, 0);
+
+        internal static War DeclareWar(LivingWorldComponent comp, Faction aggressor, Faction target, string cause, int idsForCaller)
         {
+            if (!comp.HasIds(2 + idsForCaller)) return null;
             aggressor.TryAffectGoodwillWith(target, aggressor.GoodwillToMakeHostile(target), canSendMessage: false, canSendHostilityLetter: false);
             if (!aggressor.HostileTo(target)) return null; // vanilla refused (quest lock, defeated, …)
             War w = StartWar(comp, aggressor, target, cause, ancient: false, announce: true);
@@ -360,6 +365,7 @@ namespace LivingWorld
             {
                 if (ally.faction == null || ally.faction == aggressor || ally.faction == target || !Diplomatic(ally.faction) || Tributaries.IsClient(ally.faction)) continue;
                 if (ally.faction.RelationKindWith(target) != FactionRelationKind.Ally || ally.faction.HostileTo(aggressor)) continue;
+                if (!comp.HasIds(2 + idsForCaller)) break;
                 if (!Rand.Chance(0.5f * ally.TraitFactor(t => t.treatyKeeping))) continue;
                 ally.faction.TryAffectGoodwillWith(aggressor, ally.faction.GoodwillToMakeHostile(aggressor), canSendMessage: false, canSendHostilityLetter: false);
                 if (!ally.faction.HostileTo(aggressor)) continue;
@@ -374,6 +380,7 @@ namespace LivingWorld
 
         public static War StartWar(LivingWorldComponent comp, Faction a, Faction b, string cause, bool ancient, bool announce)
         {
+            if (!comp.HasIds(announce ? 2 : 1)) return null;
             var w = new War
             {
                 id = comp.NextId(),

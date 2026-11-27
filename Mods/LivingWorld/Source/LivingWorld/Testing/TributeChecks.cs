@@ -21,6 +21,8 @@ namespace LivingWorld.Testing
         // The record a case leaves held across the halfway save, with a payment due on the first day after the load.
         private static int boundaryRecordId = -1, boundaryTownId = -1;
         private static string boundarySignature;
+        // Medicine was asked for the payment due after the load.
+        private static bool boundaryGoods;
 
         // ---- Helpers ---------------------------------------------------------------------------------------
 
@@ -78,6 +80,7 @@ namespace LivingWorld.Testing
             foreach (WorldParty p in WorldParty.All.Where(p => p.kind == LWPartyDefOf.LW_Tribute && p.recordId == x.record.id).ToList()) p.Destroy();
             Tributaries.TestRevolt = Tributaries.TestLiberate = null;
             Tributaries.TestNoColony = Tributaries.TestNoParty = Tributaries.TestPlaceFails = false;
+            x.record.goodsRequest = null;
         }
 
         private static void Blank(TributaryRecord r)
@@ -85,9 +88,11 @@ namespace LivingWorld.Testing
             r.rate = TributeRate.Normal;
             r.accruedSilver = r.arrears = r.shareDays = r.accrualDays = r.paidTotal = 0f;
             r.payments = r.missed = 0;
+            r.lastPaymentTick = r.lastShortTick = FactionState.Never;
             r.lastRateTick = r.lastGiftTick = r.lastWarningTick = FactionState.Never;
             r.rateDays = TributaryRecord.RateOpen;
             r.protectedUntilTick = r.abandonedUntilTick = r.lastThreatLetterTick = FactionState.Never;
+            r.goodsRequest = null;
         }
 
         private static CompSettlementLife Life(Case x) => x.town.GetComponent<CompSettlementLife>();
@@ -170,7 +175,7 @@ namespace LivingWorld.Testing
                 WorldParty p = Convoy(r);
                 if (p != null) Expect(c, Math.Abs(p.silver - paid) <= 1f, $"the convoy carries {p.silver} silver, expected {paid}");
                 else Expect(c, r.payments == 1, "no convoy and no payment by pod");
-                Expect(c, r.missed == 0, "a full payment counted as short");
+                Expect(c, r.missed == 0 && r.lastShortTick == FactionState.Never, "a full payment counted or stamped a short cycle");
             }
             finally
             {
@@ -183,6 +188,7 @@ namespace LivingWorld.Testing
         {
             const string c = "tribute: short";
             Case x = Fixture(c);
+            Expect(c, x != null, "no held town for the short-cycle dates");
             if (x == null) return;
             try
             {
@@ -194,18 +200,21 @@ namespace LivingWorld.Testing
                 Days(x, 2);
                 Expect(c, Math.Abs(r.accruedSilver - 30f) <= 0.01f && Math.Abs(fs.treasury - reserve) <= 0.01f, $"two days took {r.accruedSilver:F2} and left {fs.treasury:F2}, expected 30 and {reserve}");
                 Expect(c, Math.Abs(r.arrears - (2f * day - 30f)) <= 0.01f, $"arrears are {r.arrears:F2}, expected {2f * day - 30f:F2}");
+                Expect(c, r.lastShortTick == FactionState.Never, "arrears stamped a short date before the cycle ended");
                 Days(x, Tuning.T.tributeIntervalDays - 2);
                 Expect(c, fs.treasury >= reserve - 0.01f, $"the treasury went below the reserve ({fs.treasury:F2})");
-                Expect(c, r.missed == 1, $"the payment that fell short was counted {r.missed} times");
+                Expect(c, r.missed == 1 && r.lastShortTick == SimClock.Now, $"the partial short cycle counted {r.missed} and stamped {r.lastShortTick}");
                 Expect(c, r.arrears == 0f && r.accrualDays == 0f, "arrears or days were carried into the next period");
                 WorldParty p = Convoy(r);
                 Expect(c, p != null ? Math.Abs(p.silver - 30f) <= 0.01f : r.payments == 1, "the 30 silver that were paid did not make a payment");
+                Expect(c, r.lastPaymentTick == (p != null ? FactionState.Never : SimClock.Now), "the short cycle confused dispatch and settlement");
                 // Nothing at all: no convoy and no payment, but still a short one.
                 Clean(x);
                 Blank(r);
                 fs.treasury = reserve;
                 Days(x, Tuning.T.tributeIntervalDays);
                 Expect(c, Convoy(r) == null && r.payments == 0 && r.missed == 1, $"a payment of nothing made a convoy or a payment ({r.payments} payments, {r.missed} missed)");
+                Expect(c, r.lastShortTick == SimClock.Now && r.lastPaymentTick == FactionState.Never, "an empty short cycle did not stamp only the short date");
             }
             finally
             {
@@ -372,6 +381,427 @@ namespace LivingWorld.Testing
             }
         }
 
+        // ---- Goods requests ------------------------------------------------------------------------------------
+        // Setup S (specs/tribute-goods.md): the town's specialty is food with a large surplus, so the automatic pick is always food (a request that is ignored shows);
+        // medicine has a surplus sized from the plan the client's tech makes, for at least three items at the normal share.
+
+        private sealed class GoodsFixture
+        {
+            public CommodityDef med, food;
+            public TechLevel tech;
+            public TributeGoods.GoodsPlan medPlan;
+            public float each, surplus, medLimit, foodLimit;
+        }
+
+        private static GoodsFixture GoodsS(string c, Case x, float? medSurplus = null)
+        {
+            CompSettlementLife life = Life(x);
+            var f = new GoodsFixture { med = LWDefOf.LW_Medicine, food = LWDefOf.LW_Food, tech = KnowHow.Effective(ClientOf(x.record)) };
+            f.medPlan = TributeGoods.Plan(f.med, Tuning.T.tributeGoodsMaxValue, f.tech);
+            if (!f.medPlan.Any)
+            {
+                problems.Add($"{c}: fixture: the client's tech {f.tech} makes no medicine within the cap");
+                return null;
+            }
+            f.each = f.medPlan.madeValue / f.medPlan.count;
+            f.medLimit = 1.2f * life.TargetStock(f.med);
+            f.foodLimit = 1.2f * life.TargetStock(f.food);
+            f.surplus = medSurplus ?? Mathf.Ceil(3f * f.each / (Tributaries.Share(TributeRate.Normal) * f.med.silverPerUnit)) + 1f;
+            life.specialty = f.food;
+            life.stock[f.food.index] = f.foodLimit + 5000f;
+            life.stock[f.med.index] = f.medLimit + f.surplus;
+            return f;
+        }
+
+        /// <summary>A new payment period from a clean record, for the next sub-case of a case: nothing on the road, the town and its client as <see cref="Fund"/> leaves them.</summary>
+        private static void FreshPeriod(Case x)
+        {
+            Clean(x);
+            Fund(x);
+        }
+
+        private static bool OnlyAt(float[] cargo, CommodityDef c) => Commodities.All.All(d => d == c ? cargo[d.index] > 0.0001f : cargo[d.index] <= 0.0001f);
+
+        private static bool NoGoods(float[] cargo) => Commodities.All.All(d => cargo[d.index] <= 0.0001f);
+
+        /// <summary>g1: an asked commodity is the only goods, at the reserve, the share and the whole items the plan makes; the request is spent.</summary>
+        private static void GoodsAsked()
+        {
+            const string c = "tribute goods g1 (asked)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            try
+            {
+                GoodsFixture f = GoodsS(c, x);
+                if (f == null) return;
+                TributaryRecord r = x.record;
+                CompSettlementLife life = Life(x);
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                Expect(c, r.goodsRequest == f.med.defName, $"the request is '{r.goodsRequest}' after asking for medicine");
+                float medBefore = life.stock[f.med.index], foodBefore = life.stock[f.food.index];
+                WorldParty p = MakeConvoy(c, x, goods: false);
+                if (p == null) return;
+                float units = p.cargo[f.med.index];
+                Expect(c, OnlyAt(p.cargo, f.med), $"the cargo is not medicine alone (medicine {units:F2}, food {p.cargo[f.food.index]:F2})");
+                Expect(c, units <= Tributaries.Share(TributeRate.Normal) * f.surplus + 0.001f, $"{units:F2} units of medicine from a surplus of {f.surplus:F1}");
+                TributeGoods.GoodsPlan carried = TributeGoods.Plan(f.med, units * f.med.silverPerUnit, (TechLevel)p.mission);
+                Expect(c, carried.Any && carried.count >= 3 && Math.Abs(carried.count * f.each - units * f.med.silverPerUnit) < 0.01f, $"the cargo of {units:F2} units is not whole items ({carried.count} of {f.each:F1})");
+                Expect(c, Math.Abs(medBefore - life.stock[f.med.index] - units) < 0.01f, $"{medBefore - life.stock[f.med.index]:F2} units left the medicine stores, the convoy carries {units:F2}");
+                Expect(c, Math.Abs(foodBefore - life.stock[f.food.index]) < 0.01f, "food left the stores of a payment that asked for medicine");
+                Expect(c, r.goodsRequest == null, $"the request is still '{r.goodsRequest}' after the payment");
+            }
+            finally
+            {
+                Clean(x);
+            }
+        }
+
+        /// <summary>g2: an asked commodity with nothing to spare sends silver only (no fallback), says why, and spends the request.</summary>
+        private static void GoodsAskedShort()
+        {
+            const string c = "tribute goods g2 (none to spare)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            float cap = Tuning.T.tributeGoodsMaxValue;
+            try
+            {
+                foreach (float over in new[] { 0f, 0.05f })
+                {
+                    FreshPeriod(x);
+                    GoodsFixture f = GoodsS(c, x, over);
+                    if (f == null) return;
+                    TributaryRecord r = x.record;
+                    CompSettlementLife life = Life(x);
+                    Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                    float medBefore = life.stock[f.med.index], foodBefore = life.stock[f.food.index];
+                    int short0 = Tributaries.StatAskShort;
+                    if (over > 0f)
+                    {
+                        Tributaries.EstimateNextPayment(r, out GoodsPick preview);
+                        Expect(c, !preview.Any && preview.shortage == GoodsShort.TooLittle, $"surplus {over}: the preview is {preview.shortage} (any {preview.Any}), expected TooLittle");
+                    }
+                    WorldParty p = MakeConvoy(c, x, goods: false);
+                    if (p == null) return;
+                    Expect(c, p.silver > 0f && NoGoods(p.cargo), $"surplus {over}: the payment is not silver only (silver {p.silver}, food {p.cargo[f.food.index]:F2}, medicine {p.cargo[f.med.index]:F2})");
+                    Expect(c, Math.Abs(life.stock[f.med.index] - medBefore) < 0.0001f && Math.Abs(life.stock[f.food.index] - foodBefore) < 0.0001f, $"surplus {over}: a stock moved with no goods sent");
+                    Expect(c, Tributaries.StatAskShort == short0 + 1, $"surplus {over}: {Tributaries.StatAskShort - short0} short payments counted, expected 1");
+                    Expect(c, r.goodsRequest == null, $"surplus {over}: the request is still '{r.goodsRequest}'");
+                }
+                // A cap below one item: nothing it can make.
+                FreshPeriod(x);
+                GoodsFixture g = GoodsS(c, x);
+                if (g == null) return;
+                CompSettlementLife l = Life(x);
+                Tuning.T.tributeGoodsMaxValue = g.each * 0.5f;
+                GoodsPick pick = Tributaries.PickGoods(l, 0.5f, g.tech, GoodsAsk.Commodity, g.med);
+                Expect(c, !pick.Any && !pick.plan.Any && pick.shortage == GoodsShort.NotMade && pick.ask == GoodsAsk.Commodity, $"a cap below one item: {pick.shortage}, any {pick.Any}, ask {pick.ask}, expected NotMade with no plan");
+            }
+            finally
+            {
+                Tuning.T.tributeGoodsMaxValue = cap;
+                Clean(x);
+            }
+        }
+
+        /// <summary>g3: an asked commodity is worth at most the cap.</summary>
+        private static void GoodsAskedCap()
+        {
+            const string c = "tribute goods g3 (the cap)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            try
+            {
+                GoodsFixture f = GoodsS(c, x, 100000f);
+                if (f == null) return;
+                TributaryRecord r = x.record;
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                WorldParty p = MakeConvoy(c, x, goods: false);
+                if (p == null) return;
+                float units = p.cargo[f.med.index];
+                TributeGoods.GoodsPlan carried = TributeGoods.Plan(f.med, units * f.med.silverPerUnit, (TechLevel)p.mission);
+                Expect(c, OnlyAt(p.cargo, f.med), $"the cargo is not medicine alone (medicine {units:F2}, food {p.cargo[f.food.index]:F2})");
+                Expect(c, carried.Any && carried.count > 0 && carried.madeValue <= Tuning.T.tributeGoodsMaxValue + 0.01f, $"{carried.count} items worth {carried.madeValue:F1}, the cap is {Tuning.T.tributeGoodsMaxValue}");
+                Expect(c, units <= Tuning.T.tributeGoodsMaxValue / f.med.silverPerUnit + 0.001f, $"{units:F2} units of medicine, more than the cap allows");
+            }
+            finally
+            {
+                Clean(x);
+            }
+        }
+
+        /// <summary>g4: keep sends no goods and touches no stock.</summary>
+        private static void GoodsKept()
+        {
+            const string c = "tribute goods g4 (keep)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            try
+            {
+                GoodsFixture f = GoodsS(c, x);
+                if (f == null) return;
+                TributaryRecord r = x.record;
+                CompSettlementLife life = Life(x);
+                Tributaries.AskGoods(r, GoodsAsk.Keep, null);
+                Expect(c, r.goodsRequest == TributaryRecord.KeepGoods, $"the request is '{r.goodsRequest}' after asking to keep the goods");
+                float medBefore = life.stock[f.med.index], foodBefore = life.stock[f.food.index];
+                int short0 = Tributaries.StatAskShort;
+                WorldParty p = MakeConvoy(c, x, goods: false);
+                if (p == null) return;
+                Expect(c, p.silver > 0f && NoGoods(p.cargo), $"the payment carries goods (silver {p.silver}, food {p.cargo[f.food.index]:F2}, medicine {p.cargo[f.med.index]:F2})");
+                Expect(c, Math.Abs(life.stock[f.med.index] - medBefore) < 0.0001f && Math.Abs(life.stock[f.food.index] - foodBefore) < 0.0001f, "a stock moved with the goods kept");
+                Expect(c, r.goodsRequest == null && Tributaries.StatAskShort == short0, $"the request is '{r.goodsRequest}', {Tributaries.StatAskShort - short0} short payments counted");
+            }
+            finally
+            {
+                Clean(x);
+            }
+        }
+
+        /// <summary>g5 (guard, green before the change): the silver of a period is the same whatever was asked of the goods, on the same day.</summary>
+        private static void GoodsSilverSame()
+        {
+            const string c = "tribute goods g5 (silver unchanged)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            try
+            {
+                var seen = new List<string>();
+                var labels = new[] { "automatic", "medicine", "keep" };
+                for (int mode = 0; mode < 3; mode++)
+                {
+                    FreshPeriod(x);
+                    GoodsFixture f = GoodsS(c, x);
+                    if (f == null) return;
+                    TributaryRecord r = x.record;
+                    if (mode == 1) Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                    else if (mode == 2) Tributaries.AskGoods(r, GoodsAsk.Keep, null);
+                    int day = 0;
+                    WorldParty p = null;
+                    while (p == null && day < 20)
+                    {
+                        Days(x, 1);
+                        day++;
+                        p = Convoy(r);
+                    }
+                    if (p == null)
+                    {
+                        problems.Add($"{c}: no payment in 20 days ({labels[mode]})");
+                        return;
+                    }
+                    seen.Add($"{p.silver:F1}|{r.accruedSilver:F2}|{r.arrears:F2}|{r.missed}|{StateOf(x).treasury:F2}|{day}");
+                }
+                Expect(c, seen.Distinct().Count() == 1, $"the period's silver depends on the goods asked: automatic {seen[0]}, medicine {seen[1]}, keep {seen[2]} (silver|accrued|arrears|missed|treasury|day)");
+            }
+            finally
+            {
+                Clean(x);
+            }
+        }
+
+        /// <summary>g6: a request holds for one payment (it cannot be changed or withdrawn), whatever that payment carried; a released town forgets it.</summary>
+        private static void GoodsLock()
+        {
+            const string c = "tribute goods g6 (lock, one payment)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            try
+            {
+                GoodsFixture f = GoodsS(c, x);
+                if (f == null) return;
+                TributaryRecord r = x.record;
+                Expect(c, Tributaries.CannotAskGoods(r, x.town) == null, "a town with no request and tribute demanded cannot be asked");
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                Expect(c, Tributaries.CannotAskGoods(r, x.town) != null, "a request that is pending can be changed");
+                Tributaries.AskGoods(r, GoodsAsk.Keep, null);
+                Expect(c, r.goodsRequest == f.med.defName, $"the request is '{r.goodsRequest}' after a second ask while the first held");
+                Days(x, Tuning.T.tributeIntervalDays);
+                Expect(c, r.goodsRequest == null && Tributaries.CannotAskGoods(r, x.town) == null, $"after the payment the request is '{r.goodsRequest}', blocked: {Tributaries.CannotAskGoods(r, x.town)}");
+                // A short ask is spent too.
+                FreshPeriod(x);
+                f = GoodsS(c, x, 0f);
+                if (f == null) return;
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                Expect(c, r.goodsRequest == f.med.defName, "the short ask was not taken");
+                Days(x, Tuning.T.tributeIntervalDays);
+                Expect(c, r.goodsRequest == null, $"a short ask is still '{r.goodsRequest}' after its payment");
+                // The save prepared for removal clears every request. Its hook also ends yielded towns (the halfway save needs them), so they sit out of the list for the call;
+                // with a choice pending (it clears those too) the hook is not run.
+                FreshPeriod(x);
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                bool choices = ((HashSet<int>)AccessTools.Field(typeof(Tributaries), "pendingChoice").GetValue(null)).Count > 0 || ((HashSet<int>)AccessTools.Field(typeof(Tributaries), "razeChosen").GetValue(null)).Count > 0;
+                if (choices) Log.Message($"{Tag}'{c}': the removal hook was not run (a choice is pending and it would be cleared)");
+                else
+                {
+                    var away = new List<(int index, TributaryRecord record)>();
+                    for (int i = 0; i < Comp.tributaries.Count; i++)
+                        if (Comp.tributaries[i].state == TributaryState.Yielded) away.Add((i, Comp.tributaries[i]));
+                    foreach ((int _, TributaryRecord yielded) in away) Comp.tributaries.Remove(yielded);
+                    try
+                    {
+                        Tributaries.Notify_PreparedForRemoval(Comp);
+                    }
+                    finally
+                    {
+                        foreach ((int index, TributaryRecord yielded) in away) Comp.tributaries.Insert(Mathf.Min(index, Comp.tributaries.Count), yielded);
+                    }
+                    Expect(c, r.goodsRequest == null, $"a request survived the save being prepared for removal ('{r.goodsRequest}')");
+                }
+            }
+            finally
+            {
+                Clean(x);
+            }
+        }
+
+        /// <summary>g7: the preview is the payment: the same commodity, item and count the convoy then carries, and the lines say it (or why not).</summary>
+        private static void GoodsPreview()
+        {
+            const string c = "tribute goods g7 (preview is the payment)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            try
+            {
+                GoodsFixture f = GoodsS(c, x);
+                if (f == null) return;
+                TributaryRecord r = x.record;
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                Days(x, Tuning.T.tributeIntervalDays - 1);
+                Tributaries.EstimateNextPayment(r, out GoodsPick p);
+                Expect(c, p.Any && p.ask == GoodsAsk.Commodity && p.commodity == f.med, $"the preview is {p.commodity?.defName ?? "none"} (ask {p.ask}, any {p.Any}), expected medicine asked");
+                string item = $"{p.plan.count} {p.plan.def?.label}";
+                List<string> lines = Tributaries.GoodsLines(r, x.town);
+                Expect(c, lines.Any(l => l.Contains(item)), $"no line says '{item}': {string.Join(" / ", lines)}");
+                Expect(c, lines.Contains("LW_Tab_Tribute_GoodsAsked".Translate(f.med.label).Resolve()), $"no line names the ask: {string.Join(" / ", lines)}");
+                Days(x, 1);
+                WorldParty convoy = Convoy(r);
+                if (convoy == null)
+                {
+                    problems.Add($"{c}: no convoy after the last day");
+                    return;
+                }
+                TributeGoods.GoodsPlan carried = TributeGoods.Plan(f.med, convoy.cargo[f.med.index] * f.med.silverPerUnit, (TechLevel)convoy.mission);
+                Expect(c, p.plan.Any && carried.def == p.plan.def && carried.count == p.plan.count, $"the preview said {item}, the convoy carries {carried.count} {carried.def?.label}");
+                // None to spare: why, with the numbers.
+                FreshPeriod(x);
+                f = GoodsS(c, x, 0f);
+                if (f == null) return;
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                Tributaries.EstimateNextPayment(r, out GoodsPick none);
+                Expect(c, !none.Any && none.shortage == GoodsShort.NoSurplus && none.commodity == f.med && Math.Abs(none.kept - f.medLimit) < 0.01f, $"the short preview is {none.shortage} keeping {none.kept:F1}, expected NoSurplus keeping {f.medLimit:F1}");
+                lines = Tributaries.GoodsLines(r, x.town);
+                string stock = Mathf.RoundToInt(none.stock).ToString(), kept = Mathf.RoundToInt(f.medLimit).ToString();
+                Expect(c, lines.Any(l => l.Contains(stock) && l.Contains(kept) && l.Contains(f.med.label)), $"no line holds the stock {stock} and what it keeps {kept}: {string.Join(" / ", lines)}");
+            }
+            finally
+            {
+                Clean(x);
+            }
+        }
+
+        private static readonly System.Reflection.MethodInfo RandStateGetter = AccessTools.PropertyGetter(typeof(Rand), "StateCompressed");
+
+        /// <summary>g8: the previews only read: no number drawn, no faction state made, with a request pending and with the client's state missing.</summary>
+        private static void GoodsReadsOnly()
+        {
+            const string c = "tribute goods g8 (preview reads only)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            FactionState hidden = null;
+            Dictionary<int, FactionState> byId = null;
+            Faction client = null;
+            try
+            {
+                GoodsFixture f = GoodsS(c, x);
+                if (f == null) return;
+                TributaryRecord r = x.record;
+                client = ClientOf(r);
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                string request = r.goodsRequest;
+                int now = Find.TickManager.TicksGame;
+                void Readers(out int estimate)
+                {
+                    estimate = Tributaries.EstimateNextPayment(r, out GoodsPick _);
+                    Tributaries.GoodsLines(r, x.town);
+                    Tributaries.GoodsOptions(r);
+                    OpenMatters.Build(now);
+                }
+                ulong rand = (ulong)RandStateGetter.Invoke(null, null);
+                int states = Comp.factionStates.Count;
+                Readers(out int normal);
+                Expect(c, normal > 0, "the estimate is 0 with a state present");
+                Expect(c, (ulong)RandStateGetter.Invoke(null, null) == rand, "a reader drew a random number");
+                Expect(c, Comp.factionStates.Count == states, $"the readers made {Comp.factionStates.Count - states} faction states");
+                // The client's state is out of the index: nothing may make it.
+                byId = (Dictionary<int, FactionState>)AccessTools.Field(typeof(LivingWorldComponent), "stateById").GetValue(Comp);
+                hidden = byId[client.loadID];
+                byId.Remove(client.loadID);
+                int byIdCount = byId.Count;
+                Readers(out int missing);
+                Expect(c, missing == 0, $"the estimate with no state is {missing}, expected 0");
+                Expect(c, byId.Count == byIdCount && !byId.ContainsKey(client.loadID) && Comp.factionStates.Count == states, $"a reader made a state for the client ({Comp.factionStates.Count - states} new, index {(byId.ContainsKey(client.loadID) ? "has" : "lacks")} it)");
+                Expect(c, (ulong)RandStateGetter.Invoke(null, null) == rand, "a reader drew a random number with no state");
+                Expect(c, r.goodsRequest == request, $"a reader changed the request to '{r.goodsRequest}'");
+            }
+            finally
+            {
+                if (byId != null && hidden != null && client != null)
+                {
+                    FactionState made = byId.TryGetValue(client.loadID, out FactionState m) ? m : null;
+                    if (made != null && made != hidden) Comp.factionStates.Remove(made);
+                    byId[client.loadID] = hidden;
+                }
+                Clean(x);
+            }
+        }
+
+        /// <summary>g9: what was dispatched stays what it was: a request made or changed after the payment, or stores emptied, change nothing in the delivery.</summary>
+        private static void GoodsCargoFixed()
+        {
+            const string c = "tribute goods g9 (cargo fixed)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            try
+            {
+                for (int route = 0; route < 2; route++)
+                {
+                    string how = route == 0 ? "arrival" : "outbound";
+                    FreshPeriod(x);
+                    GoodsFixture f = GoodsS(c, x);
+                    if (f == null) return;
+                    TributaryRecord r = x.record;
+                    CompSettlementLife life = Life(x);
+                    Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
+                    WorldParty p = MakeConvoy(c, x, goods: false);
+                    if (p == null) return;
+                    Expect(c, OnlyAt(p.cargo, f.med), $"{how}: the convoy does not carry medicine alone");
+                    r.goodsRequest = TributaryRecord.KeepGoods;
+                    life.stock[f.med.index] = 0f;
+                    life.stock[f.food.index] += 3000f;
+                    Map colony = ColonyOf(x);
+                    var planned = new List<(ThingDef def, int count, int before)>();
+                    foreach (CommodityDef d in Commodities.All)
+                    {
+                        if (p.cargo[d.index] <= 0.0001f) continue;
+                        TributeGoods.GoodsPlan plan = TributeGoods.Plan(d, p.cargo[d.index] * d.silverPerUnit, (TechLevel)p.mission);
+                        if (plan.Any) planned.Add((plan.def, plan.count, Count(colony, plan.def)));
+                    }
+                    Expect(c, planned.Count > 0, $"{how}: nothing is planned in the cargo");
+                    if (route == 0) Arrive(p);
+                    else
+                    {
+                        PartyWorker_Tribute.Deliver(p, viaPods: false);
+                        p.Destroy();
+                    }
+                    foreach ((ThingDef def, int count, int before) in planned)
+                        Expect(c, Count(colony, def) - before == count, $"{how}: {def.defName} is up by {Count(colony, def) - before}, the convoy carried {count}");
+                }
+            }
+            finally
+            {
+                Clean(x);
+            }
+        }
+
         // ---- Delivery ---------------------------------------------------------------------------------------
 
         /// <summary>A convoy reaches the colony: the colony's silver and goods are up by what it carried, the record counts it once.</summary>
@@ -379,6 +809,7 @@ namespace LivingWorld.Testing
         {
             const string c = "tribute: delivery";
             Case x = Fixture(c);
+            Expect(c, x != null, "no held town for the settlement date check");
             if (x == null) return;
             try
             {
@@ -387,6 +818,7 @@ namespace LivingWorld.Testing
                 TributaryRecord r = x.record;
                 Map colony = ColonyOf(x);
                 int silver = Mathf.RoundToInt(p.silver);
+                Expect(c, r.lastPaymentTick == FactionState.Never, "a convoy on the road stamped a settlement");
                 TechLevel tech = KnowHow.Effective(ClientOf(r));
                 var wanted = new List<(ThingDef def, int count)>();
                 float made = silver;
@@ -408,6 +840,7 @@ namespace LivingWorld.Testing
                 Expect(c, Count(colony, ThingDefOf.Silver) - silverBefore == silver, $"the colony's silver is up by {Count(colony, ThingDefOf.Silver) - silverBefore}, the convoy carried {silver}");
                 foreach ((ThingDef def, int count) in wanted) Expect(c, Count(colony, def) - before[def] == count, $"{def.defName} is up by {Count(colony, def) - before[def]}, the convoy carried {count}");
                 Expect(c, Pods(colony) == pods, "pods came with a convoy that was delivered");
+                Expect(c, r.lastPaymentTick == SimClock.Now, "the witnessed delivery has no settlement date");
                 Expect(c, r.payments == 1 && Math.Abs(r.paidTotal - made) <= 1f, $"{r.payments} payments, {r.paidTotal:F1} paid, expected {made:F1}");
             }
             finally
@@ -421,6 +854,7 @@ namespace LivingWorld.Testing
         {
             const string c = "tribute: pods";
             Case x = Fixture(c);
+            Expect(c, x != null, "no held town for the pod settlement check");
             if (x == null) return;
             LivingWorldSettings stored = LivingWorldMod.Stored;
             int maxParties = stored.maxParties;
@@ -434,6 +868,7 @@ namespace LivingWorld.Testing
                 Days(x, Tuning.T.tributeIntervalDays);
                 Expect(c, Convoy(r) == null, "a convoy was made with no room for a party");
                 Expect(c, r.payments == 1 && r.paidTotal > 0f, $"{r.payments} payments by pod");
+                Expect(c, r.lastPaymentTick == SimClock.Now, "immediate settlement by pod did not stamp the record");
                 Expect(c, Pods(colony) > pods, "no drop pod came");
                 Expect(c, Count(colony, ThingDefOf.Silver) == silver, "silver was put down at once beside the pods");
                 stored.maxParties = maxParties;
@@ -448,6 +883,7 @@ namespace LivingWorld.Testing
                 Tributaries.TestPlaceFails = false;
                 Expect(c, Pods(colony) >= pods + things && Count(colony, ThingDefOf.Silver) == silverNow, $"{Pods(colony) - pods} pods for things that could not be placed (at least {things}), silver placed anyway: {Count(colony, ThingDefOf.Silver) != silverNow}");
                 Expect(c, r.payments == 1, $"{r.payments} payments counted for a delivery by pod");
+                Expect(c, r.lastPaymentTick == SimClock.Now, "a convoy settled by pod did not stamp the record");
             }
             finally
             {
@@ -509,6 +945,7 @@ namespace LivingWorld.Testing
         {
             const string c = "tribute: setting off";
             Case x = Fixture(c);
+            Expect(c, x != null, "no held town for the Stewardship reader check");
             if (x == null) return;
             LivingWorldSettings stored = LivingWorldMod.Stored;
             bool was = stored.tributaries;
@@ -519,22 +956,152 @@ namespace LivingWorld.Testing
                 Days(x, 3);
                 float accrued = r.accruedSilver, days = r.accrualDays;
                 Expect(c, days == 3f && accrued > 0f, "no tribute before the setting was switched off");
+                string[] controls = Tributaries.Gizmos(x.town).OfType<Command>().Where(g => g.Label != "Stewardship").Select(g => g.Label).ToArray();
+                r.rate = TributeRate.Heavy;
                 stored.tributaries = false;
                 int letters = Find.LetterStack.LettersListForReading.Count;
                 Days(x, 10);
                 Expect(c, r.accruedSilver == accrued && r.accrualDays == days, "tribute accrued with the setting off");
                 Expect(c, Tributaries.UnrestTerm(life) == 0f && Tributaries.GarrisonFunding(life) == 1f, "the loyalty terms apply with the setting off");
-                Expect(c, !Tributaries.Gizmos(x.town).Any(), "gizmos for a held town with the setting off");
+                Expect(c, Tributaries.Gizmos(x.town).ToArray() is [Command_Action { groupable: false } g] && g.Label == "Stewardship",
+                    "disabled tribute did not leave exactly one Stewardship command");
+                Expect(c, TributaryHistory.TextFor(r).Contains("Configured levy: Heavy"), "paused tribute did not label the saved levy as configured");
+                CheckStewardship(c, x);
                 Expect(c, Find.LetterStack.LettersListForReading.Count == letters, "a letter was sent with the setting off");
+                r.rate = TributeRate.Normal;
                 stored.tributaries = was;
                 Days(x, 1);
                 Expect(c, r.accrualDays == days + 1f && r.accruedSilver > accrued, "tribute did not go on from where it stood");
-                Expect(c, Tributaries.Gizmos(x.town).Count() >= 3, "a held town has no rate, gift and release gizmos");
+                Expect(c, controls.Length >= 3 && controls.SequenceEqual(Tributaries.Gizmos(x.town).OfType<Command>().Where(g => g.Label != "Stewardship").Select(g => g.Label)),
+                    "the existing tribute controls did not return in order");
             }
             finally
             {
                 stored.tributaries = was;
                 Clean(x);
+            }
+        }
+
+        private static void CheckStewardship(string c, Case x)
+        {
+            var comp = Comp;
+            var town = x.town;
+            var client = ClientOf(x.record);
+            var relation = client.RelationWith(Faction.OfPlayer);
+            var kind = relation.kind;
+            var selector = Find.WorldSelector;
+            var selection = selector.SelectedObjects.ToArray();
+            var otherTown = Find.WorldObjects.Settlements.First(s => s != town);
+            var stack = Find.WindowStack;
+            var rngStack = (Stack<ulong>)AccessTools.Field(typeof(Rand), "stateStack").GetValue(null);
+            var queued = (List<Letter>)AccessTools.Field(typeof(LetterStack), "letterQueue").GetValue(Find.LetterStack);
+            var fields = typeof(TributaryRecord).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            object[] Snapshot() => [RandStateGetter.Invoke(null, null), rngStack.Count, ..rngStack.Cast<object>(),
+                comp.IdHighWater, comp.chronicle, comp.chronicle.Revision, comp.factionStates.Count, comp.clientFactionsCreated,
+                comp.clientFactionIds.Count, ..comp.clientFactionIds.Cast<object>(), comp.tributaries, ..comp.tributaries.SelectMany(RecordValues),
+                queued.Count, ..queued, ..Find.LetterStack.LettersListForReading, ..selector.SelectedObjects];
+            IEnumerable<object> RecordValues(TributaryRecord record)
+            {
+                yield return record;
+                if (record == null) yield break;
+                foreach (var field in fields)
+                {
+                    object value = field.GetValue(record);
+                    yield return value is float number ? BitConverter.SingleToInt32Bits(number) : value;
+                    if (value is System.Collections.IList list)
+                    {
+                        yield return list.Count;
+                        foreach (var item in list) yield return item;
+                    }
+                }
+            }
+            void CheckClick(Command_Action cmd, string expected, string failure)
+            {
+                var before = Snapshot();
+                int count = stack.Windows.Count;
+                cmd.action();
+                int added = stack.Windows.Count - count;
+                var dialog = added > 0 ? stack.Windows.OfType<Dialog_MessageBox>().LastOrDefault(w => w.title == "LW_Stewardship_Title".Translate(town.Label)) : null;
+                try
+                {
+                    Expect(c, expected == null ? added == 0 : added == 1 && dialog?.text.Resolve() == expected, failure);
+                }
+                finally { dialog?.Close(); }
+                Expect(c, before.SequenceEqual(Snapshot()), "a Stewardship click changed game state (" + failure + ")");
+            }
+
+            int now = SimClock.Now;
+            var ended = new TributaryRecord { id = int.MaxValue - 1, settlementId = town.ID, clientFactionId = client.loadID,
+                state = TributaryState.Released, heldSinceTicks = 0, endedTicks = now - 1, payments = 1, paidTotal = 25f, missed = 1,
+                lastGiftTick = now - 1, lastWarningTick = now - 1 };
+            comp.tributaries.Add(ended);
+            try
+            {
+                selector.ClearSelection();
+                selector.Select(town, playSound: false);
+                var before = Snapshot();
+                var command = TributaryHistory.Command(town);
+                Expect(c, command != null && TributaryHistory.Read(town) == x.record && x.record.id != ended.id,
+                    "a same-town resubmission did not use its own tenure");
+                Expect(c, TributaryHistory.Read(new Settlement { ID = town.ID }) == null, "a detached town with the same ID was readable");
+                Expect(c, before.SequenceEqual(Snapshot()), "building a command or reading a tenure changed state");
+                if (command == null) return;
+
+                selector.Select(otherTown, playSound: false);
+                Expect(c, TributaryHistory.Command(town) == null, "Stewardship was available on multiselect");
+                CheckClick(command, null, "a single-town command opened with multiple towns selected");
+                selector.Deselect(otherTown);
+
+                relation.kind = FactionRelationKind.Hostile;
+                before = Snapshot();
+                var former = TributaryHistory.Read(town);
+                string legacy = former == null ? "" : TributaryHistory.TextFor(former);
+                Expect(c, town.Faction == client && former == ended && legacy.StartsWith("Tributary from") && legacy.Contains("Released on")
+                    && legacy.Contains("including goods: 25") && legacy.Contains("Cycles short on silver: 1")
+                    && !legacy.Contains("Last tribute payment:") && !legacy.Contains("Last short cycle:")
+                    && legacy.Contains("Sent a gift on") && !legacy.Contains("Warned of unrest"),
+                    "the former tenure missed its legacy totals or tied care event while the owner was hostile");
+                Expect(c, TributaryHistory.Read(town) == former && TributaryHistory.TextFor(ended) == legacy
+                    && before.SequenceEqual(Snapshot()), "a repeated history read changed state");
+                ended.lastPaymentTick = now;
+                ended.lastWarningTick = ended.lastShortTick = now;
+                string formerBody = TributaryHistory.TextFor(ended);
+                Expect(c, formerBody.Contains("Last tribute payment: " + GenDate.DateFullStringAt(SimClock.TicksAbs, Vector2.zero))
+                    && formerBody.Contains("Sent a gift on") && !formerBody.Contains("Warned of unrest") && !formerBody.Contains("Last short cycle:"),
+                    "a post-release payment was omitted or a post-release short cycle or warning was shown");
+                CheckClick(command, formerBody, "the click missed the original tenure's post-release payment");
+                relation.kind = kind;
+
+                ended.lastShortTick = ended.endedTicks;
+                formerBody = TributaryHistory.TextFor(ended);
+                Expect(c, formerBody.Contains("Last short cycle: " + GenDate.DateFullStringAt((long)SimClock.TicksAbs - 1, Vector2.zero)),
+                    "a valid short date was absent from the former tenure");
+                town.SetFaction(x.old);
+                CheckClick(command, formerBody, "a captured town did not fall back to the retained former tenure");
+                var prunedCommand = TributaryHistory.Command(town);
+                Expect(c, prunedCommand != null, "no command for the former tenure before pruning");
+                comp.tributaries.Remove(ended);
+                if (prunedCommand != null) CheckClick(prunedCommand, null, "a command opened after its tenure was pruned");
+                town.SetFaction(client);
+
+                // A stale selection can still point to the town. Restore its destruction flag after exercising the reader.
+                var destroyed = AccessTools.Field(typeof(WorldObject), "destroyed");
+                destroyed.SetValue(town, true);
+                try { CheckClick(command, null, "a command opened for a destroyed town"); }
+                finally { destroyed.SetValue(town, false); }
+
+                using ((IDisposable)Activator.CreateInstance(AccessTools.Inner(typeof(LivingWorldMod), "RemovalScope"), nonPublic: true))
+                    Expect(c, TributaryHistory.Command(town) == null, "Stewardship was available during removal preparation");
+                Expect(c, TributaryHistory.Command(town) != null, "Stewardship did not return after removal preparation");
+                CheckClick(command, null, "a pre-removal command reopened after re-enable");
+            }
+            finally
+            {
+                comp.tributaries.Remove(ended);
+                relation.kind = kind;
+                town.SetFaction(client);
+                selector.ClearSelection();
+                foreach (var obj in selection) selector.Select(obj, playSound: false);
             }
         }
 
@@ -544,9 +1111,15 @@ namespace LivingWorld.Testing
             const string c = "tribute: convoys when the town changes";
             // Released: delivered, and the counters update on the released record.
             Case x = HeldTown(c + " (release)");
+            Expect(c, x != null, "no held town for the release settlement check");
             if (x != null)
                 try
                 {
+                    FactionState fs = StateOf(x);
+                    float funded = fs.treasury;
+                    fs.treasury = Tuning.T.tributeTreasuryReserve;
+                    Days(x, Tuning.T.tributeIntervalDays);
+                    fs.treasury = funded;
                     WorldParty p = MakeConvoy(c, x, goods: true);
                     if (p != null)
                     {
@@ -554,7 +1127,6 @@ namespace LivingWorld.Testing
                         int silver = Count(colony, ThingDefOf.Silver), carried = Mathf.RoundToInt(p.silver);
                         // Five days of tribute taken since the payment: released with the town, it is sent as a last payment and the rest goes back to the client.
                         Days(x, 5);
-                        FactionState fs = StateOf(x);
                         float accrued = x.record.accruedSilver, treasury = fs.treasury, sent = Mathf.FloorToInt(accrued / 10f) * 10;
                         float onRoad = WorldParty.All.Where(q => q.kind == LWPartyDefOf.LW_Tribute && q.recordId == x.record.id).Sum(q => q.silver);
                         Expect(c, accrued > 10f, $"{accrued:F2} silver accrued in five days");
@@ -564,7 +1136,13 @@ namespace LivingWorld.Testing
                         Expect(c, Math.Abs(fs.treasury - treasury - (accrued - sent)) <= 0.01f, $"the client's treasury is up by {fs.treasury - treasury:F2} after the release, expected the {accrued - sent:F2} that makes no ten");
                         float afterwards = WorldParty.All.Where(q => q.kind == LWPartyDefOf.LW_Tribute && q.recordId == x.record.id).Sum(q => q.silver);
                         Expect(c, Math.Abs(afterwards - onRoad - sent) <= 0.01f, $"{afterwards - onRoad:F2} silver went on the road after the release, expected {sent:F0}");
-                        Arrive(p);
+                        var next = new TributaryRecord { id = int.MaxValue, settlementId = x.town.ID, clientFactionId = x.record.clientFactionId,
+                            state = TributaryState.Held, heldSinceTicks = SimClock.Now };
+                        Comp.tributaries.Add(next);
+                        try { Arrive(p); }
+                        finally { Comp.tributaries.Remove(next); }
+                        Expect(c, x.record.lastPaymentTick == SimClock.Now && next.lastPaymentTick == FactionState.Never,
+                            "the released convoy did not stamp only its original tenure");
                         Expect(c, Count(colony, ThingDefOf.Silver) - silver == carried && x.record.state == TributaryState.Released && x.record.payments == 1, "the convoy was not delivered after the release");
                     }
                 }
@@ -692,9 +1270,11 @@ namespace LivingWorld.Testing
                 Days(y, 5);
                 FactionState fy = StateOf(y);
                 float accrued = y.record.accruedSilver, treasury = fy.treasury;
+                Tributaries.AskGoods(y.record, GoodsAsk.Commodity, LWDefOf.LW_Medicine); // a request on a town that is let go goes with it (g6)
                 Tributaries.TestNoColony = true;
                 Tributaries.Release(y.record);
                 Tributaries.TestNoColony = false;
+                Expect(c, y.record.goodsRequest == null && Tributaries.AskOf(y.record, out _) == GoodsAsk.Auto, $"a released town keeps the request '{y.record.goodsRequest}'");
                 Expect(c, accrued > 10f && y.record.accruedSilver == 0f && Math.Abs(fy.treasury - treasury - accrued) <= 0.01f, $"{accrued:F2} silver accrued, {y.record.accruedSilver:F2} stayed on the released record, the treasury is up by {fy.treasury - treasury:F2}");
             }
             finally
@@ -1046,17 +1626,15 @@ namespace LivingWorld.Testing
                 CompSettlementLife life = Life(x);
                 FactionState fs = StateOf(x);
                 Map colony = ColonyOf(x);
-                Expect(c, Tributaries.GiftPrice(life) == 600, $"the price of a gift to 300 people is {Tributaries.GiftPrice(life)}, not 600");
+                int price = Tributaries.GiftPrice(life);
+                Expect(c, price == 600, $"the price of a gift to 300 people is {price}, not 600");
+                SetColonySilver(colony, 2 * price); // still affordable when the cooldown expires
                 life.population = 100000f;
                 Expect(c, Tributaries.CannotGift(r, x.town) != null, "a gift that costs more silver than the colony has was allowed");
                 life.population = 300f;
                 Tributaries.TestNoColony = true;
                 Expect(c, Tributaries.CannotGift(r, x.town) != null, "a gift with no colony was allowed");
                 Tributaries.TestNoColony = false;
-                int price = Tributaries.GiftPrice(life);
-                var silver = ThingMaker.MakeThing(ThingDefOf.Silver);
-                silver.stackCount = price;
-                GenPlace.TryPlaceThing(silver, DropCellFinder.TradeDropSpot(colony), colony, ThingPlaceMode.Near);
                 Expect(c, Tributaries.CannotGift(r, x.town) == null, "a gift the colony can afford was refused: " + Tributaries.CannotGift(r, x.town));
                 float treasury = fs.treasury;
                 life.unrest = 0.5f;
@@ -1091,7 +1669,10 @@ namespace LivingWorld.Testing
         /// <summary>Just before the save: the record stands one day short of a payment, with a treasury that can pay and goods in the stores.</summary>
         private static void PrepareBoundary()
         {
+            Expect("round trip", Comp.tributaries.Any(r => r.payments > 0 && r.lastPaymentTick >= 0 && r.missed > 0 && r.lastShortTick >= 0),
+                "no tenure with a witnessed payment and short cycle reached the save");
             boundarySignature = null;
+            boundaryGoods = false;
             if (boundaryRecordId < 0) return;
             TributaryRecord r = Tributaries.RecordById(boundaryRecordId);
             var s = LivingWorldComponent.WorldObjectById(boundaryTownId) as Settlement;
@@ -1110,6 +1691,15 @@ namespace LivingWorld.Testing
             r.rate = TributeRate.Normal;
             Comp.StateFor(Comp.FactionById(r.clientFactionId)).treasury = 5000f;
             life.stock[LWDefOf.LW_Food.index] = 1.2f * life.TargetStock(LWDefOf.LW_Food) + 400f;
+            // Medicine asked for the payment due after the load, with a surplus of it (the automatic pick would be the food).
+            CommodityDef med = LWDefOf.LW_Medicine;
+            TributeGoods.GoodsPlan medPlan = TributeGoods.Plan(med, Tuning.T.tributeGoodsMaxValue, KnowHow.Effective(Comp.FactionById(r.clientFactionId)));
+            if (medPlan.Any)
+            {
+                life.stock[med.index] = 1.2f * life.TargetStock(med) + Mathf.Ceil(3f * medPlan.madeValue / medPlan.count / (0.5f * med.silverPerUnit)) + 1f;
+                r.goodsRequest = med.defName;
+                boundaryGoods = true;
+            }
             PrepareBoundaryLetters(r, s);
             boundarySignature = Sign();
         }
@@ -1134,10 +1724,15 @@ namespace LivingWorld.Testing
                 return;
             }
             CheckBoundaryLetters(c, r);
+            CommodityDef med = LWDefOf.LW_Medicine, food = LWDefOf.LW_Food;
+            CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+            if (boundaryGoods) Expect(name, r.goodsRequest == med.defName, $"the request for medicine came back as '{r.goodsRequest}'");
+            float medStock = life.Stock(med), foodStock = life.Stock(food);
             // By pod, so that the payment is counted the day it is made (a convoy counts when it arrives).
             Tributaries.TestRevolt = false;
             Tributaries.TestNoParty = true;
             Tributaries.DailyStep(c, One, r);
+            if (boundaryGoods) Expect(name, life.Stock(med) < medStock - 0.001f && Math.Abs(life.Stock(food) - foodStock) < 0.001f && r.goodsRequest == null, $"the payment after the load debited medicine {medStock - life.Stock(med):F2}, food {foodStock - life.Stock(food):F2}, and left the request '{r.goodsRequest}'");
             Expect(name, r.payments == 1 && r.accrualDays == 0f, $"{r.payments} payments after the day it fell due");
             int payments = r.payments;
             Tributaries.DailyStep(c, One, r);
@@ -1152,7 +1747,7 @@ namespace LivingWorld.Testing
 
         /// <summary>The record's tribute state, for the round trip of the save (floats to the cent: the save writes seven digits).</summary>
         private static string TributeSign(TributaryRecord r) =>
-            $"{(int)r.rate}:{r.accruedSilver:F1}:{r.arrears:F1}:{r.shareDays:F1}:{r.accrualDays:F1}:{r.payments}:{r.missed}:{r.paidTotal:F1}:{r.convoyPartyId}:{r.lastRateTick}:{r.rateDays:F1}:{r.lastGiftTick}:{r.lastWarningTick}:{r.protectedUntilTick}:{r.abandonedUntilTick}:{r.lastThreatLetterTick}:{string.Join("/", r.toldWars ?? new List<int>())}";
+            $"{(int)r.rate}:{r.accruedSilver:F1}:{r.arrears:F1}:{r.shareDays:F1}:{r.accrualDays:F1}:{r.payments}:{r.missed}:{r.paidTotal:F1}:{r.lastPaymentTick}:{r.lastShortTick}:{r.convoyPartyId}:{r.lastRateTick}:{r.rateDays:F1}:{r.lastGiftTick}:{r.lastWarningTick}:{r.protectedUntilTick}:{r.abandonedUntilTick}:{r.lastThreatLetterTick}:{string.Join("/", r.toldWars ?? new List<int>())}:{r.goodsRequest}";
 
         /// <summary>Hand-built XML of a record: A4's fields load, the ones it lacks load as defaults, and a rate byte out of range reads as the normal rate.</summary>
         private static void TributeMigration(string dir)
@@ -1160,7 +1755,7 @@ namespace LivingWorld.Testing
             const string c = "migration (tribute)";
             TributaryRecord a = Load(dir, "<tr_id>9</tr_id><tr_state>1</tr_state><tr_rate>3</tr_rate><tr_accruedSilver>42.5</tr_accruedSilver><tr_accrualDays>4</tr_accrualDays><tr_payments>2</tr_payments><tr_paidTotal>900</tr_paidTotal><tr_lastRate>1234</tr_lastRate><tr_rateDays>4.5</tr_rateDays>");
             Expect(c, a != null && a.rate == TributeRate.Heavy && Math.Abs(a.accruedSilver - 42.5f) < 0.001f && a.accrualDays == 4f && a.payments == 2 && a.paidTotal == 900f && a.lastRateTick == 1234 && a.rateDays == 4.5f, "a record with A4's fields did not load them");
-            Expect(c, a != null && a.arrears == 0f && a.shareDays == 0f && a.missed == 0 && a.convoyPartyId == -1 && a.lastGiftTick == FactionState.Never && a.lastWarningTick == FactionState.Never
+            Expect(c, a != null && a.arrears == 0f && a.shareDays == 0f && a.missed == 0 && a.convoyPartyId == -1 && a.lastGiftTick == FactionState.Never && a.lastWarningTick == FactionState.Never && a.lastPaymentTick == FactionState.Never && a.lastShortTick == FactionState.Never
                 && a.protectedUntilTick == FactionState.Never && a.abandonedUntilTick == FactionState.Never && a.lastThreatLetterTick == FactionState.Never && (a.toldWars?.Count ?? 0) == 0, "the fields the record lacks did not load as defaults");
             TributaryRecord wars = Load(dir, "<tr_id>12</tr_id><tr_state>1</tr_state><tr_protectedUntil>5000</tr_protectedUntil><tr_abandonedUntil>6000</tr_abandonedUntil><tr_lastThreat>777</tr_lastThreat><tr_toldWars><li>5</li><li>9</li></tr_toldWars>");
             Expect(c, wars != null && wars.protectedUntilTick == 5000 && wars.abandonedUntilTick == 6000 && wars.lastThreatLetterTick == 777 && wars.toldWars != null && wars.toldWars.SequenceEqual(new[] { 5, 9 }), "a record with A5's fields did not load them");
@@ -1168,6 +1763,16 @@ namespace LivingWorld.Testing
             Expect(c, b != null && b.rate == TributeRate.Normal, "a rate byte out of range did not load as the normal rate");
             TributaryRecord d = Load(dir, "<tr_id>11</tr_id><tr_state>1</tr_state>");
             Expect(c, d != null && d.rate == TributeRate.Normal && d.accruedSilver == 0f && d.payments == 0 && d.rateDays == TributaryRecord.RateOpen, "a record from before tribute did not load with the normal rate, nothing owed and a rate that can be changed");
+            // The goods request: a requestable commodity or keep is kept; an unknown defName, one that makes no goods, or none at all reads as automatic.
+            TributaryRecord med = Load(dir, "<tr_id>13</tr_id><tr_state>1</tr_state><tr_goods>LW_Medicine</tr_goods>");
+            Expect(c, med != null && med.goodsRequest == "LW_Medicine", $"a request for medicine loaded as '{med?.goodsRequest}'");
+            TributaryRecord keep = Load(dir, "<tr_id>14</tr_id><tr_state>1</tr_state><tr_goods>*keep</tr_goods>");
+            Expect(c, keep != null && keep.goodsRequest == TributaryRecord.KeepGoods, $"a request to keep the goods loaded as '{keep?.goodsRequest}'");
+            TributaryRecord unknown = Load(dir, "<tr_id>15</tr_id><tr_state>1</tr_state><tr_goods>LW_NoSuchCommodity</tr_goods>");
+            Expect(c, unknown != null && unknown.goodsRequest == null, $"a request for an unknown commodity loaded as '{unknown?.goodsRequest}'");
+            TributaryRecord animals = Load(dir, "<tr_id>16</tr_id><tr_state>1</tr_state><tr_goods>LW_Animals</tr_goods>");
+            Expect(c, animals != null && animals.goodsRequest == null, $"a request for a commodity that makes no goods loaded as '{animals?.goodsRequest}'");
+            Expect(c, d != null && d.goodsRequest == null, $"a record with no request loaded as '{d?.goodsRequest}'");
         }
     }
 }

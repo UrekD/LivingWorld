@@ -24,7 +24,11 @@ namespace LivingWorld.Testing
         /// <summary>Milliseconds the gathering and the writing may take together (a regression, not a measurement: the 5-year stress world is the big one).</summary>
         private static double BudgetMs => AutoTest.Plan == "stress" ? 15000d : 5000d;
 
-        public static void Register() => AutoTest.Checks.Add(Controlled);
+        public static void Register()
+        {
+            AutoTest.Checks.Add(Controlled);
+            if (AutoTest.Plan == "news") DeedPlaceChecks.Register();
+        }
 
         private static IEnumerable<string> Controlled()
         {
@@ -66,10 +70,13 @@ namespace LivingWorld.Testing
             try
             {
                 victim.faction.Name = Nasty;
-                ChronicleEntry first1 = comp.chronicle.Record(LWChronicleDefOf.LW_RulerVow, "The " + Nasty + " rose <b>boldly</b> & fell, as 'tis said.", victim.faction, silent: true);
-                ChronicleEntry first2 = comp.chronicle.Record(LWChronicleDefOf.LW_RulerVow, "Tinted <color=#ff0000>Red</color>\nline2 of the tale.", victim.faction, silent: true);
+                bool expectSamples = comp.HasIds(2);
+                ChronicleEntry first1 = comp.chronicle.RecordIfAvailable(LWChronicleDefOf.LW_RulerVow, "The " + Nasty + " rose <b>boldly</b> & fell, as 'tis said.", victim.faction, silent: true);
+                ChronicleEntry first2 = comp.chronicle.RecordIfAvailable(LWChronicleDefOf.LW_RulerVow, "Tinted <color=#ff0000>Red</color>\nline2 of the tale.", victim.faction, silent: true);
+                if (expectSamples && (first1 == null || first2 == null)) bad.Add("legends: could not record the sample entries with IDs available");
                 // Not yet looked at and younger than the protected days: a prune at the cap cannot take them, so the export reads them.
-                if (comp.chronicle.Get(first1.id) == null || comp.chronicle.Get(first2.id) == null) bad.Add("legends: the entries just recorded were pruned");
+                if ((first1 != null && comp.chronicle.Get(first1.id) != first1) || (first2 != null && comp.chronicle.Get(first2.id) != first2))
+                    bad.Add("legends: the entries just recorded were pruned");
                 string baseBefore = LegendsExport.BaseName();
                 LegendsExport.Result first = LegendsExport.Export(dir);
                 string html = File.Exists(first.htmlPath) ? File.ReadAllText(first.htmlPath) : "";
@@ -85,18 +92,20 @@ namespace LivingWorld.Testing
                 string escaped = System.Net.WebUtility.HtmlEncode(Nasty);
                 if (!html.Contains(escaped)) bad.Add("legends: the HTML does not hold the escaped name " + escaped);
                 if (html.Contains("<Clan>") || html.Contains("<b>boldly</b>") || html.Contains("\"Sons\"")) bad.Add("legends: markup from game text reached the HTML unescaped");
-                if (!html.Contains("&lt;b&gt;boldly&lt;/b&gt;")) bad.Add("legends: the chronicle entry's markup is not escaped in the HTML");
+                if (first1 != null && !html.Contains("&lt;b&gt;boldly&lt;/b&gt;")) bad.Add("legends: the chronicle entry's markup is not escaped in the HTML");
                 if (Regex.IsMatch(html, "&(?!(#[0-9]+|#x[0-9a-fA-F]+|[a-zA-Z]+);)")) bad.Add("legends: a bare & in the HTML");
                 if (!text.Contains(Nasty)) bad.Add("legends: the text file does not hold the name as it is");
                 // Plain in the real thing: the colour tag is gone, the line break is a space.
-                if (!html.Contains("Tinted Red line2 of the tale.") || html.Contains("color=") || !text.Contains("Tinted Red line2 of the tale.")) bad.Add("legends: a colour tag or line break of game text reached the files");
+                if (first2 != null && (!html.Contains("Tinted Red line2 of the tale.") || html.Contains("color=") || !text.Contains("Tinted Red line2 of the tale.")))
+                    bad.Add("legends: a colour tag or line break of game text reached the files");
                 if (!html.Contains($"id=\"f{victim.faction.loadID}\"")) bad.Add("legends: the renamed faction has no anchor of its own");
                 // Self-contained: nothing that loads or runs.
                 foreach (string forbidden in new[] { "<script", "<link", "<img", "<iframe", "src=", "@import", "url(" })
                     if (html.IndexOf(forbidden, StringComparison.OrdinalIgnoreCase) >= 0) bad.Add($"legends: the HTML has '{forbidden}' (not self-contained)");
                 // Never overwrite: the second export lands beside the first, with a counter.
                 byte[] firstHtml = File.ReadAllBytes(first.htmlPath), firstText = File.ReadAllBytes(first.textPath);
-                LegendsExport.Result second = LegendsExport.Export(dir);
+                LegendsExport.Result second = AutoTest.Plan == "prisoners"
+                    ? ExportWhileIdsPending(bad, comp, first2, dir) : LegendsExport.Export(dir);
                 bool sameDay = baseBefore == LegendsExport.BaseName(); // two exports straddling midnight get two dates, no counter
                 if (second.htmlPath == first.htmlPath || second.textPath == first.textPath) bad.Add("legends: a second export reused the first one's file name");
                 else if (!File.Exists(second.htmlPath) || !File.Exists(second.textPath)) bad.Add("legends: the second export's files are missing");
@@ -121,6 +130,31 @@ namespace LivingWorld.Testing
                 }
             }
             if (victim.faction.Name == Nasty) bad.Add("legends: the test left the faction renamed");
+        }
+
+        private static LegendsExport.Result ExportWhileIdsPending(List<string> bad, LivingWorldComponent comp, ChronicleEntry savedEntry, string dir)
+        {
+            var pending = AccessTools.DeclaredField(typeof(LivingWorldComponent), "idValidationPending");
+            bool wasPending = (bool)pending.GetValue(comp);
+            int next = comp.IdHighWater, revision = comp.chronicle.Revision;
+            try
+            {
+                pending.SetValue(comp, true);
+                if (comp.CanAllocate || comp.chronicle.RecordIfAvailable(LWChronicleDefOf.LW_RulerVow, "Pending ID probe", silent: true) != null)
+                    bad.Add("legends: published an entry while ID validation was pending");
+                LegendsExport.Result result = LegendsExport.Export(dir);
+                if (comp.IdHighWater != next || comp.chronicle.Revision != revision)
+                    bad.Add("legends: writing with IDs pending changed the counter or chronicle");
+                if (savedEntry != null && (!File.ReadAllText(result.htmlPath).Contains(LegendsExport.Plain(savedEntry.text))
+                    || !File.ReadAllText(result.textPath).Contains(LegendsExport.Plain(savedEntry.text))))
+                    bad.Add("legends: the export with IDs pending omitted an existing entry");
+                return result;
+            }
+            finally
+            {
+                pending.SetValue(comp, wasPending);
+                comp.RebuildIndexes(seedMissing: false);
+            }
         }
 
         /// <summary>Plain: colour tags (written by hand and by the game's own (*Name) markers) go, line breaks become spaces, other markup stays for the escaping to handle.</summary>

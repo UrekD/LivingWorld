@@ -41,6 +41,9 @@ namespace LivingWorld
         /// <summary>Tests: an encounter that got its group does not queue its map (its pawns are discarded): the case ends with nothing pending.</summary>
         internal static bool TestNoMap;
 
+        /// <summary>Tests: the context of the last encounter (not saved).</summary>
+        internal static IncidentContext LastContext;
+
         /// <summary>
         /// The one encounter entry point: the band's pawns meet the caravan on a vanilla ambush map. An interception (<paramref name="relieved"/> null) disbands the party;
         /// the colony's attack on a siege camp (the town it besieges) leaves it standing, and its outcome is the siege's (<see cref="Sieges.Notify_ReliefEnded"/>).
@@ -81,6 +84,7 @@ namespace LivingWorld
                 createdTicks = Find.TickManager.TicksGame,
                 mapLabel = caravan.Label,
                 defendedTownId = relieved?.ID ?? -1,
+                lw_figureId = p.lw_figureId,
             };
             string partyLabel = p.Label;
             int strength = Mathf.RoundToInt(p.strength), line = Mathf.RoundToInt(Sieges.BrokenLine(p.strength));
@@ -95,6 +99,7 @@ namespace LivingWorld
                 p.siegeEngagedTick = Find.TickManager.TicksGame;
                 Sieges.StatReliefs++;
             }
+            LastContext = ctx;
             if (TestNoMap)
             {
                 foreach (Pawn x in enemies) Find.WorldPawns.PassToWorld(x, PawnDiscardDecideMode.Discard);

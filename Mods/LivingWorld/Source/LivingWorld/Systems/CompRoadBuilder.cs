@@ -46,7 +46,7 @@ namespace LivingWorld
 
         public Caravan Caravan => parent as Caravan;
 
-        public bool HasJob => phase != RoadPhase.None;
+        public bool HasJob => phase != RoadPhase.None && RoadCompInjector.Ready(parent?.def);
 
         public RoadPhase Phase => phase;
 
@@ -131,6 +131,7 @@ namespace LivingWorld
 
         public override IEnumerable<Gizmo> GetGizmos()
         {
+            if (!RoadCompInjector.Ready(parent?.def)) yield break;
             Caravan c = Caravan;
             // Only the plain caravan: a subclass may move with a pather of its own that the job does not drive. A vehicle caravan is shown the command, disabled, so its player is told why.
             bool vehicle = VehiclesCompat.IsVehicleCaravan(parent);
@@ -187,8 +188,8 @@ namespace LivingWorld
             int perEdge = Tuning.T.roadStoneBlocksPerEdge, owned = Caravan == null ? 0 : StoneBlocksOwned(Caravan);
             var options = new List<FloatMenuOption>
             {
-                new FloatMenuOption("LW_Roads_Dirt".Translate(), () => RoadTargeting.Begin(this, LWRoadDefOf.DirtRoad)),
-                new FloatMenuOption(Counted("LW_Roads_Stone", perEdge, perEdge, owned), () => RoadTargeting.Begin(this, LWRoadDefOf.StoneRoad)),
+                new FloatMenuOption("LW_Roads_Dirt".Translate(), LWRoadDefOf.DirtRoad == null ? null : () => RoadTargeting.Begin(this, LWRoadDefOf.DirtRoad)),
+                new FloatMenuOption(Counted("LW_Roads_Stone", perEdge, perEdge, owned), LWRoadDefOf.StoneRoad == null ? null : () => RoadTargeting.Begin(this, LWRoadDefOf.StoneRoad)),
             };
             Find.WindowStack.Add(new FloatMenu(options));
         }
@@ -208,7 +209,7 @@ namespace LivingWorld
         internal bool StillAt(PlanetTile start)
         {
             Caravan c = Caravan;
-            return c != null && !c.Destroyed && c.Spawned && c.IsPlayerControlled && c.Tile == start && !HasJob && !c.pather.Moving;
+            return RoadCompInjector.Ready(parent?.def) && c != null && !c.Destroyed && c.Spawned && c.IsPlayerControlled && c.Tile == start && !HasJob && !c.pather.Moving;
         }
 
         internal string HoverLabel(PlanetTile start, GlobalTargetInfo target)
@@ -234,7 +235,7 @@ namespace LivingWorld
                 return true;
             }
             Caravan c = Caravan;
-            if (!Roads.Active || !StillAt(start) || c.Shuttle != null || Workers(c, workersTmp) <= 0f)
+            if (def == null || !Roads.Active || !StillAt(start) || c.Shuttle != null || Workers(c, workersTmp) <= 0f)
             {
                 Messages.Message("LW_Roads_Reject_Caravan".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                 return true;
@@ -268,7 +269,7 @@ namespace LivingWorld
 
         public override void CompTickInterval(int delta)
         {
-            if (!HasJob) return;
+            if (!HasJob || LivingWorldComponent.Instance?.CanAllocate != true) return;
             accumulated += delta;
             if (accumulated < Interval) return;
             int d = accumulated;
@@ -489,7 +490,7 @@ namespace LivingWorld
 
         /// <summary>The caravan has just reached the tile this job was walking it to (vanilla's own arrival is about to run).</summary>
         internal bool OwnsArrivalAt(PlanetTile arrived) =>
-            phase == RoadPhase.Travelling && ownedMove && tiles != null && index + 1 < tiles.Count && Roads.Surface() is PlanetLayer surface && arrived == new PlanetTile(tiles[index + 1], surface);
+            phase == RoadPhase.Travelling && LivingWorldComponent.Instance?.CanAllocate == true && RoadCompInjector.Ready(parent?.def) && ownedMove && tiles != null && index + 1 < tiles.Count && Roads.Surface() is PlanetLayer surface && arrived == new PlanetTile(tiles[index + 1], surface);
 
         /// <summary>The caravan left the world (entered a map, was merged into another, destroyed): the job goes with it.</summary>
         public override void PostPostRemove() => ClearJob();
@@ -534,7 +535,7 @@ namespace LivingWorld
 
         public static bool Prefix(Caravan_PathFollower __instance)
         {
-            if (Patch_PathFollower_RoadStartPath.OutsideOrder || arrivalActionField(__instance) != null) return true;
+            if (__instance == null || Patch_PathFollower_RoadStartPath.OutsideOrder || arrivalActionField(__instance) != null) return true;
             Caravan c = CaravanField(__instance);
             if (c?.GetComponent<CompRoadBuilder>() is not CompRoadBuilder comp || !comp.OwnsArrivalAt(c.Tile)) return true;
             __instance.StopDead();
@@ -561,7 +562,7 @@ namespace LivingWorld
         public static void Prefix(Caravan_PathFollower __instance, bool resetPauseStatus, out bool __state)
         {
             __state = false;
-            if (CompRoadBuilder.InternalStart || !resetPauseStatus) return;
+            if (__instance == null || CompRoadBuilder.InternalStart || !resetPauseStatus) return;
             if (!(Patch_PathFollower_RoadHopArrived.CaravanField(__instance)?.GetComponent<CompRoadBuilder>() is { HasJob: true })) return;
             __state = true;
             outsideDepth++;
@@ -571,7 +572,8 @@ namespace LivingWorld
         {
             if (!__state) return __exception;
             if (outsideDepth > 0) outsideDepth--;
-            if (__exception == null && __result) Patch_PathFollower_RoadHopArrived.CaravanField(__instance)?.GetComponent<CompRoadBuilder>()?.Notify_ExternalOrder();
+            if (__exception == null && __result && __instance != null)
+                Patch_PathFollower_RoadHopArrived.CaravanField(__instance)?.GetComponent<CompRoadBuilder>()?.Notify_ExternalOrder();
             return __exception;
         }
     }
@@ -613,18 +615,8 @@ namespace LivingWorld
     /// <summary>Adds <see cref="CompRoadBuilder"/> to every Caravan-class world object def.</summary>
     public static class RoadCompInjector
     {
-        public static void Inject()
-        {
-            int n = 0;
-            foreach (WorldObjectDef def in DefDatabase<WorldObjectDef>.AllDefsListForReading)
-            {
-                if (def.worldObjectClass == null || !typeof(Caravan).IsAssignableFrom(def.worldObjectClass)) continue;
-                def.comps ??= new List<WorldObjectCompProperties>();
-                if (def.comps.Exists(p => p.compClass == typeof(CompRoadBuilder))) continue;
-                def.comps.Add(new WorldObjectCompProperties { compClass = typeof(CompRoadBuilder) });
-                n++;
-            }
-            LWLog.Message($"road builder comp attached to {n} caravan defs");
-        }
+        internal static readonly WorldCompSetup Setup = new(typeof(Caravan), typeof(CompRoadBuilder));
+        internal static bool Ready(WorldObjectDef def) => Setup.Ready(def) && Tuning.T != null;
+        public static void Inject() => Setup.Inject(DefDatabase<WorldObjectDef>.AllDefsListForReading);
     }
 }

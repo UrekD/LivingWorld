@@ -62,7 +62,7 @@ namespace LivingWorld
                 for (int i = 0; i < keys.Count && n < Peoples.MaxEntries; i++)
                 {
                     XenotypeDef d = Peoples.Resolve(keys[i]);
-                    if (d == null || !d.canGenerateAsCombatant || !(shares[i] > 0f) || !HarCompat.CanUseXenotype(d, kind.race)) continue;
+                    if (d == null || !d.canGenerateAsCombatant || !(shares[i] > 0f) || !HarCompat.CanUseXenotype(d, kind.race) || !WtlCompat.AllowsXenotype(d, faction)) continue;
                     buf[n] = d;
                     w[n] = shares[i];
                     sum += w[n];

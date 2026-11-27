@@ -1,4 +1,8 @@
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
 using RimWorld;
+using Verse;
 
 namespace LivingWorld
 {
@@ -11,6 +15,7 @@ namespace LivingWorld
     {
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
+            if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_RaidEnemy_LW), this)) return base.TryExecuteWorker(parms);
             Faction asked = parms.faction; // a vendetta's raid names its faction; the tribute truce or vanilla may put another in its place
             // What a failed attempt may have resolved for another faction: strategy, arrival and (scaled) points belong to the faction they were picked for.
             RaidStrategyDef strategy = parms.raidStrategy;
@@ -32,24 +37,25 @@ namespace LivingWorld
         private bool TryExecuteFor(IncidentParms parms, Faction asked)
         {
             // Tribute was paid: this faction's raids go to someone else for a while (storyteller raids only).
-            if (!Bridge.Bypass && !parms.forced && parms.quest == null && parms.faction != null && LivingWorldComponent.Instance?.TributeTruce(parms.faction) == true)
+            if (!Bridge.BypassesDispatch(this, parms) && !parms.forced && parms.quest == null && parms.faction != null && LivingWorldComponent.Instance?.TributeTruce(parms.faction) == true)
                 parms.faction = null;
-            if (Bridge.Bypass || !LivingWorldMod.Settings.raidsAsWarBands || Bridge.TravelTarget(parms) == null) return RunVanilla(parms, asked);
-            ResolveRaidPoints(parms);
+            if (Bridge.BypassesDispatch(this, parms) || !LivingWorldMod.Settings.raidsAsWarBands || Bridge.TravelTarget(parms) == null) return RunVanilla(parms, asked);
+            using (CeCompat.KeepPoints()) ResolveRaidPoints(parms); // CE's strength scales the raid once, when it arrives
             if (!TryResolveRaidFaction(parms)) return false;
             ResolveRaidStrategy(parms, parms.pawnGroupKind ?? PawnGroupKindDefOf.Combat);
             if (parms.raidArrivalMode == null && !TryResolveRaidArriveMode(parms)) return false;
             // A defeated faction sends no war bands, but quest/dev raids of it still run the vanilla way.
-            if (parms.faction.defeated) return RunVanilla(parms, asked);
+            // A faction Combat Extended has broken raids with nothing: its prefix refuses the vanilla raid, and no band is sent to be refused on arrival.
+            if (parms.faction.defeated || !CeCompat.CanRaid(parms.faction)) return RunVanilla(parms, asked);
             if (Bridge.TryDispatchRaid(def, parms)) return true;
             return RunVanilla(parms, asked);
         }
 
-        /// <summary>The storyteller's raid runs the vanilla way (no war band took it): a vendetta's entry is spent with it. Not for the war band's own arrival (<see cref="ExecuteNow"/>, or Bypass).</summary>
+        /// <summary>The storyteller's raid runs the vanilla way (no war band took it): a vendetta's entry is spent with it. Not for the war band's own arrival (<see cref="ExecuteNow"/>).</summary>
         private bool RunVanilla(IncidentParms parms, Faction asked)
         {
             bool ran = base.TryExecuteWorker(parms);
-            if (ran && !Bridge.Bypass) Revenge.Notify_RaidFiredByVanilla(parms, asked);
+            if (ran && !Bridge.BypassesDispatch(this, parms)) Revenge.Notify_RaidFiredByVanilla(parms, asked);
             return ran;
         }
 
@@ -59,6 +65,8 @@ namespace LivingWorld
         /// <summary>A faction under a tribute truce is never picked for storyteller raids (if nobody else can come, no raid).</summary>
         public override bool FactionCanBeGroupSource(Faction f, IncidentParms parms, bool desperate = false)
         {
+            if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_RaidEnemy_LW), this)) return base.FactionCanBeGroupSource(f, parms, desperate);
+            if (!CeCompat.CanRaid(f)) return false; // CE would refuse its raid on arrival: the storyteller picks another faction
             if (!parms.forced && parms.quest == null && LivingWorldComponent.Instance?.TributeTruce(f) == true) return false;
             return base.FactionCanBeGroupSource(f, parms, desperate);
         }
@@ -69,11 +77,52 @@ namespace LivingWorld
     {
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
-            if (Bridge.Bypass || Bridge.TravelTarget(parms) == null) return base.TryExecuteWorker(parms);
+            if (parms == null) return false;
+            if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_VisitorGroup_LW), this)
+                || Bridge.BypassesDispatch(this, parms) || Bridge.TravelTarget(parms) == null) return base.TryExecuteWorker(parms);
             return Bridge.TryDispatchVisitors(def, parms) || base.TryExecuteWorker(parms);
         }
 
-        public bool ExecuteNow(IncidentParms parms) => base.TryExecuteWorker(parms);
+        protected override LordJob_VisitColony CreateLordJob(IncidentParms parms, List<Pawn> pawns)
+        {
+            LordJob_VisitColony job = base.CreateLordJob(parms, pawns);
+            Bridge.CaptureCoreJob(this, parms, job, pawns);
+            return job;
+        }
+
+        protected override void SendLetter(IncidentParms parms, List<Pawn> pawns, Pawn leader, bool traderExists)
+        {
+            VisitExecution visit = Bridge.ExactVisit(this, parms);
+            if (visit == null)
+            {
+                base.SendLetter(parms, pawns, leader, traderExists);
+                return;
+            }
+            if (visit.letterTaken) return;
+            visit.letterTaken = true;
+            Bridge.TryInviteIntoRoster(visit, pawns);
+            List<Pawn> present = pawns?.Where(p => p != null).ToList();
+            if (present?.Count > 0)
+                Invitations.Present(() => base.SendLetter(parms, present.Count == pawns.Count ? pawns : present, leader, traderExists));
+            Bridge.PresentReunion(visit);
+        }
+
+        public bool ExecuteNow(IncidentParms parms) => parms != null && base.TryExecuteWorker(parms);
+    }
+
+    [HarmonyPatch(typeof(IncidentWorker_VisitorGroup_LW), "TryExecuteWorker")]
+    internal static class Patch_CoreInvitationWorker
+    {
+        internal static readonly System.Reflection.MethodInfo Gate = AccessTools.DeclaredMethod(typeof(Patch_CoreInvitationWorker), nameof(Prefix));
+
+        [HarmonyPriority(Priority.First)]
+        private static bool Prefix(IncidentWorker_VisitorGroup_LW __instance, IncidentParms parms, ref bool __result)
+        {
+            if (parms == null) return false;
+            if (!Bridge.TryDispatchInvitation(__instance, parms, out bool dispatched)) return true;
+            __result = dispatched;
+            return false;
+        }
     }
 
     /// <summary>TraderCaravanArrival worker: the caravan sets out from a friendly settlement and walks to the colony.</summary>
@@ -81,7 +130,9 @@ namespace LivingWorld
     {
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
-            if (Bridge.Bypass || Bridge.TravelTarget(parms) == null) return base.TryExecuteWorker(parms);
+            if (parms == null) return false;
+            if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_TraderCaravanArrival_LW), this)
+                || Bridge.BypassesDispatch(this, parms) || Bridge.TravelTarget(parms) == null) return base.TryExecuteWorker(parms);
             if (!TryResolveParms(parms)) return false;
             return Bridge.TryDispatchTraders(def, parms) || base.TryExecuteWorker(parms);
         }

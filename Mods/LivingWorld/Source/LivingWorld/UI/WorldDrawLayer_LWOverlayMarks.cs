@@ -185,7 +185,7 @@ namespace LivingWorld
             {
                 ChronicleEntry e = entries[i];
                 if (e.ticksAbs < cutoff) break;
-                if (!TryKindOf(e, out _) || !e.tile.Valid || e.tile.Layer != layer) continue;
+                if (!TryKindOf(e, out _) || Territory.LayerOf(e.tile) != layer) continue;
                 if (count++ == 0) newestId = e.id;
                 if (into != null && scannedTiles.Add(e.tile.tileId)) into.Add(e);
             }
@@ -215,7 +215,7 @@ namespace LivingWorld
         private static bool DrawnTown(int objectId, PlanetLayer layer, out Settlement town)
         {
             town = LivingWorldComponent.WorldObjectById(objectId) as Settlement;
-            if (town == null || !town.Spawned || !town.Tile.Valid || town.Tile.Layer != layer) return false;
+            if (town == null || layer == null || !town.Spawned || Territory.LayerOf(town.Tile) != layer) return false;
             CompSettlementLife life = town.GetComponent<CompSettlementLife>();
             return life != null && life.Active;
         }
@@ -445,9 +445,9 @@ namespace LivingWorld
         private bool WantsLine(WorldParty p, PartyKindDef kind, out Vector3 from, out Vector3 to)
         {
             from = to = default;
-            if (p.kind != kind || p.phase != PartyPhase.Outbound || !p.Spawned || !p.Tile.Valid || p.Tile.Layer != planetLayer) return false;
+            if (p.kind != kind || p.phase != PartyPhase.Outbound || !p.Spawned || planetLayer == null || Territory.LayerOf(p.Tile) != planetLayer) return false;
             PlanetTile goal = p.GoalTile;
-            if (!goal.Valid || goal.Layer != planetLayer) return false;
+            if (Territory.LayerOf(goal) != planetLayer) return false;
             from = p.DrawPos;
             to = planetLayer.GetTileCenter(goal) + planetLayer.Origin;
             return true;

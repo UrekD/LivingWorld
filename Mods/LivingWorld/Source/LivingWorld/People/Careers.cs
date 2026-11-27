@@ -69,7 +69,7 @@ namespace LivingWorld
             if (f.role != FigureRole.Warlord) return false;
             foreach (WorldParty p in WorldParty.All)
                 if (p.kind == LWPartyDefOf.LW_WarBand && p.originId == f.homeId && p.deferredParms != null) return true;
-            return false;
+            return Riders.Riding(f);
         }
 
         /// <summary>

@@ -13,8 +13,10 @@ export RIMWORLD_DIR
 MOD_DIR  := Mods/LivingWorld
 MOD_PROJ := $(MOD_DIR)/Source/LivingWorld/LivingWorld.csproj
 DIST_DIR ?= $(CURDIR)/dist
+STEAMCMD ?= steamcmd
+export DIST_DIR STEAMCMD STEAM_USER CHANGENOTE
 
-.PHONY: build lint test link dist clean
+.PHONY: build lint test link dist publish publish-dry clean
 
 build:
 	dotnet build $(MOD_PROJ) -c Release
@@ -35,10 +37,13 @@ link:
 	tools/link-mod.sh
 
 dist: build
-	rm -rf $(DIST_DIR)/LivingWorld && mkdir -p $(DIST_DIR)/LivingWorld
-	cp -r $(MOD_DIR)/About $(MOD_DIR)/Assemblies $(MOD_DIR)/Defs $(MOD_DIR)/Patches $(MOD_DIR)/Languages $(MOD_DIR)/Textures $(DIST_DIR)/LivingWorld/
-	cd $(DIST_DIR) && rm -f LivingWorld.zip && python3 -m zipfile -c LivingWorld.zip LivingWorld
-	@echo "Copy $(DIST_DIR)/LivingWorld/ (or unzip LivingWorld.zip) into RimWorld/Mods/ on the gaming PC"
+	rm -rf -- "$$DIST_DIR/LivingWorld" && mkdir -p -- "$$DIST_DIR/LivingWorld"
+	cp -r $(MOD_DIR)/About $(MOD_DIR)/Assemblies $(MOD_DIR)/Defs $(MOD_DIR)/Patches $(MOD_DIR)/Languages $(MOD_DIR)/Textures $(MOD_DIR)/Analyzer.xml "$$DIST_DIR/LivingWorld/"
+	cd "$$DIST_DIR" && rm -f LivingWorld.zip && python3 -m zipfile -c LivingWorld.zip LivingWorld
+	@echo "Copy $$DIST_DIR/LivingWorld/ (or unzip LivingWorld.zip) into RimWorld/Mods/ on the gaming PC"
+
+publish publish-dry: dist
+	@tools/publish-workshop.sh "$@" "$$DIST_DIR" "$(MOD_DIR)"
 
 clean:
 	rm -rf $(MOD_DIR)/Assemblies $(MOD_DIR)/Source/*/bin $(MOD_DIR)/Source/*/obj

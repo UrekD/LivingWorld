@@ -1,3 +1,4 @@
+using System;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -36,8 +37,9 @@ namespace LivingWorld
                 if (s.HoldsFairs && !s.FairOn && SimClock.Now - s.lastFairTicks > GenDate.TicksPerDay * 30)
                 {
                     Twelfth now = s.TwelfthNow;
-                    if (now == s.FairTwelfth) StartFair(comp, s);
-                    else if (now.NextTwelfth() == s.FairTwelfth) AnnounceFair(s);
+                    Twelfth fair = s.FairTwelfth;
+                    if (now == fair) StartFair(comp, s);
+                    else if (now.NextTwelfth() == fair) AnnounceFair(comp, s, fair);
                 }
             }
         }
@@ -64,15 +66,39 @@ namespace LivingWorld
                 7.Named("DAYS"), Mathf.RoundToInt((1f - FairPriceMultiplier(true)) * 100f).Named("PCT")), LetterDefOf.PositiveEvent, st, st.Faction);
         }
 
-        /// <summary>A friendly town nearby will hold its fair in the next twelfth: tell the colony once (a message, not a letter).</summary>
-        private static void AnnounceFair(CompSettlementLife s)
+        /// <summary>Give the colony one preview of a nearby friendly town's fair.</summary>
+        private static void AnnounceFair(LivingWorldComponent comp, CompSettlementLife s, Twelfth fair)
         {
             Settlement st = s.Settlement;
-            if (SimClock.InHistory || SimClock.Now - s.fairNoticeTicks < GenDate.TicksPerDay * 30 || st.Faction.HostileTo(Faction.OfPlayer)) return;
+            if (SimClock.InHistory || comp.preparedForRemoval || st?.Faction == null
+                || SimClock.Now - s.fairNoticeTicks < GenDate.TicksPerDay * 30 || st.Faction.HostileTo(Faction.OfPlayer)) return;
             Map home = Neighbourhood.Home;
             if (home == null || Find.WorldGrid.ApproxDistanceInTiles(home.Tile, st.Tile) > Neighbourhood.Radius(home.Tile, FairInviteRange)) return;
             s.fairNoticeTicks = SimClock.Now;
-            Messages.Message("LW_FairComing".Translate(st.Label.Named("SETTLEMENT"), st.Faction.Name.Named("FACTION")), st, MessageTypeDefOf.NeutralEvent);
+
+            int gameTicks = GenTicks.TicksGame;
+            long absTicks = GenTicks.TicksAbs;
+            Vector2 longLat = Find.WorldGrid.LongLatOf(st.Tile);
+            if (ExpectedFairCheck(gameTicks, absTicks, comp.lastDailyTick, s.lastFairTicks, longLat.x, fair) is not long check) return;
+            long openingAbs = absTicks + (check - gameTicks);
+            var town = st.Label.Named("SETTLEMENT");
+            var faction = st.Faction.Name.Named("FACTION");
+            var text = "LW_FairPreviewDate".Translate(town, faction, GenDate.DateFullStringAt(openingAbs, longLat).Named("DATE"));
+            Messages.Message(text, st, MessageTypeDefOf.NeutralEvent);
+        }
+
+        internal static long? ExpectedFairCheck(int gameTicks, long absTicks, int lastDailyTick, int lastFairTicks, float longitude, Twelfth fair)
+        {
+            const int day = GenDate.TicksPerDay, twelfth = GenDate.TicksPerTwelfth, hour = GenDate.TicksPerHour;
+            long localTicks = absTicks + GenDate.LocalTicksOffsetFromLongitude(longitude);
+            long start = gameTicks + GenMath.PositiveMod((long)fair * twelfth - localTicks, GenDate.TicksPerYear);
+
+            // WorldComponentTick checks hourly at phase 7 and requires a full day since the last daily step.
+            long nextDaily = Math.Max(gameTicks + 1L, lastDailyTick < 0 ? 0 : lastDailyTick + (long)day);
+            nextDaily += GenMath.PositiveMod(7 - nextDaily, hour);
+            long eligible = Math.Max(nextDaily, Math.Max(start, lastFairTicks + 30L * day + 1));
+            long check = eligible + GenMath.PositiveMod(nextDaily - eligible, day);
+            return check < start + twelfth ? check : null;
         }
 
         /// <summary>Fair prices for the player: buy cheaper, sell dearer.</summary>

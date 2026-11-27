@@ -142,12 +142,14 @@ namespace LivingWorld
 
         public static MethodBase TargetMethod() => KcsgCompat.ScatterAt;
 
-        public static void Prefix(GenStep_Settlement __instance, Map map)
+        public static void Prefix(GenStep_Settlement __instance, Map map, out bool __state)
         {
-            // The town's people are generated in this scope (faiths, peoples): set before and apart from the checks of Begin, cleared by the finalizer.
-            TownMixScope.MapTown = map.Parent is Settlement owner && map.ParentFaction == owner.Faction ? owner.GetComponent<CompSettlementLife>() : null;
+            __state = map != null && __instance != null;
+            if (!__state) return;
             try
             {
+                // Faiths and peoples use the town even if Begin leaves the map's parameters alone.
+                TownMixScope.MapTown = map.Parent is Settlement owner && map.ParentFaction == owner.Faction ? owner.GetComponent<CompSettlementLife>() : null;
                 TownMaps.ForgetRecord(map);
                 TownMaps.Begin(__instance, map, TownGen.Kcsg);
             }
@@ -157,8 +159,9 @@ namespace LivingWorld
             }
         }
 
-        public static void Postfix(Map map)
+        public static void Postfix(Map map, bool __state)
         {
+            if (!__state) return;
             try
             {
                 TownMaps.PostPass(map);
@@ -169,10 +172,13 @@ namespace LivingWorld
             }
         }
 
-        public static Exception Finalizer(Exception __exception)
+        public static Exception Finalizer(Exception __exception, bool __state)
         {
-            TownMixScope.MapTown = null;
-            TownMaps.End();
+            if (__state)
+            {
+                TownMixScope.MapTown = null;
+                TownMaps.End();
+            }
             return __exception;
         }
     }

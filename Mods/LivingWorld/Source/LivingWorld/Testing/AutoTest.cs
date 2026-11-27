@@ -47,6 +47,10 @@ namespace LivingWorld.Testing
         public static int ErrorCount, UpstreamErrorCount;
         /// <summary>Upstream errors by reason (the narrow filters of <see cref="UpstreamReason"/>); <see cref="UpstreamErrorCount"/> stays the total of all upstream filters.</summary>
         internal static readonly Dictionary<string, int> UpstreamBy = new Dictionary<string, int>();
+        /// <summary>The run has seen Combat Extended's texture readback fail ("CE headless texture readback"): no GPU, so CE's bounds cache stays empty. Set by the counting postfix, never reset; tests set and restore it.</summary>
+        internal static volatile bool CeHeadless;
+        /// <summary>Guards the counters, <see cref="UpstreamBy"/> and <see cref="FirstErrors"/>: Log.Error holds its own lock only in its body, and Combat Extended logs from pool threads.</summary>
+        internal static readonly object CountLock = new object();
 
         /// <summary>
         /// Whether an error line is a known fault of another mod or of vanilla's start-up, by its text and the stack it was logged from: "vanilla start-up spouse check",
@@ -128,6 +132,99 @@ namespace LivingWorld.Testing
             return setter >= 0 && stack.IndexOf("Verse.Projectile.TickInterval(", setter, StringComparison.Ordinal) >= 0;
         }
 
+        // Combat Extended (specs/compat-wave-d.md, decision 1) without a GPU: every texture readback fails, its bounds cache stays empty, and each BoundMap(graphic) throws
+        // "Texture '<x>' was not cached". Vanilla's catchers (ParallelForEach at start-up on pool threads, the think tree's job package, a bullet's tick) log it, so the text names
+        // them. Nothing of ours may be in the text but the postfix line our own Feuds patch adds under a patched frame; the stack is read per catcher.
+        internal const string CeReadbackReason = "CE headless texture readback", CeBoundsReason = "CE bounds cache (headless)", KcsgRoadReason = "KCSG link road (too few doors)";
+
+        private static readonly System.Text.RegularExpressions.Regex CeReadbackText =
+            new System.Text.RegularExpressions.Regex(@"^Combat Extended :: AsyncGPUReadback failed for [^\r\n]+$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex CeNotCached =
+            new System.Text.RegularExpressions.Regex(@"System\.Exception: Combat Extended :: Texture '[^'\r\n]*' was not cached\.", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex CeCatcherParallel =
+            new System.Text.RegularExpressions.Regex(@"^Error in ParallelForEach\(\): System\.Exception: ", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex CeCatcherJob =
+            new System.Text.RegularExpressions.Regex(@"^Exception in Verse\.AI\.ThinkNode_Priority TryIssueJobPackage: System\.Exception: BoundMap\(,\)", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex CeCatcherTick =
+            new System.Text.RegularExpressions.Regex(@"^Exception ticking \S+ \(at \(-?\d+, -?\d+, -?\d+\)\): System\.Exception: BoundMap\(,\)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>A text the Combat Extended filters may judge (the counting postfix reads the stack only for these).</summary>
+        internal static bool CeText(string text) =>
+            text.StartsWith("Combat Extended :: AsyncGPUReadback failed", StringComparison.Ordinal) || text.Contains("System.Exception: BoundMap(,)");
+
+        private static IEnumerable<string> FrameLines(string stack) =>
+            stack.Split('\n').Select(l => l.TrimStart()).Where(l => l.StartsWith("at ", StringComparison.Ordinal));
+
+        private const string CountingPostfixFrame = "LivingWorld.Testing.Patch_Log_Error_Count.Postfix(";
+
+        /// <summary>The counting postfix and the harness's tick driver (RunTicks included): the only frames of ours a bullet's tick may be logged under.</summary>
+        private static readonly string[] CeTickOwnFrames = TickOwnFrames.Concat(new[] { "LivingWorld.Testing.AutoTest.RunTicks(" }).ToArray();
+
+        /// <summary>Where the failed readback was requested: a BoundsInjector frame of its Inject closure above AsyncGPUReadback.Request, and no frame of ours but the counting postfix.</summary>
+        private static bool CeReadbackStack(string stack)
+        {
+            if (stack == null || !OnlyOwnFrames(stack, new[] { CountingPostfixFrame })) return false;
+            List<string> frames = FrameLines(stack).ToList();
+            int inject = frames.FindIndex(l => l.Contains("CombatExtended.BoundsInjector") && l.Contains("<Inject>"));
+            int request = frames.FindIndex(l => l.Contains("UnityEngine.Rendering.AsyncGPUReadback.Request("));
+            return inject >= 0 && request > inject;
+        }
+
+        /// <summary>The innermost exception of a bounds failure: the last "---&gt; " line says the texture was not cached, and the next frame is BoundsInjector.ExtractBounds.</summary>
+        private static bool CeInnermost(string text)
+        {
+            string[] lines = text.Split('\n');
+            int last = Array.FindLastIndex(lines, l => l.TrimStart().StartsWith("--->", StringComparison.Ordinal));
+            if (last < 0 || !CeNotCached.IsMatch(lines[last])) return false;
+            string next = lines.Skip(last + 1).Select(l => l.TrimStart()).FirstOrDefault(l => l.StartsWith("at ", StringComparison.Ordinal));
+            return next != null && next.StartsWith("at CombatExtended.BoundsInjector.ExtractBounds(", StringComparison.Ordinal);
+        }
+
+        /// <summary>A line naming us that Harmony prints under a patched frame ("- POSTFIX UrekD.LivingWorld: ..."): only a postfix is allowed (our Feuds postfix, on the job giver the failing call sits under).</summary>
+        private static bool CePatchLine(string line) => line.TrimStart().StartsWith("- POSTFIX ", StringComparison.Ordinal);
+
+        /// <summary>No frame of ours in the exception text ("at ..."), and no other line naming us that is not a postfix patch line.</summary>
+        private static bool CeTextOursFree(string text)
+        {
+            foreach (string l in text.Split('\n'))
+            {
+                if (l.IndexOf("livingworld", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                bool frame = l.TrimStart().StartsWith("at ", StringComparison.Ordinal);
+                if (!frame && !CePatchLine(l)) return false;
+                if (frame) return false;
+            }
+            return true;
+        }
+
+        /// <summary>One rule per catcher for the stack the error was logged from.</summary>
+        private static bool CeCatcherStack(System.Text.RegularExpressions.Regex catcher, string stack)
+        {
+            if (stack == null) return false;
+            if (catcher == CeCatcherParallel) return OnlyOwnFrames(stack, new[] { CountingPostfixFrame }); // a pool thread: nothing of ours
+            if (catcher == CeCatcherTick) return OnlyOwnFrames(stack, CeTickOwnFrames);                    // the harness's tick driver only
+            return true;                                                                                   // the job package: callers above the catch may be ours (UpstreamCaller names one)
+        }
+
+        /// <summary>The first frame of ours the error was logged under that is not the counting postfix or the harness's own chain (null when there is none).</summary>
+        internal static string UpstreamCaller(string stack)
+        {
+            if (stack == null) return null;
+            foreach (string l in FrameLines(stack))
+            {
+                if (!l.StartsWith("at LivingWorld.", StringComparison.Ordinal) || StartupOwnFrames.Concat(CeTickOwnFrames).Any(f => l.Contains(f))) continue;
+                int paren = l.IndexOf('(');
+                return paren < 0 ? l.Substring(3) : l.Substring(3, paren - 3);
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// KCSG's link road with fewer than three doors: <c>new Delaunay(doors)</c> allocates by the door count and overflows for one or two. The cause, the throw site and the caller are
+        /// exact (the shape of <see cref="KcsgTopFrame"/>); no line of ours may be in the text, not even our two hooks' patch lines, as none sits on this path.
+        /// </summary>
+        private static readonly System.Text.RegularExpressions.Regex KcsgRoadOverflow =
+            new System.Text.RegularExpressions.Regex(@"System\.OverflowException[^\r\n]*\r?\n(\s*\[Ref [^\r\n]*\r?\n)?\s*at KCSG\.SettlementGenUtils\.Delaunay\.\.ctor\([^\r\n]*\r?\n\s*at KCSG\.SymbolResolver_GenerateRoad\.Resolve\(", System.Text.RegularExpressions.RegexOptions.Compiled);
+
         internal static string UpstreamReason(string text, string stack)
         {
             // Vanilla's game start: the start-up pawn's ideo forbids the spouse the scenario gave it, and the divorce records a tale before the game clock is set.
@@ -146,6 +243,18 @@ namespace LivingWorld.Testing
             if (stack != null && ProjectileEdgeText(text) && OnlyOwnFrames(stack, TickOwnFrames) && text.IndexOf("livingworld", StringComparison.OrdinalIgnoreCase) < 0
                 && (ProjectileSetPositionNull.IsMatch(text) || UnderProjectileRegister(stack)))
                 return "vanilla projectile past the map edge";
+            // Combat Extended with no GPU (the helpers above): the failed readback itself, then the bounds failures the catchers log once the run has seen one.
+            if (CeReadbackText.IsMatch(text) && CeReadbackStack(stack))
+                return CeReadbackReason;
+            if (CeHeadless && text.Contains("System.Exception: BoundMap(,)") && CeInnermost(text) && CeTextOursFree(text))
+            {
+                System.Text.RegularExpressions.Regex catcher = new[] { CeCatcherParallel, CeCatcherJob, CeCatcherTick }.FirstOrDefault(c => c.IsMatch(text));
+                if (catcher != null && CeCatcherStack(catcher, stack)) return CeBoundsReason;
+            }
+            // KCSG's link road with fewer than three doors: text only, as the room generation's (no stack rule).
+            if (text.StartsWith("Error while resolving symbol \"kcsg_generateroad\"", StringComparison.Ordinal) && KcsgRoadOverflow.IsMatch(text)
+                && text.IndexOf("livingworld", StringComparison.OrdinalIgnoreCase) < 0)
+                return KcsgRoadReason;
             return null;
         }
         public static readonly List<string> FirstErrors = new List<string>();
@@ -221,6 +330,7 @@ namespace LivingWorld.Testing
             LivingWorldMod.Stored.warBandMaxHours = 24f;
             LivingWorldMod.Stored.merchantMaxHours = 24f;
             phase = Phase.WaitMenu;
+            if (Plan == "load") FactionStateLoadChecks.Register();
             watchdog = new Timer(_ => WatchdogCheck(), null, 30_000, 15_000);
             LWLog.Message($"autotest armed: {days} days, plan {Plan}");
         }
@@ -366,6 +476,8 @@ namespace LivingWorld.Testing
             // "life": no threats, so the colony lives long enough for visitors, orders and contracts to come on their own. The campaign's colony must be there for 120 days to be paid.
             DifficultyDef difficulty = Plan == "life" || Plan == "agencycampaign" ? DefDatabase<DifficultyDef>.GetNamed("Peaceful") : DifficultyDefOf.Rough;
             Current.Game.storyteller = new Storyteller(StorytellerDefOf.Cassandra, difficulty);
+            // The unattended normal colony cannot defend itself from a hive generated beside the crash site.
+            if (Plan == "normal") Current.Game.storyteller.difficulty.allowCaveHives = false;
             // stress: a full planet (about three times the settlements).
             float coverage = Plan == "stress" ? 1f : 0.3f;
             // LIVINGWORLD_SEED: another world for balance runs over several seeds (the goldens and every plan use the default).
@@ -490,6 +602,10 @@ namespace LivingWorld.Testing
                 if (anyColonist != null)
                     foreach (IntVec3 c in CellRect.CenteredOn(anyColonist.Position, 12))
                         if (c.InBounds(m)) m.areaManager.Home[c] = true;
+                // In Crashlanded a player unforbids the starting rations. The headless colony needs the same setup.
+                if (Plan == "normal")
+                    foreach (Thing meal in m.listerThings.ThingsOfDef(ThingDefOf.MealSurvivalPack))
+                        meal.SetForbidden(false, warnOnFail: false);
                 foreach (Action a in OnBegin) a();
                 startTick = Find.TickManager.TicksGame;
                 wall.Restart();
@@ -607,6 +723,10 @@ namespace LivingWorld.Testing
                 foreach (WorldParty p in WorldParty.All.ToArray()) p.Destroy();
             LWLog.Message($"[LivingWorld:test] saving at day {GenDate.DaysPassed}");
             GameDataSaveLoader.SaveGame(SaveName);
+            if (Plan == "compat") CompatChecks.DiscardedWorldTransitions(); // capture/recruit only in the world about to be discarded
+            // Pawn trades allocate vanilla tale IDs. Run them in the world that the reload will discard.
+            if (Plan == "markettraces") AgencyChecks.CheckPawnTradeAfterSave();
+            if (Plan == "normal") BridgeChecks.EndNormalRaidTracking(finished: false);
             phase = Phase.ToMenu;
             GenScene.GoToMainMenu();
         }
@@ -639,6 +759,7 @@ namespace LivingWorld.Testing
         private static void Finish(bool pass, string summary)
         {
             phase = Phase.Done;
+            if (Plan == "normal") BridgeChecks.EndNormalRaidTracking(finished: true);
             Log.Message($"[LivingWorld:test] {(pass ? "PASS" : "FAIL")} plan={Plan} {summary}");
             Root.Shutdown();
         }
@@ -674,23 +795,24 @@ namespace LivingWorld.Testing
             if (!AutoTest.Active || text == null || text.StartsWith("Resolution too small")) return;
             // The test's in-process reload: vanilla can still update the old game's TickManager in a frame after the game
             // was torn down for the main menu (TimeSlower reads Find.TickManager). Harness noise, not gameplay.
+            // The counters and lists are written under AutoTest.CountLock (Combat Extended logs from pool threads; a torn Dictionary could throw out of Log.Error); Log.Message stays outside it.
             if (AutoTest.TearingDown && text.StartsWith("Root level exception in Update()"))
             {
-                AutoTest.UpstreamErrorCount++;
+                lock (AutoTest.CountLock) AutoTest.UpstreamErrorCount++;
                 Log.Message("[LivingWorld:test] teardown noise during the reload: " + text);
                 return;
             }
             // Known bugs of other mods, not ours: logged and counted apart, so they don't fail the run.
             if (text.StartsWith("Tried to destroy non-destroyable thing") && System.Environment.StackTrace.Contains("Hospitality.IncidentWorker_VisitorGroup.GiveItems"))
             {
-                AutoTest.UpstreamErrorCount++;
+                lock (AutoTest.CountLock) AutoTest.UpstreamErrorCount++;
                 Log.Message("[LivingWorld:test] upstream (Hospitality GiveItems destroys an indestructible item): " + text);
                 return;
             }
             // Vanilla backstory gaps: some pawn kinds have no shuffled backstory for their faction; vanilla picks a random one.
             if (text.StartsWith("No shuffled Adulthood found") || text.StartsWith("No shuffled Childhood found"))
             {
-                AutoTest.UpstreamErrorCount++;
+                lock (AutoTest.CountLock) AutoTest.UpstreamErrorCount++;
                 Log.Message("[LivingWorld:test] upstream (vanilla backstory gap): " + text);
                 return;
             }
@@ -698,25 +820,35 @@ namespace LivingWorld.Testing
             // GenGrid.CanBeSeenOverFast indexes outside its grid. Small test maps put pawns near edges often.
             if (text.Contains("IndexOutOfRangeException") && text.Contains("CompAbilityEffect_Burner") && text.Contains("CanBeSeenOverFast"))
             {
-                AutoTest.UpstreamErrorCount++;
+                lock (AutoTest.CountLock) AutoTest.UpstreamErrorCount++;
                 Log.Message("[LivingWorld:test] upstream (vanilla fire spew past the map edge): " + (text.Length > 120 ? text.Substring(0, 120) : text));
                 return;
             }
             // Narrow filters (AutoTest.UpstreamReason): the text names it, the stack is read only then.
-            if (text.StartsWith("Accessing TicksAbs", StringComparison.Ordinal) || AutoTest.KcsgSymbolError(text) || AutoTest.ProjectileEdgeText(text))
+            if (text.StartsWith("Accessing TicksAbs", StringComparison.Ordinal) || AutoTest.KcsgSymbolError(text) || AutoTest.ProjectileEdgeText(text) || AutoTest.CeText(text))
             {
-                string reason = AutoTest.UpstreamReason(text, System.Environment.StackTrace);
+                string stack = System.Environment.StackTrace;
+                string reason = AutoTest.UpstreamReason(text, stack);
                 if (reason != null)
                 {
-                    AutoTest.UpstreamErrorCount++;
-                    AutoTest.UpstreamBy.TryGetValue(reason, out int n);
-                    AutoTest.UpstreamBy[reason] = n + 1;
-                    Log.Message($"[LivingWorld:test] upstream ({reason}): " + (text.Length > 160 ? text.Substring(0, 160) : text));
+                    lock (AutoTest.CountLock)
+                    {
+                        AutoTest.UpstreamErrorCount++;
+                        AutoTest.UpstreamBy.TryGetValue(reason, out int n);
+                        AutoTest.UpstreamBy[reason] = n + 1;
+                        if (reason == AutoTest.CeReadbackReason) AutoTest.CeHeadless = true;
+                    }
+                    // A bounds failure under a job package may come from a call of ours (a lord or a job made by a raid): say which, the reason stays one string.
+                    string caller = reason == AutoTest.CeBoundsReason ? AutoTest.UpstreamCaller(stack) : null;
+                    Log.Message($"[LivingWorld:test] upstream ({reason}): " + (text.Length > 160 ? text.Substring(0, 160) : text) + (caller == null ? "" : " under " + caller));
                     return;
                 }
             }
-            AutoTest.ErrorCount++;
-            if (AutoTest.FirstErrors.Count < 5) AutoTest.FirstErrors.Add(text.Length > 300 ? text.Substring(0, 300) : text);
+            lock (AutoTest.CountLock)
+            {
+                AutoTest.ErrorCount++;
+                if (AutoTest.FirstErrors.Count < 5) AutoTest.FirstErrors.Add(text.Length > 300 ? text.Substring(0, 300) : text);
+            }
         }
     }
 }

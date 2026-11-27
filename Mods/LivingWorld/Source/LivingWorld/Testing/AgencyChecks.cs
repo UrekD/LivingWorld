@@ -15,7 +15,7 @@ namespace LivingWorld.Testing
     /// staleness of shown rows. The planner changes nothing in the world; the checks put back what they touch (fame, fair, a town's owner, the
     /// price setting).
     /// </summary>
-    public static class AgencyChecks
+    public static partial class AgencyChecks
     {
         private static readonly List<string> problems = new List<string>();
         private static int testFrame = int.MaxValue / 2;
@@ -24,6 +24,8 @@ namespace LivingWorld.Testing
 
         public static void Register()
         {
+            if (AutoTest.Plan is "markettraces" or "markettraces-lifecycle") RegisterTradeMemory();
+            if (AutoTest.Plan == "markettraces") AutoTest.AfterReload.Add(CheckTownMemory);
             if (AutoTest.Plan != "normal" && AutoTest.Plan != "stress") return;
             AutoTest.DailyMetrics.Add(PlannerMetrics);
             AutoTest.Checks.Add(PlannerChecks);
@@ -73,6 +75,7 @@ namespace LivingWorld.Testing
             if (comp == null || home == null)
             {
                 Log.Message("[LivingWorld:test] planner: no colony on the surface at the end (skipped)");
+                if (AutoTest.Plan == "normal" && FindCaravanOptions() != null) CaravanOptionsSkip("no root-surface player home");
                 return problems;
             }
             comp.RebuildIndexes(seedMissing: false);
@@ -91,6 +94,7 @@ namespace LivingWorld.Testing
             Run("better market", () => BetterMarketCase(comp, home));
             Run("price factor", () => Factors(comp, home));
             Run("performance", () => Performance(home));
+            Run("CaravanOptions", () => CaravanOptionsCase(home));
             int changed = 0;
             foreach (CompSettlementLife life in comp.activeSettlements)
                 if (visited.TryGetValue(life.Settlement.ID, out bool was) && life.Settlement.trader.EverVisited != was) changed++;
@@ -109,6 +113,188 @@ namespace LivingWorld.Testing
             {
                 problems.Add($"planner {name}: {e.GetType().Name}: {e.Message}");
                 Log.Error($"[LivingWorld:test] planner {name} threw: {e}");
+            }
+        }
+
+        // The market checks and UI tour share the same vanilla caravan trade fixture.
+        internal sealed class TradeMemoryFixture : IDisposable
+        {
+            private static readonly AccessTools.FieldRef<Settlement_TraderTracker, ThingOwner<Thing>> StockField =
+                AccessTools.FieldRefAccess<Settlement_TraderTracker, ThingOwner<Thing>>("stock");
+            private static readonly AccessTools.FieldRef<LetterStack, List<Letter>> LetterQueue =
+                AccessTools.FieldRefAccess<LetterStack, List<Letter>>("letterQueue");
+            private static readonly string[] Goods = { "Steel", "WoodLog", "Cloth", "MedicineIndustrial", "ComponentIndustrial", "Beer", "SmokeleafJoint" };
+            private readonly CompSettlementLife life;
+            private readonly ThingOwner<Thing> originalStock;
+            private readonly (ITrader, Pawn, TradeDeal, bool) originalSession;
+            private readonly (bool market, bool arms) settings;
+            private readonly HashSet<Letter> letters;
+            private readonly HashSet<IArchivable> archive;
+            private readonly FactionRelation[] relations;
+            private readonly (int goodwill, FactionRelationKind kind)[] goodwill;
+            private readonly HistoryEventsManager originalHistory;
+            private readonly Dictionary<ThingDef, float> vteLedger, originalVteLedger;
+
+            internal Settlement Town => life.Settlement;
+            internal Pawn Carrier { get; }
+            internal Caravan Caravan { get; }
+            internal ThingOwner<Thing> Stock { get; }
+            internal ThingOwner<Thing> Inventory => Carrier.inventory.innerContainer;
+            private ThingDef SellDef { get; }
+            internal ThingDef BuyDef { get; }
+
+            private static IEnumerable<ThingDef> TradeGoods(TraderKindDef kind) => Goods.Select(DefDatabase<ThingDef>.GetNamedSilentFail)
+                .Where(def => def != null && def.stackLimit >= 6 && TradeUtility.EverPlayerSellable(def) && kind.WillTrade(def) && Commodities.Of(def) != null);
+            internal static CompSettlementLife FindTown(Predicate<Settlement> eligible = null) => TraceContext.Live?.activeSettlements.FirstOrDefault(s => s.Active
+                && !s.Settlement.Faction.HostileTo(Faction.OfPlayer) && Faction.OfPlayer.CanChangeGoodwillFor(s.Settlement.Faction, 1)
+                && s.Settlement.TraderKind is { tradeCurrency: TradeCurrency.Silver } kind
+                && TradeGoods(kind).Take(2).Count() == 2 && (eligible == null || eligible(s.Settlement)));
+
+            internal TradeMemoryFixture(CompSettlementLife life, bool isolateHistory = false)
+            {
+                this.life = life;
+                ThingDef[] defs = TradeGoods(Town.TraderKind).Take(2).ToArray();
+                if (defs.Length != 2) throw new InvalidOperationException("SKIP settlement needs two stackable trade goods");
+                (SellDef, BuyDef) = (defs[0], defs[1]);
+                originalStock = StockField(Town.trader);
+                originalSession = (TradeSession.trader, TradeSession.playerNegotiator, TradeSession.deal, TradeSession.giftMode);
+                letters = Find.LetterStack.LettersListForReading.Concat(LetterQueue(Find.LetterStack)).ToHashSet();
+                archive = Find.Archive.ArchivablesListForReading.ToHashSet();
+                relations = new[] { Town.Faction.RelationWith(Faction.OfPlayer), Faction.OfPlayer.RelationWith(Town.Faction) };
+                goodwill = relations.Select(r => (r.baseGoodwill, r.kind)).ToArray();
+                settings = (LivingWorldMod.Settings.marketPrices, LivingWorldMod.Settings.armsTrade);
+                vteLedger = VteLedger();
+                originalVteLedger = vteLedger == null ? null : new Dictionary<ThingDef, float>(vteLedger);
+                Stock = new ThingOwner<Thing>(Town.trader) { dontTickContents = true };
+                Carrier = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true,
+                    canGeneratePawnRelations: false, validatorPostGear: p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p)));
+                try
+                {
+                    Caravan = RoadChecks.MakeCaravan(Town.Tile, Carrier);
+                    Inventory.ClearAndDestroyContents();
+                    (LivingWorldMod.Settings.marketPrices, LivingWorldMod.Settings.armsTrade) = (false, false);
+                    StockField(Town.trader) = Stock;
+                    if (isolateHistory)
+                    {
+                        originalHistory = Find.HistoryEventsManager;
+                        Find.History.historyEventsManager = new HistoryEventsManager();
+                    }
+                }
+                catch { Dispose(); throw; }
+            }
+
+            internal Thing Add(ThingOwner owner, ThingDef def, int count)
+            {
+                Thing item = ThingMaker.MakeThing(def);
+                item.stackCount = count;
+                if (owner.TryAdd(item, canMergeWithExistingStacks: false)) return item;
+                item.Destroy();
+                throw new InvalidOperationException($"SKIP unable to stock {def.defName}");
+            }
+
+            internal bool ExchangeSale() => Run("whole sale", d => d.Exchanged && d.SaleInStock && d.Sale.stackCount == 4,
+                d => d.Sell(), records: true, report: false);
+
+            internal bool Run(string name, Func<DealProbe, bool> witness, Action<DealProbe> setup = null, bool? records = false,
+                int hits = 0, bool gift = false, ITrader trader = null, Pawn negotiator = null, bool report = true)
+            {
+                SettlementTradeMemory baseline = life.LastTrade, expected = SnapshotTrade(life);
+                Dialog_Trade dialog = null;
+                try
+                {
+                    if (gift)
+                        foreach (var relation in relations) (relation.baseGoodwill, relation.kind) = (0, FactionRelationKind.Neutral);
+                    Add(Stock, SellDef, 1);
+                    Add(Stock, ThingDefOf.Silver, 1000);
+                    Add(Inventory, ThingDefOf.Silver, 650);
+                    var probe = new DealProbe(this, Add(Inventory, SellDef, gift ? Math.Min(35, SellDef.stackLimit) : 4), Add(Stock, BuyDef, 4));
+                    dialog = new Dialog_Trade(negotiator ?? Carrier, trader ?? Town, gift);
+                    Find.WindowStack.Add(dialog);
+                    probe.Deal = TradeSession.deal;
+                    probe.OpenedWithBaseline = baseline != null && life.LastTrade == baseline;
+                    setup?.Invoke(probe);
+                    DealProbe.Active = probe;
+                    try
+                    {
+                        if (probe.ExecuteInstead == null)
+                        {
+                            probe.Success = probe.Deal.TryExecute(out probe.Traded);
+                            // Match the native accept callback after TryExecute and all of its patches return.
+                            if (probe.Exchanged) dialog.Close(doCloseSound: false);
+                        }
+                        else { probe.ExecuteInstead(); probe.Success = probe.Traded = true; }
+                    }
+                    catch (Exception e) when (e == DealProbe.RowError) { probe.Error = e; }
+                    bool memoryOk = records == true ? TradeFields(life.LastTrade) == TradeFields(expected) && life.LastTrade != baseline
+                        : records == null || (probe.OpenedWithBaseline && life.LastTrade == baseline);
+                    bool ok = witness(probe) && probe.Hits == hits && memoryOk;
+                    if (report) TradeExpect(ok, $"{name} (hits {probe.Hits}/{hits}, flags {probe.Success}/{probe.Traded}, memory {memoryOk})");
+                    return ok;
+                }
+                finally
+                {
+                    DealProbe.Active = null;
+                    if (dialog?.IsOpen == true) dialog.Close();
+                    TradeSession.Close();
+                    Inventory.ClearAndDestroyContents();
+                    foreach (Thing item in Stock.Where(item => item is not Pawn).ToArray()) item.Destroy();
+                    for (int i = 0; i < relations.Length; i++) (relations[i].baseGoodwill, relations[i].kind) = goodwill[i];
+                }
+            }
+
+            public void Dispose()
+            {
+                // VTE uses pending purchases and sales to adjust prices on a later tick.
+                if (vteLedger != null)
+                {
+                    vteLedger.Clear();
+                    foreach (var entry in originalVteLedger) vteLedger.Add(entry.Key, entry.Value);
+                }
+                (TradeSession.trader, TradeSession.playerNegotiator, TradeSession.deal, TradeSession.giftMode) = originalSession;
+                (LivingWorldMod.Settings.marketPrices, LivingWorldMod.Settings.armsTrade) = settings;
+                StockField(Town.trader) = originalStock;
+                if (originalHistory != null) Find.History.historyEventsManager = originalHistory;
+                Stock.ClearAndDestroyContents();
+                foreach (Letter letter in Find.LetterStack.LettersListForReading.Where(l => !letters.Contains(l)).ToArray())
+                    Find.LetterStack.RemoveLetter(letter);
+                LetterQueue(Find.LetterStack).RemoveAll(l => !letters.Contains(l));
+                foreach (IArchivable entry in Find.Archive.ArchivablesListForReading.Where(a => !archive.Contains(a)).ToArray()) Find.Archive.Remove(entry);
+                Caravan?.RemoveAllPawns();
+                Caravan?.Destroy();
+                DiscardTradePawn(Carrier);
+            }
+        }
+
+        internal sealed class DealProbe(TradeMemoryFixture fixture, Thing sale, Thing purchase)
+        {
+            internal static DealProbe Active;
+            internal static readonly Exception RowError = new InvalidOperationException("trade-memory row fault");
+            internal readonly Thing Sale = sale, Purchase = purchase;
+            internal readonly HashSet<Tradeable> SkipRows = new HashSet<Tradeable>();
+            internal TradeDeal Deal;
+            internal Action AtExit, InFinalizer, BeforeAnimalSale, ExecuteInstead;
+            internal Tradeable ThrowRow, AnimalRow;
+            internal bool Success, Traded, OpenedWithBaseline, Currency, SkipDeal, SkipEndpoint, WatchVte;
+            internal Exception Error;
+            internal int Hits;
+            internal bool Exchanged => Success && Traded;
+            internal bool SaleHeld => fixture.Inventory.Contains(Sale);
+            internal bool SaleInStock => fixture.Stock.Contains(Sale);
+            internal bool PurchaseHeld => fixture.Inventory.Contains(Purchase);
+            internal bool PurchaseInStock => fixture.Stock.Contains(Purchase);
+            internal bool PaidSilver(int count) => fixture.Inventory.TotalStackCountOfDef(ThingDefOf.Silver) == 650 - count
+                && fixture.Stock.TotalStackCountOfDef(ThingDefOf.Silver) == 1000 + count;
+            internal Tradeable Sell(int count = -1) => Transfer(Sale, selling: true, count < 0 ? Sale.stackCount : count);
+            internal Tradeable Buy() => Transfer(Purchase, selling: false, Purchase.stackCount);
+
+            internal Tradeable Transfer(Thing item, bool selling, int count)
+            {
+                Tradeable row = Deal.AllTradeables.Find(r => (selling ? r.thingsColony : r.thingsTrader).Contains(item))
+                    ?? throw new InvalidOperationException($"SKIP {item.def.defName} absent from trade rows");
+                if (selling) row.ForceToDestination(count);
+                else row.ForceToSource(count);
+                Deal.UpdateCurrencyCount();
+                return row;
             }
         }
 
@@ -632,7 +818,7 @@ namespace LivingWorld.Testing
             foreach (RouteRow r in TradePlanner.Routes)
             {
                 int t1 = CaravanArrivalTimeEstimator.EstimatedTicksToArrive(home.Tile, r.buyAt.Settlement.Tile, null);
-                int t2 = Mathf.RoundToInt(Find.WorldGrid.ApproxDistanceInTiles(r.buyAt.Settlement.Tile, r.sellAt.Settlement.Tile) * 3300f * 1.3f);
+                int t2 = ExpectedRough(r.buyAt.Settlement.Tile, r.sellAt.Settlement.Tile, CaravanOptionsCompat.Read().Speed);
                 Expect(Math.Abs(r.ticksOnward - t2) <= 1, $"route {r.buyAt.Settlement.Label} -> {r.sellAt.Settlement.Label}: the leg between the towns is {r.ticksOnward} ticks, the distance says {t2}");
                 if (t1 <= 0) continue;
                 checkedRows++;
@@ -741,12 +927,13 @@ namespace LivingWorld.Testing
         private static string SellTooltip(CompSettlementLife origin, ThingDef def, Pawn negotiator)
         {
             bool was = LivingWorldMod.Stored.marketPrices;
-            LivingWorldMod.Stored.marketPrices = true;
             var trader = new FakeTrader { kind = origin.Settlement.TraderKind, faction = origin.Settlement.Faction };
-            trader.goods.Add(ThingMaker.MakeThing(def, GenStuff.DefaultStuffFor(def)));
-            MarketTrade.TestOrigins[trader] = origin;
+            Thing sample = ThingMaker.MakeThing(def, GenStuff.DefaultStuffFor(def));
             try
             {
+                LivingWorldMod.Stored.marketPrices = true;
+                trader.goods.Add(sample);
+                MarketTrade.TestOrigins[trader] = origin;
                 TradeSession.SetupWith(trader, negotiator, giftMode: false);
                 foreach (Tradeable t in TradeSession.deal.AllTradeables)
                     if (!t.IsCurrency && t.ThingDef == def) return t.GetPriceTooltip(TradeAction.PlayerSells);
@@ -757,6 +944,7 @@ namespace LivingWorld.Testing
                 TradeSession.Close();
                 MarketTrade.TestOrigins.Remove(trader);
                 LivingWorldMod.Stored.marketPrices = was;
+                if (!sample.Destroyed) sample.Destroy();
             }
         }
 

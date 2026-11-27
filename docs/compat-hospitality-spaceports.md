@@ -72,6 +72,46 @@
   check (`Accessing TicksAbs ...`, with HAR and VRE seeding the pawn) and KCSG's room generation spawning a pawn def (a `kcsg_` symbol, a
   NullReferenceException whose top frame is `Pawn.get_Dead` or Vehicle Framework's `RegisterThingSpawned`, below `GenSpawn.Spawn(ThingDef)` under `SymbolUtils.Generate`;
   no frame of ours, and no patch line of ours but our two KCSG hooks). KCSG's layouts are not seeded, so two maps of one KCSG town differ.
+  And KCSG's link road ("KCSG link road (too few doors)", wave D): `kcsg_generateroad` pushed before the buildings that fill its door list are laid out, so a settlement with
+  one or two doors makes `new Delaunay(doors)` overflow (`System.OverflowException` at `KCSG.SettlementGenUtils.Delaunay..ctor` called from `SymbolResolver_GenerateRoad.Resolve`);
+  filtered by text only (exact cause, throw site and caller, no line naming Living World at all: none of our hooks sits on that path).
+
+## Waved mod set (wave D)
+
+- Mods (pinned copies in `.work/testmods/`, listed with their Workshop ids in `.work/testmods/README-waved.md`): Combat Extended 2890901044 (`CETeam.CombatExtended`, 16.7.4.0, a
+  1.6 build that loads on 1.7), Trader Ships continued 3828162134 (`IoIqq.traderships.continued`), Faction Control 2882785581 (`thereallemon.factioncontrol`), Empire Refactored
+  3701480464 (`Matathias.Empire`), Rim War continued 3652981330 (`MyszSoda.RimWar`), World Tech Level 3414187030 (`m00nl1ght.WorldTechLevel`), DPA 2038874626
+  (`Dubwise.DubsPerformanceAnalyzer.steam`) and RimHUD 1508850027 (`Jaxe.RimHUD`).
+- `~/rw-waved` is `cp -al ~/RimWorld-linux ~/rw-waved` with `Mods/LivingWorld` linked to the checkout under test and one link per mod to its `.work/testmods` folder.
+  Save-data folders `savedata-ce`, `-ts`, `-fc`, `-er`, `-rw`, `-wtl` and `-perf` (DPA and RimHUD) hold the mod lists.
+- `tools/regression.sh` runs `normal 5`, `townmaps 1`, `agency 3` and `compat 1` on `ce`, `townmaps 1` and `compat 1` on `ts`, `normal 5` on `fc` and `er`, `compat 1` on `rw` (the
+  conflict notice only: Rim War's town maps and caravans are known to break), on `wtl` and on `wtl` capped (`LIVINGWORLD_WTL_LEVEL=Medieval`), and `normal 5` and `compat 1` on `perf`,
+  when `RW_WAVED_DIR` (default `~/rw-waved`) links this checkout; otherwise it prints why it skipped. `compat-hosp` runs `compat 1` on the Hospitality folder of the plain install.
+- Known upstream errors in the Combat Extended runs (the harness has no GPU; filtered, counted as `upstreamErrors` by reason): every texture readback fails ("CE headless texture
+  readback": a `Combat Extended :: AsyncGPUReadback failed for ...` line logged from `BoundsInjector.Inject`), so CE's bounds cache stays empty and each `BoundMap(graphic)` throws
+  "Texture '...' was not cached"; the catchers that log it (`ParallelForEach`, the think tree's job package, a bullet's tick) are "CE bounds cache (headless)", only after a readback
+  failure has been seen, by the innermost exception and the frames each catcher's stack may hold. Under the job package a frame of ours may stand above the catch (a raid arrival makes
+  the lords whose jobs fail); the log line names it. With a GPU the cache fills (UNVERIFIED).
+
+## November compatibility smoke
+
+The smoke runs used pinned builds on native RimWorld 1.7.4979 rev109. They exercised headless scenarios. The
+pairings' own UI and gameplay interactions still need manual checks.
+
+| Pairings | Result |
+|---|---|
+| Dynamic Trade Interface, Caravan Formation Improvements, Almost There! Fork, CaravanOptions (Continued) | Passed `roadtrade` individually. All six first-round pairings also passed together on the foot-caravan profile. |
+| Faction Lens with SpineLib, Visit Settlements | Introduced zero runtime errors. Their standalone `normal` and `townmaps` assertions failed in the matching baselines too. |
+| Trading Control, Modern History Menu, Modern Faction Menu, Caravan Item Selection Enhanced, Caravan Adventures | Each passed its standalone plan with zero new runtime errors. |
+| Giddy-Up 2 – Continued | Before the fix, the rope-transfer check failed standalone and in the six-mod combination. The fix passed a focused five-day run with Giddy-Up 2.2.5. A live diagnostic confirmed merchant stock and the mounted pair after reload, both pawns exiting the map and the return counted. World travel remains unverified for the mounted pair. |
+
+**CaravanOptions (Continued)** (`zal.caravanoptions`, tested assembly 1.2.0.0) affects the estimates in
+*Chronicle → Markets → Routes*. The supported adapter refreshes estimates after changes to speed and supported road
+costs. Routes use a reference caravan, so the displayed travel time can differ from a particular caravan's trip.
+
+**Giddy-Up 2 – Continued** can hand a verified reserved mount from the generated trader to the recurring merchant
+who replaces them. The adapter checks the existing pair before swapping and attempts to restore the reservation
+if the handoff fails. A refused handoff can reset the mount job timer.
 
 ## Test setup (local)
 

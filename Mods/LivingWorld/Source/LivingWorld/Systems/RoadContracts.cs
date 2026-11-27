@@ -115,7 +115,7 @@ namespace LivingWorld
         private static readonly List<Pawn> workersTmp = new List<Pawn>();
 
         /// <summary>Contracts are on: needs the roads and the economy (traffic is what makes a pair a candidate) as well as its own switch.</summary>
-        public static bool Active => LivingWorldComponent.Instance != null && Roads.Active && LivingWorldMod.Settings.roadContracts && LivingWorldMod.Settings.simulateEconomy;
+        public static bool Active => LivingWorldStartup.SimulationReady && LivingWorldComponent.Instance != null && Roads.Active && LivingWorldMod.Settings.roadContracts && LivingWorldMod.Settings.simulateEconomy;
 
         /// <summary>The player's links were recorded since the last judgement (unsaved: a reload loses it, the next daily check judges from the saved edges).</summary>
         internal static bool Pending => pending;

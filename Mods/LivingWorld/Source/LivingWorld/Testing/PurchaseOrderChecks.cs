@@ -515,6 +515,13 @@ namespace LivingWorld.Testing
             }
             Reached();
             OnMap(m);
+            IEnumerable<Gizmo> replay = m.pawn.GetGizmos();
+            Patch_Pawn_GetGizmos_Purchase.Postfix(m.pawn, ref replay);
+            for (int i = 0; i < 2; i++)
+            {
+                var usable = replay.OfType<Command_Action>().Where(c => c.defaultLabel == Text("LW_Purchase_Gizmo")).ToList();
+                Expect(usable.Count == 1 && !usable[0].Disabled && usable[0].action != null, "O2a: replay must yield one usable order command");
+            }
             List<Command_Action> cmds = OrderCommands(m.pawn);
             Expect(cmds.Count == 1 && !cmds[0].Disabled, $"O2a: {cmds.Count} order commands on a merchant on the map ({(cmds.Count == 1 ? cmds[0].disabledReason : "")})");
             Expect(cmds.Count == 1 && !cmds[0].groupable, "O2a: the command can be grouped");

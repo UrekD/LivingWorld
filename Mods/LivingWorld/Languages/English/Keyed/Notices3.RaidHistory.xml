@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_DigestIncidentChoice>View raid at {TOWN} on {DATE}</LW_DigestIncidentChoice>
+  <LW_DigestIncidentTitle>Incident history for {0}</LW_DigestIncidentTitle>
+  <LW_DigestIncidentUnavailable>This incident is unavailable.</LW_DigestIncidentUnavailable>
+</LanguageData>

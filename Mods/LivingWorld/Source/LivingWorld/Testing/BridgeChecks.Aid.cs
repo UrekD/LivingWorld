@@ -36,7 +36,7 @@ namespace LivingWorld.Testing
             if (!ok) aidNow.Add(what);
         }
 
-        private static void AidSkip(string why) => aidSkipNow = why;
+        private static void AidSkip(string why) => aidSkipNow = aidSkipNow == null ? why : aidSkipNow + "; " + why;
 
         private static bool Near(float a, float b, float tolerance = 0.01f) => Mathf.Abs(a - b) <= tolerance;
 
@@ -79,7 +79,7 @@ namespace LivingWorld.Testing
                     AidCase(map, "a13", A13CounterScope);
                     AidCase(map, "a7", () => A7OffAndRng(map));
                     AidCase(map, "a8", A8Saved);
-                    AidCase(map, "a10", () => A10Prepared(map));
+                    AidCase(map, "a10", () => A10Prepared(map), departedPawns: true);
                 }
                 TraderCases(map);
             }
@@ -93,9 +93,9 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>One case: a throw is that case's failure, and everything it spawned goes.</summary>
-        private static void AidCase(Map map, string name, Action run)
+        private static void AidCase(Map map, string name, Action run, bool departedPawns = false)
         {
-            var mark = AidMark.Take(map);
+            var mark = AidMark.Take(map, departedPawns);
             aidNow = new List<string>();
             aidSkipNow = null;
             try
@@ -137,23 +137,22 @@ namespace LivingWorld.Testing
                 aidProblems.Add($"aid {name}: {text}");
                 Log.Message($"{AidTag}{name}: FAIL {text}");
             }
-            else if (skip != null)
+            if (skip != null)
             {
-                aidSkips.Add(name);
+                if (problems.Count == 0) aidSkips.Add(name);
+                aidProblems.Add($"aid {name}: SKIP {skip}");
                 Log.Message($"{AidTag}{name}: SKIP {skip}");
             }
-            else Log.Message($"{AidTag}{name}: PASS");
+            else if (problems.Count == 0) Log.Message($"{AidTag}{name}: PASS");
         }
 
         private static IEnumerable<string> AidChecks()
         {
             if (AutoTest.Plan != "normal" && AutoTest.Plan != "hospitality" && AutoTest.Plan != "spaceports") yield break;
             int expected = AidExpected;
-            Log.Message($"[LivingWorld:test] aid cases={aidRan}/{expected} (failed {aidFailed}, skipped {aidSkips.Count}{(aidSkips.Count > 0 ? ": " + string.Join(", ", aidSkips) : "")})");
+            Log.Message($"[LivingWorld:test] aid cases={aidRan}/{expected} (passed {aidRan - aidFailed - aidSkips.Count}, failed {aidFailed}, skipped {aidSkips.Count}{(aidSkips.Count > 0 ? ": " + string.Join(", ", aidSkips) : "")})");
             if (aidRan < expected) yield return $"aid cases={aidRan}/{expected}" + (aidStarted ? "" : " (they never ran)");
             foreach (string p in aidProblems) yield return p;
-            foreach (string s in aidSkips)
-                if (s != "a1c" && s != "a4") yield return $"aid {s}: skipped";
         }
 
         // ---- What a case spawned ----
@@ -162,14 +161,21 @@ namespace LivingWorld.Testing
         internal sealed class AidMark
         {
             private readonly HashSet<int> things = new HashSet<int>(), lords = new HashSet<int>(), contexts = new HashSet<int>(), parties = new HashSet<int>();
+            private HashSet<Pawn> worldPawns;
+            private List<Verse.Battle> battles;
 
-            public static AidMark Take(Map map)
+            public static AidMark Take(Map map, bool departedPawns = false)
             {
                 var m = new AidMark();
                 foreach (Thing t in map.listerThings.AllThings) m.things.Add(t.thingIDNumber);
                 foreach (Lord l in map.lordManager.lords) m.lords.Add(l.loadID);
                 foreach (IncidentContext c in AidComp.contexts) m.contexts.Add(c.id);
                 foreach (WorldParty p in WorldParty.All) m.parties.Add(p.ID);
+                if (departedPawns)
+                {
+                    m.worldPawns = new HashSet<Pawn>(Find.WorldPawns.AllPawnsAliveOrDead);
+                    m.battles = Find.BattleLog.Battles.ToList();
+                }
                 return m;
             }
 
@@ -190,6 +196,18 @@ namespace LivingWorld.Testing
                     if (!lords.Contains(l.loadID) && map.lordManager.lords.Contains(l)) map.lordManager.RemoveLord(l);
                 foreach (WorldParty p in WorldParty.All.ToList())
                     if (!parties.Contains(p.ID)) p.Disband();
+                if (worldPawns == null) return;
+
+                foreach (Pawn p in Find.WorldPawns.AllPawnsAliveOrDead.Where(p => !worldPawns.Contains(p)).ToArray())
+                    Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
+                List<Verse.Battle> log = Find.BattleLog.Battles;
+                foreach (LogEntry entry in log.Except(battles).SelectMany(b => b.Entries).ToArray())
+                    Find.BattleLog.RemoveEntry(entry);
+                // Drop the fixture's battles and reinstate any old ones evicted by the history cap.
+                log.Clear();
+                log.AddRange(battles);
+                if (!worldPawns.SetEquals(Find.WorldPawns.AllPawnsAliveOrDead))
+                    throw new InvalidOperationException("fixture cleanup changed the world pawn roster");
             }
         }
 
@@ -240,15 +258,18 @@ namespace LivingWorld.Testing
                 traderTick = a.lastTraderRequestTick;
             }
 
+            // Fixture selection uses the faction defs so a broken aid classifier cannot hide the tribal cases.
             public static bool Usable(Faction f, Map map, bool tribe) =>
-                FactionState.IsSimulated(f) && f.leader != null && f.def.canRequestMilitaryAid && !f.def.permanentEnemy && f != Faction.OfEmpire && MilitaryAid.OnFoot(f) == tribe
+                FactionState.IsSimulated(f) && f.leader != null && f.def.canRequestMilitaryAid && !f.def.permanentEnemy && f != Faction.OfEmpire && (f.def.techLevel < TechLevel.Industrial) == tribe
                 && f.def.pawnGroupMakers != null && f.def.pawnGroupMakers.Any(m => m.kindDef == PawnGroupKindDefOf.Combat)
                 && f.def.allowedArrivalTemperatureRange.ExpandedBy(-4f).Includes(map.mapTemperature.SeasonalTemp)
                 && AidComp.ExistingStateFor(f) != null;
 
             public static List<(CompSettlementLife s, float d)> TownsOf(Faction f, Map map) =>
                 (AidComp.ExistingStateFor(f)?.settlements ?? new List<CompSettlementLife>())
-                    .Where(s => MilitaryAid.Eligible(s, f) && Find.WorldReachability.CanReach(s.Settlement.Tile, map.Tile))
+                    .Where(s => s.Active && s.Settlement.Faction == f && !SettlementOps.Protected(s.Settlement)
+                        && !WorldParty.All.Any(p => p.Besieging && p.Destination == s.Settlement)
+                        && Find.WorldReachability.CanReach(s.Settlement.Tile, map.Tile))
                     .Select(s => (s, d: Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, map.Tile))).OrderBy(x => x.d).ThenBy(x => x.s.Settlement.ID).ToList();
 
             public static Pawn Negotiator(Map map) =>
@@ -277,7 +298,7 @@ namespace LivingWorld.Testing
             /// <summary>A faction that sells caravans on request: some kind of its own that needs no title.</summary>
             public static bool SendsCaravans(Faction f) => f.def.canRequestTraders && f.def.caravanTraderKinds != null && f.def.caravanTraderKinds.Any(k => k.requestable && k.TitleRequiredToTrade == null);
 
-            public static AidRig Make(Map map, bool tribe = false, bool traders = false)
+            public static AidRig Make(Map map, bool tribe = false, bool traders = false, bool comms = false)
             {
                 WhyNot = "";
                 Pawn temp = null, n = Negotiator(map);
@@ -298,7 +319,7 @@ namespace LivingWorld.Testing
                         tried.Add($"{f.Name}: {towns.Count} towns in reach");
                         continue;
                     }
-                    if (tribe && !PawnsArrivalModeDefOf.EdgeWalkIn.Worker.CanUseWith(new IncidentParms { target = map, faction = f, raidStrategy = RaidStrategyDefOf.ImmediateAttackFriendly }))
+                    if ((tribe || comms) && !PawnsArrivalModeDefOf.EdgeWalkIn.Worker.CanUseWith(new IncidentParms { target = map, faction = f, raidStrategy = RaidStrategyDefOf.ImmediateAttackFriendly }))
                     {
                         tried.Add($"{f.Name}: no walk-in");
                         continue;
@@ -310,6 +331,12 @@ namespace LivingWorld.Testing
                         rig.d2 = towns[towns.Count - 1].d;
                     }
                     rig.Prepare();
+                    if ((comms || tribe) && NeutralGroupIncidentUtility.AnyBlockingHostileLord(map, f))
+                    {
+                        tried.Add($"{f.Name}: hostile visitor lord blocks comms");
+                        rig.Dispose();
+                        continue;
+                    }
                     // The storyteller's own filter must take the faction with nothing of ours in the way (vanilla's), or a5 proves nothing of ours.
                     if (!tribe && !traders && !VanillaFilter(f, map))
                     {
@@ -321,7 +348,7 @@ namespace LivingWorld.Testing
                     return rig;
                 }
                 WhyNot = $"{Find.FactionManager.AllFactionsListForReading.Count(x => Usable(x, map, tribe) && (!traders || SendsCaravans(x)))} usable factions ({string.Join("; ", tried)})";
-                temp?.Destroy();
+                if (temp != null && !temp.Destroyed) temp.Destroy();
                 return null;
             }
 
@@ -376,6 +403,33 @@ namespace LivingWorld.Testing
                 Tuning.T.aidReachFoot = tiles;
             }
 
+            /// <summary>The town that shares T1's distance (within a hundredth of a tile) after <see cref="ReachOnlyT1"/> found no room to cut the reach between them.</summary>
+            public CompSettlementLife TiedWithT1;
+
+            /// <summary>
+            /// The reach is cut between T1 and the next nearest of the ally's towns, so a plan after the debit has T1 alone to name (a town zeroed by <see cref="Garrisons"/> that is
+            /// still in reach would be named instead). False, reach unchanged, when another town stands as far as T1 (<see cref="TiedWithT1"/>).
+            /// </summary>
+            public bool ReachOnlyT1()
+            {
+                TiedWithT1 = null;
+                float dNext = float.MaxValue;
+                CompSettlementLife next = null;
+                foreach ((CompSettlementLife s, float d) in TownsOf(A, map))
+                    if (s != T1 && d < dNext)
+                    {
+                        dNext = d;
+                        next = s;
+                    }
+                if (next == null || dNext > d1 + 0.01f)
+                {
+                    SetReach(next == null ? d1 + 1f : (d1 + dNext) / 2f);
+                    return true;
+                }
+                TiedWithT1 = next;
+                return false;
+            }
+
             /// <summary>The garrisons of A's towns: T1 and T2 as given (both at population 100, so the target they keep home is small), every other town of A empty.</summary>
             public void Garrisons(float t1, float t2 = 0f)
             {
@@ -409,7 +463,7 @@ namespace LivingWorld.Testing
 
             /// <summary>The relation's own fields, both ways. Not announced (<c>Notify_RelationKindChanged</c>): that makes every pawn of both factions on a map
             /// look for a new job, which a pawn in a half-set-up test group (the rope swap's chicken) answers with an error.</summary>
-            private static void Put(Faction a, Faction b, int goodwill, FactionRelationKind kind)
+            internal static void Put(Faction a, Faction b, int goodwill, FactionRelationKind kind)
             {
                 FactionRelation ab = a.RelationWith(b), ba = b.RelationWith(a);
                 ab.baseGoodwill = ba.baseGoodwill = goodwill;
@@ -492,6 +546,22 @@ namespace LivingWorld.Testing
             if (opt.action == null && opt.link != null && opt.link.options.Count == 2 && opt.link.options[0].action != null) target = opt.link.options[0];
             target.action?.Invoke();
             return target.linkLateBind != null ? target.linkLateBind() : target.link;
+        }
+
+        private static void CheckVanillaAidCall(AidRig rig, string guard)
+        {
+            DiaOption option = rig.Option();
+            if (option == null || option.disabled)
+            {
+                AidOk(false, $"{guard}: no enabled vanilla option ({option?.disabledReason})");
+                return;
+            }
+            int contexts = AidComp.contexts.Count;
+            int previousTick = rig.A.lastMilitaryAidRequestTick;
+            AidClick(option);
+            int requestTick = rig.A.lastMilitaryAidRequestTick;
+            AidOk(requestTick != previousTick && requestTick == Find.TickManager.TicksGame, $"{guard}: clicking did not stamp the vanilla aid cooldown ({previousTick} -> {requestTick})");
+            AidOk(AidComp.contexts.Count == contexts, $"{guard}: the call made an aid context");
         }
 
         private static float PowerOf(IEnumerable<Pawn> pawns) => pawns.Sum(p => p.kindDef?.combatPower ?? 40f);
@@ -594,30 +664,23 @@ namespace LivingWorld.Testing
             {
                 using (AidRig b = AidRig.Make(map, tribe: true))
                 {
-                    if (b != null)
+                    if (b == null) AidSkip($"{flag}: no callable tribe: {AidRig.WhyNot}");
+                    else
                     {
                         b.Garrisons(500f);
                         DiaOption opt = b.Option();
                         AidOk(opt != null && !opt.disabled && opt.link != null && opt.link.text.RawText == FactionDialogMaker.CantMakeItInTime(b.A, b.N).text.RawText, $"with {flag} off the tribe's option is not vanilla's: {(opt == null ? "no option" : $"disabled {opt.disabled} ('{opt.disabledReason}'), link {(opt.link == null ? "none" : "'" + opt.link.text.RawText + "'")}")}, tribe {b.A.Name} ({b.A.def.defName}, tech {b.A.def.techLevel}), hostile lord {NeutralGroupIncidentUtility.AnyBlockingHostileLord(map, b.A)} [{string.Join("; ", map.lordManager.lords.Where(l => l.faction != null && l.AnyActivePawn).Select(l => $"{l.faction.Name} {l.LordJob?.GetType().Name} hostileToTribe={l.faction.HostileTo(b.A)} hostileToPlayer={l.faction.HostileTo(Faction.OfPlayer)}"))}]");
                     }
                 }
-                using (AidRig r = AidRig.Make(map))
+                using (AidRig r = AidRig.Make(map, comms: true))
                 {
                     if (r == null)
                     {
-                        aidNow.Add($"{flag}: no ally");
+                        AidSkip($"{flag}: no callable ally: {AidRig.WhyNot}");
                         return;
                     }
                     r.Garrisons(400f);
-                    int contexts = AidComp.contexts.Count;
-                    DiaOption opt = r.Option();
-                    if (opt == null || opt.disabled)
-                    {
-                        aidNow.Add($"{flag}: no vanilla option to click");
-                        return;
-                    }
-                    AidClick(opt);
-                    AidOk(AidComp.contexts.Count == contexts, $"with {flag} off a call made an aid context");
+                    CheckVanillaAidCall(r, $"with {flag} off");
                 }
             }
             finally
@@ -653,10 +716,14 @@ namespace LivingWorld.Testing
             AidOk(Near(r.T1.garrison, 300f - ctx.strengthPaid), $"T1 garrison {r.T1.garrison:F1}, want {300f - ctx.strengthPaid:F1}");
             AidOk(Near(r.T2.garrison, t2), $"T2 garrison {r.T2.garrison:F1}, was {t2:F1}");
             AidOk(r.A.PlayerGoodwill == Mathf.Clamp(goodwill + adjusted, -100, 100), $"goodwill {r.A.PlayerGoodwill}, want {Mathf.Clamp(goodwill + adjusted, -100, 100)}");
-            // The debit shows in the next plan: less to send, or too little left (the reason names the garrison that is left).
+            // The debit shows in the next plan: less to send, or too little left (the reason names the garrison that is left). With T1 alone in reach it names T1; a town as far
+            // as T1 (a tie) may be named instead.
+            bool only = r.ReachOnlyT1();
+            if (!only) LWLog.Message($"[aid] a1 tie: {r.TiedWithT1.Settlement.Label} stands as far as {r.T1.Settlement.Label}");
             MilitaryAid.AidPlan again = MilitaryAid.Plan(r.A, map);
-            AidOk(again.state == AidState.Ready ? again.sendable < sendable - 0.01f : again.state == AidState.Refused && again.reason.Contains(Mathf.RoundToInt(r.T1.garrison).ToString()),
-                $"a second plan is {again.state} with sendable {again.sendable:F1} (was {sendable:F1}), reason '{again.reason}', garrison {r.T1.garrison:F1}");
+            AidOk(again.state == AidState.Ready ? again.sendable < sendable - 0.01f
+                    : again.state == AidState.Refused && (again.reason.Contains(Mathf.RoundToInt(r.T1.garrison).ToString()) || (!only && again.reason.Contains(r.TiedWithT1.Settlement.Label))),
+                $"a second plan is {again.state} with sendable {again.sendable:F1} (was {sendable:F1}), reason '{again.reason}', garrison {r.T1.garrison:F1}{(only ? "" : " (tie with " + r.TiedWithT1.Settlement.Label + ")")}");
         }
 
         private static void A1bRefused(Map map)
@@ -718,7 +785,7 @@ namespace LivingWorld.Testing
 
         private static void A2Survivors(Map map)
         {
-            A2Scenario(map, "half fall", n => n / 2, prep: null, check: (r, c, bands, entries, deeds, garrison) =>
+            A2Scenario(map, "half fall", AidCasualties.Half, prep: null, check: (r, c, bands, entries, deeds, garrison) =>
             {
                 float expected = c.ctx.strengthPaid * Mathf.Clamp01(c.ctx.exitedPower / c.ctx.generatedPower);
                 AidOk(bands.Count == 1 && bands[0].phase == PartyPhase.Returning && Near(bands[0].strength, expected), $"bands {bands.Count}, strength {(bands.Count > 0 ? bands[0].strength.ToString("F2") : "-")}, want {expected:F2}");
@@ -730,26 +797,26 @@ namespace LivingWorld.Testing
                     AidOk(Near(r.T1.garrison, garrison + bands[0].strength), $"home: garrison {r.T1.garrison:F2}, want {garrison + bands[0].strength:F2}");
                 }
             });
-            A2Scenario(map, "all exit", n => 0, prep: null, check: (r, c, bands, entries, deeds, garrison) =>
+            A2Scenario(map, "all exit", AidCasualties.None, prep: null, check: (r, c, bands, entries, deeds, garrison) =>
             {
                 AidOk(bands.Count == 1 && Near(bands[0].strength, c.ctx.strengthPaid), $"bands {bands.Count}, strength {(bands.Count > 0 ? bands[0].strength.ToString("F2") : "-")}, want {c.ctx.strengthPaid:F2}");
                 AidOk(entries(LWChronicleDefOf.LW_AllyCameToAid).Count == 1 && entries(LWChronicleDefOf.LW_AllyFellForColony).Count == 0, "the entry is not 'came to aid'");
                 AidOk(deeds.Count == 0, "a deed for a group that lost nobody");
             });
-            A2Scenario(map, "all killed", n => n, prep: null, check: (r, c, bands, entries, deeds, garrison) =>
+            A2Scenario(map, "all killed", AidCasualties.All, prep: null, check: (r, c, bands, entries, deeds, garrison) =>
             {
                 AidOk(bands.Count == 0, $"{bands.Count} bands from a group that all fell");
                 AidOk(entries(LWChronicleDefOf.LW_AllyFellForColony).Count == 1, "no 'allies fell' entry");
             });
-            A2Scenario(map, "worldParties off", n => 0, prep: () => LivingWorldMod.Settings.worldParties = false, check: (r, c, bands, entries, deeds, garrison) =>
+            A2Scenario(map, "worldParties off", AidCasualties.None, prep: () => LivingWorldMod.Settings.worldParties = false, check: (r, c, bands, entries, deeds, garrison) =>
             {
                 AidOk(bands.Count == 0 && Near(r.T1.garrison, garrison + c.ctx.strengthPaid), $"bands {bands.Count}, garrison {r.T1.garrison:F2}, want {garrison + c.ctx.strengthPaid:F2}");
             });
-            A2Scenario(map, "aidFromTowns off", n => 0, prep: () => LivingWorldMod.Settings.aidFromTowns = false, check: (r, c, bands, entries, deeds, garrison) =>
+            A2Scenario(map, "aidFromTowns off", AidCasualties.None, prep: () => LivingWorldMod.Settings.aidFromTowns = false, check: (r, c, bands, entries, deeds, garrison) =>
             {
                 AidOk(bands.Count == 1 && Near(bands[0].strength, c.ctx.strengthPaid), $"bands {bands.Count}, strength {(bands.Count > 0 ? bands[0].strength.ToString("F2") : "-")}, want {c.ctx.strengthPaid:F2}");
             });
-            A2Scenario(map, "hostile", n => n / 2, prep: null, hostile: true, check: (r, c, bands, entries, deeds, garrison) =>
+            A2Scenario(map, "hostile", AidCasualties.Half, prep: null, hostile: true, check: (r, c, bands, entries, deeds, garrison) =>
             {
                 AidOk(entries(LWChronicleDefOf.LW_AllyFellForColony).Count == 0 && entries(LWChronicleDefOf.LW_AllyCameToAid).Count == 0, "an entry for an ally gone hostile");
                 AidOk(deeds.Count == 0, "a deed for an ally gone hostile");
@@ -758,16 +825,31 @@ namespace LivingWorld.Testing
 
         private delegate void A2Check(AidRig r, AidCall c, List<WorldParty> bands, Func<ChronicleEventDef, List<ChronicleEntry>> entries, List<Deed> deeds, float garrisonBeforeExit);
 
-        private static void A2Scenario(Map map, string what, Func<int, int> kills, Action prep, A2Check check, bool hostile = false)
+        private enum AidCasualties { None, Half, All }
+
+        private static void A2Scenario(Map map, string what, AidCasualties casualties, Action prep, A2Check check, bool hostile = false)
+        {
+            AidMark mark = AidMark.Take(map, departedPawns: true);
+            try
+            {
+                A2Fight(map, what, casualties, prep, check, hostile);
+            }
+            finally
+            {
+                mark.Cleanup(map);
+            }
+        }
+
+        private static void A2Fight(Map map, string what, AidCasualties casualties, Action prep, A2Check check, bool hostile)
         {
             int problems = aidNow.Count;
-            using AidRig r = AidRig.Make(map);
+            using AidRig r = AidRig.Make(map, comms: true);
             if (r == null)
             {
-                aidNow.Add($"{what}: no ally with two towns in reach: {AidRig.WhyNot}");
+                AidSkip($"{what}: no callable ally with two towns in reach: {AidRig.WhyNot}");
                 return;
             }
-            r.Garrisons(400f, 0f);
+            r.Garrisons(casualties == AidCasualties.Half ? 1000f : 400f);
             AidCall c = AidMakeCall(r);
             if (c == null)
             {
@@ -775,8 +857,13 @@ namespace LivingWorld.Testing
                 return;
             }
             LivingWorldComponent comp = AidComp;
-            int n = c.pawns.Count, k = kills(n);
-            if (n < 2 && k != 0 && k != n) aidNow.Add($"{what}: only {n} pawns came");
+            int n = c.pawns.Count;
+            if (n < (casualties == AidCasualties.Half ? 2 : 1))
+            {
+                AidSkip($"{what}: only {n} pawns came, too few to exercise the casualty split");
+                return;
+            }
+            int k = casualties switch { AidCasualties.All => n, AidCasualties.Half => n / 2, _ => 0 };
             int mark = comp.NextId(), deedCount = comp.deeds.Count;
             var before = new HashSet<int>(WorldParty.All.Select(p => p.ID));
             float garrison = r.T1.garrison;
@@ -785,6 +872,10 @@ namespace LivingWorld.Testing
             foreach (Pawn p in c.pawns.Take(k)) p.Kill(null);
             foreach (Pawn p in c.pawns.Skip(k).ToList())
                 if (p.Spawned) p.ExitMap(false, Rot4.Invalid);
+            int fallen = c.pawns.Take(k).Count(p => p.Dead);
+            int exited = c.pawns.Skip(k).Count(p => !p.Dead && !p.Spawned);
+            AidOk(fallen == k && exited == n - k, $"{what}: {fallen}/{k} fell, {exited}/{n - k} left alive");
+            Log.Message($"{AidTag}a2 {what}: {r.A.Name}, {fallen} fell, {exited} left alive ({string.Join(", ", c.pawns.Select(p => p.ThingID))})");
             AidOk(!map.lordManager.lords.Contains(c.lord), $"{what}: the lord is still there");
             List<WorldParty> bands = NewBands(before, r.T1.Settlement);
             int mine = aidNow.Count;
@@ -890,7 +981,7 @@ namespace LivingWorld.Testing
             using AidRig r = AidRig.Make(map, tribe: true);
             if (r == null)
             {
-                AidSkip("no tribe with a town in reach");
+                AidSkip("no callable tribe with a town in reach: " + AidRig.WhyNot);
                 return;
             }
             r.Garrisons(500f);
@@ -1310,7 +1401,8 @@ namespace LivingWorld.Testing
             // The setting off: vanilla's option, vanilla's click, vanilla's filter.
             using (AidRig b = AidRig.Make(map, tribe: true))
             {
-                if (b != null)
+                if (b == null) AidSkip("setting off: no callable tribe: " + AidRig.WhyNot);
+                else
                 {
                     b.Garrisons(500f);
                     LivingWorldMod.Settings.aidFromTowns = false;
@@ -1318,22 +1410,15 @@ namespace LivingWorld.Testing
                     AidOk(opt != null && !opt.disabled && opt.link != null && opt.link.text.RawText == FactionDialogMaker.CantMakeItInTime(b.A, b.N).text.RawText, "with the setting off the tribe's option is not vanilla's");
                 }
             }
-            using AidRig r = AidRig.Make(map);
+            using AidRig r = AidRig.Make(map, comms: true);
             if (r == null)
             {
-                aidNow.Add("no ally with two towns in reach: " + AidRig.WhyNot);
+                AidSkip("no callable ally with two towns in reach: " + AidRig.WhyNot);
                 return;
             }
             r.Garrisons(400f, 0f);
             LivingWorldMod.Settings.aidFromTowns = false;
-            int contexts = AidComp.contexts.Count;
-            DiaOption off = r.Option();
-            if (off != null && !off.disabled)
-            {
-                AidClick(off);
-                AidOk(AidComp.contexts.Count == contexts, "with the setting off a call made an aid context");
-            }
-            else aidNow.Add("no vanilla option with the setting off");
+            CheckVanillaAidCall(r, "with the setting off");
             r.SetReach(r.d1 - 1f);
             IncidentParms parms = StorytellerAid(map, null, 400f);
             var vanilla = new IncidentWorker_RaidFriendly { def = IncidentDefOf.RaidFriendly };
@@ -1571,27 +1656,39 @@ namespace LivingWorld.Testing
             using AidRig r = AidRig.Make(map);
             if (r == null)
             {
-                aidNow.Add("no ally with two towns in reach: " + AidRig.WhyNot);
+                AidSkip("no ally with two towns in reach: " + AidRig.WhyNot);
                 return;
             }
-            r.Garrisons(400f, 0f);
+            r.Garrisons(800f, 0f);
             AidCall c = AidMakeCall(r);
             if (c == null) return;
+            Pawn[] roster = c.pawns.Where(p => p.Spawned && !p.Dead && p.GetLord() == c.lord).ToArray();
+            if (roster.Length < 2)
+            {
+                AidSkip($"need at least two living, spawned aid pawns for death and exit; got {roster.Length}");
+                return;
+            }
             LivingWorldComponent comp = AidComp;
             int mark = comp.NextId(), deeds = comp.deeds.Count;
             var before = new HashSet<int>(WorldParty.All.Select(p => p.ID));
             float garrison = r.T1.garrison;
+            bool wasPrepared = comp.preparedForRemoval;
+            Pawn[] casualties = roster.Take(roster.Length / 2).ToArray();
+            Pawn[] survivors = roster.Skip(casualties.Length).ToArray();
             comp.preparedForRemoval = true;
             try
             {
-                foreach (Pawn p in c.pawns.Take(c.pawns.Count / 2)) p.Kill(null);
-                foreach (Pawn p in c.pawns.Skip(c.pawns.Count / 2).ToList())
+                foreach (Pawn p in casualties) p.Kill(null);
+                foreach (Pawn p in survivors)
                     if (p.Spawned) p.ExitMap(false, Rot4.Invalid);
             }
             finally
             {
-                comp.preparedForRemoval = false;
+                comp.preparedForRemoval = wasPrepared;
             }
+            AidOk(casualties.All(p => p.Dead && !p.Spawned), "an aid pawn did not die on the map");
+            AidOk(survivors.All(p => !p.Dead && !p.Spawned && Find.WorldPawns.Contains(p)), "an aid survivor did not exit to the world alive");
+            Log.Message($"{AidTag}a10: deaths {string.Join(", ", casualties.Select(p => p.ThingID))}; exits {string.Join(", ", survivors.Select(p => p.ThingID))}");
             AidOk(!map.lordManager.lords.Contains(c.lord), "the lord is still there");
             AidOk(NewBands(before, r.T1.Settlement).Count == 0, "a party came home in a prepared world");
             AidOk(NewEntries(mark, LWChronicleDefOf.LW_AllyCameToAid).Count + NewEntries(mark, LWChronicleDefOf.LW_AllyFellForColony).Count == 0, "a chronicle entry in a prepared world");

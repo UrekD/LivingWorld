@@ -17,7 +17,7 @@ namespace LivingWorld
         public static void Notify_SettlementDestroyedByPlayer(Settlement s, Faction victim, string name, PlanetTile tile)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null || victim == null) return;
+            if (comp?.CanAllocate != true || victim == null) return;
             ChronicleEventDef def = LWChronicleDefOf.LW_PlayerDestroyedSettlement;
             ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), name.Named("SETTLEMENT"), victim.Name.Named("FACTION")).Resolve(),
                 Faction.OfPlayer, victim, tile: tile, silent: true);
@@ -46,7 +46,7 @@ namespace LivingWorld
         public static ChronicleEntry Notify_SettlementTakenByPlayer(Settlement s, Faction old, string name, PlanetTile tile, bool resubmit)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null) return null;
+            if (comp?.CanAllocate != true) return null;
             ChronicleEventDef def = LWChronicleDefOf.LW_PlayerTookTown;
             string text = resubmit ? "LW_PlayerTookTownAgain".Translate(Faction.OfPlayer.Name.Named("COLONY"), name.Named("SETTLEMENT")).Resolve()
                 : def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), name.Named("SETTLEMENT"), (old?.Name ?? "?").Named("FACTION")).Resolve();
@@ -67,12 +67,14 @@ namespace LivingWorld
             if (ctx.Fights || LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             int now = SimClock.TicksAbs;
+            PlanetLayer layer = Territory.LayerOf(home.Tile);
+            if (layer == null) return;
             var news = new List<string>();
             for (int i = comp.chronicle.entries.Count - 1; i >= 0 && news.Count < 1; i--)
             {
                 ChronicleEntry e = comp.chronicle.entries[i];
                 if (now - e.ticksAbs > GenDate.TicksPerDay * 20) break;
-                if (e.involvesPlayer || e.def.importance == ChronicleImportance.Minor || !e.tile.Valid) continue;
+                if (e.involvesPlayer || e.def.importance == ChronicleImportance.Minor || Territory.LayerOf(e.tile) != layer) continue;
                 if (Find.WorldGrid.ApproxDistanceInTiles(e.tile, home.Tile) > 25f) continue;
                 news.Add(e.text);
             }
@@ -85,12 +87,29 @@ namespace LivingWorld
     [HarmonyPatch(typeof(SettlementDefeatUtility), nameof(SettlementDefeatUtility.CheckDefeated))]
     public static class Patch_SettlementDefeatUtility_CheckDefeated
     {
-        /// <summary>False skips vanilla: the town is yielded, or the colony is deciding whether to hold it (the state is set first, on every path).</summary>
-        public static bool Prefix(Settlement factionBase, out (Faction, string, PlanetTile) __state)
+        public sealed class DefeatState
         {
-            __state = (factionBase.Faction, factionBase.Label, factionBase.Tile);
+            internal Settlement town;
+            internal Faction faction;
+            internal string label;
+            internal PlanetTile tile;
+            // Nested completed checks can have different snapshots of the same live town.
+            private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Settlement, object> credited = new();
+            private static readonly object marker = new();
+
+            internal bool Claim(Settlement receiver, bool ran) =>
+                ran && receiver != null && receiver == town && receiver.Destroyed && credited.TryAdd(receiver, marker);
+        }
+
+        public static bool Prefix(Settlement factionBase, out DefeatState __state)
+        {
+            __state = null;
+            if (factionBase == null || factionBase.Destroyed || !factionBase.HasMap) return true;
             try
             {
+                Faction faction = factionBase.Faction;
+                if (faction != null && !faction.IsPlayer && LivingWorldComponent.Instance?.CanAllocate == true)
+                    __state = new DefeatState { town = factionBase, faction = faction, label = factionBase.Label, tile = factionBase.Tile };
                 return Tributaries.BeforeDefeatCheck(factionBase);
             }
             catch (System.Exception e)
@@ -100,12 +119,12 @@ namespace LivingWorld
             }
         }
 
-        public static void Postfix(Settlement factionBase, (Faction, string, PlanetTile) __state)
+        public static void Postfix(Settlement factionBase, DefeatState __state, bool __runOriginal)
         {
-            if (!factionBase.Destroyed || __state.Item1 == null || __state.Item1.IsPlayer) return;
+            if (__state?.Claim(factionBase, __runOriginal) != true) return;
             try
             {
-                PlayerDeeds.Notify_SettlementDestroyedByPlayer(factionBase, __state.Item1, __state.Item2, __state.Item3);
+                PlayerDeeds.Notify_SettlementDestroyedByPlayer(factionBase, __state.faction, __state.label, __state.tile);
             }
             catch (System.Exception e)
             {

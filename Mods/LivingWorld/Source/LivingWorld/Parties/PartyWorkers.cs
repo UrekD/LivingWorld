@@ -110,10 +110,17 @@ namespace LivingWorld
             {
                 Faction f = p.Faction;
                 IncidentParms requested = p.deferredParms;
-                if (f != null && !f.HostileTo(Faction.OfPlayer) && Bridge.ExecuteDeferred(p, ContextKind.Trade)) return true;
+                bool friendly = f != null && !f.HostileTo(Faction.OfPlayer);
+                // Enemies of theirs on the colony's map: they wait outside (stay on the tile, parms kept) or go home (Incidents/ArrivalHolds.cs).
+                var worker = friendly ? IncidentWorkers.ReadDeferred(p.deferredDef) : null;
+                ArrivalGate gate = friendly ? ArrivalHolds.Gate(p, worker) : ArrivalGate.Enter;
+                if (gate == ArrivalGate.Wait) return false;
+                if (!friendly) ArrivalHolds.NoteHostile(p);
+                ArrivalHolds.Release(p);
+                if (friendly && gate == ArrivalGate.Enter && Bridge.ExecuteDeferred(p, ContextKind.Trade, worker, out _, out _)) return true;
                 // A requested caravan that did not come hands its request back (consumed first, so once).
                 RequestedTraders.HandBack(p, requested);
-                Messages.Message("LW_MerchantsTurnedBack".Translate(p.Label), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                ArrivalHolds.TurnBackMessage(p, gate, "LW_MerchantsTurnedBack", requested);
                 p.deferredParms = null;
                 p.TurnBack();
                 return false;
@@ -141,9 +148,10 @@ namespace LivingWorld
         /// <summary>The way to the colony is gone: a requested caravan hands its request back, then the merchants turn back.</summary>
         public override void DestinationLost(WorldParty p)
         {
+            ArrivalHolds.Release(p);
             IncidentParms requested = p.deferredParms;
-            p.deferredParms = null;
             RequestedTraders.HandBack(p, requested);
+            p.deferredParms = null;
             p.TurnBack();
         }
 
@@ -180,12 +188,36 @@ namespace LivingWorld
     {
         public override bool ArrivedAtDestination(WorldParty p)
         {
+            if (p == null || Bridge.IsDispatchingParty(p) || Bridge.IsExecutingVisit(p)) return false;
+            Invitation inv = Invitations.Current;
+            bool bound = inv is { state: InviteState.Dispatched } && inv.partyId == p.ID;
+            if (bound && (!UnityData.IsInMainThread || !Invitations.EnsureReady())) return false;
+            if (bound && inv != Invitations.Current) bound = false;
+            if (HospitalityCompat.ResolveClosedDecision(p) || HospitalityCompat.AwaitingDecision(p)) return false;
+            if (bound)
+            {
+                InviteEnd? end = Invitations.ValidateLegAtDoor(inv, p);
+                if (end.HasValue) Invitations.End(inv, end.Value);
+            }
             if (p.deferredParms != null)
             {
                 Faction f = p.Faction;
                 IncidentParms parms = p.deferredParms;
-                if (f != null && !f.HostileTo(Faction.OfPlayer) && Bridge.ExecuteDeferred(p, ContextKind.Visit)) return true;
+                bool friendly = f != null && !f.HostileTo(Faction.OfPlayer);
+                var worker = friendly ? IncidentWorkers.ReadDeferred(p.deferredDef) : null;
+                ArrivalGate gate = friendly ? ArrivalHolds.Gate(p, worker) : ArrivalGate.Enter;
+                if (gate == ArrivalGate.Wait) return false;
+                if (!friendly) ArrivalHolds.NoteHostile(p);
+                ArrivalHolds.Release(p);
+                if (friendly && gate == ArrivalGate.Enter)
+                {
+                    bool finished = Bridge.ExecuteDeferred(p, ContextKind.Visit, worker, out _, out bool visitOwned);
+                    // An invited group's dialog or turnback can keep the party alive. Its owner handles completion.
+                    if (finished || visitOwned) return finished;
+                }
+                if (bound) Invitations.End(inv, InviteEnd.DidNotCome);
                 HospitalityCompat.Notify_VisitCalledOff(parms);
+                ArrivalHolds.TurnBackMessage(p, gate, null);
                 p.deferredParms = null;
                 p.TurnBack();
                 return false;
@@ -193,9 +225,30 @@ namespace LivingWorld
             return true;
         }
 
+        internal static bool CompleteVisit(VisitExecution visit, GuestArrivalOutcome result)
+        {
+            if (visit == null || visit.finishTaken || !visit.LiveOwner()
+                || result is GuestArrivalOutcome.Stale or GuestArrivalOutcome.Waiting) return false;
+            visit.finishTaken = true;
+            if (visit.party.deferredParms != null && visit.party.deferredParms != visit.parms) return false;
+            visit.party.deferredParms = null;
+            if (result == GuestArrivalOutcome.LiveGroup || (result == GuestArrivalOutcome.NativeHandledNoGroup && !visit.explicitRefusal))
+                return true;
+            if (result == GuestArrivalOutcome.NeedsTurnback && !visit.nativeScheduling
+                && visit.party.Faction is { defeated: false } faction && !faction.HostileTo(Faction.OfPlayer))
+                HospitalityCompat.Notify_VisitCalledOff(visit.parms);
+            if (visit.LiveOwner()) visit.party.TurnBack();
+            return false;
+        }
+
         public override void DestinationLost(WorldParty p)
         {
-            HospitalityCompat.Notify_VisitCalledOff(p.deferredParms);
+            if (Bridge.IsStagedInvitation(p) || Bridge.IsExecutingVisit(p)) return;
+            Invitation inv = Invitations.Current;
+            if (inv is { state: InviteState.Dispatched } && inv.partyId == p.ID)
+                Invitations.End(inv, Invitations.ValidateLegAtDoor(inv, p) ?? InviteEnd.DidNotCome);
+            ArrivalHolds.Release(p);
+            if (!HospitalityCompat.RetireLostDecision(p)) HospitalityCompat.Notify_VisitCalledOff(p.deferredParms);
             p.deferredParms = null;
             p.TurnBack();
         }

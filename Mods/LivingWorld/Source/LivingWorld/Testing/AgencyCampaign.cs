@@ -23,6 +23,8 @@ namespace LivingWorld.Testing
     /// Normal tributary whose last sack (if any) is more than 60 days old never revolts, the shape of the run, and the round trip of the rows through the halfway save. The campaign changes no behaviour: it reads the production
     /// code, drives its public calls, and watches a few of its methods through Harmony patches applied only in this plan (they are never unpatched: a process runs one plan, so the
     /// watchers live as long as the campaign does).
+    /// <c>LIVINGWORLD_CAMPAIGN_GOODS</c> (empty, <c>keep</c>, or a commodity's defName) has the campaign ask every held town for that of its next payment each day (the default asks nothing, as before); a watcher on the
+    /// payment checks the goods against the cap, the reserve and the ask, and the run ends with a goods line.
     /// The default mix has one clean Normal town (NW) and two Normal towns the campaign disturbs on purpose (NP is left to its fate, BOT goes hungry), so the "fed Normal never revolts"
     /// invariant often has no subject in one run: the outcomes line says how many towns it covered (<c>fedNormalSubjects</c>) and warns when none. A fed Normal town that a third party
     /// sacked within <c>townScarFadeDays</c> of its end is not a subject (the headless colony never buys the defenders the letters offer, and a sacked town loses prosperity and rises): its revolt is
@@ -44,6 +46,8 @@ namespace LivingWorld.Testing
         private const string PlanName = "agencycampaign";
         private const string Tag = "[LivingWorld:campaign] ";
         private const string CellsVariable = "LIVINGWORLD_CAMPAIGN_CELLS";
+        /// <summary>What every held town is asked of the goods of its next payment: empty (default) its own choice, <c>keep</c>, or a commodity's defName.</summary>
+        private const string GoodsVariable = "LIVINGWORLD_CAMPAIGN_GOODS";
         private const string DefaultCells = "HW,HW,HW,NW,NP,BOT";
         /// <summary>Every town is taken in the first days; the towns of the cells, the days of the events the cells exercise, the log interval (the design's 15 days).</summary>
         private const int TakeDays = 2, LogEvery = 15, RoadDay = 2, AsideDay = 20, FamineFrom = 30, FamineTo = 40;
@@ -182,6 +186,14 @@ namespace LivingWorld.Testing
         private static int raidsAtStart, tradesAtStart;
         private static float colonyWealth;
 
+        // The goods asked (LIVINGWORLD_CAMPAIGN_GOODS), what the payments carried, and the ask each payment was made under (recorded by a prefix on Pay: the record is cleared by the time Dispatch runs).
+        private static string goodsMode = "";
+        private static CommodityDef goodsAsked;
+        private static int goodsAsks, goodsUnasked, goodsFamineShort;
+        private static float goodsTotal;
+        private static readonly Dictionary<CommodityDef, float> goodsValue = new Dictionary<CommodityDef, float>();
+        private static readonly Dictionary<int, (GoodsAsk ask, CommodityDef asked)> payAsk = new Dictionary<int, (GoodsAsk, CommodityDef)>();
+
         private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
 
         public static void Register()
@@ -192,6 +204,7 @@ namespace LivingWorld.Testing
             LivingWorldMod.Stored.warBandMaxHours = defaults.warBandMaxHours;
             LivingWorldMod.Stored.merchantMaxHours = defaults.merchantMaxHours;
             ParseCells(Environment.GetEnvironmentVariable(CellsVariable));
+            ParseGoods(Environment.GetEnvironmentVariable(GoodsVariable));
             AutoTest.Hourly.Add(Hourly);
             AutoTest.DailyMetrics.Add(Daily);
             AutoTest.BeforeSave.Add(BeforeSave);
@@ -211,6 +224,25 @@ namespace LivingWorld.Testing
                 else problems.Add($"{CellsVariable}: '{name}' is not a cell (HW, NW, LW, HP, NP, BOT)");
             }
             if (plan.Count == 0) problems.Add($"{CellsVariable}: no towns");
+        }
+
+        private static void ParseGoods(string value)
+        {
+            value = value?.Trim() ?? "";
+            if (value.Length == 0) return;
+            if (value.Equals("keep", StringComparison.OrdinalIgnoreCase))
+            {
+                goodsMode = "keep";
+                return;
+            }
+            CommodityDef c = DefDatabase<CommodityDef>.GetNamedSilentFail(value);
+            if (!Tributaries.Requestable(c))
+            {
+                problems.Add($"{GoodsVariable}: '{value}' is not 'keep' or a commodity that makes goods");
+                return;
+            }
+            goodsMode = c.defName;
+            goodsAsked = c;
         }
 
         /// <summary>
@@ -268,6 +300,8 @@ namespace LivingWorld.Testing
             WatchOne(harmony, AccessTools.Method(typeof(Tributaries), "ReturnAccrued"), nameof(CampaignPatches.ReturnPrefix), nameof(CampaignPatches.ReturnPostfix));
             WatchOne(harmony, AccessTools.Method(typeof(PartyWorker_Tribute), nameof(PartyWorker_Tribute.ArrivedHome)), nameof(CampaignPatches.HomePrefix), null);
             WatchOne(harmony, AccessTools.Method(typeof(PartyWorker_Tribute), "Deliver", new[] { typeof(WorldParty), typeof(Map), typeof(bool) }), nameof(CampaignPatches.DeliverPrefix), null);
+            WatchOne(harmony, AccessTools.Method(typeof(Tributaries), "Pay"), nameof(CampaignPatches.PayPrefix), null);
+            WatchOne(harmony, AccessTools.Method(typeof(Tributaries), "Dispatch"), nameof(CampaignPatches.DispatchPrefix), null);
         }
 
         private static void WatchOne(Harmony harmony, MethodBase target, string prefix, string postfix)
@@ -323,6 +357,61 @@ namespace LivingWorld.Testing
             Expect(key + ":treasury", Mathf.Abs(before.treasury - treasury - take) <= slack, $"{r.townName}: the client's treasury fell by {before.treasury - treasury:F3}, the accrual took {take:F3}");
             Expect(key + ":arrears", Mathf.Abs(r.arrears - before.arrears - (due - take)) <= slack, $"{r.townName}: arrears grew by {r.arrears - before.arrears:F3}, what was due and not taken is {due - take:F3}");
             ledger.debited += take;
+        }
+
+        /// <summary>The ask a payment is made under, as the record stands when it falls due (the payment clears it).</summary>
+        internal static void Paying(TributaryRecord r)
+        {
+            if (r == null) return;
+            GoodsAsk ask = Tributaries.AskOf(r, out CommodityDef asked);
+            payAsk[r.id] = (ask, asked);
+        }
+
+        /// <summary>
+        /// A payment goes out (after the town's stores were debited): in every mode its goods are worth at most the cap and leave the commodity at or above what the town keeps; by what was asked,
+        /// keep sends none and an asked commodity sends that one or none; with no ask it is counted as unasked (the daily ask may have missed the day). A bot-town payment while its famine is on carries no food.
+        /// </summary>
+        internal static void Dispatched(TributaryRecord r, CompSettlementLife life, int silver, CommodityDef goods, float units)
+        {
+            Row row = rows.FirstOrDefault(x => x.recordId == r.id);
+            if (row == null) return;
+            (GoodsAsk ask, CommodityDef asked) = payAsk.TryGetValue(r.id, out var made) ? made : (GoodsAsk.Auto, (CommodityDef)null);
+            payAsk.Remove(r.id);
+            bool any = goods != null && units > 0.0001f;
+            string key = "goods:" + r.id + ":";
+            if (any)
+            {
+                float value = units * goods.silverPerUnit;
+                goodsTotal += value;
+                goodsValue[goods] = (goodsValue.TryGetValue(goods, out float had) ? had : 0f) + value;
+                Expect(key + "cap", value <= Tuning.T.tributeGoodsMaxValue + 0.01f, $"{row.town}: a payment carried {value:F1} in {goods.defName}, over the cap of {Tuning.T.tributeGoodsMaxValue:F0}");
+                float kept = 1.2f * life.TargetStock(goods);
+                Expect(key + "reserve", life.Stock(goods) >= kept - 0.01f, $"{row.town}: {goods.defName} fell to {life.Stock(goods):F1} with a payment, below the {kept:F1} the town keeps");
+            }
+            bool famine = row.cell == Cell.Bot && row.famine && !row.famineOver;
+            if (famine) Expect(key + "famine", !(any && goods == LWDefOf.LW_Food), $"{row.town}: a payment carried food while its famine was on");
+            switch (ask)
+            {
+                case GoodsAsk.Keep:
+                    Expect(key + "keep", !any, $"{row.town}: a payment carried {goods?.defName} though its goods were to be kept");
+                    break;
+                case GoodsAsk.Commodity:
+                    Expect(key + "asked", !any || goods == asked, $"{row.town}: a payment asked for {asked?.defName} carried {goods?.defName}");
+                    if (famine && asked == LWDefOf.LW_Food && !any) goodsFamineShort++;
+                    break;
+                default:
+                    goodsUnasked++;
+                    break;
+            }
+        }
+
+        /// <summary>The day's ask: a held town with no request pending that can be asked is asked what the campaign is set to (with no mode, nothing).</summary>
+        private static void AskGoodsOf(TributaryRecord r, Settlement s)
+        {
+            if (goodsMode.Length == 0 || r.state != TributaryState.Held || r.goodsRequest != null || Tributaries.CannotAskGoods(r, s) != null) return;
+            if (goodsMode == "keep") Tributaries.AskGoods(r, GoodsAsk.Keep, null);
+            else Tributaries.AskGoods(r, GoodsAsk.Commodity, goodsAsked);
+            if (r.goodsRequest != null) goodsAsks++;
         }
 
         /// <summary>
@@ -768,6 +857,7 @@ namespace LivingWorld.Testing
                 Famine(row, life, day);
                 Policy(comp, row, r, s, life, day);
             }
+            AskGoodsOf(r, s);
         }
 
         /// <summary>Nothing is NaN or out of its range, for the town, its record and its client's treasury.</summary>
@@ -1808,7 +1898,7 @@ namespace LivingWorld.Testing
                 }
             }
             string seed = Environment.GetEnvironmentVariable("LIVINGWORLD_SEED");
-            Log.Message($"{Tag}run seed={(string.IsNullOrEmpty(seed) ? "livingworld" : seed)} days={AutoTest.Days} pace={LivingWorldMod.Settings.pace:F1} cells={string.Join(",", plan)} commit={Environment.GetEnvironmentVariable("LIVINGWORLD_COMMIT") ?? "-"} " +
+            Log.Message($"{Tag}run seed={(string.IsNullOrEmpty(seed) ? "livingworld" : seed)} days={AutoTest.Days} pace={LivingWorldMod.Settings.pace:F1} cells={string.Join(",", plan)} goods={(goodsMode.Length == 0 ? "auto" : goodsMode)} commit={Environment.GetEnvironmentVariable("LIVINGWORLD_COMMIT") ?? "-"} " +
                         $"tuning share={string.Join("/", Tuning.T.tributeShare)} unrest={string.Join("/", Tuning.T.tributeUnrest)} goodsMax={Tuning.T.tributeGoodsMaxValue:F0} hireShare={Tuning.T.hireShare} hirePerPoint={Tuning.T.hirePricePerPoint} warnLine={Tuning.T.tributaryWarnUnrest} revoltLine={Tuning.T.tributaryRevoltUnrest} hazard={Tuning.T.tributaryRevoltHazard}");
             foreach (Row row in rows)
             {
@@ -1879,6 +1969,10 @@ namespace LivingWorld.Testing
                         $"cleanNormalAnyLoss={target1Any} fedNormalSubjects={fed.Count} fedNormalExposure={fedExposure:F0}d fedNormalSackedRevolts={fedSackedRevolts}");
             Log.Message($"{Tag}coverage road={rows.Count(x => x.roadLaid)}/{rows.Count(x => x.roadTried)} aside={rows.Count(x => x.asideDone)}/{rows.Count(x => x.aside)} famine={rows.Count(x => x.famine)}/{rows.Count(x => x.cell == Cell.Bot)} " +
                         $"gifts={rows.Sum(x => x.gifts)} botMoves={rows.Sum(x => x.botMoves)} hires={accepted.Count}/{hires.Count} (accepted/sent; road laid/tried, aside done/tried, famine/bot towns; gifts and botMoves are counts)");
+            int unrestSamples = rows.Sum(x => x.unrestSamples);
+            Log.Message($"{Tag}goods mode={(goodsMode.Length == 0 ? "auto" : goodsMode)} asked={goodsAsks} unasked={goodsUnasked} shortPayments={Tributaries.StatAskShort} famineShort={goodsFamineShort} goodsValue={goodsTotal:F0} " +
+                        $"byCommodity={string.Join(",", goodsValue.OrderBy(kv => kv.Key.defName, StringComparer.Ordinal).Select(kv => kv.Key.defName + ":" + kv.Value.ToString("F0")))} " +
+                        $"meanUnrest={(unrestSamples == 0 ? 0f : rows.Sum(x => x.unrestSum) / unrestSamples):F2} famineTownMaxUnrest={rows.Where(x => x.famine).Select(x => x.unrestMax).DefaultIfEmpty(0f).Max():F2}");
             Log.Message($"{Tag}target1 normalMedianSurvivalDays={target1} target2 heavyWarMedianRevoltDays={target2} target3 tributeIncome={tributeIncome:F0} raidTradeIncome={raidTradeIncome:F0} recaptures={recaptures} revolts={revolts} " +
                         $"hirePricePerPoint={(charged < 0f ? "none" : charged.ToString("F2"))} hirePricePerPointUnfloored={(chargedUnfloored < 0f ? "none" : chargedUnfloored.ToString("F2"))} hiresFloored={accepted.Count(h => h.floored)}/{accepted.Count}");
         }
@@ -1984,6 +2078,10 @@ namespace LivingWorld.Testing
         }
 
         internal static void ReturnPostfix(LivingWorldComponent comp, TributaryRecord r, Settlement s, AgencyCampaign.ReturnState __state) => Safe(() => AgencyCampaign.Returned(comp, r, s, __state));
+
+        internal static void PayPrefix(TributaryRecord r) => Safe(() => AgencyCampaign.Paying(r));
+
+        internal static void DispatchPrefix(TributaryRecord r, CompSettlementLife life, int silver, CommodityDef goods, float units) => Safe(() => AgencyCampaign.Dispatched(r, life, silver, goods, units));
 
         internal static void HomePrefix(WorldParty p) => Safe(() => AgencyCampaign.ConvoyHome(p));
 

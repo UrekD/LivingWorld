@@ -26,7 +26,7 @@ namespace LivingWorld.Testing
     /// (a caravan incident opens dialogs and the world view). They are removed with their colonists as soon as their case is judged,
     /// and every case has a deadline, so nothing here can hold the run up.
     /// </summary>
-    public static class RoadChecks
+    public static partial class RoadChecks
     {
         private const string Tag = "[LivingWorld:test] roads: ";
         private static readonly List<PlanetTile> neighbourBuf = new List<PlanetTile>();
@@ -301,11 +301,11 @@ namespace LivingWorld.Testing
         // ---- Finding bare ground ----
 
         /// <summary>A chain of <paramref name="tiles"/> distinct neighbouring buildable tiles with no road links on or between them.</summary>
-        private static bool FindChain(PlanetLayer surface, int tiles, out List<int> chain, int skip = 0)
+        private static bool FindChain(PlanetLayer surface, int tiles, out List<int> chain, int skip = 0, int startLimit = int.MaxValue)
         {
             chain = null;
             int found = 0;
-            for (int start = 0; start < surface.TilesCount; start += 3)
+            for (int start = 0; start < Math.Min(surface.TilesCount, startLimit); start += 3)
             {
                 var c = new List<int> { start };
                 if (!BareTile(surface, start)) continue;
@@ -506,79 +506,6 @@ namespace LivingWorld.Testing
                 for (int i = 0; i + 1 < t.Count; i++) Roads.RestoreLink(t[i], t[i + 1], null);
             }
             if (st.edges.Count != entries) bad.Add($"roads (ledger): {st.edges.Count - entries} entries left behind");
-        }
-
-        private static RoadRoute FakeRoute(LivingWorldComponent c, RouteState state, bool decaying)
-        {
-            int id = c.NextId();
-            var r = new RoadRoute { id = id, builderId = 1_900_000_000 + id, otherId = 1_950_000_000 + id, def = LWRoadDefOf.StoneRoad.defName, state = state, decaying = decaying };
-            c.roadState.Add(r);
-            return r;
-        }
-
-        /// <summary>
-        /// A link two routes laid stays while the other one is kept up; a player's link is never lowered; both let go of it. Two routes
-        /// that wear out in the same check lower their shared link by exactly one tier, whatever the order they are listed in.
-        /// </summary>
-        private static void Claims(List<string> bad, LivingWorldComponent c)
-        {
-            PlanetLayer surface = Find.WorldGrid.Surface;
-            RoadState st = c.roadState;
-            if (!FindChain(surface, 3, out List<int> t))
-            {
-                Log.Message(Tag + "no bare chain for the claim cases");
-                return;
-            }
-            RoadRoute a = FakeRoute(c, RouteState.Finished, decaying: true), b = FakeRoute(c, RouteState.Finished, decaying: true);
-            long shareKey = Roads.EdgeKey(t[0], t[1]);
-            void LayShared()
-            {
-                Roads.RestoreLink(t[0], t[1], null);
-                Roads.LaySegment(t[0], t[1], LWRoadDefOf.DirtRoad, a.id); // A lays dirt, B upgrades it to stone: both claim it
-                Roads.LaySegment(t[0], t[1], LWRoadDefOf.StoneRoad, b.id);
-            }
-            try
-            {
-                // Both wearing out, due in the same check: one tier per check, in either listing order.
-                foreach (bool reversed in new[] { false, true })
-                {
-                    LayShared();
-                    RoadEdge shared = st.Edge(shareKey);
-                    if (shared == null || shared.claims.Count != 2) bad.Add("roads (claims): the link is not claimed by both routes");
-                    var due = reversed ? new List<RoadRoute> { b, a } : new List<RoadRoute> { a, b };
-                    Roads.DecayDue(st, due);
-                    if (Raw(surface, t[0], t[1]) != LWRoadDefOf.DirtRoad) bad.Add($"roads (claims): two routes wearing out together lowered their shared link {(reversed ? "(reversed)" : "")} to {Raw(surface, t[0], t[1])?.defName ?? "nothing"}, not by exactly one tier");
-                    Roads.DecayDue(st, due);
-                    if (Raw(surface, t[0], t[1]) != LWRoadDefOf.DirtPath) bad.Add("roads (claims): the second check did not lower the shared link by one more tier");
-                    Roads.DecayDue(st, due);
-                    if (Raw(surface, t[0], t[1]) != null || st.Edge(shareKey) != null || a.claimed.Count != 0 || b.claimed.Count != 0)
-                        bad.Add("roads (claims): the third check did not take the shared link down to nothing and let both routes go");
-                }
-                // Only A wears out while B is kept up: A lets go, the link stays.
-                LayShared();
-                b.decaying = false;
-                Roads.DecayDue(st, new List<RoadRoute> { a });
-                RoadEdge kept = st.Edge(shareKey);
-                if (Raw(surface, t[0], t[1]) != LWRoadDefOf.StoneRoad) bad.Add("roads (claims): a decaying route lowered a link another route keeps up");
-                if (a.claimed.Count != 0 || kept == null || kept.claims.Contains(a.id) || !kept.claims.Contains(b.id)) bad.Add("roads (claims): the decaying route did not let go of the link (or the keeper lost it)");
-                // The keeper wears out later: now it goes down, by one tier.
-                b.decaying = true;
-                Roads.DecayDue(st, new List<RoadRoute> { b });
-                if (Raw(surface, t[0], t[1]) != LWRoadDefOf.DirtRoad) bad.Add("roads (claims): the last route's decay did not lower the link a tier");
-                // A player's investment: the route lets go, the road stays.
-                Roads.LaySegment(t[1], t[2], LWRoadDefOf.DirtRoad, a.id);
-                Roads.LaySegment(t[1], t[2], LWRoadDefOf.StoneRoad, -1, player: true);
-                Roads.DecayDue(st, new List<RoadRoute> { a });
-                RoadEdge mine = st.Edge(Roads.EdgeKey(t[1], t[2]));
-                if (Raw(surface, t[1], t[2]) != LWRoadDefOf.StoneRoad || mine == null || !mine.player) bad.Add("roads (claims): a player's link was lowered by a route's decay");
-                if (a.claimed.Count != 0) bad.Add("roads (claims): the route still holds a link a player built");
-            }
-            finally
-            {
-                st.Drop(a);
-                st.Drop(b);
-                for (int i = 0; i + 1 < t.Count; i++) Roads.RestoreLink(t[i], t[i + 1], null);
-            }
         }
 
         // ---- NPC route ----
@@ -949,6 +876,7 @@ namespace LivingWorld.Testing
             if (LivingWorldMod.Settings.simulateEconomy) Log.Message($"{Tag}roads off world: {st.traffic.Count} pairs with traffic (counted with roads off, the economy on){(st.traffic.Count == 0 ? ", NONE: nothing was delivered yet, or counting is gated on roads again" : "")}");
             foreach (Caravan car in Find.WorldObjects.Caravans)
                 if (car.GetComponent<CompRoadBuilder>()?.HasJob == true) bad.Add("roads (off world): a caravan still has a road job");
+            if (AutoTest.Plan == "normal") InspectRoadsOff(bad);
         }
 
         // ---- Merge and removal ----
@@ -1515,8 +1443,12 @@ namespace LivingWorld.Testing
                 return;
             }
             var laid = new List<(int a, int b)>();
+            var medicine = LWDefOf.LW_Medicine;
             try
             {
+                LWDefOf.LW_Medicine = null;
+                LivingWorldStartup.RefreshSimulationReady();
+                if (LivingWorldStartup.SimulationReady || RoadContracts.Active) bad.Add("roads (drawn): economic work admitted without medicine");
                 Roads.WorldRenderedOverride = true; // the world view is open: only an urgent change may pass the throttle
                 Roads.ResetRedrawThrottle();
                 layer.RegenerateNow();
@@ -1529,7 +1461,7 @@ namespace LivingWorld.Testing
                     else laid.Add((chain[i], chain[i + 1]));
                 }
                 int redraws = Roads.StatRedraws;
-                Roads.FlushRedraw();
+                LivingWorldComponent.Instance.WorldComponentTick();
                 if (Roads.StatRedraws != redraws + 1 || !layer.Dirty) bad.Add($"roads (drawn): after a player's links and a flush the roads layer is {(layer.Dirty ? "dirty" : "clean")} ({Roads.StatRedraws - redraws} invalidations)");
                 layer.RegenerateNow();
                 CountVerts(layer, surface, centres, out int after, out int nearAfter);
@@ -1539,6 +1471,8 @@ namespace LivingWorld.Testing
             }
             finally
             {
+                LWDefOf.LW_Medicine = medicine;
+                LivingWorldStartup.RefreshSimulationReady();
                 for (int i = laid.Count - 1; i >= 0; i--) Roads.RestoreLink(laid[i].a, laid[i].b, null);
                 Roads.WorldRenderedOverride = false; // the view is "hidden": the layer is marked at once, so the next rebuild drops the fixture
                 Roads.FlushRedraw();
@@ -3540,7 +3474,7 @@ namespace LivingWorld.Testing
 
         public static void Postfix(List<IIncidentTarget> __result)
         {
-            if (AutoTest.Active) __result.RemoveAll(t => t is Caravan c && RoadChecks.IsTestCaravan(c));
+            if (AutoTest.Active) __result?.RemoveAll(t => t is Caravan c && RoadChecks.IsTestCaravan(c));
         }
     }
 }

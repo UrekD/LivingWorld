@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_FactionNews_Latest>Latest recorded news · {0}</LW_FactionNews_Latest>
+  <LW_FactionNews_Quiet>No recent report on record.</LW_FactionNews_Quiet>
+  <LW_Faction_PlayerRelationNoGoodwill>Toward you: {0}</LW_Faction_PlayerRelationNoGoodwill>
+</LanguageData>

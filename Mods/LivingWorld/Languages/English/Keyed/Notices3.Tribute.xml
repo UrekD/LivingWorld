@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_TributeDemandTimedText>Pay {AMOUNT} silver within {DAYS} days of this demand.\n\nA messenger from {ORIGIN} delivered this demand. {FACTION} offered a truce for a season in exchange.\n\nSilence counts as refusal. Refusing risks a reprisal no sooner than {MINDAYS} days after refusal.</LW_TributeDemandTimedText>
+  <LW_TributeDemandUntimedText>Pay {AMOUNT} silver in tribute.\n\nA messenger from {ORIGIN} delivered this demand. {FACTION} offered a truce for a season in exchange.\n\nRefusing risks a reprisal no sooner than {MINDAYS} days after refusal.</LW_TributeDemandUntimedText>
+</LanguageData>

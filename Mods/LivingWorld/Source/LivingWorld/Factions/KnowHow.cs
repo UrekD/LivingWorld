@@ -24,15 +24,28 @@ namespace LivingWorld
         public static TechLevel Effective(Faction f)
         {
             if (f?.def == null) return TechLevel.Undefined;
-            TechLevel baseTech = f.def.techLevel;
-            FactionState fs = LivingWorldComponent.Instance?.StateFor(f);
-            if (fs == null || fs.techBonus <= 0 || baseTech < TechLevel.Neolithic) return baseTech;
-            return (TechLevel)Mathf.Min((int)baseTech + fs.techBonus, (int)TechLevel.Ultra);
+            return Effective(f, LivingWorldComponent.Instance?.StateFor(f)?.techBonus ?? 0);
         }
 
-        private static bool CanLearn(FactionState fs) =>
+        private static TechLevel Effective(Faction f, int bonus)
+        {
+            TechLevel baseTech = f.def.techLevel;
+            if (bonus <= 0 || baseTech < TechLevel.Neolithic) return baseTech;
+            // World Tech Level's cap (Archotech without it): never below the faction's own kind.
+            return (TechLevel)Mathf.Min(Mathf.Min((int)baseTech + bonus, (int)TechLevel.Ultra), Mathf.Max((int)baseTech, (int)WtlCompat.Cap(f)));
+        }
+
+        /// <summary>The ages the faction stands above its kind: the learned bonus, held to the world's level under World Tech Level.</summary>
+        internal static int EffectiveBonus(Faction f)
+        {
+            int bonus = LivingWorldComponent.Instance?.StateFor(f)?.techBonus ?? 0;
+            return WtlCompat.Active && f?.def != null ? Mathf.Max(0, (int)Effective(f) - (int)f.def.techLevel) : bonus;
+        }
+
+        internal static bool CanLearn(FactionState fs) =>
             fs.faction != null && !fs.faction.defeated && fs.faction.def.techLevel >= TechLevel.Neolithic && fs.techBonus < MaxBonus
-            && (int)fs.faction.def.techLevel + fs.techBonus < (int)TechLevel.Ultra;
+            && (int)fs.faction.def.techLevel + fs.techBonus < (int)TechLevel.Ultra
+            && (int)fs.faction.def.techLevel + fs.techBonus < (int)WtlCompat.Cap(fs.faction);
 
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
@@ -130,15 +143,28 @@ namespace LivingWorld
         public static string Label(FactionState fs)
         {
             Faction f = fs.faction;
-            string s = f.def.techLevel.ToStringHuman().CapitalizeFirst();
-            if (fs.techBonus > 0) s += " → " + Effective(f).ToStringHuman();
+            TechLevel baseTech = f.def.techLevel, effective = Effective(f, fs.techBonus);
+            string s = baseTech.ToStringHuman().CapitalizeFirst();
+            if ((WtlCompat.Active ? (int)effective - (int)baseTech : fs.techBonus) > 0) s += " → " + effective.ToStringHuman();
             if (CanLearn(fs) && fs.techProgress >= 0.05f)
-                s += " " + "LW_KnowHow_Learning".Translate(((TechLevel)((int)Effective(f) + 1)).ToStringHuman(), fs.techProgress.ToStringPercent()).Resolve();
+                s += " " + "LW_KnowHow_Learning".Translate(((TechLevel)((int)effective + 1)).ToStringHuman(), fs.techProgress.ToStringPercent()).Resolve();
             return s;
         }
 
         /// <summary>Strength factor in battle from know-how above the faction's kind.</summary>
-        public static float BattleFactor(Faction f) => 1f + 0.15f * (LivingWorldComponent.Instance?.StateFor(f)?.techBonus ?? 0);
+        public static float BattleFactor(Faction f) => 1f + 0.15f * EffectiveBonus(f);
+
+        /// <summary>The faction can still learn an age (a colonist may teach it: Story/Abroad.cs).</summary>
+        internal static bool Teachable(FactionState fs) => fs != null && CanLearn(fs);
+
+        /// <summary>A colonist taught the faction: its progress toward the next age rises by <paramref name="amount"/> (an age at 1). Returns what was added (0 when it cannot learn).</summary>
+        internal static float Teach(LivingWorldComponent comp, FactionState fs, float amount)
+        {
+            if (fs == null || !CanLearn(fs) || amount <= 0f) return 0f;
+            fs.techProgress += amount;
+            if (fs.techProgress >= 1f) Advance(comp, fs);
+            return amount;
+        }
     }
 
     /// <summary>
@@ -177,7 +203,7 @@ namespace LivingWorld
                     && d.IsRangedWeapon == ranged && d.tradeability != Tradeability.None && !d.destroyOnDrop && d.BaseMarketValue < 2500f
                     && !d.defName.EndsWith("_Unique") && (d.comps == null || !d.comps.Any(c => c.compClass?.Name == "CompUniqueWeapon")) // no named unique weapons
                     && d.weaponTags.Any(common.Contains) // gear ordinary factions carry
-                    && (d.Verbs == null || !d.Verbs.Any(v => v.verbClass?.Name == "Verb_ShootOneUse"))) // no single-use launchers
+                    && (d.Verbs == null || !d.Verbs.Any(v => v.verbClass?.Name == "Verb_ShootOneUse" || CeCompat.OneUseVerb(v.verbClass)))) // no single-use launchers
                     list.Add(d);
             candidates[(tech, ranged)] = list;
             return list;
@@ -186,29 +212,39 @@ namespace LivingWorld
         public static void Notify_RaidLordMade(Verse.AI.Group.Lord lord)
         {
             FactionState fs = LivingWorldComponent.Instance?.StateFor(lord.faction);
-            if (fs == null || fs.techBonus <= 0) return;
+            int bonus = KnowHow.EffectiveBonus(lord.faction);
+            if (fs == null || bonus <= 0) return;
             TechLevel tech = KnowHow.Effective(lord.faction);
             int upgraded = 0;
             foreach (Pawn p in lord.ownedPawns)
-                if (p.RaceProps.Humanlike && Rand.Chance(0.35f * fs.techBonus) && Upgrade(p, tech)) upgraded++;
+                if (p.RaceProps.Humanlike && Rand.Chance(0.35f * bonus) && Upgrade(p, tech)) upgraded++;
             if (upgraded > 0 && Testing.AutoTest.Active) LWLog.Message($"[raid gear] {lord.faction.Name}: {upgraded} raiders carry {tech.ToStringHuman()} weapons");
         }
 
         /// <summary>Swaps the pawn's weapon for one of the given age; true if it changed.</summary>
         public static bool Upgrade(Pawn p, TechLevel tech)
         {
+            // Combat Extended active but its ammo members gone: a gun swapped in would be empty.
+            if (CeCompat.Expected && !CeCompat.AmmoReady) return false;
             ThingWithComps old = p.equipment?.Primary;
             if (old == null || old.def.techLevel >= tech) return false;
             // The most advanced age that has such weapons, at or below what they know (vanilla has no ultra guns).
             List<ThingDef> list = null;
             // Within reason: at most five times the old weapon's worth (a rifle becomes a charge rifle, not a doomsday launcher).
             float cap = Mathf.Max(200f, old.def.BaseMarketValue * 5f);
-            for (TechLevel t = tech; t > old.def.techLevel && (list == null || list.Count == 0); t--) list = Candidates(t, old.def.IsRangedWeapon).Where(d => d.BaseMarketValue <= cap && HarCompat.CanEquip(d, p.def)).ToList();
+            for (TechLevel t = tech; t > old.def.techLevel && (list == null || list.Count == 0); t--) list = Candidates(t, old.def.IsRangedWeapon).Where(d => d.BaseMarketValue <= cap && HarCompat.CanEquip(d, p.def) && WtlCompat.Allows(d, p.Faction)).ToList();
             if (list == null || list.Count == 0 || !list.TryRandomElementByWeight(d => 1f / (1f + d.BaseMarketValue / 200f), out ThingDef def)) return false;
             ThingDef stuff = def.MadeFromStuff ? GenStuff.DefaultStuffFor(def) : null;
             var weapon = (ThingWithComps)ThingMaker.MakeThing(def, stuff);
+            // Combat Extended loads a gun only in its own generation; a gun it cannot load never replaces the old one.
+            if (!CeCompat.PrepareWeapon(p, weapon))
+            {
+                weapon.Destroy();
+                return false;
+            }
             p.equipment.DestroyEquipment(old);
             p.equipment.AddEquipment(weapon);
+            CeCompat.AfterWeaponSwap(p, weapon);
             StatUpgrades++;
             return true;
         }

@@ -59,6 +59,12 @@ namespace LivingWorld
             return home == cachedTile && now - cachedTick < GenDate.TicksPerDay ? cachedReach : ComputeReach(home);
         }
 
+        internal static bool TryCachedReach(PlanetTile home, out float reach)
+        {
+            reach = cachedReach;
+            return cachedTick >= 0 && home == cachedTile && Find.TickManager.TicksGame - cachedTick < GenDate.TicksPerDay;
+        }
+
         private static float ComputeReach(PlanetTile home)
         {
             distances.Clear();

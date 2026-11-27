@@ -11,7 +11,7 @@ namespace LivingWorld
     /// peace (with a gift), a call to arms against a common enemy, or a demand for tribute. The answer is decided on
     /// arrival from the faction's state (weariness, grudges, strength, temperament) and the envoy walks back.
     /// </summary>
-    public static class PlayerDiplomacy
+    public static partial class PlayerDiplomacy
     {
         public const int CooldownTicks = GenDate.TicksPerDay * 15;
         /// <summary>After a tribute was paid, the next demand to the same faction waits this long.</summary>
@@ -26,10 +26,23 @@ namespace LivingWorld
 
         public static bool IsPlayerMission(EnvoyMission m) => m >= EnvoyMission.PlayerPeace;
 
-        public static bool Enabled => LivingWorldMod.Settings.simulateDiplomacy && LivingWorldMod.Settings.worldParties;
+        public static bool Enabled => LivingWorldMod.Settings.simulateDiplomacy && LivingWorldMod.Settings.worldParties && PartyBudget.CanMake(LWPartyDefOf.LW_Envoy);
 
         /// <summary>A goodwill situation (ideology, …) holds the faction below the line where hostility ends.</summary>
         public static bool PeaceCapped(Faction f) => Find.GoodwillSituationManager.GetMaxGoodwill(f) < 0;
+
+        internal static bool LivePreviewTown(Settlement town, Faction owner) =>
+            town is { Spawned: true, Destroyed: false } && town.Faction == owner && Invitations.TrySurfaceTile(town.Tile, out _);
+
+        internal static Map DeskHome()
+        {
+            // Match the legacy selection and validate its payer before using it.
+            Map home;
+            try { home = Neighbourhood.Home; }
+            catch (KeyNotFoundException) { return null; }
+            return home?.Parent is Settlement town && LivePreviewTown(town, Faction.OfPlayer)
+                && town.Map == home && town.Tile == home.Tile ? home : null;
+        }
 
         /// <summary>Why the colony cannot send an envoy to this faction now (null: it can).</summary>
         public static string CannotSend(Faction f)
@@ -40,47 +53,65 @@ namespace LivingWorld
             if (home == null || home.Parent is not Settlement) return "LW_Dipl_NoColony".Translate();
             if (f == null || f.IsPlayer || f.defeated || !f.HasGoodwill || f.def.permanentEnemy) return "LW_Dipl_NoTalk".Translate();
             FactionState fs = LivingWorldComponent.Instance.StateFor(f);
+            return EnvoyBlocker(f, fs) ?? (Destination(f, home) == null ? "LW_Dipl_NoRoute".Translate().Resolve() : null);
+        }
+
+        internal static string EnvoyBlocker(Faction f, FactionState fs)
+        {
             if (fs == null || fs.settlements.Count == 0) return "LW_Dipl_NoTowns".Translate();
             if (EnvoyTo(f) is WorldParty envoy) return EnvoyStatus(envoy);
             int wait = fs.lastPlayerEnvoyTick + CooldownTicks - Find.TickManager.TicksGame;
             if (wait > 0) return "LW_Dipl_Cooldown".Translate(wait.ToStringTicksToPeriod());
-            if (Destination(f, home) == null) return "LW_Dipl_NoRoute".Translate();
             return null;
         }
 
         /// <summary>The colony's envoy dealing with this faction (going there or coming back), if any. A mercenary on contract
-        /// is not an envoy: it does not keep the colony from sending one.</summary>
+        /// is not an envoy, nor is a colonist abroad: neither keeps the colony from sending one.</summary>
         public static WorldParty EnvoyTo(Faction f)
         {
             foreach (WorldParty p in WorldParty.All)
-                if (p.kind == LWPartyDefOf.LW_Envoy && p.Faction == Faction.OfPlayer && p.targetFactionId == f.loadID && p.mission != (byte)EnvoyMission.PlayerMercenary && !p.Destroyed) return p;
+                if (p != null && p.kind == LWPartyDefOf.LW_Envoy && p.Faction == Faction.OfPlayer && p.targetFactionId == f.loadID && p.mission != (byte)EnvoyMission.PlayerMercenary && !Abroad.IsAbroadMission((EnvoyMission)p.mission) && !p.Destroyed) return p;
             return null;
         }
 
         /// <summary>"Your envoy (peace offer) reaches Tarn in 9 hours" / "… is coming home with 300 silver, back in 5 hours".</summary>
         public static string EnvoyStatus(WorldParty p)
         {
-            string mission = ("LW_Dipl_MissionShort_" + (EnvoyMission)p.mission).Translate().Resolve();
-            string eta = p.TicksToArrive().ToStringTicksToPeriod();
-            if (p.phase == PartyPhase.Outbound) return "LW_Dipl_EnvoyGoing".Translate(mission, p.Destination?.Label ?? "?", eta).Resolve();
+            bool returning = p.phase == PartyPhase.Returning;
+            var missionKind = (EnvoyMission)p.mission;
+            var goal = returning ? p.Origin : p.Destination as Settlement;
+            if (!(returning || p.phase == PartyPhase.Outbound) || !p.Spawned
+                || !IsPlayerMission(missionKind) || !System.Enum.IsDefined(missionKind)
+                || !LivePreviewTown(goal, returning ? Faction.OfPlayer : LivingWorldComponent.Instance?.FactionById(p.targetFactionId)))
+                return "LW_Dipl_EnvoyAlreadyThere".Translate();
+            int ticks = p.EstimateArrivalForKnownDestination(goal.Tile);
+            if (ticks < 0)
+                return "LW_Dipl_EnvoyAlreadyThere".Translate();
+            string mission = ("LW_Dipl_MissionShort_" + missionKind).Translate().Resolve();
+            string eta = ticks.ToStringTicksToPeriod();
+            if (!returning) return "LW_Dipl_EnvoyGoing".Translate(mission, goal.Label, eta).Resolve();
             return (p.silver >= 1f ? "LW_Dipl_EnvoyReturningSilver".Translate(mission, Mathf.RoundToInt(p.silver), eta) : "LW_Dipl_EnvoyReturning".Translate(mission, eta)).Resolve();
         }
 
         /// <summary>The faction's town the envoy walks to: the nearest one the colony can reach.</summary>
-        public static Settlement Destination(Faction f, Map home)
+        public static Settlement Destination(Faction f, Map home) =>
+            Destination(f, home, LivingWorldComponent.Instance.StateFor(f), preview: false);
+
+        internal static Settlement Destination(Faction f, Map home, FactionState fs, bool preview)
         {
-            FactionState fs = LivingWorldComponent.Instance.StateFor(f);
             Settlement best = null;
             float bestD = float.MaxValue;
             if (fs == null) return null;
             foreach (CompSettlementLife s in fs.settlements)
             {
-                if (!s.Active || s.Settlement.Tile.Layer != home.Tile.Layer) continue;
-                float d = Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile);
-                if (d < bestD && Find.WorldReachability.CanReach(home.Tile, s.Settlement.Tile))
+                Settlement town = s?.Settlement;
+                if (town == null || town.Faction != f || !s.Active
+                    || (preview ? !LivePreviewTown(town, f) : town.Tile.Layer != home.Tile.Layer)) continue;
+                float d = Find.WorldGrid.ApproxDistanceInTiles(home.Tile, town.Tile);
+                if (d < bestD && Find.WorldReachability.CanReach(home.Tile, town.Tile))
                 {
                     bestD = d;
-                    best = s.Settlement;
+                    best = town;
                 }
             }
             return best;
@@ -90,43 +121,34 @@ namespace LivingWorld
         /// What the colony could field, as other factions see it: its fighters' combat power (colonists, mechs), not the
         /// storyteller's threat points (those grow with difficulty settings, which would make bullying cheaper).
         /// </summary>
-        internal static float ColonyPoints()
+        internal static float ColonyPoints() => ColonyPoints(Neighbourhood.Home);
+
+        private static float ColonyPoints(Map home)
         {
             float might = 0f;
-            if (Neighbourhood.Home is Map m)
-                foreach (Pawn p in m.mapPawns.PawnsInFaction(Faction.OfPlayer))
+            if (home != null)
+                foreach (Pawn p in home.mapPawns.PawnsInFaction(Faction.OfPlayer))
                     if (p.Spawned && !p.Downed && !p.Dead && (p.IsFreeColonist || p.RaceProps.IsMechanoid)) might += Mathf.Max(30f, p.kindDef.combatPower) * 2f;
             return Mathf.Max(100f, might);
-        }
-
-        // ---- Peace -------------------------------------------------------------------------------------------
-
-        public static int SuggestedGift()
-        {
-            float wealth = Neighbourhood.Home?.wealthWatcher.WealthTotal ?? 0f;
-            return Mathf.RoundToInt(Mathf.Clamp(200f + wealth * 0.01f, 300f, 2500f) / 50f) * 50;
-        }
-
-        public static float PeaceChance(Faction f, int gift)
-        {
-            FactionState fs = LivingWorldComponent.Instance.StateFor(f);
-            if (fs == null || !f.HostileTo(Faction.OfPlayer) || PeaceCapped(f)) return 0f;
-            float grudge = Mathf.Min(0.4f, Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer) / 150f);
-            float mightier = Mathf.Clamp((fs.strength / ColonyPoints() - 3f) / 20f, 0f, 0.25f);
-            float giftBonus = gift <= 0 ? 0f : 0.45f * gift / (gift + SuggestedGift());
-            float temper = (fs.TraitFactor(t => t.treatyKeeping) - 1f) * 0.3f + (fs.TraitFactor(t => t.playerTolerance) - 1f) * 0.3f;
-            return Mathf.Clamp(0.1f + 0.5f * fs.warWeariness + giftBonus - grudge - mightier + temper, 0.05f, 0.9f);
         }
 
         // ---- Call to arms ------------------------------------------------------------------------------------
 
         /// <summary>Enemies of the colony an ally could be asked to march against.</summary>
-        public static IEnumerable<Faction> CallToArmsTargets(Faction ally)
+        public static IEnumerable<Faction> CallToArmsTargets(Faction ally) => CallToArmsTargets(ally, preview: false);
+
+        internal static IEnumerable<Faction> CallToArmsTargets(Faction ally, bool preview)
         {
             if (ally.PlayerRelationKind != FactionRelationKind.Ally) yield break;
             foreach (FactionState fs in LivingWorldComponent.Instance.factionStates)
-                if (CallToArmsValid(ally, fs.faction)) yield return fs.faction;
+                if ((!preview || PreviewEnemy(ally, fs)) && CallToArmsValid(ally, fs?.faction)) yield return fs.faction;
         }
+
+        internal static bool PreviewEnemy(Faction contact, FactionState state) =>
+            state?.faction is { def: not null, IsPlayer: false } enemy && enemy != contact
+            && LivingWorldComponent.Instance.ExistingStateFor(enemy) == state
+            && enemy.RelationWith(Faction.OfPlayer, allowNull: true) != null
+            && contact.RelationWith(enemy, allowNull: true) != null;
 
         /// <summary>The ally can still be asked to march on this enemy (checked when asking and again on arrival).</summary>
         public static bool CallToArmsValid(Faction ally, Faction enemy)
@@ -182,6 +204,7 @@ namespace LivingWorld
             Map home = Neighbourhood.Home;
             if (CannotSend(f) != null) return null;
             dest ??= Destination(f, home);
+            if (dest == null || dest.Faction != f) return null;
             if (gift > 0)
             {
                 if (Demands.ColonySilver(home) < gift) return null;
@@ -294,7 +317,7 @@ namespace LivingWorld
         private static void AnswerCallToArms(LivingWorldComponent comp, WorldParty p, Faction ally, FactionState a, Faction enemy)
         {
             FactionState e = enemy == null ? null : comp.StateFor(enemy);
-            if (a == null || e == null || !CallToArmsValid(ally, enemy))
+            if (a == null || e == null || !CallToArmsValid(ally, enemy) || !comp.CanAllocate)
             {
                 Letter(p, "LW_Dipl_CallMootLabel", "LW_Dipl_CallMootText", ally, LetterDefOf.NeutralEvent, 0, enemy);
                 return;
@@ -306,8 +329,7 @@ namespace LivingWorld
             }
             if (!ally.HostileTo(enemy))
             {
-                Diplomacy.DeclareWar(comp, ally, enemy, "LW_WarCause_PlayerCall".Translate(Faction.OfPlayer.Name).Resolve());
-                if (!ally.HostileTo(enemy))
+                if (Diplomacy.DeclareWar(comp, ally, enemy, "LW_WarCause_PlayerCall".Translate(Faction.OfPlayer.Name).Resolve(), idsForCaller: 1) == null)
                 {
                     Letter(p, "LW_Dipl_CallMootLabel", "LW_Dipl_CallMootText", ally, LetterDefOf.NeutralEvent, 0, enemy);
                     return;
@@ -339,10 +361,12 @@ namespace LivingWorld
                         from = s;
                     }
                 }
-            if (from != null) Military.Attack(comp, a, from, target, from.garrison * 0.6f);
             Diplomacy.AddGrudge(e, Faction.OfPlayer, 20f, "LW_Grudge_CalledAllies".Translate(ally.Name).Resolve());
             Record(comp, LWChronicleDefOf.LW_PlayerCallToArms, ally, 0, enemy);
-            Letter(p, "LW_Dipl_CallYesLabel", from != null ? "LW_Dipl_CallYesText" : "LW_Dipl_CallYesNoArmyText", ally, LetterDefOf.PositiveEvent, 0, enemy,
+            // A battle can itself write history. Complete the envoy's deed before sending the band.
+            bool march = from != null && comp.CanAllocate;
+            if (march) Military.Attack(comp, a, from, target, from.garrison * 0.6f);
+            Letter(p, "LW_Dipl_CallYesLabel", march ? "LW_Dipl_CallYesText" : "LW_Dipl_CallYesNoArmyText", ally, LetterDefOf.PositiveEvent, 0, enemy,
                 target?.Settlement.Label);
         }
 
@@ -399,15 +423,13 @@ namespace LivingWorld
         public static void Notify_Home(WorldParty p)
         {
             Map map = (p.Origin as MapParent)?.Map ?? Neighbourhood.Home;
+            int silver = Mathf.RoundToInt(p.silver);
+            // Keep passengers in stock if a placement exception interrupts the return.
+            bool paid = p.TryPlaceSilver(map, out Thing delivered);
             // Mercenaries walk back in (with no home map they go on as a caravan when the party is removed).
             foreach (Pawn back in p.Disembark(map))
                 Messages.Message("LW_Merc_Back".Translate(back.Named("PAWN")), back, MessageTypeDefOf.PositiveEvent);
-            int silver = Mathf.RoundToInt(p.silver);
-            if (silver <= 0 || map == null) return;
-            Thing t = ThingMaker.MakeThing(ThingDefOf.Silver);
-            t.stackCount = silver;
-            GenPlace.TryPlaceThing(t, DropCellFinder.TradeDropSpot(map), map, ThingPlaceMode.Near);
-            Messages.Message("LW_Dipl_EnvoyHome".Translate(silver), new LookTargets(t), MessageTypeDefOf.PositiveEvent);
+            if (paid) Messages.Message("LW_Dipl_EnvoyHome".Translate(silver), new LookTargets(delivered), MessageTypeDefOf.PositiveEvent);
         }
 
         private static void Letter(WorldParty p, string label, string text, Faction f, LetterDef def, int silver = 0, Faction other = null, string town = null)

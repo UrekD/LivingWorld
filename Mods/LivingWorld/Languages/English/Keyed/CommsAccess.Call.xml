@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Radio_Action>Call on radio</LW_Radio_Action>
+  <LW_Radio_CallerTitle>Choose a colonist to call {FACTION} from {HOME}</LW_Radio_CallerTitle>
+  <LW_Radio_Caller>{PAWN}</LW_Radio_Caller>
+  <LW_Radio_CallerDuplicate>{PAWN} ({ID})</LW_Radio_CallerDuplicate>
+  <LW_Radio_NoHome>Calling from Chronicle is unavailable on this map.</LW_Radio_NoHome>
+  <LW_Radio_NoConsole>No stock comms console is available to Chronicle here.</LW_Radio_NoConsole>
+  <LW_Radio_NoPower>No stock comms console available to Chronicle has usable power.</LW_Radio_NoPower>
+  <LW_Radio_NoPair>No eligible colonist can operate a powered console available to Chronicle.</LW_Radio_NoPair>
+  <LW_Radio_UnavailableFaction>This faction is unavailable from Chronicle.</LW_Radio_UnavailableFaction>
+  <LW_Radio_UnavailableLeader>This faction's leader is unavailable.</LW_Radio_UnavailableLeader>
+  <LW_Radio_StaleChoice>This radio choice is no longer available.</LW_Radio_StaleChoice>
+  <LW_Radio_NativeVeto>The radio call is unavailable.</LW_Radio_NativeVeto>
+</LanguageData>

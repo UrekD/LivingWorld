@@ -13,8 +13,10 @@ namespace LivingWorld
         public override void Draw(Rect rect)
         {
             var factions = new List<Faction> { Faction.OfPlayer };
+            var owners = new HashSet<Faction>();
+            foreach (var town in LiveSettlements()) owners.Add(town.Settlement.Faction);
             foreach (FactionState fs in LivingWorldComponent.Instance.factionStates)
-                if (fs.faction != null && !fs.faction.defeated && fs.settlements.Count > 0) factions.Add(fs.faction);
+                if (fs.faction != null && !fs.faction.defeated && owners.Contains(fs.faction)) factions.Add(fs.faction);
             int n = factions.Count;
             float nameW = 170f;
             float cell = Mathf.Min(64f, (rect.width - nameW) / Mathf.Max(1, n));

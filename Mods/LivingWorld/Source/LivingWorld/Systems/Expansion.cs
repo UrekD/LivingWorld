@@ -31,9 +31,10 @@ namespace LivingWorld
                     if (s.population > s.populationCapacity * 0.45f && s.prosperity > 0.38f && s.famineDays == 0 && (origin == null || s.population > origin.population)) origin = s;
                 if (origin == null || !TryFindSite(f, origin.Settlement.Tile, out PlanetTile site)) continue;
                 float people = Mathf.Max(Tuning.T.minPopulation, origin.population * 0.12f);
+                bool travel = PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Settlers);
                 origin.population -= people;
                 fs.treasury -= 500f;
-                if (PartyBudget.CanLaunchNpc())
+                if (travel)
                 {
                     WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Settlers, f, origin.Settlement, null, site);
                     p.population = people;

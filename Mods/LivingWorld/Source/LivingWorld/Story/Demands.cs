@@ -32,11 +32,12 @@ namespace LivingWorld
 
     /// <summary>
     /// The world asks things of the colony: allies at war want an enemy settlement destroyed (silver and friendship),
-    /// strong hostile neighbours demand tribute (pay and their raids go elsewhere for a while, refuse and they march).
+    /// strong hostile neighbours demand tribute (pay for a truce or risk a reprisal).
     /// </summary>
     public static class Demands
     {
         public const float Range = 20f;
+        private const int TributeDeadlineDays = 2;
 
         public static void DailyCheck(LivingWorldComponent comp)
         {
@@ -168,16 +169,36 @@ namespace LivingWorld
             }
         }
 
-        public static ChoiceLetter_TributeDemand ForceTribute(Faction f, Settlement near, int amount)
+        public static ChoiceLetter_TributeDemand ForceTribute(Faction f, Settlement near, int amount) =>
+            SendTributeDemand(f, near, amount, timed: false);
+
+        internal static ChoiceLetter_TributeDemand SendTributeDemand(Faction f, Settlement near, int amount, bool timed)
         {
             var letter = (ChoiceLetter_TributeDemand)LetterMaker.MakeLetter(LWLetterDefOf.LW_TributeDemand);
             letter.Label = "LW_TributeLabel".Translate(f.Name);
-            letter.Text = "LW_TributeText".Translate(f.NameColored.Named("FACTION"), near.Label.Named("ORIGIN"), amount.Named("AMOUNT"));
+            letter.Text = TributeDemandText(f, near, amount, timed);
+            if (timed)
+            {
+                letter.lookTargets = near;
+                letter.relatedFaction = f;
+            }
             letter.faction = f;
             letter.amount = amount;
             letter.homeId = near.ID;
+            if (timed) letter.StartTimeout(GenDate.TicksPerDay * TributeDeadlineDays);
             Find.LetterStack.ReceiveLetter(letter);
             return letter;
+        }
+
+        private static TaggedString TributeDemandText(Faction faction, Settlement origin, int amount, bool timed)
+        {
+            var issuer = faction.NameColored.Named("FACTION");
+            var town = origin.Label.Named("ORIGIN");
+            var silver = amount.Named("AMOUNT");
+            var reprisal = Revenge.MinDelayDays.Named("MINDAYS");
+            return timed
+                ? "LW_TributeDemandTimedText".Translate(silver, TributeDeadlineDays.Named("DAYS"), town, issuer, reprisal)
+                : "LW_TributeDemandUntimedText".Translate(silver, town, issuer, reprisal);
         }
 
         private static void TryTributeDemand(LivingWorldComponent comp, Map home, int now)
@@ -193,22 +214,13 @@ namespace LivingWorld
                 if (near == null || Find.WorldGrid.ApproxDistanceInTiles(near.Tile, home.Tile) > Neighbourhood.Radius(home.Tile, Range)) continue;
                 int amount = Mathf.RoundToInt(Mathf.Clamp(home.wealthWatcher.WealthTotal * 0.02f, 200f, 3000f) / 50f) * 50;
                 comp.lastTributeTick = now;
-                var letter = (ChoiceLetter_TributeDemand)LetterMaker.MakeLetter(LWLetterDefOf.LW_TributeDemand);
-                letter.Label = "LW_TributeLabel".Translate(f.Name);
-                letter.Text = "LW_TributeText".Translate(f.NameColored.Named("FACTION"), near.Label.Named("ORIGIN"), amount.Named("AMOUNT"));
-                letter.lookTargets = near;
-                letter.relatedFaction = f;
-                letter.faction = f;
-                letter.amount = amount;
-                letter.homeId = near.ID;
-                letter.StartTimeout(GenDate.TicksPerDay * 2);
-                Find.LetterStack.ReceiveLetter(letter);
+                SendTributeDemand(f, near, amount, timed: true);
                 return;
             }
         }
     }
 
-    /// <summary>Pay the tribute (silver from the colony's stores) or refuse (they march).</summary>
+    /// <summary>Pay tribute from the colony's stores or refuse and risk a reprisal.</summary>
     public class ChoiceLetter_TributeDemand : ChoiceLetter
     {
         public Faction faction;
@@ -289,6 +301,8 @@ namespace LivingWorld
         public static LetterDef LW_Commission;
         public static LetterDef LW_TributaryWar;
         public static LetterDef LW_TributaryThreat;
+        public static LetterDef LW_CallHome;
+        public static LetterDef LW_BountyHandOver;
 
         static LWLetterDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWLetterDefOf));
     }

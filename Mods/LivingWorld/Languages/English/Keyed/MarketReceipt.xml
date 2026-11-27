@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_MarketReceipt>Market receipt</LW_MarketReceipt>
+  <LW_MarketReceipt_Stock>{0}\nSimulated market stock (units)\n{1}</LW_MarketReceipt_Stock>
+  <LW_MarketReceipt_Into>Into stock: {0} {1}</LW_MarketReceipt_Into>
+  <LW_MarketReceipt_Out>Out of stock: {0} {1}</LW_MarketReceipt_Out>
+  <LW_MarketReceipt_Merchant>{0} · {1}</LW_MarketReceipt_Merchant>
+  <LW_MarketReceipt_PleaProgress>Shortage of {0}: {1} / {2} silver delivered</LW_MarketReceipt_PleaProgress>
+  <LW_MarketReceipt_PleaComplete>Shortage of {0}: plea completed</LW_MarketReceipt_PleaComplete>
+  <LW_MarketReceipt_ShowMarket>Show market</LW_MarketReceipt_ShowMarket>
+</LanguageData>

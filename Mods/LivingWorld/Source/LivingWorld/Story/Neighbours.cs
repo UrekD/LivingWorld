@@ -12,12 +12,22 @@ namespace LivingWorld
     public static class Neighbours
     {
         public const float Range = 20f;
-        private const int MinGapTicks = GenDate.TicksPerDay * 6;
+        internal const int MinGapTicks = GenDate.TicksPerDay * 6;
         private static readonly System.Collections.Generic.List<(CompSettlementLife s, float score)> candidates = new System.Collections.Generic.List<(CompSettlementLife, float)>();
         private static readonly System.Collections.Generic.Dictionary<int, bool> able = new System.Collections.Generic.Dictionary<int, bool>();
         public static int StatSent;
+        private static bool checking;
+        internal enum SendResult { Refused, Sent, ExecutionFailed }
 
         public static void DailyCheck(LivingWorldComponent comp, bool force = false)
+        {
+            if (checking) return;
+            checking = true;
+            try { Check(comp, force); }
+            finally { checking = false; }
+        }
+
+        private static void Check(LivingWorldComponent comp, bool force)
         {
             int now = Find.TickManager.TicksGame;
             if (now - comp.lastNeighbourVisitTick < MinGapTicks) return;
@@ -63,17 +73,38 @@ namespace LivingWorld
             // Any of the friendly towns may come (the best-disposed most often), so the colony gets to know several.
             CompSettlementLife best = candidates.RandomElementByWeight(c => c.score).s;
             Faction fac = best.Settlement.Faction;
-            comp.lastNeighbourVisitTick = now;
+            int gapBefore = comp.lastNeighbourVisitTick;
             // Merchants when they can come (some need a trade permit), visitors otherwise.
             bool trade = CanSendTraders(fac, home) && Rand.Chance(0.6f);
-            bool ok = trade && Send(IncidentDefOf.TraderCaravanArrival, Bridge.PreferredTradeSource, fac, best, home);
-            if (!ok && Bridge.CanSendVisitors(fac))
+            var result = SendFrom(comp, best, home, trade, force, now, gapBefore);
+            if (Testing.AutoTest.Active) LWLog.Message($"[neighbours] {best.Settlement.Label} ({fac.Name}) dispatch: {result}");
+        }
+
+        internal static SendResult SendFrom(LivingWorldComponent comp, CompSettlementLife from, Map home, bool trade, bool force,
+            int now, int gapBefore)
+        {
+            Settlement town = from.Settlement;
+            Faction fac = town.Faction;
+            var result = SendResult.Refused;
+            if (trade)
             {
-                trade = false;
-                ok = Send(IncidentDefOf.VisitorGroup, Bridge.PreferredVisitSource, fac, best, home);
+                comp.lastNeighbourVisitTick = now;
+                result = Send(IncidentDefOf.TraderCaravanArrival, Bridge.PreferredTradeSource, fac, town.ID, home);
             }
-            if (ok) StatSent++;
-            if (Testing.AutoTest.Active) LWLog.Message($"[neighbours] {best.Settlement.Label} ({fac.Name}) sends {(trade ? "merchants" : "visitors")}: {ok}");
+            if (result == SendResult.Refused)
+            {
+                bool canVisit = Bridge.CanSendVisitors(fac);
+                if (canVisit && !force && Invitations.TryGetSlot(from, home, now, out Invitation inv, out Map childHome))
+                {
+                    var invitation = SendInvitation(inv, from, home, childHome, now, gapBefore, trade ? now : null);
+                    if (invitation == InviteSend.Committed) return SendResult.Sent; // CommitDeparture counted it.
+                    if (invitation == InviteSend.Unbound) return SendResult.ExecutionFailed;
+                }
+                if (canVisit || !trade) comp.lastNeighbourVisitTick = now;
+                if (canVisit) result = Send(IncidentDefOf.VisitorGroup, Bridge.PreferredVisitSource, fac, town.ID, home);
+            }
+            if (result == SendResult.Sent) StatSent++;
+            return result;
         }
 
         /// <summary>
@@ -98,26 +129,73 @@ namespace LivingWorld
         internal static bool Eligible(CompSettlementLife s, Map home) => Eligible(s, home, Neighbourhood.RadiusNoStore(home.Tile, Range));
 
         /// <summary>The faction has a trader caravan it may send here (vanilla's own check: trader kinds, permits, ideology).</summary>
-        public static bool CanSendTraders(Faction f, Map home) =>
-            !f.def.caravanTraderKinds.NullOrEmpty() && IncidentDefOf.TraderCaravanArrival.Worker is IncidentWorker_TraderCaravanArrival w
-            && w.FactionCanBeGroupSource(f, new IncidentParms { target = home, faction = f });
-
-        public static bool CanSendAnyone(Faction f, Map home) => CanSendTraders(f, home) || Bridge.CanSendVisitors(f);
-
-        private static bool Send(IncidentDef def, System.Collections.Generic.Dictionary<int, int> preferred, Faction fac, CompSettlementLife from, Map home)
+        public static bool CanSendTraders(Faction f, Map home)
         {
-            IncidentParms parms = StorytellerUtility.DefaultParmsNow(def.category, home);
-            parms.faction = fac;
-            if (!def.Worker.CanFireNow(parms)) return false; // e.g. their enemies are on the map
-            preferred[fac.loadID] = from.Settlement.ID;
-            bool ok = def.Worker.TryExecute(parms);
-            preferred.Remove(fac.loadID);
-            // Told to the storyteller like its own incidents (TryExecute alone does not), so refire rules see it.
-            if (ok) home.StoryState.Notify_IncidentFired(new FiringIncident(def, null, parms));
-            return ok;
+            var def = IncidentDefOf.TraderCaravanArrival;
+            if (f.def.caravanTraderKinds.NullOrEmpty() || IncidentWorkers.Read(def) is not IncidentWorker_TraderCaravanArrival worker) return false;
+            try { return worker.FactionCanBeGroupSource(f, new IncidentParms { target = home, faction = f }); }
+            catch (System.Exception e)
+            {
+                IncidentWorkers.Warn(def, $"trader source check failed: {e.GetBaseException().Message}");
+                return false;
+            }
         }
 
-        private static bool RecentVanilla(Map home, IncidentDef def, int now) =>
-            home.StoryState.lastFireTicks.TryGetValue(def, out int t) && now - t < GenDate.TicksPerDay * 3;
+        public static bool CanSendAnyone(Faction f, Map home) => CanSendTraders(f, home)
+            || (Bridge.CanSendVisitors(f) && IncidentWorkers.Read(IncidentDefOf.VisitorGroup) != null);
+
+        internal static SendResult Send(IncidentDef def, System.Collections.Generic.Dictionary<int, int> preferred, Faction fac, int townId, Map home,
+            bool notifyStoryteller = true)
+        {
+            var worker = IncidentWorkers.Read(def);
+            if (worker == null || def.category == null) return SendResult.Refused;
+            var result = SendResult.Refused;
+            try
+            {
+                var parms = StorytellerUtility.DefaultParmsNow(def.category, home);
+                parms.faction = fac;
+                result = Bridge.WithPreferred(preferred, def, parms, fac, townId, () =>
+                {
+                    if (!worker.CanFireNow(parms)) return SendResult.Refused;
+                    // A worker may publish a group before throwing. Only an explicit refusal permits fallback.
+                    result = SendResult.ExecutionFailed;
+                    return worker.TryExecute(parms) ? SendResult.Sent : SendResult.Refused;
+                });
+                if (notifyStoryteller && result == SendResult.Sent) home.StoryState.Notify_IncidentFired(new FiringIncident(def, null, parms));
+            }
+            catch (System.Exception e)
+            {
+                IncidentWorkers.Warn(def, $"neighbour dispatch failed: {e.GetBaseException().Message}");
+            }
+            return result;
+        }
+
+        internal static InviteSend SendInvitation(Invitation inv, CompSettlementLife from, Map ordinaryHome, Map childHome,
+            int now, int gapBefore, int? traderStamp)
+        {
+            if (inv == null || from == null || childHome == null || now != Invitations.Now) return InviteSend.Declined;
+            IncidentDef def = IncidentDefOf.VisitorGroup;
+            IncidentWorker worker = Invitations.ReadWorker(def);
+            if (worker == null) return InviteSend.Declined;
+            IncidentParms parms = StorytellerUtility.DefaultParmsNow(def.category, childHome);
+            parms.faction = from.Settlement.Faction;
+            InviteLaunch launch = Bridge.NewInviteLaunch(inv, def, worker, parms, from, ordinaryHome, childHome, gapBefore, traderStamp);
+            return Bridge.ExecuteInvitation(launch, request =>
+            {
+                if (!request.storytellerAttempted)
+                {
+                    request.storytellerAttempted = true;
+                    Invitations.Present(() => request.home.StoryState.Notify_IncidentFired(new FiringIncident(request.def, null, request.parms)));
+                }
+                if (!request.comingAttempted)
+                {
+                    request.comingAttempted = true;
+                    Invitations.Present(() => Invitations.Coming(request));
+                }
+            });
+        }
+
+        internal static bool RecentVanilla(Map home, IncidentDef def, int now) =>
+            def != null && home.StoryState.lastFireTicks.TryGetValue(def, out int t) && now - t < GenDate.TicksPerDay * 3;
     }
 }

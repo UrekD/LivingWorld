@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using Verse;
+
+namespace LivingWorld.Testing
+{
+    internal static partial class NoticesChecks
+    {
+        static partial void RegisterMatters()
+        {
+            string[] problems = { "notices matters: the midpoint reload did not run the checks" };
+            AutoTest.AfterReload.Add(() =>
+            {
+                var range = Traverse.Create(typeof(Neighbourhood));
+                var market = Traverse.Create(typeof(MarketTrade));
+                var index = Traverse.Create(typeof(LivingWorldComponent));
+                var fields = new[] { range.Field("cachedTile"), range.Field("cachedTick"), range.Field("cachedReach"),
+                    market.Field("cachedTrader"), market.Field("cachedOrigin"), market.Field("cachedFrame"),
+                    index.Field("objectIndexTick"), index.Field("objectIndexWorld"), index.Field("objectIndexCount"), index.Field("objectIndexDirty"),
+                    Traverse.Create(typeof(Territory)).Field("outpostTilesDirty") };
+                var values = fields.Select(field => field.GetValue()).ToArray();
+                var objects = index.Field("objectById").GetValue<Dictionary<int, WorldObject>>();
+                var indexed = objects.ToArray();
+                try { problems = CheckMatters(); }
+                finally
+                {
+                    for (int i = 0; i < fields.Length; i++) fields[i].SetValue(values[i]);
+                    objects.Clear();
+                    foreach (var entry in indexed) objects.Add(entry.Key, entry.Value);
+                }
+            });
+            AutoTest.Checks.Add(() => problems);
+        }
+
+        private static string[] CheckMatters()
+        {
+            var problems = new List<string>();
+            void Expect(bool ok, string problem) { if (!ok) problems.Add("notices matters: " + problem); }
+            using var random = Rand.Block(0);
+            using var fixture = new MattersFixture();
+            Settlement town = fixture.Town;
+            Figure order = fixture.Order;
+            AidRequest aid = fixture.Aid;
+            int now = Find.TickManager.TicksGame;
+            Matter[] Rows(int tick) => OpenMatters.Build(tick).Where(m => m.sortId == MattersFixture.Id
+                && (m.kind == MatterKind.Aid || m.kind == MatterKind.Commission)).ToArray();
+            Pawn visitor = Neighbourhood.Home?.mapPawns.FreeColonistsSpawned.FirstOrDefault()
+                ?? throw new InvalidOperationException("No spawned pawn for the matters jump check");
+            order.pawn = visitor;
+            Matter[] rows = Rows(now);
+            Expect(rows.Select(m => m.kind).SequenceEqual(new[] { MatterKind.Aid, MatterKind.Commission }), "expected separate rows in deadline order");
+            Matter sale = rows.Single(m => m.kind == MatterKind.Aid), handover = rows.Single(m => m.kind == MatterKind.Commission);
+            Log.Message($"[LivingWorld:test] notices matters: {sale.what} / {sale.due} | {handover.what} / {handover.due}");
+            Expect(sale.what == $"Sell 200 silver worth of food to {town.Label}. Qualifying sales credit aid.",
+                "aid row needs the requested sale, town, commodity and remaining value");
+            Map source = visitor.MapHeld;
+            Expect(handover.what.StartsWith("Hand over simple meal x25") && handover.what.Contains("to fill the commission for a fixed 485 silver")
+                && handover.what.Contains($"({Commissions.CountOn(source, order.commissionDef)} on hand on the {source.Parent.Label} map)"),
+                "commission row needs the handover action, item, count, payout and named inventory source");
+            order.commissionCount = 1;
+            Expect(Rows(now)[1].what.StartsWith("Hand over 1 simple meal to"), "commission row must show a count of one");
+            order.commissionCount = 25;
+            Expect(sale.target.WorldObject == town && handover.target.Thing == visitor, "the sale targets the market and the handover targets the spawned pawn");
+            Expect(sale.dueTick == aid.deadlineTicks && sale.due.StripTags() == "1 day left", "aid deadline missing");
+            Expect(handover.dueTick == order.commissionDue && handover.due.StripTags() == "due in 2 days" && handover.what.Contains("Hand over the order"),
+                "commission deadline or town handover missing");
+            CheckGrouping(fixture, now, Expect);
+            Expect(Rows(aid.deadlineTicks + 1)[0].due == "past its deadline" && !aid.done, "aid must remain overdue until swept");
+            Expect(Rows(order.commissionDue)[1].due.StartsWith("due now; lapses in"), "commission lapse text missing");
+
+            LivingWorldMod.Stored.marketPrices = false;
+            Expect(Rows(now)[0].what == $"Aid for {town.Label}: 200 silver worth of food · Sales do not credit aid while “Dynamic market prices” is off.",
+                "the open request must explain that sales do not credit aid when pricing is off");
+            LivingWorldMod.Stored.marketPrices = true;
+            LivingWorldMod.Stored.figures = false;
+            Expect(Rows(now)[1].what.EndsWith("Enable “Notable people” for collection"), "figures-off row must explain which setting enables collection");
+            var letter = new ChoiceLetter_Commission { delivery = true, figureId = order.id, thing = order.commissionDef,
+                count = order.commissionCount, price = order.commissionPrice, orderId = order.commissionId };
+            Find.LetterStack.LettersListForReading.Add(letter);
+            try { Expect(Rows(now)[1].what.EndsWith("Use collection letter"), "a live collection letter works with figures off"); }
+            finally { Find.LetterStack.LettersListForReading.Remove(letter); }
+            LivingWorldMod.Stored.figures = true;
+
+            Faction owner = town.Faction;
+            Faction other = Find.FactionManager.AllFactionsListForReading.First(f => f != owner && FactionState.IsSimulated(f) && !f.HostileTo(Faction.OfPlayer));
+            Settlement otherTown = Find.WorldObjects.SettlementBases.First(s => s != town && s.Faction == other);
+            var otherAid = new AidRequest { id = MattersFixture.Id - 1, settlementId = otherTown.ID, commodity = aid.commodity,
+                wanted = 300, deadlineTicks = aid.deadlineTicks };
+            var requests = LivingWorldComponent.Instance.aidRequests;
+            var ownerField = AccessTools.Field(typeof(WorldObject), "factionInt");
+            requests.Add(otherAid);
+            try
+            {
+                Expect(OpenMatters.Build(now).Any(m => m.kind == MatterKind.Aid && m.sortId == otherAid.id && m.target.WorldObject == otherTown)
+                    && Rows(now)[0].target.WorldObject == town, "same-commodity aid requests must each target their own town");
+                ownerField.SetValue(town, other);
+                order.pawn = owner.leader;
+                handover = Rows(now)[1];
+                Expect(handover.what.EndsWith("Use the collection letter if one arrives") && handover.target.WorldObject == town,
+                    "former owner's handover route must be unavailable and still jump to town");
+                aid.settlementId = int.MaxValue;
+                sale = Rows(now)[0];
+                Expect(sale.what == $"Aid for {aid.settlementName}: 200 silver worth of food" && !sale.target.IsValid,
+                    "missing town must use its name snapshot without offering a sale or jump");
+            }
+            finally
+            {
+                requests.Remove(otherAid);
+                ownerField.SetValue(town, owner);
+            }
+            aid.done = true;
+            order.ClearCommission();
+            Expect(Rows(now).Length == 0, "completed matters must leave the list");
+            CheckRenewals(Expect);
+            return problems.ToArray();
+        }
+
+        private static void CheckGrouping(MattersFixture fixture, int now, Action<bool, string> expect)
+        {
+            var comp = LivingWorldComponent.Instance;
+            Figure order = fixture.Order;
+            AidRequest aid = fixture.Aid;
+            var second = new Figure { id = order.id - 1, name = order.name, homeId = order.homeId, factionId = order.factionId,
+                pawn = order.pawn, commissionDef = order.commissionDef, commissionCount = 3,
+                commissionPrice = 60, commissionDue = order.commissionDue + 1 };
+            var page = new Page_Region();
+            void Refresh() => page.RefreshMatters(now, 0, force: true, revision: comp.chronicle.Revision);
+            int max = Tuning.T.regionMattersMax, deadline = aid.deadlineTicks;
+            try
+            {
+                comp.figures.Add(second);
+                aid.deadlineTicks = 0;
+                Tuning.T.regionMattersMax = 1;
+                Refresh();
+                var all = OpenMatters.Build(now);
+                Matter lead = page.matters.Single();
+                expect(lead.kind == MatterKind.Aid && lead.sortId == aid.id && lead.urgent && lead.target.WorldObject == fixture.Town
+                    && lead.groupHeader?.Contains(fixture.Town.Label) == true && lead.groupHeader.Contains(aid.commodity.label)
+                    && lead.groupedAfter?.Select(m => m.sortId).SequenceEqual(new[] { order.id, second.id }) == true
+                    && lead.groupedAfter.All(m => m.target.Thing == order.pawn && m.dueTick >= order.commissionDue),
+                    "the first unit must keep the sale and both handovers in deadline order with their own targets");
+                expect(page.mattersMore == all.Count - 3, "a capped group must count as one unit");
+                Log.Message($"[LivingWorld:test] notices grouping: {lead.groupHeader ?? "separate rows"} | {lead.what}");
+                Tuning.T.regionMattersMax = all.Count;
+                second.homeId = int.MaxValue;
+                Refresh();
+                expect(page.matters.Any(m => m.sortId == second.id && m.kind == MatterKind.Commission), "a different home must remain standalone");
+                second.homeId = order.homeId;
+                second.commissionDef = ThingDefOf.Steel;
+                Refresh();
+                expect(page.matters.Any(m => m.sortId == second.id && m.kind == MatterKind.Commission), "a different commodity must remain standalone");
+                aid.settlementId = order.homeId = -1;
+                Refresh();
+                expect(page.matters.Any(m => m.sortId == order.id && m.kind == MatterKind.Commission), "unknown home IDs must remain standalone");
+            }
+            finally
+            {
+                aid.settlementId = order.homeId = fixture.Town.ID;
+                aid.deadlineTicks = deadline;
+                Tuning.T.regionMattersMax = max;
+                comp.figures.Remove(second);
+            }
+        }
+
+        private static void CheckRenewals(Action<bool, string> expect)
+        {
+            var comp = LivingWorldComponent.Instance;
+            var home = Neighbourhood.Home;
+            ThingDef saleGood = DefDatabase<ThingDef>.GetNamed("RawRice");
+            int now = Find.TickManager.TicksGame, day = GenDate.TicksPerDay;
+            var life = AgencyChecks.TradeMemoryFixture.FindTown(t => t.Tile.Layer == home.Tile.Layer
+                && !t.Faction.def.permanentEnemy && t.Faction.PlayerGoodwill >= -10 && t.Visitable
+                && t.TraderKind.WillTrade(saleGood)
+                && Find.WorldGrid.ApproxDistanceInTiles(home.Tile, t.Tile) <= Neighbourhood.RadiusNoStore(home.Tile, AidRequests.MaxRange))
+                ?? throw new InvalidOperationException("No eligible town for the renewal check");
+            var town = life.Settlement;
+            var archive = Find.Archive.ArchivablesListForReading;
+            var messages = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
+            var letters = Find.LetterStack.LettersListForReading;
+            var archived = archive.ToArray();
+            var live = messages.ToArray();
+            var oldLetters = letters.ToArray();
+            var active = comp.activeSettlements.ToArray();
+            var old = (comp.aidRequests, comp.followed, comp.lastAidRequestTick,
+                life.stock, life.consumptionPerCapita, life.producedDaily, life.importsDaily, Tuning.T.regionMattersMax);
+            var ids = AccessTools.GetDeclaredFields(typeof(UniqueIDsManager)).Where(f => !f.IsStatic && f.FieldType == typeof(int)).ToArray();
+            var oldIds = ids.Select(f => f.GetValue(Find.UniqueIDsManager)).ToArray();
+            int nextId = comp.IdHighWater;
+            AidRequest Issue()
+            {
+                comp.lastAidRequestTick = now - 13 * day;
+                for (int i = 0; i < 64; i++)
+                {
+                    AidRequests.DailyCheck(comp);
+                    if (comp.aidRequests.Find(r => !r.done) is { } issued) return issued;
+                }
+                throw new InvalidOperationException("DailyCheck did not issue a request");
+            }
+            try
+            {
+                comp.activeSettlements.Clear();
+                comp.activeSettlements.Add(life);
+                life.stock = new float[Commodities.Count];
+                life.producedDaily = life.importsDaily = new float[Commodities.Count];
+                life.consumptionPerCapita = new float[Commodities.Count];
+                life.consumptionPerCapita[AidGood.index] = 5f / life.population;
+                comp.aidRequests = new();
+                comp.followed = new();
+                var original = Issue();
+                foreach (string scenario in new[] { "identical", "town follow", "faction follow", "changed value", "changed issuer", "changed commodity", "legacy", "fulfilled", "outside retention" })
+                {
+                    var prior = new AidRequest { id = original.id, settlementId = town.ID, settlementName = town.Label,
+                        issuerFactionId = scenario == "legacy" ? -1 : original.issuerFactionId + (scenario == "changed issuer" ? 1 : 0),
+                        commodity = scenario == "changed commodity" ? Commodities.Of(ThingDefOf.Steel) : original.commodity,
+                        wanted = original.wanted - (scenario == "changed value" ? 50 : 0),
+                        delivered = 100, deadlineTicks = now - (scenario == "outside retention" ? 31 * day : 1),
+                        done = scenario is "fulfilled" or "outside retention", expiredByDeadline = scenario == "outside retention" };
+                    comp.aidRequests = new() { prior };
+                    if (scenario == "fulfilled")
+                    {
+                        prior.id++;
+                        original.done = original.expiredByDeadline = true;
+                        original.deadlineTicks = now - day;
+                        comp.aidRequests.Add(original);
+                    }
+                    comp.followed.Clear();
+                    if (scenario == "town follow") comp.followed.Add(new FollowKey { kind = FollowKind.Town, id = town.ID });
+                    if (scenario == "faction follow") comp.followed.Add(new FollowKey { kind = FollowKind.Faction, id = town.Faction.loadID });
+                    int count = letters.Count;
+                    AidRequest issued = Issue();
+                    bool quiet = scenario == "identical", renewed = quiet || scenario.EndsWith("follow");
+                    expect(issued.issuerFactionId == town.Faction.loadID && issued.renewed == renewed && issued.commodity == AidGood
+                        && issued.wanted == 500 && issued.deadlineTicks == now + 15 * day && issued.delivered == 0
+                        && comp.lastAidRequestTick == now, scenario + " renewal amount, deadline or metadata changed");
+                    expect(letters.Count == count + (quiet ? 0 : 1), scenario + " letter count mismatch");
+                    if (quiet)
+                    {
+                        expect(prior.expiredByDeadline && messages.Any(m => m.text == "LW_AidExpired".Translate(town.Label, prior.commodity.label).Resolve()),
+                            "strict expiry must retain its toast");
+                        var earlier = new AidRequest { id = MattersFixture.Id, deadlineTicks = 0 };
+                        comp.aidRequests.Add(earlier);
+                        var page = new Page_Region();
+                        var all = OpenMatters.Build(now);
+                        Tuning.T.regionMattersMax = 1;
+                        page.RefreshMatters(now, 0, force: true, revision: comp.chronicle.Revision);
+                        expect(page.mattersMore > 0 && page.matters.All(m => m.sortId != issued.id), "fixture must put the renewal beyond the cap");
+                        for (int i = 1; i < all.Count && page.mattersMore > 0 && !page.matters.Any(m => m.sortId == issued.id); i++)
+                            page.TurnMattersPage(1);
+                        Matter row = page.matters.Find(m => m.kind == MatterKind.Aid && m.sortId == issued.id);
+                        expect(row?.what == $"Sell 500 silver worth of food to {town.Label}. Qualifying sales credit aid. · Renewed"
+                            && row.dueTick == now + 15 * day && row.due.StripTags() == "15 days left",
+                            "Region overflow must show the quiet renewal with its full amount and new deadline");
+                        Log.Message($"[LivingWorld:test] notices renewal: {letters.Count - count} letters | {row?.what} / {row?.due}");
+                        comp.aidRequests.Remove(earlier);
+                        CheckRenewalCredit(life, issued, saleGood, now, expect);
+                    }
+                }
+                CheckAidClosures(comp, town, original, now, expect);
+            }
+            finally
+            {
+                (comp.aidRequests, comp.followed, comp.lastAidRequestTick,
+                    life.stock, life.consumptionPerCapita, life.producedDaily, life.importsDaily, Tuning.T.regionMattersMax) = old;
+                comp.activeSettlements.Clear();
+                comp.activeSettlements.AddRange(active);
+                archive.Clear(); archive.AddRange(archived);
+                messages.Clear(); messages.AddRange(live);
+                letters.Clear(); letters.AddRange(oldLetters);
+                AccessTools.Field(typeof(LivingWorldComponent), "nextId").SetValue(comp, nextId);
+                for (int i = 0; i < ids.Length; i++) ids[i].SetValue(Find.UniqueIDsManager, oldIds[i]);
+            }
+        }
+
+        private static void CheckRenewalCredit(CompSettlementLife life, AidRequest aid, ThingDef saleGood, int now, Action<bool, string> expect)
+        {
+            var comp = LivingWorldComponent.Instance;
+            Settlement town = life.Settlement;
+            var order = new Figure { id = MattersFixture.Id - 2, name = town.Faction.leader.LabelShort, pawn = town.Faction.leader,
+                homeId = town.ID, homeName = town.Label, factionId = town.Faction.loadID, role = FigureRole.Merchant,
+                commissionDef = ThingDefOf.MealSimple, commissionCount = 25, commissionPrice = 485,
+                commissionId = MattersFixture.Id - 2, commissionDue = now + 2 * GenDate.TicksPerDay };
+            var market = new CommissionChecks.MarketSnap(life);
+            var chronicle = comp.chronicle.Snapshot();
+            int revision = comp.chronicle.Revision;
+            var lastTrade = life.LastTrade;
+            var stats = (Commissions.StatDelivered, Commissions.StatDeliveredAtTown);
+            var receipts = AgencyChecks.MarketReceipts();
+            Matter[] Group()
+            {
+                foreach (Matter unit in OpenMatters.BuildRegionUnits(now))
+                {
+                    if (unit.groupedAfter == null) continue;
+                    Matter[] rows = unit.groupedAfter.Prepend(unit).ToArray();
+                    if (rows.Any(m => m.kind == MatterKind.Aid && m.sortId == aid.id)
+                        && rows.Any(m => m.kind == MatterKind.Commission && m.sortId == order.id)) return rows;
+                }
+                throw new InvalidOperationException("The renewed aid and commission did not share a Region group");
+            }
+
+            comp.figures.Add(order);
+            try
+            {
+                using var trade = new AgencyChecks.TradeMemoryFixture(life);
+                float value = 0;
+                bool Sell()
+                {
+                    const int count = 10;
+                    Thing food = trade.Add(trade.Inventory, saleGood, count);
+                    value = food.MarketValue * count;
+                    return trade.Run("renewed aid sale", d => d.Exchanged && trade.Stock.Contains(food),
+                        d => d.Transfer(food, selling: true, count), records: null, report: false);
+                }
+
+                const string pricesOff = "Sales do not credit aid while “Dynamic market prices” is off.";
+                expect(Group().Single(m => m.kind == MatterKind.Aid && m.sortId == aid.id).what.Contains(pricesOff),
+                    "the grouped renewal must show the pricing-off status");
+                expect(Sell() && aid.delivered == 0 && order.commissionDef == ThingDefOf.MealSimple,
+                    "a real sale with pricing off must leave both requests uncredited");
+                LivingWorldMod.Stored.marketPrices = true;
+                expect(Sell() && value > 0 && aid.delivered == value && !aid.done && order.commissionCount == 25,
+                    "a real qualifying sale must credit aid and leave the commission open at the original count");
+                string remaining = (aid.wanted - value).ToString("0.##", CultureInfo.InvariantCulture);
+                Matter sale = Group().Single(m => m.kind == MatterKind.Aid && m.sortId == aid.id);
+                expect(sale.what.StartsWith($"Sell {remaining} silver worth of food to {town.Label}.") && sale.dueTick == aid.deadlineTicks,
+                    "after the sale the grouped aid row must show the remaining amount and the same deadline");
+
+                CommissionChecks.GiveGoods(trade.Caravan, order.commissionDef, order.commissionCount);
+                bool handedOver = Commissions.DeliverAtTown(order.id, order.commissionId, trade.Caravan, town);
+                expect(handedOver && order.commissionDef == null && Handover.Count(trade.Caravan, ThingDefOf.MealSimple) == 0
+                    && CommissionChecks.CaravanSilver(trade.Caravan) == 485 && aid.delivered == value && !aid.done,
+                    "a real handover must pay and close the commission without crediting aid");
+                var after = OpenMatters.Build(now);
+                expect(after.Any(m => m.kind == MatterKind.Aid && m.sortId == aid.id && m.what == sale.what && m.dueTick == sale.dueTick)
+                    && !after.Any(m => m.kind == MatterKind.Commission && m.sortId == order.id),
+                    "after the handover only the aid action must remain for these two requests");
+                Log.Message($"[LivingWorld:test] notices credit: {pricesOff} | sale {aid.delivered:G4} silver credit | handover {handedOver}, {CommissionChecks.CaravanSilver(trade.Caravan)} silver payout");
+            }
+            finally
+            {
+                comp.figures.Remove(order);
+                market.Restore();
+                life.LastTrade = lastTrade;
+                comp.chronicle.Restore(chronicle);
+                comp.chronicle.Revision = revision;
+                (Commissions.StatDelivered, Commissions.StatDeliveredAtTown) = stats;
+                foreach (var receipt in AgencyChecks.MarketReceipts().Except(receipts)) Find.WindowStack.TryRemove(receipt, doCloseSound: false);
+            }
+        }
+
+        private static void CheckAidClosures(LivingWorldComponent comp, Settlement town, AidRequest original, int now, Action<bool, string> expect)
+        {
+            var hostile = new AidRequest { id = original.id, settlementId = town.ID, commodity = AidGood, wanted = 500, deadlineTicks = now + GenDate.TicksPerDay };
+            var lost = new AidRequest { id = original.id + 1, settlementId = int.MaxValue, commodity = AidGood, wanted = 500, deadlineTicks = hostile.deadlineTicks };
+            comp.aidRequests = new() { hostile, lost };
+            FactionRelation relation = town.Faction.RelationWith(Faction.OfPlayer);
+            FactionRelationKind kind = relation.kind;
+            try
+            {
+                relation.kind = FactionRelationKind.Hostile;
+                AidRequests.DailyCheck(comp);
+            }
+            finally { relation.kind = kind; }
+            expect(hostile.done && lost.done && hostile.deadlineTicks == now && lost.deadlineTicks == now
+                && !hostile.expiredByDeadline && !lost.expiredByDeadline
+                && !OpenMatters.Build(now).Any(m => m.kind == MatterKind.Aid && (m.sortId == hostile.id || m.sortId == lost.id)),
+                "hostile and lost towns must close their aid rows without marking them as expired renewals");
+        }
+
+        internal sealed class MattersFixture : IDisposable
+        {
+            internal const int Id = -1245;
+            private readonly LivingWorldComponent comp = LivingWorldComponent.Instance;
+            private readonly bool pricing = LivingWorldMod.Stored.marketPrices;
+            private readonly bool figures = LivingWorldMod.Stored.figures;
+            internal readonly Settlement Town;
+            internal readonly AidRequest Aid;
+            internal readonly Figure Order;
+
+            internal MattersFixture()
+            {
+                Town = AgencyChecks.TradeMemoryFixture.FindTown()?.Settlement ?? throw new InvalidOperationException("No market for the matters fixture");
+                int now = Find.TickManager.TicksGame;
+                Aid = new AidRequest { id = Id, settlementId = Town.ID, settlementName = "Notices matters snapshot",
+                    commodity = Commodities.Of(ThingDefOf.MealSimple), wanted = 300, delivered = 100, deadlineTicks = now + GenDate.TicksPerDay };
+                Order = new Figure { id = Id, homeId = Town.ID, homeName = Town.Label, factionId = Town.Faction.loadID,
+                    name = Town.Faction.leader.LabelShort, pawn = Town.Faction.leader, role = FigureRole.Merchant, commissionDef = ThingDefOf.MealSimple,
+                    commissionCount = 25, commissionPrice = 485, commissionDue = now + 2 * GenDate.TicksPerDay };
+                comp.aidRequests.Add(Aid);
+                comp.figures.Add(Order);
+                LivingWorldMod.Stored.marketPrices = true;
+                LivingWorldMod.Stored.figures = true;
+            }
+
+            public void Dispose()
+            {
+                comp.aidRequests.Remove(Aid);
+                comp.figures.Remove(Order);
+                LivingWorldMod.Stored.marketPrices = pricing;
+                LivingWorldMod.Stored.figures = figures;
+            }
+        }
+    }
+}

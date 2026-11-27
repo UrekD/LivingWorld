@@ -99,15 +99,17 @@ namespace LivingWorld
 
         public static float Range => TestRange ?? Military.MaxRaidRange;
 
+        private static bool PartyKindsReady => PartyBudget.CanMake(LWPartyDefOf.LW_Envoy) && PartyBudget.CanMake(LWPartyDefOf.LW_WarBand);
+
         public static bool Enabled => WhyOff() == null;
 
         /// <summary>Which switch keeps the colony from hiring, in words (null: none). The option needs diplomacy, parties and warfare as well.</summary>
         public static string WhyOff()
         {
             LivingWorldSettings s = LivingWorldMod.Settings;
-            if (!s.hireWarBands) return "LW_Hire_Off_Setting".Translate();
+            if (!s.hireWarBands || Tuning.T == null) return "LW_Hire_Off_Setting".Translate();
             if (!s.simulateDiplomacy) return "LW_Hire_Off_Diplomacy".Translate();
-            if (!s.worldParties) return "LW_Hire_Off_Parties".Translate();
+            if (!s.worldParties || !PartyKindsReady) return "LW_Hire_Off_Parties".Translate();
             if (!s.simulateWarfare) return "LW_Hire_Off_Warfare".Translate();
             return null;
         }
@@ -180,7 +182,11 @@ namespace LivingWorld
         /// What the colony could hire this faction to do, one offer per enemy of the colony that the faction also fights, computed when a dialog opens
         /// (never per frame). With a <paramref name="fixedTarget"/>: exactly one offer, against that town, with the reason when it cannot be made.
         /// </summary>
-        public static List<HireOffer> Offers(Faction hirer, Settlement fixedTarget = null)
+        public static List<HireOffer> Offers(Faction hirer, Settlement fixedTarget = null) => Offers(hirer, fixedTarget, null, null, null);
+
+        internal static List<HireOffer> Offers(Faction hirer, int goodwill, Map home, string blocker) => Offers(hirer, null, goodwill, home, blocker);
+
+        private static List<HireOffer> Offers(Faction hirer, Settlement fixedTarget, int? goodwill, Map home, string blocker)
         {
             var list = new List<HireOffer>();
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -191,12 +197,14 @@ namespace LivingWorld
                 return list;
             }
             // The dialog lists nothing for a feature that is switched off (the other switches are listed, with their reasons).
-            if (!LivingWorldMod.Settings.hireWarBands || HirerProblem(comp, hirer) != null) return list;
+            if (!LivingWorldMod.Settings.hireWarBands || Tuning.T == null || !PartyKindsReady || HirerProblem(comp, hirer, goodwill) != null) return list;
             foreach (FactionState es in comp.factionStates)
             {
-                Faction e = es.faction;
-                if (e == null || e == hirer || e.IsPlayer || e.defeated || es.settlements.Count == 0 || !e.HostileTo(Faction.OfPlayer) || !e.HostileTo(hirer)) continue;
-                list.Add(Build(comp, hirer, e, null, null));
+                Faction e = es?.faction;
+                if (e == null || e == hirer || e.IsPlayer || e.defeated || es.settlements.Count == 0) continue;
+                if (goodwill.HasValue && (!PlayerDiplomacy.PreviewEnemy(hirer, es) || e.RelationWith(hirer, allowNull: true) == null)) continue;
+                if (!e.HostileTo(Faction.OfPlayer) || !e.HostileTo(hirer)) continue;
+                list.Add(Build(comp, hirer, e, null, null, goodwill, home, blocker));
             }
             return list;
         }
@@ -217,38 +225,40 @@ namespace LivingWorld
             return list;
         }
 
-        private static string HirerProblem(LivingWorldComponent comp, Faction hirer)
+        private static string HirerProblem(LivingWorldComponent comp, Faction hirer, int? goodwill)
         {
             if (!Diplomacy.Diplomatic(hirer)) return "LW_Dipl_NoTalk".Translate();
             if (hirer.HostileTo(Faction.OfPlayer)) return "LW_Hire_Hostile".Translate(hirer.Name);
-            if (hirer.PlayerGoodwill < Tuning.T.hireMinGoodwill) return "LW_Hire_Goodwill".Translate(hirer.Name, Tuning.T.hireMinGoodwill);
+            if ((goodwill ?? hirer.PlayerGoodwill) < Tuning.T.hireMinGoodwill) return "LW_Hire_Goodwill".Translate(hirer.Name, Tuning.T.hireMinGoodwill);
             FactionState hs = comp.StateFor(hirer);
             if (hs == null) return "LW_Dipl_NoTowns".Translate();
             foreach (CompSettlementLife s in hs.settlements)
-                if (s.Active && s.Settlement.Faction == hirer) return null;
+                if (s?.Active == true && s.Settlement.Faction == hirer) return null;
             return "LW_Dipl_NoTowns".Translate();
         }
 
         /// <summary>One offer, with every number the player is shown and the first reason it cannot be made.</summary>
-        private static HireOffer Build(LivingWorldComponent comp, Faction hirer, Faction enemy, Settlement fixedTarget, Settlement fixedSource)
+        private static HireOffer Build(LivingWorldComponent comp, Faction hirer, Faction enemy, Settlement fixedTarget, Settlement fixedSource,
+            int? goodwill = null, Map previewHome = null, string previewBlocker = null)
         {
             var o = new HireOffer { hirer = hirer, enemy = enemy };
-            string why = WhyOff() ?? HirerProblem(comp, hirer);
-            Map home = Neighbourhood.Home;
+            bool preview = goodwill.HasValue;
+            string why = WhyOff() ?? HirerProblem(comp, hirer, goodwill);
+            Map home = previewHome ?? Neighbourhood.Home;
             if (why == null && (home == null || home.Parent is not Settlement)) why = "LW_Dipl_NoColony".Translate();
             if (why == null && (enemy == null || enemy.defeated || !enemy.HostileTo(Faction.OfPlayer))) why = "LW_Hire_EnemyNotHostile".Translate(enemy?.Name ?? "?");
             if (why == null && !enemy.HostileTo(hirer)) why = "LW_Hire_NotAtWar".Translate(hirer.Name, enemy.Name);
             CompSettlementLife target = null, source = null;
             if (why == null)
             {
-                target = fixedTarget != null ? Life(fixedTarget) : NearestTarget(comp, enemy, home);
+                target = fixedTarget != null ? Life(fixedTarget) : NearestTarget(comp, enemy, home, preview);
                 if (target == null || !target.Active || target.Settlement.Faction != enemy) why = "LW_Hire_NoTarget".Translate(enemy.Name);
                 else if (SettlementOps.Protected(target.Settlement)) why = "LW_Hire_TargetProtected".Translate(target.Settlement.Label);
                 o.target = target?.Settlement;
             }
             if (why == null)
             {
-                source = BestSource(comp, hirer, target, home, fixedSource);
+                source = BestSource(comp, hirer, target, home, fixedSource, preview);
                 if (source == null) why = "LW_Hire_NoSource".Translate(hirer.Name, target.Settlement.Label, Mathf.RoundToInt(Range));
                 o.source = source?.Settlement;
             }
@@ -262,7 +272,7 @@ namespace LivingWorld
                 o.etaTicks = EstimateTicks(LWPartyDefOf.LW_Envoy, home.Tile, source.Settlement.Tile) + EstimateTicks(LWPartyDefOf.LW_WarBand, source.Settlement.Tile, target.Settlement.Tile);
                 if (ActiveCount(comp, hirer.loadID) >= Tuning.T.hireMaxPerHirer) why = "LW_Hire_CapHirer".Translate(hirer.Name);
                 else if (ActiveCount(comp) >= Tuning.T.hireMaxActive) why = "LW_Hire_CapTotal".Translate(Tuning.T.hireMaxActive);
-                else why = PlayerDiplomacy.CannotSend(hirer);
+                else why = preview ? previewBlocker : PlayerDiplomacy.CannotSend(hirer);
             }
             o.cannot = why;
             return o;
@@ -271,7 +281,7 @@ namespace LivingWorld
         private static CompSettlementLife Life(Settlement s) => s != null && s.Spawned ? s.GetComponent<CompSettlementLife>() : null;
 
         /// <summary>The enemy's town nearest the colony that the world may touch (no map, no live quest).</summary>
-        private static CompSettlementLife NearestTarget(LivingWorldComponent comp, Faction enemy, Map home)
+        private static CompSettlementLife NearestTarget(LivingWorldComponent comp, Faction enemy, Map home, bool preview)
         {
             FactionState es = comp.StateFor(enemy);
             CompSettlementLife best = null;
@@ -279,7 +289,8 @@ namespace LivingWorld
             if (es == null) return null;
             foreach (CompSettlementLife t in es.settlements)
             {
-                if (!t.Active || t.Settlement.Faction != enemy || t.Settlement.Tile.Layer != home.Tile.Layer || SettlementOps.Protected(t.Settlement)) continue;
+                if (t?.Active != true || t.Settlement.Faction != enemy || SettlementOps.Protected(t.Settlement)
+                    || (preview ? !PlayerDiplomacy.LivePreviewTown(t.Settlement, enemy) : t.Settlement.Tile.Layer != home.Tile.Layer)) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(home.Tile, t.Settlement.Tile);
                 if (d < bestD)
                 {
@@ -291,7 +302,7 @@ namespace LivingWorld
         }
 
         /// <summary>The hirer's town with the most men that has 120 to send, within range of the target, and that the envoy and the band can reach.</summary>
-        private static CompSettlementLife BestSource(LivingWorldComponent comp, Faction hirer, CompSettlementLife target, Map home, Settlement only)
+        private static CompSettlementLife BestSource(LivingWorldComponent comp, Faction hirer, CompSettlementLife target, Map home, Settlement only, bool preview)
         {
             FactionState hs = comp.StateFor(hirer);
             CompSettlementLife best = null;
@@ -299,7 +310,8 @@ namespace LivingWorld
             PlanetTile at = target.Settlement.Tile;
             foreach (CompSettlementLife s in hs.settlements)
             {
-                if (only != null && s.Settlement != only) continue;
+                if (s == null || (only != null && s.Settlement != only)) continue;
+                if (preview && !PlayerDiplomacy.LivePreviewTown(s.Settlement, hirer)) continue;
                 if (!s.Active || s.Settlement.Faction != hirer || s.garrison < 120f || (best != null && s.garrison <= best.garrison)) continue;
                 PlanetTile tile = s.Settlement.Tile;
                 if (tile.Layer != at.Layer || tile.Layer != home.Tile.Layer || Find.WorldGrid.ApproxDistanceInTiles(tile, at) > Range) continue;

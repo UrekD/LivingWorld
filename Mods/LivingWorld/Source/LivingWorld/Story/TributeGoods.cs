@@ -34,7 +34,7 @@ namespace LivingWorld
             foreach (CommissionGood g in c.commissionGoods)
             {
                 ThingDef d = g.thing;
-                if (d == null) continue;
+                if (d == null || !WtlCompat.AllowsWorld(d)) continue;
                 if (lowest == null || d.techLevel < lowest.techLevel) lowest = d;
                 if (d.techLevel <= tech && (best == null || d.techLevel > best.techLevel)) best = d;
             }

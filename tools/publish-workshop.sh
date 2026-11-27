@@ -82,6 +82,10 @@ changenote=${CHANGENOTE:-$(git log -1 --format=%s)}
     printf '\t"contentfolder" "%s"\n' "$(vdf_escape "$content_path")"
     printf '\t"previewfile" "%s"\n' "$(vdf_escape "$preview_path")"
     printf '\t"visibility" "0"\n\t"changenote" "%s"\n' "$(vdf_escape "$changenote")"
+    description_file=$(git rev-parse --show-toplevel)/docs/workshop-description.bbcode
+    if [[ -f $description_file ]]; then
+        printf '\t"description" "%s"\n' "$(vdf_escape "$(<"$description_file")")"
+    fi
     if [[ $published_id == 0 ]]; then
         printf '\t"title" "Living World"\n'
     fi

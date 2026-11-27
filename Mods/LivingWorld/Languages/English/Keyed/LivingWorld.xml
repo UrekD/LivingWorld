@@ -739,10 +739,27 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Plea_RefugeJoined>{PAWN_nameDef} has joined the colony.</LW_Plea_RefugeJoined>
   <LW_Commission_OfferLabel>An order from {0}</LW_Commission_OfferLabel>
   <LW_Commission_OfferText>{PAWN_nameFull} says {HOME} is short of goods and asks whether your colony could make {COUNT} {THING} for {PAWN_objective} to collect on {PAWN_possessive} next visit, in about {DAYS} days.\n\n{PAWN_pronoun} offers {SILVER} silver for them — more than the market pays. Forbid them once made, so your colonists don't use them up; they are handed over all the same.\n\nYou may also bring them to {HOME} by caravan before then and be paid there.</LW_Commission_OfferText>
-  <LW_Commission_Accept>Take the order ({0} silver on delivery)</LW_Commission_Accept>
+  <LW_Commission_Accept>Take the order (+{0} silver when you deliver)</LW_Commission_Accept>
+  <LW_Commission_SellNow>Sell them now (+{0} silver)</LW_Commission_SellNow>
   <LW_Commission_DeliveryLabel>{0} has come for the order</LW_Commission_DeliveryLabel>
-  <LW_Commission_DeliveryText>{PAWN_nameFull} has come to collect the {COUNT} {THING} you promised, and brings {SILVER} silver.</LW_Commission_DeliveryText>
-  <LW_Commission_Deliver>Hand over the goods ({0} silver)</LW_Commission_Deliver>
+  <LW_Commission_DeliveryText>{PAWN_nameFull} has come to collect the {COUNT} {THING} you promised, and will pay you {SILVER} silver for them.</LW_Commission_DeliveryText>
+  <LW_Commission_Deliver>Sell the goods (+{0} silver)</LW_Commission_Deliver>
+  <LW_Commission_Taken>You took {NAME}'s order: {COUNT} {THING} for {SILVER} silver, due in {DAYS} days. Sell them to {NAME} {ROUTES}.</LW_Commission_Taken>
+  <LW_Commission_RouteHere>while {PAWN_pronoun} is here</LW_Commission_RouteHere>
+  <LW_Commission_RouteVisit>on {PAWN_possessive} next visit</LW_Commission_RouteVisit>
+  <LW_Commission_RouteCaravan>by caravan at {HOME}</LW_Commission_RouteCaravan>
+  <LW_Commission_NotEnoughMap>Not enough {THING} on this map ({HAVE} of {COUNT}).</LW_Commission_NotEnoughMap>
+  <LW_Commission_SellNowGone>{NAME} is no longer here to take the goods.</LW_Commission_SellNowGone>
+  <LW_Commission_SellNowBusy>{NAME} already has an order from you open.</LW_Commission_SellNowBusy>
+  <LW_Commission_OfferGone>This offer has been answered already, or has run out.</LW_Commission_OfferGone>
+  <LW_Commission_GoodsGone>This order is for goods that are no longer in the game; it cannot be filled.</LW_Commission_GoodsGone>
+  <LW_Commission_SellNowOff>Selling orders to merchants is not available right now.</LW_Commission_SellNowOff>
+  <LW_Commission_NoRoom>There is no room at your trade drop spot for the {SILVER} silver. Clear some space there and try again; nothing was sold.</LW_Commission_NoRoom>
+  <LW_Commission_SellNowUnfunded>{NAME}'s people can no longer afford {COUNT} {THING}.</LW_Commission_SellNowUnfunded>
+  <LW_Commission_SoldNow>{NAME} bought {COUNT} {THING} from you for {SILVER} silver.</LW_Commission_SoldNow>
+  <LW_Commission_SellGizmo>Sell the order: {COUNT} {THING} (+{SILVER} silver)</LW_Commission_SellGizmo>
+  <LW_Commission_SellGizmoDesc>{NAME} of {HOME} wants to buy {COUNT} {THING} from you. Sell them now, while {NAME} is here: the goods go from this map and {NAME} pays you {SILVER} silver for them, left at your trade drop spot.</LW_Commission_SellGizmoDesc>
+  <LW_Commission_SellConfirm>Sell {COUNT} {THING} to {NAME} for {SILVER} silver?</LW_Commission_SellConfirm>
   <LW_Commission_NotEnough>Not enough {1} in your stores (needed: {0}).</LW_Commission_NotEnough>
   <LW_Commission_Unfunded>{NAME}'s people can no longer afford the order; it is off.</LW_Commission_Unfunded>
   <LW_Commission_NotYet>{PAWN_nameDef} asks after the {COUNT} {THING}; it is not due yet, and {PAWN_pronoun} will come back for it.</LW_Commission_NotYet>
@@ -789,7 +806,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Inspect_Figure>{0}, visit {1}</LW_Inspect_Figure>
   <LW_Inspect_Traded>traded {0} silver with you</LW_Inspect_Traded>
   <LW_Inspect_Knows>Knows: {0}</LW_Inspect_Knows>
-  <LW_Inspect_Order>Ordered {0} {1} from you (due in {2})</LW_Inspect_Order>
+  <LW_Inspect_Order>Wants to buy {0} {1} from you for {3} silver (due in {2})</LW_Inspect_Order>
   <LW_Inspect_Purchase>Bringing your order from {HOME}: {COUNT} {THING} for {SILVER} silver (lapses in {LEFT})</LW_Inspect_Purchase>
   <LW_Inspect_TownPurchase>Set aside for your order with {NAME}: {COUNT} {THING}</LW_Inspect_TownPurchase>
   <LW_Inspect_Ruler>Ruler: {0}; wants to {1}</LW_Inspect_Ruler>

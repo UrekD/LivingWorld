@@ -8,7 +8,7 @@
   <LW_Notices_AidClosure>The request ends on {DATE} (town time), or earlier if {TOWN} is lost or turns hostile.</LW_Notices_AidClosure>
   <LW_Notices_AidCredit>While the request is open, completed sales count at the goods' market value, which can differ from your proceeds. Gifts count only if they earn goodwill.</LW_Notices_AidCredit>
   <LW_Notices_AidSellEstimate>When sent, the estimated sell price was ×{0} the usual price, subject to normal trade limits.</LW_Notices_AidSellEstimate>
-  <LW_Notices_CommissionTerms>{GOODS} for a fixed payout of {SILVER} silver. Accept within {WINDOW}.\n\n{PAWN_nameFull} is placing an order for {HOME}. The order is due {DAYS} days after you accept. Use the handover choice in the collection letter on a return visit. You can set goods aside for the order.</LW_Notices_CommissionTerms>
+  <LW_Notices_CommissionTerms>{PAWN_nameFull} of {HOME} wants to buy {COUNT} {THING} from you for {SILVER} silver, paid to you on delivery.\n\nIf you have them now, sell them right away while {PAWN_nameDef} is still here. Otherwise accept within {WINDOW} and sell them to {PAWN_objective} while {PAWN_pronoun} is here, or on {PAWN_possessive} next visit (due {DAYS} days after you accept). You can set goods aside for the order.</LW_Notices_CommissionTerms>
   <LW_Notices_CommissionTownHandover>A caravan can also use “{ACTION}” at {HOME} while the town is open to visits and belongs to {FACTION}.</LW_Notices_CommissionTownHandover>
   <LW_Notices_CommissionTownUnavailable>Caravan handover is currently unavailable. It requires that {HOME} be open to visits and belong to {FACTION}.</LW_Notices_CommissionTownUnavailable>
 </LanguageData>

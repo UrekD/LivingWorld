@@ -803,7 +803,16 @@ namespace LivingWorld.Testing
 
         /// <summary>A merchant's order: accept it, stock the goods; when they return, hand them over and get paid.</summary>
         private static ThingDef commissionThing;
-        private static int commissionCount;
+        private static int commissionCount, commissionPrice;
+        private static bool commissionNoTake;
+
+        /// <summary>The merchant's inspect line names the order as the pane words it: what they want to buy, how many, for how much.</summary>
+        private static bool InspectNamesOrder(string text)
+        {
+            if (commissionThing == null) return false;
+            string head = "LW_Inspect_Order".Translate(commissionCount, Commissions.LabelFor(commissionThing, commissionCount), "|", commissionPrice).Resolve();
+            return text.Contains(head.Substring(0, head.IndexOf('|')));
+        }
 
         private static void CommissionStep()
         {
@@ -815,11 +824,27 @@ namespace LivingWorld.Testing
             if (l == null) return;
             if (!l.delivery && !commissionTaken)
             {
+                // The merchant may stand on the map with the goods in stock: the first choice can then be the sale, so the order is taken by its label.
+                string take = "LW_Commission_Accept".Translate(l.price).Resolve();
+                DiaOption option = l.Choices.FirstOrDefault(o => !o.disabled && string.Equals(NoticesChecks.DigestChoiceLabel(o), take, StringComparison.OrdinalIgnoreCase));
+                if (option == null)
+                {
+                    if (!commissionNoTake) probeProblems.Add($"commission: the offer letter has no enabled '{take}' choice");
+                    commissionNoTake = true;
+                    return;
+                }
                 commissionTaken = true;
                 commissionFigure = l.figureId;
-                l.Choices.First().action();
+                option.action();
+                Figure taker = Figures.ById(l.figureId);
+                if (taker?.commissionDef != l.thing || taker.commissionCount != l.count || taker.commissionPrice != l.price)
+                {
+                    probeProblems.Add($"commission: taking the order for {l.count} {l.thing.defName} did not open it");
+                    return;
+                }
                 commissionThing = l.thing;
                 commissionCount = l.count;
+                commissionPrice = l.price;
                 Stock(map, l.thing, l.count);
                 Log.Message($"[LivingWorld:test] commission: took the order for {l.count} {l.thing.defName} ({l.price} silver), stocked them");
             }
@@ -1951,7 +1976,7 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan == "normal" && neighbourResult != "PASS") yield return "neighbourly visit " + (neighbourResult ?? "SKIP: fixture never ran");
             if (AutoTest.Plan == "normal" && ropeResult != "ok") yield return "rope swap " + (ropeResult ?? "SKIP: fixture never ran");
             Figure ordered = commissionFigure >= 0 ? Figures.ById(commissionFigure) : null;
-            if (inspectText != null && (!inspectText.Contains("LW_Inspect_From".Translate("", "").Resolve().Trim().Split(' ')[0]) || !inspectText.Contains("Ordered")))
+            if (inspectText != null && (!inspectText.Contains("LW_Inspect_From".Translate("", "").Resolve().Trim().Split(' ')[0]) || !InspectNamesOrder(inspectText)))
                 yield return "merchant inspect pane lacks the world's lines";
             if (ordered != null)
             {

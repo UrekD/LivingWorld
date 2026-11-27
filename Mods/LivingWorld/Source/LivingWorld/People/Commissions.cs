@@ -81,16 +81,12 @@ namespace LivingWorld
             const int acceptanceTicks = GenDate.TicksPerDay;
             var letter = (ChoiceLetter_Commission)LetterMaker.MakeLetter(LWLetterDefOf.LW_Commission);
             letter.Label = "LW_Commission_OfferLabel".Translate(f.name);
-            Faction owner = LivingWorldComponent.Instance.FactionById(f.factionId);
-            Settlement town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
-            bool townHandover = owner != null && town is { Spawned: true, Visitable: true } && town.Faction == owner
-                && !owner.HostileTo(Faction.OfPlayer) && town.GetComponent<CompSettlementLife>() != null
-                && Find.WorldObjects.SettlementBases.Contains(town);
+            bool townHandover = TownHandoverOpen(f, out Faction owner, out Settlement town);
             TaggedString route = (townHandover ? "LW_Notices_CommissionTownHandover" : "LW_Notices_CommissionTownUnavailable")
                 .Translate((town?.Label ?? f.homeName ?? home.Label).Named("HOME"), (owner?.Name ?? "?").Named("FACTION"),
                     "LW_Handover_Label".Translate().Named("ACTION"));
             letter.Text = "LW_Notices_CommissionTerms".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"),
-                GenLabel.ThingLabel(good.thing, null, good.count).Named("GOODS"), price.Named("SILVER"),
+                good.count.Named("COUNT"), Goods(good.thing, good.count), price.Named("SILVER"),
                 acceptanceTicks.ToStringTicksToPeriod(allowSeconds: false).Named("WINDOW"), DueDays.Named("DAYS")) + "\n\n" + route;
             letter.lookTargets = f.pawn;
             letter.relatedFaction = f.pawn.Faction;
@@ -102,6 +98,34 @@ namespace LivingWorld
             letter.StartTimeout(acceptanceTicks);
             Find.LetterStack.ReceiveLetter(letter);
         }
+
+        /// <summary>Whether a caravan of the colony can hand this merchant's order over at their town: the town is theirs, open to visits, alive and not hostile.</summary>
+        internal static bool TownHandoverOpen(Figure f, out Faction owner, out Settlement town)
+        {
+            owner = LivingWorldComponent.Instance.FactionById(f.factionId);
+            town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
+            return owner != null && town is { Spawned: true, Visitable: true } && town.Faction == owner
+                && !owner.HostileTo(Faction.OfPlayer) && town.GetComponent<CompSettlementLife>() != null
+                && Find.WorldObjects.SettlementBases.Contains(town);
+        }
+
+        /// <summary>Mass goods that no plural fits when the stuff test does not catch them ("10 pemmican", "3 tribalwear", "5 formal wear").</summary>
+        private static readonly HashSet<string> MassNouns = new HashSet<string> { "pemmican", "wear", "tribalwear", "clothing", "kibble", "chemfuel", "meat", "hay" };
+
+        /// <summary>
+        /// The goods' name for a "{COUNT} {THING}" text: plural where English needs it for this count ("10 simple meals", "5 components"), a mass good as it is
+        /// ("120 wood", "60 steel"). Vanilla's English worker has no word list for this (Core's English has no plural table), so it would add an s to every
+        /// label; the mass nouns above and the stuffs that make things (those with stuff categories: wood, steel, cloth, gold, jade, leather) are left alone.
+        /// A def with stuff properties only for its colour (the component) is a countable good.
+        /// </summary>
+        internal static string LabelFor(ThingDef def, int count)
+        {
+            string label = def.label;
+            if (count < 2 || def.stuffProps?.categories.NullOrEmpty() == false || MassNouns.Contains(label.Substring(label.LastIndexOf(' ') + 1).ToLowerInvariant())) return label;
+            return Find.ActiveLanguageWorker.Pluralize(label, count);
+        }
+
+        internal static NamedArgument Goods(ThingDef def, int count) => LabelFor(def, count).Named("THING");
 
         /// <summary>The state of the faction that pays this figure's orders (never created here); null when it has none.</summary>
         private static FactionState PayerOf(Figure f)
@@ -133,6 +157,12 @@ namespace LivingWorld
         /// <summary>False when it cannot be done now (the letter stays, e.g. to unforbid the goods during the visit).</summary>
         public static bool Accept(ChoiceLetter_Commission l)
         {
+            // The goods did not load (their mod is gone): nothing can be set aside or handed over; the letter closes, with the reason, before anything is touched.
+            if (l.thing == null)
+            {
+                Refused("LW_Commission_GoodsGone".Translate().Resolve());
+                return true;
+            }
             if (LivingWorldComponent.Instance?.CanAllocate != true) return false;
             Figure f = Figures.ById(l.figureId);
             if (f == null || !f.Alive) return true; // the merchant is gone: nothing to do, drop the letter
@@ -153,6 +183,8 @@ namespace LivingWorld
                 f.commissionPrice = l.price;
                 f.commissionDue = Find.TickManager.TicksGame + GenDate.TicksPerDay * DueDays;
                 f.commissionId = LivingWorldComponent.Instance.NextId();
+                Messages.Message("LW_Commission_Taken".Translate(f.name.Named("NAME"), l.count.Named("COUNT"), Goods(l.thing, l.count), l.price.Named("SILVER"),
+                    DueDays.Named("DAYS"), TakenRoutes(f).Named("ROUTES")), f.pawn, MessageTypeDefOf.PositiveEvent);
                 return true;
             }
             // The order is gone already (it lapsed or ended while the letter waited, its silver is back in the treasury, or a new order of the same goods
@@ -161,15 +193,191 @@ namespace LivingWorld
             Map map = f.pawn?.MapHeld ?? Neighbourhood.Home;
             if (map == null || CountOn(map, l.thing) < l.count)
             {
-                Messages.Message("LW_Commission_NotEnough".Translate(l.count, l.thing.label), MessageTypeDefOf.RejectInput, historical: false);
+                Messages.Message("LW_Commission_NotEnough".Translate(l.count, LabelFor(l.thing, l.count)), MessageTypeDefOf.RejectInput, historical: false);
                 return false;
             }
+            // The price was set aside when the order was taken: paid from that, the treasury is not debited again. The silver goes down first: no room for it, no sale.
+            if (!PaySilver(map, l.price)) return NoRoom(l.price);
             Take(map, l.thing, l.count);
-            // The price was set aside when the order was taken: paid from that, the treasury is not debited again.
-            Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
-            silver.stackCount = l.price;
-            GenPlace.TryPlaceThing(silver, DropCellFinder.TradeDropSpot(map), map, ThingPlaceMode.Near);
             Settled(f, l.thing, l.count);
+            return true;
+        }
+
+        /// <summary>The ways the colony can still sell a freshly taken order: while the merchant stands on a colony map, on their next visit, by caravan at their town.</summary>
+        private static string TakenRoutes(Figure f)
+        {
+            var routes = new List<string>(3);
+            if (SellingMap(f) != null) routes.Add("LW_Commission_RouteHere".Translate(f.pawn.Named("PAWN")).Resolve());
+            routes.Add("LW_Commission_RouteVisit".Translate(f.pawn.Named("PAWN")).Resolve());
+            if (TownHandoverOpen(f, out _, out Settlement town)) routes.Add("LW_Commission_RouteCaravan".Translate((f.homeName ?? town.Label).Named("HOME")).Resolve());
+            return routes.ToCommaListOr();
+        }
+
+        /// <summary>The seam for placing the silver (tests make it fail, or fail halfway).</summary>
+        internal static System.Func<Thing, IntVec3, Map, System.Action<Thing, int>, bool> SilverPlacer = (thing, spot, map, placed) =>
+            GenPlace.TryPlaceThing(thing, spot, map, ThingPlaceMode.Near, placed);
+
+        /// <summary>
+        /// Silver at the trade drop spot, in stacks no taller than the stack limit: all of it, or none. A stack that does not fit (the spot is packed, or only part of it
+        /// merged into stacks there) takes back everything placed so far, merges included, so the caller can refuse with nothing else changed.
+        /// </summary>
+        private static bool PaySilver(Map map, int price)
+        {
+            IntVec3 spot = DropCellFinder.TradeDropSpot(map);
+            var placed = new List<(Thing thing, int count)>();
+            void Placed(Thing t, int n) => placed.Add((t, n));
+            for (int left = price; left > 0;)
+            {
+                Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
+                silver.stackCount = Mathf.Min(left, silver.def.stackLimit);
+                left -= silver.stackCount;
+                if (SilverPlacer(silver, spot, map, Placed)) continue;
+                foreach ((Thing t, int n) in placed)
+                    if (!t.Destroyed) (t.stackCount > n ? t.SplitOff(n) : t).Destroy();
+                if (!silver.Destroyed) silver.Destroy();
+                return false;
+            }
+            return true;
+        }
+
+        private static bool NoRoom(int price) => Refused("LW_Commission_NoRoom".Translate(price.Named("SILVER")).Resolve());
+
+        // ---- Selling on the spot ----
+
+        /// <summary>
+        /// The one rule for selling to a merchant now, for drawing a choice or a command and for answering it: the part is on, and the merchant is a merchant of the faction that pays,
+        /// alive, spawned on a player home map, not downed or a prisoner, and their people are not hostile. The colony map they stand on, or null.
+        /// </summary>
+        private static Map SellingMap(Figure f)
+        {
+            if (!SellingOn(LivingWorldComponent.Instance) || f == null || f.role != FigureRole.Merchant || !f.Alive) return null;
+            Pawn p = f.pawn;
+            if (!p.Spawned || p.Map == null || !p.Map.IsPlayerHome || p.Downed || p.IsPrisoner) return null;
+            Faction faction = p.Faction;
+            return faction?.def == null || faction.IsPlayer || faction.loadID != f.factionId || faction.HostileTo(Faction.OfPlayer) ? null : p.Map;
+        }
+
+        private static bool SellingOn(LivingWorldComponent comp) =>
+            comp != null && comp.CanAllocate && LivingWorldMod.Settings.figures && !comp.preparedForRemoval && !SimClock.InHistory;
+
+        /// <summary>The shortage of goods on the map (resolved text), or null when the map holds them. Counts only as far as the order needs; exact when short.</summary>
+        private static string Shortage(Map map, ThingDef def, int count)
+        {
+            int have = CountOn(map, def, count);
+            return have >= count ? null : "LW_Commission_NotEnoughMap".Translate(Goods(def, count), have.Named("HAVE"), count.Named("COUNT")).Resolve();
+        }
+
+        /// <summary>
+        /// An offer can be answered once: while it is on the letter stack and its time has not run out. An option kept from a letter that was answered, rejected or
+        /// expired would otherwise sell or take the order again; it is refused with the reason.
+        /// </summary>
+        internal static bool Answerable(ChoiceLetter_Commission l)
+        {
+            if (!l.TimeoutPassed && Find.LetterStack.LettersListForReading.Contains(l)) return true;
+            Refused("LW_Commission_OfferGone".Translate().Resolve());
+            return false;
+        }
+
+        /// <summary>The offer letter's sale choice: absent when the order cannot be sold now (no merchant on the map, no funds, an order open, the part off), disabled with the shortage when the map lacks the goods.</summary>
+        internal static DiaOption SellNowOption(ChoiceLetter_Commission l)
+        {
+            Figure f = l.delivery || l.thing == null ? null : Figures.ById(l.figureId);
+            if (f == null || f.commissionDef != null || !CanFund(f, l.price) || SellingMap(f) is not Map map) return null;
+            var option = new DiaOption("LW_Commission_SellNow".Translate(l.price))
+            {
+                action = () =>
+                {
+                    if (SellNow(l)) Find.LetterStack.RemoveLetter(l);
+                },
+                resolveTree = true,
+            };
+            if (Shortage(map, l.thing, l.count) is string why)
+            {
+                option.disabled = true;
+                option.disabledReason = why;
+            }
+            return option;
+        }
+
+        /// <summary>
+        /// Sells the offered goods to the merchant at once, from the map: the silver is placed at the drop spot first (no room, no sale), then the price is taken from the
+        /// treasury (as taking the order would), the goods go, and the order is settled like a delivery without ever being open. Everything is checked again here (the
+        /// letter may be answered long after it was drawn, or twice); false, with the reason said, changes nothing.
+        /// </summary>
+        public static bool SellNow(ChoiceLetter_Commission l)
+        {
+            if (l.delivery) return false;
+            if (!Answerable(l)) return false;
+            if (l.thing == null) return Refused("LW_Commission_GoodsGone".Translate().Resolve());
+            Figure f = Figures.ById(l.figureId);
+            NamedArgument name = (f?.name ?? "?").Named("NAME");
+            if (SellingMap(f) is not Map map) return Refused((SellingOn(LivingWorldComponent.Instance) ? "LW_Commission_SellNowGone".Translate(name) : "LW_Commission_SellNowOff".Translate()).Resolve());
+            if (f.commissionDef != null) return Refused("LW_Commission_SellNowBusy".Translate(name).Resolve());
+            if (!CanFund(f, l.price)) return Refused("LW_Commission_SellNowUnfunded".Translate(name, l.count.Named("COUNT"), Goods(l.thing, l.count)).Resolve());
+            if (Shortage(map, l.thing, l.count) is string why) return Refused(why);
+            if (!PaySilver(map, l.price)) return NoRoom(l.price);
+            PayerOf(f).treasury -= l.price;
+            Take(map, l.thing, l.count);
+            Settled(f, l.thing, l.count);
+            Messages.Message("LW_Commission_SoldNow".Translate(name, l.count.Named("COUNT"), Goods(l.thing, l.count), l.price.Named("SILVER")), f.pawn, MessageTypeDefOf.PositiveEvent, historical: false);
+            return true;
+        }
+
+        /// <summary>The merchant's command: the order's sale, marked so that a replayed postfix finds it among the gizmos it wraps.</summary>
+        internal sealed class SellOrderCommand : Command_Action
+        {
+        }
+
+        /// <summary>Cheap (no allocation): this pawn is a merchant figure with an open order, the only pawn that can have the sale command.</summary>
+        internal static bool HasOpenOrder(Pawn p) => Figures.Of(p) is { role: FigureRole.Merchant, commissionDef: not null };
+
+        /// <summary>The merchant's command for an open order they can take the goods of now (disabled with the shortage when the map lacks them); null when they cannot.</summary>
+        internal static Command_Action SellCommand(Pawn p)
+        {
+            if (Figures.Of(p) is not Figure f || f.commissionDef == null || SellingMap(f) is not Map map) return null;
+            ThingDef def = f.commissionDef;
+            int count = f.commissionCount, price = f.commissionPrice;
+            // The callback holds values, never the figure: it runs later, when the order may be another one.
+            int figureId = f.id, orderId = f.commissionId;
+            NamedArgument goods = count.Named("COUNT"), thing = Goods(def, count), silver = price.Named("SILVER");
+            return Handover.Command<SellOrderCommand>("LW_Commission_SellGizmo".Translate(goods, thing, silver).Resolve(),
+                "LW_Commission_SellGizmoDesc".Translate(f.name.Named("NAME"), (f.homeName ?? "?").Named("HOME"), goods, thing, silver).Resolve(),
+                "LW_Commission_SellConfirm".Translate(f.name.Named("NAME"), goods, thing, silver).Resolve(),
+                () => SellOrder(figureId, orderId), Shortage(map, def, count));
+        }
+
+        internal static Command_Action SellCommandSafe(Pawn p)
+        {
+            try
+            {
+                return SellCommand(p);
+            }
+            catch (System.Exception e)
+            {
+                LWLog.ErrorOnce("commission command: " + e, 0x4c57b003);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The merchant takes the goods of their open order from the map and the colony is paid the silver set aside for it (the treasury is not
+        /// touched again). The order is looked up by id and everything is checked again: the callback may run long after the command was made.
+        /// </summary>
+        public static bool SellOrder(int figureId, int orderId)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (!SellingOn(comp)) return Refused("LW_Commission_SellNowOff".Translate().Resolve());
+            Figure f = Figures.ById(figureId);
+            if (f == null || f.commissionDef == null || f.commissionId != orderId) return Refused("LW_Handover_Gone".Translate().Resolve());
+            Map map = SellingMap(f);
+            if (map == null) return Refused("LW_Commission_SellNowGone".Translate(f.name.Named("NAME")).Resolve());
+            ThingDef def = f.commissionDef;
+            int count = f.commissionCount, price = f.commissionPrice;
+            if (Shortage(map, def, count) is string why) return Refused(why);
+            if (!PaySilver(map, price)) return NoRoom(price);
+            Take(map, def, count);
+            Settled(f, def, count);
+            Messages.Message("LW_Commission_SoldNow".Translate(f.name.Named("NAME"), count.Named("COUNT"), Goods(def, count), price.Named("SILVER")), f.pawn, MessageTypeDefOf.PositiveEvent, historical: false);
             return true;
         }
 
@@ -185,7 +393,7 @@ namespace LivingWorld
             if (home != null) home.fame = Mathf.Clamp(home.fame + 0.2f, -1f, 1f);
             StatDelivered++;
             ChronicleEventDef chronicle = LWChronicleDefOf.LW_CommissionDelivered;
-            comp.chronicle.Record(chronicle, chronicle.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), count.Named("COUNT"), def.label.Named("THING"), f.name.Named("NAME"),
+            comp.chronicle.Record(chronicle, chronicle.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), count.Named("COUNT"), Goods(def, count), f.name.Named("NAME"),
                 (f.homeName ?? "?").Named("HOME")).Resolve(), Faction.OfPlayer, f.pawn?.Faction, LivingWorldComponent.WorldObjectById(f.homeId));
             // A delivery letter still waiting for this order is of no use now; the letter that is being answered removes itself again, harmlessly.
             foreach (Letter letter in Find.LetterStack.LettersListForReading.ToList())
@@ -207,16 +415,16 @@ namespace LivingWorld
                 // Early (the order is not due yet): they will come back for it, no harm done.
                 if (Find.TickManager.TicksGame < f.commissionDue)
                 {
-                    Messages.Message("LW_Commission_NotYet".Translate(f.pawn.Named("PAWN"), f.commissionCount.Named("COUNT"), f.commissionDef.label.Named("THING")), f.pawn, MessageTypeDefOf.NeutralEvent, historical: false);
+                    Messages.Message("LW_Commission_NotYet".Translate(f.pawn.Named("PAWN"), f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount)), f.pawn, MessageTypeDefOf.NeutralEvent, historical: false);
                     return;
                 }
-                Messages.Message("LW_Commission_Missing".Translate(f.pawn.Named("PAWN"), f.commissionCount.Named("COUNT"), f.commissionDef.label.Named("THING")), f.pawn, MessageTypeDefOf.NegativeEvent);
+                Messages.Message("LW_Commission_Missing".Translate(f.pawn.Named("PAWN"), f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount)), f.pawn, MessageTypeDefOf.NegativeEvent);
                 Disappoint(f);
                 return;
             }
             var letter = (ChoiceLetter_Commission)LetterMaker.MakeLetter(LWLetterDefOf.LW_Commission);
             letter.Label = "LW_Commission_DeliveryLabel".Translate(f.name);
-            letter.Text = "LW_Commission_DeliveryText".Translate(f.pawn.Named("PAWN"), f.commissionCount.Named("COUNT"), f.commissionDef.label.Named("THING"), f.commissionPrice.Named("SILVER"));
+            letter.Text = "LW_Commission_DeliveryText".Translate(f.pawn.Named("PAWN"), f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount), f.commissionPrice.Named("SILVER"));
             letter.lookTargets = f.pawn;
             letter.relatedFaction = f.pawn.Faction;
             letter.figureId = f.id;
@@ -270,8 +478,8 @@ namespace LivingWorld
                 string timing = now < f.commissionDue
                     ? "LW_Handover_DueIn".Translate((f.commissionDue - now).ToStringTicksToPeriod()).Resolve()
                     : "LW_Handover_LapsesIn".Translate(Mathf.Max(0, f.commissionDue + GenDate.TicksPerDay * DueDays - now).ToStringTicksToPeriod(), f.name.Named("NAME")).Resolve();
-                string desc = "LW_Handover_Desc".Translate(f.name.Named("NAME"), town.Label.Named("HOME"), f.commissionCount.Named("COUNT"), f.commissionDef.label.Named("THING"), f.commissionPrice.Named("SILVER")).Resolve() + " " + timing;
-                string confirm = "LW_Handover_Confirm".Translate(f.commissionCount.Named("COUNT"), f.commissionDef.label.Named("THING"), town.Label.Named("HOME"), f.name.Named("NAME"), f.commissionPrice.Named("SILVER")).Resolve();
+                string desc = "LW_Handover_Desc".Translate(f.name.Named("NAME"), town.Label.Named("HOME"), f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount), f.commissionPrice.Named("SILVER")).Resolve() + " " + timing;
+                string confirm = "LW_Handover_Confirm".Translate(f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount), town.Label.Named("HOME"), f.name.Named("NAME"), f.commissionPrice.Named("SILVER")).Resolve();
                 yield return Handover.Command(label, desc, confirm, () => DeliverAtTown(figureId, orderId, caravan, town), WhyNotAtTown(f, town, caravan));
             }
         }
@@ -307,7 +515,7 @@ namespace LivingWorld
             Handover.Pay(caravan, price);
             StatDeliveredAtTown++;
             Settled(f, def, count);
-            Messages.Message("LW_Handover_Done".Translate(town.Label.Named("HOME"), count.Named("COUNT"), def.label.Named("THING"), f.name.Named("NAME"), price.Named("SILVER")), town, MessageTypeDefOf.PositiveEvent);
+            Messages.Message("LW_Handover_Done".Translate(town.Label.Named("HOME"), count.Named("COUNT"), Goods(def, count), f.name.Named("NAME"), price.Named("SILVER")), town, MessageTypeDefOf.PositiveEvent);
             return true;
         }
 
@@ -326,7 +534,7 @@ namespace LivingWorld
             foreach (Figure f in comp.figures)
             {
                 if (f.commissionDef == null || f.homeId != life.parent.ID) continue;
-                (lines ??= new List<string>()).Add("LW_Inspect_TownOrder".Translate(f.name.Named("NAME"), f.commissionCount.Named("COUNT"), f.commissionDef.label.Named("THING"), f.commissionPrice.Named("SILVER")).Resolve());
+                (lines ??= new List<string>()).Add("LW_Inspect_TownOrder".Translate(f.name.Named("NAME"), f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount), f.commissionPrice.Named("SILVER")).Resolve());
             }
             return lines == null ? null : string.Join("\n", lines);
         }
@@ -372,7 +580,19 @@ namespace LivingWorld
                 if (t.Spawned && !t.Position.Fogged(map) && (t.Faction == null || t.Faction == Faction.OfPlayer)) yield return t;
         }
 
-        public static int CountOn(Map map, ThingDef def) => Available(map, def).Sum(t => t.stackCount);
+        public static int CountOn(Map map, ThingDef def) => CountOn(map, def, int.MaxValue);
+
+        /// <summary>The units of the goods on the map, counted only until <paramref name="enough"/> is reached (the result is at least that then); exact below it.</summary>
+        public static int CountOn(Map map, ThingDef def, int enough)
+        {
+            int have = 0;
+            foreach (Thing t in Available(map, def))
+            {
+                have += t.stackCount;
+                if (have >= enough) break;
+            }
+            return have;
+        }
 
         private static void Take(Map map, ThingDef def, int count)
         {
@@ -403,15 +623,19 @@ namespace LivingWorld
         {
             get
             {
-                if (ArchivedOnly || LivingWorldComponent.Instance?.CanAllocate != true)
+                // Goods that did not load (their mod is gone) cannot be sold, taken or handed over: the letter says so (OpenLetter) and can only be closed, which removes it.
+                if (ArchivedOnly || LivingWorldComponent.Instance?.CanAllocate != true || thing == null)
                 {
                     yield return Option_Close;
                     yield break;
                 }
+                if (!delivery && Commissions.SellNowOption(this) is DiaOption sellNow) yield return sellNow;
                 yield return new DiaOption((delivery ? "LW_Commission_Deliver" : "LW_Commission_Accept").Translate(price))
                 {
                     action = () =>
                     {
+                        // An offer that was answered (or ran out) already cannot be taken again by an option kept from it.
+                        if (!delivery && !Commissions.Answerable(this)) return;
                         // Short of goods during the visit: the letter stays, so they can still be handed over.
                         if (Commissions.Accept(this)) Find.LetterStack.RemoveLetter(this);
                     },
@@ -428,6 +652,18 @@ namespace LivingWorld
                 };
                 yield return Option_Postpone;
             }
+        }
+
+        public override void OpenLetter()
+        {
+            if (thing != null)
+            {
+                base.OpenLetter();
+                return;
+            }
+            var node = new DiaNode("LW_Commission_GoodsGone".Translate() + "\n\n" + Text);
+            node.options.AddRange(Choices);
+            Find.WindowStack.Add(new Dialog_NodeTreeWithFactionInfo(node, relatedFaction, delayInteractivity: false, radioMode, title));
         }
 
         public override void ExposeData()

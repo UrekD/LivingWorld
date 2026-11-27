@@ -1,5 +1,7 @@
 # Living World
 
+**[Subscribe on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3846875441)**
+
 > **Proof of concept, work in progress. AI-generated under human direction.** Tested in an automated harness and one
 > short play session. Use a copy of your save. [How it was made and tested](docs/HOW-IT-WAS-MADE.md).
 >

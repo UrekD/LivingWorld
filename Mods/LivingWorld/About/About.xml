@@ -17,7 +17,9 @@
   <loadAfter>
     <li>brrainz.harmony</li>
   </loadAfter>
-  <description>Living World (work in progress): a world simulation in the spirit of Dwarf Fortress. The world beyond your colony keeps living on its own.
+  <description>AI-created mod: written by AI coding agents under the direction of one person. Proof of concept, work in progress; use a copy of your save.
+
+Living World: a world simulation in the spirit of Dwarf Fortress. The world beyond your colony keeps living on its own.
 
 - Towns grow, starve, trade and fall. Markets have real shortages and seasons.
 - Factions go to war, make peace, split apart and advance in technology. New peoples arrive.

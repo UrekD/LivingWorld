@@ -84,7 +84,11 @@ changenote=${CHANGENOTE:-$(git log -1 --format=%s)}
     printf '\t"visibility" "0"\n\t"changenote" "%s"\n' "$(vdf_escape "$changenote")"
     description_file=$(git rev-parse --show-toplevel)/docs/workshop-description.bbcode
     if [[ -f $description_file ]]; then
-        printf '\t"description" "%s"\n' "$(vdf_escape "$(<"$description_file")")"
+        # Steam shows "\n" literally; a VDF string can hold real line breaks, so only escape \ and ".
+        description=$(<"$description_file")
+        description=${description//\\/\\\\}
+        description=${description//\"/\\\"}
+        printf '\t"description" "%s"\n' "$description"
     fi
     if [[ $published_id == 0 ]]; then
         printf '\t"title" "Living World"\n'
@@ -133,6 +137,8 @@ if [[ $published_id == 0 ]]; then
     [[ $uploaded_id =~ ^[1-9][0-9]*$ ]] || die 'SteamCMD did not report a new Workshop item ID. Check your Workshop items before retrying.'
     printf '%s\n' "$uploaded_id" > "$mod_dir/$id_file" || die "Save Workshop item ID $uploaded_id to $3/$id_file before retrying."
     printf 'Saved Workshop item ID %s to %s/%s. Commit this file for future updates.\n' "$uploaded_id" "$3" "$id_file"
-elif [[ $uploaded_id != "$published_id" ]]; then
+elif [[ $uploaded_id != "$published_id" ]] && ! grep -qE 'Committing update\.\.\.[[:space:]]*Success' <<< "$output"; then
+    # An update reports "Committing update...Success." without repeating the item ID.
     die "SteamCMD did not report a successful upload for Workshop item $published_id."
 fi
+printf 'Uploaded Workshop item %s.\n' "${uploaded_id:-$published_id}"

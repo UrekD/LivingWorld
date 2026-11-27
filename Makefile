@@ -14,7 +14,9 @@ MOD_DIR  := Mods/LivingWorld
 MOD_PROJ := $(MOD_DIR)/Source/LivingWorld/LivingWorld.csproj
 DIST_DIR ?= $(CURDIR)/dist
 STEAMCMD ?=
-export DIST_DIR STEAMCMD STEAM_USER CHANGENOTE
+MOD_NAME  := LivingWorld
+MOD_TITLE := Living World
+export DIST_DIR STEAMCMD STEAM_USER CHANGENOTE MOD_NAME MOD_TITLE
 
 .PHONY: build lint test link dist publish publish-dry clean
 

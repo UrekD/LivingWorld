@@ -19,7 +19,9 @@ mode=$1
 steam_user=${STEAM_USER:-}
 local_conf=.publish.local   # gitignored; holds STEAM_USER only, never a password
 docker_image=steamcmd/steamcmd:latest
-docker_volume=lw-steamcmd-config   # SteamCMD keeps its login in Steam/config; this volume keeps it between runs
+docker_volume=rimworld-steamcmd-config   # SteamCMD keeps its login in Steam/config; this volume keeps it between runs (shared by the mods)
+mod_name=${MOD_NAME:?MOD_NAME (the mod folder and DLL name) is required}
+mod_title=${MOD_TITLE:-$mod_name}
 
 # SteamCMD: STEAMCMD if set, else a working native steamcmd, else Docker (no 32-bit system libraries needed).
 runner=
@@ -64,15 +66,15 @@ if [[ -e $mod_dir/$id_file ]]; then
     published_id=${BASH_REMATCH[1]}
 fi
 
-[[ -f $dist_dir/LivingWorld/About/About.xml && -f $dist_dir/LivingWorld/Assemblies/LivingWorld.dll ]] \
-    || die "The package in $dist_dir/LivingWorld is incomplete (About/About.xml, Assemblies/LivingWorld.dll)."
+[[ -f $dist_dir/$mod_name/About/About.xml && -f $dist_dir/$mod_name/Assemblies/$mod_name.dll ]] \
+    || die "The package in $dist_dir/$mod_name is incomplete (About/About.xml, Assemblies/$mod_name.dll)."
 [[ -f $mod_dir/About/Preview.png ]] || die "Missing $3/About/Preview.png."
 (( $(stat -c %s "$mod_dir/About/Preview.png") < 1048576 )) || die 'About/Preview.png must be under 1 MB.'
 
 # Paths SteamCMD sees: the host paths, or the Docker mounts.
-content_path=$dist_dir/LivingWorld preview_path=$mod_dir/About/Preview.png vdf_arg=$vdf
+content_path=$dist_dir/$mod_name preview_path=$mod_dir/About/Preview.png vdf_arg=$vdf
 if [[ $runner == docker ]]; then
-    content_path=/dist/LivingWorld preview_path=/mod/About/Preview.png vdf_arg=/dist/workshop_build_item.vdf
+    content_path=/dist/$mod_name preview_path=/mod/About/Preview.png vdf_arg=/dist/workshop_build_item.vdf
 fi
 rm -f -- "$vdf"   # SteamCMD in Docker rewrites it as root; replace it rather than write through
 changenote=${CHANGENOTE:-$(git log -1 --format=%s)}
@@ -91,7 +93,7 @@ changenote=${CHANGENOTE:-$(git log -1 --format=%s)}
         printf '\t"description" "%s"\n' "$description"
     fi
     if [[ $published_id == 0 ]]; then
-        printf '\t"title" "Living World"\n'
+        printf '\t"title" "%s"\n' "$(vdf_escape "$mod_title")"
     fi
     printf '}\n'
 } > "$vdf"

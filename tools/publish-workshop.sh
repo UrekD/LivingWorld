@@ -19,7 +19,7 @@ mode=$1
 steam_user=${STEAM_USER:-}
 local_conf=.publish.local   # gitignored; holds STEAM_USER only, never a password
 docker_image=steamcmd/steamcmd:latest
-docker_volume=lw-steamcmd   # SteamCMD's login cache survives between runs
+docker_volume=lw-steamcmd-config   # SteamCMD keeps its login in Steam/config; this volume keeps it between runs
 
 # SteamCMD: STEAMCMD if set, else a working native steamcmd, else Docker (no 32-bit system libraries needed).
 runner=
@@ -101,7 +101,7 @@ if [[ $runner == docker ]]; then
     tty=-i; [[ -t 0 ]] && tty=-it
     # Docker's default seccomp filter blocks the 32-bit socketcall SteamCMD uses (CreateBoundSocket error 38),
     # so this one container runs unconfined.
-    command=(docker run --rm "$tty" --security-opt seccomp=unconfined -v "$docker_volume:/root/Steam" -v "$dist_dir:/dist" -v "$mod_dir/About:/mod/About:ro" "$docker_image" "${steam_args[@]}")
+    command=(docker run --rm "$tty" --security-opt seccomp=unconfined -v "$docker_volume:/root/.local/share/Steam/config" -v "$dist_dir:/dist" -v "$mod_dir/About:/mod/About:ro" "$docker_image" "${steam_args[@]}")
 else
     command=("${steamcmd:-steamcmd}" "${steam_args[@]}")
 fi

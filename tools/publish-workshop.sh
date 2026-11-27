@@ -128,6 +128,8 @@ if ! {
     die 'SteamCMD failed. See its output above.'
 fi
 
+# Drop colour codes and carriage returns (a TTY run) before matching SteamCMD's messages.
+output=$(sed -E $'s/\x1b\\[[0-9;]*[A-Za-z]//g; s/\r//g' <<< "$output")
 uploaded_id=$(sed -nE 's/.*Success\.[[:space:]]+Published File ID:[[:space:]]*([1-9][0-9]*).*/\1/ip' <<< "$output" | tail -n 1)
 if [[ $published_id == 0 ]]; then
     # SteamCMD also writes the assigned ID back to the VDF after a successful upload.

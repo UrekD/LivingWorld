@@ -16,11 +16,41 @@ vdf_escape() {
 }
 
 mode=$1
-steamcmd=${STEAMCMD:-steamcmd}
 steam_user=${STEAM_USER:-}
+local_conf=.publish.local   # gitignored; holds STEAM_USER only, never a password
+docker_image=steamcmd/steamcmd:latest
+docker_volume=lw-steamcmd   # SteamCMD's login cache survives between runs
+
+# SteamCMD: STEAMCMD if set, else a working native steamcmd, else Docker (no 32-bit system libraries needed).
+runner=
+if [[ -n ${STEAMCMD:-} ]]; then
+    runner=native steamcmd=$STEAMCMD
+elif type -P steamcmd >/dev/null && steamcmd +quit >/dev/null 2>&1; then
+    runner=native steamcmd=steamcmd
+elif type -P docker >/dev/null; then
+    runner=docker
+fi
+
 if [[ $mode == publish ]]; then
-    [[ -n $steam_user ]] || die 'Set STEAM_USER to your Steam login (make publish STEAM_USER=your_login).'
-    type -P -- "$steamcmd" >/dev/null || die "Install SteamCMD or set STEAMCMD to its executable path. Executable not found: $steamcmd"
+    [[ -n $runner ]] || die 'No SteamCMD found: install Docker, or SteamCMD (set STEAMCMD=/path/to/steamcmd.sh).'
+    [[ $runner != native ]] || type -P -- "$steamcmd" >/dev/null || [[ -x $steamcmd ]] || die "SteamCMD not found: $steamcmd"
+    if [[ -z $steam_user && -f $local_conf ]]; then
+        steam_user=$(sed -nE 's/^STEAM_USER=(.+)$/\1/p' "$local_conf" | tail -n 1)
+    fi
+    if [[ -z $steam_user ]]; then
+        [[ -t 0 ]] || die 'Set STEAM_USER to your Steam login (make publish STEAM_USER=your_login).'
+        read -r -p 'Steam login name: ' steam_user
+        [[ -n $steam_user ]] || die 'No Steam login given.'
+        read -r -p "Remember it in $local_conf (login name only)? [Y/n] " answer
+        [[ $answer =~ ^[Nn] ]] || printf 'STEAM_USER=%s\n' "$steam_user" > "$local_conf"
+    fi
+    if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
+        printf 'Warning: the working tree has uncommitted changes; they will be uploaded.\n' >&2
+        if [[ -t 0 ]]; then
+            read -r -p 'Upload anyway? [y/N] ' answer
+            [[ $answer =~ ^[Yy] ]] || die 'Cancelled.'
+        fi
+    fi
 fi
 
 dist_dir=$(CDPATH= cd -- "$2" && pwd -P)
@@ -34,12 +64,23 @@ if [[ -e $mod_dir/$id_file ]]; then
     published_id=${BASH_REMATCH[1]}
 fi
 
+[[ -f $dist_dir/LivingWorld/About/About.xml && -f $dist_dir/LivingWorld/Assemblies/LivingWorld.dll ]] \
+    || die "The package in $dist_dir/LivingWorld is incomplete (About/About.xml, Assemblies/LivingWorld.dll)."
+[[ -f $mod_dir/About/Preview.png ]] || die "Missing $3/About/Preview.png."
+(( $(stat -c %s "$mod_dir/About/Preview.png") < 1048576 )) || die 'About/Preview.png must be under 1 MB.'
+
+# Paths SteamCMD sees: the host paths, or the Docker mounts.
+content_path=$dist_dir/LivingWorld preview_path=$mod_dir/About/Preview.png vdf_arg=$vdf
+if [[ $runner == docker ]]; then
+    content_path=/dist/LivingWorld preview_path=/mod/About/Preview.png vdf_arg=/dist/workshop_build_item.vdf
+fi
+rm -f -- "$vdf"   # SteamCMD in Docker rewrites it as root; replace it rather than write through
 changenote=${CHANGENOTE:-$(git log -1 --format=%s)}
 {
     printf '"workshopitem"\n{\n'
     printf '\t"appid" "294100"\n\t"publishedfileid" "%s"\n' "$published_id"
-    printf '\t"contentfolder" "%s"\n' "$(vdf_escape "$dist_dir/LivingWorld")"
-    printf '\t"previewfile" "%s"\n' "$(vdf_escape "$mod_dir/About/Preview.png")"
+    printf '\t"contentfolder" "%s"\n' "$(vdf_escape "$content_path")"
+    printf '\t"previewfile" "%s"\n' "$(vdf_escape "$preview_path")"
     printf '\t"visibility" "0"\n\t"changenote" "%s"\n' "$(vdf_escape "$changenote")"
     if [[ $published_id == 0 ]]; then
         printf '\t"title" "Living World"\n'
@@ -47,7 +88,13 @@ changenote=${CHANGENOTE:-$(git log -1 --format=%s)}
     printf '}\n'
 } > "$vdf"
 
-command=("$steamcmd" +login "${steam_user:-your_steam_login}" +workshop_build_item "$vdf" +quit)
+steam_args=(+login "${steam_user:-your_steam_login}" +workshop_build_item "$vdf_arg" +quit)
+if [[ $runner == docker ]]; then
+    tty=-i; [[ -t 0 ]] && tty=-it
+    command=(docker run --rm "$tty" -v "$docker_volume:/root/Steam" -v "$dist_dir:/dist" -v "$mod_dir/About:/mod/About:ro" "$docker_image" "${steam_args[@]}")
+else
+    command=("${steamcmd:-steamcmd}" "${steam_args[@]}")
+fi
 if [[ $mode == publish-dry ]]; then
     cat -- "$vdf"
     printf '%q ' "${command[@]}"
@@ -55,10 +102,19 @@ if [[ $mode == publish-dry ]]; then
     exit 0
 fi
 
+hint() {
+    if grep -qiE 'access ?denied|k_EResultAccessDenied|Failed to update workshop item' <<< "${output:-}"; then
+        printf 'Hint: accept the Steam Workshop agreement (https://steamcommunity.com/sharedfiles/workshoplegalagreement) and make sure this account owns RimWorld.\\n' >&2
+    elif grep -qiE 'Invalid Password|InvalidPassword|RateLimit|Two-factor|Steam Guard' <<< "${output:-}"; then
+        printf 'Hint: login failed; check the password and Steam Guard code, wait a few minutes if rate-limited, then retry.\\n' >&2
+    fi
+}
+printf 'SteamCMD will ask for your password and Steam Guard code; the login is cached for later runs.\n'
 # Keep terminal input and display the prompts live on fd 3 while capturing output in memory.
 if ! {
     output=$(LC_ALL=C "${command[@]}" 2>&1 | tee >(cat) >&3)
 } 3>&1; then
+    hint
     die 'SteamCMD failed. See its output above.'
 fi
 

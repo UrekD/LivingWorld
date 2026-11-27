@@ -355,11 +355,13 @@ Requirements: .NET SDK 10 (the mod targets `net10.0`, like 1.7 itself), NuGet ac
 
 ### Publishing to the Steam Workshop
 
-Run `make publish-dry` to build the distribution and print the Workshop VDF and SteamCMD command.
-To upload from a terminal, install SteamCMD and run `make publish STEAM_USER=your_steam_login`.
-`STEAMCMD` defaults to `steamcmd` on `PATH` and can be set to the executable's path. Enter your password and
-complete any Steam Guard prompt in the terminal. Set `CHANGENOTE` to override the default changenote from
-the latest commit subject.
+Run `make publish`. It builds the distribution, asks for your Steam login name once (remembered in the gitignored
+`.publish.local`), and runs SteamCMD in the terminal, which asks for your password and Steam Guard code; the login
+is cached for later runs. It uses a working `steamcmd` on `PATH`, or `STEAMCMD=/path/to/steamcmd.sh`, and otherwise
+the `steamcmd/steamcmd` Docker image (no 32-bit system libraries needed). `make publish-dry` prints the Workshop VDF
+and command without uploading. Set `CHANGENOTE` to override the changenote (default: the latest commit subject).
+An access-denied failure usually means the account has not accepted the Steam Workshop agreement or does not own
+RimWorld.
 
 The first upload creates a public Workshop item and saves its ID in `Mods/LivingWorld/About/PublishedFileId.txt`.
 Commit that file so future uploads update the same item.

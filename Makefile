@@ -13,7 +13,7 @@ export RIMWORLD_DIR
 MOD_DIR  := Mods/LivingWorld
 MOD_PROJ := $(MOD_DIR)/Source/LivingWorld/LivingWorld.csproj
 DIST_DIR ?= $(CURDIR)/dist
-STEAMCMD ?= steamcmd
+STEAMCMD ?=
 export DIST_DIR STEAMCMD STEAM_USER CHANGENOTE
 
 .PHONY: build lint test link dist publish publish-dry clean

@@ -268,6 +268,10 @@ namespace LivingWorld.Testing
             HandoverCases(comp, map, hFactions);
             // Selling an order on the spot (S1-S3): the merchants it makes go into made too.
             SellNowCases(comp, map, fs, home);
+            // A full roster keeps a merchant who holds an order (P1-P4): their merchants go into made too.
+            PruneCases(comp, map, fs, home);
+            // Telling the player what happened to an order (M1-M6).
+            MessageCases(comp, map, fs, home);
             foreach (Letter l in Find.LetterStack.LettersListForReading.Where(l => l is ChoiceLetter_Commission).ToList()) Find.LetterStack.RemoveLetter(l);
             comp.figures.RemoveAll(x => made.Contains(x));
             made.Clear();
@@ -275,7 +279,7 @@ namespace LivingWorld.Testing
             // H8 sets up after the sweep: its figures are not in made, nothing summons them, and it prefers a faction other than case 9's.
             HandoverAcrossSave(comp, map, hFactions, fs);
             QuestChecks.Run();
-            Log.Message($"[LivingWorld:test] commissions: cases done, {problems.Count} problems, {Commissions.StatUnfunded} unfunded handover cases={handoverCases}/{HandoverTotal} sell now cases={sellNowCases}/{SellNowTotal} quests cases={QuestChecks.CasesDone}/{QuestChecks.CasesTotal}");
+            Log.Message($"[LivingWorld:test] commissions: cases done, {problems.Count} problems, {Commissions.StatUnfunded} unfunded handover cases={handoverCases}/{HandoverTotal} sell now cases={sellNowCases}/{SellNowTotal} prune cases={pruneCases}/{PruneTotal} messages cases={messageCases}/{MessagesTotal} quests cases={QuestChecks.CasesDone}/{QuestChecks.CasesTotal}");
         }
 
         /// <summary>The figure with the open order: a retired one has handed it to their heir.</summary>

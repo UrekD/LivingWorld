@@ -4,6 +4,7 @@
 
 > **Proof of concept, work in progress. AI-generated under human direction.** Tested in an automated harness and one
 > short play session. Use a copy of your save. [How it was made and tested](docs/HOW-IT-WAS-MADE.md).
+> Questions: [FAQ](docs/FAQ.md).
 >
 > Community-made mod. Not affiliated with or endorsed by Ludeon Studios. RimWorld is © Ludeon Studios.
 
@@ -39,6 +40,8 @@ were captured with Development mode off.
 | Reserving a merchant's goods | Ransom or peace for a warlord |
 | ![Handing over a commission](docs/screenshots/commission-handover.png) | ![Merchants held outside](docs/screenshots/arrival-hold.png) |
 | Delivering to the merchant's town | An arrival held outside the colony |
+| ![Offer letter with Sell them now](docs/screenshots/commission-sell-now-letter.png) | ![Sell the order on the merchant](docs/screenshots/commission-sell-now-merchant.png) |
+| Selling an order's goods on the spot | The merchant's Sell the order command |
 | ![Sending a colonist abroad](docs/screenshots/abroad-menu.png) | ![Called home](docs/screenshots/call-home.png) |
 | A teaching trip | A colonist's home calls for help |
 | ![A price on a warlord](docs/screenshots/bounty-letter.png) | ![Asking a held town for goods](docs/screenshots/tribute-goods.png) |
@@ -53,6 +56,8 @@ were captured with Development mode off.
 | Staged exchange followed by sack damage | Staged same-day destruction and resettlement |
 | ![Landing anniversary recap in Region](docs/screenshots/landing-anniversary.png) | ![Order from town in a merchant's trade window](docs/screenshots/order-from-town.png) |
 | First-year recap from a 61-day run | Staged trader visit with seeded stock and dispatch |
+| ![A faction's towns on the Regional desk](docs/screenshots/comms-towns-list.png) | ![Faction tech settings](docs/screenshots/settings-faction-tech.png) |
+| Towns nearest your home, with follow pins (staged example) | Freeze faction tech or reset it to their kind's level |
 
 ## What it does
 
@@ -70,7 +75,9 @@ were captured with Development mode off.
   medieval age, then the industrial; outlanders become spacers. Their economy grows, they fight harder, and their
   raiders bring better weapons. When a big faction enters a new age, its most traditional town may break away and
   keep the old ways. If wars (or you) wipe peoples out, or no tribes or no advanced peoples are left, new peoples
-  arrive from beyond the known lands and settle empty land.
+  arrive from beyond the known lands and settle empty land. Two settings control it: *Factions learn new ages*
+  (off freezes every faction at the age it has now) and the *Reset faction tech levels* button (every faction back to
+  its kind's age; towns that grew on the higher age come down to what they can carry at once).
 - **Rulers matter:** each ruler has a temperament of their own (ambitious, cautious, cruel, just, builder, …) and a
   goal: conquer a weaker enemy, avenge a grudge (perhaps against you), make their people rich, found new towns.
   Goals steer wars, peace and expansion. The Chronicle's *Factions* page shows the current aim and the faction's
@@ -182,6 +189,7 @@ were captured with Development mode off.
   Treacherous hosts may keep it all and kill the envoy. Reopen for an updated ETA when available or track the envoy
   in *Region* or *Factions*. The desk may offer calls to arms, blood prices, tribute demands and hires. Its
   *Recent dealings* view lists dated goodwill adjustments RimWorld recorded with that faction.
+  On the Regional desk, **Towns** lists the faction's Surface towns nearest your home, with a pin to follow one.
   From *Factions*, **Call on radio** sends a colonist to a stock comms console at your current Surface home.
 - **Yearly fairs:** prosperous towns can hold a week-long warm-season fair. A nearby non-hostile town may give
   an estimated opening date. The fair restocks the market and improves prices.
@@ -334,7 +342,9 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
 - Other mods that replace the vanilla raid, trader or visitor incident workers: Living World detects them, keeps
   their behaviour, only skips the "travel on the world map" part, and names them in its settings and in the start-up letter.
 - Odyssey: only surface settlements take part. Colonies off the surface get vanilla arrivals.
-- Every subsystem can be switched off in the mod settings. To remove the mod from a running save, use *Prepare this save
+- Every subsystem can be switched off in the mod settings, including *Factions learn new ages* (off: no faction
+  advances further; the ages already learned stay). *Reset faction tech levels* sets every faction back to its kind's
+  age in the running save (a confirmation says what stays); it does not change the checkbox. To remove the mod from a running save, use *Prepare this save
   for removing the mod* in settings, then save. It switches off the simulation for that save and recovers colonists
   traveling with mod parties to the colony, a player caravan or safe world custody.
 
@@ -387,7 +397,7 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `refugees` | a nearby disaster sends refugees (vanilla lodger quest, Royalty) |
 | `demands` | tribute: refusing or ignoring it starts a vendetta, paying uses silver on the map and keeps that faction's raids away; war request rewards; per-save removal switch |
 | `prisoners` | captives (ransom, death in captivity, release), visitors' pleas, mercenary contracts, kin, blood feuds (sworn, hunted, ended, avenged, blood price, warnings), careers (merchant princes, dread warlords, retirement) hostages (the shield, renewing offers, peace for a return, rescue and breakout, escape, sale, kidnap, save/load) colonists abroad (teach, learn, the call home), bounties (riders, posting, kill, hand-over, ends, save/load) and war dead (the request, the ask, the command, the return and what it eases, a feud laid down or softened, lost and lapsed requests, the way into enemy country, save/load) |
-| `ages` | raider weapons of a faction's learned age, a faction advancing and its old ways splitting off, a new people arriving, a deposed house leading a breakaway |
+| `ages` | raider weapons of a faction's learned age, a faction advancing and its old ways splitting off, a new people arriving, a deposed house leading a breakaway, a frozen faction not advancing (day, capture, teaching), the tech reset and its population clamp |
 | `diplomacy` | the colony's envoys: peace, tribute, call to arms (forced answers), and one envoy walking there and back; ruling houses; hiring a war band |
 | `life` | a month on Peaceful with nothing forced (colonists kept fed): what visits, orders and pleas happen on their own |
 | `townmaps` | real maps of one town in several states: size by tier, defenders, loot, sacked and starving, a faded scar |

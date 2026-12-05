@@ -165,11 +165,20 @@ namespace LivingWorld
             }
             if (LivingWorldComponent.Instance?.CanAllocate != true) return false;
             Figure f = Figures.ById(l.figureId);
-            if (f == null || !f.Alive) return true; // the merchant is gone: nothing to do, drop the letter
+            if (f == null || !f.Alive)
+            {
+                // The merchant is gone: the letter closes, with the reason (a delivery letter hands over goods; nothing was "taken" there).
+                Refused((l.delivery ? "LW_Commission_OfferGoneDelivery" : "LW_Commission_OfferGoneFigure").Translate().Resolve());
+                return true;
+            }
             if (!l.delivery)
             {
                 // An order is open already (a second offer left unanswered): taking this one too would lose the silver set aside for the first.
-                if (f.commissionDef != null) return true;
+                if (f.commissionDef != null)
+                {
+                    Refused("LW_Commission_SellNowBusy".Translate(f.name.Named("NAME")).Resolve());
+                    return true;
+                }
                 // Set aside now: the treasury may have dropped since the offer.
                 if (!CanFund(f, l.price))
                 {
@@ -559,8 +568,12 @@ namespace LivingWorld
                 if (now > f.commissionDue + GenDate.TicksPerDay * DueDays)
                 {
                     // The goods were waiting and nobody came: no one's fault, the order just lapses.
-                    if (CountOn(home, f.commissionDef) >= f.commissionCount) End(f);
+                    ThingDef lapsedDef = f.commissionDef;
+                    int lapsedCount = f.commissionCount;
+                    if (CountOn(home, lapsedDef) >= lapsedCount) End(f);
                     else Disappoint(f);
+                    Messages.Message("LW_Commission_Lapsed".Translate(f.name.Named("NAME"), lapsedCount.Named("COUNT"), Goods(lapsedDef, lapsedCount), DueDays.Named("DAYS")),
+                        LivingWorldComponent.WorldObjectById(f.homeId), MessageTypeDefOf.NeutralEvent, historical: false);
                     continue;
                 }
                 if (now - f.commissionSummoned < GenDate.TicksPerDay * 5 || !f.Available) continue;

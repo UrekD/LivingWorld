@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Towns_Open>Towns</LW_Towns_Open>
+  <LW_Towns_Title>Towns of {FACTION}</LW_Towns_Title>
+  <LW_Towns_ScopeHome>Surface towns {FACTION} owned when you opened this view, nearest to {HOME} first. Distances are straight-line estimates in world tiles, not travel routes.</LW_Towns_ScopeHome>
+  <LW_Towns_ScopeNoHome>Surface towns {FACTION} owned when you opened this view, listed by name. No distances: no home colony is set.</LW_Towns_ScopeNoHome>
+  <LW_Towns_Row>{TOWN} · {DISTANCE} tiles</LW_Towns_Row>
+  <LW_Towns_Pinning>Pin a town to get its news in a letter of its own, if letters are switched on. Pinned towns are listed on the Region page.</LW_Towns_Pinning>
+  <LW_Towns_Cap>{COUNT} farther towns are not shown.</LW_Towns_Cap>
+  <LW_Towns_CapNoHome>{COUNT} more towns are not shown.</LW_Towns_CapNoHome>
+  <LW_Towns_Empty>No Surface towns of {FACTION} were found when this view opened.</LW_Towns_Empty>
+</LanguageData>

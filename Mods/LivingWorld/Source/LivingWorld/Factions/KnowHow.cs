@@ -47,8 +47,12 @@ namespace LivingWorld
             && (int)fs.faction.def.techLevel + fs.techBonus < (int)TechLevel.Ultra
             && (int)fs.faction.def.techLevel + fs.techBonus < (int)WtlCompat.Cap(fs.faction);
 
+        /// <summary>The setting that freezes know-how: off, nothing advances (daily step, a captured town, a colonist teaching); the ages learned stay.</summary>
+        private static bool Learning => LivingWorldMod.Settings.factionsLearn;
+
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
+            if (!Learning) return;
             foreach (FactionState fs in comp.factionStates)
             {
                 if (!CanLearn(fs) || fs.settlements.Count == 0) continue;
@@ -76,7 +80,7 @@ namespace LivingWorld
         public static void Notify_Captured(LivingWorldComponent comp, Faction conqueror, Faction loser)
         {
             FactionState fs = comp?.StateFor(conqueror);
-            if (fs == null || loser == null || !CanLearn(fs) || Effective(loser) <= Effective(conqueror)) return;
+            if (!Learning || fs == null || loser == null || !CanLearn(fs) || Effective(loser) <= Effective(conqueror)) return;
             fs.techProgress += 0.2f;
             if (fs.techProgress >= 1f) Advance(comp, fs);
         }
@@ -106,7 +110,50 @@ namespace LivingWorld
                 if (comp.StateFor(comp.FactionById(id)) is FactionState fs) KeepTheOldWays(comp, fs);
         }
 
+        /// <summary>
+        /// The settings window's reset: every faction back to its kind's age (bonus and progress zero) and every town's profile recomputed. The
+        /// lower tech lowers what a town can carry and feed, so a town above that is brought down to it at once (one step, not a famine wave:
+        /// the tier follows the population). Old-ways splits and new peoples stay. Does not touch the setting. Returns the factions that stood
+        /// above their kind and the towns whose population came down.
+        /// </summary>
+        public static (int factions, int towns) ResetAll(LivingWorldComponent comp)
+        {
+            int factions = 0, towns = 0;
+            foreach (FactionState fs in comp.factionStates)
+            {
+                TechLevel was = Effective(fs.faction);
+                fs.techBonus = 0;
+                fs.techProgress = 0f;
+                // Only a faction whose effective level falls loses capacity and output (World Tech Level's cap can hold it at its kind's level anyway).
+                bool lowered = Effective(fs.faction) < was;
+                if (lowered) factions++;
+                foreach (CompSettlementLife s in fs.settlements)
+                {
+                    SettlementEconomy.RecomputeProfile(s);
+                    if (!lowered || !s.initialized) continue;
+                    // The size at which the town feeds itself under its new tech, never above what the land carries.
+                    float fed = s.populationCapacity * SettlementEconomy.FoodEquilibrium(s);
+                    if (s.population <= fed) continue;
+                    s.population = Mathf.Max(Tuning.T.minPopulation, Mathf.Min(s.population, fed));
+                    towns++;
+                }
+            }
+            Messages.Message("LW_KnowHow_ResetDone".Translate(factions, towns), MessageTypeDefOf.TaskCompletion, historical: false);
+            return (factions, towns);
+        }
+
         public static void ResetStatics() => pendingSplits.Clear();
+
+        /// <summary>Tests: the pending old-ways splits, to put back after a case that advances factions.</summary>
+        internal static List<int> TestPendingSplits
+        {
+            get => new List<int>(pendingSplits);
+            set
+            {
+                pendingSplits.Clear();
+                pendingSplits.AddRange(value);
+            }
+        }
 
         /// <summary>Tests: the next advance always splits off the old ways.</summary>
         public static bool TestForceSplit;
@@ -155,12 +202,12 @@ namespace LivingWorld
         public static float BattleFactor(Faction f) => 1f + 0.15f * EffectiveBonus(f);
 
         /// <summary>The faction can still learn an age (a colonist may teach it: Story/Abroad.cs).</summary>
-        internal static bool Teachable(FactionState fs) => fs != null && CanLearn(fs);
+        internal static bool Teachable(FactionState fs) => fs != null && Learning && CanLearn(fs);
 
         /// <summary>A colonist taught the faction: its progress toward the next age rises by <paramref name="amount"/> (an age at 1). Returns what was added (0 when it cannot learn).</summary>
         internal static float Teach(LivingWorldComponent comp, FactionState fs, float amount)
         {
-            if (fs == null || !CanLearn(fs) || amount <= 0f) return 0f;
+            if (fs == null || !Learning || !CanLearn(fs) || amount <= 0f) return 0f;
             fs.techProgress += amount;
             if (fs.techProgress >= 1f) Advance(comp, fs);
             return amount;

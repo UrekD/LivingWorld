@@ -9,7 +9,7 @@ namespace LivingWorld.Testing
     /// Plan "ages": factions learn and the world renews. A tribal raider gets a weapon of the next age; a big faction
     /// advances (chronicled) and its traditional town breaks away as a faction of the old kind; a new people arrives.
     /// </summary>
-    public static class AgesChecks
+    public static partial class AgesChecks
     {
         private static readonly List<string> problems = new List<string>();
 
@@ -17,6 +17,7 @@ namespace LivingWorld.Testing
         {
             if (AutoTest.Plan != "ages") return;
             AutoTest.OnBegin.Add(Run);
+            AutoTest.OnBegin.Add(RunTechToggle);
             AutoTest.Checks.Add(() => problems);
         }
 

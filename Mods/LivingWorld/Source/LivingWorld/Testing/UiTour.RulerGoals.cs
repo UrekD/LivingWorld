@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
+using UnityEngine;
 using Verse;
 
 namespace LivingWorld.Testing;
@@ -45,11 +46,15 @@ public static partial class UiTour
         var tab = DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle");
         var window = (MainTabWindow_Chronicle)tab.TabWindow;
         var original = comp.chronicle;
+        var factionsPage = Traverse.Create(window).Field("pages").GetValue<List<ChroniclePage>>()[2];
+        var scrollField = Traverse.Create(factionsPage).Field("scroll");
+        var originalScroll = scrollField.GetValue<Vector2>();
         var speed = ticks.CurTimeSpeed;
         HoldTraceFixture(() =>
         {
             Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
             comp.chronicle = original;
+            scrollField.SetValue(originalScroll);
             window.SelectPage(2);
             ticks.CurTimeSpeed = speed;
         });
@@ -64,9 +69,11 @@ public static partial class UiTour
         };
         comp.chronicle = new ChronicleLog();
         comp.chronicle.entries.Add(outcome);
+        // Earlier comms steps leave the page scrolled; the ruler-goal row is only reported when its row is in view.
+        scrollField.SetValue(Vector2.zero);
         Find.MainTabsRoot.SetCurrentTab(tab, playSound: false);
         window.SelectPage(2);
-        var page = Traverse.Create(window).Field("pages").GetValue<List<ChroniclePage>>()[2];
+        var page = factionsPage;
         ExpectTraceRepaint(page, rows => rows.Contains($"Last recorded ruler goal · {outcome.DateString}\n{outcome.text}"));
     }
 }

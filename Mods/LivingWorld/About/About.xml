@@ -4,6 +4,7 @@
   <author>UrekD</author>
   <url>https://github.com/UrekD/LivingWorld</url>
   <packageId>UrekD.LivingWorld</packageId>
+  <modVersion>0.1.0</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>

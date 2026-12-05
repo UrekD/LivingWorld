@@ -18,7 +18,7 @@ MOD_NAME  := LivingWorld
 MOD_TITLE := Living World
 export DIST_DIR STEAMCMD STEAM_USER CHANGENOTE MOD_NAME MOD_TITLE
 
-.PHONY: build lint test link dist publish publish-dry clean
+.PHONY: build lint test link dist publish publish-dry release clean
 
 build:
 	dotnet build $(MOD_PROJ) -c Release
@@ -59,6 +59,11 @@ dist: $(DIST_ZIP)
 
 publish publish-dry: dist
 	@tools/publish-workshop.sh "$@" "$$DIST_DIR" "$(MOD_DIR)"
+
+# Cut a release: make release VERSION=0.2.0 [RELEASE_ARGS='--dry-run --no-workshop --retag'] (see tools/release.sh).
+release:
+	@test -n "$(VERSION)" || { echo "usage: make release VERSION=x.y.z [RELEASE_ARGS=--dry-run]"; exit 2; }
+	tools/release.sh "$(VERSION)" $(RELEASE_ARGS)
 
 clean:
 	rm -rf $(MOD_DIR)/Assemblies $(MOD_DIR)/Source/*/bin $(MOD_DIR)/Source/*/obj

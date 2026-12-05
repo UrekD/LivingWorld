@@ -15,6 +15,18 @@ vdf_escape() {
     printf '%s' "$value"
 }
 
+# Multi-line text (change note, description): Steam shows "\n" literally, and SteamCMD's VDF parser processes no
+# escapes, so a raw " would end the string. Keep the newlines, turn " into typographic quotes (opening at the start
+# or after whitespace or an opening bracket) and a backslash into /.
+vdf_escape_text() {
+    local value=$1
+    value=${value//$'\r'/}
+    value=${value//\\//}
+    value=$(sed -E 's/(^|[[:space:]([{])"/\1“/g; s/"/”/g' <<< "$value")
+    value=${value%$'\n'}
+    printf '%s' "$value"
+}
+
 mode=$1
 steam_user=${STEAM_USER:-}
 local_conf=.publish.local   # gitignored; holds STEAM_USER only, never a password
@@ -83,14 +95,10 @@ changenote=${CHANGENOTE:-$(git log -1 --format=%s)}
     printf '\t"appid" "294100"\n\t"publishedfileid" "%s"\n' "$published_id"
     printf '\t"contentfolder" "%s"\n' "$(vdf_escape "$content_path")"
     printf '\t"previewfile" "%s"\n' "$(vdf_escape "$preview_path")"
-    printf '\t"visibility" "0"\n\t"changenote" "%s"\n' "$(vdf_escape "$changenote")"
+    printf '\t"visibility" "0"\n\t"changenote" "%s"\n' "$(vdf_escape_text "$changenote")"
     description_file=$(git rev-parse --show-toplevel)/docs/workshop-description.bbcode
     if [[ -f $description_file ]]; then
-        # Steam shows "\n" literally; a VDF string can hold real line breaks, so only escape \ and ".
-        description=$(<"$description_file")
-        description=${description//\\/\\\\}
-        description=${description//\"/\\\"}
-        printf '\t"description" "%s"\n' "$description"
+        printf '\t"description" "%s"\n' "$(vdf_escape_text "$(<"$description_file")")"
     fi
     if [[ $published_id == 0 ]]; then
         printf '\t"title" "%s"\n' "$(vdf_escape "$mod_title")"

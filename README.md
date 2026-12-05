@@ -363,6 +363,7 @@ Requirements: .NET SDK 10 (the mod targets `net10.0`, like 1.7 itself), NuGet ac
 | `make test DAYS=n PLAN=p` | lint + in-game autotest under the headless harness (see below) |
 | `make link` | symlinks `Mods/LivingWorld` into the game's `Mods/` folder so the game loads this checkout |
 | `make dist` | writes `dist/LivingWorld/` and `dist/LivingWorld.zip` (override with `DIST_DIR=`) |
+| `make release VERSION=x.y.z` | tags and publishes a release (see [Releases](#releases)) |
 | `make clean` | removes build output |
 
 ### Publishing to the Steam Workshop
@@ -377,6 +378,29 @@ RimWorld.
 
 The first upload creates a public Workshop item and saves its ID in `Mods/LivingWorld/About/PublishedFileId.txt`.
 Commit that file so future uploads update the same item.
+
+## Releases
+
+Versions follow [SemVer](https://semver.org): `vMAJOR.MINOR.PATCH`. A minor version is a feature release, a patch
+version is fixes only; the first Workshop release is `v0.1.0`. The version lives in `<modVersion>` in
+`Mods/LivingWorld/About/About.xml`, and [CHANGELOG.md](CHANGELOG.md) lists what changed.
+
+Every release is a git tag and a [GitHub Release](https://github.com/UrekD/LivingWorld/releases) with the package
+attached (`LivingWorld-vX.Y.Z.zip` and its `.sha256`). To use or roll back to an older version, download that zip and
+unpack it into `RimWorld/Mods/`.
+
+Maintainers: `make release VERSION=x.y.z` (from a clean `main` that matches its remote, with a CHANGELOG section for
+the version) bumps `modVersion`, builds the package from a clean export of the release commit, tags, pushes, creates
+the GitHub Release and uploads to the Workshop (the change note is the CHANGELOG section as Steam BBCode).
+`RELEASE_ARGS='--dry-run'` prints every step and changes nothing (it only reads from the remotes); `--no-workshop`
+skips the upload; `--retag` allows re-releasing the current `modVersion`. Re-running after a partial run skips the git,
+export and GitHub steps already done and finishes a draft or incomplete GitHub release; pass `--no-workshop` if the
+Workshop upload already succeeded.
+
+To put an older version back on the Workshop: `tools/rollback-package.sh X.Y.Z` fetches and verifies that release into
+`dist/rollback/vX.Y.Z/` and prints the upload command, which (from the repo root) is
+`MOD_NAME=LivingWorld MOD_TITLE='Living World' CHANGENOTE='Rollback to vX.Y.Z' tools/publish-workshop.sh publish dist/rollback/vX.Y.Z Mods/LivingWorld`.
+It also uploads the current `docs/workshop-description.bbcode`, so the Workshop description is not rolled back.
 
 ## Testing
 

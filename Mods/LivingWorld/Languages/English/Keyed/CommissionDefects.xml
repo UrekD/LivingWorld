@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Commission_Lapsed>{NAME}'s order for {COUNT} {THING} lapsed. It was not filled within {DAYS} days of falling due. No silver was paid.</LW_Commission_Lapsed>
+  <LW_Commission_OfferGoneFigure>The merchant who made this offer is no longer here to take it; nothing was taken.</LW_Commission_OfferGoneFigure>
+  <LW_Commission_OfferGoneDelivery>The merchant is no longer here, and the order had ended.</LW_Commission_OfferGoneDelivery>
+</LanguageData>

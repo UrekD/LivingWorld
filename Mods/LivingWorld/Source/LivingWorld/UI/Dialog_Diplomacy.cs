@@ -160,6 +160,7 @@ namespace LivingWorld
         {
             base.PreOpen();
             ResetRecentDealings();
+            ResetTowns();
             options.Clear();
             intro = peaceStatus = null;
             previewedDestination = null;
@@ -201,10 +202,16 @@ namespace LivingWorld
                 DrawRecentDealings(inRect, snapshot);
                 return;
             }
+            if (towns is TownsSnapshot t)
+            {
+                DrawTowns(inRect, t);
+                return;
+            }
             Text.Font = GameFont.Medium;
             float titleWidth = inRect.width - 24f;
             DrawFactionNewsPin(inRect, ref titleWidth);
             if (DrawRecentDealingsAction(inRect, ref titleWidth)) return;
+            if (DrawTownsAction(inRect, ref titleWidth)) return;
             string title = "LW_Dipl_Title".Translate(faction.Name);
             float titleHeight = Text.CalcHeight(title, titleWidth);
             Widgets.Label(new Rect(inRect.x, inRect.y, titleWidth, titleHeight), title);

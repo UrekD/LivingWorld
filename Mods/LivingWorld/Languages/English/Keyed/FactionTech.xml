@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Settings_FactionsLearn>Factions learn new ages</LW_Settings_FactionsLearn>
+  <LW_Settings_FactionsLearnDesc>Factions can rise above their kind's tech level (up to two ages) through prosperity, trade, taking advanced towns and colonists who teach them. Off: no faction advances any further. Ages already learned stay in effect.</LW_Settings_FactionsLearnDesc>
+  <LW_Settings_ResetTech>Reset faction tech levels</LW_Settings_ResetTech>
+  <LW_Settings_ResetTechConfirm>Set every faction back to its kind's tech level and clear its progress toward the next age? Towns that grew on the higher level are brought down to what they can carry at the lower one at once. Factions that split off to keep the old ways, and new peoples, stay as they are. This does not change the "Factions learn new ages" setting: with it on, factions learn again from here. This applies to this save and cannot be undone.</LW_Settings_ResetTechConfirm>
+  <LW_KnowHow_ResetDone>Faction tech levels reset. Factions back to their kind's level: {0}. Towns brought down to what they can carry: {1}.</LW_KnowHow_ResetDone>
+</LanguageData>

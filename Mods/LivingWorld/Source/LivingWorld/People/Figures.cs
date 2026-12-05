@@ -220,7 +220,7 @@ namespace LivingWorld
                 foreach (Figure f in comp.figures)
                 {
                     if (f.Alive && (f.FeudOpen || f.role == FigureRole.Kin)) continue; // a sworn avenger or a colonist's parent stays
-                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && HasLivingSuccessor(comp, f) || HeldCaptive(f) || Riders.Riding(f) || Bounties.For(f) != null) continue;
+                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && HasLivingSuccessor(comp, f) || HeldCaptive(f) || Riders.Riding(f) || Bounties.For(f) != null || f.commissionDef != null) continue;
                     if (least == null || f.visits + f.deeds.Count < least.visits + least.deeds.Count) least = f;
                 }
                 if (least == null) break;

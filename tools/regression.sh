@@ -49,6 +49,7 @@ run diplomacy 5 diplomacy .work/savedata
 run commshub 1 commshub .work/savedata
 run commshub-nodlc 1 commshub .work/savedata-nodlc
 run comms-access-dealings 1 comms-access-dealings .work/savedata
+run comms-towns 1 comms-towns .work/savedata
 # The radio call check clicks real Chronicle widgets, so it needs a rendered (windowed) game.
 RW_WINDOWED=1 run comms-access-call 1 comms-access-call .work/savedata
 run knownvoices 1 knownvoices .work/savedata

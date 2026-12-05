@@ -20,6 +20,8 @@ namespace LivingWorld
         public bool simulateWarfare = true;
         public bool allowConquest = true;
         public bool allowExpansion = true;
+        /// <summary>Factions advance in know-how (Factions/KnowHow.cs). Off freezes them: the ages already learned stay in effect, none is gained.</summary>
+        public bool factionsLearn = true;
         /// <summary>After winning an assault the colony may hold the town as a free town instead of razing it (Story/Tributaries.cs).</summary>
         public bool tributaries = true;
         /// <summary>The colony may pay a faction to send a war band against a town of a common enemy (Story/HiredBands.cs); needs diplomacy, parties and warfare too.</summary>
@@ -101,6 +103,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref simulateWarfare, "simulateWarfare", true);
             Scribe_Values.Look(ref allowConquest, "allowConquest", true);
             Scribe_Values.Look(ref allowExpansion, "allowExpansion", true);
+            Scribe_Values.Look(ref factionsLearn, "factionsLearn", true);
             Scribe_Values.Look(ref tributaries, "tributaries", true);
             Scribe_Values.Look(ref hireWarBands, "hireWarBands", true);
             Scribe_Values.Look(ref armsTrade, "armsTrade", true);
@@ -155,7 +158,7 @@ namespace LivingWorld
         /// <summary>Everything switched off: what a save prepared for removing the mod runs with.</summary>
         private static readonly LivingWorldSettings Off = new LivingWorldSettings
         {
-            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, tributaries = false, hireWarBands = false, armsTrade = false, sieges = false, reclaimWars = false,
+            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, sieges = false, reclaimWars = false,
             worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, showBorders = false, letterPolicy = LetterPolicy.Off,
             overlayModeRaw = (int)WorldOverlayMode.Off,
         };
@@ -367,6 +370,7 @@ namespace LivingWorld
             list.CheckboxLabeled("LW_Settings_Sieges".Translate(), ref s.sieges, "LW_Settings_SiegesDesc".Translate());
             list.CheckboxLabeled("LW_Settings_ReclaimWars".Translate(), ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Expansion".Translate(), ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_FactionsLearn".Translate(), ref s.factionsLearn, "LW_Settings_FactionsLearnDesc".Translate());
             bool hadParties = s.worldParties, hadFigures = s.figures;
             list.CheckboxLabeled("LW_Settings_Parties".Translate(), ref s.worldParties, "LW_Settings_PartiesDesc".Translate());
             list.CheckboxLabeled("LW_Settings_WarBands".Translate(), ref s.raidsAsWarBands, "LW_Settings_WarBandsDesc".Translate());
@@ -474,6 +478,8 @@ namespace LivingWorld
             LivingWorldComponent comp = Current.ProgramState == ProgramState.Playing ? LivingWorldComponent.Instance : null;
             if (comp != null && !comp.preparedForRemoval && list.ButtonText("LW_Settings_PrepareRemoval".Translate()))
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("LW_Settings_PrepareRemovalConfirm".Translate(), PrepareForRemoval, destructive: true));
+            if (comp != null && !comp.preparedForRemoval && list.ButtonText("LW_Settings_ResetTech".Translate()))
+                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("LW_Settings_ResetTechConfirm".Translate(), () => KnowHow.ResetAll(comp), destructive: true));
             if (comp != null && !comp.CanAllocate) list.Label("LW_IdUnavailable".Translate(comp.IdHighWater));
             if (comp != null && comp.CanAllocate && comp.preparedForRemoval && list.ButtonText("LW_Settings_ReEnable".Translate()))
                 ReEnable(comp);

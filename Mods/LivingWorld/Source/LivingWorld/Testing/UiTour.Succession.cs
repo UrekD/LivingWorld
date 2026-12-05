@@ -65,6 +65,11 @@ namespace LivingWorld.Testing
             Message[] archived = arrival.MerchantMessages;
             if (archived.Length != 1 || !IsHandoff(archived[0].text))
                 throw new InvalidOperationException("The heir's handoff did not reach the vanilla archive with the predecessor, town and complete agreement.");
+            // The fixture's own order (Commissions.Accept archives a "taken" message on the predecessor) would add a second row to the
+            // predecessor-name search; the handoff alone is what the shot shows. SuccessionArchive.Restore() puts the archive back.
+            foreach (Message other in Find.Archive.ArchivablesListForReading.OfType<Message>()
+                .Where(m => m != archived[0] && m.lookTargets?.TryGetPrimaryTarget().Thing == fixture.predecessor.pawn).ToArray())
+                Find.Archive.Remove(other);
             successionMessage = archived[0];
 
             CameraJumper.TryHideWorld();

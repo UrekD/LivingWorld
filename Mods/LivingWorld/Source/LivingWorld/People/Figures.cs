@@ -348,7 +348,7 @@ namespace LivingWorld
                 : f.PlayerGoodwill < 60 ? $"goodwill {f.PlayerGoodwill}" : !Find.WorldPawns.Contains(ruler) ? "leader not a world pawn"
                 : Find.QuestManager.IsReservedByAnyQuest(ruler) ? "leader reserved by a quest" : null;
             FactionState fs = LivingWorldComponent.Instance.StateFor(f);
-            if (refused == null && fs != null && Find.TickManager.TicksGame - fs.lastRulerVisitTick < GenDate.TicksPerYear) refused = "visited this year";
+            if (refused == null && fs != null && FactionState.Since(Find.TickManager.TicksGame, fs.lastRulerVisitTick) < GenDate.TicksPerYear) refused = "visited this year";
             if (refused == null && home != SettlementOps.CapitalOf(f) && Neighbourhood.Home is Map m
                 && Find.WorldGrid.ApproxDistanceInTiles(m.Tile, home.Tile) > Neighbourhood.Radius(m.Tile, Neighbours.Range)) refused = "too far from the capital and the colony";
             if (TestForceRulerVisit && Testing.AutoTest.Active)

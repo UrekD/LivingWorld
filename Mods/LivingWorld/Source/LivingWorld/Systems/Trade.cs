@@ -18,7 +18,10 @@ namespace LivingWorld
         private static readonly System.Collections.Generic.List<CompSettlementLife> near = new System.Collections.Generic.List<CompSettlementLife>();
         private static readonly System.Collections.Generic.Dictionary<CompSettlementLife, int> slot = new System.Collections.Generic.Dictionary<CompSettlementLife, int>();
 
-        private static void CachePrices(LivingWorldComponent comp)
+        /// <summary>Merchants launched and deliveries made at once because the peaceful ceiling was reached (diagnostics, tests).</summary>
+        public static int StatLaunched, StatSkippedFull;
+
+        internal static void CachePrices(LivingWorldComponent comp)
         {
             int n = comp.activeSettlements.Count, c = Commodities.Count;
             if (prices.Length < n) System.Array.Resize(ref prices, n);
@@ -36,19 +39,31 @@ namespace LivingWorld
         {
             if (!LivingWorldMod.Settings.simulateEconomy) return;
             CachePrices(comp);
+            float traffic = PartyBudget.TrafficFactor(); // exactly 1 in history and at Normal: the roll below is bit-identical to what it was
             foreach (CompSettlementLife s in comp.activeSettlements)
             {
                 if (!s.Active) continue;
                 FactionState fs = comp.StateFor(s.Settlement.Faction);
                 if (fs == null || s.Settlement.Faction.def.permanentEnemy) continue;
-                float chance = 0.1f * pace * fs.TraitFactor(t => t.tradeVolume) * s.Tier.tradeFactor * (0.5f + s.prosperity);
+                float chance = DayChance(fs, s, pace, traffic);
                 if (!Rand.Chance(chance)) continue;
                 if (!FindDeal(comp, s, out CompSettlementLife dest, out CommodityDef good, out float amount)) continue;
-                Send(comp, s, dest, good, amount);
+                if (SendSeam != null) SendSeam(s, dest, good, amount);
+                else Send(comp, s, dest, good, amount);
             }
         }
 
-        private static bool FindDeal(LivingWorldComponent comp, CompSettlementLife from, out CompSettlementLife best, out CommodityDef bestGood, out float bestAmount)
+        /// <summary>Test seam: when set, DailyStep reports a deal here instead of sending it (the inert proof compares the deals with the pre-traffic rule, which needs the world to stay as it was).</summary>
+        internal static System.Action<CompSettlementLife, CompSettlementLife, CommodityDef, float> SendSeam;
+
+        /// <summary>The chance DailyStep rolls for a town: its base chance times the traffic factor (which is exactly 1 in history and at Normal).</summary>
+        internal static float DayChance(FactionState fs, CompSettlementLife s, float pace, float traffic) => RollChance(fs, s, pace) * traffic;
+
+        /// <summary>A town's daily chance to look for a deal, before the traffic level.</summary>
+        internal static float RollChance(FactionState fs, CompSettlementLife s, float pace) =>
+            0.1f * pace * fs.TraitFactor(t => t.tradeVolume) * s.Tier.tradeFactor * (0.5f + s.prosperity);
+
+        internal static bool FindDeal(LivingWorldComponent comp, CompSettlementLife from, out CompSettlementLife best, out CommodityDef bestGood, out float bestAmount)
         {
             best = null;
             bestGood = null;
@@ -58,12 +73,12 @@ namespace LivingWorld
             PlanetTile tile = from.Settlement.Tile;
             float capacity = 30f + from.population * 0.6f * from.Tier.tradeFactor;
             float[] fromPrices = slot.TryGetValue(from, out int fi) ? prices[fi] : null;
-            comp.spatial.Near(tile, MaxRange, near);
+            float range = Candidates(comp, from, near);
             foreach (CompSettlementLife to in near)
             {
                 if (to == from || !to.Active) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(tile, to.Settlement.Tile);
-                if (d > MaxRange) continue;
+                if (d > range) continue;
                 Faction tf = to.Settlement.Faction;
                 if (tf.HostileTo(f) || tf.def.permanentEnemy) continue;
                 float[] toPrices = slot.TryGetValue(to, out int ti) ? prices[ti] : null;
@@ -87,17 +102,46 @@ namespace LivingWorld
             return best != null && Find.WorldReachability.CanReach(tile, best.Settlement.Tile);
         }
 
+        /// <summary>The towns a deal from this one may go to, into results; returns the reach used. Road-linked partners beyond MaxRange come after the ones Near found (which are unchanged), not from a wider Near: a bucket is only RangeTiles wide.</summary>
+        internal static float Candidates(LivingWorldComponent comp, CompSettlementLife from, System.Collections.Generic.List<CompSettlementLife> results)
+        {
+            comp.spatial.Near(from.Settlement.Tile, MaxRange, results);
+            float range = MaxRange + PartyBudget.RoadRangeBonus();
+            if (range > MaxRange) AddRoadLinked(from, range, results);
+            return range;
+        }
+
+        /// <summary>Adds to results the towns the seller is joined to by a finished road (a finished, not decaying route; read-only) that lie within range tiles and were not already found.</summary>
+        private static void AddRoadLinked(CompSettlementLife from, float range, System.Collections.Generic.List<CompSettlementLife> results)
+        {
+            RoadState st = Roads.Active ? Roads.State : null;
+            if (st == null) return;
+            int id = from.Settlement.ID;
+            PlanetTile tile = from.Settlement.Tile;
+            foreach (RoadRoute r in st.routes)
+            {
+                if (r.state != RouteState.Finished || r.decaying) continue;
+                int other = r.builderId == id ? r.otherId : r.otherId == id ? r.builderId : -1;
+                if (other < 0 || !(LivingWorldComponent.WorldObjectById(other) is Settlement s)) continue;
+                CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+                if (life == null || !life.Active || results.Contains(life)) continue;
+                if (Find.WorldGrid.ApproxDistanceInTiles(tile, s.Tile) <= range) results.Add(life);
+            }
+        }
+
         internal static void Send(LivingWorldComponent comp, CompSettlementLife from, CompSettlementLife to, CommodityDef good, float amount)
         {
-            bool travel = PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Merchants);
+            bool travel = PartyBudget.CanLaunchPeaceful(LWPartyDefOf.LW_Merchants);
             from.stock[good.index] -= amount;
             if (travel)
             {
                 WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Merchants, from.Settlement.Faction, from.Settlement, to.Settlement);
                 p.cargo[good.index] = amount;
                 p.strength = 40f + amount * 0.3f;
+                StatLaunched++;
                 return;
             }
+            if (!SimClock.InHistory) StatSkippedFull++; // history delivers at once by design: only a full live map counts
             Deliver(comp, from.Settlement, to, good.index, amount, out float profit);
             Earn(comp, from.Settlement, profit, amount);
         }
@@ -111,7 +155,7 @@ namespace LivingWorld
             buyer.AddImport(c, amount);
             buyer.recentTrade += amount;
             profit = amount * Mathf.Max(0.1f, price - 0.8f);
-            Diplomacy.AddTrade(seller?.Faction, buyer.Settlement.Faction, amount);
+            Diplomacy.AddTrade(seller?.Faction, buyer.Settlement.Faction, amount / PartyBudget.TrafficFactor()); // the extra deliveries of a busier level do not add trade-link drift: politics stay as at Normal (exactly 1 in history and at Normal)
             Roads.NoteDelivery(seller, buyer.Settlement, amount);
             Faiths.Notify_Delivery(seller, buyer, amount);
             Peoples.Notify_Delivery(seller, buyer, amount);

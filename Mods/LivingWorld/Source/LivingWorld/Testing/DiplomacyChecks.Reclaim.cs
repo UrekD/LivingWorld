@@ -83,6 +83,8 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>An NPC pair's standing set directly, as <see cref="PutRelation"/> does for the colony: both sides' goodwill and kind, each side told of its kind changing, no letter.</summary>
+        private static bool kBreakAllies;
+
         private static void PutPair(Faction a, Faction b, int goodwill, FactionRelationKind kind)
         {
             FactionRelation ab = a.RelationWith(b), ba = b.RelationWith(a);
@@ -169,6 +171,9 @@ namespace LivingWorld.Testing
             try
             {
                 ReclaimReset();
+                if (kBreakAllies)
+                    for (int i = 3; i < kPairSnaps.Count; i++)
+                        KExpect("k0", kPairSnaps[i].a.RelationKindWith(kPairSnaps[i].b) != FactionRelationKind.Ally, $"{kPairSnaps[i].a.Name} and {kPairSnaps[i].b.Name} are allied while case '{name}' runs");
                 body();
                 done = true;
             }
@@ -197,27 +202,31 @@ namespace LivingWorld.Testing
             // The hire and siege fixtures' factions (the enemy, the hirers, the foe) are left out; a world with too few other factions widens the pick to them. The wars
             // of A, H and X (a generated world is full of old feuds, and a faction at two wars cannot declare a third) are suspended while a case runs and are back after it.
             bool Special(Faction f) => f == hEnemy || f == hFoe || f == sB || f == sB2 || hHirers.Contains(f);
-            bool Eligible(Faction f, bool strict) =>
+            bool Eligible(Faction f, bool strict, bool allies = false) =>
                 FactionState.IsSimulated(f) && Diplomacy.Diplomatic(f) && !Tributaries.IsClient(f) && !Tributaries.WasClient(f) && !(strict && Special(f))
                 && !comp.tributaries.Any(r => r.state == TributaryState.Held && (r.oldFactionId == f.loadID || r.clientFactionId == f.loadID))
-                && !Find.FactionManager.AllFactionsListForReading.Any(o => o != f && Diplomacy.Diplomatic(o) && f.RelationKindWith(o) == FactionRelationKind.Ally);
+                && (allies || !Find.FactionManager.AllFactionsListForReading.Any(o => o != f && Diplomacy.Diplomatic(o) && f.RelationKindWith(o) == FactionRelationKind.Ally));
+            // Vanilla keeps the goodwill of some kinds apart (the Empire, a permanently hostile kind): their war and peace cannot be made, so the three cannot be such a pair.
+            bool Tied(Faction p, Faction q) => p.CanChangeGoodwillFor(q, -1) && q.CanChangeGoodwillFor(p, -1) && p.CanChangeGoodwillFor(q, 1) && q.CanChangeGoodwillFor(p, 1);
             List<CompSettlementLife> Towns(Faction f) => comp.activeSettlements.Where(s => s.Active && s.Settlement.Faction == f && !SettlementOps.Protected(s.Settlement)
                 && s.Settlement != hTarget && (sT == null || s != sT) && (sFrom == null || s != sFrom)).ToList();
             int tried = 0;
-            for (int pass = 0; pass < 2; pass++)
+            // Pass 0 leaves the hire and siege fixtures' factions out, pass 1 takes them in; a world of few factions (a short history keeps the starting set) may still have no pair left
+            // whose towns are in reach of each other, so pass 2 also takes factions with allies and breaks those alliances for the case (put back with the pairs, below).
+            for (int pass = 0; pass < 3; pass++)
             {
-                bool strict = pass == 0;
-                List<Faction> eligible = Find.FactionManager.AllFactionsListForReading.Where(f => Eligible(f, strict)).OrderBy(f => f.loadID).ToList();
+                bool strict = pass == 0, allies = pass == 2;
+                List<Faction> eligible = Find.FactionManager.AllFactionsListForReading.Where(f => Eligible(f, strict, allies)).OrderBy(f => f.loadID).ToList();
                 foreach (Faction a in eligible)
                 {
                     foreach (Faction h in eligible)
                     {
-                        if (a == h) continue;
+                        if (a == h || !Tied(a, h)) continue;
                         tried++;
                         List<CompSettlementLife> aTowns = Towns(a), hTowns = Towns(h);
                         if (hTowns.Count < 3 || aTowns.Count < 2) continue;
                         Settlement aCapital = SettlementOps.CapitalOf(a), hCapital = SettlementOps.CapitalOf(h);
-                        Faction x = eligible.FirstOrDefault(o => o != a && o != h && a.RelationKindWith(o) != FactionRelationKind.Ally && Towns(o).Count >= 2);
+                        Faction x = eligible.FirstOrDefault(o => o != a && o != h && Tied(a, o) && Tied(h, o) && a.RelationKindWith(o) != FactionRelationKind.Ally && Towns(o).Count >= 2);
                         if (x == null) continue;
                         foreach (CompSettlementLife f in aTowns)
                         {
@@ -236,10 +245,32 @@ namespace LivingWorld.Testing
                             kX1 = xTowns[0];
                             kX2 = xTowns[1];
                             if (!strict) Log.Message("[LivingWorld:test] reclaim: the fixture uses factions of the hire or siege fixtures (too few others)");
+                            kBreakAllies = allies;
                             goto found;
                         }
                     }
                 }
+            }
+            foreach (Faction f in Find.FactionManager.AllFactionsListForReading.Where(f => FactionState.IsSimulated(f)))
+                Log.Message($"[LivingWorld:test] reclaim: no fixture, {f.Name} diplomatic={Diplomacy.Diplomatic(f)} client={Tributaries.IsClient(f) || Tributaries.WasClient(f)} special={Special(f)} " +
+                    $"allies={Find.FactionManager.AllFactionsListForReading.Count(o => o != f && Diplomacy.Diplomatic(o) && f.RelationKindWith(o) == FactionRelationKind.Ally)} towns={Towns(f).Count} all={SettlementOps.SettlementCount(f)}");
+            {
+                List<Faction> el = Find.FactionManager.AllFactionsListForReading.Where(f => Eligible(f, false)).OrderBy(f => f.loadID).ToList();
+                foreach (Faction a in el)
+                    foreach (Faction h in el)
+                    {
+                        if (a == h) continue;
+                        int best = 0;
+                        Settlement hCap = SettlementOps.CapitalOf(h), aCap = SettlementOps.CapitalOf(a);
+                        foreach (CompSettlementLife f in Towns(a))
+                        {
+                            if (f.Settlement == aCap) continue;
+                            int n = Towns(h).Count(t => t.Settlement != hCap && Find.WorldGrid.ApproxDistanceInTiles(f.Settlement.Tile, t.Settlement.Tile) <= Military.MaxRaidRange
+                                && Find.WorldReachability.CanReach(f.Settlement.Tile, t.Settlement.Tile));
+                            best = System.Math.Max(best, n);
+                        }
+                        Log.Message($"[LivingWorld:test] reclaim: no fixture, pair A={a.Name} H={h.Name} aTowns={Towns(a).Count} hTowns={Towns(h).Count} bestReach={best} range={Military.MaxRaidRange} tied={Tied(a, h)}");
+                    }
             }
             problems.Add($"reclaim: no fixture (pairs tried: {tried})");
             return false;
@@ -281,6 +312,17 @@ namespace LivingWorld.Testing
                 });
             kPairSnaps.Clear();
             foreach ((Faction a, Faction b) in new[] { (kA, kH), (kA, kX), (kH, kX) }) kPairSnaps.Add((a, b, a.GoodwillWith(b), a.RelationKindWith(b)));
+            if (kBreakAllies)
+            {
+                // An ally of A, H or X would answer a war of theirs: the alliances go for the case and come back with the pairs.
+                foreach (Faction f in new[] { kA, kH, kX })
+                    foreach (Faction o in Find.FactionManager.AllFactionsListForReading.Where(o => o != kA && o != kH && o != kX && Diplomacy.Diplomatic(o) && f.RelationKindWith(o) == FactionRelationKind.Ally).ToList())
+                    {
+                        kPairSnaps.Add((f, o, f.GoodwillWith(o), f.RelationKindWith(o)));
+                        PutPair(f, o, 0, FactionRelationKind.Neutral);
+                        Log.Message($"[LivingWorld:test] reclaim: the alliance of {f.Name} and {o.Name} is suspended for the cases");
+                    }
+            }
             kTune = (Tuning.T.reclaimDrift, Tuning.T.reclaimWarFactor, Tuning.T.reclaimTargetFactor, Tuning.T.reclaimGoalWeight);
             kSet = (LivingWorldMod.Stored.reclaimWars, LivingWorldMod.Stored.simulateDiplomacy);
             kReady = true;
@@ -347,6 +389,9 @@ namespace LivingWorld.Testing
             PutPair(kA, kH, 0, FactionRelationKind.Neutral);
             PutPair(kA, kX, 0, FactionRelationKind.Neutral);
             PutPair(kH, kX, 0, FactionRelationKind.Neutral);
+            // The snapshot restore above put the allies back: they are suspended again for this case (the clean-up after it restores them).
+            if (kBreakAllies)
+                for (int i = 3; i < kPairSnaps.Count; i++) PutPair(kPairSnaps[i].a, kPairSnaps[i].b, 0, FactionRelationKind.Neutral);
             foreach (War w in kSuspended) w.ended = true;
             Battle.TestNoFall = false;
             Battle.TestFall = null;

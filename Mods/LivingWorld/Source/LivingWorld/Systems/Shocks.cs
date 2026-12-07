@@ -34,7 +34,7 @@ namespace LivingWorld
                     Record(comp, LWChronicleDefOf.LW_Blight, st, 0);
                 }
                 // The yearly fair: prosperous towns hold it in their harvest season and draw traders from all around.
-                if (s.HoldsFairs && !s.FairOn && SimClock.Now - s.lastFairTicks > GenDate.TicksPerDay * 30)
+                if (s.HoldsFairs && !s.FairOn && FactionState.Since(SimClock.Now, s.lastFairTicks) > GenDate.TicksPerDay * 30)
                 {
                     Twelfth now = s.TwelfthNow;
                     Twelfth fair = s.FairTwelfth;
@@ -71,7 +71,7 @@ namespace LivingWorld
         {
             Settlement st = s.Settlement;
             if (SimClock.InHistory || comp.preparedForRemoval || st?.Faction == null
-                || SimClock.Now - s.fairNoticeTicks < GenDate.TicksPerDay * 30 || st.Faction.HostileTo(Faction.OfPlayer)) return;
+                || FactionState.Since(SimClock.Now, s.fairNoticeTicks) < GenDate.TicksPerDay * 30 || st.Faction.HostileTo(Faction.OfPlayer)) return;
             Map home = Neighbourhood.Home;
             if (home == null || Find.WorldGrid.ApproxDistanceInTiles(home.Tile, st.Tile) > Neighbourhood.Radius(home.Tile, FairInviteRange)) return;
             s.fairNoticeTicks = SimClock.Now;

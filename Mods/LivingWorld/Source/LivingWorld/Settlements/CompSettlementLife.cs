@@ -220,8 +220,8 @@ namespace LivingWorld
         /// <summary>How much of the last lost attack still shows (0..1): the severity in full for <c>townScarFullDays</c>, then fading to nothing at <c>townScarFadeDays</c>. Derived, no RNG.</summary>
         public float Scar()
         {
-            if (sackSeverity <= 0f || sackedTicks <= FactionState.Never) return 0f;
-            return sackSeverity * ScarFade((SimClock.Now - sackedTicks) / (float)GenDate.TicksPerDay, Tuning.T.townScarFullDays, Tuning.T.townScarFadeDays);
+            if (sackSeverity <= 0f || sackedTicks == FactionState.Never) return 0f;
+            return sackSeverity * ScarFade(FactionState.Since(SimClock.Now, sackedTicks) / (float)GenDate.TicksPerDay, Tuning.T.townScarFullDays, Tuning.T.townScarFadeDays);
         }
 
         /// <summary>The share of a scar left after <paramref name="days"/>: 1 up to <paramref name="fullDays"/>, then linear down to 0 at <paramref name="fadeDays"/>.</summary>
@@ -269,7 +269,7 @@ namespace LivingWorld
             if (famineDays > 0) sb.Append("\n").Append("LW_Inspect_Famine".Translate(famineDays));
             if (Scar() >= ScarVisible)
             {
-                int scarDays = Mathf.Max(0, (SimClock.Now - sackedTicks) / GenDate.TicksPerDay);
+                int scarDays = FactionState.SinceDays(SimClock.Now, sackedTicks);
                 sb.Append("\n").Append(scarDays == 0 ? "LW_Inspect_Scarred_Today".Translate().Resolve() : CountLabel.Of("LW_Inspect_Scarred", scarDays));
             }
             if (TownMaps.DefendersLine(this) is string defenders) sb.Append("\n").Append(defenders);

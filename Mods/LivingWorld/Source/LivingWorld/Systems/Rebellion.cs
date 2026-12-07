@@ -14,7 +14,11 @@ namespace LivingWorld
         /// <summary>At most one new faction (rebellion or contested succession) in this time, so the world keeps renewing.</summary>
         public const int GapTicks = GenDate.TicksPerYear * 2;
 
-        public static bool CanRise(LivingWorldComponent comp) => SimClock.Now - comp.lastRebellionTick >= GapTicks;
+        /// <summary>The gap between risings now: shorter while one faction holds more than the coalition limit of the towns (anti-snowball, Diplomacy.CoalitionLimit).</summary>
+        public static int Gap(LivingWorldComponent comp) =>
+            !Tuning.Inert && Tuning.T.rebellionGapTopYears > 0 && Diplomacy.TopTownShare(comp, out _) > Diplomacy.CoalitionLimit(comp) ? Tuning.T.rebellionGapTopYears * GenDate.TicksPerYear : GapTicks;
+
+        public static bool CanRise(LivingWorldComponent comp) => FactionState.Since(SimClock.Now, comp.lastRebellionTick) >= Gap(comp);
 
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
@@ -30,6 +34,13 @@ namespace LivingWorld
                 if (founders != null && !founders.defeated && founders.HostileTo(f) && !founders.def.permanentEnemy)
                 {
                     Liberate(comp, s, f, founders);
+                    return;
+                }
+                // Its founders fell for good (their claims and their liberation ended with them): the town's people may rise as a restored people of the founders' kind.
+                if (!Tuning.Inert && founders is { defeated: true } fallen && s.Occupied && Tuning.T.restoredRiseFactor > 0f && CanSplit(fallen.def) && CanRise(comp)
+                    && Rand.Chance(Tuning.T.restoredRiseFactor))
+                {
+                    Rise(comp, s, f, fallen: fallen);
                     return;
                 }
                 if (!CanRise(comp) || fs.settlements.Count < 5 || !CanSplit(f.def)) continue;
@@ -91,10 +102,10 @@ namespace LivingWorld
                 hidden: def.hiddenIdeo, description: def.ideoDescription, forcedMemes: def.forcedMemes, classicExtra: false, forceNoWeaponPreference: false,
                 forNewFluidIdeo: false, fixedIdeo: def.fixedIdeo, requiredPreceptsOnly: def.requiredPreceptsOnly);
 
-        private static void Rise(LivingWorldComponent comp, CompSettlementLife s, Faction parent, string cause = null, string claimantHouse = null, int claimantGenerations = 0)
+        private static void Rise(LivingWorldComponent comp, CompSettlementLife s, Faction parent, string cause = null, string claimantHouse = null, int claimantGenerations = 0, Faction fallen = null)
         {
             if (!comp.HasIds(2)) return; // the uprising and its war both need an ID
-            Faction rebels = CreateFaction(parent.def);
+            Faction rebels = CreateFaction(fallen?.def ?? parent.def);
             Settlement town = s.Settlement;
             string townName = town.Label;
             if (s.Occupied) HistoryTotals.RisingsOccupied++;
@@ -125,9 +136,13 @@ namespace LivingWorld
             if (claimantHouse != null && comp.StateFor(rebels) is FactionState rfs && rfs.house == claimantHouse) rfs.houseGenerations = claimantGenerations + 1;
             FactionState rs = comp.StateFor(rebels);
             if (rs != null) rs.treasury = 300f;
-            ChronicleEventDef def2 = LWChronicleDefOf.LW_Rebellion;
-            ChronicleEntry e = comp.chronicle.Record(def2, def2.text.Formatted(townName.Named("SETTLEMENT"), parent.Name.Named("PARENT"), rebels.Name.Named("REBELS")).Resolve(),
-                rebels, parent, town);
+            ChronicleEventDef def2 = fallen != null ? LWChronicleDefOf.LW_FactionRestored : LWChronicleDefOf.LW_Rebellion;
+            string risen = fallen != null
+                ? def2.text.Formatted(townName.Named("SETTLEMENT"), parent.Name.Named("OCCUPIER"), fallen.Name.Named("FALLEN"), rebels.Name.Named("REBELS")).Resolve()
+                : def2.text.Formatted(townName.Named("SETTLEMENT"), parent.Name.Named("PARENT"), rebels.Name.Named("REBELS")).Resolve();
+            ChronicleEntry e = comp.chronicle.Record(def2, risen, rebels, parent, town);
+            if (fallen != null) DeepTotals.Restored++;
+            LegendRecords.Add(comp, LegendKind.Rise, rebels, fallen ?? parent, town.Tile.tileId, townName, fallen != null ? "restored" : "split", causeId: fallen != null ? LegendRecords.FallOf(comp, fallen.loadID) : -1);
             War w = Diplomacy.StartWar(comp, rebels, parent, cause ?? "LW_WarCause_Rebellion".Translate().Resolve(), ancient: false, announce: false);
             w.chronicleId = e.id;
             LWLog.Message($"rebellion: {townName} of {parent.Name} became {rebels.Name}");

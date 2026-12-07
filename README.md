@@ -34,6 +34,8 @@ were captured with Development mode off.
 | A paid road project | A former captive helps your assault |
 | ![Attack the besiegers](docs/screenshots/world-siege.png) | ![A town's peoples and its siege](docs/screenshots/world-town-peoples-siege.png) |
 | A caravan can attack the besiegers | A siege deadline, local faith and xenotypes |
+| ![Attack the bandit camp](docs/screenshots/world-bandit-camp.png) | |
+| A caravan can attack a bandit camp | |
 | ![Option to request military aid](docs/screenshots/aid-call.png) | ![Request a trader from a town](docs/screenshots/request-trader.png) |
 | Option to request military aid | Choosing a trader's home town |
 | ![Ordering goods from a merchant](docs/screenshots/purchase-order.png) | ![A hostage offer](docs/screenshots/hostage-letter.png) |
@@ -90,10 +92,26 @@ were captured with Development mode off.
   village or bigger it camps outside the walls for a day or more while the town's food runs down. A caravan next to
   the camp can *Attack the besiegers*: break the band and the town's people remember it (goodwill, fame, a deed, the
   war swings their way); fall back and the siege goes on with whoever is left.
+- **Bandit camps** (setting *Bandit camps*): a pirate town with men to spare sends a band to camp for six to ten days
+  where travellers pass, near your colony or beside a road. You read what was seen and when ("seen camping north-east
+  of Town since 5th of Aprimay; strength about 80"), never an exact place or count. A merchant party or a party of
+  travellers between two towns that walks onto a camp may be robbed or turned back, a neighbouring town may send a band
+  to clear it, and a caravan of yours can *Attack the bandit camp*: break it and what the camp held lies on the ground,
+  with a deed and a chronicle line. A robbery near your colony is mentioned once ("Bandits robbed travellers from Town
+  near Colony"). No trader or visitor bound for your colony is touched in this version.
 - **Expansion:** settlers found new towns and rebuild ruins, on free land or their own faction's, never close to
   your colony.
-- **History before you land:** a new world first lives through some years (setting, default 2). It starts with wars,
-  ruins, new towns and a chronicle reaching back.
+- **History before you land:** a new world first lives through some years (setting, 0 to 100, default 2; about a
+  minute per 100 years, more on a large world). It starts with wars, ruins, new towns and a chronicle reaching back. The longer it runs,
+  the more it changes the world: rulers grow old and die and their heirs follow (in the history and in play, a ruler
+  has a yearly chance of dying that starts at 45 and rises with age; one who knows your colonists or holds a quest is
+  spared in the history); peoples fall (a faction can lose its last town when another of its kind remains, and
+  a faction you made a client of still can), and a people whose town rises against its conquerors may return; a
+  faction that loses much of its land in a few years, or its capital in a famine, collapses and learns slowly for a
+  generation, and years of poverty wear its learning away; the world has ages (dark and golden ones) written in the
+  legends; a faction that grows past its means unrests and draws a coalition. Milestones (falls, ruins, risings,
+  collapses, eras, dynasties, long wars) are kept as legend records that the chronicle's pruning never takes; the
+  *Export legends* file lists them by year.
 
 **Land and roads**
 - **Borders:** each town claims the land within a few days' walk; bigger towns and capitals reach further, and your
@@ -118,6 +136,17 @@ were captured with Development mode off.
 **You can see it happen**
 - Parties travel on the world map: merchants carrying goods between towns, war bands, envoys, settlers, travellers.
   Select one to see where it goes, what it carries and when it arrives.
+- **World traffic:** the setting *World traffic* (Quiet, Normal, **Busy**, Bustling; the default is **Busy**, also for a
+  config that has no value for it yet) sets how often towns send merchants and travellers out: busier levels send them more
+  often, Quiet less often, Normal as often as before the setting existed. How many are on the map at once also depends on
+  trade deals and on the cap. Busy and Bustling also let merchants trade with towns up to 6 tiles
+  farther away along a finished road. War bands, envoys, settlers and tribute are not changed. Towns also send small groups
+  of travellers and pilgrims to friendly towns nearby (*Towns send travellers to each other*; select one to see
+  "Visiting …"): on arrival they nudge goodwill a little (at most four visits between two factions a quarter count, 0.4
+  each, never above 40), carry a little faith with Ideology, and walk home; the Chronicle notes a few of them. *Parties on
+  the map at most* goes up to 300 on the slider and, in a game, shows how many there are; an exact value can be typed in
+  up to 5000 (experimental above 300: untested, may cost performance). Busy roads stop short of the cap so war bands,
+  settlers and envoys still have room. *Normal* with the travellers off is close to the roads before the setting, not identical: merchants deliver at once from 24 live parties instead of 34 (at the default cap of 40, the peaceful ceiling that keeps room for war bands, settlers and envoys), and a path search has a time budget. Trade between two factions also feeds their politics and the spread of know-how, so a delivery's credit is divided by the level, which keeps both as at Normal.
 - The **Chronicle** tab (book button) has the following pages:
   - *News:* the world's history, with dates, filters and jump-to.
   - *Region:* open matters by due time, with grouped actions kept together, then the landing anniversary recap
@@ -330,7 +359,7 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
   sends no war band and is not picked for raids.
 - **World Tech Level:** factions don't learn past the world's level; raiders' gear, new peoples, town xenotypes, tribute, orders and
   commissions stay within it.
-- **Rim War, World Domination Experimental:** not compatible; Living World says so each time the game starts, and in its settings.
+- **Rim War, World Domination Experimental, The News: World Affairs, RimPacts:** not compatible; Living World says so each time the game starts, and in its settings.
 - **Trader Ships, Faction Control, Empire Refactored:** each smoke-tested alone with the pinned builds, no errors from Living World; ship
   trades, faction counts and Empire colonies are not exercised.
 - **November compatibility smoke:** the first six pairings introduced no new runtime errors. Five of six later
@@ -343,7 +372,7 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
   their behaviour, only skips the "travel on the world map" part, and names them in its settings and in the start-up letter.
 - Odyssey: only surface settlements take part. Colonies off the surface get vanilla arrivals.
 - Every subsystem can be switched off in the mod settings, including *Factions learn new ages* (off: no faction
-  advances further; the ages already learned stay). *Reset faction tech levels* sets every faction back to its kind's
+  advances further; the ages already learned stay) and *Bandit camps* (off: no camp is made, those standing go home). *Reset faction tech levels* sets every faction back to its kind's
   age in the running save (a confirmation says what stays); it does not change the checkbox. To remove the mod from a running save, use *Prepare this save
   for removing the mod* in settings, then save. It switches off the simulation for that save and recovers colonists
   traveling with mod parties to the colony, a player caravan or safe world custody.
@@ -411,12 +440,16 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 |---|---|
 | `normal` | storyteller raid, trade caravan and visitors as world parties, market probe, recurring figures, roads (caravan-built and NPC), world overlays, trade-route planner, save/load |
 | `history` | 10 years of pre-landing history with yearly balance lines |
+| `history-long` | 300 years of pre-landing history: falls, ruler deaths, collapses, tech loss and regain, the biggest faction's share, legends that outlive the chronicle's pruning, no dead ruler in office (`LIVINGWORLD_SEED`, `LIVINGWORLD_HISTORY_YEARS`) |
+| `history-limit` | history of any length is safe: the `Never` stamps of the cooldowns, the 500-year clamp, the history scope |
+| `deephistory` | the cases of the long history on a landed world: the chance of death, the per-kind fall rule and the client exception, ruler death in history and in play with no leaderless or dead-led faction, a forced collapse, eras, ages at the landing, legend text and culling, save/load of the new fields |
 | `arrivals` | held merchants and visitors, invitations, reunion ownership, and save/load |
 | `hospitality` | travelling guests, guest decisions, and invitations under Hospitality |
 | `spaceports` | a built spaceport with Spaceports + Hospitality: shuttles land |
 | `compat` | the mods that overlap most, by group: faction names, the adapters, landform and vehicle caravans, HAR restrictions, Combat Extended and World Tech Level, the conflict notice, Trader Ships, the DPA and RimHUD entries, the upstream-error filters (each group runs only when its mod is active) |
 | `outposts` | Vanilla Outposts Expanded: no town is founded on or next to an outpost, outposts keep their tile in the territory and survive save/load, raids unaffected |
 | `roadtrade` | a player caravan trades with merchants on the road |
+| `traffic` | world traffic: NPC visits (launch, save/load, arrival, return, no leak), the gates and their random draws, the peaceful budget, the level multiplier, the road range, goodwill and Chronicle limits, the shared faith cap, and the injected faults (path budget, destination lost, a fault in the arrival); every plan also logs a `traffic` metrics line (live parties by kind, launches, path work) |
 | `intercept` | a player caravan meets a war band (encounter maps need a windowed run: `RW_WINDOWED=1`) |
 | `refugees` | a nearby disaster sends refugees (vanilla lodger quest, Royalty) |
 | `demands` | tribute: refusing or ignoring it starts a vendetta, paying uses silver on the map and keeps that faction's raids away; war request rewards; per-save removal switch |
@@ -431,6 +464,7 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `faithsremoval` | saves with a faction holding a minor faith the mod added, prepared for removal or not, and the same world before the adoption (used by `tools/removal-check.sh`; Ideology) |
 | `ambush` | a vanilla caravan ambush still makes its map |
 | `load` | continues the last autotest save in a fresh process |
+| `upgrade` | `tools/upgrade-check.sh [--days N] <old package>`: a save an earlier release made, and every long-played golden save under `.work/golden-saves/` (not committed), loads from the main menu (`-livingworld-loadsave=name`) and plays N days (default 15) in this build, with the checks of an upgrade |
 | `stress` | full planet (about 900 settlements): performance per in-game day |
 | `uitour` | `tools/uitour.sh`: windowed run with a screenshot of every page |
 
@@ -441,12 +475,13 @@ machine-wide slots (`tools/rw-slot.sh`) and waits for free memory, so runs from 
 It also runs the removal check (`tools/removal-check.sh`): saves with and without a held town, prepared for removal,
 are loaded in a game without Living World.
 
-`tools/history-golden.sh determinism|record|compare <suffix>` checks that history is deterministic: the same seed and
+`tools/history-golden.sh determinism|record|compare <suffix> [off,list] [plan]` checks that history is deterministic: the same seed and
 build must give the same daily history lines and state checksums. `determinism` runs twice and compares the runs,
 `record` writes a golden file, and `compare` diffs a run against the golden, optionally with some settings switched
 off (a feature that is off, or whose expansion is absent, must not change history). `tools/make-savedata.sh <suffix>
 [DLCs…]` writes a save-data folder's `ModsConfig.xml` for a set of expansions; `--all` makes the standard set
-(`-nodlc`, `-ideo`, `-bio`, `-roy`, `-ano`, `-ideobio`).
+(`-nodlc`, `-ideo`, `-bio`, `-roy`, `-ano`, `-ideobio`). With a plan (`history-long`) the tool runs that plan; `GOLDEN_INERT=1` runs
+with deep history switched off (`LIVINGWORLD_P1_INERT=1`: the build then has to reproduce the golden recorded before it).
 
 The games run under the headless harness of [ColonyScale](https://github.com/UrekD/ColonyScale)
 (`tools/headless/run-game.sh`: offline, Xvfb, the Windows build under portable Wine or the native Linux build). Check

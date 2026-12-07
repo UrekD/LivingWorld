@@ -40,6 +40,8 @@ namespace LivingWorld
         /// <summary>A colony caravan's attack on a siege camp (Sieges): the besieged town's world object id (-1: an ordinary group), and the combat power the lord's group was made with.</summary>
         public int defendedTownId = -1;
         public float generatedPower;
+        /// <summary>A colony caravan's attack on a bandit camp (Parties/Camps.cs): the camp band's party id (-1: not one).</summary>
+        public int campPartyId = -1;
         /// <summary>The colonist who called the aid (<see cref="MilitaryAid"/>): thingIDNumber, -1 for none (storyteller aid, other kinds).</summary>
         public int callerId = -1;
         /// <summary>
@@ -87,6 +89,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref defendedTownId, "defendedTown", -1);
             Scribe_Values.Look(ref generatedPower, "generatedPower");
             Scribe_Values.Look(ref callerId, "caller", -1);
+            Scribe_Values.Look(ref campPartyId, "campParty", -1);
         }
     }
 }

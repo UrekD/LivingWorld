@@ -99,10 +99,10 @@ namespace LivingWorld
                 if (a == null || b == null || a.defeated || b.defeated) EndWar(w, null);
                 else if (!a.HostileTo(b)) EndWar(w, "LW_WarEnd_Relations".Translate().Resolve());
             }
-            foreach (FactionState x in comp.factionStates)
+            foreach (FactionState x in comp.livingStates)
             {
                 if (x.faction == null || !Diplomatic(x.faction)) continue;
-                foreach (FactionState y in comp.factionStates)
+                foreach (FactionState y in comp.livingStates)
                 {
                     if (y.faction == null || y.factionId <= x.factionId || !Diplomatic(y.faction) || !x.faction.HostileTo(y.faction)) continue;
                     if (ActiveWar(comp, x.faction, y.faction) != null) continue;
@@ -139,6 +139,7 @@ namespace LivingWorld
             drift += FaithDrift(x, y);
             drift -= GrudgeAgainst(x, b) * 0.02f + GrudgeAgainst(y, a) * 0.02f;
             if (CommonEnemy(comp, x, y)) drift += 0.4f;
+            drift -= CoalitionDrift(comp, x, y);
             // Rulers' goals: a sworn enemy is pushed toward war, a ruler set on prosperity seeks good terms.
             if (x.GoalAgainst(b)) drift -= 0.3f;
             if (y.GoalAgainst(a)) drift -= 0.3f;
@@ -261,10 +262,58 @@ namespace LivingWorld
             fs.grievances.Add(new Grievance { otherFactionId = other.loadID, amount = amount, reason = reason, sinceTicks = SimClock.Now });
         }
 
+        private static int shareStamp = int.MinValue, shareFaction = -1, shareTowns = -1, shareLiving;
+        private static LivingWorldComponent shareComp;
+        private static float shareValue;
+
+        /// <summary>The faction holding the most towns and its share of all (cached for the tick). Anti-snowball: above <c>coalitionShare</c> it draws a coalition and its rebellions come sooner.</summary>
+        internal static float TopTownShare(LivingWorldComponent comp, out int factionId)
+        {
+            int now = SimClock.Now;
+            if (shareStamp != now || shareComp != comp || shareTowns != comp.activeSettlements.Count)
+            {
+                shareStamp = now;
+                shareComp = comp;
+                shareTowns = comp.activeSettlements.Count;
+                int top = 0, total = comp.activeSettlements.Count;
+                shareFaction = -1;
+                shareLiving = 0;
+                foreach (FactionState fs in comp.livingStates)
+                {
+                    if (fs.faction == null || fs.faction.defeated || fs.settlements.Count == 0) continue;
+                    shareLiving++;
+                    if (fs.settlements.Count > top)
+                    {
+                        top = fs.settlements.Count;
+                        shareFaction = fs.factionId;
+                    }
+                }
+                shareValue = total == 0 ? 0f : top / (float)total;
+            }
+            factionId = shareFaction;
+            return shareValue;
+        }
+
+        /// <summary>The share of the towns above which the biggest faction draws a coalition: <c>coalitionShare</c>, or more in a world of few factions (<c>coalitionRelative</c> / living factions).</summary>
+        internal static float CoalitionLimit(LivingWorldComponent comp)
+        {
+            TopTownShare(comp, out _);
+            LivingWorldTuningDef t = Tuning.T;
+            return t.coalitionRelative > 0f && shareLiving > 0 ? System.Math.Max(t.coalitionShare, t.coalitionRelative / shareLiving) : t.coalitionShare;
+        }
+
+        /// <summary>The daily goodwill drift of a pair when one of them holds more than <see cref="CoalitionLimit"/> of the towns: everyone else drifts away from it (its own term, not a bias inside the common-enemy test).</summary>
+        internal static float CoalitionDrift(LivingWorldComponent comp, FactionState x, FactionState y)
+        {
+            if (Tuning.Inert || Tuning.T.coalitionDrift <= 0f) return 0f;
+            float share = TopTownShare(comp, out int top);
+            return share > CoalitionLimit(comp) && (x.factionId == top || y.factionId == top) ? Tuning.T.coalitionDrift : 0f;
+        }
+
         private static bool CommonEnemy(LivingWorldComponent comp, FactionState x, FactionState y)
         {
             // Pirates are everyone's enemy: that unites nobody.
-            foreach (FactionState z in comp.factionStates)
+            foreach (FactionState z in comp.livingStates)
                 if (z != x && z != y && z.faction != null && !z.faction.def.permanentEnemy && z.settlements.Count > 0
                     && x.faction.HostileTo(z.faction) && y.faction.HostileTo(z.faction)) return true;
             return false;
@@ -456,13 +505,32 @@ namespace LivingWorld
             comp.chronicle.Record(def, def.text.Formatted(a.Name.Named("A"), b.Name.Named("B")).Resolve(), a, b);
         }
 
+        /// <summary>Towns taken or razed in a war, from the chronicle entries that name its declaration as their cause (an entry the pruning took does not count).</summary>
+        private static int TownsTaken(LivingWorldComponent comp, War w)
+        {
+            if (w.chronicleId < 0) return 0;
+            int n = 0;
+            foreach (ChronicleEntry e in comp.chronicle.entries)
+                if (e.causeId == w.chronicleId && (e.def == LWChronicleDefOf.LW_SettlementCaptured || e.def == LWChronicleDefOf.LW_SettlementRazed || e.def == LWChronicleDefOf.LW_SettlementReclaimed)) n++;
+            return n;
+        }
+
         public static void EndWar(War w, string reason)
         {
             if (!w.Active) return;
             w.endTicks = SimClock.Now;
             w.ended = true;
-            if (reason == null || w.ancient) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
+            // A milestone war (a town changed hands, or it ran for years) stays in the legends when its chronicle entries are pruned.
+            if (!w.ancient && !Tuning.Inert && comp != null)
+            {
+                long years = FactionState.Since(w.endTicks, w.startTicks) / GenDate.TicksPerYear;
+                int towns = TownsTaken(comp, w);
+                if (towns > 0 || years >= Tuning.T.legendWarYears)
+                    LegendRecords.Add(comp, LegendKind.War, comp.FactionById(w.factionA), comp.FactionById(w.factionB), detail: towns > 0 ? "towns:" + towns : "years:" + years,
+                        nameA: w.nameA, nameB: w.nameB);
+            }
+            if (reason == null || w.ancient) return;
             ChronicleEventDef def = LWChronicleDefOf.LW_WarEnded;
             comp.chronicle.Record(def, def.text.Formatted(w.nameA.Named("A"), w.nameB.Named("B"), reason.Named("REASON")).Resolve(),
                 comp.FactionById(w.factionA), comp.FactionById(w.factionB), causeId: w.chronicleId);

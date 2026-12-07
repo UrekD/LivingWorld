@@ -130,6 +130,8 @@ namespace LivingWorld.Testing
             internal readonly bool figures = LivingWorldMod.Settings.figures, parties = LivingWorldMod.Settings.worldParties, holds = LivingWorldMod.Settings.arrivalHolds;
             internal readonly int gap;
             internal readonly int partyLimit = LivingWorldMod.Settings.maxParties;
+            /// <summary>NPC town-to-town visits are LW_Visitors parties too: a fixture that looks for the one new visitors party must not find them (specs/traffic.md).</summary>
+            internal readonly bool npcVisitors = LivingWorldMod.Settings.npcVisitors;
             internal readonly HashSet<WorldParty> beforeParties = new HashSet<WorldParty>(WorldParty.All);
             internal readonly HashSet<Pawn> beforePawns = new HashSet<Pawn>(PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead);
             internal readonly HashSet<Lord> beforeLords;
@@ -184,6 +186,7 @@ namespace LivingWorld.Testing
                     Invitations.StatUnbound, Neighbours.StatSent, Bridge.StatMerchants, Bridge.StatVisitors, Bridge.StatVisitsArrived, Bridge.StatVisitLords, Kin.StatVisits);
                 LivingWorldMod.Settings.figures = true;
                 LivingWorldMod.Settings.worldParties = true;
+                LivingWorldMod.Settings.npcVisitors = false;
                 LivingWorldMod.Settings.arrivalHolds = false;
                 if (AutoTest.Plan is "arrivals" or "life")
                     LivingWorldMod.Settings.maxParties = Math.Max(partyLimit, beforeParties.Count + 4);
@@ -407,6 +410,7 @@ namespace LivingWorld.Testing
                 {
                     LivingWorldMod.Settings.figures = figures;
                     LivingWorldMod.Settings.worldParties = parties;
+                    LivingWorldMod.Settings.npcVisitors = npcVisitors;
                     LivingWorldMod.Settings.arrivalHolds = holds;
                     LivingWorldMod.Settings.maxParties = partyLimit;
                     foreach (var (worker, tick, result) in fireCaches)
@@ -3039,7 +3043,7 @@ namespace LivingWorld.Testing
                 Figure figure = Figures.ById(savedInviteFigure);
                 Map primary = Find.Maps.FirstOrDefault(m => m.Parent?.ID == savedPrimaryHome);
                 Map second = Find.Maps.FirstOrDefault(m => m.Parent?.ID == savedVisitHome);
-                bool figures = LivingWorldMod.Settings.figures, parties = LivingWorldMod.Settings.worldParties, holds = LivingWorldMod.Settings.arrivalHolds;
+                bool figures = LivingWorldMod.Settings.figures, parties = LivingWorldMod.Settings.worldParties, holds = LivingWorldMod.Settings.arrivalHolds, visits = LivingWorldMod.Settings.npcVisitors;
                 var before = new HashSet<int>(PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead.Select(p => p.thingIDNumber));
                 try
                 {
@@ -3067,6 +3071,7 @@ namespace LivingWorld.Testing
                         && TargetsPawn(a, completed) && TargetsPawn(a, child)), "archived kin letter retained the two original pawn targets");
                     using var lease = FreshUnrelatedLease();
                     LivingWorldMod.Settings.figures = LivingWorldMod.Settings.worldParties = true;
+                    LivingWorldMod.Settings.npcVisitors = false;
                     LivingWorldMod.Settings.arrivalHolds = false;
                     if (party.deferredParms.target != primary) result.Check(false, "loaded incident points at primary destination");
                     party.Tile = primary.Tile;
@@ -3080,6 +3085,7 @@ namespace LivingWorld.Testing
                 {
                     LivingWorldMod.Settings.figures = figures;
                     LivingWorldMod.Settings.worldParties = parties;
+                    LivingWorldMod.Settings.npcVisitors = visits;
                     LivingWorldMod.Settings.arrivalHolds = holds;
                     RememberCreatedPawns(before, savedCorePawns);
                     ClearReloadedInvite(party, savedCorePawns, savedCoreLords, savedInviteParty,

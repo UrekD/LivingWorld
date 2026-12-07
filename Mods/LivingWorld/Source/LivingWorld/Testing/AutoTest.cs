@@ -270,6 +270,8 @@ namespace LivingWorld.Testing
         private static Timer watchdog;
 
         public static bool Active => phase != Phase.Off;
+        /// <summary>Plan "upgrade" (-livingworld-loadsave=name): the save, made by an earlier release, that the run loads from the main menu instead of starting a new game (Testing/UpgradeChecks.cs).</summary>
+        internal static string LoadSaveName;
         /// <summary>The run's length in days (the halfway save is at half of it).</summary>
         internal static int Days => days;
         /// <summary>Between the halfway save and the reload: the old game is being torn down for the main menu.</summary>
@@ -299,7 +301,7 @@ namespace LivingWorld.Testing
         /// </summary>
         public static void Notify_Loaded()
         {
-            if (Active && reloaded) Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+            if (Active && (reloaded || LoadSaveName != null)) Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
         }
 
         public static void Notify_WorldReady(World world)
@@ -319,6 +321,39 @@ namespace LivingWorld.Testing
             else if (Environment.GetEnvironmentVariable("LIVINGWORLD_PLAN") is { Length: > 0 } envPlan) Plan = envPlan;
             if (Plan == "history") LivingWorldMod.Stored.historyYears = 10;
             if (Plan == "stress") LivingWorldMod.Stored.historyYears = 5;
+            if (Plan == "history-limit") LivingWorldMod.Stored.historyYears = 1;
+            if (Plan == "deephistory") LivingWorldMod.Stored.historyYears = 3;
+            // history-long: the long history of deep history P1 (300 years); LIVINGWORLD_HISTORY_YEARS sets another length for the history plans (balance lines at 10, 100, 300 years).
+            if (Plan == "history-long") LivingWorldMod.Stored.historyYears = 300;
+            if ((Plan == "history" || Plan == "history-long") && int.TryParse(Environment.GetEnvironmentVariable("LIVINGWORLD_HISTORY_YEARS"), out int historyYears) && historyYears > 0)
+                LivingWorldMod.Stored.historyYears = historyYears;
+            // World traffic (specs/traffic.md §4): every plan runs with the pre-traffic behaviour (Normal, no NPC visits, no road bonus), so no other plan sees the new draws, parties or goodwill.
+            // The plans `traffic` and `banditsaccept` (the camps' acceptance runs at the shipping default: Busy, visitors on) and a run that sets LIVINGWORLD_TRAFFIC or LIVINGWORLD_NPCVISITORS (the census, the stress measurement) opt out. The history golden has nothing live to
+            // change, so its pin is harmless there; it also shows that history is inert (TrafficFactor 1, bonus 0, no visits, `Send` instant).
+            if (Plan == "upgrade" && GenCommandLine.TryGetCommandLineArg("livingworld-loadsave", out string loadSave) && !loadSave.NullOrEmpty()) LoadSaveName = loadSave;
+            bool trafficRun = Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
+            if (!trafficRun) (LivingWorldMod.Stored.worldTraffic, LivingWorldMod.Stored.npcVisitors) = (WorldTraffic.Normal, false);
+            // LIVINGWORLD_TRAFFIC=quiet|normal|busy|bustling: the level for this run (in memory only), for the census and the stress measurement.
+            if (Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } level && Enum.TryParse(level, true, out WorldTraffic parsed)) LivingWorldMod.Stored.worldTraffic = parsed;
+            // Experimental caps above 300 are never run by the tests (specs/traffic.md): the harness refuses them.
+            if (Environment.GetEnvironmentVariable("LIVINGWORLD_MAXPARTIES") is { Length: > 0 } cap && int.TryParse(cap, out int maxParties))
+            {
+                if (maxParties > LivingWorldMod.CapSliderMax)
+                {
+                    Log.Message($"[LivingWorld:test] FAIL plan={Plan} LIVINGWORLD_MAXPARTIES={maxParties} is above {LivingWorldMod.CapSliderMax}; the harness never runs a game above it");
+                    Root.Shutdown();
+                    return;
+                }
+                LivingWorldMod.Stored.maxParties = maxParties;
+            }
+            if (Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 } visitors) LivingWorldMod.Stored.npcVisitors = visitors != "0";
+            // LIVINGWORLD_COALITION=<drift>[,<relative>]: the coalition's daily drift (and relative limit) for this run (in memory only), for the politics balance table.
+            if (Environment.GetEnvironmentVariable("LIVINGWORLD_COALITION") is { Length: > 0 } coalition)
+            {
+                string[] parts = coalition.Split(',');
+                if (float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float drift)) Tuning.T.coalitionDrift = drift;
+                if (parts.Length > 1 && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float relative)) Tuning.T.coalitionRelative = relative;
+            }
             // LIVINGWORLD_BORDERS=0: the same run with territory off (in memory only), to compare against the old behaviour.
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_BORDERS") == "0") LivingWorldMod.Stored.borders = false;
             // LIVINGWORLD_ROADS=0: the same run with roads off (in memory only), the baseline for the roads balance comparison.
@@ -327,8 +362,12 @@ namespace LivingWorld.Testing
             // and history on. The inert proof compares such a run with the golden of a build without the feature (tools/history-golden.sh compare).
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_SETTINGS_OFF") is { Length: > 0 } off && !ApplySettingsOff(off)) return;
             // Short tests: parties reach the colony within a day (in memory only, settings are not saved).
-            LivingWorldMod.Stored.warBandMaxHours = 24f;
-            LivingWorldMod.Stored.merchantMaxHours = 24f;
+            // The upgrade plan plays the settings an old release's file gave, so it pins nothing.
+            if (Plan != "upgrade")
+            {
+                LivingWorldMod.Stored.warBandMaxHours = 24f;
+                LivingWorldMod.Stored.merchantMaxHours = 24f;
+            }
             phase = Phase.WaitMenu;
             if (Plan == "load") FactionStateLoadChecks.Register();
             watchdog = new Timer(_ => WatchdogCheck(), null, 30_000, 15_000);
@@ -363,18 +402,21 @@ namespace LivingWorld.Testing
             Phase current = phase;
             if (current == Phase.Off || current == Phase.Done) return;
             long now = watchClock.ElapsedMilliseconds;
+            // The long history plan generates its centuries inside one frame: the limits are ten times longer.
+            long scale = Plan == "history-long" ? 10 : 1;
+            long noFrame = NoFrameMs * scale, noTick = NoTickMs * scale, phaseLimit = PhaseMs * scale;
             string why;
             if (current == Phase.Running)
             {
                 long frameAge = now - Interlocked.Read(ref lastFrameMs), tickAge = now - Interlocked.Read(ref lastTickMs);
-                why = frameAge > NoFrameMs ? $"the main thread produced no frame for {frameAge / 1000} s (blocked inside a tick or a hook?)"
-                    : Plan != "uitour" && tickAge > NoTickMs ? $"the game did not tick for {tickAge / 1000} s while frames ran (long event pending: {LongEventHandler.AnyEventNowOrWaiting} {PendingEventKey()})"
+                why = frameAge > noFrame ? $"the main thread produced no frame for {frameAge / 1000} s (blocked inside a tick or a hook?)"
+                    : Plan != "uitour" && tickAge > noTick ? $"the game did not tick for {tickAge / 1000} s while frames ran (long event pending: {LongEventHandler.AnyEventNowOrWaiting} {PendingEventKey()})"
                     : null;
             }
             else
             {
                 long inPhase = now - Interlocked.Read(ref phaseSinceMs);
-                why = inPhase > PhaseMs ? $"stuck in phase {current} for {inPhase / 1000} s (long event pending: {LongEventHandler.AnyEventNowOrWaiting} {PendingEventKey()})" : null;
+                why = inPhase > phaseLimit ? $"stuck in phase {current} for {inPhase / 1000} s (long event pending: {LongEventHandler.AnyEventNowOrWaiting} {PendingEventKey()})" : null;
             }
             if (why == null) return;
             // Written like a log line (time, level) so the harness's summary keeps it.
@@ -414,6 +456,7 @@ namespace LivingWorld.Testing
                                 reloaded = true;
                                 GameDataSaveLoader.LoadGame(SaveName);
                             }
+                            else if (Plan == "upgrade" && LoadSaveName != null) GameDataSaveLoader.LoadGame(LoadSaveName);
                             else StartGame();
                         }
                         break;
@@ -599,7 +642,8 @@ namespace LivingWorld.Testing
                 // Like a player's colony: a painted home area (some mods, e.g. Hospitality, use it for guests).
                 Map m = Find.CurrentMap;
                 Pawn anyColonist = m.mapPawns.FreeColonistsSpawned.FirstOrDefault();
-                if (anyColonist != null)
+                // A loaded old save (plan upgrade) is played as it was saved: no painted home area.
+                if (anyColonist != null && LoadSaveName == null)
                     foreach (IntVec3 c in CellRect.CenteredOn(anyColonist.Position, 12))
                         if (c.InBounds(m)) m.areaManager.Home[c] = true;
                 // In Crashlanded a player unforbids the starting rations. The headless colony needs the same setup.

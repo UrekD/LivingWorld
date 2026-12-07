@@ -29,6 +29,9 @@ namespace LivingWorld
         public List<IncidentContext> contexts = new List<IncidentContext>();
         public List<War> wars = new List<War>();
         public List<PairValue> tradeLinks = new List<PairValue>();
+        /// <summary>NPC visits per pair of factions this quarter (Parties/NpcVisits.cs), and the quarter's count of Chronicle entries they wrote.</summary>
+        public List<NpcVisitPair> npcVisits = new List<NpcVisitPair>();
+        public int npcVisitChronicleQuarter = -1, npcVisitChronicleCount;
         /// <summary>Roads: the edge ledger, NPC routes, trade traffic and backoff, joined towns (empty in a pre-roads save).</summary>
         public RoadState roadState = new RoadState();
         public bool warsSeeded;
@@ -42,6 +45,13 @@ namespace LivingWorld
         public List<PawnRoot> roots = new List<PawnRoot>();
         /// <summary>What the player follows (Story/Follows.cs).</summary>
         public List<FollowKey> followed = new List<FollowKey>();
+        /// <summary>Deep history: the milestones of the world (Story/LegendRecords.cs), their own id counter, and the world's era (the band of its mean know-how, the year it began, the year of its last change).</summary>
+        public List<LegendRecord> legends = new List<LegendRecord>();
+        public int nextLegendId = 1;
+        public int eraBand = -1;
+        public int eraSinceYear = int.MinValue;
+        public float eraReference = -1f;
+        public int eraReferenceYear = int.MinValue;
         public int rebellions;
         public int lastRebellionTick = int.MinValue / 2;
         /// <summary>Renewal: the last arrival of a new people, and how many peoples the world started with.</summary>
@@ -82,12 +92,19 @@ namespace LivingWorld
         }
         public int lastRefugeesTick = FactionState.Never;
         public int lastAidRequestTick = FactionState.Never;
+        /// <summary>Bandit camps (Parties/Camps.cs): a camp has stood near a colony (the pity camp is done), and the tick of the first live day this version ran on the save (-1: not yet; the clock of the first days and the pity camp).</summary>
+        public bool campEver;
+        public int campClockStartTick = -1;
         public int lastDailyTick = -1;
         public bool historyDone;
 
         // Derived indexes (not saved).
         private readonly Dictionary<int, FactionState> stateById = new Dictionary<int, FactionState>();
         public readonly List<CompSettlementLife> activeSettlements = new List<CompSettlementLife>();
+        /// <summary>The factions' states that had not fallen when the indexes were last built (state order), plus those made since: for the scans over every pair of factions. A faction that falls today is still in it until tomorrow, so loops check <c>defeated</c> as before.</summary>
+        public readonly List<FactionState> livingStates = new List<FactionState>();
+        private readonly Dictionary<int, Faction> factionByLoadId = new Dictionary<int, Faction>();
+        private int factionByLoadIdCount = -1;
         public readonly SpatialIndex spatial = new SpatialIndex();
         private static readonly Dictionary<int, WorldObject> objectById = new Dictionary<int, WorldObject>();
         private static int objectIndexTick = -1;
@@ -97,11 +114,14 @@ namespace LivingWorld
 
         /// <summary>Wall-clock cost of the last daily step (ms), for the autotest's performance budget.</summary>
         public double lastDailyMs;
+        /// <summary>Milliseconds the last daily step spent in the trade section (trade, NPC visits, faiths, peoples): the traffic metrics line.</summary>
+        public double LastTradeSectionMs => sectionMs[3];
 
         public LivingWorldComponent(World world) : base(world)
         {
             Instance = this;
             // A new world (new game or load): nothing from the previous one may leak through statics.
+            SimClock.Reset();
             Invitations.ResetStatics();
             HospitalityCompat.ResetInvitationStatics();
             WorldParty.All.Clear();
@@ -120,8 +140,10 @@ namespace LivingWorld
             Tributaries.ResetStatics();
             FriendsInside.ResetStatics();
             Sieges.ResetStatics();
+            Camps.ResetStatics();
             Claims.ResetStatics();
             HistoryTotals.ResetStatics();
+            DeepTotals.ResetStatics();
             KnowHow.ResetStatics();
             Faiths.ResetStatics();
             Peoples.ResetStatics();
@@ -238,7 +260,7 @@ namespace LivingWorld
         private void StartHistory(int ticks)
         {
             historyDone = true;
-            int years = LivingWorldMod.Settings.historyYears;
+            int years = WorldHistory.ClampYears(LivingWorldMod.Settings.historyYears);
             if (years <= 0 || ticks > GenDate.TicksPerDay || lastDailyTick >= 0) return;
             if (Testing.AutoTest.Active) WorldHistory.Generate(this, years);
             else LongEventHandler.QueueLongEvent(() => WorldHistory.Generate(this, years), "LW_GeneratingHistory", doAsynchronously: false, null);
@@ -286,6 +308,7 @@ namespace LivingWorld
                 KnowHow.DailyStep(this, pace);
                 Mark(sw, 2, ref last);
                 Trade.DailyStep(this, pace);
+                NpcVisits.DailyStep(this, pace);
                 dlcWatch.Start();
                 Faiths.DailyStep(this, pace);
                 Peoples.DailyStep(this, pace);
@@ -331,6 +354,7 @@ namespace LivingWorld
                 PruneContexts();
                 HiredBands.Prune(this);
                 chronicle.DigestTick();
+                Camps.DailyStep(this); // last: its rolls sit in their own scope, so nothing before it shifts
             }
             Mark(sw, 8, ref last);
             lastDailyMs = sw.Elapsed.TotalMilliseconds;
@@ -371,11 +395,27 @@ namespace LivingWorld
             return n == 0 ? 0f : total / (float)n;
         }
 
+        /// <summary>A vanilla faction by its load id (the player's, hidden and new ones too): a dictionary over the faction list, rebuilt when the list's size changes and with the indexes, a miss scans the list.</summary>
         public Faction FactionById(int loadId)
         {
-            foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
-                if (f.loadID == loadId) return f;
+            if (loadId < 0) return null;
+            List<Faction> all = Find.FactionManager.AllFactionsListForReading;
+            if (factionByLoadIdCount != all.Count) RebuildFactionIndex(all);
+            if (factionByLoadId.TryGetValue(loadId, out Faction hit)) return hit;
+            foreach (Faction f in all)
+                if (f.loadID == loadId)
+                {
+                    factionByLoadId[loadId] = f;
+                    return f;
+                }
             return null;
+        }
+
+        private void RebuildFactionIndex(List<Faction> all)
+        {
+            factionByLoadId.Clear();
+            foreach (Faction f in all) factionByLoadId[f.loadID] = f;
+            factionByLoadIdCount = all.Count;
         }
 
         /// <summary>Keeps ended wars for history, but not forever.</summary>
@@ -400,6 +440,7 @@ namespace LivingWorld
             fs.treasury = 500f + Rand.RangeSeeded(0f, 1500f, Gen.HashCombineInt(f.loadID * 7919 + f.randomKey, 0x4C575452));
             factionStates.Add(fs);
             stateById[f.loadID] = fs;
+            if (!f.defeated) livingStates.Add(fs);
             return fs;
         }
 
@@ -430,7 +471,11 @@ namespace LivingWorld
                 fs.population = 0f;
                 stateById[fs.factionId] = fs;
             }
+            livingStates.Clear();
+            foreach (FactionState fs in factionStates)
+                if (fs.faction != null && !fs.faction.defeated) livingStates.Add(fs);
             foreach (Faction f in Find.FactionManager.AllFactionsListForReading) StateFor(f);
+            RebuildFactionIndex(Find.FactionManager.AllFactionsListForReading);
             activeSettlements.Clear();
             foreach (Settlement st in Find.WorldObjects.Settlements)
             {
@@ -510,6 +555,9 @@ namespace LivingWorld
             Scribe_Collections.Look(ref contexts, "contexts", LookMode.Deep);
             Scribe_Collections.Look(ref wars, "wars", LookMode.Deep);
             Scribe_Collections.Look(ref tradeLinks, "tradeLinks", LookMode.Deep);
+            Scribe_Collections.Look(ref npcVisits, "lw_npcVisits", LookMode.Deep);
+            Scribe_Values.Look(ref npcVisitChronicleQuarter, "lw_npcVisitChronQuarter", -1);
+            Scribe_Values.Look(ref npcVisitChronicleCount, "lw_npcVisitChronCount");
             Scribe_Deep.Look(ref roadState, "roadState");
             Scribe_Values.Look(ref warsSeeded, "warsSeeded");
             Scribe_Values.Look(ref initialAvgSettlements, "initialAvgSettlements");
@@ -545,8 +593,21 @@ namespace LivingWorld
             Scribe_Collections.Look(ref tributeTruces, "tributeTruces", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref feudEnded, "feudEnded", LookMode.Value, LookMode.Value);
             Scribe_Values.Look(ref lastAidRequestTick, "lastAidRequestTick", FactionState.Never);
+            Scribe_Values.Look(ref campEver, "lw_campEver");
+            Scribe_Values.Look(ref campClockStartTick, "lw_campClockStart", -1);
+            Scribe_Collections.Look(ref legends, "legends", LookMode.Deep);
+            Scribe_Values.Look(ref nextLegendId, "nextLegendId", 1);
+            Scribe_Values.Look(ref eraBand, "eraBand", -1);
+            Scribe_Values.Look(ref eraSinceYear, "eraSinceYear", int.MinValue);
+            Scribe_Values.Look(ref eraReference, "eraReference", -1f);
+            Scribe_Values.Look(ref eraReferenceYear, "eraReferenceYear", int.MinValue);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                legends ??= new List<LegendRecord>();
+                legends.RemoveAll(r => r == null);
+                if (nextLegendId < 1) nextLegendId = 1;
+                foreach (LegendRecord r in legends)
+                    if (r.id >= nextLegendId) nextLegendId = r.id + 1;
                 Invitations.Normalize(this);
                 idConflictsWithRecords = nextId > 0 && HasConflictingIds();
                 NormalizeFactionStates();
@@ -554,6 +615,8 @@ namespace LivingWorld
                 contexts ??= new List<IncidentContext>();
                 wars ??= new List<War>();
                 tradeLinks ??= new List<PairValue>();
+                npcVisits ??= new List<NpcVisitPair>();
+                npcVisits.RemoveAll(v => v == null);
                 roadState ??= new RoadState();
                 figures ??= new List<Figure>();
                 revenge ??= new List<PendingRevenge>();

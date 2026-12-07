@@ -19,9 +19,12 @@ namespace LivingWorld
         private static bool Simple(Faction f) => KnowHow.Effective(f) <= TechLevel.Medieval;
         private static bool Advanced(Faction f) => KnowHow.Effective(f) >= TechLevel.Industrial;
 
+        /// <summary>The gap since the last renewal has passed (a renewal that never happened counts as long ago, at any clock).</summary>
+        public static bool GapOpen(LivingWorldComponent comp) => FactionState.Since(SimClock.Now, comp.lastRenewalTick) >= GapTicks;
+
         public static void DailyStep(LivingWorldComponent comp)
         {
-            if (!LivingWorldMod.Settings.allowExpansion || SimClock.Now - comp.lastRenewalTick < GapTicks) return;
+            if (!LivingWorldMod.Settings.allowExpansion || !GapOpen(comp)) return;
             Census(comp, out int alive, out bool simple, out bool advanced);
             if (comp.initialFactionCount <= 0) comp.initialFactionCount = alive;
             bool fewer = alive < comp.initialFactionCount;
@@ -101,6 +104,7 @@ namespace LivingWorld
             StatArrivals++;
             ChronicleEventDef ce = LWChronicleDefOf.LW_NewPeopleArrive;
             comp.chronicle.Record(ce, ce.text.Formatted(f.Name.Named("FACTION"), def.techLevel.ToStringHuman().Named("TECH"), first.Label.Named("SETTLEMENT")).Resolve(), f, wo: first);
+            LegendRecords.Add(comp, LegendKind.Rise, f, null, tile.tileId, first.Label, "arrival");
             LWLog.Message($"renewal: {f.Name} ({def.defName}) arrived at {first.Label}");
             return f;
         }

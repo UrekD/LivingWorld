@@ -362,7 +362,7 @@ namespace LivingWorld
         internal static void FlushRedraw(int now)
         {
             if (!redrawPending || SimClock.InHistory) return;
-            if (!redrawUrgent && WorldViewShown && now >= lastRedrawTick && now - lastRedrawTick < Tuning.T.roadRedrawMinDays * GenDate.TicksPerDay) return;
+            if (!redrawUrgent && WorldViewShown && now >= lastRedrawTick && FactionState.Since(now, lastRedrawTick) < Tuning.T.roadRedrawMinDays * GenDate.TicksPerDay) return;
             redrawPending = redrawUrgent = false;
             lastRedrawTick = now;
             InvalidateLayer();
@@ -541,7 +541,7 @@ namespace LivingWorld
         internal static void FameDaily(LivingWorldComponent comp, RoadState st, int now)
         {
             LivingWorldTuningDef t = Tuning.T;
-            if (now - st.lastFameTick < t.roadFameDays * GenDate.TicksPerDay) return;
+            if (FactionState.Since(now, st.lastFameTick) < t.roadFameDays * GenDate.TicksPerDay) return;
             st.lastFameTick = now;
             foreach (CompSettlementLife s in comp.activeSettlements)
             {

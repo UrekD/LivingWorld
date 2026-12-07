@@ -1107,13 +1107,8 @@ namespace LivingWorld.Testing
                     clock.Draw();
                     OnTraceWorker(name, () => { clock.World(); clock.Component(); clock.Daily(); });
                     clock.Draw();
-                    int offset = SimClock.Offset;
-                    try
-                    {
-                        SimClock.Offset = -1;
+                    using (SimClock.History(-1))
                         OnTraceWorker(name, clock.Component);
-                    }
-                    finally { SimClock.Offset = offset; }
                     clock.Frame(); // time advanced without delivering VanillaTick or owner world/component
                     for (int i = 0; i < 13; i++)
                     {

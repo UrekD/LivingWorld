@@ -455,7 +455,7 @@ namespace LivingWorld.Testing
             Expect(c, s.Faction == client && life != null && life.originalFactionId == client.loadID && !life.Occupied && life.occupiedSinceTicks < 0, "the town is not the client's own");
             Expect(c, Chronicle(LWChronicleDefOf.LW_PlayerTookTown) == took + 1, "the colony taking the town was not chronicled exactly once");
             Expect(c, Tributaries.StatEnemyBonus - bonus == enemies, $"{Tributaries.StatEnemyBonus - bonus} goodwill requests with the old masters' enemies, expected {enemies}");
-            Expect(c, !SettlementOps.MustSurvive(client) && SettlementOps.CanFall(s), "a free town must be able to fall and its faction not be a required one");
+            Expect(c, SettlementOps.CanLoseLastTown(client) && SettlementOps.CanFall(s), "a free town must be able to fall and its faction not be a required one");
             Expect(c, Comp.clientFactionsCreated == created + 1 && Find.FactionManager.AllFactionsListForReading.Count == factions + 1, "exactly one client faction was made");
             Expect(c, Tributaries.IsClient(client) && Tributaries.WasClient(client) && Tributaries.HeldFor(s) == r, "the lookups do not know the held town");
             if (keptClientId < 0 && !onlyTown)
@@ -666,11 +666,12 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>A case that needs its town (<paramref name="required"/>) reports none as a problem instead of skipping.</summary>
-        private static Case Start(string c, Func<Settlement, bool> where = null, bool pump = false, bool required = false)
+        private static Case Start(string c, Func<Settlement, bool> where = null, bool pump = false, bool required = false, bool quiet = false)
         {
             Settlement s = PickTown(where);
             if (s == null)
             {
+                if (quiet) return null;
                 if (required) problems.Add($"{c}: precondition missing: no town left for the case");
                 else Skip(c, "no town left");
                 return null;
@@ -1038,7 +1039,7 @@ namespace LivingWorld.Testing
             int released = Chronicle(LWChronicleDefOf.LW_TributaryReleased);
             Tributaries.Release(x.record);
             Expect(c, x.record.state == TributaryState.Released && !Tributaries.IsClient(client) && Tributaries.WasClient(client), "the released town is not a former client");
-            Expect(c, !client.HostileTo(Faction.OfPlayer) && !SettlementOps.MustSurvive(client), "the released town is hostile or required");
+            Expect(c, !client.HostileTo(Faction.OfPlayer) && SettlementOps.CanLoseLastTown(client), "the released town is hostile or required");
             Expect(c, Chronicle(LWChronicleDefOf.LW_TributaryReleased) == released + 1 && x.town.Faction == client, "the release was not chronicled once or the town changed hands");
             releasedClientId = client.loadID;
             Comp.clientFactionsCreated = x.created;
@@ -1083,7 +1084,12 @@ namespace LivingWorld.Testing
             const string c = "client rules";
             // Towns whose faction has others, so that the old masters live on (a rebellion hands a town back to them).
             Func<Settlement, bool> several = t => SettlementOps.SettlementCount(t.Faction) > 1 && !t.Faction.def.permanentEnemy;
-            Case x = Start(c, several, pump: true), y = x == null ? null : Start(c, several, pump: true);
+            Case x = Start(c, several, pump: true);
+            // The case needs three factions that are neither client nor master. A world of few factions (a short history keeps the starting set) has no room for two masters: the second
+            // town is then the first one's master's too, so the other master stays among the three.
+            int ruling = Find.FactionManager.AllFactionsListForReading.Count(f => FactionState.IsSimulated(f) && Diplomacy.Diplomatic(f) && !Tributaries.WasClient(f) && Comp.StateFor(f)?.settlements.Count > 0);
+            Case y = x == null ? null : ruling < 6 ? Start(c, t => several(t) && t.Faction == x.old, pump: true, quiet: true) : null;
+            if (x != null && y == null) y = Start(c, several, pump: true);
             if (x == null || y == null) return;
             if (x.record.state != TributaryState.Held || y.record.state != TributaryState.Held)
             {
@@ -1096,6 +1102,9 @@ namespace LivingWorld.Testing
                 && f != x.old && f != y.old && !cx.HostileTo(f) && !cy.HostileTo(f) && comp.StateFor(f)?.settlements.Count > 0).ToList();
             if (others.Count < 3)
             {
+                foreach (Faction f in Find.FactionManager.AllFactionsListForReading.Where(f => FactionState.IsSimulated(f) && !Tributaries.WasClient(f)))
+                    Log.Message($"[LivingWorld:test] agency: client rules, {f.Name}: diplomatic={Diplomacy.Diplomatic(f)} wasClient={Tributaries.WasClient(f)} master={f == x.old || f == y.old} client={f == cx || f == cy} " +
+                        $"hostileToClient={cx.HostileTo(f) || cy.HostileTo(f)} towns={comp.StateFor(f)?.settlements.Count}");
                 Skip(c, "fewer than three other factions");
                 return;
             }
@@ -1812,7 +1821,7 @@ namespace LivingWorld.Testing
             Expect("round trip", waiting.state == TributaryState.Held && s.Faction == c.FactionById(waiting.clientFactionId), $"the town is {waiting.state} after the load and its quest ended");
             if (heldClientId >= 0 && c.FactionById(heldClientId) is Faction held) Expect("round trip", Tributaries.IsClient(held) && c.tributaries.Any(r => r.clientFactionId == heldClientId && r.state == TributaryState.Held), "the held client is not held after the load");
             if (releasedClientId >= 0 && c.FactionById(releasedClientId) is Faction rel)
-                Expect("round trip", Tributaries.WasClient(rel) && !Tributaries.IsClient(rel) && !SettlementOps.MustSurvive(rel), "a released client is no longer a former client after the load");
+                Expect("round trip", Tributaries.WasClient(rel) && !Tributaries.IsClient(rel) && SettlementOps.CanLoseLastTown(rel), "a released client is no longer a former client after the load");
             if (refusedRecordId >= 0) Expect("round trip", c.tributaries.Any(r => r.id == refusedRecordId && r.state == TributaryState.Refused), "the refused record is not refused after the load");
             CheckBoundary(c);
             roundTripChecked = true;
@@ -3471,7 +3480,6 @@ namespace LivingWorld.Testing
             Faction third = Neutral(c, x.record, x.old);
             if (third == null) return;
             Faction player = Faction.OfPlayer;
-            int offset = SimClock.Offset;
             LivingWorldSettings stored = LivingWorldMod.Stored;
             bool setting = stored.tributaries;
             int maxParties = MakeRoom(2);
@@ -3506,9 +3514,7 @@ namespace LivingWorld.Testing
                 stored.tributaries = false;
                 Wars("the setting off");
                 stored.tributaries = setting;
-                SimClock.Offset = -GenDate.TicksPerYear;
-                Wars("history");
-                SimClock.Offset = offset;
+                using (SimClock.History(-GenDate.TicksPerYear)) Wars("history");
                 // A band to march with, and a town of the foe's that is not held.
                 if (Foe(c, r, x.town, x.old, out FactionState foe, out CompSettlementLife from))
                 {
@@ -3523,10 +3529,11 @@ namespace LivingWorld.Testing
                         else
                         {
                             // History: the clock runs in the past.
-                            SimClock.Offset = -GenDate.TicksPerYear;
-                            Tributaries.Notify_Marching(band, life);
-                            Quiet("a band in history");
-                            SimClock.Offset = offset;
+                            using (SimClock.History(-GenDate.TicksPerYear))
+                            {
+                                Tributaries.Notify_Marching(band, life);
+                                Quiet("a band in history");
+                            }
                             // A town that is not held.
                             CompSettlementLife free = Comp.activeSettlements.FirstOrDefault(t => t.Settlement.Faction != client && t.Settlement.Faction != from.Settlement.Faction && Tributaries.HeldFor(t.Settlement) == null);
                             int all = Find.LetterStack.LettersListForReading.Count(k => k is ChoiceLetter_TributaryThreat);
@@ -3543,9 +3550,7 @@ namespace LivingWorld.Testing
                             stored.tributaries = false;
                             Tributaries.Notify_Attacked(life, attacker, won);
                             stored.tributaries = setting;
-                            SimClock.Offset = -GenDate.TicksPerYear;
-                            Tributaries.Notify_Attacked(life, attacker, won);
-                            SimClock.Offset = offset;
+                            using (SimClock.History(-GenDate.TicksPerYear)) Tributaries.Notify_Attacked(life, attacker, won);
                             Expect(c, !Said(plundered), "a battle with the setting off or in history was reported");
                             Tributaries.Notify_Attacked(life, attacker, won);
                             Expect(c, Said(plundered), "a battle of a free town was not reported with the hooks on (the case cannot tell)");
@@ -3563,7 +3568,6 @@ namespace LivingWorld.Testing
             }
             finally
             {
-                SimClock.Offset = offset;
                 stored.tributaries = setting;
                 stored.maxParties = maxParties;
                 if (band != null && !band.Destroyed) band.Destroy();

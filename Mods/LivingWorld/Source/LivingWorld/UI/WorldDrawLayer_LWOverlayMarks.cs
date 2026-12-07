@@ -445,7 +445,7 @@ namespace LivingWorld
         private bool WantsLine(WorldParty p, PartyKindDef kind, out Vector3 from, out Vector3 to)
         {
             from = to = default;
-            if (p.kind != kind || p.phase != PartyPhase.Outbound || !p.Spawned || planetLayer == null || Territory.LayerOf(p.Tile) != planetLayer) return false;
+            if (p.kind != kind || Camps.IsCamp(p) || Camps.IsClearing(p) || p.phase != PartyPhase.Outbound || !p.Spawned || planetLayer == null || Territory.LayerOf(p.Tile) != planetLayer) return false;
             PlanetTile goal = p.GoalTile;
             if (Territory.LayerOf(goal) != planetLayer) return false;
             from = p.DrawPos;

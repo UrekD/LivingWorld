@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace LivingWorld
 {
     /// <summary>How many parties may be on the map: NPC-to-NPC traffic leaves room for parties heading to the player.</summary>
@@ -31,6 +33,49 @@ namespace LivingWorld
             LivingWorldSettings s = LivingWorldMod.Settings;
             return !SimClock.InHistory && s.worldParties && WorldParty.All.Count < s.maxParties - ReservedForPlayer;
         }
+
+        /// <summary>The parties of the kind and faction whose <see cref="WorldParty.mission"/> is this one (a faction's bandit camps).</summary>
+        public static int CountOf(PartyKindDef kind, RimWorld.Faction faction, byte mission)
+        {
+            int n = 0;
+            foreach (WorldParty p in WorldParty.All)
+                if (p.kind == kind && p.Faction == faction && p.mission == mission) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// Peaceful launches (merchants, NPC travellers) stop <see cref="PeacefulReserve"/> slots earlier than <see cref="CanLaunchNpc()"/>, so a busy road never fills the map
+        /// before a war band, a settler party or an envoy can leave (a full map resolves those instantly, which changes outcomes). Tribute and the colony's own parties
+        /// (Tributaries.Dispatch, Bridge) are game-time only and check the cap themselves; they are not peaceful traffic and not held back by this.
+        /// </summary>
+        internal static bool CanLaunchPeaceful(PartyKindDef kind) => CanMake(kind) && CanLaunchPeaceful();
+
+        public static bool CanLaunchPeaceful()
+        {
+            LivingWorldSettings s = LivingWorldMod.Settings;
+            return !SimClock.InHistory && s.worldParties && WorldParty.All.Count < PeacefulCeiling(s.maxParties);
+        }
+
+        /// <summary>Slots kept for war bands, settlers and envoys: the tuning's reservedForPolitics, or a quarter of the cap if that is smaller.</summary>
+        public static int PeacefulReserve(int cap) => Mathf.Min(Tuning.T.reservedForPolitics, cap / 4);
+
+        /// <summary>Peaceful launches happen below this many live parties (the cap minus the player's slots minus the politics reserve).</summary>
+        public static int PeacefulCeiling(int cap) => cap - ReservedForPlayer - PeacefulReserve(cap);
+
+        /// <summary>Factor on the peaceful launch chances for a traffic level.</summary>
+        public static float TrafficFactor(WorldTraffic level) => level switch
+        {
+            WorldTraffic.Quiet => 0.5f,
+            WorldTraffic.Busy => 2f,
+            WorldTraffic.Bustling => 3f,
+            _ => 1f,
+        };
+
+        /// <summary>The setting's factor, exactly 1 while history is generated (history draws and results are untouched) and at Normal.</summary>
+        public static float TrafficFactor() => SimClock.InHistory ? 1f : TrafficFactor(LivingWorldMod.Settings.worldTraffic);
+
+        /// <summary>Tiles added to the merchants' reach between towns joined by a finished road: Busy and above, live only (0 in history and at Quiet/Normal, so those draws and results stay as they were).</summary>
+        public static float RoadRangeBonus() => SimClock.InHistory || LivingWorldMod.Settings.worldTraffic < WorldTraffic.Busy ? 0f : Tuning.T.npcRoadRangeBonus;
 
         public static int CountOf(PartyKindDef kind, RimWorld.Faction faction)
         {

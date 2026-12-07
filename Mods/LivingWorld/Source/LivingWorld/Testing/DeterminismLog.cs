@@ -30,6 +30,25 @@ namespace LivingWorld.Testing
         private static readonly FieldInfo randIterations = typeof(Rand).GetField("iterations", BindingFlags.NonPublic | BindingFlags.Static);
         private static readonly FieldInfo randStack = typeof(Rand).GetField("stateStack", BindingFlags.NonPublic | BindingFlags.Static);
 
+        /// <summary>
+        /// Tests (not the inert run): the game's thing id counter is brought up to the next thousand before history starts. The ids handed out before the landing differ a little from
+        /// run to run (14 apart in two runs of one seed), and a pawn's hash is its id: the generator's pick among the world pawns (redress, relatives) follows their hash order, so a
+        /// long history, with a ruler generated every few years, took other turns in each run. Aligned, two runs of a seed agree.
+        /// </summary>
+        public static void AlignThingIds()
+        {
+            if (!AutoTest.Active || Tuning.Inert || Find.UniqueIDsManager == null) return;
+            FieldInfo field = typeof(UniqueIDsManager).GetField("nextThingID", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (field?.GetValue(Find.UniqueIDsManager) is int next) field.SetValue(Find.UniqueIDsManager, (next / 1000 + 1) * 1000);
+        }
+
+        /// <summary>A line naming a step and the stream's draws so far (tests: where two runs of one seed part).</summary>
+        public static void Note(string step)
+        {
+            if (!Enabled || Tuning.Inert || !SimClock.InHistory) return;
+            Log.Message($"[LivingWorld:det] note {step} iter={randIterations?.GetValue(null) ?? "?"}");
+        }
+
         /// <param name="day">The history day just simulated (0 is the first), or -1 for the state before the first.</param>
         public static void Day(LivingWorldComponent comp, int day)
         {
@@ -71,7 +90,22 @@ namespace LivingWorld.Testing
                 factions = Mix(factions, fs.goalTargetId);
                 factions = Mix(factions, fs.goalProgress);
                 factions = Mix(factions, fs.grievances.Count);
+                if (!Tuning.Inert)
+                {
+                    // Deep history: the ruler's age, the faction's dark age and collapse window, whether it fell.
+                    factions = Mix(factions, fs.rulerAgeDays);
+                    factions = Mix(factions, fs.darkAgeUntilTick);
+                    factions = Mix(factions, fs.townsAtWindowStart);
+                    factions = Mix(factions, fs.retiredYear);
+                    factions = Mix(factions, fs.poorYears);
+                }
                 treasury += fs.treasury;
+            }
+            if (!Tuning.Inert)
+            {
+                factions = Mix(factions, comp.livingStates.Count);
+                factions = Mix(factions, comp.legends.Count);
+                factions = Mix(factions, comp.eraBand);
             }
             int active = 0;
             foreach (War w in comp.wars)

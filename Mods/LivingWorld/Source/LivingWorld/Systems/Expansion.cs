@@ -48,6 +48,15 @@ namespace LivingWorld
         public static float Cap(LivingWorldComponent comp, FactionState fs) =>
             Mathf.Max(4f, comp.initialAvgSettlements * (0.7f + 0.4f * fs.TraitFactor(t => t.expansion)));
 
+        /// <summary>Anti-snowball: the unrest a town's target gains while its faction holds more towns than <see cref="Cap"/> (<c>overstretchUnrest</c> x towns over the cap, as a share of the cap).</summary>
+        internal static float Overstretch(FactionState fs)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (Tuning.Inert || fs == null || comp == null || Tuning.T.overstretchUnrest <= 0f) return 0f;
+            float cap = Cap(comp, fs);
+            return fs.settlements.Count <= cap ? 0f : Tuning.T.overstretchUnrest * (fs.settlements.Count - cap) / cap;
+        }
+
         /// <summary>Neighbour steps the site search floods: a tile 11 tiles away is at most about 13 steps on the hex grid, more where tiles are small.</summary>
         private const int SiteSearchSteps = 16;
 

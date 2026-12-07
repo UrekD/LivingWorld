@@ -154,13 +154,8 @@ namespace LivingWorld.Testing
 
                 var before = ReadState(selection.Component);
                 Expect(Task.Run(Guarded).GetAwaiter().GetResult(), "off-thread callback or delayed enumeration touched the supplemental tab");
-                int offset = SimClock.Offset;
-                try
-                {
-                    SimClock.Offset = -1;
+                using (SimClock.History(-1))
                     Expect(Guarded(), "history callback or delayed enumeration touched the supplemental tab");
-                }
-                finally { SimClock.Offset = offset; }
                 bool prepared = selection.Component.preparedForRemoval;
                 try
                 {

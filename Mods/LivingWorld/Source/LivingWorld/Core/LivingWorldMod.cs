@@ -9,6 +9,9 @@ namespace LivingWorld
 {
     public enum LetterPolicy : byte { Off, Digest, All }
 
+    /// <summary>How busy the peaceful roads are: a factor on the merchants' and NPC travellers' launch chances (<see cref="PartyBudget.TrafficFactor"/>).</summary>
+    public enum WorldTraffic : byte { Quiet, Normal, Busy, Bustling }
+
     /// <summary>What the world map overlay shows (one at a time). Saved as an int, so the order is a format: append only.</summary>
     public enum WorldOverlayMode : byte { Off, Borders, WarFronts, Trade, Prosperity, Shortage, Faiths }
 
@@ -30,6 +33,8 @@ namespace LivingWorld
         public bool armsTrade = true;
         /// <summary>A war band camps before a village or bigger for a day or two before it storms, the colony is told of marches on friends, and a caravan can attack the camp (Parties/Sieges.cs).</summary>
         public bool sieges = true;
+        /// <summary>Bandits from a pirate town camp on a tile near a colony or a road, stop a travelling merchant party that enters it, and can be attacked by a caravan (Parties/Camps.cs).</summary>
+        public bool banditCamps = true;
         /// <summary>A faction that lost towns it founded has a claim on them: relations with the holder sour, rulers vow to take them back, wars are declared for their return, and war bands prefer those towns (Factions/Claims.cs).</summary>
         public bool reclaimWars = true;
         public bool worldParties = true;
@@ -77,6 +82,10 @@ namespace LivingWorld
         // Scale
         public int historyYears = 2;
         public int maxParties = 40;
+        /// <summary>Peaceful traffic: merchants and NPC travellers launch ×0.5 / ×1 / ×2 / ×3 as often (war bands, envoys, settlers and tribute are not scaled). Busy is the default, also for configs without the key.</summary>
+        public WorldTraffic worldTraffic = WorldTraffic.Busy;
+        /// <summary>Towns send travellers and pilgrims to friendly towns nearby (Parties/NpcVisits.cs).</summary>
+        public bool npcVisitors = true;
         public float pace = 1f;
         // Travel
         public float warBandMaxHours = 48f;
@@ -108,6 +117,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref hireWarBands, "hireWarBands", true);
             Scribe_Values.Look(ref armsTrade, "armsTrade", true);
             Scribe_Values.Look(ref sieges, "sieges", true);
+            Scribe_Values.Look(ref banditCamps, "banditCamps", true);
             Scribe_Values.Look(ref reclaimWars, "reclaimWars", true);
             Scribe_Values.Look(ref worldParties, "worldParties", true);
             Scribe_Values.Look(ref raidsAsWarBands, "raidsAsWarBands", true);
@@ -142,7 +152,10 @@ namespace LivingWorld
             Scribe_Values.Look(ref overlayCommodity, "overlayCommodity", "");
             if (Scribe.mode == LoadSaveMode.LoadingVars) overlayModeRaw = MigrateOverlayMode(overlayModeRaw, showBorders);
             Scribe_Values.Look(ref historyYears, "historyYears", 2);
+            if (Scribe.mode == LoadSaveMode.LoadingVars) historyYears = Mathf.Clamp(historyYears, 0, WorldHistory.MaxYears);
             Scribe_Values.Look(ref maxParties, "maxParties", 40);
+            Scribe_Values.Look(ref worldTraffic, "worldTraffic", WorldTraffic.Busy);
+            Scribe_Values.Look(ref npcVisitors, "npcVisitors", true);
             Scribe_Values.Look(ref pace, "pace", 1f);
             Scribe_Values.Look(ref warBandMaxHours, "warBandMaxHours", 48f);
             Scribe_Values.Look(ref merchantMaxHours, "merchantMaxHours", 48f);
@@ -158,13 +171,26 @@ namespace LivingWorld
         /// <summary>Everything switched off: what a save prepared for removing the mod runs with.</summary>
         private static readonly LivingWorldSettings Off = new LivingWorldSettings
         {
-            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, sieges = false, reclaimWars = false,
-            worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, showBorders = false, letterPolicy = LetterPolicy.Off,
+            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, sieges = false, banditCamps = false, reclaimWars = false,
+            worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
             overlayModeRaw = (int)WorldOverlayMode.Off,
         };
 
         /// <summary>The player's own settings (write through this; <see cref="Settings"/> may be the shared all-off set).</summary>
         public static LivingWorldSettings Stored => stored;
+
+        /// <summary>The cap slider covers 0-300 on a fixed-width bar: above 60 it moves in steps of 5 (40, the default, stays reachable).</summary>
+        internal static int RoundPartyCap(int v) => v <= 60 ? v : Mathf.Min(CapSliderMax, (int)Mathf.Round(v / 5f) * 5);
+
+        internal const int CapSliderMax = 300;
+
+        /// <summary>The numeric entry for the cap accepts up to this (a typo stopper); above <see cref="CapSliderMax"/> it is experimental. A saved value is read as it is, never clamped.</summary>
+        internal const int CapEntryMax = 5000;
+
+        private static string capBuffer;
+
+        /// <summary>The cap after the slider was drawn at <c>min(cap, CapSliderMax)</c> and returned <paramref name="dragged"/>: unchanged unless the player moved it (a typed 450 stays 450 on a redraw).</summary>
+        internal static int CapAfterSlider(int cap, int dragged) => dragged == Mathf.Min(cap, CapSliderMax) ? cap : RoundPartyCap(dragged);
 
         /// <summary>
         /// The settings in effect: the player's, unless the current save was prepared for removing the mod. This holds from the moment a world is being
@@ -246,6 +272,7 @@ namespace LivingWorld
             RoadContracts.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             FriendsInside.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // also resets its statics (its own three thoughts are covered below as well)
             Sieges.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            Camps.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             Bounties.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open bounties end and refund their escrow
             WarDead.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open requests for a body end silently
             RemoveOwnThoughts();
@@ -368,6 +395,7 @@ namespace LivingWorld
             list.CheckboxLabeled("LW_Settings_HireBands".Translate(), ref s.hireWarBands, "LW_Settings_HireBandsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_ArmsTrade".Translate(), ref s.armsTrade, "LW_Settings_ArmsTradeDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Sieges".Translate(), ref s.sieges, "LW_Settings_SiegesDesc".Translate());
+            list.CheckboxLabeled("LW_Settings_BanditCamps".Translate(), ref s.banditCamps, "LW_Settings_BanditCampsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_ReclaimWars".Translate(), ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate());
             list.CheckboxLabeled("LW_Settings_Expansion".Translate(), ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate());
             list.CheckboxLabeled("LW_Settings_FactionsLearn".Translate(), ref s.factionsLearn, "LW_Settings_FactionsLearnDesc".Translate());
@@ -431,9 +459,26 @@ namespace LivingWorld
             list.Gap();
             list.Label("LW_Settings_Scale".Translate());
             list.Label("LW_Settings_HistoryYears".Translate(s.historyYears), tooltip: "LW_Settings_HistoryYearsDesc".Translate());
-            s.historyYears = (int)list.Slider(s.historyYears, 0, 10);
-            list.Label("LW_Settings_MaxParties".Translate(s.maxParties));
-            s.maxParties = (int)list.Slider(s.maxParties, 0, 120);
+            s.historyYears = (int)list.Slider(s.historyYears, 0, 100);
+            // The live count is only known with a world loaded: the main menu shows the cap alone.
+            list.Label(Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null
+                ? "LW_Settings_MaxPartiesLive".Translate(WorldParty.All.Count, s.maxParties)
+                : "LW_Settings_MaxParties".Translate(s.maxParties));
+            int shown = Mathf.Min(s.maxParties, CapSliderMax); // a typed value above the bar's end must not read as a drag back to it
+            int dragged = (int)list.Slider(shown, 0, CapSliderMax);
+            int cap = CapAfterSlider(s.maxParties, dragged);
+            if (cap != s.maxParties)
+            {
+                s.maxParties = cap;
+                capBuffer = null;
+            }
+            Text.Font = GameFont.Tiny;
+            list.Label("LW_Settings_MaxPartiesExact".Translate());
+            Text.Font = GameFont.Small;
+            list.TextFieldNumeric(ref s.maxParties, ref capBuffer, 0, CapEntryMax);
+            if (list.ButtonTextLabeled("LW_Settings_WorldTraffic".Translate(), ("LW_WorldTraffic_" + s.worldTraffic).Translate(), tooltip: "LW_Settings_WorldTrafficDesc".Translate()))
+                s.worldTraffic = (WorldTraffic)(((int)s.worldTraffic + 1) % 4);
+            list.CheckboxLabeled("LW_Settings_NpcVisitors".Translate(), ref s.npcVisitors, "LW_Settings_NpcVisitorsDesc".Translate());
             list.Label("LW_Settings_Pace".Translate(s.pace.ToStringPercent()), tooltip: "LW_Settings_PaceDesc".Translate());
             s.pace = Mathf.Round(list.Slider(s.pace, 0.25f, 3f) * 20f) / 20f;
             list.Label("LW_Settings_WarBandHours".Translate(Mathf.RoundToInt(s.warBandMaxHours)), tooltip: "LW_Settings_WarBandHoursDesc".Translate());

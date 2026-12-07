@@ -301,9 +301,7 @@ namespace LivingWorld.Testing
             }
             TradeExpect(Task.Run(Denied).GetAwaiter().GetResult() && attempt.IsCurrent() && GuardState(life) == before,
                 "worker leaves active receipt, RNG, IDs and Chronicle alone");
-            int offset = SimClock.Offset;
-            try { SimClock.Offset = -1; return Denied() && GuardState(life) == before; }
-            finally { SimClock.Offset = offset; }
+            using (SimClock.History(-1)) return Denied() && GuardState(life) == before;
         }
 
         private static (uint, uint, int, int, int, int, SettlementTradeMemory) GuardState(CompSettlementLife life)

@@ -44,7 +44,7 @@ namespace LivingWorld.Testing
             public Dictionary<int, int> feudEnded;
             public List<KeyValuePair<Pawn, Pawn>> hunters;
             public List<Deed> deeds;
-            public int offset;
+            public SimClock.State clock;
             public bool figures, warDead, hostages, prepared, armed;
             public Faction tFaction;
             public Pawn leader;
@@ -106,7 +106,7 @@ namespace LivingWorld.Testing
             x.feudEnded = new Dictionary<int, int>(comp.feudEnded);
             x.hunters = Feuds.Hunters.ToList();
             x.deeds = comp.deeds.ToList();
-            x.offset = SimClock.Offset;
+            x.clock = SimClock.Save();
             x.figures = LivingWorldMod.Stored.figures;
             x.warDead = LivingWorldMod.Stored.warDead;
             x.hostages = LivingWorldMod.Stored.hostages;
@@ -241,7 +241,7 @@ namespace LivingWorld.Testing
                 LivingWorldMod.Stored.warDead = x.warDead;
                 LivingWorldMod.Stored.hostages = x.hostages;
                 comp.preparedForRemoval = x.prepared;
-                SimClock.Offset = x.offset;
+                SimClock.Restore(x.clock);
                 WarDead.LastFeudRest = FeudRest.None;
                 Interception.LastContext = x.encounter;
             });
@@ -539,9 +539,8 @@ namespace LivingWorld.Testing
             DKill(noFigures, colonist);
             DExpect("d2", comp.warDead.Count == 0, "a request with notable people off");
             LivingWorldMod.Stored.figures = true;
-            SimClock.Offset = -1;
-            DKill(DW(x, FigureRole.Traveller), colonist);
-            SimClock.Offset = x.offset;
+            using (SimClock.History(-1))
+                DKill(DW(x, FigureRole.Traveller), colonist);
             DExpect("d2", comp.warDead.Count == 0, "a request in history");
             for (int i = 0; i < Tuning.T.warDeadMaxOpen; i++) comp.warDead.Add(new WarDeadRecord { id = comp.NextId(), factionId = x.f.loadID, homeId = x.t.ID });
             DKill(DW(x, FigureRole.Traveller), colonist);

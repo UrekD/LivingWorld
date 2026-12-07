@@ -526,7 +526,7 @@ namespace LivingWorld
                                 : "LW_Export_PlaceFounded".Translate(FactionName(s.originalFactionId))));
                             if (FactionLink(s.originalFactionId) is LegendLink original) AddLink(b.links, original.label, original.anchor);
                         }
-                        if (s.sackedTicks > FactionState.Never && s.sackSeverity > 0f)
+                        if (s.sackedTicks != FactionState.Never && s.sackSeverity > 0f)
                         {
                             b.lines.Add(Q("LW_Export_PlaceSacked".Translate(DateSim(s.sackedTicks), s.sackSeverity.ToStringPercent())));
                             if (s.Scar() >= CompSettlementLife.ScarVisible) b.lines.Add(Q("LW_Export_PlaceScarShows".Translate(s.Scar().ToStringPercent())));
@@ -641,7 +641,15 @@ namespace LivingWorld
                     if (!years.TryGetValue(year, out List<ChronicleEntry> list)) years[year] = list = new List<ChronicleEntry>();
                     list.Add(e);
                 }
-                if (years.Count == 0) sec.Block(null).lines.Add(Q("LW_Export_NothingYet".Translate()));
+                // The milestones the chronicle's pruning never takes (fallen peoples, ruins, eras, collapses, risings), by year, before the year-by-year entries.
+                if (comp.legends.Count > 0)
+                {
+                    var records = new List<LegendRecord>(comp.legends);
+                    records.Sort((x, y) => x.year != y.year ? x.year.CompareTo(y.year) : x.day != y.day ? x.day.CompareTo(y.day) : x.id.CompareTo(y.id));
+                    LegendBlock legends = sec.Block(Q("LW_Legends_Section".Translate()));
+                    foreach (LegendRecord r in records) legends.Add(Q(LegendRecords.Render(r)), r.weight >= 50 ? 1 : 0);
+                }
+                if (years.Count == 0 && comp.legends.Count == 0) sec.Block(null).lines.Add(Q("LW_Export_NothingYet".Translate()));
                 foreach (KeyValuePair<int, List<ChronicleEntry>> kv in years)
                 {
                     LegendBlock b = sec.Block(Q("LW_Export_Year".Translate(kv.Key.ToString())));

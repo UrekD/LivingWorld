@@ -43,8 +43,12 @@ rm -f .work/run/reg-*.log .work/run/reg-*.out
 run history 1 history .work/savedata
 LIVINGWORLD_PERFLOG=file run normal 5 normal .work/savedata
 run roadtrade 2 roadtrade .work/savedata
+run traffic 3 traffic .work/savedata
+# The shipping default (Busy, travellers on) for the 5-day plan: every other plan is pinned to Normal with travellers off, this opts out of the pin.
+LIVINGWORLD_TRAFFIC=busy run normal-busy 5 normal .work/savedata
 run refugees 2 refugees .work/savedata
 run demands 1 demands .work/savedata
+run bandits 3 bandits .work/savedata
 run diplomacy 5 diplomacy .work/savedata
 run commshub 1 commshub .work/savedata
 run commshub-nodlc 1 commshub .work/savedata-nodlc

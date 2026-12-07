@@ -65,13 +65,13 @@ namespace LivingWorld
             if (LivingWorldMod.Settings.simulateEconomy)
             {
                 StepRoutes(comp, st, now);
-                if (now - st.lastCheckTick >= t.roadCheckDays * GenDate.TicksPerDay)
+                if (FactionState.Since(now, st.lastCheckTick) >= t.roadCheckDays * GenDate.TicksPerDay)
                 {
                     st.lastCheckTick = now;
                     PlanNew(comp, st, t, now);
                 }
             }
-            if (now - st.lastDegradeTick >= t.roadDegradeDays * GenDate.TicksPerDay)
+            if (FactionState.Since(now, st.lastDegradeTick) >= t.roadDegradeDays * GenDate.TicksPerDay)
             {
                 st.lastDegradeTick = now;
                 Degrade(comp, st, t);

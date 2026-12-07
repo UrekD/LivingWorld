@@ -24,6 +24,9 @@ namespace LivingWorld
                 CallOff(p);
                 return false;
             }
+            // A bandit camp sets up on its tile, a band sent against one fights it there (Parties/Camps.cs): before the call-off of a non-town destination.
+            if (Camps.IsCamp(p)) return Camps.Begin(p);
+            if (Camps.IsClearing(p)) return Camps.ResolveNpc(p);
             // A camped band storms only from Sieges.Step; anything else that arrives it (the dev gizmo) does nothing.
             if (p.Besieging) return false;
             // Against another faction's settlement.
@@ -189,6 +192,8 @@ namespace LivingWorld
         public override bool ArrivedAtDestination(WorldParty p)
         {
             if (p == null || Bridge.IsDispatchingParty(p) || Bridge.IsExecutingVisit(p)) return false;
+            // Travellers between two towns: before the invitation and Hospitality code below (they never carry an incident or a decision).
+            if (NpcVisits.Is(p)) return NpcVisits.Arrived(p);
             Invitation inv = Invitations.Current;
             bool bound = inv is { state: InviteState.Dispatched } && inv.partyId == p.ID;
             if (bound && (!UnityData.IsInMainThread || !Invitations.EnsureReady())) return false;
@@ -241,8 +246,15 @@ namespace LivingWorld
             return false;
         }
 
+        public override string InspectExtra(WorldParty p) => NpcVisits.InspectLine(p);
+
         public override void DestinationLost(WorldParty p)
         {
+            if (NpcVisits.Is(p))
+            {
+                NpcVisits.Lost(p);
+                return;
+            }
             if (Bridge.IsStagedInvitation(p) || Bridge.IsExecutingVisit(p)) return;
             Invitation inv = Invitations.Current;
             if (inv is { state: InviteState.Dispatched } && inv.partyId == p.ID)

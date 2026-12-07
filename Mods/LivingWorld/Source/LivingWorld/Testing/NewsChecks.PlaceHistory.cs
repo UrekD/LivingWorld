@@ -238,13 +238,8 @@ namespace LivingWorld.Testing
                 return !WITab_LocalTraces.HasSections(selection) && rows.Count == 0 && ReferenceEquals(cache, ReadPlaceCache());
             }
 
-            int offset = SimClock.Offset;
-            try
-            {
-                SimClock.Offset = -1;
+            using (SimClock.History(-1))
                 Expect(Hidden(), $"Places {temperature} cache: history returned rows or changed the cache");
-            }
-            finally { SimClock.Offset = offset; }
             Expect(Task.Run(Hidden).GetAwaiter().GetResult(), $"Places {temperature} cache: off-thread call returned rows or changed the cache");
             Expect(readState(selection.Component) == before, $"Places {temperature} cache: a guarded read changed RNG, IDs or the Chronicle");
         }

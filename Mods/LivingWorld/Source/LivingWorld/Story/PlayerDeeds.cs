@@ -61,6 +61,22 @@ namespace LivingWorld
             return e;
         }
 
+        /// <summary>
+        /// The colony broke a bandit camp (Parties/Camps.cs): chronicled (it involves the player) and a deed for each of the people who fought. The loot lay on the map, the survivors went home;
+        /// a leader the band carried goes through the figure paths unchanged (Notify_LordRemoved's rider rules), nothing is posted or paid for them.
+        /// </summary>
+        public static void Notify_BanditCampBroken(WorldParty band, string place, IEnumerable<Pawn> colonists)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp?.CanAllocate != true || band == null) return;
+            ChronicleEventDef def = LWChronicleDefOf.LW_BanditCampBroken;
+            comp.chronicle.Record(def, def.text.Formatted(Faction.OfPlayer.Name.Named("BREAKER"), (band.Faction?.Name ?? "?").Named("FACTION"), place.Named("PLACE")).Resolve(),
+                Faction.OfPlayer, band.Faction, tile: band.Tile, involvesPlayer: true, silent: true);
+            if (colonists == null) return;
+            string text = "LW_Camp_Deed".Translate(place.Named("PLACE")).Resolve();
+            foreach (Pawn p in colonists) Legends.Add(p, text);
+        }
+
         /// <summary>A group from a settlement arrived: they tell what happened lately around their home.</summary>
         public static void TellNews(IncidentContext ctx)
         {

@@ -600,6 +600,18 @@ namespace LivingWorld
             effectTicks += Stopwatch.GetTimestamp() - t0;
         }
 
+        /// <summary>
+        /// Pilgrims walked from one town to another (<see cref="NpcVisits"/>): the visiting town's majority faith reaches the host the way a small delivery's does, under the
+        /// same <c>faithTradeCap</c> (the cap is shared with trade: a town takes in at most that much between two faith steps, from either).
+        /// </summary>
+        public static void Notify_Pilgrims(Settlement from, CompSettlementLife to, float people)
+        {
+            if (!Dlc.Faiths || from == null || to == null || people <= 0f || !to.Active) return;
+            long t0 = Stopwatch.GetTimestamp();
+            DeliverFaith(from, to, people);
+            effectTicks += Stopwatch.GetTimestamp() - t0;
+        }
+
         private static void DeliverFaith(Settlement seller, CompSettlementLife buyer, float amount)
         {
             CompSettlementLife from = seller.GetComponent<CompSettlementLife>();

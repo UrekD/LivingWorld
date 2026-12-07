@@ -75,10 +75,30 @@ namespace LivingWorld
         /// <summary>Ages learned beyond the faction's kind (KnowHow), and progress toward the next one.</summary>
         public int techBonus;
         public float techProgress;
+        /// <summary>Deep history: the ruler's biological age in days when it was first read (-1: not read yet) and the stamp of that reading (<see cref="Never"/>: none), so a ruler's age in history is this plus the time since.</summary>
+        public int rulerAgeDays = -1;
+        public int rulerAgeAnchorTick = Never;
+        /// <summary>When the ruler's age last faced the yearly chance of death (<see cref="Never"/>: not yet).</summary>
+        public int rulerRollTick = Never;
+        /// <summary>The in-game year the faction fell (-1: it has not).</summary>
+        public int retiredYear = -1;
+        /// <summary>A dark age lasts until this tick (<see cref="Never"/>: none): the faction learns slowly.</summary>
+        public int darkAgeUntilTick = Never;
+        /// <summary>The collapse window: the number of towns when it opened and its stamp; years in a row of poverty (the slow decay); the stamp of the faction's last fallen capital.</summary>
+        public int townsAtWindowStart;
+        public int windowStartTick = Never;
+        public int poorYears;
+        public int capitalFellTick = Never;
         /// <summary>Colonists the current ruler has met on a visit (greeted on the next one).</summary>
         public List<int> rulerFriends = new List<int>();
         /// <summary>"Long ago": far enough back for any cooldown, without overflowing a subtraction.</summary>
         public const int Never = int.MinValue / 2;
+
+        /// <summary>Ticks since <paramref name="then"/>, in long: a stamp that is <see cref="Never"/> is "infinitely long ago" (never a wrapped int difference, which turns negative once <c>now</c> is below about -1.07e9).</summary>
+        public static long Since(int now, int then) => then == Never ? long.MaxValue / 2 : now - (long)then;
+
+        /// <summary>Whole days since <paramref name="then"/>, never negative and clamped to int range.</summary>
+        public static int SinceDays(int now, int then) => (int)System.Math.Min(System.Math.Max(0L, Since(now, then) / GenDate.TicksPerDay), int.MaxValue);
 
         // Derived daily (not saved).
         [Unsaved] public Faction faction;
@@ -133,6 +153,15 @@ namespace LivingWorld
             Scribe_Values.Look(ref techBonus, "techBonus");
             Scribe_Values.Look(ref techProgress, "techProgress");
             Scribe_Collections.Look(ref rulerFriends, "rulerFriends", LookMode.Value);
+            Scribe_Values.Look(ref rulerAgeDays, "rulerAgeDays", -1);
+            Scribe_Values.Look(ref rulerAgeAnchorTick, "rulerAgeAnchor", Never);
+            Scribe_Values.Look(ref rulerRollTick, "rulerRoll", Never);
+            Scribe_Values.Look(ref retiredYear, "retiredYear", -1);
+            Scribe_Values.Look(ref darkAgeUntilTick, "darkAgeUntil", Never);
+            Scribe_Values.Look(ref townsAtWindowStart, "townsAtWindowStart");
+            Scribe_Values.Look(ref windowStartTick, "windowStart", Never);
+            Scribe_Values.Look(ref poorYears, "poorYears");
+            Scribe_Values.Look(ref capitalFellTick, "capitalFell", Never);
             Scribe_Values.Look(ref rulerThingId, "ruler", -1);
             Scribe_Values.Look(ref house, "house");
             Scribe_Values.Look(ref houseGenerations, "houseGenerations");

@@ -795,6 +795,11 @@ namespace LivingWorld
             comp.contexts.Remove(ctx);
             if (SuppressProvisionalReturn(ctx)) return;
             if (comp.preparedForRemoval && ctx.kind is ContextKind.Aid or ContextKind.Visit) return; // also covers saves prepared by older versions
+            if (ctx.campPartyId >= 0)
+            {
+                Camps.Notify_AttackEnded(ctx, lord); // a colony caravan's attack on a bandit camp: before the generic raid branch, the survivors are still the camp
+                return;
+            }
             if (ctx.defendedTownId >= 0)
             {
                 Sieges.Notify_ReliefEnded(ctx, lord); // a colony caravan's attack on a siege camp: the survivors are still the camped band

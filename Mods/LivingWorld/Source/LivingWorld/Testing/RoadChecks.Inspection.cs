@@ -536,7 +536,7 @@ namespace LivingWorld.Testing
             (uint, uint, int, int, int, int) State() => ((uint)seed.GetValue(null), (uint)iterations.GetValue(null), stack.Count,
                 c.IdHighWater, c.chronicle.Count, c.chronicle.Revision);
             var before = State();
-            int version = Roads.Version, offset = SimClock.Offset;
+            int version = Roads.Version;
             bool prepared = c.preparedForRemoval;
             RoadState roadState = c.roadState;
             try
@@ -546,9 +546,8 @@ namespace LivingWorld.Testing
                     InspectionSkip(bad, "guard probes require live, readable road rows");
                     return;
                 }
-                SimClock.Offset = -1;
-                if (!Hidden()) bad.Add("roads (inspection): a captured selection exposed history roads");
-                SimClock.Offset = offset;
+                using (SimClock.History(-1))
+                    if (!Hidden()) bad.Add("roads (inspection): a captured selection exposed history roads");
                 if (!Task.Run(Hidden).GetAwaiter().GetResult()) bad.Add("roads (inspection): a captured selection exposed off-thread roads");
                 c.preparedForRemoval = true;
                 if (!Hidden()) bad.Add("roads (inspection): a captured selection exposed prepared roads");
@@ -558,7 +557,6 @@ namespace LivingWorld.Testing
             }
             finally
             {
-                SimClock.Offset = offset;
                 c.preparedForRemoval = prepared;
                 c.roadState = roadState;
             }

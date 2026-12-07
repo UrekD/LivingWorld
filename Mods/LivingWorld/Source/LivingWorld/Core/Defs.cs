@@ -467,6 +467,60 @@ namespace LivingWorld
         public float reclaimWarFactor = 1.2f;
         public float reclaimTargetFactor = 2f;
         public float reclaimGoalWeight = 0.5f;
+        /// <summary>Deep history P1 (specs/deep-history.md). Ruler death: the yearly chance at age 55 and at age 80 (Gompertz between and beyond; none below <c>rulerDeathMinAge</c>); 0 = rulers do not die of age. Fall rule: a history of fewer years than <c>fallGraceFullYears</c> has no last-town fall at all, a longer one has none in its first <c>max(fallGraceMinYears, min(fallGraceMaxYears, years / 3))</c> years; history never leaves fewer living factions than the larger of <c>minLivingFactions</c> and this share of those it started with.</summary>
+        public float rulerDeathAt55 = 0.01f;
+        public float rulerDeathAt80 = 0.12f;
+        public int rulerDeathMinAge = 45;
+        public int fallGraceFullYears = 10;
+        public int fallGraceMaxYears = 10;
+        public int fallGraceMinYears = 5;
+        public int minLivingFactions = 4;
+        public float minLivingShare = 0.6f;
+        /// <summary>Collapse: a faction that lost this share of its towns (of at least <c>collapseMinTowns</c>) within <c>collapseWindowYears</c>, or its capital while that share of its towns is in famine, loses an age (tech bonus - 1, progress 0) and enters a dark age of <c>darkAgeMinYears..darkAgeMaxYears</c> in which it learns <c>darkAgeLearnFactor</c> as fast; 0 share = no collapse.</summary>
+        public float collapseTownShare = 0.4f;
+        public int collapseMinTowns = 3;
+        public int collapseWindowYears = 5;
+        public float collapseFamineShare = 0.5f;
+        public int darkAgeMinYears = 15;
+        public int darkAgeMaxYears = 30;
+        public float darkAgeLearnFactor = 0.3f;
+        /// <summary>Slow decay: prosperity under <c>decayProsperity</c> for <c>decayYears</c> in a row drains the faction's progress, and then an age; 0 years = no decay.</summary>
+        public float decayProsperity = 0.25f;
+        public int decayYears = 5;
+        /// <summary>Eras (the world's mean know-how, hysteresis in years; a Dark age when it fell this much within 20 years).</summary>
+        public int eraHysteresisYears = 10;
+        public float eraDarkDrop = 0.4f;
+        /// <summary>Anti-snowball: the unrest target of a town rises by this x (towns - cap) / cap of a faction over its expansion cap; a faction holding more than <c>coalitionShare</c> of the towns draws a daily goodwill drift of <c>coalitionDrift</c> from every other faction, and the rebellion gap is <c>rebellionGapTopYears</c> then (0 = off).</summary>
+        public float overstretchUnrest = 0.15f;
+        public float coalitionShare = 0.15f;
+        public float coalitionDrift = 0.15f;
+        public int rebellionGapTopYears = 1;
+        /// <summary>An occupied town whose founders fell may rise as a restored faction of their kind, at this factor on the uprising chance; 0 = never.</summary>
+        public float restoredRiseFactor = 0.5f;
+        /// <summary>Legend records kept at most (Story/LegendRecords.cs); a war counts as a milestone from this many towns changed or years long.</summary>
+        public int maxLegendRecords = 3000;
+        public int legendWarYears = 3;
+        /// <summary>The coalition's threshold is the larger of <c>coalitionShare</c> and this x 1 / (living factions), so a normal world does not stand against its biggest faction from the first year; 0 = the plain share.</summary>
+        public float coalitionRelative = 2.25f;
+        // World traffic (specs/traffic.md)
+        /// <summary>NPC travellers: a faction's daily chance to send some at Normal (the level makes it that many tries, never certain), most live visits per faction at Normal (the traffic level scales it), least goodwill with the town visited, goodwill an arrival adds, arrivals per pair per quarter that count, and the reach in tiles.</summary>
+        public float npcVisitorChance = 0.7f;
+        public int npcVisitorFactionCap = 1;
+        public int npcVisitorMinGoodwill = 20;
+        public float npcVisitorGoodwill = 0.4f;
+        public int npcVisitorPairCap = 4;
+        public float npcVisitorRange = 18f;
+        /// <summary>Random towns of a faction tried for one with a friendly town in reach, when a visit is rolled.</summary>
+        public int npcVisitorOriginTries = 4;
+        /// <summary>Visits never add goodwill to a pair already at this much (the alliance gate is 45), and at most this many visits per quarter reach the Chronicle world-wide.</summary>
+        public int npcVisitorGoodwillCeiling = 40;
+        public int npcVisitorChronicleCap = 3;
+        /// <summary>Tiles added to the merchants' reach between towns joined by a finished road (Busy and above, live only).</summary>
+        public float npcRoadRangeBonus = 6f;
+        /// <summary>Slots kept for war bands, settlers and envoys: peaceful launches stop this many (or a quarter of the cap, if smaller) below the player's reserve.</summary>
+        public int reservedForPolitics = 10;
+        /// <summary>Milliseconds of path searching a tick may spend before the rest of its path requests wait for the next tick (at least one is always served).</summary>
+        public float pathBudgetMs = 3f;
         /// <summary>Trade requests that read the world (Incidents/TradeRequests.cs): a town counts as short of a commodity from this price factor; a short town weighs 1 + this x (its worst price factor above that) in the town pick; filling a request raises the colony's fame in the town by questFame.</summary>
         public float questShortAt = 1.15f;
         public float questTownWeight = 10f;
@@ -516,6 +570,27 @@ namespace LivingWorld
         public int warDeadGoodwill = 10;
         public float warDeadGrudgeRelief = 15f;
         public float warDeadFame = 0.2f;
+        /// <summary>Bandit camps (Parties/Camps.cs): a pirate town's daily chance (with surplus) to send a band to camp, when it lies within banditNearRadius tiles of a colony and when it does not; the colony day the pity camp comes (none has come yet, a town is near); camps near a colony and in the world at most; the band's points and the days it camps; what an ambush weighs against a party (its escort at least banditEscortFloor, times banditEscortWeight) and the least a merchant party must carry to be stopped; the most silver-equivalent loot set on a camp's map; how far a clearing band sets out from and its daily chance.</summary>
+        public float banditSpawnChanceNear = 0.10f;
+        public float banditSpawnChanceFar = 0.003f;
+        public int banditPityDay = 12;
+        public int banditMaxCamps = 2;
+        public int banditMaxWorld = 6;
+        public float banditNearRadius = 40f;
+        public float banditStrengthMin = 60f;
+        public float banditStrengthMax = 160f;
+        public int banditCampDaysMin = 6;
+        public int banditCampDaysMax = 10;
+        public float banditEscortFloor = 20f;
+        public float banditEscortWeight = 1f;
+        public float banditMinLoot = 30f;
+        public float banditLootMax = 2500f;
+        public float banditClearRadius = 20f;
+        public float banditClearChance = 0.15f;
+        /// <summary>Bandit camps (specs/bandits.md): how far from its town a camp may pick a tile on observed traffic (tiles), how many days a tile's traffic is remembered, and the most a new camp takes along from its town's stock (silver value).</summary>
+        public float banditTrafficReach = 30f;
+        public int banditTrafficDays = 6;
+        public float banditPurseValue = 200f;
     }
 
     [DefOf]
@@ -621,6 +696,14 @@ namespace LivingWorld
         public static ChronicleEventDef LW_BountyHandedOver;
         public static ChronicleEventDef LW_WarDeadReturned;
         public static ChronicleEventDef LW_FeudLaidToRest;
+        public static ChronicleEventDef LW_BanditCamp;
+        public static ChronicleEventDef LW_BanditCampBroken;
+        public static ChronicleEventDef LW_RulerDied;
+        public static ChronicleEventDef LW_FactionCollapsed;
+        public static ChronicleEventDef LW_TechLost;
+        public static ChronicleEventDef LW_EraChanged;
+        public static ChronicleEventDef LW_FactionRestored;
+        public static ChronicleEventDef LW_NpcVisit;
 
         static LWChronicleDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWChronicleDefOf));
     }
@@ -628,5 +711,13 @@ namespace LivingWorld
     public static class Tuning
     {
         public static LivingWorldTuningDef T => LWDefOf.LW_Tuning;
+
+        private static bool? inert;
+
+        /// <summary>
+        /// Tests only (LIVINGWORLD_P1_INERT=1 in an autotest run): every deep-history P1 behaviour is off (the old last-town rule, no ruler deaths and age sync, no collapse, decay, eras,
+        /// anti-snowball or restored faction, no legend records, no extra checksum in the determinism log), so a run reproduces the golden of the build before P1.
+        /// </summary>
+        public static bool Inert => inert ??= Testing.AutoTest.Active && System.Environment.GetEnvironmentVariable("LIVINGWORLD_P1_INERT") == "1";
     }
 }

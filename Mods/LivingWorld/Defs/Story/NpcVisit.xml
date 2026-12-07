@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_NpcVisit</defName>
+    <label>travellers visited</label>
+    <category>Diplomacy</category>
+    <text>Travellers from {ORIGIN} of {FACTION} visited {DESTINATION} of {OTHER}.</text>
+  </LivingWorld.ChronicleEventDef>
+</Defs>

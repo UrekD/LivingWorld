@@ -67,13 +67,193 @@ namespace LivingWorld
                 // Contact: trade with factions that know more.
                 TechLevel mine = Effective(fs.faction);
                 float contact = 0f;
-                foreach (FactionState o in comp.factionStates)
+                foreach (FactionState o in comp.livingStates)
                     if (o != fs && o.faction != null && Effective(o.faction) > mine)
                         contact += Diplomacy.TradeBetween(comp, fs.faction, o.faction) / 2000f;
-                float gain = BaseGain * Mathf.Clamp01((prosperity - 0.35f) / 0.4f) + ContactGain * Mathf.Min(1f, contact) - (hunger > 0.15f ? 0.002f : 0f);
+                // A dark age slows learning (what the faction still learns from advanced neighbours too); the knock-on of a famine is not slowed.
+                float learn = !Tuning.Inert && InDarkAge(fs) ? Tuning.T.darkAgeLearnFactor : 1f;
+                float gain = BaseGain * Mathf.Clamp01((prosperity - 0.35f) / 0.4f) * learn + ContactGain * Mathf.Min(1f, contact) * learn - (hunger > 0.15f ? 0.002f : 0f);
                 fs.techProgress = Mathf.Max(0f, fs.techProgress + gain * pace);
                 if (fs.techProgress >= 1f) Advance(comp, fs);
             }
+            if (Tuning.Inert) return;
+            // What a faction loses: a collapse, years of poverty. Frozen with the learning (the setting off keeps every age as it is).
+            foreach (FactionState fs in comp.factionStates) Regress(comp, fs);
+            EraStep(comp);
+        }
+
+        /// <summary>The faction is in a dark age (<see cref="Collapse"/>): it learns slowly until it ends.</summary>
+        internal static bool InDarkAge(FactionState fs) => fs.darkAgeUntilTick != FactionState.Never && SimClock.Now < fs.darkAgeUntilTick;
+
+        private static float FamineShare(FactionState fs)
+        {
+            int hungry = 0;
+            foreach (CompSettlementLife s in fs.settlements)
+                if (s.famineDays > 0) hungry++;
+            return fs.settlements.Count == 0 ? 0f : hungry / (float)fs.settlements.Count;
+        }
+
+        /// <summary>
+        /// Daily, per faction: the window of towns the collapse is measured against (its peak within <c>collapseWindowYears</c>), and once a year the checks: a collapse when
+        /// the faction lost <c>collapseTownShare</c> of its peak towns, or its capital fell in a time of famine; and the slow decay of a faction poor for <c>decayYears</c> in a row.
+        /// </summary>
+        /// <summary>Tests: the yearly checks of <see cref="Regress"/> run on any day.</summary>
+        internal static bool TestEveryDayIsYearly;
+
+        /// <summary>Tests: one day of the faction's regression checks (collapse, decay).</summary>
+        internal static void TestRegress(LivingWorldComponent comp, FactionState fs) => Regress(comp, fs);
+
+        /// <summary>Tests: the world's age check for this year, even when it ran already.</summary>
+        internal static void TestEra(LivingWorldComponent comp)
+        {
+            lastEraYear = int.MinValue;
+            EraStep(comp);
+        }
+
+        private static void Regress(LivingWorldComponent comp, FactionState fs)
+        {
+            Faction f = fs.faction;
+            if (f == null || f.defeated || fs.settlements.Count == 0) return;
+            LivingWorldTuningDef t = Tuning.T;
+            int now = SimClock.Now, towns = fs.settlements.Count;
+            long window = (long)t.collapseWindowYears * GenDate.TicksPerYear;
+            if (fs.windowStartTick == FactionState.Never || FactionState.Since(now, fs.windowStartTick) > window)
+            {
+                fs.windowStartTick = now;
+                fs.townsAtWindowStart = towns;
+            }
+            else if (towns > fs.townsAtWindowStart) fs.townsAtWindowStart = towns;
+            if (!TestEveryDayIsYearly && (GenDate.DayOfYear(SimClock.TicksAbs, 0f) + fs.factionId) % GenDate.DaysPerYear != 0) return;
+            if (t.collapseTownShare > 0f && !InDarkAge(fs))
+            {
+                int peak = fs.townsAtWindowStart, lost = peak - towns;
+                if (peak >= t.collapseMinTowns && lost >= Mathf.CeilToInt(t.collapseTownShare * peak))
+                {
+                    Collapse(comp, fs, "towns:" + lost);
+                    return;
+                }
+                if (fs.capitalFellTick != FactionState.Never && FactionState.Since(now, fs.capitalFellTick) <= window && FamineShare(fs) > t.collapseFamineShare)
+                {
+                    Collapse(comp, fs, "capital");
+                    return;
+                }
+            }
+            if (t.decayYears <= 0) return;
+            float prosperity = 0f;
+            foreach (CompSettlementLife s in fs.settlements) prosperity += s.prosperity;
+            prosperity /= towns;
+            fs.poorYears = prosperity < t.decayProsperity ? fs.poorYears + 1 : 0;
+            if (fs.poorYears < t.decayYears) return;
+            if (fs.techProgress > 0.0001f) fs.techProgress = Mathf.Max(0f, fs.techProgress - 0.35f);
+            else if (fs.techBonus > 0)
+            {
+                fs.poorYears = 0;
+                LoseAge(comp, fs, "LW_Decay_Poverty".Translate().Resolve());
+            }
+        }
+
+        /// <summary>The faction loses one learned age (never below its kind's), and what it had learned toward the next.</summary>
+        private static void LoseAge(LivingWorldComponent comp, FactionState fs, string cause)
+        {
+            fs.techBonus = Mathf.Max(0, fs.techBonus - 1);
+            fs.techProgress = 0f;
+            foreach (CompSettlementLife s in fs.settlements) SettlementEconomy.RecomputeProfile(s);
+            DeepTotals.NoteLoss(fs.factionId);
+            Faction f = fs.faction;
+            ChronicleEventDef def = LWChronicleDefOf.LW_TechLost;
+            comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), Effective(f).ToStringHuman().Named("AGE"), cause.Named("CAUSE")).Resolve(), f, silent: true);
+        }
+
+        /// <summary>A collapse: an age lost (if it had learned any), a dark age of <c>darkAgeMinYears..darkAgeMaxYears</c>, a chronicle entry and two legends.</summary>
+        internal static void Collapse(LivingWorldComponent comp, FactionState fs, string detail)
+        {
+            LivingWorldTuningDef t = Tuning.T;
+            Faction f = fs.faction;
+            int years = Rand.RangeInclusive(t.darkAgeMinYears, Mathf.Max(t.darkAgeMinYears, t.darkAgeMaxYears));
+            fs.darkAgeUntilTick = SimClock.Now + years * GenDate.TicksPerYear;
+            fs.townsAtWindowStart = fs.settlements.Count;
+            fs.windowStartTick = SimClock.Now;
+            fs.capitalFellTick = FactionState.Never;
+            DeepTotals.Collapses++;
+            string cause = detail.StartsWith("towns:") ? "LW_Collapse_Towns".Translate(detail.Substring(6)).Resolve() : "LW_Collapse_Capital".Translate().Resolve();
+            ChronicleEventDef def = LWChronicleDefOf.LW_FactionCollapsed;
+            comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), cause.Named("CAUSE")).Resolve(), f, silent: true);
+            LegendRecord collapse = LegendRecords.Add(comp, LegendKind.Collapse, f, detail: detail);
+            LegendRecords.Add(comp, LegendKind.DarkAge, f, detail: "years:" + years, causeId: collapse?.id ?? -1);
+            if (fs.techBonus > 0) LoseAge(comp, fs, cause);
+            else fs.techProgress = 0f;
+        }
+
+        private static int lastEraYear = int.MinValue;
+
+        /// <summary>
+        /// Once a year: the world's age. The scalar is the mean of the living factions' effective tech levels, weighted by population; its band (the whole level) changes
+        /// only after <c>eraHysteresisYears</c> and a margin past the edge. Every 20 years the scalar is compared with the one 20 years ago: a drop of <c>eraDarkDrop</c> is a
+        /// dark age of the world, a rich and peaceful world (mean prosperity 0.55 and few wars) a golden one. Each change is an era legend.
+        /// </summary>
+        private static void EraStep(LivingWorldComponent comp)
+        {
+            int year = LegendRecords.YearNow();
+            if (year == lastEraYear) return;
+            lastEraYear = year;
+            float weighted = 0f, people = 0f;
+            int living = 0;
+            foreach (FactionState fs in comp.livingStates)
+            {
+                if (fs.faction == null || fs.faction.defeated || fs.settlements.Count == 0 || fs.faction.def.permanentEnemy) continue;
+                living++;
+                people += fs.population;
+                weighted += fs.population * (int)Effective(fs.faction);
+            }
+            if (living == 0 || people <= 0f) return;
+            float scalar = weighted / people;
+            int band = Mathf.FloorToInt(scalar + 0.0001f);
+            if (comp.eraBand < 0 || comp.eraSinceYear == int.MinValue)
+            {
+                comp.eraBand = band;
+                comp.eraSinceYear = year;
+                comp.eraReference = scalar;
+                comp.eraReferenceYear = year;
+                return;
+            }
+            LivingWorldTuningDef t = Tuning.T;
+            string kind = null;
+            bool settled = year - comp.eraSinceYear >= t.eraHysteresisYears;
+            if (settled && (band > comp.eraBand ? scalar >= comp.eraBand + 1.15f : band < comp.eraBand && scalar < comp.eraBand - 0.15f))
+            {
+                kind = "shift";
+                comp.eraBand = band;
+            }
+            else if (year - comp.eraReferenceYear >= 20)
+            {
+                if (settled && comp.eraReference - scalar >= t.eraDarkDrop) kind = "dark";
+                else if (settled && MeanProsperity(comp) >= 0.55f && WarShare(comp, living) <= 0.15f) kind = "golden";
+                comp.eraReference = scalar;
+                comp.eraReferenceYear = year;
+            }
+            if (kind == null) return;
+            comp.eraSinceYear = year;
+            DeepTotals.EraChanges++;
+            string age = ((TechLevel)Mathf.Clamp(band, 0, (int)TechLevel.Archotech)).ToStringHuman();
+            string era = (kind == "dark" ? "LW_Era_Dark" : kind == "golden" ? "LW_Era_Golden" : "LW_Era_Shift").Translate().Resolve();
+            ChronicleEventDef def = LWChronicleDefOf.LW_EraChanged;
+            comp.chronicle.Record(def, def.text.Formatted(era.Named("ERA"), age.Named("AGE")).Resolve(), silent: true);
+            LegendRecords.Add(comp, LegendKind.Era, detail: kind, nameA: age);
+        }
+
+        private static float MeanProsperity(LivingWorldComponent comp)
+        {
+            float sum = 0f;
+            foreach (CompSettlementLife s in comp.activeSettlements) sum += s.prosperity;
+            return comp.activeSettlements.Count == 0 ? 0f : sum / comp.activeSettlements.Count;
+        }
+
+        private static float WarShare(LivingWorldComponent comp, int living)
+        {
+            int wars = 0;
+            foreach (War w in comp.wars)
+                if (w.Active) wars++;
+            return wars / (float)Mathf.Max(1, living);
         }
 
         /// <summary>A town of a more advanced faction was taken: its craftsmen teach the conquerors.</summary>
@@ -88,6 +268,7 @@ namespace LivingWorld
         private static void Advance(LivingWorldComponent comp, FactionState fs)
         {
             fs.techBonus++;
+            DeepTotals.NoteGain(fs.factionId);
             fs.techProgress = 0f;
             foreach (CompSettlementLife s in fs.settlements) SettlementEconomy.RecomputeProfile(s);
             Faction f = fs.faction;
@@ -142,7 +323,11 @@ namespace LivingWorld
             return (factions, towns);
         }
 
-        public static void ResetStatics() => pendingSplits.Clear();
+        public static void ResetStatics()
+        {
+            pendingSplits.Clear();
+            lastEraYear = int.MinValue;
+        }
 
         /// <summary>Tests: the pending old-ways splits, to put back after a case that advances factions.</summary>
         internal static List<int> TestPendingSplits

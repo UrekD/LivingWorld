@@ -10,26 +10,105 @@ namespace LivingWorld
     /// </summary>
     public static class WorldHistory
     {
+        /// <summary>The longest history there is: the int tick clock holds it (the oldest stamp is about -1.8e9 of -2.1e9) and nothing longer is generated.</summary>
+        public const int MaxYears = 500;
+
+        /// <summary>The running history's length in years (-1: none runs), the day it is on, and how many factions lived when it began (-1: not counted yet).</summary>
+        private static int runYears = -1, runDay, initialLiving = -1;
+        /// <summary>Queries of <see cref="SettlementOps.CanFall"/> the floor of living factions refused in the last history (a query count for the report, not a count of prevented falls: those are decided in Military).</summary>
+        internal static int StatFloorRefused;
+
+        /// <summary>Days with no last-town fall at the start of a history of this many years: all of a short one (under <c>fallGraceFullYears</c>, the starting factions live to the landing), then a third
+        /// of the history, at least <c>fallGraceMinYears</c> and at most <c>fallGraceMaxYears</c> years (and never more than the history itself).</summary>
+        internal static int GraceDays(int years) =>
+            (years < Tuning.T.fallGraceFullYears ? years : System.Math.Min(years, System.Math.Max(Tuning.T.fallGraceMinYears, System.Math.Min(Tuning.T.fallGraceMaxYears, years / 3)))) * GenDate.DaysPerYear;
+
+        /// <summary>In history, no faction loses its last town yet: the grace of the running history (and any history that <see cref="Generate"/> does not run, a test's scope, has no end of it).</summary>
+        internal static bool InGrace => runYears < 0 || runDay < GraceDays(runYears);
+
+        private static int Living(LivingWorldComponent comp)
+        {
+            int n = 0;
+            foreach (FactionState fs in comp.livingStates)
+                if (fs.faction != null && !fs.faction.defeated && fs.settlements.Count > 0 && FactionState.IsSimulated(fs.faction)) n++;
+            return n;
+        }
+
+        /// <summary>The living factions are at the floor (the larger of <c>minLivingFactions</c> and <c>minLivingShare</c> of those at the start): another fall is refused.</summary>
+        internal static bool AtFloor()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) return false;
+            int living = Living(comp);
+            if (initialLiving < 0) initialLiving = living;
+            int floor = System.Math.Max(Tuning.T.minLivingFactions, (int)System.Math.Ceiling(Tuning.T.minLivingShare * initialLiving));
+            return living <= floor;
+        }
+
+        /// <summary>The year of the running history (0 on its first day).</summary>
+        internal static int RunYear => System.Math.Max(0, runDay) / GenDate.DaysPerYear;
+
+        /// <summary>The years the last <see cref="Generate"/> ran (after the clamp), for the checks.</summary>
+        internal static int LastYearsUsed = -1;
+
+        /// <summary>A length in years limited to [0, <see cref="MaxYears"/>]; a longer request is logged as an error, never cut silently.</summary>
+        public static int ClampYears(int years)
+        {
+            if (years > MaxYears)
+            {
+                LWLog.Error($"history of {years} years requested, the longest supported is {MaxYears}; using {MaxYears}");
+                return MaxYears;
+            }
+            return years < 0 ? 0 : years;
+        }
+
+        /// <summary>The days a history of this many years runs (clamped like <see cref="ClampYears"/>).</summary>
+        public static int DaysFor(int years) => ClampYears(years) * GenDate.DaysPerYear;
+
         public static void Generate(LivingWorldComponent comp, int years)
         {
+            years = ClampYears(years);
+            LastYearsUsed = years;
             int days = years * GenDate.DaysPerYear;
+            if ((long)years * GenDate.TicksPerYear >= int.MaxValue - GenDate.TicksPerYear)
+                throw new System.InvalidOperationException($"history of {years} years does not fit the int tick clock");
             var sw = Stopwatch.StartNew();
             Rand.PushState(GenText.StableStringHash(Find.World.info.seedString) ^ 0x4C57);
+            HistoryScope scope = null;
+            bool completed = false;
+            runYears = years;
+            runDay = 0;
+            initialLiving = Living(comp); // the floor counts from the world as history begins (0: not built yet, counted at the first query)
+            if (initialLiving == 0) initialLiving = -1;
+            StatFloorRefused = 0;
             try
             {
+                Testing.DeterminismLog.AlignThingIds();
                 Testing.DeterminismLog.Day(comp, -1);
+                scope = SimClock.History(0);
                 for (int d = days; d > 0; d--)
                 {
-                    SimClock.Offset = -d * GenDate.TicksPerDay;
+                    runDay = days - d;
+                    scope.SetOffset(-d * GenDate.TicksPerDay);
                     comp.DailyStep();
                     Testing.DeterminismLog.Day(comp, days - d);
                     if (Testing.AutoTest.Active && d % GenDate.DaysPerYear == 0) Testing.WorldChecks.LogYear(years - d / GenDate.DaysPerYear);
                 }
+                completed = true;
             }
             finally
             {
-                SimClock.Offset = 0;
-                Rand.PopState();
+                scope?.Dispose();
+                runYears = -1;
+                try
+                {
+                    // The landing, still in history's stream: what history decided about the rulers is written into the pawns.
+                    if (completed) Rulers.SettleHistory(comp);
+                }
+                finally
+                {
+                    Rand.PopState();
+                }
             }
             comp.historyDone = true;
             Territory.Rebuild(comp); // the picture the player lands in

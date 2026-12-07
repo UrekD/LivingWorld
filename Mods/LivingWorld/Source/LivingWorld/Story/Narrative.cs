@@ -47,6 +47,7 @@ namespace LivingWorld
                 ChronicleEventDef nh = LWChronicleDefOf.LW_NewHouse;
                 Log.Record(nh, nh.text.Formatted(fs.house.Named("HOUSE"), f.Name.Named("FACTION"), leader.Name.ToStringFull.Named("NAME"), fs.pendingOldHouse.Named("OLD"),
                     fs.pendingOldGenerations.Named("GENERATIONS")).Resolve(), f);
+                LegendRecords.Add(comp, LegendKind.Dynasty, f, detail: fs.house, nameB: fs.pendingOldHouse);
             }
             if (succession)
             {
@@ -58,6 +59,7 @@ namespace LivingWorld
             fs.lastLeaderName = leader?.Name?.ToStringFull;
             // A new ruler (or one never seen: old saves, new factions) gets a temperament and a goal, after the succession entry.
             if (leader != null && fs.rulerThingId != id) Rulers.Notify_Leader(comp, fs, leader, succession, newHouse);
+            Rulers.AgeStep(comp, fs);
         }
     }
 }

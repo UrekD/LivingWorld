@@ -59,7 +59,8 @@ namespace LivingWorld.Testing
             public List<KeyValuePair<Pawn, Pawn>> hunters;
             public List<TributaryRecord> tributaries;
             public List<Deed> deeds;
-            public int lastBounty, offset;
+            public int lastBounty;
+            public SimClock.State clock;
             public bool warEnded;
             public int warEndTicks;
             public bool bounties, figures, hostages, prepared, noMap, retireNow, offerNow, postNow, noHome;
@@ -153,7 +154,7 @@ namespace LivingWorld.Testing
             x.tributaries = comp.tributaries.ToList();
             x.deeds = comp.deeds.ToList();
             x.lastBounty = comp.lastBountyTick;
-            x.offset = SimClock.Offset;
+            x.clock = SimClock.Save();
             x.bounties = LivingWorldMod.Stored.bounties;
             x.figures = LivingWorldMod.Stored.figures;
             x.hostages = LivingWorldMod.Stored.hostages;
@@ -322,7 +323,7 @@ namespace LivingWorld.Testing
                 LivingWorldMod.Stored.figures = x.figures;
                 LivingWorldMod.Stored.hostages = x.hostages;
                 comp.preparedForRemoval = x.prepared;
-                SimClock.Offset = x.offset;
+                SimClock.Restore(x.clock);
                 Interception.TestNoMap = x.noMap;
                 Careers.TestRetireNow = x.retireNow;
                 Prisoners.TestOfferNow = x.offerNow;
@@ -1180,9 +1181,8 @@ namespace LivingWorld.Testing
             // In history nothing is posted.
             BW(x, x.t, renowned: true).visits = 50;
             Bounties.TestPostNow = true;
-            SimClock.Offset = -5 * GenDate.TicksPerDay;
-            Bounties.DailyCheck(x.comp);
-            SimClock.Offset = x.offset;
+            using (SimClock.History(-5 * GenDate.TicksPerDay))
+                Bounties.DailyCheck(x.comp);
             BExpect("b19", x.comp.bounties.Count == 0, "a bounty was posted in history");
             // Removal.
             Bounty again = BPost(x, w);

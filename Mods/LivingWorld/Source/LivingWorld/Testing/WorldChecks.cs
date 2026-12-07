@@ -177,6 +177,8 @@ namespace LivingWorld.Testing
         /// <summary>Yearly line during history generation (long-run balance).</summary>
         public static void LogYear(int year)
         {
+            // A history of centuries logs far more than the game's 1000 messages: the count starts over each year, or the result line would be dropped.
+            if (AutoTest.Plan == "history-long") Log.ResetMessageCount();
             historyDaysMs.Add(LivingWorldComponent.Instance.lastDailyMs);
             LivingWorldComponent c = LivingWorldComponent.Instance;
             int alive = 0, wars = 0;
@@ -241,7 +243,42 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:history] year={year} {Metrics()} factionsAlive={alive} activeWars={wars} ruins={Find.WorldObjects.DestroyedSettlements.Count} " +
                         $"pairs hostile/neutral/ally={hostile}/{neutral}/{ally} avgGoodwill={(pairs == 0 ? 0 : gw / pairs):F0} parties={WorldParty.All.Count} " +
                         $"settled={Expansion.StatSettled} settleRejected={Expansion.StatSettleRejected} {Territory.Summary()} {Roads.Summary()}");
+            // The politics balance line (own tag, so it stays out of the goldens): declared wars and formed alliances so far (Chronicle), the pairs at year end.
+            Log.Message($"[LivingWorld:politics] year={year} wars={c.chronicle.entries.Count(e => e.defName == "LW_WarDeclared")} alliances={c.chronicle.entries.Count(e => e.defName == "LW_AllianceFormed")} " +
+                        $"hostile={hostile} ally={ally} pairs={pairs} avgGoodwill={(pairs == 0 ? 0f : gw / pairs):F1} alive={alive}");
             if (Claims.Active) Log.Message(Claims.YearLine(c, year));
+            if (!Tuning.Inert && FallEligible(c)) LegendChecks.EligibleYears++;
+            if (!Tuning.Inert && (year % 10 == 9 || year == 0)) Log.Message(DeepYearLine(c, year));
+        }
+
+        /// <summary>Some living faction could lose its last town now by the per-kind rule (the long history's precondition for expecting a fall).</summary>
+        private static bool FallEligible(LivingWorldComponent c)
+        {
+            foreach (FactionState fs in c.livingStates)
+                if (fs.faction != null && !fs.faction.defeated && fs.settlements.Count > 0 && FactionState.IsSimulated(fs.faction) && SettlementOps.CanLoseLastTown(fs.faction)) return true;
+            return false;
+        }
+
+        /// <summary>Deep history's balance line (not in the inert run): falls, ruler deaths, the biggest faction's share of towns, tech changes, eras, legends.</summary>
+        internal static string DeepYearLine(LivingWorldComponent c, int year)
+        {
+            int towns = c.activeSettlements.Count, top = 0, living = 0, bonus = 0, dark = 0;
+            string topName = "-";
+            foreach (FactionState fs in c.factionStates)
+            {
+                if (fs.faction == null || fs.faction.defeated || fs.settlements.Count == 0) continue;
+                living++;
+                bonus += fs.techBonus;
+                if (fs.darkAgeUntilTick != FactionState.Never && fs.darkAgeUntilTick > SimClock.Now) dark++;
+                if (fs.settlements.Count > top)
+                {
+                    top = fs.settlements.Count;
+                    topName = fs.Name;
+                }
+            }
+            return $"[LivingWorld:history] deep year={year} defeated={HistoryTotals.Defeated} living={living} topShare={(towns == 0 ? 0f : top / (float)towns):F3} top={topName} rulerDeaths={DeepTotals.RulerDeaths} " +
+                   $"collapses={DeepTotals.Collapses} techLosses={DeepTotals.TechLosses} techGains={DeepTotals.TechGains} techRegains={DeepTotals.TechRegains} restored={DeepTotals.Restored} eraChanges={DeepTotals.EraChanges} bonusSum={bonus} darkAges={dark} " +
+                   $"legends={c.legends.Count} era={c.eraBand} floorRefused={WorldHistory.StatFloorRefused}";
         }
 
         /// <summary>
@@ -254,6 +291,8 @@ namespace LivingWorld.Testing
                         $"risingsOccupied={HistoryTotals.RisingsOccupied} warsStarted={HistoryTotals.WarsStarted} battles={HistoryTotals.Battles} battlesEmpire={HistoryTotals.BattlesEmpire} " +
                         $"captures={HistoryTotals.Captures} razes={HistoryTotals.Razes} defeated={HistoryTotals.Defeated}");
             if (Claims.Active) Log.Message(Claims.TotalsLine(c));
+            if (!Tuning.Inert) Log.Message(DeepYearLine(c, -1).Replace(" deep year=-1", " deep totals"));
+            LegendChecks.Landed();
         }
 
         private static string Metrics()
@@ -526,19 +565,25 @@ namespace LivingWorld.Testing
                 if (houseless > 0) yield return $"{houseless} rulers not of their faction's ruling house";
             }
             int uninit = 0, bad = 0;
+            string firstBad = null;
+            void Bad(string what, Settlement st, float v)
+            {
+                bad++;
+                firstBad ??= $"{what} {v} at {st.Label} of {st.Faction?.Name}";
+            }
             foreach (Settlement st in Find.WorldObjects.Settlements)
             {
                 CompSettlementLife s = st.GetComponent<CompSettlementLife>();
-                if (s == null) { bad++; continue; }
+                if (s == null) { Bad("no comp", st, 0f); continue; }
                 if (!CompSettlementLife.IsSimulatable(st)) continue;
                 if (!s.initialized) uninit++;
-                if (float.IsNaN(s.population) || s.population < Tuning.T.minPopulation - 0.01f || s.population > Tuning.T.maxPopulation + 0.01f) bad++;
-                if (float.IsNaN(s.prosperity) || s.prosperity < 0f || s.prosperity > 1f) bad++;
+                if (float.IsNaN(s.population) || s.population < Tuning.T.minPopulation - 0.01f || s.population > Tuning.T.maxPopulation + 0.01f) Bad("population", st, s.population);
+                if (float.IsNaN(s.prosperity) || s.prosperity < 0f || s.prosperity > 1f) Bad("prosperity", st, s.prosperity);
                 foreach (float v in s.stock)
-                    if (float.IsNaN(v) || v < 0f) bad++;
+                    if (float.IsNaN(v) || v < 0f) Bad("stock", st, v);
             }
             if (uninit > 0) yield return $"{uninit} simulatable settlements not initialized";
-            if (bad > 0) yield return $"{bad} settlement values out of range (NaN/negative/missing comp)";
+            if (bad > 0) yield return $"{bad} settlement values out of range (NaN/negative/missing comp), first: {firstBad}";
             foreach (FactionState fs in c.factionStates)
                 if (float.IsNaN(fs.treasury) || fs.treasury < 0f) yield return $"faction {fs.Name} treasury {fs.treasury}";
             if (AutoTest.Plan == "stress") Log.Message($"[LivingWorld:test] stress: settlements {c.activeSettlements.Count}, sampled history day ms {string.Join(", ", historyDaysMs.ConvertAll(x => x.ToString("F1")))}");

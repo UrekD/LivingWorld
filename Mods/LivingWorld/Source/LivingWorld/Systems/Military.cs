@@ -23,7 +23,8 @@ namespace LivingWorld
             foreach (FactionState fs in comp.factionStates)
             {
                 if (fs.faction == null || fs.faction.defeated || fs.settlements.Count == 0) continue;
-                if (PartyBudget.CountOf(LWPartyDefOf.LW_WarBand, fs.faction) >= 3)
+                // A bandit camp never stops the town's own expeditions.
+                if (PartyBudget.CountOf(LWPartyDefOf.LW_WarBand, fs.faction) - PartyBudget.CountOf(LWPartyDefOf.LW_WarBand, fs.faction, Camps.Camp) >= 3)
                 {
                     if (!SimClock.InHistory) StatFactionCapSkips++;
                     continue;
@@ -36,7 +37,7 @@ namespace LivingWorld
                 {
                     // Indexes are daily: skip towns lost or destroyed earlier today.
                     if (!s.Active || s.Settlement.Faction != fs.faction) continue;
-                    if (s.garrison < 120f || s.garrison < SettlementEconomy.TargetGarrison(s, fs) * 0.6f) continue;
+                    if (!HasSurplus(s, fs)) continue;
                     if (from != null && s.garrison <= from.garrison) continue;
                     CompSettlementLife t = PickTarget(comp, fs, s);
                     if (t == null) continue;
@@ -50,6 +51,10 @@ namespace LivingWorld
                 }
             }
         }
+
+        /// <summary>The town has men to spare: the garrison threshold a war band (and a bandit camp) is drawn from. Pure.</summary>
+        internal static bool HasSurplus(CompSettlementLife s, FactionState fs) =>
+            s.garrison >= 120f && s.garrison >= SettlementEconomy.TargetGarrison(s, fs) * 0.6f;
 
         internal static CompSettlementLife PickTarget(LivingWorldComponent comp, FactionState fs, CompSettlementLife from)
         {

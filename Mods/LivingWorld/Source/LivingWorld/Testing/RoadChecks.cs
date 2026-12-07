@@ -37,6 +37,12 @@ namespace LivingWorld.Testing
         private static readonly List<Pawn> keptPawns = new List<Pawn>();
         private static readonly HashSet<string> testPawnIds = new HashSet<string>();
 
+        /// <summary>Marks a caravan's pawns as test pawns, as a road test's own caravans are (plan upgrade: the old save's player caravans, whose run kept the list in memory).</summary>
+        internal static void ExemptCaravan(Caravan c)
+        {
+            foreach (Pawn p in c.PawnsListForReading) testPawnIds.Add(p.ThingID);
+        }
+
         /// <summary>A caravan of the road tests' temporary colonists (kept out of the storyteller's incident targets).</summary>
         internal static bool IsTestCaravan(Caravan c)
         {

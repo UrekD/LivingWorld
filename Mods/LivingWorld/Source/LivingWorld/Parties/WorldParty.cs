@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using HarmonyLib;
@@ -67,8 +68,12 @@ namespace LivingWorld
         public SkillDef lw_abroadSkill;
         public AbroadBattle lw_abroadBattle;
         public bool lw_calledHome;
+        /// <summary>A visit between two towns (Parties/NpcVisits.cs): travellers or pilgrims, never an invitation or an incident's visitors.</summary>
+        public bool lw_npcVisit;
         /// <summary>The figure (Figures id) that rides with this war band (People/Riders.cs); -1: none.</summary>
         public int lw_figureId = -1;
+        /// <summary>A bandit camp (Parties/Camps.cs): the tick it breaks camp (-1: not camped), the tick the colony's attack on it began (-1: no fight open), the tick it was last told to the colony, the tick it set up.</summary>
+        public int campUntilTick = -1, campEngagedTick = -1, campMsgTick = -1, campSeenTick = -1;
 
         // Trade with player caravans (merchants only): stock generated on first contact.
         private ThingOwner<Thing> stock;
@@ -89,8 +94,29 @@ namespace LivingWorld
         private static int pathRequestsTick = -1;
         private static int pathRequestsThisTick;
         private const int MaxPathRequestsPerTick = 3;
+        /// <summary>Stopwatch ticks the tick's path searches have taken so far, and how many parties waited for a path this tick (specs/traffic.md: the budget in time next to the count).</summary>
+        private static long pathSearchTicksThisTick;
+        private static int pathDeferredThisTick;
+        /// <summary>Path searches stopped by the time budget, the most parties that waited in one tick, and the slowest tick's search time (diagnostics, tests).</summary>
+        public static int StatPathBudgetStops, StatPathQueuePeak;
+        public static double StatPathMsPeak;
+        /// <summary>The tick on which a test forced the time budget as spent: under the autotest only that tick honours the wall-clock budget, so a loaded test host does not change when parties get their paths.</summary>
+        private static int pathBudgetForcedTick = -1;
+        private static double PathMsSoFar => pathSearchTicksThisTick * 1000.0 / Stopwatch.Frequency;
+
+        /// <summary>Test seam: the current tick has already spent this many milliseconds (and one request) on path searches.</summary>
+        internal static void ForcePathBudgetSpent(double ms)
+        {
+            pathRequestsTick = pathBudgetForcedTick = Find.TickManager.TicksGame;
+            pathRequestsThisTick = 1;
+            pathDeferredThisTick = 0;
+            pathSearchTicksThisTick = (long)(ms * Stopwatch.Frequency / 1000.0);
+        }
 
         public static readonly List<WorldParty> All = new List<WorldParty>();
+
+        /// <summary>Parties launched since the game started, by kind def name (the traffic metrics line).</summary>
+        public static readonly Dictionary<string, int> StatLaunchedBy = new Dictionary<string, int>();
 
         /// <summary>The tile the party came from on its last step (on arrival: the neighbour it entered its goal's tile from).</summary>
         internal PlanetTile CameFrom => prevTile;
@@ -98,6 +124,7 @@ namespace LivingWorld
             : unresolvedKindName == nameof(LWPartyDefOf.LW_Merchants) || deferredParms.traderKind != null);
         private bool CanTravel => LivingWorldComponent.Instance?.CanAllocate == true && kind?.UsableWorker == true;
         public bool Besieging => siegeUntilTick >= 0;
+        public bool Camping => campUntilTick >= 0;
         public bool Holding => holdState == ArrivalHold.Waiting || holdState == ArrivalHold.SendHome;
 
         public Settlement Origin => LivingWorldComponent.WorldObjectById(originId) as Settlement;
@@ -137,6 +164,7 @@ namespace LivingWorld
             get
             {
                 if (kind == null) return base.Label;
+                if (Camps.IsCamp(this)) return Camps.LabelOf(this);
                 string pattern = phase == PartyPhase.Returning && !kind.labelReturning.NullOrEmpty() ? kind.labelReturning : kind.labelOutbound;
                 return pattern.NullOrEmpty() ? kind.label : pattern.Formatted((Faction?.Name ?? "?").Named("FACTION"), (originName ?? "?").Named("ORIGIN")).Resolve();
             }
@@ -157,7 +185,7 @@ namespace LivingWorld
         }
 
         public override Texture2D ExpandingIcon => kind?.Icon ?? base.ExpandingIcon;
-        public override Color ExpandingIconColor => Faction?.Color ?? Color.white;
+        public override Color ExpandingIconColor => Camping ? Camps.TintOf(Faction?.Color ?? Color.white) : Faction?.Color ?? Color.white;
         public override float ExpandingIconPriority => kind?.expandingIconPriority ?? base.ExpandingIconPriority;
 
         public override Vector3 DrawPos
@@ -193,6 +221,7 @@ namespace LivingWorld
             p.Tile = origin?.Tile ?? tile ?? PlanetTile.Invalid;
             beforeSpawn?.Invoke(p);
             Find.WorldObjects.Add(p);
+            if (kind != null) StatLaunchedBy[kind.defName] = StatLaunchedBy.TryGetValue(kind.defName, out int n) ? n + 1 : 1;
             return p;
         }
 
@@ -694,6 +723,24 @@ namespace LivingWorld
             nextTile = PlanetTile.Invalid;
         }
 
+        /// <summary>Sets a bare tile as the destination of the leg under way (a camp moving on); <see cref="Retarget"/> with null would be a lost destination.</summary>
+        internal void RetargetTile(PlanetTile tile)
+        {
+            destinationId = -1;
+            destinationTile = tile;
+            needsPath = true;
+            nextTile = PlanetTile.Invalid;
+        }
+
+        /// <summary>The tile lies on the rest of the path under way (not the tile the party stands on); false while the path is unknown.</summary>
+        internal bool PathAheadHas(PlanetTile tile)
+        {
+            if (path == null || needsPath) return false;
+            for (int i = pathIndex; i < path.Count; i++)
+                if (path[i] == tile) return true;
+            return false;
+        }
+
         /// <summary>The way home is gone: the party is removed, and its kind may say what that cost.</summary>
         private void GiveUpGoingHome()
         {
@@ -753,6 +800,20 @@ namespace LivingWorld
             return true;
         }
 
+        /// <summary>Test seam: one tick of this party. A fresh tick gives it a fresh path budget (the game is paused in the fixtures, so the tick number never moves).</summary>
+        internal void StepForTest(bool freshPathBudget = true)
+        {
+            if (freshPathBudget)
+            {
+                pathRequestsThisTick = 0;
+                pathSearchTicksThisTick = 0;
+                pathDeferredThisTick = 0;
+            }
+            TickInterval(1);
+        }
+
+        internal bool NeedsPathForTest => needsPath;
+
         protected override void TickInterval(int delta)
         {
             base.TickInterval(delta);
@@ -781,6 +842,11 @@ namespace LivingWorld
                 Sieges.Step(this, Find.TickManager.TicksGame);
                 return;
             }
+            if (campUntilTick >= 0)
+            {
+                Camps.Step(this, Find.TickManager.TicksGame);
+                return;
+            }
             if (Holding)
             {
                 Arrive();
@@ -807,7 +873,9 @@ namespace LivingWorld
             {
                 Tile = nextTile;
                 pathIndex++;
+                Camps.NoteStep(this);
                 if (Interception.TryEncounter(this)) return;
+                if (Camps.TryAmbush(this)) return;
                 // The goal may have moved (gravship, captured) or vanished.
                 PlanetTile goal = GoalTile;
                 if (!goal.Valid)
@@ -957,8 +1025,18 @@ namespace LivingWorld
             {
                 pathRequestsTick = now;
                 pathRequestsThisTick = 0;
+                pathSearchTicksThisTick = 0;
+                pathDeferredThisTick = 0;
             }
-            if (pathRequestsThisTick >= MaxPathRequestsPerTick) return false;
+            // At most MaxPathRequestsPerTick searches, and none after the tick has spent its time budget (the first one is always served: nobody starves).
+            bool overCount = pathRequestsThisTick >= MaxPathRequestsPerTick;
+            bool overTime = pathRequestsThisTick > 0 && PathMsSoFar >= Tuning.T.pathBudgetMs && (!Testing.AutoTest.Active || pathBudgetForcedTick == now);
+            if (overCount || overTime)
+            {
+                if (overTime && !overCount) StatPathBudgetStops++;
+                if (++pathDeferredThisTick > StatPathQueuePeak) StatPathQueuePeak = pathDeferredThisTick;
+                return false;
+            }
             pathRequestsThisTick++;
             needsPath = false;
             PlanetTile goal = GoalTile;
@@ -977,7 +1055,10 @@ namespace LivingWorld
                 return true;
             }
             PlanetTile keepNext = nextTile;
+            long searchStart = Stopwatch.GetTimestamp();
             WorldPath wp = Tile.Layer.Pather.FindPath(Tile, goal, null);
+            pathSearchTicksThisTick += Stopwatch.GetTimestamp() - searchStart;
+            if (PathMsSoFar > StatPathMsPeak) StatPathMsPeak = PathMsSoFar;
             try
             {
                 if (wp == null || !wp.Found)
@@ -1204,6 +1285,12 @@ namespace LivingWorld
                 if (sb.Length > 0) sb.AppendLine();
                 sb.Append(s);
             }
+            if (Camps.IsCamp(this) && kind?.UsableWorker == true)
+            {
+                Line(Camps.InspectLine(this));
+                Line(Riders.InspectLine(this));
+                return sb.ToString();
+            }
             WorldObject dest = phase == PartyPhase.Returning ? Origin : Destination;
             string destLabel = dest?.Label ?? (phase == PartyPhase.Returning ? originName : null) ?? "LW_Party_Somewhere".Translate().Resolve();
             Line((phase == PartyPhase.Returning ? "LW_Party_ReturningTo" : "LW_Party_HeadingTo").Translate(destLabel));
@@ -1233,6 +1320,15 @@ namespace LivingWorld
                         if (!Destroyed && !CanTravel) Abroad.RecoverPassengers(this);
                     },
                 };
+            if (Prefs.DevMode && CanTravel && Camping)
+                yield return new Command_Action
+                {
+                    defaultLabel = "DEV: Camp +1 day",
+                    action = () =>
+                    {
+                        if (!Destroyed && Camping) campUntilTick -= GenDate.TicksPerDay; // a day of the camp's dwell has passed
+                    },
+                };
             if (Prefs.DevMode && CanTravel)
                 yield return new Command_Action
                 {
@@ -1243,6 +1339,11 @@ namespace LivingWorld
                         if (Besieging)
                         {
                             siegeUntilTick = Find.TickManager.TicksGame; // a camped band storms at its next step
+                            return;
+                        }
+                        if (Camping)
+                        {
+                            campUntilTick = Find.TickManager.TicksGame; // a bandit camp breaks camp at its next step
                             return;
                         }
                         PlanetTile goal = GoalTile;
@@ -1298,7 +1399,12 @@ namespace LivingWorld
             Scribe_Defs.Look(ref lw_abroadSkill, "lw_abroadSkill");
             Scribe_Values.Look(ref lw_abroadBattle, "lw_abroadBattle");
             Scribe_Values.Look(ref lw_calledHome, "lw_calledHome");
+            Scribe_Values.Look(ref lw_npcVisit, "lw_npcVisit");
             Scribe_Values.Look(ref lw_figureId, "lw_figure", -1);
+            Scribe_Values.Look(ref campUntilTick, "campUntil", -1);
+            Scribe_Values.Look(ref campEngagedTick, "campEngaged", -1);
+            Scribe_Values.Look(ref campMsgTick, "campMsg", -1);
+            Scribe_Values.Look(ref campSeenTick, "campSeen", -1);
             Scribe_Values.Look(ref prevTile, "prevTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref nextTile, "nextTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref costLeft, "costLeft");

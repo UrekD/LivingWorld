@@ -9,7 +9,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>What an open matter is about (the tie-break after the sort tick, in this order). Never saved.</summary>
-    public enum MatterKind : byte { Siege, Commission, Aid, Road, WarRequest, Hire, Envoy, Feud, Tribute, Purchase, Hostage, Arrival, Abroad, Bounty, WarDead, Invite }
+    public enum MatterKind : byte { Siege, Commission, Aid, Road, WarRequest, Hire, Envoy, Feud, Tribute, Purchase, Hostage, Arrival, Abroad, Bounty, WarDead, Invite, BanditCamp }
 
     internal readonly record struct TradeMatterKey(int TownId, CommodityDef Commodity);
 
@@ -46,6 +46,7 @@ namespace LivingWorld
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null || comp.preparedForRemoval) return list;
             AddSieges(list, now);
+            AddCamps(list, now);
             AddCommissions(list, comp, now);
             AddPurchases(list, comp, now);
             AddAid(list, comp, now);
@@ -149,6 +150,18 @@ namespace LivingWorld
                 }
                 Matter m = Add(list, now, MatterKind.Siege, band.ID, what, tick, due, new GlobalTargetInfo(band), urgent: hurry || late);
                 m.siege = state;
+            }
+        }
+
+        /// <summary>A bandit camp near a colony or a followed town: when it was seen camping and about how many (no route, no tile). Reads only.</summary>
+        private static void AddCamps(List<Matter> list, int now)
+        {
+            if (!Camps.Enabled) return;
+            foreach (WorldParty band in Camps.RelevantCamps())
+            {
+                string what = "LW_Matter_Camp".Translate(band.Faction.Name.Named("FACTION"), Camps.Place(band.Tile).Named("PLACE"), Camps.DateOf(band.campSeenTick).Named("DATE")).Resolve();
+                string due = band.campEngagedTick >= 0 ? "LW_Matter_CampFight".Translate().Resolve() : "LW_Matter_CampStrength".Translate(Camps.Approx(band.strength).Named("STRENGTH")).Resolve();
+                Add(list, now, MatterKind.BanditCamp, band.ID, what, -1, due, new GlobalTargetInfo(band), urgent: band.campEngagedTick >= 0);
             }
         }
 

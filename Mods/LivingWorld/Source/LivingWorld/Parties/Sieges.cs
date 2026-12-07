@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -27,7 +28,7 @@ namespace LivingWorld
     /// <summary>The gizmo of a colony caravan on or next to a besieging camp: attack it (see <see cref="Sieges.ReliefGizmos"/>). Saves nothing.</summary>
     public class CompSiegeRelief : WorldObjectComp
     {
-        public override IEnumerable<Gizmo> GetGizmos() => SiegeCompInjector.Ready(parent?.def) ? Sieges.ReliefGizmos(parent as Caravan) : Array.Empty<Gizmo>();
+        public override IEnumerable<Gizmo> GetGizmos() => SiegeCompInjector.Ready(parent?.def) ? Sieges.ReliefGizmos(parent as Caravan).Concat(Camps.AttackGizmos(parent as Caravan)) : Array.Empty<Gizmo>();
     }
 
     /// <summary>Adds <see cref="CompSiegeRelief"/> to every Caravan-class world object def.</summary>
@@ -70,7 +71,7 @@ namespace LivingWorld
         private static readonly Dictionary<int, int> campLast = new Dictionary<int, int>();
         /// <summary>Bands the colony was told are overdue (once per band per load).</summary>
         private static readonly HashSet<int> overdueNoticed = new HashSet<int>();
-        private static int alertDay = -1, alertsToday;
+        private static int alertDay = -1, alertsToday, campMessageDay = -1;
         /// <summary>A storm is under way (<see cref="End"/> with no new siege allowed): the arrival code may not begin another siege.</summary>
         private static bool resolving;
         private static readonly List<PlanetTile> neighbours = new List<PlanetTile>();
@@ -204,6 +205,20 @@ namespace LivingWorld
         private static bool GapHolds(Dictionary<int, int> last, int townId, int now) =>
             last.TryGetValue(townId, out int at) && now - at < Mathf.RoundToInt(Tuning.T.siegeAlertGapHours * GenDate.TicksPerHour);
 
+        /// <summary>A bandit camp message takes a slot of the day's alerts: at most one camp message a day, and none past the day's cap (<see cref="LivingWorldTuningDef.siegeAlertMaxPerDay"/>) shared with the march alerts.</summary>
+        internal static bool TakeCampMessageSlot(int day)
+        {
+            if (alertDay != day)
+            {
+                alertDay = day;
+                alertsToday = 0;
+            }
+            if (campMessageDay == day || alertsToday >= Tuning.T.siegeAlertMaxPerDay) return false;
+            campMessageDay = day;
+            alertsToday++;
+            return true;
+        }
+
         // ---- The window ------------------------------------------------------------------------------------------
 
         /// <summary>
@@ -259,7 +274,7 @@ namespace LivingWorld
             return best >= 0 ? new PlanetTile(best, layer) : town.Tile;
         }
 
-        private static bool CampOk(PlanetTile t, PlanetLayer layer)
+        internal static bool CampOk(PlanetTile t, PlanetLayer layer)
         {
             if (!t.Valid || t.Layer != layer) return false;
             Tile tile = t.Tile;
@@ -465,7 +480,7 @@ namespace LivingWorld
         }
 
         /// <summary>The caravan is on the camp or next to it (or the town): a hostile camp before a spawned town, on the caravan's layer.</summary>
-        private static bool Near(Caravan caravan, WorldParty band)
+        internal static bool Near(Caravan caravan, WorldParty band)
         {
             if (band.Faction?.HostileTo(Faction.OfPlayer) != true || band.Destination is not Settlement town || !town.Spawned) return false;
             PlanetLayer layer = caravan.Tile.Layer;
@@ -478,6 +493,7 @@ namespace LivingWorld
         {
             if (ReliefBlocked) return "LW_Siege_Busy".Translate().Resolve();
             if (band.siegeEngagedTick >= 0) return "LW_Siege_Engaged".Translate().Resolve();
+            if (Camps.EngagedNear(caravan)) return "LW_Camp_Engaged".Translate().Resolve(); // one fight per tile
             if (!CaravanIncidentUtility.CanFireIncidentWhichWantsToGenerateMapAt(caravan.Tile))
                 return (band.Destination is { } town && caravan.Tile == town.Tile ? "LW_Siege_InsideWalls" : "LW_Siege_NoField").Translate(CampPlace(band)).Resolve();
             List<Pawn> pawns = caravan.PawnsListForReading;
@@ -851,6 +867,7 @@ namespace LivingWorld
             campLast.Clear();
             alertDay = -1;
             alertsToday = 0;
+            campMessageDay = -1;
             resolving = false;
             neighbours.Clear();
             overdueNoticed.Clear();

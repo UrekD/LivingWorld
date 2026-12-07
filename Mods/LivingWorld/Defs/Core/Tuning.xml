@@ -203,5 +203,67 @@
     <reclaimWarFactor>1.2</reclaimWarFactor>
     <reclaimTargetFactor>2</reclaimTargetFactor>
     <reclaimGoalWeight>0.5</reclaimGoalWeight>
+    <!-- Bandit camps (specs/bandits.md): spawn chance per day per pirate town with surplus (near a colony / far), the pity day, caps near a colony and in the world, the near radius in tiles, strength in raid points, days camped, ambush escort floor and weight, least loot worth a stop, the most loot on a camp map, and the clearing band's reach and daily chance. -->
+    <banditSpawnChanceNear>0.10</banditSpawnChanceNear>
+    <banditSpawnChanceFar>0.003</banditSpawnChanceFar>
+    <banditPityDay>12</banditPityDay>
+    <banditMaxCamps>2</banditMaxCamps>
+    <banditMaxWorld>6</banditMaxWorld>
+    <banditNearRadius>40</banditNearRadius>
+    <banditStrengthMin>60</banditStrengthMin>
+    <banditStrengthMax>160</banditStrengthMax>
+    <banditCampDaysMin>6</banditCampDaysMin>
+    <banditCampDaysMax>10</banditCampDaysMax>
+    <banditEscortFloor>20</banditEscortFloor>
+    <banditEscortWeight>1</banditEscortWeight>
+    <banditMinLoot>30</banditMinLoot>
+    <banditLootMax>2500</banditLootMax>
+    <banditClearRadius>20</banditClearRadius>
+    <banditClearChance>0.15</banditClearChance>
+    <!-- Camps meet travellers: how far from its town a camp may pick a tile on observed traffic, how many days a tile's traffic is remembered, the most (silver value) a new camp takes along from its town's stock. -->
+    <banditTrafficReach>30</banditTrafficReach>
+    <banditTrafficDays>6</banditTrafficDays>
+    <banditPurseValue>200</banditPurseValue>
+    <!-- Deep history P1 (specs/deep-history.md): ruler death, the last-town fall rule, collapse and dark ages, slow decay, eras, anti-snowball, restored peoples, legend records. -->
+    <rulerDeathAt55>0.01</rulerDeathAt55>
+    <rulerDeathAt80>0.12</rulerDeathAt80>
+    <rulerDeathMinAge>45</rulerDeathMinAge>
+    <fallGraceFullYears>10</fallGraceFullYears>
+    <fallGraceMaxYears>10</fallGraceMaxYears>
+    <fallGraceMinYears>5</fallGraceMinYears>
+    <minLivingFactions>4</minLivingFactions>
+    <minLivingShare>0.6</minLivingShare>
+    <collapseTownShare>0.4</collapseTownShare>
+    <collapseMinTowns>3</collapseMinTowns>
+    <collapseWindowYears>5</collapseWindowYears>
+    <collapseFamineShare>0.5</collapseFamineShare>
+    <darkAgeMinYears>15</darkAgeMinYears>
+    <darkAgeMaxYears>30</darkAgeMaxYears>
+    <darkAgeLearnFactor>0.3</darkAgeLearnFactor>
+    <decayProsperity>0.25</decayProsperity>
+    <decayYears>5</decayYears>
+    <eraHysteresisYears>10</eraHysteresisYears>
+    <eraDarkDrop>0.4</eraDarkDrop>
+    <overstretchUnrest>0.15</overstretchUnrest>
+    <coalitionShare>0.15</coalitionShare>
+    <coalitionDrift>0.15</coalitionDrift>
+    <rebellionGapTopYears>1</rebellionGapTopYears>
+    <restoredRiseFactor>0.5</restoredRiseFactor>
+    <maxLegendRecords>3000</maxLegendRecords>
+    <legendWarYears>3</legendWarYears>
+    <coalitionRelative>2.25</coalitionRelative>
+    <!-- World traffic (specs/traffic.md): NPC travellers (chance a day per faction, most live per faction, least goodwill, goodwill per arrival, arrivals per pair per quarter that count, reach, goodwill ceiling, Chronicle entries per quarter), the road reach bonus for merchants, slots kept for politics, the path-search budget per tick. -->
+    <npcVisitorChance>0.7</npcVisitorChance>
+    <npcVisitorFactionCap>1</npcVisitorFactionCap>
+    <npcVisitorMinGoodwill>20</npcVisitorMinGoodwill>
+    <npcVisitorGoodwill>0.4</npcVisitorGoodwill>
+    <npcVisitorPairCap>4</npcVisitorPairCap>
+    <npcVisitorRange>18</npcVisitorRange>
+    <npcVisitorOriginTries>4</npcVisitorOriginTries>
+    <npcVisitorGoodwillCeiling>40</npcVisitorGoodwillCeiling>
+    <npcVisitorChronicleCap>3</npcVisitorChronicleCap>
+    <npcRoadRangeBonus>6</npcRoadRangeBonus>
+    <reservedForPolitics>10</reservedForPolitics>
+    <pathBudgetMs>3</pathBudgetMs>
   </LivingWorld.LivingWorldTuningDef>
 </Defs>

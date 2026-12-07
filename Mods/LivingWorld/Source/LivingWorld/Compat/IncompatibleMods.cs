@@ -8,7 +8,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Mods Living World does not work with (specs/compat-wave-d.md, decision 6): a second world simulation (Rim War), or one that blocks war bands (World Domination Experimental),
+    /// Mods Living World does not work with (specs/compat-wave-d.md, decision 6): a second world simulation (Rim War, The News: World Affairs, RimPacts), or one that blocks war bands (World Domination Experimental),
     /// and any other mod's replacement of the three incident workers we swap. Nothing is switched off: the settings window shows each line in red, and one letter says so each time
     /// the game starts. Nothing is saved (the letter stays in the save's archive, which is harmless).
     /// </summary>
@@ -24,6 +24,8 @@ namespace LivingWorld
         {
             new Conflict { key = "rimwar", name = "Rim War", reasonKey = "LW_Conflict_RimWar", packageIds = new[] { "myszsoda.rimwar", "torann.rimwar" } },
             new Conflict { key = "wdx", name = "World Domination Experimental", reasonKey = "LW_Conflict_WorldDomination", packageIds = new[] { "tsa.worlddominationexperimental" } },
+            new Conflict { key = "thenews", name = "The News: World Affairs", reasonKey = "LW_Conflict_TheNews", packageIds = new[] { "xwe1ss.thenews" } },
+            new Conflict { key = "rimpacts", name = "RimPacts", reasonKey = "LW_Conflict_RimPacts", packageIds = new[] { "wowgag.rimpacts" } },
         };
 
         /// <summary>Test hooks: keys of <see cref="Known"/> that count as active, and worker types that count as integrated (not foreign).</summary>

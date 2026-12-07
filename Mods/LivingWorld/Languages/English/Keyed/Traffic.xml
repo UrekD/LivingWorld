@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<LanguageData>
+  <LW_Settings_WorldTraffic>World traffic</LW_Settings_WorldTraffic>
+  <LW_Settings_WorldTrafficDesc>How often towns send traders and travellers to one another. Busier levels send them out more often; quieter levels, less. Busy is the default. War bands, envoys and settlers are not changed. More traffic on the map needs a higher cap below.</LW_Settings_WorldTrafficDesc>
+  <LW_WorldTraffic_Quiet>quiet</LW_WorldTraffic_Quiet>
+  <LW_WorldTraffic_Normal>normal</LW_WorldTraffic_Normal>
+  <LW_WorldTraffic_Busy>busy</LW_WorldTraffic_Busy>
+  <LW_WorldTraffic_Bustling>bustling</LW_WorldTraffic_Bustling>
+  <LW_Settings_MaxPartiesLive>Parties on the map at most: {1} (now {0})</LW_Settings_MaxPartiesLive>
+  <LW_Settings_MaxPartiesExact>Exact value (experimental above 300: untested, may cost performance):</LW_Settings_MaxPartiesExact>
+  <LW_Settings_NpcVisitors>Towns send travellers to each other</LW_Settings_NpcVisitors>
+  <LW_Settings_NpcVisitorsDesc>Friendly towns send small groups of travellers and pilgrims to one another. They are seen on the world map and only nudge goodwill a little.</LW_Settings_NpcVisitorsDesc>
+  <LW_Party_Visiting>Visiting {0}</LW_Party_Visiting>
+</LanguageData>

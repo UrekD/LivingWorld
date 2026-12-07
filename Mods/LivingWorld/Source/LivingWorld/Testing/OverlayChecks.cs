@@ -1276,8 +1276,9 @@ namespace LivingWorld.Testing
             int budget = Tuning.T.overlayLineMaxSegments;
             int all = marks.DrawLines(false, budget);
             Expect(bad, g, all >= 0 && all <= budget, $"the war band lines have {all} segments, budget {budget}");
-            int bands = WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_WarBand && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface);
+            int bands = MarchingWarBands(surface);
             Expect(bad, g, bands == 0 || all >= 1, $"{bands} war bands marching but no line segments");
+            CampBandLines(bad, c, marks, surface, a, cur);
             Expect(bad, g, marks.DrawLines(false, 0) == 0, "a budget of 0 still gives segments");
             foreach (int tiny in new[] { 1, 3, 10 })
                 Expect(bad, g, marks.DrawLines(false, tiny) <= tiny, $"a budget of {tiny} gives more segments");
@@ -1611,6 +1612,48 @@ namespace LivingWorld.Testing
         private static bool RibbonTown(int id, PlanetLayer surface) =>
             LivingWorldComponent.WorldObjectById(id) is Settlement s && s.Spawned && s.Tile.Valid && s.Tile.Layer == surface && s.GetComponent<CompSettlementLife>() is CompSettlementLife l && l.Active;
 
+        /// <summary>The war bands the line layer draws a line for (its WantsLine): outbound on the layer with a goal on it, bandit camp and clearing bands excluded (they march without a line on purpose).</summary>
+        private static int MarchingWarBands(PlanetLayer surface) =>
+            WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_WarBand && !Camps.IsCamp(p) && !Camps.IsClearing(p) && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface);
+
+        /// <summary>A camp band and a clearing band marching out of a town get no line and are not counted as marching war bands; the same band as an ordinary one is both (so the rule cannot pass vacuously).</summary>
+        private static void CampBandLines(List<string> bad, LivingWorldComponent c, WorldDrawLayer_LWOverlayMarks marks, PlanetLayer surface, PlanetTile from, PlanetTile goal)
+        {
+            const string g = "camp band lines";
+            CompSettlementLife origin = c.activeSettlements.FirstOrDefault(l => l.Settlement.Tile == from && l.Settlement.Faction != null);
+            if (origin == null || !goal.Valid || goal == from)
+            {
+                Log.Message($"{Tag}camp band lines: SKIP (no town with a faction on the line fixture's start tile, or no goal tile): the camp/clearing exclusion was not exercised");
+                return;
+            }
+            const int big = 100000;
+            WorldParty band = null;
+            try
+            {
+                band = WorldParty.Launch(LWPartyDefOf.LW_WarBand, origin.Settlement.Faction, origin.Settlement, null, goal);
+                int baseBands = MarchingWarBands(surface) - 1;
+                foreach (byte mission in new[] { Camps.Camp, Camps.ClearCamp })
+                {
+                    band.mission = mission;
+                    Expect(bad, g, band.Spawned && band.phase == PartyPhase.Outbound && band.GoalTile.Valid, $"the test band (mission {mission}) is not spawned and outbound with a goal");
+                    int without = marks.DrawLines(false, big);
+                    int counted = MarchingWarBands(surface);
+                    band.mission = 0;
+                    int withBand = marks.DrawLines(false, big);
+                    int countedPlain = MarchingWarBands(surface);
+                    Expect(bad, g, withBand > without, $"the band as an ordinary war band adds no line segments ({without} -> {withBand}): the case is vacuous");
+                    Expect(bad, g, countedPlain == counted + 1, $"the band as an ordinary war band is counted {counted} -> {countedPlain}, expected +1");
+                    band.mission = mission;
+                    Expect(bad, g, marks.DrawLines(false, big) == without, $"a {(mission == Camps.Camp ? "camp" : "clearing")} band gets a line ({without} -> {marks.DrawLines(false, big)} segments)");
+                }
+                Log.Message($"{Tag}camp band lines: a camp band and a clearing band get no line and are not counted ({baseBands} other war bands marching)");
+            }
+            finally
+            {
+                if (band != null && !band.Destroyed) band.Destroy();
+            }
+        }
+
         /// <summary>The merchant lines: only merchant parties on their way out, within the frame's budget, a budget of 0 giving none; war band lines are not counted among them.</summary>
         private static void TradeLines(List<string> bad, LivingWorldComponent c)
         {
@@ -1627,7 +1670,7 @@ namespace LivingWorld.Testing
             foreach (int tiny in new[] { 1, 3, 10 })
                 Expect(bad, g, marks.DrawLines(false, tiny, LWPartyDefOf.LW_Merchants) <= tiny, $"a budget of {tiny} gives more merchant segments");
             int wars = marks.DrawLines(false, budget, LWPartyDefOf.LW_WarBand);
-            int bands = WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_WarBand && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface);
+            int bands = MarchingWarBands(surface);
             Expect(bad, g, bands == 0 ? wars == 0 : wars >= 1, $"{bands} war bands marching but {wars} line segments");
             Expect(bad, g, marks.DrawLines(false, budget) == wars, "the two-argument DrawLines is not the war band lines");
             Log.Message($"{Tag}trade lines: {merchants} merchants marching, {all} segments of {budget} (war bands {bands}, {wars} segments)");

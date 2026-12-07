@@ -50,6 +50,8 @@ namespace LivingWorld
                 Testing.PrisonerChecks.Register();
                 Testing.LifeChecks.Register();
                 Testing.AgesChecks.Register();
+                Testing.HistoryLimitChecks.Register();
+                Testing.LegendChecks.Register();
                 Testing.RoadChecks.Register();
                 Testing.FaithChecks.Register();
                 Testing.XenoChecks.Register();
@@ -62,6 +64,9 @@ namespace LivingWorld
                 Testing.LegibilityChecks.Register(); // before NewsChecks: its cases run first, its checks before the last one
                 Testing.CommsHubChecks.Register(); // diplomacy plan only, after the other diplomacy checks
                 Testing.NoticesChecks.Register();
+                Testing.CampChecks.Register(); // the bandits plan (and the tuning acceptance run); its last check prepares the run's world for removal
+                Testing.TrafficChecks.Register();
+                Testing.UpgradeChecks.Register(); // the upgrade plan only
                 Testing.NewsChecks.Register(); // last: its last check prepares the run's world for removal
                 Testing.Patch_StartJob_Diagnostics.Apply(harmony);
                 Testing.Patch_Storyteller_NoRoadTestCaravans.Apply(harmony);

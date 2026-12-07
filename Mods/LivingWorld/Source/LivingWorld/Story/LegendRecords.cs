@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using RimWorld;
+using Verse;
+
+namespace LivingWorld
+{
+    public enum LegendKind : byte { Era, DarkAge, War, Dynasty, Rise, Fall, Ruin, Collapse, Founding, Relic }
+
+    /// <summary>
+    /// A milestone of the world's history, kept after the chronicle prunes its entries: typed fields only (names are snapshots, the year is the absolute
+    /// in-game year, never a tick), text is made when it is shown (<see cref="LegendRecords.Render"/>). <c>detail</c> is a short code, not prose.
+    /// </summary>
+    public class LegendRecord : IExposable
+    {
+        public int id;
+        public int year;
+        public byte day;
+        public LegendKind kind;
+        public int factionA = -1, factionB = -1;
+        public int tile = -1;
+        public string nameA, nameB, place, detail;
+        /// <summary>The <see cref="LegendRecord.id"/> of the record that led to this one (-1: none).</summary>
+        public int causeId = -1;
+        public int weight;
+
+        public void ExposeData()
+        {
+            Scribe_Values.Look(ref id, "id");
+            Scribe_Values.Look(ref year, "year");
+            Scribe_Values.Look(ref day, "day");
+            Scribe_Values.Look(ref kind, "kind");
+            Scribe_Values.Look(ref factionA, "fa", -1);
+            Scribe_Values.Look(ref factionB, "fb", -1);
+            Scribe_Values.Look(ref tile, "tile", -1);
+            Scribe_Values.Look(ref nameA, "nameA");
+            Scribe_Values.Look(ref nameB, "nameB");
+            Scribe_Values.Look(ref place, "place");
+            Scribe_Values.Look(ref detail, "detail");
+            Scribe_Values.Look(ref causeId, "cause", -1);
+            Scribe_Values.Look(ref weight, "weight");
+        }
+    }
+
+    /// <summary>Deep history's counters (only count: no RNG, nothing reads them to decide): the balance lines and the long plan's checks. A new world starts them over.</summary>
+    public static class DeepTotals
+    {
+        /// <summary>Rulers who died of age (a ruler deposed with a fallen capital is not counted), rulers whose age was written at the landing, collapses, tech losses and gains, gains that won back an age the faction had lost, restored peoples, era changes.</summary>
+        public static int RulerDeaths, RulersAged, Collapses, TechLosses, TechGains, TechRegains, Restored, EraChanges;
+
+        /// <summary>Tech losses and regains in each century of the running history (index = year / 100, the last bucket holds the rest); the long plan asserts per century.</summary>
+        public static readonly int[] CenturyLosses = new int[6], CenturyRegains = new int[6];
+
+        /// <summary>Ages each faction (by id) lost in history and has not won back yet.</summary>
+        private static readonly System.Collections.Generic.Dictionary<int, int> lostAges = new System.Collections.Generic.Dictionary<int, int>();
+
+        private static int Century() => System.Math.Min(CenturyLosses.Length - 1, WorldHistory.RunYear / 100);
+
+        public static void NoteLoss(int factionId)
+        {
+            TechLosses++;
+            lostAges.TryGetValue(factionId, out int n);
+            lostAges[factionId] = n + 1;
+            if (SimClock.InHistory) CenturyLosses[Century()]++;
+        }
+
+        public static void NoteGain(int factionId)
+        {
+            TechGains++;
+            if (!lostAges.TryGetValue(factionId, out int n) || n <= 0) return;
+            lostAges[factionId] = n - 1;
+            TechRegains++;
+            if (SimClock.InHistory) CenturyRegains[Century()]++;
+        }
+
+        public static void ResetStatics()
+        {
+            RulerDeaths = RulersAged = Collapses = TechLosses = TechGains = TechRegains = Restored = EraChanges = 0;
+            System.Array.Clear(CenturyLosses, 0, CenturyLosses.Length);
+            System.Array.Clear(CenturyRegains, 0, CenturyRegains.Length);
+            lostAges.Clear();
+        }
+    }
+
+    /// <summary>The legend records: added next to the chronicle entries of milestones, culled by weight, shown by <see cref="Render"/>.</summary>
+    public static class LegendRecords
+    {
+        public static int WeightOf(LegendKind kind) => kind switch
+        {
+            LegendKind.Fall => 100,
+            LegendKind.Collapse => 80,
+            LegendKind.Era => 60,
+            LegendKind.Rise => 50,
+            LegendKind.DarkAge => 40,
+            LegendKind.War => 30,
+            LegendKind.Dynasty => 20,
+            LegendKind.Founding => 15,
+            _ => 10,
+        };
+
+        public static int YearNow() => GenDate.Year(SimClock.TicksAbs, 0f);
+
+        /// <summary>Adds a record dated now (null when the legend records are off: the inert test run). Draws no RNG.</summary>
+        public static LegendRecord Add(LivingWorldComponent comp, LegendKind kind, Faction a = null, Faction b = null, int tile = -1, string place = null,
+            string detail = null, int causeId = -1, int weight = -1, string nameA = null, string nameB = null)
+        {
+            if (comp == null || Tuning.Inert) return null;
+            int abs = SimClock.TicksAbs;
+            var r = new LegendRecord
+            {
+                id = comp.nextLegendId++,
+                year = GenDate.Year(abs, 0f),
+                day = (byte)Math.Max(0, Math.Min(255, GenDate.DayOfYear(abs, 0f))),
+                kind = kind,
+                factionA = a?.loadID ?? -1,
+                factionB = b?.loadID ?? -1,
+                tile = tile,
+                nameA = nameA ?? a?.Name,
+                nameB = nameB ?? b?.Name,
+                place = place,
+                detail = detail,
+                causeId = causeId,
+                weight = weight >= 0 ? weight : WeightOf(kind),
+            };
+            comp.legends.Add(r);
+            if (comp.legends.Count > Tuning.T.maxLegendRecords) Cull(comp.legends, Tuning.T.maxLegendRecords);
+            return r;
+        }
+
+        /// <summary>
+        /// Brings the list down to 95% of the cap: records no other record names first, then the lowest weight, then the oldest, ties by id (a record that
+        /// a living record names stays while there is anything else to drop).
+        /// </summary>
+        internal static void Cull(List<LegendRecord> legends, int cap)
+        {
+            int target = Math.Max(1, cap - cap / 20);
+            int drop = legends.Count - target;
+            if (drop <= 0) return;
+            var referenced = new HashSet<int>();
+            foreach (LegendRecord r in legends)
+                if (r.causeId >= 0) referenced.Add(r.causeId);
+            var order = new List<LegendRecord>(legends);
+            order.Sort((x, y) =>
+            {
+                int c = referenced.Contains(x.id).CompareTo(referenced.Contains(y.id));
+                if (c == 0) c = x.weight.CompareTo(y.weight);
+                if (c == 0) c = x.year.CompareTo(y.year);
+                if (c == 0) c = x.day.CompareTo(y.day);
+                return c != 0 ? c : x.id.CompareTo(y.id);
+            });
+            var gone = new HashSet<int>();
+            for (int i = 0; i < drop; i++) gone.Add(order[i].id);
+            legends.RemoveAll(r => gone.Contains(r.id));
+        }
+
+        /// <summary>The id of the Fall record of a faction (-1: none kept).</summary>
+        public static int FallOf(LivingWorldComponent comp, int factionId)
+        {
+            for (int i = comp.legends.Count - 1; i >= 0; i--)
+                if (comp.legends[i].kind == LegendKind.Fall && comp.legends[i].factionA == factionId) return comp.legends[i].id;
+            return -1;
+        }
+
+        private static string Name(string name) => name.NullOrEmpty() ? "?" : name;
+
+        private static string DetailCount(string detail, string code) => detail != null && detail.StartsWith(code + ":") ? detail.Substring(code.Length + 1) : "?";
+
+        /// <summary>The record's text, from its typed fields and the def of its kind (never from Rand, never empty).</summary>
+        public static string Render(LegendRecord r)
+        {
+            ChronicleEventDef def = DefDatabase<ChronicleEventDef>.GetNamedSilentFail("LW_Legend_" + r.kind) ?? LWChronicleDefOf.LW_Unknown;
+            string a = Name(r.nameA), b = Name(r.nameB), detail = RenderDetail(r, a, b);
+            string place = r.place.NullOrEmpty() ? "?" : r.place;
+            if (r.kind == LegendKind.Rise) place = r.place.NullOrEmpty() ? "" : "LW_Legend_RiseAt".Translate(r.place).Resolve();
+            string text = def.text.Formatted(r.year.Named("YEAR"), a.Named("A"), b.Named("B"), place.Named("PLACE"), detail.Named("DETAIL")).Resolve();
+            return text.NullOrEmpty() ? $"{r.kind} {r.year}" : text;
+        }
+
+        private static string RenderDetail(LegendRecord r, string a, string b)
+        {
+            string d = r.detail ?? "";
+            switch (r.kind)
+            {
+                case LegendKind.Fall:
+                    return ("LW_FallCause_" + (d.NullOrEmpty() ? "Conquered" : d)).Translate(b).Resolve();
+                case LegendKind.War:
+                    return d.StartsWith("towns:") ? "LW_Legend_WarTowns".Translate(DetailCount(d, "towns")).Resolve() : "LW_Legend_WarYears".Translate(DetailCount(d, "years")).Resolve();
+                case LegendKind.Rise:
+                    return d == "restored" ? "LW_Legend_RiseRestored".Translate(b).Resolve() : d == "arrival" ? "LW_Legend_RiseArrival".Translate().Resolve() : "LW_Legend_RiseFrom".Translate(b).Resolve();
+                case LegendKind.Collapse:
+                    return d.StartsWith("towns:") ? "LW_Collapse_Towns".Translate(DetailCount(d, "towns")).Resolve() : "LW_Collapse_Capital".Translate().Resolve();
+                case LegendKind.DarkAge:
+                    return "LW_Legend_DarkAgeFor".Translate(DetailCount(d, "years")).Resolve();
+                case LegendKind.Era:
+                    return (d == "dark" ? "LW_Era_Dark" : d == "golden" ? "LW_Era_Golden" : "LW_Era_Shift").Translate().Resolve() + (r.nameA.NullOrEmpty() ? "" : " (" + r.nameA + ")");
+                default:
+                    return d.NullOrEmpty() ? "?" : d;
+            }
+        }
+    }
+}

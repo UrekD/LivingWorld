@@ -201,6 +201,7 @@ namespace LivingWorld
             // Occupied towns resent their new masters for years.
             float occupation = s.Occupied && SimClock.Now - s.occupiedSinceTicks < GenDate.TicksPerYear * 3 ? 0.45f : 0f;
             float unrestTarget = UnrestTarget(hungerShare, atWar, s.prosperity, occupation, Faiths.UnrestTerm(s), Tributaries.UnrestTerm(s));
+            if (!Tuning.Inert) unrestTarget = Mathf.Clamp01(unrestTarget + Expansion.Overstretch(fs));
             if (s.originalFactionId < 0) s.originalFactionId = s.Settlement.Faction?.loadID ?? -1;
             s.unrest = Mathf.Clamp01(Mathf.MoveTowards(s.unrest, unrestTarget, 0.02f * pace));
             // Garrison recovers toward its target (recruiting), or shrinks if over it.

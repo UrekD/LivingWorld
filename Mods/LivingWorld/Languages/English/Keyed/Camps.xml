@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Bandit camps (specs/bandits.md). Player text says what was seen and when, and about how strong (never a head count: it is raid points); never a tile, an exact count, a route or a claim about trade. -->
+  <LW_Settings_BanditCamps>Bandit camps</LW_Settings_BanditCamps>
+  <LW_Settings_BanditCampsDesc>Bandits of a pirate town camp near a colony or beside a road for a week or so. A camp sits where travellers pass. Merchants and travellers that walk onto it may be robbed or turned back, a town may send a band to clear it, and a caravan of the colony can attack it: what the camp holds lies on the ground. A robbery near a colony is mentioned once. Off: camps already standing go home, and none are made.</LW_Settings_BanditCampsDesc>
+
+  <LW_Camp_Label>Bandit camp</LW_Camp_Label>
+  <LW_Camp_LabelRoaming>Bandits</LW_Camp_LabelRoaming>
+  <LW_Camp_Inspect>Bandit camp {PLACE}. Seen camping since {DATE}; strength about {STRENGTH}.</LW_Camp_Inspect>
+  <LW_Camp_InspectRoaming>Bandits of {FACTION}; strength about {STRENGTH}.</LW_Camp_InspectRoaming>
+  <LW_Camp_InspectHome>Bandits of {FACTION} going home; strength about {STRENGTH}.</LW_Camp_InspectHome>
+  <LW_Camp_Place>{DIR} of {TOWN}</LW_Camp_Place>
+  <LW_Camp_PlaceAt>at {TOWN}</LW_Camp_PlaceAt>
+  <LW_Camp_PlaceFar>far from any town</LW_Camp_PlaceFar>
+
+  <LW_Camp_Message>Bandits of {FACTION} have been seen camping {PLACE}: strength about {STRENGTH}.</LW_Camp_Message>
+  <LW_Camp_Robbed>Bandits robbed travellers from {ORIGIN} near {COLONY}.</LW_Camp_Robbed>
+  <LW_Matter_Camp>Bandits of {FACTION} seen camping {PLACE} since {DATE}</LW_Matter_Camp>
+  <LW_Matter_CampStrength>Strength about {STRENGTH}</LW_Matter_CampStrength>
+  <LW_Matter_CampFight>Your people are fighting them</LW_Matter_CampFight>
+
+  <LW_Camp_Gizmo>Attack the bandit camp</LW_Camp_Gizmo>
+  <LW_Camp_GizmoOf>Attack the bandit camp {PLACE}</LW_Camp_GizmoOf>
+  <LW_Camp_GizmoDesc>Fall on the bandit camp of {FACTION} {PLACE}: strength about {STRENGTH}, seen camping since {DATE}.\n\nLeave less than about {LINE} of that strength standing, or put them to flight, and the camp is broken: what they took lies on the ground for the colony. Fall back, and the camp goes on with whoever is left.</LW_Camp_GizmoDesc>
+  <LW_Camp_Engaged>Your people are already fighting on this tile.</LW_Camp_Engaged>
+  <LW_Camp_Busy>Another fight is being set up. Try again in a moment.</LW_Camp_Busy>
+  <LW_Camp_NoField>The ground {PLACE} cannot hold a fight.</LW_Camp_NoField>
+  <LW_Camp_NoFighters>Nobody in the caravan can fight.</LW_Camp_NoFighters>
+  <LW_Camp_NoBattle>No fight could be set up against the bandit camp {PLACE}.</LW_Camp_NoBattle>
+  <LW_Camp_AttackLabel>Attack on a bandit camp</LW_Camp_AttackLabel>
+  <LW_Camp_AttackText>{CARAVAN} falls on the bandit camp of {FACTION} {PLACE}. Strength about {STRENGTH}. Leave less than about {LINE} of that strength standing, or put them to flight, and the camp is broken; what they took lies in their camp. Fall back, and it goes on with whoever is left.</LW_Camp_AttackText>
+  <LW_Camp_Holds>The bandit camp {PLACE} holds: about {REMAINING} of its {BEFORE} strength is left.</LW_Camp_Holds>
+  <LW_CampBroken_Label>Bandit camp broken</LW_CampBroken_Label>
+  <LW_CampBroken_Text>The bandit camp of {FACTION} {PLACE} is broken: about {REMAINING} of {BEFORE} strength was left, and they scattered. What the camp held lies on the ground.</LW_CampBroken_Text>
+  <LW_Camp_Deed>Broke a bandit camp {PLACE}</LW_Camp_Deed>
+</LanguageData>

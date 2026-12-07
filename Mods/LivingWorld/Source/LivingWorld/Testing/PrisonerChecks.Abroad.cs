@@ -48,7 +48,8 @@ namespace LivingWorld.Testing
             public Faction tOwner;
             public bool setting, prepared, sieges, noFall;
             public int? fall;
-            public int offset, outcome;
+            public SimClock.State clock;
+        public int outcome;
             public TechLevel? colonyTech;
             public bool alwaysInTime, noSpare, unreachable;
             public (int baseGoodwill, FactionRelationKind kind)[] relations;
@@ -115,7 +116,7 @@ namespace LivingWorld.Testing
                 x.setting = LivingWorldMod.Stored.abroad;
                 x.sieges = LivingWorldMod.Stored.sieges;
                 x.prepared = comp.preparedForRemoval;
-                x.offset = SimClock.Offset;
+                x.clock = SimClock.Save();
                 x.noFall = Battle.TestNoFall;
                 x.fall = Battle.TestFall;
                 x.outcome = Mercenaries.TestOutcome;
@@ -223,7 +224,7 @@ namespace LivingWorld.Testing
             LivingWorldMod.Stored.abroad = x.setting;
             LivingWorldMod.Stored.sieges = x.sieges;
             x.comp.preparedForRemoval = x.prepared;
-            SimClock.Offset = x.offset;
+            SimClock.Restore(x.clock);
             Battle.TestNoFall = x.noFall;
             Battle.TestFall = x.fall;
             Mercenaries.TestOutcome = x.outcome;
@@ -1300,9 +1301,7 @@ namespace LivingWorld.Testing
                 band.Disband();
                 x.bands.Remove(band);
             }
-            SimClock.Offset = -1;
-            Silent("in history");
-            SimClock.Offset = x.offset;
+            using (SimClock.History(-1)) Silent("in history");
             LivingWorldMod.Stored.abroad = false;
             Silent("with the setting off");
             LivingWorldMod.Stored.abroad = x.setting;

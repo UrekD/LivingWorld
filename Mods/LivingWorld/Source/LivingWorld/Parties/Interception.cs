@@ -19,7 +19,7 @@ namespace LivingWorld
         /// <summary>Called when a party enters a tile (and before it moves on).</summary>
         public static bool TryEncounter(WorldParty p)
         {
-            if (p.kind != LWPartyDefOf.LW_WarBand || p.Faction == null || !p.Faction.HostileTo(Faction.OfPlayer) || p.strength < 30f) return false;
+            if (p.kind != LWPartyDefOf.LW_WarBand || p.Faction == null || !p.Faction.HostileTo(Faction.OfPlayer) || p.strength < 30f || Camps.IsCamp(p)) return false; // a camp never intercepts
             Caravan caravan = null;
             foreach (Caravan c in Find.WorldObjects.Caravans)
             {
@@ -46,9 +46,10 @@ namespace LivingWorld
 
         /// <summary>
         /// The one encounter entry point: the band's pawns meet the caravan on a vanilla ambush map. An interception (<paramref name="relieved"/> null) disbands the party;
-        /// the colony's attack on a siege camp (the town it besieges) leaves it standing, and its outcome is the siege's (<see cref="Sieges.Notify_ReliefEnded"/>).
+        /// the colony's attack on a siege camp (the town it besieges) leaves it standing, and its outcome is the siege's (<see cref="Sieges.Notify_ReliefEnded"/>); the colony's attack on a
+        /// bandit camp (<paramref name="camp"/>) leaves it standing too, with its own letter and outcome (<see cref="Camps.Notify_AttackEnded"/>).
         /// </summary>
-        internal static bool Encounter(WorldParty p, Caravan caravan, Settlement relieved = null)
+        internal static bool Encounter(WorldParty p, Caravan caravan, Settlement relieved = null, bool camp = false)
         {
             Faction f = p.Faction;
             var parms = new PawnGroupMakerParms
@@ -85,10 +86,16 @@ namespace LivingWorld
                 mapLabel = caravan.Label,
                 defendedTownId = relieved?.ID ?? -1,
                 lw_figureId = p.lw_figureId,
+                campPartyId = camp ? p.ID : -1,
             };
             string partyLabel = p.Label;
             int strength = Mathf.RoundToInt(p.strength), line = Mathf.RoundToInt(Sieges.BrokenLine(p.strength));
-            if (relieved == null)
+            if (camp)
+            {
+                p.campEngagedTick = Find.TickManager.TicksGame;
+                Camps.StatAttacks++;
+            }
+            else if (relieved == null)
             {
                 p.deferredParms = null;
                 p.Disband();
@@ -110,6 +117,11 @@ namespace LivingWorld
                 Map map = CaravanIncidentUtility.SetupCaravanAttackMap(caravan, enemies, sendLetterIfRelatedPawns: false);
                 MakeEncounterLord(f, map, enemies, ctx);
                 Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
+                if (camp)
+                {
+                    Camps.Notify_AttackMapMade(p, map, enemies, caravan, strength);
+                    return; // no chronicle entry for an attack: only its outcome is written down
+                }
                 if (relieved != null)
                 {
                     Find.LetterStack.ReceiveLetter("LW_SiegeAttack_Label".Translate(), "LW_SiegeAttack_Text".Translate(caravan.Label.Named("CARAVAN"), f.Name.Named("FACTION"),
@@ -146,6 +158,7 @@ namespace LivingWorld
                 made.generatedPower = sum;
             }
             else if (ctx.defendedTownId >= 0) LWLog.ErrorOnce("encounter: no context for the lord of a relief", 0x4c570b01); // its outcome is lost (the siege resumes by itself)
+            else if (ctx.campPartyId >= 0) LWLog.ErrorOnce("encounter: no context for the lord of a camp attack", 0x4c570b04); // its outcome is lost (the camp's engaged marker times out)
             else LWLog.Warning("encounter: no context for the lord (a faction the simulation does not track): the interception's raid-ended is not sent"); // only LW_RaidEnded is lost
             return lord;
         }

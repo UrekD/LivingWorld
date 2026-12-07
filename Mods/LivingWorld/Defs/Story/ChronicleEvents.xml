@@ -734,4 +734,128 @@
     <category>People</category>
     <text>{FACTION} now tolerates {FAITH}: so many of its people follow it that its rulers have made room for it beside their own faith.</text>
   </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_BanditCamp</defName>
+    <label>bandits seen camping</label>
+    <category>War</category>
+    <importance>Minor</importance>
+    <text>Bandits of {FACTION} were seen camping {PLACE}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_BanditCampBroken</defName>
+    <label>bandit camp broken</label>
+    <category>War</category>
+    <importance>Notable</importance>
+    <text>{BREAKER} broke the bandit camp of {FACTION} {PLACE}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <!-- Deep history (specs/deep-history.md P1): the events the world's long history adds. -->
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_RulerDied</defName>
+    <label>ruler died</label>
+    <category>People</category>
+    <importance>Notable</importance>
+    <text>{NAME}, {TITLE} of {FACTION}, died aged {AGE}. {HEIR} follows.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_FactionCollapsed</defName>
+    <label>collapse</label>
+    <category>Disaster</category>
+    <importance>Major</importance>
+    <text>{FACTION} collapsed ({CAUSE}): much of what it knew is lost, and a dark age begins.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_TechLost</defName>
+    <label>knowledge lost</label>
+    <category>Economy</category>
+    <importance>Notable</importance>
+    <text>{FACTION} slipped back to the ways of the {AGE} age ({CAUSE}).</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_EraChanged</defName>
+    <label>a new age of the world</label>
+    <category>Economy</category>
+    <importance>Major</importance>
+    <text>{ERA}: the world's peoples now know the ways of the {AGE} age.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_FactionRestored</defName>
+    <label>a fallen people restored</label>
+    <category>War</category>
+    <importance>Major</importance>
+    <text>{SETTLEMENT}, held by {OCCUPIER}, rose and restored {FALLEN}, the people whose realm had fallen. They call themselves {REBELS}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <!-- Legend records are shown through these: one text per kind, filled from the record's typed fields ({A}, {B}, {PLACE}, {YEAR}, {DETAIL}). -->
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_Era</defName>
+    <label>era</label>
+    <category>Economy</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: {DETAIL}</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_DarkAge</defName>
+    <label>dark age</label>
+    <category>Disaster</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: {A} fell into a dark age ({DETAIL}).</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_War</defName>
+    <label>war</label>
+    <category>War</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: the war between {A} and {B} ended ({DETAIL}).</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_Dynasty</defName>
+    <label>dynasty</label>
+    <category>People</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: House {DETAIL} took the rule of {A}, ending the line of House {B}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_Rise</defName>
+    <label>rise</label>
+    <category>War</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: {A} rose{PLACE} ({DETAIL}).</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_Fall</defName>
+    <label>fall</label>
+    <category>War</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: {A} {DETAIL}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_Ruin</defName>
+    <label>ruin</label>
+    <category>War</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: {PLACE} of {A} was razed by {B}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_Collapse</defName>
+    <label>collapse</label>
+    <category>Disaster</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: {A} collapsed ({DETAIL}).</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_Founding</defName>
+    <label>founding</label>
+    <category>Settlement</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: {PLACE} was founded by {A}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_Legend_Relic</defName>
+    <label>relic</label>
+    <category>People</category>
+    <importance>Major</importance>
+    <text>Year {YEAR}: {DETAIL}</text>
+  </LivingWorld.ChronicleEventDef>
 </Defs>

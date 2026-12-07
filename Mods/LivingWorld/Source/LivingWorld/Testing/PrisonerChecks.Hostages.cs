@@ -65,7 +65,8 @@ namespace LivingWorld.Testing
             public Faction lastRaid, worldLastRaid;
             public Dictionary<IncidentDef, int> lastFires;
             public System.Func<Pawn, List<Pawn>> breakout;
-            public int bigTick, offset;
+            public int bigTick;
+            public SimClock.State clock;
         }
 
         /// <summary>An object of the world whose value fields (numbers, enums, strings, pawn and def references, int lists) a case may change: taken before, put back after.</summary>
@@ -222,7 +223,7 @@ namespace LivingWorld.Testing
                 x.always = Hostages.TestBreakoutAlways;
                 x.breakout = Hostages.Breakout;
                 x.bigTick = (int)HLastBigField.GetValue(map.StoryState);
-                x.offset = SimClock.Offset;
+                x.clock = SimClock.Save();
                 x.prepared = comp.preparedForRemoval;
                 HTake(x, "relation F to colony", fac.RelationWith(Faction.OfPlayer));
                 HTake(x, "relation colony to F", Faction.OfPlayer.RelationWith(fac));
@@ -338,7 +339,7 @@ namespace LivingWorld.Testing
             x.map.StoryState.lastFireTicks[IncidentDefOf.RaidEnemy] = HNow + 7;
             Find.StoryWatcher.statsRecord.numRaidsEnemy += 3;
             Find.StoryWatcher.statsRecord.numThreatBigs += 2;
-            SimClock.Offset = x.offset + 3;
+            SimClock.Restore(new SimClock.State(false, x.clock.Offset + 3)); // a dirty-state probe: a later time, not history
             comp.preparedForRemoval = !x.prepared;
             LivingWorldMod.Settings.raidsAsWarBands = !x.warBands;
         }
@@ -401,7 +402,7 @@ namespace LivingWorld.Testing
             Hostages.TestBreakoutAlways = x.always;
             Hostages.Breakout = x.breakout;
             HLastBigField.SetValue(x.map.StoryState, x.bigTick);
-            SimClock.Offset = x.offset;
+            SimClock.Restore(x.clock);
             x.comp.preparedForRemoval = x.prepared;
             LivingWorldMod.Settings.raidsAsWarBands = x.warBands;
         }
@@ -1845,16 +1846,8 @@ namespace LivingWorld.Testing
             HExpect("h24", Prisoners.RecordOf(a.pawn) != null && a.pawn.IsPrisonerOfColony, "a world prepared for removal had an escape handled");
             Figure b = HWarlord(x, x.k);
             HCapture(x, b.pawn);
-            int offset = SimClock.Offset;
-            SimClock.Offset = -100;
-            try
-            {
+            using (SimClock.History(-100))
                 b.pawn.ExitMap(false, Rot4.North);
-            }
-            finally
-            {
-                SimClock.Offset = offset;
-            }
             HExpect("h24", Prisoners.RecordOf(b.pawn) != null && b.pawn.IsPrisonerOfColony, "an escape in history was handled");
             Figure c = HWarlord(x, x.k);
             HCapture(x, c.pawn);

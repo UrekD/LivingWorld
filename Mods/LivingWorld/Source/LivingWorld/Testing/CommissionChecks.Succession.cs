@@ -549,19 +549,16 @@ namespace LivingWorld.Testing
             TaggedString? Select() => Figures.MerchantSuccessionMessage(heir, town, map);
             Expect(HandoffTextMatches(Select()?.Resolve(), heir, predecessor, town, heir.commissionDef, heir.commissionCount, agreement: true),
                 "succession: eligible live selector did not choose the handoff");
-            int offset = SimClock.Offset;
             bool prepared = comp.preparedForRemoval;
             try
             {
-                SimClock.Offset = -1;
-                Expect(Select() == null, "succession: selector was active during history");
-                SimClock.Offset = offset;
+                using (SimClock.History(-1))
+                    Expect(Select() == null, "succession: selector was active during history");
                 comp.preparedForRemoval = true;
                 Expect(Select() == null, "succession: selector was active after preparing for removal");
             }
             finally
             {
-                SimClock.Offset = offset;
                 comp.preparedForRemoval = prepared;
             }
             bool offThread = false;

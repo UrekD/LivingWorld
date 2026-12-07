@@ -98,7 +98,7 @@
   <LW_Overlay_Prepared>This save is prepared for removing the mod</LW_Overlay_Prepared>
   <LW_Settings_Scale>Scale</LW_Settings_Scale>
   <LW_Settings_HistoryYears>History before landing: {0} years</LW_Settings_HistoryYears>
-  <LW_Settings_HistoryYearsDesc>When a new game starts, the world lives through this many years first, so it already has wars, ruins and legends.</LW_Settings_HistoryYearsDesc>
+  <LW_Settings_HistoryYearsDesc>When a new game starts, the world lives through this many years first, so it already has wars, ruins and legends. Each 100 years take about a minute, more on a large world. Over the years rulers die, peoples fall and rise, and ages come and go.</LW_Settings_HistoryYearsDesc>
   <LW_Settings_MaxParties>Parties on the map at most: {0}</LW_Settings_MaxParties>
   <LW_Settings_Pace>World pace: {0}</LW_Settings_Pace>
   <LW_Settings_PaceDesc>How fast the world changes: growth, trade, wars.</LW_Settings_PaceDesc>
@@ -1308,6 +1308,8 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Conflict_LetterText>Living World does not work well with:\n{LIST}\n\nIt keeps running; choose which mod should run the world. This notice comes once each time the game starts and stays in Living World's settings.</LW_Conflict_LetterText>
   <LW_Conflict_RimWar>Rim War: a second world simulation. Town maps ignore Living World's garrisons, and caravans log save errors.</LW_Conflict_RimWar>
   <LW_Conflict_WorldDomination>World Domination: it blocks war bands when they arrive and conquers towns its own way.</LW_Conflict_WorldDomination>
+  <LW_Conflict_TheNews>The News: World Affairs: a second world simulation. It runs its own faction wars, occupations, breakaway factions and patrols, and changes who owns a town.</LW_Conflict_TheNews>
+  <LW_Conflict_RimPacts>RimPacts: a second world simulation. It runs its own world wars, conquests and vassals, and its treaties and ceasefires stop raids and war bands.</LW_Conflict_RimPacts>
   <LW_Conflict_Worker>{MOD} replaced the {DEF} incident: those arrivals don't travel the world.</LW_Conflict_Worker>
   <LW_Settings_RuntimeCompat>Record runtime compatibility diagnostics</LW_Settings_RuntimeCompat>
   <LW_Settings_RuntimeCompatRestart>Restart RimWorld to apply this setting.</LW_Settings_RuntimeCompatRestart>
@@ -1331,4 +1333,22 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_RuntimeCompat_Preview>preview</LW_RuntimeCompat_Preview>
   <LW_RuntimeCompat_Finalized>finalized</LW_RuntimeCompat_Finalized>
   <LW_RuntimeCompat_Partial>partial</LW_RuntimeCompat_Partial>
+  <LW_FallCause_Conquered>was conquered by {0}</LW_FallCause_Conquered>
+  <LW_FallCause_Razed>was razed by {0}</LW_FallCause_Razed>
+  <LW_FallCause_Absorbed>was absorbed by {0}</LW_FallCause_Absorbed>
+  <LW_FallCause_Collapsed>collapsed</LW_FallCause_Collapsed>
+  <LW_Legends_Section>Deep history</LW_Legends_Section>
+  <LW_Collapse_Towns>it lost {0} of its towns</LW_Collapse_Towns>
+  <LW_Collapse_Capital>its capital fell in a time of famine</LW_Collapse_Capital>
+  <LW_Decay_Poverty>years of poverty</LW_Decay_Poverty>
+  <LW_Era_Dark>A dark age of the world</LW_Era_Dark>
+  <LW_Era_Golden>A golden age of the world</LW_Era_Golden>
+  <LW_Era_Shift>An age of the world begins</LW_Era_Shift>
+  <LW_Legend_RiseAt> at {0}</LW_Legend_RiseAt>
+  <LW_Legend_RiseFrom>from the realm of {0}</LW_Legend_RiseFrom>
+  <LW_Legend_RiseArrival>a people from beyond the known lands</LW_Legend_RiseArrival>
+  <LW_Legend_RiseRestored>restored after the fall of {0}</LW_Legend_RiseRestored>
+  <LW_Legend_WarTowns>{0} towns changed hands</LW_Legend_WarTowns>
+  <LW_Legend_WarYears>{0} years of war</LW_Legend_WarYears>
+  <LW_Legend_DarkAgeFor>learning slows for {0} years</LW_Legend_DarkAgeFor>
 </LanguageData>

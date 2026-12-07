@@ -61,6 +61,107 @@ namespace LivingWorld
             fs.houseGenerations = own == null ? 0 : 1;
         }
 
+        /// <summary>A ruler history or age may kill: a world pawn living quietly off-map that nobody at the colony knows (no kin or figure among them, no quest, not held, not in a caravan).</summary>
+        internal static bool Mortal(Pawn p) => p != null && !p.Dead && Renameable(p) && !p.IsPrisonerOfColony && !p.IsCaravanMember();
+
+        /// <summary>The yearly chance of dying at this age in years: none below <c>rulerDeathMinAge</c>, then Gompertz through the chance at 55 and at 80 (0 there = rulers do not die of age).</summary>
+        internal static float DeathHazard(float years)
+        {
+            LivingWorldTuningDef t = Tuning.T;
+            if (t.rulerDeathAt55 <= 0f || t.rulerDeathAt80 <= 0f || years < t.rulerDeathMinAge) return 0f;
+            float k = Mathf.Log(t.rulerDeathAt80 / t.rulerDeathAt55) / 25f;
+            return Mathf.Clamp01(t.rulerDeathAt55 * Mathf.Exp(k * (years - 55f)));
+        }
+
+        /// <summary>The ruler's age in days now: in history, the age read at first sight plus the history that passed since (the pawn itself does not age in history); in play, the pawn's own.</summary>
+        internal static int AgeDays(FactionState fs, Pawn leader, int now)
+        {
+            if (!SimClock.InHistory) return (int)(leader.ageTracker.AgeBiologicalTicks / GenDate.TicksPerDay);
+            if (fs.rulerAgeDays < 0 || fs.rulerAgeAnchorTick == FactionState.Never)
+            {
+                fs.rulerAgeDays = (int)(leader.ageTracker.AgeBiologicalTicks / GenDate.TicksPerDay);
+                fs.rulerAgeAnchorTick = now;
+            }
+            return (int)System.Math.Min(int.MaxValue, fs.rulerAgeDays + FactionState.Since(now, fs.rulerAgeAnchorTick) / GenDate.TicksPerDay);
+        }
+
+        /// <summary>Daily: once a year the ruler's age faces the chance of death (history and play alike); the heir comes through vanilla's own pick, and Narrative chronicles the succession.</summary>
+        public static void AgeStep(LivingWorldComponent comp, FactionState fs)
+        {
+            if (Tuning.Inert) return;
+            Faction f = fs.faction;
+            if (f == null || f.defeated) return; // a fallen people's ruler stays as vanilla keeps it (WorldPawnGC keeps the leader of a defeated faction): no death, no heir, no chronicle
+            Pawn leader = f.leader;
+            if (leader == null || fs.rulerThingId != leader.thingIDNumber || leader.Dead) return;
+            int now = SimClock.Now;
+            if (fs.rulerRollTick == FactionState.Never)
+            {
+                fs.rulerRollTick = now - fs.factionId * 37 % GenDate.DaysPerYear * GenDate.TicksPerDay; // spread over the year
+                if (SimClock.InHistory) AgeDays(fs, leader, now); // read the age now, so it counts from here
+            }
+            if (FactionState.Since(now, fs.rulerRollTick) < GenDate.TicksPerYear) return;
+            fs.rulerRollTick = now;
+            float hazard = DeathHazard(AgeDays(fs, leader, now) / (float)GenDate.DaysPerYear);
+            if (hazard <= 0f || !Rand.Chance(hazard) || !Mortal(leader)) return;
+            Die(comp, fs, leader);
+        }
+
+        /// <summary>The ruler dies of age: killed at once (a dead pawn cannot be picked again as the heir), replaced through vanilla's pick, chronicled.</summary>
+        internal static void Die(LivingWorldComponent comp, FactionState fs, Pawn leader)
+        {
+            Faction f = fs.faction;
+            string name = leader.Name?.ToStringFull ?? leader.LabelShort;
+            string title = f.LeaderTitle;
+            int years = Mathf.FloorToInt(AgeDays(fs, leader, SimClock.Now) / (float)GenDate.DaysPerYear);
+            int oldId = leader.thingIDNumber;
+            f.leader = null; // no "leader died" letter
+            if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"die {f.loadID} before kill");
+            leader.Kill(null);
+            if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"die {f.loadID} killed");
+            Find.WorldPawns.ForcefullyKeptPawns.Remove(leader);
+            f.TryGenerateNewLeader();
+            if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"die {f.loadID} heir {f.leader?.Name?.ToStringFull} pool {Find.WorldPawns.AllPawnsAlive.Count}");
+            ChronicleEventDef def = LWChronicleDefOf.LW_RulerDied;
+            comp.chronicle.Record(def, def.text.Formatted(name.Named("NAME"), title.Named("TITLE"), f.Name.Named("FACTION"), years.Named("AGE"),
+                (f.leader?.Name?.ToStringFull ?? "?").Named("HEIR")).Resolve(), f, silent: true);
+            fs.lastLeaderThingId = oldId;
+            fs.lastLeaderName = name;
+            fs.rulerAgeDays = -1;
+            fs.rulerAgeAnchorTick = FactionState.Never;
+            fs.rulerRollTick = FactionState.Never;
+            DeepTotals.RulerDeaths++;
+        }
+
+        /// <summary>The landing: the age history gave each mortal ruler is written into the pawn (biological age, and the birth moved with it so the chronological age follows), and the world's pawn list is cleaned once (its collection ran only on game ticks). A ruler tied to the colony (kin, a figure, a quest) and one of a fallen people are not aged: history did not let them die, so the years are not theirs.</summary>
+        internal static void SettleHistory(LivingWorldComponent comp)
+        {
+            if (Tuning.Inert) return;
+            int now = Find.TickManager.TicksGame;
+            foreach (FactionState fs in comp.factionStates)
+            {
+                Pawn leader = fs.faction?.leader;
+                if (leader == null || leader.Dead || fs.rulerAgeDays < 0 || fs.rulerAgeAnchorTick == FactionState.Never) continue;
+                if (fs.faction.defeated || !Mortal(leader))
+                {
+                    fs.rulerAgeDays = -1; // the pawn's own age stays: read again from it when it is next needed
+                    fs.rulerAgeAnchorTick = FactionState.Never;
+                    continue;
+                }
+                long days = fs.rulerAgeDays + FactionState.Since(now, fs.rulerAgeAnchorTick) / GenDate.TicksPerDay;
+                long ticks = days * GenDate.TicksPerDay;
+                long delta = ticks - leader.ageTracker.AgeBiologicalTicks;
+                if (delta > 0)
+                {
+                    leader.ageTracker.AgeBiologicalTicks = ticks;
+                    leader.ageTracker.BirthAbsTicks -= delta;
+                    DeepTotals.RulersAged++;
+                }
+                fs.rulerAgeDays = (int)days;
+                fs.rulerAgeAnchorTick = now;
+            }
+            Find.WorldPawns.gc.RunGC();
+        }
+
         /// <summary>A world pawn nobody at the colony knows: not on a map, in no quest, with no family among the colony's people or known figures.</summary>
         private static bool Renameable(Pawn p)
         {
@@ -87,6 +188,9 @@ namespace LivingWorld
         {
             if (leader == null || fs.rulerThingId == leader.thingIDNumber) return;
             fs.rulerThingId = leader.thingIDNumber;
+            fs.rulerAgeDays = -1; // a new ruler's age is read at first sight
+            fs.rulerAgeAnchorTick = FactionState.Never;
+            fs.rulerRollTick = FactionState.Never;
             fs.rulerFriends.Clear(); // a new ruler knows nobody at the colony
             RollTraits(fs, leader);
             fs.goal = RulerGoalKind.Hold; // the successor's choice is not dampened by the predecessor's goal

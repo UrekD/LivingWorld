@@ -37,6 +37,16 @@
     <labelReturning>merchants of {ORIGIN} (homeward)</labelReturning>
   </LivingWorld.PartyKindDef>
   <LivingWorld.PartyKindDef>
+    <defName>LW_KinCollection</defName>
+    <label>funeral party</label>
+    <workerClass>LivingWorld.PartyWorker_KinCollection</workerClass>
+    <iconPath>LivingWorld/World/Visitors</iconPath>
+    <ticksPerTile>3300</ticksPerTile>
+    <expandingIconPriority>50</expandingIconPriority>
+    <labelOutbound>funeral party from {ORIGIN}</labelOutbound>
+    <labelReturning>funeral party going home to {ORIGIN}</labelReturning>
+  </LivingWorld.PartyKindDef>
+  <LivingWorld.PartyKindDef>
     <defName>LW_Visitors</defName>
     <label>travellers</label>
     <workerClass>LivingWorld.PartyWorker_Visitors</workerClass>

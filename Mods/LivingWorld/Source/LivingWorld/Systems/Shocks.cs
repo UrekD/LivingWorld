@@ -62,8 +62,9 @@ namespace LivingWorld
             if (home == null || Find.WorldGrid.ApproxDistanceInTiles(home.Tile, st.Tile) > Neighbourhood.Radius(home.Tile, FairInviteRange)) return;
             Record(comp, LWChronicleDefOf.LW_GreatFair, st, 0);
             if (st.Faction.HostileTo(Faction.OfPlayer)) return;
-            Find.LetterStack.ReceiveLetter("LW_FairLabel".Translate(st.Label), "LW_FairText".Translate(st.Label.Named("SETTLEMENT"), st.Faction.NameColored.Named("FACTION"),
-                7.Named("DAYS"), Mathf.RoundToInt((1f - FairPriceMultiplier(true)) * 100f).Named("PCT")), LetterDefOf.PositiveEvent, st, st.Faction);
+            Find.LetterStack.ReceiveLetter("LW_FairLabel".Translate(st.Label), (LivingWorldMod.Settings.marketPrices ? "LW_FairText" : "LW_Audit_FairOff")
+                .Translate(st.Label.Named("SETTLEMENT"), st.Faction.NameColored.Named("FACTION"),
+                GenDate.DateFullStringAt(GenTicks.TicksAbs, Find.WorldGrid.LongLatOf(st.Tile)).Named("DATE"), 7.Named("DAYS"), Mathf.RoundToInt((1f - FairPriceMultiplier(true)) * 100f).Named("PCT")), LetterDefOf.PositiveEvent, st, st.Faction);
         }
 
         /// <summary>Give the colony one preview of a nearby friendly town's fair.</summary>

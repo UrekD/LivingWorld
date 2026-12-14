@@ -8,6 +8,8 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
+    internal enum OfferResult { Done, Retry, Moot }
+
     public enum PleaKind : byte { BuyFood, Refuge, Mercenary }
 
     /// <summary>
@@ -89,51 +91,67 @@ namespace LivingWorld
             Find.LetterStack.ReceiveLetter(letter);
         }
 
-        public static void Accept(ChoiceLetter_VisitorPlea l)
+        public static void Accept(ChoiceLetter_VisitorPlea l) => TryAccept(l);
+
+        internal static OfferResult TryAccept(ChoiceLetter_VisitorPlea l)
         {
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
-            CompSettlementLife home = LivingWorldComponent.WorldObjectById(l.homeId)?.GetComponent<CompSettlementLife>();
+            if (l == null || !Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval ||
+                l.map is not { Disposed: false } map || !Find.Maps.Contains(map) || !map.IsPlayerHome ||
+                Commissions.IssuerTown(l.homeId, l.faction) is not Settlement town) return OfferResult.Moot;
+
+            var home = town.GetComponent<CompSettlementLife>();
             if (l.kind == PleaKind.BuyFood)
             {
-                Map map = l.map;
-                if (map == null) return;
-                int left = Meals;
-                foreach (Thing t in ColonyMeals(map))
+                List<Thing> meals = ColonyMeals(map);
+                if (meals.Sum(t => t.stackCount) < Meals)
                 {
-                    if (left <= 0) break;
+                    Messages.Message("LW_Audit_Meals".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    return OfferResult.Retry;
+                }
+                var fs = LivingWorldComponent.Instance.ExistingStateFor(l.faction);
+                if (fs == null || l.silver <= 0 || !(fs.treasury >= l.silver)) return OfferResult.Moot;
+                if (!Commissions.PaySilver(map, l.silver))
+                {
+                    Messages.Message("LW_Audit_Room".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    return OfferResult.Retry;
+                }
+                fs.treasury -= l.silver;
+                int left = Meals;
+                foreach (Thing t in meals)
+                {
                     int take = Mathf.Min(left, t.stackCount);
                     t.SplitOff(take).Destroy();
                     left -= take;
+                    if (left == 0) break;
                 }
-                if (left > 0) return; // the meals were eaten meanwhile
-                FactionState fs = comp.StateFor(l.faction);
-                if (fs != null) fs.treasury = Mathf.Max(0f, fs.treasury - l.silver);
-                Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
-                silver.stackCount = l.silver;
-                GenPlace.TryPlaceThing(silver, DropCellFinder.TradeDropSpot(map), map, ThingPlaceMode.Near);
-                if (home != null)
-                {
-                    home.AddImport(LWDefOf.LW_Food, l.silver / PriceFactor / LWDefOf.LW_Food.silverPerUnit);
-                    home.fame = Mathf.Clamp(home.fame + 0.1f, -1f, 1f);
-                }
+                home.AddImport(LWDefOf.LW_Food, l.silver / PriceFactor / LWDefOf.LW_Food.silverPerUnit);
+                home.fame = Mathf.Clamp(home.fame + 0.1f, -1f, 1f);
+                return OfferResult.Done;
             }
-            else if (l.kind == PleaKind.Mercenary)
+
+            Pawn p = l.asker;
+            if (p == null || p.Dead || !p.Spawned || p.Map != map || p.IsPrisoner) return OfferResult.Moot;
+            if (l.kind == PleaKind.Mercenary)
             {
-                Pawn fighter = l.asker;
-                if (fighter == null) return;
-                Mercenaries.Hire(fighter, l.faction, LivingWorldComponent.WorldObjectById(l.homeId) as Settlement, l.silver);
+                if (p.Faction != Faction.OfPlayer || l.faction.HostileTo(Faction.OfPlayer)) return OfferResult.Moot;
+                return Mercenaries.Hire(p, l.faction, town, l.silver) != null ? OfferResult.Done : OfferResult.Retry;
             }
-            else
-            {
-                Pawn p = l.asker;
-                if (p == null || p.Dead || !p.Spawned || p.Faction != l.faction) return;
-                p.GetLord()?.RemovePawn(p);
-                p.SetFaction(Faction.OfPlayer);
-                Legends.Add(p, "LW_Deed_Refuge".Translate(LivingWorldComponent.WorldObjectById(l.homeId)?.Label ?? "?").Resolve());
-                if (home != null) home.fame = Mathf.Clamp(home.fame + 0.15f, -1f, 1f);
-                l.faction?.TryAffectGoodwillWith(Faction.OfPlayer, 5, canSendMessage: false);
-                Messages.Message("LW_Plea_RefugeJoined".Translate(p.Named("PAWN")), p, MessageTypeDefOf.PositiveEvent);
-            }
+            if (l.kind != PleaKind.Refuge || p.Faction != l.faction) return OfferResult.Moot;
+            Roots.JoinRefugee(p, town);
+            if (p.Faction != Faction.OfPlayer) return OfferResult.Retry;
+            Legends.Add(p, "LW_Deed_Refuge".Translate(town.Label).Resolve());
+            home.fame = Mathf.Clamp(home.fame + 0.15f, -1f, 1f);
+            l.faction.TryAffectGoodwillWith(Faction.OfPlayer, 5, canSendMessage: false);
+            Messages.Message("LW_Plea_RefugeJoined".Translate(p.Named("PAWN")), p, MessageTypeDefOf.PositiveEvent);
+            return OfferResult.Done;
+        }
+
+        internal static void Resolve(ChoiceLetter letter, OfferResult result)
+        {
+            if (result == OfferResult.Retry) return;
+            if (result == OfferResult.Moot)
+                Messages.Message("LW_Audit_Moot".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+            Find.LetterStack.RemoveLetter(letter);
         }
     }
 
@@ -150,7 +168,7 @@ namespace LivingWorld
         {
             get
             {
-                if (ArchivedOnly)
+                if (ArchivedOnly || !Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval)
                 {
                     yield return Option_Close;
                     yield break;
@@ -161,8 +179,8 @@ namespace LivingWorld
                 {
                     action = () =>
                     {
-                        VisitorPleas.Accept(this);
-                        Find.LetterStack.RemoveLetter(this);
+                        if (ArchivedOnly || TimeoutPassed) return;
+                        VisitorPleas.Resolve(this, VisitorPleas.TryAccept(this));
                     },
                     resolveTree = true,
                 };

@@ -196,12 +196,13 @@ namespace LivingWorld
             WorldParty band = Riders.PartyOf(f);
             Settlement town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
             NamedArgument pawn = f.pawn.Named("PAWN");
-            TaggedString text = "LW_BountyText".Translate(poster.NameColored.Named("POSTER"), reward.Named("SILVER"), f.name.Named("NAME"), b.roleLabel.Named("ROLE"));
+            TaggedString text = "LW_BountyText".Translate(poster.NameColored.Named("POSTER"), reward.Named("SILVER"), f.name.Named("NAME"), (band == null ? b.roleLabel : "LW_Audit_Warlord".Translate().Resolve()).Named("ROLE"));
             text += band != null
-                ? "LW_BountyRides".Translate(pawn, (band.originName ?? "?").Named("ORIGIN"), (band.Destination?.Label ?? "?").Named("DEST"))
+                ? "LW_Audit_Riding".Translate(pawn)
                 : "LW_BountyAtHome".Translate(pawn, (f.homeName ?? "?").Named("HOME"));
             text += "LW_BountyHow".Translate(pawn, T.bountyDays.Named("DAYS"));
-            LookTargets look = band != null ? new LookTargets(band) : town != null ? new LookTargets(town) : LookTargets.Invalid;
+            LookTargets look = band != null ? WorldParty.VisibleOnLayer(band) ? new LookTargets(band) : LookTargets.Invalid
+                : town != null ? new LookTargets(town) : LookTargets.Invalid;
             Find.LetterStack.ReceiveLetter("LW_BountyLabel".Translate(f.name), text, LetterDefOf.NeutralEvent, look, poster);
             return b;
         }
@@ -593,11 +594,11 @@ namespace LivingWorld
                 {
                     case BountyPhase.Open:
                         WorldParty band = f == null ? null : Riders.PartyOf(f);
-                        m.what = "LW_Matter_Bounty".Translate(poster, silver, name, b.roleLabel.Named("ROLE")).Resolve();
-                        if (band != null) m.what += "LW_Matter_BountyRides".Translate((band.originName ?? "?").Named("ORIGIN")).Resolve();
+                        m.what = "LW_Matter_Bounty".Translate(poster, silver, name, (band == null ? b.roleLabel : "LW_Audit_Warlord".Translate().Resolve()).Named("ROLE")).Resolve();
+                        if (band != null) m.what += "LW_Audit_BountyRides".Translate().Resolve();
                         m.dueTick = b.deadlineTick;
                         m.due = "LW_Matter_Left".Translate(Left(b.deadlineTick - now)).Resolve();
-                        m.target = band != null ? new GlobalTargetInfo(band) : f?.pawn != null && f.pawn.Spawned ? new GlobalTargetInfo(f.pawn) : home;
+                        m.target = band != null ? WorldParty.VisibleOnLayer(band) ? new GlobalTargetInfo(band) : GlobalTargetInfo.Invalid : f?.pawn != null && f.pawn.Spawned ? new GlobalTargetInfo(f.pawn) : home;
                         break;
                     case BountyPhase.Held:
                         m.what = "LW_Matter_BountyHeld".Translate(name, poster, silver).Resolve();

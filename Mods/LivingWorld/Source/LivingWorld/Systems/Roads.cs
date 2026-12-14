@@ -237,15 +237,45 @@ namespace LivingWorld
                 st.Add(e);
             }
             else e.written = def.defName;
-            if (routeId >= 0 && st.Route(routeId) is RoadRoute r && !e.claims.Contains(routeId))
-            {
-                e.claims.Add(routeId);
-                r.claimed.Add(key);
-            }
+            if (routeId >= 0 && st.Route(routeId) is RoadRoute r) Claim(e, r);
             if (player) e.player = true;
             StatEdgesLaid++;
             if (player) StatPlayerEdges++;
             return LayResult.Changed;
+        }
+
+        private static void Claim(RoadEdge edge, RoadRoute route)
+        {
+            if (!edge.claims.Contains(route.id)) edge.claims.Add(route.id);
+            if (!route.claimed.Contains(edge.key)) route.claimed.Add(edge.key);
+        }
+
+        // A free crossing can share maintenance only while both ends still carry our recorded grade.
+        private static void ClaimExisting(RoadState st, RoadRoute route, int a, int b)
+        {
+            RoadEdge edge = st.Edge(EdgeKey(a, b));
+            if (edge == null || edge.player || edge.WrittenDef is not RoadDef written
+                || route.Def is not RoadDef required || Level(written) < Level(required)) return;
+            PlanetLayer surface = Surface();
+            if (Buildable(surface, a, b) && RawLink(TileAt(surface, a), b) == written && RawLink(TileAt(surface, b), a) == written)
+                Claim(edge, route);
+        }
+
+        /// <summary>
+        /// Only legacy saves lack shared claims. On current saves a missing claim can be intentional: another route
+        /// upgraded a link later, or this route already relinquished it during decay. The saved ledger wins there.
+        /// </summary>
+        internal static void ReconcileClaims(RoadState st)
+        {
+            if (st?.migrateClaims != true || LivingWorldMod.PreparingForRemoval || LivingWorldComponent.Instance?.preparedForRemoval == true) return;
+            foreach (RoadRoute route in st.routes)
+            {
+                if (route?.tiles == null || (!route.Building && route.state != RouteState.Finished)) continue;
+                int end = route.tiles.Count - 1;
+                if (route.Building) end = System.Math.Min(end, route.next);
+                for (int i = 0; i < end; i++) ClaimExisting(st, route, route.tiles[i], route.tiles[i + 1]);
+            }
+            st.migrateClaims = false;
         }
 
         /// <summary>The road one step below, down to nothing: stone → dirt road → dirt path → none (anything else: none).</summary>

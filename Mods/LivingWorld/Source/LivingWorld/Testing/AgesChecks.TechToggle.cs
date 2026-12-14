@@ -164,11 +164,12 @@ namespace LivingWorld.Testing
             TechExpect(learners.All(x => x.techBonus > 0), "fixture: the test advance gave no faction a bonus");
             // The towns of those factions sit at what they feed at the higher tech; the others are left as they are.
             var raised = new Dictionary<CompSettlementLife, (float capacity, float population)>();
-            var starving = new HashSet<CompSettlementLife>(); // empty stores before the reset: its famine is not the reset's
+            CommodityDef food = LWDefOf.LW_Food;
             foreach (CompSettlementLife s in comp.factionStates.Where(x => x.techBonus > 0).SelectMany(x => x.settlements).Where(s => s.initialized))
             {
-                if (s.famineDays > 0 || s.Stock(LWDefOf.LW_Food) <= 0f) starving.Add(s);
                 s.population = Mathf.Max(Tuning.T.minPopulation, s.populationCapacity * SettlementEconomy.FoodEquilibrium(s));
+                // Give the raised population two days' food. A small or blighted town's old stores can run out even with a correct reset.
+                s.stock[food.index] = 2f * s.DailyConsumption(food);
                 s.famineDays = 0;
                 s.hunger = 0f;
                 raised[s] = (s.populationCapacity, s.population);
@@ -191,6 +192,12 @@ namespace LivingWorld.Testing
             foreach (CompSettlementLife s in comp.factionStates.SelectMany(x => x.settlements).Where(s => s.initialized))
                 TechExpect(s.population <= s.populationCapacity + 0.001f, $"reset: {s.Settlement.Label} has {s.population:0} people, its capacity is {s.populationCapacity:0}");
             TechExpect(untouched.All(u => u.Key.population == u.Value), "reset: a town of a faction that had no bonus changed size");
+            foreach (CompSettlementLife s in raised.Keys)
+            {
+                float fed = Mathf.Max(Tuning.T.minPopulation, s.populationCapacity * SettlementEconomy.FoodEquilibrium(s));
+                float expected = Mathf.Min(raised[s].population, fed);
+                TechExpect(Mathf.Approximately(s.population, expected), $"reset: {s.Settlement.Label} has {s.population:0} people, expected {expected:0} at food equilibrium");
+            }
             List<CompSettlementLife> brought = raised.Keys.Where(s => s.population < raised[s].population).ToList();
             TechExpect(brought.Count > 0 && brought.Count == shrunk, $"reset: {brought.Count} towns came down, {shrunk} reported (a fixture without a town above the new capacity proves no clamp)");
             // No famine wave: the clamped towns live on for days (the town economy alone, as the daily step runs it).
@@ -198,11 +205,11 @@ namespace LivingWorld.Testing
             for (int day = 0; day < FamineDays; day++)
                 foreach (CompSettlementLife s in brought)
                     SettlementEconomy.DailyStep(s, comp.StateFor(s.Settlement.Faction), 1f, atWar: false);
-            foreach (CompSettlementLife s in brought.Where(s => !starving.Contains(s)))
+            foreach (CompSettlementLife s in brought)
                 TechExpect(s.famineDays < 3 && s.population >= 0.9f * after[s],
                     $"reset: {s.Settlement.Label} fell from {after[s]:0} to {s.population:0} with {s.famineDays} famine days in {FamineDays} days");
             Log.Message($"[LivingWorld:test] ages tech toggle: reset {lowered} factions to their kind's level, {shrunk} of {raised.Count} towns brought down ({brought.Sum(s => raised[s].population - after[s]):0} people), "
-                + $"{brought.Count(s => s.famineDays > 0 && !starving.Contains(s))} fed towns in famine after {FamineDays} days ({starving.Count} towns were starving before the reset)");
+                + $"{brought.Count(s => s.famineDays > 0)} towns in famine after {FamineDays} days");
         }
     }
 }

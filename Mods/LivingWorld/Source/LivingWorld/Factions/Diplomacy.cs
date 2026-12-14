@@ -77,14 +77,17 @@ namespace LivingWorld
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
             Reconcile(comp);
-            if (!LivingWorldMod.Settings.simulateDiplomacy) return;
-            Claims.Rebuild(comp);
-            var states = new List<FactionState>();
-            foreach (FactionState fs in comp.factionStates)
-                if (fs.faction != null && Diplomatic(fs.faction) && fs.settlements.Count > 0) states.Add(fs);
-            for (int i = 0; i < states.Count; i++)
-                for (int j = i + 1; j < states.Count; j++)
-                    PairDay(comp, states[i], states[j], pace);
+            if (LivingWorldMod.Settings.simulateDiplomacy)
+            {
+                Claims.Rebuild(comp);
+                var states = new List<FactionState>();
+                foreach (FactionState fs in comp.factionStates)
+                    if (fs.faction != null && Diplomatic(fs.faction) && fs.settlements.Count > 0) states.Add(fs);
+                for (int i = 0; i < states.Count; i++)
+                    for (int j = i + 1; j < states.Count; j++)
+                        PairDay(comp, states[i], states[j], pace);
+            }
+            // Contact affects learning even when diplomatic drift is switched off.
             foreach (PairValue p in comp.tradeLinks) p.value *= Mathf.Pow(0.97f, pace);
             comp.tradeLinks.RemoveAll(p => p.value < 1f);
         }
@@ -486,11 +489,7 @@ namespace LivingWorld
             }
             if (sa != null) sa.warWeariness *= 0.5f;
             if (so != null) so.warWeariness *= 0.5f;
-            if (war != null)
-            {
-                war.endTicks = SimClock.Now;
-                war.ended = true;
-            }
+            if (war != null) EndWar(war, null);
             ChronicleEventDef def = LWChronicleDefOf.LW_PeaceMade;
             comp.chronicle.Record(def, def.text.Formatted(asker.Name.Named("A"), other.Name.Named("B"), terms.Named("TERMS")).Resolve(), asker, other,
                 causeId: war?.chronicleId ?? -1);
@@ -511,7 +510,8 @@ namespace LivingWorld
             if (w.chronicleId < 0) return 0;
             int n = 0;
             foreach (ChronicleEntry e in comp.chronicle.entries)
-                if (e.causeId == w.chronicleId && (e.def == LWChronicleDefOf.LW_SettlementCaptured || e.def == LWChronicleDefOf.LW_SettlementRazed || e.def == LWChronicleDefOf.LW_SettlementReclaimed)) n++;
+                if (e.causeId == w.chronicleId && w.Between(e.factionA, e.factionB)
+                    && (e.def == LWChronicleDefOf.LW_SettlementCaptured || e.def == LWChronicleDefOf.LW_SettlementRazed || e.def == LWChronicleDefOf.LW_SettlementReclaimed)) n++;
             return n;
         }
 
@@ -532,7 +532,7 @@ namespace LivingWorld
             }
             if (reason == null || w.ancient) return;
             ChronicleEventDef def = LWChronicleDefOf.LW_WarEnded;
-            comp.chronicle.Record(def, def.text.Formatted(w.nameA.Named("A"), w.nameB.Named("B"), reason.Named("REASON")).Resolve(),
+            comp.chronicle.RecordIfAvailable(def, def.text.Formatted(w.nameA.Named("A"), w.nameB.Named("B"), reason.Named("REASON")).Resolve(),
                 comp.FactionById(w.factionA), comp.FactionById(w.factionB), causeId: w.chronicleId);
         }
     }

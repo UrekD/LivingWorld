@@ -19,17 +19,160 @@ namespace LivingWorld
         /// <summary>Called when a party enters a tile (and before it moves on).</summary>
         public static bool TryEncounter(WorldParty p)
         {
-            if (p.kind != LWPartyDefOf.LW_WarBand || p.Faction == null || !p.Faction.HostileTo(Faction.OfPlayer) || p.strength < 30f || Camps.IsCamp(p)) return false; // a camp never intercepts
-            Caravan caravan = null;
-            foreach (Caravan c in Find.WorldObjects.Caravans)
+            if (p == null || p.encounterPending || LongEventHandler.AnyEventNowOrWaiting
+                || !Find.Storyteller.difficulty.allowBigThreats || p.kind == null || p.kind != LWPartyDefOf.LW_WarBand
+                || p.strength < 30f || Camps.IsCamp(p)) return false;
+            World world = Find.World;
+            foreach (Caravan c in world.worldObjects.Caravans)
             {
-                if (!c.IsPlayerControlled || c.Tile != p.Tile) continue;
-                if (Testing.AutoTest.Active && Testing.RoadChecks.IsTestCaravan(c)) continue; // the road job tests' caravans are not ambushed
-                foreach (Pawn x in c.PawnsListForReading)
-                    if (x.RaceProps.Humanlike && !x.Downed) caravan = c;
+                if (c.Tile != p.Tile || !c.IsPlayerControlled) continue;
+                if (Testing.AutoTest.Active && Testing.RoadChecks.IsTestCaravan(c)) continue;
+                var crossing = new Crossing(world, p, p.Faction, c, p.Tile, p.phase, p.originId, p.destinationId,
+                    p.destinationTile, p.mission, p.recordId, p.contextId, p.deferredDef, p.deferredParms, p.strengthPaid, p.strength);
+                if (!crossing.Valid()) continue;
+                if (TestNoMap) return Encounter(p, c);
+                p.encounterPending = true;
+                bool queued = false;
+                try
+                {
+                    LongEventHandler.QueueLongEvent(crossing.Run, "GeneratingMapForNewEncounter", doAsynchronously: false, null);
+                    queued = true;
+                    return true;
+                }
+                finally
+                {
+                    if (!queued)
+                    {
+                        p.encounterPending = false;
+                        p.ResumeCrossing();
+                    }
+                }
             }
-            if (caravan == null || !CaravanIncidentUtility.CanFireIncidentWhichWantsToGenerateMapAt(caravan.Tile)) return false;
-            return Encounter(p, caravan);
+            return false;
+        }
+
+        private sealed record Crossing(World World, WorldParty Band, Faction Sender, Caravan Caravan, PlanetTile Tile,
+            PartyPhase Phase, int Origin, int Destination, PlanetTile Target, byte Mission, int Contract, int ContextId,
+            IncidentDef Incident, IncidentParms Parms, float Paid, float Strength)
+        {
+            internal bool Valid() => World == Find.World && Find.Storyteller.difficulty.allowBigThreats
+                && Sender is { defeated: false } && Band.Faction == Sender && Find.FactionManager.AllFactionsListForReading.Contains(Sender)
+                && Sender.HostileTo(Faction.OfPlayer) && World.worldObjects.Contains(Band) && !Band.Destroyed
+                && WorldParty.All.Contains(Band) && Band.kind == LWPartyDefOf.LW_WarBand && !Camps.IsCamp(Band)
+                && Band.strength == Strength && Strength >= 30 && Band.strengthPaid == Paid && Band.Tile == Tile
+                && Band.phase == Phase && Band.originId == Origin && Band.destinationId == Destination && Band.destinationTile == Target
+                && Band.mission == Mission && Band.recordId == Contract && Band.contextId == ContextId
+                && Band.deferredDef == Incident && ReferenceEquals(Band.deferredParms, Parms)
+                && World.worldObjects.Contains(Caravan) && !Caravan.Destroyed && Caravan.Tile == Tile && Caravan.IsPlayerControlled
+                && Caravan.PawnsListForReading.Any(x => !x.Dead && !x.Downed && x.RaceProps.Humanlike)
+                && Tile.Valid && CaravanIncidentUtility.CanFireIncidentWhichWantsToGenerateMapAt(Tile);
+
+            internal void Run()
+            {
+                List<Pawn> enemies = new();
+                bool committed = false;
+                IncidentContext ctx = null;
+                try
+                {
+                    if (!Valid()) return;
+                    Draw(Band, enemies);
+                    if (enemies.Count == 0 || !Valid()) return;
+                    ctx = Context(Band, Caravan, null, false);
+                    string name = Band.Label;
+                    if (!Valid()) return;
+                    var map = CaravanIncidentUtility.SetupCaravanAttackMap(Caravan, enemies, sendLetterIfRelatedPawns: false);
+                    if (World != Find.World || !enemies.Any(x => x.Spawned && x.Map == map)) return;
+                    committed = true;
+                    Commit(Band, ctx);
+                    if (MakeEncounterLord(Sender, map, enemies, ctx) == null)
+                        throw new System.InvalidOperationException("Encounter lord missing after entry");
+                    Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
+                    Announce(Sender, enemies, ctx, name, Parms != null);
+                }
+                catch (System.Exception ex)
+                {
+                    LWLog.Warning($"Encounter setup interrupted for band {Band.ID}: {ex}");
+                }
+                finally
+                {
+                    try
+                    {
+                        if (World == Find.World)
+                        {
+                            if (!committed && enemies.Any(x => x.Spawned))
+                            {
+                                committed = true;
+                                Commit(Band, ctx);
+                            }
+                            if (!committed && Band.Spawned && !Band.Destroyed) Band.ResumeCrossing();
+                            foreach (Pawn x in enemies)
+                                if (!x.Spawned && !x.Destroyed && x.holdingOwner == null && !World.worldPawns.Contains(x))
+                                    World.worldPawns.PassToWorld(x, PawnDiscardDecideMode.Discard);
+                        }
+                    }
+                    finally { Band.encounterPending = false; }
+                }
+            }
+        }
+
+        private static void Draw(WorldParty p, List<Pawn> enemies)
+        {
+            Faction f = p.Faction;
+            var parms = new PawnGroupMakerParms
+            {
+                groupKind = PawnGroupKindDefOf.Combat,
+                faction = f,
+                points = System.Math.Max(p.strength, f.def.MinPointsToGeneratePawnGroup(PawnGroupKindDefOf.Combat)),
+                tile = p.Tile,
+                generateFightersOnly = true,
+            };
+            // A draw can come up empty with no error (a group maker whose options all weigh nothing for these parms): draw again before giving up.
+            int draw = 0;
+            while (draw < GroupDraws && enemies.Count == 0)
+            {
+                if (TestEmptyDraws <= 0) enemies.AddRange(PawnGroupMakerUtility.GeneratePawns(parms));
+                if (TestEmptyDraws > 0) TestEmptyDraws--;
+                draw++;
+            }
+            LastDraws = draw;
+            if (draw > 1 && Testing.AutoTest.Active) LWLog.Message($"[encounter] group of {f.Name}: {draw - 1} empty draw(s) before {enemies.Count} pawns");
+        }
+
+        private static IncidentContext Context(WorldParty p, Caravan caravan, Settlement relieved, bool camp)
+        {
+            return new IncidentContext
+            {
+                kind = ContextKind.Raid,
+                originId = p.originId,
+                originName = p.originName,
+                factionId = p.Faction.loadID,
+                partyId = p.ID,
+                strengthPaid = !camp && relieved == null ? Bridge.InterceptionCredit(p) : p.strengthPaid,
+                raidShareAssigned = !camp && relieved == null,
+                points = p.strength,
+                createdTicks = Find.TickManager.TicksGame,
+                mapLabel = caravan.Label,
+                defendedTownId = relieved?.ID ?? -1,
+                lw_figureId = p.lw_figureId,
+                campPartyId = camp ? p.ID : -1,
+            };
+        }
+
+        private static void Commit(WorldParty p, IncidentContext ctx)
+        {
+            LastContext = ctx;
+            p.deferredParms = null;
+            StatEncounters++;
+            p.Disband();
+        }
+
+        private static void Announce(Faction f, List<Pawn> enemies, IncidentContext ctx, string partyLabel, bool wasRaid)
+        {
+            TaggedString text = "LW_Audit_Encounter".Translate(ctx.mapLabel.Named("CARAVAN"), partyLabel.Named("PARTY"));
+            if (wasRaid) text += "\n\n" + "LW_InterceptStoppedRaid".Translate();
+            Find.LetterStack.ReceiveLetter("LW_InterceptLabel".Translate(), text, LetterDefOf.ThreatBig, enemies, f);
+            ChronicleEventDef def = LWChronicleDefOf.LW_WarBandIntercepted;
+            LivingWorldComponent.Instance.chronicle.Record(def, "LW_Audit_EncounterRecord".Translate(ctx.mapLabel.Named("CARAVAN"), f.Name.Named("FACTION")).Resolve(), Faction.OfPlayer, f, silent: true);
         }
 
         /// <summary>Tries at a group before an encounter gives up (a draw can come up empty).</summary>
@@ -52,42 +195,11 @@ namespace LivingWorld
         internal static bool Encounter(WorldParty p, Caravan caravan, Settlement relieved = null, bool camp = false)
         {
             Faction f = p.Faction;
-            var parms = new PawnGroupMakerParms
-            {
-                groupKind = PawnGroupKindDefOf.Combat,
-                faction = f,
-                points = System.Math.Max(p.strength, f.def.MinPointsToGeneratePawnGroup(PawnGroupKindDefOf.Combat)),
-                tile = p.Tile,
-                generateFightersOnly = true,
-            };
-            // A draw can come up empty with no error (a group maker whose options all weigh nothing for these parms): draw again before giving up.
-            List<Pawn> enemies = null;
-            int draw = 0;
-            while (draw < GroupDraws && (enemies == null || enemies.Count == 0))
-            {
-                enemies = TestEmptyDraws > 0 ? new List<Pawn>() : PawnGroupMakerUtility.GeneratePawns(parms).ToList();
-                if (TestEmptyDraws > 0) TestEmptyDraws--;
-                draw++;
-            }
-            LastDraws = draw;
-            if (draw > 1 && Testing.AutoTest.Active) LWLog.Message($"[encounter] group of {f.Name}: {draw - 1} empty draw(s) before {enemies.Count} pawns");
+            var enemies = new List<Pawn>();
+            Draw(p, enemies);
             if (enemies.Count == 0) return false;
             bool wasRaid = p.deferredParms != null;
-            var ctx = new IncidentContext
-            {
-                kind = ContextKind.Raid,
-                originId = p.originId,
-                originName = p.originName,
-                factionId = f.loadID,
-                partyId = p.ID,
-                strengthPaid = p.strengthPaid,
-                points = p.strength,
-                createdTicks = Find.TickManager.TicksGame,
-                mapLabel = caravan.Label,
-                defendedTownId = relieved?.ID ?? -1,
-                lw_figureId = p.lw_figureId,
-                campPartyId = camp ? p.ID : -1,
-            };
+            var ctx = Context(p, caravan, relieved, camp);
             string partyLabel = p.Label;
             int strength = Mathf.RoundToInt(p.strength), line = Mathf.RoundToInt(Sieges.BrokenLine(p.strength));
             if (camp)
@@ -97,9 +209,7 @@ namespace LivingWorld
             }
             else if (relieved == null)
             {
-                p.deferredParms = null;
-                p.Disband();
-                StatEncounters++;
+                Commit(p, ctx);
             }
             else
             {
@@ -128,12 +238,7 @@ namespace LivingWorld
                         relieved.Label.Named("TOWN"), strength.Named("STRENGTH"), line.Named("LINE")), LetterDefOf.ThreatBig, enemies, f);
                     return; // no chronicle entry for an attack: only its outcome is written down
                 }
-                TaggedString text = "LW_InterceptText".Translate(caravan.Label.Named("CARAVAN"), partyLabel.Named("PARTY"), (ctx.originName ?? "?").Named("ORIGIN"));
-                if (wasRaid) text += "\n\n" + "LW_InterceptStoppedRaid".Translate();
-                Find.LetterStack.ReceiveLetter("LW_InterceptLabel".Translate(), text, LetterDefOf.ThreatBig, enemies, f);
-                ChronicleEventDef def = LWChronicleDefOf.LW_WarBandIntercepted;
-                LivingWorldComponent.Instance.chronicle.Record(def, def.text.Formatted(caravan.Label.Named("CARAVAN"), f.Name.Named("FACTION"),
-                    (ctx.originName ?? "?").Named("ORIGIN")).Resolve(), Faction.OfPlayer, f, silent: true);
+                Announce(f, enemies, ctx, partyLabel, wasRaid);
             }, "GeneratingMapForNewEncounter", doAsynchronously: false, null);
             return true;
         }
@@ -142,6 +247,7 @@ namespace LivingWorld
         internal static Lord MakeEncounterLord(Faction f, Map map, List<Pawn> enemies, IncidentContext ctx)
         {
             Lord lord;
+            var previous = Bridge.Scope;
             Bridge.Scope = ctx;
             try
             {
@@ -149,13 +255,13 @@ namespace LivingWorld
             }
             finally
             {
-                Bridge.Scope = null;
+                Bridge.Scope = previous;
             }
             if (Bridge.ContextOf(lord) is IncidentContext made)
             {
                 float sum = 0f;
                 foreach (Pawn x in lord.ownedPawns) sum += x.kindDef?.combatPower ?? 40f; // after a warlord swap, with Notify_PawnExited's metric
-                made.generatedPower = sum;
+                made.generatedPower = sum + made.exitedPower;
             }
             else if (ctx.defendedTownId >= 0) LWLog.ErrorOnce("encounter: no context for the lord of a relief", 0x4c570b01); // its outcome is lost (the siege resumes by itself)
             else if (ctx.campPartyId >= 0) LWLog.ErrorOnce("encounter: no context for the lord of a camp attack", 0x4c570b04); // its outcome is lost (the camp's engaged marker times out)

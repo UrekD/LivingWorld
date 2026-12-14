@@ -1,0 +1,281 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using Verse;
+using Verse.AI.Group;
+
+namespace LivingWorld.Testing
+{
+    public static partial class UiTour
+    {
+        private static Action releaseCourier;
+        static partial void AddCourierSteps(List<(string, Action)> steps)
+        {
+            foreach (string view in new[] { "quote", "kin", "carry", "movement", "loss", "return" })
+                steps.Add(("courier-" + view, () => CourierView(view)));
+        }
+
+        static partial void CleanUpCourier()
+        {
+            Action cleanup = releaseCourier;
+            releaseCourier = null;
+            cleanup?.Invoke();
+        }
+
+        private static Action sampleCourier;
+        private static void CourierRepaint()
+        {
+            if (UnityEngine.Event.current?.type == UnityEngine.EventType.Repaint) sampleCourier?.Invoke();
+        }
+
+        // Replay the same label layout, drawing and hovered tooltip with the live provider and
+        // a frozen control. Use an offscreen label so the measured view remains unobscured.
+        private static void TimeCourierView(string view, Func<string> read, Func<string> hover, Action verify = null)
+        {
+            const int count = 200;
+            string control = read(), tip = hover();
+            void Draw(string value, string description)
+            {
+                float height = Text.CalcHeight(value,360f);
+                Widgets.Label(new UnityEngine.Rect(-500f,0f,360f,height),value);
+                var mouse = UnityEngine.Event.current.mousePosition;
+                TooltipHandler.TipRegion(new UnityEngine.Rect(mouse.x-2,mouse.y-2,4,4),description);
+            }
+            Action baseline = () => Draw(control,tip), active = () => Draw(read(),hover());
+            var harmony = new Harmony(LivingWorldStartup.HarmonyId + ".couriertour");
+            var repaint = AccessTools.Method(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI));
+            harmony.Patch(repaint,postfix:new HarmonyMethod(typeof(UiTour),nameof(CourierRepaint)));
+            var prior = releaseCourier;
+            releaseCourier = () =>
+            {
+                sampleCourier = null;
+                try { harmony.UnpatchAll(harmony.Id); }
+                finally { prior?.Invoke(); }
+            };
+            var rng = AccessTools.Field(typeof(Rand),"iterations");
+            var searches = AccessTools.Field(typeof(WorldParty),"admissions");
+            var elapsed = new double[count];
+            var allocated = new long[count];
+            int i = -10;
+            Exception failure = null;
+            static (long time,long space) Run(Action callback)
+            {
+                long space = GC.GetAllocatedBytesForCurrentThread();
+                long then = System.Diagnostics.Stopwatch.GetTimestamp();
+                callback();
+                return (System.Diagnostics.Stopwatch.GetTimestamp() - then, GC.GetAllocatedBytesForCurrentThread() - space);
+            }
+            sampleCourier = () =>
+            {
+                if (i == count || failure != null) return;
+                try
+                {
+                    object before = rng.GetValue(null), admitted = searches.GetValue(null);
+                    var off = Run(baseline);
+                    var on = Run(active);
+                    if (!Equals(before,rng.GetValue(null)) || !Equals(admitted,searches.GetValue(null)))
+                        throw new InvalidOperationException("courier repaint drew RNG or searched");
+                    if (i >= 0)
+                    {
+                        elapsed[i] = (on.time - off.time) * 1000d / System.Diagnostics.Stopwatch.Frequency;
+                        allocated[i] = on.space - off.space;
+                    }
+                    i++;
+                }
+                catch (Exception ex) { failure = ex; }
+            };
+            int previous = i;
+            void AwaitSamples()
+            {
+                if (failure != null) throw failure;
+                // Allow slow software rendering while still timing out a stalled repaint.
+                if (previous != i)
+                {
+                    previous = i;
+                    nextAt = UnityEngine.Time.realtimeSinceStartup + RepaintTimeout;
+                    if (i is 0 or 100) Log.Message($"[LivingWorld:courier] {view} sampled {i}/{count}");
+                }
+                if (i < count) { nextFrame = AwaitSamples; return; }
+                sampleCourier = null;
+                verify?.Invoke();
+                Array.Sort(elapsed);
+                Array.Sort(allocated);
+                Log.Message($"[LivingWorld:courier] repaint {view} n={count} ms={elapsed[100]:F6}/{elapsed[190]:F6}/{elapsed[^1]:F6} bytes={allocated[100]}/{allocated[190]}/{allocated[^1]} searches=0 draws=0");
+                // Count a breach as a tour error while still capturing the offending frame.
+                if (elapsed[190] > .5 || allocated[190] > 16384) Log.Error("[LivingWorld:courier] repaint budget exceeded for " + view);
+            }
+            // Loading the planet for the first time on software Vulkan can take
+            // longer than a steady repaint. The game's frame watchdog still applies.
+            nextAt = UnityEngine.Time.realtimeSinceStartup + 3 * RepaintTimeout;
+            nextFrame = AwaitSamples;
+        }
+
+        private static Dialog_MessageBox OpenCollection(Corpse body, Pawn trader)
+        {
+            string key = trader == null ? "Kin" : "Hire";
+            Command_Action command = body.GetGizmos().OfType<Command_Action>()
+                .Single(c => !c.Disabled && c.defaultLabel == Couriers.Text(key));
+            if (string.IsNullOrEmpty(command.defaultDesc)) throw new InvalidOperationException("Missing collection tooltip");
+            command.action();
+            if (trader != null)
+            {
+                var menu = Find.WindowStack.FloatMenu ?? throw new InvalidOperationException("Missing traders");
+                var options = (List<FloatMenuOption>)AccessTools.Field(typeof(FloatMenu),"options").GetValue(menu);
+                var choice = options.Single(o => !o.Disabled && o.Label.Contains(trader.LabelShort) && o.Label.Contains(trader.Faction.Name));
+                menu.Close();
+                choice.action();
+            }
+            if (WarDead.For(body.InnerPawn) is WarDeadRecord record && Couriers.Retrying(record.id))
+            {
+                Find.TickManager.DoSingleTick();
+                body.GetGizmos().OfType<Command_Action>().Single(c => !c.Disabled && c.defaultLabel == Couriers.Text("RetryLabel")).action();
+            }
+            return Find.WindowStack.WindowOfType<Dialog_MessageBox>() ?? throw new InvalidOperationException("No courier quote");
+        }
+
+        private static void CheckJourney(WorldParty party, Pawn collector = null)
+        {
+            bool dev = Prefs.DevMode;
+            string normal = party.Label + party.GetInspectString();
+            try
+            {
+                foreach (bool debug in new[] { false, true, false })
+                {
+                    Prefs.DevMode = debug;
+                    Matter row = LivingWorld.OpenMatters.Build(Find.TickManager.TicksGame).Single(m => m.kind == MatterKind.WarDead && m.sortId == party.recordId);
+                    if (collector == null ? row.target.WorldObject != party : row.target.Thing != collector)
+                        throw new InvalidOperationException("Wrong courier jump");
+                    if (normal != party.Label + party.GetInspectString() || row.due != Couriers.Status(party) || row.what != party.Label ||
+                        party.GetGizmos().OfType<Command_Action>().Count(g => g.defaultLabel == Couriers.Text("CallOff")) != (collector == null ? 0 : 1))
+                        throw new InvalidOperationException("Inconsistent public courier terms or actions");
+                }
+            }
+            finally { Prefs.DevMode = dev; }
+        }
+
+        private static void CourierView(string view)
+        {
+            if (!AutoTest.BridgeFiredForTour)
+            {
+                nextFrame = () => CourierView(view);
+                return;
+            }
+            CleanUpWarDead();
+            CleanUpCourier();
+            CloseDialogs();
+            Find.MainTabsRoot.EscapeCurrentTab(playSound:false);
+            CameraJumper.TryHideWorld();
+            Map map = Neighbourhood.Home;
+            var comp = LivingWorldComponent.Instance;
+            var oldSpeed = Find.TickManager.CurTimeSpeed;
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+            var prior = Find.Archive.ArchivablesListForReading.OfType<Letter>().Concat(Find.LetterStack.LettersListForReading).ToHashSet();
+            var before = comp.figures.ToHashSet();
+            var towns = Find.WorldObjects.Settlements.Where(s => s.Spawned && s.Tile.Layer == map.Tile.Layer && s.Faction is { defeated:false }
+                && FactionState.IsSimulated(s.Faction) && !s.Faction.def.permanentEnemy && !s.Faction.HostileTo(Faction.OfPlayer)
+                && Find.WorldReachability.CanReach(map.Tile,s.Tile)).OrderBy(s => Find.WorldGrid.ApproxDistanceInTiles(s.Tile,map.Tile)).ToList();
+            Faction carrier = towns.First(s => s.Faction.def.caravanTraderKinds?.Any(k => k.permitRequiredForTrading == null && k.tradeCurrency == TradeCurrency.Silver) == true).Faction;
+            Settlement town = towns.First(s => s.Faction != carrier && !s.Faction.HostileTo(carrier) && !carrier.HostileTo(s.Faction));
+            WarDeadRecord r = CourierChecks.MakeAsk(town);
+            Corpse body = WarDead.BodyOf(r);
+            body.SetForbidden(false,false);
+            var silver = ThingMaker.MakeThing(ThingDefOf.Silver);
+            silver.stackCount = 500;
+            GenSpawn.Spawn(silver,CellFinder.RandomClosewalkCellNear(body.Position,map,5),map);
+            silver.SetForbidden(false,false);
+            var party = default(WorldParty);
+            var people = new List<Pawn>();
+            releaseCourier = () =>
+            {
+                Couriers.Decline();
+                CloseDialogs();
+                if (party?.Spawned == true) party.Destroy();
+                foreach (Pawn p in people)
+                    if (p.Spawned) p.ExitMap(false,Rot4.North);
+                if (WarDead.For(r.pawn) == r) WarDead.End(r,WarDeadEnd.Off);
+                if (!body.Destroyed) body.Destroy();
+                if (!silver.Destroyed) silver.Destroy();
+                comp.figures.RemoveAll(f => !before.Contains(f) && f.pawn == r.pawn);
+                Figures.ResetCache();
+                foreach (Letter l in Find.LetterStack.LettersListForReading.Where(l => !prior.Contains(l)).ToList()) Find.LetterStack.RemoveLetter(l);
+                foreach (Letter l in Find.Archive.ArchivablesListForReading.OfType<Letter>().Where(l => !prior.Contains(l)).ToList()) Find.Archive.Remove(l);
+                Find.TickManager.CurTimeSpeed = oldSpeed;
+            };
+            Pawn trader = view == "kin" ? null : CourierChecks.Visit(carrier,body);
+            if (trader != null) people.AddRange(trader.GetLord().ownedPawns);
+            CameraJumper.TryJumpAndSelect(body);
+            Find.TickManager.DoSingleTick();
+            Dialog_MessageBox box = OpenCollection(body,trader);
+            if (view is "kin" or "quote")
+            {
+                int funds = Demands.ColonySilver(map);
+                box.buttonBAction();
+                box.Close();
+                if (Couriers.For(r.id) != null || Demands.ColonySilver(map) != funds || !body.Spawned)
+                    throw new InvalidOperationException("Decline changed the booking");
+                Find.TickManager.DoSingleTick();
+                var quote = OpenCollection(body,trader);
+                TimeCourierView(view, () => quote.text.ToString(), () => CourierOffers.Commands(body).OfType<Command_Action>()
+                    .Single(g => g.defaultLabel == Couriers.Text(view == "kin" ? "Kin" : "Hire")).Desc);
+                return;
+            }
+            box.buttonAAction();
+            box.Close();
+            party = Couriers.For(r.id) ?? throw new InvalidOperationException("No booking");
+            for (int i = 0; i < 30000 && party.Spawned && party.courier.Local; i++)
+            {
+                Find.TickManager.DoSingleTick();
+                if (view == "carry" && trader.carryTracker.CarriedThing == body)
+                {
+                    CheckJourney(party,trader);
+                    CameraJumper.TryJumpAndSelect(trader);
+                    TimeCourierView(view, () => trader.jobs.curDriver.GetReport(), () => Couriers.Status(party));
+                    return;
+                }
+            }
+            if (!party.Spawned || party.courier.stage != TripStage.Delivering || Couriers.Cargo(party.courier) != body)
+                throw new InvalidOperationException("No verified courier departure");
+            if (view == "movement")
+            {
+                for (int i = 0; i < 800; i++) Find.TickManager.DoSingleTick();
+                CheckJourney(party);
+                CameraJumper.TryShowWorld();
+                CameraJumper.TryJumpAndSelect(party);
+                var settings = LivingWorldMod.Stored;
+                var previous = settings.overlayMode;
+                var cleanup = releaseCourier;
+                releaseCourier = () =>
+                {
+                    try { WorldOverlay.ApplyMode(settings, previous, null, true); }
+                    finally { cleanup(); }
+                };
+                WorldOverlay.ApplyMode(settings, WorldOverlayMode.Movement, null, true);
+                TimeCourierView(view, party.GetInspectString, () => party.Label, () =>
+                {
+                    var layer = WorldDrawLayer_LWMovement.ForCurrentWorld();
+                    var s = layer.Snapshot;
+                    int i = s.IndexOf(party, false);
+                    string header = "LW_Movement_Count".Translate("LW_Movement_Kind_Merchants".Translate().Resolve(), s.Count(MovementKind.Merchants)).Resolve();
+                    if (i < 0 || s.Entries[i].Kind != MovementKind.Merchants || s.ShowDebug || !layer.PublicDrawn
+                        || !s.Legend.VisibleRows.Contains(header) || !layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == i && r.MarkerVertices > 0))
+                        throw new InvalidOperationException("Missing courier on the public movement layer or legend");
+                });
+                return;
+            }
+            if (view == "loss") Couriers.Lost(party,"Robbery");
+            else
+            {
+                party.Tile = town.Tile;
+                Couriers.Arrive(party);
+            }
+            var receipt = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>()
+                .FirstOrDefault(l => !prior.Contains(l) && l.Text.ToString().Contains(r.name) && l.def == (view == "loss" ? LetterDefOf.NegativeEvent : LetterDefOf.PositiveEvent));
+            if (receipt == null) throw new InvalidOperationException("Missing courier outcome");
+            receipt.OpenLetter();
+            TimeCourierView(view, () => receipt.Text.ToString(), () => receipt.Label.ToString());
+        }
+    }
+}

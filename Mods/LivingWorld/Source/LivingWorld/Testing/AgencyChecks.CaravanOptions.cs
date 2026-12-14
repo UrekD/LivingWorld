@@ -202,7 +202,8 @@ namespace LivingWorld.Testing
 
         private static string MarketHint(SellRow row) => Plain("LW_Market_Better".Translate(row.town.Settlement.Label.Named("TOWN"),
             row.factor.ToString("F2").Named("FACTOR"), row.good.label.Named("GOOD"),
-            row.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA")).Resolve());
+            row.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"), (row.note ?? "").Named("NOTE"),
+                    GenDate.DateFullStringAt(GenTicks.TicksAbs, Find.WorldGrid.LongLatOf(row.town.Settlement.Tile)).Named("DATE")).Resolve());
 
         private static int ExpectedRough(PlanetTile a, PlanetTile b, float speed) =>
             Mathf.RoundToInt(Find.WorldGrid.ApproxDistanceInTiles(a, b) * (3300f * 1.3f) / speed);

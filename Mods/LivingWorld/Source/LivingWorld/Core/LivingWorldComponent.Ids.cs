@@ -37,7 +37,7 @@ namespace LivingWorld
             {
                 if (obj is Caravan caravan && caravan.GetComponent<CompRoadBuilder>()?.JobId >= nextId) return true;
                 if (obj is not WorldParty p) continue;
-                if (p.contextId >= nextId || p.lw_figureId >= nextId) return true;
+                if (p.contextId >= nextId || p.courier != null && p.recordId >= nextId || p.lw_figureId >= nextId) return true;
                 // A homeguard envoy stores the attacking band's vanilla world-object ID here.
                 if (p.recordId >= nextId && p.kind != null && (p.kind == LWPartyDefOf.LW_WarBand || p.kind == LWPartyDefOf.LW_Tribute
                     || p.kind == LWPartyDefOf.LW_Envoy && (EnvoyMission)p.mission == EnvoyMission.PlayerHireBand)) return true;

@@ -41,7 +41,7 @@ namespace LivingWorld
                     sb.AppendLine().Append("LW_Inspect_Order".Translate(f.commissionCount, Commissions.LabelFor(f.commissionDef, f.commissionCount), Mathf.Max(0, f.commissionDue - Find.TickManager.TicksGame).ToStringTicksToPeriod(), f.commissionPrice));
                 if (PurchaseOrders.InspectLine(f) is string purchase) sb.AppendLine().Append(purchase);
             }
-            else if (p.Faction.leader == p && comp.StateFor(p.Faction) is FactionState fs && fs.rulerTraits.Count > 0)
+            else if (p.Faction.leader == p && comp.ExistingStateFor(p.Faction) is FactionState fs && fs.rulerTraits.Count > 0)
             {
                 sb.AppendLine().Append("LW_Inspect_Ruler".Translate(Rulers.TraitsLabel(fs), Rulers.GoalLabel(comp, fs)));
                 string knows = KnownColonists(p.Map, fs.rulerFriends);

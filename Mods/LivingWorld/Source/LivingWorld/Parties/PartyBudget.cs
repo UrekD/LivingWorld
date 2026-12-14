@@ -1,4 +1,5 @@
 using UnityEngine;
+using Verse;
 
 namespace LivingWorld
 {
@@ -11,6 +12,16 @@ namespace LivingWorld
 
         internal static bool CanMake(PartyKindDef kind) => BaseReady && LivingWorldComponent.Instance?.CanAllocate == true && kind?.UsableWorker == true;
 
+        internal static bool CanLaunchPlayer(PartyKindDef kind) => CanMake(kind) && !LivingWorldMod.PreparingForRemoval
+            && LivingWorldMod.Settings.worldParties && WorldParty.All.Count < LivingWorldMod.Settings.maxParties;
+
+        internal static string PlayerBlocker()
+        {
+            if (!LivingWorldMod.Settings.worldParties) return "LW_Audit_Off".Translate().Resolve();
+            if (!CanMake(LWPartyDefOf.LW_Envoy) || LivingWorldMod.PreparingForRemoval) return "LW_Party_WorkerUnavailable".Translate().Resolve();
+            return CanLaunchPlayer(LWPartyDefOf.LW_Envoy) ? null : "LW_Audit_Full".Translate().Resolve();
+        }
+
         internal static void VerifyDefs()
         {
             if (!BaseReady) LWLog.Warning("LW_Party missing or has the wrong world object class; world parties unavailable");
@@ -20,6 +31,7 @@ namespace LivingWorld
             }
             Check(LWPartyDefOf.LW_Merchants, nameof(LWPartyDefOf.LW_Merchants));
             Check(LWPartyDefOf.LW_WarBand, nameof(LWPartyDefOf.LW_WarBand));
+            Check(LWPartyDefOf.LW_KinCollection, nameof(LWPartyDefOf.LW_KinCollection));
             Check(LWPartyDefOf.LW_Visitors, nameof(LWPartyDefOf.LW_Visitors));
             Check(LWPartyDefOf.LW_Envoy, nameof(LWPartyDefOf.LW_Envoy));
             Check(LWPartyDefOf.LW_Settlers, nameof(LWPartyDefOf.LW_Settlers));

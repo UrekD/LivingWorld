@@ -58,6 +58,71 @@ namespace LivingWorld
         private int mattersHour = -1, mattersRevision = -1;
         private float mattersAt;
         private bool mattersBuilt;
+        private bool aidPricing, figuresEnabled;
+        private readonly List<(int id, int town, float left, int deadline, CommodityDef good)> aidRows = new();
+
+        private readonly List<(int figure, int order, int town, OpenMatters.Collection route)> collectionRows = new();
+
+        private readonly List<(int band, int goal, int contract, int owner)> marches = new();
+
+        private readonly List<(WorldParty party, TripStage stage, int destination, bool visible, int collector)> trips = new();
+
+        private bool MattersChanged(int now, bool record)
+        {
+            if (record) marches.Clear();
+            int seen = 0;
+            foreach (var band in WorldParty.All)
+            {
+                if (!OpenMatters.ShowMarch(band)) continue;
+                var key = (band.ID, band.destinationId, band.recordId, band.Destination.Faction.loadID);
+                if (record) marches.Add(key);
+                else if (seen >= marches.Count || marches[seen] != key) return true;
+                seen++;
+            }
+            if (seen != marches.Count) return true;
+            if (record) trips.Clear();
+            seen = 0;
+            foreach (var party in Couriers.Trips)
+            {
+                var load = party.courier;
+                if (load.stage == TripStage.Homeward) continue;
+                var key = (party, load.stage, party.destinationId, party.PublicGoal, load.collectorId);
+                if (record) trips.Add(key);
+                else if (seen >= trips.Count || trips[seen] != key) return true;
+                seen++;
+            }
+            if (seen != trips.Count) return true;
+            var settings = LivingWorldMod.Settings;
+            if (record)
+            {
+                aidPricing = settings.marketPrices;
+                figuresEnabled = settings.figures;
+                aidRows.Clear();
+                collectionRows.Clear();
+            }
+            else if (aidPricing != settings.marketPrices || figuresEnabled != settings.figures) return true;
+            int index = 0;
+            foreach (var request in LivingWorldComponent.Instance.aidRequests)
+            {
+                if (!AidRequests.IsCurrent(request, now)) continue;
+                var row = (request.id, request.settlementId, request.wanted - request.delivered, request.deadlineTicks, request.commodity);
+                if (record) aidRows.Add(row);
+                else if (index >= aidRows.Count || aidRows[index] != row) return true;
+                index++;
+            }
+            if (index != aidRows.Count) return true;
+            index = 0;
+            foreach (var figure in LivingWorldComponent.Instance.figures)
+            {
+                if (figure.commissionDef == null) continue;
+                var town = LivingWorldComponent.WorldObjectById(figure.homeId) as Settlement;
+                var row = (figure.id, figure.commissionId, figure.homeId, OpenMatters.RouteFor(figure, town));
+                if (record) collectionRows.Add(row);
+                else if (index >= collectionRows.Count || collectionRows[index] != row) return true;
+                index++;
+            }
+            return index != collectionRows.Count;
+        }
 
         public override string Label => "LW_Tab_Region".Translate();
 
@@ -178,7 +243,7 @@ namespace LivingWorld
 
         private static float TradeHeaderHeight(Matter m, float width) => Text.CalcHeight(m.groupHeader, width - 16f) + 4f;
 
-        private static bool WrapMatter(Matter m) => m.kind is MatterKind.Aid or MatterKind.Commission;
+        private static bool WrapMatter(Matter m) => m.kind is MatterKind.Aid or MatterKind.Commission or MatterKind.WarDead;
 
         private static (float action, float due) MatterTextHeight(Matter m, float width)
         {
@@ -208,8 +273,10 @@ namespace LivingWorld
             y += PagerHeight;
         }
 
-        private static void DrawMatter(ref float y, float x, float width, Matter m, int i)
+        private void DrawMatter(ref float y, float x, float width, Matter m, int i)
         {
+            if (m.target.WorldObject is WorldParty band && m.kind is MatterKind.Siege or MatterKind.Hire
+                && !OpenMatters.ShowMarch(band)) return;
             var (action, due) = MatterTextHeight(m, width);
             var row = new Rect(x, y, width, action + due + 4f);
             y += row.height + 2f;
@@ -232,7 +299,13 @@ namespace LivingWorld
                 Widgets.DrawHighlight(row);
                 TooltipHandler.TipRegion(row, m.due == null ? m.what : m.what + "\n" + m.due);
             }
-            if (Widgets.ButtonInvisible(row) && OpenMatters.Alive(m.target)) CameraJumper.TryJumpAndSelect(m.target);
+            if (Widgets.ButtonInvisible(row))
+            {
+                int now = Find.TickManager.TicksGame;
+                if (MattersChanged(now, false))
+                    RefreshMatters(now, Time.realtimeSinceStartup, true, LivingWorldComponent.Instance.chronicle.Revision);
+                else if (OpenMatters.Alive(m.target)) CameraJumper.TryJumpAndSelect(m.target);
+            }
         }
 
         private static void DrawFollowed(Rect row, FollowRow r, int i)
@@ -283,7 +356,8 @@ namespace LivingWorld
         internal bool RefreshMatters(int now, float realNow, bool force, int revision)
         {
             int hour = now / GenDate.TicksPerHour;
-            if (!force && mattersBuilt && ((hour == mattersHour && revision == mattersRevision) || realNow - mattersAt < RebuildSeconds)) return false;
+            if (!force && mattersBuilt && !MattersChanged(now, false) && ((hour == mattersHour && revision == mattersRevision) || realNow - mattersAt < RebuildSeconds)) return false;
+            MattersChanged(now, true);
             matterUnits = OpenMatters.BuildRegionUnits(now);
             TurnMattersPage(0);
             mattersHour = hour;

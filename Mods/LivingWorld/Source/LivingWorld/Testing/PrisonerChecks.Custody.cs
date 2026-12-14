@@ -86,13 +86,10 @@ namespace LivingWorld.Testing
                     () => pawn.DeSpawn(), matchPassenger: false);
 
                 void Prepare() => Abroad.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
-                try { Prepare(); }
-                catch (InvalidOperationException ex)
-                {
-                    Require(ReferenceEquals(ex.InnerException, injected) && !Party.Destroyed && Find.WorldObjects.Contains(Party)
-                        && OneOwner(pawn, Stock), "failed preparation did not retain the pawn in its registered party");
-                    Prepare();
-                }
+                Prepare();
+                Require(Party.Spawned && RetryAt(Party) > Find.TickManager.TicksGame && OneOwner(pawn, Stock),
+                    "A3 preparation did not retain the pawn and schedule recovery");
+                Prepare();
                 ThingOwner receiver = pawn.holdingOwner;
                 Require(Party.Destroyed && DeliveredSilver == 37 && (OneOwner(pawn, null) || OneOwner(pawn, Map.GetDirectlyHeldThings())
                     || (IsFixtureCaravan(receiver?.Owner as Caravan) && OneOwner(pawn, receiver))),
@@ -255,6 +252,87 @@ namespace LivingWorld.Testing
                 }
             }
 
+            private void AtRetry(WorldParty party, Action action)
+            {
+                int now = Find.TickManager.TicksGame;
+                Require(RetryAt(party) == now + GenDate.TicksPerHour, "A3 no hourly retry after interrupted payout");
+                try
+                {
+                    Find.TickManager.DebugSetTicksGame(RetryAt(party));
+                    action();
+                }
+                finally { Find.TickManager.DebugSetTicksGame(now); }
+            }
+
+            internal void CheckFailedCaravan()
+            {
+                Pawn pawn = BoardPawn();
+                Arm(pawn, WorldParty.CustodyBoundary.BeforeCaravanInsert, () => Unowned(pawn));
+                Party.Disband();
+                Require(Party.Spawned && OneOwner(pawn, Stock) && pawn.Faction == Faction.OfPlayer
+                    && !Find.WorldObjects.Caravans.Any(IsFixtureCaravan), "A3 failed stage did not restore its passenger");
+                int id = pawn.thingIDNumber;
+                verifyReload = loaded =>
+                {
+                    Pawn rider = loaded.pawns.Single(p => p.thingIDNumber == id);
+                    int letters = Find.LetterStack.LettersListForReading.Count;
+                    loaded.AtRetry(loaded.Party, () => loaded.Party.StepForTest());
+                    Require(loaded.Party.Destroyed && loaded.IsFixtureCaravan(rider.holdingOwner?.Owner as Caravan)
+                        && loaded.OneOwner(rider, rider.holdingOwner) && Find.LetterStack.LettersListForReading.Count == letters + 1,
+                        "A3 expected one caravan and one letter after reload");
+                };
+            }
+
+            internal void CheckCaravanPayment()
+            {
+                var unavailable = Traverse.Create(typeof(WorldParty)).Field("deinitializingMaps").GetValue<HashSet<Map>>();
+                var maps = Find.Maps.Where(m => m.IsPlayerHome && unavailable.Add(m)).ToList();
+                var harmony = new Harmony("urekd.livingworld.test.caravan-payment");
+                try
+                {
+                    Party.phase = PartyPhase.Returning;
+                    Party.silver = ThingDefOf.Silver.stackLimit + 37;
+                    int pay = (int)Party.silver;
+                    if (!Party.HasReceiver)
+                    {
+                        Party.Disband();
+                        Require(Party.Spawned && Party.silver == pay, "no-home balance lost");
+                    }
+                    foreach (var m in maps) unavailable.Remove(m);
+                    var rider = BoardPawn();
+                    foreach (var m in maps) unavailable.Add(m);
+                    Party.ReleaseToWorld();
+                    var inventory = rider.inventory.innerContainer;
+                    int initial = inventory.TotalStackCountOfDef(ThingDefOf.Silver);
+                    int Received() => inventory.TotalStackCountOfDef(ThingDefOf.Silver) - initial;
+                    var fault = new InvalidOperationException("interrupted inventory callback");
+                    stockAdded = (owner, item) =>
+                    {
+                        if (owner != inventory || item.def != ThingDefOf.Silver) return;
+                        stockAdded = null;
+                        Hits++;
+                        Witnessed = owner.Contains(item) && Party.silver == pay;
+                        Party.Disband();
+                        throw fault;
+                    };
+                    harmony.Patch(AccessTools.DeclaredMethod(typeof(ThingOwner), "NotifyAdded"),
+                        postfix: new HarmonyMethod(typeof(CustodyFixture), nameof(AfterStockAdd)));
+                    Exception seen = null;
+                    try { Party.Disband(); }
+                    catch (Exception ex) { seen = ex; }
+                    Require(seen == fault && Party.Spawned && Party.silver == 37 && Received() == pay - 37,
+                        $"reentrant caravan receipt {Received()}/{pay}, pending={Party.silver}, hits={Hits}");
+                    AtRetry(Party, () => Party.StepForTest());
+                    Require(Party.Destroyed && Received() == pay, $"caravan retry received {Received()}/{pay}");
+                }
+                finally
+                {
+                    stockAdded = null;
+                    harmony.UnpatchAll(harmony.Id);
+                    foreach (var m in maps) unavailable.Remove(m);
+                }
+            }
+
             internal void CheckInterruptedSilverPlacement()
             {
                 Pawn pawn = BoardPawn();
@@ -274,6 +352,7 @@ namespace LivingWorld.Testing
                     Hits++;
                     Witnessed = stack.Map == Map && SilverStacks().Any(t => ReferenceEquals(t, stack))
                         && Map.GetDirectlyHeldThings().Any(t => ReferenceEquals(t, stack));
+                    if (Hits == 1) Party.Disband(); // synchronous receiver callback before the outer deduction
                     throw fault;
                 }
 
@@ -285,7 +364,7 @@ namespace LivingWorld.Testing
                 Require(ReferenceEquals(observed, fault), $"silver placement did not propagate the injected exception (paid {DeliveredSilver} of {pay}, balance {Party.silver})");
                 int committed = DeliveredSilver;
                 float unpaid = Party.silver;
-                arrive.Invoke(Party, null);
+                AtRetry(Party, () => arrive.Invoke(Party, null));
                 Log.Message($"[LivingWorld:test] custody silver placement committed={committed} unpaid={unpaid} final={DeliveredSilver} contract={pay}");
                 Require(committed > 0 && committed < pay && unpaid == pay - committed && DeliveredSilver == pay
                     && Party.Destroyed && OneOwner(pawn, Map.GetDirectlyHeldThings()),
@@ -331,7 +410,7 @@ namespace LivingWorld.Testing
                     bool restored = stack?.Map == loaded.Map && loaded.Map.thingGrid.ThingsListAtFast(stack.Position).Contains(stack);
                     int reloadedSilver = loaded.DeliveredSilver;
                     float reloadedBalance = loaded.Party.silver;
-                    arrive.Invoke(loaded.Party, null);
+                    AtRetry(loaded.Party, () => arrive.Invoke(loaded.Party, null));
                     Pawn returned = loaded.pawns.Single(p => p.thingIDNumber == pawnId);
                     Log.Message($"[LivingWorld:test] custody silver lister committed={committed}, unpaid={unpaid}, reloaded={reloadedSilver}/{reloadedBalance}, final={loaded.DeliveredSilver}, contract={pay}");
                     Require(restored && committed > 0 && committed < pay && unpaid == pay - committed

@@ -10,8 +10,10 @@ namespace LivingWorld
     {
         public override bool ArrivedAtDestination(WorldParty p)
         {
+            if (!Camps.IsCamp(p) && !Camps.IsClearing(p) && RetireDefeated(p)) return true;
             if (p.deferredParms != null)
             {
+                float levy = p.strengthPaid;
                 Faction f = p.Faction;
                 // Tribute was paid while they marched: they keep the bargain and go home.
                 bool truce = f != null && LivingWorldComponent.Instance.TributeTruce(f);
@@ -21,7 +23,7 @@ namespace LivingWorld
                 if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} turned back at the colony: hostile={f?.HostileTo(Faction.OfPlayer)} truce={truce} outcome={outcome}");
                 // Nobody came out of the group makers (all rolls): the band says it held back, instead of the generic turn-back.
                 Bridge.SendTurnBackMessage(p, outcome == DeferredOutcome.NoPawns ? "LW_WarBandHeldBack" : "LW_WarBandTurnedBack");
-                CallOff(p);
+                CallOff(p, levy: levy);
                 return false;
             }
             // A bandit camp sets up on its tile, a band sent against one fights it there (Parties/Camps.cs): before the call-off of a non-town destination.
@@ -51,14 +53,15 @@ namespace LivingWorld
                 if (life != null) life.garrison += p.strength;
                 return true;
             }
-            if (!p.Faction.HostileTo(ts.Faction) || life == null || !life.Active)
+            if (!Military.CanAttack(p.Faction, life))
             {
                 CallOff(p);
                 return false;
             }
             if (!hired && Sieges.TryBegin(p, ts, life)) return false; // camps before the walls first
-            BattleResult r = Battle.Resolve(p.Faction, p.Origin, life, p.strength);
+            BattleResult r = Battle.Resolve(p.Faction, p.OwnedOrigin, life, p.strength);
             p.strength = r.attackerSurvivors;
+            p.strengthPaid = Mathf.Clamp(p.strengthPaid, 0f, p.strength);
             p.silver += r.loot;
             for (int i = 0; i < r.plunder.Length && i < p.cargo.Length; i++) p.cargo[i] += r.plunder[i];
             if (hired) HiredBands.Complete(hire, ts, r);
@@ -67,12 +70,22 @@ namespace LivingWorld
             return false;
         }
 
+        internal static bool RetireDefeated(WorldParty p)
+        {
+            if (p.Faction is { defeated: false } f && FactionState.IsSimulated(f)
+                && Find.FactionManager.AllFactionsListForReading.Contains(f)) return false;
+            if (HiredBands.ContractOf(p) is HireContract hire)
+                HiredBands.CallOffOrVoid(p, hire, "LW_Hire_Why_HirerHostile");
+            return true;
+        }
+
         /// <summary>Goes home without fighting: the strength it took comes back with it. A hired band's contract is called off (half the fee back).</summary>
-        private static void CallOff(WorldParty p, string whyKey = null)
+        private static void CallOff(WorldParty p, string whyKey = null, float? levy = null)
         {
             if (whyKey != null && HiredBands.ContractOf(p) is HireContract hire) HiredBands.CallOffOrVoid(p, hire, whyKey);
+            if (p.deferredParms != null) levy ??= p.strengthPaid;
             p.deferredParms = null;
-            if (p.strengthPaid > 0f) p.strength = p.strengthPaid;
+            if (levy.HasValue || p.strengthPaid > 0f) p.strength = levy ?? p.strengthPaid;
             p.TurnBack();
         }
 
@@ -80,9 +93,9 @@ namespace LivingWorld
 
         public override void ArrivedHome(WorldParty p)
         {
-            Settlement home = p.Origin;
+            Settlement home = p.OwnedOrigin;
             if (home == null) return;
-            ArrivedHomeInstant(home, p.strength, p.silver);
+            ArrivedHomeInstant(home, p.contextId >= 0 ? p.strengthPaid : p.strength, p.silver);
             CompSettlementLife life = home.GetComponent<CompSettlementLife>();
             if (life != null && life.initialized)
                 for (int i = 0; i < p.cargo.Length && i < life.stock.Length; i++) life.stock[i] += p.cargo[i];
@@ -109,6 +122,7 @@ namespace LivingWorld
     {
         public override bool ArrivedAtDestination(WorldParty p)
         {
+            if (p.courier != null) return Couriers.Arrive(p);
             if (p.deferredParms != null)
             {
                 Faction f = p.Faction;
@@ -137,7 +151,7 @@ namespace LivingWorld
                     for (int i = 0; i < p.cargo.Length; i++)
                     {
                         if (p.cargo[i] <= 0f) continue;
-                        Trade.Deliver(comp, p.Origin, buyer, i, p.cargo[i], out float profit);
+                        Trade.Deliver(comp, p.OwnedOrigin, buyer, i, p.cargo[i], out float profit);
                         p.silver += profit;
                         p.population += p.cargo[i]; // remembered as trade volume for the way home
                         p.cargo[i] = 0f;
@@ -151,6 +165,7 @@ namespace LivingWorld
         /// <summary>The way to the colony is gone: a requested caravan hands its request back, then the merchants turn back.</summary>
         public override void DestinationLost(WorldParty p)
         {
+            if (p.courier != null) { Couriers.DestinationLost(p); return; }
             ArrivalHolds.Release(p);
             IncidentParms requested = p.deferredParms;
             RequestedTraders.HandBack(p, requested);
@@ -160,7 +175,8 @@ namespace LivingWorld
 
         public override void ArrivedHome(WorldParty p)
         {
-            Settlement home = p.Origin;
+            if (p.courier != null && !Couriers.CanPayHome(p)) return;
+            Settlement home = p.OwnedOrigin;
             if (home == null) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Trade.Earn(comp, home, p.silver, p.population + 50f);

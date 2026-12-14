@@ -21,6 +21,9 @@ namespace LivingWorld
         public int partyId = -1;
         /// <summary>Strength the home settlement already paid when the party set out (0 when it did not travel).</summary>
         public float strengthPaid;
+        internal bool originUnlinked, raidShareAssigned;
+        [Unsaved] internal System.Collections.Generic.List<(IncidentContext context, Verse.AI.Group.Lord lord)> raidLords;
+        [Unsaved] internal bool awaitingRaidShare, removedBeforeShare;
         public float points;
         public int pawnsExited;
         public float exitedPower;
@@ -60,6 +63,10 @@ namespace LivingWorld
             var c = (IncidentContext)MemberwiseClone();
             c.id = LivingWorldComponent.Instance.NextId();
             c.lordId = newLordId;
+            c.raidLords = null;
+            // Allocate a deferred raid only once all its lords are known.
+            if (kind == ContextKind.Raid && partyId >= 0 && !raidShareAssigned && defendedTownId < 0 && campPartyId < 0)
+                c.strengthPaid = 0f;
             return c;
         }
 
@@ -90,6 +97,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref generatedPower, "generatedPower");
             Scribe_Values.Look(ref callerId, "caller", -1);
             Scribe_Values.Look(ref campPartyId, "campParty", -1);
+            Scribe_Values.Look(ref originUnlinked, "lw_originUnlinked", false);
+            Scribe_Values.Look(ref raidShareAssigned, "raidShareAssigned", false);
         }
     }
 }

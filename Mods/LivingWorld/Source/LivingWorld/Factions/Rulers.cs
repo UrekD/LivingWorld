@@ -399,17 +399,19 @@ namespace LivingWorld
         /// <summary>A big, restless faction may not accept the new ruler: a rival claimant takes a town and splits off.</summary>
         private static void TrySuccessionWar(LivingWorldComponent comp, FactionState fs, bool newHouse)
         {
-            if (!LivingWorldMod.Settings.allowConquest || fs.settlements.Count < 6 || !Rebellion.CanSplit(fs.faction.def) || !Rebellion.CanRise(comp)) return;
+            if (!LivingWorldMod.Settings.allowConquest) return;
+            int towns = Rebellion.OwnedTownCount(fs);
+            if (towns < 6 || !Rebellion.CanSplit(fs.faction.def) || !Rebellion.CanRise(comp)) return;
             CompSettlementLife restless = null;
             float unrest = 0f;
             Settlement capital = SettlementOps.CapitalOf(fs.faction);
             foreach (CompSettlementLife s in fs.settlements)
             {
-                if (!s.Active || s.Settlement == capital || SettlementOps.Protected(s.Settlement) || !SettlementOps.CanFall(s.Settlement)) continue;
+                if (!Rebellion.OwnedTown(s, fs.faction) || s.Settlement == capital || SettlementOps.Protected(s.Settlement) || !SettlementOps.CanFall(s.Settlement)) continue;
                 unrest += s.unrest;
                 if (restless == null || s.unrest > restless.unrest) restless = s;
             }
-            unrest /= fs.settlements.Count;
+            unrest /= towns;
             // A new house on the throne finds fewer towns willing to accept it.
             if (restless == null || !Rand.Chance(Mathf.Clamp01((unrest - 0.15f) * 1.5f * (newHouse ? 2f : 1f)))) return;
             if (newHouse && fs.pendingOldHouse != null)

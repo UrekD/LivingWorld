@@ -150,7 +150,8 @@ namespace LivingWorld.Testing
             var baseline = MarketReceipts();
             var archive = Find.Archive.ArchivablesListForReading.ToArray();
             var activePleas = world.aidRequests;
-            var aid = new AidRequest { settlementId = life.Settlement.ID, wanted = 1000f };
+            var aid = new AidRequest { settlementId = life.Settlement.ID, issuerFactionId = life.Settlement.Faction.loadID,
+                deadlineTicks = Find.TickManager.TicksGame + GenDate.TicksPerDay, wanted = 1000f };
             var messageId = AccessTools.Field(typeof(UniqueIDsManager), "nextMessageID");
             Thing purchase = null;
             float sold = 0f;
@@ -382,7 +383,6 @@ namespace LivingWorld.Testing
                 trader.mindState.wantsToTradeWithColony = true;
                 trader.trader = new Pawn_TraderTracker(trader) { traderKind = fixture.Town.TraderKind };
                 trader.inventory.innerContainer.ClearAndDestroyContents();
-                good = fixture.Add(trader.inventory.innerContainer, fixture.BuyDef, 2);
                 for (int i = 0; i < payments.Length; i++)
                 {
                     payments[i] = ThingMaker.MakeThing(ThingDefOf.Silver);
@@ -407,33 +407,39 @@ namespace LivingWorld.Testing
                         d.Transfer(good, selling: false, 2);
                     }, trader: trader, negotiator: negotiator);
 
-                Exchange("nearest-town fallback trades without a receipt");
-                good.Destroy();
-                silver.stackCount = 500;
+                TradeExpect(MarketTrade.OriginOf(trader) == null, "an unassigned pawn has no inferred home");
                 var world = TraceContext.Live;
                 int id = world.IdHighWater;
                 Pawn pack = PawnGenerator.GeneratePawn(new PawnGenerationRequest(
                     DefDatabase<PawnKindDef>.GetNamed("Muffalo"), faction, canGeneratePawnRelations: false));
-                GenSpawn.Spawn(pack, cell, map);
-                good = fixture.Add(pack.inventory.innerContainer, fixture.BuyDef, 2);
                 var lord = new Lord { loadID = -123, faction = faction };
                 var context = new IncidentContext { kind = ContextKind.Trade, partyId = 123, lordId = lord.loadID,
                     factionId = faction.loadID, originId = origin.Settlement.ID };
                 var figure = new Figure { pawn = trader, role = FigureRole.Merchant, factionId = faction.loadID,
                     homeId = context.originId, name = trader.LabelShort };
-                map.lordManager.AddLord(lord);
-                lord.SetJob(new LordJob_TradeWithColony(faction, cell));
-                lord.GotoToil(lord.Graph.StartingToil);
-                lord.AddPawns(new[] { trader, pack });
-                world.contexts.Add(context);
-                world.figures.Add(figure);
-                try { Exchange("Bridge-bound pawn trade names its exact active merchant", figure.name); }
+                try
+                {
+                    GenSpawn.Spawn(pack, cell, map);
+                    map.lordManager.AddLord(lord);
+                    lord.SetJob(new LordJob_TradeWithColony(faction, cell));
+                    lord.GotoToil(lord.Graph.StartingToil);
+                    lord.AddPawns(new[] { trader, pack });
+                    // A trade caravan offers its carrier's inventory in both cases.
+                    good = fixture.Add(pack.inventory.innerContainer, fixture.BuyDef, 2);
+                    Exchange("nearest-town fallback trades without a receipt");
+                    good.Destroy();
+                    silver.stackCount = 500;
+                    good = fixture.Add(pack.inventory.innerContainer, fixture.BuyDef, 2);
+                    world.contexts.Add(context);
+                    world.figures.Add(figure);
+                    Exchange("Bridge-bound pawn trade names its exact active merchant", figure.name);
+                }
                 finally
                 {
                     foreach (var receipt in MarketReceipts()) receipt.Close();
                     world.contexts.Remove(context);
                     world.figures.Remove(figure);
-                    map.lordManager.RemoveLord(lord);
+                    if (map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
                     DiscardTradePawn(pack);
                 }
                 TradeExpect(world.IdHighWater == id, "merchant fixture leaves Living World ID cursor unchanged");

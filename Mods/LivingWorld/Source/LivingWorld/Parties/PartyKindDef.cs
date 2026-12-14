@@ -38,12 +38,15 @@ namespace LivingWorld
         [Unsaved] private Type failedClass;
         [Unsaved] private bool warned;
 
+        // Overlay reads must never instantiate a worker or report a failure.
+        internal bool WorkerReady => workerInt != null && workerInt.GetType() == workerClass;
+
         internal bool UsableWorker
         {
             get
             {
                 if (failedClass != workerClass) failedClass = null;
-                if (workerInt != null && workerInt.GetType() == workerClass) return true;
+                if (WorkerReady) return true;
                 if (workerClass != null && failedClass == workerClass) return false;
                 if (workerClass != null && typeof(PartyWorker).IsAssignableFrom(workerClass))
                 {
@@ -101,6 +104,7 @@ namespace LivingWorld
         public static PartyKindDef LW_WarBand;
         public static PartyKindDef LW_Merchants;
         public static PartyKindDef LW_Visitors;
+        public static PartyKindDef LW_KinCollection;
         public static PartyKindDef LW_Envoy;
         public static PartyKindDef LW_Settlers;
         public static PartyKindDef LW_Tribute;

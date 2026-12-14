@@ -77,6 +77,11 @@ namespace LivingWorld
             Text.Font = GameFont.Tiny;
             GUI.color = Color.gray;
             Widgets.Label(new Rect(0f, y, view.width, 18f), "LW_Tab_MarketHeader".Translate());
+            if (!LivingWorldMod.Settings.marketPrices)
+            {
+                y += 18f;
+                Widgets.Label(new Rect(0f, y, view.width, 18f), "LW_Audit_OffPrices".Translate());
+            }
             GUI.color = Color.white;
             y += 18f;
             List<string> visibleTradeRows = traceRepaint && !marketRepaint ? new List<string>() : null;

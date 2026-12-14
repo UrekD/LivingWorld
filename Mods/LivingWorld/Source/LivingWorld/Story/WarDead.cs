@@ -25,6 +25,7 @@ namespace LivingWorld
         public string name, roleLabel, homeName, factionName;
         /// <summary>Asked: the letter was sent. Captive: died in the colony's cells. ByColony: the colony's doing (its blow, its home, its keeping). Eases: returning the body eases the grudge the death gave.</summary>
         public bool asked, captive, byColony, eases;
+        internal bool captiveCauseVerified;
 
         public void ExposeData()
         {
@@ -51,6 +52,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref captive, "captive");
             Scribe_Values.Look(ref byColony, "byColony");
             Scribe_Values.Look(ref eases, "eases");
+            Scribe_Values.Look(ref captiveCauseVerified, "lw_captiveCauseVerified", false);
             // Early saves have only the pawn reference. Its corpse's holder may still be in PostLoadInit.
             if (Scribe.mode == LoadSaveMode.PostLoadInit && corpseId < 0 && pawn != null)
                 LongEventHandler.ExecuteWhenFinished(MatchLegacyCorpse);
@@ -235,7 +237,7 @@ namespace LivingWorld
                 diedTick = now, deadlineTick = now + T.warDeadDays * GenDate.TicksPerDay, captive = captive, byColony = byColony,
                 eases = !byColony || deathGrudge || (captive && Prisoners.RecordOf(p)?.diedCaptive == true), vendettaCause = vendettaCause,
             };
-            r.homeName = HomeOf(r) is { Spawned: true } home ? home.Label : f.homeName;
+            r.homeName = Commissions.IssuerTown(f.homeId, faction)?.Label ?? f.homeName;
             // Attribution and home labels can call other mods. A re-kill there may already have
             // published the replacement body. Revalidate after those callbacks, just before insertion.
             int limit = T.warDeadMaxOpen;
@@ -243,19 +245,6 @@ namespace LivingWorld
                 || returningCorpses.Contains(corpse) || comp.warDead.Count >= limit) return;
             comp.warDead.Add(r);
             StatRecorded++;
-        }
-
-        /// <summary>A captive's death left the vendetta for later (the prisoner record's end): F's one pending vendetta whose cause is a prisoner's death in the window since this one died.</summary>
-        private static int CaptiveVendetta(LivingWorldComponent comp, WarDeadRecord r)
-        {
-            int since = SimClock.TicksAbs - (Now - r.diedTick);
-            foreach (PendingRevenge v in comp.revenge)
-            {
-                if (v.factionId != r.factionId || v.figureId >= 0 || v.lw_rescuePawn >= 0 || v.causeId < 0) continue;
-                ChronicleEntry e = comp.chronicle.Get(v.causeId);
-                if (e != null && e.defName == LWChronicleDefOf.LW_PrisonerDied.defName && e.factionB == r.factionId && e.ticksAbs >= since) return v.causeId;
-            }
-            return -1;
         }
 
         // ---- Daily: end, or ask ----------------------------------------------------------------------------------------
@@ -291,7 +280,6 @@ namespace LivingWorld
             {
                 // The prisoner sweep may still owe this death its grievance and vendetta.
                 if (Prisoners.RecordOf(r.pawn) != null) return;
-                if (r.vendettaCause < 0) r.vendettaCause = CaptiveVendetta(comp, r);
             }
             r.asked = true;
             StatAsked++;
@@ -305,6 +293,7 @@ namespace LivingWorld
             Corpse body = BodyOf(r);
             Caravan carrier = CarriedBy(r);
             LookTargets look = body != null && body.SpawnedParentOrMe is Thing held ? new LookTargets(held) : carrier != null ? new LookTargets(carrier) : town != null ? new LookTargets(town) : LookTargets.Invalid;
+            if (LivingWorldMod.Settings.worldParties) text += "LW_Courier_Ask".Translate();
             Find.LetterStack.ReceiveLetter("LW_WarDeadAskLabel".Translate(r.name.Named("NAME")), text, LetterDefOf.NeutralEvent, look, f);
         }
 
@@ -395,52 +384,74 @@ namespace LivingWorld
             Pawn owner = caravan == null || corpse == null ? null : CaravanInventoryUtility.GetOwnerOf(caravan, corpse);
             string reason = HandoverRefusal(r, town, caravan, owner);
             if (reason != null) return Refused(reason);
-            Faction f = town.Faction;
-            string where = town.Label;
+            return CommitReturn(comp, r, corpse, town, ReturnMode.Personal, owner, caravan);
+        }
+
+        internal static bool Deliver(WorldParty p)
+        {
+            if (!Couriers.Eligible(p, out WarDeadRecord r, out Corpse corpse, out Settlement town)) return false;
+            return CommitReturn(Comp, r, corpse, town, p.courier.mode, null, null);
+        }
+
+        // Destruction can throw either side of the actual commit, even after clearing the inner pawn.
+        internal static bool Consume(Corpse corpse, Pawn pawn)
+        {
+            if (corpse == null || pawn == null || corpse.InnerPawn != pawn || !returningCorpses.Add(corpse)) return false;
             ThingOwner inventory = corpse.holdingOwner;
-            int index = comp.warDead.IndexOf(r);
-            if (index < 0 || !returningCorpses.Add(corpse)) return Refused("LW_WarDead_Gone".Translate().Resolve());
             try
             {
-                comp.warDead.RemoveAt(index);
                 ReturnEffect("consumption", 0x4c570c03, () => corpse.Destroy());
-                if (!corpse.Destroyed)
+                if (corpse.Destroyed)
                 {
-                    ReturnEffect("cargo recovery", 0x4c570c07, () =>
-                    {
-                        // A callback inside Corpse.Destroy can fail after it clears the inner pawn.
-                        if (corpse.InnerPawn == null && r.pawn is { Dead: true, Discarded: false, holdingOwner: null } pawn)
-                            corpse.InnerPawn = pawn;
-                        if (BodyOf(r) == corpse && !corpse.Spawned && corpse.holdingOwner == null)
-                            inventory?.TryAdd(corpse, canMergeWithExistingStacks: false);
-                    });
-                    // NotifyAdded can throw after TryAdd has attached the body and inserted it in the holder.
-                    if (BodyOf(r) == corpse && corpse.InnerPawn == r.pawn &&
-                        (corpse.Spawned || (corpse.holdingOwner is ThingOwner holder && holder.IndexOf(corpse) >= 0)))
-                        comp.warDead.Insert(Mathf.Min(index, comp.warDead.Count), r);
-                    return Refused("LW_WarDead_HandoverFailed".Translate().Resolve());
+                    if (corpse.holdingOwner != null) ReturnEffect("cargo cleanup", 0x4c570c08, () => corpse.holdingOwner?.Remove(corpse));
+                    return true;
                 }
+                if (corpse.InnerPawn == null && pawn is { Dead: true, Discarded: false, holdingOwner: null })
+                    ReturnEffect("pawn recovery", 0x4c570c07, () => corpse.InnerPawn = pawn);
+                if (pawn.Corpse == corpse && !corpse.Spawned && corpse.holdingOwner == null)
+                    ReturnEffect("cargo recovery", 0x4c570c11, () => inventory?.TryAdd(corpse, canMergeWithExistingStacks: false));
+                return false;
             }
-            finally
+            finally { returningCorpses.Remove(corpse); }
+        }
+
+        private static bool CommitReturn(LivingWorldComponent comp, WarDeadRecord r, Corpse corpse, Settlement town,
+            ReturnMode mode, Pawn owner, Caravan caravan)
+        {
+            bool personal = mode == ReturnMode.Personal;
+            WorldParty p = Couriers.For(r.id);
+            CourierLoad load = personal ? null : p?.courier;
+            int percent = personal ? 100 : mode == ReturnMode.Kin ? 70 : 40;
+            Faction f = town.Faction;
+            string where = town.Label;
+            int index = comp.warDead.IndexOf(r);
+            if (index < 0 || returningCorpses.Contains(corpse) || !personal && load == null)
+                return personal && Refused("LW_WarDead_Gone".Translate().Resolve());
+            comp.warDead.RemoveAt(index);
+            if (!Consume(corpse, r.pawn))
             {
-                returningCorpses.Remove(corpse);
+                if (BodyOf(r) == corpse && corpse.InnerPawn == r.pawn && (corpse.Spawned ||
+                    corpse.holdingOwner is ThingOwner holder && holder.IndexOf(corpse) >= 0))
+                    comp.warDead.Insert(Mathf.Min(index, comp.warDead.Count), r);
+                return personal && Refused("LW_WarDead_HandoverFailed".Translate().Resolve());
             }
 
+            if (load != null) load.creditClosed = true;
+            if (personal && p?.courier.Local == true) ReturnEffect("call off", 0x4c570c12, () => Couriers.Cancel(p));
             StatReturned++;
-            // Thing.Destroy normally detaches the item. It may have marked it destroyed before a patched callback threw.
-            if (corpse.holdingOwner != null) ReturnEffect("cargo cleanup", 0x4c570c08, () => corpse.holdingOwner?.Remove(corpse));
             if (!r.byColony) ReturnEffect("goodwill", 0x4c570c09, () =>
             {
-                if (f.HasGoodwill) f.TryAffectGoodwillWith(Faction.OfPlayer, T.warDeadGoodwill, canSendMessage: false);
+                if (f.HasGoodwill) f.TryAffectGoodwillWith(Faction.OfPlayer, (int)((long)T.warDeadGoodwill * percent / 100), canSendMessage: false);
             });
             if (r.eases) ReturnEffect("grudge", 0x4c570c0a, () => EaseGrudge(comp, f));
             ReturnEffect("fame", 0x4c570c0b, () =>
             {
                 if (StandingHome(r, town)?.GetComponent<CompSettlementLife>() is CompSettlementLife home)
-                    home.fame = Mathf.Clamp(home.fame + T.warDeadFame, -1f, 1f);
+                    home.fame = Mathf.Clamp(home.fame + T.warDeadFame * (percent / 100f), -1f, 1f);
             });
             bool vendetta = false;
-            ReturnEffect("vendetta", 0x4c570c0c, () => vendetta = Revenge.CancelCause(comp, r.factionId, r.vendettaCause));
+            if (!r.captive || r.captiveCauseVerified)
+                ReturnEffect("vendetta", 0x4c570c0c, () => vendetta = Revenge.CancelCause(comp, r.factionId, r.vendettaCause));
             Figure avenger = null;
             FeudRest rest = FeudRest.None;
             ReturnEffect("feud", 0x4c570c0d, () => rest = Feuds.Notify_BodyReturned(comp, r.factionId, r.name, out avenger));
@@ -448,22 +459,25 @@ namespace LivingWorld
             ReturnEffect("chronicle", 0x4c570c0e, () =>
             {
                 ChronicleEventDef def = LWChronicleDefOf.LW_WarDeadReturned;
-                ChronicleEntry e = comp.chronicle.RecordIfAvailable(def, def.text.Formatted(r.name.Named("NAME"), r.roleLabel.Named("ROLE"), where.Named("HOME"), Faction.OfPlayer.Name.Named("COLONY")).Resolve(),
+                string entry = personal ? def.text.Formatted(r.name.Named("NAME"), r.roleLabel.Named("ROLE"), where.Named("HOME"), Faction.OfPlayer.Name.Named("COLONY")).Resolve()
+                    : Couriers.Receipt(load, where, true);
+                ChronicleEntry e = comp.chronicle.RecordIfAvailable(def, entry,
                     Faction.OfPlayer, f, town, silent: true);
                 Figures.AddDeed(Figures.ById(r.figureId), e);
             });
-            ReturnEffect("carrier deed", 0x4c570c0f, () =>
+            if (personal) ReturnEffect("carrier deed", 0x4c570c0f, () =>
             {
                 Pawn carrier = owner.IsFreeColonist ? owner : BestCaravanPawnUtility.FindBestNegotiator(caravan);
                 if (carrier != null) Legends.Add(carrier, "LW_Deed_BroughtHome".Translate(r.name, r.roleLabel, where).Resolve());
             });
             ReturnEffect("letter", 0x4c570c10, () =>
             {
-                TaggedString text = "LW_WarDeadReturnedText".Translate(where.Named("HOME"), r.name.Named("NAME"), r.roleLabel.Named("ROLE"), (f?.Name ?? r.factionName ?? "?").Named("FACTION"),
+                TaggedString text = !personal ? Couriers.Receipt(load, where, false) : "LW_WarDeadReturnedText".Translate(where.Named("HOME"), r.name.Named("NAME"), r.roleLabel.Named("ROLE"), (f?.Name ?? r.factionName ?? "?").Named("FACTION"),
                     Faction.OfPlayer.Name.Named("COLONY"));
                 if (vendetta) text += "LW_WarDeadReturned_Vendetta".Translate(r.name.Named("NAME"));
                 if (rest == FeudRest.Ended) text += "LW_WarDeadReturned_FeudEnded".Translate(avenger.name.Named("AVENGER"), r.name.Named("NAME"));
                 else if (rest == FeudRest.Softened) text += "LW_WarDeadReturned_FeudSoftened".Translate(avenger.name.Named("AVENGER"), (avenger.nemesisName ?? "?").Named("SLAYER"), r.name.Named("NAME"));
+                if (load != null) load.resultSent = true;
                 Find.LetterStack.ReceiveLetter("LW_WarDeadReturnedLabel".Translate(r.name.Named("NAME")), text, LetterDefOf.PositiveEvent, town, f);
             });
             return true;
@@ -506,6 +520,7 @@ namespace LivingWorld
             LivingWorldComponent comp = Comp;
             if (comp == null || !comp.warDead.Remove(r)) return;
             StatEnded++;
+            if (Couriers.Ended(r, why)) return;
             if (!r.asked || (why != WarDeadEnd.Lost && why != WarDeadEnd.TownGone && why != WarDeadEnd.Lapsed)) return;
             Faction f = comp.FactionById(r.factionId);
             Settlement town = Destination(r);
@@ -541,6 +556,7 @@ namespace LivingWorld
         public static string CorpseLine(Corpse c)
         {
             LivingWorldComponent comp = Comp;
+            if (c != null && Couriers.ForBody(c) is WorldParty p) return Couriers.Status(p);
             if (comp == null || c == null || comp.warDead.Count == 0 || !Active) return null;
             foreach (WarDeadRecord r in comp.warDead)
                 if (r.pawn != null && r.pawn == c.InnerPawn && BodyOf(r) == c)
@@ -552,9 +568,13 @@ namespace LivingWorld
         internal static IEnumerable<Matter> Matters(int now)
         {
             LivingWorldComponent comp = Comp;
-            if (comp == null || !Active) yield break;
+            if (comp == null || comp.preparedForRemoval || LivingWorldMod.PreparingForRemoval) yield break;
+            foreach (WorldParty p in Couriers.Trips)
+                if (p.courier.stage != TripStage.Homeward) yield return Couriers.MatterFor(p, now);
+            if (!Active) yield break;
             foreach (WarDeadRecord r in comp.warDead)
             {
+                if (Couriers.For(r.id) != null) continue;
                 Settlement town = Destination(r);
                 Corpse body = BodyOf(r);
                 Caravan carrier = CarriedBy(r);

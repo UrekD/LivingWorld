@@ -200,7 +200,7 @@ namespace LivingWorld.Testing
             var scratch = new LivingWorldSettings();
             Expect(bad, g, scratch.overlayMode == WorldOverlayMode.Borders && scratch.overlayCommodity == "", "the defaults are not Borders and no commodity");
             scratch.overlayModeRaw = 99;
-            Expect(bad, g, scratch.overlayMode == WorldOverlayMode.Faiths, "99 does not clamp to the last mode");
+            Expect(bad, g, scratch.overlayMode == WorldOverlayMode.Movement, "99 does not clamp to the last mode");
             scratch.overlayModeRaw = -1;
             Expect(bad, g, scratch.overlayMode == WorldOverlayMode.Off, "-1 does not clamp to Off");
             scratch.overlayMode = WorldOverlayMode.WarFronts;
@@ -276,7 +276,7 @@ namespace LivingWorld.Testing
         /// The settings through <c>ExposeData</c> and real files, as the game reads and writes mod settings: a file from before the overlay modes follows
         /// the old checkbox, the mode is always written, and the old checkbox is kept in step (written only when false) for older builds.
         /// </summary>
-        private static void SettingsFile(List<string> bad)
+        internal static void SettingsFile(List<string> bad)
         {
             const string g = "settings file";
             if (Scribe.mode != LoadSaveMode.Inactive)
@@ -297,6 +297,9 @@ namespace LivingWorld.Testing
                 RoundTrip(bad, g, dir, "shortage good", "<overlayMode>5</overlayMode><overlayCommodity>LW_Food</overlayCommodity>", WorldOverlayMode.Shortage, showBordersWritten: false, commodity: "LW_Food");
                 RoundTrip(bad, g, dir, "no shortage good (any: not written)", "<overlayMode>5</overlayMode>", WorldOverlayMode.Shortage, showBordersWritten: false);
                 RoundTrip(bad, g, dir, "faiths mode (kept in the file whether or not Ideology is there)", "<overlayMode>6</overlayMode>", WorldOverlayMode.Faiths, showBordersWritten: false);
+                for (int i = 0; i <= 7; i++)
+                    RoundTrip(bad, g, dir, $"mode {i}", $"<overlayMode>{i}</overlayMode><overlayCommodity>LW_Food</overlayCommodity>", (WorldOverlayMode)i, i == 0, "LW_Food");
+                RoundTrip(bad, g, dir, "invalid and off", "<showBorders>False</showBorders><overlayMode>8</overlayMode>", WorldOverlayMode.Off, true);
             }
             finally
             {
@@ -354,9 +357,10 @@ namespace LivingWorld.Testing
         {
             const string g = "button";
             IReadOnlyList<WorldOverlayMode> modes = WorldOverlay.ImplementedModes;
-            // The faiths mode comes last, and only while the faith part is on (Ideology, not classic mode, the setting on).
+            // The faiths mode comes before Movement, and only while the faith part is on (Ideology, not classic mode, the setting on).
             WorldOverlayMode[] expected = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage };
             if (Dlc.Faiths) expected = expected.Append(WorldOverlayMode.Faiths).ToArray();
+            expected = expected.Append(WorldOverlayMode.Movement).ToArray();
             Expect(bad, g, modes.SequenceEqual(expected), $"the implemented modes are {string.Join(", ", modes)}, not {string.Join(", ", expected)}");
             Expect(bad, g, WorldOverlay.UsesMenu, "the button does not use a menu with more than Off and Borders implemented");
             LivingWorldSettings stored = LivingWorldMod.Stored;
@@ -1613,15 +1617,29 @@ namespace LivingWorld.Testing
             LivingWorldComponent.WorldObjectById(id) is Settlement s && s.Spawned && s.Tile.Valid && s.Tile.Layer == surface && s.GetComponent<CompSettlementLife>() is CompSettlementLife l && l.Active;
 
         /// <summary>The war bands the line layer draws a line for (its WantsLine): outbound on the layer with a goal on it, bandit camp and clearing bands excluded (they march without a line on purpose).</summary>
+        private static bool PublicLine(WorldParty p, PlanetLayer layer)
+        {
+            if (p.Destination is not Settlement { Spawned: true, Faction.Hidden: false } town
+                || p.Faction is not { Hidden: false } || layer != Find.WorldSelector.SelectedLayer
+                || ExpandableWorldObjectsUtility.HiddenByRules(p) || ExpandableWorldObjectsUtility.HiddenByRules(town)) return false;
+            if (p.Besieging) return town.Faction.loadID == p.siegeFactionId;
+            if (town.Faction.IsPlayer) return p.AnnouncedTo(town);
+            if (p.kind == LWPartyDefOf.LW_WarBand && p.Faction.HostileTo(town.Faction) && WorldParty.Owned(town, town.Faction))
+                return p.AnnouncedTo(town) || HiredBands.ContractOf(p) is { } order && order.hirerId == p.Faction.loadID
+                    && order.sourceId == p.originId && order.targetId == town.ID && order.enemyId == town.Faction.loadID && p.OwnedOrigin != null;
+            return p.kind == LWPartyDefOf.LW_Merchants && WorldParty.Owned(town, town.Faction) && !p.Faction.HostileTo(town.Faction);
+        }
+
         private static int MarchingWarBands(PlanetLayer surface) =>
-            WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_WarBand && !Camps.IsCamp(p) && !Camps.IsClearing(p) && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface);
+            WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_WarBand && !Camps.IsCamp(p) && !Camps.IsClearing(p) && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface && PublicLine(p, surface));
 
         /// <summary>A camp band and a clearing band marching out of a town get no line and are not counted as marching war bands; the same band as an ordinary one is both (so the rule cannot pass vacuously).</summary>
         private static void CampBandLines(List<string> bad, LivingWorldComponent c, WorldDrawLayer_LWOverlayMarks marks, PlanetLayer surface, PlanetTile from, PlanetTile goal)
         {
             const string g = "camp band lines";
             CompSettlementLife origin = c.activeSettlements.FirstOrDefault(l => l.Settlement.Tile == from && l.Settlement.Faction != null);
-            if (origin == null || !goal.Valid || goal == from)
+            var colony = Neighbourhood.Home?.Parent as Settlement;
+            if (origin == null || colony == null || colony.Tile == from || !goal.Valid || goal == from)
             {
                 Log.Message($"{Tag}camp band lines: SKIP (no town with a faction on the line fixture's start tile, or no goal tile): the camp/clearing exclusion was not exercised");
                 return;
@@ -1631,7 +1649,13 @@ namespace LivingWorld.Testing
             try
             {
                 band = WorldParty.Launch(LWPartyDefOf.LW_WarBand, origin.Settlement.Faction, origin.Settlement, null, goal);
-                int baseBands = MarchingWarBands(surface) - 1;
+                int baseBands = MarchingWarBands(surface);
+                int bare = marks.DrawLines(false, big);
+                Expect(bad, g, !band.PublicGoal, "M4: a bare tile revealed the target");
+                band.destinationId = colony.ID;
+                Expect(bad, g, !band.PublicGoal && marks.DrawLines(false, big) == bare, "M4: unannounced intent exposed");
+                band.DiscloseMarch(colony);
+                Expect(bad, g, band.PublicGoal && band.GetInspectString().Contains(colony.Label), "M4: announced control hidden");
                 foreach (byte mission in new[] { Camps.Camp, Camps.ClearCamp })
                 {
                     band.mission = mission;
@@ -1664,7 +1688,7 @@ namespace LivingWorld.Testing
             int budget = Tuning.T.overlayLineMaxSegments;
             int all = marks.DrawLines(false, budget, LWPartyDefOf.LW_Merchants);
             Expect(bad, g, all >= 0 && all <= budget, $"the merchant lines have {all} segments, budget {budget}");
-            int merchants = WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Merchants && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface);
+            int merchants = WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Merchants && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface && PublicLine(p, surface));
             Expect(bad, g, merchants == 0 ? all == 0 : all >= 1, $"{merchants} merchants marching but {all} line segments");
             Expect(bad, g, marks.DrawLines(false, 0, LWPartyDefOf.LW_Merchants) == 0, "a budget of 0 still gives merchant segments");
             foreach (int tiny in new[] { 1, 3, 10 })

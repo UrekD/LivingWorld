@@ -2094,6 +2094,7 @@ namespace LivingWorld
             letter.StartTimeout(eta + Sieges.WindowTicks(band, target)); // the band camps before the walls first
             r.lastThreatLetterTick = now;
             Find.LetterStack.ReceiveLetter(letter);
+            band.DiscloseMarch(town);
         }
 
         /// <summary>

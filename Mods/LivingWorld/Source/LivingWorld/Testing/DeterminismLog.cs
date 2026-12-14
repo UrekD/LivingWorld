@@ -98,6 +98,18 @@ namespace LivingWorld.Testing
                     factions = Mix(factions, fs.townsAtWindowStart);
                     factions = Mix(factions, fs.retiredYear);
                     factions = Mix(factions, fs.poorYears);
+                    if (fs.splitDisposition != SplitDisposition.None)
+                    {
+                        factions = Mix(factions, (int)fs.splitDisposition);
+                        PlanetLayer layer = Territory.LayerOf(fs.splitOriginTile);
+                        factions = Mix(factions, layer == null ? -1 : fs.splitOriginTile.tileId);
+                        factions = Mix(factions, layer?.LayerID ?? -1);
+                        UnityEngine.Color32 tint = fs.faction?.Color ?? default;
+                        factions = Mix(factions, fs.faction == null ? -1 : tint.r);
+                        factions = Mix(factions, fs.faction == null ? -1 : tint.g);
+                        factions = Mix(factions, fs.faction == null ? -1 : tint.b);
+                        factions = Mix(factions, fs.faction == null ? -1 : tint.a);
+                    }
                 }
                 treasury += fs.treasury;
             }

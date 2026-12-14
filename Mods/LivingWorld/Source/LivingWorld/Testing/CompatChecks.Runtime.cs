@@ -579,7 +579,20 @@ namespace LivingWorld.Testing
                 pawn.mindState.duty = new PawnDuty(DutyDefOf.AssaultColony);
                 pawn.mindState.enemyTarget = null;
                 Patch_AIFightEnemy_UpdateEnemyTarget_Feuds.Postfix(pawn);
-                WChk(name, pawn.mindState.enemyTarget == target, "eligible hunter did not acquire its target");
+                WChk(name, pawn.mindState.enemyTarget == null, "a hunter without a live oath acquired its target");
+                var avenger = new Figure
+                {
+                    pawn = pawn, role = FigureRole.Warlord, factionId = home.Faction.loadID, homeId = home.ID,
+                    nemesis = target, avenges = "fallen warlord"
+                };
+                comp.figures.Add(avenger);
+                try
+                {
+                    WChk(name, Feuds.ValidOath(comp, avenger), "invalid hunter oath fixture");
+                    Patch_AIFightEnemy_UpdateEnemyTarget_Feuds.Postfix(pawn);
+                    WChk(name, pawn.mindState.enemyTarget == target, "eligible hunter did not acquire its target");
+                }
+                finally { comp.figures.Remove(avenger); }
                 Feuds.Hunters[pawn] = null;
                 Patch_AIFightEnemy_UpdateEnemyTarget_Feuds.Postfix(pawn);
                 Feuds.Hunters.Remove(pawn);
@@ -796,6 +809,8 @@ namespace LivingWorld.Testing
         {
             var live = LivingWorldComponent.Instance;
             var copy = (LivingWorldComponent)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(live, null);
+            // PostLoadInit clears and repopulates this unsaved index. A shallow clone still shares it with the live world.
+            AccessTools.Field(typeof(LivingWorldComponent), "stateById").SetValue(copy, new Dictionary<int, FactionState>());
             copy.world = new World { worldObjects = new WorldObjectsHolder() };
             var setInstance = AccessTools.PropertySetter(typeof(LivingWorldComponent), nameof(LivingWorldComponent.Instance));
             var loader = Scribe.loader;
@@ -836,7 +851,10 @@ namespace LivingWorld.Testing
         private static string RuntimeChronicleCase()
         {
             const string name = "rc10a";
+            var live = LivingWorldComponent.Instance;
+            var indexed = live.factionStates.First(fs => fs.faction != null && live.ExistingStateFor(fs.faction) == fs);
             CheckLoadedIds(name, "", true, 1);
+            WChk(name, live.ExistingStateFor(indexed.faction) == indexed, "loading a synthetic component cleared the live faction index");
             const string entries = "<chronicle><entries><li><id>2</id><def>LW_Unknown</def></li>"
                 + "<li><id>9</id><def>LW_Unknown</def></li></entries><followScannedId>3</followScannedId></chronicle>";
             CheckLoadedIds(name, entries + "<nextId>2</nextId>", false, 2);

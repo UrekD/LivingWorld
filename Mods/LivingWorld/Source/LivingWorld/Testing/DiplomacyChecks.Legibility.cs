@@ -261,12 +261,17 @@ namespace LivingWorld.Testing
                 SExpect(c, rows[0].siege == SiegeState.Waiting && Has(rows[0].due, plain) && !Has(rows[0].due, "LW_Matter_CaravanInTime".Translate(ColonyOf(e).Named("COLONY"), Period(e.ticks).Named("CARAVAN")).Resolve()),
                     $"a waiting camp reads '{rows[0].due}' (state {rows[0].siege}): the phrase and '{plain}', no verdict");
             }
-            // Overdue: first, urgent, no caravan clause, ahead of a dated row.
+            // Overdue: first, urgent, no caravan clause, ahead of a dated row. A second march on the same town inside the alert gap is not announced
+            // (Sieges.Marching suppresses it), so it makes no row of its own; the ordering control is a march announced separately.
             WorldParty later = Band(150f, sT);
+            SExpect(c, SiegeRowsOf(now, later).Count == 0, $"the second march on {town.Label} inside the alert gap made a siege row: a march whose alert was suppressed must stay off the list");
+            Sieges.ResetStatics();
+            Sieges.TestBusyTownId = town.ID;
+            WorldParty control = Band(150f, sT);
             m.siegeUntilTick = now - 1;
             rows = OpenMatters.Build(now);
             int overdueAt = rows.FindIndex(x => x.kind == MatterKind.Siege && x.target.HasWorldObject && x.target.WorldObject == m);
-            int datedAt = rows.FindIndex(x => x.kind == MatterKind.Siege && x.target.HasWorldObject && x.target.WorldObject == later);
+            int datedAt = rows.FindIndex(x => x.kind == MatterKind.Siege && x.target.HasWorldObject && x.target.WorldObject == control);
             SExpect(c, overdueAt >= 0 && datedAt >= 0 && overdueAt < datedAt, $"an overdue camp is at row {overdueAt}, a marching band at row {datedAt}: the overdue one must come first");
             if (overdueAt >= 0)
             {
@@ -334,8 +339,8 @@ namespace LivingWorld.Testing
             SExpect(c, !Has(phrase, "storms") && !Has(phrase, "overdue"), $"(a) the phrase '{phrase}' still speaks of a storm or an overdue camp");
             SExpect(c, Sieges.StormTick(b, now) == -1, $"(a) a camp whose town changed hands storms at {Sieges.StormTick(b, now)}, expected no storm");
             List<Matter> rows = SiegeRowsOf(now, b);
-            SExpect(c, rows.Count == 1 && rows[0].siege == SiegeState.Changed && rows[0].dueTick == -1 && !rows[0].urgent && Has(rows[0].due, afresh),
-                $"(a) the row: {rows.Count} rows, state {(rows.Count > 0 ? rows[0].siege.ToString() : "-")}, due {(rows.Count > 0 ? rows[0].dueTick : 0)}, urgent {rows.Count > 0 && rows[0].urgent}, line '{(rows.Count > 0 ? rows[0].due : "-")}'");
+            // The camp still belongs to the old owner until the siege restarts (WorldParty.PublicGoal): its row is gone while the town lies with the new owner.
+            SExpect(c, rows.Count == 0, $"(a) the transition: {rows.Count} rows, state {(rows.Count > 0 ? rows[0].siege.ToString() : "-")}, expected none while the camp still belongs to the old owner");
             int notices = Sieges.StatOverdueNotices;
             Sieges.Step(b, now);
             Sieges.Step(b, now);
@@ -346,6 +351,8 @@ namespace LivingWorld.Testing
             int fresh = Find.TickManager.TicksGame;
             SExpect(c, Battles() == battles && b.Besieging && b.siegeFactionId == sB2.loadID && b.siegeUntilTick == fresh + hours * GenDate.TicksPerHour,
                 $"(a) when the map was gone the band did not camp afresh against the new owner for {hours} hours (camped {b.Besieging}, faction {b.siegeFactionId}, until {b.siegeUntilTick - fresh}, battles {Battles() - battles})");
+            rows = SiegeRowsOf(now, b);
+            SExpect(c, rows.Count == 1 && rows[0].siege == SiegeState.Camped, $"(a) after the reset the row: {rows.Count} rows, state {(rows.Count > 0 ? rows[0].siege.ToString() : "-")}, expected the camp listed again against its new owner");
             // (b) The town changed hands to a faction the band is at peace with: the phrase says the camp is called off, and it is, at the next step, map or no map.
             town.SetFaction(owner);
             Relation(hEnemy, sB2, hostile: false);

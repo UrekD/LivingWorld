@@ -238,7 +238,8 @@ namespace LivingWorld
         private static void Effects(WorldParty p)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null || p.Origin == null || p.Destination is not Settlement ts || !ts.Spawned) return;
+            if (comp == null || LivingWorldMod.Settings is not { npcVisitors: true, worldParties: true, simulateEconomy: true }
+                || p.OwnedOrigin == null || p.Destination is not Settlement ts || !ts.Spawned) return;
             Faction a = p.Faction, b = ts.Faction;
             CompSettlementLife to = ts.GetComponent<CompSettlementLife>();
             if (a == null || b == null || to == null || !to.Active || !Friendly(comp, a, b)) return;
@@ -258,7 +259,8 @@ namespace LivingWorld
                 Diplomacy.ApplyDrift(a, b, t.npcVisitorGoodwill);
                 StatGoodwillAsked += t.npcVisitorGoodwill;
             }
-            Faiths.Notify_Pilgrims(p.Origin, to, p.strength);
+            if (p.OwnedOrigin is not Settlement source) return;
+            Faiths.Notify_Pilgrims(source, to, p.strength);
             if (pr != null && !pr.chronicled) Chronicle(comp, p, ts, pr);
         }
 

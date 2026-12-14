@@ -26,6 +26,7 @@ namespace LivingWorld.Testing
                     return NoticesChecks.AidReceipt(life, new AidRequest
                     {
                         settlementId = life.Settlement.ID,
+                        issuerFactionId = life.Settlement.Faction.loadID,
                         settlementName = life.Settlement.Label,
                         commodity = NoticesChecks.AidGood,
                         wanted = 350,

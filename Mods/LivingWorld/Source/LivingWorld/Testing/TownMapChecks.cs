@@ -288,7 +288,7 @@ namespace LivingWorld.Testing
                 town.sackedTicks = FactionState.Never;
                 town.sackSeverity = 0f;
                 float strength = 10f * (town.garrison + 10f) * town.Tier.fortification * 1.2f;
-                BattleResult won = Battle.Resolve(attacker, null, town, strength);
+                BattleResult won = AuditFChecks.HostileBattle(attacker, null, town, strength);
                 if (!won.attackerWon) bad.Add($"townmap (battle): an attack of {strength:F0} against {ts.LabelCap} (garrison {saved.garrison:F0}) did not win");
                 else
                 {
@@ -302,7 +302,7 @@ namespace LivingWorld.Testing
                 saved.RestoreTown();
                 town.sackedTicks = now - 3 * GenDate.TicksPerDay;
                 town.sackSeverity = 0.5f;
-                BattleResult held = Battle.Resolve(attacker, null, town, 1f);
+                BattleResult held = AuditFChecks.HostileBattle(attacker, null, town, 1f);
                 if (held.attackerWon)
                 {
                     if (AutoTest.Plan == "townmaps") bad.Add("townmap (battle): an attack of strength 1 won, so the repulse was not checked");

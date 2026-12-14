@@ -113,6 +113,7 @@ namespace LivingWorld
         public static void Notify_HomeRazed(Settlement s)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval) return;
             foreach (Figure f in comp.figures.ToArray())
             {
                 // Only a parent living freely at home (not in a caravan, kidnapped or wanted by a quest).
@@ -132,9 +133,22 @@ namespace LivingWorld
                             LetterDefOf.NegativeEvent, child);
                     continue;
                 }
-                Settlement refuge = f.pawn.Faction != null ? Bridge.NearestSettlement(f.pawn.Faction, s.Tile) : null;
-                if (refuge == null || refuge == s) continue;
-                f.homeId = refuge.ID;
+                Settlement refuge = null;
+                float nearest = float.MaxValue;
+                // Raze notifies before despawn. The doomed town would win at distance zero.
+                foreach (Settlement town in Find.WorldObjects.Settlements)
+                {
+                    if (town.ID == s.ID || town.Tile.Layer != s.Tile.Layer || town.Faction != f.pawn.Faction ||
+                        Commissions.IssuerTown(town.ID, f.pawn.Faction) != town) continue;
+                    float distance = Find.WorldGrid.ApproxDistanceInTiles(s.Tile, town.Tile);
+                    if (refuge == null || distance < nearest || distance == nearest && town.ID < refuge.ID)
+                    {
+                        refuge = town;
+                        nearest = distance;
+                    }
+                }
+                f.homeId = refuge?.ID ?? -1;
+                if (refuge == null) continue;
                 f.homeName = refuge.Label;
                 if (child != null) Messages.Message("LW_KinFled".Translate(f.pawn.Named("PARENT"), child.Named("CHILD"), s.Label.Named("HOME"), refuge.Label.Named("REFUGE")), child, MessageTypeDefOf.NeutralEvent);
             }

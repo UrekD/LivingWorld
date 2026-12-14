@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Audit_Blocked>Preparation stopped at party {PARTY}. {REASON}</LW_Audit_Blocked>
+  <LW_Audit_Missing>Restore the missing party definition and reload.</LW_Audit_Missing>
+  <LW_Audit_Unresolved>Ownership is uncertain. Keep this mod enabled.</LW_Audit_Unresolved>
+  <LW_Audit_TributePending>Paid tribute is still in transit. Keep the mod enabled until the convoy finishes its journey.</LW_Audit_TributePending>
+  <LW_Audit_BodyPending>A body is still aboard. Provide a colony map with room to receive it and retry.</LW_Audit_BodyPending>
+</LanguageData>

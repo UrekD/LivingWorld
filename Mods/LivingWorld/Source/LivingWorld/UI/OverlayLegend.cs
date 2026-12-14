@@ -48,7 +48,9 @@ namespace LivingWorld
         /// picture is ready); for the war fronts and the trade routes the markers, ribbons and lines, which need no territory.
         /// </summary>
         internal static bool Visible(WorldOverlayMode mode) =>
-            Shown(mode) && PlanetLayer.Selected is PlanetLayer layer && layer.IsRootSurface && (mode == WorldOverlayMode.WarFronts || mode == WorldOverlayMode.Trade || (WorldOverlay.HeatMode && Territory.Ready));
+            Shown(mode) && PlanetLayer.Selected is PlanetLayer layer && (mode == WorldOverlayMode.Movement
+                ? WorldOverlay.MovementMode && layer.Visible
+                : layer.IsRootSurface && (mode == WorldOverlayMode.WarFronts || mode == WorldOverlayMode.Trade || (WorldOverlay.HeatMode && Territory.Ready)));
 
         /// <summary>The war fronts legend's items: the key of the text, the colour as the map shows it and the shape (the band along a front, a marker of each kind, the war band line).</summary>
         private static readonly (string key, Color32 colour, Swatch shape)[] WarItems =
@@ -139,8 +141,23 @@ namespace LivingWorld
         internal static Color SwatchColour(Color32 fill) =>
             Color.Lerp(Terrain, new Color(fill.r / 255f, fill.g / 255f, fill.b / 255f, 1f), fill.a / 255f);
 
+        private static void DrawMovement(MovementOverlay snapshot)
+        {
+            if (snapshot == null) return;
+            var gate = snapshot.ReadGate(PlanetLayer.Selected, WorldDrawLayer_LWMovement.ViewActive);
+            if (snapshot.Legend.HandleCapture() || !snapshot.Current(gate)) return;
+            var bar = Find.ColonistBar;
+            snapshot.Legend.Draw(snapshot, TopFor(Prefs.DevMode, bar?.DrawLocs, bar?.Size ?? Vector2.zero, bar?.Scale ?? 1f));
+        }
+
         internal static void Draw(WorldOverlayMode mode)
         {
+            if (mode == WorldOverlayMode.Movement)
+            {
+                using (Testing.UiTour.TimeMovement(gui: true))
+                    DrawMovement(WorldDrawLayer_LWMovement.ForCurrentWorld()?.Snapshot);
+                return;
+            }
             CommodityDef commodity = mode == WorldOverlayMode.Shortage ? WorldOverlay.ShortageCommodity : null;
             int day = SimClock.Now / GenDate.TicksPerDay;
             // The war count changes at the day's first hourly check, a few ticks after the day begins: it is part of what the text depends on. The trade
@@ -294,17 +311,298 @@ namespace LivingWorld
     {
         public static void Postfix()
         {
-            if (Current.ProgramState != ProgramState.Playing || !WorldRendererUtility.WorldSelected) return;
-            WorldOverlayMode mode = WorldOverlay.Mode;
-            if (!OverlayLegend.Visible(mode) || Find.UIRoot.screenshotMode.FiltersCurrentEvent || !Find.WorldCamera.gameObject.activeInHierarchy) return;
+            if (Current.ProgramState != ProgramState.Playing) return;
             try
             {
+                WorldOverlayMode mode = WorldOverlay.Mode;
+                // World.Render stops on a colony map, but the world GUI still runs.
+                // Observe permission loss there even when no sample will be taken.
+                if (mode == WorldOverlayMode.Movement && !WorldDrawLayer_LWMovement.ViewActive)
+                {
+                    WorldDrawLayer_LWMovement.ForCurrentWorld()?.Snapshot.ReadGate(null, false);
+                    return;
+                }
+                if (!WorldRendererUtility.WorldSelected || !OverlayLegend.Visible(mode) ||
+                    Find.UIRoot.screenshotMode.FiltersCurrentEvent || !Find.WorldCamera.gameObject.activeInHierarchy) return;
                 OverlayLegend.Draw(mode);
             }
             catch (System.Exception e)
             {
                 LWLog.ErrorOnce($"overlay legend failed: {e.GetBaseException().Message}", 0x4C57_1E6D);
             }
+        }
+    }
+}
+
+namespace LivingWorld
+{
+    // One instance per Surface. Input uses only the last painted rectangles and handles.
+    internal sealed class MovementLegend
+    {
+        private const float Line = 23f;
+        private readonly record struct Item(string Text, MovementKind Kind, int Index, bool Debug, bool Header, bool Jump);
+        private readonly List<Item> items = new();
+        private readonly List<string> tooltips = new();
+        private readonly List<(Rect Box, Item Row, MovementClick Click)> hits = new();
+        private readonly Dictionary<(MovementKind, int, MovementStatus), string> labels = new();
+        private readonly Dictionary<(MovementKind, int), string> headers = new();
+        private readonly Dictionary<MovementEntry, string[]> details = new();
+        private LoadedLanguage language;
+        private string title, toggle, hint, key, empty, jump, debugJump, source;
+        private MovementKind? expanded;
+        private bool dev;
+        private int capturedButtons;
+        private long revision = -1;
+        internal long PaintedRevision => revision;
+        private int limit;
+        internal int Offset { get; private set; }
+        internal int PaintedFrame { get; private set; } = -1;
+        internal Rect Panel { get; private set; }
+        internal Rect Toggle { get; private set; }
+        internal readonly List<string> VisibleRows = new();
+
+        internal Rect Header(MovementKind kind)
+        {
+            foreach (var hit in hits) if (hit.Row.Header && hit.Row.Kind == kind) return hit.Box;
+            return default;
+        }
+
+        internal Rect Jump(int index, bool debug = false)
+        {
+            foreach (var hit in hits) if (hit.Row.Jump && hit.Row.Debug == debug && hit.Row.Index == index) return hit.Box;
+            return default;
+        }
+
+        internal void Reset(bool releaseCapture = true)
+        {
+            expanded = null;
+            Offset = 0;
+            hits.Clear();
+            items.Clear();
+            details.Clear();
+            VisibleRows.Clear();
+            revision = PaintedFrame = -1;
+            if (releaseCapture) capturedButtons = 0;
+            tooltips.Clear();
+            Panel = Toggle = default;
+        }
+
+        private static string Label(string suffix) => ("LW_Movement_" + suffix).Translate().Resolve();
+        private static string Tagged(string text) => "LW_Movement_DebugDetail".Translate(text).Resolve();
+        private void Language()
+        {
+            language = LanguageDatabase.activeLanguage;
+            title = WorldOverlay.ModeLabel(WorldOverlayMode.Movement).CapitalizeFirst();
+            toggle = Label("DebugToggle");
+            hint = Label("DestinationHint");
+            key = Label("DebugKey");
+            empty = Label("Empty");
+            jump = Label("Jump");
+            debugJump = Tagged(jump);
+            source = Tagged(Label("JumpSource"));
+            headers.Clear();
+            labels.Clear();
+            details.Clear();
+            revision = -1;
+        }
+
+        private static string[] DebugLines(MovementEntry e)
+        {
+            var lines = new List<string>();
+            string kind = Label("Kind_" + e.Kind);
+            if (e.RecordTick >= 0)
+            {
+                string suffix = e.Status switch
+                {
+                    MovementStatus.PendingCheck => "CheckTick", MovementStatus.HandedOff => "HandoffTick",
+                    MovementStatus.Created => "CreatedTick", _ => "QuestTick"
+                };
+                lines.Add(Tagged(kind));
+                lines.Add(Tagged(("LW_Movement_" + suffix).Translate(e.RecordTick).Resolve()));
+                if (!e.RecordedSource.NullOrEmpty()) lines.Add(Tagged("LW_Movement_RecordedSource".Translate(e.RecordedSource).Resolve()));
+            }
+            else lines.Add(Tagged(kind + " · " + Label("Status_" + e.Status)));
+            for (int bit = 1; bit <= 64; bit <<= 1)
+                if (((int)e.Detail & bit) != 0) lines.Add(Tagged(Label("Detail_" + (MovementDetail)bit)));
+            if (e.Destination.Valid) lines.Add("LW_Movement_IntentTile".Translate(e.Destination.tileId).Resolve());
+            return lines.ToArray();
+        }
+
+        private void Compose(MovementOverlay snapshot)
+        {
+            items.Clear();
+            revision = snapshot.Revision;
+            if (snapshot.Entries.Count == 0) items.Add(new(empty, default, -1, false, false, false));
+            for (int start = 0; start < snapshot.Entries.Count;)
+            {
+                MovementKind kind = snapshot.Entries[start].Kind;
+                int count = 1;
+                while (start + count < snapshot.Entries.Count && snapshot.Entries[start + count].Kind == kind) count++;
+                if (!headers.TryGetValue((kind, count), out string text))
+                    headers[(kind, count)] = text = "LW_Movement_Count".Translate(Label("Kind_" + kind), count).Resolve();
+                items.Add(new(text, kind, -1, false, true, false));
+                if (expanded == kind)
+                    for (int j = 0; j < count; j++)
+                    {
+                        var status = snapshot.Entries[start+j].Status;
+                        if (!labels.TryGetValue((kind, j, status), out string row))
+                            labels[(kind,j,status)] = row = "LW_Movement_Row".Translate(Label("Kind_" + kind), j+1, Label("Status_" + status)).Resolve();
+                        items.Add(new(row, kind, start+j, false, false, true));
+                    }
+                start += count;
+            }
+            if (!snapshot.ShowDebug) return;
+            items.Add(new(key, default, -1, true, false, false));
+            // Pending sources first, anonymous unlocated records in their own final section.
+            if (details.Count > 2 * snapshot.DebugEntries.Count + 64) details.Clear();
+            for (int group = 0; group < 3; group++)
+            {
+                bool heading = false;
+                for (int i = 0; i < snapshot.DebugEntries.Count; i++)
+                {
+                    var e = snapshot.DebugEntries[i];
+                    if (group != (!e.Anchor.Valid ? 1 : e.Kind >= MovementKind.PendingRevenge ? 0 : 2)) continue;
+                    if (group == 1 && !heading)
+                    {
+                        items.Add(new(Tagged(Label("Unlocated")), default, -1, true, false, false));
+                        heading = true;
+                    }
+                    var display = e with { Position = default, Anchor = PlanetTile.Invalid };
+                    if (!details.TryGetValue(display, out var lines)) details[display] = lines = DebugLines(display);
+                    for (int j = 0; j < lines.Length; j++) items.Add(new(lines[j], e.Kind, i, true, false, j == 0 && e.Anchor.Valid));
+                }
+            }
+        }
+
+        private static bool Covered(Vector2 pos) => Find.WindowStack.GetWindowAt(UI.MousePositionOnUIInverted) != null ||
+            Find.WindowStack.GetWindowAt(pos) != null;
+
+        // A toggle invalidates the sampled gate immediately. Its drag/release still
+        // belongs to the original button until release, even over another window.
+        internal bool HandleCapture()
+        {
+            var e = Event.current;
+            int button = 1 << e.button;
+            if ((capturedButtons & button) == 0) return false;
+            if (e.type == EventType.MouseUp || e.rawType == EventType.MouseUp) capturedButtons &= ~button;
+            else if (e.type != EventType.MouseDrag) return false;
+            if (e.type != EventType.Used && !Covered(e.mousePosition)) e.Use();
+            return true;
+        }
+
+        private void Input(MovementOverlay snapshot)
+        {
+            var e = Event.current;
+            if (e.type is not (EventType.MouseDown or EventType.ScrollWheel)) return;
+            var pos = e.mousePosition;
+            if (Covered(pos)) return;
+            if (!Panel.Contains(pos)) return;
+            if (e.type == EventType.ScrollWheel)
+                Offset = Mathf.Clamp(Offset + Mathf.RoundToInt(e.delta.y), 0, limit);
+            else
+            {
+                if (e.button == 0)
+                {
+                    if (Prefs.DevMode && Toggle.Contains(pos)) snapshot.SetDebug(!snapshot.ShowDebug);
+                    else foreach (var hit in hits)
+                    {
+                        if (!hit.Box.Contains(pos)) continue;
+                        if (hit.Row.Header)
+                        {
+                            expanded = expanded == hit.Row.Kind ? null : hit.Row.Kind;
+                            revision = -1;
+                        }
+                        else if (hit.Row.Jump) snapshot.TryJump(hit.Click);
+                        break;
+                    }
+                }
+                // A toggle resets the list. Keep the corresponding drag/up captured.
+                capturedButtons |= 1 << e.button;
+            }
+            e.Use();
+        }
+
+        internal void Draw(MovementOverlay snapshot, float top)
+        {
+            if (Event.current.type != EventType.Repaint) { Input(snapshot); return; }
+            if (language != LanguageDatabase.activeLanguage || title == null) Language();
+            if (revision != snapshot.Revision) Compose(snapshot);
+            dev = Prefs.DevMode;
+            // WorldGlobalControls handles letters and the route planner before this
+            // postfix. Keep the entire conditions/letters/alerts column clear.
+            const float right = Alert.Width + 12f, bottom = 164f, padding = 16f;
+            int space = Mathf.Max(1, Mathf.FloorToInt((UI.screenHeight - top - bottom - padding) / Line) - (dev ? 3 : 2));
+            limit = Mathf.Max(0, items.Count - space);
+            Offset = Mathf.Clamp(Offset, 0, limit);
+            int visible = Mathf.Min(items.Count, space);
+            float width = Mathf.Min(350f, UI.screenWidth * .5f - right - 48f);
+            Panel = new Rect(UI.screenWidth - width - right, top, width, (visible + (dev ? 3 : 2)) * Line + padding);
+            VisibleRows.Clear();
+            hits.Clear();
+            tooltips.Clear();
+            PaintWidgets(snapshot, visible, false);
+        }
+
+        // The performance tour repeats the same widget calls with the already composed rows.
+        internal void RepeatWidgets(MovementOverlay snapshot) => PaintWidgets(snapshot, hits.Count, true);
+
+        private void PaintWidgets(MovementOverlay snapshot, int visible, bool repeat)
+        {
+            float width = Panel.width;
+            var old = (Text.Font, Text.Anchor, Text.WordWrap, GUI.color);
+            try
+            {
+                Text.Anchor = TextAnchor.MiddleLeft;
+                Text.WordWrap = false;
+                Widgets.DrawBoxSolid(Panel, new Color(.055f, .069f, .086f, .94f));
+                var rect = new Rect(Panel.x + 10, Panel.y + 8, width - 20, Line);
+                Text.Font = GameFont.Small;
+                Widgets.Label(rect, title);
+                if (!repeat) VisibleRows.Add(title);
+                Text.Font = GameFont.Tiny;
+                rect.y += Line;
+                Widgets.Label(rect, hint);
+                rect.y += Line;
+                Toggle = default;
+                if (dev)
+                {
+                    Toggle = rect;
+                    Widgets.DrawBoxSolid(rect, new Color(.34f, .2f, .34f, .6f));
+                    Widgets.Label(new Rect(rect.x + 5, rect.y, rect.width - 25, Line), toggle);
+                    Widgets.CheckboxDraw(rect.xMax - 20, rect.y + 3, snapshot.ShowDebug, false, 16);
+                    if (!repeat) VisibleRows.Add(toggle);
+                    rect.y += Line;
+                }
+                float start = rect.y;
+                for (int i = Offset; i < Offset + visible; i++, rect.y += Line)
+                {
+                    var item = items[i];
+                    if (!repeat)
+                    {
+                        tooltips.Add(!item.Jump ? null : !item.Debug ? jump :
+                            item.Kind >= MovementKind.PendingRevenge ? source : debugJump);
+                        VisibleRows.Add(item.Text);
+                        hits.Add((rect, item, snapshot.ClickAt(item.Debug, item.Index)));
+                    }
+                    bool hover = rect.Contains(Event.current.mousePosition);
+                    if (item.Header || (item.Jump && hover)) Widgets.DrawBoxSolid(rect, new Color(.3f, .4f, .48f, hover ? .7f : .28f));
+                    if (item.Header) Widgets.DrawBoxSolid(new Rect(rect.x + 4, rect.y + 6, 11, 11), MovementOverlay.Colour(item.Kind));
+                    GUI.color = item.Debug ? new Color(1f, .76f, .94f) : Color.white;
+                    float inset = item.Header || item.Jump ? 21 : 5;
+                    Widgets.Label(new Rect(rect.x + inset, rect.y, rect.width - inset - 14, Line), item.Text);
+                    if (item.Header || item.Jump)
+                        Widgets.Label(new Rect(rect.xMax - 14, rect.y, 14, Line), item.Header ? expanded == item.Kind ? "−" : "+" : "›");
+                    if (item.Jump && hover) TooltipHandler.TipRegion(rect, tooltips[i - Offset]);
+                    GUI.color = Color.white;
+                }
+                if (limit > 0)
+                {
+                    float ratio = visible * Line / items.Count;
+                    Widgets.DrawBoxSolid(new Rect(Panel.xMax - 6, start + Offset * ratio, 3, visible * ratio), Color.gray);
+                }
+                PaintedFrame = Time.frameCount;
+            }
+            finally { (Text.Font, Text.Anchor, Text.WordWrap, GUI.color) = old; }
         }
     }
 }

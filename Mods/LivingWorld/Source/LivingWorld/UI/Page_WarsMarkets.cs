@@ -164,15 +164,15 @@ namespace LivingWorld
 
         private void DrawPrices(Rect rect)
         {
-            Map home = Find.AnyPlayerHomeMap;
+            Map home = Neighbourhood.Home;
             rows.Clear();
             foreach (CompSettlementLife s in LiveSettlements())
                 if (!s.Settlement.Faction.HostileTo(Faction.OfPlayer)) rows.Add(s);
-            if (home != null) rows.SortBy(s => Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile));
+            if (home != null) rows.SortBy(s => Page_Settlements.Distance(home, s.Settlement));
             if (rows.Count > 30) rows.RemoveRange(30, rows.Count - 30);
             Text.Font = GameFont.Tiny;
             GUI.color = Color.gray;
-            Widgets.Label(rect.TopPartPixels(20f), "LW_Markets_Help".Translate());
+            Widgets.Label(rect.TopPartPixels(20f), "LW_Markets_Help".Translate() + (LivingWorldMod.Settings.marketPrices ? "" : " " + "LW_Audit_OffPrices".Translate().Resolve()));
             GUI.color = Color.white;
             Text.Font = GameFont.Small;
             float nameW = 200f, distW = 50f;
@@ -202,7 +202,7 @@ namespace LivingWorld
                 GUI.color = s.Settlement.Faction.Color;
                 Widgets.Label(new Rect(0f, row.y, nameW, rowH), s.Settlement.Label.Truncate(nameW - 4f));
                 GUI.color = Color.white;
-                Widgets.Label(new Rect(nameW, row.y, distW, rowH), home == null ? "-" : Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile).ToString("F0"));
+                Widgets.Label(new Rect(nameW, row.y, distW, rowH), Page_Settlements.DistanceText(home, s.Settlement));
                 if (s.HasEconomyProfile)
                 {
                     Text.Anchor = TextAnchor.MiddleCenter;

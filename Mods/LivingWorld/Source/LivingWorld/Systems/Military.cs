@@ -88,6 +88,15 @@ namespace LivingWorld
             return w;
         }
 
+        internal static bool CanAttack(Faction attacker, CompSettlementLife target) =>
+            attacker is { defeated: false } && FactionState.IsSimulated(attacker)
+            && Find.FactionManager.AllFactionsListForReading.Contains(attacker)
+            && target?.Settlement is { } town && WorldParty.Owned(town, town.Faction)
+            && town.Faction != attacker && attacker.HostileTo(town.Faction);
+
+        internal static bool CanLaunchBand(Faction attacker, CompSettlementLife from, CompSettlementLife target) =>
+            WorldParty.Owned(from?.Settlement, attacker) && CanAttack(attacker, target);
+
         public static void Attack(LivingWorldComponent comp, FactionState fs, CompSettlementLife from, CompSettlementLife target, float strength) =>
             LaunchBand(comp, fs, from, target, strength, withRider: true);
 
@@ -97,6 +106,7 @@ namespace LivingWorld
         /// </summary>
         public static BandLaunch LaunchBand(LivingWorldComponent comp, FactionState fs, CompSettlementLife from, CompSettlementLife target, float strength, bool withRider = false)
         {
+            if (!CanLaunchBand(fs?.faction, from, target)) return default;
             bool travel = PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_WarBand);
             from.garrison -= strength;
             if (travel)
@@ -170,6 +180,8 @@ namespace LivingWorld
         /// <summary>An attack on a settlement. Applies everything to the defender and the war; returns what the attacker keeps.</summary>
         public static BattleResult Resolve(Faction attacker, Settlement origin, CompSettlementLife target, float strength)
         {
+            if (!Military.CanAttack(attacker, target))
+                return new BattleResult { attackerSurvivors = strength, plunder = new float[Commodities.Count] };
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Settlement ts = target.Settlement;
             Faction defender = ts.Faction;

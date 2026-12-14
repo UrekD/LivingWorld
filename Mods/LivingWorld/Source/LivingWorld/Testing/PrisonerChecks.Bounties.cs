@@ -559,7 +559,7 @@ namespace LivingWorld.Testing
             // Another faction's band from T (a conquered town): nobody rides.
             WorldParty foreign = Military.LaunchBand(x.comp, x.ps, x.tl, x.ul, 100f, withRider: true).party;
             if (foreign != null) x.bands.Add(foreign);
-            BExpect("b2", foreign != null && foreign.lw_figureId == -1, $"a band of another faction from T took T's warlord ({foreign?.lw_figureId})");
+            BExpect("b2", foreign == null && !Riders.Riding(w), $"a band of another faction from T took T's warlord ({foreign?.lw_figureId})");
             // A conquered town keeps its id: P's town U with F's old warlord of it.
             Figure old = BW(x, x.u, of: x.f);
             WorldParty conquered = Military.LaunchBand(x.comp, x.ps, x.ul, x.tl, 100f, withRider: true).party;
@@ -802,7 +802,9 @@ namespace LivingWorld.Testing
             if (made.Count == 1)
             {
                 string text = (made[0] as ChoiceLetter)?.Text.ToString() ?? "";
-                BExpect("b7", text.Contains(x.t.Label) && text.Contains(w.name), $"the letter does not name the band's origin {x.t.Label} and the warlord: {text}");
+                BExpect("b7", text.Contains(w.name) && text.Contains("rides with a war band")
+                    && !text.Contains(x.t.Label) && !text.Contains(x.u.Label),
+                    $"the letter must identify the rider without either private town: {text}");
                 BExpect("b7", made[0].lookTargets != null && made[0].lookTargets.targets.Any(g => g.WorldObject == band), "the letter's look target is not the band");
             }
         }
@@ -1203,8 +1205,8 @@ namespace LivingWorld.Testing
             BExpect("b20", rows.Count == 1, $"{rows.Count} rows for the open bounty");
             if (rows.Count == 1)
             {
-                string rides = "LW_Matter_BountyRides".Translate(x.t.Label.Named("ORIGIN")).Resolve();
-                BExpect("b20", rows[0].target.WorldObject == band && rows[0].what.Contains(rides) && rows[0].what.Contains(w.name), $"the open row: target {rows[0].target}, text '{rows[0].what}'");
+                string rides = "LW_Audit_BountyRides".Translate().Resolve();
+                BExpect("b20", rows[0].target.WorldObject == band && rows[0].what.Contains(rides) && !rows[0].what.Contains(x.t.Label) && rows[0].what.Contains(w.name), $"the open row: target {rows[0].target}, text '{rows[0].what}'");
             }
             string inspect = band.GetInspectString();
             BExpect("b20", inspect.Contains(w.name) && inspect.Contains(b.reward.ToString()), $"the band's inspect text: {inspect}");

@@ -821,7 +821,10 @@ namespace LivingWorld.Testing
             WorldParty p = ArrHeld(pair);
             if (p == null) return;
             string inspect = p.GetInspectString();
-            ArrOk(inspect.Contains("Waiting outside") && inspect.Contains(pair.B.Name) && !inspect.Contains("Arrives in"), $"A11: the inspect string is '{inspect.Replace("\n", " / ")}'");
+            ArrOk(inspect.Contains("Waiting outside") && inspect.Contains(pair.B.Name) && !inspect.Contains("Estimated travel left"), $"A11: the inspect string is '{inspect.Replace("\n", " / ")}'");
+            ArrOk(!p.PublicGoal && !inspect.Contains("Heading to") && !inspect.Contains("Strength: 0"), "A11: a hold disclosed a private route or showed zero strength");
+            p.strength = p.deferredParms.points;
+            ArrOk(p.GetInspectString().Contains("Strength: 300"), "A11: missing positive strength");
             List<Matter> rows = OpenMatters.Build(ArrTick).Where(m => m.kind == MatterKind.Arrival).ToList();
             ArrOk(rows.Count == 1, $"A11: {rows.Count} arrival rows");
             if (rows.Count == 1)
@@ -970,6 +973,8 @@ namespace LivingWorld.Testing
                     ArrOk(parms != null && parms.faction?.loadID == a.parmsFaction && (parms.target as Map)?.uniqueID == a.parmsMap && parms.traderKind?.defName == a.kind && (int)parms.points == a.points,
                         $"A12: the parms of party {p.ID} changed across the save: faction {parms?.faction?.loadID}/{a.parmsFaction}, map {(parms?.target as Map)?.uniqueID}/{a.parmsMap}, kind {parms?.traderKind?.defName}/{a.kind}, points {parms?.points}/{a.points}");
                 }
+                ArrOk(p1.GetInspectString().Contains("Waiting outside") && p2.GetInspectString().Contains("Turning back from"),
+                    "A12: the wait or turn-back status was lost on reload");
                 ArrOk(ArrLetters(p1).Count == 1 && ArrLetters(p1)[0].partyId == a.letterParty, $"A12: P1 has {ArrLetters(p1).Count} letters after the reload");
                 FactionRelation fb = F.RelationWith(B);
                 ArrOk(fb.baseGoodwill == a.goodwill && fb.kind == a.relationKind, $"A12: the relation changed across the save: {fb.kind} {fb.baseGoodwill} (was {a.relationKind} {a.goodwill})");

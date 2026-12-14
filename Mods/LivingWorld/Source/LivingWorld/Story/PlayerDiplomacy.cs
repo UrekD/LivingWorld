@@ -48,16 +48,18 @@ namespace LivingWorld
         public static string CannotSend(Faction f)
         {
             // Off in this save (prepared for removing the mod, or diplomacy/parties switched off): no new world parties.
+            if (PartyBudget.PlayerBlocker() is string blocker) return blocker;
             if (!Enabled) return "LW_Dipl_Off".Translate();
             Map home = Neighbourhood.Home;
             if (home == null || home.Parent is not Settlement) return "LW_Dipl_NoColony".Translate();
             if (f == null || f.IsPlayer || f.defeated || !f.HasGoodwill || f.def.permanentEnemy) return "LW_Dipl_NoTalk".Translate();
-            FactionState fs = LivingWorldComponent.Instance.StateFor(f);
+            FactionState fs = LivingWorldComponent.Instance.ExistingStateFor(f);
             return EnvoyBlocker(f, fs) ?? (Destination(f, home) == null ? "LW_Dipl_NoRoute".Translate().Resolve() : null);
         }
 
         internal static string EnvoyBlocker(Faction f, FactionState fs)
         {
+            if (PartyBudget.PlayerBlocker() is string blocker) return blocker;
             if (fs == null || fs.settlements.Count == 0) return "LW_Dipl_NoTowns".Translate();
             if (EnvoyTo(f) is WorldParty envoy) return EnvoyStatus(envoy);
             int wait = fs.lastPlayerEnvoyTick + CooldownTicks - Find.TickManager.TicksGame;
@@ -77,6 +79,7 @@ namespace LivingWorld
         /// <summary>"Your envoy (peace offer) reaches Tarn in 9 hours" / "… is coming home with 300 silver, back in 5 hours".</summary>
         public static string EnvoyStatus(WorldParty p)
         {
+            if (p.AwaitingPayment) return "LW_Audit_Held".Translate(p.ID.Named("PARTY"), p.silver.Named("SILVER"));
             bool returning = p.phase == PartyPhase.Returning;
             var missionKind = (EnvoyMission)p.mission;
             var goal = returning ? p.Origin : p.Destination as Settlement;
@@ -95,7 +98,7 @@ namespace LivingWorld
 
         /// <summary>The faction's town the envoy walks to: the nearest one the colony can reach.</summary>
         public static Settlement Destination(Faction f, Map home) =>
-            Destination(f, home, LivingWorldComponent.Instance.StateFor(f), preview: false);
+            Destination(f, home, LivingWorldComponent.Instance.ExistingStateFor(f), preview: false);
 
         internal static Settlement Destination(Faction f, Map home, FactionState fs, bool preview)
         {
@@ -155,7 +158,7 @@ namespace LivingWorld
         {
             if (ally == null || enemy == null || enemy == ally || enemy.defeated || ally.defeated) return false;
             if (ally.PlayerRelationKind != FactionRelationKind.Ally || !enemy.HostileTo(Faction.OfPlayer)) return false;
-            if (!(LivingWorldComponent.Instance.StateFor(enemy)?.settlements.Count > 0)) return false;
+            if (!(LivingWorldComponent.Instance.ExistingStateFor(enemy)?.settlements.Count > 0)) return false;
             // An ally does not turn on its own allies.
             return enemy.def.permanentEnemy || ally.RelationKindWith(enemy) != FactionRelationKind.Ally;
         }
@@ -163,7 +166,7 @@ namespace LivingWorld
         public static float CallToArmsChance(Faction ally, Faction enemy)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            FactionState a = comp.StateFor(ally), e = comp.StateFor(enemy);
+            FactionState a = comp.ExistingStateFor(ally), e = comp.ExistingStateFor(enemy);
             if (a == null || e == null) return 0f;
             float atWar = ally.HostileTo(enemy) ? 0.35f : 0f;
             float stronger = a.strength >= e.strength ? 0.15f : -0.15f;
@@ -175,20 +178,20 @@ namespace LivingWorld
 
         public static bool CanDemandTribute(Faction f)
         {
-            FactionState fs = LivingWorldComponent.Instance.StateFor(f);
+            FactionState fs = LivingWorldComponent.Instance.ExistingStateFor(f);
             return fs != null && !Tributaries.IsClient(f) && f.PlayerRelationKind != FactionRelationKind.Ally && fs.strength < ColonyPoints() * 1.5f
                    && Find.TickManager.TicksGame - fs.lastPlayerTributeTick >= TributeCooldownTicks;
         }
 
         public static int TributeAmount(Faction f)
         {
-            FactionState fs = LivingWorldComponent.Instance.StateFor(f);
+            FactionState fs = LivingWorldComponent.Instance.ExistingStateFor(f);
             return fs == null ? 0 : Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.15f, 100f, 2000f) / 50f) * 50;
         }
 
         public static float TributeChance(Faction f)
         {
-            FactionState fs = LivingWorldComponent.Instance.StateFor(f);
+            FactionState fs = LivingWorldComponent.Instance.ExistingStateFor(f);
             if (fs == null) return 0f;
             float weak = Mathf.Clamp01(1f - fs.strength / (ColonyPoints() * 1.5f));
             float grudge = Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer) / 150f; // every tribute paid makes the next one harder
@@ -204,7 +207,7 @@ namespace LivingWorld
             Map home = Neighbourhood.Home;
             if (CannotSend(f) != null) return null;
             dest ??= Destination(f, home);
-            if (dest == null || dest.Faction != f) return null;
+            if (!WorldParty.Owned(dest, f) || !PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_Envoy)) return null;
             if (gift > 0)
             {
                 if (Demands.ColonySilver(home) < gift) return null;
@@ -227,10 +230,10 @@ namespace LivingWorld
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Faction f = comp.FactionById(p.targetFactionId);
-            if (f == null || f.defeated)
+            if (f == null || f.defeated || p.Destination is not Settlement host || !WorldParty.Owned(host, f))
             {
                 // The hire that would have been answered is over, and holds no slot while the envoy walks home with the silver.
-                if ((EnvoyMission)p.mission == EnvoyMission.PlayerHireBand) HiredBands.Notify_EnvoyTurnedBack(p);
+                if ((EnvoyMission)p.mission == EnvoyMission.PlayerHireBand) HiredBands.Notify_EnvoyTurnedBack(p, f == null || f.defeated);
                 p.TurnBack();
                 return;
             }
@@ -301,6 +304,7 @@ namespace LivingWorld
             // Refused. Treacherous hosts may keep the gift and the envoy.
             if (gift > 0 && fs != null && fs.TraitFactor(t => t.treatyKeeping) < 0.8f && Rand.Chance(0.35f))
             {
+                p.silver = 0f;
                 fs.treasury += gift;
                 Letter(p, "LW_Dipl_EnvoyKilledLabel", "LW_Dipl_EnvoyKilledText", f, LetterDefOf.NegativeEvent, gift);
                 Record(comp, LWChronicleDefOf.LW_PlayerEnvoyKilled, f, gift);
@@ -341,7 +345,7 @@ namespace LivingWorld
             float best = float.MaxValue;
             foreach (CompSettlementLife t in e.settlements)
             {
-                if (!t.Active || home == null) continue;
+                if (!WorldParty.Owned(t.Settlement, enemy) || home == null) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(home.Tile, t.Settlement.Tile);
                 if (d < best)
                 {
@@ -353,7 +357,7 @@ namespace LivingWorld
             if (target != null)
                 foreach (CompSettlementLife s in a.settlements)
                 {
-                    if (!s.Active || s.garrison < 20f) continue;
+                    if (!WorldParty.Owned(s.Settlement, ally) || s.garrison < 20f) continue;
                     float d = Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, target.Settlement.Tile);
                     if (d < best && Find.WorldReachability.CanReach(s.Settlement.Tile, target.Settlement.Tile))
                     {
@@ -364,7 +368,7 @@ namespace LivingWorld
             Diplomacy.AddGrudge(e, Faction.OfPlayer, 20f, "LW_Grudge_CalledAllies".Translate(ally.Name).Resolve());
             Record(comp, LWChronicleDefOf.LW_PlayerCallToArms, ally, 0, enemy);
             // A battle can itself write history. Complete the envoy's deed before sending the band.
-            bool march = from != null && comp.CanAllocate;
+            bool march = comp.CanAllocate && WorldParty.Owned(target?.Settlement, enemy) && Military.CanLaunchBand(ally, from, target);
             if (march) Military.Attack(comp, a, from, target, from.garrison * 0.6f);
             Letter(p, "LW_Dipl_CallYesLabel", march ? "LW_Dipl_CallYesText" : "LW_Dipl_CallYesNoArmyText", ally, LetterDefOf.PositiveEvent, 0, enemy,
                 target?.Settlement.Label);
@@ -422,14 +426,11 @@ namespace LivingWorld
         /// <summary>The envoy is home: whatever silver it carries (a refused gift, tribute) goes into the colony's stores.</summary>
         public static void Notify_Home(WorldParty p)
         {
-            Map map = (p.Origin as MapParent)?.Map ?? Neighbourhood.Home;
-            int silver = Mathf.RoundToInt(p.silver);
-            // Keep passengers in stock if a placement exception interrupts the return.
-            bool paid = p.TryPlaceSilver(map, out Thing delivered);
+            if (!p.TrySettleBalance(out _)) return;
+            Map map = p.PlayerHome();
             // Mercenaries walk back in (with no home map they go on as a caravan when the party is removed).
             foreach (Pawn back in p.Disembark(map))
                 Messages.Message("LW_Merc_Back".Translate(back.Named("PAWN")), back, MessageTypeDefOf.PositiveEvent);
-            if (paid) Messages.Message("LW_Dipl_EnvoyHome".Translate(silver), new LookTargets(delivered), MessageTypeDefOf.PositiveEvent);
         }
 
         private static void Letter(WorldParty p, string label, string text, Faction f, LetterDef def, int silver = 0, Faction other = null, string town = null)

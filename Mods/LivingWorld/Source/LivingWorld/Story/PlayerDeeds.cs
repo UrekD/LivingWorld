@@ -31,8 +31,17 @@ namespace LivingWorld
             {
                 FriendsInside.ExitPlayerRaze(raze);
             }
-            Demands.Notify_SettlementDestroyed(s.ID, victim);
-            FactionState fs = comp.StateFor(victim);
+            try
+            {
+                Demands.Notify_SettlementDestroyed(s.ID, victim);
+            }
+            catch (System.InvalidOperationException ex) when (comp.IdHighWater == int.MaxValue
+                && ex.TargetSite?.DeclaringType == typeof(LivingWorldComponent) && ex.TargetSite.Name == nameof(LivingWorldComponent.NextId))
+            {
+                // Demands records its news after paying. Never retry a paid request when the deed used the last ID.
+                comp.ReportIdFailure();
+            }
+            FactionState fs = SettlementOps.StateAtDefeat(comp, victim) ?? comp.StateFor(victim);
             Diplomacy.AddGrudge(fs, Faction.OfPlayer, 50f, "LW_Grudge_DestroyedTown".Translate(name).Resolve());
             Settlement avenger = Bridge.NearestSettlement(victim, tile);
             if (avenger != null && avenger != s) Revenge.Schedule(victim, avenger.ID, e.id);
@@ -107,6 +116,7 @@ namespace LivingWorld
         {
             internal Settlement town;
             internal Faction faction;
+            internal bool wasDefeated;
             internal string label;
             internal PlanetTile tile;
             // Nested completed checks can have different snapshots of the same live town.
@@ -120,12 +130,13 @@ namespace LivingWorld
         public static bool Prefix(Settlement factionBase, out DefeatState __state)
         {
             __state = null;
-            if (factionBase == null || factionBase.Destroyed || !factionBase.HasMap) return true;
+            if (LivingWorldMod.PreparingForRemoval || LivingWorldComponent.Instance?.preparedForRemoval == true
+                || factionBase == null || factionBase.Destroyed || !factionBase.HasMap) return true;
             try
             {
                 Faction faction = factionBase.Faction;
                 if (faction != null && !faction.IsPlayer && LivingWorldComponent.Instance?.CanAllocate == true)
-                    __state = new DefeatState { town = factionBase, faction = faction, label = factionBase.Label, tile = factionBase.Tile };
+                    __state = new DefeatState { town = factionBase, faction = faction, wasDefeated = faction.defeated, label = factionBase.Label, tile = factionBase.Tile };
                 return Tributaries.BeforeDefeatCheck(factionBase);
             }
             catch (System.Exception e)
@@ -137,10 +148,24 @@ namespace LivingWorld
 
         public static void Postfix(Settlement factionBase, DefeatState __state, bool __runOriginal)
         {
-            if (__state?.Claim(factionBase, __runOriginal) != true) return;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (LivingWorldMod.PreparingForRemoval || comp?.CanAllocate != true || comp.preparedForRemoval
+                || __state?.Claim(factionBase, __runOriginal) != true) return;
             try
             {
-                PlayerDeeds.Notify_SettlementDestroyedByPlayer(factionBase, __state.faction, __state.label, __state.tile);
+                Faction loser = __state.faction;
+                if (!Tuning.Inert && Territory.LayerOf(__state.tile)?.IsRootSurface == true)
+                    LegendRecords.Add(comp, LegendKind.Ruin, loser, Faction.OfPlayer, __state.tile.tileId, __state.label);
+                // Give the original deed and its callbacks first use of any remaining Chronicle IDs.
+                bool fell = !__state.wasDefeated && loser.defeated;
+                try
+                {
+                    PlayerDeeds.Notify_SettlementDestroyedByPlayer(factionBase, loser, __state.label, __state.tile);
+                }
+                finally
+                {
+                    if (fell) SettlementOps.RecordFall(loser, Faction.OfPlayer, FallCause.Razed);
+                }
             }
             catch (System.Exception e)
             {

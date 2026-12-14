@@ -3,7 +3,39 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-14
+
+### Added
+- Choose *Groups on the move* in the world map overlay menu to count groups, see known destinations and
+  jump to them. Development mode offers an optional layer showing intentions and pending journeys.
+- Adjust *Bandit camp frequency* from 0× to 3×. The default is 1×.
+- Breakaway factions favour different settlement sites and get colours that contrast with their former rulers.
+- Ask kin to collect the war dead for free at peace, or hire a visiting trader as a courier.
+- Open *Chronicle → Legends → The world* to explore peoples, ruling houses, wars, ruins and ages.
+
+### Changed
+- Redrawn icons for world-map parties (war bands, merchants, visitors, envoys, settlers, refugees) and the
+  Chronicle, borders and roads buttons: bolder shapes that stay readable at small sizes and in any faction colour.
+- Settings toggles sort A–Z by translated name within each group.
+- Adding Living World after landing skips prehistory, even on day one.
+- Passenger aging, health changes, pregnancy and corpse rot pause aboard Living World parties.
+  Pregnant colonists cannot take new fighter contracts.
+- When upgrading from v0.2.0, an unresolved raid can cost its town up to its original levy (the smaller of
+  the garrison and raid points). Duplicate copies of a passenger halt recovery. Load an earlier backup.
+
+### Fixed
+- Loading preserves the active faction treasury, pending splits and market supply records. Shared road segments
+  stay maintained when one route closes and another still uses them.
+- Returning parties retain unpaid silver. Preparing a save for removal stops if property or passengers
+  still need recovery. Failed meal sales and ransoms no longer take goods or prisoners without payment.
+- Captured towns no longer pay their former owners' bills. Orders, aid, levies and breakaways check who
+  owns the town. Expired requests and cancelled trades no longer earn credit.
+- A full party list blocks new colony trips before you pay or send a colonist. Joining refugees
+  remember their home town, and deaths in custody no longer leave a captive listed as alive.
+- Automatic road encounters respect major threat settings. When two bands reach the same caravan,
+  the second can continue its journey. Tribute truces postpone queued reprisals.
+- Private destinations stay hidden in ordinary play. Market advice gives dated estimates. War records
+  credit the right opponents, and destroying a last town can now record its people's fall.
 
 ## [0.2.0] - 2026-12-06
 

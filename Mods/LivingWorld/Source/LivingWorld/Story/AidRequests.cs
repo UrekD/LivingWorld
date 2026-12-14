@@ -46,10 +46,18 @@ namespace LivingWorld
     {
         public const float MaxRange = 15f;
 
+        private static bool ValidIssuer(AidRequest r) =>
+            r.issuerFactionId >= 0 && r.commodity != null && Commodities.All.Contains(r.commodity)
+            && LivingWorldComponent.WorldObjectById(r.settlementId) is Settlement { Faction: { } owner } town
+            && owner.loadID == r.issuerFactionId && WorldParty.Owned(town, owner) && !owner.HostileTo(Faction.OfPlayer);
+
+        internal static bool IsCurrent(AidRequest r, int now) =>
+            r is { done: false } && now <= r.deadlineTicks && ValidIssuer(r);
+
         public static AidRequest ActiveFor(int settlementId)
         {
             foreach (AidRequest r in LivingWorldComponent.Instance.aidRequests)
-                if (!r.done && r.settlementId == settlementId) return r;
+                if (r.settlementId == settlementId && r.issuerFactionId >= 0 && IsCurrent(r, Find.TickManager.TicksGame)) return r;
             return null;
         }
 
@@ -59,22 +67,17 @@ namespace LivingWorld
             for (int i = comp.aidRequests.Count - 1; i >= 0; i--)
             {
                 AidRequest r = comp.aidRequests[i];
-                // The town was razed, or fell to a faction hostile to the colony: nobody left to help.
-                if (!r.done && (LivingWorldComponent.WorldObjectById(r.settlementId) is not Settlement st || st.Destroyed || st.Faction == null
-                                || st.Faction.HostileTo(Faction.OfPlayer)))
+                if (!r.done && !IsCurrent(r, now))
                 {
                     r.done = true;
-                    r.deadlineTicks = now;
-                    continue;
-                }
-                if (r.Expired)
-                {
-                    r.done = true;
-                    r.expiredByDeadline = true;
-                    Messages.Message("LW_AidExpired".Translate(r.settlementName, r.commodity?.label ?? "?"), MessageTypeDefOf.NeutralEvent);
+                    r.expiredByDeadline = now > r.deadlineTicks && ValidIssuer(r);
+                    if (r.expiredByDeadline)
+                        Messages.Message("LW_AidExpired".Translate(r.settlementName, r.commodity.label), MessageTypeDefOf.NeutralEvent);
+                    else r.deadlineTicks = now;
                 }
                 if (r.done && now - r.deadlineTicks > GenDate.TicksPerDay * 30) comp.aidRequests.RemoveAt(i);
             }
+            if (!LivingWorldMod.Settings.marketPrices) return;
             int active = 0;
             foreach (AidRequest r in comp.aidRequests)
                 if (!r.done) active++;
@@ -135,6 +138,7 @@ namespace LivingWorld
         /// <summary>The player sold goods to a settlement's market (directly or via its merchants).</summary>
         public static void Notify_Sold(CompSettlementLife market, CommodityDef c, float silver)
         {
+            if (!LivingWorldMod.Settings.marketPrices || silver <= 0f || market?.Settlement == null) return;
             AidRequest r = ActiveFor(market.Settlement.ID);
             if (r == null || r.commodity != c) return;
             r.delivered += silver;

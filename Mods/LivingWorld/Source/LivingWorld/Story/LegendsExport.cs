@@ -18,6 +18,9 @@ namespace LivingWorld
     /// </summary>
     public static class LegendsExport
     {
+        /// <summary>A sim-clock stamp as absolute ticks: the sim clock runs in the past during history, so shift by the difference to the absolute one (no sign guard: history stamps are negative).</summary>
+        internal static long SimToAbs(int simTicks) => (long)simTicks + SimClock.TicksAbs - SimClock.Now;
+
         public class Result
         {
             public string htmlPath, textPath;
@@ -269,7 +272,7 @@ namespace LivingWorld
             private string DateAbs(long abs) => Q(GenDate.DateFullStringAt(abs, longLat));
 
             /// <summary>A sim-clock time (wars, scars) as a date: the sim clock runs in the past during history, so shift by the difference to the absolute one.</summary>
-            private string DateSim(int simTicks) => DateAbs((long)simTicks + SimClock.TicksAbs - SimClock.Now);
+            private string DateSim(int simTicks) => DateAbs(SimToAbs(simTicks));
 
             private string Date(ChronicleEntry e)
             {
@@ -519,11 +522,17 @@ namespace LivingWorld
                     {
                         b.lines.Add(Q("LW_Export_PlaceHeld".Translate(Q(s.Settlement.Faction?.Name ?? "?"), s.Tier.LabelCap, Count("LW_Count_People", Mathf.RoundToInt(s.population)))));
                         if (s.Settlement.Faction != null) AddLink(b.links, Q(s.Settlement.Faction.Name), FactionAnchor(s.Settlement.Faction.loadID));
-                        if (s.originalFactionId >= 0)
+                        string proof = FoundedLine(p, out int provedId);
+                        if (proof != null)
                         {
-                            b.lines.Add(Q(s.Occupied && s.occupiedSinceTicks >= 0
+                            b.lines.Add(proof);
+                            if (FactionLink(provedId) is LegendLink founders) AddLink(b.links, founders.label, founders.anchor);
+                        }
+                        if (s.originalFactionId >= 0 && s.Settlement.Faction?.loadID != s.originalFactionId)
+                        {
+                            b.lines.Add(Q(s.Occupied && s.occupiedSinceTicks != -1
                                 ? "LW_Export_PlaceFoundedOccupied".Translate(FactionName(s.originalFactionId), DateSim(s.occupiedSinceTicks))
-                                : "LW_Export_PlaceFounded".Translate(FactionName(s.originalFactionId))));
+                                : "LW_Audit_Former".Translate(FactionName(s.originalFactionId))));
                             if (FactionLink(s.originalFactionId) is LegendLink original) AddLink(b.links, original.label, original.anchor);
                         }
                         if (s.sackedTicks != FactionState.Never && s.sackSeverity > 0f)

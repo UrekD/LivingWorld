@@ -36,3 +36,30 @@ What happens:
   kind's level; to keep them there, turn it off too.
 - Factions that split off to "keep the old ways" and new peoples stay, and a reset cannot be undone.
 - With World Tech Level, factions are held to the world's level as before, never below their kind.
+
+## Bandit camps
+
+### Is there a bandit frequency setting?
+
+Yes. Open **Mod settings → Living World** and look under *Bandit camps*. The *Bandit camp frequency* slider
+runs from 0× to 3× in quarter steps. It changes launch chances and the limits on active bands. At the default
+1×, the limits are two near colonies and six worldwide. Available towns and party slots also matter.
+
+Choose **0×** to stop new launches while existing bands continue. Uncheck *Bandit camps* to send them home.
+Neither setting changes the storyteller's raid schedule.
+
+## Returning the war dead
+
+### Can I avoid caravanning to return the dead?
+
+Yes. For an open request, select the unburied, unforbidden body at your surface home. Enable *Notable people*,
+*Return the war dead* and *Parties on the world map* in Living World's settings.
+
+- **Ask kin to collect** requests a free pickup when you're at peace with the bereaved faction.
+- **Hire courier** asks a visiting ground trader for a quote based on weight and distance. The trader must
+  belong to a third faction at peace with both sides. Booking ends the visit. Keep silver available for loading.
+  The fee is nonrefundable, and bandits can turn the trader back or take the body.
+
+Leave the body in place until pickup. Track the party on the world map or in *Chronicle → Region*. Delivery
+after the deadline earns no credit. Where goodwill or home-town fame applies, kin earn you 70% and a courier
+40% of what you'd earn by bringing the body yourself.

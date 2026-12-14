@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Audit_DuplicateState>Kept the active record for faction {ID} and archived {COUNT} older records.</LW_Audit_DuplicateState>
+</LanguageData>

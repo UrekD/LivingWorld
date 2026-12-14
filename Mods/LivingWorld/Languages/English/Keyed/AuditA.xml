@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Audit_Duplicate>Party {PARTY} holds a second copy of pawn {ID}. Return paused. Load a backup from before the duplicate.</LW_Audit_Duplicate>
+  <LW_Audit_Mixed>Party {PARTY} has mixed cargo. Recovery paused.</LW_Audit_Mixed>
+  <LW_Audit_Held>Party {PARTY} still carries {SILVER} silver. Provide a home or player caravan with room.</LW_Audit_Held>
+  <LW_Audit_Paid>Delivered {SILVER} silver.</LW_Audit_Paid>
+</LanguageData>

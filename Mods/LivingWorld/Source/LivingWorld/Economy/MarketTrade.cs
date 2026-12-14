@@ -15,45 +15,46 @@ namespace LivingWorld
     /// </summary>
     public static class MarketTrade
     {
-        private static ITrader cachedTrader;
-        private static CompSettlementLife cachedOrigin;
-        private static int cachedFrame = -1;
-
-        /// <summary>Home market of the current trade partner (settlement, caravan or visitor from one), or null.</summary>
-        public static CompSettlementLife CurrentOrigin()
-        {
-            ITrader trader = TradeSession.trader;
-            if (trader == null) return null;
-            if (trader == cachedTrader && cachedFrame == Time.frameCount) return cachedOrigin;
-            cachedTrader = trader;
-            cachedFrame = Time.frameCount;
-            cachedOrigin = OriginOf(trader);
-            return cachedOrigin;
-        }
+        // Ownership and lord membership can change during the same frame as the deal.
+        public static CompSettlementLife CurrentOrigin() => OriginOf(TradeSession.trader);
 
         /// <summary>Tests: traders that are not world objects, pawns or parties, and the market they stand for (empty outside tests).</summary>
         internal static readonly Dictionary<ITrader, CompSettlementLife> TestOrigins = new Dictionary<ITrader, CompSettlementLife>();
 
+        // Vanilla pawn and settlement currency getters dereference an optional trader kind.
+        internal static bool UsesSilver(ITrader trader) => trader switch
+        {
+            Settlement town => town.Spawned && town.Faction != null && town.TraderKind?.tradeCurrency == TradeCurrency.Silver,
+            Pawn pawn => pawn.TraderKind?.tradeCurrency == TradeCurrency.Silver,
+            _ => trader?.TradeCurrency == TradeCurrency.Silver,
+        };
+
         public static CompSettlementLife OriginOf(ITrader trader)
         {
+            if (!UsesSilver(trader)) return null;
             if (TestOrigins.Count > 0 && TestOrigins.TryGetValue(trader, out CompSettlementLife forTest)) return forTest;
             Settlement s = trader switch
             {
                 Settlement st => st,
-                WorldParty p => p.Origin,
+                WorldParty p when p.AvailableMerchant => p.OwnedOrigin,
                 Pawn pawn => OriginOf(pawn),
                 _ => null,
             };
             CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
-            return life != null && life.Active ? life : null;
+            return WorldParty.Owned(s, s?.Faction) ? life : null;
         }
 
         private static Settlement OriginOf(Pawn pawn)
         {
             if (pawn.Faction == null || !FactionState.IsSimulated(pawn.Faction)) return null;
-            IncidentContext ctx = Bridge.ContextOf(pawn.GetLord());
-            if (ctx != null && LivingWorldComponent.WorldObjectById(ctx.originId) is Settlement s) return s;
-            return pawn.Map != null ? Bridge.NearestSettlement(pawn.Faction, pawn.Map.Tile) : null;
+            Lord lord = pawn.GetLord();
+            if (lord == null || pawn.Map is not { } map || !map.lordManager.lords.Contains(lord)
+                || lord.faction != pawn.Faction || !lord.ownedPawns.Contains(pawn)) return null;
+            IncidentContext ctx = Bridge.ContextOf(lord);
+            if (ctx != null)
+                return ctx.kind == ContextKind.Trade && Bridge.Linked(ctx, pawn.Faction)
+                    ? LivingWorldComponent.WorldObjectById(ctx.originId) as Settlement : null;
+            return lord.LordJob is LordJob_TradeWithColony ? Bridge.NearestSettlement(pawn.Faction, map.Tile) : null;
         }
 
         /// <summary>Multiplier on what the player pays and gets for a thing (softened scarcity of the home market).</summary>
@@ -169,7 +170,7 @@ namespace LivingWorld
     {
         public static void Postfix(Tradeable __instance, TradeAction action, ref string __result)
         {
-            if (__instance == null) return;
+            if (__instance == null || !MarketTrade.UsesSilver(TradeSession.trader)) return;
             // The warning comes before the market early returns: it shows with market prices off.
             if (action == TradeAction.PlayerSells)
             {
@@ -196,16 +197,30 @@ namespace LivingWorld
             {
                 if (TradePlanner.BetterMarket(origin, c, out SellRow row))
                     __result += (lines ? "\n" : "\n\n") + "LW_Market_Better".Translate(row.town.Settlement.Label.Named("TOWN"), row.factor.ToString("F2").Named("FACTOR"), c.label.Named("GOOD"),
-                        row.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"));
+                        row.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"), (row.note ?? "").Named("NOTE"),
+                        GenDate.DateFullStringAt(GenTicks.TicksAbs, Find.WorldGrid.LongLatOf(row.town.Settlement.Tile)).Named("DATE"));
             }
             catch (Exception e) { LWLog.ErrorOnce("better market tooltip: " + e, 0x4c57a203); }
+        }
+    }
+
+    // A trade dialog can outlive the party or its permission to sell. Vanilla resolves the
+    // two transfer callbacks independently, so veto before the first row (including gifts).
+    [HarmonyPatch(typeof(TradeDeal), nameof(TradeDeal.TryExecute))]
+    internal static class CheckPartyDeal
+    {
+        private static bool Prefix(ref bool actuallyTraded)
+        {
+            if (TradeSession.trader is not WorldParty party || party.CanTradeNow) return true;
+            actuallyTraded = false;
+            return false;
         }
     }
 
     [HarmonyPatch(typeof(TradeDeal), nameof(TradeDeal.TryExecute))]
     public static class Patch_TradeDeal_TryExecute
     {
-        internal sealed record CapturedRows(List<(CommodityDef, float, float)> Moves, MarketReceipt Receipt = null);
+        internal sealed record CapturedRows(List<(CommodityDef, float, float)> Moves, MarketReceipt Receipt = null, int TownId = -1, int OwnerId = -1, WorldParty Merchant = null);
 
         // The deal resets its tradeables after executing: capture what moves first.
         internal static void Prefix(TradeDeal __instance, out CapturedRows __state)
@@ -224,17 +239,19 @@ namespace LivingWorld
                 if (t.ActionToDo == TradeAction.PlayerSells) moves.Add((c, value, 0f));
                 else if (t.ActionToDo == TradeAction.PlayerBuys) moves.Add((c, 0f, value));
             }
-            __state = new CapturedRows(moves, moves.Count > 0 ? MarketReceipt.Capture(__instance, origin, dialog) : null);
+            __state = new CapturedRows(moves, moves.Count > 0 ? MarketReceipt.Capture(__instance, origin, dialog) : null,
+                origin.Settlement.ID, origin.Settlement.Faction.loadID, TradeSession.trader as WorldParty);
         }
 
         internal static void Postfix(bool actuallyTraded, CapturedRows __state, bool __runOriginal, bool __result)
         {
-            if (__state?.Moves is not { Count: > 0 } moves) return;
+            if (!__runOriginal || !__result || __state?.Moves is not { Count: > 0 } moves
+                || __state.TownId < 0 || __state.OwnerId < 0 || __state.Merchant != (TradeSession.trader as WorldParty)) return;
             CompSettlementLife origin = MarketTrade.CurrentOrigin();
-            if (origin == null) return;
+            if (origin?.Settlement.ID != __state.TownId || origin.Settlement.Faction?.loadID != __state.OwnerId) return;
             if (actuallyTraded && LivingWorldMod.Settings?.marketPrices == true)
             {
-                MarketReceipt receipt = __runOriginal && __result ? __state.Receipt : null;
+                MarketReceipt receipt = __state.Receipt;
                 var before = receipt?.BeforeStock(origin, moves);
                 MarketTrade.ApplyDeal(origin, moves);
                 if (before != null) receipt.AfterStock(before);

@@ -13,7 +13,7 @@ namespace LivingWorld
     public enum WorldTraffic : byte { Quiet, Normal, Busy, Bustling }
 
     /// <summary>What the world map overlay shows (one at a time). Saved as an int, so the order is a format: append only.</summary>
-    public enum WorldOverlayMode : byte { Off, Borders, WarFronts, Trade, Prosperity, Shortage, Faiths }
+    public enum WorldOverlayMode : byte { Off, Borders, WarFronts, Trade, Prosperity, Shortage, Faiths, Movement = 7 }
 
     public class LivingWorldSettings : ModSettings
     {
@@ -35,6 +35,8 @@ namespace LivingWorld
         public bool sieges = true;
         /// <summary>Bandits from a pirate town camp on a tile near a colony or a road, stop a travelling merchant party that enters it, and can be attacked by a caravan (Parties/Camps.cs).</summary>
         public bool banditCamps = true;
+        /// <summary>Multiplier for new camp launches and admission limits. Existing bands keep moving at zero.</summary>
+        public float banditCampFrequency = 1f;
         /// <summary>A faction that lost towns it founded has a claim on them: relations with the holder sour, rulers vow to take them back, wars are declared for their return, and war bands prefer those towns (Factions/Claims.cs).</summary>
         public bool reclaimWars = true;
         public bool worldParties = true;
@@ -97,13 +99,24 @@ namespace LivingWorld
         /// <summary>The overlay mode, clamped to the enum.</summary>
         public WorldOverlayMode overlayMode
         {
-            get => (WorldOverlayMode)Mathf.Clamp(overlayModeRaw, 0, (int)WorldOverlayMode.Faiths);
+            get => (WorldOverlayMode)Mathf.Clamp(overlayModeRaw, 0, (int)WorldOverlayMode.Movement);
             set => overlayModeRaw = (int)value;
         }
 
         /// <summary>A settings file from before the overlay modes has no mode (-1): the old checkbox decides. A value outside the enum is treated the same.</summary>
         internal static int MigrateOverlayMode(int raw, bool showBorders) =>
-            raw >= 0 && raw <= (int)WorldOverlayMode.Faiths ? raw : (int)(showBorders ? WorldOverlayMode.Borders : WorldOverlayMode.Off);
+            raw >= 0 && raw <= (int)WorldOverlayMode.Movement ? raw : (int)(showBorders ? WorldOverlayMode.Borders : WorldOverlayMode.Off);
+
+        internal const float BanditCampFrequencyMax = 3f;
+        internal float BanditCampFrequency => NormalizeBanditCampFrequency(banditCampFrequency);
+
+        internal static float NormalizeBanditCampFrequency(float value)
+        {
+            if (!float.IsFinite(value)) return 1f;
+            float clamped = Mathf.Clamp(value, 0f, BanditCampFrequencyMax);
+            if (clamped == 0f) return 0f; // Canonicalize signed zero before formatting the label.
+            return System.MathF.Round(clamped * 4f, System.MidpointRounding.ToEven) / 4f;
+        }
 
         public override void ExposeData()
         {
@@ -161,6 +174,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref merchantMaxHours, "merchantMaxHours", 48f);
             Scribe_Values.Look(ref perfLog, "perfLog");
             Scribe_Values.Look(ref runtimeCompatProbe, "runtimeCompatProbe");
+            Scribe_Values.Look(ref banditCampFrequency, "banditCampFrequency", 1f);
+            if (Scribe.mode == LoadSaveMode.LoadingVars) banditCampFrequency = NormalizeBanditCampFrequency(banditCampFrequency);
         }
     }
 
@@ -230,6 +245,67 @@ namespace LivingWorld
             public void Dispose() => PreparingForRemoval = false;
         }
 
+        private static bool StopPreparation(WorldParty p)
+        {
+            TaggedString reason = p?.PaidTribute == true ? "LW_Audit_TributePending".Translate()
+                : p?.CarryingBody == true ? "LW_Audit_BodyPending".Translate()
+                : (p == null || p.BlocksPreparation && p.kind?.UsableWorker == true)
+                ? "LW_Audit_Unresolved".Translate()
+                : p.kind?.UsableWorker != true ? "LW_Audit_Missing".Translate()
+                : p.silver > 0 ? "LW_Audit_Held".Translate(p.ID.Named("PARTY"), p.silver.Named("SILVER"))
+                : "LW_Audit_Unresolved".Translate();
+            Messages.Message(p == null ? reason : "LW_Audit_Blocked".Translate(p.ID.Named("PARTY"), reason.Named("REASON")),
+                MessageTypeDefOf.RejectInput, historical: false);
+            return false;
+        }
+
+        // All possibly failing handoffs precede cancellation of unrelated contracts, lords and letters.
+        private static bool TrySettleEnvoys()
+        {
+            var comp = LivingWorldComponent.Instance;
+            bool Known(int id) => id >= 0 && comp.ExistingStateFor(comp.FactionById(id)) is { } fs && fs.factionId == id;
+            if (comp.figures.Any(f => f.commissionDef != null && f.commissionPrice > 0 && !Known(f.factionId))
+                || comp.bounties.Any(b => b.reward > 0 && !Known(b.posterId))) return StopPreparation(null);
+
+            var parties = Find.WorldObjects.AllWorldObjects.OfType<WorldParty>().ToArray();
+            foreach (var p in parties)
+                if (p.PaidTribute || p.CarryingBody && p.PlayerHome() == null || p.BlocksPreparation || p.PlayerEnvoy && p.silver > 0 && !p.HasReceiver)
+                    return StopPreparation(p);
+            foreach (var p in parties)
+            {
+                if (p.Destroyed) continue;
+                try
+                {
+                    if (p.PlayerEnvoy && p.silver > 0)
+                    {
+                        p.MarkReturning();
+                        HiredBands.CloseForPreparation(p);
+                        if (!p.TrySettleBalance(out _)) return StopPreparation(p);
+                    }
+                    if (p.NeedsRecovery)
+                    {
+                        p.MarkReturning();
+                        p.RecoverPassengers(p.PlayerHome());
+                        if (!p.Destroyed) return StopPreparation(p);
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    LWLog.Warning($"Preparation interrupted at party {p.ID}: {ex}");
+                    return StopPreparation(p);
+                }
+            }
+            return CheckRecovered(allowCouriers: true);
+        }
+
+        private static bool CheckRecovered(bool allowCouriers = false)
+        {
+            foreach (var p in Find.WorldObjects.AllWorldObjects.OfType<WorldParty>())
+                if (p.PaidTribute || p.BlocksPreparation || p.NeedsRecovery || p.PlayerEnvoy && p.silver > 0
+                    || !allowCouriers && p.courier != null) return StopPreparation(p);
+            return true;
+        }
+
         /// <summary>
         /// Leaves a save that loads cleanly without the mod: world parties (our own world object class) and our letters
         /// are removed, and this save runs with every subsystem off (other saves keep the player's settings).
@@ -239,18 +315,41 @@ namespace LivingWorld
         {
             if (PreparingForRemoval) return;
             using var removal = new RemovalScope();
-            Tributaries.Notify_PartiesLeaving(); // tribute on the road was paid already: it is set down at the colony before the parties go
-            int n = 0;
+            var initial = WorldParty.All.ToArray();
+            try
+            {
+                if (!TrySettleEnvoys()) return;
+                if (!Couriers.PrepareForRemoval(LivingWorldComponent.Instance))
+                {
+                    Messages.Message("LW_Courier_RemovalPending".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    return;
+                }
+                Abroad.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+                if (!CheckRecovered()) return;
+            }
+            catch (System.Exception ex)
+            {
+                LWLog.Warning($"Preparation interrupted: {ex}");
+                StopPreparation(null);
+                return;
+            }
+            // Tribute has no verifiable receipt here. Leave paid convoys in transit until their own worker finishes.
             // Before the parties go: contracts under way end here, not as a band or an envoy lost on the road.
             Invitations.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             Bridge.Notify_VisitsPreparedForRemoval(LivingWorldComponent.Instance);
             HiredBands.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             RequestedTraders.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // requested caravans on the road go back to vanilla's queue
-            Abroad.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // colonists on a trip (and mercenaries) walk back into the colony
+            Revenge.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             foreach (WorldParty p in WorldParty.All.ToArray())
             {
-                p.Destroy();
-                n++;
+                try { p.Destroy(); }
+                catch (System.Exception ex)
+                {
+                    LWLog.Warning($"Could not remove party {p.ID}: {ex}");
+                    StopPreparation(p);
+                    return;
+                }
+                if (!p.Destroyed) { StopPreparation(p); return; }
             }
             // Letters of our own class would not load without the mod (the archive keeps them too).
             // Every letter class of this mod (tribute, ransom, audience, plea, a free town's war and threat): marked answered so removing it fires nothing.
@@ -279,17 +378,20 @@ namespace LivingWorld
             RemoveOwnInteractions();
             LivingWorldComponent.Instance.followed.Clear(); // no follow letters while a prepared save still runs
             Follows.Revision++;
+            LivingWorldComponent.Instance.pendingSplits.Clear();
             LivingWorldComponent.Instance.preparedForRemoval = true;
             foreach (Settlement town in Find.WorldObjects.Settlements)
                 if (town.GetComponent<CompSettlementLife>() is { } life) life.LastTrade = null;
             Territory.Clear();
             Roads.Notify_PreparedForRemoval();
-            Messages.Message("LW_Settings_PreparedRemoval".Translate(n), MessageTypeDefOf.TaskCompletion, historical: false);
+            Messages.Message("LW_Settings_PreparedRemoval".Translate(initial.Count(p => p.Destroyed)), MessageTypeDefOf.TaskCompletion, historical: false);
         }
 
         internal static void ReEnable(LivingWorldComponent comp)
         {
             comp.preparedForRemoval = false;
+            comp.ReconcileLoadedWorld();
+            Feuds.RebuildHunters(comp);
             Tributaries.ReconcileSafe(comp); // what happened to held towns meanwhile, before anything else acts on them
             Territory.Rebuild(comp); // a fresh picture before anything reads it
             Messages.Message("LW_Settings_ReEnabled".Translate(), MessageTypeDefOf.TaskCompletion, historical: false);
@@ -356,6 +458,40 @@ namespace LivingWorld
         private Vector2 settingsScroll;
         private float settingsHeight;
 
+        private readonly record struct SettingsRow(string Key, string Text, System.Action<string> Draw);
+
+        private static void DrawGroup(System.Collections.Generic.List<SettingsRow> rows)
+        {
+            var comparer = System.StringComparer.CurrentCultureIgnoreCase;
+            rows.Sort((a, b) =>
+            {
+                int order = comparer.Compare(a.Text, b.Text);
+                return order != 0 ? order : System.StringComparer.Ordinal.Compare(a.Key, b.Key);
+            });
+            foreach (var row in rows) row.Draw(row.Text);
+            rows.Clear();
+        }
+
+        private static void DrawBanditCampFrequency(Listing_Standard list, LivingWorldSettings s)
+        {
+            float shown = s.BanditCampFrequency;
+            var label = "LW_Settings_BanditCampFrequency".Translate(shown.ToString("0.##"));
+            string tip = Tuning.T == null ? string.Empty : "LW_Settings_BanditCampFrequencyDesc".Translate(
+                Camps.ScaledCampCap(Tuning.T.banditMaxCamps, shown), Camps.ScaledCampCap(Tuning.T.banditMaxWorld, shown));
+            if (!s.banditCamps)
+            {
+                Color color = GUI.color;
+                GUI.color = Color.gray;
+                list.Label(label, tooltip: tip);
+                GUI.color = color;
+                list.Gap(22f + list.verticalSpacing); // Listing_Standard.Slider without its input handler.
+                return;
+            }
+            list.Label(label, tooltip: tip);
+            float edited = list.Slider(shown, 0f, LivingWorldSettings.BanditCampFrequencyMax);
+            if (edited != shown) s.banditCampFrequency = LivingWorldSettings.NormalizeBanditCampFrequency(edited);
+        }
+
         public override void DoSettingsWindowContents(Rect inRect)
         {
             LivingWorldSettings s = stored;
@@ -385,69 +521,91 @@ namespace LivingWorld
                 list.Gap();
             }
             list.Label("LW_Settings_Simulation".Translate());
-            bool economy = s.simulateEconomy;
-            list.CheckboxLabeled("LW_Settings_Economy".Translate(), ref s.simulateEconomy, "LW_Settings_EconomyDesc".Translate());
-            if (s.simulateEconomy != economy && Current.ProgramState == ProgramState.Playing) WorldOverlay.InvalidateAll(); // the heatmaps need it: drawn afresh either way
-            list.CheckboxLabeled("LW_Settings_Diplomacy".Translate(), ref s.simulateDiplomacy, "LW_Settings_DiplomacyDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_Warfare".Translate(), ref s.simulateWarfare, "LW_Settings_WarfareDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_Conquest".Translate(), ref s.allowConquest, "LW_Settings_ConquestDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_Tributaries".Translate(), ref s.tributaries, "LW_Settings_TributariesDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_HireBands".Translate(), ref s.hireWarBands, "LW_Settings_HireBandsDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_ArmsTrade".Translate(), ref s.armsTrade, "LW_Settings_ArmsTradeDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_Sieges".Translate(), ref s.sieges, "LW_Settings_SiegesDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_BanditCamps".Translate(), ref s.banditCamps, "LW_Settings_BanditCampsDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_ReclaimWars".Translate(), ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_Expansion".Translate(), ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_FactionsLearn".Translate(), ref s.factionsLearn, "LW_Settings_FactionsLearnDesc".Translate());
+            // Resolve labels once per draw. During a sort the rows carry their field bindings and any controls below them.
+            var rows = new System.Collections.Generic.List<SettingsRow>(30);
+            void Add(string key, System.Action<string> draw) => rows.Add(new SettingsRow(key, key.Translate(), draw));
+
             bool hadParties = s.worldParties, hadFigures = s.figures;
-            list.CheckboxLabeled("LW_Settings_Parties".Translate(), ref s.worldParties, "LW_Settings_PartiesDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_WarBands".Translate(), ref s.raidsAsWarBands, "LW_Settings_WarBandsDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_AidFromTowns".Translate(), ref s.aidFromTowns,
-                "LW_Settings_AidFromTownsDesc".Translate(Tuning.T.aidShare.ToStringPercent(), Tuning.T.aidReachFoot.ToString("0"), Tuning.T.aidReachAir.ToString("0")));
-            list.CheckboxLabeled("LW_Settings_RequestedCaravansWalk".Translate(), ref s.requestedCaravansWalk, "LW_Settings_RequestedCaravansWalkDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_ArrivalHolds".Translate(), ref s.arrivalHolds, "LW_Settings_ArrivalHoldsDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_Markets".Translate(), ref s.marketPrices, "LW_Settings_MarketsDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_Figures".Translate(), ref s.figures, "LW_Settings_FiguresDesc".Translate());
+            Add("LW_Settings_Economy", text =>
+            {
+                bool economy = s.simulateEconomy;
+                list.CheckboxLabeled(text, ref s.simulateEconomy, "LW_Settings_EconomyDesc".Translate());
+                if (s.simulateEconomy != economy && Current.ProgramState == ProgramState.Playing) WorldOverlay.InvalidateAll(); // the heatmaps need it: drawn afresh either way
+            });
+            Add("LW_Settings_Diplomacy", text => list.CheckboxLabeled(text, ref s.simulateDiplomacy, "LW_Settings_DiplomacyDesc".Translate()));
+            Add("LW_Settings_Warfare", text => list.CheckboxLabeled(text, ref s.simulateWarfare, "LW_Settings_WarfareDesc".Translate()));
+            Add("LW_Settings_Conquest", text => list.CheckboxLabeled(text, ref s.allowConquest, "LW_Settings_ConquestDesc".Translate()));
+            Add("LW_Settings_Tributaries", text => list.CheckboxLabeled(text, ref s.tributaries, "LW_Settings_TributariesDesc".Translate()));
+            Add("LW_Settings_HireBands", text => list.CheckboxLabeled(text, ref s.hireWarBands, "LW_Settings_HireBandsDesc".Translate()));
+            Add("LW_Settings_ArmsTrade", text => list.CheckboxLabeled(text, ref s.armsTrade, "LW_Settings_ArmsTradeDesc".Translate()));
+            Add("LW_Settings_Sieges", text => list.CheckboxLabeled(text, ref s.sieges, "LW_Settings_SiegesDesc".Translate()));
+            Add("LW_Settings_BanditCamps", text =>
+            {
+                list.CheckboxLabeled(text, ref s.banditCamps, "LW_Settings_BanditCampsDesc".Translate());
+                DrawBanditCampFrequency(list, s);
+            });
+            Add("LW_Settings_ReclaimWars", text => list.CheckboxLabeled(text, ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate()));
+            Add("LW_Settings_Expansion", text => list.CheckboxLabeled(text, ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate()));
+            Add("LW_Settings_FactionsLearn", text => list.CheckboxLabeled(text, ref s.factionsLearn, "LW_Settings_FactionsLearnDesc".Translate()));
+            Add("LW_Settings_Parties", text => list.CheckboxLabeled(text, ref s.worldParties, "LW_Settings_PartiesDesc".Translate()));
+            Add("LW_Settings_WarBands", text => list.CheckboxLabeled(text, ref s.raidsAsWarBands, "LW_Settings_WarBandsDesc".Translate()));
+            Add("LW_Settings_AidFromTowns", text => list.CheckboxLabeled(text, ref s.aidFromTowns,
+                Tuning.T == null ? string.Empty : "LW_Settings_AidFromTownsDesc".Translate(Tuning.T.aidShare.ToStringPercent(), Tuning.T.aidReachFoot.ToString("0"), Tuning.T.aidReachAir.ToString("0"))));
+            Add("LW_Settings_RequestedCaravansWalk", text => list.CheckboxLabeled(text, ref s.requestedCaravansWalk, "LW_Settings_RequestedCaravansWalkDesc".Translate()));
+            Add("LW_Settings_ArrivalHolds", text => list.CheckboxLabeled(text, ref s.arrivalHolds, "LW_Settings_ArrivalHoldsDesc".Translate()));
+            Add("LW_Settings_Markets", text => list.CheckboxLabeled(text, ref s.marketPrices, "LW_Settings_MarketsDesc".Translate()));
+            Add("LW_Settings_Figures", text => list.CheckboxLabeled(text, ref s.figures, "LW_Settings_FiguresDesc".Translate()));
+            Add("LW_Settings_QuestsReadWorld", text => list.CheckboxLabeled(text, ref s.questsReadWorld, "LW_Settings_QuestsReadWorldDesc".Translate()));
+            Add("LW_Settings_PurchaseOrders", text => list.CheckboxLabeled(text, ref s.purchaseOrders, "LW_Settings_PurchaseOrdersDesc".Translate()));
+            Add("LW_Settings_Borders", text =>
+            {
+                bool borders = s.borders;
+                list.CheckboxLabeled(text, ref s.borders, "LW_Settings_BordersDesc".Translate());
+                if (s.borders != borders) Territory.Notify_BordersSettingChanged();
+            });
+            Add("LW_Settings_Roads", text =>
+            {
+                bool roads = s.roads;
+                list.CheckboxLabeled(text, ref s.roads, "LW_Settings_RoadsDesc".Translate());
+                if (s.roads != roads) Roads.Notify_RoadsSettingChanged();
+            });
+            Add("LW_Settings_RoadContracts", text => list.CheckboxLabeled(text, ref s.roadContracts, "LW_Settings_RoadContractsDesc".Translate()));
+            Add("LW_Settings_TownMaps", text => list.CheckboxLabeled(text, ref s.townMaps, "LW_Settings_TownMapsDesc".Translate()));
+            Add("LW_Settings_FriendsInside", text => list.CheckboxLabeled(text, ref s.friendsInside,
+                Tuning.T == null ? string.Empty : "LW_Settings_FriendsInsideDesc".Translate(Tuning.T.friendsPerFigure.ToStringPercent(), Tuning.T.friendsMaxShare.ToStringPercent())));
+            Add("LW_Settings_Hostages", text => list.CheckboxLabeled(text, ref s.hostages, "LW_Settings_HostagesDesc".Translate()));
+            Add("LW_Settings_Abroad", text => list.CheckboxLabeled(text, ref s.abroad, "LW_Settings_AbroadDesc".Translate()));
+            Add("LW_Settings_Bounties", text => list.CheckboxLabeled(text, ref s.bounties, "LW_Settings_BountiesDesc".Translate()));
+            Add("LW_Settings_WarDead", text => list.CheckboxLabeled(text, ref s.warDead, "LW_Settings_WarDeadDesc".Translate()));
+            DrawGroup(rows);
             if ((hadParties && !s.worldParties) || (hadFigures && !s.figures)) Invitations.ObserveSettings();
-            list.CheckboxLabeled("LW_Settings_QuestsReadWorld".Translate(), ref s.questsReadWorld, "LW_Settings_QuestsReadWorldDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_PurchaseOrders".Translate(), ref s.purchaseOrders, "LW_Settings_PurchaseOrdersDesc".Translate());
-            bool borders = s.borders;
-            list.CheckboxLabeled("LW_Settings_Borders".Translate(), ref s.borders, "LW_Settings_BordersDesc".Translate());
-            if (s.borders != borders) Territory.Notify_BordersSettingChanged();
-            bool roads = s.roads;
-            list.CheckboxLabeled("LW_Settings_Roads".Translate(), ref s.roads, "LW_Settings_RoadsDesc".Translate());
-            if (s.roads != roads) Roads.Notify_RoadsSettingChanged();
-            list.CheckboxLabeled("LW_Settings_RoadContracts".Translate(), ref s.roadContracts, "LW_Settings_RoadContractsDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_TownMaps".Translate(), ref s.townMaps, "LW_Settings_TownMapsDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_FriendsInside".Translate(), ref s.friendsInside,
-                "LW_Settings_FriendsInsideDesc".Translate(Tuning.T.friendsPerFigure.ToStringPercent(), Tuning.T.friendsMaxShare.ToStringPercent()));
-            list.CheckboxLabeled("LW_Settings_Hostages".Translate(), ref s.hostages, "LW_Settings_HostagesDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_Abroad".Translate(), ref s.abroad, "LW_Settings_AbroadDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_Bounties".Translate(), ref s.bounties, "LW_Settings_BountiesDesc".Translate());
-            list.CheckboxLabeled("LW_Settings_WarDead".Translate(), ref s.warDead, "LW_Settings_WarDeadDesc".Translate());
             list.Gap(6f);
             list.Label("LW_Settings_Dlc".Translate());
-            if (ModsConfig.IdeologyActive)
+            void Expansion(string key, bool active, string dlc, System.Action<string> draw)
+            {
+                if (active)
+                {
+                    Add(key, draw);
+                    return;
+                }
+                string label = key.Translate() + " (" + "LW_Settings_NeedsDlc".Translate(dlc) + ")";
+                rows.Add(new SettingsRow(key, label, text =>
+                {
+                    Color color = GUI.color;
+                    GUI.color = Color.gray;
+                    list.Label(text, tooltip: (key + "Desc").Translate());
+                    GUI.color = color;
+                }));
+            }
+            Expansion("LW_Settings_Faiths", ModsConfig.IdeologyActive, "Ideology", text =>
             {
                 bool faiths = s.faiths;
-                list.CheckboxLabeled("LW_Settings_Faiths".Translate(), ref s.faiths, "LW_Settings_FaithsDesc".Translate());
-                if (s.faiths != faiths && Current.ProgramState == ProgramState.Playing) WorldOverlay.InvalidateAll(); // the faiths layer must not keep its colours
-            }
-            else
-            {
-                // The part needs its DLC: shown, greyed, and not switchable.
-                GUI.color = Color.gray;
-                list.Label("LW_Settings_Faiths".Translate() + " (" + "LW_Settings_NeedsDlc".Translate("Ideology") + ")", tooltip: "LW_Settings_FaithsDesc".Translate());
-                GUI.color = Color.white;
-            }
-            if (ModsConfig.BiotechActive)
-                list.CheckboxLabeled("LW_Settings_Xenotypes".Translate(), ref s.xenotypes, "LW_Settings_XenotypesDesc".Translate());
-            else
-            {
-                GUI.color = Color.gray;
-                list.Label("LW_Settings_Xenotypes".Translate() + " (" + "LW_Settings_NeedsDlc".Translate("Biotech") + ")", tooltip: "LW_Settings_XenotypesDesc".Translate());
-                GUI.color = Color.white;
-            }
+                list.CheckboxLabeled(text, ref s.faiths, "LW_Settings_FaithsDesc".Translate());
+                if (s.faiths != faiths && Current.ProgramState == ProgramState.Playing) WorldOverlay.InvalidateAll();
+            });
+            Expansion("LW_Settings_Xenotypes", ModsConfig.BiotechActive, "Biotech",
+                text => list.CheckboxLabeled(text, ref s.xenotypes, "LW_Settings_XenotypesDesc".Translate()));
+            DrawGroup(rows);
             list.NewColumn();
             list.Label("LW_Settings_Presentation".Translate());
             if (list.ButtonTextLabeled("LW_Settings_Letters".Translate(), ("LW_LetterPolicy_" + s.letterPolicy).Translate()))
@@ -486,40 +644,47 @@ namespace LivingWorld
             list.Label("LW_Settings_MerchantHours".Translate(Mathf.RoundToInt(s.merchantMaxHours)));
             s.merchantMaxHours = Mathf.Round(list.Slider(s.merchantMaxHours, 6f, 120f));
             list.Gap();
-            bool perf = s.perfLog;
-            list.CheckboxLabeled("LW_Settings_PerfLog".Translate(), ref s.perfLog, "LW_Settings_PerfLogDesc".Translate());
-            if (s.perfLog && !perf) StartPerfLog();
-            if (PerfLog.FilePath != null)
+            Add("LW_Settings_PerfLog", text =>
             {
-                Text.Font = GameFont.Tiny;
-                list.Label("LW_Settings_PerfLogFile".Translate(PerfLog.FilePath));
-                Text.Font = GameFont.Small;
-            }
-            list.CheckboxLabeled("LW_Settings_RuntimeCompat".Translate(), ref s.runtimeCompatProbe, "LW_Settings_RuntimeCompatRestart".Translate());
-            if (s.runtimeCompatProbe)
-            {
-                list.Label("LW_Settings_RuntimeCompatRestart".Translate());
-                list.Label("LW_Settings_RuntimeCompatStatus".Translate(
-                    ("LW_RuntimeCompat_" + RuntimeCompatProbe.InstallStatus).Translate(),
-                    ("LW_RuntimeCompat_" + RuntimeCompatProbe.SinkStatus).Translate(),
-                    ("LW_RuntimeCompat_" + RuntimeCompatProbe.SaveStatus).Translate()));
-                list.Label("LW_Settings_RuntimeCompatProgress".Translate(RuntimeCompatProbe.Progress(false), RuntimeCompatProbe.Progress(true)));
-                list.Label((RuntimeCompatProbe.SawWorldAcrossDay
-                    ? "LW_Settings_RuntimeCompatWorldViewObserved" : "LW_Settings_RuntimeCompatWorldViewPending").Translate());
-                if (RuntimeCompatProbe.FilePath is string path)
+                bool perf = s.perfLog;
+                list.CheckboxLabeled(text, ref s.perfLog, "LW_Settings_PerfLogDesc".Translate());
+                if (s.perfLog && !perf) StartPerfLog();
+                if (PerfLog.FilePath != null)
                 {
-                    list.Label("LW_Settings_RuntimeCompatFile".Translate(path));
-                    if (list.ButtonText((LegendsExport.CanOpenFolder ? "LW_Legends_OpenFolder" : "LW_Legends_ShowFolder").Translate()))
+                    Text.Font = GameFont.Tiny;
+                    list.Label("LW_Settings_PerfLogFile".Translate(PerfLog.FilePath));
+                    Text.Font = GameFont.Small;
+                }
+            });
+            Add("LW_Settings_RuntimeCompat", text =>
+            {
+                list.CheckboxLabeled(text, ref s.runtimeCompatProbe, "LW_Settings_RuntimeCompatRestart".Translate());
+                if (s.runtimeCompatProbe)
+                {
+                    list.Label("LW_Settings_RuntimeCompatRestart".Translate());
+                    list.Label("LW_Settings_RuntimeCompatStatus".Translate(
+                        ("LW_RuntimeCompat_" + RuntimeCompatProbe.InstallStatus).Translate(),
+                        ("LW_RuntimeCompat_" + RuntimeCompatProbe.SinkStatus).Translate(),
+                        ("LW_RuntimeCompat_" + RuntimeCompatProbe.SaveStatus).Translate()));
+                    list.Label("LW_Settings_RuntimeCompatProgress".Translate(RuntimeCompatProbe.Progress(false), RuntimeCompatProbe.Progress(true)));
+                    list.Label((RuntimeCompatProbe.SawWorldAcrossDay
+                        ? "LW_Settings_RuntimeCompatWorldViewObserved" : "LW_Settings_RuntimeCompatWorldViewPending").Translate());
+                    if (RuntimeCompatProbe.FilePath is string path)
                     {
-                        try
+                        list.Label("LW_Settings_RuntimeCompatFile".Translate(path));
+                        if (list.ButtonText((LegendsExport.CanOpenFolder ? "LW_Legends_OpenFolder" : "LW_Legends_ShowFolder").Translate()))
                         {
-                            if (LegendsExport.CanOpenFolder) Application.OpenURL(RuntimeCompatProbe.Folder);
-                            else Find.WindowStack.Add(new Dialog_MessageBox(System.IO.Path.GetFullPath(RuntimeCompatProbe.Folder)));
+                            try
+                            {
+                                if (LegendsExport.CanOpenFolder) Application.OpenURL(RuntimeCompatProbe.Folder);
+                                else Find.WindowStack.Add(new Dialog_MessageBox(System.IO.Path.GetFullPath(RuntimeCompatProbe.Folder)));
+                            }
+                            catch (System.Exception) { }
                         }
-                        catch (System.Exception) { }
                     }
                 }
-            }
+            });
+            DrawGroup(rows);
             LivingWorldComponent comp = Current.ProgramState == ProgramState.Playing ? LivingWorldComponent.Instance : null;
             if (comp != null && !comp.preparedForRemoval && list.ButtonText("LW_Settings_PrepareRemoval".Translate()))
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("LW_Settings_PrepareRemovalConfirm".Translate(), PrepareForRemoval, destructive: true));

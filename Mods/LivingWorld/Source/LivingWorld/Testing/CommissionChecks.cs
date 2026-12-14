@@ -531,7 +531,7 @@ namespace LivingWorld.Testing
             }
             try
             {
-                Faction other = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x != t.fs.faction && !x.IsPlayer && !x.defeated);
+                Faction other = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x != t.fs.faction && !x.IsPlayer && !x.defeated && !x.HostileTo(Faction.OfPlayer) && FactionState.IsSimulated(x));
                 Settlement elsewhere = Find.WorldObjects.SettlementBases.FirstOrDefault(x => x != t.town && x.Faction != Faction.OfPlayer && x.Tile != t.town.Tile);
                 string parkaLabel = TradeRequestUtility.RequestedThingLabel(Parka, 2);
                 int silverPrice;
@@ -689,24 +689,33 @@ namespace LivingWorld.Testing
                 }
                 handoverCases++;
 
+                RefusedPayment(t, Make((Parka, 2)), 1);
+                RefusedPayment(t, Make((Parka, 2)), 2);
+                RefusedPayment(t, Make((Parka, 2), (ThingDefOf.Silver, 13)), 2, lapse: true);
+
                 // H4 the town changed hands.
                 Figure h4 = ParkaOrder(t, map, "H4");
                 Caravan c4 = h4 == null ? null : Make((Parka, 2));
                 if (c4 != null && other != null)
                 {
-                    int price = h4.commissionPrice, orderId = h4.commissionId, home = h4.factionId;
-                    h4.factionId = other.loadID;
-                    Command_Action cmd = CommandFor(t.life, c4, h4);
-                    string why = "LW_Handover_NotTheirs".Translate(t.town.Label.Named("HOME"), other.Name.Named("FACTION"), h4.name.Named("NAME")).Resolve();
+                    int price = h4.commissionPrice, orderId = h4.commissionId;
                     int silver = CaravanSilver(c4), parkas = Handover.Count(c4, Parka);
                     float treasury = t.fs.treasury;
-                    Expect(cmd != null && cmd.Disabled && cmd.disabledReason == why, $"H4: the command was not disabled with the owner's reason (disabled {cmd?.Disabled}: {cmd?.disabledReason})");
-                    Expect(!Commissions.DeliverAtTown(h4.id, orderId, c4, t.town), "H4: an order was delivered to a town that changed hands");
-                    Expect(CaravanSilver(c4) == silver && Handover.Count(c4, Parka) == parkas && t.fs.treasury == treasury && h4.commissionDef != null, "H4: the refused delivery moved something");
-                    h4.factionId = home;
-                    Commissions.End(h4);
-                    Commissions.End(h4);
-                    Expect(t.fs.treasury == treasury + price, $"H4: the ended order refunded {t.fs.treasury - treasury} of {price}");
+                    Faction owner = t.town.Faction;
+                    try
+                    {
+                        t.town.SetFaction(other);
+                        string why = "LW_Handover_NotTheirs".Translate(t.town.Label.Named("HOME"), owner.Name.Named("FACTION"), h4.name.Named("NAME")).Resolve();
+                        var disabled = CommandFor(t.life, c4, h4);
+                        Expect(disabled is { Disabled: true } && disabled.disabledReason == why, "H4: changed-owner command not disabled with reason");
+                        Expect(Commissions.WhyNotAtTown(h4, t.town, c4) == why, "H4: missing changed-owner reason");
+                        Expect(!Commissions.DeliverAtTown(h4.id, orderId, c4, t.town), "H4: an order was delivered to a town that changed hands");
+                        Expect(CaravanSilver(c4) == silver && Handover.Count(c4, Parka) == parkas && h4.commissionDef == null,
+                            "H4: the refusal moved property or left an open order");
+                        Commissions.End(h4);
+                        Expect(t.fs.treasury == treasury + price, $"H4: the ended order refunded {t.fs.treasury - treasury} of {price}");
+                    }
+                    finally { t.town.SetFaction(owner); }
                 }
                 else if (other == null) problems.Add("commissions: H4: fixture: no other faction");
                 handoverCases++;
@@ -807,9 +816,6 @@ namespace LivingWorld.Testing
                         Expect(!Commissions.DeliverAtTown(h9.id, orderId, car, t.town), $"H9: an order was delivered {what}");
                         Expect(h9.commissionDef != null && t.fs.treasury == treasury && (car == null || CaravanSilver(car) == silver && Handover.Count(car, Parka) == parkas), $"H9: the refused delivery {what} moved something");
                     }
-                    LivingWorldMod.Stored.figures = false;
-                    Refused("with the figures setting off", c9);
-                    LivingWorldMod.Stored.figures = figuresWas;
                     comp.preparedForRemoval = true;
                     try
                     {
@@ -834,7 +840,15 @@ namespace LivingWorld.Testing
                         GiveGoods(foreign, Parka, 2);
                         Refused("by a caravan of another faction", foreign);
                     }
+                    LivingWorldMod.Stored.figures = false;
+                    int price = h9.commissionPrice, beforeGoods = Handover.Count(c9, Parka), beforeSilver = CaravanSilver(c9);
+                    float beforeTreasury = t.fs.treasury;
+                    Expect(!Commissions.DeliverAtTown(h9.id, orderId, c9, t.town) && h9.commissionDef == null,
+                        "H9: figures off did not close the order");
                     Commissions.End(h9);
+                    Expect(t.fs.treasury == beforeTreasury + price && Handover.Count(c9, Parka) == beforeGoods && CaravanSilver(c9) == beforeSilver,
+                        "H9: figures off changed cargo or refunded the wrong amount");
+                    LivingWorldMod.Stored.figures = figuresWas;
                 }
                 handoverCases++;
             }

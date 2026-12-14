@@ -31,19 +31,21 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan != "prisoners") return;
             AutoTest.OnBegin.Add(() => CustodyChecks(saving: false));
             AutoTest.OnBegin.Add(Run);
-            AutoTest.BeforeSave.Add(() =>
+            // Generating the custody colonists recomputes the player's primary ideology.
+            // Snapshot the actual save state, including all the prisoners fixtures, in WorldChecks.
+            AutoTest.BeforeSave.InsertRange(0, new Action[]
             {
-                if (custodyCleanupFailed) throw new InvalidOperationException("Custody fixture cleanup was incomplete. Halfway save refused.");
+                () =>
+                {
+                    if (custodyCleanupFailed) throw new InvalidOperationException("Custody fixture cleanup was incomplete. Halfway save refused.");
+                },
+                HostageBeforeSave, AbroadBeforeSave, BountyBeforeSave, WarDeadBeforeSave,
+                () => CustodyChecks(saving: true)
             });
-            AutoTest.BeforeSave.Add(HostageBeforeSave);
             AutoTest.AfterReload.Add(HostageAfterReload);
-            AutoTest.BeforeSave.Add(AbroadBeforeSave);
             AutoTest.AfterReload.Add(AbroadAfterReload);
-            AutoTest.BeforeSave.Add(BountyBeforeSave);
             AutoTest.AfterReload.Add(BountyAfterReload);
-            AutoTest.BeforeSave.Add(WarDeadBeforeSave);
             AutoTest.AfterReload.Add(WarDeadAfterReload);
-            AutoTest.BeforeSave.Add(() => CustodyChecks(saving: true));
             AutoTest.AfterReload.Add(CustodyAfterReload);
             AutoTest.Checks.Add(() => problems);
         }
@@ -52,6 +54,7 @@ namespace LivingWorld.Testing
         {
             (string name, System.Action<CustodyFixture> run)[] cases = saving ?
             [
+                ("A3-caravan-reload", x => x.CheckFailedCaravan()),
                 ("retry-stock-rejected", x => x.CheckDurableArrivalRetry(rejectStock: true)),
                 ("retry-registration-rejected", x => x.CheckDurableArrivalRetry(rejectBothAdds: true)),
                 ("silver-lister-interrupted", x => x.CheckSilverListerInterruption())
@@ -118,9 +121,12 @@ namespace LivingWorld.Testing
                         stage = Find.WorldObjects.Caravans.SingleOrDefault(x.IsFixtureCaravan);
                         return stage != null && !stage.PawnsListForReading.Any() && x.Unowned(pawn);
                     });
-                    x.Party.ReleaseToWorld();
-                    x.Require(stage.Destroyed && !Find.WorldObjects.Contains(stage) && !x.Stock.Any() && x.OneOwner(pawn, null) && Find.WorldPawns.ForcefullyKeptPawns.Contains(pawn),
-                        "fallback did not register the exact pawn and remove its empty caravan stage");
+                    x.Party.originId = -1;
+                    x.Party.TurnBack();
+                    x.Require(stage.Destroyed && !Find.WorldObjects.Contains(stage) && x.Party.Spawned && x.OneOwner(pawn, x.Stock)
+                        && pawn.Faction == Faction.OfPlayer, "A3 originless return lost player custody after failed insertion");
+                    x.Party.Disband();
+                    x.Require(x.Party.Destroyed && x.IsFixtureCaravan(pawn.holdingOwner?.Owner as Caravan), "A3 retry failed");
                 }),
                 ("corpse-retry", x =>
                 {
@@ -134,18 +140,15 @@ namespace LivingWorld.Testing
                     pawn.Destroy(DestroyMode.KillFinalize);
                     x.Require(pawn.Dead && pawn.Destroyed && !pawn.Discarded && x.Stock.Any(t => ReferenceEquals(t, corpse))
                         && x.In(pawn, corpse.GetDirectlyHeldThings()), "fixture death did not leave the exact dead pawn in its corpse");
-                    if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
-                    x.Require(x.OneOwner(pawn, corpse.GetDirectlyHeldThings()), "fixture corpse did not have exclusive custody before release");
-                    x.Arm(pawn, WorldParty.CustodyBoundary.BeforeWorldRegistration,
-                        () => corpse.InnerPawn == null && x.Stock.Any(t => ReferenceEquals(t, corpse)) && x.Unowned(pawn));
-                    System.Exception failure = null;
-                    try { x.Party.ReleaseToWorld(); }
-                    catch (System.Exception ex) { failure = ex; }
-                    x.Require(failure != null && !corpse.Destroyed && ReferenceEquals(corpse.InnerPawn, pawn) && x.In(pawn, corpse.GetDirectlyHeldThings())
-                        && x.Stock.Any(t => ReferenceEquals(t, corpse)), "failed registry handoff did not restore the inner pawn to its retained corpse");
-                    x.Party.ReleaseToWorld();
-                    x.Require(corpse.Destroyed && !x.Stock.Any() && x.OneOwner(pawn, null) && Find.WorldPawns.ForcefullyKeptPawns.Contains(pawn),
-                        "retry did not register the inner pawn and clear the corpse shell");
+                    x.Require(Find.WorldPawns.Contains(pawn), "vanilla dead pawn registry precondition");
+                    x.Arm(pawn, WorldParty.CustodyBoundary.DisembarkRemoved,
+                        () => corpse.InnerPawn == pawn && !x.Stock.Contains(corpse) && !corpse.Spawned);
+                    x.Party.RecoverPassengers(x.Map);
+                    x.Require(x.Party.Spawned && !corpse.Destroyed && corpse.InnerPawn == pawn && x.Stock.Contains(corpse),
+                        "interrupted map handoff did not retain the intact corpse");
+                    x.Party.RecoverPassengers(x.Map);
+                    x.Require(x.Party.Destroyed && corpse.Map == x.Map && corpse.InnerPawn == pawn && Find.WorldPawns.Contains(pawn),
+                        "retry did not return the same body to the player");
                 }),
                 ("removal-notification", x =>
                 {
@@ -166,22 +169,19 @@ namespace LivingWorld.Testing
                     x.Arm(pawn, WorldParty.CustodyBoundary.RemovalNotification,
                         () => !Find.WorldObjects.Contains(x.Party) && x.OneOwner(pawn, x.Map.GetDirectlyHeldThings()),
                         () => pawn.DeSpawn(), matchPassenger: false);
-                    try { x.Party.Disband(); }
-                    catch (System.InvalidOperationException)
-                    {
-                        x.Require(!x.Party.Destroyed && x.Party.Spawned && x.OneOwner(pawn, x.Stock),
-                            "failed disband did not restore the live party and its passenger");
-                        x.Party.Disband();
-                    }
+                    x.Party.Disband();
+                    x.Require(x.Party.Spawned && x.OneOwner(pawn, x.Stock), "A3 disband did not defer");
+                    x.Party.Disband();
                     x.Require(x.Party.Destroyed && (x.OneOwner(pawn, null) || x.OneOwner(pawn, x.Map.GetDirectlyHeldThings())),
                         "disband removed the party and orphaned the evacuated passenger");
                 }),
                 ("arrival-pay-once", x => x.CheckArrivalPayOnce()),
                 ("removal-retry", x => x.CheckRemovalRetry(() => Find.WorldObjects.Remove(x.Party))),
-                ("preparation-retry", x => x.CheckRemovalRetry(() => Abroad.RecoverPassengers(x.Party))),
+                ("preparation-retry", x => x.CheckRemovalRetry(() => Abroad.RecoverPassengers(x.Party), true)),
                 ("preparation-notification", x => x.CheckPreparationNotification()),
                 ("durable-arrival-retry", x => x.CheckDurableArrivalRetry()),
                 ("failed-map-removal", x => x.CheckFailedMapRemoval()),
+                ("caravan-payment-reentry", x => x.CheckCaravanPayment()),
                 ("interrupted-silver-placement", x => x.CheckInterruptedSilverPlacement())
             ];
             foreach (var (name, run) in cases)
@@ -306,11 +306,13 @@ namespace LivingWorld.Testing
                 Party.silver = 237;
                 silverBefore = SilverStacks().ToDictionary(t => t, t => t.stackCount);
                 ExpectedHits = 2;
+                int registry = 0;
                 Witnessed = true;
                 CustodyFault = (party, observed, at) =>
                 {
                     if (Find.World != world || !ReferenceEquals(party, Party) || !ReferenceEquals(observed, pawn)) return;
-                    if (at == WorldParty.CustodyBoundary.BeforeWorldRegistration)
+                    if (at == WorldParty.CustodyBoundary.BeforeWorldRegistration) registry++;
+                    if (at == WorldParty.CustodyBoundary.BeforeCaravanInsert)
                     {
                         Hits++;
                         Witnessed &= Unowned(pawn);
@@ -331,8 +333,8 @@ namespace LivingWorld.Testing
                         catch (System.Reflection.TargetInvocationException) { escaped++; }
                     }
                     int paid = SilverStacks().Sum(t => t.stackCount) - silverBefore.Values.Sum();
-                    Log.Message($"[LivingWorld:test] custody mercenary retry paid={paid} registry attempts={Hits} escaped={escaped}");
-                    Require(paid == 237 && escaped == 0 && Hits == ExpectedHits && Party.Spawned && OneOwner(pawn, Stock),
+                    Log.Message($"[LivingWorld:test] custody mercenary retry paid={paid} registry attempts={registry} failed inserts={Hits} escaped={escaped}");
+                    Require(paid == 237 && registry == 0 && escaped == 0 && Hits == ExpectedHits && Party.Spawned && OneOwner(pawn, Stock),
                         "arrival reissued pay, retried too often, or lost its retained passenger");
                     CustodyFault = null;
                     Find.TickManager.DebugSetTicksGame(now + GenDate.TicksPerHour * 8);
@@ -374,7 +376,7 @@ namespace LivingWorld.Testing
                     && (expected.Owner is Caravan && !incompleteCaravan ? inRegistry : entries.Length == 0);
             }
 
-            internal void CheckRemovalRetry(System.Action remove)
+            internal void CheckRemovalRetry(System.Action remove, bool prepare = false)
             {
                 Pawn pawn = BoardPawn();
                 var foreign = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => FactionState.IsSimulated(f));
@@ -386,7 +388,7 @@ namespace LivingWorld.Testing
                 catch (System.Exception ex) { failure = ex; }
                 bool CausedByFault(System.Exception ex) => ReferenceEquals(ex, injected)
                     || (ex is System.AggregateException aggregate ? aggregate.InnerExceptions.Any(CausedByFault) : ex?.InnerException != null && CausedByFault(ex.InnerException));
-                Require(failure != null && CausedByFault(failure) && !Party.Destroyed && Find.WorldObjects.Contains(Party)
+                Require((prepare ? failure == null && RetryAt(Party) > Find.TickManager.TicksGame : failure != null && CausedByFault(failure)) && !Party.Destroyed && Find.WorldObjects.Contains(Party)
                     && WorldParty.All.Contains(Party) && OneOwner(pawn, Stock), "failed evacuation did not propagate its cause and restore a live retryable party");
                 remove();
                 Require(OneOwner(pawn, null) && !Stock.Any() && !Find.WorldObjects.Contains(Party) && !WorldParty.All.Contains(Party),

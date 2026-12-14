@@ -276,19 +276,19 @@ namespace LivingWorld
             comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), Effective(f).ToStringHuman().Named("TECH"),
                 f.def.techLevel.ToStringHuman().Named("OLD")).Resolve(), f);
             // Advance can run inside loops over the faction states (daily step, battles): the split happens after them.
-            if (!pendingSplits.Contains(fs.factionId)) pendingSplits.Add(fs.factionId);
+            comp.pendingSplits ??= new();
+            if (!comp.pendingSplits.Contains(fs.factionId)) comp.pendingSplits.Add(fs.factionId);
         }
-
-        private static readonly List<int> pendingSplits = new List<int>();
 
         /// <summary>After the day's loops: factions that entered a new age this day may split (old ways).</summary>
         public static void ProcessSplits(LivingWorldComponent comp)
         {
-            if (pendingSplits.Count == 0) return;
-            var ids = new List<int>(pendingSplits);
-            pendingSplits.Clear();
+            if (comp?.pendingSplits is not { Count: > 0 } pending) return;
+            var ids = pending.ToArray();
+            pending.Clear(); // a capture during a split may queue another advance for tomorrow
             foreach (int id in ids)
-                if (comp.StateFor(comp.FactionById(id)) is FactionState fs) KeepTheOldWays(comp, fs);
+                if (comp.FactionById(id) is { defeated: false } parent && comp.ExistingStateFor(parent) is FactionState fs)
+                    KeepTheOldWays(comp, fs);
         }
 
         /// <summary>
@@ -299,6 +299,7 @@ namespace LivingWorld
         /// </summary>
         public static (int factions, int towns) ResetAll(LivingWorldComponent comp)
         {
+            comp.pendingSplits?.Clear();
             int factions = 0, towns = 0;
             foreach (FactionState fs in comp.factionStates)
             {
@@ -325,19 +326,15 @@ namespace LivingWorld
 
         public static void ResetStatics()
         {
-            pendingSplits.Clear();
+            TestForceSplit = false;
             lastEraYear = int.MinValue;
         }
 
         /// <summary>Tests: the pending old-ways splits, to put back after a case that advances factions.</summary>
         internal static List<int> TestPendingSplits
         {
-            get => new List<int>(pendingSplits);
-            set
-            {
-                pendingSplits.Clear();
-                pendingSplits.AddRange(value);
-            }
+            get => LivingWorldComponent.Instance?.pendingSplits?.ToList() ?? new();
+            set => LivingWorldComponent.Instance.pendingSplits = value?.ToList() ?? new();
         }
 
         /// <summary>Tests: the next advance always splits off the old ways.</summary>
@@ -353,13 +350,13 @@ namespace LivingWorld
         private static void KeepTheOldWays(LivingWorldComponent comp, FactionState fs)
         {
             Faction f = fs.faction;
-            if (!LivingWorldMod.Settings.allowConquest || fs.settlements.Count < 5 || !Rebellion.CanSplit(f.def) || !Rebellion.CanRise(comp) || !(TestForceSplit || Rand.Chance(0.5f))) return;
+            if (!LivingWorldMod.Settings.allowConquest || Rebellion.OwnedTownCount(fs) < 5 || !Rebellion.CanSplit(f.def) || !Rebellion.CanRise(comp) || !(TestForceSplit || Rand.Chance(0.5f))) return;
             Settlement capital = SettlementOps.CapitalOf(f);
             CompSettlementLife pick = null;
             float best = float.MinValue;
             foreach (CompSettlementLife s in fs.settlements)
             {
-                if (!s.Active || s.Settlement == capital || SettlementOps.Protected(s.Settlement) || !SettlementOps.CanFall(s.Settlement)) continue;
+                if (!Rebellion.OwnedTown(s, f) || s.Settlement == capital || SettlementOps.Protected(s.Settlement) || !SettlementOps.CanFall(s.Settlement)) continue;
                 float far = capital == null ? 0f : Find.WorldGrid.ApproxDistanceInTiles(capital.Tile, s.Settlement.Tile);
                 float score = far - 30f * s.prosperity;
                 if (score > best)

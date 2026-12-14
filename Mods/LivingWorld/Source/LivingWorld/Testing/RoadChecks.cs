@@ -106,6 +106,10 @@ namespace LivingWorld.Testing
         public static void Register()
         {
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1") return;
+            // The five Tuning values the contract rigs lower, at the start of the run: Controlled compares them with the end values, so a path
+            // that lowered them without a rig to restore them (R-T8 and R-T11 both skipping) fails the run.
+            LivingWorldTuningDef t0 = Tuning.T;
+            if (t0 != null) tunStart = (t0.roadContractReserve, t0.roadContractMinPay, t0.roadContractPayFactor, t0.roadContractGoodwill, t0.roadContractFame);
             AutoTest.DailyMetrics.Add(() => Roads.Summary());
             AutoTest.DailyMetrics.Add(() => RoadContracts.Summary());
             AutoTest.Checks.Add(Controlled);
@@ -220,6 +224,7 @@ namespace LivingWorld.Testing
             {
                 Guard(bad, "link integrity", () => LinkIntegrity(bad));
                 Guard(bad, "planner", () => Planner(bad, c));
+                Guard(bad, "planner rejection", () => PlannerRejections(bad));
                 Guard(bad, "ledger", () => Ledger(bad, c));
                 Guard(bad, "overlapping claims", () => Claims(bad, c));
                 Guard(bad, "npc route", () => NpcRoute(bad, c));
@@ -236,8 +241,37 @@ namespace LivingWorld.Testing
                 Guard(bad, "removal", () => Removal(bad, c)); // last: it switches this save off and back on
                 if (AutoTest.Plan == "normal" && RoadContracts.Active)
                 {
-                    // The two live cases need a run of four days; the scheduler case (R-T11) is skipped in a world with no second pair of towns.
-                    int expected = (AutoTest.Days >= 4 ? ContractCaseCount : ContractCaseCount - 2) - (ContractLive.Skipped ? 1 : 0);
+                    // The NOPAIR switch must have fired: with LIVINGWORLD_TEST_NOPAIR=1 the override cleared at least one search, else the run
+                    // would pass without exercising the skip (removing the towns.Clear() fails here).
+                    if (Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOPAIR") == "1")
+                    {
+                        Log.Message($"{Tag}contracts: NOPAIR override cleared {noPairClears} searches");
+                        if (noPairClears == 0) bad.Add("roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 was set but the override never cleared a search (the skip was not exercised)");
+                        // Exactly the skips the override must cause: the controlled contract cases, R-T7, and on a run of four days R-T8 and
+                        // R-T11; only R-T10 completes. Removing the towns.Clear() of the override makes the cases run, so this fails the run.
+                        if (contractsSkip == null) bad.Add("roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 but the controlled contract cases were not skipped (the override did not take)");
+                        if (!ContractRemoval.Skipped) bad.Add("roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 but R-T7 was not skipped");
+                        if (AutoTest.Days >= 4)
+                        {
+                            if (!ContractLive.SaveSkipped) bad.Add("roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 but R-T8 was not skipped");
+                            if (!ContractLive.Skipped) bad.Add("roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 but R-T11 was not skipped");
+                        }
+                        if (contractCases != 1) bad.Add($"roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 but {contractCases} cases completed (only R-T10 may)");
+                    }
+                    // The five Tuning values must be back at the run's start values: every rig disposed (and restored) before this, and a skip
+                    // path that lowered them without a rig to restore them leaks them into the rest of the run.
+                    if (tunStart is (float reserve, int minPay, float payFactor, int goodwill, float fame) && Tuning.T is LivingWorldTuningDef tEnd)
+                    {
+                        Log.Message($"{Tag}contracts: tuning restored: reserve={tEnd.roadContractReserve}/{reserve} minPay={tEnd.roadContractMinPay}/{minPay} payFactor={tEnd.roadContractPayFactor}/{payFactor} goodwill={tEnd.roadContractGoodwill}/{goodwill} fame={tEnd.roadContractFame}/{fame}");
+                        if (tEnd.roadContractReserve != reserve || tEnd.roadContractMinPay != minPay || tEnd.roadContractPayFactor != payFactor || tEnd.roadContractGoodwill != goodwill || tEnd.roadContractFame != fame)
+                            bad.Add($"roads (contracts): the tuning was left lowered (reserve {tEnd.roadContractReserve} != {reserve}, minPay {tEnd.roadContractMinPay} != {minPay}, payFactor {tEnd.roadContractPayFactor} != {payFactor}, goodwill {tEnd.roadContractGoodwill} != {goodwill}, fame {tEnd.roadContractFame} != {fame})");
+                    }
+                    // The two live cases need a run of four days; a case with no pair of towns to run on is skipped (logged), one expected case fewer each.
+                    int expected = (AutoTest.Days >= 4 ? ContractCaseCount : ContractCaseCount - 2)
+                        - (contractsSkip != null ? 7 : 0)          // R-T1-R-T6, R-T9, the controlled cases
+                        - (ContractRemoval.Skipped ? 1 : 0)        // R-T7
+                        - (ContractLive.SaveSkipped ? 1 : 0)       // R-T8
+                        - (ContractLive.Skipped ? 1 : 0);          // R-T11
                     Log.Message($"{Tag}contracts cases={contractCases}/{expected}");
                     if (contractCases < expected) bad.Add($"roads (contracts): only {contractCases} of {expected} cases reached their last assertion");
                 }
@@ -457,6 +491,106 @@ namespace LivingWorld.Testing
                 if (Roads.LaySegment(two[0], two[1], null) != LayResult.Invalid || Roads.RoadBetween(two[0], two[1]) != null) bad.Add("roads (planner): a link with no def was accepted");
             }
             Log.Message($"{Tag}planner cases done (water {water}, no-road land {noRoad})");
+        }
+
+        // ---- Planner rejection classification ----
+
+        /// <summary>
+        /// Classifies a <see cref="Roads.PlanRoute"/> rejection the way the contract search does: true = the search's fault (the case must
+        /// fail), false = the world's reason (a skip). Invalid and SameTile cannot happen to a live town pair. Unreachable is ambiguous in
+        /// the planner (no path at all, or a path with wrong endpoints): the planner's own path query is re-run — a way that is still found
+        /// makes the rejection the search's fault (a malformed path), not the world's.
+        /// </summary>
+        private static bool RouteRejectIsFault(RouteReject reject, PlanetTile from, PlanetTile to)
+        {
+            if (reject == RouteReject.Invalid || reject == RouteReject.SameTile) return true;
+            if (reject != RouteReject.Unreachable) return false; // TooLong, Unbuildable: the world's reasons
+            return PathQueryFindsWay(from, to);
+        }
+
+        /// <summary>Re-runs the planner's own public path query: true when a way is still found (the malformed-path tell).</summary>
+        private static bool PathQueryFindsWay(PlanetTile from, PlanetTile to)
+        {
+            WorldPath path = Find.WorldGrid.Surface.Pather.FindPath(from, to, null);
+            try
+            {
+                return path != null && path.Found;
+            }
+            finally
+            {
+                path?.ReleaseToPool();
+            }
+        }
+
+        /// <summary>
+        /// The planner's rejection classification (what <see cref="FindContractPair"/> does with a reject): an over-limit route (TooLong) is
+        /// the world's reason (a skip), a malformed path is the search's fault (a fail). The malformed case is injected: the game's path
+        /// search is patched to return a path with wrong endpoints for one pair, which <see cref="Roads.PlanRoute"/> must turn into
+        /// Unreachable; the classification re-runs the query, sees the way still there, and must call it a fault. The injection is asserted
+        /// to have fired.
+        /// </summary>
+        private static void PlannerRejections(List<string> bad)
+        {
+            PlanetLayer surface = Find.WorldGrid.Surface;
+            var tiles = new List<int>();
+            if (!FindChain(surface, 8, out List<int> chain))
+            {
+                Log.Message(Tag + "no bare land for the rejection classification case");
+                return;
+            }
+            var from = new PlanetTile(chain[0], surface);
+            var to = new PlanetTile(chain[chain.Count - 1], surface);
+            if (!Roads.PlanRoute(from, to, 30, tiles, out RouteReject r))
+            {
+                Log.Message($"{Tag}no route along the chain ({r}): the rejection classification case is skipped");
+                return;
+            }
+            // An over-limit route: the world's reason, the contract search skips the pair (TooLong is not a fault).
+            if (Roads.PlanRoute(from, to, tiles.Count - 2, tiles, out RouteReject over) || over != RouteReject.TooLong)
+                bad.Add($"roads (planner rejection): a route over the limit was {(over == RouteReject.None ? "accepted" : over.ToString())}, not TooLong");
+            else if (RouteRejectIsFault(over, from, to))
+                bad.Add("roads (planner rejection): an over-limit route was classified as the search's fault (it is the world's reason: a skip)");
+            // A malformed path (found, wrong endpoints): the search's fault, the contract search must fail the pair.
+            malformedPair = (from, to);
+            malformedFinds = 0;
+            MethodInfo pather = AccessTools.DeclaredMethod(typeof(WorldPathing), nameof(WorldPathing.FindPath));
+            MethodInfo hook = AccessTools.DeclaredMethod(typeof(RoadChecks), nameof(MalformedPath));
+            var hooks = new Harmony("urekd.livingworld.test.roadrejections");
+            try
+            {
+                hooks.Patch(pather, postfix: new HarmonyMethod(hook));
+                if (Roads.PlanRoute(from, to, 30, tiles, out RouteReject malformed) || malformed != RouteReject.Unreachable)
+                    bad.Add($"roads (planner rejection): the injected malformed path was {(malformed == RouteReject.None ? "accepted" : malformed.ToString())}, not Unreachable");
+                else if (!RouteRejectIsFault(malformed, from, to))
+                    bad.Add("roads (planner rejection): a malformed path was classified as the world's reason (it must fail: the search's fault)");
+                if (malformedFinds == 0) bad.Add("roads (planner rejection): the malformed-path injection never fired");
+                else Log.Message($"{Tag}planner rejection: TooLong skips, the malformed path ({malformedFinds} injected finds) fails");
+            }
+            finally
+            {
+                malformedPair = null;
+                hooks.Unpatch(pather, hook);
+            }
+        }
+
+        /// <summary>The pair the malformed-path injection is armed for (null: off).</summary>
+        private static (PlanetTile from, PlanetTile to)? malformedPair;
+
+        /// <summary>How many path searches the malformed-path injection has corrupted (PlannerRejections asserts it fired).</summary>
+        private static int malformedFinds;
+
+        /// <summary>
+        /// The malformed-path injection (a test-only patch of the game's path search, armed by <see cref="PlannerRejections"/> for one pair):
+        /// the returned path keeps its found state but gets wrong endpoints, the malformed path <see cref="Roads.PlanRoute"/> turns into
+        /// Unreachable. The pool clears the nodes on release, so nothing leaks.
+        /// </summary>
+        private static void MalformedPath(WorldPathing __instance, PlanetTile startTile, PlanetTile destTile, Caravan caravan, WorldPath __result)
+        {
+            (PlanetTile from, PlanetTile to)? armed = malformedPair;
+            if (armed == null || startTile != armed.Value.from || destTile != armed.Value.to || __result == null || !__result.Found) return;
+            malformedFinds++;
+            List<PlanetTile> nodes = __result.NodesReversed;
+            if (nodes.Count > 0) nodes[0] = PlanetTile.Invalid; // the destination slot: the endpoints are no longer the pair's
         }
 
         // ---- Ledger ----
@@ -1492,6 +1626,12 @@ namespace LivingWorld.Testing
         /// <summary>Cases that reached their last assertion (pass or fail): an unwired or skipped case cannot pass (see <see cref="Controlled"/>).</summary>
         private static int contractCases;
         private const int ContractCaseCount = 11;
+        /// <summary>Why the controlled contract cases (R-T1-R-T6, R-T9) had no pair of towns to run on (the search's tally); null when they ran.</summary>
+        private static string contractsSkip;
+        /// <summary>How many searches the LIVINGWORLD_TEST_NOPAIR=1 override cleared (Controlled requires it > 0 when the switch is set).</summary>
+        private static int noPairClears;
+        /// <summary>The five Tuning values the contract rigs lower, at the start of the run (Register); compared with the end values by Controlled.</summary>
+        private static (float reserve, int minPay, float payFactor, int goodwill, float fame)? tunStart;
         private static readonly FieldInfo randSeed = typeof(Rand).GetField("seed", BindingFlags.NonPublic | BindingFlags.Static);
         private static readonly FieldInfo randIterations = typeof(Rand).GetField("iterations", BindingFlags.NonPublic | BindingFlags.Static);
 
@@ -1632,6 +1772,10 @@ namespace LivingWorld.Testing
             LivingWorldTuningDef t = Tuning.T;
             Faction player = Faction.OfPlayer;
             List<CompSettlementLife> towns = comp.activeSettlements.Where(s => s.Active && !s.Settlement.Destroyed).OrderBy(s => s.Settlement.ID).ToList();
+            // Test switch (LIVINGWORLD_TEST_NOPAIR=1, red test of the skip): the search sees no eligible pair at all. Controlled requires the
+            // override to have fired (noPairClears > 0), so removing the clear fails the run.
+            bool forced = false;
+            if (Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOPAIR") == "1") { towns.Clear(); forced = true; noPairClears++; }
             var pairs = new List<(long key, CompSettlementLife a, CompSettlementLife b)>();
             for (int i = 0; i < towns.Count; i++)
                 for (int j = i + 1; j < towns.Count; j++)
@@ -1639,6 +1783,7 @@ namespace LivingWorld.Testing
             pairs.Sort((x, y) => x.key.CompareTo(y.key));
             var plan = new List<int>();
             int searches = 0;
+            bool searchFault = false; // the search itself gave up (no plan, budget run out): the world's pairs were not all judged
             var why = new SortedDictionary<string, int>();
             bool Reject(string reason)
             {
@@ -1661,8 +1806,18 @@ namespace LivingWorld.Testing
                 if (st.RouteFor(key) != null) { Reject("route record"); continue; }
                 if (Find.WorldGrid.ApproxDistanceInTiles(a.Settlement.Tile, b.Settlement.Tile) > t.roadPlayerMaxEdges * 1.25f) { Reject("far"); continue; }
                 CompSettlementLife payer = TreasuryOf(comp, fa) >= TreasuryOf(comp, fb) ? a : b, other = payer == a ? b : a;
-                if (searches++ >= 60) { Reject("search budget"); break; }
-                if (!Roads.PlanRoute(payer.Settlement.Tile, other.Settlement.Tile, t.roadPlayerMaxEdges, plan, out RouteReject _)) { Reject("no plan"); continue; }
+                if (searches++ >= 60) { Reject("search budget"); searchFault = true; break; }
+                if (!Roads.PlanRoute(payer.Settlement.Tile, other.Settlement.Tile, t.roadPlayerMaxEdges, plan, out RouteReject reject))
+                {
+                    // A route that was found and then rejected (a detour over the edge limit, terrain that disallows roads) is a world's
+                    // reason: the pair is not eligible in this world. Invalid/SameTile cannot happen to a live town pair: the search's fault.
+                    // Unreachable is ambiguous in the planner (no path at all, or a path with wrong endpoints): the planner's own query is
+                    // re-run to tell them apart, a malformed path staying the search's fault.
+                    bool ownFault = RouteRejectIsFault(reject, payer.Settlement.Tile, other.Settlement.Tile);
+                    Reject(ownFault && reject == RouteReject.Unreachable ? "no plan (Unreachable, malformed path)" : ownFault ? "no plan" : $"no plan ({reject})");
+                    if (ownFault) searchFault = true;
+                    continue;
+                }
                 if (plan.Count - 1 < 3 || plan.Count - 1 > t.roadPlayerMaxEdges) { Reject("plan length"); continue; }
                 if (Roads.Joined(plan[0], plan[plan.Count - 1], null)) { Reject("joined"); continue; }
                 bool avoided = false, ledger = false;
@@ -1678,9 +1833,12 @@ namespace LivingWorld.Testing
                 if (gaps < 2) { Reject("fewer than two gaps"); continue; } // R-T2 lays one link as a dirt path and prices the rest: it needs a gap on each side of that
                 fixtureWhy = "";
                 lastFound = true;
+                lastNoEligiblePair = false;
                 return new ContractFixture { payer = payer, other = other, pair = key, tiles = new List<int>(plan) };
             }
-            fixtureWhy = $"{pairs.Count} pairs, rejected: " + string.Join(", ", why.Select(kv => $"{kv.Key} {kv.Value}"));
+            fixtureWhy = forced ? "0 pairs: the LIVINGWORLD_TEST_NOPAIR=1 switch cleared the towns"
+                : $"{pairs.Count} pairs, rejected: " + string.Join(", ", why.Select(kv => $"{kv.Key} {kv.Value}"));
+            lastNoEligiblePair = !searchFault;
             return null;
         }
 
@@ -1689,6 +1847,17 @@ namespace LivingWorld.Testing
 
         /// <summary>True iff the last <see cref="FindContractPair"/> returned a pair (a skip that is taken while it is true dropped a pair that was found).</summary>
         private static bool lastFound;
+
+        /// <summary>True iff the last <see cref="FindContractPair"/> returned null because the world has no eligible pair (every rejection of fixtureWhy's
+        /// tally is a world's reason: factions, hostile, held, goodwill, route record, far, no plan (TooLong/Unbuildable, an Unreachable with no
+        /// path at all), plan length, joined, tiles in use, ledger links, fewer than two gaps) and not because its own search gave up (an
+        /// Invalid/SameTile route, a malformed Unreachable — a path the planner turned into Unreachable with wrong endpoints — the search budget run out).</summary>
+        private static bool lastNoEligiblePair;
+
+        /// <summary>The last <see cref="FindContractPair"/> returned null and the case must fail (the search rejected a pair for a reason that is the
+        /// code's fault); the world truly has no eligible pair exactly when this is false. (<see cref="lastFound"/> is set only on the found return,
+        /// so it is always false here; R-T11 keeps its own check of it.)</summary>
+        private static bool PairMissingIsFault => !lastNoEligiblePair;
 
         /// <summary>
         /// What a contract case changes, put back: it holds ids (towns, factions), not references, so a live case can keep one across the reload. The
@@ -1905,7 +2074,13 @@ namespace LivingWorld.Testing
                 return;
             }
             ContractFixture fx = FindContractPair(c, distinctFactions: true, avoidTiles: null);
-            if (fx == null) bad.Add($"roads (contracts): no pair of towns of two factions for the contract cases (the seed world has towns): {fixtureWhy}");
+            if (fx == null && PairMissingIsFault) bad.Add($"roads (contracts): no pair of towns of two factions for the contract cases (the seed world has towns): {fixtureWhy}");
+            else if (fx == null)
+            {
+                // The world has no eligible pair (deep history made more wars): a skip, not a fail; the count below drops the seven cases.
+                contractsSkip = fixtureWhy;
+                Log.Message($"{Tag}contract cases: SKIP no eligible pair: {fixtureWhy}");
+            }
             else
             {
                 Log.Message($"{Tag}contract fixture: {fx.payer.Settlement.Label} pays {fx.other.Settlement.Label}, {fx.tiles.Count - 1} links");
@@ -2665,6 +2840,12 @@ namespace LivingWorld.Testing
         /// <summary>An open contract and its letter, set up before "prepare for removal" and judged after it and after the save is switched back on.</summary>
         private sealed class ContractRemoval : IDisposable
         {
+            /// <summary>Why the removal case (R-T7) had no pair of towns to run on (the search's tally); null when it ran.</summary>
+            private static string removalSkip;
+
+            /// <summary>R-T7 found no pair in this world: a logged skip, one case fewer.</summary>
+            internal static bool Skipped => removalSkip != null;
+
             private readonly ContractRig rig;
             private readonly RoadContract k;
             private readonly LivingWorldComponent c;
@@ -2691,7 +2872,12 @@ namespace LivingWorld.Testing
                 ContractFixture fx = FindContractPair(c, distinctFactions: true, avoidTiles: null);
                 if (fx == null)
                 {
-                    bad.Add($"roads (contracts R-T7): no pair of towns for the removal case: {fixtureWhy}");
+                    if (PairMissingIsFault) bad.Add($"roads (contracts R-T7): no pair of towns for the removal case: {fixtureWhy}");
+                    else
+                    {
+                        removalSkip = fixtureWhy;
+                        Log.Message($"{Tag}contract R-T7: SKIP no eligible pair: {fixtureWhy}");
+                    }
                     return null;
                 }
                 ContractRig rig = ContractSetup(c, fx);
@@ -2760,6 +2946,12 @@ namespace LivingWorld.Testing
             private static List<int> zTiles = new List<int>();
             private static bool began, zBaselined;
             private static readonly List<string> problems = new List<string>();
+            /// <summary>Why the save case (R-T8) had no pair of towns to run on (the search's tally); null when it ran.</summary>
+            private static string saveSkip;
+
+            /// <summary>R-T8 found no pair in this world: a logged skip, one case fewer.</summary>
+            internal static bool SaveSkipped => saveSkip != null;
+
             /// <summary>Why the scheduler case (R-T11) had no second pair of towns to run on (the search's tally); null when it ran.</summary>
             private static string secondSkip;
 
@@ -2810,7 +3002,13 @@ namespace LivingWorld.Testing
                 ContractFixture fz = FindContractPair(c, distinctFactions: true, avoidTiles: avoid);
                 if (fz == null)
                 {
-                    problems.Add($"roads (contracts R-T8): no pair of towns for the save case: {fixtureWhy}");
+                    if (PairMissingIsFault) problems.Add($"roads (contracts R-T8): no pair of towns for the save case: {fixtureWhy}");
+                    else
+                    {
+                        // The world has no eligible pair: the save case skips (its reload checks and the count below follow); R-T11 still looks for its own second pair.
+                        saveSkip = fixtureWhy;
+                        Log.Message($"{Tag}contract R-T8: SKIP no eligible pair: {fixtureWhy}");
+                    }
                     return;
                 }
                 first = new ContractRig(fz, controlled: false);
@@ -2862,27 +3060,30 @@ namespace LivingWorld.Testing
                 LivingWorldComponent c = LivingWorldComponent.Instance;
                 RoadState st = c.roadState;
                 int now = Find.TickManager.TicksGame;
-                RoadContract x = RoadContracts.ById(xId), z = RoadContracts.ById(zId);
-                if (x == null || z == null)
+                if (saveSkip == null)
                 {
-                    problems.Add($"roads (contracts R-T8): a contract is gone after the reload (x {x != null}, z {z != null})");
-                    return;
+                    RoadContract x = RoadContracts.ById(xId), z = RoadContracts.ById(zId);
+                    if (x == null || z == null)
+                    {
+                        problems.Add($"roads (contracts R-T8): a contract is gone after the reload (x {x != null}, z {z != null})");
+                        return;
+                    }
+                    // Baselines now: the statics were reset by the new component.
+                    paid0 = RoadContracts.StatPaid;
+                    named0 = DoneEntries(c, z.payerTownName, z.otherTownName);
+                    deedText = "LW_RoadContract_Deed".Translate(z.payerTownName, z.otherTownName).Resolve();
+                    deeds0 = DeedsWith(c, deedText);
+                    var bad = new List<string>();
+                    Chk(bad, "R-T8", !RoadContracts.Pending && z.Open && z.edges.Count > 0 && z.edgeCaravans.Count == z.edges.Count, $"after the reload the open contract is {z.phase} with {z.edges.Count} links, pending {RoadContracts.Pending}");
+                    Chk(bad, "R-T8", x.phase == RoadContractPhase.Done && x.paid && named0 == 1, $"after the reload the first contract is {x.phase} (paid {x.paid}) with {named0} chronicle entries for its towns");
+                    RoadContracts.TickCheck(c);
+                    Chk(bad, "R-T8", z.Open, "the tick check judged an open contract that had no new link");
+                    problems.AddRange(bad);
+                    zBaselined = true;
+                    // The road-complete contract is left to the component's own daily step (judged in Finish). Its payment must not reach the world: the
+                    // live goodwill and fame go off again (the BeforeSave hook put the tuning back after the save) until the rigs are disposed, the second
+                    // one made first so that it saves the real values.
                 }
-                // Baselines now: the statics were reset by the new component.
-                paid0 = RoadContracts.StatPaid;
-                named0 = DoneEntries(c, z.payerTownName, z.otherTownName);
-                deedText = "LW_RoadContract_Deed".Translate(z.payerTownName, z.otherTownName).Resolve();
-                deeds0 = DeedsWith(c, deedText);
-                var bad = new List<string>();
-                Chk(bad, "R-T8", !RoadContracts.Pending && z.Open && z.edges.Count > 0 && z.edgeCaravans.Count == z.edges.Count, $"after the reload the open contract is {z.phase} with {z.edges.Count} links, pending {RoadContracts.Pending}");
-                Chk(bad, "R-T8", x.phase == RoadContractPhase.Done && x.paid && named0 == 1, $"after the reload the first contract is {x.phase} (paid {x.paid}) with {named0} chronicle entries for its towns");
-                RoadContracts.TickCheck(c);
-                Chk(bad, "R-T8", z.Open, "the tick check judged an open contract that had no new link");
-                problems.AddRange(bad);
-                zBaselined = true;
-                // The road-complete contract is left to the component's own daily step (judged in Finish). Its payment must not reach the world: the
-                // live goodwill and fame go off again (the BeforeSave hook put the tuning back after the save) until the rigs are disposed, the second
-                // one made first so that it saves the real values.
                 // R-T11, part 2: due now, nobody calls an offer API.
                 var avoid = new HashSet<int>(Live.UsedTiles());
                 avoid.UnionWith(zTiles);
@@ -2892,13 +3093,15 @@ namespace LivingWorld.Testing
                 {
                     // A world with too few friendly pairs has none: R-T11 is skipped (and R-T8's repeat check still runs). A pair the search did find must never be dropped.
                     if (lastFound) problems.Add("roads (contracts R-T11): skipped although a pair was found");
-                    else if (!ForeignModActive()) problems.Add($"roads (contracts R-T11): no second pair in a world with no mod besides ours, which has one: {fixtureWhy}");
+                    else if (!lastNoEligiblePair) problems.Add($"roads (contracts R-T11): no second pair, the search rejected the pairs for a reason that is not the world's: {fixtureWhy}");
                     else
                     {
                         secondSkip = fixtureWhy;
-                        Log.Message($"{Tag}contract R-T11: SKIP no second pair: {fixtureWhy}");
+                        Log.Message($"{Tag}contract R-T11: SKIP no eligible pair: {fixtureWhy}");
                     }
-                    Lower();
+                    // Lowering the tuning must always have a rig that puts it back on disposal (Finish); when R-T8 skipped too there is none, so
+                    // the tuning stays as it was (Controlled compares it with the run's start values).
+                    if (first != null) Lower();
                     return;
                 }
                 second = new ContractRig(fw, controlled: false);
@@ -2911,10 +3114,6 @@ namespace LivingWorld.Testing
                 reloadTick = now;
                 offered0 = RoadContracts.StatOffered;
             }
-
-            /// <summary>A mod besides the game's own, ours and Harmony is active: only such a world may lack a second pair (R-T11's skip); the plain world must give one.</summary>
-            private static bool ForeignModActive() =>
-                ModsConfig.ActiveModsInLoadOrder.Any(m => !m.Official && m.PackageIdNonUnique != "urekd.livingworld" && m.PackageIdNonUnique != "brrainz.harmony");
 
             /// <summary>R-T8 after the reload: the open contract with its road laid was paid, once, by the component's own daily step.</summary>
             private static void JudgeReloaded(List<string> bad)

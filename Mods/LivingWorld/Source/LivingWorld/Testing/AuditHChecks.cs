@@ -1,0 +1,515 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using Verse;
+using Stopwatch = System.Diagnostics.Stopwatch;
+
+namespace LivingWorld.Testing;
+
+[HarmonyPatch(typeof(WorldChecks), nameof(WorldChecks.Register))]
+internal static class AuditHChecks
+{
+    private static readonly List<string> failures = new();
+    private static int count, expected;
+    private static PlanetTile only;
+    private static int probes;
+
+    private static void Postfix()
+    {
+        switch (AutoTest.Plan)
+        {
+            case "ages": expected = 2; break;
+            case "demands": expected = 3; break;
+            case "stress": expected = 4; break;
+            default: return;
+        }
+        Log.Message($"[LivingWorld:test] auditH registered {AutoTest.Plan} expected={expected}");
+        AutoTest.Checks.Add(() =>
+        {
+            var comp = LivingWorldComponent.Instance;
+            var restore = NoticesChecks.SnapshotTributePresentation();
+            Rand.PushState(355);
+            try
+            {
+                if (AutoTest.Plan == "demands") DemandsCases(comp);
+                else if (AutoTest.Plan == "ages")
+                {
+                    Ruins(comp);
+                    Exhaustion(comp);
+                }
+                else Bench();
+            }
+            finally { restore(); Rand.PopState(); }
+            return failures.Concat(PrisonerChecks.AuditCount("H", count, expected));
+        });
+    }
+
+    private static void Check(bool ok, string issue)
+    {
+        if (!ok) failures.Add(issue);
+    }
+
+    private static void Restrict(PlanetTile tile, ref bool __result)
+    {
+        probes++;
+        __result &= tile == only;
+    }
+
+    private static Harmony Rig() => new(LivingWorldStartup.HarmonyId + ".renewalCheck");
+
+    private static ChoiceLetter_RulerAudience Audience(Faction f, AudienceProposal proposal, int amount = 0)
+    {
+        var l = (ChoiceLetter_RulerAudience)LetterMaker.MakeLetter(LWLetterDefOf.LW_RulerAudience);
+        l.faction = f;
+        l.proposal = proposal;
+        l.giftSilver = amount;
+        l.Label = l.Text = "Audience";
+        l.StartTimeout(GenDate.TicksPerDay);
+        Find.LetterStack.ReceiveLetter(l);
+        return l;
+    }
+
+    private static void Moot(ChoiceLetter_RulerAudience l, string id)
+    {
+        var pawn = Neighbourhood.Home.mapPawns.FreeColonists.First(p => p.needs?.mood != null);
+        l.objectors.Add(pawn.thingIDNumber);
+        var memories = pawn.needs.mood.thoughts.memories.Memories;
+        var deeds = LivingWorldComponent.Instance.deeds;
+        var before = (l.faction.PlayerGoodwill, memories.Count, deeds.Count, RulerAudience.StatAccepted);
+        l.Choices.First().action();
+        bool closed = l.answered && l.ArchivedOnly;
+        Find.LetterStack.RemoveLetter(l);
+        Check(closed && before == (l.faction.PlayerGoodwill, memories.Count, deeds.Count, RulerAudience.StatAccepted),
+            id + " moot acceptance remained pending or applied consequences");
+    }
+
+    private static ChoiceLetter_RulerAudience ArchivedCopy(ChoiceLetter_RulerAudience letter)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            Scribe.saver.InitSaving(path, "Block");
+            try { Scribe_Deep.Look(ref letter, "letter"); }
+            finally { Scribe.saver.FinalizeSaving(); }
+            ChoiceLetter_RulerAudience copy = null;
+            Scribe.loader.InitLoading(path);
+            try
+            {
+                var directory = (LoadedObjectDirectory)AccessTools.Field(typeof(CrossRefHandler), "loadedObjectDirectory")
+                    .GetValue(Scribe.loader.crossRefs);
+                directory.RegisterLoaded(letter.faction);
+                Scribe_Deep.Look(ref copy, "letter");
+            }
+            finally { Scribe.loader.FinalizeLoading(); }
+            return copy;
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void Ruins(LivingWorldComponent comp)
+    {
+        var fs = comp.factionStates.First(f => f.faction is { defeated: false, def.permanentEnemy: false } &&
+            f.settlements.Any(s => s.Active && s.Settlement.Faction == f.faction) && !Tributaries.IsClient(f.faction)
+            && PartyBudget.CountOf(LWPartyDefOf.LW_Settlers, f.faction) == 0);
+        var origin = fs.settlements.First(s => s.Active && s.Settlement.Faction == fs.faction);
+        var pos = origin.Settlement.Tile;
+        var settings = LivingWorldMod.Stored;
+        var old = (settings.allowExpansion, settings.borders, settings.maxParties, comp.initialAvgSettlements,
+            origin.population, origin.prosperity, origin.famineDays, fs.treasury, fs.goal, Expansion.StatSettleRejected);
+        var towns = fs.settlements.ToArray();
+        var all = comp.factionStates;
+        var rig = Rig();
+        DestroyedSettlement ruin = null;
+        Settlement neighbor = null;
+        try
+        {
+            settings.allowExpansion = true;
+            settings.borders = false;
+            settings.maxParties = WorldParty.All.Count;
+            comp.factionStates = new() { fs };
+            fs.settlements.Clear();
+            fs.settlements.Add(origin);
+            origin.prosperity = 1;
+            origin.population = origin.populationCapacity + 100;
+            origin.famineDays = 0;
+            fs.treasury = 10000;
+            var cells = new List<PlanetTile>();
+            Territory.PassableWithin(pos, 12, cells);
+            var adjacent = new List<PlanetTile>();
+            only = cells.First(t =>
+            {
+                float distance = Find.WorldGrid.ApproxDistanceInTiles(t, pos);
+                if (distance < 4 || distance > 10 || !TileFinder.IsValidTileForNewSettlement(t) ||
+                    Find.WorldObjects.AnyWorldObjectAt(t) || !Find.WorldReachability.CanReach(pos, t)) return false;
+                t.Layer.GetTileNeighbors(t, adjacent);
+                return adjacent.Any(n => TileFinder.IsValidTileForNewSettlement(n) && !Find.WorldObjects.AnyWorldObjectAt(n));
+            });
+            var beside = adjacent.First(n => TileFinder.IsValidTileForNewSettlement(n) && !Find.WorldObjects.AnyWorldObjectAt(n));
+            ruin = (DestroyedSettlement)WorldObjectMaker.MakeWorldObject(only.LayerDef.DestroyedSettlementWorldObjectDef);
+            ruin.Tile = only;
+            ruin.SetFaction(fs.faction);
+            Find.WorldObjects.Add(ruin);
+            rig.Patch(AccessTools.Method(typeof(Territory), nameof(Territory.CanFound)),
+                postfix: new HarmonyMethod(typeof(AuditHChecks), nameof(Restrict)));
+            Check(Expansion.TryFindSite(fs.faction, pos, out var selected) && selected == only, "H1 setup ruin not selected");
+            neighbor = SettlementOps.Found(fs.faction, beside, 100);
+            float people = origin.population;
+            probes = 0;
+            Expansion.DailyStep(comp, 1000);
+            Check(probes > 0 && ruin.Spawned && fs.treasury == 10000 && origin.population == people,
+                $"H1 failed instant founding probes={probes} ruin={ruin.Spawned} balance={fs.treasury} population={origin.population}/{people}");
+            if (!ruin.Spawned)
+            {
+                ruin = (DestroyedSettlement)WorldObjectMaker.MakeWorldObject(only.LayerDef.DestroyedSettlementWorldObjectDef);
+                ruin.Tile = only;
+                ruin.SetFaction(fs.faction);
+                Find.WorldObjects.Add(ruin);
+            }
+            Check(Expansion.Settle(comp, fs.faction, origin.Settlement, selected, 70) == null && ruin.Spawned,
+                "H1 new adjacent base destroyed selected ruin");
+            settings.allowExpansion = false;
+            fs.goal = RulerGoalKind.Expand;
+            Moot(Audience(fs.faction, AudienceProposal.SettleNearby), "H1");
+            count++;
+        }
+        finally
+        {
+            rig.UnpatchAll(rig.Id);
+            if (neighbor?.Spawned == true) neighbor.Destroy();
+            if (ruin?.Spawned == true) ruin.Destroy();
+            comp.factionStates = all;
+            fs.settlements.Clear();
+            fs.settlements.AddRange(towns);
+            (settings.allowExpansion, settings.borders, settings.maxParties, comp.initialAvgSettlements,
+                origin.population, origin.prosperity, origin.famineDays, fs.treasury, fs.goal, Expansion.StatSettleRejected) = old;
+        }
+    }
+
+    private static void Exhaustion(LivingWorldComponent comp)
+    {
+        var surface = Find.WorldGrid.Surface;
+        var hills = Enumerable.Range(0, surface.TilesCount).Select(i => surface[i].hilliness).ToArray();
+        var zero = surface[0];
+        var old = (zero.PrimaryBiome, comp.lastRenewalTick, LivingWorldMod.Stored.borders);
+        int previous = Renewal.LastCandidateCount;
+        var factions = Find.FactionManager.AllFactionsListForReading;
+        int n = factions.Count, leaders = factions.Count(f => f.leader != null);
+        var def = DefDatabase<FactionDef>.AllDefs.First(d => d.minSettlementTemperatureChanceCurve == null && !d.hidden);
+        try
+        {
+            LivingWorldMod.Stored.borders = false;
+            for (int i = 0; i < hills.Length; i++) surface[i].hilliness = Hilliness.Impassable;
+            using var clock = SimClock.History(-2 * GenDate.TicksPerYear);
+            for (int year = 0; year < 2; year++)
+            {
+                clock.SetOffset((year - 2) * GenDate.TicksPerYear);
+                Check(Renewal.Arrive(comp, def) == null && comp.lastRenewalTick == SimClock.Now && factions.Count == n &&
+                    factions.Count(f => f.leader != null) == leaders, $"H2 exhausted year {year} changed factions {n}->{factions.Count} or leaders");
+            }
+            zero.PrimaryBiome = BiomeDefOf.TemperateForest;
+            zero.hilliness = Hilliness.Flat;
+            var method = AccessTools.Method(typeof(Renewal), "FindSite");
+            if (method == null) { failures.Add("H2 missing FindSite"); return; }
+            var search = method.CreateDelegate<Func<FactionDef, Map, PlanetTile>>();
+            Check(TileFinder.IsValidTileForNewSettlement(zero.tile), "H2 SKIP zero invalid in fixture");
+            Check(search(def, null) == zero.tile, "H2 valid zero rejected");
+            var other = surface.Tiles.First(t => t != zero && !Find.WorldObjects.AnyWorldObjectAt(t.tile)
+                && !Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t.tile) && t.PrimaryBiome.canBuildBase
+                && t.PrimaryBiome.implemented && t.PrimaryBiome.settlementSelectionWeight > 0);
+            other.hilliness = Hilliness.Flat;
+            Check(TileFinder.IsValidTileForNewSettlement(other.tile), "H2 second tile invalid");
+            foreach (int failuresToForce in new[] { 1, 2 })
+            {
+                var attempts = new List<PlanetTile>();
+                var result = Renewal.SearchSites(def, null, tile =>
+                {
+                    bool valid = TileFinder.IsValidTileForNewSettlement(tile);
+                    Check(valid, "H2 candidate failed before forced rejection");
+                    attempts.Add(tile);
+                    return valid && attempts.Count > failuresToForce;
+                });
+                Log.Message($"[LivingWorld:test] auditH H2 reject={failuresToForce} hits={attempts.Count} result={result}");
+                Check(attempts.Count == 2 && attempts.Distinct().Count() == 2 &&
+                    (failuresToForce == 2 ? !result.Valid : result == attempts[1]), "H2 final rejection failed retry/exhaustion");
+            }
+            count++;
+        }
+        finally
+        {
+            Renewal.LastCandidateCount = previous;
+            (zero.PrimaryBiome, comp.lastRenewalTick, LivingWorldMod.Stored.borders) = old;
+            for (int i = 0; i < hills.Length; i++) surface[i].hilliness = hills[i];
+        }
+    }
+
+    private static readonly List<int> issuers = new();
+    private static void ObserveReward(Faction faction) => issuers.Add(faction?.loadID ?? -1);
+
+    private static void DemandsCases(LivingWorldComponent comp)
+    {
+        var map = Neighbourhood.Home;
+        var sides = comp.factionStates.Where(s => s.faction is { defeated: false, HasGoodwill: true, def.permanentEnemy: false }
+            && s.settlements.Any(t => t.Active && t.Settlement.Faction == s.faction)).Take(3).ToArray();
+        if (sides.Length < 3) { failures.Add("H3-H5 SKIP three factions unavailable"); return; }
+        var fs = sides[0];
+        var issuer = fs.faction;
+        var town = fs.settlements.First(t => t.Active && t.Settlement.Faction == issuer).Settlement;
+        var relations = sides.SelectMany(s => new[] { s.faction.RelationWith(Faction.OfPlayer), Faction.OfPlayer.RelationWith(s.faction) })
+            .Select(r => (r, r.kind, r.baseGoodwill)).ToArray();
+        void Stance(Faction f, int goodwill)
+        {
+            foreach (var r in new[] { f.RelationWith(Faction.OfPlayer), Faction.OfPlayer.RelationWith(f) })
+            {
+                r.kind = goodwill < 0 ? FactionRelationKind.Hostile : FactionRelationKind.Neutral;
+                r.baseGoodwill = goodwill;
+            }
+        }
+        var old = (comp.warRequests, comp.revenge, fs.treasury, comp.lastWarRequestTick, comp.lastTributeTick, RulerAudience.StatAccepted);
+        var restore = PrisonerChecks.SilverSnapshot(map);
+        var falling = map.listerThings.AllThings.OfType<Skyfaller>().ToHashSet();
+        var history = comp.chronicle.Snapshot();
+        var truces = AccessTools.FieldRefAccess<LivingWorldComponent, Dictionary<int, int>>("tributeTruces");
+        var prior = truces(comp);
+        var rig = Rig();
+        try
+        {
+            comp.warRequests = new();
+            comp.revenge = new();
+            truces(comp) = new();
+            fs.treasury = 10000;
+            BridgeChecks.Stock(map, ThingDefOf.Silver, 100);
+            int balance = Demands.ColonySilver(map);
+            Stance(issuer, -100);
+            var pay = Demands.ForceTribute(issuer, town, 10);
+            var click = pay.Choices.First().action;
+            var timeout = Demands.ForceTribute(issuer, town, 10);
+            Stance(issuer, 0);
+            click();
+            Find.LetterStack.RemoveLetter(timeout);
+            Check(pay.answered && timeout.answered && balance == Demands.ColonySilver(map) && fs.treasury == 10000 &&
+                !comp.TributeTruce(issuer) && comp.revenge.Count == 0, "H3 peace still paid or scheduled revenge");
+            comp.revenge.Clear();
+            Stance(issuer, -100);
+            var defeated = Demands.ForceTribute(issuer, town, 10);
+            issuer.defeated = true;
+            Find.LetterStack.RemoveLetter(defeated);
+            issuer.defeated = false;
+            Check(comp.revenge.Count == 0, "H3 defeated issuer reprisal");
+            count++;
+
+            var a = sides[1].faction;
+            var b = sides[2].faction;
+            Stance(a, 40);
+            Stance(b, 40);
+            var stale = Demands.AddWarRequest(a, town, 100, 1);
+            stale.enemyId = b.loadID;
+            var first = Demands.AddWarRequest(a, town, 100, 1);
+            var second = Demands.AddWarRequest(b, town, 175, 1);
+            var duplicate = Audience(a, AudienceProposal.MarchWithUs);
+            duplicate.targetId = town.ID;
+            duplicate.enemyId = issuer.loadID;
+            Moot(duplicate, "H4");
+            Check(comp.warRequests.Count == 3 && a != b, "H4 duplicate march accepted or issuers identical");
+            comp.warRequests.RemoveAll(r => r != stale && r != first && r != second);
+            issuers.Clear();
+            rig.Patch(AccessTools.Method(typeof(DropPodUtility), nameof(DropPodUtility.DropThingsNear)),
+                prefix: new HarmonyMethod(typeof(AuditHChecks), nameof(ObserveReward)));
+            int gainA = a.PlayerGoodwill + a.CalculateAdjustedGoodwillChange(Faction.OfPlayer, 25);
+            int gainB = b.PlayerGoodwill + b.CalculateAdjustedGoodwillChange(Faction.OfPlayer, 25);
+            for (int i = 0; i < 2; i++)
+            {
+                Demands.Notify_SettlementDestroyed(town.ID, issuer);
+                var pods = PodSilver(map, falling);
+                Check(issuers.SequenceEqual(new[] { a.loadID, b.loadID }) &&
+                    first.done && second.done && a.PlayerGoodwill == gainA && b.PlayerGoodwill == gainB &&
+                    pods.SequenceEqual(new[] { 100, 175 }),
+                    $"H4 claim {i} pods={string.Join(",", pods)} goodwill={a.PlayerGoodwill}/{gainA} {b.PlayerGoodwill}/{gainB}");
+            }
+            Stance(a, 40);
+            comp.lastWarRequestTick = comp.lastTributeTick = Find.TickManager.TicksGame;
+            Demands.AddWarRequest(a, town, 100, -1);
+            // Vanilla adjusts losses towards natural goodwill. Exercise the normal -5 input.
+            int expected = 40 + a.CalculateAdjustedGoodwillChange(Faction.OfPlayer, -5);
+            Demands.DailyCheck(comp);
+            Check(a.PlayerGoodwill == expected, $"H4 ordinary expiry goodwill {a.PlayerGoodwill} expected {expected}");
+            count++;
+
+            Stance(issuer, 0);
+            fs.treasury = 10000;
+            var letter = Audience(issuer, AudienceProposal.Gift, 200);
+            using (var drop = new PackedDrop(map))
+            {
+                int silver = drop.Silver;
+                letter.Choices.First().action();
+                Check(drop.failures == 1 && drop.pins == 1, "H5 partial merge missing");
+                Check(!letter.answered && drop.Silver == silver && fs.treasury == 10000 &&
+                    Find.LetterStack.LettersListForReading.Contains(letter), "H5 packed gift consumed balance or letter");
+            }
+            int Silver() => map.listerThings.ThingsOfDef(ThingDefOf.Silver).Sum(t => t.stackCount);
+            int start = Silver();
+            var retry = letter.Choices.First().action;
+            retry();
+            retry();
+            Find.LetterStack.RemoveLetter(letter);
+            Check(letter.answered && fs.treasury == 9800 && Silver() == start + 200, "H5 gift did not retry exactly once");
+            var timed = Audience(issuer, AudienceProposal.Gift, 200);
+            timed.StartTimeout(0);
+            var priorGift = (fs.treasury, Silver(), issuer.PlayerGoodwill, RulerAudience.StatAccepted);
+            using (var drop = new PackedDrop(map))
+            {
+                Find.LetterStack.RemoveLetter(timed);
+                Check(drop.failures == 1 && drop.pins == 1 && timed.answered, "H5 failed timeout not terminal");
+            }
+            var archived = ArchivedCopy(timed);
+            foreach (var closed in new[] { timed, archived })
+            {
+                closed.Choices.First().action();
+                Find.LetterStack.RemoveLetter(closed);
+                Check(closed.answered && closed.faction == issuer &&
+                    priorGift == (fs.treasury, Silver(), issuer.PlayerGoodwill, RulerAudience.StatAccepted), "H5 archived gift replay");
+            }
+            fs.treasury = 399;
+            var one = Audience(issuer, AudienceProposal.Gift, 200);
+            var two = Audience(issuer, AudienceProposal.Gift, 200);
+            start = Silver();
+            one.Choices.First().action();
+            two.Choices.First().action();
+            Find.LetterStack.RemoveLetter(two);
+            Check(one.answered && fs.treasury == 199 && Silver() == start + 200, "H5 competing gifts overspent by one");
+            fs.treasury = 0;
+            Check(RulerAudience.GiftSilver(fs) == 0, "H5 promised unfunded gift");
+            count++;
+        }
+        finally
+        {
+            rig.UnpatchAll(rig.Id);
+            issuers.Clear();
+            issuer.defeated = false;
+            foreach (var v in relations) { v.r.kind = v.kind; v.r.baseGoodwill = v.baseGoodwill; }
+            (comp.warRequests, comp.revenge, fs.treasury, comp.lastWarRequestTick, comp.lastTributeTick, RulerAudience.StatAccepted) = old;
+            truces(comp) = prior;
+            comp.chronicle.Restore(history);
+            foreach (var pod in map.listerThings.AllThings.OfType<Skyfaller>().Except(falling).ToArray()) pod.Destroy();
+            restore();
+        }
+    }
+
+    internal static int[] PodSilver(Map map, HashSet<Skyfaller> existing) =>
+        map.listerThings.AllThings.OfType<Skyfaller>().Except(existing)
+            .Select(p => ThingOwnerUtility.GetAllThingsRecursively(p).Where(t => t.def == ThingDefOf.Silver).Sum(t => t.stackCount))
+            .OrderBy(n => n).ToArray();
+
+    // Reference filter for the optimized exclusion mask. Outside the timed samples.
+    private static int ReferenceCount(PlanetLayer surface, FactionDef def, Map home)
+    {
+        var occupied = Find.WorldObjects.AllWorldObjects.Select(o => o.Tile).ToHashSet();
+        var adjacent = new List<PlanetTile>();
+        foreach (var town in Find.WorldObjects.SettlementBases)
+        {
+            if (town.Tile.Layer != surface) continue;
+            surface.GetTileNeighbors(town.Tile, adjacent);
+            occupied.UnionWith(adjacent);
+        }
+        int count = 0;
+        foreach (Tile tile in surface.Tiles)
+        {
+            var biome = tile.PrimaryBiome;
+            if (tile.hilliness == Hilliness.Impassable || !biome.canBuildBase || !biome.implemented ||
+                biome.settlementSelectionWeight <= 0f || occupied.Contains(tile.tile)) continue;
+            if (home != null && Find.WorldGrid.ApproxDistanceInTiles(tile.tile, home.Tile) <= 12f) continue;
+            if (!Territory.CanFound(null, tile.tile)) continue;
+            float minimum = tile.MinTemperature;
+            if (Renewal.MinimumTemperature(surface, tile) != minimum)
+            {
+                failures.Add($"H2 winter sample differed from vanilla at {tile.tile}");
+                return -1;
+            }
+            if (def.minSettlementTemperatureChanceCurve.Evaluate(minimum) > 0) count++;
+        }
+        return count;
+    }
+
+    private static void Bench()
+    {
+        var world = Find.WorldGrid.Surface;
+        var curveDef = DefDatabase<FactionDef>.GetNamedSilentFail("NudistTribe");
+        if (curveDef?.minSettlementTemperatureChanceCurve == null)
+        {
+            failures.Add("H2 SKIP no NudistTribe temperature curve");
+            return;
+        }
+        var cached = AccessTools.FieldRefAccess<Tile, float?>("cachedMinTemp");
+        var temps = world.Tiles.Select(t => cached(t)).ToArray();
+        var hills = Enumerable.Range(0, world.TilesCount).Select(i => world[i].hilliness).ToArray();
+        var clock = SimClock.Save();
+        var previousCount = Renewal.LastCandidateCount;
+        var old = (Territory.StatChecks, Territory.StatRejected);
+        int validations = 0;
+        bool Validate(PlanetTile t)
+        {
+            validations++;
+            return TileFinder.IsValidTileForNewSettlement(t);
+        }
+        try
+        {
+            foreach (Tile tile in world.Tiles) cached(tile) = null;
+            long startBytes = GC.GetAllocatedBytesForCurrentThread();
+            var cold = Stopwatch.StartNew();
+            var coldSite = Renewal.SearchSites(curveDef, null, Validate);
+            cold.Stop();
+            long coldBytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
+            Log.Message($"[LivingWorld:test] auditH cold {curveDef.defName} ms={cold.Elapsed.TotalMilliseconds:F3} bytes={coldBytes} site={coldSite} candidates={Renewal.LastCandidateCount}");
+            Check(coldSite.Valid && cold.Elapsed.TotalMilliseconds <= 50, "H2 cold curve above 50ms or failed");
+            foreach (bool empty in new[] { false, true })
+            {
+                if (empty)
+                    for (int i = 0; i < hills.Length; i++) world[i].hilliness = Hilliness.Impassable;
+                foreach (bool history in new[] { true, false })
+                {
+                    SimClock.Restore(new SimClock.State(history, history ? -GenDate.TicksPerYear : 0));
+                    var home = history ? null : Neighbourhood.Home;
+                    int reference = empty ? 0 : ReferenceCount(world, curveDef, home);
+                    var ms = new double[30];
+                    var bytes = new long[30];
+                    int successes = 0, calls = 0, candidates = 0, visited = 0;
+                    for (int i = -3; i < 30; i++)
+                    {
+                        validations = 0;
+                        long allocated = GC.GetAllocatedBytesForCurrentThread();
+                        long start = Stopwatch.GetTimestamp();
+                        PlanetTile tile = Renewal.SearchSites(curveDef, home, Validate);
+                        var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                        if (i < 0) continue;
+                        bytes[i] = GC.GetAllocatedBytesForCurrentThread() - allocated;
+                        ms[i] = elapsed;
+                        calls += validations;
+                        candidates += Renewal.LastCandidateCount;
+                        visited += world.TilesCount;
+                        if (tile.Valid && world[tile].hilliness != Hilliness.Impassable) successes++;
+                    }
+                    Array.Sort(ms);
+                    Array.Sort(bytes);
+                    Log.Message($"[LivingWorld:test] auditH search=candidate history={history} empty={empty} " +
+                        $"calls=30 surface={world.TilesCount} visited={visited} candidates={candidates} validations={calls} success={successes} " +
+                        $"ms={0.5 * (ms[14] + ms[15]):F3}/{ms[28]:F3}/{ms[29]:F3} bytes={(bytes[14] + bytes[15]) / 2}/{bytes[28]}/{bytes[29]}");
+                    Check(candidates == 30 * reference, $"H2 candidates {candidates} vs {30 * reference} from full filter");
+                    Check(successes == (empty ? 0 : 30) && (empty ? calls == 0 : calls >= 30),
+                        $"H2 unexpected successes={successes} validations={calls}");
+                    Check(ms[28] <= 50, $"H2 search over budget, p95 {ms[28]:F3} ms");
+                    count++;
+                }
+            }
+        }
+        finally
+        {
+            Renewal.LastCandidateCount = previousCount;
+            SimClock.Restore(clock);
+            (Territory.StatChecks, Territory.StatRejected) = old;
+            for (int i = 0; i < hills.Length; i++) { world[i].hilliness = hills[i]; cached(world[i]) = temps[i]; }
+        }
+    }
+}

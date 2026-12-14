@@ -83,8 +83,12 @@ namespace LivingWorld.Testing
         static partial void RegisterPlaceHistoryTour();
         static partial void RegisterSuccessionTour();
         static partial void RegisterRoadLinksTour();
+        static partial void AddMovementSteps(List<(string, System.Action)> steps);
         static partial void AddPeaceConversationSteps(List<(string, System.Action)> steps);
         static partial void AddFactionNewsTour();
+        static partial void AddSettingsTourSteps();
+        static partial void AddCourierSteps(List<(string, System.Action)> steps);
+        static partial void CleanUpCourier();
 
         private static void AddTraceStep(string name, System.Action setup) => steps.Add((name, setup));
 
@@ -152,10 +156,14 @@ namespace LivingWorld.Testing
                     Build();
                     if (GenCommandLine.TryGetCommandLineArg("livingworld-tour-focus", out string focus))
                     {
-                        var index = steps.FindIndex(s => s.name == focus);
-                        if (index < 0) throw new System.InvalidOperationException($"Unknown tour step {focus}");
-                        steps.RemoveAll(s => s.name != focus);
-                        (firstTraceStep, endTraceStep) = (0, IsTraceIndex(index) ? 1 : 0);
+                        if (focus == "movement-sequence") SelectMovementSequence();
+                        else
+                        {
+                            var index = steps.FindIndex(s => s.name == focus);
+                            if (index < 0) throw new System.InvalidOperationException($"Unknown tour step {focus}");
+                            steps.RemoveAll(s => s.name != focus);
+                            (firstTraceStep, endTraceStep) = (0, IsTraceIndex(index) ? 1 : 0);
+                        }
                     }
                     if (steps.Any(s => s.action == null || !System.Text.RegularExpressions.Regex.IsMatch(s.name ?? "", @"\A[a-z0-9-]+\z"))
                         || steps.Select(s => s.name).Distinct().Count() != steps.Count)
@@ -222,6 +230,7 @@ namespace LivingWorld.Testing
             }
             if (step >= 0)
             {
+                CleanUpCourier();
                 CleanUpConflict();
                 CleanUpRoads();
                 CleanUpRoadContract();
@@ -548,6 +557,7 @@ namespace LivingWorld.Testing
             steps.Add(("call-home", CallHomeLetter));
             steps.Add(("bounty-letter", BountyLetter));
             steps.Add(("war-dead", WarDeadStep));
+            AddCourierSteps(steps);
             steps.Add(("open-matters", () => OpenMatters(chronicle)));
             // The nearest town's map as an attack would find it: healthy stores, then sacked and starving. Each map goes at the next step (and at the end).
             steps.Add(("town-healthy", () =>
@@ -572,6 +582,9 @@ namespace LivingWorld.Testing
             RegisterSuccessionTour();
             RegisterRoadLinksTour();
             RegisterMarketAdviceTour();
+            AddSettingsTourSteps();
+            AddMovementSteps(steps);
+            RegisterFactionSplitsTour();
             endTraceStep = steps.Count;
             AddPeaceConversationSteps(steps);
             AddFactionNewsTour();
@@ -2536,6 +2549,7 @@ namespace LivingWorld.Testing
         /// </summary>
         private static void OpenMatters(MainButtonDef chronicle)
         {
+            CleanUpCourier();
             CloseDialogs(); // the arrival letter's
             CleanUpBounty();
             CleanUpWarDead();

@@ -16,6 +16,7 @@ namespace LivingWorld
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
             if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_RaidEnemy_LW), this)) return base.TryExecuteWorker(parms);
+            if (parms.questTag == Revenge.QuestTag && (!Revenge.Live || LivingWorldComponent.Instance.TributeTruce(parms.faction))) return false;
             Faction asked = parms.faction; // a vendetta's raid names its faction; the tribute truce or vanilla may put another in its place
             // What a failed attempt may have resolved for another faction: strategy, arrival and (scaled) points belong to the faction they were picked for.
             RaidStrategyDef strategy = parms.raidStrategy;
@@ -37,7 +38,7 @@ namespace LivingWorld
         private bool TryExecuteFor(IncidentParms parms, Faction asked)
         {
             // Tribute was paid: this faction's raids go to someone else for a while (storyteller raids only).
-            if (!Bridge.BypassesDispatch(this, parms) && !parms.forced && parms.quest == null && parms.faction != null && LivingWorldComponent.Instance?.TributeTruce(parms.faction) == true)
+            if (Revenge.Live && !Bridge.BypassesDispatch(this, parms) && !parms.forced && parms.quest == null && parms.faction != null && LivingWorldComponent.Instance.TributeTruce(parms.faction))
                 parms.faction = null;
             if (Bridge.BypassesDispatch(this, parms) || !LivingWorldMod.Settings.raidsAsWarBands || Bridge.TravelTarget(parms) == null) return RunVanilla(parms, asked);
             using (CeCompat.KeepPoints()) ResolveRaidPoints(parms); // CE's strength scales the raid once, when it arrives
@@ -67,7 +68,7 @@ namespace LivingWorld
         {
             if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_RaidEnemy_LW), this)) return base.FactionCanBeGroupSource(f, parms, desperate);
             if (!CeCompat.CanRaid(f)) return false; // CE would refuse its raid on arrival: the storyteller picks another faction
-            if (!parms.forced && parms.quest == null && LivingWorldComponent.Instance?.TributeTruce(f) == true) return false;
+            if (Revenge.Live && !parms.forced && parms.quest == null && LivingWorldComponent.Instance.TributeTruce(f)) return false;
             return base.FactionCanBeGroupSource(f, parms, desperate);
         }
     }
@@ -134,7 +135,7 @@ namespace LivingWorld
             if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_TraderCaravanArrival_LW), this)
                 || Bridge.BypassesDispatch(this, parms) || Bridge.TravelTarget(parms) == null) return base.TryExecuteWorker(parms);
             if (!TryResolveParms(parms)) return false;
-            return Bridge.TryDispatchTraders(def, parms) || base.TryExecuteWorker(parms);
+            return Bridge.TryDispatchTraders(def, parms) || Bridge.RunDirectTrade(def, parms, () => base.TryExecuteWorker(parms));
         }
 
         public bool ExecuteNow(IncidentParms parms) => base.TryExecuteWorker(parms);

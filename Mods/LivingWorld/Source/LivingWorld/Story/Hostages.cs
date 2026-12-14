@@ -24,7 +24,7 @@ namespace LivingWorld
         public static bool Active => LivingWorldMod.Settings.hostages && EntryAllowed;
 
         /// <summary>The mod runs in this world and the clock is not in history: what the escape and sale patches need whatever the setting says.</summary>
-        internal static bool EntryAllowed => LivingWorldComponent.Instance is { preparedForRemoval: false, CanAllocate: true } && !SimClock.InHistory;
+        internal static bool EntryAllowed => LivingWorldComponent.Instance is { preparedForRemoval: false, CanAllocate: true } && !LivingWorldMod.PreparingForRemoval && !SimClock.InHistory;
 
         private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
 
@@ -195,6 +195,9 @@ namespace LivingWorld
         {
             PrisonerRecord r = prisoner == null ? null : Prisoners.RecordOf(prisoner);
             if (r == null || prisoner.Dead || !prisoner.IsPrisonerOfColony || (captured >= 0 && r.capturedTick != captured)) return "LW_RansomGone";
+            if (Comp.FactionById(r.factionId) is not { defeated: false, def: not null } issuer ||
+                !Find.FactionManager.AllFactionsListForReading.Contains(issuer)) return "LW_Audit_Gone";
+            if (prisoner.Faction != issuer) return "LW_RansomGone";
             if (!prisoner.Spawned || !prisoner.Map.IsPlayerHome) return "LW_RansomNotHere";
             return null;
         }
@@ -388,7 +391,14 @@ namespace LivingWorld
             switch (end)
             {
                 case HostageEnd.Died:
-                    if (r.diedCaptive && entry != null && f.HostileTo(Faction.OfPlayer)) Revenge.Schedule(f, r.homeId, entry.id);
+                    if (r.diedCaptive && entry != null && f.HostileTo(Faction.OfPlayer)
+                        && Revenge.Schedule(f, Commissions.IssuerTown(r.homeId, f)?.ID ?? -1, entry.id)
+                        && WarDead.For(p) is { captive: true } request && request.factionId == f.loadID
+                        && WarDead.BodyOf(request) is Corpse body && body.InnerPawn == p)
+                    {
+                        request.vendettaCause = entry.id;
+                        request.captiveCauseVerified = true;
+                    }
                     break;
                 case HostageEnd.Escaped:
                     Prisoners.Record(comp, LWChronicleDefOf.LW_HostageEscaped, r, f, 0);

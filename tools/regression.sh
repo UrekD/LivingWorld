@@ -41,14 +41,18 @@ mkdir -p .work/run
 # Logs of plans this script no longer runs (or of manual runs) must not show as stale results.
 rm -f .work/run/reg-*.log .work/run/reg-*.out
 run history 1 history .work/savedata
+RW_WINDOWED=1 run auditfix 2 auditfix .work/savedata
 LIVINGWORLD_PERFLOG=file run normal 5 normal .work/savedata
 run roadtrade 2 roadtrade .work/savedata
 run traffic 3 traffic .work/savedata
+run movement 2 movement .work/savedata
+run courier 3 courier .work/savedata
 # The shipping default (Busy, travellers on) for the 5-day plan: every other plan is pinned to Normal with travellers off, this opts out of the pin.
 LIVINGWORLD_TRAFFIC=busy run normal-busy 5 normal .work/savedata
 run refugees 2 refugees .work/savedata
 run demands 1 demands .work/savedata
 run bandits 3 bandits .work/savedata
+run settings 3 settings .work/savedata
 run diplomacy 5 diplomacy .work/savedata
 run commshub 1 commshub .work/savedata
 run commshub-nodlc 1 commshub .work/savedata-nodlc
@@ -59,6 +63,7 @@ RW_WINDOWED=1 run comms-access-call 1 comms-access-call .work/savedata
 run knownvoices 1 knownvoices .work/savedata
 run prisoners 1 prisoners .work/savedata
 run ages 1 ages .work/savedata
+run splits 3 splits .work/savedata
 run commissions 1 commissions .work/savedata
 run arrivals 1 arrivals .work/savedata
 run news 3 news .work/savedata

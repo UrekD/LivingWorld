@@ -67,8 +67,6 @@ namespace LivingWorld.Testing
 
         private static int ANow => Find.TickManager.TicksGame;
 
-        private static List<int> APendingSplits => AccessTools.StaticFieldRefAccess<List<int>>(typeof(KnowHow), "pendingSplits");
-
         private static int[] AStats() => new[] { Abroad.StatTrips, Abroad.StatTaught, Abroad.StatLearned, Abroad.StatThreatsRooted, Abroad.StatCalls, Abroad.StatCallsTooFarMarch, Abroad.StatCallsTooFarCamp, Abroad.StatGuardBattles };
 
         private static void AStatsSet(int[] v)
@@ -133,7 +131,7 @@ namespace LivingWorld.Testing
                     foreach (Pawn c in m.mapPawns.AllPawnsSpawned)
                         if (c.needs?.mood != null) x.memories[c] = new HashSet<Thought_Memory>(c.needs.mood.thoughts.memories.Memories);
                 x.colonistsKilled = Find.StoryWatcher.statsRecord.colonistsKilled;
-                x.splits = new List<int>(APendingSplits);
+                x.splits = new List<int>(x.comp.pendingSplits);
                 x.stats = AStats();
                 AGoodwill(x, 60, false);
                 return x;
@@ -214,7 +212,7 @@ namespace LivingWorld.Testing
             if (x.t.Faction != x.tOwner && !x.t.Destroyed) x.t.SetFaction(x.tOwner);
             foreach (CompSettlementLife s in x.fs.settlements) SettlementEconomy.RecomputeProfile(s);
             // The world's own pending age splits stay (clearing them all would lose one the world queued).
-            List<int> splits = APendingSplits;
+            List<int> splits = x.comp.pendingSplits;
             splits.Clear();
             splits.AddRange(x.splits);
             AStatsSet(x.stats);

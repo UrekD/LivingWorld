@@ -45,7 +45,7 @@
   <LW_Settings_Bounties>Bounties</LW_Settings_Bounties>
   <LW_Settings_BountiesDesc>A faction at war may put a price on a named warlord of its enemy who threatens you: kill them, or take them alive and hand them over, and it pays. A town's warlord rides out with one of its war bands at a time, and the band shows who leads it.</LW_Settings_BountiesDesc>
   <LW_Settings_WarDead>Return the war dead</LW_Settings_WarDead>
-  <LW_Settings_WarDeadDesc>When someone of another faction you know by name dies and leaves a body, their people may ask you to bring it home in a caravan. They remember the return and may offer goodwill when the death was outside your responsibility. A raid to avenge them can be called off before it sets out, and an oath sworn for them may be laid down.</LW_Settings_WarDeadDesc>
+  <LW_Settings_WarDeadDesc>When someone of another faction you know by name dies and leaves a body, their people may ask you to bring it home. Take your own caravan, ask kin at peace, or hire a visiting trader with World parties enabled. They remember the return and may offer goodwill when the death was outside your responsibility. A raid to avenge them can be called off before it sets out, and an oath sworn for them may be laid down.</LW_Settings_WarDeadDesc>
   <LW_Settings_Dlc>Expansions</LW_Settings_Dlc>
   <LW_Settings_NeedsDlc>needs {0}</LW_Settings_NeedsDlc>
   <LW_Settings_Faiths>Faiths spread between towns</LW_Settings_Faiths>
@@ -53,7 +53,7 @@
   <LW_Settings_Xenotypes>Peoples of the towns</LW_Settings_Xenotypes>
   <LW_Settings_XenotypesDesc>Every town has a mix of xenotypes, seeded from what its faction's people are and its neighbours. Neighbours, trade, conquest and settlers move it. Raiders, guards, traders and visitors from a town are its people, at the same raid strength. Needs Biotech; the data stays when this is switched off.</LW_Settings_XenotypesDesc>
   <LW_Settings_Roads>Roads</LW_Settings_Roads>
-  <LW_Settings_RoadsDesc>Towns that trade a lot build roads between them (and let them decay when the trade stops or war comes), and your caravans can build roads. A road joins your colony to the towns along it: their merchants and visitors come more often and think better of you. Built roads stay when this is switched off.</LW_Settings_RoadsDesc>
+  <LW_Settings_RoadsDesc>Towns that trade a lot build roads between them (neglected roads can decay if builders or endpoints disappear or turn hostile), and your caravans can build roads. A road joins your colony to the towns along it: their merchants and visitors come more often and think better of you. Built roads stay when this is switched off.</LW_Settings_RoadsDesc>
   <LW_Settings_RoadContracts>Road contracts</LW_Settings_RoadContracts>
   <LW_Settings_RoadContractsDesc>Towns near your colony that trade a lot but cannot build a road may offer your colony silver to build it for them (needs Roads and the economy). At most one offer is open at a time, and offers come at most once a month.</LW_Settings_RoadContractsDesc>
   <LW_Settings_Presentation>News</LW_Settings_Presentation>
@@ -232,7 +232,7 @@
   <!-- Settings: travel -->
   <LW_Settings_WarBandHours>War bands reach you within {0} hours at most</LW_Settings_WarBandHours>
   <LW_Settings_WarBandHoursDesc>Distant war bands force-march so a raid never takes longer than this to arrive.</LW_Settings_WarBandHoursDesc>
-  <LW_Settings_MerchantHours>Trade caravans reach you within {0} hours at most</LW_Settings_MerchantHours>
+  <LW_Settings_MerchantHours>Planned merchant travel limit in hours, excluding stops ({0})</LW_Settings_MerchantHours>
 
   <!-- Parties -->
   <LW_Party_HeadingTo>Heading to {0}</LW_Party_HeadingTo>
@@ -243,7 +243,7 @@
   <LW_Party_Strength>Strength: {0}</LW_Party_Strength>
   <LW_Party_Cargo>Carrying goods worth {0} silver</LW_Party_Cargo>
   <LW_Party_WorkerUnavailable>Travel paused. The worker for this party kind is unavailable.</LW_Party_WorkerUnavailable>
-  <LW_Party_ETA>Arrives in {0}</LW_Party_ETA>
+  <LW_Party_ETA>Estimated travel left excluding stops — {0}</LW_Party_ETA>
   <LW_Party_RaidTarget>Marching to raid your colony.</LW_Party_RaidTarget>
   <LW_WarBandSpottedLabel>War band: {0}</LW_WarBandSpottedLabel>
   <LW_WarBandSpottedText>Scouts report a war band of {0} marching out of {ORIGIN} toward {COLONY}.
@@ -313,33 +313,33 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Wars_Battles>{0} battles</LW_Wars_Battles>
   <LW_Wars_Battles_One>{0} battle</LW_Wars_Battles_One>
   <LW_Wars_ScoreTip>Who is winning: {0} (left) against {1} (right). War score {2}.</LW_Wars_ScoreTip>
-  <LW_Markets_Help>What each nearby settlement pays, compared to the usual price. Red: they need it (sell to them). Green: they have plenty (buy there). Click a row to find the settlement.</LW_Markets_Help>
-  <LW_Markets_ViewPrices>Prices</LW_Markets_ViewPrices>
+  <LW_Markets_Help>Red indicates shortage, green indicates surplus. Prices may differ.</LW_Markets_Help>
+  <LW_Markets_ViewPrices>Stock pressure</LW_Markets_ViewPrices>
   <LW_Markets_ViewRoutes>Routes</LW_Markets_ViewRoutes>
 
   <!-- Markets: the Routes view -->
-  <LW_Routes_Help>Where goods sell best and which trips look worth making, from the nearest towns that will trade with you. Factors compare what you would pay or get with a normal price, with fame and fairs included, so they differ from the Prices view. Times are for a caravan leaving now. Click a row to find the settlement.</LW_Routes_Help>
+  <LW_Routes_Help>Estimates include fame and fairs. Stock, access, prices and travel times can change.</LW_Routes_Help>
   <LW_Routes_Good>Good: {0}</LW_Routes_Good>
   <LW_Routes_AllGoods>All goods</LW_Routes_AllGoods>
   <LW_Routes_OnlyHave>What I have</LW_Routes_OnlyHave>
-  <LW_Routes_OnlyHaveDesc>Under "Where to sell", list only goods the colony has stockpiled.</LW_Routes_OnlyHaveDesc>
+  <LW_Routes_OnlyHaveDesc>Limit market estimates to goods in storage.</LW_Routes_OnlyHaveDesc>
   <LW_Routes_Refresh>Refresh</LW_Routes_Refresh>
   <LW_Routes_ShowOnMap>Show on map</LW_Routes_ShowOnMap>
-  <LW_Routes_ShowOnMapDesc>Shade the world map by where this good is in short supply, which is where it pays well.</LW_Routes_ShowOnMapDesc>
+  <LW_Routes_ShowOnMapDesc>Show shortages on the map.</LW_Routes_ShowOnMapDesc>
   <LW_Routes_PricesOff>Dynamic market prices are switched off in the mod settings, so there is nothing to compare.</LW_Routes_PricesOff>
   <LW_Routes_NoColony>The colony is not on the planet's surface, so there is no road to plan from.</LW_Routes_NoColony>
   <LW_Routes_NoHome>No colony to plan from.</LW_Routes_NoHome>
   <LW_Routes_Searching>Working out which towns can be reached...</LW_Routes_Searching>
-  <LW_Routes_SellHeader>Where to sell</LW_Routes_SellHeader>
-  <LW_Routes_SellHelp>A comparison of markets, not a profit: what each town pays for a good, against a normal price.</LW_Routes_SellHelp>
-  <LW_Routes_NoSell>No town nearby pays notably more than a normal price for these goods.</LW_Routes_NoSell>
+  <LW_Routes_SellHeader>Market estimates</LW_Routes_SellHeader>
+  <LW_Routes_SellHelp>Estimated factors relative to normal.</LW_Routes_SellHelp>
+  <LW_Routes_NoSell>No higher estimate found.</LW_Routes_NoSell>
   <LW_Routes_RoutesHeader>Trade routes</LW_Routes_RoutesHeader>
-  <LW_Routes_RoutesHelp>Buy at one town, sell at another: the estimated profit after the usual trade markup, with your best negotiator.</LW_Routes_RoutesHelp>
+  <LW_Routes_RoutesHelp>Estimated profit using your best negotiator at home.</LW_Routes_RoutesHelp>
   <LW_Routes_NoRoutes>No trip between these towns looks worth making right now.</LW_Routes_NoRoutes>
-  <LW_Routes_SellRow>{TOWN} pays ×{FACTOR} of a normal price for {GOOD}, {TIME}{ROAD}.{NOTE} You have {HAVE}.</LW_Routes_SellRow>
-  <LW_Routes_RouteRow>{REP}, bought at {BUY} and sold at {SELL}, est. +{PROFIT}% with {NEGOTIATOR}; {LEG1} + {LEG2}. {BUY} may not have it in stock.</LW_Routes_RouteRow>
-  <LW_Routes_SellTip>The price you would get for a thing of this good, compared to a normal price, before your negotiator's bonus. The town never pays more for a thing than it would sell it for. Click to find the town.</LW_Routes_SellTip>
-  <LW_Routes_RouteTip>Worked out from the game's trade rules: you buy at 1.4 times a thing's value and sell at 0.6 times, each scaled by the town's market, the thing's own sell factor, the difficulty and your negotiator (the best one at home: colonists away with a caravan are not counted). What a town pays is held to what it would sell the thing for. A town's stock is never looked at, so check it when you arrive. Click to find the town to buy at.</LW_Routes_RouteTip>
+  <LW_Routes_SellRow>{TOWN} · {GOOD} ×{FACTOR} · {TIME}{ROAD}.{NOTE} In storage {HAVE}.</LW_Routes_SellRow>
+  <LW_Routes_RouteRow>{REP} · {BUY} to {SELL} · est. +{PROFIT}% with {NEGOTIATOR} · {LEG1} + {LEG2}</LW_Routes_RouteRow>
+  <LW_Routes_SellTip>Estimate before negotiation. Check stock and access.</LW_Routes_SellTip>
+  <LW_Routes_RouteTip>Assumes both trades and the estimated markup. Check stock and access.</LW_Routes_RouteTip>
   <LW_Routes_Days>{0} days</LW_Routes_Days>
   <LW_Routes_DaysApprox>~{0} days</LW_Routes_DaysApprox>
   <LW_Routes_DaysEstimating>~{0} days (estimating...)</LW_Routes_DaysEstimating>
@@ -349,7 +349,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Routes_ByRoad>, by road</LW_Routes_ByRoad>
   <LW_Routes_NoneCounted>—</LW_Routes_NoneCounted>
   <LW_Routes_NoNegotiator>no trade bonus</LW_Routes_NoNegotiator>
-  <LW_Routes_NeedsTitle>Needs a royal title.</LW_Routes_NeedsTitle>
+  <LW_Routes_NeedsTitle>Royal title required.</LW_Routes_NeedsTitle>
 
   <!-- People -->
   <LW_FigureRole_Merchant>merchant of {0}</LW_FigureRole_Merchant>
@@ -438,7 +438,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Fame_Price>Your name in {TOWN}: {FAME}, so this price is {PCT} better for you.</LW_Fame_Price>
   <LW_Fame_PriceBad>Your name in {TOWN}: {FAME}, so this price is {PCT} worse for you.</LW_Fame_PriceBad>
   <LW_Market_Fair>A great fair is on there (better prices)</LW_Market_Fair>
-  <LW_Market_Better>{TOWN} pays ×{FACTOR} for {GOOD} (about {ETA} from your colony, Markets page).</LW_Market_Better>
+  <LW_Market_Better>{TOWN}, {DATE} — estimated ×{FACTOR} for {GOOD}, about {ETA} from home. {NOTE}</LW_Market_Better>
   <LW_Inspect_Fair>Great fair: {0} left</LW_Inspect_Fair>
   <LW_Tab_Growth_Growing>Growing</LW_Tab_Growth_Growing>
   <LW_Tab_Growth_FedSize>Not growing: as many people as the land and trade can feed</LW_Tab_Growth_FedSize>
@@ -454,7 +454,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Faction_WarWeary>war-weary ({0})</LW_Faction_WarWeary>
   <LW_Faction_GrudgeVsYou>They hold a grudge against you: {0}</LW_Faction_GrudgeVsYou>
   <LW_FairLabel>Great fair at {0}</LW_FairLabel>
-  <LW_FairText>{SETTLEMENT} ({FACTION}) is holding its yearly fair for the next {DAYS} days. Traders have come from all around.\n\nA caravan that trades there during the fair buys {PCT}% cheaper and sells {PCT}% dearer, and its merchants may come to you.</LW_FairText>
+  <LW_FairText>{SETTLEMENT} ({FACTION}) opened a {DAYS}-day fair on {DATE}. With Dynamic market prices on, mapped goods get a {PCT}% adjustment in your favour before limits.</LW_FairText>
   <LW_InterceptLabel>War band met on the road</LW_InterceptLabel>
   <LW_InterceptText>{CARAVAN} has run into {PARTY} from {ORIGIN}. They attack!</LW_InterceptText>
   <LW_InterceptStoppedRaid>This war band was on its way to raid your colony. If you beat it here, it will never get there.</LW_InterceptStoppedRaid>
@@ -481,7 +481,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Tab_SettlementLife>Living world</LW_Tab_SettlementLife>
   <LW_Tab_Garrison>Garrison {0}, unrest {1}</LW_Tab_Garrison>
   <LW_Tab_KnownFor>Known for: {0}</LW_Tab_KnownFor>
-  <LW_Tab_MarketHeader>Stores (line = what the town wants to keep) and the price it pays</LW_Tab_MarketHeader>
+  <LW_Tab_MarketHeader>Stores, target line and stock pressure</LW_Tab_MarketHeader>
   <LW_Tab_Relations>Relations</LW_Tab_Relations>
   <LW_RefugeesFromRazed>They had found shelter in {0}, until it was burned to the ground.</LW_RefugeesFromRazed>
   <LW_RefugeesFromFamine>They tried {0} first, but its people are starving and could not take them in.</LW_RefugeesFromFamine>
@@ -669,7 +669,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Plea_RefugeText>{PAWN_nameFull} came with the visitors from {HOME} ({FACTION}). Raiders sacked {HOME} days ago, and {PAWN_pronoun} has nothing to go back to.\n\n{PAWN_pronoun} asks to stay and join your colony.</LW_Plea_RefugeText>
   <LW_Plea_RefugeAccept>Welcome {0} to the colony</LW_Plea_RefugeAccept>
   <LW_Plea_MercenaryLabel>Visitors from {0} want to hire a fighter</LW_Plea_MercenaryLabel>
-  <LW_Plea_MercenaryText>The visitors from {HOME} ({FACTION}) say their town is at war and short of fighters. They ask whether {PAWN_nameDef} would come back with them and fight for a few days, for {SILVER} silver and a share of the plunder.\n\n{PAWN_pronoun} would travel to {HOME} and return when it is over — most likely richer, perhaps wounded, possibly not at all.</LW_Plea_MercenaryText>
+  <LW_Plea_MercenaryText>Visitors from {HOME} ({FACTION}) ask {PAWN_nameDef} to fight one battle on arrival for a base pay of {SILVER} silver. If {PAWN_pronoun} survives, the journey home starts immediately. Pay varies with the outcome.</LW_Plea_MercenaryText>
   <LW_Plea_MercenaryAccept>Send {0} ({1} silver)</LW_Plea_MercenaryAccept>
   <LW_Merc_SetOut>{PAWN_nameDef} sets out to fight for {TOWN}; about {ETA} to get there.</LW_Merc_SetOut>
   <LW_Merc_Label>{0} fought abroad</LW_Merc_Label>
@@ -678,7 +678,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Merc_Killed>{PAWN_nameDef} fell fighting for {TOWN}. {TOWN} sends {PAWN_possessive} body home with {SILVER} silver.</LW_Merc_Killed>
   <LW_Merc_TurnedBack>{PAWN_nameDef} found no one to fight for at {TOWN} (the town changed hands, or its people turned on the colony) and is coming home unpaid.</LW_Merc_TurnedBack>
   <LW_Merc_Back>{PAWN_nameDef} is back from the fighting abroad.</LW_Merc_Back>
-  <LW_Merc_CannotGo>{PAWN_nameDef} cannot set out now (drafted, not in the colony, or the town is gone).</LW_Merc_CannotGo>
+  <LW_Merc_CannotGo>{PAWN_nameDef} cannot set out now.</LW_Merc_CannotGo>
   <LW_PartyStrandedLabel>Colonist stranded abroad</LW_PartyStrandedLabel>
   <LW_PartyStrandedText>{PAWN_nameDef} was on the way home, but the colony's home is gone. {PAWN_pronoun} goes on as a caravan from where {PAWN_pronoun} stands.</LW_PartyStrandedText>
   <LW_Abroad_Gizmo>Send abroad</LW_Abroad_Gizmo>
@@ -1081,7 +1081,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Export_PlaceFounded>Founded by {0}.</LW_Export_PlaceFounded>
   <LW_Export_PlaceResettled>Resettled by {0}.</LW_Export_PlaceResettled>
   <LW_Export_PlaceHeldPlain>Held by {0}.</LW_Export_PlaceHeldPlain>
-  <LW_Export_PlaceFoundedOccupied>Founded by {0}; occupied since {1}.</LW_Export_PlaceFoundedOccupied>
+  <LW_Export_PlaceFoundedOccupied>Formerly held by {0}. Occupied since {1}.</LW_Export_PlaceFoundedOccupied>
   <LW_Export_PlaceSacked>Last sacked on {0}; the sack destroyed {1} of the town.</LW_Export_PlaceSacked>
   <LW_Export_PlaceScarShows>The scars still show ({0}).</LW_Export_PlaceScarShows>
   <LW_Export_PlaceRuins>No settlement stands here now.</LW_Export_PlaceRuins>
@@ -1348,7 +1348,44 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Legend_RiseFrom>from the realm of {0}</LW_Legend_RiseFrom>
   <LW_Legend_RiseArrival>a people from beyond the known lands</LW_Legend_RiseArrival>
   <LW_Legend_RiseRestored>restored after the fall of {0}</LW_Legend_RiseRestored>
-  <LW_Legend_WarTowns>{0} towns changed hands</LW_Legend_WarTowns>
+  <LW_Legend_WarTowns>{0} recorded town events</LW_Legend_WarTowns>
   <LW_Legend_WarYears>{0} years of war</LW_Legend_WarYears>
   <LW_Legend_DarkAgeFor>learning slows for {0} years</LW_Legend_DarkAgeFor>
+  <!-- The Legends page, world view: the switch, modes, filters, rows, and what the records and state say about the colony now (spec legends-page.md). -->
+  <LW_Legends_View_Colony>The colony</LW_Legends_View_Colony>
+  <LW_Legends_View_World>The world</LW_Legends_View_World>
+  <LW_Legends_Mode_Timeline>Timeline</LW_Legends_Mode_Timeline>
+  <LW_Legends_Mode_Peoples>Peoples</LW_Legends_Mode_Peoples>
+  <LW_Legends_Mode_Wars>Wars</LW_Legends_Mode_Wars>
+  <LW_Legends_Mode_Places>Places</LW_Legends_Mode_Places>
+  <LW_Legends_Mode_Ages>Ages</LW_Legends_Mode_Ages>
+  <LW_Legends_Filter_Show>Show:</LW_Legends_Filter_Show>
+  <LW_Legends_Filter_Eras>Ages &amp; collapses</LW_Legends_Filter_Eras>
+  <LW_Legends_Filter_Peoples>Rises &amp; falls</LW_Legends_Filter_Peoples>
+  <LW_Legends_Filter_Wars>Wars fought</LW_Legends_Filter_Wars>
+  <LW_Legends_Filter_Places>Ruins &amp; falls</LW_Legends_Filter_Places>
+  <LW_Legends_Filter_Rulers>Houses</LW_Legends_Filter_Rulers>
+  <LW_Legends_Filter_Faction>Faction: {0}</LW_Legends_Filter_Faction>
+  <LW_Legends_Filter_AnyFaction>any</LW_Legends_Filter_AnyFaction>
+  <LW_Legends_Filter_Fallen>{0} (fallen)</LW_Legends_Filter_Fallen>
+  <LW_Legends_Filter_Years>Years {0}</LW_Legends_Filter_Years>
+  <LW_Legends_Filter_Major>Major only</LW_Legends_Filter_Major>
+  <LW_Legends_Empty>No legends of the world to show.</LW_Legends_Empty>
+  <LW_Legends_Ages_Empty>The world's first age is not recorded.</LW_Legends_Ages_Empty>
+  <LW_Legends_Ages_Until>(until year {0})</LW_Legends_Ages_Until>
+  <LW_Legends_Ages_DarkAge>{0}: dark age from year {1}, set for {2} years</LW_Legends_Ages_DarkAge>
+  <LW_Legends_Peoples_Header>{0}: first on record in year {1}</LW_Legends_Peoples_Header>
+  <LW_Legends_Peoples_HeaderFell>{0}: first on record in year {1}; fell in year {2}</LW_Legends_Peoples_HeaderFell>
+  <LW_Legends_Peoples_Unattributed>No people named</LW_Legends_Peoples_Unattributed>
+  <LW_Legends_House_Until>(House {0} held the rule until year {1}.)</LW_Legends_House_Until>
+  <LW_Legends_LinkTip>Show {0} on the Factions page</LW_Legends_LinkTip>
+  <LW_Legends_ShowRuin>Show on map</LW_Legends_ShowRuin>
+  <LW_Legends_ShowRuinTip>Jump to the ruins of {0} on the world map</LW_Legends_ShowRuinTip>
+  <LW_Legends_Now_Heading>What this means for you now</LW_Legends_Now_Heading>
+  <LW_Legends_Now_War>A war between {0} and {1} ended in year {2} ({3}).</LW_Legends_Now_War>
+  <LW_Legends_Now_Held>{0} was formerly held by {1}. {2} has held it since year {3}.</LW_Legends_Now_Held>
+  <LW_Legends_Now_HeldFell>{0} was formerly held by {1}. {2} has held it since year {3}. {1} fell in year {4} and {5}.</LW_Legends_Now_HeldFell>
+  <LW_Legends_Now_Site>{0} was razed by {1} in year {2}; the site is {3} tiles from {4}.</LW_Legends_Now_Site>
+  <LW_Legends_Now_Grudge>{0}'s grievance against {1} dates from year {2}; most recent entry: {3}.</LW_Legends_Now_Grudge>
+  <LW_Legends_Now_GrudgeSee>{0}'s grievance against {1} dates from year {2}; most recent entry: {3} (see year {4}).</LW_Legends_Now_GrudgeSee>
 </LanguageData>

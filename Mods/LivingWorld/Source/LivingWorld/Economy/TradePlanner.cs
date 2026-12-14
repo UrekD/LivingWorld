@@ -960,10 +960,12 @@ namespace LivingWorld
             if (here == null || c == null || !SellRowsFresh(Neighbourhood.Home)) return false;
             float need = MarketTrade.PlayerFactorAt(here, c, playerBuys: false) * (1f + Tuning.T.marketBetterMargin);
             bool found = false;
-            for (int i = 0; i < sell.Count; i++)
+            for (int i = 0; i < sell.Count && i < SellShown; i++)
             {
                 SellRow r = sell[i];
-                if (r.good != c || r.town == here || r.factor < need || Stale(r.town)) continue;
+                if (r.good != c || r.town == here || Stale(r.town)) continue;
+                r.factor = MarketTrade.PlayerFactorAt(r.town, c, playerBuys: false);
+                if (r.factor < need) continue;
                 if (found && !(r.factor > best.factor || (r.factor == best.factor && (r.ticks < best.ticks || (r.ticks == best.ticks && r.town.Settlement.ID < best.town.Settlement.ID))))) continue;
                 best = r;
                 found = true;

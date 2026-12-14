@@ -120,7 +120,7 @@ namespace LivingWorld
             var near = new List<(CompSettlementLife s, float d)>();
             foreach (CompSettlementLife s in fs.settlements)
             {
-                if (!s.Active || (ok != null && !ok(s)) || !Find.WorldReachability.CanReach(s.Settlement.Tile, target)) continue;
+                if (!WorldParty.Owned(s.Settlement, faction) || (ok != null && !ok(s)) || !Find.WorldReachability.CanReach(s.Settlement.Tile, target)) continue;
                 float dist = Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, target);
                 if (dist > maxTiles) continue;
                 near.Add((s, dist));
@@ -166,7 +166,7 @@ namespace LivingWorld
                 && !Hostages.Diverts(parms.faction, pref, prefFromQueue ? q : null))
                 source = pref;
             source ??= RaidSource(parms.faction, map.Tile);
-            if (source == null) return false;
+            if (!WorldParty.Owned(source, parms.faction)) return false;
             CompSettlementLife life = source.GetComponent<CompSettlementLife>();
             float paid = Mathf.Min(life.garrison, parms.points);
             WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_WarBand, parms.faction, source, map.Parent);
@@ -176,7 +176,7 @@ namespace LivingWorld
             p.deferredParms = parms;
             LivingWorldSettings st = LivingWorldMod.Settings;
             p.LimitTravelTime(Mathf.RoundToInt(st.warBandMaxHours * GenDate.TicksPerHour));
-            if (p.Destroyed || p.phase != PartyPhase.Outbound || p.deferredParms == null)
+            if (!WorldParty.Owned(source, parms.faction) || p.Destroyed || p.phase != PartyPhase.Outbound || p.deferredParms == null)
             {
                 // No way there after all: the storyteller's raid happens the vanilla way.
                 if (!p.Destroyed) p.Disband();
@@ -210,6 +210,7 @@ namespace LivingWorld
                     ? "LW_WarBandAvenger".Translate(warlord.pawn.Named("PAWN"), (warlord.avenges ?? "?").Named("FALLEN"), warlord.nemesisName.Named("SLAYER"), source.Label.Named("HOME"))
                     : "LW_WarBandLedBy".Translate(warlord.pawn.Named("PAWN"), source.Label.Named("HOME"), (warlord.visits + 1).Named("VISITS")));
             Find.LetterStack.ReceiveLetter("LW_WarBandSpottedLabel".Translate(parms.faction.Name), text, LetterDefOf.ThreatSmall, new LookTargets(p), parms.faction);
+            p.DiscloseMarch(map.Parent);
             ChronicleEventDef ce = LWChronicleDefOf.LW_WarBandMarches;
             LivingWorldComponent.Instance.chronicle.Record(ce, ce.text.Formatted(parms.faction.Name.Named("FACTION"), source.Label.Named("ORIGIN"),
                 map.Parent.Label.Named("COLONY")).Resolve(), parms.faction, Faction.OfPlayer, source, silent: true);
@@ -223,8 +224,23 @@ namespace LivingWorld
             if (parms.forced || parms.quest != null) return Refused("traders", "forced/quest");
             Map map = TravelTarget(parms);
             if (!PartyBudget.CanMake(LWPartyDefOf.LW_Merchants) || map == null || !PartiesAllowed(parms.faction) || parms.faction.HostileTo(Faction.OfPlayer)) return Refused("traders", $"map {map != null}, parties allowed {PartiesAllowed(parms.faction)}");
-            Settlement source = TakePreferred(PreferredTradeSource, parms.faction, map, def, parms) ?? PurchaseOrders.OriginFor(parms.faction, map) ?? PickSource(parms.faction, map.Tile, needStrength: false);
-            if (source == null) return Refused("traders", "no source settlement");
+            // A refused dispatch passes the original hint to the synchronous worker.
+            // Only a genuinely absent hint permits order or distance based selection.
+            var hint = TradeHint(def, parms);
+            Settlement source;
+            if (hint == null)
+                source = PurchaseOrders.OriginFor(parms.faction, map) ?? PickSource(parms.faction, map.Tile, needStrength: false);
+            else
+            {
+                source = Seller(hint);
+                if (source == null)
+                {
+                    hint.rejected = true;
+                    return Refused("traders", "preferred seller unavailable");
+                }
+                TakeSeller(hint);
+            }
+            if (!WorldParty.Owned(source, parms.faction)) return Refused("traders", "no source settlement");
             WorldParty p = LaunchTraders(def, parms, map, source);
             parms.spawnCenter = IntVec3.Invalid;
             AnnounceDeparture("LW_MerchantsOnTheWay", def, p, source, parms, map);
@@ -262,7 +278,7 @@ namespace LivingWorld
         public static bool TryDispatchRequestedTraders(IncidentDef def, IncidentParms parms, Settlement source)
         {
             Map map = TravelTarget(parms);
-            if (!RequestedTraders.Active || map == null || source == null || parms.faction == null || parms.faction.HostileTo(Faction.OfPlayer) || !PartiesAllowed(parms.faction) || !RequestedTraders.TownOk(parms.faction, source, map))
+            if (!RequestedTraders.Active || map == null || !WorldParty.Owned(source, parms.faction) || parms.faction == null || parms.faction.HostileTo(Faction.OfPlayer) || !PartiesAllowed(parms.faction) || !RequestedTraders.TownOk(parms.faction, source, map))
                 return false;
             WorldParty p;
             // A route that fails inside the launch is the launch's failure: the request goes to the queue below, not back to it from the party.
@@ -298,8 +314,10 @@ namespace LivingWorld
                     || p.deferredParms != parms || p.deferredDef != def)) return;
                 int eta = p.TicksToArrive();
                 if (merchants && eta < 6 * GenDate.TicksPerHour) return;
-                Messages.Message(key.Translate(source.Label.Named("ORIGIN"), parms.faction.Name.Named("FACTION"), map.Parent.Label.Named("COLONY"),
-                    eta.ToStringTicksToPeriod().Named("ETA")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                var notice = new Message(key.Translate(source.Label.Named("ORIGIN"), parms.faction.Name.Named("FACTION"), map.Parent.Label.Named("COLONY"),
+                    eta.ToStringTicksToPeriod().Named("ETA")), MessageTypeDefOf.NeutralEvent, new LookTargets(p));
+                Messages.Message(notice);
+                if (Messages.IsLive(notice)) p.DiscloseMarch(map.Parent);
             }
             catch (System.Exception e)
             {
@@ -318,10 +336,56 @@ namespace LivingWorld
         }
 
         /// <summary>A settlement asked for by the caller (neighbourly visits, tests), if it can still send the group.</summary>
+        internal static float InterceptionCredit(WorldParty band)
+        {
+            if (band.deferredParms != null || band.contextId >= 0) return Mathf.Max(0f, band.strengthPaid);
+            return Mathf.Max(0f, Mathf.Min(band.strengthPaid, band.strength));
+        }
+
+        // A declined dispatch can execute synchronously while its preferred town is still in scope.
+        private static PreferredVisitFrame TradeHint(IncidentDef def, IncidentParms parms)
+        {
+            if (parms?.faction == null || parms.target is not Map map) return null;
+            if (preferredFrame is { } hint && hint.def == def && ReferenceEquals(hint.parms, parms)
+                && hint.faction == parms.faction && hint.target == map) return hint.townId >= 0 ? hint : null;
+            return PreferredTradeSource.TryGetValue(parms.faction.loadID, out int id) && id >= 0
+                ? new PreferredVisitFrame { faction = parms.faction, target = map, townId = id } : null;
+        }
+
+        private static Settlement Seller(PreferredVisitFrame hint) =>
+            !hint.rejected && LivingWorldComponent.WorldObjectById(hint.townId) is Settlement town
+            && WorldParty.Owned(town, hint.faction) && Find.WorldReachability.CanReach(town.Tile, hint.target.Tile) ? town : null;
+
+        private static void TakeSeller(PreferredVisitFrame hint)
+        {
+            if (hint == preferredFrame) hint.townId = -1;
+            else PreferredTradeSource.Remove(hint.faction.loadID);
+        }
+
+        [ThreadStatic] private static PreferredVisitFrame directTrade;
+        internal static bool RunDirectTrade(IncidentDef def, IncidentParms parms, Func<bool> run)
+        {
+            var outer = directTrade;
+            directTrade = null;
+            try
+            {
+                if (TradeHint(def, parms) is { } hint)
+                {
+                    int id = hint.townId;
+                    var source = Seller(hint);
+                    TakeSeller(hint);
+                    directTrade = new PreferredVisitFrame { target = hint.target, faction = hint.faction,
+                        townId = id, def = def, parms = source == null ? null : parms };
+                }
+                return run();
+            }
+            finally { directTrade = outer; }
+        }
+
         internal static Settlement TakePreferred(Dictionary<int, int> preferred, Faction faction, Map map, IncidentDef def, IncidentParms parms)
         {
             int id;
-            if (preferredFrame is PreferredVisitFrame frame && ReferenceEquals(frame.parms, parms) && frame.def == def && frame.faction == faction)
+            if (preferredFrame is PreferredVisitFrame frame && ReferenceEquals(frame.parms, parms) && frame.def == def && frame.faction == faction && frame.target == map)
             {
                 id = frame.townId;
                 frame.townId = -1;
@@ -363,7 +427,7 @@ namespace LivingWorld
             // Spaceports flies Hospitality guests in by shuttle (only those): leave them to it.
             if (!PartiesAllowed(faction) || faction.HostileTo(Faction.OfPlayer) || (HospitalityCompat.Active && SpaceportsCompat.WouldFly(map, faction))) return false;
             Settlement source = TakePreferred(PreferredVisitSource, faction, map, def, parms) ?? PickSource(faction, map.Tile, needStrength: false);
-            if (source == null) return false;
+            if (!WorldParty.Owned(source, faction)) return false;
             WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Visitors, faction, source, map.Parent);
             parms.faction = faction;
             p.strength = parms.points > 0f ? parms.points : 80f;
@@ -434,6 +498,7 @@ namespace LivingWorld
                 mapLabel = map.Parent.Label,
                 lw_figureId = p.lw_figureId,
             };
+            if (kind == ContextKind.Raid) context.raidLords = new();
             Scope = context;
             deferredWorker = new DeferredWorker(worker, parms, previousWorker);
             try
@@ -470,7 +535,11 @@ namespace LivingWorld
                         outcome = DeferredOutcome.Threw;
                     }
                 }
-                if (ok && kind == ContextKind.Raid) StatRaidsArrived++;
+                if (ok && kind == ContextKind.Raid)
+                {
+                    AssignRaidShares(context);
+                    StatRaidsArrived++;
+                }
                 if (ok && kind == ContextKind.Trade) StatTradesArrived++;
                 if (ok && kind == ContextKind.Visit)
                 {
@@ -650,12 +719,62 @@ namespace LivingWorld
             return modes.TryRandomElementByWeight(m => m.Worker.GetSelectionWeight(parms), out PawnsArrivalModeDef pick) ? pick : null;
         }
 
+        // Keep removed lords in the denominator. Their allocation must never pass to another lord.
+        internal static void AssignRaidShares(IncidentContext scope)
+        {
+            float total = 0f;
+            foreach (var (ctx, lord) in scope.raidLords)
+            {
+                if (ctx.raidShareAssigned) return;
+                // Include later additions, but never shrink the denominator when a pawn was lost.
+                ctx.generatedPower = Mathf.Max(ctx.generatedPower, GroupPower(lord, ctx));
+                total += ctx.generatedPower;
+            }
+            float remaining = Mathf.Max(0f, scope.strengthPaid);
+            foreach (var (ctx, _) in scope.raidLords)
+            {
+                float fraction = total > 0f ? ctx.generatedPower / total : 1f / scope.raidLords.Count;
+                ctx.strengthPaid = Mathf.Min(remaining, Mathf.Max(0f, scope.strengthPaid * fraction));
+                remaining -= ctx.strengthPaid;
+                ctx.raidShareAssigned = true;
+                ctx.awaitingRaidShare = false;
+            }
+            foreach (var (ctx, lord) in scope.raidLords)
+            {
+                if (!ctx.removedBeforeShare) continue;
+                ctx.removedBeforeShare = false;
+                SettleLord(lord, ctx, LivingWorldComponent.Instance);
+            }
+        }
+
+        private static float GroupPower(Lord lord, IncidentContext ctx)
+        {
+            float power = ctx.exitedPower;
+            foreach (Pawn pawn in lord.ownedPawns) power += pawn.kindDef?.combatPower ?? 40f;
+            return power;
+        }
+
+        private static bool Attributing(LivingWorldComponent comp) =>
+            comp is { CanAllocate: true, preparedForRemoval: false } && !LivingWorldMod.PreparingForRemoval;
+
+        // Only mutation paths may retire a broken link. UI queries simply reject stale provenance.
+        internal static bool Linked(IncidentContext ctx, Faction sender) => !ctx.originUnlinked
+            && sender != null && ctx.factionId == sender.loadID
+            && WorldParty.Owned(LivingWorldComponent.WorldObjectById(ctx.originId) as Settlement, sender);
+
+        private static bool CheckLink(IncidentContext ctx, Lord lord)
+        {
+            if (ctx.campPartyId >= 0 || ctx.defendedTownId >= 0 || Linked(ctx, lord.faction)) return true;
+            ctx.originUnlinked = true;
+            return false;
+        }
+
         // ---- Groups on the colony map ----
 
         // A visit already on the map continues under its existing lord. Drop the bookkeeping that could send a Living World return party.
         internal static void Notify_VisitsPreparedForRemoval(LivingWorldComponent comp)
         {
-            comp.contexts.RemoveAll(ctx => ctx.kind == ContextKind.Visit);
+            comp.contexts.Clear();
             PendingVisitOrigin.Clear();
         }
 
@@ -666,7 +785,7 @@ namespace LivingWorld
         {
             if (lord == null || map == null || lord.faction == null || !FactionState.IsSimulated(lord.faction)) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp?.CanAllocate != true || !map.lordManager.lords.Contains(lord) || ContextOf(lord) != null) return;
+            if (!Attributing(comp) || !map.lordManager.lords.Contains(lord) || ContextOf(lord) != null) return;
             if (!ShouldAttributeOrdinaryLord(lord, map, startingPawns)) return;
             IncidentContext ctx = null;
             if (Scope != null && Scope != visitExecution?.template)
@@ -679,21 +798,37 @@ namespace LivingWorld
                 ContextKind? kind = KindOf(lord);
                 if (kind == null || (kind == ContextKind.Visit && comp.preparedForRemoval)) return;
                 Settlement origin = null;
+                int pendingId = -1;
                 if (kind == ContextKind.Visit && PendingVisitOrigin.TryGetValue(lord.faction.loadID, out var pending) && Find.TickManager.TicksGame - pending.tick < GenDate.TicksPerDay)
                 {
                     PendingVisitOrigin.Remove(lord.faction.loadID);
+                    pendingId = pending.originId;
                     origin = LivingWorldComponent.WorldObjectById(pending.originId) as Settlement;
                 }
                 // A vanilla caravan (parties off or full, or one that came without a dispatch) also brings an open order's merchant: the ordering town, no draw.
+                if (kind == ContextKind.Trade && directTrade is { townId: >= 0 } direct
+                    && direct.faction == lord.faction && direct.target == map)
+                {
+                    int supplied = direct.townId;
+                    direct.townId = -1;
+                    origin = LivingWorldComponent.WorldObjectById(supplied) as Settlement;
+                    if (direct.parms == null || !WorldParty.Owned(origin, lord.faction))
+                    {
+                        comp.contexts.Add(new IncidentContext { id = comp.NextId(), kind = ContextKind.Trade,
+                            factionId = lord.faction.loadID, lordId = lord.loadID, originId = supplied,
+                            originName = origin?.Label, originUnlinked = true, createdTicks = Find.TickManager.TicksGame });
+                        return;
+                    }
+                }
                 if (kind == ContextKind.Trade) origin ??= PurchaseOrders.OriginFor(lord.faction, map);
-                origin ??= NearestSettlement(lord.faction, map.Tile);
-                if (origin == null) return;
+                if (pendingId < 0) origin ??= NearestSettlement(lord.faction, map.Tile);
+                if (origin == null && pendingId < 0) return;
                 ctx = new IncidentContext
                 {
                     id = comp.NextId(),
                     kind = kind.Value,
-                    originId = origin.ID,
-                    originName = origin.Label,
+                    originId = origin?.ID ?? pendingId,
+                    originName = origin?.Label,
                     factionId = lord.faction.loadID,
                     lordId = lord.loadID,
                     createdTicks = Find.TickManager.TicksGame,
@@ -705,7 +840,16 @@ namespace LivingWorld
             foreach (Pawn p in lord.ownedPawns) ctx.silverAtStart += SilverOf(p);
             if (ctx.kind == ContextKind.Visit) StatVisitLords++;
             comp.contexts.Add(ctx);
-            Figures.Notify_GroupArrived(lord, ctx);
+            if (Scope?.raidLords != null && ctx.kind == ContextKind.Raid && ctx.partyId == Scope.partyId
+                && lord.faction.loadID == Scope.factionId && !ctx.raidShareAssigned)
+            {
+                ctx.awaitingRaidShare = true;
+                Scope.raidLords.Add((ctx, lord));
+            }
+            bool linked = CheckLink(ctx, lord);
+            if (linked) Figures.Notify_GroupArrived(lord, ctx);
+            if (ctx.awaitingRaidShare) ctx.generatedPower = GroupPower(lord, ctx);
+            if (!linked) return;
             if (map.IsPlayerHome)
             {
                 PlayerDeeds.TellNews(ctx);
@@ -769,8 +913,9 @@ namespace LivingWorld
 
         public static void Notify_PawnExited(Pawn pawn, Lord lord)
         {
+            Couriers.Exited(pawn,lord);
             IncidentContext ctx = ContextOf(lord);
-            if (ctx == null) return;
+            if (ctx == null || !Attributing(LivingWorldComponent.Instance) || !CheckLink(ctx, lord)) return;
             ctx.pawnsExited++;
             ctx.exitedPower += pawn.kindDef?.combatPower ?? 40f;
             ctx.exitedSilver += SilverOf(pawn);
@@ -788,13 +933,25 @@ namespace LivingWorld
         /// <summary>The group is gone from the map: send survivors home, charge the losses, write it down.</summary>
         public static void Notify_LordRemoved(Lord lord)
         {
+            if (lord?.LordJob is LordJob_KinCollection) { Couriers.TakeDeparture(lord,null); return; }
             IncidentContext ctx = ContextOf(lord);
             if (ctx == null) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (!comp.CanAllocate) return;
             comp.contexts.Remove(ctx);
+            if (ctx.kind == ContextKind.Trade && Couriers.TakeDeparture(lord,ctx)) return;
             if (SuppressProvisionalReturn(ctx)) return;
-            if (comp.preparedForRemoval && ctx.kind is ContextKind.Aid or ContextKind.Visit) return; // also covers saves prepared by older versions
+            if (ctx.awaitingRaidShare)
+            {
+                ctx.removedBeforeShare = Attributing(comp) && CheckLink(ctx, lord);
+                return;
+            }
+            SettleLord(lord, ctx, comp);
+        }
+
+        private static void SettleLord(Lord lord, IncidentContext ctx, LivingWorldComponent comp)
+        {
+            if (!Attributing(comp) || !CheckLink(ctx, lord)) return;
             if (ctx.campPartyId >= 0)
             {
                 Camps.Notify_AttackEnded(ctx, lord); // a colony caravan's attack on a bandit camp: before the generic raid branch, the survivors are still the camp
@@ -836,7 +993,14 @@ namespace LivingWorld
             // Allies who came to aid bring home the share of what their town paid, not the points they were made with.
             float power = ctx.kind == ContextKind.Aid ? MilitaryAid.ReturnStrength(ctx) : ctx.exitedPower;
             if (ctx.kind == ContextKind.Aid && power <= 0f) return;
-            if (!PartyBudget.CanMake(kind) || !PartiesAllowed(f))
+            float credit = power;
+            if (ctx.kind == ContextKind.Raid)
+            {
+                credit = ctx.raidShareAssigned ? MilitaryAid.ReturnStrength(ctx) : 0f;
+                if (ctx.partyId >= 0 && !ctx.raidShareAssigned && Scope?.raidLords == null)
+                    Messages.Message("LW_Audit_Unassigned".Translate(), MessageTypeDefOf.CautionInput);
+            }
+            if (!PartyBudget.CanMake(kind) || !PartiesAllowed(f) || (ctx.kind == ContextKind.Raid && !LivingWorldMod.Settings.raidsAsWarBands))
             {
                 // No room on the map for another party: they are home at once.
                 PartyWorker worker = kind?.Worker ?? (ctx.kind switch
@@ -845,13 +1009,18 @@ namespace LivingWorld
                     ContextKind.Trade => new PartyWorker_Merchants(),
                     _ => null,
                 });
-                worker?.ArrivedHomeInstant(origin, power, Mathf.Max(0f, ctx.exitedSilver - ctx.silverAtStart));
+                worker?.ArrivedHomeInstant(origin, credit, Mathf.Max(0f, ctx.exitedSilver - ctx.silverAtStart));
                 return;
             }
             WorldParty p = WorldParty.Launch(kind, f, origin, null, map.Tile);
             p.Tile = map.Tile;
             p.phase = PartyPhase.Returning;
             p.strength = power;
+            if (ctx.kind == ContextKind.Raid)
+            {
+                p.contextId = ctx.id;
+                p.strengthPaid = credit;
+            }
             // Only what they earned here counts as profit, not the purse they arrived with.
             p.silver = Mathf.Max(0f, ctx.exitedSilver - ctx.silverAtStart);
             StatReturns++;
@@ -964,6 +1133,8 @@ namespace LivingWorld
             internal IncidentParms parms;
             internal Faction faction;
             internal int townId;
+            internal bool rejected;
+            internal Map target;
         }
 
         private sealed class ExecuteWrapper
@@ -998,7 +1169,7 @@ namespace LivingWorld
         {
             PreferredVisitFrame previous = preferredFrame;
             bool had = fallbacks.Remove(faction.loadID, out int old);
-            preferredFrame = new PreferredVisitFrame { def = def, parms = parms, faction = faction, townId = townId };
+            preferredFrame = new PreferredVisitFrame { def = def, parms = parms, faction = faction, townId = townId, target = parms?.target as Map };
             try { return body(); }
             finally
             {
@@ -1599,7 +1770,7 @@ namespace LivingWorld
         {
             visit.lord = lord;
             visit.seen.Add(lord);
-            if (visit.comp != LivingWorldComponent.Instance || !visit.comp.CanAllocate || visit.comp.preparedForRemoval || ContextOf(lord) != null) return;
+            if (visit.comp != LivingWorldComponent.Instance || !Attributing(visit.comp) || ContextOf(lord) != null) return;
             IncidentContext ctx = visit.template.CloneForLord(lord.loadID);
             visit.context = ctx;
             visit.initialSilverByPawn = new Dictionary<Pawn, int>();
@@ -1612,6 +1783,7 @@ namespace LivingWorld
             }
             ctx.goodwillAtStart = lord.faction.HasGoodwill ? lord.faction.PlayerGoodwill : 0;
             visit.comp.contexts.Add(ctx);
+            if (!CheckLink(ctx, lord)) return;
             if (visit.workerType == InviteWorker.Hospitality)
             {
                 ctx.story = (byte)VisitorStories.StoryOf(visit.comp, Invitations.LiveTown(ctx.originId)?.Settlement);

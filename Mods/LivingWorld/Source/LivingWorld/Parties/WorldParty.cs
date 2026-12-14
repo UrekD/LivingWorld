@@ -19,7 +19,7 @@ namespace LivingWorld
     /// copied from the world pather (never holds a pooled WorldPath), draws as a faction-tinted icon, and hands its
     /// arrival to its kind's worker. Abstract: strength and cargo are numbers until something touches the player.
     /// </summary>
-    public class WorldParty : WorldObject, ITrader, IThingHolder
+    public class WorldParty : WorldObject, ITrader, IThingHolder, IThingHolderTickable
     {
         public const int Schema = 1;
 
@@ -57,6 +57,7 @@ namespace LivingWorld
         public float population;
         /// <summary>The record this party works for: a hire contract (the envoy, the war band) or a tribute convoy's tributary record; -1 for none.</summary>
         public int recordId = -1;
+        internal CourierLoad courier;
         /// <summary>A war band camped before a town (Sieges): the tick it storms (-1: not camped), the town owner's faction when the siege began, the tick the town's food was last drained to, and the tick the colony's attack on the camp began (-1: no fight open).</summary>
         public int siegeUntilTick = -1, siegeFactionId = -1, siegeDrainTick = -1, siegeEngagedTick = -1;
         /// <summary>A merchant or visitor party waiting at the colony's door while enemies of theirs are on its map (Incidents/ArrivalHolds.cs): where it stands, the tick it gives up and the next recheck (absolute), and the blocking faction as it was last seen.</summary>
@@ -122,7 +123,7 @@ namespace LivingWorld
         internal PlanetTile CameFrom => prevTile;
         internal bool CarriesTraderIncident => deferredParms != null && (kind != null ? kind == LWPartyDefOf.LW_Merchants
             : unresolvedKindName == nameof(LWPartyDefOf.LW_Merchants) || deferredParms.traderKind != null);
-        private bool CanTravel => LivingWorldComponent.Instance?.CanAllocate == true && kind?.UsableWorker == true;
+        private bool CanTravel => !BlocksPreparation && !encounterPending && retryRemovalAt < 0 && LivingWorldComponent.Instance?.CanAllocate == true && kind?.UsableWorker == true;
         public bool Besieging => siegeUntilTick >= 0;
         public bool Camping => campUntilTick >= 0;
         public bool Holding => holdState == ArrivalHold.Waiting || holdState == ArrivalHold.SendHome;
@@ -130,13 +131,41 @@ namespace LivingWorld
         public Settlement Origin => LivingWorldComponent.WorldObjectById(originId) as Settlement;
         public WorldObject Destination => destinationId < 0 ? null : LivingWorldComponent.WorldObjectById(destinationId);
 
+        internal static bool Owned(Settlement town, Faction sender) => town is { Spawned: true, Destroyed: false }
+            && sender is { defeated: false } && town.Faction == sender && FactionState.IsSimulated(sender)
+            && Find.FactionManager.AllFactionsListForReading.Contains(sender)
+            && town.GetComponent<CompSettlementLife>()?.Active == true;
+
+        internal Settlement OwnedOrigin => Origin is { } town && Owned(town, Faction) ? town : null;
+        private Settlement ReturnTown => Faction?.IsPlayer == true || kind == LWPartyDefOf.LW_Tribute ? Origin : OwnedOrigin;
+
+        [Unsaved] private int announcedDestination = -1;
+        [Unsaved] private Faction announcedDefender, announcedAttacker;
+
+        internal void DiscloseMarch(WorldObject town)
+        {
+            announcedDestination = town.ID;
+            announcedDefender = town.Faction;
+            announcedAttacker = Faction;
+        }
+
+        internal bool AnnouncedTo(Settlement town) =>
+            announcedDestination == town.ID && announcedDefender == town.Faction && announcedAttacker == Faction;
+
+        [Unsaved] internal bool encounterPending = false;
+        internal void ResumeCrossing()
+        {
+            nextTile = PlanetTile.Invalid;
+            needsPath = true;
+        }
+
         public PlanetTile GoalTile
         {
             get
             {
                 if (phase == PartyPhase.Returning)
                 {
-                    Settlement home = Origin;
+                    Settlement home = ReturnTown;
                     return home != null && home.Spawned ? home.Tile : PlanetTile.Invalid;
                 }
                 if (destinationId >= 0)
@@ -159,12 +188,57 @@ namespace LivingWorld
             }
         }
 
+        internal static bool VisibleOnLayer(WorldObject obj) =>
+            obj is { Spawned: true, Destroyed: false, Faction: { Hidden: false, defeated: false }, Tile.Valid: true }
+            && obj.Tile.Layer == Find.WorldSelector.SelectedLayer && Find.WorldObjects.Contains(obj)
+            && Find.FactionManager.AllFactionsListForReading.Contains(obj.Faction) && !ExpandableWorldObjectsUtility.HiddenByRules(obj);
+
+        // A path is internal movement state. Only public orders, announcements and observable trade or siege
+        // supply an endpoint. An unsaved announcement deliberately expires when the world is reloaded.
+        internal bool PublicGoal => HasPublicGoal((phase == PartyPhase.Returning ? ReturnTown : Destination) as Settlement, Origin);
+
+        // Movement supplies its own freshly indexed references, including on a click.
+        internal bool HasPublicGoal(Settlement town, Settlement source)
+        {
+            if (kind?.WorkerReady != true || Camps.IsCamp(this) || Camps.IsClearing(this)
+                || !VisibleOnLayer(this) || !VisibleOnLayer(town)) return false;
+            if (courier != null)
+            {
+                if (phase != PartyPhase.Outbound || Faction.loadID != courier.carrierFactionId) return false;
+                return courier.stage switch
+                {
+                    TripStage.Delivering => town.Faction.loadID == courier.requesterId && (courier.Kin || courier.paid),
+                    TripStage.Approaching or TripStage.BringingBack => town.ID == courier.mapParentId
+                        && town.Faction.IsPlayer && town.Map?.uniqueID == courier.mapId,
+                    _ => false
+                };
+            }
+            if (PlayerEnvoy) return phase == PartyPhase.Returning ? town.Faction.IsPlayer : town.Faction.loadID == targetFactionId;
+            if (phase != PartyPhase.Outbound) return false;
+            if (town.Faction.IsPlayer) return AnnouncedTo(town);
+            if (kind == LWPartyDefOf.LW_WarBand)
+            {
+                if (!Owned(town, town.Faction) || !Faction.HostileTo(town.Faction)) return false;
+                if (HiredBands.ContractOf(this) is { } hire)
+                    return hire.hirerId == Faction.loadID && hire.sourceId == originId && hire.targetId == town.ID
+                        && hire.enemyId == town.Faction.loadID && Owned(source, Faction) && VisibleOnLayer(source);
+                if (Besieging) return town.Faction.loadID == siegeFactionId;
+                return AnnouncedTo(town);
+            }
+            return kind == LWPartyDefOf.LW_Merchants && Owned(town, town.Faction) && !Faction.HostileTo(town.Faction);
+        }
+
+        private bool PublicOrigin => Origin is { } town && VisibleOnLayer(town)
+            && (PlayerEnvoy || town.Faction == Faction);
+
         public override string Label
         {
             get
             {
+                if (courier != null && courier.stage != TripStage.Homeward) return Couriers.Label(this);
                 if (kind == null) return base.Label;
                 if (Camps.IsCamp(this)) return Camps.LabelOf(this);
+                if (!PublicGoal || !PublicOrigin) return kind.label;
                 string pattern = phase == PartyPhase.Returning && !kind.labelReturning.NullOrEmpty() ? kind.labelReturning : kind.labelOutbound;
                 return pattern.NullOrEmpty() ? kind.label : pattern.Formatted((Faction?.Name ?? "?").Named("FACTION"), (originName ?? "?").Named("ORIGIN")).Resolve();
             }
@@ -195,11 +269,29 @@ namespace LivingWorld
                 var layer = Territory.LayerOf(Tile);
                 if (layer == null) return Vector3.zero;
                 if (Territory.LayerOf(nextTile) != layer) return base.DrawPos;
-                Vector3 a = Find.WorldGrid.GetTileCenter(Tile);
-                Vector3 b = Find.WorldGrid.GetTileCenter(nextTile);
-                float t = costTotal <= 0f ? 0f : 1f - Mathf.Clamp01(costLeft / costTotal);
-                return layer.Origin + Vector3.Lerp(a, b, t);
+                return InterpolatedPosition(layer);
             }
+        }
+
+        private Vector3 InterpolatedPosition(PlanetLayer layer)
+        {
+            Vector3 a = Find.WorldGrid.GetTileCenter(Tile);
+            Vector3 b = Find.WorldGrid.GetTileCenter(nextTile);
+            float t = costTotal <= 0f ? 0f : 1f - Mathf.Clamp01(costLeft / costTotal);
+            return layer.Origin + Vector3.Lerp(a, b, t);
+        }
+
+        internal bool MovementNeedsPath => needsPath;
+        internal bool MovementCleanupPending => retryRemovalAt >= 0;
+        internal bool MovementWaitRecorded => waitedTicks > 0 && waitedTicks < MaxWaitTicks;
+
+        internal bool TryMovementPosition(out Vector3 position)
+        {
+            position = Vector3.zero;
+            if (!Invitations.TryTile(Tile, out var layer)) return false;
+            position = Invitations.TryTile(nextTile, out var next) && layer == next
+                ? InterpolatedPosition(layer) : layer.Origin + layer.GetTileCenter(Tile);
+            return MovementOverlay.Usable(position);
         }
 
         /// <summary>Creates and spawns a party at its home settlement.</summary>
@@ -274,12 +366,15 @@ namespace LivingWorld
             base.SpawnSetup();
             RemovalCleaned = false;
             if (!All.Contains(this)) All.Add(this);
+            Couriers.Track(this);
+            _ = kind?.UsableWorker; // Also prime the read-only visibility check on a paused load.
             needsPath = true;
         }
 
         public override void Destroy()
         {
             if (Destroyed) return;
+            GuardRemoval();
             if (transferring || restoringRegistration) throw CustodyFailure("reentrant removal", null, null);
             // Vanilla calls PostRemove before setting Destroyed.
             if (!Spawned) CleanupRemoval();
@@ -299,7 +394,11 @@ namespace LivingWorld
                 restoringRegistration = true;
                 try { Attempt(() => world.worldObjects.Add(this), ref failure); }
                 finally { restoringRegistration = false; }
-                if (Registered(world, this) && !All.Contains(this)) All.Add(this);
+                if (Registered(world, this))
+                {
+                    if (!All.Contains(this)) All.Add(this);
+                    Couriers.Track(this);
+                }
             }
             return failure is CustodyException ? failure : CustodyFailure("removal", null, failure);
         }
@@ -310,17 +409,25 @@ namespace LivingWorld
             World world = registeredWorld ?? Find.World;
             if (transferring || restoringRegistration)
                 throw RestoreRegistration(world, CustodyFailure("reentrant removal", null, null));
+            try { GuardRemoval(); }
+            catch (CustodyException ex) { throw RestoreRegistration(world, ex); }
             PassengerTransfer transfer = pendingRemoval ??= arrivingPassengers ?? new PassengerTransfer(world, stock);
             if (transfer != arrivingPassengers) { transfer.Failure = null; transfer.Map = null; }
             transferring = true;
             try
             {
+                if (courier != null && !Couriers.Removing(this)) throw CustodyFailure("courier removal", null, null);
                 if (transfer.Manifest.Count > 0)
                 {
                     Map here = Faction == Faction.OfPlayer && world == Find.World
-                        ? Find.Maps.FirstOrDefault(m => m.IsPlayerHome && m.Tile == Tile) : null;
+                        ? Find.Maps.FirstOrDefault(m => m.Tile == Tile && ValidHome(world, m)) : null;
                     if (here != transfer.Map && LiveMap(world, here)) Attempt(() => Disembark(transfer, here), ref transfer.Failure);
                     Attempt(() => Release(transfer), ref transfer.Failure);
+                }
+                if (HasPassengerStock || Unpaid || BlocksPreparation || transfer.Manifest.Any(x => x.pawn != null && !HasCustody(world, x.pawn)))
+                {
+                    FinishTransfer(transfer, "removal", releasing: true);
+                    GuardRemoval();
                 }
                 All.Remove(this);
                 if (postRemove) Attempt(base.PostRemove, ref transfer.Failure);
@@ -338,8 +445,10 @@ namespace LivingWorld
                     if (item is not Pawn && item is not Corpse && Owns(stock, item)) Attempt(() => item.Destroy(), ref transfer.Failure);
                 }
                 FinishTransfer(transfer, "removal", releasing: true);
+                GuardRemoval();
                 if (postRemove && Registered(world, this))
                     throw CustodyFailure("removal", null, transfer.Failure);
+                Couriers.Untrack(this);
                 RemovalCleaned = true;
                 pendingRemoval = null;
             }
@@ -347,7 +456,171 @@ namespace LivingWorld
             finally { transferring = false; }
         }
 
-        private bool HasPassengerStock => stock?.Any(t => t is Pawn || t is Corpse) == true;
+        private bool HasPassengerStock
+        {
+            get
+            {
+                if (stock != null)
+                    for (int i = 0; i < stock.Count; i++)
+                        if (stock[i] is Pawn or Corpse) return true;
+                return false;
+            }
+        }
+
+        private bool HasFreight
+        {
+            get
+            {
+                if (stock != null)
+                    for (int i = 0; i < stock.Count; i++)
+                        if (stock[i] is not (Pawn or Corpse)) return true;
+                return false;
+            }
+        }
+
+        public bool ShouldTickContents => !HasPassengerStock;
+
+        [Unsaved] private bool duplicatePassenger;
+        internal bool PlayerEnvoy => kind != null && kind == LWPartyDefOf.LW_Envoy && Faction?.IsPlayer == true;
+        private bool Unpaid => PlayerEnvoy && silver > 0;
+        [Unsaved] private bool settling;
+        internal bool AwaitingPayment => PlayerEnvoy && silver > 0 && retryRemovalAt >= 0;
+        internal bool CarryingBody => stock != null && stock.Any(t => t is Corpse);
+        internal bool PaidTribute => (kind != null && kind == LWPartyDefOf.LW_Tribute || unresolvedKindName == nameof(LWPartyDefOf.LW_Tribute))
+            && (silver > 0 || cargo?.Any(units => units > 0) == true);
+        internal bool BlocksPreparation => duplicatePassenger || HasPassengerStock && (courier != null || HasFreight || kind?.UsableWorker != true || Faction == null)
+            || silver > 0 && (Faction == null && (kind == null || kind == LWPartyDefOf.LW_Envoy)
+                || kind?.UsableWorker != true && (Faction?.IsPlayer == true || unresolvedKindName == nameof(LWPartyDefOf.LW_Envoy)));
+        // An interrupted courier removal also leaves a pending transfer, but its load
+        // needs administrative placement by Couriers, never a passenger Disband.
+        internal bool NeedsRecovery => HasPassengerStock || courier == null && pendingRemoval != null;
+
+        internal void CheckPassengerIds()
+        {
+            duplicatePassenger = false;
+            if (!HasPassengerStock) return;
+            if (HasFreight) Log.WarningOnce("LW_Audit_Mixed".Translate(ID.Named("PARTY")), Gen.HashCombineInt(0x4c575830, ID));
+            var transfer = new PassengerTransfer(Find.World, stock);
+            foreach (var (_, held) in transfer.Manifest)
+            {
+                if (held == null) continue;
+                foreach (var other in Find.WorldPawns.AllPawnsAliveOrDead)
+                    if (other.thingIDNumber == held.thingIDNumber && !ReferenceEquals(other, held))
+                    {
+                        duplicatePassenger = true;
+                        Log.WarningOnce("LW_Audit_Duplicate".Translate(ID.Named("PARTY"), held.thingIDNumber.Named("ID")),
+                            Gen.HashCombineInt(ID, held.thingIDNumber));
+                        break;
+                    }
+            }
+        }
+
+        private void GuardRemoval()
+        {
+            if (settling || BlocksPreparation || Unpaid) throw CustodyFailure("protected property", null, null);
+        }
+
+        private static bool ValidHome(World world, Map map) => LiveMap(world, map) && map.IsPlayerHome
+            && map.Parent is { } parent && parent.Faction?.IsPlayer == true && parent.Map == map && parent.Tile == map.Tile;
+
+        internal Map PlayerHome()
+        {
+            World world = registeredWorld ?? Find.World;
+            if (world == null || world != Find.World) return null;
+            if (Origin is { } origin && origin.Map is Map first && first.Parent == origin && ValidHome(world, first)) return first;
+            foreach (Map map in Find.Maps)
+                if (ValidHome(world, map) && map.Tile.Valid && map.Tile.Layer?.IsRootSurface == true) return map;
+            return null;
+        }
+
+        [Unsaved] private Caravan passengerStage;
+        private bool CanPay(Caravan c) => LiveWorldObject(registeredWorld, c) && registeredWorld == Find.World
+            && c.Faction?.IsPlayer == true && c.IsPlayerControlled && c.PawnsListForReading.Any(Receiver);
+
+        private static bool Receiver(Pawn p) => !p.Dead && p.inventory?.innerContainer != null;
+
+        private Caravan PaymentCaravan()
+        {
+            if (CanPay(passengerStage)) return passengerStage;
+            if (CanPay(pendingRemoval?.Stage)) return pendingRemoval.Stage;
+            if (CanPay(arrivingPassengers?.Stage)) return arrivingPassengers.Stage;
+            return Find.WorldObjects.Caravans.Where(CanPay).OrderByDescending(c => c.Tile == Tile).ThenBy(c => c.ID).FirstOrDefault();
+        }
+
+        internal bool HasReceiver => PlayerHome() != null || PaymentCaravan() != null
+            || Passengers.Any(p => !p.Dead && p.Faction?.IsPlayer == true && Receiver(p))
+                && Invitations.TrySurfaceTile(Tile, out _) && Tile.LayerDef.canFormCaravans && Find.World.pathGrid.Passable(Tile);
+
+        private void ScheduleRecovery()
+        {
+            if (!Destroyed && retryRemovalAt <= Find.TickManager.TicksGame)
+                retryRemovalAt = Find.TickManager.TicksGame + GenDate.TicksPerHour;
+        }
+
+        internal bool TrySettleBalance(out Thing delivered)
+        {
+            delivered = null;
+            if (settling) return false;
+            if (silver <= 0) return true;
+            if (!PlayerEnvoy || BlocksPreparation || registeredWorld != Find.World || !Spawned) return false;
+            settling = true;
+            try { return PayBalance(out delivered); }
+            finally { settling = false; }
+        }
+
+        private bool PayBalance(out Thing delivered)
+        {
+            delivered = null;
+            int before = Mathf.RoundToInt(silver);
+            bool complete = false;
+            try
+            {
+                Map home = PlayerHome();
+                if (home != null) TryPlaceSilver(home, out delivered);
+                else
+                {
+                    Caravan receiver = PaymentCaravan();
+                    if (receiver == null && HasPassengerStock)
+                    {
+                        ReleaseToWorld();
+                        receiver = PaymentCaravan();
+                    }
+                    while (silver >= 1 && CanPay(receiver))
+                    {
+                        Thing coins = ThingMaker.MakeThing(ThingDefOf.Silver);
+                        int offered = coins.stackCount = Math.Min(Mathf.RoundToInt(silver), coins.def.stackLimit);
+                        var candidates = receiver.PawnsListForReading.Where(Receiver).ToList();
+                        Pawn pawn = CaravanInventoryUtility.FindPawnToMoveInventoryTo(coins, candidates, null);
+                        if (pawn == null || !CanPay(receiver) || !receiver.PawnsListForReading.Contains(pawn)) break;
+                        ThingOwner inventory = pawn.inventory.innerContainer;
+                        bool accepted;
+                        int received = 0;
+                        try { accepted = inventory.TryAdd(coins, canMergeWithExistingStacks: false); }
+                        finally
+                        {
+                            if (Owns(inventory, coins) && pawn.inventory?.innerContainer == inventory && CanPay(receiver)
+                                && receiver.PawnsListForReading.Contains(pawn))
+                            {
+                                received = Math.Min(offered, coins.stackCount);
+                                silver -= received;
+                                delivered = coins;
+                            }
+                        }
+                        if (!accepted || received != offered) break;
+                    }
+                }
+                complete = silver <= 0;
+                return complete;
+            }
+            finally
+            {
+                if (!complete) ScheduleRecovery();
+                int paid = before - Mathf.RoundToInt(silver);
+                if (paid > 0) Messages.Message("LW_Audit_Paid".Translate(paid.Named("SILVER")), MessageTypeDefOf.PositiveEvent);
+                if (Unpaid) Log.WarningOnce("LW_Audit_Held".Translate(ID.Named("PARTY"), silver.Named("SILVER")),
+                    Gen.HashCombineInt(ID, Mathf.RoundToInt(silver)));
+            }
+        }
 
         private static bool StockOwns(ThingOwner source, Thing member, Pawn pawn) => Owns(source, pawn)
             || member is Corpse corpse && Owns(source, corpse) && Owns(corpse.GetDirectlyHeldThings(), pawn);
@@ -449,14 +722,24 @@ namespace LivingWorld
 
         private void PassToRegistry(World world, Pawn pawn, Caravan stage, ref Exception failure)
         {
-            if (world != Find.World || (stage == null ? !CanReceive(world, pawn) : world.worldPawns.Contains(pawn))) return;
+            if (duplicatePassenger || world != Find.World || (stage == null ? !CanReceive(world, pawn) : world.worldPawns.Contains(pawn))) return;
             bool attempted = false;
             Attempt(() =>
             {
                 if (stage == null) CustodyTest(pawn, CustodyBoundary.BeforeWorldRegistration);
                 if (stage == null ? !CanReceive(world, pawn) : !LiveWorldObject(world, stage) || !Owns(stage.GetDirectlyHeldThings(), pawn)) return;
                 attempted = true;
-                world.worldPawns.PassToWorld(pawn, stage == null ? PawnDiscardDecideMode.KeepForever : PawnDiscardDecideMode.Decide);
+                bool protect = stage == null && !pawn.Dead && pawn.Faction?.IsPlayer == true;
+                bool previous = pawn.teleporting;
+                if (protect) pawn.teleporting = true;
+                try { world.worldPawns.PassToWorld(pawn, stage == null ? PawnDiscardDecideMode.KeepForever : PawnDiscardDecideMode.Decide); }
+                finally
+                {
+                    pawn.teleporting = previous;
+                    if (protect && InRegistry(world, pawn))
+                        Log.WarningOnce($"[LivingWorld] Party {ID} retained colonist {pawn.thingIDNumber} in world pawns.",
+                            Gen.HashCombineInt(0x4C575243, pawn.thingIDNumber));
+                }
             }, ref failure);
             if (attempted && !pawn.Dead && pawn.holdingOwner?.Owner is not Caravan && HasPhysicalCustody(world, pawn) && InRegistry(world, pawn))
                 Attempt(() => world.worldPawns.RemovePawn(pawn), ref failure);
@@ -466,7 +749,7 @@ namespace LivingWorld
         public bool Board(Pawn p)
         {
             World world = registeredWorld;
-            if (p == null || p.Dead || p.Discarded || transferring || pendingRemoval != null || world != Find.World
+            if (HasFreight || BlocksPreparation || p == null || p.Dead || p.Discarded || transferring || pendingRemoval != null || world != Find.World
                 || !LiveWorldObject(world, this) || !transferringPawns.Add(p)) return false;
             transferring = true;
             try
@@ -504,9 +787,9 @@ namespace LivingWorld
                         Attempt(() => GenSpawn.Spawn(p, cell, map), ref failure);
                         FinishInterruptedSpawn(world, map, p, ref failure);
                     }
-                    PassToRegistry(world, p, null, ref failure);
                     if (LiveWorldObject(world, this) && CanReceive(world, p))
                         Attempt(() => source.TryAdd(p, canMergeWithExistingStacks: false), ref failure);
+                    PassToRegistry(world, p, null, ref failure);
                     if (!HasCustody(world, p)) throw CustodyFailure("boarding", p, failure);
                 }
                 ReportCustodyFailure("boarding", failure);
@@ -525,7 +808,7 @@ namespace LivingWorld
         public List<Pawn> Disembark(Map map)
         {
             World world = registeredWorld ?? Find.World;
-            if (transferring || pendingRemoval != null || !HasPassengerStock || !LiveMap(world, map)) return new();
+            if (BlocksPreparation || Unpaid || transferring || pendingRemoval != null || !HasPassengerStock || !LiveMap(world, map)) return new();
             PassengerTransfer transfer = arrivingPassengers ?? new PassengerTransfer(world, stock);
             transferring = true;
             try
@@ -560,6 +843,8 @@ namespace LivingWorld
                     GenSpawn.Spawn(member, cell, map);
                 }, ref transfer.Failure);
                 if (triedSpawn) FinishInterruptedSpawn(transfer.World, map, member, ref transfer.Failure);
+                if (member is Corpse body && CanReceive(transfer.World, body))
+                    Attempt(() => transfer.Source.TryAdd(body, false), ref transfer.Failure);
             }
         }
 
@@ -573,6 +858,7 @@ namespace LivingWorld
         /// <summary>Hands passengers to a vanilla caravan or the world registry, retaining failed transfers for retry.</summary>
         public void ReleaseToWorld()
         {
+            if (BlocksPreparation) throw CustodyFailure("quarantined release", null, null);
             if (transferring || (pendingRemoval == null && !HasPassengerStock)) return;
             PassengerTransfer transfer = pendingRemoval ??= new PassengerTransfer(registeredWorld ?? Find.World, stock);
             transfer.Failure = null;
@@ -595,14 +881,15 @@ namespace LivingWorld
             foreach (var (member, pawn) in transfer.Manifest)
             {
                 if (pawn == null) continue;
-                if (member is Corpse corpse && (Owns(transfer.Source, corpse) || CanReceive(world, corpse))
-                    && Owns(corpse.GetDirectlyHeldThings(), pawn))
-                    Attempt(() => corpse.GetDirectlyHeldThings().Remove(pawn), ref transfer.Failure);
-                else if (Owns(transfer.Source, pawn)) Attempt(() => transfer.Source.Remove(pawn), ref transfer.Failure);
+                // WorldPawns owns the dead pawn's deep save, never the body or its equipment.
+                if (member is Corpse) continue;
+                if (Owns(transfer.Source, pawn)) Attempt(() => transfer.Source.Remove(pawn), ref transfer.Failure);
                 if (canForm && member is Pawn && !pawn.Dead && pawn.Faction == Faction.OfPlayer && CanReceive(world, pawn))
                     TryCaravan(transfer, pawn, at);
                 Caravan receiver = Owns(transfer.Stage?.GetDirectlyHeldThings(), pawn) ? transfer.Stage : null;
-                PassToRegistry(world, pawn, receiver, ref transfer.Failure);
+                if (receiver == null && member is Pawn && pawn is { Dead: false } && pawn.Faction?.IsPlayer == true)
+                    RecoverPassenger(transfer, member, pawn);
+                else PassToRegistry(world, pawn, receiver, ref transfer.Failure);
             }
         }
 
@@ -611,7 +898,7 @@ namespace LivingWorld
             World world = transfer.World;
             Attempt(() =>
             {
-                if (transfer.Stage == null)
+                if (transfer.Stage == null || !LiveWorldObject(world, transfer.Stage))
                 {
                     transfer.Stage = (Caravan)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.Caravan);
                     transfer.Stage.Tile = at;
@@ -636,19 +923,15 @@ namespace LivingWorld
             ThingOwner caravanPawns = transfer.Stage?.GetDirectlyHeldThings();
             if (Owns(caravanPawns, pawn) && !HasCustody(world, pawn))
                 Attempt(() => caravanPawns.Remove(pawn), ref transfer.Failure);
+            if (member is Corpse corpse)
+            {
+                if (CanReceive(world, corpse) && Owns(corpse.GetDirectlyHeldThings(), pawn))
+                    Attempt(() => source.TryAdd(corpse, canMergeWithExistingStacks: false), ref transfer.Failure);
+                return;
+            }
             if (StockOwns(source, member, pawn) || HasCustody(world, pawn)) return;
 
             transfer.Failure ??= new InvalidOperationException("A passenger's receiver did not retain custody.");
-            if (member is Corpse corpse)
-            {
-                ThingOwner inner = corpse.GetDirectlyHeldThings();
-                if (CanReceive(world, corpse) && Owns(inner, pawn))
-                    Attempt(() => source.TryAdd(corpse, canMergeWithExistingStacks: false), ref transfer.Failure);
-                if (Owns(source, corpse) && corpse.InnerPawn == null && CanReceive(world, pawn))
-                    Attempt(() => inner.TryAdd(pawn, canMergeWithExistingStacks: false), ref transfer.Failure);
-                if (CanReceive(world, corpse) && Owns(inner, pawn))
-                    Attempt(() => inner.Remove(pawn), ref transfer.Failure);
-            }
             if (CanReceive(world, pawn))
                 Attempt(() => source.TryAdd(pawn, canMergeWithExistingStacks: false), ref transfer.Failure);
             if (allowRegistry) PassToRegistry(world, pawn, null, ref transfer.Failure);
@@ -663,18 +946,19 @@ namespace LivingWorld
             foreach (var (member, pawn) in transfer.Manifest)
             {
                 if (pawn != null) RecoverPassenger(transfer, member, pawn);
-                if (member is Corpse corpse && !corpse.Destroyed && corpse.InnerPawn == null
-                    && (pawn == null || StockOwns(transfer.Source, member, pawn) || HasCustody(world, pawn))
-                    && (Owns(transfer.Source, corpse) || CanReceive(world, corpse)))
-                    Attempt(() => corpse.Destroy(), ref transfer.Failure);
             }
             if (Registered(world, stage) && stage.GetDirectlyHeldThings().Count == 0)
                 Attempt(stage.Destroy, ref transfer.Failure);
 
             ReportCustodyFailure(operation, transfer.Failure);
             // Any preceding receiver callback can invalidate an earlier handoff.
-            foreach (var (_, pawn) in transfer.Manifest)
+            foreach (var (member, pawn) in transfer.Manifest)
+            {
+                if (member is Corpse body && (pawn == null || !Owns(body.GetDirectlyHeldThings(), pawn)
+                    || !(MapOwns(world, body.Map, body) || !releasing && Owns(transfer.Source, body))))
+                    throw CustodyFailure(operation, pawn, transfer.Failure);
                 if (pawn != null && !HasCustody(world, pawn)) throw CustodyFailure(operation, pawn, transfer.Failure);
+            }
             if (Registered(world, stage) && (!LiveWorldObject(world, stage) || stage.PawnsListForReading.Count == 0
                 || stage.PawnsListForReading.Any(p => !Owns(stage.GetDirectlyHeldThings(), p) || !InRegistry(world, p))))
                 throw CustodyFailure($"caravan {stage.ID} finalization", null, transfer.Failure);
@@ -684,15 +968,8 @@ namespace LivingWorld
         private void FinishCaravan(PassengerTransfer transfer)
         {
             Caravan stage = transfer.Stage;
-            Attempt(() => stage.Name = CaravanNameGenerator.GenerateCaravanName(stage), ref transfer.Failure);
-            if (stage.PawnsListForReading.Any(p => HasCustody(transfer.World, p)) && silver >= 1f)
-                Attempt(() =>
-                {
-                    Thing coins = ThingMaker.MakeThing(ThingDefOf.Silver);
-                    coins.stackCount = Mathf.RoundToInt(silver);
-                    silver = 0f;
-                    CaravanInventoryUtility.GiveThing(stage, coins);
-                }, ref transfer.Failure);
+            passengerStage = stage;
+            if (!transfer.StrandingAnnounced) Attempt(() => stage.Name = CaravanNameGenerator.GenerateCaravanName(stage), ref transfer.Failure);
             Pawn passenger = stage.PawnsListForReading.FirstOrDefault(p => HasCustody(transfer.World, p));
             if (passenger != null && !transfer.StrandingAnnounced)
             {
@@ -703,15 +980,19 @@ namespace LivingWorld
 
         public void TurnBack()
         {
-            if (phase == PartyPhase.Returning || Origin == null)
+            if (phase == PartyPhase.Returning || ReturnTown == null)
             {
-                if (Bridge.ArrivingParty == this) retryRemovalAt = 0;
+                if (Bridge.ArrivingParty == this) { if (retryRemovalAt < 0) retryRemovalAt = 0; }
                 else Disband();
                 return;
             }
+            MarkReturning();
+        }
+
+        internal void MarkReturning()
+        {
             phase = PartyPhase.Returning;
-            needsPath = true;
-            nextTile = PlanetTile.Invalid;
+            ResumeCrossing();
         }
 
         /// <summary>Sets a new destination for the leg under way (the path is made again from where the party stands).</summary>
@@ -744,30 +1025,44 @@ namespace LivingWorld
         /// <summary>The way home is gone: the party is removed, and its kind may say what that cost.</summary>
         private void GiveUpGoingHome()
         {
-            kind.Worker.ReturnFailed(this);
-            retryRemovalAt = 0;
+            try { kind.Worker.ReturnFailed(this); }
+            finally { if (retryRemovalAt < 0) retryRemovalAt = 0; }
             RetryArrivalRemoval();
         }
 
         /// <summary>Removes the party without arriving anywhere (home gone, nowhere to go).</summary>
         public void Disband()
         {
-            if (!Destroyed) Destroy();
+            if (Destroyed || BlocksPreparation) return;
+            try
+            {
+                if (Unpaid && !TrySettleBalance(out _)) return;
+                Destroy();
+            }
+            catch (CustodyException failure) { DeferArrivalRemoval(failure); }
         }
 
         internal void RecoverPassengers(Map map)
         {
+            if (Destroyed || BlocksPreparation) return;
             PassengerTransfer previous = arrivingPassengers;
             if (pendingRemoval == null) arrivingPassengers ??= new PassengerTransfer(registeredWorld ?? Find.World, stock);
             try
             {
-                if (map?.IsPlayerHome == true)
+                if (Unpaid && !TrySettleBalance(out _)) return;
+                if (ValidHome(registeredWorld, map))
                 {
-                    TryPlaceSilver(map, out _);
-                    Disembark(map);
+                    if (pendingRemoval == null) Disembark(map);
+                    else if (CarryingBody && !transferring)
+                    {
+                        transferring = true;
+                        try { Disembark(pendingRemoval, map); }
+                        finally { transferring = false; }
+                    }
                 }
                 Disband();
             }
+            catch (CustodyException failure) { DeferArrivalRemoval(failure); }
             finally { arrivingPassengers = previous; }
         }
 
@@ -776,10 +1071,11 @@ namespace LivingWorld
             delivered = null;
             int remaining = Mathf.RoundToInt(silver);
             World world = registeredWorld ?? Find.World;
-            if (remaining <= 0 || !LiveMap(world, map)) return false;
+            if (remaining <= 0 || !ValidHome(world, map)) return false;
             IntVec3 drop = DropCellFinder.TradeDropSpot(map);
             while (remaining > 0)
             {
+                if (!ValidHome(world, map)) return false;
                 // Place at most one stack so the input tracks both merges and the spawned remainder.
                 Thing coins = ThingMaker.MakeThing(ThingDefOf.Silver);
                 int offered = coins.stackCount = Math.Min(remaining, coins.def.stackLimit);
@@ -817,7 +1113,7 @@ namespace LivingWorld
         protected override void TickInterval(int delta)
         {
             base.TickInterval(delta);
-            if (!Spawned || Destroyed || LivingWorldComponent.Instance?.CanAllocate != true) return;
+            if (!Spawned || Destroyed || encounterPending || BlocksPreparation || LivingWorldComponent.Instance?.CanAllocate != true) return;
             if (retryRemovalAt >= 0)
             {
                 RetryArrivalRemoval();
@@ -837,6 +1133,7 @@ namespace LivingWorld
                 }
                 return;
             }
+            if (courier != null && !Couriers.BeforeMove(this)) return;
             if (siegeUntilTick >= 0)
             {
                 Sieges.Step(this, Find.TickManager.TicksGame);
@@ -859,7 +1156,7 @@ namespace LivingWorld
                 return;
             }
             // Merchants stop for a while when a player caravan shares their tile, so it can trade with them.
-            if (kind == LWPartyDefOf.LW_Merchants)
+            if (courier == null && kind == LWPartyDefOf.LW_Merchants)
             {
                 if (PlayerCaravanHere() == null) waitedTicks = 0; // the next caravan they meet gets a stop too
                 else if (waitedTicks < MaxWaitTicks)
@@ -911,7 +1208,7 @@ namespace LivingWorld
         {
             get
             {
-                if (traderKind == null && Faction?.def.caravanTraderKinds is { Count: > 0 } kinds)
+                if (courier == null && traderKind == null && Faction?.def.caravanTraderKinds is { Count: > 0 } kinds)
                     traderKind = kinds[Mathf.Abs(ID) % kinds.Count];
                 return traderKind;
             }
@@ -924,20 +1221,23 @@ namespace LivingWorld
         {
             get
             {
+                if (!AvailableMerchant) return Enumerable.Empty<Thing>();
                 EnsureStock();
-                return stock;
+                return AvailableMerchant ? stock : Enumerable.Empty<Thing>();
             }
         }
 
         public int RandomPriceFactorSeed => ID * 3571;
         public string TraderName => Label;
-        public bool CanTradeNow => kind != null && kind == LWPartyDefOf.LW_Merchants && Faction != null && !Faction.HostileTo(Faction.OfPlayer) && TraderKind != null;
+        internal bool AvailableMerchant => courier == null && kind != null && kind == LWPartyDefOf.LW_Merchants && !HasPassengerStock
+            && !BlocksPreparation && registeredWorld == Find.World && LiveWorldObject(registeredWorld, this) && All.Contains(this);
+        public bool CanTradeNow => AvailableMerchant && Faction != null && !Faction.HostileTo(Faction.OfPlayer) && TraderKind != null;
         public float TradePriceImprovementOffsetForPlayer => 0f;
         public TradeCurrency TradeCurrency => TradeCurrency.Silver;
 
         private void EnsureStock()
         {
-            if (stock != null) return;
+            if (courier != null || stock != null) return;
             stock = new ThingOwner<Thing>(this);
             if (TraderKind == null) return;
             var parms = new ThingSetMakerParams { traderDef = TraderKind, tile = Tile, makingFaction = Faction };
@@ -946,12 +1246,13 @@ namespace LivingWorld
                 if (t is Pawn pawn) Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.Discard); // no slaves or animals on the road
                 else stock.TryAdd(t);
             }
-            CompSettlementLife home = Origin?.GetComponent<CompSettlementLife>();
+            CompSettlementLife home = OwnedOrigin?.GetComponent<CompSettlementLife>();
             if (home != null && home.Active) MarketTrade.BiasStock(stock, home);
         }
 
         public IEnumerable<Thing> ColonyThingsWillingToBuy(Pawn playerNegotiator)
         {
+            if (!AvailableMerchant) yield break;
             Caravan caravan = playerNegotiator.GetCaravan();
             if (caravan == null) yield break;
             foreach (Thing t in CaravanInventoryUtility.AllInventoryItems(caravan)) yield return t;
@@ -961,6 +1262,7 @@ namespace LivingWorld
 
         public void GiveSoldThingToTrader(Thing toGive, int countToGive, Pawn playerNegotiator)
         {
+            if (!AvailableMerchant) return;
             EnsureStock();
             Caravan caravan = playerNegotiator.GetCaravan();
             Thing thing = toGive.SplitOff(countToGive);
@@ -982,6 +1284,7 @@ namespace LivingWorld
 
         public void GiveSoldThingToPlayer(Thing toGive, int countToGive, Pawn playerNegotiator)
         {
+            if (!AvailableMerchant) return;
             Caravan caravan = playerNegotiator.GetCaravan();
             Thing thing = toGive.SplitOff(countToGive);
             thing.PreTraded(TradeAction.PlayerBuys, playerNegotiator, this);
@@ -995,7 +1298,11 @@ namespace LivingWorld
 
         public ThingOwner GetDirectlyHeldThings() => stock;
 
-        public void GetChildHolders(List<IThingHolder> outChildren) => ThingOwnerUtility.AppendThingHoldersFromThings(outChildren, GetDirectlyHeldThings());
+        public void GetChildHolders(List<IThingHolder> outChildren)
+        {
+            ThingOwnerUtility.AppendThingHoldersFromThings(outChildren, GetDirectlyHeldThings());
+            if (courier != null) outChildren.Add(courier);
+        }
 
         public override IEnumerable<Gizmo> GetCaravanGizmos(Caravan caravan)
         {
@@ -1018,9 +1325,11 @@ namespace LivingWorld
 
         private float CostTo(PlanetTile from, PlanetTile to) => Caravan_PathFollower.CostToMove(kind.ticksPerTile, from, to);
 
-        private bool TryRecomputePath()
+        private static int admissionsTick = -1, admissions;
+
+        private static bool TrySpendPathRequest(int now)
         {
-            int now = Find.TickManager.TicksGame;
+            if (admissionsTick != now) { admissionsTick = now; admissions = 0; }
             if (pathRequestsTick != now)
             {
                 pathRequestsTick = now;
@@ -1038,6 +1347,54 @@ namespace LivingWorld
                 return false;
             }
             pathRequestsThisTick++;
+            admissions++;
+            return true;
+        }
+
+        private static WorldPath FindTimedPath(PlanetTile from, PlanetTile to)
+        {
+            long start = Stopwatch.GetTimestamp();
+            try { return from.Layer.Pather.FindPath(from, to, null); }
+            finally
+            {
+                pathSearchTicksThisTick += Stopwatch.GetTimestamp() - start;
+                if (PathMsSoFar > StatPathMsPeak) StatPathMsPeak = PathMsSoFar;
+            }
+        }
+
+        internal static bool TryQuoteLeg(PlanetTile from, PlanetTile to, int pace, out int edges, out int ticks, out bool deferred)
+        {
+            edges = ticks = 0;
+            deferred = false;
+            if (!from.Valid || !to.Valid || from == to || from.Layer != to.Layer || pace <= 0) return false;
+            int now = Find.TickManager.TicksGame;
+            // A forced march can reset the movement quota, never the number of admissions seen by offers.
+            if (admissionsTick == now && admissions >= MaxPathRequestsPerTick || !TrySpendPathRequest(now))
+            {
+                deferred = true;
+                return false;
+            }
+            WorldPath leg = FindTimedPath(from, to);
+            try
+            {
+                if (leg?.Found != true || leg.NodeCount < 2 || leg.FirstNode != from || leg.LastNode != to) return false;
+                var nodes = leg.NodesReversed;
+                edges = nodes.Count - 1;
+                for (int i = edges; i > 0; i--)
+                {
+                    if (!Find.WorldGrid.IsNeighbor(nodes[i], nodes[i - 1])) return false;
+                    int cost = Caravan_PathFollower.CostToMove(pace, nodes[i], nodes[i - 1]);
+                    if (cost <= 0 || ticks > int.MaxValue - cost) return false;
+                    ticks += cost;
+                }
+                return ticks > 0;
+            }
+            finally { leg?.ReleaseToPool(); }
+        }
+
+        private bool TryRecomputePath()
+        {
+            if (!TrySpendPathRequest(Find.TickManager.TicksGame)) return false;
             needsPath = false;
             PlanetTile goal = GoalTile;
             if (!goal.Valid)
@@ -1055,10 +1412,7 @@ namespace LivingWorld
                 return true;
             }
             PlanetTile keepNext = nextTile;
-            long searchStart = Stopwatch.GetTimestamp();
-            WorldPath wp = Tile.Layer.Pather.FindPath(Tile, goal, null);
-            pathSearchTicksThisTick += Stopwatch.GetTimestamp() - searchStart;
-            if (PathMsSoFar > StatPathMsPeak) StatPathMsPeak = PathMsSoFar;
+            WorldPath wp = FindTimedPath(Tile, goal);
             try
             {
                 if (wp == null || !wp.Found)
@@ -1091,6 +1445,7 @@ namespace LivingWorld
 
         private void Arrive()
         {
+            if (BlocksPreparation || encounterPending) return;
             if (retryRemovalAt >= 0) { RetryArrivalRemoval(); return; }
             if (Bridge.IsDispatchingParty(this) || Bridge.IsExecutingVisit(this)) return;
             WorldParty previous = Bridge.ArrivingParty;
@@ -1100,13 +1455,14 @@ namespace LivingWorld
                 if (HasPassengerStock) arrivingPassengers = new PassengerTransfer(registeredWorld ?? Find.World, stock);
                 if (phase == PartyPhase.Returning)
                 {
+                    if (Unpaid && !TrySettleBalance(out _)) return;
                     kind.Worker.ArrivedHome(this);
-                    retryRemovalAt = 0;
+                    if (retryRemovalAt < 0) retryRemovalAt = 0;
                 }
-                else if (kind.Worker.ArrivedAtDestination(this)) retryRemovalAt = 0;
+                else if (kind.Worker.ArrivedAtDestination(this) && retryRemovalAt < 0) retryRemovalAt = 0;
                 if (retryRemovalAt >= 0) RetryArrivalRemoval();
             }
-            catch (CustodyException failure) when (retryRemovalAt < 0 && pendingRemoval != null) { DeferArrivalRemoval(failure); }
+            catch (CustodyException failure) { DeferArrivalRemoval(failure); }
             finally
             {
                 arrivingPassengers = null;
@@ -1118,13 +1474,14 @@ namespace LivingWorld
         private void RetryArrivalRemoval()
         {
             if (Find.TickManager.TicksGame < retryRemovalAt) return;
-            try { Disband(); }
-            catch (CustodyException failure) { DeferArrivalRemoval(failure); }
+            // Reload drops the in-memory manifest. A failed off-home handoff must retry at its
+            // actual tile, even if a different player settlement is still available for silver.
+            if (CarryingBody || Unpaid && HasPassengerStock && pendingRemoval == null) RecoverPassengers(PlayerHome());
+            else Disband();
         }
 
         private void DeferArrivalRemoval(CustodyException failure)
         {
-            retryRemovalAt = 0;
             PassengerTransfer transfer = pendingRemoval;
             World world = transfer?.World ?? registeredWorld ?? Find.World;
             Exception cause = RestoreRegistration(world, failure);
@@ -1172,8 +1529,7 @@ namespace LivingWorld
                     if (pawn != null && !HasCustody(world, pawn))
                         Log.ErrorOnce($"[LivingWorld] Arrival retry could not save {pawn.LabelShort} ({pawn.thingIDNumber}) from party {ID}: {cause}",
                             Gen.HashCombineInt(0x4C575245, pawn.thingIDNumber));
-            if (world == Find.World && LiveWorldObject(world, this))
-                retryRemovalAt = Find.TickManager.TicksGame + GenDate.TicksPerHour;
+            if (world == Find.World && LiveWorldObject(world, this)) ScheduleRecovery();
         }
 
         /// <summary>A tile some steps ahead on the current path (or the goal), for tests and previews.</summary>
@@ -1250,6 +1606,7 @@ namespace LivingWorld
         public override void DrawExtraSelectionOverlays()
         {
             base.DrawExtraSelectionOverlays();
+            if (!PublicGoal) return;
             // Lifted off the surface like vanilla caravan paths, or terrain hides the line.
             const float lift = 0.08f;
             if (Besieging)
@@ -1278,6 +1635,7 @@ namespace LivingWorld
 
         public override string GetInspectString()
         {
+            if (courier != null && courier.stage != TripStage.Homeward) return Couriers.Inspect(this);
             var sb = new StringBuilder(base.GetInspectString());
             void Line(string s)
             {
@@ -1288,36 +1646,54 @@ namespace LivingWorld
             if (Camps.IsCamp(this) && kind?.UsableWorker == true)
             {
                 Line(Camps.InspectLine(this));
-                Line(Riders.InspectLine(this));
                 return sb.ToString();
             }
-            WorldObject dest = phase == PartyPhase.Returning ? Origin : Destination;
+            int points = Mathf.RoundToInt(strength);
+            if (points > 0) Line("LW_Party_Strength".Translate(points));
+            if (kind?.UsableWorker != true) Line("LW_Party_WorkerUnavailable".Translate());
+            if (AwaitingPayment) Line("LW_Audit_Held".Translate(ID.Named("PARTY"), silver.Named("SILVER")));
+            if (!PublicGoal)
+            {
+                // A hold is visible at our own door even after the march announcement expires on load.
+                // Keep the origin, route, travel estimate and worker details behind the disclosure gate.
+                if (Holding && retryRemovalAt < 0 && kind?.WorkerReady == true && phase == PartyPhase.Outbound
+                    && deferredParms?.target is Map map && ValidHome(Find.World, map) && map.Tile == Tile
+                    && map.Parent == Destination && VisibleOnLayer(this) && VisibleOnLayer(map.Parent))
+                    Line(ArrivalHolds.InspectLine(this));
+                if (Riders.RiderOf(this) is { } rider && Bounties.For(rider) is { phase: BountyPhase.Open } bounty)
+                    Line("LW_Audit_Rider".Translate(rider.name, bounty.reward, bounty.posterName ?? "?"));
+                return sb.ToString();
+            }
+            if (retryRemovalAt >= 0) return sb.ToString();
+            WorldObject dest = phase == PartyPhase.Returning ? ReturnTown : Destination;
             string destLabel = dest?.Label ?? (phase == PartyPhase.Returning ? originName : null) ?? "LW_Party_Somewhere".Translate().Resolve();
             Line((phase == PartyPhase.Returning ? "LW_Party_ReturningTo" : "LW_Party_HeadingTo").Translate(destLabel));
-            if (phase == PartyPhase.Outbound && originName != null) Line("LW_Party_From".Translate(originName));
-            Line("LW_Party_Strength".Translate(Mathf.RoundToInt(strength)));
-            if (CargoValue > 1f) Line("LW_Party_Cargo".Translate(Mathf.RoundToInt(CargoValue)));
-            if (kind?.UsableWorker != true)
-            {
-                Line("LW_Party_WorkerUnavailable".Translate());
-                return sb.ToString();
-            }
+            if (phase == PartyPhase.Outbound && PublicOrigin && originName != null) Line("LW_Party_From".Translate(originName));
+            if (PlayerEnvoy && CargoValue > 1f) Line("LW_Party_Cargo".Translate(Mathf.RoundToInt(CargoValue)));
             Line(Besieging ? Sieges.InspectLine(this) : ArrivalHolds.InspectLine(this) ?? "LW_Party_ETA".Translate(TicksToArrive().ToStringTicksToPeriod()).Resolve());
-            Line(kind.Worker.InspectExtra(this));
-            Line(Riders.InspectLine(this));
+            if (PlayerEnvoy || PublicOrigin)
+            {
+                Line(kind.Worker.InspectExtra(this));
+                Line(Riders.InspectLine(this));
+            }
             return sb.ToString();
         }
 
         public override IEnumerable<Gizmo> GetGizmos()
         {
             foreach (Gizmo g in base.GetGizmos()) yield return g;
-            if (!CanTravel && Faction == Faction.OfPlayer && Passengers.Any())
+            if (courier != null)
+            {
+                if (courier.Local) yield return CourierOffers.CallOff(this);
+                yield break;
+            }
+            if (!CanTravel && !BlocksPreparation && Faction == Faction.OfPlayer && HasPassengerStock)
                 yield return new Command_Action
                 {
                     defaultLabel = "LW_ReturnPassengers".Translate(),
                     action = () =>
                     {
-                        if (!Destroyed && !CanTravel) Abroad.RecoverPassengers(this);
+                        if (!Destroyed && Faction == Faction.OfPlayer && !CanTravel && !BlocksPreparation && HasPassengerStock) RecoverPassengers(PlayerHome());
                     },
                 };
             if (Prefs.DevMode && CanTravel && Camping)
@@ -1335,7 +1711,7 @@ namespace LivingWorld
                     defaultLabel = "DEV: Arrive now",
                     action = () =>
                     {
-                        if (Destroyed || !CanTravel) return;
+                        if (Destroyed || !Prefs.DevMode || !CanTravel) return;
                         if (Besieging)
                         {
                             siegeUntilTick = Find.TickManager.TicksGame; // a camped band storms at its next step
@@ -1385,6 +1761,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref mission, "mission");
             Scribe_Values.Look(ref population, "population");
             Scribe_Values.Look(ref recordId, "recordId", -1);
+            if (courier != null || Scribe.mode != LoadSaveMode.Saving) Scribe_Deep.Look(ref courier, "lw_courierLoad", this);
             Scribe_Values.Look(ref siegeUntilTick, "siegeUntil", -1);
             Scribe_Values.Look(ref siegeFactionId, "siegeFaction", -1);
             Scribe_Values.Look(ref siegeDrainTick, "siegeDrain", -1);

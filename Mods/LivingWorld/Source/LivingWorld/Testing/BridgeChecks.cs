@@ -153,7 +153,7 @@ namespace LivingWorld.Testing
             {
                 probeHours++;
                 List<string> found = MarketProbe().ToList();
-                if (probeTradeables > 0 || probeHours > 24)
+                if (found.Count > 0 || probeTradeables > 0 || probeHours > 24)
                 {
                     probed = true;
                     probeProblems.AddRange(found);
@@ -190,13 +190,16 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan == "normal" && fired && !neighboured && Find.TickManager.TicksGame > GenDate.TicksPerHour * 3) ForceNeighbourVisit();
             // Wait for the first daily step (settlement state seeded), then fire both once.
             if (fired || LivingWorldComponent.Instance.lastDailyTick < 0) return;
+            if (AutoTest.Plan == "intercept" && !AuditEChecks.Loaded) return;
             fired = true;
             Map map = Find.AnyPlayerHomeMap;
             Faction enemy = Find.FactionManager.AllFactionsListForReading
                 .Where(f => FactionState.IsSimulated(f) && f.HostileTo(Faction.OfPlayer) && LivingWorldComponent.Instance.StateFor(f)?.settlements.Count > 0)
                 .OrderBy(f => Bridge.NearestSettlement(f, map.Tile) is Settlement s ? Find.WorldGrid.ApproxDistanceInTiles(s.Tile, map.Tile) : 9999f)
                 .FirstOrDefault();
-            if (enemy != null)
+            // Town aftermath, kin and RimHUD checks need a surviving colonist. A forced raid can wipe the unattended colony.
+            if (AutoTest.Plan is "townmaps" or "compat") Log.Message($"[LivingWorld:test] {AutoTest.Plan}: no forced bridge raid");
+            else if (enemy != null)
             {
                 bool ok = FireRaid(map, enemy);
                 Log.Message($"[LivingWorld:test] fired raid by {enemy.Name}: {ok}, war bands {Bridge.StatWarBands}");
@@ -233,35 +236,57 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:test] fired visitor group ({IncidentDefOf.VisitorGroup.workerClass.FullName}, hospitality={HospitalityCompat.Active}): {vok}, visitors {Bridge.StatVisitors}");
         }
 
-        /// <summary>Opens a trade session with a settlement: prices must carry its market factor, applied exactly once.</summary>
+        /// <summary>Check the caravan's market when its home is still linked, and neutral prices otherwise.</summary>
         private static IEnumerable<string> MarketProbe()
         {
             Pawn negotiator = Find.AnyPlayerHomeMap?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p));
             if (negotiator == null) yield break; // nobody able to trade (downed, killed): try again next hour
             probeHadNegotiator = true;
             var problems = new List<string>();
-            int factored = 0, checkedCount = 0;
+            int factored = 0, checkedCount = 0, unlinkedCount = 0;
             // A trade caravan on the colony map (settlement trade needs a player caravan).
             foreach (Pawn trader in negotiator.Map.mapPawns.AllPawnsSpawned.ToList())
             {
                 if (trader.trader?.traderKind == null || trader.Faction == null || trader.Faction.HostileTo(Faction.OfPlayer) || !trader.CanTradeNow) continue;
+                Lord lord = trader.GetLord();
+                IncidentContext context = Bridge.ContextOf(lord);
+                bool group = context == null ? lord?.LordJob is LordJob_TradeWithColony : context.kind == ContextKind.Trade;
+                var origin = MarketTrade.OriginOf(trader);
+                // Visitors can barter too. Only a genuine silver trade group supplies a market.
+                if (!group || trader.TradeCurrency != TradeCurrency.Silver)
+                {
+                    if (origin != null) problems.Add("market probe attributed a visitor or non-silver deal to a town");
+                    Log.Message($"[LivingWorld:test] market probe non-market control: group={lord?.LordJob?.GetType().Name} currency={trader.TradeCurrency} linked={origin != null}");
+                    continue;
+                }
                 probeSawTrader = true;
-                string s = MarketTrade.OriginOf(trader)?.Settlement.Label ?? "(no origin)";
+                // Agency can take the caravan's town while it travels. Judge provenance independently of OriginOf.
+                bool unlinked = context != null && (context.originUnlinked || context.factionId != trader.Faction.loadID
+                    || !WorldParty.Owned(LivingWorldComponent.WorldObjectById(context.originId) as Settlement, trader.Faction));
+                if (unlinked && origin != null) problems.Add($"market probe redirected unlinked {context.originName} to {origin.Settlement.Label}");
+                string s = origin?.Settlement.Label ?? "(no origin)";
                 TradeSession.SetupWith(trader, negotiator, giftMode: false);
                 try
                 {
                     foreach (Tradeable t in TradeSession.deal.AllTradeables)
                     {
                         if (t.IsCurrency || !t.TraderWillTrade) continue;
-                        float f = MarketTrade.PlayerPriceFactor(t.ThingDef, out _, out _);
+                        float f = MarketTrade.PlayerPriceFactor(t.ThingDef, out var market, out _);
                         float p1 = t.GetPriceFor(TradeAction.PlayerBuys), p2 = t.GetPriceFor(TradeAction.PlayerBuys);
                         checkedCount++;
                         if (p1 != p2) problems.Add($"price of {t.ThingDef.defName} changed between reads ({p1} -> {p2})");
+                        if (unlinked)
+                        {
+                            unlinkedCount++;
+                            if (market != null || f != 1f) problems.Add($"unlinked {context.originName} priced {t.ThingDef.defName} at factor {f}");
+                            continue;
+                        }
                         if (System.Math.Abs(f - 1f) > 0.05f)
                         {
                             if (factored++ < 3) Log.Message($"[LivingWorld:test] market {s}: {t.ThingDef.defName} factor {f:F2} buy {p1:F1} tooltip: {t.GetPriceTooltip(TradeAction.PlayerBuys).Replace("\n", " | ")}");
                         }
                     }
+                    if (AutoTest.Plan == "agencycore" && context != null) ProbeMarketLink(trader, context, problems);
                 }
                 finally
                 {
@@ -270,9 +295,34 @@ namespace LivingWorld.Testing
                 if (factored > 0) break;
             }
             probeTradeables = checkedCount;
-            Log.Message($"[LivingWorld:test] market probe: {checkedCount} tradeables checked, {factored} with a market factor");
-            if (checkedCount > 0 && factored == 0) problems.Add("no tradeable carried a market factor");
+            Log.Message($"[LivingWorld:test] market probe: {checkedCount} tradeables checked, {factored} with a market factor, {unlinkedCount} unlinked");
+            if (checkedCount > unlinkedCount && factored == 0) problems.Add("no tradeable carried a market factor");
             foreach (string p in problems) yield return p;
+        }
+
+        // The real caravan may arrive on either side of the takeover. Hold the town and good fixed and vary only the link.
+        private static void ProbeMarketLink(Pawn trader, IncidentContext context, List<string> problems)
+        {
+            var home = Find.WorldObjects.Settlements.FirstOrDefault(t => WorldParty.Owned(t, trader.Faction)
+                && Mathf.Abs(t.GetComponent<CompSettlementLife>().PriceFactor(LWDefOf.LW_Food) - 1f) > 0.1f);
+            if (home == null)
+            {
+                Log.Message("[LivingWorld:test] market link SKIP no owned town with a distinct food price");
+                return;
+            }
+            var saved = (context.originId, context.originUnlinked);
+            try
+            {
+                context.originId = home.ID;
+                context.originUnlinked = false;
+                float live = MarketTrade.PlayerPriceFactor(ThingDefOf.MealSurvivalPack, out var linked, out _);
+                context.originUnlinked = true;
+                float stale = MarketTrade.PlayerPriceFactor(ThingDefOf.MealSurvivalPack, out var rejected, out _);
+                Log.Message($"[LivingWorld:test] market link {home.Label}: live={live:F2} unlinked={stale:F2}");
+                if (linked?.Settlement != home || live == 1f) problems.Add("market probe lost the live town's food price");
+                if (rejected != null || stale != 1f) problems.Add("market probe reused a rejected origin");
+            }
+            finally { (context.originId, context.originUnlinked) = saved; }
         }
 
         /// <summary>Send more traffic from the same towns to exercise ruler visits, merchant commissions and the merchant death case.</summary>
@@ -1493,16 +1543,16 @@ namespace LivingWorld.Testing
             {
                 Case(map, "seeded regression", () => SeededRegression(map, enemies));
                 Case(map, "edge cell cache", () => EdgeCellCacheKept(map));
-                Faction enemy = enemies.FirstOrDefault(f => Bridge.PartiesAllowed(f) && Bridge.PickSource(f, map.Tile, needStrength: true) != null);
-                if (enemy == null)
+                Settlement source = enemies.Where(Bridge.PartiesAllowed).Select(f => Bridge.PickSource(f, map.Tile, needStrength: true)).FirstOrDefault(s => s != null);
+                if (source == null)
                 {
                     RetryResult("held back", "SKIP: no war band could set out");
                     RetryResult("no way in", "SKIP: no war band could set out");
                 }
                 else
                 {
-                    Case(map, "held back", () => AllRollsFail(map, enemy));
-                    Case(map, "no way in", () => NoWayInControl(map, enemy));
+                    Case(map, "held back", () => AllRollsFail(map, source));
+                    Case(map, "no way in", () => NoWayInControl(map, source.Faction));
                 }
             }
             finally
@@ -1655,26 +1705,23 @@ namespace LivingWorld.Testing
         /// its strength is back in the garrison. Fired explicitly through the band's arrival, like the world does, not through the run's own
         /// raids. The arrival is one that always finds its spot, so the faults are the only thing that fails.
         /// </summary>
-        private static void AllRollsFail(Map map, Faction enemy)
+        private static void AllRollsFail(Map map, Settlement source)
         {
-            // From the town with the most men, so that the strength it pays is the band's whole strength.
-            CompSettlementLife strongest = LivingWorldComponent.Instance.StateFor(enemy).settlements.Where(s => s.Active).OrderByDescending(s => s.garrison).FirstOrDefault();
-            WorldParty band = DispatchBand(map, enemy, 150f, PawnsArrivalModeDefOf.EdgeWalkInGroups, null, strongest?.Settlement.ID);
+            // The run's first band may have emptied this town. Fund only half the raid so returning its full strength would fail.
+            const float levy = 75f;
+            Faction enemy = source.Faction;
+            CompSettlementLife life = source.GetComponent<CompSettlementLife>();
+            life.garrison = levy; // Isolation restores the original garrison.
+            WorldParty band = DispatchBand(map, enemy, 150f, PawnsArrivalModeDefOf.EdgeWalkInGroups, null, source.ID);
             if (band == null)
             {
                 RetryResult("held back", "SKIP: the war band did not set out");
                 return;
             }
             float paid = band.strengthPaid;
-            if (paid <= 0f)
+            if (band.Origin != source || !life.initialized || paid != levy || life.garrison != 0f)
             {
-                RetryResult("held back", $"SKIP: the war band paid no garrison strength ({band.Origin?.Label})");
-                return;
-            }
-            CompSettlementLife life = band.Origin?.GetComponent<CompSettlementLife>();
-            if (life == null || !life.initialized)
-            {
-                RetryResult("held back", "FAILED, the paying town has no initialized garrison");
+                RetryResult("held back", $"FAILED, expected {source.Label} to pay {levy}, got {band.Origin?.Label} paying {paid} with {life.garrison} left at {source.Label}");
                 return;
             }
             float garrisonAfterDispatch = life.garrison;
@@ -1873,6 +1920,7 @@ namespace LivingWorld.Testing
             band.LimitTravelTime(int.MaxValue); // computes the path
             PlanetTile tile = band.PeekPath(3);
             Caravan c = CaravanMaker.MakeCaravan(new[] { colonist }, Faction.OfPlayer, tile, addToWorldPawnsIfNotAlready: true);
+            AuditEChecks.Expect(band, colonist, tile);
             Log.Message($"[LivingWorld:test] intercept: caravan {c.Label} placed at {tile} on the route of {band.Label} (at {band.Tile})");
         }
 
@@ -2003,7 +2051,7 @@ namespace LivingWorld.Testing
             {
                 // A caravan killed or gone before it could trade (the world decides) is no market bug.
                 if (probeHadNegotiator && probeSawTrader) yield return "market probe found no tradeables";
-                else if (probeHadNegotiator) Log.Message("[LivingWorld:test] market probe skipped: no trader could trade on the map within a day");
+                else if (probeHadNegotiator) Log.Message("[LivingWorld:test] market probe SKIP no silver trade group could trade on the map within a day");
                 else Log.Message("[LivingWorld:test] market probe skipped: no colonist able to trade");
             }
             if (!Bridge.RaidWorkerSwapped) yield return "raid worker not swapped";

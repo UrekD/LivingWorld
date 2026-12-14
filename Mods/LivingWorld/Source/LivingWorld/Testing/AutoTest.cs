@@ -157,6 +157,15 @@ namespace LivingWorld.Testing
 
         private const string CountingPostfixFrame = "LivingWorld.Testing.Patch_Log_Error_Count.Postfix(";
 
+        // Vehicle Framework logs a failed worker on the Unity thread. Check the original throw site
+        // in the message as well as the logger's stack; the task wrapper alone can report any error.
+        private static readonly System.Text.RegularExpressions.Regex VehiclePathTask =
+            new System.Text.RegularExpressions.Regex(@"^Exception thrown executing task\.\r?\nSystem\.NullReferenceException:[^\r\n]*\r?\n(?:\[Ref [^\r\n]+\]\r?\n)?\s*at Vehicles\.World\.WorldVehiclePathGrid\.<RecalculateAllPathCostsAsync>b__\d+_\d+\(\)");
+
+        internal static bool VehiclePathText(string text) => VehiclePathTask.IsMatch(text)
+            && text.Contains("at CoreLib.Performance.TaskManager.<Run>g__ForgetAwaited|")
+            && text.IndexOf("livingworld", StringComparison.OrdinalIgnoreCase) < 0;
+
         /// <summary>The counting postfix and the harness's tick driver (RunTicks included): the only frames of ours a bullet's tick may be logged under.</summary>
         private static readonly string[] CeTickOwnFrames = TickOwnFrames.Concat(new[] { "LivingWorld.Testing.AutoTest.RunTicks(" }).ToArray();
 
@@ -227,6 +236,11 @@ namespace LivingWorld.Testing
 
         internal static string UpstreamReason(string text, string stack)
         {
+            if (stack != null && VehiclePathText(text)
+                && stack.Contains("at SmashTools.ProjectSetup+RimWorldLogger+")
+                && stack.Contains("at CoreLib.Performance.UnityThread.Update()")
+                && OnlyOwnFrames(stack, new[] { CountingPostfixFrame }))
+                return "Vehicle Framework path grid";
             // Vanilla's game start: the start-up pawn's ideo forbids the spouse the scenario gave it, and the divorce records a tale before the game clock is set.
             // No frame of ours but the counting postfix and the harness's start may be in the stack: a gameplay patch of ours under the divorce would be a fault of ours.
             if (text.StartsWith("Accessing TicksAbs", StringComparison.Ordinal) && stack != null && stack.Contains("RimWorld.Scenario.PostIdeoChosen") && stack.Contains("SpouseRelationUtility.DoDivorce") && OnlyStartupOwnFrames(stack))
@@ -319,6 +333,24 @@ namespace LivingWorld.Testing
             if (int.TryParse(arg, out int d) && d > 0) days = d;
             if (GenCommandLine.TryGetCommandLineArg("livingworld-plan", out string plan) && !plan.NullOrEmpty()) Plan = plan;
             else if (Environment.GetEnvironmentVariable("LIVINGWORLD_PLAN") is { Length: > 0 } envPlan) Plan = envPlan;
+            bool movementTour = Plan == "uitour" && GenCommandLine.TryGetCommandLineArg("livingworld-tour-focus", out string focus)
+                && (focus is "movement-upgrade" or "movement-reopen" or "movement-prepared"
+                    || focus == "audit-debug" && GenCommandLine.TryGetCommandLineArg("livingworld-loadsave", out _));
+            bool oldCourier = Plan == "courier" && GenCommandLine.TryGetCommandLineArg("livingworld-courier", out string which) && which == "c09:old";
+            if (movementTour || oldCourier || Plan is "upgrade" or "splits-legacy" or "splits-removal")
+            {
+                if (!GenCommandLine.TryGetCommandLineArg("livingworld-loadsave", out LoadSaveName) || LoadSaveName.NullOrEmpty()
+                    || !System.IO.File.Exists(GenFilePaths.FilePathForSavedGame(LoadSaveName)))
+                {
+                    Finish(false, "Missing -livingworld-loadsave or save file");
+                    return;
+                }
+            }
+            if (movementTour)
+            {
+                ArmWatchdog();
+                return;
+            }
             if (Plan == "history") LivingWorldMod.Stored.historyYears = 10;
             if (Plan == "stress") LivingWorldMod.Stored.historyYears = 5;
             if (Plan == "history-limit") LivingWorldMod.Stored.historyYears = 1;
@@ -330,8 +362,7 @@ namespace LivingWorld.Testing
             // World traffic (specs/traffic.md §4): every plan runs with the pre-traffic behaviour (Normal, no NPC visits, no road bonus), so no other plan sees the new draws, parties or goodwill.
             // The plans `traffic` and `banditsaccept` (the camps' acceptance runs at the shipping default: Busy, visitors on) and a run that sets LIVINGWORLD_TRAFFIC or LIVINGWORLD_NPCVISITORS (the census, the stress measurement) opt out. The history golden has nothing live to
             // change, so its pin is harmless there; it also shows that history is inert (TrafficFactor 1, bonus 0, no visits, `Send` instant).
-            if (Plan == "upgrade" && GenCommandLine.TryGetCommandLineArg("livingworld-loadsave", out string loadSave) && !loadSave.NullOrEmpty()) LoadSaveName = loadSave;
-            bool trafficRun = Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
+            bool trafficRun = Plan == "courier-census" || Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
             if (!trafficRun) (LivingWorldMod.Stored.worldTraffic, LivingWorldMod.Stored.npcVisitors) = (WorldTraffic.Normal, false);
             // LIVINGWORLD_TRAFFIC=quiet|normal|busy|bustling: the level for this run (in memory only), for the census and the stress measurement.
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } level && Enum.TryParse(level, true, out WorldTraffic parsed)) LivingWorldMod.Stored.worldTraffic = parsed;
@@ -363,13 +394,18 @@ namespace LivingWorld.Testing
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_SETTINGS_OFF") is { Length: > 0 } off && !ApplySettingsOff(off)) return;
             // Short tests: parties reach the colony within a day (in memory only, settings are not saved).
             // The upgrade plan plays the settings an old release's file gave, so it pins nothing.
-            if (Plan != "upgrade")
+            if (Plan != "upgrade" && Plan != "courier-census")
             {
                 LivingWorldMod.Stored.warBandMaxHours = 24f;
                 LivingWorldMod.Stored.merchantMaxHours = 24f;
             }
-            phase = Phase.WaitMenu;
             if (Plan == "load") FactionStateLoadChecks.Register();
+            ArmWatchdog();
+        }
+
+        private static void ArmWatchdog()
+        {
+            phase = Phase.WaitMenu;
             watchdog = new Timer(_ => WatchdogCheck(), null, 30_000, 15_000);
             LWLog.Message($"autotest armed: {days} days, plan {Plan}");
         }
@@ -456,7 +492,7 @@ namespace LivingWorld.Testing
                                 reloaded = true;
                                 GameDataSaveLoader.LoadGame(SaveName);
                             }
-                            else if (Plan == "upgrade" && LoadSaveName != null) GameDataSaveLoader.LoadGame(LoadSaveName);
+                            else if (LoadSaveName != null) GameDataSaveLoader.LoadGame(LoadSaveName);
                             else StartGame();
                         }
                         break;
@@ -478,13 +514,13 @@ namespace LivingWorld.Testing
                         }
                         break;
                     case Phase.Settle:
-                        if (++settleFrames >= 30) BeginRun();
+                        if (Plan == "uitour" && LoadSaveName != null || ++settleFrames >= 30) BeginRun();
                         break;
                     case Phase.Running:
                         if (Plan == "uitour")
                         {
                             UiTour.Update();
-                            if (!BridgeFiredForTour && !TownShots.Held) RunTicksFor(GenDate.TicksPerHour * 3);
+                            if (LoadSaveName == null && !BridgeFiredForTour && !TownShots.Held) RunTicksFor(GenDate.TicksPerHour * 3);
                         }
                         else RunTicks();
                         break;
@@ -655,7 +691,7 @@ namespace LivingWorld.Testing
                 wall.Restart();
                 LWLog.Message($"[LivingWorld:test] start: tick {startTick}, factions {Find.FactionManager.AllFactionsListForReading.Count}, settlements {Find.WorldObjects.SettlementBases.Count}");
             }
-            Find.TickManager.CurTimeSpeed = Plan == "uitour" ? TimeSpeed.Normal : TimeSpeed.Paused;
+            Find.TickManager.CurTimeSpeed = Plan == "uitour" && LoadSaveName == null ? TimeSpeed.Normal : TimeSpeed.Paused;
             lastDay = GenDate.DaysPassed;
             Interlocked.Exchange(ref lastTickMs, watchClock.ElapsedMilliseconds);
             stage = "running";
@@ -703,7 +739,14 @@ namespace LivingWorld.Testing
                     Metrics();
                 }
                 int elapsed = tm.TicksGame - startTick;
-                if (!reloaded && elapsed >= days * GenDate.TicksPerDay / 2)
+                bool courierSave = Plan == "courier" && CourierChecks.Step(elapsed);
+                if (Plan == "courier" && CourierChecks.Failed)
+                {
+                    // A broken fixture can still have a fault armed. Never serialize it.
+                    Evaluate();
+                    return;
+                }
+                if (!reloaded && (courierSave || elapsed >= days * GenDate.TicksPerDay / 2))
                 {
                     SaveAndReload();
                     return;
@@ -869,7 +912,8 @@ namespace LivingWorld.Testing
                 return;
             }
             // Narrow filters (AutoTest.UpstreamReason): the text names it, the stack is read only then.
-            if (text.StartsWith("Accessing TicksAbs", StringComparison.Ordinal) || AutoTest.KcsgSymbolError(text) || AutoTest.ProjectileEdgeText(text) || AutoTest.CeText(text))
+            if (text.StartsWith("Accessing TicksAbs", StringComparison.Ordinal) || AutoTest.KcsgSymbolError(text) || AutoTest.ProjectileEdgeText(text)
+                || AutoTest.CeText(text) || AutoTest.VehiclePathText(text))
             {
                 string stack = System.Environment.StackTrace;
                 string reason = AutoTest.UpstreamReason(text, stack);

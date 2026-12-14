@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Overlay_Mode_Movement>groups on the move</LW_Overlay_Mode_Movement>
+  <LW_Movement_Kind_PlayerCaravan>Your caravans</LW_Movement_Kind_PlayerCaravan>
+  <LW_Movement_Kind_NpcCaravan>Other caravans</LW_Movement_Kind_NpcCaravan>
+  <LW_Movement_Kind_Merchants>Merchants</LW_Movement_Kind_Merchants>
+  <LW_Movement_Kind_WarBand>War bands</LW_Movement_Kind_WarBand>
+  <LW_Movement_Kind_Siege>Sieges</LW_Movement_Kind_Siege>
+  <LW_Movement_Kind_Bandits>Bandits</LW_Movement_Kind_Bandits>
+  <LW_Movement_Kind_Visitors>Visitors</LW_Movement_Kind_Visitors>
+  <LW_Movement_Kind_Travellers>Travellers</LW_Movement_Kind_Travellers>
+  <LW_Movement_Kind_Envoy>Envoys</LW_Movement_Kind_Envoy>
+  <LW_Movement_Kind_Settlers>Settlers</LW_Movement_Kind_Settlers>
+  <LW_Movement_Kind_Tribute>Tribute convoys</LW_Movement_Kind_Tribute>
+  <LW_Movement_Kind_Pods>Transport pods</LW_Movement_Kind_Pods>
+  <LW_Movement_Kind_ImperialShuttle>Imperial shuttles</LW_Movement_Kind_ImperialShuttle>
+  <LW_Movement_Kind_PassengerShuttle>Passenger shuttles</LW_Movement_Kind_PassengerShuttle>
+  <LW_Movement_Kind_Gravship>Gravships</LW_Movement_Kind_Gravship>
+  <LW_Movement_Kind_OtherFlight>Other flights</LW_Movement_Kind_OtherFlight>
+  <LW_Movement_Kind_OtherParty>Other parties</LW_Movement_Kind_OtherParty>
+  <LW_Movement_Kind_PendingRevenge>Revenge</LW_Movement_Kind_PendingRevenge>
+  <LW_Movement_Kind_PendingInvitation>Invitation</LW_Movement_Kind_PendingInvitation>
+  <LW_Movement_Kind_PendingRefugees>Refugees</LW_Movement_Kind_PendingRefugees>
+  <LW_Movement_Status_Present>Present</LW_Movement_Status_Present>
+  <LW_Movement_Status_Outbound>Outbound</LW_Movement_Status_Outbound>
+  <LW_Movement_Status_Returning>Returning</LW_Movement_Status_Returning>
+  <LW_Movement_Status_AssignedDestination>Destination assigned</LW_Movement_Status_AssignedDestination>
+  <LW_Movement_Status_Paused>Paused</LW_Movement_Status_Paused>
+  <LW_Movement_Status_Idle>Idle</LW_Movement_Status_Idle>
+  <LW_Movement_Status_Airborne>Airborne</LW_Movement_Status_Airborne>
+  <LW_Movement_Status_Camped>Camped</LW_Movement_Status_Camped>
+  <LW_Movement_Status_Besieging>Besieging</LW_Movement_Status_Besieging>
+  <LW_Movement_Status_Holding>Holding</LW_Movement_Status_Holding>
+  <LW_Movement_Status_Staying>Staying</LW_Movement_Status_Staying>
+  <LW_Movement_Status_AtCaravan>At a caravan</LW_Movement_Status_AtCaravan>
+  <LW_Movement_Status_PendingCheck>Pending check</LW_Movement_Status_PendingCheck>
+  <LW_Movement_Status_HandedOff>Handed off</LW_Movement_Status_HandedOff>
+  <LW_Movement_Status_Created>Created</LW_Movement_Status_Created>
+  <LW_Movement_Status_QuestCheck>Quest check</LW_Movement_Status_QuestCheck>
+  <LW_Movement_Detail_PathNotComputed>Path not computed yet</LW_Movement_Detail_PathNotComputed>
+  <LW_Movement_Detail_Clearing>Clearing a camp</LW_Movement_Detail_Clearing>
+  <LW_Movement_Detail_Finishing>Arrival cleanup pending</LW_Movement_Detail_Finishing>
+  <LW_Movement_Detail_UnknownKind>Unknown party kind</LW_Movement_Detail_UnknownKind>
+  <LW_Movement_Detail_HiddenFaction>Hidden faction</LW_Movement_Detail_HiddenFaction>
+  <LW_Movement_Detail_Suppressed>Suppressed by draw switch</LW_Movement_Detail_Suppressed>
+  <LW_Movement_Detail_Unlocated>No map position</LW_Movement_Detail_Unlocated>
+  <LW_Movement_Detail_Intent>Recorded intention</LW_Movement_Detail_Intent>
+  <LW_Movement_Count>{0} ({1})</LW_Movement_Count>
+  <LW_Movement_Row>{0} {1} · {2}</LW_Movement_Row>
+  <LW_Movement_Empty>No groups on this layer</LW_Movement_Empty>
+  <LW_Movement_Jump>Jump to group</LW_Movement_Jump>
+  <LW_Movement_DestinationHint>Dashes show known destinations.</LW_Movement_DestinationHint>
+  <LW_Movement_DebugToggle>[DEBUG] Show internal movement</LW_Movement_DebugToggle>
+  <LW_Movement_DebugDetail>[DEBUG] {0}</LW_Movement_DebugDetail>
+  <LW_Movement_DebugKey>[DEBUG] Outlines and dotted lines show internal records</LW_Movement_DebugKey>
+  <LW_Movement_IntentTile>[DEBUG] Intended tile {0}</LW_Movement_IntentTile>
+  <LW_Movement_RecordedSource>Recorded source · {0}</LW_Movement_RecordedSource>
+  <LW_Movement_JumpSource>Jump to recorded source</LW_Movement_JumpSource>
+  <LW_Movement_Unlocated>No map position</LW_Movement_Unlocated>
+  <LW_Movement_CheckTick>Check from tick {0}</LW_Movement_CheckTick>
+  <LW_Movement_HandoffTick>Handed to storyteller at tick {0}</LW_Movement_HandoffTick>
+  <LW_Movement_CreatedTick>Invitation created at tick {0}</LW_Movement_CreatedTick>
+  <LW_Movement_QuestTick>Possible quest check from tick {0}</LW_Movement_QuestTick>
+</LanguageData>

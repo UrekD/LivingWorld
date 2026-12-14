@@ -32,6 +32,10 @@ namespace LivingWorld
         public float unrest;
         /// <summary>Goods by commodity index, in value units.</summary>
         public float[] stock = new float[0];
+        /// <summary>Recent imports per day (decaying), part of supply in prices.</summary>
+        public float[] importsDaily;
+        /// <summary>What the town actually produced yesterday (after crowding and efficiency).</summary>
+        public float[] producedDaily;
         public int foundedTicks = -1;
         public int famineDays;
         /// <summary>Share of food needs that went unmet yesterday (0..1).</summary>
@@ -122,10 +126,6 @@ namespace LivingWorld
 
         // Derived (not saved): recomputed from tile and faction.
         [Unsaved] public float[] productionPerCapita;
-        /// <summary>Recent imports per day (decaying), part of supply in prices.</summary>
-        [Unsaved] public float[] importsDaily;
-        /// <summary>What the town actually produced yesterday (after crowding and efficiency).</summary>
-        [Unsaved] public float[] producedDaily;
         [Unsaved] public float[] consumptionPerCapita;
         [Unsaved] public CommodityDef specialty;
         [Unsaved] public float populationCapacity;
@@ -360,8 +360,15 @@ namespace LivingWorld
             Scribe_Values.Look(ref mapFactionId, "lw_mapFactionId", -1);
             Scribe_Values.Look(ref armsSupplied, "lw_arms");
             Scribe_Values.Look(ref armsFactionId, "lw_armsFaction", -1);
-            // Stock by commodity defName, so adding/removing commodity defs keeps saves loadable.
+            // Stock and flows follow commodity names when defs change. Missing imports mean zero.
             CommodityScribe.Look(ref stock, "lw_stock");
+            if (Scribe.mode != LoadSaveMode.Saving || importsDaily != null)
+                CommodityScribe.Look(ref importsDaily, "lw_importsDaily");
+            // An empty dictionary can also mean a measured zero yield. Only absent observations use baseline output.
+            bool hasProduction = producedDaily != null;
+            Scribe_Values.Look(ref hasProduction, "lw_hasProduction", false);
+            if (hasProduction) CommodityScribe.Look(ref producedDaily, "lw_producedDaily");
+            else if (Scribe.mode == LoadSaveMode.LoadingVars) producedDaily = null;
             // Faith mix: written only once the town has one, so a save of a world without Ideology (or with the part off) carries nothing new.
             if (Scribe.mode != LoadSaveMode.Saving || faithKeys != null)
             {

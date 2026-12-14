@@ -70,7 +70,7 @@ namespace LivingWorld
         public bool Alive => status == FigureStatus.Active && pawn != null && !pawn.Dead && !pawn.Discarded;
 
         /// <summary>Free to appear somewhere: alive, off-map, still with its faction.</summary>
-        public bool Available => Alive && !pawn.Spawned && pawn.Faction != null && pawn.Faction.loadID == factionId && Find.WorldPawns.Contains(pawn)
+        public bool Available => Alive && !Couriers.Reserved(pawn) && !pawn.Spawned && pawn.Faction != null && pawn.Faction.loadID == factionId && Find.WorldPawns.Contains(pawn)
                                  && Find.WorldPawns.GetSituation(pawn) == WorldPawnSituation.Free;
 
         public string RoleLabel => ("LW_FigureRole_" + role + (Renowned ? "_Renowned" : "")).Translate(homeName ?? "?");
@@ -81,7 +81,8 @@ namespace LivingWorld
         public void ExposeData()
         {
             Scribe_Values.Look(ref id, "id");
-            Scribe_References.Look(ref pawn, "pawn");
+            Scribe_References.Look(ref pawn, "pawn", saveDestroyedThings: Scribe.mode == LoadSaveMode.Saving &&
+                pawn is { Discarded: false, Dead: true } && (WarDead.For(pawn) != null || Prisoners.RecordOf(pawn) != null));
             Scribe_Values.Look(ref role, "role");
             Scribe_Values.Look(ref status, "status");
             Scribe_Values.Look(ref factionId, "faction", -1);
@@ -138,6 +139,26 @@ namespace LivingWorld
             keepBuiltTick = -1;
         }
 
+        /// <summary>After cross references resolve, repair only identities the loaded world can prove.</summary>
+        internal static void RepairLoadedLinks(LivingWorldComponent comp)
+        {
+            if (comp == null || comp != LivingWorldComponent.Instance || comp.world != Find.World ||
+                comp.preparedForRemoval || LivingWorldMod.PreparingForRemoval) return;
+            foreach (Figure f in comp.figures)
+            {
+                if (f.status == FigureStatus.Captured)
+                {
+                    if (f.pawn == null || f.pawn.Discarded) f.status = FigureStatus.Gone;
+                    else if (f.pawn.Dead) f.status = FigureStatus.Dead;
+                }
+                // A label alone cannot tell us where to look for a refuge.
+                if (f.role == FigureRole.Kin && f.homeId >= 0 &&
+                    LivingWorldComponent.WorldObjectById(f.homeId) is not Settlement { Spawned: true })
+                    f.homeId = -1;
+            }
+            ResetCache();
+        }
+
         public static Figure ById(int id)
         {
             foreach (Figure f in LivingWorldComponent.Instance.figures)
@@ -172,6 +193,7 @@ namespace LivingWorld
         /// <summary>For the world pawn GC: pawns the simulation still needs.</summary>
         public static bool ShouldKeep(Pawn p)
         {
+            if (Couriers.Reserved(p)) return true;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null) return false;
             int now = Verse.Find.TickManager.TicksGame;
@@ -209,18 +231,21 @@ namespace LivingWorld
         /// <summary>A captive of the colony whose pawn lives: kept (not pruned, not reused) while held; their record and the colony's captives bound the set.</summary>
         private static bool HeldCaptive(Figure f) => f.status == FigureStatus.Captured && f.pawn != null && !f.pawn.Dead && !f.pawn.Destroyed && !f.pawn.Discarded;
 
+        private static bool Pending(Figure f) =>
+            f.commissionDef != null || f.commissionPrice > 0 || Bounties.For(f) != null || f.pawn != null && Prisoners.RecordOf(f.pawn) != null;
+
         private static void PruneOld(LivingWorldComponent comp)
         {
             // Forget the dead first, then the least remarkable.
             // (A retiree whose heir carries on stays: they are the heir's parent.)
-            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && f.deeds.Count < 2 && f.id != PruneProtectId && !HasLivingSuccessor(comp, f) && !HeldCaptive(f));
+            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && f.deeds.Count < 2 && f.id != PruneProtectId && !HasLivingSuccessor(comp, f) && !HeldCaptive(f) && !Pending(f));
             while (comp.figures.Count >= MaxFigures)
             {
                 Figure least = null;
                 foreach (Figure f in comp.figures)
                 {
                     if (f.Alive && (f.FeudOpen || f.role == FigureRole.Kin)) continue; // a sworn avenger or a colonist's parent stays
-                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && HasLivingSuccessor(comp, f) || HeldCaptive(f) || Riders.Riding(f) || Bounties.For(f) != null || f.commissionDef != null) continue;
+                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && HasLivingSuccessor(comp, f) || HeldCaptive(f) || Riders.Riding(f) || Pending(f)) continue;
                     if (least == null || f.visits + f.deeds.Count < least.visits + least.deeds.Count) least = f;
                 }
                 if (least == null) break;
@@ -391,7 +416,8 @@ namespace LivingWorld
         /// <summary>The freed captive comes along with a visit from their town, with a small gift for the colony.</summary>
         private static bool FreedReturns(Lord lord, Settlement home)
         {
-            Figure f = FindFor(home.ID, FigureRole.Freed);
+            if (Commissions.IssuerTown(home.ID, lord.faction) != home) return false;
+            Figure f = FindFor(home.ID, FigureRole.Freed, lord.faction.loadID);
             if (f == null || !f.Available || !(TestForceFreed || Rand.Chance(0.5f))) return false;
             Pawn stand = null;
             foreach (Pawn p in lord.ownedPawns)
@@ -400,11 +426,10 @@ namespace LivingWorld
             f.visits++;
             StatFreedReturns++;
             int gift = Mathf.RoundToInt(Rand.Range(60f, 160f) / 10f) * 10;
-            Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
-            silver.stackCount = gift;
-            GenPlace.TryPlaceThing(silver, f.pawn.Position, lord.Map, ThingPlaceMode.Near);
-            Find.LetterStack.ReceiveLetter("LW_FreedReturnsLabel".Translate(f.pawn.LabelShort), "LW_FreedReturnsText".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), gift.Named("SILVER")),
-                LetterDefOf.PositiveEvent, f.pawn, f.pawn.Faction);
+            TaggedString text = Commissions.PaySilver(lord.Map, gift)
+                ? "LW_FreedReturnsText".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), gift.Named("SILVER"))
+                : "LW_Audit_Visit".Translate(f.pawn.Named("PAWN"));
+            Find.LetterStack.ReceiveLetter("LW_FreedReturnsLabel".Translate(f.pawn.LabelShort), text, LetterDefOf.PositiveEvent, f.pawn, f.pawn.Faction);
             return true;
         }
 
@@ -516,7 +541,7 @@ namespace LivingWorld
         /// <summary>A figure died (anywhere); a colonist's death may settle a feud.</summary>
         public static void Notify_Died(Pawn p, DamageInfo? dinfo, Hediff exactCulprit = null)
         {
-            if (LivingWorldComponent.Instance == null) return;
+            if (LivingWorldComponent.Instance is not { preparedForRemoval: false } || LivingWorldMod.PreparingForRemoval) return;
             Corpse body = p.Corpse;
             if (p.Faction == Faction.OfPlayer && p.RaceProps.Humanlike)
             {
@@ -540,13 +565,14 @@ namespace LivingWorld
                 PurchaseOrders.Notify_FigureFate(f);
                 LivingWorldComponent comp = LivingWorldComponent.Instance;
                 Faction faction = comp.FactionById(f.factionId);
+                Settlement home = Commissions.IssuerTown(f.homeId, faction);
                 // The colony's doing: its blow, its home, or a colonist downed them and they died of it (anywhere: a caravan's fight too).
                 Pawn slayer = Feuds.SlayerOf(f, dinfo);
                 bool byPlayer = dinfo?.Instigator?.Faction == Faction.OfPlayer || (p.MapHeld != null && p.MapHeld.IsPlayerHome) || slayer != null;
                 ChronicleEventDef def = f.role == FigureRole.Warlord ? LWChronicleDefOf.LW_WarlordFell : LWChronicleDefOf.LW_FigureDied;
                 string where = p.MapHeld?.Parent?.Label ?? "LW_Figure_FarAway".Translate().Resolve();
                 ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(f.name.Named("NAME"), f.RoleLabel.Named("ROLE"), where.Named("PLACE"),
-                    (faction?.Name ?? "?").Named("FACTION")).Resolve(), faction, byPlayer ? Faction.OfPlayer : null, LivingWorldComponent.WorldObjectById(f.homeId));
+                    (faction?.Name ?? "?").Named("FACTION")).Resolve(), faction, byPlayer ? Faction.OfPlayer : null, home);
                 AddDeed(f, e);
                 Bounties.Notify_TargetDied(f, byPlayer);
                 if (slayer != null)
@@ -554,14 +580,14 @@ namespace LivingWorld
                 if (f.role == FigureRole.Warlord && byPlayer)
                 {
                     // The home town is weakened and its people swear revenge.
-                    if (LivingWorldComponent.WorldObjectById(f.homeId) is Settlement home && home.GetComponent<CompSettlementLife>() is { initialized: true } life)
+                    if (home?.GetComponent<CompSettlementLife>() is { initialized: true } life)
                         life.garrison *= 0.85f;
                     FactionState fs = comp.StateFor(faction);
                     Diplomacy.AddGrudge(fs, Faction.OfPlayer, 25f, "LW_Grudge_KilledWarlord".Translate(f.name).Resolve());
                     deathGrudge = fs != null;
                     // The feud first: slaying a sworn avenger closes it and calls off its return raid, which would block this one.
-                    Feuds.Notify_WarlordSlain(comp, f, slayer, LivingWorldComponent.WorldObjectById(f.homeId) as Settlement);
-                    if (Revenge.Schedule(faction, f.homeId, e.id)) vendettaCause = e.id;
+                    Feuds.Notify_WarlordSlain(comp, f, slayer, home);
+                    if (faction is { defeated: false } && Revenge.Schedule(faction, home?.ID ?? -1, e.id)) vendettaCause = e.id;
                 }
                 else if (f.FeudOpen) Feuds.Close(comp, f, null); // an avenger dead by other hands: the oath dies with them
                 FriendsInside.Notify_FigureDied(f, p);
@@ -571,12 +597,22 @@ namespace LivingWorld
                 // Registering the avenger can prune f. Keep the reference and the effects of this particular death.
                 try { WarDead.Notify_Died(p, body, dinfo, f, deathGrudge, vendettaCause); }
                 catch (System.Exception e) { LWLog.ErrorOnce("war dead death: " + e, 0x4c570c04); }
+                finally
+                {
+                    // The body request needs the capture status. The prisoner sweep may be a day away.
+                    if (f.status == FigureStatus.Captured && p.Dead)
+                    {
+                        f.status = FigureStatus.Dead;
+                        ResetCache();
+                    }
+                }
             }
         }
 
         /// <summary>A figure became the player's prisoner or joined the player.</summary>
         public static void Notify_FactionOrGuestChanged(Pawn p)
         {
+            if (LivingWorldComponent.Instance is not { preparedForRemoval: false } || LivingWorldMod.PreparingForRemoval) return;
             Invitations.Notify_FactionOrGuestChanged(p);
             Figure f = Of(p);
             if (f == null) return;

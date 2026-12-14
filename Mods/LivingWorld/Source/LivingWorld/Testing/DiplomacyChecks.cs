@@ -852,11 +852,15 @@ namespace LivingWorld.Testing
             const string c = "envoy end";
             HireReset();
             int silver0 = Demands.ColonySilver(hMap);
-            // Destroyed before it answered: the silver is lost with it and the contract is void.
+            // Disband before the answer voids the contract and returns the unspent price once.
             HireContract k = SendHire(c, hHirers[0], hTarget, out WorldParty envoy);
             if (k == null) return;
             envoy.Disband();
-            HExpect(c, k.phase == HirePhase.Void && HiredBands.ActiveCount(hComp) == 0 && Demands.ColonySilver(hMap) == silver0 - k.quotedPrice, $"an envoy destroyed on the road: phase {k.phase}, slots {HiredBands.ActiveCount(hComp)}");
+            int refunded = Demands.ColonySilver(hMap);
+            envoy.Disband();
+            HExpect(c, k.phase == HirePhase.Void && HiredBands.ActiveCount(hComp) == 0 && envoy.Destroyed && envoy.silver == 0
+                && refunded == silver0 && Demands.ColonySilver(hMap) == silver0,
+                $"an envoy disbanded on the road: phase {k.phase}, slots {HiredBands.ActiveCount(hComp)}, silver {silver0} -> {refunded} -> {Demands.ColonySilver(hMap)}");
             HireReset();
             // Turned back with nobody to answer (its faction gone): moot at once, so the slot is free while the envoy walks home.
             silver0 = Demands.ColonySilver(hMap);
@@ -864,13 +868,20 @@ namespace LivingWorld.Testing
             if (k == null) return;
             string mootLabel = "LW_Hire_MootLabel".Translate(k.hirerName).Resolve();
             int mootLetters = LetterCount(mootLabel);
-            HiredBands.Notify_EnvoyTurnedBack(envoy);
-            HExpect(c, LetterCount(mootLabel) == mootLetters + 1 && k.outcome == "faction gone", "the colony was not told once that the hire was moot");
-            envoy.TurnBack();
-            HExpect(c, k.phase == HirePhase.Moot && HiredBands.ActiveCount(hComp) == 0, $"an envoy that turned back left the contract {k.phase}");
+            var prior = Find.LetterStack.LettersListForReading.ToArray();
+            envoy.targetFactionId = -1;
+            PlayerDiplomacy.Answer(envoy);
+            const string why = "LW_Hire_Why_HirerGone";
+            HExpect(c, k.outcome == why, $"missing hirer recorded as '{k.outcome}', expected {why}");
+            HExpect(c, LetterCount(mootLabel) == mootLetters + 1 && Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>().Any(l =>
+                !prior.Contains(l) && l.Label.Resolve() == mootLabel.CapitalizeFirst() && l.Text.ToString().Contains(HiredBands.Why(k, why), StringComparison.OrdinalIgnoreCase)),
+                "expected one new moot letter naming the lost hirer");
+            HExpect(c, envoy.phase == PartyPhase.Returning && envoy.silver == k.quotedPrice && k.phase == HirePhase.Moot && HiredBands.ActiveCount(hComp) == 0,
+                $"missing hirer left envoy {envoy.phase} with {envoy.silver} silver and contract {k.phase}");
             PlayerDiplomacy.Notify_Home(envoy);
             envoy.Disband();
             HExpect(c, k.phase == HirePhase.Moot && Demands.ColonySilver(hMap) == silver0, "the silver of an envoy that turned back was lost");
+            HExpect(c, LetterCount(mootLabel) == mootLetters + 1, "the return repeated the moot letter");
             HireReset();
             // Home with no answer (the backstop when the envoy leaves the world coming back): moot.
             k = SendHire(c, hHirers[0], hTarget, out envoy);
@@ -1321,7 +1332,7 @@ namespace LivingWorld.Testing
             public bool CanTradeNow => true;
             public float TradePriceImprovementOffsetForPlayer => 0.02f;
             public Faction Faction => faction;
-            public TradeCurrency TradeCurrency => TradeCurrency.Silver;
+            public TradeCurrency TradeCurrency { get; set; } = TradeCurrency.Silver;
 
             public IEnumerable<Thing> ColonyThingsWillingToBuy(Pawn playerNegotiator)
             {
@@ -1914,7 +1925,7 @@ namespace LivingWorld.Testing
             Rand.PushState(20261115);
             try
             {
-                BattleResult r = Battle.Resolve(hEnemy, hTarget, aT, 1f);
+                BattleResult r = AuditFChecks.HostileBattle(hEnemy, hTarget, aT, 1f);
                 AExpect(c, !r.attackerWon, "an attack of strength 1 won");
             }
             finally
@@ -2348,7 +2359,26 @@ namespace LivingWorld.Testing
             TradeSession.SetupWith(tr, aNegotiator, giftMode: true);
             try
             {
-                Patch_TradeDeal_TryExecute.Postfix(actuallyTraded: false, new(Moves(600f)), __runOriginal: false, __result: false);
+                Patch_TradeDeal_TryExecute.Prefix(TradeSession.deal, out var snapshot);
+                var rows = snapshot with { Moves = Moves(600f) };
+                tr.TradeCurrency = TradeCurrency.Favor;
+                try
+                {
+                    AExpect(c, MarketTrade.CurrentOrigin() == null && MarketTrade.PlayerPriceFactor(ThingDefOf.Gold, out _, out _) == 1f,
+                        "I3 favor prices changed by an active market");
+                    Patch_TradeDeal_TryExecute.Postfix(true, rows, true, true);
+                    AExpect(c, aT.armsSupplied == 0f && aT.stock.SequenceEqual(stock), "I3 favor trade credited a silver market");
+                }
+                finally { tr.TradeCurrency = TradeCurrency.Silver; }
+                Patch_TradeDeal_TryExecute.Postfix(true, rows with { OwnerId = Faction.OfPlayer.loadID }, true, true);
+                AExpect(c, aT.armsSupplied == 0f && aT.stock.SequenceEqual(stock), "I4 changed owner received supply");
+                Patch_TradeDeal_TryExecute.Postfix(false, rows, false, false);
+                AExpect(c, aT.armsSupplied == 0f, "I1 veto granted supply");
+                ArmsReset();
+                Patch_TradeDeal_TryExecute.Postfix(true, rows, false, true);
+                AExpect(c, aT.armsSupplied == 0f && aT.stock.SequenceEqual(stock), "I1 skipped successful trade posted");
+                ArmsReset();
+                Patch_TradeDeal_TryExecute.Postfix(false, rows, true, true);
             }
             finally
             {
@@ -3819,7 +3849,16 @@ namespace LivingWorld.Testing
             Hook("PartyWorker_WarBand.ArrivedAtDestination", arrive, typeof(WorldParty), "get_Besieging");
             Hook("Military.LaunchBand", AccessTools.Method(typeof(Military), nameof(Military.LaunchBand)), typeof(Sieges), nameof(Sieges.Notify_Marching));
             Hook("WorldParty.TickInterval", AccessTools.Method(typeof(WorldParty), "TickInterval"), typeof(Sieges), nameof(Sieges.Step));
-            Hook("Bridge.Notify_LordRemoved", AccessTools.Method(typeof(Bridge), nameof(Bridge.Notify_LordRemoved)), typeof(Sieges), nameof(Sieges.Notify_ReliefEnded));
+            // Relief belongs to the camped band even without a linked home. Exercise the whole removal path.
+            WorldParty band = Fought(300f);
+            band.siegeEngagedTick = Find.TickManager.TicksGame;
+            IncidentContext ctx = KeepCtx(ReliefCtx(band, 400f, 300f));
+            var lord = new Lord { loadID = ctx.lordId, faction = band.Faction, lordManager = hMap.lordManager };
+            int held = Sieges.StatHeld;
+            Bridge.Notify_LordRemoved(lord);
+            SExpect(c, Bridge.ContextOf(lord) == null && band.Besieging && band.siegeEngagedTick == -1
+                && band.strength == 225f && band.strengthPaid == 225f && Sieges.StatHeld == held + 1,
+                $"removing the relief lord left engaged={band.siegeEngagedTick}, strength={band.strength}, paid={band.strengthPaid}, held={Sieges.StatHeld - held}");
             Hook("Tributaries.Marching", AccessTools.Method(typeof(Tributaries), "Marching"), typeof(Sieges), nameof(Sieges.WindowTicks));
             Hook("LivingWorldMod.PrepareForRemoval", AccessTools.Method(typeof(LivingWorldMod), nameof(LivingWorldMod.PrepareForRemoval)), typeof(Sieges), nameof(Sieges.Notify_PreparedForRemoval));
             Hook("Interception.MakeEncounterLord", AccessTools.Method(typeof(Interception), nameof(Interception.MakeEncounterLord)), typeof(Bridge), nameof(Bridge.ContextOf));

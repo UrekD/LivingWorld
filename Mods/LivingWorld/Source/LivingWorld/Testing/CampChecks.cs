@@ -963,7 +963,7 @@ namespace LivingWorld.Testing
             gizmos = caravan.GetComponent<CompSiegeRelief>().GetGizmos().OfType<Command_Action>().ToList();
             Expect("c5", gizmos.Count == 2 && gizmos.All(g => g.Disabled), "a camp fight on the tile did not disable both commands");
             camp.campEngagedTick = -1;
-            // The town's warlord rides with a band when free: a camp carries them, the inspect line names them, and the figure paths (kill, capture, feud) are the existing ones.
+            // The warlord still rides with the camp, but a sighting does not identify the rider.
             camp.Destroy();
             Pawn leader = PawnGenerator.GeneratePawn(new PawnGenerationRequest(x.pirate.RandomPawnKind(), x.pirate, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
             Find.WorldPawns.PassToWorld(leader, PawnDiscardDecideMode.KeepForever);
@@ -980,7 +980,9 @@ namespace LivingWorld.Testing
                 camp = Camp(x, x.cross, 100f);
                 bool assigned = Riders.Assign(camp, x.pirateTown.Settlement);
                 Expect("c5", assigned && camp.lw_figureId == figure.id && Riders.PartyOf(figure) == camp, $"the warlord does not ride with the camp (assigned {assigned}, figure {camp.lw_figureId}/{figure.id})");
-                Expect("c5", camp.GetInspectString().Contains(figure.name), "the camp's inspect string does not name the band's leader");
+                string inspect = camp.GetInspectString();
+                Expect("c5", inspect.Contains(Camps.InspectLine(camp)), "the camp's inspect string lost the public sighting");
+                Expect("c5", !inspect.Contains(figure.name, StringComparison.OrdinalIgnoreCase), "the camp's inspect string disclosed the band's leader");
                 SkipNote($"{T}c5: NOT TESTED (warlord kill: the existing figure paths (revenge, grudge, feud) run from the lord's context and are not driven from a camp's band here)");
             }
             finally

@@ -211,6 +211,7 @@ namespace LivingWorld
                 }
                 if (need == EdgeNeed.Satisfied)
                 {
+                    ClaimExisting(st, r, a, b);
                     r.next++;
                     continue;
                 }
@@ -230,6 +231,7 @@ namespace LivingWorld
                         laid = true;
                         break;
                     case LayResult.AlreadySatisfied:
+                        ClaimExisting(st, r, a, b);
                         r.next++;
                         break;
                     default:
@@ -254,7 +256,9 @@ namespace LivingWorld
             r.decaying = true;
             StatRoutesAbandoned++;
             st.backoff[r.PairKey] = now + Tuning.T.roadAbandonBackoffDays * GenDate.TicksPerDay;
-            if (r.claimed.Count == 0) st.Drop(r);
+            // A route that laid nothing is forgotten at once, unless it is the only claim left on one of the links it
+            // crossed: then it stays on as that link's decay owner so the link still wears back down to its baseline.
+            if (r.claimed.Count == 0 || (r.changed == 0 && !HoldsLastClaim(st, r))) st.Drop(r);
         }
 
         private static void Finish(LivingWorldComponent comp, RoadState st, RoadRoute r, CompSettlementLife builder, CompSettlementLife other, int now)
@@ -349,6 +353,14 @@ namespace LivingWorld
                 RoadRoute o = st.Route(id);
                 if (o != null && (o.Building || (o.state == RouteState.Finished && !o.decaying))) return true;
             }
+            return false;
+        }
+
+        /// <summary>The route is the only claim left on one of its links: dropping it would leave that link unclaimed, and nobody would wear it down any more.</summary>
+        private static bool HoldsLastClaim(RoadState st, RoadRoute r)
+        {
+            foreach (long key in r.claimed)
+                if (st.Edge(key) is RoadEdge e && e.claims.Count == 1) return true;
             return false;
         }
     }

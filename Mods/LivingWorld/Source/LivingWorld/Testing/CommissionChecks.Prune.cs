@@ -169,29 +169,41 @@ namespace LivingWorld.Testing
             return true;
         }
 
-        /// <summary>Regression guard (it passes without the fix too): a figure who joined the colony is forgotten without a second refund; here their order is still open.</summary>
+        /// <summary>A funded order survives both passes until it can be refunded. Joining normally ends it first.</summary>
         private static bool PruneLeft(LivingWorldComponent comp, FactionState fs, Settlement home, Map map)
         {
             Figure m = PruneMerchant(comp, fs, home, map, "P4");
             if (m == null) return PruneSkip("P4", "no merchant could take an order");
-            List<Figure> saved = comp.figures;
+            var saved = comp.figures;
+            float treasury = fs.treasury;
+            int price = m.commissionPrice;
             try
             {
-                Log.Message("[LivingWorld:test] commissions: prune P4 is a regression guard");
-                // Joined with the order still open: the sweep must forget them without ending it (and refunding it) again.
                 m.status = FigureStatus.Joined;
-                float treasury = fs.treasury;
                 RegisterIntoFull(comp, fs, home, new List<Figure> { m });
-                Expect(!comp.figures.Contains(m), "P4: a figure who joined the colony was kept");
-                Expect(fs.treasury == treasury, $"P4: forgetting them moved the treasury {treasury} -> {fs.treasury} (a refund)");
-                Expect(m.commissionDef != null, "P4: forgetting them ended the order again (End is not hit a second time)");
+                Expect(comp.figures.Contains(m) && m.commissionPrice == price && fs.treasury == treasury,
+                    "P4: pruning lost a still-funded joined merchant");
+                Commissions.DailyCheck(comp);
+                Commissions.DailyCheck(comp);
+                Expect(m.commissionDef == null && fs.treasury == treasury + price, "P4: stale reserve not refunded exactly once");
+                RegisterIntoFull(comp, fs, home, new List<Figure> { m });
+                Expect(!comp.figures.Contains(m) && fs.treasury == treasury + price, "P4: settled figure survived prune or paid twice");
+
+                comp.figures = saved;
+                Figures.ResetCache();
+                var joined = PruneMerchant(comp, fs, home, map, "P4 join");
+                if (joined == null) return PruneSkip("P4", "second order missing");
+                joined.pawn.SetFaction(Faction.OfPlayer);
+                Expect(joined.status == FigureStatus.Joined && joined.commissionPrice == 0 && fs.treasury == Rich,
+                    "P4: join did not return the reserve");
+                RegisterIntoFull(comp, fs, home, new List<Figure> { joined });
+                Expect(!comp.figures.Contains(joined) && fs.treasury == Rich, "P4: join and prune moved silver twice");
+                if (Find.WorldPawns.Contains(joined.pawn)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(joined.pawn);
             }
             finally
             {
                 comp.figures = saved;
                 Figures.ResetCache();
-                m.status = FigureStatus.Active;
-                m.ClearCommission();
             }
             return true;
         }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
@@ -38,6 +39,7 @@ namespace LivingWorld
         /// <summary>A warlord died at the colony's hands (Figures.Notify_Died): an avenger falls, or a feud begins.</summary>
         public static void Notify_WarlordSlain(LivingWorldComponent comp, Figure fallen, Pawn slayer, Settlement home)
         {
+            if (!Revenge.Live) return;
             if (fallen.FeudOpen)
             {
                 Close(comp, fallen, LWChronicleDefOf.LW_FeudEnded, slayer);
@@ -96,7 +98,7 @@ namespace LivingWorld
             if (!avenger.FeudOpen) return;
             // The colonist they were sworn to kill can breathe again (unless they are what ended it, by dying).
             Pawn hunted = avenger.nemesis;
-            if (!comp.preparedForRemoval && !hunted.Dead && hunted.Faction == Faction.OfPlayer) hunted.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_FeudOver);
+            if (Revenge.Live && !hunted.Dead && hunted.Faction == Faction.OfPlayer) hunted.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_FeudOver);
             avenger.nemesis = null;
             avenger.nemesisDownedTick = -1;
             if (avenger.pawn != null) Hunters.Remove(avenger.pawn);
@@ -134,7 +136,7 @@ namespace LivingWorld
         /// </summary>
         public static void Notify_ColonistDied(LivingWorldComponent comp, Pawn colonist, DamageInfo? dinfo, Hediff exactCulprit = null)
         {
-            if (!comp.CanAllocate) return;
+            if (!Revenge.Live) return;
             foreach (Figure f in comp.figures.ToArray())
             {
                 if (f.nemesis != colonist || !f.FeudOpen) continue;
@@ -162,17 +164,27 @@ namespace LivingWorld
         /// <summary>The avenger leads a war band onto the colony's map: they hunt the slayer there.</summary>
         public static void Notify_AvengerArrived(Figure f, Lord lord)
         {
-            if (!f.FeudOpen || f.nemesis.MapHeld != lord.Map) return;
+            if (!Revenge.Live || !ValidOath(LivingWorldComponent.Instance, f) || f.nemesis.MapHeld != lord.Map) return;
             Hunters[f.pawn] = f.nemesis;
             Messages.Message("LW_FeudArrived".Translate(f.pawn.Named("PAWN"), f.nemesisName.Named("SLAYER")), new LookTargets(f.pawn, f.nemesis), MessageTypeDefOf.ThreatBig);
         }
+
+        internal static bool ValidOath(LivingWorldComponent comp, Figure f) =>
+            f.FeudOpen && f.Alive && !f.nemesis.Dead && !f.nemesis.Destroyed && f.nemesis.Faction == Faction.OfPlayer
+            && comp.FactionById(f.factionId) is { defeated: false } issuer
+            && LivingWorldComponent.WorldObjectById(f.homeId) is Settlement { Spawned: true } town && town.Faction == issuer;
 
         /// <summary>Hunters are not saved: after a load (and daily), every avenger on a map with their nemesis hunts again.</summary>
         public static void RebuildHunters(LivingWorldComponent comp)
         {
             Hunters.Clear();
+            if (!Revenge.Live) return;
             foreach (Figure f in comp.figures)
-                if (f.FeudOpen && f.Alive && f.pawn.Spawned && f.nemesis.Spawned && f.nemesis.Map == f.pawn.Map) Hunters[f.pawn] = f.nemesis;
+            {
+                if (!f.FeudOpen) continue;
+                if (!ValidOath(comp, f)) Close(comp, f, null);
+                else if (f.pawn.Spawned && f.nemesis.Spawned && f.nemesis.Map == f.pawn.Map) Hunters[f.pawn] = f.nemesis;
+            }
         }
 
         public static bool HasOpenFeud(Faction f)
@@ -225,17 +237,13 @@ namespace LivingWorld
         {
             int now = Find.TickManager.TicksGame;
             RebuildHunters(comp);
+            if (!Revenge.Live) return;
             foreach (Figure f in comp.figures.ToArray())
             {
                 if (!f.FeudOpen) continue;
-                if (!f.Alive || f.nemesis.Dead || f.nemesis.Destroyed || f.nemesis.Faction != Faction.OfPlayer)
-                {
-                    Close(comp, f, null); // banished, gone, or the avenger died elsewhere: the oath is moot
-                    continue;
-                }
-                if (f.feudReturns >= MaxReturns || now - f.swornTick < GenDate.TicksPerDay * ReturnDays * (f.feudReturns + 1)) continue;
                 Faction fac = comp.FactionById(f.factionId);
-                if (fac == null || fac.defeated || !fac.HostileTo(Faction.OfPlayer) || LivingWorldComponent.WorldObjectById(f.homeId) is not Settlement { Spawned: true } home || home.Faction != fac) continue;
+                if (f.feudReturns >= MaxReturns || now - f.swornTick < GenDate.TicksPerDay * ReturnDays * (f.feudReturns + 1)) continue;
+                if (!fac.HostileTo(Faction.OfPlayer)) continue;
                 if (Revenge.Schedule(fac, f.homeId, f.deeds.Count > 0 ? f.deeds[0] : -1, f.id)) f.feudReturns++;
             }
         }
@@ -289,7 +297,7 @@ namespace LivingWorld
     {
         public static void Postfix(Pawn ___pawn, DamageInfo? dinfo)
         {
-            if (LivingWorldComponent.Instance == null) return;
+            if (!Revenge.Live) return;
             try
             {
                 Feuds.Notify_Downed(___pawn, dinfo);
@@ -306,7 +314,7 @@ namespace LivingWorld
     {
         public static void Postfix(Pawn ___pawn)
         {
-            if (LivingWorldComponent.Instance == null) return;
+            if (!Revenge.Live) return;
             try
             {
                 Feuds.Notify_Undowned(___pawn);
@@ -324,9 +332,11 @@ namespace LivingWorld
     {
         public static void Postfix(Pawn pawn)
         {
-            if (Feuds.Hunters.Count == 0 || pawn?.mindState == null || !Feuds.Hunters.TryGetValue(pawn, out Pawn nemesis) || nemesis == null) return;
+            if (!Revenge.Live || Feuds.Hunters.Count == 0 || pawn?.mindState == null || !Feuds.Hunters.TryGetValue(pawn, out Pawn nemesis) || nemesis == null) return;
             // Only while assaulting: a breaking war band's defend-self/exit duties must still get them off the map.
             if (pawn.mindState.duty?.def != DutyDefOf.AssaultColony) return;
+            var comp = LivingWorldComponent.Instance;
+            if (!comp.figures.Any(f => f.pawn == pawn && f.nemesis == nemesis && Feuds.ValidOath(comp, f))) return;
             if (nemesis.Dead || nemesis.Downed || !nemesis.Spawned || nemesis.Map != pawn.Map || !pawn.CanReach(nemesis, PathEndMode.Touch, Danger.Deadly)) return;
             pawn.mindState.enemyTarget = nemesis;
             // What vanilla's internal Notify_EngagedTarget does; refreshed every time, or ShouldLoseTarget drops them every 400 ticks.
@@ -340,9 +350,9 @@ namespace LivingWorld
         protected override ThoughtState CurrentStateInternal(Pawn p)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null || !p.IsColonist) return false;
+            if (!Revenge.Live || !p.IsColonist) return false;
             foreach (Figure f in comp.figures)
-                if (f.nemesis == p && f.FeudOpen && f.Alive) return true;
+                if (f.nemesis == p && Feuds.ValidOath(comp, f)) return true;
             return false;
         }
     }

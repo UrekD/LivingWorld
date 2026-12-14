@@ -616,9 +616,9 @@ namespace LivingWorld
             }
         }
 
-        static void Postfix(TradeRequestComp __instance, (bool active, ThingDef def, int taken) __state)
+        static void Postfix(TradeRequestComp __instance, (bool active, ThingDef def, int taken) __state, bool __runOriginal)
         {
-            if (!__state.active || !TradeRequests.Active) return;
+            if (!__runOriginal || !__state.active || __instance.ActiveRequest || !TradeRequests.Active) return;
             try
             {
                 TradeRequests.Notify_Fulfilled(__instance.parent as Settlement, __state.def, __state.taken);

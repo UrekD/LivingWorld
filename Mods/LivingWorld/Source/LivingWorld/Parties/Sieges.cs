@@ -146,7 +146,7 @@ namespace LivingWorld
                 LastAlertText = one.Resolve();
                 LastAlertShort = true;
                 StatAlertsShort++;
-                Messages.Message(one, new LookTargets(band), MessageTypeDefOf.NeutralEvent, historical: false);
+                SendAlert(one, MessageTypeDefOf.NeutralEvent);
                 return;
             }
             TaggedString text = "LW_SiegeAlert".Translate(band.Faction.Name.Named("FACTION"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), town.Label.Named("TOWN"),
@@ -156,7 +156,14 @@ namespace LivingWorld
             text += CaravanClause(e, stormIn);
             LastAlertText = text.Resolve();
             LastAlertShort = false;
-            Messages.Message(text, new LookTargets(band), MessageTypeDefOf.ThreatSmall, historical: false);
+            SendAlert(text, MessageTypeDefOf.ThreatSmall);
+
+            void SendAlert(TaggedString body, MessageTypeDef type)
+            {
+                var message = new Message(body, type, new LookTargets(band));
+                Messages.Message(message, historical: false);
+                if (Messages.IsLive(message)) band.DiscloseMarch(town);
+            }
         }
 
         /// <summary>The sentence on whether a caravan of the colony could come in time for a storm in <paramref name="stormIn"/> ticks (empty when the colony has no home to send one from).</summary>
@@ -314,6 +321,12 @@ namespace LivingWorld
                 }
                 Disengage(band, now); // the long event or the lord never came
             }
+            if (PartyWorker_WarBand.RetireDefeated(band))
+            {
+                ClearSiege(band);
+                band.Disband();
+                return;
+            }
             Settlement ts = band.Destination as Settlement;
             CompSettlementLife life = ts?.GetComponent<CompSettlementLife>();
             // No battle is possible: exactly the arrival code's own guards before Resolve (it reinforces or calls off).
@@ -323,7 +336,7 @@ namespace LivingWorld
                 End(band, allowNewSiege: false);
                 return;
             }
-            if (Active) Drain(band, life, now);
+            if (Active && ts.Faction.loadID == band.siegeFactionId) Drain(band, life, now);
             else if (band.siegeDrainTick >= 0) band.siegeDrainTick = now; // switched off: the camp waits on the map, the time is not charged when sieges come back
             if (MapBusy(ts))
             {

@@ -63,6 +63,13 @@ namespace LivingWorld
             if (now - comp.lastTributeTick > GenDate.TicksPerDay * 30 && Rand.Chance(0.06f)) TryTributeDemand(comp, home, now);
         }
 
+        internal static bool Requested(LivingWorldComponent comp, int targetId)
+        {
+            foreach (WarRequest r in comp.warRequests)
+                if (!r.done && r.targetId == targetId && Find.TickManager.TicksGame <= r.deadlineTicks) return true;
+            return false;
+        }
+
         private static void TryWarRequest(LivingWorldComponent comp, Map home, int now)
         {
             foreach (War w in comp.wars)
@@ -78,7 +85,7 @@ namespace LivingWorld
                 float best = Neighbourhood.Radius(home.Tile, Range);
                 foreach (Settlement s in Find.WorldObjects.Settlements)
                 {
-                    if (s.Faction != enemy || !SettlementOps.CanFall(s)) continue;
+                    if (s.Faction != enemy || !SettlementOps.CanFall(s) || Requested(comp, s.ID)) continue;
                     float d = Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Tile);
                     if (d < best)
                     {
@@ -108,21 +115,21 @@ namespace LivingWorld
         public static void Notify_SettlementDestroyed(int settlementId, Faction victim)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            foreach (WarRequest r in comp.warRequests)
+            foreach (WarRequest r in comp.warRequests.ToArray())
             {
                 if (r.done || r.targetId != settlementId) continue;
                 r.done = true;
                 Faction asker = comp.FactionById(r.askerId);
                 Map home = Neighbourhood.Home;
                 // Taken by someone else meanwhile (perhaps the asker itself): no reward for that.
-                if (asker == null || home == null || victim == null || (r.enemyId >= 0 && victim.loadID != r.enemyId) || victim == asker) return;
+                if (asker == null || asker.defeated || home == null || victim == null || victim == asker ||
+                    Find.TickManager.TicksGame > r.deadlineTicks || (r.enemyId >= 0 && victim.loadID != r.enemyId)) continue;
                 asker.TryAffectGoodwillWith(Faction.OfPlayer, 25, reason: LWHistoryDefOf.LW_FoughtOurEnemies);
                 Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
                 silver.stackCount = r.reward;
                 DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(home), home, new List<Thing> { silver }, forbid: false, faction: asker);
                 ChronicleEventDef def = LWChronicleDefOf.LW_WarRequestDone;
                 comp.chronicle.Record(def, def.text.Formatted(r.targetName.Named("TARGET"), asker.Name.Named("ASKER"), r.reward.Named("REWARD")).Resolve(), Faction.OfPlayer, asker);
-                return;
             }
         }
 
@@ -157,16 +164,28 @@ namespace LivingWorld
             return n;
         }
 
-        public static void TakeColonySilver(Map map, int amount)
+        public static void TakeColonySilver(Map map, int amount) => TakeColonySilverCounted(map, amount);
+
+        // Same order and split/destroy loop. Only the new caller requires evidence of every destroyed piece.
+        internal static int TakeColonySilverCounted(Map map, int amount)
         {
+            int counted = 0;
+            bool ambiguous = false;
             foreach (Thing t in map.listerThings.ThingsOfDef(ThingDefOf.Silver).ToArray())
             {
                 if (amount <= 0) break;
-                if (!t.Spawned || t.IsForbidden(Faction.OfPlayer)) continue;
+                if (!t.Spawned || t.Map != map || t.def != ThingDefOf.Silver || t.IsForbidden(Faction.OfPlayer)) continue;
                 int take = Mathf.Min(amount, t.stackCount);
-                t.SplitOff(take).Destroy();
+                if (take <= 0) { ambiguous = true; continue; }
+                Thing part = t.SplitOff(take);
+                bool exact = part.def == ThingDefOf.Silver && part.stackCount == take && !part.Spawned && part.holdingOwner == null;
+                part.Destroy();
+                // Thing.Destroy clears non-pawn stacks. The verified quantity belongs to the split above.
+                if (exact && part.Destroyed && part.stackCount == 0) counted += take;
+                else ambiguous = true;
                 amount -= take;
             }
+            return ambiguous ? -1 : counted;
         }
 
         public static ChoiceLetter_TributeDemand ForceTribute(Faction f, Settlement near, int amount) =>
@@ -231,10 +250,15 @@ namespace LivingWorld
 
         public override bool CanDismissWithRightClick => false;
 
+        private bool Live => Hostages.EntryAllowed && !LivingWorldMod.PreparingForRemoval &&
+            faction is { defeated: false, def: not null } && LivingWorldComponent.Instance.FactionById(faction.loadID) == faction &&
+            Find.FactionManager.AllFactionsListForReading.Contains(faction) && faction.HostileTo(Faction.OfPlayer);
+
         public void Refuse()
         {
+            if (answered) return;
             answered = true;
-            if (faction != null && !faction.defeated) Revenge.Schedule(faction, homeId, -1);
+            if (Live) Revenge.Schedule(faction, Commissions.IssuerTown(homeId, faction)?.ID ?? -1, -1);
         }
 
         public override void Removed()
@@ -247,7 +271,7 @@ namespace LivingWorld
         {
             get
             {
-                if (ArchivedOnly)
+                if (ArchivedOnly || answered)
                 {
                     yield return Option_Close;
                     yield break;
@@ -257,11 +281,27 @@ namespace LivingWorld
                 {
                     action = () =>
                     {
+                        if (answered || ArchivedOnly || TimeoutPassed) return;
+                        var comp = LivingWorldComponent.Instance;
+                        if (Live && comp.ExistingStateFor(faction) is FactionState fs)
+                        {
+                            Map current = Neighbourhood.Home;
+                            if (current == null || current != home || current.Disposed)
+                            {
+                                answered = true;
+                                VisitorPleas.Resolve(this, OfferResult.Moot);
+                                return;
+                            }
+                            if (Demands.ColonySilver(current) < amount)
+                            {
+                                Messages.Message("LW_TributeNoSilver".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                                return;
+                            }
+                            Demands.TakeColonySilver(current, amount);
+                            fs.treasury += amount;
+                            comp.SetTributeTruce(faction, Find.TickManager.TicksGame + GenDate.TicksPerQuadrum);
+                        }
                         answered = true;
-                        Demands.TakeColonySilver(home, amount);
-                        LivingWorldComponent comp = LivingWorldComponent.Instance;
-                        if (comp.StateFor(faction) is FactionState fs) fs.treasury += amount;
-                        comp.SetTributeTruce(faction, Find.TickManager.TicksGame + GenDate.TicksPerQuadrum);
                         Find.LetterStack.RemoveLetter(this);
                     },
                     resolveTree = true,
@@ -272,6 +312,7 @@ namespace LivingWorld
                 {
                     action = () =>
                     {
+                        if (answered || ArchivedOnly) return;
                         Refuse();
                         Find.LetterStack.RemoveLetter(this);
                     },

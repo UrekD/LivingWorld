@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Audit_Visit>{PAWN_nameDef} came to visit.</LW_Audit_Visit>
+  <LW_Audit_Gone>The faction is gone.</LW_Audit_Gone>
+</LanguageData>

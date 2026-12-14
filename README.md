@@ -23,7 +23,7 @@ were captured with Development mode off.
 | ![Chronicle: News](docs/screenshots/chronicle-news.png) | ![Chronicle: Region](docs/screenshots/chronicle-region.png) |
 | World news ranked by significance | Open matters and local news |
 | ![Chronicle: Factions](docs/screenshots/chronicle-factions.png) | ![Chronicle: Markets](docs/screenshots/chronicle-markets.png) |
-| Faction profiles | Town prices by commodity |
+| Faction profiles | Town stock pressure by commodity |
 | ![Borders on the world map](docs/screenshots/world-borders.png) | ![War fronts overlay](docs/screenshots/world-war-fronts.png) |
 | Territory and trade roads | Recent battles and marching bands |
 | ![A war band on the world map](docs/screenshots/world-warband.png) | ![Settlement tab](docs/screenshots/world-settlement-tab-arms.png) |
@@ -56,6 +56,8 @@ were captured with Development mode off.
 | Choosing a colonist to call (staged example) | Dated goodwill adjustments (staged example) |
 | ![Town memory and market advice](docs/screenshots/town-memory.png) | ![Records at a rebuilt town](docs/screenshots/place-resettled.png) |
 | Staged exchange followed by sack damage | Staged same-day destruction and resettlement |
+| ![The world's legends: peoples and houses](docs/screenshots/chronicle-legends-world.png) | ![The world's legends: ages](docs/screenshots/chronicle-legends-world-ages.png) |
+| The world's legends: peoples, houses and falls | The ages of the world |
 | ![Landing anniversary recap in Region](docs/screenshots/landing-anniversary.png) | ![Order from town in a merchant's trade window](docs/screenshots/order-from-town.png) |
 | First-year recap from a 61-day run | Staged trader visit with seeded stock and dispatch |
 | ![A faction's towns on the Regional desk](docs/screenshots/comms-towns-list.png) | ![Faction tech settings](docs/screenshots/settings-faction-tech.png) |
@@ -88,37 +90,51 @@ were captured with Development mode off.
   grow closer, wars are declared for reasons, allies join in, envoys carry peace offers and alliances.
 - **Wars:** war bands march on enemy settlements and plunder, conquer or (rarely) raze them. Factions can be wiped
   out. Occupied towns resent their masters and may rise up. Big factions can split, and rebels found a new faction.
-- **Fight in their wars:** you hear when a war band marches on a friendly or followed town near you. Before it storms a
-  village or bigger it camps outside the walls for a day or more while the town's food runs down. A caravan next to
-  the camp can *Attack the besiegers*: break the band and the town's people remember it (goodwill, fame, a deed, the
-  war swings their way); fall back and the siege goes on with whoever is left.
-- **Bandit camps** (setting *Bandit camps*): a pirate town with men to spare sends a band to camp for six to ten days
-  where travellers pass, near your colony or beside a road. You read what was seen and when ("seen camping north-east
-  of Town since 5th of Aprimay; strength about 80"), never an exact place or count. A merchant party or a party of
-  travellers between two towns that walks onto a camp may be robbed or turned back, a neighbouring town may send a band
-  to clear it, and a caravan of yours can *Attack the bandit camp*: break it and what the camp held lies on the ground,
-  with a deed and a chronicle line. A robbery near your colony is mentioned once ("Bandits robbed travellers from Town
-  near Colony"). No trader or visitor bound for your colony is touched in this version.
-- **Expansion:** settlers found new towns and rebuild ruins, on free land or their own faction's, never close to
-  your colony.
-- **History before you land:** a new world first lives through some years (setting, 0 to 100, default 2; about a
-  minute per 100 years, more on a large world). It starts with wars, ruins, new towns and a chronicle reaching back. The longer it runs,
-  the more it changes the world: rulers grow old and die and their heirs follow (in the history and in play, a ruler
-  has a yearly chance of dying that starts at 45 and rises with age; one who knows your colonists or holds a quest is
-  spared in the history); peoples fall (a faction can lose its last town when another of its kind remains, and
-  a faction you made a client of still can), and a people whose town rises against its conquerors may return; a
-  faction that loses much of its land in a few years, or its capital in a famine, collapses and learns slowly for a
-  generation, and years of poverty wear its learning away; the world has ages (dark and golden ones) written in the
-  legends; a faction that grows past its means unrests and draws a coalition. Milestones (falls, ruins, risings,
-  collapses, eras, dynasties, long wars) are kept as legend records that the chronicle's pruning never takes; the
-  *Export legends* file lists them by year.
+- **Fight in their wars.** With *Sieges and relief* on, a hostile band marching on a nonhostile town can trigger
+  an alert. Follow a town or faction to hear about it at any distance. Otherwise, watch for alerts within 25 tiles
+  for allies or factions at +40 goodwill or above. The limit is one per town every 24 hours and four per day.
+  Held towns have their own letters. Ordinary bands may camp outside villages or larger towns and drain food.
+  Hired bands skip the wait. Turning sieges off stops the drain, though a camp already in place can still storm.
+  A nearby caravan can *Attack the besiegers*. Break the siege to earn the town's thanks and a deed.
+- **Bandit camps.** A pirate town with fighters to spare may send a band to camp for six to ten days near your
+  colony or a road. Reports give a sighting date, direction and rough strength. Camps may rob merchants, turn back
+  travellers between towns and send outbound settlers home. Traders and visitors heading to your colony are spared.
+  Nearby robbery reports share the daily limit with siege messages. Towns may send a clearing party.
+  Use *Attack the bandit camp* with a caravan. Loot appears when battle starts, even if you retreat.
+  Breaking the camp earns a deed. *Bandit camp frequency* adjusts both launch chances and camp limits from 0× to 3×.
+- **Expansion.** Settlers found towns and rebuild ruins. With borders on, they seek unclaimed land or their own
+  faction's land outside colony reach. Turning borders off lifts those limits. Turning off *New settlements*
+  stops new expeditions and ruler settlement offers. Parties already on the road finish their journeys.
+- **New breakaways** get icon colours that contrast with their former rulers. Look under **Chronicle → Factions**
+  for their settlement preferences. When expanding on their own, **Homebound** factions favour nearby land,
+  **Expansionist** factions look farther afield and **Migrants** try to move outward from their birthplace.
+  Without a known birthplace they look outward from the sending town. These tendencies are easiest to see in
+  generated history and long games. Older breakaways can gain a disposition from surviving birth records.
+  Their colour changes only if it closely resembles a known former ruler's. In six unattended 60-day games,
+  no breakaway formed or sent settlers. In one 300-year generated history, 78 breakaways formed and together
+  founded 454 settlements.
+- **History before you land.** A new world can live through 0 to 100 years before landing (default 2).
+  Generating 100 years takes about a minute, longer on large worlds. Adding Living World to a save where
+  you've already landed skips prehistory, even on day one.
+  Rulers age and die and heirs succeed them. The yearly chance of death starts at 45 and rises with age.
+  Prehistory spares rulers with ties to your colonists or a quest.
+  Each faction kind can require zero, one or several survivors.
+  Permanent enemies are protected. Former clients are exempt from the minimum for their kind. During prehistory,
+  a grace period and a world minimum also protect last towns. A fallen people may return if a town rises against
+  its conquerors.
+- A faction that loses much of its land in a few years or its capital in a famine can collapse and learn slowly
+  for a generation. Years of poverty wear away its learning. Overextension raises unrest, and a dominant faction
+  can lose goodwill with others. Alliances still depend on diplomacy. The world has dark and golden ages.
+  The Chronicle keeps milestones such as falls, risings, dynasties and long wars in legend records separate
+  from the news archive. *Export legends* lists them by year.
 
 **Land and roads**
 - **Borders:** each town claims the land within a few days' walk; bigger towns and capitals reach further, and your
   colony's reach grows with its renown. Each tile belongs to the nearest claim. Factions whose lands touch grow
   rivalrous.
 - **Roads:** towns that trade a lot build roads between them, paid from the treasury. Tribes build dirt roads, others
-  stone. Roads decay when trade stops or the towns fall out. Your caravans can build roads too: *Build road…* on a
+  stone. Abandoned roads may decay, as may routes whose builder or endpoints disappear or become enemies.
+  A stretch shared by several routes keeps its protection while a route maintains it. Use *Build road…* on a
   caravan, then pick a tile up to 30 tiles away. A dirt road is work only; a stone road also needs 25 stone blocks
   per tile. In vanilla every road is equally fast, so the stone road is only for looks. A town joined to your colony
   by road sends merchants and visitors more often and thinks better of you. Two busy towns near your colony that cannot
@@ -134,19 +150,25 @@ were captured with Development mode off.
   Colonists with family or roots in a town your colony attacks take it badly.
 
 **You can see it happen**
+- The [settings window](#settings) lists feature toggles alphabetically within each group, using
+  the names in your language.
 - Parties travel on the world map: merchants carrying goods between towns, war bands, envoys, settlers, travellers.
-  Select one to see where it goes, what it carries and when it arrives.
-- **World traffic:** the setting *World traffic* (Quiet, Normal, **Busy**, Bustling; the default is **Busy**, also for a
-  config that has no value for it yet) sets how often towns send merchants and travellers out: busier levels send them more
-  often, Quiet less often, Normal as often as before the setting existed. How many are on the map at once also depends on
-  trade deals and on the cap. Busy and Bustling also let merchants trade with towns up to 6 tiles
-  farther away along a finished road. War bands, envoys, settlers and tribute are not changed. Towns also send small groups
-  of travellers and pilgrims to friendly towns nearby (*Towns send travellers to each other*; select one to see
-  "Visiting …"): on arrival they nudge goodwill a little (at most four visits between two factions a quarter count, 0.4
-  each, never above 40), carry a little faith with Ideology, and walk home; the Chronicle notes a few of them. *Parties on
-  the map at most* goes up to 300 on the slider and, in a game, shows how many there are; an exact value can be typed in
-  up to 5000 (experimental above 300: untested, may cost performance). Busy roads stop short of the cap so war bands,
-  settlers and envoys still have room. *Normal* with the travellers off is close to the roads before the setting, not identical: merchants deliver at once from 24 live parties instead of 34 (at the default cap of 40, the peaceful ceiling that keeps room for war bands, settlers and envoys), and a path search has a time budget. Trade between two factions also feeds their politics and the spread of know-how, so a delivery's credit is divided by the level, which keeps both as at Normal.
+  Select a party to see its public destination, estimated travel time and cargo summary when available.
+  Settler sites and camp missions stay private.
+- **World traffic** defaults to **Busy**, including in older configurations without this setting. Quiet, Normal,
+  Busy and Bustling scale peaceful launches by 0.5×, 1×, 2× and 3×. The factor multiplies merchant chances
+  and scales the number of tries for traveller visits. Busy and Bustling also extend merchant reach by six
+  tiles along finished roads. Dividing trade credit by the factor moderates the effects on relations and learning.
+  Actual traffic and outcomes vary.
+- **Towns send travellers to each other.** Travellers and pilgrims visit friendly towns nearby. If settlement
+  economies, world parties and town travellers are on at arrival, up to four visits per faction pair each quarter
+  can add 0.4 goodwill apiece while below 40. Pilgrims may spread faith with Ideology. Visitors head home even
+  if you switch these effects off.
+- **Parties on the map at most** counts all Living World parties. At the default cap of 40, peaceful launches
+  stop at 24 and new merchant deliveries then resolve immediately. New colony trips require a free slot.
+  The slider reaches 300. You can type up to 5,000, though values above 300 are experimental and outside
+  automated coverage. Path searches have a time budget. Travel limits cover planned movement. Merchants may
+  stop for eight hours each time they meet one of your caravans.
 - The **Chronicle** tab (book button) has the following pages:
   - *News:* the world's history, with dates, filters and jump-to.
   - *Region:* open matters by due time, with grouped actions kept together, then the landing anniversary recap
@@ -155,62 +177,69 @@ were captured with Development mode off.
   - *Wars:* causes, battles and who's winning. A previous war can show its ending or just its end date.
     Without a prior record, that line is omitted.
   - *Settlements:* sortable table.
-  - *Markets:* what nearby towns pay for each good, and *Routes*: where a good sells well, and buy-here, sell-there
-    runs from your colony with estimated profit and travel days.
+  - *Markets* shows local stock pressure. *Routes* estimates relative prices, profit and travel time from
+    observed markets. Stock, access, title requirements and prices can change.
   - *People:* notable figures, including the dates you first and last saw a merchant or traveller where recorded,
     their age when known, and the colonists who know them.
-- **World map overlays:** a button among the world view's bottom-right icons picks one overlay:
-  - *Borders:* faction territory.
-  - *War fronts:* the borders between factions at war, the last 30 days' battles, and lines from war bands to their
-    targets.
-  - *Trade:* the busiest routes and merchants on the road.
-  - *Prosperity:* each town's land, from destitute to thriving, with famine marked.
-  - *Shortage:* overall, or of one good.
-
-  A legend at the top explains the colours. The same choice is in the mod settings.
+  - *Relations* compares faction standings.
+  - *Legends* opens your colony's deeds and the world's history. Switch to *The world* for peoples, houses,
+    wars, ruins and ages. Select a living people's name to open its faction card.
+- **World map overlays.** Open the overlay menu among the bottom-right buttons in the world view.
+  The legend at the top explains the colours.
+  - **Movement** (*Groups on the move*) marks visible caravans, parties and flights. Dashes connect groups
+    to known destinations. The legend counts groups by type. Open a type to jump to a group. In Development mode,
+    the legend offers a separate *[DEBUG] Show internal movement* layer for intentions and pending records.
+  - *Borders* shows faction territory.
+  - *War fronts* shows wartime borders, battles from the last 30 days and disclosed war band targets.
+  - *Trade* shows busy trade links and merchants on the road.
+  - *Prosperity* shades each town's land from destitute to thriving and marks famine.
+  - *Shortage* covers all goods or one commodity.
+  - With Ideology, *Faith of each town's land* shows local faiths.
 - World news comes as a periodic digest. It groups plunders of the same town, names the attackers and can mark
   a fresh raid when a recent digest covered that town. Fresh raid rows can link to the dated report for a named
   town while the Chronicle keeps it.
 
 **The storyteller's events come from the world**
-- When the storyteller sends a raid, a war band sets out from a real hostile settlement. You get a warning with its
-  origin and ETA, and can watch it march. Meet it with a caravan and you fight it on the road; beat it there and it
-  never reaches your colony.
-- World-dispatched traders and visitors walk from their towns and back, as surviving raiders do. Losses weaken
-  their town. Verified native trader arrival letters name the town. Live merchant dispatches announce the ETA for
+- An ordinary walk-in raid may set out from a reachable hostile town when there's room. You receive its origin
+  and estimated arrival. Other raids can arrive normally. With major threats enabled, a road encounter can
+  stop the raid before the fight is decided, even if you lose.
+- Survivors may walk back to a town their faction still owns. Returns can settle immediately when travel is off
+  or full. Raid and military aid losses cost strength. Civilian visits can affect proceeds or reputation.
+  Verified native trader arrival letters name the town. Live merchant dispatches announce the ETA for
   trips estimated at six hours or more.
-- **Military aid comes from a real town.** An ally answers the comms console (and the storyteller's unrequested
-  reinforcements) from one of its towns within reach, with at most three quarters of that town's garrison and never its
-  last defenders, never more than before. The town is weaker until its fighters come home, and its dead stay dead. A
-  **nerf** to aid from held towns and small allies, a **buff** to tribal allies, who now come on foot when they are
-  close. A held town's levy raises its unrest. *Request trader* lets you pick the town; its caravan walks from there.
-- **Recurring people:** the merchant who traded with you comes back with the next caravan from that town, and the
-  warlord who raided you leads the next war band in person. Kill a warlord and their town is weakened and swears
-  revenge.
-- **Markets:** trade prices follow the trader's home market. A starving town pays far more for food, and a town at
-  war pays more for weapons. The tooltip explains why. An eligible town's *Living world* tab can suggest what to
-  bring or buy when prices stand out. A *Market receipt* after a qualifying trade shows up to two stock changes,
-  any aid progress and a button to show the market.
+- **Military aid.** An ally can answer a call for help or send reinforcements from a nearby town. It sends
+  at most three quarters of its garrison and keeps a reserve. Its strength recovers as survivors return.
+  Nearby tribal allies can come on foot. A held town's levy raises its unrest.
+- **Request trader** can offer a choice of town. If the walking dispatch falls through, the request can
+  return to the storyteller's queue.
+- **Recurring people.** A merchant you met may come back with another caravan from the same town.
+  A warlord can lead another raid in person. Their death can weaken the town and provoke revenge.
+- **Markets.** With *Dynamic market prices* on, silver prices for goods the market tracks reflect local supply,
+  fame and fairs. Honor is unaffected. The tooltip explains the adjustments. A town's *Living world* tab can
+  suggest what to bring or buy when prices stand out. A *Market receipt* after a qualifying trade shows up to
+  two stock changes, any aid progress and a button to show the market.
 - **Town memory:** the *Living world* tab remembers the last verified caravan exchange at the town. It can show
   changes in ownership or sack damage since the exchange and the latest surviving record of a later local change.
-- **Arms to the front:** weapons (and, at half weight, medicine) you sell to a town at war make its defence up to 20%
-  stronger for a while; the settlement tab shows the supply. The buyer's enemies hold it against you (a grudge, a
-  little goodwill), and the price tooltip warns you before you sell.
-- **Aid requests:** towns short on goods name what they need, its value and the local deadline. Qualifying sales
-  and gifts that earn goodwill count. Meet the target to earn fame. *Region* groups rows only where aid and
-  commissions share a town and commodity. Unchanged renewals can stay quiet.
+- **Arms to the front.** Completed sales and gifts to a town at war can strengthen its defence by up to 20%.
+  Supply at least 50 silver in weighted goods in one deal. Weapons count fully and medicine counts half.
+  The buyer's enemies who are still on speaking terms with you may take offence. The tooltip warns of the risk.
+- **Aid requests.** A town may ask for goods worth a stated market value by a local deadline.
+  With *Dynamic market prices* on, completed sales and goodwill-earning gifts count through the deadline
+  while the original faction still holds the town and remains nonhostile. Meeting the target earns fame.
+  *Region* groups aid and commissions by shared town and commodity. Unchanged renewals can stay quiet.
 - **Fame:** treat a town's visitors well and your name is good there, which means better prices. Friendly towns
   nearby where you are well known send merchants and visitors of their own accord.
 - **Colonists have roots:** a recruit remembers their home town and is shaken when it is razed, conquered or
   plundered, and glad when you help it. Colonists talk about the wars, prices, famines and their home towns.
-- Merchants on the road stop to trade with your caravans.
 - **Quarrelling neighbours:** merchants or visitors who reach your colony while a group of their enemies is on your map
-  wait outside for up to a day. A letter tells you who is in the way and lets you send them home; if you do nothing they
-  come in the hour the way is clear, or go home when the day is over. Hospitality's guests keep Hospitality's own question.
+  wait outside for up to a day. A letter tells you who is in the way and lets you send them home.
+  Select the group to see who is blocking them and how much longer they will wait, even after reloading.
+  They check hourly and go home if the way is still blocked at the deadline. Hospitality handles its own guests.
 - **Requests and demands:**
-  - An ally at war asks you to destroy an enemy town, for silver and friendship.
+  - A friendly faction at +40 goodwill or above may offer silver and goodwill for destroying or holding a hostile
+    town within 30 days. Letting a valid request expire costs five goodwill.
   - A strong, warlike neighbour gives you two days to pay tribute and offers a truce for a season in exchange. If you refuse, a reprisal may follow after at least five days.
-  - Refugees from a nearby razed or starving town ask to lodge with you.
+  - With Royalty, refugees from a nearby disaster may seek lodging through a vanilla quest that names their town.
 - **Your own diplomacy:** open *Diplomacy* from *Factions* or an eligible town's map gizmo. Eligible greetings on
   powered comms offer *Regional desk* with news and a follow button. With a route, the peace preview estimates
   payer, destination and ETA at opening. Odds require a cached goodwill cap. Sending rechecks payer and destination.
@@ -221,11 +250,12 @@ were captured with Development mode off.
   On the Regional desk, **Towns** lists the faction's Surface towns nearest your home, with a pin to follow one.
   From *Factions*, **Call on radio** sends a colonist to a stock comms console at your current Surface home.
 - **Yearly fairs:** prosperous towns can hold a week-long warm-season fair. A nearby non-hostile town may give
-  an estimated opening date. The fair restocks the market and improves prices.
-- **Visitors bring their world with them:** people from a sacked, starving or warring town are shaken (and the
-  hungry eat first), people from a fair are cheerful, and they tell your colonists about it. Old acquaintances
-  greet each other, and at high goodwill a ruler may come along in person with a proposal: a trade pact, a war to
-  join, leave to found a town near you, or a gift.
+  an estimated opening date. A fair refreshes stock. With *Dynamic market prices* on, goods the market tracks
+  receive a 10% fair adjustment in your favour before other limits.
+- **Visitors bring their world with them.** Visitors may share one story about home. A sack, hunger or war can
+  leave them shaken. Starving visitors arrive hungry. A fair can lift their spirits. Old friends may greet each
+  other. At +60 goodwill or above, a ruler who meets the visit conditions has a 30% chance to join with a proposal.
+  They may offer a pact, a joint campaign, a nearby settlement with expansion enabled, or a gift.
 - **Known voices:** on an eligible merchant's or traveller's first visit, *Ask about home* gives a dated report
   when available. *Ask where they're from* gives their hometown. *Introduce colonist…* lets an eligible colonist
   attempt a greeting.
@@ -233,57 +263,62 @@ were captured with Development mode off.
   free and that town remembers it kindly, let them die in your cells and it holds a grudge. Their next visitors
   say so to your colonists, and a captive you freed may come back one day with a gift, looking for the colonists
   who were kind to them.
-- **Hostages:** a warlord, a ruler or a ruler's close kin in your cells is a hostage, one per faction. While you hold
-  them their town's war bands come from the faction's other towns instead (never fewer raids), and while their people
-  are at war with you they renew the ransom offer, a little higher each time, with "peace for their return" beside
-  it. Hold them past a month and their town sends a rescue band, which may spark a prison break when it arrives
-  (setting *Hostages*). Fixes that came with it, for every prisoner: one who walks off the map is an escape, not a
-  release; a prisoner you sell or who is kidnapped is gone (the town's warlord can be replaced), not stuck alive; a
-  captive's figure is no longer pruned while you hold them; and peace made through an envoy now also calls off a
-  revenge raid already queued with the storyteller.
-- **Colonists abroad:** the *Send abroad* button on a friendly town sends one of your colonists (a grown one, with
-  someone else left at home) on a trip with a party of the colony. To a town that knows less than your colony, a good
-  teacher (Intellectual or Crafting 6 or more) stays ten days and brings the town closer to a new age: it thinks better
-  of you, its fame of you rises, and its raiders may one day carry better weapons. To a town that knows more, anyone can
-  go and study the skill it is known for for fifteen days. While away the colonist is held as in a caravan (no work, no
-  aging) and comes home hungry and tired. And when a war band marches on, or camps before, the town one of your
-  colonists grew up in, and a caravan of yours could arrive in time, a letter asks whether to let them go: while there
-  they make the town's defence stronger, may come back hurt or not at all, and the town and the colonist remember it;
-  keep them here and they resent it for a season (setting *Colonists abroad*).
-- **Bounties:** a town's warlord now rides out with one of its war bands at a time, and the band's inspect text and the
-  march alert say who leads it. A faction at war with a hostile faction may put a price on a named warlord of it who rides
-  near you (a letter says where they are): kill them, whether when they raid you or when a caravan of yours meets their band,
-  and the poster pays by drop pod, with its goodwill. Take them alive and a letter asks whether to hand them over for the
-  silver (their people will not forgive it), keep them, or deal with them as any other hostage; one who dies in your cells
-  still pays, one who escapes leaves the price standing. The silver is set aside from the poster's treasury and goes back if
-  the price lapses, the war ends or the target is lost; the Region page lists every price. A warlord on the road no longer
-  leads a raid on you at the same time (setting *Bounties*).
-- **War dead:** when a person of another faction you know by name (a warlord, a merchant, a visitor, a captive) dies and leaves a
-  body, their people ask for it. Haul it into storage, pack it in a caravan and carry it to their town (the home town, or
-  any town of theirs once that one is lost): a command there hands it over, even to an enemy, whose town takes a caravan with
-  their dead under a flag of truce. Their town remembers it (its fame of you rises, and a grudge the death gave eases),
-  they thank you only if the death was not your doing, a vendetta not yet ridden to avenge them is called off, and a blood
-  feud sworn for them may be laid down (a child) or lose its return raids (a comrade). A rotting or dried body still counts;
-  one butchered, burned, eaten or lost does not. Nothing is lost by keeping the body: the request lapses after sixty days
-  (setting *Return the war dead*).
+- **Hostages:** a warlord, a ruler or a ruler's close kin in your cells is a hostage, one per faction.
+  For walking raids on your colony, their faction prefers another source town when one exists. Rescue and feud
+  missions are exceptions. While at war with you, the faction may renew ransom offers and propose peace.
+  Up to two rescue attempts can follow at 30-day intervals. The first raid from that faction on the hostage's map
+  during a rescue window may trigger a breakout (setting *Hostages*).
+  A prisoner who walks off the map without being released counts as an escape. A sold or kidnapped prisoner
+  leaves your custody. The Chronicle keeps captive figures while you hold them. Peace through an envoy can
+  call off a queued revenge raid.
+- **Colonists abroad.** Use *Send abroad* for a healthy adult's trip to a reachable friendly town at +25 goodwill
+  or above. Another adult must stay home. Only one teaching or study trip per faction can be active. A teacher
+  with Intellectual or Crafting 6 or higher can spend ten days helping a less advanced town learn, gaining goodwill
+  and fame. A student capable of the subject can spend fifteen days studying in a more advanced town.
+  While aboard, work, aging, health changes (including wounds and pregnancy) and corpse rot pause.
+  Pregnant colonists cannot start trips abroad or take new fighter contracts. Trips already under way continue
+  if you turn the setting off.
+- **Defending home.** When a band marches on or camps outside a colonist's home town, you may get a letter
+  asking whether to let them go if the trip looks short enough. While there, they strengthen the town's defence.
+  They may return hurt or die. The town and the colonist remember their service. Keep them home and they may
+  resent it for a season (setting *Colonists abroad*).
+- **Bounties.** A nearby faction may post a bounty on an enemy warlord whose home town is near your colony.
+  A warlord can be at home or riding with one band at a time. While on the road they cannot also lead
+  another raid on your colony. Kill them while the bounty stands to earn silver and goodwill.
+  Take them alive and a letter asks whether to hand them over for the silver, keep them or deal with them as
+  a hostage. Death in custody can still count. Escape leaves the price standing. The poster sets the silver
+  aside until payment or cancellation. Check *Region* for open bounties (setting *Bounties*).
+- **War dead.** A recorded figure who dies away from their own ground with an intact body and a surviving
+  faction town may prompt a request. Up to four can be open at once, each for sixty days. A rotting or dried
+  body still counts. Your caravan can deliver it to the home town, or another town of that faction if home is
+  lost. Even enemies accept a handover under a flag of truce. A return may ease a grudge, call off a pending
+  vendetta or quiet a feud. Goodwill applies only if your colony was not responsible for the death.
+- **Collection at home.** Select the requested body to *Ask kin to collect* for free at peace or *Hire courier*
+  for a visiting trader's quote based on weight and distance. Follow the party on the world map or in *Region*.
+  Where goodwill or home-town fame applies, your caravan earns full credit, kin earn 70% and a courier earns 40%.
+  Late returns earn no credit. See [Collection settings](#collection-settings) for pickup conditions.
 - **Family in the world:** someone who joins you from a real town may leave a parent there. The parent may come with
   that town's visitors to see them, and if the town is razed your colonist may lose them. In the People page you
   can invite a known parent to visit a colonist at their surface home. The invitation is open for 15 days while
   you wait for the town's ordinary visitors to set out. Departure starts a 20-day wait before another invitation
   to that parent. A reunion restarts the wait and gives the usual family memories.
-- **Commissions:** a merchant who knows you may ask for goods their town is short of (medicine, cloth, components,
-  …). The offer names the bundle, fixed payout, acceptance window and time to deliver. Deliver and the town's
-  shortage eases and your name rises there. A merchant heir may arrive to honour an open commission.
+- **Commissions.** A visiting merchant may offer a commission even on the first visit. The offer names the
+  bundle, fixed payout, acceptance window and delivery period. Town handover requires the merchant's faction
+  to still hold the town and the town to be open to visits. You can sell the bundle immediately when offered
+  that choice. Delivery helps the town's shortage and your standing there. A merchant heir may honour an open
+  commission. Turning off *Notable people* ends outstanding commissions without penalty at the next daily check.
 - **Orders from merchants:** *Order from town…* by the trade search box lets you reserve surplus cloth, components
   or medicine from an eligible visiting merchant's town. The quote is fixed at a premium over the town benchmark.
   Pay if the merchant returns and you accept delivery. Orders lapse after 60 days (*Orders from visiting merchants*).
 - **Handovers at a town:** use *Hand over the order* when your caravan brings a valid order's goods to an eligible town.
   *Trade requests read the world* favours towns and goods with shortages. With it on, filling a qualifying vanilla
   request raises fame and restocks goods the town tracks.
-- **Visitors ask for help:** people from a starving town ask to buy meals; someone from a sacked town asks to stay;
-  visitors from a town at war may hire your best spare fighter. The colonist travels there, fights for a few days and
-  walks back in, usually with pay and plunder, sometimes wounded, rarely not at all. Someone grown always stays home.
-  While away they are not on the colonist bar; their party is on the world map.
+- **Visitors ask for help.** Visitors from a starving town may offer a fixed sum for ten meals. If fewer remain
+  available or the silver cannot be placed, you can retry before the offer expires. A visitor from a sacked town
+  may ask to stay.
+- **Fighter contracts.** Visitors from a town at war may hire a spare fighter. A second adult must still be home
+  at acceptance. The fighter travels to the town, fights one battle on arrival and starts home immediately if
+  alive. Pay, wounds and death depend on the outcome. Follow their party on the world map.
 - **Raiders' morale follows the world:** war-weary raiders or men whose home town fell break sooner; a ruler's
   sworn vengeance makes them hold on.
 - **Your deeds are remembered:** destroy a settlement and it goes into the chronicle. Its colonists grieve, and its
@@ -307,13 +342,14 @@ were captured with Development mode off.
 
 **Your own conquests and hires**
 - **Hold a conquered town:** when your colonists beat the defenders of a hostile town, a dialog lets you *Hold* it or
-  *Raze* it. A held town becomes a free town once your people leave its map, with its own faction ("Free town of …")
-  allied to you. Its old masters go to war to win it back, and their enemies think better of you. You can hold up to
-  six towns.
-- **Tribute and loyalty:** a held town pays tribute every 15 days: silver, plus goods from its surplus, carried by a
-  convoy on the world map (or by drop pod if the convoy can't reach you). You set the rate (suspended, light, normal
-  or heavy) with the town's *Tribute* button, once every 15 days. A heavier rate brings in more and stirs more
-  unrest. *Send a gift* calms it, and a road to your colony helps a little. A restless town warns you; past that it
+  *Raze* it. A held town becomes a free town once your people leave its map, with its own faction ("Free town of …").
+  It may be allied or neutral depending on goodwill limits. Surviving hostile former owners may try to retake it.
+  When asked, you may stand with the client, stand aside or pay defenders. You can hold up to six towns.
+- **Tribute and loyalty.** Tribute falls due after 15 simulated days of payments accruing at the current world
+  pace. This requires the economy and an active paying tenure. A convoy carries silver and surplus goods, with
+  drop pods as a fallback. Use *Tribute* to suspend payment or set a light, normal or heavy rate. Rate changes
+  also have a cooldown of 15 simulated days. A heavier rate brings in more and stirs more unrest.
+  *Send a gift* calms it, and a road to your colony helps a little. A restless town warns you; past that it
   may rise, going back to its old masters or breaking free. *Release town* lets it go on good terms. The town's *Goods*
   button asks it for one kind of goods in its next payment (or lets it keep them all); it sends only what it can spare,
   and silver only when it has none.
@@ -322,8 +358,54 @@ were captured with Development mode off.
 - **Hire a war band:** pay a faction that is not hostile to you, and is already at war with one of your enemies, to
   send a war band against one of that enemy's towns. Use *Hire a war band* on the town, or the Diplomacy dialog. An
   envoy carries the silver; the price follows the band's strength, and you see the odds and the ETA first. If they
-  refuse, the silver comes home. If the band is called off before it fights, half comes back. A town the band takes
-  goes to the faction you hired, not to you.
+  refuse, the silver comes home. A qualifying cancellation can refund half the net fee. If the faction
+  you hired turns hostile, the band is lost or there is nowhere to deliver the refund, you may get nothing back.
+  The faction you hired keeps any town it takes.
+
+## Settings
+
+Open **Mod settings → Living World**. Look for each toggle under its group, sorted A–Z by translated name.
+Settings cover trade, diplomacy, parties, learning and camps. Rulers, basic prisoner tracking, demands and aid
+have no individual switch.
+
+- **Movement.** Choose *News → World map overlay → Groups on the move* or use the world map's overlay menu.
+  The Development mode layer starts off and clears when you leave Movement or reload.
+- **Arrivals wait out a quarrel.** Turn this off to let arriving groups enter without waiting for their enemies to leave.
+- **Bandit camps.** The *Bandit camp frequency* slider runs from 0× to 3× in 0.25× steps. The default 1×
+  allows two bands near colonies and six worldwide. Available towns and party slots also limit launches.
+  At 0× new launches stop and existing bands continue. Uncheck *Bandit camps* to send them home.
+  Storyteller raids keep their own schedule.
+- **Breakaways.** *Conquest and razing* governs new uprisings. Independent expansion requires
+  *Settlement economies* and *New settlements*. Held clients cannot send settlers. *Territory and borders*
+  restricts sites. Turning these settings off leaves existing colours and dispositions in place.
+- **Legends.** Switch between *The colony* and *The world* on **Chronicle → Legends**. The page has no separate
+  toggle. *History before landing* sets how many years a new world simulates before you arrive.
+- **Markets.** *Dynamic market prices* also scales some traders' stock and is required for new aid requests.
+- **Technology.** Turn off *Factions learn new ages* to freeze progress. *Reset faction tech levels* returns
+  each faction to its kind's age in the current save and leaves the checkbox unchanged.
+
+### Collection settings
+
+Enable *Notable people*, *Return the war dead* and *Parties on the world map*. Select the loose, unforbidden body
+at your surface home. Kin travel for free at peace. A trader from a third faction must visit in person and be
+at peace with both sides. The usual goodwill cost, cooldown and restrictions apply when requesting a trader by radio.
+
+Booking ends the trade visit. Leave the body in place and keep silver available until loading. Losing a group
+member before loading cancels pickup. Payment is due at loading and is nonrefundable. Bandit camps may turn
+traders back or take the body. If you abandon the colony during pickup, the party keeps the body.
+
+### Upgrading or removing the mod
+
+Keep a backup before upgrading from v0.2.0. If an old raid is still unresolved, its town may lose up to the
+original levy (the smaller of its garrison and the raid points). If a party holds a duplicate copy of a pawn,
+recovery stops. Load a backup from before the duplication.
+
+Scroll past compatibility information to the save controls. Choose *Prepare this save for removing the mod*.
+It settles envoy balances, recovers travelling colonists to a home, caravan or world custody and stops the
+simulation for this save. If preparation stops, keep the mod enabled. Provide a home or player caravan with
+room for unpaid silver, make space at home for a body and restore any missing definitions before retrying.
+Wait for confirmation, then save before removing the mod. With the mod installed, you can switch a prepared
+save back on.
 
 ## Reporting lag
 
@@ -335,9 +417,10 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
 
 - **Hospitality (Continued)** (`Orion.Hospitality`): guests come from real towns as world parties. How they were
   treated feeds into your fame there.
-- **Rimsential Spaceports (Continued)** (`zal.spaceports`): with a spaceport, spacefaring visitors and traders fly in
-  instead of walking. Upstream Spaceports has no 1.7 build yet; `tools/compat/build-spaceports-1.7.sh` builds one from
-  its source. Details: [docs/compat-hospitality-spaceports.md](docs/compat-hospitality-spaceports.md).
+- **Rimsential Spaceports (Continued)** (`zal.spaceports`). At a spaceport, some spacefaring groups may arrive
+  by shuttle depending on how Spaceports handles the visit. Upstream Spaceports has no 1.7 build yet.
+  `tools/compat/build-spaceports-1.7.sh` builds one from its source.
+  See [docs/compat-hospitality-spaceports.md](docs/compat-hospitality-spaceports.md).
 - **Vanilla Outposts Expanded** (`vanillaexpanded.outposts`): compatible; outposts keep their tile on the border map, NPC
   towns are never founded on or next to them. Outpost occupants don't count toward the colony's strength.
 - **Vanilla Base Generation Expanded, VFE Medieval 2 / Classical** (KCSG towns): town maps follow the town's strength,
@@ -368,14 +451,9 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
 - **DPA:** Living World's hot paths in the Modder tab. **RimHUD:** add "Living World" in its layout editor for a pawn's origin and story.
 - Tested together (smoke, no errors from Living World; the known upstream errors are listed in docs/compat-hospitality-spaceports.md): VEF, VFE Empire/Tribals/Pirates/Deserters, VTE, VEE, VRE Saurid/Hussar, Smarter
   Visitors, Roads of the Rim, Map Preview.
-- Other mods that replace the vanilla raid, trader or visitor incident workers: Living World detects them, keeps
-  their behaviour, only skips the "travel on the world map" part, and names them in its settings and in the start-up letter.
+- Living World preserves other mods' replacement incident workers and reports them at startup and in settings.
+  Walking dispatch, trader town selection and family invitations may be unavailable.
 - Odyssey: only surface settlements take part. Colonies off the surface get vanilla arrivals.
-- Every subsystem can be switched off in the mod settings, including *Factions learn new ages* (off: no faction
-  advances further; the ages already learned stay) and *Bandit camps* (off: no camp is made, those standing go home). *Reset faction tech levels* sets every faction back to its kind's
-  age in the running save (a confirmation says what stays); it does not change the checkbox. To remove the mod from a running save, use *Prepare this save
-  for removing the mod* in settings, then save. It switches off the simulation for that save and recovers colonists
-  traveling with mod parties to the colony, a player caravan or safe world custody.
 
 ## Building
 
@@ -450,9 +528,11 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `outposts` | Vanilla Outposts Expanded: no town is founded on or next to an outpost, outposts keep their tile in the territory and survive save/load, raids unaffected |
 | `roadtrade` | a player caravan trades with merchants on the road |
 | `traffic` | world traffic: NPC visits (launch, save/load, arrival, return, no leak), the gates and their random draws, the peaceful budget, the level multiplier, the road range, goodwill and Chronicle limits, the shared faith cap, and the injected faults (path budget, destination lost, a fault in the arrival); every plan also logs a `traffic` metrics line (live parties by kind, launches, path work) |
+| `auditfix` | passenger health and custody, paused loads, duplicate faction balances and automatic road encounters (windowed) |
 | `intercept` | a player caravan meets a war band (encounter maps need a windowed run: `RW_WINDOWED=1`) |
 | `refugees` | a nearby disaster sends refugees (vanilla lodger quest, Royalty) |
 | `demands` | tribute: refusing or ignoring it starts a vendetta, paying uses silver on the map and keeps that faction's raids away; war request rewards; per-save removal switch |
+| `courier` | collection of requested war dead, pickup jobs, payment, custody, travel, reload and removal |
 | `prisoners` | captives (ransom, death in captivity, release), visitors' pleas, mercenary contracts, kin, blood feuds (sworn, hunted, ended, avenged, blood price, warnings), careers (merchant princes, dread warlords, retirement) hostages (the shield, renewing offers, peace for a return, rescue and breakout, escape, sale, kidnap, save/load) colonists abroad (teach, learn, the call home), bounties (riders, posting, kill, hand-over, ends, save/load) and war dead (the request, the ask, the command, the return and what it eases, a feud laid down or softened, lost and lapsed requests, the way into enemy country, save/load) |
 | `ages` | raider weapons of a faction's learned age, a faction advancing and its old ways splitting off, a new people arriving, a deposed house leading a breakaway, a frozen faction not advancing (day, capture, teaching), the tech reset and its population clamp |
 | `diplomacy` | the colony's envoys: peace, tribute, call to arms (forced answers), and one envoy walking there and back; ruling houses; hiring a war band |

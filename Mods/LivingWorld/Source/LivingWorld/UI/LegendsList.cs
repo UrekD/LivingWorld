@@ -1,0 +1,152 @@
+using System.Collections.Generic;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+
+namespace LivingWorld
+{
+    /// <summary>
+    /// The scrolling list of <see cref="LegendRow"/>s: a row's height measured once per (record, text) and width bucket, so a new filter only sums what it already knows;
+    /// only the rows in view drawn, the scroll area sized to the true height. Clicks come back as a result (the page acts after the scroll view ends, as the colony view does for its Show-town buttons).
+    /// </summary>
+    internal sealed class LegendsList
+    {
+        internal struct Result
+        {
+            public int faction;
+            public DestroyedSettlement ruin;
+            public string toggle;
+        }
+
+        /// <summary>How many rows the last frame drew (read by the tour only).</summary>
+        internal static int RowsDrawn;
+
+        private const float HeaderHeight = 28f, EntryPad = 4f, LinkWidth = 140f, IndentWidth = 22f, Gutter = 8f;
+        private IReadOnlyList<LegendRow> measuredFor;
+        private int measuredBucket = -1;
+        private float[] offsets = System.Array.Empty<float>();
+        private readonly Dictionary<(int id, int indent, string text), float> heights = new Dictionary<(int, int, string), float>();
+        private int heightsBucket = -1;
+        private const int HeightsCap = 20000;
+
+        /// <summary>How many row heights were measured with the font (a re-select of rows already measured must not raise it).</summary>
+        internal int Measured { get; private set; }
+
+        /// <summary>
+        /// The ruin to jump to for a Ruin record: only while a destroyed settlement still stands on its tile and belongs to the record's people (a razed town's ruin takes
+        /// the loser's faction; a tile id alone says nothing: it can be resettled and razed again).
+        /// </summary>
+        internal static DestroyedSettlement RuinAt(LegendRecord r) =>
+            r != null && r.kind == LegendKind.Ruin && r.tile >= 0 && Find.WorldObjects?.DestroyedSettlementAt(new PlanetTile(r.tile)) is { Spawned: true } ruin
+            && r.factionA >= 0 && ruin.Faction?.loadID == r.factionA ? ruin : null;
+
+        private static float TextWidth(float width, int indent) => width - Gutter * 2f - indent * IndentWidth - 2f * (LinkWidth + 4f);
+
+        /// <summary>Lays the rows out for the width. <paramref name="calc"/> replaces the font's text height (the checks').</summary>
+        internal void Measure(IReadOnlyList<LegendRow> rows, float width, System.Func<string, float, float> calc = null)
+        {
+            int bucket = Mathf.RoundToInt(width / 4f);
+            if (ReferenceEquals(rows, measuredFor) && bucket == measuredBucket) return;
+            measuredFor = rows;
+            measuredBucket = bucket;
+            if (bucket != heightsBucket || heights.Count > HeightsCap)
+            {
+                heights.Clear();
+                heightsBucket = bucket;
+            }
+            calc ??= Text.CalcHeight;
+            offsets = new float[rows.Count + 1];
+            bool wrap = Text.WordWrap;
+            GameFont font = Text.Font;
+            Text.Font = GameFont.Small;
+            Text.WordWrap = true;
+            float y = 0f;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                offsets[i] = y;
+                LegendRow row = rows[i];
+                if (row.IsHeader) y += HeaderHeight;
+                else
+                {
+                    var key = (row.record.id, row.indent, row.text);
+                    if (!heights.TryGetValue(key, out float h))
+                    {
+                        Measured++;
+                        heights[key] = h = Mathf.Max(24f, calc(row.text, TextWidth(width, row.indent))) + EntryPad;
+                    }
+                    y += h;
+                }
+            }
+            offsets[rows.Count] = y;
+            Text.WordWrap = wrap;
+            Text.Font = font;
+        }
+
+        /// <summary>Draws the rows in view. <paramref name="sink"/> (the tour) collects the text of every row drawn.</summary>
+        internal Result Draw(Rect outer, LegendView view, IReadOnlyList<LegendRow> rows, ref Vector2 scroll, List<string> sink = null)
+        {
+            var result = new Result { faction = -1 };
+            float width = outer.width - 16f;
+            Measure(rows, width);
+            float total = offsets[rows.Count];
+            scroll.y = Mathf.Clamp(scroll.y, 0f, Mathf.Max(0f, total - outer.height));
+            Widgets.BeginScrollView(outer, ref scroll, new Rect(0f, 0f, width, total));
+            var (first, last) = LegendView.VisibleRange(offsets, scroll.y, outer.height);
+            RowsDrawn = last - first;
+            bool wrap = Text.WordWrap;
+            Text.WordWrap = true;
+            for (int i = first; i < last; i++)
+            {
+                LegendRow row = rows[i];
+                var rect = new Rect(0f, offsets[i], width, offsets[i + 1] - offsets[i]);
+                if (row.IsHeader)
+                {
+                    Widgets.DrawHighlight(rect.ContractedBy(1f));
+                    string label = (row.collapsed ? "+ " : "- ") + row.label + $"  ({row.count})";
+                    Text.Anchor = TextAnchor.MiddleLeft;
+                    Widgets.Label(new Rect(rect.x + Gutter, rect.y, rect.width - Gutter, rect.height), label);
+                    Text.Anchor = TextAnchor.UpperLeft;
+                    // A people's header carries its link; the click on the rest of the header folds it.
+                    var fold = rect;
+                    int headLink = view.LinkFor(row);
+                    if (headLink >= 0)
+                    {
+                        fold.xMax -= LinkWidth + 2f * Gutter;
+                        var button = new Rect(rect.xMax - Gutter - LinkWidth, rect.y + 1f, LinkWidth, rect.height - 2f);
+                        string name = row.linkName.NullOrEmpty() ? "?" : row.linkName;
+                        if (Widgets.ButtonText(button, name.Truncate(LinkWidth - 12f), doMouseoverSound: false)) result.faction = headLink;
+                        TooltipHandler.TipRegion(button, "LW_Legends_LinkTip".Translate(name));
+                    }
+                    if (Widgets.ButtonInvisible(fold, doMouseoverSound: false)) result.toggle = row.key;
+                    sink?.Add(row.label);
+                    continue;
+                }
+                if (i % 2 == 0) Widgets.DrawLightHighlight(rect);
+                float x = Gutter + row.indent * IndentWidth;
+                Widgets.Label(new Rect(x, rect.y + 2f, TextWidth(width, row.indent) + Gutter, rect.height - 2f), row.text);
+                sink?.Add(row.text);
+                float right = rect.xMax - Gutter;
+                int link = view.LinkFor(row);
+                if (link >= 0)
+                {
+                    var button = new Rect(right - LinkWidth, rect.y + 1f, LinkWidth, Mathf.Min(26f, rect.height - 2f));
+                    string name = row.record.nameA.NullOrEmpty() ? "?" : row.record.nameA;
+                    if (Widgets.ButtonText(button, name.Truncate(LinkWidth - 12f), doMouseoverSound: false)) result.faction = link;
+                    TooltipHandler.TipRegion(button, "LW_Legends_LinkTip".Translate(name));
+                }
+                right -= LinkWidth + 4f;
+                if (row.record.kind == LegendKind.Ruin && RuinAt(row.record) is DestroyedSettlement ruin)
+                {
+                    var button = new Rect(right - LinkWidth, rect.y + 1f, LinkWidth, Mathf.Min(26f, rect.height - 2f));
+                    string place = row.record.place.NullOrEmpty() ? "?" : row.record.place;
+                    if (Widgets.ButtonText(button, "LW_Legends_ShowRuin".Translate(), doMouseoverSound: false)) result.ruin = ruin;
+                    TooltipHandler.TipRegion(button, "LW_Legends_ShowRuinTip".Translate(place));
+                }
+            }
+            Text.WordWrap = wrap;
+            Widgets.EndScrollView();
+            return result;
+        }
+    }
+}

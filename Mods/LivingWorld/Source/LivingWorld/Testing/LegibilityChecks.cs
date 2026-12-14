@@ -98,7 +98,6 @@ namespace LivingWorld.Testing
             public MatterKind kind;
             public int tick, id, id2, id3;
             public GlobalTargetInfo target;
-            public string snapshot;
         }
 
         private static readonly List<Fab> fabs = new List<Fab>();
@@ -109,15 +108,15 @@ namespace LivingWorld.Testing
         private static void WithRecords(string name, Action body)
         {
             LivingWorldComponent comp = Comp;
-            townA = towns[0];
-            townB = towns.First(s => s.Faction != townA.Faction);
+            townA = towns.First(s => !s.Faction.HostileTo(Faction.OfPlayer));
+            townB = towns.First(s => s.Faction.HostileTo(townA.Faction) && s.Faction.HostileTo(Faction.OfPlayer));
             Faction hirer = townA.Faction;
             Map home = Neighbourhood.Home;
             fabNow = Find.TickManager.TicksGame;
             int now = fabNow, day = GenDate.TicksPerDay;
             fabs.Clear();
-            var aid = new AidRequest { id = comp.NextId(), settlementId = townA.ID, settlementName = townA.Label, commodity = Commodities.All[0], wanted = 300f, delivered = 100f, deadlineTicks = now + 5 * day };
-            var orphan = new AidRequest { id = comp.NextId(), settlementId = -987654, settlementName = Mark + " vanished town", commodity = Commodities.All[0], wanted = 80f, delivered = 0f, deadlineTicks = now + 7 * day };
+            var aid = new AidRequest { id = comp.NextId(), settlementId = townA.ID, issuerFactionId = townA.Faction.loadID, settlementName = townA.Label, commodity = Commodities.All[0], wanted = 300f, delivered = 100f, deadlineTicks = now + 5 * day };
+            var orphan = new AidRequest { id = comp.NextId(), settlementId = -987654, issuerFactionId = townA.Faction.loadID, settlementName = Mark + " vanished town", commodity = Commodities.All[0], wanted = 80f, delivered = 0f, deadlineTicks = now + 7 * day };
             WarRequest war = null;
             var feudFig = new Figure();
             var orderFig = new Figure();
@@ -132,7 +131,10 @@ namespace LivingWorld.Testing
                 comp.aidRequests.Add(aid);
                 comp.aidRequests.Add(orphan);
                 fabs.Add(new Fab { name = "aid", kind = MatterKind.Aid, tick = aid.deadlineTicks, id = aid.id, target = new GlobalTargetInfo(townA) });
-                fabs.Add(new Fab { name = "orphan aid", kind = MatterKind.Aid, tick = orphan.deadlineTicks, id = orphan.id, target = GlobalTargetInfo.Invalid, snapshot = orphan.settlementName });
+                Expect(RowOf(OpenMatters.Build(now), MatterKind.Aid, orphan.id) == null, "orphan aid was listed");
+                aid.issuerFactionId = -1;
+                Expect(RowOf(OpenMatters.Build(now), MatterKind.Aid, aid.id) == null, "unknown issuer aid was listed");
+                aid.issuerFactionId = townA.Faction.loadID;
                 war = Demands.AddWarRequest(hirer, townB, 400, 2);
                 fabs.Add(new Fab { name = "war request", kind = MatterKind.WarRequest, tick = war.deadlineTicks, id = townB.ID, id2 = war.askerId, id3 = comp.warRequests.IndexOf(war), target = new GlobalTargetInfo(townB) });
                 orderFig = new Figure
@@ -249,7 +251,6 @@ namespace LivingWorld.Testing
                 Expect(m.dueTick == f.tick, $"{c}: the {f.name} row is due at {m.dueTick}, expected {f.tick}");
                 Expect(!string.IsNullOrEmpty(m.what), $"{c}: the {f.name} row has no text");
                 if (f.name == "aid") Expect(Plain(m.what).Contains("200") && !Plain(m.what).Contains("300"), $"{c}: the aid row reads '{m.what}': it must show the 200 silver still to deliver, not the 300 asked");
-                if (f.snapshot != null) Expect(Plain(m.what).Contains(Plain(f.snapshot)), $"{c}: the orphan aid row reads '{m.what}': it must name '{f.snapshot}'");
             }
             // Their order is the order of their sort ticks (no tick last, then the kind, then the id), which is not the order of the kinds.
             Func<Fab, (int, int, int, int, int)> order = f => (f.tick < 0 ? int.MaxValue : f.tick, (int)f.kind, f.id, f.id2, f.id3);
@@ -339,7 +340,7 @@ namespace LivingWorld.Testing
                 }
             }
             // A record past its deadline reads overdue and urgent; a commission past its day of delivery is on its way to lapsing, then overdue.
-            var pastAid = new AidRequest { id = comp.NextId(), settlementId = townA.ID, settlementName = townA.Label, commodity = Commodities.All[0], wanted = 60f, delivered = 0f, deadlineTicks = now - day };
+            var pastAid = new AidRequest { id = comp.NextId(), settlementId = townA.ID, issuerFactionId = townA.Faction.loadID, settlementName = townA.Label, commodity = Commodities.All[0], wanted = 60f, delivered = 0f, deadlineTicks = now - day };
             var lapsing = new Figure { id = comp.NextId(), role = FigureRole.Merchant, factionId = townA.Faction.loadID, homeId = townA.ID, homeName = townA.Label, name = Mark + " lapsing", commissionDef = ThingDefOf.Steel, commissionCount = 5, commissionPrice = 10, commissionDue = now - day };
             var lapsed = new Figure { id = comp.NextId(), role = FigureRole.Merchant, factionId = townA.Faction.loadID, homeId = townA.ID, homeName = townA.Label, name = Mark + " lapsed", commissionDef = ThingDefOf.Steel, commissionCount = 5, commissionPrice = 10, commissionDue = now - (Commissions.DueDays + 1) * day };
             comp.aidRequests.Add(pastAid);
@@ -350,7 +351,7 @@ namespace LivingWorld.Testing
                 List<Matter> all = OpenMatters.Build(now);
                 string overdue = "LW_Matter_Overdue".Translate().Resolve();
                 Matter a = RowOf(all, MatterKind.Aid, pastAid.id), l1 = RowOf(all, MatterKind.Commission, lapsing.id), l2 = RowOf(all, MatterKind.Commission, lapsed.id);
-                Expect(a != null && a.due == overdue && a.urgent && a.dueTick == pastAid.deadlineTicks, $"{c}: an aid request past its deadline reads '{a?.due}' (urgent {a?.urgent}, due {a?.dueTick}), expected '{overdue}', urgent, due {pastAid.deadlineTicks}");
+                Expect(a == null, $"{c}: an aid request past its deadline was listed");
                 int lapse = lapsing.commissionDue + Commissions.DueDays * day;
                 string lapses = "LW_Matter_Lapses".Translate(Mathf.Max(0, lapse - now).ToStringTicksToPeriod(allowSeconds: false)).Resolve();
                 Expect(l1 != null && l1.due == lapses && l1.dueTick == lapse && !l1.urgent, $"{c}: a commission past its day reads '{l1?.due}' (due {l1?.dueTick}, urgent {l1?.urgent}), expected '{lapses}', due {lapse}, not urgent");
@@ -470,12 +471,17 @@ namespace LivingWorld.Testing
             int builds = page.mattersBuilds, count = page.matters.Count + page.mattersMore;
             page.Refresh(log, now, real + 5f);
             Expect(page.mattersBuilds == builds, $"{c}: the page's second draw in the same hour, with the chronicle as it was, built the matters again");
-            var extra = new AidRequest { id = comp.NextId(), settlementId = townA.ID, settlementName = townA.Label, commodity = Commodities.All[0], wanted = 50f, delivered = 0f, deadlineTicks = now + 9 * GenDate.TicksPerDay };
+            var extra = new AidRequest { id = comp.NextId(), settlementId = townA.ID, issuerFactionId = townA.Faction.loadID, settlementName = townA.Label, commodity = Commodities.All[0], wanted = 50f, delivered = 0f, deadlineTicks = now + 9 * GenDate.TicksPerDay };
             comp.aidRequests.Add(extra);
             try
             {
                 page.Refresh(log, now, real + 6f);
-                Expect(page.mattersBuilds == builds, $"{c}: a record that no chronicle entry announced made the page build the matters within the hour");
+                Expect(page.mattersBuilds == builds + 1, $"{c}: new aid was stale within the hour");
+                builds++;
+                extra.delivered++;
+                page.Refresh(log, now, real + 6.1f);
+                Expect(page.mattersBuilds == builds + 1, $"{c}: partial credit did not bypass the throttle");
+                builds++;
                 log.Revision++; // what a delivery, a completed request or a siege's outcome does to the chronicle
                 page.Refresh(log, now, real + 7f);
                 Expect(page.mattersBuilds == builds + 1, $"{c}: a chronicle change within the game hour did not rebuild the matters ({page.mattersBuilds - builds} builds)");

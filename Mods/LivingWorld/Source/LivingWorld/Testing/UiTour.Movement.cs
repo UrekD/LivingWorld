@@ -1,0 +1,914 @@
+using System;
+using Stopwatch = System.Diagnostics.Stopwatch;
+using System.Collections.Generic;
+using System.Linq;
+using System.Xml.Linq;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+using static LivingWorld.Testing.MovementChecks;
+
+namespace LivingWorld.Testing;
+
+public static partial class UiTour
+{
+    // Exercise accumulated counters and fixture cleanup without running the unrelated gallery.
+    private static void SelectMovementSequence()
+    {
+        steps.RemoveAll(s => s.name is not ("movement-jump" or "movement-debug" or "movement-orbit" or "movement-300"));
+        Require(steps.Count >= 3, "movement sequence requires development mode");
+        (firstTraceStep, endTraceStep) = (0, steps.Count);
+    }
+
+    static partial void AddMovementSteps(List<(string, Action)> steps)
+    {
+        if (Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_CAPTURE") != "1")
+            steps.Add(("audit-debug", () => nextFrame = () => StartMovement("debug", audit: true)));
+        foreach (string name in new[] { "menu", "map", "jump", "debug", "orbit", "300", "upgrade", "reopen", "prepared" })
+        {
+            if (name is "upgrade" or "reopen" or "prepared" && AutoTest.LoadSaveName == null) continue;
+            if (name is "debug" or "300" && Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_CAPTURE") == "1") continue;
+            if (name == "orbit" && !ModsConfig.OdysseyActive) continue;
+            steps.Add(("movement-" + name, () => nextFrame = () => StartMovement(name)));
+        }
+    }
+
+    private static void StartMovement(string name, bool audit = false)
+    {
+        bool loaded = AutoTest.LoadSaveName != null;
+        if ((!loaded && !AutoTest.BridgeFiredForTour) || LongEventHandler.AnyEventNowOrWaiting)
+        {
+            nextFrame = () => StartMovement(name, audit);
+            return;
+        }
+        var speed = Find.TickManager.CurTimeSpeed;
+        var settings = LivingWorldMod.Stored;
+        var original = (settings.overlayMode, Prefs.DevMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons);
+        bool world = WorldRendererUtility.WorldSelected;
+        var restoreSelection = RoadChecks.PreserveRoadSelection(Find.World.UI);
+        int tick = Find.TickManager.TicksGame;
+        Fixture f = null;
+        Letter letter = null;
+        Alert alert = null;
+        List<Alert> alerts = null;
+        FloatMenu menu = null;
+        var camera = Find.WorldCameraDriver;
+        var desired = AccessTools.Field(typeof(WorldCameraDriver), "desiredAltitude");
+        var pose = (camera.sphereRotation, camera.altitude, desired.GetValue(camera));
+        bool training = Prefs.AdaptiveTrainingEnabled;
+        HoldTraceFixture(() =>
+        {
+            try
+            {
+                if (menu?.IsOpen == true) menu.Close(false);
+                if (letter != null) Find.LetterStack.LettersListForReading.Remove(letter);
+                if (alert != null) alerts.Remove(alert);
+                f?.Dispose();
+                Require(tick == Find.TickManager.TicksGame, "movement tick drift");
+            }
+            finally
+            {
+                MovementChecks.Layer()?.ResetMovement();
+                (settings.overlayMode, Prefs.DevMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons) = original;
+                camera.sphereRotation = pose.sphereRotation;
+                camera.altitude = pose.altitude;
+                desired.SetValue(camera, pose.Item3);
+                Prefs.AdaptiveTrainingEnabled = training;
+                movementObserver = null;
+                endMovementFrame = null;
+                measure?.Report();
+                measure = null;
+                restoreSelection();
+                if (!world) CameraJumper.TryHideWorld();
+                Find.TickManager.CurTimeSpeed = speed;
+            }
+        });
+        WorldParty oldParty = null;
+        if (audit && loaded)
+            Require(speed == TimeSpeed.Paused && !MovementChecks.Layer().Snapshot.ShowDebug, "debug enabled on load");
+        if (loaded && !audit)
+        {
+            Require(speed == TimeSpeed.Paused && settings.overlayMode == (name == "upgrade" ? WorldOverlayMode.Borders : Mode), "load mode/speed");
+            var game = XDocument.Load(GenFilePaths.FilePathForSavedGame(AutoTest.LoadSaveName)).Root.Element("game");
+            Require((int)game.Element("tickManager").Element("ticksGame") == tick, "a tick elapsed during load");
+            if (name != "prepared")
+            {
+                // The archived v0.2.0 fixture has a returning visitor. Select by saved values, independently of the overlay.
+                var old = game.Descendants("li").First(e => (string)e.Attribute("Class") == "LivingWorld.WorldParty"
+                    && (string)e.Element("kind") == "LW_Visitors" && (string)e.Element("phase") == "Returning");
+                oldParty = WorldParty.All.Single(p => p.ID == (int)old.Element("ID"));
+                Require(oldParty.kind.defName == (string)old.Element("kind") && oldParty.Tile.ToString() == (string)old.Element("tile") &&
+                    oldParty.phase.ToString() == ((string)old.Element("phase") ?? "Outbound"), "saved party changed");
+                Log.Message($"[LivingWorld:movement] saved {tick} {oldParty.ID} {oldParty.kind.defName} {oldParty.Tile} {oldParty.phase} mode={(int)settings.overlayMode}");
+                if (name == "upgrade") WorldOverlay.MenuEntries().Last().action();
+                Require(System.IO.Directory.GetFiles(GenFilePaths.ConfigFolderPath, "Mod_*.xml")
+                    .Any(path => System.IO.File.ReadAllText(path).Contains("<overlayMode>7</overlayMode>")), "persisted mode missing");
+            }
+        }
+        Prefs.AdaptiveTrainingEnabled = false;
+        Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        Find.MainTabsRoot.EscapeCurrentTab(false);
+        Find.PlaySettings.showImportantExpandingIcons = DebugViewSettings.drawWorldObjects = true;
+        CameraJumper.TryShowWorld();
+        Find.WorldSelector.ClearSelection();
+        PlanetLayer.Selected = Find.WorldGrid.Surface;
+        BuildTourWorld();
+        void Stage()
+        {
+            if (!Find.WorldInterface.everReset || !Find.WorldCamera.gameObject.activeInHierarchy || LongEventHandler.AnyEventNowOrWaiting)
+            {
+                nextFrame = Stage;
+                return;
+            }
+            Find.WorldSelector.ClearSelection(); // The first world camera reset selects the home tile.
+            WorldObject focus = null, flight = null;
+            if (!loaded || audit)
+            {
+                f = new Fixture();
+                focus = f.Party(LWPartyDefOf.LW_Merchants);
+                if (audit) f.Party(LWPartyDefOf.LW_Envoy);
+                if (name is "debug" or "jump")
+                {
+                    letter = LetterMaker.MakeLetter("Movement test", "Movement test", LetterDefOf.NeutralEvent);
+                    Find.LetterStack.LettersListForReading.Add(letter);
+                    alerts = (List<Alert>)AccessTools.Field(typeof(AlertsReadout), "activeAlerts").GetValue(Find.Alerts);
+                    alert = new Alert_Custom { label = "Movement test", explanation = "Movement test", report = true };
+                    alert.Recalculate();
+                    alerts.Add(alert);
+                    if (name == "jump") Find.WorldSelector.Select(f.A, false);
+                }
+                if (name is "map" or "debug" or "300")
+                {
+                    var camp = f.Party(LWPartyDefOf.LW_WarBand, Camps.Camp, f.Far);
+                    camp.Tile = name == "map" ? NearbyCamp(f.A.Tile) : f.B.Tile;
+                    f.Party(LWPartyDefOf.LW_WarBand, Camps.ClearCamp).Tile = Find.CurrentMap.Tile;
+                    f.Records(f.B);
+                }
+                if (name is "jump" or "300")
+                    for (int i = 1; i < (name == "300" ? 300 : 40); i++)
+                        f.Party(LWPartyDefOf.LW_Merchants, goal: f.Far);
+                if (name is "map" or "jump") flight = f.Flight("TravellingTransporters", PlanetLayer.Selected);
+                if (name == "map")
+                {
+                    ((TravellingTransporters)flight).destinationTile = Find.CurrentMap.Tile;
+                    AccessTools.Field(flight.GetType(), "traveledPct").SetValue(flight, .5f);
+                }
+                if (name == "orbit")
+                {
+                    focus = flight = f.Flight("Gravship", Find.WorldGrid.PlanetLayers.Values.OfType<OrbitLayer>().First());
+                    PlanetLayer.Selected = flight.Tile.Layer;
+                    BuildTourWorld();
+                }
+                WorldOverlay.ApplyMode(settings, Mode, null, true);
+            }
+            else if (name != "prepared") focus = oldParty;
+            else Require(LivingWorldComponent.Instance.preparedForRemoval && !WorldOverlay.ButtonVisible, "unprepared");
+            Find.WorldCameraDriver.ResetAltitude();
+            Find.WorldCameraDriver.JumpTo(focus?.DrawPos ?? Find.CurrentMap.Parent.DrawPos);
+            var layer = MovementChecks.Layer();
+            Require(layer != null, $"movement-{name} fixture established but Surface movement layer missing");
+            if (name == "menu")
+            {
+                var entries = WorldOverlay.MenuEntries();
+                Require(entries.Last().ticked && entries.Count(x => x.ticked) == 1, "menu check");
+                var options = WorldOverlay.MenuOptions();
+                Require(options.Last().Label.Contains(WorldOverlay.ModeLabel(Mode).CapitalizeFirst()), "movement label");
+                menu = new FloatMenu(options) { vanishIfMouseDistant = false };
+                Find.WindowStack.Add(menu);
+            }
+            ExpectTraceRepaint(layer, rows => name == "prepared" ? rows.Count == 0 : rows.Contains(WorldOverlay.ModeLabel(Mode).CapitalizeFirst()));
+            ObserveMovement(layer, name, focus, flight, f, menu, letter, alert);
+        }
+        nextFrame = Stage;
+    }
+
+    private static void BuildTourWorld()
+    {
+        // Initialise all visible layers together. Some renderers (e.g. clouds)
+        // need materials prepared before their first Render call.
+        var timer = Stopwatch.StartNew();
+        Find.World.renderer.RegenerateAllLayersNow();
+        // Exclude only the synchronous terrain/material build. Keep the 60 s deadline for the actual scene.
+        nextAt += (float)timer.Elapsed.TotalSeconds;
+        Log.Message($"[LivingWorld:movement] generated world layers in {timer.ElapsedMilliseconds} ms");
+    }
+
+    private static Action<WorldDrawLayer_LWMovement, IReadOnlyList<string>, Rect> movementObserver;
+    private static void ObserveMovement(WorldDrawLayer_LWMovement layer, string name, WorldObject focus, WorldObject flight, Fixture f, FloatMenu menu, Letter letter, Alert alert)
+    {
+        int phase = 0, last = -1;
+        long before = layer.Geometry.Builds;
+        var s = layer.Snapshot;
+        var harmony = new Harmony("urekd.livingworld.test.uitour");
+        var root = AccessTools.Method(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI));
+        if (!Harmony.GetPatchInfo(root).Postfixes.Any(p => p.PatchMethod.Name == nameof(MovementFrameEnd)))
+            harmony.Patch(root, postfix: new HarmonyMethod(typeof(UiTour), nameof(MovementFrameEnd)));
+        int settled = 0, verified = -1;
+        long paintedRevision = -1;
+        long ordinary = layer.PublicSubmissions, diagnostics = layer.DebugSubmissions;
+        long hiddenSamples = 0;
+        MovementClick stale = default;
+        int previousFrame = -1;
+        int initialErrors = AutoTest.ErrorCount;
+        int expectedTick = Find.TickManager.TicksGame;
+        endMovementFrame = () =>
+        {
+            if (previousFrame == Time.frameCount) return;
+            previousFrame = Time.frameCount;
+            if (Find.TickManager.TicksGame != expectedTick || AutoTest.ErrorCount != initialErrors)
+            {
+                endMovementFrame = null;
+                nextFrame = () => throw new InvalidOperationException("Movement tour tick drift or logged error");
+                return;
+            }
+            // Dispatch test input after the real world GUI and window stack finish painting.
+            if (s.Legend.PaintedFrame == Time.frameCount)
+            {
+                measure?.RepeatWidgets(s);
+                movementObserver?.Invoke(layer, s.Legend.VisibleRows, s.Legend.Panel);
+            }
+            bool active = WorldDrawLayer_LWMovement.ViewActive;
+            if (!waitingForRepaint)
+                Require(active && (name == "prepared" || verified == Time.frameCount) && paintedRevision == s.Revision, $"movement-{name} scene lost during dwell");
+            if (name == "debug" && phase is >= 9 and <= 11 && !WorldRendererUtility.WorldSelected && last != Time.frameCount)
+            {
+                Require(s.Legend.PaintedFrame < 0 && s.Legend.Panel.width == 0 && s.Samples == hiddenSamples, "hidden hits or sampling");
+                if (phase == 9) Prefs.DevMode = false;
+                else
+                {
+                    Require(!s.ShowDebug && s.DebugEntries.Count == 0, "hidden DevMode revocation");
+                    if (phase == 10) Prefs.DevMode = true;
+                    else Require(CameraJumper.TryShowWorld(), "world did not reopen");
+                }
+                phase++;
+            }
+            if (!active) return;
+            if (name == "prepared")
+            {
+                Require(WorldOverlay.Mode == WorldOverlayMode.Off && !WorldOverlay.ButtonVisible &&
+                    s.Samples == 0 && s.Entries.Count == 0 && s.DebugEntries.Count == 0 && layer.Uploads == 0 &&
+                    layer.PublicSubmissions + layer.DebugSubmissions == 0 && s.Legend.PaintedFrame < 0, "prepared output");
+                verified = Time.frameCount;
+                paintedRevision = s.Revision;
+                if (++settled >= 3) TraceRepaint(layer, Array.Empty<string>());
+            }
+            if (name == "debug" && phase == 8 && last != Time.frameCount && WorldOverlay.Mode == WorldOverlayMode.Off)
+            {
+                Require(!layer.DebugDrawn && !s.ShowDebug && s.Legend.PaintedFrame != Time.frameCount, "mode revocation");
+                Require(layer.DebugSubmissions == diagnostics, "debug submitted after mode exit");
+                WorldOverlay.ApplyMode(LivingWorldMod.Stored, Mode, null, true);
+            }
+            measure?.EndFrame(layer);
+        };
+        if (name == "300") measure = new CostTrace(f, layer);
+        movementObserver = (actual, rows, panel) =>
+        {
+            if (layer != actual || last == Time.frameCount || PlanetLayer.Selected != focus.Tile.Layer || steps[step].name != "movement-" + name) return;
+            last = Time.frameCount;
+            long publicDelta = layer.PublicSubmissions - ordinary, debugDelta = layer.DebugSubmissions - diagnostics;
+            (ordinary, diagnostics) = (layer.PublicSubmissions, layer.DebugSubmissions);
+            if (rows.Count == 0 || s.Legend.PaintedFrame != last) return;
+            var gate = s.ReadGate(PlanetLayer.Selected, true);
+            Require(s.Current(gate) && s.Legend.PaintedRevision == s.Revision && rows.Contains(WorldOverlay.ModeLabel(Mode).CapitalizeFirst()),
+                "wrong painted snapshot");
+            var batches = layer.Geometry.Batches;
+            Require(publicDelta == batches.Count(b => !b.Debug) && debugDelta == batches.Count(b => b.Debug)
+                && layer.PublicDrawn == (publicDelta > 0) && layer.DebugDrawn == (debugDelta > 0), $"wrong submitted passes {publicDelta}+{debugDelta}");
+            if (letter != null)
+                Require(Find.LetterStack.LettersListForReading.Contains(letter) && alert.Active && Find.Alerts.AlertsHeight > 0
+                    && !Find.WorldRoutePlanner.Active && panel.xMax <= UI.screenWidth - Alert.Width, "panel covers or activated world controls");
+            if (name != "debug" && (s.IndexOf(focus, false) < 0 || !layer.PublicDrawn || rows.Count == 0)) return;
+            if (name != "debug" && name != "300" && s.ShowDebug) throw new InvalidOperationException("unexpected debug output");
+            switch (name)
+            {
+                case "menu":
+                    if (!menu.IsOpen) return;
+                    break;
+                case "map":
+                    if (s.IndexOf(flight, false) < 0 || s.ShowDebug || ExpandableWorldObjectsUtility.TransitionPct(focus) <= 0) return;
+                    var driver = Find.WorldCameraDriver;
+                    if (phase == 0)
+                    {
+                        before = layer.Geometry.Builds;
+                        driver.altitude = 220;
+                        AccessTools.Field(typeof(WorldCameraDriver), "desiredAltitude").SetValue(driver, driver.altitude);
+                        driver.ApplyMapPositionToGameObject();
+                        phase = 1;
+                        return;
+                    }
+                    if (phase == 1)
+                    {
+                        if (layer.Geometry.Builds <= before) return;
+                        driver.ResetAltitude();
+                        driver.ApplyMapPositionToGameObject();
+                        phase = 2;
+                        return;
+                    }
+                    if (layer.Geometry.Builds < before + 2) return;
+                    if (Math.Abs(Find.WorldCameraDriver.altitude - 160) > .1f || ExpandableWorldObjectsUtility.TransitionPct(focus) < .99f) return;
+                    if (phase == 2)
+                    {
+                        if (!Centred(focus)) return;
+                        Rect icon = ExpandableWorldObjectsUtility.ExpandedIconScreenRect(focus);
+                        var ring = layer.Geometry.Ranges.Single(r => !r.Debug && r.Row == s.IndexOf(focus, false));
+                        float clearance = layer.Geometry.Vertices.Skip(ring.FirstVertex).Take(ring.MarkerVertices)
+                            .Select(v => (GenWorldUI.WorldToUIPosition(v) - icon.center).magnitude).Min() - icon.size.magnitude / 2;
+                        Require(clearance >= 2, $"expanded icon coverage {clearance}");
+                        Log.Message($"[LivingWorld:movement] default altitude clearance={clearance:F1} points builds={layer.Geometry.Builds-before}");
+                        // After the centred zoom check, frame the formation left of the inset legend.
+                        driver.JumpTo(Vector3.Slerp(focus.DrawPos, Find.CurrentMap.Parent.DrawPos, .72f));
+                        phase++;
+                        return;
+                    }
+                    var viewport = new Rect(50, 95, panel.xMin - 100, UI.screenHeight - 225);
+                    foreach (var obj in f.Groups)
+                        Require(viewport.Contains(GenWorldUI.WorldToUIPosition(obj.DrawPos)), $"offscreen map subject {obj.ID}");
+                    foreach (var group in f.Groups.OfType<WorldParty>().Where(p => Camps.IsCamp(p) || Camps.IsClearing(p)))
+                        Require(!s.Entries[s.IndexOf(group, false)].Destination.Valid, "private camp destination");
+                    break;
+                case "jump":
+                    if (!MovementJumpCheck(layer, focus, flight, f.A, panel, ref phase)) return;
+                    break;
+                case "debug":
+                    if (!MovementDebugCheck(layer, rows, f, ref phase, ref hiddenSamples, ref stale)) return;
+                    break;
+                case "300":
+                    if (!measure.Ready || !layer.DebugDrawn || !s.ShowDebug) return;
+                    measure.CheckSubjects(s, layer.Geometry);
+                    if (phase == 0)
+                    {
+                        InputAt(s.Legend.Header(MovementKind.Merchants).center);
+                        phase++;
+                        return;
+                    }
+                    Require(s.Legend.VisibleRows.Count > 10, "final merchant list collapsed");
+                    break;
+                case "orbit":
+                case "upgrade":
+                case "reopen":
+                    if (!Centred(focus)) return;
+                    var kind = name == "orbit" ? MovementKind.Gravship : MovementKind.Visitors;
+                    var status = name == "orbit" ? MovementStatus.Airborne : MovementStatus.Returning;
+                    int index = s.IndexOf(focus, false);
+                    var entry = s.Entries[index];
+                    Require(!s.ShowDebug && debugDelta == 0 && entry.Position == focus.DrawPos && entry.Anchor == focus.Tile
+                        && entry.Kind == kind && entry.Status == status && layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == index && r.MarkerVertices > 0)
+                        && s.Entries.All(e => e.Anchor.Layer == PlanetLayer.Selected), "wrong saved or orbital subject");
+                    if (name == "orbit")
+                        Require(f.Groups.Where(o => o != flight).All(o => s.IndexOf(o, false) < 0), "Surface group on Orbit");
+                    if (phase == 0)
+                    {
+                        InputAt(s.Legend.Header(kind).center);
+                        phase++;
+                        return;
+                    }
+                    int ordinal = s.Entries.Take(index + 1).Count(e => e.Kind == kind);
+                    string label = "LW_Movement_Row".Translate(("LW_Movement_Kind_" + kind).Translate().Resolve(), ordinal,
+                        ("LW_Movement_Status_" + status).Translate().Resolve()).Resolve();
+                    Require(s.Legend.Jump(index).width > 0 && rows.Contains(label), "missing displayed group status");
+                    break;
+            }
+            verified = last;
+            if (waitingForRepaint) paintedRevision = s.Revision;
+            if (ExpectsTraceRepaint(layer))
+                Log.Message($"[LivingWorld:movement] {name} frame={last} layer={PlanetLayer.Selected.Def.defName} revision={s.Revision} public={layer.PublicSubmissions} debug={layer.DebugSubmissions} rows={string.Join(" | ", rows)}");
+            TraceRepaint(layer, rows);
+        };
+    }
+    private static void InputAt(Vector2 point, EventType type = EventType.MouseDown, float scroll = 0, bool used = true, int button = 0)
+    {
+        // The 1.7 GUI backend recomputes Event.mousePosition from its physical
+        // coordinates on every group push/pop, including before the letter buttons.
+        var backend = UnityStubs.Gui.GuiBackend.Current;
+        var mouse = AccessTools.Field(backend.GetType(), "physMouse");
+        var previous = mouse.GetValue(backend);
+        var screen = GUIUtility.GUIToScreenPoint(point);
+        var old = Event.current;
+        try
+        {
+            mouse.SetValue(backend, Activator.CreateInstance(mouse.FieldType, screen.x, screen.y));
+            Event.current = new Event { type = type, rawType = type, mousePosition = point, button = button, clickCount = 1, delta = new Vector2(0, scroll) };
+            Find.WorldInterface.WorldInterfaceOnGUI();
+            Require((Event.current.mousePosition - point).magnitude < 1 && (Event.current.type == EventType.Used) == used,
+                $"input {type} at {point} button={button} became {Event.current.type} at {Event.current.mousePosition}, " +
+                $"windows={Find.WindowStack.GetWindowAt(point)}/{Find.WindowStack.GetWindowAt(UI.MousePositionOnUIInverted)}");
+            Find.Alerts.AlertsReadoutOnGUI();
+            if (used)
+            {
+                Find.WorldInterface.HandleLowPriorityInput();
+                Find.WorldCameraDriver.WorldCameraDriverOnGUI();
+            }
+        }
+        finally
+        {
+            Event.current = old;
+            mouse.SetValue(backend, previous);
+        }
+    }
+
+    private static PlanetTile NearbyCamp(PlanetTile start)
+    {
+        var tile = start;
+        var neighbours = new List<PlanetTile>();
+        for (int i = 0; i < 6; i++)
+        {
+            tile.Layer.GetTileNeighbors(tile, neighbours);
+            tile = neighbours.Where(t => Find.WorldReachability.CanReach(start, t))
+                .MaxBy(t => Find.WorldGrid.ApproxDistanceInTiles(t, Find.CurrentMap.Tile));
+        }
+        return tile;
+    }
+
+    private static bool Centred(WorldObject obj) =>
+        (GenWorldUI.WorldToUIPosition(obj.DrawPos) - new Vector2(UI.screenWidth, UI.screenHeight) / 2).magnitude < 4;
+
+    private static bool MovementJumpCheck(WorldDrawLayer_LWMovement layer, WorldObject focus, WorldObject flight, Settlement selected, Rect panel, ref int phase)
+    {
+        var list = layer.Snapshot.Legend;
+        var driver = Find.WorldCameraDriver;
+        var selector = Find.WorldSelector;
+        if (Find.WindowStack.GetWindowAt(UI.MousePositionOnUIInverted) != null) return false;
+        Require(selector.SingleSelectedObject == selected && !Find.WorldInterface.inspectPane.windowRect.Overlaps(panel), "selection or inspect overlap");
+        int target = layer.Snapshot.IndexOf(focus, false);
+        if (phase == 0)
+        {
+            InputAt(list.Header(MovementKind.Merchants).center);
+            phase++;
+            return false;
+        }
+        if (phase == 1)
+        {
+            Vector2 point = list.Jump(target).center;
+            Require(panel.Contains(point), "jump offscreen");
+            var outside = new Vector2(UI.screenWidth / 2f, UI.screenHeight / 2f);
+            var padding = panel.position + Vector2.one;
+            InputAt(padding);
+            InputAt(outside, EventType.MouseUp, used:false, button:1);
+            InputAt(outside, EventType.MouseDrag);
+            var blocker = new FloatMenu(WorldOverlay.MenuOptions()) { vanishIfMouseDistant = false };
+            Find.WindowStack.Add(blocker);
+            try
+            {
+                blocker.windowRect = new Rect(point - Vector2.one * 10, blocker.InitialSize);
+                Require(Find.WindowStack.GetWindowAt(point) == blocker, "overlap");
+                var rotation = driver.sphereRotation;
+                InputAt(point, EventType.MouseUp, used:false);
+                InputAt(point, used:false);
+                Require(driver.sphereRotation == rotation, "covered jump");
+            }
+            finally { blocker.Close(false); }
+            InputAt(outside, EventType.MouseDrag, used:false);
+            InputAt(outside, EventType.MouseUp, used:false);
+            float altitude = driver.altitude;
+            var windows = Find.WindowStack.Count;
+            var corner = panel.max - Vector2.one;
+            foreach (int button in new[] { 0, 1 })
+            {
+                InputAt(corner, button:button);
+                InputAt(corner, EventType.MouseUp, button:button);
+            }
+            Require(Find.WindowStack.Count == windows && !Find.WorldRoutePlanner.Active, "world action beneath list");
+            InputAt(panel.center, EventType.ScrollWheel, 3);
+            Require(list.Offset > 0 && !selector.dragBox.active && selector.SingleSelectedObject == selected && driver.altitude == altitude, "input leak");
+            InputAt(panel.center, EventType.ScrollWheel, -30);
+            driver.JumpTo(flight.DrawPos);
+            phase++;
+            return false;
+        }
+        if (phase == 2)
+        {
+            if (Centred(focus)) return false;
+            InputAt(list.Jump(target).center);
+            phase++;
+            return false;
+        }
+        if (phase == 3)
+        {
+            if (!Centred(focus)) return false;
+            InputAt(list.Header(MovementKind.Merchants).center);
+            phase++;
+            return false;
+        }
+        if (phase == 4) { InputAt(list.Header(MovementKind.Pods).center); phase++; return false; }
+        if (phase == 5) { InputAt(list.Jump(layer.Snapshot.IndexOf(flight, false)).center); phase++; return false; }
+        return Centred(flight) && selector.SingleSelectedObject == selected && !panel.Contains(GenWorldUI.WorldToUIPosition(flight.DrawPos));
+    }
+
+    private static bool MovementDebugCheck(WorldDrawLayer_LWMovement layer, IReadOnlyList<string> rows, Fixture f,
+        ref int phase, ref long hiddenSamples, ref MovementClick stale)
+    {
+        var s = layer.Snapshot;
+        var legend = s.Legend;
+        void Toggle()
+        {
+            var point = legend.Toggle.center;
+            Require(legend.Toggle.width > 0, "missing debug toggle");
+            InputAt(point);
+            InputAt(point, EventType.MouseUp); // No Render or new rows between press and release.
+            InputAt(point, EventType.MouseDrag, used:false);
+        }
+        void Disarmed()
+        {
+            Require(!s.ShowDebug && !layer.DebugDrawn && layer.PublicDrawn && s.DebugEntries.Count == 0 &&
+                rows.All(t => !t.Contains("[DEBUG]") || Prefs.DevMode && t == "LW_Movement_DebugToggle".Translate().Resolve()),
+                "diagnostic output while disarmed");
+        }
+        int CheckDiagnostics(bool suppressed)
+        {
+            Require(s.ShowDebug && layer.DebugDrawn && layer.PublicDrawn != suppressed, "diagnostic pass missing");
+            var ranges = layer.Geometry.Ranges;
+            foreach (var party in f.Groups.OfType<WorldParty>().Where(p => Camps.IsCamp(p) || Camps.IsClearing(p)))
+            {
+                int i = s.IndexOf(party, true);
+                var row = s.DebugEntries[i];
+                var range = ranges.Single(r => r.Debug && r.Row == i);
+                Require(row.Detail.HasFlag(MovementDetail.Intent) && row.Destination == (Camps.IsCamp(party) ? f.Far.Tile : f.B.Tile) &&
+                    row.Detail.HasFlag(MovementDetail.Suppressed) == suppressed && (range.MarkerVertices > 0) == suppressed &&
+                    range.DashCount > 0 && range.DotVertices == 4, "wrong camp or clearing geometry");
+                if (!suppressed) Require(!s.Entries[s.IndexOf(party, false)].Destination.Valid, "ordinary camp intent");
+            }
+            foreach (var envoy in f.Groups.OfType<WorldParty>().Where(p => p.kind == LWPartyDefOf.LW_Envoy))
+            {
+                Require(!envoy.PublicGoal && !envoy.GetInspectString().Contains(f.B.Label)
+                    && s.DebugEntries[s.IndexOf(envoy, true)].Destination == f.B.Tile, "private envoy disclosure");
+                if (!suppressed) Require(!s.Entries[s.IndexOf(envoy, false)].Destination.Valid, "ordinary envoy intent");
+            }
+            int source = Enumerable.Range(0, s.DebugEntries.Count).Single(i => s.DebugEntries[i].Kind == MovementKind.PendingRevenge);
+            var pending = s.DebugEntries[source];
+            Require(pending.Anchor == f.B.Tile && pending.RecordTick == Find.TickManager.TicksGame + 111 &&
+                ranges.Any(r => r.Debug && r.Row == source && r.MarkerVertices > 0 && r.DashCount == 0 && r.DotVertices == 0)
+                && s.DebugEntries.Any(e => e.Kind == MovementKind.PendingRefugees && !e.Anchor.Valid &&
+                    e.Detail.HasFlag(MovementDetail.Unlocated)), "pending sources");
+            return source;
+        }
+        switch (phase)
+        {
+            case 0:
+                Disarmed();
+                Toggle();
+                phase++;
+                return false;
+            case 1:
+            case 13:
+                int source = CheckDiagnostics(false);
+                Require(legend.Panel.yMax <= UI.screenHeight - 164 && legend.Jump(source, true).width > 0 &&
+                    rows.Contains("LW_Movement_DebugKey".Translate().Resolve()) &&
+                    rows.Contains("LW_Movement_DebugDetail".Translate("LW_Movement_Kind_PendingRevenge".Translate().Resolve()).Resolve()) &&
+                    rows.Contains("LW_Movement_DebugDetail".Translate("LW_Movement_CheckTick".Translate(Find.TickManager.TicksGame + 111).Resolve()).Resolve()) &&
+                    rows.Contains("LW_Movement_DebugDetail".Translate("LW_Movement_Unlocated".Translate().Resolve()).Resolve()),
+                    "missing tagged records or obscured source");
+                if (phase == 13) return true;
+                var point = legend.Jump(source, true).center;
+                Require(!Centred(f.B), "source already centred");
+                InputAt(point);
+                InputAt(point, EventType.MouseUp);
+                InputAt(legend.Panel.center, EventType.ScrollWheel, 100);
+                phase++;
+                return false;
+            case 2:
+                if (!Centred(f.B)) return false;
+                var clear = f.Groups.OfType<WorldParty>().Single(Camps.IsClearing);
+                Require(rows.Contains("LW_Movement_DebugDetail".Translate("LW_Movement_Detail_Clearing".Translate().Resolve()).Resolve()),
+                    "untagged clearing detail");
+                CheckHover(s, legend.Jump(s.IndexOf(clear, true), true));
+                DebugViewSettings.drawWorldObjects = false;
+                phase++;
+                return false;
+            case 3:
+                CheckDiagnostics(true);
+                Require(s.Entries.Count == 0 && s.Count(MovementKind.Merchants) == 0, "suppressed count");
+                DebugViewSettings.drawWorldObjects = true;
+                phase++;
+                return false;
+            case 4:
+            case 7:
+                stale = s.ClickAt(true, CheckDiagnostics(false));
+                Require(s.Count(MovementKind.Merchants) > 0 && s.TryResolve(stale, s.ReadGate(PlanetLayer.Selected, true), out _),
+                    "no restored public count or live source");
+                if (phase == 4) Prefs.DevMode = false;
+                else WorldOverlay.ApplyMode(LivingWorldMod.Stored, WorldOverlayMode.Off, null, true);
+                Require(!s.TryJump(stale) && !s.ShowDebug && legend.Panel.width == 0, "stale debug jump");
+                phase++;
+                return false;
+            case 5:
+                Disarmed();
+                Prefs.DevMode = true;
+                phase++;
+                return false;
+            case 6:
+            case 8:
+            case 12:
+                Disarmed();
+                Require(Prefs.DevMode && !s.TryJump(stale), "stale handle after re-entry");
+                Toggle();
+                phase = phase == 8 ? 14 : phase + 1;
+                return false;
+            case 14:
+                stale = s.ClickAt(true, CheckDiagnostics(false));
+                hiddenSamples = s.Samples;
+                Require(CameraJumper.TryHideWorld(), "world did not close");
+                phase = 9;
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    private static void CheckHover(MovementOverlay s, Rect hit)
+    {
+        Require(hit.width > 0, "missing diagnostic jump");
+        var e = Event.current;
+        var original = e.mousePosition;
+        try
+        {
+            e.mousePosition = hit.center;
+            var legend = s.Legend;
+            for (int i = 0; i < 6; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                legend.Draw(s, legend.Panel.y);
+                long after = GC.GetAllocatedBytesForCurrentThread();
+                legend.RepeatWidgets(s);
+                long widgets = GC.GetAllocatedBytesForCurrentThread() - after;
+                if (i >= 3) Require(after - before <= widgets, $"diagnostic hover allocated {after-before} vs widgets {widgets}");
+            }
+        }
+        finally { e.mousePosition = original; }
+    }
+
+    private static Action endMovementFrame;
+    private static void MovementFrameEnd()
+    {
+        if (Event.current.type != EventType.Repaint || endMovementFrame == null) return;
+        try { endMovementFrame(); }
+        catch (Exception e)
+        {
+            endMovementFrame = null;
+            nextFrame = () => throw new InvalidOperationException("Movement frame verification failed", e);
+        }
+    }
+
+    private static CostTrace measure;
+    internal static MovementTimer TimeMovement(bool gui) =>
+        measure == null || measure.Ready ? default : new MovementTimer(gui);
+
+    internal readonly struct MovementTimer : IDisposable
+    {
+        private readonly bool enabled, gui;
+        private readonly long start, bytes;
+        private readonly ulong random;
+
+        internal MovementTimer(bool gui)
+        {
+            enabled = true;
+            this.gui = gui;
+            random = CostTrace.RandomState();
+            bytes = GC.GetAllocatedBytesForCurrentThread();
+            start = Stopwatch.GetTimestamp();
+        }
+
+        public void Dispose()
+        {
+            if (!enabled) return;
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            if (gui)
+            {
+                measure.GuiTicks += elapsed;
+                measure.GuiBytes += allocated;
+            }
+            else
+            {
+                measure.RenderTicks += elapsed;
+                measure.RenderBytes += allocated;
+            }
+            if (!gui || Event.current.type == EventType.Repaint)
+                Require(random == CostTrace.RandomState(), "movement draw changed Rand");
+        }
+    }
+
+    private sealed class CostTrace
+    {
+        private readonly WorldParty[] parties;
+        private readonly PlanetTile[] neighbours;
+        internal static readonly Func<ulong> RandomState = AccessTools.PropertyGetter(typeof(Rand), "StateCompressed").CreateDelegate<Func<ulong>>();
+        private readonly AccessTools.FieldRef<MovementOverlay, double> nextSample = AccessTools.FieldRefAccess<MovementOverlay, double>("nextSample");
+        private readonly record struct Sample(int Frame, int Phase, string Cohort, long Render, long Gui, long RenderBytes,
+            long GuiBytes, long Widgets, long WidgetBytes, int Ordinary, int Debug, int Vertices, long Uploads, long Builds,
+            long Revision, long Samples, double Interval)
+        {
+            internal long Ticks => Render + Gui;
+            internal long Bytes => RenderBytes + GuiBytes;
+        }
+
+        private readonly List<Sample> data = new(4096);
+        private int phase = 2, warm, changed, sampled, cached, frame = -1;
+        private long samples, uploads, ordinary, debug, builds, revision, widgetTicks, widgetBytes;
+        private double previousDeadline;
+        private bool moving, painted, reported, single, settled;
+        private readonly AccessTools.FieldRef<MovementGeometry, MovementScale> scale =
+            AccessTools.FieldRefAccess<MovementGeometry, MovementScale>("scale");
+        private readonly HashSet<int> changedBatches = new();
+        private int publicBefore, debugBefore;
+        private long previousDebugUploads;
+        internal bool Ready;
+        internal long RenderTicks, RenderBytes, GuiTicks, GuiBytes;
+
+        private readonly AccessTools.FieldRef<WorldParty, float> left = AccessTools.FieldRefAccess<WorldParty, float>("costLeft");
+        internal CostTrace(Fixture f, WorldDrawLayer_LWMovement layer)
+        {
+            parties = f.Groups.OfType<WorldParty>().Where(p => p.kind == LWPartyDefOf.LW_Merchants).ToArray();
+            Require(parties.Length == 300, "scale subjects");
+            var tiles = new List<PlanetTile> { f.A.Tile };
+            neighbours = new PlanetTile[300];
+            var adjacent = new List<PlanetTile>();
+            for (int i = 0; i < parties.Length; i++)
+            {
+                var p = parties[i];
+                p.Tile = tiles[i];
+                if (i == 1) // One genuine short connector, from a neighbour of A.
+                {
+                    p.destinationId = f.A.ID;
+                    p.destinationTile = f.A.Tile;
+                }
+                p.Tile.Layer.GetTileNeighbors(p.Tile, adjacent);
+                foreach (var t in adjacent)
+                    if (t != f.Far.Tile && !tiles.Contains(t) && Find.WorldReachability.CanReach(p.Tile, t)) tiles.Add(t);
+                neighbours[i] = adjacent.First(t => Find.WorldReachability.CanReach(p.Tile, t));
+                AccessTools.Field(typeof(WorldParty), "nextTile").SetValue(p, neighbours[i]);
+                AccessTools.Field(typeof(WorldParty), "costTotal").SetValue(p, 1f);
+                left(p) = .75f;
+            }
+            var snapshot = layer.Snapshot;
+            (samples, builds, uploads, ordinary, debug, revision) =
+                (snapshot.Samples, layer.Geometry.Builds, layer.Uploads, layer.PublicSubmissions, layer.DebugSubmissions, snapshot.GeometryRevision);
+            previousDebugUploads = layer.DebugUploads;
+            snapshot.SetDebug(true);
+            Log.Message($"[LivingWorld:cost] baseline samples={samples} builds={builds} uploads={uploads} draws={ordinary}+{debug} geometry={revision}");
+            Log.Message($"[LivingWorld:cost] {VersionControl.CurrentVersionString} runtime={Environment.Version} {UI.screenWidth}x{UI.screenHeight} objects={Find.WorldObjects.AllWorldObjects.Count} frequency={Stopwatch.Frequency}");
+        }
+
+        internal void RepeatWidgets(MovementOverlay s)
+        {
+            if (Ready || painted) return;
+            painted = true;
+            long bytes = GC.GetAllocatedBytesForCurrentThread(), start = Stopwatch.GetTimestamp();
+            s.Legend.RepeatWidgets(s);
+            widgetTicks = Stopwatch.GetTimestamp() - start;
+            widgetBytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        }
+
+        internal void CheckSubjects(MovementOverlay s, MovementGeometry g)
+        {
+            Require(s.Count(MovementKind.Merchants) >= parties.Length, "300 merchants missing");
+            bool shortLine = false, longLine = false;
+            foreach (var party in parties)
+            {
+                int i = s.IndexOf(party, false);
+                Require(i >= 0 && s.Entries[i].Position == party.DrawPos, "changed party mismatch");
+                var range = g.Ranges[i]; // All public entries emit one range in list order.
+                Require(!range.Debug && range.Row == i && range.MarkerVertices > 0 && range.DashCount > 0 && range.DotVertices == 4, "incomplete merchant geometry");
+                shortLine |= range.DashCount < 24;
+                longLine |= range.DashCount == 24;
+            }
+            Require(shortLine && longLine, "expected short and capped lines");
+            if (s.ShowDebug)
+                Require(g.Ranges.Any(r => r.Debug && r.MarkerVertices > 0) && g.Ranges.Any(r => r.Debug && r.DashCount > 0), "diagnostic source and intent");
+        }
+
+        // The only moving subjects are known merchants with ordinary goals. Their path
+        // annotations have no diagnostic geometry. Count the batches containing them.
+        private void Move(MovementOverlay s, MovementGeometry g, bool one)
+        {
+            single = one;
+            changedBatches.Clear();
+            publicBefore = g.Batches.Count(b => !b.Debug);
+            debugBefore = g.Batches.Count - publicBefore;
+            foreach (var p in parties)
+            {
+                var range = g.Ranges[s.IndexOf(p, false)];
+                if (one && range.DashCount != 24) continue; // Avoid moving a batch boundary with a short line.
+                changedBatches.Add(range.Batch);
+                left(p) = left(p) == .75f ? .25f : .75f;
+                if (one) break;
+            }
+            Require(changedBatches.Count > 0, "no moving batch");
+            moving = true;
+        }
+
+        internal void EndFrame(WorldDrawLayer_LWMovement layer)
+        {
+            if (Ready || frame == Time.frameCount) return;
+            frame = Time.frameCount;
+            var s = layer.Snapshot;
+            var g = layer.Geometry;
+            int normalCalls = (int)(layer.PublicSubmissions - ordinary), debugCalls = (int)(layer.DebugSubmissions - debug);
+            long uploaded = layer.Uploads - uploads;
+            bool sample = s.Samples > samples, rebuilt = g.Builds > builds;
+            double interval = sample && previousDeadline > 0 ? nextSample(s) - previousDeadline : 0;
+            if (sample) previousDeadline = nextSample(s);
+            bool revised = s.GeometryRevision == revision + 1;
+            (samples, builds, uploads, ordinary, debug, revision) =
+                (s.Samples, g.Builds, layer.Uploads, layer.PublicSubmissions, layer.DebugSubmissions, s.GeometryRevision);
+            bool live = phase == 0 || painted;
+            bool warming = warm < 20;
+            string cohort = !sample ? "cached" : !rebuilt ? "unchanged" : "changed";
+            if (live) data.Add(new(frame, phase, warming ? "warm-" + cohort : cohort, RenderTicks, GuiTicks, RenderBytes, GuiBytes,
+                widgetTicks, widgetBytes, normalCalls, debugCalls, g.Vertices.Count, uploaded, builds, revision, samples, interval));
+            RenderTicks = GuiTicks = RenderBytes = GuiBytes = widgetTicks = widgetBytes = 0;
+            painted = false;
+            if (!live) return;
+
+            if (phase == 0)
+                Require(normalCalls + debugCalls == 0 && !sample && !rebuilt && uploaded == 0 && s.Entries.Count == 0 &&
+                    s.DebugEntries.Count == 0 && s.Legend.VisibleRows.Count == 0, "Off performed work");
+            else
+            {
+                Require(normalCalls == g.Batches.Count(b => !b.Debug) && debugCalls == g.Batches.Count(b => b.Debug)
+                    && layer.PublicDrawn && (phase == 2) == layer.DebugDrawn && (rebuilt || uploaded == 0),
+                    $"calls={normalCalls}+{debugCalls} uploads={uploaded} batches={g.Batches.Count}");
+                if (warm == 0 || rebuilt) CheckSubjects(s, g);
+                if (!settled)
+                    Log.Message($"[LivingWorld:cost] settling frame={frame} scale={scale(g)} sample={sample} builds={builds} uploads={uploaded}");
+                if (moving && sample)
+                {
+                    Require(rebuilt && revised && debugCalls == debugBefore && normalCalls == publicBefore
+                        && uploaded == changedBatches.Count && layer.DebugUploads == previousDebugUploads,
+                        $"moving uploads {uploaded} (debug {layer.DebugUploads - previousDebugUploads}, scale {scale(g)}), expected {changedBatches.Count} ordinary, 0 debug");
+                    if (single) Log.Message($"[LivingWorld:cost] one merchant uploads={uploaded} calls={normalCalls}+{debugCalls}");
+                    moving = false;
+                    if (!warming) changed++;
+                }
+                else if (rebuilt && !warming) throw new InvalidOperationException("unexpected rebuild");
+                previousDebugUploads = layer.DebugUploads;
+                if (warm == 0)
+                {
+                    var header = s.Legend.Header(MovementKind.Merchants).center;
+                    InputAt(header);
+                    InputAt(header, EventType.MouseUp);
+                }
+                // ResetAltitude and JumpTo set the driver before the camera transform catches up.
+                // Establish a static sampled frame first so the single move is the only change.
+                if (!settled)
+                {
+                    if (warm == 0 || !sample || rebuilt)
+                    {
+                        warm = 1;
+                        return;
+                    }
+                    settled = true;
+                    Move(s, g, true);
+                }
+                else if (warming && warm <= 10 && sample && !moving) Move(s, g, false);
+                if (warm >= 2) Require(s.Legend.VisibleRows.Count > 10, "merchant list collapsed");
+            }
+            if (warming)
+            {
+                if (warm < 19 || !moving) warm++;
+                return;
+            }
+            Require(interval == 0 || interval >= .099999, "sampling above 10 Hz");
+            if (!sample) cached++;
+            else if (!rebuilt) sampled++;
+            if (phase > 0 && changed < 60 && !moving && (sampled >= 20 || changed < sampled))
+                Move(s, g, false);
+            if (cached < 120 || phase > 0 && (sampled < 20 || changed < 60)) return;
+            warm = cached = changed = sampled = 0;
+            settled = false;
+            previousDeadline = 0;
+            if (--phase == 1) s.SetDebug(false);
+            else if (phase == 0) WorldOverlay.ApplyMode(LivingWorldMod.Stored, WorldOverlayMode.Off, null, true);
+            else
+            {
+                WorldOverlay.ApplyMode(LivingWorldMod.Stored, Mode, null, true);
+                s.SetDebug(true);
+                Ready = true;
+                Report();
+            }
+        }
+
+        internal void Report()
+        {
+            if (reported) return;
+            reported = true;
+            Log.Message($"[LivingWorld:cost] complete={Ready} phase={phase} warm={warm} cached={cached} unchanged={sampled} changed={changed}");
+            System.IO.File.WriteAllLines(System.IO.Path.Combine(GenFilePaths.ConfigFolderPath, "movement.csv"),
+                data.Select(d => FormattableString.Invariant($"{d.Frame},{d.Phase},{d.Cohort},{d.Render},{d.Gui},{d.RenderBytes},{d.GuiBytes},{d.Widgets},{d.WidgetBytes},{d.Ordinary},{d.Debug},{d.Vertices},{d.Uploads},{d.Builds},{d.Revision},{d.Samples},{d.Interval}"))
+                    .Prepend("frame,phase,cohort,renderTicks,guiTicks,renderBytes,guiBytes,widgetTicks,widgetBytes,publicCalls,debugCalls,vertices,uploads,builds,revision,samples,interval"));
+            foreach (var group in data.GroupBy(x => (x.Phase, x.Cohort)))
+            {
+                var times = group.Select(x => 1000.0 * x.Ticks / Stopwatch.Frequency).OrderBy(x => x).ToArray();
+                var memory = group.Select(x => x.Bytes).OrderBy(x => x).ToArray();
+                int mid = times.Length / 2, high = (int)Math.Ceiling(times.Length * .95) - 1;
+                int calls = group.Max(x => x.Ordinary + x.Debug);
+                Log.Message($"[LivingWorld:cost] {group.Key} n={times.Length} ms={times[mid]:F4}/{times[high]:F4}/{times.Last():F4} bytes={memory[mid]}/{memory[high]}/{memory.Last()} vertices={group.Max(x=>x.Vertices)} calls={calls} widgetBytesMax={group.Max(x=>x.WidgetBytes)}");
+                if (group.Key.Cohort.StartsWith("warm-")) continue;
+                if (times[high] > (group.Key.Cohort == "cached" ? .25 : 3) || calls > 4 ||
+                    group.Key.Cohort != "changed" && group.Any(x => x.RenderBytes != 0 || x.GuiBytes > x.WidgetBytes))
+                    Log.Error($"Movement cost budget exceeded {group.Key}");
+            }
+        }
+    }
+}

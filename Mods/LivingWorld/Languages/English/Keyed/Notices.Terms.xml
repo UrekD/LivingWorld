@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Notices_NumberDecimalSeparator>.</LW_Notices_NumberDecimalSeparator>
-  <LW_Notices_AidSale>Sell {AMOUNT} silver worth of {GOOD} to {TOWN} by {DATE} (town time).</LW_Notices_AidSale>
+  <LW_Notices_AidSale>{TOWN} requested {AMOUNT} silver worth of {GOOD} by {DATE} (town time).</LW_Notices_AidSale>
   <LW_Notices_AidSmallValue>less than {0}</LW_Notices_AidSmallValue>
   <LW_Notices_AidTown>{TOWN} ({FACTION}) asks for help.</LW_Notices_AidTown>
   <LW_Notices_AidFamine>The town is starving.</LW_Notices_AidFamine>
-  <LW_Notices_AidClosure>The request ends on {DATE} (town time), or earlier if {TOWN} is lost or turns hostile.</LW_Notices_AidClosure>
-  <LW_Notices_AidCredit>While the request is open, completed sales count at the goods' market value, which can differ from your proceeds. Gifts count only if they earn goodwill.</LW_Notices_AidCredit>
+  <LW_Notices_AidClosure>The request runs through {DATE} unless the issuer loses {TOWN} or turns hostile.</LW_Notices_AidClosure>
+  <LW_Notices_AidCredit>With Dynamic market prices on, completed sales count at market value. Gifts count only when they earn goodwill.</LW_Notices_AidCredit>
   <LW_Notices_AidSellEstimate>When sent, the estimated sell price was ×{0} the usual price, subject to normal trade limits.</LW_Notices_AidSellEstimate>
   <LW_Notices_CommissionTerms>{PAWN_nameFull} of {HOME} wants to buy {COUNT} {THING} from you for {SILVER} silver, paid to you on delivery.\n\nIf you have them now, sell them right away while {PAWN_nameDef} is still here. Otherwise accept within {WINDOW} and sell them to {PAWN_objective} while {PAWN_pronoun} is here, or on {PAWN_possessive} next visit (due {DAYS} days after you accept). You can set goods aside for the order.</LW_Notices_CommissionTerms>
-  <LW_Notices_CommissionTownHandover>A caravan can also use “{ACTION}” at {HOME} while the town is open to visits and belongs to {FACTION}.</LW_Notices_CommissionTownHandover>
+  <LW_Notices_CommissionTownHandover>“{ACTION}” requires a caravan at {HOME}. The town must be open to visits and still belong to {FACTION}.</LW_Notices_CommissionTownHandover>
   <LW_Notices_CommissionTownUnavailable>Caravan handover is currently unavailable. It requires that {HOME} be open to visits and belong to {FACTION}.</LW_Notices_CommissionTownUnavailable>
 </LanguageData>

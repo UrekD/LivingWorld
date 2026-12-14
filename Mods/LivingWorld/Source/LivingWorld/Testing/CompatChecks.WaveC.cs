@@ -67,6 +67,7 @@ namespace LivingWorld.Testing
                 ("everywhere", "g3", G3), ("everywhere", "u1", () => U(1)), ("everywhere", "u2", () => U(2)), ("everywhere", "u3", () => U(3)), ("everywhere", "u4", () => U(4)),
                 ("everywhere", "u5", () => U(5)), ("everywhere", "u6", () => U(6)), ("everywhere", "u7", () => U(7)), ("everywhere", "u8", () => U(8)), ("everywhere", "k6f", K6F),
                 ("everywhere", "p1", PerfLogForeignInvokerCase), ("everywhere", "f1", ScatterFinalizerOwnershipCase),
+                ("everywhere", "u19", VehiclePathTaskCase),
                 ("everywhere", "rc1", RuntimeStartupCase), ("everywhere", "rc10a", RuntimeChronicleCase),
                 ("everywhere", "rc8", RuntimeTileCase),
                 ("everywhere", "rc3", RuntimePawnIngressCase),
@@ -539,6 +540,29 @@ namespace LivingWorld.Testing
         }
 
         // ---- u: upstream filters ----
+
+        private static string VehiclePathTaskCase()
+        {
+            const string worker = "   at Vehicles.World.WorldVehiclePathGrid.<RecalculateAllPathCostsAsync>b__38_0()";
+            const string catcher = "   at CoreLib.Performance.TaskManager.<Run>g__ForgetAwaited|0_0(Task task)";
+            const string text = "Exception thrown executing task.\nSystem.NullReferenceException: Object reference not set to an instance of an object.\n[Ref B450FB4A]\n"
+                + worker + " in WorldVehiclePathGrid.cs:line 300\n" + worker + " in WorldVehiclePathGrid.cs:line 296\n"
+                + "   at System.Threading.Tasks.Task.ExecuteWithThreadLocal()\n--- End of stack trace from previous location ---\n" + catcher;
+            const string stack = "at LivingWorld.Testing.Patch_Log_Error_Count.Postfix(String text)\n   at Verse.Log.Error(String text)\n"
+                + "   at SmashTools.ProjectSetup+RimWorldLogger+<>c__DisplayClass2_0.<CoreLib.Logger.ILogger.Error>b__0()\n   at CoreLib.Performance.UnityThread.Update()";
+            WChk("u19", AutoTest.UpstreamReason(text, stack) == "Vehicle Framework path grid", "the Vehicle Framework path grid task was counted as ours");
+            void Reject(string message, string trace, string what) =>
+                WChk("u19", AutoTest.UpstreamReason(message, trace) == null, $"the path grid filter accepted {what}");
+            Reject(text.Replace("NullReferenceException", "InvalidOperationException"), stack, "another exception");
+            Reject(text.Replace("[Ref B450FB4A]", "   at OtherMod.Work()"), stack, "another throw site");
+            Reject(text.Replace(catcher, ""), stack, "a missing task catcher");
+            Reject(text.Replace("RecalculateAllPathCostsAsync", "OtherTask"), stack, "another vehicle task");
+            Reject(text + "\n   at LivingWorld.Other.Run()", stack, "our frame in the task");
+            Reject(text, stack + "\n   at LivingWorld.Other.Run()", "our caller in the logging stack");
+            Reject(text, stack.Replace("RimWorldLogger", "OtherLogger"), "another logger on the Unity thread");
+            Reject(text, "at Verse.Log.Error(String text)", "an unrelated logger");
+            return null;
+        }
 
         private const string TicksAbsText = "Accessing TicksAbs but gameStartAbsTick is not set yet (we're most likely loading a map). This should never happen.";
         private const string TicksAbsStack = "at Verse.Log.Error(String text)\n at RimWorld.TaleRecorder.RecordTale\n at RimWorld.SpouseRelationUtility.DoDivorce(Pawn)\n at RimWorld.Scenario.PostIdeoChosen()\n at LivingWorld.Testing.AutoTest.StartGame()";

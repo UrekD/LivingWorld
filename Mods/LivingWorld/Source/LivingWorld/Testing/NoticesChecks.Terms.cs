@@ -46,7 +46,7 @@ namespace LivingWorld.Testing
                 long deadline = (GenTicks.TicksAbs / day + 15L) * day - (GenDate.LocalTicksOffsetFromLongitude(location.x) > 0 ? 1 : 0);
                 string localDate = GenDate.DateFullStringAt(deadline, location);
                 Expect(localDate != GenDate.DateFullStringAt(deadline, Vector2.zero), "the fixture needs a different date at zero longitude");
-                var request = new AidRequest { settlementId = town.ID, settlementName = town.Label, commodity = AidGood,
+                var request = new AidRequest { settlementId = town.ID, issuerFactionId = town.Faction.loadID, settlementName = town.Label, commodity = AidGood,
                     wanted = 300, deadlineTicks = now + (int)(deadline - GenTicks.TicksAbs) };
                 var archive = Find.Archive.ArchivablesListForReading;
                 IArchivable[] archived = archive.ToArray();
@@ -73,10 +73,10 @@ namespace LivingWorld.Testing
                     life.fairUntilTicks = now;
                     Expect(life.PriceFactor(AidGood) == 2.5f, "expected raw scarcity of 2.5");
                     string plain = AidReceipt(life, request, now).Text.Resolve();
-                    string lead = $"Sell 300 silver worth of food to {town.Label} by {localDate} (town time).";
-                    string closure = $"The request ends on {localDate} (town time), or earlier if {town.Label} is lost or turns hostile.";
+                    string lead = $"{town.Label} requested 300 silver worth of food by {localDate} (town time).";
+                    string closure = $"The request runs through {localDate} unless the issuer loses {town.Label} or turns hostile.";
                     Expect(plain.StartsWith(lead + "\n\n" + closure + "\n\n"), "the request and plain-language closure must come first");
-                    const string credit = "While the request is open, completed sales count at the goods' market value, which can differ from your proceeds. Gifts count only if they earn goodwill.";
+                    const string credit = "With Dynamic market prices on, completed sales count at market value. Gifts count only when they earn goodwill.";
                     string estimate = Mathf.Pow(2.5f, 0.75f).ToString("F2");
                     Expect(plain.EndsWith($"\n\n{credit}\n\nWhen sent, the estimated sell price was ×{estimate} the usual price, subject to normal trade limits."),
                         "the original credit rule and softened estimate belong in the secondary text");
@@ -93,7 +93,7 @@ namespace LivingWorld.Testing
                     string text = modified.Text.Resolve();
                     Expect(modified.relatedFaction == town.Faction, "missing aid receipt faction");
                     Expect(text.Contains("×" + (Mathf.Pow(2.5f, 0.75f) * 1.08f * 1.1f).ToString("F2")), "aid estimate omits fame or fair");
-                    Expect(Lead(text) == $"Sell less than {0.01f:F2} silver worth of food to {town.Label} by {localDate} (town time).",
+                    Expect(Lead(text) == $"{town.Label} requested less than {0.01f:F2} silver worth of food by {localDate} (town time).",
                         "the request must show the positive sub-cent remainder and local deadline");
 
                     request.delivered = 0;
@@ -110,7 +110,8 @@ namespace LivingWorld.Testing
                     try
                     {
                         AidGood.commissionGoods = commissionGoods.Where(g => g.thing == ThingDefOf.MealSimple).ToList();
-                        offer = CommissionChecks.FundedTermsOffer(life, out merchant);
+                        offer = CommissionChecks.FundedTermsOffer(life, out merchant)
+                            ?? throw new InvalidOperationException("the original owner issued no commission offer");
                     }
                     finally { AidGood.commissionGoods = commissionGoods; }
                     text = offer.Text.Resolve().StripTags();
@@ -118,6 +119,8 @@ namespace LivingWorld.Testing
                     Expect(offer.thing == ThingDefOf.MealSimple && Has($"wants to buy {offer.count} {Commissions.LabelFor(offer.thing, offer.count)} from you for {offer.price} silver, paid to you on delivery."), "missing who buys what, the count before the noun, or the payout to the colony");
                     Expect(Has("accept within " + day.ToStringTicksToPeriod(allowSeconds: false)) && offer.disappearAtTick == now + day, "missing one-day acceptance window");
                     Expect(Has($"due {Commissions.DueDays} days after you accept") && Has("Hand over the order"), "missing due date or original owner's route");
+                    Expect(Has($"requires a caravan at {town.Label}") && Has($"open to visits and still belong to {town.Faction.Name}")
+                        && !Has("A caravan can also") && !Has("by caravan"), "the offer must state handover requirements without promising a route");
                     Log.Message("[LivingWorld:test] notices commission offer: " + text.Replace('\n', ' '));
                     comp.figures.Add(merchant);
                     FactionState payer = comp.ExistingStateFor(town.Faction);
@@ -142,9 +145,9 @@ namespace LivingWorld.Testing
                     try
                     {
                         var captured = CommissionChecks.FundedTermsOffer(life, out _, merchant);
-                        string unavailable = captured.Text.Resolve();
-                        Expect(unavailable.Contains("Caravan handover is currently unavailable") && unavailable.Contains(owner.Name), "friendly takeover advertised a route to the former owner");
-                        Expect(!unavailable.Contains("by caravan") && !unavailable.Contains("A caravan can also"), "friendly takeover letter still tells the player to go by caravan");
+                        Expect(captured == null, "friendly takeover produced a new offer from the former owner");
+                        Expect(!Commissions.TownHandoverOpen(merchant, out var issuer, out var target) && issuer == owner && target == town,
+                            "friendly takeover left the former owner's handover open");
                     }
                     finally { town.SetFaction(owner); }
                 }
@@ -192,7 +195,7 @@ namespace LivingWorld.Testing
             try
             {
                 var node = AccessTools.Field(typeof(Dialog_NodeTree), "curNode").GetValue(window) as DiaNode;
-                expect(node != null && Lead(node.text.Resolve()).StartsWith("Sell 300 silver worth of")
+                expect(node != null && Lead(node.text.Resolve()).StartsWith($"{life.Settlement.Label} requested 300 silver worth of")
                     && node.text.Resolve().Contains("×" + initialEstimate.ToString("F2")), "reopened letter lost its original amount or price estimate");
             }
             finally { window?.Close(doCloseSound: false); }
@@ -203,8 +206,8 @@ namespace LivingWorld.Testing
             request.deadlineTicks = now - 1;
             float repriced = 0f;
             expect(request.Expired && trade.Run("post-deadline aid sale", d => d.Exchanged && !request.done && repriced < initialPrice
-                && Mathf.Approximately(request.delivered, 2 * credit), d => repriced = d.Sell(count).GetPriceFor(TradeAction.PlayerSells),
-                records: null, report: false), "a repriced sale before the sweep did not credit the same goods value");
+                && Mathf.Approximately(request.delivered, credit), d => repriced = d.Sell(count).GetPriceFor(TradeAction.PlayerSells),
+                records: null, report: false), "a sale after expiry incorrectly credited aid");
 
             AidRequests.DailyCheck(comp);
             float closedCredit = request.delivered;
@@ -224,8 +227,9 @@ namespace LivingWorld.Testing
             try
             {
                 payer.treasury = Rich;
+                var before = Letters(merchant, delivery: false);
                 Visit(merchant, town, Neighbourhood.Home);
-                return Letters(merchant, delivery: false).Last();
+                return Letters(merchant, delivery: false).Except(before).SingleOrDefault();
             }
             finally { (payer.treasury, Commissions.StatOffers, Commissions.TestAlways) = old; }
         }

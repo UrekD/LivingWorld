@@ -619,7 +619,7 @@ namespace LivingWorld.Testing
                 town.faithKeys = null;
                 town.faithShares = null;
                 town.garrison = 0f;
-                BattleResult r = Battle.Resolve(attacker, null, town, 1e6f);
+                BattleResult r = AuditFChecks.HostileBattle(attacker, null, town, 1e6f);
                 Expect(bad, g, r.captured && forced.Faction == attacker, $"the forced battle did not capture the town (won {r.attackerWon}, captured {r.captured}, owner {forced.Faction?.Name})");
                 float want = Mathf.Min(1f, Tuning.T.faithConquest * Faiths.Zeal(attacker));
                 float got = TownMix.Get(town.faithKeys, town.faithShares, conquerorKey);

@@ -89,7 +89,8 @@ namespace LivingWorld
             town is { Spawned: true, Destroyed: false, ID: >= 0 } && good != null ? new TradeMatterKey(town.ID, good) : null;
 
         /// <summary>The thing a click would jump to still exists.</summary>
-        internal static bool Alive(GlobalTargetInfo t) => t.HasWorldObject ? !t.WorldObject.Destroyed : t.HasThing && !t.Thing.Destroyed;
+        internal static bool Alive(GlobalTargetInfo t) => t.WorldObject is WorldParty party ? WorldParty.VisibleOnLayer(party)
+            : t.HasWorldObject ? !t.WorldObject.Destroyed : t.HasThing && !t.Thing.Destroyed;
 
         private static int Compare(Matter a, Matter b)
         {
@@ -127,13 +128,17 @@ namespace LivingWorld
 
         // ---- Sieges ----------------------------------------------------------------------------------------------
 
+        internal static bool ShowMarch(WorldParty band) => !band.Destroyed && band.kind == LWPartyDefOf.LW_WarBand
+            && band.phase == PartyPhase.Outbound && band.PublicGoal && band.Destination is Settlement town
+            && (HiredBands.ContractOf(band) != null || Sieges.Relevant(town, band));
+
         private static void AddSieges(List<Matter> list, int now)
         {
             for (int i = 0; i < WorldParty.All.Count; i++)
             {
                 WorldParty band = WorldParty.All[i];
-                if (band.Destroyed || band.kind != LWPartyDefOf.LW_WarBand || band.phase != PartyPhase.Outbound || band.Destination is not Settlement town
-                    || !Sieges.Relevant(town, band) || HiredBands.ContractOf(band) != null) continue;
+                if (!ShowMarch(band) || HiredBands.ContractOf(band) != null) continue;
+                var town = (Settlement)band.Destination;
                 SiegeState state = Sieges.StateOf(band, now);
                 if (state == SiegeState.None) continue;
                 string key = state == SiegeState.Marching ? "LW_Matter_March" : "LW_Matter_Siege";
@@ -213,28 +218,32 @@ namespace LivingWorld
                     tick = lapse;
                     due = now > lapse ? "LW_Matter_Overdue".Translate().Resolve() : "LW_Matter_Lapses".Translate(Left(lapse - now)).Resolve();
                 }
-                bool townHandover = LivingWorldMod.Settings.figures && f.Alive && town is { Spawned: true, Visitable: true, Faction: { } owner }
-                    && owner.loadID == f.factionId && !owner.HostileTo(Faction.OfPlayer)
-                    && town.GetComponent<CompSettlementLife>() != null && Find.WorldObjects.SettlementBases.Contains(town);
-                string route = townHandover
-                    ? "LW_Notices2_MattersHandoverTown".Translate("LW_Handover_Label".Translate()).Resolve()
-                    : CollectionRoute(f, town);
+                string route = RouteFor(f, town) switch
+                {
+                    Collection.Town => "LW_Notices2_MattersHandoverTown".Translate("LW_Handover_Label".Translate()).Resolve(),
+                    Collection.Disabled => "LW_Notices_MattersFiguresOff".Translate("LW_Settings_Figures".Translate()).Resolve(),
+                    Collection.Letter => "LW_Notices_MattersHandoverLetter".Translate().Resolve(),
+                    Collection.AwaitReturn => "LW_Notices2_MattersHandoverReturn".Translate().Resolve(),
+                    _ => "LW_Notices_MattersHandoverUnavailable".Translate().Resolve(),
+                };
                 GlobalTargetInfo target = f.pawn != null && f.pawn.Spawned ? new GlobalTargetInfo(f.pawn) : TownTarget(f.homeId);
                 Add(list, now, MatterKind.Commission, f.id, what + " · " + route, tick, due, target, urgent: now > lapse)
                     .tradeKey = TradeKey(town, Commodities.Of(f.commissionDef));
             }
         }
 
-        private static string CollectionRoute(Figure f, Settlement town)
+        internal enum Collection { Unavailable, Disabled, Town, Letter, AwaitReturn }
+
+        internal static Collection RouteFor(Figure f, Settlement town)
         {
-            if (!f.Alive) return "LW_Notices_MattersHandoverUnavailable".Translate().Resolve();
-            if (Find.LetterStack.LettersListForReading.Any(letter => letter is ChoiceLetter_Commission { delivery: true } delivery
-                && delivery.figureId == f.id && Commissions.IsCurrent(delivery, f)))
-                return "LW_Notices_MattersHandoverLetter".Translate().Resolve();
-            if (town is not { Spawned: true }) return "LW_Notices_MattersHandoverUnavailable".Translate().Resolve();
-            if (!LivingWorldMod.Settings.figures)
-                return "LW_Notices_MattersFiguresOff".Translate("LW_Settings_Figures".Translate()).Resolve();
-            return "LW_Notices2_MattersHandoverReturn".Translate().Resolve();
+            if (!f.Alive || town?.Faction is not { } owner || owner.loadID != f.factionId
+                || !WorldParty.Owned(town, owner) || owner.HostileTo(Faction.OfPlayer)) return Collection.Unavailable;
+            if (!LivingWorldMod.Settings.figures) return Collection.Disabled;
+            if (town.Visitable && Find.WorldObjects.SettlementBases.Contains(town)) return Collection.Town;
+            foreach (Letter letter in Find.LetterStack.LettersListForReading)
+                if (letter is ChoiceLetter_Commission { delivery: true } delivery && delivery.figureId == f.id
+                    && Commissions.IsCurrent(delivery, f)) return Collection.Letter;
+            return Collection.AwaitReturn;
         }
 
         private static void AddPurchases(List<Matter> list, LivingWorldComponent comp, int now)
@@ -256,7 +265,7 @@ namespace LivingWorld
         {
             foreach (AidRequest r in comp.aidRequests)
             {
-                if (r.done) continue;
+                if (!AidRequests.IsCurrent(r, now)) continue;
                 Settlement town = LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement;
                 string separator = "LW_Notices_NumberDecimalSeparator".Translate().Resolve();
                 var numbers = new NumberFormatInfo { NumberDecimalSeparator = separator.NullOrEmpty() ? "." : separator };
@@ -265,10 +274,7 @@ namespace LivingWorld
                     ? "LW_Notices_AidSmallValue".Translate(0.01f.ToString("F2", numbers)).Resolve()
                     : remaining.ToString("0.##", numbers);
                 bool pricing = LivingWorldMod.Settings.marketPrices;
-                bool canCredit = pricing && r.commodity != null && town is { Spawned: true, Destroyed: false, Faction: { } owner }
-                    && !owner.HostileTo(Faction.OfPlayer) && MarketTrade.OriginOf(town) != null;
-                string key = canCredit ? "LW_Notices2_MattersAidSale" : "LW_Notices2_MattersAidNeed";
-                string what = key.Translate((town?.Label ?? r.settlementName ?? "?").Named("TOWN"),
+                string what = "LW_Notices2_MattersAidNeed".Translate((town?.Label ?? r.settlementName ?? "?").Named("TOWN"),
                     (r.commodity?.label ?? "?").Named("GOOD"), amount.Named("AMOUNT")).Resolve();
                 if (!pricing) what += " · " + "LW_Notices2_MattersAidPricesOff".Translate("LW_Settings_Markets".Translate()).Resolve();
                 if (r.renewed) what = "LW_Notices2_MattersRenewed".Translate(what.Named("ACTION")).Resolve();
@@ -306,11 +312,12 @@ namespace LivingWorld
                 WorldParty band = null;
                 for (int i = 0; i < WorldParty.All.Count && band == null; i++)
                     if (WorldParty.All[i].ID == c.bandId && !WorldParty.All[i].Destroyed) band = WorldParty.All[i];
+                if (band == null || !ShowMarch(band) || HiredBands.ContractOf(band) != c) continue;
                 string what = "LW_Matter_Hire".Translate((comp.FactionById(c.hirerId)?.Name ?? c.hirerName ?? "?").Named("HIRER"), Mathf.RoundToInt(c.sentStrength).Named("STRENGTH"),
                     TownLabel(c.sourceId, c.sourceName).Named("SOURCE"), TownLabel(c.targetId, c.targetName).Named("TARGET")).Resolve();
-                int tick = band == null ? -1 : now + band.TicksToArrive();
-                string due = band == null ? null : "LW_Matter_Arrives".Translate(Left(tick - now)).Resolve();
-                GlobalTargetInfo target = band != null ? new GlobalTargetInfo(band) : TownTarget(c.targetId);
+                int tick = now + band.TicksToArrive();
+                string due = "LW_Matter_Arrives".Translate(Left(tick - now)).Resolve();
+                GlobalTargetInfo target = new GlobalTargetInfo(band);
                 Add(list, now, MatterKind.Hire, c.id, what, tick, due, target);
             }
         }
@@ -321,7 +328,7 @@ namespace LivingWorld
             {
                 WorldParty p = WorldParty.All[i];
                 if (p.Destroyed || p.kind != LWPartyDefOf.LW_Envoy || p.Faction != Faction.OfPlayer || Abroad.Is(p)) continue;
-                Add(list, now, MatterKind.Envoy, p.ID, PlayerDiplomacy.EnvoyStatus(p), now + p.TicksToArrive(), null, new GlobalTargetInfo(p));
+                Add(list, now, MatterKind.Envoy, p.ID, PlayerDiplomacy.EnvoyStatus(p), p.AwaitingPayment ? -1 : now + p.TicksToArrive(), null, new GlobalTargetInfo(p));
             }
         }
 

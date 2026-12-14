@@ -174,6 +174,8 @@ namespace LivingWorld
         /// <summary>The colony's trip to this town now, or why there is none. Read-only.</summary>
         public static AbroadOffer Offer(Settlement town)
         {
+            if (!EntryAllowed) return Cannot("LW_Abroad_Off".Translate());
+            if (PartyBudget.PlayerBlocker() is string blocker) return Cannot(blocker);
             if (!Active) return Cannot("LW_Abroad_Off".Translate());
             Map home = Neighbourhood.Home;
             if (home == null || home.Parent is not Settlement) return Cannot("LW_Abroad_NoColony".Translate());
@@ -183,7 +185,8 @@ namespace LivingWorld
                 return Cannot("LW_Abroad_Goodwill".Translate(f?.Name ?? "?", T.abroadMinGoodwill));
             if (!town.Tile.Valid || town.Tile.Layer != home.Tile.Layer || !Find.WorldReachability.CanReach(home.Tile, town.Tile)) return Cannot("LW_Abroad_NoRoute".Translate());
             if (TripTo(f) != null) return Cannot("LW_Abroad_Busy".Translate(f.Name));
-            FactionState fs = LivingWorldComponent.Instance.StateFor(f);
+            FactionState fs = LivingWorldComponent.Instance.ExistingStateFor(f);
+            if (fs == null) return Cannot("LW_Abroad_Off".Translate());
             int gap = (int)ColonyTech() - (int)KnowHow.Effective(f);
             if (gap >= 1)
             {
@@ -212,7 +215,7 @@ namespace LivingWorld
         /// <summary>The colonist sets out with a party of the colony (null and a message when they cannot).</summary>
         public static WorldParty Send(Pawn p, Settlement town, EnvoyMission m, WorldParty band = null)
         {
-            if (!Active || p == null || town == null || !IsAbroadMission(m)) return null;
+            if (!Active || !PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_Envoy) || p == null || town == null || !IsAbroadMission(m)) return null;
             bool guard = m == EnvoyMission.PlayerHomeguard;
             Map map = p.Map;
             Faction owner = town.Faction;
@@ -235,6 +238,7 @@ namespace LivingWorld
                 }
                 skill = offer.skill;
             }
+            if (!PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_Envoy)) return null;
             WorldParty party = WorldParty.Launch(LWPartyDefOf.LW_Envoy, Faction.OfPlayer, colony, town);
             party.targetFactionId = owner.loadID;
             party.mission = (byte)m;
@@ -414,7 +418,7 @@ namespace LivingWorld
         {
             try
             {
-                Map map = (p.Origin as MapParent)?.Map ?? Neighbourhood.Home;
+                Map map = p.PlayerHome();
                 if (map == null) return; // no map to walk into: removing the party makes a caravan of them
                 List<Pawn> back = p.Disembark(map);
                 var m = (EnvoyMission)p.mission;
@@ -435,7 +439,7 @@ namespace LivingWorld
                 LWLog.ErrorOnce("abroad home: " + e, 0x4c570b12);
                 try
                 {
-                    Map map = (p.Origin as MapParent)?.Map ?? Neighbourhood.Home;
+                    Map map = p.PlayerHome();
                     if (map != null) p.Disembark(map);
                 }
                 catch (Exception e2)
@@ -559,6 +563,8 @@ namespace LivingWorld
         internal static string CannotGo(ChoiceLetter_CallHome l)
         {
             Pawn p = l.pawn;
+            if (!EntryAllowed) return "LW_Abroad_Off".Translate().Resolve();
+            if (PartyBudget.PlayerBlocker() is string blocker) return blocker;
             if (!Active) return "LW_Abroad_Off".Translate().Resolve();
             if (p == null || p.Dead || p.Destroyed || p.Faction != Faction.OfPlayer || !CanSend(p, true) || !Spare(p)) return "LW_CallHome_CannotGo".Translate(p?.LabelShort ?? "?").Resolve();
             if (Moot(l)) return "LW_CallHome_Safe".Translate(l.townName ?? "?").Resolve();
@@ -571,9 +577,9 @@ namespace LivingWorld
         /// <summary>Let them go (does nothing when they cannot).</summary>
         internal static void Go(ChoiceLetter_CallHome l)
         {
-            if (l.answered || CannotGo(l) != null) return;
-            l.answered = true;
-            Send(l.pawn, (Settlement)LivingWorldComponent.WorldObjectById(l.townId), EnvoyMission.PlayerHomeguard, BandOf(l));
+            if (l.answered) return;
+            if (CannotGo(l) != null) return;
+            l.answered = Send(l.pawn, (Settlement)LivingWorldComponent.WorldObjectById(l.townId), EnvoyMission.PlayerHomeguard, BandOf(l)) != null;
         }
 
         /// <summary>Keep them here; also what silence is (<paramref name="silent"/>: the letter timed out or was dismissed). They resent it only when they could have gone.</summary>
@@ -748,7 +754,7 @@ namespace LivingWorld
             }
         }
 
-        internal static void RecoverPassengers(WorldParty p) => p.RecoverPassengers((p.Origin as MapParent)?.Map);
+        internal static void RecoverPassengers(WorldParty p) => p.RecoverPassengers(p.PlayerHome());
 
         internal static void ResetStatics()
         {
@@ -908,8 +914,10 @@ namespace LivingWorld
                 {
                     action = () =>
                     {
-                        Abroad.Go(this);
-                        Find.LetterStack.RemoveLetter(this);
+                        // A lapsed call closes silently. A refused dispatch remains available.
+                        if (Abroad.Moot(this)) answered = true;
+                        else Abroad.Go(this);
+                        if (answered) Find.LetterStack.RemoveLetter(this);
                     },
                     resolveTree = true,
                 };

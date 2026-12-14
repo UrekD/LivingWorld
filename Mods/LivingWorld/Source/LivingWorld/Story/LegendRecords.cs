@@ -176,7 +176,7 @@ namespace LivingWorld
             return text.NullOrEmpty() ? $"{r.kind} {r.year}" : text;
         }
 
-        private static string RenderDetail(LegendRecord r, string a, string b)
+        internal static string RenderDetail(LegendRecord r, string a, string b)
         {
             string d = r.detail ?? "";
             switch (r.kind)

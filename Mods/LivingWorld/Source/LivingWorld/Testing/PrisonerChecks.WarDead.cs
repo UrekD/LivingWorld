@@ -1045,7 +1045,7 @@ namespace LivingWorld.Testing
             DExpect("d7", WarDead.Return(r2.id, car2, x.t), "the second return was refused");
             DExpect("d7", !comp.revenge.Any(p => p.causeId == r2.vendettaCause && p.factionId == x.f.loadID) && HQueuedRevenge(x.f) == 0,
                 $"the queued vendetta: {comp.revenge.Count(p => p.causeId == r2.vendettaCause && p.factionId == x.f.loadID)} entries, {HQueuedRevenge(x.f)} queued raids");
-            // A captive figure's death: the vendetta is found at the ask.
+            // A captive figure's death: the scheduled cause belongs to that body before the ask.
             HPurgeAllRevenge(comp);
             Figure c = DW(x, FigureRole.Warlord);
             c.pawn.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
@@ -1065,6 +1065,7 @@ namespace LivingWorld.Testing
                 "the captive's handover was available before the daily ask");
             DExpect("d7", !WarDead.Return(rc.id, car3, x.t) && comp.warDead.Contains(rc) && !captiveBody.Destroyed, "the callback returned the captive before the cause was resolved");
             Prisoners.DailyCheck(comp);
+            DExpect("d7", rc.captiveCauseVerified && rc.vendettaCause >= 0, "the prisoner sweep did not verify the cause");
             WarDead.DailyCheck(comp);
             PendingRevenge found = comp.revenge.FirstOrDefault(p => p.factionId == x.f.loadID && p.figureId < 0 && p.lw_rescuePawn < 0);
             DExpect("d7", found != null, "precondition: the captive's death scheduled no vendetta");
@@ -1490,6 +1491,8 @@ namespace LivingWorld.Testing
                 $"request {r.id}: the loaded corpse does not match the saved corpse and pawn");
             WarDeadEnd? end = WarDead.Validate(r);
             DExpect("d16", end == null, $"request {r.id} validates as {end}");
+            if (saved == dSaved)
+                DExpect("d16", r.captive && !r.captiveCauseVerified, "an older captive link became verified on load");
             if (saved == dLegacyMap)
             {
                 DExpect("d16", body is { Spawned: true } && body.Map.uniqueID == dMapId, "the pawn-only mapped corpse is off its saved map");

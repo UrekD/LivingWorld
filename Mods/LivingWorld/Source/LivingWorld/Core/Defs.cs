@@ -570,6 +570,8 @@ namespace LivingWorld
         public int warDeadGoodwill = 10;
         public float warDeadGrudgeRelief = 15f;
         public float warDeadFame = 0.2f;
+        public int courierBaseSilver = 40;
+        public float courierSilverPerLoadTile = 2f;
         /// <summary>Bandit camps (Parties/Camps.cs): a pirate town's daily chance (with surplus) to send a band to camp, when it lies within banditNearRadius tiles of a colony and when it does not; the colony day the pity camp comes (none has come yet, a town is near); camps near a colony and in the world at most; the band's points and the days it camps; what an ambush weighs against a party (its escort at least banditEscortFloor, times banditEscortWeight) and the least a merchant party must carry to be stopped; the most silver-equivalent loot set on a camp's map; how far a clearing band sets out from and its daily chance.</summary>
         public float banditSpawnChanceNear = 0.10f;
         public float banditSpawnChanceFar = 0.003f;

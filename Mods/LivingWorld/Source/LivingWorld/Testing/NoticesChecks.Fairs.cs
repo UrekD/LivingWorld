@@ -37,7 +37,9 @@ namespace LivingWorld.Testing
                 throw new InvalidOperationException("forecast must use the strict cooldown and exclude the end of the fair twelfth");
         }
 
-        internal static IArchivable FairReceipts()
+        internal static IArchivable FairReceipts() => FairReceipts(null);
+
+        internal static IArchivable FairReceipts(Action<ChoiceLetter> observe)
         {
             const int day = GenDate.TicksPerDay, previewTick = 31 * day + 7;
             using var random = Rand.Block(0);
@@ -104,13 +106,22 @@ namespace LivingWorld.Testing
 
                 life.prosperity = 0.8f;
                 clock.DebugSetTicksGame(comp.lastDailyTick = previewTick + 2 * day);
-                Shocks.DailyStep(comp, 0f);
+                bool pricing = LivingWorldMod.Stored.marketPrices;
+                try
+                {
+                    LivingWorldMod.Stored.marketPrices = false;
+                    Shocks.DailyStep(comp, 0f);
+                }
+                finally { LivingWorldMod.Stored.marketPrices = pricing; }
                 var opening = letters.Except(lettersBefore).SingleOrDefault(l => l.Label == "LW_FairLabel".Translate(town.Label));
+                if (opening is not ChoiceLetter fair || !fair.Text.Resolve().Contains(GenDate.DateFullStringAt(GenTicks.TicksAbs, longLat))
+                    || fair.Text.Resolve().Contains("%")) throw new InvalidOperationException("M2: undated fair or unconditional price promise");
                 if (opening?.def != LetterDefOf.PositiveEvent || opening.lookTargets.PrimaryTarget.WorldObject != town
                     || life.lastFairTicks != previewTick + 2 * day || life.fairUntilTicks != previewTick + 9 * day
                     || life.fairNoticeTicks != previewTick || comp.chronicle.Count != chronicle.entries.Count + 1)
                     throw new InvalidOperationException("opening must retain the Core letter, town jump, Chronicle entry and seven-day duration");
 
+                observe?.Invoke(fair);
                 return preview;
             }
             finally

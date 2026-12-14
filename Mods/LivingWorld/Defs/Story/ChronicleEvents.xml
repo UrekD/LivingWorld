@@ -518,7 +518,7 @@
     <label>blood feud laid to rest</label>
     <category>People</category>
     <importance>Notable</importance>
-    <text>{NAME}, sworn to avenge {FALLEN}, laid down the oath when {COLONY} brought {FALLEN} home.</text>
+    <text>{NAME} laid down the oath to avenge {FALLEN} when {COLONY} helped bring {FALLEN} home.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>

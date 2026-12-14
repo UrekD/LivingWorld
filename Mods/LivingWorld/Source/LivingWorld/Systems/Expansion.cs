@@ -21,26 +21,33 @@ namespace LivingWorld
             foreach (FactionState fs in comp.factionStates)
             {
                 Faction f = fs.faction;
-                if (f == null || f.defeated || fs.settlements.Count == 0 || fs.treasury < 600f || Tributaries.IsClient(f)) continue;
+                if (f?.def == null || f.defeated || comp.FactionById(fs.factionId) != f || fs.settlements.Count == 0 || fs.treasury < 600f || Tributaries.IsClient(f)) continue;
                 float exp = fs.TraitFactor(t => t.expansion);
                 // Room to grow relative to the world's typical faction size.
                 if (fs.settlements.Count >= Cap(comp, fs) || PartyBudget.CountOf(LWPartyDefOf.LW_Settlers, f) > 0) continue;
-                if (!Rand.Chance(0.02f * pace * exp * (fs.goal == RulerGoalKind.Expand ? 2f : 1f))) continue;
-                CompSettlementLife origin = null;
-                foreach (CompSettlementLife s in fs.settlements)
-                    if (s.population > s.populationCapacity * 0.45f && s.prosperity > 0.38f && s.famineDays == 0 && (origin == null || s.population > origin.population)) origin = s;
-                if (origin == null || !TryFindSite(f, origin.Settlement.Tile, out PlanetTile site)) continue;
+                SplitDisposition policy = Tuning.Inert ? SplitDisposition.None : fs.splitDisposition;
+                float factor = policy switch
+                {
+                    SplitDisposition.Homebound => 0.60f,
+                    SplitDisposition.Expansionist => 1.65f,
+                    SplitDisposition.Migrants => 0.90f,
+                    _ => 1f
+                };
+                if (!Rand.Chance(0.02f * pace * exp * (fs.goal == RulerGoalKind.Expand ? 2f : 1f) * factor)) continue;
+                CompSettlementLife origin = Sender(fs, policy);
+                if (origin == null || !TryFindAutonomousSite(fs, origin.Settlement.Tile, out PlanetTile site)) continue;
                 float people = Mathf.Max(Tuning.T.minPopulation, origin.population * 0.12f);
                 bool travel = PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Settlers);
-                origin.population -= people;
-                fs.treasury -= 500f;
                 if (travel)
                 {
                     WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Settlers, f, origin.Settlement, null, site);
+                    if (!p.Spawned || p.Destroyed) continue;
                     p.population = people;
                     p.strength = people;
                 }
-                else Settle(comp, f, origin.Settlement, site, people);
+                else if (Settle(comp, f, origin.Settlement, site, people) == null) continue;
+                origin.population -= people;
+                fs.treasury -= 500f;
             }
         }
 
@@ -62,6 +69,108 @@ namespace LivingWorld
 
         private static readonly List<PlanetTile> candidates = new List<PlanetTile>();
 
+        private static bool OnSurface(PlanetTile t) =>
+            Find.WorldGrid?.Surface is { IsRootSurface: true } surface && Territory.LayerOf(t) == surface;
+
+        private static CompSettlementLife Sender(FactionState fs, SplitDisposition policy)
+        {
+            bool outward = policy == SplitDisposition.Migrants && OnSurface(fs.splitOriginTile);
+            CompSettlementLife best = null;
+            float farthest = -1f;
+            foreach (CompSettlementLife s in fs.settlements)
+            {
+                if (!Rebellion.OwnedTown(s, fs.faction)) continue;
+                if (!(s.population > s.populationCapacity * 0.45f && s.prosperity > 0.38f && s.famineDays == 0)) continue;
+                if (!outward)
+                {
+                    if (best == null || s.population > best.population) best = s;
+                    continue;
+                }
+                if (!OnSurface(s.Settlement.Tile)) continue;
+                float d = Find.WorldGrid.ApproxDistanceInTiles(fs.splitOriginTile, s.Settlement.Tile);
+                if (best == null || d > farthest || d == farthest && (s.population > best.population ||
+                    s.population == best.population && s.Settlement.ID < best.Settlement.ID))
+                {
+                    best = s;
+                    farthest = d;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Autonomous settlers only. Rank by geometry first so border and occupancy checks stop at the first legal site.</summary>
+        internal static bool TryFindAutonomousSite(FactionState fs, PlanetTile near, out PlanetTile site)
+        {
+            SplitDisposition policy = fs.splitDisposition;
+            if (Tuning.Inert || policy == SplitDisposition.None) return TryFindSite(fs.faction, near, out site);
+            site = PlanetTile.Invalid;
+            if (!OnSurface(near)) return false;
+            var grid = Find.WorldGrid;
+            var (steps, min, max) = policy switch
+            {
+                SplitDisposition.Homebound => (16, 3, 7),
+                SplitDisposition.Expansionist => (24, 8, 16),
+                _ => (20, 4, 12)
+            };
+            PlanetTile anchor = OnSurface(fs.splitOriginTile) ? fs.splitOriginTile : near;
+            float outward = policy == SplitDisposition.Migrants ? grid.ApproxDistanceInTiles(anchor, near) + 4f : 0f;
+            var ruins = new Dictionary<int, DestroyedSettlement>();
+            foreach (var ruin in Find.WorldObjects.DestroyedSettlements)
+                if (!ruin.HasMap && Territory.LayerOf(ruin.Tile) == grid.Surface) ruins[ruin.Tile.tileId] = ruin;
+
+            Territory.PassableWithin(near, steps, candidates);
+            // False (ruin) sorts first. Surface ID is the final tie-break, regardless of flood order.
+            // Only scout the best prospects. A crowded frontier can exhaust the
+            // shortlist without charging the sender or searching the whole band.
+            const int limit = 64;
+            var ranked = new List<(bool vacant, float rank, int id)>(limit);
+            foreach (PlanetTile t in candidates)
+            {
+                float distance = grid.ApproxDistanceInTiles(near, t);
+                if (distance < min || distance > max) continue;
+                float rank = -distance;
+                if (policy != SplitDisposition.Expansionist)
+                {
+                    float fromBirth = anchor == near ? distance : grid.ApproxDistanceInTiles(anchor, t);
+                    if (policy == SplitDisposition.Homebound)
+                    {
+                        if (fromBirth > 8f) continue;
+                        rank = fromBirth;
+                    }
+                    else
+                    {
+                        if (fromBirth < outward) continue;
+                        rank = -fromBirth;
+                    }
+                }
+                var candidate = (!ruins.ContainsKey(t.tileId), rank, t.tileId);
+                if (ranked.Count == limit)
+                {
+                    if (candidate.CompareTo(ranked[^1]) >= 0) continue;
+                    ranked.RemoveAt(limit - 1);
+                }
+                // The flood visits each surface tile once, so the complete key is unique.
+                ranked.Insert(~ranked.BinarySearch(candidate), candidate);
+            }
+            foreach (var (vacant, _, id) in ranked)
+            {
+                var t = new PlanetTile(id, grid.Surface);
+                // Foreign ownership can rule out a whole band. Avoid the vanilla
+                // world-object and adjacency scans for each refused tile.
+                if (!Territory.CanFound(fs.faction, t)) continue;
+                if (vacant)
+                {
+                    if (Find.WorldObjects.AnyWorldObjectAt(t) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t)
+                        || !TileFinder.IsValidTileForNewSettlement(t)) continue;
+                }
+                else if (OccupiedByOther(t, ruins[id]) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t)
+                    || !Find.WorldReachability.CanReach(near, t)) continue;
+                site = t;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>A site for a new settlement of the faction near a tile (with borders on: free or its own land, never a colony's reach).</summary>
         public static bool TryFindSite(Faction faction, PlanetTile near, out PlanetTile site)
         {
@@ -70,7 +179,8 @@ namespace LivingWorld
             {
                 if (ruin.HasMap || ruin.Tile.Layer != near.Layer) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(near, ruin.Tile);
-                if (d >= 3f && d <= 12f && Find.WorldReachability.CanReach(near, ruin.Tile) && Territory.CanFound(faction, ruin.Tile) && !OccupiedByOther(ruin.Tile, ruin))
+                if (d >= 3f && d <= 12f && Find.WorldReachability.CanReach(near, ruin.Tile) && Territory.CanFound(faction, ruin.Tile)
+                    && !Find.WorldObjects.AnySettlementBaseAtOrAdjacent(ruin.Tile) && !OccupiedByOther(ruin.Tile, ruin))
                 {
                     site = ruin.Tile;
                     return true;
@@ -102,10 +212,14 @@ namespace LivingWorld
             return false;
         }
 
-        public static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people)
+        public static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people) =>
+            Settle(comp, f, origin, site, people, null);
+
+        // A captured town can still be named in the history, but cannot supply faith or culture.
+        internal static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people, string originName)
         {
             // Land can change hands while settlers walk: check again on arrival, before the ruin is touched.
-            if (!Territory.CanFound(f, site))
+            if (!site.Valid || !Territory.CanFound(f, site) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(site))
             {
                 StatSettleRejected++;
                 return null;
@@ -118,14 +232,14 @@ namespace LivingWorld
                 return null;
             }
             if (ruin != null && !ruin.HasMap) ruin.Destroy();
-            if (Find.WorldObjects.AnySettlementBaseAtOrAdjacent(site) || (!TileFinder.IsValidTileForNewSettlement(site) && ruin == null)) return null;
+            if (ruin == null && !TileFinder.IsValidTileForNewSettlement(site)) return null;
             Settlement s = SettlementOps.Found(f, site, people);
             StatSettled++;
             Faiths.Notify_Founded(s.GetComponent<CompSettlementLife>(), origin?.GetComponent<CompSettlementLife>());
             Peoples.Notify_Founded(s.GetComponent<CompSettlementLife>(), origin?.GetComponent<CompSettlementLife>());
             Rulers.Notify_Founded(comp, f);
             ChronicleEventDef def = ruin != null ? LWChronicleDefOf.LW_RuinResettled : LWChronicleDefOf.LW_SettlementFounded;
-            comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), s.Label.Named("SETTLEMENT"), (origin?.Label ?? "?").Named("ORIGIN")).Resolve(), f, wo: s);
+            comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), s.Label.Named("SETTLEMENT"), (origin?.Label ?? originName ?? "?").Named("ORIGIN")).Resolve(), f, wo: s);
             return s;
         }
     }
@@ -135,7 +249,7 @@ namespace LivingWorld
         public override bool ArrivedAtDestination(WorldParty p)
         {
             if (p.Faction == null || p.Faction.defeated) return true;
-            Settlement s = Expansion.Settle(LivingWorldComponent.Instance, p.Faction, p.Origin, p.Tile, p.population);
+            Settlement s = Expansion.Settle(LivingWorldComponent.Instance, p.Faction, p.OwnedOrigin, p.Tile, p.population, p.originName ?? p.Origin?.Label);
             if (s != null) return true;
             p.TurnBack(); // the site was taken: go home
             return false;
@@ -143,7 +257,7 @@ namespace LivingWorld
 
         public override void ArrivedHome(WorldParty p)
         {
-            CompSettlementLife life = p.Origin?.GetComponent<CompSettlementLife>();
+            CompSettlementLife life = p.OwnedOrigin?.GetComponent<CompSettlementLife>();
             if (life != null && life.initialized) life.population += p.population;
         }
 

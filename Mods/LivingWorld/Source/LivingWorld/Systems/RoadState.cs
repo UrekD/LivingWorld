@@ -18,7 +18,7 @@ namespace LivingWorld
         public string baseline;
         /// <summary>The def the mod wrote last: the link counts as ours only while it still reads this on both tiles.</summary>
         public string written;
-        /// <summary>Ids of the NPC routes that laid it.</summary>
+        /// <summary>Ids of the NPC routes that built or share this link.</summary>
         public List<int> claims = new List<int>();
         /// <summary>A player's caravan laid it: never degraded.</summary>
         public bool player;
@@ -111,6 +111,9 @@ namespace LivingWorld
         public Dictionary<long, int> contractSkip = new Dictionary<long, int>();
         /// <summary>When the next contract may be offered (<see cref="FactionState.Never"/>: the first search only sets the grace).</summary>
         public int nextContractTick = FactionState.Never;
+
+        // Set from the incoming world format before normalization. Prepared worlds defer the migration until re-enable.
+        internal bool migrateClaims;
 
         // Derived indexes (not saved).
         private readonly Dictionary<long, RoadEdge> edgeByKey = new Dictionary<long, RoadEdge>();

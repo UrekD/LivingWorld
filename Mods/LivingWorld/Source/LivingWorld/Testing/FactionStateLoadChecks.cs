@@ -14,6 +14,11 @@ internal static class FactionStateLoadChecks
     internal static void Register()
     {
         fixture = Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_FACTION_STATES");
+        if (fixture is "verify1" or "verify2")
+        {
+            AutoTest.OnBegin.Insert(0, () => AuditBChecks.Verify(fixture == "verify2"));
+            return;
+        }
         if (fixture is not ("missing" or "null-entry")) return;
 
         var expose = AccessTools.Method(typeof(LivingWorldComponent), nameof(LivingWorldComponent.ExposeData));

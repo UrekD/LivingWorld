@@ -586,6 +586,12 @@ namespace LivingWorld.Testing
                             int have = Handover.Count(car, def), filled = commissionsRaised();
                             int goodwillBefore = Faction.OfPlayer.RelationWith(T.Faction).baseGoodwill;
                             int errorsBefore = AutoTest.ErrorCount;
+                            object[] capture = { request, car, null };
+                            HarmonyLib.AccessTools.Method(typeof(Patch_TR_Fulfill), "Prefix").Invoke(null, capture);
+                            var post = HarmonyLib.AccessTools.Method(typeof(Patch_TR_Fulfill), "Postfix");
+                            post.Invoke(null, post.GetParameters().Length == 2 ? new[] { request, capture[2] } : new[] { request, capture[2], false });
+                            Expect(request.ActiveRequest && lifeT.Stock(c) == stock && lifeT.fame == 0f && commissionsRaised() == filled,
+                                "I2: vetoed fulfillment credited the town");
                             TradeRequests.FulfillMethod.Invoke(request, new object[] { car });
                             Expect(have - Handover.Count(car, def) == count, $"Q7: the caravan gave {have - Handover.Count(car, def)} of {count}");
                             Expect(Mathf.Abs(lifeT.Stock(c) - stock - units) < 1e-3f && units > 0f && Mathf.Abs(lifeT.recentTrade - recent - units) < 1e-3f, $"Q7: the town's stock rose by {lifeT.Stock(c) - stock} and recent trade by {lifeT.recentTrade - recent} of {units}");

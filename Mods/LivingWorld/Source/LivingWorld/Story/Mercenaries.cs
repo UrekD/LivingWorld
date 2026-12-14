@@ -21,7 +21,7 @@ namespace LivingWorld
         public static int TestOutcome = -1;
 
         /// <summary>Whether the colonist can set out now (healthy, at home, not drafted or busy with a gathering).</summary>
-        public static bool CanGo(Pawn p) => CanTravel(p) && !p.WorkTagIsDisabled(WorkTags.Violent);
+        public static bool CanGo(Pawn p) => CanTravel(p) && PregnancyUtility.GetPregnancyHediff(p) == null && !p.WorkTagIsDisabled(WorkTags.Violent);
 
         /// <summary><see cref="CanGo"/> without the violence clause: whoever can walk away for days (a teacher, a student).</summary>
         public static bool CanTravel(Pawn p) => p != null && p.Spawned && !p.Dead && !p.Downed && !p.Drafted && !p.InMentalState && p.GetLord() == null
@@ -45,10 +45,15 @@ namespace LivingWorld
         /// <summary>The colony agreed: the fighter sets out with a party of the colony to the town.</summary>
         public static WorldParty Hire(Pawn fighter, Faction employer, Settlement town, int pay)
         {
-            Map map = fighter.MapHeld;
+            if (PartyBudget.PlayerBlocker() is string reason)
+            {
+                Messages.Message(reason, MessageTypeDefOf.RejectInput, historical: false);
+                return null;
+            }
+            Map map = fighter?.MapHeld;
             // Rechecked at acceptance: someone grown must still stay behind (the letter may have waited a day).
             bool spare = map != null && map.mapPawns.FreeAdultColonistsSpawned.Any(c => c != fighter);
-            if (!PartyBudget.CanMake(LWPartyDefOf.LW_Envoy) || !CanGo(fighter) || !spare || map?.Parent is not Settlement colony || town == null || !town.Spawned || employer == null)
+            if (!PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_Envoy) || !CanGo(fighter) || !spare || map?.Parent is not Settlement colony || !WorldParty.Owned(town, employer))
             {
                 Messages.Message("LW_Merc_CannotGo".Translate(fighter.Named("PAWN")), fighter, MessageTypeDefOf.RejectInput, historical: false);
                 return null;

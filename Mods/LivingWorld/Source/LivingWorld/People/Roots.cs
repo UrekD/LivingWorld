@@ -39,15 +39,34 @@ namespace LivingWorld
             return null;
         }
 
+        // A visitor can lose their lord before accepting. A nested faction change must never inherit this hint.
+        private static (Pawn pawn, Settlement town) refugee;
+
+        internal static void JoinRefugee(Pawn pawn, Settlement home)
+        {
+            if (pawn == null || !Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval ||
+                home == null || Commissions.IssuerTown(home.ID, pawn.Faction) != home) return;
+            var prior = refugee;
+            try
+            {
+                refugee = (pawn, home);
+                pawn.SetFaction(Faction.OfPlayer);
+            }
+            finally { refugee = prior; }
+        }
+
         public static void Notify_Joined(Pawn p, Faction oldFaction, Lord oldLord)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp?.CanAllocate != true || p == null || !p.RaceProps.Humanlike || oldFaction == null || !FactionState.IsSimulated(oldFaction) || Of(p) != null) return;
+            if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval || p == null || !p.RaceProps.Humanlike || oldFaction == null || !FactionState.IsSimulated(oldFaction) || Of(p) != null) return;
             Settlement home = null;
             IncidentContext ctx = Bridge.ContextOf(oldLord);
-            if (ctx != null) home = LivingWorldComponent.WorldObjectById(ctx.originId) as Settlement;
-            if (home == null && p.MapHeld != null) home = Bridge.NearestSettlement(oldFaction, p.MapHeld.Tile);
-            if (home == null) return;
+            if (ctx != null && oldLord.faction == oldFaction && ctx.factionId == oldFaction.loadID)
+                home = LivingWorldComponent.WorldObjectById(ctx.originId) as Settlement;
+            if (home == null && refugee.pawn == p) home = refugee.town;
+            if (oldFaction.defeated || comp.FactionById(oldFaction.loadID) != oldFaction) return;
+            if (home == null && ctx == null && p.MapHeld != null) home = Bridge.NearestSettlement(oldFaction, p.MapHeld.Tile);
+            if (home == null || Commissions.IssuerTown(home.ID, oldFaction) != home) return;
             comp.roots.Add(new PawnRoot { pawn = p, settlementId = home.ID, settlementName = home.Label, factionId = oldFaction.loadID });
             Kin.CreateFor(p, home); // maybe a parent stays behind there
         }
@@ -56,7 +75,7 @@ namespace LivingWorld
         public static void Notify(Settlement s, HomeNews news)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null || comp.preparedForRemoval || s == null || SimClock.InHistory) return; // a prepared save gains no memory of the mod (nor loses a parent to it)
+            if (comp == null || comp.preparedForRemoval || LivingWorldMod.PreparingForRemoval || s == null || SimClock.InHistory) return; // a prepared save gains no memory of the mod (nor loses a parent to it)
             if (news == HomeNews.Razed) Kin.Notify_HomeRazed(s);
             ThoughtDef def = news switch
             {
@@ -112,7 +131,7 @@ namespace LivingWorld
         public static void Prefix(Pawn __instance, Faction newFaction, out (Pawn pawn, Faction prior, Lord lord) __state)
         {
             __state = default;
-            if (Current.ProgramState != ProgramState.Playing || newFaction == null || newFaction != Faction.OfPlayerSilentFail) return;
+            if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval || Current.ProgramState != ProgramState.Playing || newFaction == null || newFaction != Faction.OfPlayerSilentFail) return;
             Faction prior = __instance?.Faction;
             if (prior == null || prior.IsPlayer || !FactionState.IsSimulated(prior)) return;
             __state = (__instance, prior, __instance.GetLord());

@@ -8,22 +8,24 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>The colony's legend: its renown and the deeds of its people, newest first; buttons export the whole world's legends to a file and open the folder.</summary>
-    public class Page_Legends : ChroniclePage
+    /// <summary>
+    /// The Legends page: a switch between the colony's legend (renown and deeds, the default) and the world's (<see cref="LegendView"/>: peoples, wars, places and ages).
+    /// Buttons export the whole world's legends to a file and open the folder.
+    /// </summary>
+    public partial class Page_Legends : ChroniclePage
     {
-        private Vector2 scroll;
-        // Rows (a pawn, or the name of one gone from the game) and their deeds, rebuilt when deeds or colonists change.
-        private readonly List<(Pawn pawn, string name, List<Deed> deeds)> rows = new List<(Pawn, string, List<Deed>)>();
-        private int cachedDeeds = -1, cachedRoster = -1;
-        private Deed cachedLast;
-
         public override string Label => "LW_Tab_Legends".Translate();
 
+        /// <summary>A page switch lands on the colony's list at the top; the switch, mode and filters stay, so a faction link and the way back keep the browse.</summary>
         public override void OnOpen() => scroll = Vector2.zero;
+
+        /// <summary>The window opens: the switch, mode and filters are not saved, so they start over (and again for another save, see <see cref="Draw"/>).</summary>
+        public override void OnWindowOpen() => ResetWorld();
 
         public override void Draw(Rect rect)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
+            ResetFor(comp);
             Text.Font = GameFont.Medium;
             int renown = Legends.Renown(comp), tier = Legends.Tier(renown);
             const float buttonW = 150f;
@@ -42,88 +44,25 @@ namespace LivingWorld
             bool canOpen = LegendsExport.CanOpenFolder;
             if (Widgets.ButtonText(folder, (canOpen ? "LW_Legends_OpenFolder" : "LW_Legends_ShowFolder").Translate())) OpenFolder();
             TooltipHandler.TipRegion(folder, (canOpen ? "LW_Legends_OpenFolderTip" : "LW_Legends_ShowFolderTip").Translate(LegendsExport.FolderPath));
-            var outer = new Rect(rect.x, rect.y + 38f, rect.width, rect.height - 38f);
-            List<Pawn> colonists = new List<Pawn>();
-            foreach (Map m in Find.Maps)
-                if (m.IsPlayerHome) colonists.AddRange(m.mapPawns.FreeColonists);
-            Deed last = comp.deeds.Count > 0 ? comp.deeds[comp.deeds.Count - 1] : null;
-            if (cachedDeeds != comp.deeds.Count || cachedLast != last || cachedRoster != RosterKey(colonists)) Rebuild(comp, colonists);
-            ChronicleLog log = comp.chronicle;
-            var places = DeedPlaces.Latest().ToArray();
-            if (rows.Count == 0 && places.Length == 0)
-            {
-                Widgets.Label(outer, "LW_Legends_None".Translate());
-                return;
-            }
-            const float headingHeight = 28f, gap = 4f, buttonWidth = 120f, buttonHeight = 30f, padding = 6f;
-            float width = outer.width - 16f, textWidth = width - buttonWidth - 3f * padding;
-            bool oldWrap = Text.WordWrap;
-            Text.WordWrap = true;
-            var placeRows = places.Select(place =>
-            {
-                var (entry, town) = place;
-                string text = "LW_PlacesEvent".Translate(entry.DateString, entry.text).Resolve();
-                return (entry, town, text, height: Mathf.Max(buttonHeight, Text.CalcHeight(text, textWidth)) + 2f * padding);
-            }).ToArray();
-            float height = rows.Sum(row => PersonalHeight(row.deeds) + gap);
-            if (places.Length > 0) height += headingHeight + placeRows.Sum(row => row.height + gap);
-            var view = new Rect(0f, 0f, width, height);
-            scroll.y = Mathf.Clamp(scroll.y, 0f, Mathf.Max(0f, height - outer.height));
-            Widgets.BeginScrollView(outer, ref scroll, view);
-            float y = 0f;
-            System.Func<bool> showTown = null;
-            if (places.Length > 0)
-            {
-                Widgets.Label(new Rect(0f, y, width, headingHeight), "LW_DeedPlacesHeading".Translate());
-                y += headingHeight;
-                string caption = "LW_DeedPlacesShowTown".Translate();
-                foreach (var (entry, town, text, rowHeight) in placeRows)
-                {
-                    var row = new Rect(0f, y, width, rowHeight);
-                    Widgets.DrawMenuSection(row);
-                    Rect inner = row.ContractedBy(padding);
-                    Widgets.Label(new Rect(inner.x, inner.y, textWidth, inner.height), text);
-                    var button = new Rect(inner.xMax - buttonWidth, inner.y + (inner.height - buttonHeight) / 2f, buttonWidth, buttonHeight);
-                    bool clicked = Widgets.ButtonText(button, caption, doMouseoverSound: false);
-                    string tip = "LW_DeedPlacesShowTownTip".Translate(town.LabelCap).Resolve();
-                    TooltipHandler.TipRegion(button, tip);
-                    bool observe = Testing.UiTour.ExpectsDeedPlaceRepaint && y >= scroll.y && row.yMax <= scroll.y + outer.height;
-                    if (clicked || observe)
-                    {
-                        bool ShowTown() => TryShowDeedTown(comp, log, entry);
-                        if (clicked) showTown = ShowTown;
-                        if (observe) Testing.UiTour.DeedPlaceRepaint(text, caption, tip, ShowTown);
-                    }
-                    y += rowHeight + gap;
-                }
-            }
-            Text.WordWrap = oldWrap;
-            Vector2 longLat = Neighbourhood.Home is Map home ? Find.WorldGrid.LongLatOf(home.Tile) : Vector2.zero;
-            foreach ((Pawn p, string name, List<Deed> deeds) in rows)
-            {
-                float h = PersonalHeight(deeds);
-                var row = new Rect(0f, y, view.width, h);
-                Widgets.DrawMenuSection(row);
-                Rect inner = row.ContractedBy(6f);
-                if (p != null && !p.Discarded) Widgets.ThingIcon(new Rect(inner.x, inner.y, 28f, 28f), p);
-                string label = p?.LabelShort ?? name;
-                Widgets.Label(new Rect(inner.x + 34f, inner.y, inner.width - 34f, 24f), p == null || p.Dead ? "LW_Legends_Dead".Translate(label).Resolve() : label);
-                Text.Font = GameFont.Tiny;
-                float ly = inner.y + 26f;
-                if (deeds.Count == 0) Widgets.Label(new Rect(inner.x + 34f, ly, inner.width - 34f, 18f), "LW_Legends_NoDeeds".Translate());
-                foreach (Deed d in deeds)
-                {
-                    Widgets.Label(new Rect(inner.x + 34f, ly, inner.width - 34f, 18f), $"{GenDate.DateFullStringAt(d.ticksAbs, longLat)}: {d.text}");
-                    ly += 18f;
-                }
-                Text.Font = GameFont.Small;
-                y += h + gap;
-            }
-            Widgets.EndScrollView();
-            showTown?.Invoke();
+            DrawSwitch(new Rect(rect.x, rect.y + 36f, 2f * SwitchW + 4f, 28f));
+            var outer = new Rect(rect.x, rect.y + 70f, rect.width, rect.height - 70f);
+            if (pane == LegendsPane.World) DrawWorld(comp, outer);
+            else DrawColony(comp, outer);
         }
 
-        private static float PersonalHeight(List<Deed> deeds) => 34f + Mathf.Max(1, deeds.Count) * 18f;
+        private const float SwitchW = 140f;
+
+        private static void DrawSwitch(Rect rect)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var pick = (LegendsPane)i;
+                var button = new Rect(rect.x + i * (SwitchW + 4f), rect.y, SwitchW, rect.height);
+                if (Widgets.ButtonText(button, ("LW_Legends_View_" + pick).Translate(), doMouseoverSound: false)) pane = pick;
+                if (pane == pick) Widgets.DrawHighlightSelected(button);
+            }
+        }
+
 
         internal static bool TryShowDeedTown(LivingWorldComponent comp, ChronicleLog log, ChronicleEntry entry)
         {
@@ -189,32 +128,6 @@ namespace LivingWorld
                 LWLog.Error("legends folder: " + e);
                 Messages.Message("LW_Export_Failed".Translate(e.Message), MessageTypeDefOf.RejectInput, historical: false);
             }
-        }
-
-        /// <summary>Who the colonists are (not just how many): a departure and an arrival the same day change it.</summary>
-        private static int RosterKey(List<Pawn> colonists)
-        {
-            int key = colonists.Count;
-            foreach (Pawn c in colonists) key = key * 31 + c.thingIDNumber;
-            return key;
-        }
-
-        /// <summary>Everyone with a deed (the dead too), the living without deeds after them.</summary>
-        private void Rebuild(LivingWorldComponent comp, List<Pawn> colonists)
-        {
-            cachedDeeds = comp.deeds.Count;
-            cachedLast = comp.deeds.Count > 0 ? comp.deeds[comp.deeds.Count - 1] : null;
-            cachedRoster = RosterKey(colonists);
-            rows.Clear();
-            var seenPawns = new HashSet<Pawn>();
-            var seenNames = new HashSet<string>();
-            for (int i = comp.deeds.Count - 1; i >= 0; i--)
-            {
-                Deed d = comp.deeds[i];
-                if (d.pawn != null ? seenPawns.Add(d.pawn) : seenNames.Add(d.name ?? "?")) rows.Add((d.pawn, d.name ?? "?", Legends.Of(comp, d.pawn, d.name)));
-            }
-            foreach (Pawn c in colonists)
-                if (seenPawns.Add(c)) rows.Add((c, c.LabelShort, new List<Deed>()));
         }
     }
 }

@@ -37,7 +37,7 @@ namespace LivingWorld
                     }
                     return AudienceProposal.Gift;
                 case RulerGoalKind.Expand:
-                    return home != null && Expansion.TryFindSite(fs.faction, home.Tile, out _) ? AudienceProposal.SettleNearby : AudienceProposal.Gift;
+                    return LivingWorldMod.Settings.allowExpansion && home != null && Expansion.TryFindSite(fs.faction, home.Tile, out _) ? AudienceProposal.SettleNearby : AudienceProposal.Gift;
                 default:
                     return AudienceProposal.Gift;
             }
@@ -49,7 +49,7 @@ namespace LivingWorld
             float bestD = Neighbourhood.Radius(tile, Demands.Range);
             foreach (CompSettlementLife s in comp.StateFor(f)?.settlements ?? new List<CompSettlementLife>())
             {
-                if (!s.Active || !SettlementOps.CanFall(s.Settlement)) continue;
+                if (!s.Active || s.Settlement.Faction != f || !SettlementOps.CanFall(s.Settlement) || Demands.Requested(comp, s.parent.ID)) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(tile, s.Settlement.Tile);
                 if (d < bestD)
                 {
@@ -60,7 +60,7 @@ namespace LivingWorld
             return best;
         }
 
-        public static int GiftSilver(FactionState fs) => Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.05f, 100f, 600f) / 10f) * 10;
+        public static int GiftSilver(FactionState fs) => fs.treasury < 100f ? 0 : Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.05f, 100f, 600f) / 10f) * 10;
 
         /// <summary>Sends the audience letter for a ruler who just arrived with a visit.</summary>
         public static void Open(Pawn ruler, Faction f, Settlement home)
@@ -69,6 +69,7 @@ namespace LivingWorld
             FactionState fs = comp.StateFor(f);
             if (fs == null) return;
             AudienceProposal proposal = ProposalFor(comp, fs, out Faction enemy, out Settlement target);
+            if (proposal == AudienceProposal.Gift && GiftSilver(fs) == 0) return;
             var letter = (ChoiceLetter_RulerAudience)LetterMaker.MakeLetter(LWLetterDefOf.LW_RulerAudience);
             letter.Label = "LW_RulerVisitsLabel".Translate(f.LeaderTitle.CapitalizeFirst(), f.Name);
             string intro = "LW_RulerVisitsText".Translate(ruler.Named("PAWN"), f.LeaderTitle.Named("TITLE"), f.NameColored.Named("FACTION"), home.Label.Named("HOME"));
@@ -139,56 +140,75 @@ namespace LivingWorld
             }
         }
 
-        public static void Accept(ChoiceLetter_RulerAudience l)
+        internal static bool Live(ChoiceLetter_RulerAudience l) =>
+            Hostages.EntryAllowed && !LivingWorldMod.PreparingForRemoval && l.faction is { defeated: false, def: not null } f &&
+            LivingWorldComponent.Instance.FactionById(f.loadID) == f && Find.FactionManager.AllFactionsListForReading.Contains(f);
+
+        public static void Accept(ChoiceLetter_RulerAudience l) => TryAccept(l);
+
+        internal static bool TryAccept(ChoiceLetter_RulerAudience l) => Resolve(l) == OfferResult.Done;
+
+        internal static OfferResult Resolve(ChoiceLetter_RulerAudience l)
         {
-            if (LivingWorldComponent.Instance?.CanAllocate != true) return;
-            Remember(l, accepted: true);
+            if (l.answered) return OfferResult.Moot;
+            // Only a failed placement on a still-pending gift may be retried.
+            l.answered = true;
+            if (!Live(l)) return OfferResult.Moot;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Faction f = l.faction;
-            FactionState fs = comp.StateFor(f);
-            if (f == null || fs == null) return;
+            FactionState fs = comp.ExistingStateFor(f);
+            if (fs == null) return OfferResult.Moot;
+            int goodwill;
             switch (l.proposal)
             {
                 case AudienceProposal.TradePact:
                     fs.tradePactUntil = Find.TickManager.TicksGame + GenDate.TicksPerDay * TradePactDays;
-                    foreach (CompSettlementLife s in fs.settlements) s.fame = Mathf.Clamp(s.fame + 0.15f, -1f, 1f);
-                    f.TryAffectGoodwillWith(Faction.OfPlayer, 8, canSendMessage: true, reason: LWHistoryDefOf.LW_AcceptedProposal);
+                    foreach (CompSettlementLife s in fs.settlements)
+                        if (s.Active && s.Settlement.Faction == f) s.fame = Mathf.Clamp(s.fame + 0.15f, -1f, 1f);
+                    goodwill = 8;
                     break;
                 case AudienceProposal.MarchWithUs:
-                    if (LivingWorldComponent.WorldObjectById(l.targetId) is Settlement target && comp.FactionById(l.enemyId) is Faction enemy && target.Faction == enemy)
-                    {
-                        int reward = Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.1f, 400f, 3000f) / 50f) * 50;
-                        Demands.AddWarRequest(f, target, reward, 30);
-                        Messages.Message("LW_Audience_MarchAccepted".Translate(target.Label, reward), target, MessageTypeDefOf.PositiveEvent);
-                    }
-                    f.TryAffectGoodwillWith(Faction.OfPlayer, 8, canSendMessage: true, reason: LWHistoryDefOf.LW_AcceptedProposal);
+                    Faction enemy = comp.FactionById(l.enemyId);
+                    if (enemy == f || Commissions.IssuerTown(l.targetId, enemy) is not Settlement target ||
+                        Demands.Requested(comp, l.targetId)) return OfferResult.Moot;
+                    int reward = Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.1f, 400f, 3000f) / 50f) * 50;
+                    Demands.AddWarRequest(f, target, reward, 30);
+                    Messages.Message("LW_Audience_MarchAccepted".Translate(target.Label, reward), target, MessageTypeDefOf.PositiveEvent);
+                    goodwill = 8;
                     break;
                 case AudienceProposal.SettleNearby:
-                    Map home = Neighbourhood.Home;
-                    Settlement capital = SettlementOps.CapitalOf(f);
-                    if (home != null && Expansion.TryFindSite(f, home.Tile, out PlanetTile site) && capital?.GetComponent<CompSettlementLife>() is CompSettlementLife cap)
+                    if (!LivingWorldMod.Settings.allowExpansion || Neighbourhood.Home is not Map home ||
+                        SettlementOps.CapitalOf(f) is not Settlement capital ||
+                        Commissions.IssuerTown(capital.ID, f) != capital ||
+                        capital.GetComponent<CompSettlementLife>() is not CompSettlementLife cap ||
+                        !Expansion.TryFindSite(f, home.Tile, out PlanetTile site)) return OfferResult.Moot;
+                    float people = Mathf.Max(Tuning.T.minPopulation, cap.population * 0.08f);
+                    Settlement town = Expansion.Settle(comp, f, capital, site, people);
+                    if (town == null) return OfferResult.Moot;
+                    cap.population -= people;
+                    Messages.Message("LW_Audience_SettleAccepted".Translate(f.Name, town.Label), town, MessageTypeDefOf.PositiveEvent);
+                    goodwill = 12;
+                    break;
+                case AudienceProposal.Gift:
+                    Map map = l.ruler?.MapHeld ?? Neighbourhood.Home;
+                    int silver = l.giftSilver > 0 ? l.giftSilver : GiftSilver(fs);
+                    if (map == null || map.Disposed || !Find.Maps.Contains(map) || !map.IsPlayerHome ||
+                        silver <= 0 || !(fs.treasury >= silver)) return OfferResult.Moot;
+                    if (!Commissions.PaySilver(map, silver))
                     {
-                        float people = Mathf.Max(Tuning.T.minPopulation, cap.population * 0.08f);
-                        cap.population -= people;
-                        Settlement town = Expansion.Settle(comp, f, capital, site, people);
-                        if (town != null) Messages.Message("LW_Audience_SettleAccepted".Translate(f.Name, town.Label), town, MessageTypeDefOf.PositiveEvent);
+                        if (!l.ArchivedOnly && !l.TimeoutPassed) l.answered = false;
+                        return OfferResult.Retry;
                     }
-                    f.TryAffectGoodwillWith(Faction.OfPlayer, 12, canSendMessage: true, reason: LWHistoryDefOf.LW_AcceptedProposal);
+                    fs.treasury -= silver;
+                    goodwill = 5;
                     break;
                 default:
-                    // The gift is left at the colony (even if the ruler has already gone home).
-                    if ((l.ruler?.MapHeld ?? Neighbourhood.Home) is Map map)
-                    {
-                        int silver = l.giftSilver > 0 ? l.giftSilver : GiftSilver(fs);
-                        fs.treasury = Mathf.Max(0f, fs.treasury - silver);
-                        Thing t = ThingMaker.MakeThing(ThingDefOf.Silver);
-                        t.stackCount = silver;
-                        GenPlace.TryPlaceThing(t, DropCellFinder.TradeDropSpot(map), map, ThingPlaceMode.Near);
-                    }
-                    f.TryAffectGoodwillWith(Faction.OfPlayer, 5, canSendMessage: true, reason: LWHistoryDefOf.LW_AcceptedProposal);
-                    break;
+                    return OfferResult.Moot;
             }
+            Remember(l, accepted: true);
+            f.TryAffectGoodwillWith(Faction.OfPlayer, goodwill, canSendMessage: true, reason: LWHistoryDefOf.LW_AcceptedProposal);
             StatAccepted++;
+            return OfferResult.Done;
         }
 
         public static void Decline(ChoiceLetter_RulerAudience l)
@@ -217,7 +237,7 @@ namespace LivingWorld
         {
             get
             {
-                if (ArchivedOnly || LivingWorldComponent.Instance?.CanAllocate != true)
+                if (answered || ArchivedOnly || !RulerAudience.Live(this))
                 {
                     yield return Option_Close;
                     yield break;
@@ -226,9 +246,11 @@ namespace LivingWorld
                 {
                     action = () =>
                     {
-                        answered = true;
-                        RulerAudience.Accept(this);
-                        Find.LetterStack.RemoveLetter(this);
+                        if (answered || ArchivedOnly || TimeoutPassed) return;
+                        OfferResult result = RulerAudience.Resolve(this);
+                        if (result == OfferResult.Retry)
+                            Messages.Message("LW_Audit_Gift".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                        else VisitorPleas.Resolve(this, result);
                     },
                     resolveTree = true,
                 };
@@ -237,6 +259,7 @@ namespace LivingWorld
                     {
                         action = () =>
                         {
+                            if (answered || ArchivedOnly || !RulerAudience.Live(this)) return;
                             answered = true;
                             RulerAudience.Decline(this);
                             Find.LetterStack.RemoveLetter(this);
@@ -251,10 +274,18 @@ namespace LivingWorld
         public override void Removed()
         {
             base.Removed();
-            if (answered || LivingWorldComponent.Instance?.CanAllocate != true) return;
+            if (answered) return;
+            if (!RulerAudience.Live(this)) { answered = true; return; }
+            if (proposal == AudienceProposal.Gift)
+            {
+                bool delivered = RulerAudience.TryAccept(this);
+                answered = true;
+                if (!delivered)
+                    Messages.Message("LW_Audit_Gift".Translate(), MessageTypeDefOf.NeutralEvent);
+                return;
+            }
             answered = true;
-            if (proposal == AudienceProposal.Gift) RulerAudience.Accept(this);
-            else RulerAudience.Decline(this);
+            RulerAudience.Decline(this);
         }
 
         public override void ExposeData()
@@ -271,6 +302,8 @@ namespace LivingWorld
             Scribe_Collections.Look(ref supporters, "supporters", LookMode.Value);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                // Older failed timeouts may still be unanswered in history.
+                if (ArchivedOnly) answered = true;
                 objectors ??= new List<int>();
                 supporters ??= new List<int>();
             }

@@ -24,6 +24,9 @@ namespace LivingWorld
         private int schemaVersion = Schema;
         private int nextId = 1;
         public List<FactionState> factionStates = new List<FactionState>();
+        // Earlier copies of a duplicated save row are evidence only, never simulation inputs.
+        private List<FactionState> displacedFactionStates = new();
+        internal List<int> pendingSplits = new();
         public ChronicleLog chronicle = new ChronicleLog();
         /// <summary>Groups on player maps and where they came from (see <see cref="Bridge"/>).</summary>
         public List<IncidentContext> contexts = new List<IncidentContext>();
@@ -84,11 +87,13 @@ namespace LivingWorld
         /// <summary>Settlement id → tick a blood feud of that town with the colony last ended (any way): Feuds cooldown.</summary>
         public Dictionary<int, int> feudEnded = new Dictionary<int, int>();
 
-        public bool TributeTruce(Faction f) => f != null && tributeTruces.TryGetValue(f.loadID, out int until) && Find.TickManager.TicksGame < until;
+        public bool TributeTruce(Faction f) => Revenge.Live && this == Instance && f != null && tributeTruces.TryGetValue(f.loadID, out int until) && Find.TickManager.TicksGame < until;
 
         public void SetTributeTruce(Faction f, int until)
         {
-            if (f != null) tributeTruces[f.loadID] = until;
+            if (f == null || !Revenge.Live || this != Instance) return;
+            tributeTruces[f.loadID] = until;
+            Revenge.DeferForTruce(this, f, until);
         }
         public int lastRefugeesTick = FactionState.Never;
         public int lastAidRequestTick = FactionState.Never;
@@ -154,6 +159,7 @@ namespace LivingWorld
             Abroad.ResetStatics();
             Bounties.ResetStatics();
             WarDead.ResetStatics();
+            Couriers.Reset();
             objectIndexTick = -1;
             objectIndexDirty = true;
         }
@@ -193,6 +199,8 @@ namespace LivingWorld
             // its external references at the same point as a component loaded from XML.
             if (fromLoad && !idValidationPending && Scribe.mode == LoadSaveMode.LoadingVars)
             {
+                // The player has already landed, even if the colony was saved on its first day.
+                historyDone = true;
                 idValidationPending = true;
                 Scribe.loader.initer.RegisterForPostLoadInit(this);
             }
@@ -201,8 +209,7 @@ namespace LivingWorld
             if (fromLoad)
             {
                 // This runs before PostLoadInit. Paused and prepared worlds can show the Chronicle before the first tick.
-                NormalizeFactionStates();
-                ResolveFactionReferences();
+                RepairFactionStates();
                 Testing.AutoTest.Notify_Loaded();
                 if (!LivingWorldStartup.SimulationReady)
                     LongEventHandler.ExecuteWhenFinished(() =>
@@ -238,6 +245,7 @@ namespace LivingWorld
                 Feuds.RebuildHunters(this); // not saved: avengers on a map with their nemesis hunt again after a load
             }
             if (!historyDone) StartHistory(ticks);
+            Couriers.Tick(this);
             RoadContracts.TickCheck(this); // a link the player laid for an open road contract is judged at once
             if (ticks % 250 == 0) Tributaries.TickSafe(this); // yielded towns whose maps are gone, and the held ones' identity
             if (ticks % GenDate.TicksPerHour != 7) return;
@@ -432,6 +440,17 @@ namespace LivingWorld
         {
             if (f == null) return null;
             if (stateById.TryGetValue(f.loadID, out FactionState fs)) return fs;
+            // A load callback can run after LoadingVars but before FinalizeInit builds the index.
+            if (!indexesBuilt && factionStates != null)
+            {
+                for (int i = factionStates.Count - 1; i >= 0; i--)
+                {
+                    FactionState saved = factionStates[i];
+                    if (saved?.factionId != f.loadID) continue;
+                    saved.faction = f;
+                    return stateById[f.loadID] = saved;
+                }
+            }
             if (!FactionState.IsSimulated(f)) return null;
             fs = new FactionState { factionId = f.loadID, faction = f };
             fs.RollTraits(f);
@@ -444,10 +463,62 @@ namespace LivingWorld
             return fs;
         }
 
-        private void NormalizeFactionStates()
+        // RebuildIndexes always made the last row spendable. Preserve that whole row, including
+        // its position among the survivors. No part of a reserve belongs to a particular copy.
+        private void RepairFactionStates()
         {
-            factionStates ??= new List<FactionState>();
-            factionStates.RemoveAll(f => f == null);
+            factionStates ??= new();
+            displacedFactionStates ??= new();
+            displacedFactionStates.RemoveAll(x => x == null);
+            pendingSplits ??= new();
+            var groups = new Dictionary<int, (int last, int count)>();
+            for (int i = 0; i < factionStates.Count; i++)
+            {
+                if (factionStates[i] is not { factionId: >= 0 } fs) continue;
+                groups.TryGetValue(fs.factionId, out var group);
+                groups[fs.factionId] = (i, group.count + 1);
+            }
+            int kept = 0;
+            stateById.Clear();
+            for (int i = 0; i < factionStates.Count; i++)
+            {
+                FactionState fs = factionStates[i];
+                if (fs == null) continue;
+                if (fs.factionId >= 0)
+                {
+                    var group = groups[fs.factionId];
+                    if (i != group.last)
+                    {
+                        displacedFactionStates.Add(fs);
+                        continue;
+                    }
+                    if (group.count > 1)
+                        LWLog.Warning("LW_Audit_DuplicateState".Translate(fs.factionId.Named("ID"), (group.count - 1).Named("COUNT")).Resolve()
+                            + $" (factionStates[{i}])");
+                    stateById[fs.factionId] = fs;
+                }
+                factionStates[kept++] = fs;
+            }
+            factionStates.RemoveRange(kept, factionStates.Count - kept);
+            ResolveFactionReferences();
+        }
+
+        // Storyteller, maps, pawns and road indexes must all be available. The settlement
+        // indexes and missing states still wait for the first simulation tick.
+        internal void ReconcileLoadedWorld()
+        {
+            foreach (WorldParty party in WorldParty.All) party.CheckPassengerIds();
+            if (preparedForRemoval)
+            {
+                Bridge.Notify_VisitsPreparedForRemoval(this);
+                pendingSplits.Clear();
+                Revenge.Notify_PreparedForRemoval(this);
+                return;
+            }
+            if (!CanAllocate) return;
+            Figures.RepairLoadedLinks(this);
+            Roads.ReconcileClaims(roadState);
+            Revenge.ReconcileTruces(this);
         }
 
         private void ResolveFactionReferences()
@@ -551,6 +622,12 @@ namespace LivingWorld
             Scribe_Values.Look(ref lastDailyTick, "lastDailyTick", -1);
             Scribe_Values.Look(ref historyDone, "historyDone");
             Scribe_Collections.Look(ref factionStates, "factionStates", LookMode.Deep);
+            Scribe_Collections.Look(ref displacedFactionStates, "lw_displacedFactionStates", LookMode.Deep);
+            // v0.2.0 also used schema 1. This list was added with shared claims and is
+            // always written, even empty. Preserve its absence across a prepared re-save
+            // until live reconciliation succeeds. Never suppress a queued decision.
+            if (Scribe.mode != LoadSaveMode.Saving || roadState?.migrateClaims != true || pendingSplits.Count != 0)
+                Scribe_Collections.Look(ref pendingSplits, "lw_pendingSplits", LookMode.Value);
             Scribe_Deep.Look(ref chronicle, "chronicle");
             Scribe_Collections.Look(ref contexts, "contexts", LookMode.Deep);
             Scribe_Collections.Look(ref wars, "wars", LookMode.Deep);
@@ -559,6 +636,9 @@ namespace LivingWorld
             Scribe_Values.Look(ref npcVisitChronicleQuarter, "lw_npcVisitChronQuarter", -1);
             Scribe_Values.Look(ref npcVisitChronicleCount, "lw_npcVisitChronCount");
             Scribe_Deep.Look(ref roadState, "roadState");
+            // Capture the incoming format before FinalizeInit normalizes the missing list.
+            if (Scribe.mode == LoadSaveMode.LoadingVars && roadState != null)
+                roadState.migrateClaims = schemaVersion <= Schema && pendingSplits == null;
             Scribe_Values.Look(ref warsSeeded, "warsSeeded");
             Scribe_Values.Look(ref initialAvgSettlements, "initialAvgSettlements");
             Scribe_Collections.Look(ref figures, "figures", LookMode.Deep);
@@ -603,6 +683,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref eraReferenceYear, "eraReferenceYear", int.MinValue);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                RepairFactionStates();
                 legends ??= new List<LegendRecord>();
                 legends.RemoveAll(r => r == null);
                 if (nextLegendId < 1) nextLegendId = 1;
@@ -610,7 +691,6 @@ namespace LivingWorld
                     if (r.id >= nextLegendId) nextLegendId = r.id + 1;
                 Invitations.Normalize(this);
                 idConflictsWithRecords = nextId > 0 && HasConflictingIds();
-                NormalizeFactionStates();
                 chronicle ??= new ChronicleLog();
                 contexts ??= new List<IncidentContext>();
                 wars ??= new List<War>();
@@ -649,6 +729,7 @@ namespace LivingWorld
                 if (schemaVersion < Schema) schemaVersion = Schema;
                 if (!CanAllocate) ReportIdFailure();
                 objectIndexTick = -1;
+                SplitFactions.MigrateLegacy(this);
             }
         }
     }
@@ -660,7 +741,12 @@ namespace LivingWorld
 
         public InvitationLoadComponent(Game game) => this.game = game;
 
-        public override void LoadedGame() => Invitations.Notify_MapsFinalized(game);
+        public override void LoadedGame()
+        {
+            Invitations.Notify_MapsFinalized(game);
+            if (game == Current.Game && LivingWorldComponent.Instance is { } comp && comp.world == Find.World)
+                comp.ReconcileLoadedWorld();
+        }
     }
 
     [HarmonyPatch]

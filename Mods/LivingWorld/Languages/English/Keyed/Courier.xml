@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Courier_Ask>\n\nSelect the unburied, unforbidden body at home. Ask kin at peace, or ask a visiting trader for a price. Look for Request trader at the comms console. Normal requirements and costs apply.</LW_Courier_Ask>
+  <LW_Courier_Hire>Hire courier</LW_Courier_Hire>
+  <LW_Courier_HireDesc>Ask a visiting trader from another faction for a price. Moving or forbidding the body before pickup cancels collection.</LW_Courier_HireDesc>
+  <LW_Courier_Kin>Ask kin to collect</LW_Courier_Kin>
+  <LW_Courier_KinDesc>Ask the bereaved town to send two people at peace. Leave the body in place and unforbidden until pickup.</LW_Courier_KinDesc>
+  <LW_Courier_Trader>{TRADER} — {FACTION}, from {SOURCE}</LW_Courier_Trader>
+  <LW_Courier_CallOff>Call off pickup</LW_Courier_CallOff>
+  <LW_Courier_CallOffDesc>Cancel pickup of {NAME} before departure. The trader's visit will still end.</LW_Courier_CallOffDesc>
+  <LW_Courier_Quote>{TRADER} asks {FEE} silver to take {NAME} to {TOWN}. {KG} kg over {EDGES} tiles. They estimate {DAYS} days after departure. {LEFT} left.\n\nBooking ends this visit. Payment is due at loading. No refund once paid.</LW_Courier_Quote>
+  <LW_Courier_Confirm>Book for {FEE} silver</LW_Courier_Confirm>
+  <LW_Courier_Risk>Bandit camps may turn them back or take the body. They may arrive late.</LW_Courier_Risk>
+  <LW_Courier_RiskNoCamps>Delays may make them arrive late.</LW_Courier_RiskNoCamps>
+  <LW_Courier_Credit>Where goodwill or home-town fame applies, bringing the body yourself earns the most. Kin earn 70% of that credit for you and a hired courier earns 40%. Late returns earn no credit.</LW_Courier_Credit>
+  <LW_Courier_NoGoodwill>No goodwill applies to this return.</LW_Courier_NoGoodwill>
+  <LW_Courier_NoFame>This town is not their original home, so no home-town fame applies.</LW_Courier_NoFame>
+  <LW_Courier_KinQuote>Ask two people from {TOWN} to fetch {NAME} for free? They estimate {OUT} days here and {BACK} days back. {LEFT} left. Fighting or delays may stop them.</LW_Courier_KinQuote>
+  <LW_Courier_KinConfirm>Ask for collection</LW_Courier_KinConfirm>
+  <LW_Courier_Loose>Leave the body in the open on a home map with a surface exit.</LW_Courier_Loose>
+  <LW_Courier_Forbidden>The body is forbidden.</LW_Courier_Forbidden>
+  <LW_Courier_Busy>The body or collection party is already reserved.</LW_Courier_Busy>
+  <LW_Courier_Peace>Kin need peace with your colony to collect the body.</LW_Courier_Peace>
+  <LW_Courier_Enemy>The carrier must be a third faction at peace with both sides.</LW_Courier_Enemy>
+  <LW_Courier_NoTrader>No visiting ground trader is available for this request.</LW_Courier_NoTrader>
+  <LW_Courier_Negotiator>No awake negotiator can reach and trade with this visitor.</LW_Courier_Negotiator>
+  <LW_Courier_NoTown>No town of the requesting faction was found on this layer.</LW_Courier_NoTown>
+  <LW_Courier_NoSpace>The body weighs {KG} kg. The group has {FREE} kg free.</LW_Courier_NoSpace>
+  <LW_Courier_NoSilver>Loading requires {FEE} silver. The colony has {HAVE} available.</LW_Courier_NoSilver>
+  <LW_Courier_NoPath>No route was found for this collection.</LW_Courier_NoPath>
+  <LW_Courier_NoTime>The travel estimate exceeds the time left.</LW_Courier_NoTime>
+  <LW_Courier_Off>Collection needs Figures, Return the war dead and World parties enabled.</LW_Courier_Off>
+  <LW_Courier_Cap>No world party slot is available for this trip.</LW_Courier_Cap>
+  <LW_Courier_Retry>Let time advance, then retry on the body.</LW_Courier_Retry>
+  <LW_Courier_RetryLabel>Retry collection</LW_Courier_RetryLabel>
+  <LW_Courier_Changed>The terms changed. Ask for a new quote.</LW_Courier_Changed>
+  <LW_Courier_Interrupted>The collection was interrupted.</LW_Courier_Interrupted>
+  <LW_Courier_Incomplete>Payment for {NAME} could not be verified. Some silver may have been taken. The body stayed at the colony.</LW_Courier_Incomplete>
+  <LW_Courier_Unsupported>This group cannot undertake the collection.</LW_Courier_Unsupported>
+  <LW_Courier_Job>Collecting the dead for burial.</LW_Courier_Job>
+  <LW_Courier_Companion>Waiting to help carry the dead home.</LW_Courier_Companion>
+  <LW_Courier_Approaching>{CARRIER} are coming to {GOAL}.</LW_Courier_Approaching>
+  <LW_Courier_Collecting>{CARRIER} — collecting {NAME} at {GOAL}.</LW_Courier_Collecting>
+  <LW_Courier_Gathering>{CARRIER} — waiting for the group to leave {GOAL}.</LW_Courier_Gathering>
+  <LW_Courier_Delivering>{CARRIER} — carrying {NAME} to {GOAL}.</LW_Courier_Delivering>
+  <LW_Courier_BringingBack>{CARRIER} — bringing {NAME} back to {GOAL}.</LW_Courier_BringingBack>
+  <LW_Courier_Homeward>Returning to {GOAL}.</LW_Courier_Homeward>
+  <LW_Courier_Stopping>{CARRIER} — collection of {NAME} stopped. Awaiting resolution.</LW_Courier_Stopping>
+  <LW_Courier_MerchantParty>Courier for {NAME}</LW_Courier_MerchantParty>
+  <LW_Courier_KinParty>Kin of {NAME}</LW_Courier_KinParty>
+  <LW_Courier_Inspect>{LEG} Booked for {TOWN} · {LEFT}</LW_Courier_Inspect>
+  <LW_Courier_Expired>request expired</LW_Courier_Expired>
+  <LW_Courier_Booked>{CARRIER} has ended the visit to collect {NAME}. No payment yet.</LW_Courier_Booked>
+  <LW_Courier_KinSent>{CARRIER} sent a party to collect {NAME}.</LW_Courier_KinSent>
+  <LW_Courier_Entered>Two people from {CARRIER} arrived for {NAME}.</LW_Courier_Entered>
+  <LW_Courier_Departed>{CARRIER} left with {NAME} for {TOWN}.</LW_Courier_Departed>
+  <LW_Courier_Diverted>The party carrying {NAME} is now heading to {TOWN}.</LW_Courier_Diverted>
+  <LW_Courier_TurnedBack>{CARRIER} turned back with {NAME}.</LW_Courier_TurnedBack>
+  <LW_Courier_CalledOff>Pickup of {NAME} was called off.</LW_Courier_CalledOff>
+  <LW_Courier_Unloaded>{CARRIER} brought {NAME} back to the colony.</LW_Courier_Unloaded>
+  <LW_Courier_RemovalPending>Collection work remains. Keep Living World enabled, provide a home map with space for the body, and retry preparation.</LW_Courier_RemovalPending>
+  <LW_Courier_LostLabel>{NAME} lost on the road</LW_Courier_LostLabel>
+  <LW_Courier_LostText>{CARRIER} did not deliver {NAME} to {TOWN}. {CAUSE}</LW_Courier_LostText>
+  <LW_Courier_Robbery>Bandits took the body.</LW_Courier_Robbery>
+  <LW_Courier_Missing>The party lost custody of the body.</LW_Courier_Missing>
+  <LW_Courier_Stranded>The party could not return to the colony.</LW_Courier_Stranded>
+  <LW_Courier_Late>The deadline passed before arrival.</LW_Courier_Late>
+  <LW_Courier_Relations>Peace ended during the journey.</LW_Courier_Relations>
+  <LW_Courier_Closed>The request closed during the journey.</LW_Courier_Closed>
+  <LW_Courier_NoCreditLabel>{NAME} returned without credit</LW_Courier_NoCreditLabel>
+  <LW_Courier_NoCreditText>{CARRIER} brought {NAME} to {TOWN}. {CAUSE} The colony received no credit.</LW_Courier_NoCreditText>
+  <LW_Courier_PaidReturn>{CARRIER} brought {NAME} from {COLONY} to {TOWN}. {FACTION} received the body for burial.</LW_Courier_PaidReturn>
+  <LW_Courier_KinReturn>Two people of {CARRIER} brought {NAME} home from {COLONY} to {TOWN} for burial.</LW_Courier_KinReturn>
+  <LW_Courier_PaidChronicle>{COLONY} hired {CARRIER} to bring {NAME} back to {TOWN} for burial.</LW_Courier_PaidChronicle>
+  <LW_Courier_KinChronicle>The people of {CARRIER} collected {NAME} from {COLONY} and brought the body home to {TOWN}.</LW_Courier_KinChronicle>
+  <LW_Courier_KinCallOffDesc>Call off collection of {NAME} before the family leaves with the body.</LW_Courier_KinCallOffDesc>
+  <LW_Courier_MapClosed>The colony map closed during collection.</LW_Courier_MapClosed>
+  <LW_Courier_InTransit>{CARRIER} — travelling for {NAME}.</LW_Courier_InTransit>
+  <LW_Courier_Rerouting>{CARRIER} — waiting for a new route with {NAME}.</LW_Courier_Rerouting>
+  <LW_Courier_ReturnLoss>{CARRIER} lost {NAME} on the way back to {MAP}. The collection was booked for {TOWN}. {CAUSE}</LW_Courier_ReturnLoss>
+  <LW_Courier_Paid>Paid {FEE} silver.</LW_Courier_Paid>
+  <LW_Courier_Retained>Payment retained was {FEE} silver.</LW_Courier_Retained>
+  <LW_Courier_GroupChanged>The collection group changed before departure.</LW_Courier_GroupChanged>
+  <LW_Courier_Timeout>The group ran out of time to gather.</LW_Courier_Timeout>
+  <LW_Courier_AwaitHome>The party is holding {NAME} after the colony closed. Prepare for removal can place the body at another home.</LW_Courier_AwaitHome>
+</LanguageData>

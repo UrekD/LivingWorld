@@ -1164,14 +1164,14 @@ namespace LivingWorld.Testing
                 bool fell = false;
                 for (int i = 0; i < 40 && !fell; i++)
                 {
-                    BattleResult br = Battle.Resolve(cx, home, target, 1e6f);
+                    BattleResult br = AuditFChecks.HostileBattle(cx, home, target, 1e6f);
                     fell = br.captured || br.razed || target.Settlement.Faction != owner || target.Settlement.Destroyed;
                 }
                 Expect(c, !fell, "a free town's army took or razed a town");
                 bool control = false;
                 for (int i = 0; i < 60 && !control; i++)
                 {
-                    BattleResult br = Battle.Resolve(n, home, target, 1e6f);
+                    BattleResult br = AuditFChecks.HostileBattle(n, home, target, 1e6f);
                     control = br.captured || br.razed;
                 }
                 Expect(c, control, "a non-client army never took or razed the town in sixty battles (the case cannot tell)");
@@ -3282,7 +3282,7 @@ namespace LivingWorld.Testing
                 int originBefore = life.originalFactionId;
                 Battle.TestFall = 2;
                 Messages.Clear();
-                BattleResult br = Battle.Resolve(foe.faction, from.Settlement, life, 1e6f);
+                BattleResult br = AuditFChecks.HostileBattle(foe.faction, from.Settlement, life, 1e6f);
                 if (!br.captured)
                 {
                     problems.Add($"{c}: the capture that was forced did not capture (the case cannot tell)");
@@ -3351,7 +3351,7 @@ namespace LivingWorld.Testing
                 int statBefore = Claims.StatReclaimed, lostBefore = Lost();
                 Battle.TestFall = 2;
                 Messages.Clear();
-                BattleResult br = Battle.Resolve(x.old, from.Settlement, life, 1e6f);
+                BattleResult br = AuditFChecks.HostileBattle(x.old, from.Settlement, life, 1e6f);
                 if (!br.captured)
                 {
                     problems.Add($"{c}: the capture that was forced did not capture (the case cannot tell)");
@@ -3418,7 +3418,7 @@ namespace LivingWorld.Testing
                 int statBefore = Claims.StatReclaimed, lostBefore = Lost(), originBefore = life.originalFactionId;
                 Battle.TestFall = 2;
                 Messages.Clear();
-                BattleResult br = Battle.Resolve(attacker, from.Settlement, life, 1e6f);
+                BattleResult br = AuditFChecks.HostileBattle(attacker, from.Settlement, life, 1e6f);
                 if (!br.captured)
                 {
                     problems.Add($"{c}: the capture that was forced did not capture (the case cannot tell)");
@@ -3759,12 +3759,21 @@ namespace LivingWorld.Testing
                 foreach (WorldParty p in WorldParty.All.ToArray()) p.Destroy(); // none of the world's parties are in the unprepared fixture
                 GameDataSaveLoader.SaveGame("LW-removal-raw");
                 File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, "LW-removal-raw.info"), info);
-                // A tribute convoy on the road when the save is prepared: it is set down at the colony first, and nothing of it is left in the save.
+                // A tribute convoy on the road when the save is prepared: the preparation refuses while it is in transit (it has no verifiable receipt here),
+                // the convoy is delivered by its own worker once it arrives, and only then does the preparation go through and the save get written.
                 Tributaries.TestRevolt = false;
                 for (int day = 0; day < Tuning.T.tributeIntervalDays; day++) Tributaries.DailyStep(comp, 1f, r);
                 Tributaries.TestRevolt = null;
-                bool convoy = WorldParty.All.Any(p => p.kind == LWPartyDefOf.LW_Tribute && p.recordId == r.id);
-                if (!convoy && r.payments == 0) bad.Add($"removal: no tribute on the road after {Tuning.T.tributeIntervalDays} days (accrued {r.accruedSilver:F1}, parties {WorldParty.All.Count})");
+                WorldParty onRoad = Convoy(r);
+                if (onRoad == null && r.payments == 0) bad.Add($"removal: no tribute on the road after {Tuning.T.tributeIntervalDays} days (accrued {r.accruedSilver:F1}, parties {WorldParty.All.Count})");
+                if (onRoad != null)
+                {
+                    LivingWorldMod.PrepareForRemoval();
+                    if (comp.preparedForRemoval) bad.Add("removal: the preparation prepared a save with a paid tribute convoy still on the road");
+                    if (Convoy(r) != onRoad || onRoad.Destroyed || r.payments != 0) bad.Add($"removal: the refusal did not leave the convoy intact ({r.payments} payments, destroyed {onRoad.Destroyed})");
+                    Arrive(onRoad);
+                    if (r.payments != 1 || Convoy(r) != null) bad.Add($"removal: the convoy did not deliver on arrival ({r.payments} payments, {WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Tribute && p.recordId == r.id)} convoys left)");
+                }
                 var purchases = PurchaseOrderChecks.RemovalFixture(bad); // a merchant's open order, its letters and a delivered stack (specs/orders.md, R)
                 var invitation = BridgeChecks.InviteRemovalFixture(bad, s.Faction, out string inviteInfo);
                 // The arrivals cleanup removes map things and lords created after its snapshot. Take it after the saved invitation visit.
@@ -3774,9 +3783,10 @@ namespace LivingWorld.Testing
                 bad.AddRange(arrivals());
                 bad.AddRange(invitation());
                 if (r.payments != 1 || WorldParty.All.Any(p => p.kind == LWPartyDefOf.LW_Tribute)) bad.Add($"removal: the tribute on the road was not delivered by the preparation ({r.payments} payments, {WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Tribute)} convoys left)");
+                if (!comp.preparedForRemoval) bad.Add("removal: the save was taken without the preparation setting its flag");
                 GameDataSaveLoader.SaveGame("LW-removal");
                 File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, "LW-removal.info"), info + inviteInfo);
-                Log.Message($"{Tag}removal saves made: {s.Label} is the free town of {ClientOf(r)?.Name} (tribute on the road: {convoy}, payments {r.payments})");
+                Log.Message($"{Tag}removal saves made: {s.Label} is the free town of {ClientOf(r)?.Name} (tribute on the road: {onRoad != null}, payments {r.payments})");
             }
             catch (Exception e)
             {
@@ -3966,6 +3976,17 @@ namespace LivingWorld.Testing
             }
             float paidBefore = held.paidTotal;
             float silverOnTheRoad = convoy?.silver ?? 0f;
+            if (onTheRoad)
+            {
+                // A paid convoy in transit stops the preparation (it has no verifiable receipt here): the preparation refuses and the convoy stays whole...
+                LivingWorldMod.PrepareForRemoval();
+                Expect(c, !comp.preparedForRemoval, "the preparation prepared a save with a paid tribute convoy still on the road");
+                Expect(c, Convoy(held) == convoy && !convoy.Destroyed && held.payments == 0 && convoy.silver >= silverOnTheRoad - 0.01f,
+                    $"the refusal did not leave the convoy intact ({held.payments} payments, destroyed {convoy.Destroyed}, silver {convoy.silver:F1} of {silverOnTheRoad:F1})");
+                // ...and its own worker delivers it once it arrives; only then can the preparation go through.
+                Arrive(convoy);
+                Expect(c, held.payments == 1 && Convoy(held) == null, $"the convoy did not deliver on arrival ({held.payments} payments, {WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Tribute && p.recordId == held.id)} convoys left)");
+            }
             // Both letters of a free town's war are open: the preparation answers them without their defaults.
             foreach (string bad in PrepareWithLetters(c, held, t, LivingWorldMod.PrepareForRemoval)) problems.Add(bad);
             if (onTheRoad)

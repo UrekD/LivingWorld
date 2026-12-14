@@ -41,16 +41,18 @@ namespace LivingWorld
                     Step("performance log", () => PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false));
             }, RuntimeCompatProbe.Prepare, RuntimeCompatProbe.Install);
             Testing.AutoTest.CheckCommandLine();
-            if (Testing.AutoTest.Active)
+            if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "courier-census" or "courier") Testing.CourierChecks.Register();
+            else if (Testing.AutoTest.Active)
             {
                 Testing.WorldChecks.Register();
-                Testing.BridgeChecks.Register();
+                if (!Testing.SplitChecks.Isolated) Testing.BridgeChecks.Register();
                 Testing.CompatChecks.Register();
                 Testing.DiplomacyChecks.Register();
                 Testing.PrisonerChecks.Register();
                 Testing.LifeChecks.Register();
                 Testing.AgesChecks.Register();
                 Testing.HistoryLimitChecks.Register();
+                Testing.LegendViewChecks.Register(); // before LegendChecks: its reload step takes the records its cases added out of the list, and the view's round trip compares with them in
                 Testing.LegendChecks.Register();
                 Testing.RoadChecks.Register();
                 Testing.FaithChecks.Register();
@@ -64,10 +66,13 @@ namespace LivingWorld
                 Testing.LegibilityChecks.Register(); // before NewsChecks: its cases run first, its checks before the last one
                 Testing.CommsHubChecks.Register(); // diplomacy plan only, after the other diplomacy checks
                 Testing.NoticesChecks.Register();
+                Testing.SettingsChecks.Register();
                 Testing.CampChecks.Register(); // the bandits plan (and the tuning acceptance run); its last check prepares the run's world for removal
                 Testing.TrafficChecks.Register();
+                Testing.MovementChecks.Register();
                 Testing.UpgradeChecks.Register(); // the upgrade plan only
                 Testing.NewsChecks.Register(); // last: its last check prepares the run's world for removal
+                Testing.SplitChecks.Register();
                 Testing.Patch_StartJob_Diagnostics.Apply(harmony);
                 Testing.Patch_Storyteller_NoRoadTestCaravans.Apply(harmony);
                 // Tests of the player's performance log file (normal plan in tools/regression.sh).

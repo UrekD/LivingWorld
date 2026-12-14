@@ -20,7 +20,7 @@ human review.
 | Design and development | Design, implementation, bug fixes, test harness, test runs and documentation |
 | Research | Other world-simulation mods, Hospitality, Spaceports and the 1.7 game API, using isolated Git worktrees |
 | Independent reviews | The design and each batch of features |
-| Icons | `tools/gen-art.py` draws shaded greyscale PNGs that the game tints with the faction colour |
+| Icons | `tools/gen-art-v2.py` (v0.3.0 redraw, built on the helpers of `tools/gen-art.py`) draws bold-outlined greyscale PNGs that the game tints with the faction colour |
 
 The game's code was decompiled locally with ILSpy so the agents could read vanilla methods. The decompiled code was
 used only as reference and is not in this repository.

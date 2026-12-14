@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using RimWorld;
+using RimWorld.Planet;
 using Verse;
 
 namespace LivingWorld
@@ -32,6 +33,8 @@ namespace LivingWorld
         public const int Schema = 1;
 
         public int factionId = -1;
+        internal SplitDisposition splitDisposition;
+        internal PlanetTile splitOriginTile = PlanetTile.Invalid;
         public int schemaVersion = Schema;
         public List<FactionTraitDef> traits = new List<FactionTraitDef>();
         public float treasury;
@@ -178,8 +181,13 @@ namespace LivingWorld
             if (Scribe.mode != LoadSaveMode.Saving || addedMinors?.Count > 0) Scribe_Collections.Look(ref addedMinors, "addedMinors", LookMode.Value);
             if (Scribe.mode != LoadSaveMode.Saving || minorDropStreak?.Count > 0) Scribe_Collections.Look(ref minorDropStreak, "minorDropStreak", LookMode.Value);
             if (Scribe.mode != LoadSaveMode.Saving || colonyHeldMinors?.Count > 0) Scribe_Collections.Look(ref colonyHeldMinors, "colonyHeldMinors", LookMode.Value);
+            Scribe_Values.Look(ref splitDisposition, "lw_splitDisposition", SplitDisposition.None);
+            Scribe_Values.Look(ref splitOriginTile, "lw_splitOriginTile", PlanetTile.Invalid);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                if (splitDisposition > SplitDisposition.Migrants) splitDisposition = SplitDisposition.None;
+                if (Find.WorldGrid?.Surface is not { IsRootSurface: true } surface || Territory.LayerOf(splitOriginTile) != surface)
+                    splitOriginTile = PlanetTile.Invalid;
                 traits ??= new List<FactionTraitDef>();
                 traits.RemoveAll(t => t == null);
                 grievances ??= new List<Grievance>();

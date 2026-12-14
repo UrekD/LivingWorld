@@ -39,7 +39,7 @@ namespace LivingWorld
                 if (e.def == LWChronicleDefOf.LW_ColonyRaidedTown && Tributaries.RecordFor(home.ID) == null) return HomeStory.ColonyRaided;
             }
             if (life.famineDays > 0 || life.hunger > 0.2f) return HomeStory.Starving;
-            if (comp.AtWar(comp.StateFor(home.Faction))) return HomeStory.War;
+            if (comp.ExistingStateFor(home.Faction) is FactionState owner && comp.AtWar(owner)) return HomeStory.War;
             if (life.FairOn) return HomeStory.Fair;
             if (life.prosperity > 0.7f) return HomeStory.Thriving;
             return HomeStory.None;
@@ -171,7 +171,7 @@ namespace LivingWorld
         private static bool Knows(Pawn visitor, Pawn colonist)
         {
             if (Figures.Of(visitor) is Figure f) return f.visits >= 2 && f.friends.Contains(colonist.thingIDNumber);
-            return visitor.Faction?.leader == visitor && LivingWorldComponent.Instance.StateFor(visitor.Faction) is FactionState fs && fs.rulerFriends.Contains(colonist.thingIDNumber);
+            return visitor.Faction?.leader == visitor && LivingWorldComponent.Instance.ExistingStateFor(visitor.Faction) is FactionState fs && fs.rulerFriends.Contains(colonist.thingIDNumber);
         }
 
         /// <summary>A returning figure or ruler meets a colonist they have dealt with before: they greet each other.</summary>

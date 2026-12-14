@@ -12,7 +12,10 @@ namespace LivingWorld
     {
         public abstract string Label { get; }
         public abstract void Draw(Rect rect);
+        /// <summary>The page is shown (the window opens on it, or a page switch lands on it).</summary>
         public virtual void OnOpen() { }
+        /// <summary>The window opens, on this page or not: a page that keeps state across page switches clears it here (after <see cref="OnOpen"/> of the page shown).</summary>
+        public virtual void OnWindowOpen() { }
 
         internal static IEnumerable<CompSettlementLife> LiveSettlements()
         {
@@ -40,10 +43,20 @@ namespace LivingWorld
             pages[current].OnOpen();
         }
 
+        /// <summary>Opens the page of this type (a link from another page); false when the window has none.</summary>
+        internal bool SelectPage<T>() where T : ChroniclePage
+        {
+            int index = pages.FindIndex(p => p is T);
+            if (index < 0) return false;
+            SelectPage(index);
+            return true;
+        }
+
         public override void PreOpen()
         {
             base.PreOpen();
             pages[current].OnOpen();
+            foreach (ChroniclePage page in pages) page.OnWindowOpen();
         }
 
         public override void DoWindowContents(Rect inRect)
@@ -193,6 +206,11 @@ namespace LivingWorld
         private Vector2 scroll;
         private readonly List<Faction> bordering = new List<Faction>();
 
+        /// <summary>The loadID of a faction whose card the next draw scrolls into view (set by a link from the Legends page, cleared by the draw).</summary>
+        internal static int pendingFocus = -1;
+        /// <summary>The faction the last focus put in view (the tour reads it).</summary>
+        internal int focusedFaction = -1;
+
         private readonly Dictionary<int, string> news = new();
         private ChronicleLog newsLog;
         private int newsRevision = -1;
@@ -210,6 +228,20 @@ namespace LivingWorld
                 newsRevision = log?.Revision ?? -1;
             }
             return news.GetValueOrDefault(faction.loadID) ?? FactionNews.Quiet;
+        }
+
+        internal static string SplitDispositionLine(FactionState fs)
+        {
+            if (Tuning.Inert || fs == null || fs.splitDisposition == SplitDisposition.None ||
+                !FactionState.IsSimulated(fs.faction) || !FactionNews.IsLive(LivingWorldComponent.Instance, fs.faction)) return null;
+            return "LW_SplitDisposition_Line".Translate(("LW_SplitDisposition_" + fs.splitDisposition).Translate()).Resolve();
+        }
+
+        private static string SplitTooltip(FactionState fs)
+        {
+            bool sender = fs.splitDisposition != SplitDisposition.Expansionist &&
+                (Find.WorldGrid?.Surface is not { IsRootSurface: true } surface || Territory.LayerOf(fs.splitOriginTile) != surface);
+            return ("LW_SplitDisposition_" + fs.splitDisposition + (sender ? "SenderDesc" : "Desc")).Translate().Resolve();
         }
 
         public override void Draw(Rect rect)
@@ -234,15 +266,36 @@ namespace LivingWorld
             const float nameW = 360f, statsW = 190f;
             float width = rect.width - 16f, totalHeight = 0f;
             var reports = new (string outcome, float outcomeHeight, string succession, float successionHeight,
-                string news, float newsHeight)[states.Count];
+                string news, float newsHeight, string split, float splitHeight, float cardHeight)[states.Count];
+            bool traceSplits = Testing.UiTour.ExpectsTraceRepaint(this);
+            long splitTicks = 0;
+            int painted = -1;
+            float focusTop = -1f;
             Text.Font = GameFont.Small;
             float Height(string label) => label == null ? 0f : Text.CalcHeight(label, width - 12f);
             for (int i = 0; i < states.Count; i++)
             {
                 string report = NewsFor(comp, states[i].faction);
                 var (outcome, succession) = RulerHistoryLabels(states[i].faction.loadID, ref report);
-                reports[i] = (outcome, Height(outcome), succession, Height(succession), report, Height(report));
-                totalHeight += detailsHeight + RadioStripHeight + reports[i].outcomeHeight + reports[i].successionHeight + reports[i].newsHeight + 10f;
+                long started = traceSplits ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                string split = SplitDispositionLine(states[i]);
+                float splitHeight = Height(split);
+                if (traceSplits) splitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+                float outcomeHeight = Height(outcome), successionHeight = Height(succession), newsHeight = Height(report);
+                float cardHeight = detailsHeight + RadioStripHeight + outcomeHeight + successionHeight + newsHeight + splitHeight + 10f;
+                reports[i] = (outcome, outcomeHeight, succession, successionHeight, report, newsHeight, split, splitHeight, cardHeight);
+                if (states[i].faction.loadID == pendingFocus) focusTop = totalHeight;
+                totalHeight += cardHeight;
+            }
+            if (pendingFocus >= 0)
+            {
+                // A faction without a card (fallen, or gone) leaves the page where it was.
+                if (focusTop >= 0f)
+                {
+                    scroll.y = Mathf.Clamp(focusTop, 0f, Mathf.Max(0f, totalHeight - rect.height));
+                    focusedFaction = pendingFocus;
+                }
+                pendingFocus = -1;
             }
             var view = new Rect(0f, 0f, width, totalHeight);
             float y = 0f;
@@ -253,8 +306,7 @@ namespace LivingWorld
             {
                 FactionState fs = states[i];
                 Faction f = fs.faction;
-                var (outcome, outcomeHeight, succession, successionHeight, report, reportHeight) = reports[i];
-                float rowHeight = detailsHeight + RadioStripHeight + outcomeHeight + successionHeight + reportHeight + 10f;
+                var (outcome, outcomeHeight, succession, successionHeight, report, reportHeight, split, splitHeight, rowHeight) = reports[i];
                 var row = new Rect(0f, y, view.width, rowHeight - 4f);
                 y += rowHeight;
                 Widgets.DrawMenuSection(row);
@@ -266,6 +318,8 @@ namespace LivingWorld
                 float x = icon.xMax + 8f;
                 Text.Font = GameFont.Medium;
                 Widgets.Label(new Rect(x, inner.y - 2f, nameW - 30f, 30f), f.Name);
+                if (f.loadID == focusedFaction && Testing.UiTour.ExpectsTraceRepaint(this) && row.y >= scroll.y && row.yMax <= scroll.y + rect.height)
+                    Testing.UiTour.TraceRepaint(this, new[] { "focus:" + f.loadID });
                 Text.Font = GameFont.Small;
                 FollowButton.Draw(new Rect(x + nameW - 26f, inner.y, 24f, 24f), FollowKind.Faction, f.loadID, f.Name, doMouseoverSound: false);
                 var traits = new List<string>();
@@ -349,6 +403,19 @@ namespace LivingWorld
                 Text.Font = GameFont.Small;
                 if (button && Widgets.ButtonText(new Rect(inner.xMax - 120f, detailsBottom - 28f, 120f, 26f), "LW_Dipl_Button".Translate(), doMouseoverSound: false))
                     Find.WindowStack.Add(new Dialog_Diplomacy(f));
+                if (split != null)
+                {
+                    long started = traceSplits ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                    var label = new Rect(inner.x, detailsBottom, inner.width, splitHeight);
+                    Widgets.Label(label, split);
+                    TooltipHandler.TipRegion(label, SplitTooltip(fs));
+                    if (traceSplits)
+                    {
+                        splitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+                        if (row.y >= scroll.y && label.yMax <= scroll.y + rect.height) painted = i;
+                    }
+                    detailsBottom += splitHeight;
+                }
                 DrawRadio(new Rect(inner.x, detailsBottom, inner.width, 28f), f, radio);
                 detailsBottom += RadioStripHeight;
                 if (outcome != null)
@@ -361,6 +428,8 @@ namespace LivingWorld
                 if (succession != null) Widgets.Label(new Rect(inner.x, successionTop, inner.width, successionHeight), succession);
                 if (report != null) Widgets.Label(new Rect(inner.x, successionTop + successionHeight, inner.width, reportHeight), report);
             }
+            if (painted >= 0)
+                Testing.UiTour.TraceRepaint(this, new[] { states[painted].factionId.ToString(), reports[painted].split, splitTicks.ToString(), states.Count.ToString() });
             Widgets.EndScrollView();
         }
     }
@@ -368,6 +437,15 @@ namespace LivingWorld
     public class Page_Settlements : ChroniclePage
     {
         private enum SortBy { Name, Faction, Population, Prosperity, Garrison, Distance }
+
+        internal static float Distance(Map home, Settlement town) => home == null || home.Tile.Layer != town.Tile.Layer
+            ? float.PositiveInfinity : Find.WorldGrid.ApproxDistanceInTiles(home.Tile, town.Tile);
+
+        internal static string DistanceText(Map home, Settlement town)
+        {
+            float tiles = Distance(home, town);
+            return float.IsInfinity(tiles) ? "—" : tiles.ToString("F0");
+        }
 
         private Vector2 scroll;
         private SortBy sort = SortBy.Population;
@@ -382,8 +460,8 @@ namespace LivingWorld
         {
             rows.Clear();
             rows.AddRange(LiveSettlements());
-            Map home = Find.AnyPlayerHomeMap;
-            float Dist(CompSettlementLife s) => home == null ? 0f : Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile);
+            Map home = Neighbourhood.Home;
+            float Dist(CompSettlementLife s) => Distance(home, s.Settlement);
             switch (sort)
             {
                 case SortBy.Name: rows.SortBy(s => s.Settlement.Label); break;
@@ -430,7 +508,7 @@ namespace LivingWorld
                     s.Settlement.Label, s.Settlement.Faction.Name, $"{s.Tier.label} {Mathf.RoundToInt(s.population)}",
                     s.prosperity.ToStringPercent(), s.HasEconomyProfile ? s.specialty?.specialtyLabel ?? "-" : string.Empty,
                     Mathf.RoundToInt(s.garrison).ToString(),
-                    home == null ? "-" : Dist(s).ToString("F0"),
+                    DistanceText(home, s.Settlement),
                 };
                 for (int c = 0; c < cols.Length; c++)
                 {

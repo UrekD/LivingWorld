@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <JobDef>
+    <defName>LW_CourierPickup</defName>
+    <driverClass>LivingWorld.JobDriver_CourierPickup</driverClass>
+    <suspendable>false</suspendable>
+    <allowOpportunisticPrefix>false</allowOpportunisticPrefix>
+    <reportString>Collecting the dead for burial.</reportString>
+  </JobDef>
+</Defs>

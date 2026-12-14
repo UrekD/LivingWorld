@@ -20,13 +20,26 @@ namespace LivingWorld
 
         public static bool CanRise(LivingWorldComponent comp) => FactionState.Since(SimClock.Now, comp.lastRebellionTick) >= Gap(comp);
 
+        // The daily lists can still include towns captured or razed earlier in the same step.
+        internal static bool OwnedTown(CompSettlementLife town, Faction parent) =>
+            parent is { defeated: false } && town?.Active == true && town.Settlement.Faction == parent;
+
+        internal static int OwnedTownCount(FactionState fs)
+        {
+            int count = 0;
+            foreach (CompSettlementLife town in fs.settlements)
+                if (OwnedTown(town, fs.faction)) count++;
+            return count;
+        }
+
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
             if (!LivingWorldMod.Settings.allowConquest) return;
             foreach (CompSettlementLife s in comp.activeSettlements)
             {
+                if (s.unrest < 0.6f || !s.Active) continue;
                 Faction f = s.Settlement.Faction;
-                if (s.unrest < 0.6f || f.def.permanentEnemy || Tributaries.HeldFor(s.Settlement) != null || SettlementOps.Protected(s.Settlement) || !SettlementOps.CanFall(s.Settlement)) continue;
+                if (f.def.permanentEnemy || Tributaries.HeldFor(s.Settlement) != null || SettlementOps.Protected(s.Settlement) || !SettlementOps.CanFall(s.Settlement)) continue;
                 FactionState fs = comp.StateFor(f);
                 if (fs == null || !Rand.Chance(0.004f * pace * (s.unrest - 0.5f) * 10f)) continue;
                 // An occupied town returns to its founders if they still exist; otherwise a big faction's town breaks away.
@@ -43,7 +56,7 @@ namespace LivingWorld
                     Rise(comp, s, f, fallen: fallen);
                     return;
                 }
-                if (!CanRise(comp) || fs.settlements.Count < 5 || !CanSplit(f.def)) continue;
+                if (!CanRise(comp) || OwnedTownCount(fs) < 5 || !CanSplit(f.def)) continue;
                 Rise(comp, s, f);
                 return; // one per day at most
             }
@@ -104,8 +117,9 @@ namespace LivingWorld
 
         private static void Rise(LivingWorldComponent comp, CompSettlementLife s, Faction parent, string cause = null, string claimantHouse = null, int claimantGenerations = 0, Faction fallen = null)
         {
-            if (!comp.HasIds(2)) return; // the uprising and its war both need an ID
+            if (!OwnedTown(s, parent) || !comp.HasIds(2)) return; // the uprising and its war both need an ID
             Faction rebels = CreateFaction(fallen?.def ?? parent.def);
+            if (!Tuning.Inert) rebels.color = SplitFactions.ChooseColor(rebels, parent, fallen);
             Settlement town = s.Settlement;
             string townName = town.Label;
             if (s.Occupied) HistoryTotals.RisingsOccupied++;
@@ -135,7 +149,15 @@ namespace LivingWorld
             Rulers.InitNewFaction(comp, rebels);
             if (claimantHouse != null && comp.StateFor(rebels) is FactionState rfs && rfs.house == claimantHouse) rfs.houseGenerations = claimantGenerations + 1;
             FactionState rs = comp.StateFor(rebels);
-            if (rs != null) rs.treasury = 300f;
+            if (rs != null)
+            {
+                rs.treasury = 300f;
+                if (!Tuning.Inert)
+                {
+                    rs.splitDisposition = SplitFactions.Choose(rebels.loadID);
+                    rs.splitOriginTile = town.Tile;
+                }
+            }
             ChronicleEventDef def2 = fallen != null ? LWChronicleDefOf.LW_FactionRestored : LWChronicleDefOf.LW_Rebellion;
             string risen = fallen != null
                 ? def2.text.Formatted(townName.Named("SETTLEMENT"), parent.Name.Named("OCCUPIER"), fallen.Name.Named("FALLEN"), rebels.Name.Named("REBELS")).Resolve()

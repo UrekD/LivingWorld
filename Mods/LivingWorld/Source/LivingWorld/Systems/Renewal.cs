@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
@@ -15,6 +16,7 @@ namespace LivingWorld
     {
         public const int GapTicks = GenDate.TicksPerYear;
         public static int StatArrivals;
+        internal static int LastCandidateCount;
 
         private static bool Simple(Faction f) => KnowHow.Effective(f) <= TechLevel.Medieval;
         private static bool Advanced(Faction f) => KnowHow.Effective(f) >= TechLevel.Industrial;
@@ -68,24 +70,150 @@ namespace LivingWorld
             return kinds.TryRandomElementByWeight(d => d.settlementGenerationWeight, out FactionDef pick) ? pick : null;
         }
 
+        // In 1.7 the seasonal cycle has one minimum per hemisphere. Use the same sample
+        // nearest midwinter as Tile.MinTemperature, without warming 134 samples per tile.
+        private static float WinterFactor(float latitude)
+        {
+            const int interval = 27000;
+            float peak = Season.Winter.GetMiddleTwelfth(latitude).GetBeginningYearPct() * GenDate.TicksPerYear;
+            int sample = Mathf.RoundToInt(peak / interval) * interval;
+            // Match the game's float rounding through days. The phase is shared by
+            // all tiles on this side of the equator, only the amplitude varies.
+            float year = (float)sample / GenDate.TicksPerDay / GenDate.DaysPerYear;
+            float phase = year - Season.Winter.GetMiddleTwelfth(0f).GetBeginningYearPct();
+            return Mathf.Abs(Mathf.Cos(2f * Mathf.PI * phase));
+        }
+
+        private static readonly float NorthWinter = WinterFactor(1f), SouthWinter = WinterFactor(-1f);
+
+        internal static float MinimumTemperature(PlanetLayer surface, Tile tile)
+        {
+            float y = surface.GetTileCenter(tile.tile).y / surface.Radius;
+            float amplitude = TemperatureTuning.SeasonalTempVariationCurve.Evaluate(Mathf.Abs(y));
+            return tile.temperature - amplitude * (y >= 0f ? NorthWinter : SouthWinter);
+        }
+
+        /// <summary>Sample eligible surface tiles in stable order. Vanilla final validation scans all bases,
+        /// so call it only for a sampled site, removing rejected sites from this search.</summary>
+        private static PlanetTile FindSite(FactionDef def, Map home) =>
+            SearchSites(def, home, static site => TileFinder.IsValidTileForNewSettlement(site));
+
+        internal static PlanetTile SearchSites(FactionDef def, Map home, System.Func<PlanetTile, bool> validate)
+        {
+            PlanetLayer surface = Find.WorldGrid.Surface;
+            int size = surface.TilesCount;
+            bool[] blocked = ArrayPool<bool>.Shared.Rent(size);
+            var candidates = ArrayPool<(int id, float weight)>.Shared.Rent(size);
+            try
+            {
+                System.Array.Clear(blocked, 0, size);
+                BlockSites(surface, home, blocked);
+
+                int count = 0;
+                double total = 0;
+                var tiles = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(surface.Tiles);
+                var curve = def.minSettlementTemperatureChanceCurve;
+                for (int id = 0; id < size; id++)
+                {
+                    if (blocked[id]) continue;
+                    Tile tile = tiles[id];
+                    if (tile.hilliness == Hilliness.Impassable) continue;
+                    BiomeDef biome = tile.PrimaryBiome;
+                    if (!biome.canBuildBase || !biome.implemented || biome.settlementSelectionWeight <= 0f) continue;
+                    float weight = biome.settlementSelectionWeight;
+                    if (curve != null) weight *= curve.Evaluate(MinimumTemperature(surface, tile));
+                    if (!(weight > 0f)) continue;
+                    candidates[count++] = (id, weight);
+                    total += weight;
+                }
+                LastCandidateCount = count;
+                while (count > 0)
+                {
+                    double pick = Rand.Value * total;
+                    int index = 0;
+                    while (index < count - 1 && (pick -= candidates[index].weight) >= 0) index++;
+                    var chosen = candidates[index];
+                    PlanetTile site = tiles[chosen.id].tile;
+                    if ((home == null || surface.ApproxDistanceInTiles(site, home.Tile) > 12f) &&
+                        Territory.CanFound(null, site) && validate(site)) return site;
+                    total -= chosen.weight;
+                    count--;
+                    System.Array.Copy(candidates, index + 1, candidates, index, count - index);
+                }
+                return PlanetTile.Invalid;
+            }
+            finally
+            {
+                ArrayPool<bool>.Shared.Return(blocked);
+                ArrayPool<(int, float)>.Shared.Return(candidates);
+            }
+        }
+
+        // CanFound checks live reach (including the colony's entire renown history) on each call.
+        // Mark those same exclusions once and check CanFound itself at the final decision.
+        private static void BlockSites(PlanetLayer surface, Map home, bool[] blocked)
+        {
+            var adjacent = new List<PlanetTile>(6);
+            var nearby = new List<PlanetTile>();
+            if (home != null)
+            {
+                // Flood the geometric radius over all neighbors, including impassable terrain and water.
+                nearby.Add(home.Tile);
+                blocked[home.Tile.tileId] = true;
+                for (int i = 0; i < nearby.Count; i++)
+                {
+                    surface.GetTileNeighbors(nearby[i], adjacent);
+                    foreach (PlanetTile t in adjacent)
+                    {
+                        if (blocked[t.tileId] || surface.ApproxDistanceInTiles(t, home.Tile) > 12f) continue;
+                        blocked[t.tileId] = true;
+                        nearby.Add(t);
+                    }
+                }
+            }
+            void BlockNeighbors(PlanetTile t)
+            {
+                surface.GetTileNeighbors(t, adjacent);
+                foreach (PlanetTile neighbor in adjacent) blocked[neighbor.tileId] = true;
+            }
+            foreach (WorldObject obj in Find.WorldObjects.AllWorldObjects)
+            {
+                if (!obj.Tile.Valid || obj.Tile.Layer != surface) continue;
+                blocked[obj.Tile.tileId] = true;
+                if (OutpostsCompat.IsOutpost(obj)) BlockNeighbors(obj.Tile);
+            }
+            foreach (Settlement town in Find.WorldObjects.SettlementBases)
+                if (town.Tile.Valid && town.Tile.Layer == surface) BlockNeighbors(town.Tile);
+
+            if (!LivingWorldMod.Settings.borders) return;
+            if (Territory.Current is { LiveOwners: { } owners } snapshot && snapshot.surface == surface)
+            {
+                // A source can disappear before the next territory rebuild. Each source needs one check.
+                var sources = snapshot.sources;
+                System.Span<bool> live = sources.Length <= 1024 ? stackalloc bool[sources.Length] : new bool[sources.Length];
+                for (int i = 0; i < sources.Length; i++)
+                    live[i] = sources[i].obj is { Destroyed: false, Spawned: true };
+                foreach (int id in snapshot.ClaimedList)
+                    if (live[owners[id] - 1]) blocked[id] = true;
+            }
+
+            int reach = 0;
+            foreach (Map map in Find.Maps)
+            {
+                if (!map.IsPlayerHome || map.Parent is not Settlement { Destroyed: false, Faction.IsPlayer: true } colony ||
+                    colony.Tile.Layer != surface) continue;
+                if (reach == 0) reach = 1 + Legends.Tier(Legends.Renown(LivingWorldComponent.Instance));
+                Territory.PassableWithin(colony.Tile, reach, nearby);
+                foreach (PlanetTile tile in nearby) blocked[tile.tileId] = true;
+            }
+        }
+
         public static Faction Arrive(LivingWorldComponent comp, FactionDef def)
         {
             comp.lastRenewalTick = SimClock.Now;
+            PlanetTile tile = FindSite(def, Neighbourhood.Home);
+            if (!tile.Valid) return null;
             Faction f = Rebellion.CreateFaction(def);
-            // Empty land, away from everyone (and from the colony).
-            Map home = Neighbourhood.Home;
-            PlanetTile tile = TileFinder.RandomSettlementTileFor(f, mustBeAutoChoosable: false, t =>
-                (home == null || Find.WorldGrid.ApproxDistanceInTiles(t, home.Tile) > 12f) && !Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t) && Territory.CanFound(f, t));
-            // The finder returns tile 0 (not "invalid") when it gives up: check the site for real.
-            bool ok = tile.Valid && TileFinder.IsValidTileForNewSettlement(tile) && !Find.WorldObjects.AnyWorldObjectAt(tile)
-                      && !Find.WorldObjects.AnySettlementBaseAtOrAdjacent(tile) && (home == null || Find.WorldGrid.ApproxDistanceInTiles(tile, home.Tile) > 12f)
-                      && Territory.CanFound(f, tile);
-            if (!ok)
-            {
-                // Nowhere to go: they never come (the faction stays without towns and is ignored).
-                f.defeated = true;
-                return null;
-            }
             float people = def.techLevel <= TechLevel.Neolithic ? 70f : 140f;
             Settlement first = SettlementOps.Found(f, tile, people);
             // The second town through the settlers' path (it clears a ruin it settles on).

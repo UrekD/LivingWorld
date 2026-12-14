@@ -604,7 +604,7 @@ namespace LivingWorld.Testing
             Battle.TestFall = 1;
             try
             {
-                Battle.Resolve(attacker, null, life, 1000000f);
+                AuditFChecks.HostileBattle(attacker, null, life, 1000000f);
             }
             finally
             {

@@ -43,6 +43,7 @@ namespace LivingWorld.Testing
             public HashSet<Letter> letters;
             public HashSet<IArchivable> archive;
             public List<Figure> figuresBefore;
+            public HashSet<Pawn> retainedBefore;
             public List<Grievance> grievances;
             // What the world had before the fixture: set aside while the cases run, put back (and checked) after the last one.
             public List<PrisonerRecord> recordsBefore;
@@ -178,6 +179,7 @@ namespace LivingWorld.Testing
             d["letters"] = string.Join(",", Find.LetterStack.LettersListForReading.Select(l => l.ID));
             d["archive"] = Find.Archive.ArchivablesListForReading.Count.ToString();
             d["clock"] = $"{HNow} offset {SimClock.Offset}";
+            d["retained IDs"] = string.Join(",", Find.WorldPawns.ForcefullyKeptPawns.Select(p => p.thingIDNumber).OrderBy(id => id));
             d["world"] = $"parties {WorldParty.All.Count}, contexts {comp.contexts.Count}, figures {comp.figures.Count}, kept pawns {Find.WorldPawns.ForcefullyKeptPawns.Count}, leader {x.f.leader?.thingIDNumber}";
             d["raid history"] = $"last raid faction {x.map.StoryState.lastRaidFaction?.loadID}, last fires [{string.Join(",", x.map.StoryState.lastFireTicks.OrderBy(kv => kv.Key.defName).Select(kv => kv.Key.defName + ":" + kv.Value))}]";
             d["knobs"] = $"hostages {LivingWorldMod.Stored.hostages}, offerNow {Prisoners.TestOfferNow}, breakoutAlways {Hostages.TestBreakoutAlways}, breakout {Hostages.Breakout != null}, " +
@@ -218,6 +220,7 @@ namespace LivingWorld.Testing
                 x.letters = new HashSet<Letter>(Find.LetterStack.LettersListForReading);
                 x.archive = new HashSet<IArchivable>(Find.Archive.ArchivablesListForReading);
                 x.figuresBefore = comp.figures.ToList();
+                x.retainedBefore = new HashSet<Pawn>(Find.WorldPawns.ForcefullyKeptPawns);
                 x.setting = LivingWorldMod.Stored.hostages;
                 x.offerNow = Prisoners.TestOfferNow;
                 x.always = Hostages.TestBreakoutAlways;
@@ -358,7 +361,9 @@ namespace LivingWorld.Testing
                 foreach (Pawn member in lord.ownedPawns.ToList())
                 {
                     if (x.pawns.Contains(member)) continue;
-                    HAway(member, keepForever: false);
+                    bool retained = x.retainedBefore.Contains(member);
+                    HAway(member, keepForever: retained);
+                    if (retained) Log.Message($"{HT}returned retained raid member {member.thingIDNumber}");
                 }
                 lord.lordManager?.RemoveLord(lord);
             }

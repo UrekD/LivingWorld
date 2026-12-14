@@ -144,8 +144,7 @@ namespace LivingWorld
             Rulers.Notify_Captured(LivingWorldComponent.Instance, conqueror, loser);
             KnowHow.Notify_Captured(LivingWorldComponent.Instance, conqueror, loser);
             if (!ownershipFirst) s.SetFaction(conqueror);
-            cachedMat(s) = null;
-            expandingMat(s) = null;
+            ClearTintCaches(s);
             s.trader?.TryDestroyStock();
             s.previouslyGeneratedInhabitants.Clear();
             Find.World.renderer.Notify_StaticWorldObjectPosChanged();
@@ -161,6 +160,12 @@ namespace LivingWorld
                 SettlementEconomy.RecomputeProfile(life);
             }
             CheckDefeated(loser, conqueror, loser != null && conqueror != null && loser.def == conqueror.def ? FallCause.Absorbed : FallCause.Conquered);
+        }
+
+        internal static void ClearTintCaches(Settlement town)
+        {
+            cachedMat(town) = null;
+            expandingMat(town) = null;
         }
 
         public static void Raze(Settlement s, Faction destroyer)
@@ -183,16 +188,26 @@ namespace LivingWorld
         {
             if (loser == null || loser.defeated || SettlementCount(loser) > 0) return;
             loser.defeated = true;
+            RecordFall(loser, by, cause);
+        }
+
+        // A mapped base can fall before the first full index rebuild. Respect the same last-row winner as the index.
+        internal static FactionState StateAtDefeat(LivingWorldComponent comp, Faction loser) =>
+            comp.ExistingStateFor(loser) ?? comp.factionStates.FindLast(s => s?.factionId == loser.loadID);
+
+        /// <summary>The caller observed the transition to defeated, including vanilla's last-base victory.</summary>
+        internal static void RecordFall(Faction loser, Faction by, FallCause cause)
+        {
             HistoryTotals.Defeated++;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             foreach (War w in comp.wars)
                 if (w.Active && w.Involves(loser.loadID)) Diplomacy.EndWar(w, "LW_WarEnd_Destroyed".Translate(loser.Name).Resolve());
             ChronicleEventDef def = LWChronicleDefOf.LW_FactionDefeated;
-            comp.chronicle.Record(def, def.text.Formatted(loser.Name.Named("FACTION"), (by?.Name ?? "?").Named("BY")).Resolve(), loser, by);
+            comp.chronicle.RecordIfAvailable(def, def.text.Formatted(loser.Name.Named("FACTION"), (by?.Name ?? "?").Named("BY")).Resolve(), loser, by);
             if (Tuning.Inert) return;
             // A fallen people's ruler is no longer kept in the world forever; the fall is a legend, and ends the claims and the liberation of its towns (both need a living claimant).
             if (loser.leader != null) Find.WorldPawns.ForcefullyKeptPawns.Remove(loser.leader);
-            FactionState fs = comp.ExistingStateFor(loser);
+            FactionState fs = StateAtDefeat(comp, loser);
             if (fs != null)
             {
                 fs.retiredYear = LegendRecords.YearNow();

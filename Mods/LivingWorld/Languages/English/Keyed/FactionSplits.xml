@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_SplitDisposition_Line>Split disposition — {0}</LW_SplitDisposition_Line>
+  <LW_SplitDisposition_Homebound>Homebound</LW_SplitDisposition_Homebound>
+  <LW_SplitDisposition_HomeboundDesc>When able to expand on their own, they try less often and favour land near their birthplace.</LW_SplitDisposition_HomeboundDesc>
+  <LW_SplitDisposition_HomeboundSenderDesc>When able to expand on their own, they try less often and favour land near the sending town.</LW_SplitDisposition_HomeboundSenderDesc>
+  <LW_SplitDisposition_Expansionist>Expansionist</LW_SplitDisposition_Expansionist>
+  <LW_SplitDisposition_ExpansionistDesc>When able to expand on their own, they try more often and favour land farther from the sending town.</LW_SplitDisposition_ExpansionistDesc>
+  <LW_SplitDisposition_Migrants>Migrants</LW_SplitDisposition_Migrants>
+  <LW_SplitDisposition_MigrantsDesc>When expanding on their own, they favour land farther from their birthplace than the sending town.</LW_SplitDisposition_MigrantsDesc>
+  <LW_SplitDisposition_MigrantsSenderDesc>When expanding on their own, they favour distant land around the sending town.</LW_SplitDisposition_MigrantsSenderDesc>
+</LanguageData>

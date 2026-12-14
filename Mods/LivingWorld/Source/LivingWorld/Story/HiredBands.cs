@@ -417,7 +417,7 @@ namespace LivingWorld
             if (target == null) return "LW_Hire_Why_TargetGone";
             if (target.Settlement.Faction != enemy) return "LW_Hire_Why_TargetHands";
             if (!target.Active || SettlementOps.Protected(target.Settlement)) return "LW_Hire_Why_TargetProtected";
-            if (source == null || !source.Active || source.Settlement.Faction != hirer || source.garrison < 0.6f * c.quotedStrength) return "LW_Hire_Why_SourceShort";
+            if (!Military.CanLaunchBand(hirer, source, target) || source.garrison < 0.6f * c.quotedStrength) return "LW_Hire_Why_SourceShort";
             return null;
         }
 
@@ -453,6 +453,11 @@ namespace LivingWorld
                 return;
             }
             CompSettlementLife from = source.GetComponent<CompSettlementLife>(), to = target.GetComponent<CompSettlementLife>();
+            if (fs?.faction != hirer || !Military.CanLaunchBand(hirer, from, to) || target.Faction != enemy)
+            {
+                End(c, HirePhase.Moot, "LW_Hire_Why_SourceShort");
+                return;
+            }
             // The hirer may have less to spare than it quoted: it sends what it can, takes a share of the fee to match, and the rest goes home.
             float sent = Mathf.Min(c.quotedStrength, 0.6f * from.garrison);
             c.sentStrength = sent;
@@ -636,14 +641,21 @@ namespace LivingWorld
                 LetterDefOf.NeutralEvent, Look(SettlementById(c.sourceId)), hirer);
         }
 
-        /// <summary>The envoy turned back before anyone answered (the faction is gone): the hire is moot, and its slot is free while the envoy walks home.</summary>
-        internal static void Notify_EnvoyTurnedBack(WorldParty envoy)
+        /// <summary>The envoy turned back before anyone answered (the faction or its source town was lost): the hire is moot, and its slot is free while the envoy walks home.</summary>
+        internal static void Notify_EnvoyTurnedBack(WorldParty envoy, bool factionGone = true)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             HireContract c = ById(comp, envoy.recordId);
             if (c == null || c.phase != HirePhase.EnvoyOut || c.envoyId != envoy.ID) return;
-            End(c, HirePhase.Moot, "faction gone");
-            MootEarly(comp, c, "LW_Hire_Why_HirerGone");
+            string why = factionGone ? "LW_Hire_Why_HirerGone" : "LW_Hire_Why_SourceLost";
+            End(c, HirePhase.Moot, why);
+            MootEarly(comp, c, why);
+        }
+
+        internal static void CloseForPreparation(WorldParty envoy)
+        {
+            var c = ById(LivingWorldComponent.Instance, envoy.recordId);
+            if (c?.phase == HirePhase.EnvoyOut && c.envoyId == envoy.ID) End(c, HirePhase.Moot, "prepared for removal");
         }
 
         /// <summary>The save is prepared for removing the mod: its parties are destroyed, so contracts under way end here.</summary>

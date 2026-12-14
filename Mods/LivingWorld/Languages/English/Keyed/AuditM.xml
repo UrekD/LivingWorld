@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Audit_OffPrices>Dynamic market prices are off.</LW_Audit_OffPrices>
+  <LW_Audit_FairOff>{SETTLEMENT} ({FACTION}) opened a {DAYS}-day fair on {DATE}.</LW_Audit_FairOff>
+  <LW_Audit_Former>Formerly held by {0}.</LW_Audit_Former>
+  <LW_Audit_Debug> [DEBUG] {TEXT}</LW_Audit_Debug>
+  <LW_Audit_Encounter>{CARAVAN} has run into {PARTY}. They attack!</LW_Audit_Encounter>
+  <LW_Audit_EncounterRecord>{CARAVAN} encountered a war band of {FACTION}.</LW_Audit_EncounterRecord>
+  <LW_Audit_Warlord>warlord</LW_Audit_Warlord>
+  <LW_Audit_Riding>\n\n{PAWN_pronoun} rides with a war band.</LW_Audit_Riding>
+  <LW_Audit_BountyRides>, who rides with a war band</LW_Audit_BountyRides>
+  <LW_Audit_Rider>Led by {0}. Bounty of {1} silver from {2}.</LW_Audit_Rider>
+</LanguageData>

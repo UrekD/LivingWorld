@@ -191,15 +191,37 @@ namespace LivingWorld
             return false;
         }
 
+        /// <summary>Only new admissions use this limit. The tooltip shows the same configured count.</summary>
+        internal static int ScaledCampCap(int baseCap, float frequency)
+        {
+            if (baseCap <= 0 || frequency <= 0f) return 0;
+            if (frequency == 1f) return baseCap;
+            return (int)System.Math.Min(int.MaxValue, System.Math.Ceiling(baseCap * (double)frequency));
+        }
+
+        private static int ScaledPityDay(int baseDay, float frequency)
+        {
+            if (frequency == 1f) return baseDay;
+            double day = System.Math.Ceiling(baseDay / (double)frequency);
+            return (int)System.Math.Clamp(day, NoCampDays, int.MaxValue);
+        }
+
+        private static float LaunchChance(float chance, float frequency) =>
+            frequency == 1f ? chance : Mathf.Clamp01(chance * frequency);
+
         private static void SpawnStep(LivingWorldComponent comp, int now, int days)
         {
             LivingWorldTuningDef t = Tuning.T;
+            float m = LivingWorldMod.Settings.BanditCampFrequency;
+            if (m == 0f) return; // DailyStep still advances the clock, prunes traffic and checks clearing.
+            int worldCap = ScaledCampCap(t.banditMaxWorld, m);
+            int nearCap = ScaledCampCap(t.banditMaxCamps, m);
             // Camps are optional world content: they launch below the peaceful ceiling like the traders they prey on, so they never take the slots kept for war bands, settlers and envoys.
-            if (days < NoCampDays || CountBands() >= t.banditMaxWorld || !PartyBudget.CanLaunchPeaceful(LWPartyDefOf.LW_WarBand)) return;
+            if (days < NoCampDays || CountBands() >= worldCap || !PartyBudget.CanLaunchPeaceful(LWPartyDefOf.LW_WarBand)) return;
             List<Source> sources = Sources(comp);
             if (sources.Count == 0) return;
             int nearCamps = CountNear();
-            bool pity = !comp.campEver && days >= t.banditPityDay;
+            bool pity = !comp.campEver && days >= ScaledPityDay(t.banditPityDay, m);
             List<Source> nearSources = sources.Where(x => x.colonyDistance <= t.banditNearRadius).OrderBy(x => x.colonyDistance).ThenBy(x => x.life.Settlement.ID).ToList();
             Rand.PushState(Gen.HashCombineInt(now, Salted(SpawnSeed)));
             try
@@ -207,20 +229,20 @@ namespace LivingWorld
                 // The pity camp: the nearest pirate town that can launch. When none can, the normal rolls below still run (a pending pity never blocks a far camp).
                 if (pity)
                     foreach (Source s in nearSources)
-                        if (TryLaunch(comp, s, near: true, pity: true)) return;
+                        if (TryLaunch(comp, s, near: true, pity: true, nearCap)) return;
                 // Near a colony: one roll a day per colony, whatever the number of pirate towns (the rate does not grow with the world's size); the nearest town with men to spare launches.
-                if (nearSources.Count > 0 && nearCamps < t.banditMaxCamps)
+                if (nearSources.Count > 0 && nearCamps < nearCap)
                     for (int i = 0, rolls = Mathf.Max(1, Colonies().Count); i < rolls; i++)
                     {
-                        if (!Rand.Chance(t.banditSpawnChanceNear)) continue;
+                        if (!Rand.Chance(LaunchChance(t.banditSpawnChanceNear, m))) continue;
                         foreach (Source s in nearSources)
-                            if (TryLaunch(comp, s, near: true, pity: false)) return;
+                            if (TryLaunch(comp, s, near: true, pity: false, nearCap)) return;
                         break;
                     }
                 foreach (Source s in sources)
                 {
-                    if (s.colonyDistance <= t.banditNearRadius || !Rand.Chance(t.banditSpawnChanceFar)) continue;
-                    if (TryLaunch(comp, s, near: false, pity: false)) return;
+                    if (s.colonyDistance <= t.banditNearRadius || !Rand.Chance(LaunchChance(t.banditSpawnChanceFar, m))) continue;
+                    if (TryLaunch(comp, s, near: false, pity: false, nearCap)) return;
                 }
             }
             finally
@@ -238,11 +260,11 @@ namespace LivingWorld
             return n;
         }
 
-        private static bool TryLaunch(LivingWorldComponent comp, Source s, bool near, bool pity)
+        private static bool TryLaunch(LivingWorldComponent comp, Source s, bool near, bool pity, int nearCap)
         {
             LivingWorldTuningDef t = Tuning.T;
             Settlement town = s.life.Settlement;
-            if (!PickTile(town.Tile, PlanetTile.Invalid, s.fs.faction, near, CountNear() < t.banditMaxCamps, out PlanetTile tile, mustNear: near)) return false; // no tile: nothing spent past the town pick
+            if (!PickTile(town.Tile, PlanetTile.Invalid, s.fs.faction, near, CountNear() < nearCap, out PlanetTile tile, mustNear: near)) return false; // no tile: nothing spent past the town pick
             float strength = Mathf.Min(s.life.garrison * 0.5f, Mathf.Clamp(s.life.garrison * Rand.Range(0.3f, 0.5f), t.banditStrengthMin, t.banditStrengthMax));
             s.life.garrison -= strength;
             WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_WarBand, s.fs.faction, town, null, tile);
@@ -562,8 +584,10 @@ namespace LivingWorld
             {
                 Rand.PopState();
             }
-            bool here = NearColony(band.Tile); // a roam into the colony's radius needs room under the cap of camps near it
-            if (roam && band.strength >= Tuning.T.banditStrengthMin * 0.5f && PickTile(band.Tile, band.Tile, band.Faction, here, here || CountNear() < Tuning.T.banditMaxCamps, out PlanetTile next))
+            bool here = NearColony(band.Tile);
+            if (roam && band.strength >= Tuning.T.banditStrengthMin * 0.5f
+                && PickTile(band.Tile, band.Tile, band.Faction, here,
+                    here || CountNear() < ScaledCampCap(Tuning.T.banditMaxCamps, LivingWorldMod.Settings.BanditCampFrequency), out PlanetTile next))
             {
                 band.RetargetTile(next);
                 StatRoams++;
@@ -696,7 +720,13 @@ namespace LivingWorld
         {
             if (p.Destroyed || !p.Spawned || p.kind?.UsableWorker != true || p.Faction == null) return false;
             if (p.Faction == campFaction || p.Faction.IsPlayer || p.Faction.def.permanentEnemy) return false;
-            if (p.deferredParms != null || p.Holding || p.Besieging || p.Camping || p.recordId >= 0 || p.lw_figureId >= 0 || p.lw_abroadSince >= 0 || p.lw_abroadSkill != null) return false;
+            if (p.deferredParms != null || p.Holding || p.Besieging || p.Camping || p.recordId >= 0 && p.courier == null || p.lw_figureId >= 0 || p.lw_abroadSince >= 0 || p.lw_abroadSkill != null) return false;
+            if (p.courier is CourierLoad c)
+            {
+                if (c.Kin || p.kind != LWPartyDefOf.LW_Merchants || !Enabled || SimClock.InHistory) return false;
+                if (c.OnRoad) return p.phase == PartyPhase.Outbound && Couriers.Cargo(c) != null && p.CargoValue + c.fee >= Tuning.T.banditMinLoot;
+                if (c.stage != TripStage.Homeward) return false;
+            }
             if (p.kind == LWPartyDefOf.LW_Settlers) return p.phase == PartyPhase.Outbound;
             if (p.kind == LWPartyDefOf.LW_Visitors) return NpcVisits.Is(p) && p.phase == PartyPhase.Outbound && p.Destination is Settlement { } stop && stop.Faction != Faction.OfPlayer;
             if (p.kind != LWPartyDefOf.LW_Merchants || p.CargoValue < Tuning.T.banditMinLoot) return false;
@@ -752,6 +782,21 @@ namespace LivingWorld
                 return true;
             }
             bool robbed = Roll(victim.ID, camp.ID, AmbushSeed) < RobChance(victim, camp);
+            if (victim.courier is { OnRoad: true } load)
+            {
+                if (robbed)
+                {
+                    Couriers.MarkLost(victim,"Robbery");
+                    StatRobbed++;
+                    Rob(victim,camp);
+                    Couriers.Lost(victim,"Robbery");
+                    return true;
+                }
+                StatEscaped++;
+                if (load.stage == TripStage.BringingBack) return false;
+                Couriers.BringBack(victim);
+                return true;
+            }
             if (robbed)
             {
                 Rob(victim, camp);

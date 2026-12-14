@@ -1023,7 +1023,7 @@ namespace LivingWorld.Testing
                 if (town.xenoKeys == null) return;
                 float old = Share(town, conquerorKey);
                 town.garrison = 0f;
-                BattleResult r = Battle.Resolve(attacker, null, town, 1e6f);
+                BattleResult r = AuditFChecks.HostileBattle(attacker, null, town, 1e6f);
                 Expect(bad, g, r.captured && forced.Faction == attacker, $"the forced battle did not capture the town (captured {r.captured}, owner {forced.Faction?.Name})");
                 float want = Mathf.Min(1f, old + Tuning.T.xenoConquest);
                 Expect(bad, g, Near(Share(town, conquerorKey), want, Eps) && Near(town.xenoShares.Sum(), 1f, Eps), $"x8: after the conquest {conquerorKey} holds {Share(town, conquerorKey):F4} of the town, expected {want:F4} (was {old:F4} + {Tuning.T.xenoConquest})");

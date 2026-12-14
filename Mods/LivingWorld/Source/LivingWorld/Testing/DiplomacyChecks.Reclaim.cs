@@ -798,7 +798,15 @@ namespace LivingWorld.Testing
             // (a) the claimant's army takes the town: one reclaimed entry, theirs as founders.
             string defender = kH.Name;
             int last = LastEntryId(), captures = HistoryTotals.Captures, stat = Claims.StatReclaimed;
-            BattleResult br = Battle.Resolve(kA, kF.Settlement, kT, 1e6f);
+            float before = kT.garrison;
+            try
+            {
+                kA.defeated = true;
+                var refused = AuditFChecks.HostileBattle(kA, kF.Settlement, kT, 1e6f);
+                KExpect(c, !refused.captured && kT.Settlement.Faction == kH && kT.garrison == before, "F3 defeated faction captured or drained target");
+            }
+            finally { kA.defeated = false; }
+            BattleResult br = AuditFChecks.HostileBattle(kA, kF.Settlement, kT, 1e6f);
             KExpect(c, br.captured, "(a) the forced capture did not capture (the case cannot tell)");
             List<ChronicleEntry> rec = EntriesSince(last, reclaimedDef, kT);
             KExpect(c, rec.Count == 1 && EntriesSince(last, LWChronicleDefOf.LW_SettlementCaptured, kT).Count == 0, $"(a) {rec.Count} reclaimed and {EntriesSince(last, LWChronicleDefOf.LW_SettlementCaptured, kT).Count} captured entries, expected 1 and 0");
@@ -823,7 +831,7 @@ namespace LivingWorld.Testing
             KSetting(false);
             last = LastEntryId();
             stat = Claims.StatReclaimed;
-            br = Battle.Resolve(kA, kF.Settlement, kT, 1e6f);
+            br = AuditFChecks.HostileBattle(kA, kF.Settlement, kT, 1e6f);
             KExpect(c, br.captured, "(b) the forced capture did not capture (the case cannot tell)");
             KExpect(c, EntriesSince(last, LWChronicleDefOf.LW_SettlementCaptured, kT).Count == 1 && EntriesSince(last, reclaimedDef, kT).Count == 0 && Claims.StatReclaimed == stat,
                 $"(b) off: {EntriesSince(last, LWChronicleDefOf.LW_SettlementCaptured, kT).Count} captured, {EntriesSince(last, reclaimedDef, kT).Count} reclaimed entries, reclaimed +{Claims.StatReclaimed - stat}, expected 1, 0 and +0");
@@ -834,7 +842,7 @@ namespace LivingWorld.Testing
             Claim(kT, kA);
             // (c) a third party's army takes it: captured, and the claim stays (against X now).
             last = LastEntryId();
-            br = Battle.Resolve(kX, kX1.Settlement, kT, 1e6f);
+            br = AuditFChecks.HostileBattle(kX, kX1.Settlement, kT, 1e6f);
             KExpect(c, br.captured, "(c) the forced capture did not capture (the case cannot tell)");
             KExpect(c, EntriesSince(last, LWChronicleDefOf.LW_SettlementCaptured, kT).Count == 1 && EntriesSince(last, reclaimedDef, kT).Count == 0, "(c) a third party's capture was not an ordinary captured entry");
             KExpect(c, kT.originalFactionId == kA.loadID && Claims.ClaimantOf(kT) == kA.loadID && kT.occupiedSinceTicks == SimClock.Now,

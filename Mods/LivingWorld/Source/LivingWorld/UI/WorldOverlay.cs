@@ -417,8 +417,8 @@ namespace LivingWorld
     public static class WorldOverlay
     {
         // In the order of the menu: the modes every game has, and those with the faiths mode (Ideology: see Dlc.Faiths).
-        private static readonly WorldOverlayMode[] baseModes = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage };
-        private static readonly WorldOverlayMode[] modesWithFaiths = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage, WorldOverlayMode.Faiths };
+        private static readonly WorldOverlayMode[] baseModes = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage, WorldOverlayMode.Movement };
+        private static readonly WorldOverlayMode[] modesWithFaiths = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage, WorldOverlayMode.Faiths, WorldOverlayMode.Movement };
 
         /// <summary>How many draw layers the last mode change or invalidation marked (tests: a change made outside a running game marks none).</summary>
         internal static int LayerCalls;
@@ -565,6 +565,8 @@ namespace LivingWorld
             }
         }
 
+        internal static bool MovementMode => Mode == WorldOverlayMode.Movement && Blocker(Mode) == OverlayBlock.None;
+
         /// <summary>A heatmap is showing: the tint layer draws a value of each town.</summary>
         internal static bool HeatMode => IsHeat(Mode) && TintMode;
 
@@ -621,6 +623,7 @@ namespace LivingWorld
         {
             LivingWorldSettings s = LivingWorldMod.Settings;
             if (!ReferenceEquals(s, LivingWorldMod.Stored)) return OverlayBlock.Prepared; // the shared all-off set: every mode is unusable
+            if (mode == WorldOverlayMode.Movement && LivingWorldMod.PreparingForRemoval) return OverlayBlock.Prepared;
             switch (mode)
             {
                 case WorldOverlayMode.Borders:
@@ -681,6 +684,8 @@ namespace LivingWorld
         /// </summary>
         internal static void ApplyMode(LivingWorldSettings s, WorldOverlayMode mode, CommodityDef commodity, bool playing)
         {
+            if (playing && s.overlayMode != mode && (s.overlayMode == WorldOverlayMode.Movement || mode == WorldOverlayMode.Movement))
+                WorldDrawLayer_LWMovement.ForCurrentWorld()?.ResetMovement();
             s.overlayMode = mode;
             if (mode == WorldOverlayMode.Shortage) s.overlayCommodity = commodity?.defName ?? "";
             HeatBuckets.Clear();

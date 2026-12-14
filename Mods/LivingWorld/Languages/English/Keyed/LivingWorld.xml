@@ -98,7 +98,9 @@
   <LW_Overlay_Prepared>This save is prepared for removing the mod</LW_Overlay_Prepared>
   <LW_Settings_Scale>Scale</LW_Settings_Scale>
   <LW_Settings_HistoryYears>History before landing: {0} years</LW_Settings_HistoryYears>
-  <LW_Settings_HistoryYearsDesc>When a new game starts, the world lives through this many years first, so it already has wars, ruins and legends. Each 100 years take about a minute, more on a large world. Over the years rulers die, peoples fall and rise, and ages come and go.</LW_Settings_HistoryYearsDesc>
+  <LW_Settings_HistoryYearsDesc>When a new game starts, the world lives through this many years first, so it already has wars, ruins and legends. Choose 0 to skip history. Large worlds and long histories take longer to generate. Over the years rulers die, peoples fall and rise, and ages come and go.</LW_Settings_HistoryYearsDesc>
+  <LW_Settings_HistoryYearsDev>Exact years, 0–{0}. Long histories can take several minutes.</LW_Settings_HistoryYearsDev>
+  <LW_Settings_HistoryYearsStored>Developer value {0} saved. New worlds use {1} while developer mode is off.</LW_Settings_HistoryYearsStored>
   <LW_Settings_MaxParties>Parties on the map at most: {0}</LW_Settings_MaxParties>
   <LW_Settings_Pace>World pace: {0}</LW_Settings_Pace>
   <LW_Settings_PaceDesc>How fast the world changes: growth, trade, wars.</LW_Settings_PaceDesc>
@@ -308,6 +310,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Wars_Active>{0} wars are being fought</LW_Wars_Active>
   <LW_Wars_Active_One>{0} war is being fought</LW_Wars_Active_One>
   <LW_Wars_Ended>Recently ended</LW_Wars_Ended>
+  <LW_Wars_LongDuration>{0} years</LW_Wars_LongDuration>
   <LW_Wars_Since>for {0}</LW_Wars_Since>
   <LW_Wars_Lasted>lasted {0}</LW_Wars_Lasted>
   <LW_Wars_Battles>{0} battles</LW_Wars_Battles>

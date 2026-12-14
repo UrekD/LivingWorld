@@ -316,7 +316,7 @@ namespace LivingWorld
             if (fs.goal == RulerGoalKind.Hold)
             {
                 // A ruler content to hold looks around again every half year (new grudges, weaker neighbours).
-                if (SimClock.Now - fs.goalSince > GenDate.TicksPerYear / 2) NewGoal(comp, fs);
+                if ((long)SimClock.Now - fs.goalSince > GenDate.TicksPerYear / 2) NewGoal(comp, fs);
                 return;
             }
             Faction target = comp.FactionById(fs.goalTargetId);
@@ -337,7 +337,7 @@ namespace LivingWorld
             {
                 if (Revenge.Schedule(fs.faction, from.ID, -1)) fs.goalProgress++;
             }
-                        if (SimClock.Now - fs.goalSince > GenDate.TicksPerYear * GoalYears) Finish(comp, fs, achieved: fs.goal == RulerGoalKind.Prosper && fs.treasury > 2000f && AverageProsperity(fs) > 0.55f
+                        if ((long)SimClock.Now - fs.goalSince > GenDate.TicksPerYear * GoalYears) Finish(comp, fs, achieved: fs.goal == RulerGoalKind.Prosper && fs.treasury > 2000f && AverageProsperity(fs) > 0.55f
                                                                                                       || fs.goal == RulerGoalKind.Expand && fs.goalProgress > 0
                                                                                                       || fs.goal == RulerGoalKind.Avenge && fs.goalProgress >= ConquestTowns);
         }

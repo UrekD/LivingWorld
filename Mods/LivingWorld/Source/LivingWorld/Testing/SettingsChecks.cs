@@ -46,6 +46,7 @@ internal static class SettingsChecks
         {
             if (Frequency == null) Record("Missing banditCampFrequency, exercising legacy 1x at every requested value");
             Case("settings-config", Config);
+            Case("history-years", HistoryYears);
             Case("settings-camp-rate", () => WithWorld(Rate));
             Case("settings-camp-caps", () => WithWorld(Caps));
             Case("settings-camp-lifecycle", () => WithWorld(Lifecycle));
@@ -55,7 +56,7 @@ internal static class SettingsChecks
         RequireRoundTrip(() => CheckClean("before save"), CheckSave);
         AutoTest.Checks.Add(() =>
         {
-            foreach (string name in new[] { "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle" })
+            foreach (string name in new[] { "history-years", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle" })
                 Expect(completed.Contains(name), "missing " + name);
             if (cost) Expect(completed.Contains("settings-camp-caps-cost"), "missing settings-camp-caps-cost");
             return Results();
@@ -120,6 +121,38 @@ internal static class SettingsChecks
         try { Scribe_Deep.Look(ref s, "ModSettings"); }
         finally { Scribe.loader.FinalizeLoading(); }
         return s;
+    }
+
+    private static void HistoryYears()
+    {
+        var before = RandomState();
+        string path = Path.GetTempFileName();
+        try
+        {
+            foreach (int? raw in new int?[] { null, -1, 0, 30, 100, 101, 300, 500, 501, 550, 551, int.MaxValue })
+            {
+                string field = raw.HasValue ? $"<historyYears>{raw}</historyYears>" : "";
+                File.WriteAllText(path, $"<SettingsBlock><ModSettings Class=\"LivingWorld.LivingWorldSettings\">{field}</ModSettings></SettingsBlock>");
+                var s = Read(path);
+                int stored = Math.Clamp(raw ?? 2, 0, 550);
+                Expect(s.historyYears == stored, $"read {raw} as {s.historyYears}");
+                foreach (bool dev in new[] { false, true })
+                {
+                    int shown = Math.Min(stored, dev ? 550 : 100);
+                    Expect(WorldHistory.EffectiveHistoryYears(raw ?? 2, dev) == shown, $"effective {raw} dev={dev}");
+                    Expect(LivingWorldMod.HistoryAfterSlider(stored, shown, dev) == stored, $"idle {raw} dev={dev}");
+                }
+                Scribe.saver.InitSaving(path, "SettingsBlock");
+                try { Scribe_Deep.Look(ref s, "ModSettings"); }
+                finally { Scribe.saver.FinalizeSaving(); }
+                Expect(Read(path).historyYears == stored, $"round trip {raw}");
+            }
+            Expect(LivingWorldMod.HistoryAfterSlider(501, 99, false) == 99 &&
+                LivingWorldMod.HistoryAfterSlider(501, 550, true) == 550 &&
+                LivingWorldMod.HistoryAfterSlider(50, 550, false) == 100, "slider edits");
+            Expect(RandomState() == before, "history settings changed RNG");
+        }
+        finally { File.Delete(path); }
     }
 
     private static void Config()
@@ -452,6 +485,16 @@ internal static class SettingsChecks
         Settings.maxParties = Enumerable.Range(1, max).Last(v => PartyBudget.PeacefulCeiling(v) == WorldParty.All.Count);
         Expect(!PartyBudget.CanLaunchPeaceful() && PartyBudget.CanLaunchNpc(), "peaceful budget setup");
         f.Trial("peaceful ceiling", false);
+        f.comp.campEver = false;
+        int prior = Camps.StatPity;
+        var launched = f.Trial("pity at peaceful ceiling", true, pity: true);
+        int near = launched != null && Camps.NearColony(launched.destinationTile) ? 1 : 0;
+        Expect(UpgradeChecks.PityLaunched(near, Camps.StatPity - prior, f.comp.campEver) &&
+            !UpgradeChecks.PityLaunched(0, 0, false) && !UpgradeChecks.PityLaunched(0, 1, true) &&
+            !UpgradeChecks.PityLaunched(1, 0, true) && !UpgradeChecks.PityLaunched(1, 1, false),
+            "upgrade missed pity or credited unrelated traffic");
+        f.Clear();
+        f.Trial("no repeat at peaceful ceiling", false);
         Settings.maxParties = max;
         f.Trial("budget restored", true);
         f.Clear();

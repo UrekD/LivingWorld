@@ -4,7 +4,7 @@
   <LW_Settings_BanditCamps>Bandit camps</LW_Settings_BanditCamps>
   <LW_Settings_BanditCampsDesc>Bandits of a pirate town camp near a colony or beside a road for a week or so. A camp sits where travellers pass. Merchants and travellers that walk onto it may be robbed or turned back, a town may send a band to clear it, and a caravan of the colony can attack it: what the camp holds lies on the ground. A robbery near a colony is mentioned once. Off: camps already standing go home, and none are made.</LW_Settings_BanditCampsDesc>
   <LW_Settings_BanditCampFrequency>Bandit camp frequency ({0}×)</LW_Settings_BanditCampFrequency>
-  <LW_Settings_BanditCampFrequencyDesc>Adjusts how often Living World launches bands to set up camps. Limits for new launches are {0} bands near colonies and {1} worldwide. Available towns and party slots also limit launches. At 1× the standard chances apply. At 0× new launches stop and existing bands continue. Vanilla storyteller raids use their own schedule.</LW_Settings_BanditCampFrequencyDesc>
+  <LW_Settings_BanditCampFrequencyDesc>Adjusts how often Living World launches bands to set up camps. Limits for new launches are {0} bands near colonies and {1} worldwide. The first overdue nearby camp can launch even when peaceful traffic is full. At 1× the standard chances apply. At 0× new launches stop and existing bands continue. Vanilla storyteller raids use their own schedule.</LW_Settings_BanditCampFrequencyDesc>
 
   <LW_Camp_Label>Bandit camp</LW_Camp_Label>
   <LW_Camp_LabelRoaming>Bandits</LW_Camp_LabelRoaming>

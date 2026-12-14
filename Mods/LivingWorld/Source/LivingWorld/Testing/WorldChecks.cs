@@ -178,7 +178,7 @@ namespace LivingWorld.Testing
         public static void LogYear(int year)
         {
             // A history of centuries logs far more than the game's 1000 messages: the count starts over each year, or the result line would be dropped.
-            if (AutoTest.Plan == "history-long") Log.ResetMessageCount();
+            if (AutoTest.Plan is "history-long" or "history-start") Log.ResetMessageCount();
             historyDaysMs.Add(LivingWorldComponent.Instance.lastDailyMs);
             LivingWorldComponent c = LivingWorldComponent.Instance;
             int alive = 0, wars = 0;

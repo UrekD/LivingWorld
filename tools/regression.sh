@@ -41,6 +41,8 @@ mkdir -p .work/run
 # Logs of plans this script no longer runs (or of manual runs) must not show as stale results.
 rm -f .work/run/reg-*.log .work/run/reg-*.out
 run history 1 history .work/savedata
+run history-limit 1 history-limit .work/savedata
+for mode in off on zero; do LIVINGWORLD_HL_CASE=$mode run history-start-$mode 1 history-start .work/savedata; done
 RW_WINDOWED=1 run auditfix 2 auditfix .work/savedata
 LIVINGWORLD_PERFLOG=file run normal 5 normal .work/savedata
 run roadtrade 2 roadtrade .work/savedata

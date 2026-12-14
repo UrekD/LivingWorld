@@ -59,7 +59,7 @@ namespace LivingWorld
         private static Command_Action[] OfferCommands(int record, int corpse, int parent, bool disabled, string name)
         {
             var hire = new Command_Action { groupable = false, defaultLabel = Text("Hire"), defaultDesc = name + "\n" + Text("HireDesc"),
-                icon = LWPartyDefOf.LW_Merchants?.Icon, action = () => Traders(record,corpse,parent) };
+                icon = PartyIcons.Courier, action = () => Traders(record,corpse,parent) };
             var kin = new Command_Action { groupable = false, defaultLabel = Text("Kin"), defaultDesc = name + "\n" + Text("KinDesc"),
                 icon = LWPartyDefOf.LW_KinCollection?.Icon, action = () => Request(record,corpse,parent,-1) };
             if (disabled) { hire.Disable(Text("Off")); kin.Disable(Text("Off")); }

@@ -32,7 +32,7 @@ namespace LivingWorld
             for (int i = comp.chronicle.entries.Count - 1; i >= 0; i--)
             {
                 ChronicleEntry e = comp.chronicle.entries[i];
-                if (now - e.ticksAbs > GenDate.TicksPerDay * 15) break;
+                if ((long)now - e.ticksAbs > GenDate.TicksPerDay * 15) break;
                 if (e.worldObjectId != home.ID) continue;
                 if (e.def == LWChronicleDefOf.LW_SettlementPlundered || e.def == LWChronicleDefOf.LW_SettlementCaptured
                     || e.def == LWChronicleDefOf.LW_SettlementReclaimed) return HomeStory.Sacked;

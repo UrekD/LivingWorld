@@ -86,6 +86,7 @@ public static partial class UiTour
             }
         });
         WorldParty oldParty = null;
+        MovementStatus savedStatus = default;
         if (audit && loaded)
             Require(speed == TimeSpeed.Paused && !MovementChecks.Layer().Snapshot.ShowDebug, "debug enabled on load");
         if (loaded && !audit)
@@ -95,12 +96,22 @@ public static partial class UiTour
             Require((int)game.Element("tickManager").Element("ticksGame") == tick, "a tick elapsed during load");
             if (name != "prepared")
             {
-                // The archived v0.2.0 fixture has a returning visitor. Select by saved values, independently of the overlay.
-                var old = game.Descendants("li").First(e => (string)e.Attribute("Class") == "LivingWorld.WorldParty"
-                    && (string)e.Element("kind") == "LW_Visitors" && (string)e.Element("phase") == "Returning");
+                // Prefer the returning visitor in the release fixture. A fresh movement save can
+                // have only an outbound visitor, whose default phase is omitted by Scribe.
+                var old = game.Element("world").Element("worldObjects").Element("worldObjects").Elements("li")
+                    .Where(e => (string)e.Attribute("Class") == "LivingWorld.WorldParty" && (string)e.Element("kind") == "LW_Visitors")
+                    .OrderByDescending(e => (string)e.Element("phase") == "Returning").FirstOrDefault();
+                Require(old != null, "movement save has no visitor to verify");
+                string phase = (string)old.Element("phase") ?? "Outbound";
+                savedStatus = phase switch
+                {
+                    "Returning" => MovementStatus.Returning,
+                    "Outbound" => MovementStatus.Outbound,
+                    _ => throw new InvalidOperationException($"unknown saved visitor phase {phase}")
+                };
                 oldParty = WorldParty.All.Single(p => p.ID == (int)old.Element("ID"));
                 Require(oldParty.kind.defName == (string)old.Element("kind") && oldParty.Tile.ToString() == (string)old.Element("tile") &&
-                    oldParty.phase.ToString() == ((string)old.Element("phase") ?? "Outbound"), "saved party changed");
+                    oldParty.phase.ToString() == phase, "saved party changed");
                 Log.Message($"[LivingWorld:movement] saved {tick} {oldParty.ID} {oldParty.kind.defName} {oldParty.Tile} {oldParty.phase} mode={(int)settings.overlayMode}");
                 if (name == "upgrade") WorldOverlay.MenuEntries().Last().action();
                 Require(System.IO.Directory.GetFiles(GenFilePaths.ConfigFolderPath, "Mod_*.xml")
@@ -141,8 +152,14 @@ public static partial class UiTour
                 }
                 if (name is "map" or "debug" or "300")
                 {
-                    var camp = f.Party(LWPartyDefOf.LW_WarBand, Camps.Camp, f.Far);
+                    var pirate = name == "map" ? Find.FactionManager.AllFactionsListForReading.FirstOrDefault(Camps.Eligible) : null;
+                    var camp = f.Party(LWPartyDefOf.LW_WarBand, Camps.Camp, f.Far, pirate);
                     camp.Tile = name == "map" ? NearbyCamp(f.A.Tile) : f.B.Tile;
+                    if (name == "map")
+                    {
+                        camp.strength = 100f;
+                        Find.WorldSelector.Select(camp, false);
+                    }
                     f.Party(LWPartyDefOf.LW_WarBand, Camps.ClearCamp).Tile = Find.CurrentMap.Tile;
                     f.Records(f.B);
                 }
@@ -179,7 +196,7 @@ public static partial class UiTour
                 Find.WindowStack.Add(menu);
             }
             ExpectTraceRepaint(layer, rows => name == "prepared" ? rows.Count == 0 : rows.Contains(WorldOverlay.ModeLabel(Mode).CapitalizeFirst()));
-            ObserveMovement(layer, name, focus, flight, f, menu, letter, alert);
+            ObserveMovement(layer, name, focus, flight, f, menu, letter, alert, savedStatus);
         }
         nextFrame = Stage;
     }
@@ -196,8 +213,10 @@ public static partial class UiTour
     }
 
     private static Action<WorldDrawLayer_LWMovement, IReadOnlyList<string>, Rect> movementObserver;
-    private static void ObserveMovement(WorldDrawLayer_LWMovement layer, string name, WorldObject focus, WorldObject flight, Fixture f, FloatMenu menu, Letter letter, Alert alert)
+    private static void ObserveMovement(WorldDrawLayer_LWMovement layer, string name, WorldObject focus, WorldObject flight, Fixture f, FloatMenu menu, Letter letter, Alert alert, MovementStatus savedStatus)
     {
+        // audit-debug drives the same checks as movement-debug under its own manifest name.
+        int observedStep = step;
         int phase = 0, last = -1;
         long before = layer.Geometry.Builds;
         var s = layer.Snapshot;
@@ -223,6 +242,7 @@ public static partial class UiTour
                 nextFrame = () => throw new InvalidOperationException("Movement tour tick drift or logged error");
                 return;
             }
+            int initialPhase = phase;
             // Dispatch test input after the real world GUI and window stack finish painting.
             if (s.Legend.PaintedFrame == Time.frameCount)
             {
@@ -243,6 +263,11 @@ public static partial class UiTour
                     else Require(CameraJumper.TryShowWorld(), "world did not reopen");
                 }
                 phase++;
+            }
+            if (waitingForRepaint && phase != initialPhase)
+            {
+                nextAt = Time.realtimeSinceStartup + RepaintTimeout;
+                Log.Message($"[LivingWorld:movement] {steps[step].name} frame={previousFrame} phase={initialPhase}->{phase}");
             }
             if (!active) return;
             if (name == "prepared")
@@ -265,7 +290,7 @@ public static partial class UiTour
         if (name == "300") measure = new CostTrace(f, layer);
         movementObserver = (actual, rows, panel) =>
         {
-            if (layer != actual || last == Time.frameCount || PlanetLayer.Selected != focus.Tile.Layer || steps[step].name != "movement-" + name) return;
+            if (layer != actual || last == Time.frameCount || PlanetLayer.Selected != focus.Tile.Layer || step != observedStep) return;
             last = Time.frameCount;
             long publicDelta = layer.PublicSubmissions - ordinary, debugDelta = layer.DebugSubmissions - diagnostics;
             (ordinary, diagnostics) = (layer.PublicSubmissions, layer.DebugSubmissions);
@@ -350,7 +375,7 @@ public static partial class UiTour
                 case "reopen":
                     if (!Centred(focus)) return;
                     var kind = name == "orbit" ? MovementKind.Gravship : MovementKind.Visitors;
-                    var status = name == "orbit" ? MovementStatus.Airborne : MovementStatus.Returning;
+                    var status = name == "orbit" ? MovementStatus.Airborne : savedStatus;
                     int index = s.IndexOf(focus, false);
                     var entry = s.Entries[index];
                     Require(!s.ShowDebug && debugDelta == 0 && entry.Position == focus.DrawPos && entry.Anchor == focus.Tile
@@ -410,13 +435,14 @@ public static partial class UiTour
 
     private static PlanetTile NearbyCamp(PlanetTile start)
     {
+        // Place the band north of the merchants, clear of the lower-left inspect pane.
         var tile = start;
         var neighbours = new List<PlanetTile>();
         for (int i = 0; i < 6; i++)
         {
             tile.Layer.GetTileNeighbors(tile, neighbours);
             tile = neighbours.Where(t => Find.WorldReachability.CanReach(start, t))
-                .MaxBy(t => Find.WorldGrid.ApproxDistanceInTiles(t, Find.CurrentMap.Tile));
+                .MaxBy(t => Find.WorldGrid.LongLatOf(t).y);
         }
         return tile;
     }
@@ -708,6 +734,7 @@ public static partial class UiTour
         private long samples, uploads, ordinary, debug, builds, revision, widgetTicks, widgetBytes;
         private double previousDeadline;
         private bool moving, painted, reported, single, settled;
+        private readonly bool software;
         private readonly AccessTools.FieldRef<MovementGeometry, MovementScale> scale =
             AccessTools.FieldRefAccess<MovementGeometry, MovementScale>("scale");
         private readonly HashSet<int> changedBatches = new();
@@ -719,6 +746,10 @@ public static partial class UiTour
         private readonly AccessTools.FieldRef<WorldParty, float> left = AccessTools.FieldRefAccess<WorldParty, float>("costLeft");
         internal CostTrace(Fixture f, WorldDrawLayer_LWMovement layer)
         {
+            string renderer = SystemInfo.graphicsDeviceName ?? "";
+            software = new[] { "llvmpipe", "lavapipe", "softpipe", "swiftshader" }
+                .Any(name => renderer.Contains(name, StringComparison.OrdinalIgnoreCase));
+            Log.Message($"[LivingWorld:cost] renderer='{renderer}' timing={(software ? "informational" : "enforced")}");
             parties = f.Groups.OfType<WorldParty>().Where(p => p.kind == LWPartyDefOf.LW_Merchants).ToArray();
             Require(parties.Length == 300, "scale subjects");
             var tiles = new List<PlanetTile> { f.A.Tile };
@@ -798,6 +829,11 @@ public static partial class UiTour
             moving = true;
         }
 
+        // Software frames can outlast the 100 ms sample period. Observe 120 extra
+        // static repaints there, retaining their true cohorts. Hardware must hit cache.
+        private int StaticFrames => cached + (software ? Math.Max(0, sampled - 20) : 0);
+        private int Progress => Math.Min(120, StaticFrames) + Math.Min(20, sampled) + changed;
+
         internal void EndFrame(WorldDrawLayer_LWMovement layer)
         {
             if (Ready || frame == Time.frameCount) return;
@@ -820,6 +856,10 @@ public static partial class UiTour
             RenderTicks = GuiTicks = RenderBytes = GuiBytes = widgetTicks = widgetBytes = 0;
             painted = false;
             if (!live) return;
+            // Keep a deadline for stalls. A slow renderer needs more than a minute for
+            // hundreds of real repaints. Only count progress toward an outstanding quota.
+            int progress = Progress;
+            if (!sample) Require(!rebuilt && uploaded == 0, "cached frame rebuilt or uploaded geometry");
 
             if (phase == 0)
                 Require(normalCalls + debugCalls == 0 && !sample && !rebuilt && uploaded == 0 && s.Entries.Count == 0 &&
@@ -855,6 +895,7 @@ public static partial class UiTour
                 {
                     if (warm == 0 || !sample || rebuilt)
                     {
+                        if (warm == 0) nextAt = Time.realtimeSinceStartup + RepaintTimeout;
                         warm = 1;
                         return;
                     }
@@ -866,15 +907,25 @@ public static partial class UiTour
             }
             if (warming)
             {
-                if (warm < 19 || !moving) warm++;
+                if (warm < 19 || !moving)
+                {
+                    warm++;
+                    nextAt = Time.realtimeSinceStartup + RepaintTimeout;
+                }
                 return;
             }
             Require(interval == 0 || interval >= .099999, "sampling above 10 Hz");
             if (!sample) cached++;
             else if (!rebuilt) sampled++;
+            if (Progress > progress)
+                nextAt = Time.realtimeSinceStartup + RepaintTimeout;
             if (phase > 0 && changed < 60 && !moving && (sampled >= 20 || changed < sampled))
                 Move(s, g, false);
-            if (cached < 120 || phase > 0 && (sampled < 20 || changed < 60)) return;
+            if (sample && (changed == 1 || changed == 30 || changed == 60) && rebuilt)
+                Log.Message($"[LivingWorld:cost] phase={phase} changed={changed} last={1000.0 * data[^1].Ticks / Stopwatch.Frequency:F3} ms");
+            if (phase > 0 && (sampled < 20 || changed < 60)) return;
+            if (StaticFrames < 120) return;
+            Log.Message($"[LivingWorld:cost] phase={phase} cached={cached} unchanged={sampled} changed={changed}");
             warm = cached = changed = sampled = 0;
             settled = false;
             previousDeadline = 0;
@@ -884,8 +935,9 @@ public static partial class UiTour
             {
                 WorldOverlay.ApplyMode(LivingWorldMod.Stored, Mode, null, true);
                 s.SetDebug(true);
+                // Report in fixture cleanup, after the final repaint and dwell checks.
+                // Budget failures still fail the tour, with the screenshot available.
                 Ready = true;
-                Report();
             }
         }
 
@@ -897,6 +949,7 @@ public static partial class UiTour
             System.IO.File.WriteAllLines(System.IO.Path.Combine(GenFilePaths.ConfigFolderPath, "movement.csv"),
                 data.Select(d => FormattableString.Invariant($"{d.Frame},{d.Phase},{d.Cohort},{d.Render},{d.Gui},{d.RenderBytes},{d.GuiBytes},{d.Widgets},{d.WidgetBytes},{d.Ordinary},{d.Debug},{d.Vertices},{d.Uploads},{d.Builds},{d.Revision},{d.Samples},{d.Interval}"))
                     .Prepend("frame,phase,cohort,renderTicks,guiTicks,renderBytes,guiBytes,widgetTicks,widgetBytes,publicCalls,debugCalls,vertices,uploads,builds,revision,samples,interval"));
+            Require(Ready && data.Count == data.Select(d => d.Frame).Distinct().Count(), "incomplete or repeated movement frames");
             foreach (var group in data.GroupBy(x => (x.Phase, x.Cohort)))
             {
                 var times = group.Select(x => 1000.0 * x.Ticks / Stopwatch.Frequency).OrderBy(x => x).ToArray();
@@ -905,7 +958,7 @@ public static partial class UiTour
                 int calls = group.Max(x => x.Ordinary + x.Debug);
                 Log.Message($"[LivingWorld:cost] {group.Key} n={times.Length} ms={times[mid]:F4}/{times[high]:F4}/{times.Last():F4} bytes={memory[mid]}/{memory[high]}/{memory.Last()} vertices={group.Max(x=>x.Vertices)} calls={calls} widgetBytesMax={group.Max(x=>x.WidgetBytes)}");
                 if (group.Key.Cohort.StartsWith("warm-")) continue;
-                if (times[high] > (group.Key.Cohort == "cached" ? .25 : 3) || calls > 4 ||
+                if ((!software && times[high] > (group.Key.Cohort == "cached" ? .25 : 3)) || calls > 4 ||
                     group.Key.Cohort != "changed" && group.Any(x => x.RenderBytes != 0 || x.GuiBytes > x.WidgetBytes))
                     Log.Error($"Movement cost budget exceeded {group.Key}");
             }

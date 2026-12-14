@@ -146,6 +146,24 @@ public static partial class RoadChecks
             Check(Roads.RoadBetween(t[0], t[1]) == null && st.Route(11) == null, "the link never returned to its baseline");
             Check(Roads.LaySegment(t[0], t[1], dirt) == LayResult.Changed, "shared link could not be restored for the next case");
 
+            // A caravan finishes the missing piece while the blocked route alone claims the first link.
+            // Free completion must leave someone to wear that first link back to its original grade.
+            var crosser = Route(12, t[0], t[1], t[2]);
+            Roads.StepOneRoute(c, crosser);
+            Check(crosser.state == RouteState.Blocked && crosser.changed == 0 &&
+                st.Edge(shared).claims.Count == 1 && st.Edge(shared).claims.Contains(crosser.id), "missing sole claim before free completion");
+            Check(Roads.LaySegment(t[1], t[2], dirt, player: true) == LayResult.Changed, "caravan could not lay the last link");
+            Roads.StepOneRoute(c, crosser);
+            Check(crosser.changed == 0 && !crosser.Building, "the route did not finish for free");
+            wore = 0;
+            while (st.Edge(shared) != null && wore++ < 40) Roads.Degrade(c, st, Tuning.T);
+            Check(Roads.RoadBetween(t[0], t[1]) == null, "free completion orphaned the crossed link");
+            Check(Roads.RoadBetween(t[1], t[2]) == dirt, "the player's own link was degraded");
+            Check(st.Route(crosser.id) == null, "the free-completed route was never forgotten");
+            Roads.RestoreLink(t[0], t[1], null);
+            Roads.RestoreLink(t[1], t[2], null);
+            Check(Roads.LaySegment(t[0], t[1], dirt) == LayResult.Changed, "shared link could not be restored after free completion");
+
             var b = Route(3, t[0], t[1], t[2]);
             fs.treasury = 10000f;
             if (scenario == "live" || scenario == "Finished") Roads.StepOneRoute(c, b);

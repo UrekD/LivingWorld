@@ -10,8 +10,11 @@ namespace LivingWorld
     /// </summary>
     public static class WorldHistory
     {
-        /// <summary>The longest history there is: the int tick clock holds it (the oldest stamp is about -1.8e9 of -2.1e9) and nothing longer is generated.</summary>
-        public const int MaxYears = 500;
+        /// <summary>The longest history there is: the int tick clock holds it (the oldest stamp at 550 years is about -2.0e9) and nothing longer is generated. Ordinary (non-developer) worlds stop at <see cref="NormalHistoryYears"/>.</summary>
+        public const int MaxYears = 550;
+
+        /// <summary>The most history an ordinary world runs; developer mode (and the history / history-long test plans) reaches <see cref="MaxYears"/>.</summary>
+        internal const int NormalHistoryYears = 100;
 
         /// <summary>The running history's length in years (-1: none runs), the day it is on, and how many factions lived when it began (-1: not counted yet).</summary>
         private static int runYears = -1, runDay, initialLiving = -1;
@@ -62,16 +65,57 @@ namespace LivingWorld
             return years < 0 ? 0 : years;
         }
 
+        /// <summary>The years a new world actually runs: hard-clamped to [0, <see cref="MaxYears"/>], then capped at <see cref="NormalHistoryYears"/> unless developer mode is on (a stored 101–<see cref="MaxYears"/> stays dormant for ordinary play). Pure: logs nothing.</summary>
+        internal static int EffectiveHistoryYears(int requested, bool devMode)
+        {
+            int years = System.Math.Clamp(requested, 0, MaxYears);
+            return devMode ? years : System.Math.Min(years, NormalHistoryYears);
+        }
+
         /// <summary>The days a history of this many years runs (clamped like <see cref="ClampYears"/>).</summary>
         public static int DaysFor(int years) => ClampYears(years) * GenDate.DaysPerYear;
+
+        // A daily shift preserves phase. Include ruler staggering and future deadlines when checking
+        // for the reserved Never stamp. Founding and occupation reserve -1 on actual simulation days.
+        internal static bool FitsHistory(int days, int gameTick, int absTick, int protectDays)
+        {
+            const long day = GenDate.TicksPerDay, year = GenDate.TicksPerYear;
+            var t = Tuning.T;
+            if (days <= 0 || gameTick < 0 || gameTick > day || absTick < 0 || protectDays < 0 ||
+                t.darkAgeMinYears < 0 || t.darkAgeMaxYears < 0 || t.roadPlanBackoffDays < 0 || t.roadAbandonBackoffDays < 0)
+                return false;
+
+            long span = days * day;
+            long protection = protectDays * day;
+            long forward = System.Math.Max(System.Math.Max(t.darkAgeMinYears, t.darkAgeMaxYears) * year,
+                System.Math.Max(t.roadPlanBackoffDays, t.roadAbandonBackoffDays) * day);
+            long earliest = gameTick - span - (GenDate.DaysPerYear - 1) * day;
+            long latest = gameTick - day + forward;
+            if (span >= int.MaxValue - year || protection > int.MaxValue || forward > int.MaxValue ||
+                earliest < int.MinValue || latest > int.MaxValue ||
+                absTick - span - System.Math.Max(protection, year) < int.MinValue || absTick - day + year > int.MaxValue)
+                return false;
+
+            if (earliest <= FactionState.Never && FactionState.Never <= latest &&
+                (gameTick - (long)FactionState.Never) % day == 0) return false;
+            return gameTick != day - 1;
+        }
 
         public static void Generate(LivingWorldComponent comp, int years)
         {
             years = ClampYears(years);
             LastYearsUsed = years;
             int days = years * GenDate.DaysPerYear;
-            if ((long)years * GenDate.TicksPerYear >= int.MaxValue - GenDate.TicksPerYear)
-                throw new System.InvalidOperationException($"history of {years} years does not fit the int tick clock");
+            int gameTick = Find.TickManager.TicksGame, absTick = GenTicks.TicksAbs;
+            if (days > 0 && !FitsHistory(days, gameTick, absTick, Tuning.T.newsProtectDays))
+            {
+                LastYearsUsed = 0;
+                comp.historyDone = true;
+                LWLog.Error($"Skipped unsafe {years}-year history at game tick {gameTick}, absolute tick {absTick}");
+                return;
+            }
+            bool observe = Testing.AutoTest.Active && Testing.AutoTest.Plan == "history-long";
+            if (observe) Testing.HistoryLimitChecks.ObserveBoundary(comp, years, false);
             var sw = Stopwatch.StartNew();
             Rand.PushState(GenText.StableStringHash(Find.World.info.seedString) ^ 0x4C57);
             HistoryScope scope = null;
@@ -89,10 +133,15 @@ namespace LivingWorld
                 for (int d = days; d > 0; d--)
                 {
                     runDay = days - d;
-                    scope.SetOffset(-d * GenDate.TicksPerDay);
+                    scope.SetOffset(checked((int)(-(long)d * GenDate.TicksPerDay)));
+                    if (observe) Testing.HistoryLimitChecks.ObserveDay(comp, d, false);
                     comp.DailyStep();
+                    if (observe) Testing.HistoryLimitChecks.ObserveDay(comp, d, true);
                     Testing.DeterminismLog.Day(comp, days - d);
                     if (Testing.AutoTest.Active && d % GenDate.DaysPerYear == 0) Testing.WorldChecks.LogYear(years - d / GenDate.DaysPerYear);
+                    // Long developer histories are watched as they run: one line per 50 completed years, past the ordinary cap (never at 100).
+                    if (years > NormalHistoryYears && (runDay + 1) % GenDate.DaysPerYear == 0 && (runDay + 1) / GenDate.DaysPerYear % 50 == 0)
+                        LWLog.Message($"[debug] history: {(runDay + 1) / GenDate.DaysPerYear} of {years} years, day {runDay + 1}, {sw.ElapsedMilliseconds} ms elapsed");
                 }
                 completed = true;
             }
@@ -116,6 +165,7 @@ namespace LivingWorld
             Roads.Notify_HistoryEnded(); // the roads layer is redrawn once, not for every road history laid
             ChronicleEventDef def = LWChronicleDefOf.LW_StoryBegins;
             comp.chronicle.Record(def, def.text.Formatted(years.Named("YEARS")).Resolve(), silent: true);
+            if (observe) Testing.HistoryLimitChecks.ObserveBoundary(comp, years, true);
             LWLog.Message($"history: {years} years in {sw.ElapsedMilliseconds} ms, {comp.chronicle.Count} chronicle entries");
             if (Testing.AutoTest.Active) Testing.TownMapChecks.LogLanding(comp);
         }

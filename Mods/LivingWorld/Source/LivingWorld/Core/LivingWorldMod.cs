@@ -207,6 +207,17 @@ namespace LivingWorld
         /// <summary>The cap after the slider was drawn at <c>min(cap, CapSliderMax)</c> and returned <paramref name="dragged"/>: unchanged unless the player moved it (a typed 450 stays 450 on a redraw).</summary>
         internal static int CapAfterSlider(int cap, int dragged) => dragged == Mathf.Min(cap, CapSliderMax) ? cap : RoundPartyCap(dragged);
 
+        private string historyBuffer;
+        private bool? historyDevMode;
+        private int historyLastValue;
+
+        /// <summary>The history years after the slider was drawn at <c>min(stored, modeCap)</c> and returned <paramref name="dragged"/> (modeCap = <see cref="WorldHistory.NormalHistoryYears"/>, or <see cref="WorldHistory.MaxYears"/> in developer mode): a dormant stored value above the mode cap is preserved while the bar sits still, and a move replaces it (clamped to the mode range).</summary>
+        internal static int HistoryAfterSlider(int stored, int dragged, bool devMode)
+        {
+            int modeCap = devMode ? WorldHistory.MaxYears : WorldHistory.NormalHistoryYears;
+            return dragged == Mathf.Min(stored, modeCap) ? stored : Mathf.Clamp(dragged, 0, modeCap);
+        }
+
         /// <summary>
         /// The settings in effect: the player's, unless the current save was prepared for removing the mod. This holds from the moment a world is being
         /// loaded or played (maps are generated in MapInitializing too), not at the main menu; the component must belong to the current world, so
@@ -492,6 +503,13 @@ namespace LivingWorld
             if (edited != shown) s.banditCampFrequency = LivingWorldSettings.NormalizeBanditCampFrequency(edited);
         }
 
+        /// <summary>Called when the mod settings dialog closes: drop the transient history numeric buffer so a reopen starts clean (the stored value is already saved).</summary>
+        public override void WriteSettings()
+        {
+            try { base.WriteSettings(); }
+            finally { historyBuffer = null; historyDevMode = null; }
+        }
+
         public override void DoSettingsWindowContents(Rect inRect)
         {
             LivingWorldSettings s = stored;
@@ -616,8 +634,25 @@ namespace LivingWorld
                 Find.WindowStack.Add(new FloatMenu(WorldOverlay.MenuOptions()));
             list.Gap();
             list.Label("LW_Settings_Scale".Translate());
-            list.Label("LW_Settings_HistoryYears".Translate(s.historyYears), tooltip: "LW_Settings_HistoryYearsDesc".Translate());
-            s.historyYears = (int)list.Slider(s.historyYears, 0, 100);
+            bool devHistory = Prefs.DevMode;
+            if (historyDevMode != devHistory || s.historyYears != historyLastValue) historyBuffer = null;
+            int historyCap = devHistory ? WorldHistory.MaxYears : WorldHistory.NormalHistoryYears;
+            int historyShown = Mathf.Min(s.historyYears, historyCap);
+            list.Label("LW_Settings_HistoryYears".Translate(historyShown), tooltip: "LW_Settings_HistoryYearsDesc".Translate());
+            int historyDragged = (int)list.Slider(historyShown, 0, historyCap);
+            int historyNext = HistoryAfterSlider(s.historyYears, historyDragged, devHistory);
+            if (historyNext != s.historyYears) { s.historyYears = historyNext; historyBuffer = null; }
+            if (!devHistory && s.historyYears > historyCap)
+                list.Label("LW_Settings_HistoryYearsStored".Translate(s.historyYears, WorldHistory.NormalHistoryYears));
+            if (devHistory)
+            {
+                Text.Font = GameFont.Tiny;
+                list.Label("LW_Settings_HistoryYearsDev".Translate(WorldHistory.MaxYears));
+                Text.Font = GameFont.Small;
+                list.TextFieldNumeric(ref s.historyYears, ref historyBuffer, 0, WorldHistory.MaxYears);
+            }
+            historyDevMode = devHistory;
+            historyLastValue = s.historyYears;
             // The live count is only known with a world loaded: the main menu shows the cap alone.
             list.Label(Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null
                 ? "LW_Settings_MaxPartiesLive".Translate(WorldParty.All.Count, s.maxParties)

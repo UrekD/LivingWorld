@@ -12,6 +12,14 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
+    // Mission textures shared by the world renderer and UI. RimWorld loads them on the main thread.
+    [StaticConstructorOnStartup]
+    internal static class PartyIcons
+    {
+        internal static readonly Texture2D Bandits = ContentFinder<Texture2D>.Get("LivingWorld/World/Bandits") ?? BaseContent.BadTex;
+        internal static readonly Texture2D Courier = ContentFinder<Texture2D>.Get("LivingWorld/World/Courier") ?? BaseContent.BadTex;
+    }
+
     public enum PartyPhase : byte { Outbound, Returning }
 
     /// <summary>
@@ -91,6 +99,7 @@ namespace LivingWorld
         [Unsaved] private int pathIndex;
         [Unsaved] private bool needsPath = true;
         [Unsaved] private Material cachedMat;
+        [Unsaved] private Texture2D cachedMatIcon;
 
         private static int pathRequestsTick = -1;
         private static int pathRequestsThisTick;
@@ -244,21 +253,34 @@ namespace LivingWorld
             }
         }
 
+        public override Texture2D ExpandingIcon
+        {
+            get
+            {
+                if (Camps.IsCamp(this)) return PartyIcons.Bandits;
+                if (kind == LWPartyDefOf.LW_Merchants && courier is { mode: ReturnMode.Courier, stage: not TripStage.Homeward })
+                    return PartyIcons.Courier;
+                return kind?.Icon ?? base.ExpandingIcon;
+            }
+        }
+
         public override Material Material
         {
             get
             {
                 if (kind == null) return base.Material;
-                if (cachedMat == null)
+                // Missions can be assigned after launch and a courier can return as an empty merchant.
+                Texture2D icon = ExpandingIcon;
+                if (cachedMat == null || cachedMatIcon != icon)
                 {
                     Color c = Faction?.Color ?? Color.white;
-                    cachedMat = MaterialPool.MatFrom(kind.iconPath, ShaderDatabase.WorldOverlayTransparentLit, c, WorldMaterials.DynamicObjectRenderQueue);
+                    cachedMat = MaterialPool.MatFrom(icon, ShaderDatabase.WorldOverlayTransparentLit, c, WorldMaterials.DynamicObjectRenderQueue);
+                    cachedMatIcon = icon;
                 }
                 return cachedMat;
             }
         }
 
-        public override Texture2D ExpandingIcon => kind?.Icon ?? base.ExpandingIcon;
         public override Color ExpandingIconColor => Camping ? Camps.TintOf(Faction?.Color ?? Color.white) : Faction?.Color ?? Color.white;
         public override float ExpandingIconPriority => kind?.expandingIconPriority ?? base.ExpandingIconPriority;
 

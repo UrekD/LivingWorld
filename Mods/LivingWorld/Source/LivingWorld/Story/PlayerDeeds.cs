@@ -98,7 +98,7 @@ namespace LivingWorld
             for (int i = comp.chronicle.entries.Count - 1; i >= 0 && news.Count < 1; i--)
             {
                 ChronicleEntry e = comp.chronicle.entries[i];
-                if (now - e.ticksAbs > GenDate.TicksPerDay * 20) break;
+                if ((long)now - e.ticksAbs > GenDate.TicksPerDay * 20) break;
                 if (e.involvesPlayer || e.def.importance == ChronicleImportance.Minor || Territory.LayerOf(e.tile) != layer) continue;
                 if (Find.WorldGrid.ApproxDistanceInTiles(e.tile, home.Tile) > 25f) continue;
                 news.Add(e.text);

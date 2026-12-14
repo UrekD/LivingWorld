@@ -19,7 +19,7 @@ namespace LivingWorld.Testing;
 /// game. Each case logs <c>[LivingWorld:upgrade] PASS|FAIL|INFO name: detail</c>; the run's own error count, its borders and round-trip checks (WorldChecks) apply as in every plan,
 /// and the run saves and reloads halfway as always (the round trip with this build, after the upgrade).
 /// </summary>
-internal static class UpgradeChecks
+internal static partial class UpgradeChecks
 {
     internal const string Plan = "upgrade";
     private const int DeathWindowDays = 2;
@@ -31,6 +31,7 @@ internal static class UpgradeChecks
     private static readonly Dictionary<int, int> leaderBefore = new(); // faction load id -> thing id number of its leader (factions that had one, not defeated)
     private static readonly Dictionary<int, (string id, int num)> leaderCandidates = new();
     private static int partiesBefore;
+    private static (int rebellion, int renewal) cooldownsBefore;
     private static string settingsFile;
     private static XElement settingsXml;
 
@@ -46,12 +47,18 @@ internal static class UpgradeChecks
     private static bool settingsExpected;
     private static bool campEverAtLoad;
     private static string pitySnapshot; // the camp inputs on the pity day: set once, judged at the end
-    private static bool pityCouldSpawn;
+    private static int opportunities, nearRefusals, successfulPity, attemptsBefore;
+    private static bool dueNow;
     private static string roundTripBefore;
     private static bool reloadSeen;
 
     internal static void Register()
     {
+        if (AutoTest.NamedHistory)
+        {
+            RegisterHistory(true);
+            return;
+        }
         if (AutoTest.Plan != Plan) return;
         if (AutoTest.LoadSaveName == null)
         {
@@ -63,13 +70,18 @@ internal static class UpgradeChecks
         {
             ReadSave(AutoTest.LoadSaveName);
             ReadSettingsFile();
+            RegisterHistory(false);
         }
         catch (Exception e)
         {
             Fail("read-save", $"the old save could not be read: {e.Message}");
         }
         // Observation only: how many camp launches found no tile (Camps.TryLaunch returns false only then). The game counts none (StatNoTile is the band that arrived and found none).
-        new Harmony("urekd.livingworld.test.upgrade").Patch(AccessTools.Method(typeof(Camps), "TryLaunch"), postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(CountNoTileLaunch)));
+        var camps = new Harmony("urekd.livingworld.test.upgrade");
+        camps.Patch(AccessTools.Method(typeof(Camps), "SpawnStep"),
+            prefix: new HarmonyMethod(typeof(UpgradeChecks), nameof(SnapshotPityDay)),
+            postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(EndPityDay)));
+        camps.Patch(AccessTools.Method(typeof(Camps), "TryLaunch"), postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(CountNoTileLaunch)));
         AutoTest.OnBegin.Add(AtLoad);
         AutoTest.Hourly.Add(Hourly);
         AutoTest.BeforeSave.Add(() => roundTripBefore = Snapshot());
@@ -77,9 +89,12 @@ internal static class UpgradeChecks
         AutoTest.Checks.Add(AtEnd);
     }
 
-    private static void CountNoTileLaunch(bool __result)
+    private static void CountNoTileLaunch(bool __result, bool near, bool pity)
     {
         if (!__result) noTileLaunches++;
+        if (!dueNow || !near || !pity) return;
+        if (__result) successfulPity++;
+        else nearRefusals++;
     }
 
     // ---- Logging -----------------------------------------------------------------------------------------------------------------------------------------
@@ -107,7 +122,14 @@ internal static class UpgradeChecks
         string path = GenFilePaths.FilePathForSavedGame(name);
         XElement root = XDocument.Load(path).Root;
         XElement game = root.Element("game");
+        ReadHistory(game);
         LWLog.Message($"[LivingWorld:upgrade] old save {name}: {new FileInfo(path).Length / 1024} KB, scribe version {root.Element("meta")?.Element("gameVersion")?.Value}, mods {string.Join(",", root.Element("meta")?.Element("modIds")?.Elements("li").Select(e => e.Value) ?? Array.Empty<string>())}");
+        XElement component = game?.Element("world")?.Element("components")?.Elements("li")
+            .SingleOrDefault(e => (string)e.Attribute("Class") == typeof(LivingWorldComponent).FullName)
+            ?? throw new InvalidDataException("missing Living World component");
+        // Compare against the released format independently of the current definition of Never.
+        cooldownsBefore = ((int?)component.Element("lastRebellion") ?? int.MinValue / 2,
+                           (int?)component.Element("lastRenewal") ?? int.MinValue / 2);
         XElement factions = game?.Element("world")?.Element("factionManager")?.Element("allFactions");
         if (factions == null) throw new InvalidDataException("no factionManager/allFactions in the save");
         foreach (XElement f in factions.Elements("li"))
@@ -159,6 +181,8 @@ internal static class UpgradeChecks
         startTick = Find.TickManager.TicksGame;
         LivingWorldComponent comp = LivingWorldComponent.Instance;
         LWLog.Message($"[LivingWorld:upgrade] loaded: tick {startTick} (day {GenDate.DaysPassed}), factions {Find.FactionManager.AllFactionsListForReading.Count}, towns {comp.activeSettlements.Count}, worldParties {WorldParty.All.Count}");
+        Case("history-cooldowns", cooldownsBefore == (comp.lastRebellionTick, comp.lastRenewalTick),
+            $"saved {cooldownsBefore}, loaded ({comp.lastRebellionTick}, {comp.lastRenewalTick})");
         CheckSettings(comp);
         CheckRulersAtLoad(comp);
         CheckPartiesAtLoad();
@@ -286,28 +310,43 @@ internal static class UpgradeChecks
 
     private static readonly MethodInfo campSources = AccessTools.Method(typeof(Camps), "Sources");
 
-    /// <summary>On the pity day (camp clock + banditPityDay, no camp yet): what SpawnStep needs, as it stands then: a source near a colony (Camps.Sources: active, men to spare, no band out), a band count under the world cap, and budget for a peaceful launch.</summary>
-    private static void SnapshotPityDay()
+    private static int PityDay(float rate) => rate <= 0 || Tuning.T == null ? int.MaxValue :
+        (int)Math.Clamp(Math.Ceiling(Tuning.T.banditPityDay / (double)rate), 3, int.MaxValue);
+
+    // Observe at admission, after other traffic has taken its slots. Keep watching
+    // pending attempts. A far launch cannot satisfy a missed near dispatch.
+    private static void SnapshotPityDay(LivingWorldComponent comp, int days)
     {
-        LivingWorldComponent comp = LivingWorldComponent.Instance;
-        LivingWorldTuningDef t = Tuning.T;
-        if (pitySnapshot != null || campEverAtLoad || comp == null || t == null || comp.campEver || comp.campClockStartTick < 0 || !Camps.Enabled) return;
-        if (Find.TickManager.TicksGame < comp.campClockStartTick + (long)t.banditPityDay * GenDate.TicksPerDay) return;
-        int sources = 0, near = 0;
+        dueNow = false;
+        var s = LivingWorldMod.Settings;
+        float rate = s.BanditCampFrequency;
+        var t = Tuning.T;
+        if (comp.campEver || !Camps.Enabled || rate <= 0 || days < PityDay(rate)) return;
+        int world = Camps.ScaledCampCap(t.banditMaxWorld, rate), local = Camps.ScaledCampCap(t.banditMaxCamps, rate);
+        int near = 0;
         foreach (object src in (IEnumerable)campSources.Invoke(null, new object[] { comp }))
-        {
-            sources++;
             if ((float)AccessTools.Field(src.GetType(), "colonyDistance").GetValue(src) <= t.banditNearRadius) near++;
-        }
-        int bands = Camps.CountBands();
-        bool budget = PartyBudget.CanLaunchPeaceful(LWPartyDefOf.LW_WarBand);
-        pityCouldSpawn = near > 0 && bands < t.banditMaxWorld && budget;
-        pitySnapshot = $"on the pity day (tick {Find.TickManager.TicksGame}): sources with men to spare {sources} (near a colony {near}), bands {bands} of world cap {t.banditMaxWorld}, peaceful launch budget {(budget ? "free" : "full")}";
+        bool worker = PartyBudget.CanMake(LWPartyDefOf.LW_WarBand);
+        dueNow = near > 0 && Camps.CountBands() < world && Camps.CountNear() < local &&
+            s.worldParties && worker && WorldParty.All.Count < s.maxParties;
+        pitySnapshot = $"day={days} rate={rate} near sources={near} bands={Camps.CountBands()}/{world} near={Camps.CountNear()}/{local} " +
+            $"worldParties={s.worldParties} worker={worker} slots={WorldParty.All.Count}/{s.maxParties} peaceful={PartyBudget.CanLaunchPeaceful()}";
+        if (!dueNow) return;
+        opportunities++;
+        attemptsBefore = successfulPity + nearRefusals;
     }
+
+    private static void EndPityDay()
+    {
+        if (dueNow && attemptsBefore == successfulPity + nearRefusals)
+            Fail("bandits", "no due near attempt despite available source and capacity " + pitySnapshot);
+        dueNow = false;
+    }
+
+    internal static bool PityLaunched(int nearLaunches, int pityDelta, bool ever) => nearLaunches == 1 && pityDelta == 1 && ever;
 
     private static void Hourly()
     {
-        SnapshotPityDay();
         if (windowDone || leaderAtLoad.Count == 0) return;
         if (Find.TickManager.TicksGame - startTick < DeathWindowDays * GenDate.TicksPerDay) return;
         windowDone = true;
@@ -348,7 +387,7 @@ internal static class UpgradeChecks
     {
         LivingWorldComponent c = LivingWorldComponent.Instance;
         string rulers = string.Join(",", RulerFactions().OrderBy(f => f.loadID).Select(f => $"{f.loadID}:{f.leader?.thingIDNumber ?? -1}"));
-        return $"rulers=[{rulers}] parties={WorldParty.All.Count} legends={c.legends.Count}/{c.nextLegendId} era={c.eraBand}@{c.eraSinceYear} campEver={c.campEver} campClock={c.campClockStartTick} npcVisits={c.npcVisits.Count} " +
+        return $"cooldowns={c.lastRebellionTick}/{c.lastRenewalTick} rulers=[{rulers}] parties={WorldParty.All.Count} legends={c.legends.Count}/{c.nextLegendId} era={c.eraBand}@{c.eraSinceYear} campEver={c.campEver} campClock={c.campClockStartTick} npcVisits={c.npcVisits.Count} " +
                $"states={c.factionStates.Count} rolls={c.factionStates.Count(s => s.rulerRollTick != FactionState.Never)} dark={c.factionStates.Count(s => s.darkAgeUntilTick != FactionState.Never)}";
     }
 
@@ -467,7 +506,7 @@ internal static class UpgradeChecks
                 if (Military.HasSurplus(s, fs)) withSurplus++;
             }
         }
-        int pityDay = Tuning.T?.banditPityDay ?? int.MaxValue;
+        int pityDay = PityDay(LivingWorldMod.Settings.BanditCampFrequency);
         bool clockStarted = comp.campClockStartTick >= 0;
         long pityTick = clockStarted ? comp.campClockStartTick + (long)pityDay * GenDate.TicksPerDay : long.MaxValue;
         bool pityInRun = clockStarted && !campEverAtLoad && pityTick + GenDate.TicksPerDay <= Find.TickManager.TicksGame;
@@ -475,13 +514,17 @@ internal static class UpgradeChecks
                        $"pity day {pityDay} (tick {(clockStarted ? pityTick.ToString() : "-")}, now {Find.TickManager.TicksGame}), campEver at load {campEverAtLoad} now {comp.campEver}, camp-eligible factions {Find.FactionManager.AllFactionsListForReading.Count(Camps.Eligible)}; " +
                        $"colonies standing {colonies.Count}, pirate towns {pirateTowns}, nearest {(nearest == float.MaxValue ? "-" : nearest.ToString("F0"))} tiles from a colony, within {Tuning.T?.banditNearRadius} tiles {within} (with men to spare {withSurplus})";
         facts += $"; {pitySnapshot ?? "no pity-day snapshot"}";
-        if (spawned > 0) Pass("bandits", facts);
-        else if (pityInRun && pityCouldSpawn) Fail("bandits", "the pity day fell inside the run, a source near a colony, band room and budget were there on that day, and no camp spawned: " + facts);
+        Info("camp-traffic", facts);
+        bool controlled = AutoTest.LoadSaveName == "dlc-220d" && LivingWorldMod.Settings.BanditCampFrequency == 1 &&
+            Camps.Enabled && LivingWorldMod.Settings.worldParties && LivingWorldMod.Settings.maxParties > 0 && !campEverAtLoad;
+        if (controlled || successfulPity != 0 || pity != 0)
+            Case("bandits", PityLaunched(successfulPity, pity, comp.campEver), $"due near launches={successfulPity} opportunities={opportunities} {facts}");
         else
         {
-            string why = !Camps.Enabled ? "bandit camps are off" : colonies.Count == 0 ? "no colony stands (camps are set near a colony)" : campEverAtLoad ? "the save already had its camp (no pity)" : !clockStarted ? "the camp clock never started"
-                : !pityInRun ? "the pity day fell after the run's end" : "on the pity day no source near a colony, no band room or no budget";
-            Info("bandits", $"none expected: {why}; {facts}");
+            string why = !Camps.Enabled || LivingWorldMod.Settings.BanditCampFrequency == 0 ? "disabled" :
+                campEverAtLoad ? "already had a near camp" : !clockStarted ? "clock not started" :
+                !pityInRun ? "not due" : nearRefusals > 0 ? "no tile" : comp.campEver ? "ordinary near launch" : "source or capacity unavailable";
+            Info("bandits", $"{why}, near refusals={nearRefusals}, opportunities={opportunities}");
         }
         Case("reload-seen", reloadSeen || days < AutoTest.Days / 2, $"the halfway save and reload {(reloadSeen ? "ran" : "did not run")}");
         LWLog.Message($"[LivingWorld:upgrade] summary save={AutoTest.LoadSaveName} days={days} errors={AutoTest.ErrorCount} rulersBefore={leaderBefore.Count} rulersAtLoad={leaderAtLoad.Count(k => k.Value >= 0)} rulersEnd={living} " +

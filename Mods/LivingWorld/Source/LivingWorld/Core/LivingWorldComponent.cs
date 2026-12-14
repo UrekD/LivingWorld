@@ -56,9 +56,9 @@ namespace LivingWorld
         public float eraReference = -1f;
         public int eraReferenceYear = int.MinValue;
         public int rebellions;
-        public int lastRebellionTick = int.MinValue / 2;
+        public int lastRebellionTick = FactionState.Never;
         /// <summary>Renewal: the last arrival of a new people, and how many peoples the world started with.</summary>
-        public int lastRenewalTick = int.MinValue / 2;
+        public int lastRenewalTick = FactionState.Never;
         public int initialFactionCount;
         public List<PendingRefugees> refugees = new List<PendingRefugees>();
         public List<WarRequest> warRequests = new List<WarRequest>();
@@ -264,11 +264,14 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>A new game: generate the world's past first (an old save gets none).</summary>
+        /// <summary>A new game: generate the world's past first (an old save gets none). Developer mode (and the history / history-long test plans) may run up to <see cref="WorldHistory.MaxYears"/> years; ordinary worlds stop at <see cref="WorldHistory.NormalHistoryYears"/> and keep a larger stored value dormant.</summary>
         private void StartHistory(int ticks)
         {
             historyDone = true;
-            int years = WorldHistory.ClampYears(LivingWorldMod.Settings.historyYears);
+            bool dev = Prefs.DevMode || (Testing.AutoTest.Active && Testing.AutoTest.Plan is "history" or "history-long");
+            int stored = LivingWorldMod.Settings.historyYears;
+            int years = WorldHistory.EffectiveHistoryYears(stored, dev);
+            if (!dev && stored > years) LWLog.Message($"history limited to {years} years for this new world (developer mode reaches {WorldHistory.MaxYears}); the stored {stored} stays dormant");
             if (years <= 0 || ticks > GenDate.TicksPerDay || lastDailyTick >= 0) return;
             if (Testing.AutoTest.Active) WorldHistory.Generate(this, years);
             else LongEventHandler.QueueLongEvent(() => WorldHistory.Generate(this, years), "LW_GeneratingHistory", doAsynchronously: false, null);
@@ -430,7 +433,7 @@ namespace LivingWorld
         private void PruneWars()
         {
             int now = SimClock.Now;
-            wars.RemoveAll(w => !w.Active && now - w.endTicks > GenDate.TicksPerYear * 3);
+            wars.RemoveAll(w => !w.Active && (long)now - w.endTicks > GenDate.TicksPerYear * 3);
         }
 
         /// <summary>The faction's state if it has one; never creates (safe inside loops over factionStates).</summary>
@@ -649,8 +652,8 @@ namespace LivingWorld
             Scribe_Collections.Look(ref roots, "roots", LookMode.Deep);
             Scribe_Collections.Look(ref followed, "followed", LookMode.Deep);
             Scribe_Values.Look(ref rebellions, "rebellions");
-            Scribe_Values.Look(ref lastRebellionTick, "lastRebellion", int.MinValue / 2);
-            Scribe_Values.Look(ref lastRenewalTick, "lastRenewal", int.MinValue / 2);
+            Scribe_Values.Look(ref lastRebellionTick, "lastRebellion", FactionState.Never);
+            Scribe_Values.Look(ref lastRenewalTick, "lastRenewal", FactionState.Never);
             Scribe_Values.Look(ref initialFactionCount, "initialFactionCount");
             Scribe_Collections.Look(ref refugees, "refugees", LookMode.Deep);
             Scribe_Values.Look(ref lastRefugeesTick, "lastRefugeesTick", FactionState.Never);

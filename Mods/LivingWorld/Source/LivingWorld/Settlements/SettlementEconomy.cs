@@ -199,7 +199,7 @@ namespace LivingWorld
             s.population = Mathf.Clamp(pop * (1f + rate * pace), t.minPopulation, t.maxPopulation);
             // Unrest: famine and war raise it, prosperity calms it.
             // Occupied towns resent their new masters for years.
-            float occupation = s.Occupied && SimClock.Now - s.occupiedSinceTicks < GenDate.TicksPerYear * 3 ? 0.45f : 0f;
+            float occupation = s.Occupied && (long)SimClock.Now - s.occupiedSinceTicks < GenDate.TicksPerYear * 3 ? 0.45f : 0f;
             float unrestTarget = UnrestTarget(hungerShare, atWar, s.prosperity, occupation, Faiths.UnrestTerm(s), Tributaries.UnrestTerm(s));
             if (!Tuning.Inert) unrestTarget = Mathf.Clamp01(unrestTarget + Expansion.Overstretch(fs));
             if (s.originalFactionId < 0) s.originalFactionId = s.Settlement.Faction?.loadID ?? -1;

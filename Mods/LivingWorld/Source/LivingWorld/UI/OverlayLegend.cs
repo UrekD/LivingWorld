@@ -546,6 +546,18 @@ namespace LivingWorld
         // The performance tour repeats the same widget calls with the already composed rows.
         internal void RepeatWidgets(MovementOverlay snapshot) => PaintWidgets(snapshot, hits.Count, true);
 
+        private static Texture2D PartyIcon(MovementKind kind) => kind switch
+        {
+            MovementKind.Bandits => PartyIcons.Bandits,
+            MovementKind.WarBand or MovementKind.Siege => LWPartyDefOf.LW_WarBand?.Icon,
+            MovementKind.Merchants => LWPartyDefOf.LW_Merchants?.Icon,
+            MovementKind.Visitors or MovementKind.Travellers => LWPartyDefOf.LW_Visitors?.Icon,
+            MovementKind.Envoy => LWPartyDefOf.LW_Envoy?.Icon,
+            MovementKind.Settlers => LWPartyDefOf.LW_Settlers?.Icon,
+            MovementKind.Tribute => LWPartyDefOf.LW_Tribute?.Icon,
+            _ => null
+        };
+
         private void PaintWidgets(MovementOverlay snapshot, int visible, bool repeat)
         {
             float width = Panel.width;
@@ -586,9 +598,18 @@ namespace LivingWorld
                     }
                     bool hover = rect.Contains(Event.current.mousePosition);
                     if (item.Header || (item.Jump && hover)) Widgets.DrawBoxSolid(rect, new Color(.3f, .4f, .48f, hover ? .7f : .28f));
-                    if (item.Header) Widgets.DrawBoxSolid(new Rect(rect.x + 4, rect.y + 6, 11, 11), MovementOverlay.Colour(item.Kind));
+                    if (item.Header)
+                    {
+                        Color colour = MovementOverlay.Colour(item.Kind);
+                        if (PartyIcon(item.Kind) is { } icon)
+                        {
+                            GUI.color = colour;
+                            GUI.DrawTexture(new Rect(rect.x, rect.y, Line, Line), icon);
+                        }
+                        else Widgets.DrawBoxSolid(new Rect(rect.x + 6, rect.y + 6, 11, 11), colour);
+                    }
                     GUI.color = item.Debug ? new Color(1f, .76f, .94f) : Color.white;
-                    float inset = item.Header || item.Jump ? 21 : 5;
+                    float inset = item.Header || item.Jump ? 26 : 5;
                     Widgets.Label(new Rect(rect.x + inset, rect.y, rect.width - inset - 14, Line), item.Text);
                     if (item.Header || item.Jump)
                         Widgets.Label(new Rect(rect.xMax - 14, rect.y, 14, Line), item.Header ? expanded == item.Kind ? "−" : "+" : "›");

@@ -428,8 +428,8 @@ namespace LivingWorld
                     if (!w.cause.NullOrEmpty()) b.lines.Add(Q("LW_Export_WarCause".Translate(w.cause)));
                     b.lines.Add(Q(w.ancient ? "LW_Export_WarAncient".Translate() : "LW_Export_WarStarted".Translate(DateSim(w.startTicks))));
                     b.lines.Add(Q(w.Active
-                        ? "LW_Export_WarOngoing".Translate((SimClock.Now - w.startTicks).ToStringTicksToPeriod(allowSeconds: false, shortForm: true))
-                        : "LW_Export_WarEnded".Translate(DateSim(w.endTicks), (w.endTicks - w.startTicks).ToStringTicksToPeriod(allowSeconds: false, shortForm: true))));
+                        ? "LW_Export_WarOngoing".Translate(w.DurationText(SimClock.Now))
+                        : "LW_Export_WarEnded".Translate(DateSim(w.endTicks), w.DurationText(w.endTicks))));
                     b.lines.Add(Count("LW_Wars_Battles", w.battles));
                     b.lines.Add(Q(Mathf.Abs(w.score) < 1f
                         ? "LW_Export_WarEven".Translate()

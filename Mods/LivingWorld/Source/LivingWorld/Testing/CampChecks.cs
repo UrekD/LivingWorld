@@ -506,7 +506,7 @@ namespace LivingWorld.Testing
             if (Camps.StatSpawned == spawned)
             {
                 bool tile = Camps.PickTile(x.pirateTown.Settlement.Tile, PlanetTile.Invalid, x.pirate, true, true, out PlanetTile picked);
-                throw new Skip($"no pirate town placed a camp: {x.pirate.Name}'s {x.pirateTown.Settlement.Label} has surplus {Military.HasSurplus(x.pirateTown, x.pirateState)} (garrison {x.pirateTown.garrison:F0}), tile {(tile ? picked.tileId.ToString() : "none")}, "
+                Expect("c1", false, $"required day-10 launch missing: {x.pirate.Name}'s {x.pirateTown.Settlement.Label} has surplus {Military.HasSurplus(x.pirateTown, x.pirateState)} (garrison {x.pirateTown.garrison:F0}), tile {(tile ? picked.tileId.ToString() : "none")}, "
                     + $"budget {PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_WarBand)}, bands {Camps.CountBands()}, eligible {Camps.Eligible(x.pirate)}, {Find.WorldGrid.ApproxDistanceInTiles(x.pirateTown.Settlement.Tile, x.map.Tile):F0} tiles from the colony");
             }
             WorldParty band = WorldParty.All.FirstOrDefault(p => !x.partiesBefore.Contains(p) && Camps.IsCamp(p));
@@ -553,7 +553,7 @@ namespace LivingWorld.Testing
             x.pirateTown.garrison = Math.Max(x.pirateTown.garrison, 600f);
             Camps.DailyStep(comp);
             if (Camps.StatPity == pity)
-                SkipNote($"{T}c1: SKIP (pity: no pirate town with men to spare and a tile within {t.banditNearRadius} tiles of the colony; nearest pirate town {Find.WorldGrid.ApproxDistanceInTiles(x.pirateTown.Settlement.Tile, x.map.Tile):F0} tiles away)");
+                Expect("c1", false, $"required pity control failed (no pirate town with men to spare and a tile within {t.banditNearRadius} tiles of the colony; nearest pirate town {Find.WorldGrid.ApproxDistanceInTiles(x.pirateTown.Settlement.Tile, x.map.Tile):F0} tiles away)");
             else
             {
                 Expect("c1", Camps.StatPity == pity + 1 && comp.campEver, $"pity {pity} -> {Camps.StatPity}, campEver {comp.campEver}");
@@ -562,6 +562,46 @@ namespace LivingWorld.Testing
                     if (!x.partiesBefore.Contains(p)) p.Destroy();
                 Camps.DailyStep(comp);
                 Expect("c1", Camps.StatSpawned == spawned, "a second pity camp came");
+
+                // Reuse the proven near source with both optional chances still zero.
+                x.pirateTown.garrison = Math.Max(x.pirateTown.garrison, 600f);
+                comp.campEver = false;
+                pity = Camps.StatPity;
+                try
+                {
+                    var reserves = stocksBefore.Keys.ToDictionary(s => s, s => (s.garrison, stock: s.stock.ToArray()));
+                    void RefuseAtCap(int cap)
+                    {
+                        int count = WorldParty.All.Count;
+                        Expect("c1", count == cap, $"expected exactly {cap} parties at cap, got {count}");
+                        LivingWorldMod.Stored.maxParties = cap;
+                        Camps.DailyStep(comp);
+                        Expect("c1", !comp.campEver && Camps.StatPity == pity && WorldParty.All.Count == count &&
+                            reserves.All(r => r.Key.garrison == r.Value.garrison && r.Key.stock.SequenceEqual(r.Value.stock)),
+                            $"due pity spent men, stock or a party at {count}/{cap}");
+                        Log.Message($"{T}c1: due pity at {count}/{cap}, parties after={WorldParty.All.Count}");
+                    }
+
+                    // Hide ambient traffic from the budget only for this synchronous step.
+                    var ambient = WorldParty.All.ToArray();
+                    WorldParty.All.Clear();
+                    try { RefuseAtCap(0); }
+                    finally { WorldParty.All.InsertRange(0, ambient); }
+
+                    var merchant = WorldParty.Launch(LWPartyDefOf.LW_Merchants, x.npc, x.h.Settlement, x.d.Settlement);
+                    Expect("c1", merchant != null && WorldParty.All.Contains(merchant), "missing merchant for full cap");
+                    parties = ambient.Length + 1;
+                    RefuseAtCap(parties);
+                    LivingWorldMod.Stored.maxParties = parties + 1;
+                    Expect("c1", !PartyBudget.CanLaunchPeaceful(), "the peaceful budget was not full");
+                    before = RandState();
+                    Camps.DailyStep(comp);
+                    Expect("c1", Camps.StatPity == pity + 1 && comp.campEver && WorldParty.All.Count == parties + 1,
+                        $"pity camp with one slot free: pity {pity} -> {Camps.StatPity}, campEver {comp.campEver}");
+                    Log.Message($"{T}c1: due pity at {parties}/{parties + 1}, parties after={WorldParty.All.Count}, pity {pity} -> {Camps.StatPity}");
+                    Expect("c1", RandState() == before, "pity launch changed the random state");
+                }
+                finally { LivingWorldMod.Stored.maxParties = x.maxParties; }
             }
             // A pending pity never blocks a far camp: pity is due, no pirate town is near a colony (none stands), a far chance of 1: the far camp still comes, and it is not a pity camp.
             foreach (WorldParty p in WorldParty.All.ToArray())
@@ -577,6 +617,8 @@ namespace LivingWorld.Testing
             Camps.DailyStep(comp);
             Camps.TestNoColony = false;
             Expect("c1", Camps.StatSpawned == spawned + 1 && Camps.StatPity == pity && !comp.campEver, $"pity due with no near town: spawned {spawned} -> {Camps.StatSpawned}, pity {pity} -> {Camps.StatPity}, campEver {comp.campEver}");
+            Expect("c1", !UpgradeChecks.PityLaunched(0, Camps.StatPity - pity, comp.campEver),
+                "upgrade credited a real far camp as the overdue near launch");
         }
 
         /// <summary>c2: the ambush, through the party's own steps (the hook after the interception), with the same merchants and the setting on and off.</summary>
@@ -1431,6 +1473,53 @@ namespace LivingWorld.Testing
         private static string Describe(WorldParty p) =>
             $"{p.campUntilTick}/{p.campEngagedTick}/{p.campSeenTick}/{p.campMsgTick}/{p.strength:F2}/{p.silver:F2}/{p.cargo[0]:F2}/{p.mission}/{p.phase}/{p.Tile.tileId}/{p.originId}/{p.lw_figureId}";
 
+        private static int poolCalls;
+        private static void CountPoolCall() => poolCalls++;
+
+        private static void CheckIcons(WorldParty camp, WorldParty travelling, string when)
+        {
+            // Same kind and faction, so neither the def nor the faction tint can explain a difference.
+            var band = new WorldParty { def = camp.def, kind = LWPartyDefOf.LW_WarBand };
+            band.SetFaction(camp.Faction);
+            var swords = PartyIconChecks.Expected("LivingWorld/World/WarBand");
+            var mask = PartyIconChecks.Expected("LivingWorld/World/Bandits");
+            Expect("c7", mask != swords && PartyIconChecks.Matches(band, swords), $"{when}: ordinary war band needs swords");
+            Expect("c7", PartyIconChecks.Matches(camp, mask), $"{when}: camp needs the bandit mask");
+            Expect("c7", PartyIconChecks.Matches(travelling, mask), $"{when}: travelling bandits need the mask");
+
+            // Equal requests return the same pooled material even if the party never caches it.
+            // Count at the common pool entry point only during these synchronous reads.
+            var probe = new Harmony(LivingWorldStartup.HarmonyId + ".c7");
+            var pool = AccessTools.Method(typeof(MaterialPool), nameof(MaterialPool.MatFrom), new[] { typeof(MaterialRequest) });
+            probe.Patch(pool, prefix: new HarmonyMethod(typeof(CampChecks), nameof(CountPoolCall)));
+            try
+            {
+                poolCalls = 0;
+                for (int i = 0; i < 3; i++)
+                {
+                    _ = band.Material;
+                    _ = camp.Material;
+                    _ = travelling.Material;
+                }
+                band.mission = Camps.ClearCamp;
+                Expect("c7", PartyIconChecks.Matches(band, swords), $"{when}: clearing band lost swords");
+                int warm = poolCalls;
+                Expect("c7", warm == 0, $"{when}: warm reads made {warm} pool calls");
+
+                poolCalls = 0;
+                band.mission = Camps.Camp;
+                Expect("c7", PartyIconChecks.Matches(band, mask), $"{when}: stale mission material");
+                int changed = poolCalls;
+                Expect("c7", changed == 1, $"{when}: texture change made {changed} pool calls, expected one");
+
+                poolCalls = 0;
+                Expect("c7", PartyIconChecks.Matches(band, mask), $"{when}: changed icon did not stick");
+                Expect("c7", poolCalls == 0, $"{when}: reread made {poolCalls} pool calls");
+                Log.Message($"{T}c7 {when} icons: war={swords.name} bandit={mask.name} pool warm={warm} change={changed} reread={poolCalls}");
+            }
+            finally { probe.UnpatchAll(probe.Id); }
+        }
+
         private static void BeforeSave()
         {
             if (!ran) return;
@@ -1466,6 +1555,7 @@ namespace LivingWorld.Testing
                 saveOrphan = orphan.ID;
                 saveContext = ctx.id;
                 comp.chronicle.Restore(x.chronicle); // the camp's first sighting is not part of the world the round trip compares
+                CheckIcons(camp, orphan, "before save");
                 saved["camp"] = Describe(camp);
                 saved["orphan"] = Describe(orphan);
                 saved["ever"] = $"{comp.campEver}/{comp.campClockStartTick}";
@@ -1495,6 +1585,7 @@ namespace LivingWorld.Testing
             {
                 Expect("c7", camp != null && Describe(camp) == saved["camp"], $"the camp after the load: {(camp == null ? "missing" : Describe(camp))} / {saved["camp"]}");
                 Expect("c7", orphan != null && Describe(orphan) == saved["orphan"], $"the camp without a town after the load: {(orphan == null ? "missing" : Describe(orphan))} / {saved["orphan"]}");
+                if (camp != null && orphan != null) CheckIcons(camp, orphan, "after reload");
                 Expect("c7", $"{comp.campEver}/{comp.campClockStartTick}" == saved["ever"], $"campEver and the clock: {comp.campEver}/{comp.campClockStartTick} / {saved["ever"]}");
                 IncidentContext ctx = comp.contexts.FirstOrDefault(c => c.id == saveContext);
                 Expect("c7", ctx != null && ctx.campPartyId == saveCamp && Mathf.Abs(ctx.generatedPower - 75f) < 0.01f, "the camp attack's context did not survive the load");

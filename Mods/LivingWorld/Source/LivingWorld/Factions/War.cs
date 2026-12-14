@@ -1,3 +1,4 @@
+using RimWorld;
 using Verse;
 
 namespace LivingWorld
@@ -29,6 +30,14 @@ namespace LivingWorld
         public bool armsBoth;
 
         public bool Active => !ended;
+
+        internal string DurationText(int throughTick)
+        {
+            long ticks = (long)throughTick - startTicks;
+            return ticks > int.MaxValue
+                ? "LW_Wars_LongDuration".Translate(ticks / GenDate.TicksPerYear).Resolve()
+                : ((int)ticks).ToStringTicksToPeriod(allowSeconds: false, shortForm: true);
+        }
 
         public bool Involves(int factionId) => factionA == factionId || factionB == factionId;
 

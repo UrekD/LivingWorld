@@ -284,8 +284,9 @@ namespace LivingWorld.Testing
         private static Timer watchdog;
 
         public static bool Active => phase != Phase.Off;
-        /// <summary>Plan "upgrade" (-livingworld-loadsave=name): the save, made by an earlier release, that the run loads from the main menu instead of starting a new game (Testing/UpgradeChecks.cs).</summary>
-        internal static string LoadSaveName;
+        /// <summary>Validated input to load from the main menu instead of starting a new game.</summary>
+        internal static string LoadSaveName { get; private set; }
+        internal static bool NamedHistory => Plan == "history-start" && LoadSaveName != null;
         /// <summary>The run's length in days (the halfway save is at half of it).</summary>
         internal static int Days => days;
         /// <summary>Between the halfway save and the reload: the old game is being torn down for the main menu.</summary>
@@ -333,18 +334,28 @@ namespace LivingWorld.Testing
             if (int.TryParse(arg, out int d) && d > 0) days = d;
             if (GenCommandLine.TryGetCommandLineArg("livingworld-plan", out string plan) && !plan.NullOrEmpty()) Plan = plan;
             else if (Environment.GetEnvironmentVariable("LIVINGWORLD_PLAN") is { Length: > 0 } envPlan) Plan = envPlan;
+            // GenCommandLine silently drops values containing '='. Preserve the entire name
+            // and keep bare, empty or repeated options distinct from a fresh start.
+            var saves = Environment.GetCommandLineArgs().Select(a => a.Split('=', 2))
+                .Where(a => a[0].Equals("-livingworld-loadsave", StringComparison.OrdinalIgnoreCase) ||
+                    a[0].Equals("livingworld-loadsave", StringComparison.OrdinalIgnoreCase))
+                .Select(a => a.Length == 2 ? a[1] : "").ToArray();
             bool movementTour = Plan == "uitour" && GenCommandLine.TryGetCommandLineArg("livingworld-tour-focus", out string focus)
                 && (focus is "movement-upgrade" or "movement-reopen" or "movement-prepared"
-                    || focus == "audit-debug" && GenCommandLine.TryGetCommandLineArg("livingworld-loadsave", out _));
+                    || focus == "audit-debug" && saves.Length != 0);
             bool oldCourier = Plan == "courier" && GenCommandLine.TryGetCommandLineArg("livingworld-courier", out string which) && which == "c09:old";
-            if (movementTour || oldCourier || Plan is "upgrade" or "splits-legacy" or "splits-removal")
+            bool historyLoad = Plan == "history-start" && saves.Length != 0;
+            if (movementTour || oldCourier || historyLoad || Plan is "upgrade" or "splits-legacy" or "splits-removal")
             {
-                if (!GenCommandLine.TryGetCommandLineArg("livingworld-loadsave", out LoadSaveName) || LoadSaveName.NullOrEmpty()
-                    || !System.IO.File.Exists(GenFilePaths.FilePathForSavedGame(LoadSaveName)))
+                if (saves.Length != 1 || string.IsNullOrWhiteSpace(saves[0])
+                    || historyLoad && (saves[0].Equals(SaveName, StringComparison.OrdinalIgnoreCase) ||
+                        System.IO.Path.GetFileName(saves[0]) != saves[0])
+                    || !System.IO.File.Exists(GenFilePaths.FilePathForSavedGame(saves[0])))
                 {
-                    Finish(false, "Missing -livingworld-loadsave or save file");
+                    Finish(false, "Invalid -livingworld-loadsave or missing save file");
                     return;
                 }
+                LoadSaveName = saves[0];
             }
             if (movementTour)
             {
@@ -439,7 +450,7 @@ namespace LivingWorld.Testing
             if (current == Phase.Off || current == Phase.Done) return;
             long now = watchClock.ElapsedMilliseconds;
             // The long history plan generates its centuries inside one frame: the limits are ten times longer.
-            long scale = Plan == "history-long" ? 10 : 1;
+            long scale = Plan is "history-long" or "history-start" ? 10 : 1;
             long noFrame = NoFrameMs * scale, noTick = NoTickMs * scale, phaseLimit = PhaseMs * scale;
             string why;
             if (current == Phase.Running)
@@ -537,6 +548,7 @@ namespace LivingWorld.Testing
         {
             // Vanilla's quick test setup with a fixed seed and a small map; the scene change runs InitNewGame.
             Current.ProgramState = ProgramState.Entry;
+            if (Plan == "history-start") HistoryLimitChecks.PrepareStart();
             Game.ClearCaches();
             // Seeded: the Game's UniqueIDsManager starts the thing-id counter at Rand.Range(0, 1000) from the clock-seeded stream, so every
             // thing id (world-gen leaders included) was shifted by a per-run constant, and vanilla seeds pawn generation from thing ids.
@@ -669,7 +681,7 @@ namespace LivingWorld.Testing
 
         private static void BeginRun()
         {
-            Prefs.DevMode = true;
+            if (Plan != "history-start") Prefs.DevMode = true;
             Prefs.AutosaveIntervalDays = 1000f;
             if (reloaded && Plan != "load")
                 foreach (Action a in AfterReload) a();
@@ -846,6 +858,7 @@ namespace LivingWorld.Testing
         private static void Finish(bool pass, string summary)
         {
             phase = Phase.Done;
+            if (Plan == "history-start") HistoryLimitChecks.RestoreStart();
             if (Plan == "normal") BridgeChecks.EndNormalRaidTracking(finished: true);
             Log.Message($"[LivingWorld:test] {(pass ? "PASS" : "FAIL")} plan={Plan} {summary}");
             Root.Shutdown();

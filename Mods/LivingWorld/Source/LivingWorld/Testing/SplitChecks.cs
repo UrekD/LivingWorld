@@ -44,10 +44,10 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan.StartsWith("splits")) AutoTest.Checks.Add(Controlled);
         }
 
-        private static void Hook(Type type, string method, string before = null, string after = null)
+        private static void Hook(Type type, string method, string before = null, string after = null, Type[] parameters = null)
         {
             HarmonyMethod Handler(string name) => name == null ? null : new HarmonyMethod(typeof(SplitChecks), name);
-            hooks.Patch(AccessTools.Method(type, method), Handler(before), Handler(after));
+            hooks.Patch(AccessTools.Method(type, method, parameters), Handler(before), Handler(after));
         }
 
         // Hold only scalar IDs across the menu reload. No simulated choices, searches or draws in these hooks.
@@ -79,7 +79,9 @@ namespace LivingWorld.Testing
             Hook(typeof(Tributaries), "MakeClient", after: nameof(Client));
             Hook(typeof(WorldHistory), "Generate", after: nameof(Landed));
             Hook(typeof(Expansion), "DailyStep", nameof(Enter), nameof(Leave));
-            Hook(typeof(Expansion), "Settle", after: nameof(Settled));
+            // The public history overload delegates to this implementation, also used by live settlers.
+            Hook(typeof(Expansion), nameof(Expansion.Settle), after: nameof(Settled), parameters: new[]
+                { typeof(LivingWorldComponent), typeof(Faction), typeof(Settlement), typeof(PlanetTile), typeof(float), typeof(string) });
             Hook(typeof(PartyWorker_Settlers), "ArrivedAtDestination", nameof(Returning), nameof(Arrived));
             Hook(typeof(LivingWorldComponent), "DailyStep", after: nameof(Measured));
             Hook(typeof(Expansion), Search == null ? "TryFindSite" : "TryFindAutonomousSite", nameof(Attempt));

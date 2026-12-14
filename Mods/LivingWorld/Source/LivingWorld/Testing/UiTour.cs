@@ -87,6 +87,7 @@ namespace LivingWorld.Testing
         static partial void AddPeaceConversationSteps(List<(string, System.Action)> steps);
         static partial void AddFactionNewsTour();
         static partial void AddSettingsTourSteps();
+        static partial void AddHistoryLimitsTourSteps();
         static partial void AddCourierSteps(List<(string, System.Action)> steps);
         static partial void CleanUpCourier();
 
@@ -157,6 +158,12 @@ namespace LivingWorld.Testing
                     if (GenCommandLine.TryGetCommandLineArg("livingworld-tour-focus", out string focus))
                     {
                         if (focus == "movement-sequence") SelectMovementSequence();
+                        else if (focus == "history-limits")
+                        {
+                            steps.RemoveAll(s => !s.name.StartsWith("history-limits-", System.StringComparison.Ordinal));
+                            if (steps.Count != 4) throw new System.InvalidOperationException("Incomplete history tour");
+                            (firstTraceStep, endTraceStep) = (0, steps.Count);
+                        }
                         else
                         {
                             var index = steps.FindIndex(s => s.name == focus);
@@ -583,6 +590,7 @@ namespace LivingWorld.Testing
             RegisterRoadLinksTour();
             RegisterMarketAdviceTour();
             AddSettingsTourSteps();
+            AddHistoryLimitsTourSteps();
             AddMovementSteps(steps);
             RegisterFactionSplitsTour();
             endTraceStep = steps.Count;

@@ -251,7 +251,7 @@ namespace LivingWorld
                 r.state = RouteState.Blocked;
                 r.blockedSince = now;
             }
-            if (now - r.blockedSince < Tuning.T.roadBlockedDaysToAbandon * GenDate.TicksPerDay) return;
+            if (FactionState.Since(now, r.blockedSince) < Tuning.T.roadBlockedDaysToAbandon * GenDate.TicksPerDay) return;
             r.state = RouteState.Abandoned;
             r.decaying = true;
             StatRoutesAbandoned++;
@@ -268,8 +268,15 @@ namespace LivingWorld
             StatRoutesFinished++;
             if (r.changed == 0)
             {
-                // Everything was there already: nothing of ours to keep, and no use planning the same pair again soon.
                 st.backoff[r.PairKey] = now + Tuning.T.roadAbandonBackoffDays * GenDate.TicksPerDay;
+                // A caravan may have filled the gap while this route alone held up a crossed link.
+                // Keep its last claim for decay just as on timeout, without maintaining the link.
+                if (HoldsLastClaim(st, r))
+                {
+                    r.state = RouteState.Abandoned;
+                    r.decaying = true;
+                    return;
+                }
                 st.Drop(r);
                 return;
             }

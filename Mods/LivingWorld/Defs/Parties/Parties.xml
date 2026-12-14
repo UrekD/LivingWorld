@@ -40,7 +40,7 @@
     <defName>LW_KinCollection</defName>
     <label>funeral party</label>
     <workerClass>LivingWorld.PartyWorker_KinCollection</workerClass>
-    <iconPath>LivingWorld/World/Visitors</iconPath>
+    <iconPath>LivingWorld/World/KinCollection</iconPath>
     <ticksPerTile>3300</ticksPerTile>
     <expandingIconPriority>50</expandingIconPriority>
     <labelOutbound>funeral party from {ORIGIN}</labelOutbound>
@@ -70,7 +70,7 @@
     <defName>LW_Tribute</defName>
     <label>tribute convoy</label>
     <workerClass>LivingWorld.PartyWorker_Tribute</workerClass>
-    <iconPath>LivingWorld/World/Merchants</iconPath>
+    <iconPath>LivingWorld/World/Tribute</iconPath>
     <ticksPerTile>3300</ticksPerTile>
     <expandingIconPriority>58</expandingIconPriority>
     <labelOutbound>tribute of {ORIGIN}</labelOutbound>

@@ -78,6 +78,42 @@ def war_band(c):
         blade(150, (-6,62), (6,59), (6,64), (0,68))
 
 
+def bandits(c):
+    # A single hood, with a bright pair of eyes above a knotted face scarf.
+    c.shape(230, (12,83), (20,62,15,20,61,8), (105,14,106,58,114,83),
+            (94,104), (29,104), edge=8)
+    c.fill(163, (60,12), (98,21,104,62,109,82), (90,96), (81,53))
+    c.fill(255, (24,64), (28,30,39,23,59,15), (50,31))
+    c.fill(INK, (24,76), (27,53,43,38,61,30), (84,38,96,55,99,76),
+           (62,98))
+    c.fill(255, (35,52), (57,60), (51,68,39,67,35,52))
+    c.fill(255, (87,52), (65,60), (71,68,83,67,87,52))
+    c.shape(215, (89,89), (118,78), (112,94), (121,107), (95,103))
+    c.shape(249, (23,80), (61,68), (101,80), (91,99), (61,120),
+            (32,99), edge=7)
+    c.fill(163, (61,72), (96,82), (88,97), (61,116), (67,94))
+    c.fill(118, (31,85), (60,91), (45,94))
+    c.fill(105, (93,85), (67,100), (85,95))
+
+
+def tribute(c):
+    # A domed strongbox with heavy straps and an oversized keyhole.
+    c.shape(220, (10,57), (10,42), (10,25,20,19,33,19), (95,19),
+            (109,19,118,26,118,42), (118,57), edge=7)
+    c.fill(255, (14,41), (16,26,22,23,34,23), (95,23), (108,23,114,30,114,41))
+    c.shape(201, (13,57), (115,57), (115,106), (13,106), edge=7)
+    c.fill(150, (16,90), (111,90), (111,102), (16,102))
+    for x in (22, 89):
+        c.shape(248, (x,57), (x,37), (x,26,x+3,19,x+9,19), (x+24,19),
+                (x+17,24,x+17,33,x+17,37), (x+17,57), edge=5)
+        c.shape(240, (x,57), (x+17,57), (x+17,106), (x,106), edge=5)
+        c.disk(x+8, 92, 4, 107)
+    c.line(INK, 8, (11,57), (117,57))
+    c.shape(255, (44,45), (84,45), (84,78), (64,91), (44,78), edge=7)
+    c.disk(64, 61, 9, INK)
+    c.fill(INK, (64,56), (71,79), (57,79))
+
+
 def merchants(c):
     c.shape(245, (48,40), (32,14), (47,8), (63,14), (81,8), (96,14), (80,40))
     c.fill(161, (70,37), (81,12), (91,16), (78,37))
@@ -271,11 +307,14 @@ def migrants(c):
             c.fill(HONEY, (18,30), (44,32,55,43,63,53), (63,68), (41,45))
 
 
-WORLD = dict(WarBand=war_band, Merchants=merchants, Visitors=visitors,
+WORLD = dict(WarBand=war_band, Bandits=bandits, Merchants=merchants, Tribute=tribute,
+             Visitors=visitors, KinCollection=lambda c: collection(c, True),
+             Courier=lambda c: collection(c, False),
              Envoy=envoy, Settlers=settlers, Refugees=refugees)
+# Keep the old side of the sheet meaningful even after installing the new art.
+BORROWED = dict(Bandits='WarBand', Tribute='Merchants', KinCollection='Visitors', Courier='Merchants')
 UI = dict(Chronicle=chronicle, Borders=borders, Roads=roads)
-NEW = dict(Movement=movement, Courier=lambda c: collection(c, False),
-           KinCollection=lambda c: collection(c, True), Homebound=homebound,
+NEW = dict(Movement=movement, Homebound=homebound,
            Expansionist=expansionist, Migrants=migrants)
 
 SIZES = (128, 64, 32, 24)
@@ -310,7 +349,8 @@ def render():
             draw(canvas)
             data = canvas.finish()
             write_png(OUT/path, data)
-            versions = [data] if designs is NEW else [original(ROOT/'Mods/LivingWorld'/path), data]
+            old_path = folder / (BORROWED.get(name, name)+'.png')
+            versions = [data] if designs is NEW else [original(ROOT/'Mods/LivingWorld'/old_path), data]
             images[name] = {n: [resize(v, SIZE, SIZE, n, n) if n != SIZE else v
                                 for v in versions] for n in SIZES}
     return images
@@ -359,7 +399,7 @@ def comparison(images, proposals=False):
     height = 64 + sum(68+len(group)*132 for _, group, _ in sections)
     sheet = Canvas(222+2*panel, height)
     rect(sheet, 0, 0, sheet.width, height, PAPER)
-    title = 'V0.3.0  /  PROPOSALS' if proposals else 'CURRENT AND V2  /  NATIVE PIXELS'
+    title = 'PROPOSALS' if proposals else 'V0.3.0 AND V0.3.1  /  NATIVE PIXELS'
     label(sheet, 20, 22, 'LIVING WORLD  /  '+title, 3)
     y = 60
     for heading, group, tint in sections:
@@ -388,9 +428,10 @@ def comparison(images, proposals=False):
 
 
 def small(images):
-    sheet = Canvas(1510, 760)
+    ui_top = 180+58*len(WORLD)
+    sheet = Canvas(1510, ui_top+74*len(UI)+10)
     rect(sheet, 0, 0, sheet.width, sheet.height, PAPER)
-    label(sheet, 18, 12, 'LIVING WORLD  /  CURRENT LEFT  -  V2 RIGHT', 3)
+    label(sheet, 18, 12, 'LIVING WORLD  /  V0.3.0 LEFT  -  V0.3.1 RIGHT', 3)
     for j, (ground, color) in enumerate(GROUNDS.items()):
         x0 = 150 + 680*j
         label(sheet, x0, 49, ground+' ground')
@@ -400,7 +441,7 @@ def small(images):
             for row, name in enumerate(WORLD):
                 y = 133+row*58
                 if col == 0 and j == 0:
-                    label(sheet, 18, y+22, name)
+                    label(sheet, 18, y+22, "Kin" if name == "KinCollection" else name)
                 rect(sheet, x, y, 130, 56, color)
                 for k, n in enumerate((32, 24)):
                     left = x+3+69*k
@@ -409,13 +450,13 @@ def small(images):
                     for v, data in enumerate(images[name][n]):
                         stamp(sheet, left+v*(n+2), y+28-n//2, n, data, tint)
         for row, name in enumerate(UI):
-            y = 528+row*74
+            y = ui_top+row*74
             if j == 0:
                 label(sheet, 18, y+31, name)
             for n, offset in [(64,0), (32,268), (24,469)]:
                 x = x0+offset
                 if row == 0:
-                    label(sheet, x+(132 if n == 64 else 98), 498, str(n)+' PX', center=True)
+                    label(sheet, x+(132 if n == 64 else 98), ui_top-30, str(n)+' PX', center=True)
                 rect(sheet, x, y, 264 if n == 64 else 197, 72, color)
                 for v, data in enumerate(images[name][n]):
                     stamp(sheet, x+(132 if n == 64 else 98)-n+v*(n+12)-6,

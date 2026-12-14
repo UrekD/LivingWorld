@@ -3,6 +3,26 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
+## [0.3.1] - 2026-12-14
+
+### Changed
+- Bandits on the world map have their own masked icon instead of the war band swords, also in the
+  Movement legend and the inspect pane. Tribute convoys, kin collections and hired couriers get their own icons.
+- New Workshop preview image.
+
+### Fixed
+- Developer mode accepts up to 550 years of history for new worlds. Ordinary play keeps its 100-year limit.
+  Very old wars and events keep their correct ages.
+- Heavy traffic no longer prevents the first overdue bandit camp near a colony. This one launch can exceed
+  the peaceful traffic limit while respecting the overall party cap.
+- Disused roads can wear down again when a caravan completes the last missing link of a town route.
+  Roads built by the player keep their grade.
+
+### Testing
+- Movement tours now check the saved visitor's actual direction and let slow windowed repaints finish.
+  They report software-renderer timings separately from hardware performance checks.
+- The upgrade check now loads v0.3.0 settings, including the default bandit camp frequency.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

@@ -71,6 +71,15 @@ missed a ruler's letter, and one logged an error from VE Base Generation's own r
 rerun on their own. History is deterministic per seed: a 10-year generated history is compared line by line against a
 recorded golden, and features that are off must reproduce it exactly.
 
+Release gate for v0.3.1 (2026-12-14): all 60 regression plans passed with 0 errors, the 10-year history matched its
+golden with and without expansions and was identical across two runs, the removal check passed on all 10 saves (on
+the second run; the first hit a one-frame engine error while reloading, outside the mod's code), and saves made by
+v0.2.0 and v0.3.0 (with and without expansions, plus long-played saves of 65 to 220 days) loaded and played on. Generated
+histories of 100, 300 and 500 years on three seeds stayed within the ranges of v0.3.0 (wars, battles, captures,
+rebellions, defeated factions, towns), at 0.5 to 1.1 times its time per year and about the same peak memory. The
+developer-only 550-year history stayed in the same ranges and under 5 GB, but took 11 to 25 minutes to generate while
+three other games ran on the machine.
+
 Longer runs:
 
 - **life:** 30 days on Peaceful, nothing forced. It shows what happens on its own.

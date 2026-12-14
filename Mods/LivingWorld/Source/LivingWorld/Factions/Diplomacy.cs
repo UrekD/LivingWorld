@@ -217,7 +217,7 @@ namespace LivingWorld
         {
             long k = Key(x.factionId, y.factionId);
             int now = SimClock.Now;
-            if (nearestCache.TryGetValue(k, out var cached) && now - cached.tick < GenDate.TicksPerDay * 10 && now >= cached.tick) return cached.dist;
+            if (nearestCache.TryGetValue(k, out var cached) && (long)now - cached.tick < GenDate.TicksPerDay * 10 && now >= cached.tick) return cached.dist;
             float d = ComputeNearest(x, y);
             nearestCache[k] = (d, now);
             return d;
@@ -457,8 +457,8 @@ namespace LivingWorld
 
         private static void ConsiderPeace(LivingWorldComponent comp, War war, FactionState x, FactionState y, float pace)
         {
-            if (war.ancient && SimClock.Now - war.startTicks < GenDate.TicksPerQuadrum) return;
-            float days = (SimClock.Now - war.startTicks) / (float)GenDate.TicksPerDay;
+            if (war.ancient && (long)SimClock.Now - war.startTicks < GenDate.TicksPerQuadrum) return;
+            float days = ((long)SimClock.Now - war.startTicks) / (float)GenDate.TicksPerDay;
             if (days < 10f) return;
             float tired = x.warWeariness + y.warWeariness;
             float lopsided = Mathf.Clamp01(Mathf.Abs(war.score) / 2000f);
@@ -524,7 +524,7 @@ namespace LivingWorld
             // A milestone war (a town changed hands, or it ran for years) stays in the legends when its chronicle entries are pruned.
             if (!w.ancient && !Tuning.Inert && comp != null)
             {
-                long years = FactionState.Since(w.endTicks, w.startTicks) / GenDate.TicksPerYear;
+                long years = ((long)w.endTicks - w.startTicks) / GenDate.TicksPerYear;
                 int towns = TownsTaken(comp, w);
                 if (towns > 0 || years >= Tuning.T.legendWarYears)
                     LegendRecords.Add(comp, LegendKind.War, comp.FactionById(w.factionA), comp.FactionById(w.factionB), detail: towns > 0 ? "towns:" + towns : "years:" + years,

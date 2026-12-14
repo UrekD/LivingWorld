@@ -216,12 +216,15 @@ namespace LivingWorld
             if (m == 0f) return; // DailyStep still advances the clock, prunes traffic and checks clearing.
             int worldCap = ScaledCampCap(t.banditMaxWorld, m);
             int nearCap = ScaledCampCap(t.banditMaxCamps, m);
-            // Camps are optional world content: they launch below the peaceful ceiling like the traders they prey on, so they never take the slots kept for war bands, settlers and envoys.
-            if (days < NoCampDays || CountBands() >= worldCap || !PartyBudget.CanLaunchPeaceful(LWPartyDefOf.LW_WarBand)) return;
+            if (days < NoCampDays || CountBands() >= worldCap || !PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_WarBand)) return;
+            // Traders and visitors step first and can take every peaceful slot. Only the first
+            // overdue near camp may use the last overall slot. Keep the cheap exit on ordinary days.
+            bool pity = !comp.campEver && days >= ScaledPityDay(t.banditPityDay, m);
+            bool room = PartyBudget.CanLaunchPeaceful();
+            if (!room && !pity) return;
             List<Source> sources = Sources(comp);
             if (sources.Count == 0) return;
             int nearCamps = CountNear();
-            bool pity = !comp.campEver && days >= ScaledPityDay(t.banditPityDay, m);
             List<Source> nearSources = sources.Where(x => x.colonyDistance <= t.banditNearRadius).OrderBy(x => x.colonyDistance).ThenBy(x => x.life.Settlement.ID).ToList();
             Rand.PushState(Gen.HashCombineInt(now, Salted(SpawnSeed)));
             try
@@ -230,6 +233,7 @@ namespace LivingWorld
                 if (pity)
                     foreach (Source s in nearSources)
                         if (TryLaunch(comp, s, near: true, pity: true, nearCap)) return;
+                if (!room) return;
                 // Near a colony: one roll a day per colony, whatever the number of pirate towns (the rate does not grow with the world's size); the nearest town with men to spare launches.
                 if (nearSources.Count > 0 && nearCamps < nearCap)
                     for (int i = 0, rolls = Mathf.Max(1, Colonies().Count); i < rolls; i++)

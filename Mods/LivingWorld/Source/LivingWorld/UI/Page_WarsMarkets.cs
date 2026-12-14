@@ -90,8 +90,8 @@ namespace LivingWorld
         private static string WarMetadata(War w)
         {
             string state = w.Active
-                ? "LW_Wars_Since".Translate((SimClock.Now - w.startTicks).ToStringTicksToPeriod(false, true)).Resolve()
-                : "LW_Wars_Lasted".Translate((w.endTicks - w.startTicks).ToStringTicksToPeriod(false, true)).Resolve();
+                ? "LW_Wars_Since".Translate(w.DurationText(SimClock.Now)).Resolve()
+                : "LW_Wars_Lasted".Translate(w.DurationText(w.endTicks)).Resolve();
             return $"{CauseText(w)} · {state} · " + CountLabel.Of("LW_Wars_Battles", w.battles);
         }
 

@@ -103,6 +103,33 @@ namespace LivingWorld.Testing
             }
         }
 
+        // A visual mismatch is safe to carry through the save. Report both sides of the reload.
+        private static readonly List<string> iconProblems = new();
+
+        private static void CheckIcon(WorldParty party, string path, string when)
+        {
+            var expected = PartyIconChecks.Expected(path);
+            var icon = party.ExpandingIcon;
+            var material = party.Material.mainTexture;
+            string detail = $"{when} party={party.ID} expected={path} icon={icon?.name} material={material?.name}";
+            Trace("icon " + detail);
+            if (icon != expected || material != expected) iconProblems.Add($"{selector} {detail}");
+        }
+
+        private static void CheckTripIcon(string when)
+        {
+            WorldParty p = Party;
+            if (p?.courier == null) return; // e.g. the trader swap before booking
+            string stage = $"{when} {p.courier.stage}";
+            if (IsKin) CheckIcon(p, "LivingWorld/World/KinCollection", stage);
+            else if (p.courier.stage == TripStage.Homeward)
+            {
+                Require(p.courier.contents.Count == 0, "Homeward courier still has cargo");
+                CheckIcon(p, "LivingWorld/World/Merchants", stage);
+            }
+            else CheckIcon(p, "LivingWorld/World/Courier", stage);
+        }
+
         private static void Fixtures()
         {
             selector = GenCommandLine.TryGetCommandLineArg("livingworld-courier", out string arg) ? arg : "suite";
@@ -113,8 +140,11 @@ namespace LivingWorld.Testing
             suite = selector == "suite";
             if (suite) selector = "long";
             AutoTest.Hourly.Add(Hourly);
+            AutoTest.Checks.Add(() => iconProblems);
             AutoTest.OnBegin.Add(() => Guard(() =>
             {
+                var tribute = new WorldParty { def = LWPartyDefOf.LW_Party, kind = LWPartyDefOf.LW_Tribute };
+                CheckIcon(tribute, "LivingWorld/World/Tribute", "tribute");
                 if (phase != "old") return;
                 Require(AutoTest.LoadSaveName != null && Comp.warDead.Count >= 3 && WorldParty.All.All(p => Read(p, "courier") == null), "missing legacy fixture");
                 Require(Comp.warDead.Count(r => WarDead.CarriedBy(r) != null) >= 2 && Comp.warDead.Any(r => WarDead.BodyOf(r)?.timeOfDeath != r.diedTick && WarDead.CarriedBy(r) != null),
@@ -132,6 +162,7 @@ namespace LivingWorld.Testing
                     AccessTools.Field(lord.LordJob.GetType(),"partyId").SetValue(lord.LordJob,-1);
                     Require((int)Read(lord.LordJob,"partyId") < 0, "orphan setup");
                 }
+                CheckTripIcon("save");
                 snapshot = Snapshot();
                 Trace("save " + snapshot);
             }));
@@ -141,6 +172,7 @@ namespace LivingWorld.Testing
                 if (failures.Count != 0) return;
                 Trace("reload " + Snapshot());
                 Require(snapshot == Snapshot(), "custody or progress changed across reload");
+                CheckTripIcon("reload");
                 returned = WarDead.StatReturned;
                 if (selector is "c07" or "suite")
                 {
@@ -1250,6 +1282,7 @@ namespace LivingWorld.Testing
             if (Party != null && Stage != lastStage)
             {
                 Trace("phase " + Snapshot());
+                CheckTripIcon("phase");
                 if (Stage == "Stopping" && !faulted && Party.courier.cleanup == CleanupAction.ReleaseLocal)
                     Trace("interrupted roster " + string.Join(" ", Party.courier.roster.Select(id =>
                     {
@@ -1401,6 +1434,8 @@ namespace LivingWorld.Testing
                 Trace($"pitch tile={p.Tile} home={Home.Tile} escape={escape} purse={p.silver}");
                 if (!escape) return;
                 Require(Stage == "BringingBack" && Couriers.Cargo(p.courier) == body, "escape lost custody");
+                // c05 can lose the body again before the next tick.
+                CheckTripIcon("escape");
                 p.StepForTest();
                 Require(Camps.StatAmbushed == before + 1, "standing reroll");
                 if (selector != "c05") return;

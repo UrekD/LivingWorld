@@ -195,7 +195,7 @@ internal static class AuditHChecks
         var hills = Enumerable.Range(0, surface.TilesCount).Select(i => surface[i].hilliness).ToArray();
         var zero = surface[0];
         var old = (zero.PrimaryBiome, comp.lastRenewalTick, LivingWorldMod.Stored.borders);
-        int previous = Renewal.LastCandidateCount;
+        int previous = Renewal.LastCandidateCount, arrivals = Renewal.StatArrivals;
         var factions = Find.FactionManager.AllFactionsListForReading;
         int n = factions.Count, leaders = factions.Count(f => f.leader != null);
         var def = DefDatabase<FactionDef>.AllDefs.First(d => d.minSettlementTemperatureChanceCurve == null && !d.hidden);
@@ -208,7 +208,7 @@ internal static class AuditHChecks
             {
                 clock.SetOffset((year - 2) * GenDate.TicksPerYear);
                 Check(Renewal.Arrive(comp, def) == null && comp.lastRenewalTick == SimClock.Now && factions.Count == n &&
-                    factions.Count(f => f.leader != null) == leaders, $"H2 exhausted year {year} changed factions {n}->{factions.Count} or leaders");
+                    factions.Count(f => f.leader != null) == leaders && Renewal.StatArrivals == arrivals, $"H2 exhausted year {year} arrivals delta={Renewal.StatArrivals - arrivals}, changed factions {n}->{factions.Count} or leaders");
             }
             zero.PrimaryBiome = BiomeDefOf.TemperateForest;
             zero.hilliness = Hilliness.Flat;

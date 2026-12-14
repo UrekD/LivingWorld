@@ -15,8 +15,9 @@ storyteller sends you comes from that world, and what you do feeds back into it.
 
 ## Screenshots
 
-These captures use test worlds. Some earlier tour shots show the Development toolbar. The six latest shots
-were captured with Development mode off.
+These screenshots show Living World v0.3.0 in test worlds with Development mode off; the movement
+map was retaken for v0.3.1 and shows its party icons.
+Some events and offers were staged for the tour. Select an image to see it at full size.
 
 | | |
 |---|---|
@@ -24,18 +25,22 @@ were captured with Development mode off.
 | World news ranked by significance | Open matters and local news |
 | ![Chronicle: Factions](docs/screenshots/chronicle-factions.png) | ![Chronicle: Markets](docs/screenshots/chronicle-markets.png) |
 | Faction profiles | Town stock pressure by commodity |
+| ![A breakaway faction's settlement preference](docs/screenshots/split-factions.png) | ![Parent and breakaway settlements on the world map](docs/screenshots/split-world-icons.png) |
+| The Homebound disposition on a breakaway's faction card | The breakaway's cyan town and its former rulers' purple towns |
 | ![Borders on the world map](docs/screenshots/world-borders.png) | ![War fronts overlay](docs/screenshots/world-war-fronts.png) |
-| Territory and trade roads | Recent battles and marching bands |
-| ![A war band on the world map](docs/screenshots/world-warband.png) | ![Settlement tab](docs/screenshots/world-settlement-tab-arms.png) |
-| A marching war band | Arms supplied by your colony |
-| ![Diplomacy dialog](docs/screenshots/diplomacy-dialog.png) | ![A town held as a tributary](docs/screenshots/world-tributary.png) |
-| Envoy missions | A free town paying tribute |
+| Faction territory around the colony | A contested border on the War fronts overlay |
+| ![Groups on the move overlay](docs/screenshots/movement-map.png) | ![A war band on the world map](docs/screenshots/world-warband.png) |
+| Groups on the move and their known destinations | A selected war band and its strength |
+| ![Settlement tab](docs/screenshots/world-settlement-tab-arms.png) | ![A town held as a tributary](docs/screenshots/world-tributary.png) |
+| Arms supplied by your colony | A free town paying tribute |
+| ![Diplomacy dialog](docs/screenshots/diplomacy-dialog.png) | ![A faction's towns on the Regional desk](docs/screenshots/comms-towns-list.png) |
+| Envoy missions | Nearby towns and their follow pins |
 | ![Road contract offer](docs/screenshots/world-road-contract.png) | ![Friends inside the walls](docs/screenshots/world-friends-inside.png) |
 | A paid road project | A former captive helps your assault |
 | ![Attack the besiegers](docs/screenshots/world-siege.png) | ![A town's peoples and its siege](docs/screenshots/world-town-peoples-siege.png) |
 | A caravan can attack the besiegers | A siege deadline, local faith and xenotypes |
-| ![Attack the bandit camp](docs/screenshots/world-bandit-camp.png) | |
-| A caravan can attack a bandit camp | |
+| ![Attack the bandit camp](docs/screenshots/world-bandit-camp.png) | ![Bandit camp frequency slider in Living World settings](docs/screenshots/settings-bandit-frequency.png) |
+| A caravan can attack a bandit camp | Adjusting how often bandit camps appear |
 | ![Option to request military aid](docs/screenshots/aid-call.png) | ![Request a trader from a town](docs/screenshots/request-trader.png) |
 | Option to request military aid | Choosing a trader's home town |
 | ![Ordering goods from a merchant](docs/screenshots/purchase-order.png) | ![A hostage offer](docs/screenshots/hostage-letter.png) |
@@ -50,18 +55,20 @@ were captured with Development mode off.
 | A bounty on a named warlord | Estimated medicine in the tribute preview |
 | ![Bringing a fallen warlord home](docs/screenshots/war-dead.png) | ![A parent's invitation on the People page](docs/screenshots/invite.png) |
 | Returning a warlord's body | Tracking a parent's invitation |
+| ![A trader's courier quote](docs/screenshots/courier-quote.png) | ![Asking kin to collect a body](docs/screenshots/courier-kin.png) |
+| Hiring a visiting trader to return the body | Asking kin to collect it for free |
 | ![Peace offer and faction news on the Regional desk](docs/screenshots/comms-peace-offer.png) | ![Introducing a colonist to a visitor](docs/screenshots/introduce-visitor.png) |
-| Staged example with a hostile faction | Staged example with a visiting merchant |
+| Offering peace by radio | Introducing a colonist to a merchant |
 | ![Call on radio colonist picker on a Chronicle Factions card](docs/screenshots/comms-call-on-radio.png) | ![Dated goodwill adjustments in Recent dealings on the Regional desk](docs/screenshots/comms-recent-dealings.png) |
-| Choosing a colonist to call (staged example) | Dated goodwill adjustments (staged example) |
+| Choosing a colonist to make the call | Dated goodwill adjustments |
 | ![Town memory and market advice](docs/screenshots/town-memory.png) | ![Records at a rebuilt town](docs/screenshots/place-resettled.png) |
-| Staged exchange followed by sack damage | Staged same-day destruction and resettlement |
+| A town grows after a caravan exchange | A town destroyed and rebuilt on the same day |
 | ![The world's legends: peoples and houses](docs/screenshots/chronicle-legends-world.png) | ![The world's legends: ages](docs/screenshots/chronicle-legends-world-ages.png) |
-| The world's legends: peoples, houses and falls | The ages of the world |
-| ![Landing anniversary recap in Region](docs/screenshots/landing-anniversary.png) | ![Order from town in a merchant's trade window](docs/screenshots/order-from-town.png) |
-| First-year recap from a 61-day run | Staged trader visit with seeded stock and dispatch |
-| ![A faction's towns on the Regional desk](docs/screenshots/comms-towns-list.png) | ![Faction tech settings](docs/screenshots/settings-faction-tech.png) |
-| Towns nearest your home, with follow pins (staged example) | Freeze faction tech or reset it to their kind's level |
+| Legends → The world · Peoples and houses | Legends → The world · Ages |
+| ![The world timeline with current grievances, holdings and ruins](docs/screenshots/chronicle-legends-world-now.png) | ![Landing anniversary recap in Region](docs/screenshots/landing-anniversary.png) |
+| Legends → The world · How past events affect the present | A second-year landing recap |
+| ![Order from town in a merchant's trade window](docs/screenshots/order-from-town.png) | ![Faction tech settings](docs/screenshots/settings-faction-tech.png) |
+| Ordering from a town during a trade visit | Freezing or resetting faction technology |
 
 ## What it does
 
@@ -99,6 +106,8 @@ were captured with Development mode off.
 - **Bandit camps.** A pirate town with fighters to spare may send a band to camp for six to ten days near your
   colony or a road. Reports give a sighting date, direction and rough strength. Camps may rob merchants, turn back
   travellers between towns and send outbound settlers home. Traders and visitors heading to your colony are spared.
+  If no band has set out for a nearby camp by the fallback day, a pirate town can send the first one
+  even when traders and visitors have filled their share of the map.
   Nearby robbery reports share the daily limit with siege messages. Towns may send a clearing party.
   Use *Attack the bandit camp* with a caravan. Loot appears when battle starts, even if you retreat.
   Breaking the camp earns a deed. *Bandit camp frequency* adjusts both launch chances and camp limits from 0× to 3×.
@@ -114,6 +123,7 @@ were captured with Development mode off.
   no breakaway formed or sent settlers. In one 300-year generated history, 78 breakaways formed and together
   founded 454 settlements.
 - **History before you land.** A new world can live through 0 to 100 years before landing (default 2).
+  Developer mode lets you enter up to 550 years. Generation can take several minutes.
   Generating 100 years takes about a minute, longer on large worlds. Adding Living World to a save where
   you've already landed skips prehistory, even on day one.
   Rulers age and die and heirs succeed them. The yearly chance of death starts at 45 and rises with age.
@@ -134,6 +144,7 @@ were captured with Development mode off.
   rivalrous.
 - **Roads:** towns that trade a lot build roads between them, paid from the treasury. Tribes build dirt roads, others
   stone. Abandoned roads may decay, as may routes whose builder or endpoints disappear or become enemies.
+  Finishing a gap with your caravan protects the link you build. Disused links built by towns can still wear down.
   A stretch shared by several routes keeps its protection while a route maintains it. Use *Build road…* on a
   caravan, then pick a tile up to 30 tiles away. A dirt road is work only; a stone road also needs 25 stone blocks
   per tile. In vanilla every road is equally fast, so the stone road is only for looks. A town joined to your colony
@@ -155,6 +166,9 @@ were captured with Development mode off.
 - Parties travel on the world map: merchants carrying goods between towns, war bands, envoys, settlers, travellers.
   Select a party to see its public destination, estimated travel time and cargo summary when available.
   Settler sites and camp missions stay private.
+- A **masked face** marks bandits on the road and in camp. Crossed swords mark other war bands, including
+  those sent to clear a camp. Tribute convoys carry a strongbox icon. A heart on a coffin marks kin collecting
+  a body, and a coffin with motion lines marks a hired courier.
 - **World traffic** defaults to **Busy**, including in older configurations without this setting. Quiet, Normal,
   Busy and Bustling scale peaceful launches by 0.5×, 1×, 2× and 3×. The factor multiplies merchant chances
   and scales the number of tries for traveller visits. Busy and Bustling also extend merchant reach by six
@@ -369,10 +383,11 @@ Settings cover trade, diplomacy, parties, learning and camps. Rulers, basic pris
 have no individual switch.
 
 - **Movement.** Choose *News → World map overlay → Groups on the move* or use the world map's overlay menu.
+  Look for the mask in the legend to find bandits. Party icons remain on the map when the overlay is off.
   The Development mode layer starts off and clears when you leave Movement or reload.
 - **Arrivals wait out a quarrel.** Turn this off to let arriving groups enter without waiting for their enemies to leave.
 - **Bandit camps.** The *Bandit camp frequency* slider runs from 0× to 3× in 0.25× steps. The default 1×
-  allows two bands near colonies and six worldwide. Available towns and party slots also limit launches.
+  allows two bands near colonies and six worldwide. The first overdue nearby camp can use a slot beyond the peaceful traffic limit, up to the overall party cap.
   At 0× new launches stop and existing bands continue. Uncheck *Bandit camps* to send them home.
   Storyteller raids keep their own schedule.
 - **Breakaways.** *Conquest and razing* governs new uprisings. Independent expansion requires
@@ -380,6 +395,9 @@ have no individual switch.
   restricts sites. Turning these settings off leaves existing colours and dispositions in place.
 - **Legends.** Switch between *The colony* and *The world* on **Chronicle → Legends**. The page has no separate
   toggle. *History before landing* sets how many years a new world simulates before you arrive.
+  Choose 0 to skip history. Developer mode adds an exact entry field and raises the limit from 100 to 550.
+  With developer mode off, a higher saved value stays stored and new worlds use 100 years. Moving the slider
+  replaces the saved value. Existing colonies keep their past.
 - **Markets.** *Dynamic market prices* also scales some traders' stock and is required for new aid requests.
 - **Technology.** Turn off *Factions learn new ages* to freeze progress. *Reset faction tech levels* returns
   each faction to its kind's age in the current save and leaves the checkbox unchanged.
@@ -519,7 +537,9 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `normal` | storyteller raid, trade caravan and visitors as world parties, market probe, recurring figures, roads (caravan-built and NPC), world overlays, trade-route planner, save/load |
 | `history` | 10 years of pre-landing history with yearly balance lines |
 | `history-long` | 300 years of pre-landing history: falls, ruler deaths, collapses, tech loss and regain, the biggest faction's share, legends that outlive the chronicle's pruning, no dead ruler in office (`LIVINGWORLD_SEED`, `LIVINGWORLD_HISTORY_YEARS`) |
-| `history-limit` | history of any length is safe: the `Never` stamps of the cooldowns, the 500-year clamp, the history scope |
+| `history-limit` | 550-year limit, clock bounds, real save keys, cooldowns, elapsed-time readers and history scope |
+| `history-start` | fresh worlds with `LIVINGWORLD_HL_CASE=off`, `on` or `zero` use 100, 501 or 0 years through reload. Pass `-livingworld-loadsave=name` for a paused save comparison and first-tick replay check |
+| `settings` | History lengths and bandit camp rates through settings save and reload, camp launch limits and lifecycle |
 | `deephistory` | the cases of the long history on a landed world: the chance of death, the per-kind fall rule and the client exception, ruler death in history and in play with no leaderless or dead-led faction, a forced collapse, eras, ages at the landing, legend text and culling, save/load of the new fields |
 | `arrivals` | held merchants and visitors, invitations, reunion ownership, and save/load |
 | `hospitality` | travelling guests, guest decisions, and invitations under Hospitality |
@@ -547,6 +567,13 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `upgrade` | `tools/upgrade-check.sh [--days N] <old package>`: a save an earlier release made, and every long-played golden save under `.work/golden-saves/` (not committed), loads from the main menu (`-livingworld-loadsave=name`) and plays N days (default 15) in this build, with the checks of an upgrade |
 | `stress` | full planet (about 900 settlements): performance per in-game day |
 | `uitour` | `tools/uitour.sh`: windowed run with a screenshot of every page |
+
+Run `tools/uitour.sh -livingworld-tour-focus=history-limits` for the settings dialogs and long Wars rows.
+The `movement-300` tour logs the graphics device. Hardware runs require natural cache hits and enforce
+p95 limits of 3 ms for sampled frames and 0.25 ms for cached frames. On llvmpipe, lavapipe, softpipe
+or SwiftShader a frame can outlast the sampling period. Those runs observe the same number of static
+repaints, log actual cache hits and report timing as informational. Both paths check distinct frames,
+layer submissions, uploads, allocations and completion.
 
 Run `LIVINGWORLD_TOUR_CAPTURE=1 tools/uitour.sh` to switch Development mode off after startup for gallery screenshots.
 

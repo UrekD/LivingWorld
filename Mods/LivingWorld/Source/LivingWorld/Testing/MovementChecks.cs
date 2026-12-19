@@ -19,13 +19,22 @@ internal static class MovementChecks
     private static PlanetLayer Surface => Find.WorldGrid.Surface;
     private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
     private static int Tick => Find.TickManager.TicksGame;
+    // Test-only knob (orbit fixture fix, run 1961de58860b): 1 makes every projection onto a non-Surface
+    // layer land on the first one, staging a world too coarse for two fixture tiles to differ - it keeps
+    // the movement-orbit SKIP path testable on worlds whose orbit layer is fine enough for a real pair.
+    private static readonly bool CollapseProjections =
+        Environment.GetEnvironmentVariable("LIVINGWORLD_MOVEMENT_ORBIT_COLLAPSE") == "1";
 
     internal static void Register()
     {
+        // v0.4 4.6 C1 census rides the canonical two 30-day Movement runs (movement-view.md:44-46):
+        // life plan + LIVINGWORLD_MOVEMENT_CENSUS=1, alongside the traffic census.
         if (AutoTest.Plan == "life" && Environment.GetEnvironmentVariable("LIVINGWORLD_MOVEMENT_CENSUS") == "1")
         {
             AutoTest.Hourly.Add(Census);
             AutoTest.Checks.Add(CensusReport);
+            AutoTest.Hourly.Add(SiegeCensusHour);
+            AutoTest.Checks.Add(SiegeCensusReport);
         }
         if (AutoTest.Plan != "movement") return;
         AutoTest.OnBegin.Add(() => Case(1, Settings));
@@ -41,12 +50,18 @@ internal static class MovementChecks
             Case(4, DebugRecords);
             Case(5, Reload);
             Case(6, Scale);
+            Case(7, Emphasis);
+            Case(8, PausedNearTiles);
+            Case(9, RowClicks);
         });
+        // v0.4 4.6 C1 census: exact eligible Region rows with a public marker over the run's hours; observational only.
+        AutoTest.Hourly.Add(SiegeCensusHour);
+        AutoTest.Checks.Add(SiegeCensusReport);
         AutoTest.Checks.Add(() =>
         {
-            if (passed == 6) Prepare();
-            Log.Message($"{Tag}cases={passed}/6");
-            if (passed != 6 && failures.Count == 0) failures.Add("movement coverage incomplete");
+            if (passed == 9) Prepare();
+            Log.Message($"{Tag}cases={passed}/9");
+            if (passed != 9 && failures.Count == 0) failures.Add("movement coverage incomplete");
             return failures;
         });
     }
@@ -110,6 +125,7 @@ internal static class MovementChecks
     internal sealed class Fixture : IDisposable
     {
         internal readonly Settlement A, B, Far;
+        internal readonly Settlement[] Towns;
         internal readonly List<WorldObject> Groups = new();
         private readonly List<Pawn> pawns = new();
         private readonly List<Thing> engines = new();
@@ -118,6 +134,7 @@ internal static class MovementChecks
         private readonly Invitation invitation = Comp.invitation;
         private readonly List<PendingRevenge> revenge = Comp.revenge;
         private readonly List<PendingRefugees> refugees = Comp.refugees;
+        private readonly List<TributaryRecord> tributaries = new(Comp.tributaries);
         private readonly int start = Tick;
         internal Fixture()
         {
@@ -130,6 +147,39 @@ internal static class MovementChecks
             Require(trading.Length >= 2, "SKIP need two public merchant destinations");
             B = trading.First();
             Far = trading.Last();
+            Towns = towns;
+            inFixture++;
+        }
+
+        /// <summary>v0.4 orbit fixture fix (run 1961de58860b): the flight fixture needs two surface tiles
+        /// whose projections onto the flight's layer differ, but on a world whose orbit layer is coarser
+        /// than the surface every tile can fall onto one orbit tile (the user's PC fast tour failed step 88
+        /// that way: A and B projected onto the same orbit tile). Search the fixture's own tiles
+        /// deterministically - the towns nearest the colony first, then the colony tile - no RNG; false when
+        /// every candidate collapses onto one tile, which callers must then SKIP loudly, never fail on.</summary>
+        internal bool TryProjectedPair(PlanetLayer layer, out PlanetTile from, out PlanetTile to)
+        {
+            from = to = default;
+            var seen = new List<PlanetTile>();
+            foreach (PlanetTile tile in Candidates())
+            {
+                PlanetTile projected = layer == Surface ? tile : layer.GetClosestTile_NewTemp(tile);
+                if (!Invitations.TryTile(projected, out var l) || l != layer) continue;
+                if (CollapseProjections && layer != Surface && seen.Count > 0) projected = seen[0];
+                if (seen.Contains(projected)) continue;
+                seen.Add(projected);
+                if (seen.Count == 2) { from = seen[0]; to = seen[1]; return true; }
+            }
+            return false;
+        }
+
+        private IEnumerable<PlanetTile> Candidates()
+        {
+            yield return A.Tile;
+            yield return B.Tile;
+            yield return Far.Tile;
+            foreach (var t in Towns) yield return t.Tile;
+            if (Find.CurrentMap != null) yield return Find.CurrentMap.Tile;
         }
 
         internal WorldParty Party(PartyKindDef kind, byte mission = 0, Settlement goal = null, Faction faction = null)
@@ -164,9 +214,9 @@ internal static class MovementChecks
         internal WorldObject Flight(string defName, PlanetLayer layer)
         {
             var def = DefDatabase<WorldObjectDef>.GetNamed(defName);
-            PlanetTile from = layer == Surface ? A.Tile : layer.GetClosestTile_NewTemp(A.Tile);
-            PlanetTile to = layer == Surface ? B.Tile : layer.GetClosestTile_NewTemp(B.Tile);
-            Require(Invitations.TryTile(from, out var l) && l == layer && Invitations.TryTile(to, out l) && l == layer && to != from, "flight projection");
+            // v0.4 orbit fixture fix: the premise is a pair whose projections onto the flight's layer differ.
+            Require(TryProjectedPair(layer, out PlanetTile from, out PlanetTile to),
+                $"SKIP no two fixture tiles project onto different {layer.Def.defName} tiles on this world");
             WorldObject obj;
             if (def == WorldObjectDefOf.Gravship)
             {
@@ -202,9 +252,11 @@ internal static class MovementChecks
 
         public void Dispose()
         {
+            inFixture--;
             owner.revenge = revenge;
             owner.refugees = refugees;
             owner.invitation = invitation;
+            owner.tributaries = tributaries;
             foreach (var c in Groups.OfType<Caravan>())
                 foreach (var pawn in pawns)
                     if (c.ContainsPawn(pawn)) c.RemovePawn(pawn);
@@ -317,8 +369,13 @@ internal static class MovementChecks
         {
             f.Flight("PassengerShuttle", Surface);
             var orbit = Find.WorldGrid.PlanetLayers.Values.OfType<OrbitLayer>().First();
-            f.Flight("Gravship", orbit);
-            f.Flight("Gravship", orbit);
+            if (f.TryProjectedPair(orbit, out _, out _))
+            {
+                f.Flight("Gravship", orbit);
+                f.Flight("Gravship", orbit);
+            }
+            else
+                Log.Message(Tag + $"SKIP orbit flights: every fixture tile projects onto one {orbit.Def.defName} tile on this world - the orbit layer is too coarse for the flight fixture");
         }
         else Log.Message(Tag + "SKIP Odyssey unavailable");
         Probe(string.Join(",", f.Groups.Select(o => o.def.defName)) + " .25/.75", "no flight markers or validated flight jumps");
@@ -608,6 +665,397 @@ internal static class MovementChecks
         Log.Message($"{Tag}300 vertices={g.Vertices.Count} batches={g.Batches.Count}");
     }
 
+    // v0.4 4.6 C1: brief siege emphasis. One live eligible siege band among 300 merchants; gate, selection and clock injected;
+    // CPU geometry only (counts, connectors, ring vertices); expiry between samples, hidden objects, debug/mode toggles,
+    // layer swap, deselect, despawn, same-ID replacement, reorder, owner change, reload, camp/clearing exclusion, arm deadline.
+    private static void Emphasis()
+    {
+        using var f = new Fixture();
+        var parties = Enumerable.Range(0, 300).Select(_ => f.Party(LWPartyDefOf.LW_Merchants, goal: f.Far)).ToArray();
+        var enemy = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x =>
+            !x.Hidden && !x.defeated && FactionState.IsSimulated(x) && x.HostileTo(f.B.Faction));
+        Require(enemy != null, "SKIP need a hostile siege attacker");
+        var siege = f.Party(LWPartyDefOf.LW_WarBand, faction: enemy);
+        siege.siegeUntilTick = Tick;
+        siege.siegeFactionId = f.B.Faction.loadID; // a live AddSieges row at B (Besieging => PublicGoal)
+        var camp = f.Party(LWPartyDefOf.LW_WarBand, Camps.Camp);
+        var clear = f.Party(LWPartyDefOf.LW_WarBand, Camps.ClearCamp);
+        var matter = new Matter { kind = MatterKind.Siege, sortId = siege.ID, target = new GlobalTargetInfo(siege) };
+        // B is held by the colony, so the march is genuinely relevant (Relevant → HeldFor) and Build carries the row.
+        Comp.tributaries.Add(new TributaryRecord { settlementId = f.B.ID, state = TributaryState.Held, townName = f.B.Label });
+        Require(OpenMatters.Build(Tick).Any(m => m.kind == MatterKind.Siege && m.sortId == siege.ID), "no eligible Region row");
+        Require(MovementOverlay.SiegeRowCurrent(matter, Tick) == siege, "recheck rejected the live band");
+        Require(MovementOverlay.SiegeRowCurrent(new Matter { kind = MatterKind.Siege, sortId = siege.ID + 1, target = matter.target }, Tick) == null, "stale id accepted");
+        Require(MovementOverlay.SiegeRowCurrent(new Matter { kind = MatterKind.Siege, sortId = camp.ID, target = new GlobalTargetInfo(camp) }, Tick) == null, "camp accepted");
+        Require(MovementOverlay.SiegeRowCurrent(new Matter { kind = MatterKind.Siege, sortId = clear.ID, target = new GlobalTargetInfo(clear) }, Tick) == null, "clearing accepted");
+        Probe("eligible Region rows rechecked at click", "300 merchants + camp + clearing present");
+
+        var check = new Sample(Surface);
+        var s = check.S;
+        int index = s.IndexOf(siege, false);
+        Require(index >= 0, "siege band has no public row");
+        Vector3[] Slice(MovementRange r) => check.G.Vertices.GetRange(r.FirstVertex, r.MarkerVertices).ToArray();
+        Vector3[] RingAt(int row) => Slice(check.G.Ranges.Single(r => !r.Debug && r.Row == row));
+        s.Highlight(siege, check.Now);
+        Require(s.PaintedIndex == -1, "painted before the first refresh");
+        var baseRanges = check.G.Ranges.ToArray();
+        var baseSlices = baseRanges.Where(r => !r.Debug).ToDictionary(r => r.Row, Slice);
+
+        Find.WorldSelector.Select(siege, playSound: false);
+        s.Refresh(check.Gate, check.Now + .05);
+        check.G.BuildIfChanged(s, check.Gate, new(1, .1f, 1));
+        Require(check.G.GeometryProblem() == null, check.G.GeometryProblem());
+        // v0.4 review 28: a steady warmed measurement — the painted state has to settle over repeated repaints,
+        // not be read off one sample. v0.4 N16: the clock is held at +1 second for the stability loop - a fixed
+        // origin advanced by 0.05 s per sample reaches the +4 s expiry at sample 80, so the only state that could
+        // stay stable for 120 samples was -1 - and the target index is required on every sample. The independent
+        // expiry checks below are unchanged.
+        int painted = s.PaintedIndex;
+        int stable = 0;
+        double hold = check.Now + 1; // v0.4 N16: hold the clock inside the +4 s expiry for the whole loop
+        for (int k = 0; k < 120; k++)
+        {
+            s.Refresh(check.Gate, hold);
+            check.G.BuildIfChanged(s, check.Gate, new(1, .1f, 1));
+            Require(s.PaintedIndex == index, $"emphasis lost its target at stability sample {k} (painted={s.PaintedIndex})");
+            stable = s.PaintedIndex == painted ? stable + 1 : 0;
+            painted = s.PaintedIndex;
+        }
+        Require(stable == 120 && s.PaintedIndex == index, $"emphasis never reached a steady painted state (stable={stable})");
+        Require(Find.WorldSelector.IsSelected(siege), "selection lost during the steady measurement");
+        var ranges = check.G.Ranges.ToArray();
+        Require(ranges.Length == baseRanges.Length, "range count changed");
+        int emphasised = 0;
+        for (int i = 0; i < ranges.Length; i++)
+        {
+            var b = baseRanges[i];
+            Require(ranges[i].Debug == b.Debug && ranges[i].Row == b.Row && ranges[i].Batch == b.Batch
+                && ranges[i].MarkerVertices == b.MarkerVertices && ranges[i].DashCount == b.DashCount
+                && ranges[i].DotVertices == b.DotVertices, $"counts changed at {i}");
+            if (b.Debug) continue;
+            bool same = Slice(ranges[i]).SequenceEqual(baseSlices[b.Row]);
+            Require(same == (b.Row != index), $"ring mismatch at {i}");
+            if (!same) emphasised++;
+        }
+        Require(emphasised == 1, "widened more than the one ring");
+
+        // Expiry between samples: armed 4 real seconds earlier; a refresh past expiry inside the cadence invalidates without resampling.
+        s.Highlight(siege, 100);
+        s.Refresh(check.Gate, 103.99);
+        Require(s.PaintedIndex == index, "not painted at 103.99");
+        long rev = s.GeometryRevision, samples = s.Samples;
+        s.Refresh(check.Gate, 104.05);
+        Require(s.Samples == samples && s.GeometryRevision == rev + 1 && s.PaintedIndex == -1, "expiry between samples");
+        check.G.BuildIfChanged(s, check.Gate, new(1, .1f, 1));
+        Require(RingAt(index).SequenceEqual(baseSlices[index]), "ring did not shrink back");
+
+        // Hidden objects: drawWorldObjects off clears the emphasis even while armed and selected.
+        s.Highlight(siege, 200);
+        s.Refresh(check.Gate, 200);
+        Require(s.PaintedIndex == index, "not painted for hide");
+        var oldDraw = DebugViewSettings.drawWorldObjects;
+        try
+        {
+            DebugViewSettings.drawWorldObjects = false;
+            s.Refresh(check.Gate, 200.05);
+            Require(s.PaintedIndex == -1, "hidden objects kept emphasis");
+        }
+        finally { DebugViewSettings.drawWorldObjects = oldDraw; }
+
+        // Debug toggle: public emphasis survives; the debug pass never carries it.
+        s.Highlight(siege, 300);
+        s.Refresh(check.Gate, 300);
+        Require(s.PaintedIndex == index, "not painted for debug");
+        s.SetDebug(false);
+        s.Refresh(check.Gate, 300.05);
+        Require(s.PaintedIndex == index && !s.ShowDebug, "debug toggle dropped public emphasis");
+        s.SetDebug(true);
+        s.Refresh(check.Gate, 300.1);
+        Require(s.PaintedIndex == index, "debug restore dropped emphasis");
+
+        // Mode exit: Reset clears the binding (WorldOverlay's removal path calls it).
+        s.Reset();
+        Require(s.PaintedIndex == -1 && s.HighlightedIndex(check.Gate, 301) == -1, "reset kept emphasis");
+
+        // v0.4 N25: a Reset empties the objects index and an inactive refresh never builds it; a click landed before
+        // the first active sample must survive an inactive refresh (pending focus judged by live holder membership and
+        // expiry only) and paint on the first active one. Reset -> click -> inactive refresh -> active refresh.
+        s.Reset();
+        s.Highlight(siege, 302);
+        var inactive = new MovementGate(Surface, false, true, true, LivingWorldMod.Stored.mapDetail);
+        s.Refresh(inactive, 302.05);
+        Require(s.PaintedIndex == -1, "N25: an inactive refresh resolved a pending focus without a sample");
+        s.Refresh(check.Gate, 302.1);
+        Require(s.PaintedIndex == index, $"N25: pending focus dropped before the first active sample (painted={s.PaintedIndex})");
+
+        // Layer swap: leaving the sampled layer clears and never re-emphasises on return.
+        var orbit = Find.WorldGrid.PlanetLayers.Values.FirstOrDefault(l => l != Surface);
+        Require(orbit != null, "SKIP need a second layer");
+        s.Highlight(siege, 400);
+        s.Refresh(check.Gate, 400);
+        Require(s.PaintedIndex == index, "not painted for layer");
+        s.Refresh(s.ReadGate(orbit, true), 400.05);
+        Require(s.PaintedIndex == -1, "layer swap kept emphasis");
+        s.Refresh(check.Gate, 400.1);
+        Require(s.PaintedIndex == -1, "emphasis returned after layer swap");
+
+        // Deselect keeps the existing overlay selection behaviour: no selection, no emphasis.
+        s.Highlight(siege, 500);
+        s.Refresh(check.Gate, 500);
+        Require(s.PaintedIndex == index, "not painted for deselect");
+        Find.WorldSelector.Deselect(siege);
+        long rev2 = s.GeometryRevision;
+        s.Refresh(check.Gate, 500.05);
+        Require(s.GeometryRevision == rev2 + 1 && s.PaintedIndex == -1, "deselect kept emphasis");
+        Find.WorldSelector.Select(siege, playSound: false);
+
+        // Despawn then a same-ID replacement: the holder map refuses the new instance.
+        s.Highlight(siege, 600);
+        s.Refresh(check.Gate, 600);
+        Require(s.PaintedIndex == index, "not painted for despawn");
+        siege.Destroy();
+        s.Refresh(check.Gate, 600.05);
+        Require(s.PaintedIndex == -1, "despawn kept emphasis");
+        var replace = f.Party(LWPartyDefOf.LW_WarBand, faction: enemy);
+        // The tracker keys on the ID at Add time, so swap the ID before re-registering.
+        Find.WorldObjects.Remove(replace);
+        replace.ID = siege.ID;
+        Find.WorldObjects.Add(replace);
+        replace.siegeUntilTick = Tick;
+        replace.siegeFactionId = f.B.Faction.loadID;
+        s.Refresh(check.Gate, 601);
+        int rIdx = s.IndexOf(replace, false);
+        Require(rIdx >= 0 && s.PaintedIndex == -1,
+            $"replacement emphasised: idx={rIdx} painted={s.PaintedIndex} spawned={replace.Spawned} destroyed={replace.Destroyed} pos={replace.TryMovementPosition(out _)}");
+
+        // Reorder: parties[0] despawns before the emphasised one; the index resolves afresh, no saved ordinal.
+        int before = s.IndexOf(replace, false);
+        Find.WorldSelector.Select(replace, playSound: false);
+        s.Highlight(replace, 700);
+        s.Refresh(check.Gate, 700);
+        Require(before >= 0 && s.PaintedIndex == before, "not painted for reorder");
+        parties[0].Destroy();
+        s.Refresh(check.Gate, 701);
+        Require(s.IndexOf(replace, false) == before - 1 && s.PaintedIndex == before - 1, "reorder lost the emphasis");
+
+        // Owner change: the bound instance changing faction clears the emphasis.
+        var ownerBand = f.Party(LWPartyDefOf.LW_WarBand, faction: enemy);
+        ownerBand.siegeUntilTick = Tick;
+        ownerBand.siegeFactionId = f.B.Faction.loadID;
+        Find.WorldSelector.Select(ownerBand, playSound: false);
+        s.Highlight(ownerBand, 800);
+        s.Refresh(check.Gate, 800);
+        int oi = s.IndexOf(ownerBand, false);
+        Require(oi >= 0 && s.PaintedIndex == oi, "not painted for owner");
+        ownerBand.SetFaction(Faction.OfPlayer);
+        s.Refresh(check.Gate, 800.05);
+        Require(s.PaintedIndex == -1, "owner change kept emphasis");
+
+        // Camp and clearing bands: never emphasised, even selected and whatever the click says.
+        Find.WorldSelector.Select(camp, playSound: false);
+        s.Highlight(camp, 900);
+        s.Refresh(check.Gate, 900);
+        Require(s.PaintedIndex == -1 && s.HighlightedIndex(check.Gate, 900.05) == -1, "camp band emphasised");
+        Find.WorldSelector.Select(clear, playSound: false);
+        s.Highlight(clear, 901);
+        s.Refresh(check.Gate, 901.05);
+        Require(s.PaintedIndex == -1, "clearing band emphasised");
+        s.Highlight(null, 902);
+        Require(s.PaintedIndex == -1, "null highlight kept emphasis");
+
+        // Arm deadline: a jump that lands after the deadline does not arm (the click path's honest window).
+        Find.WorldSelector.Select(replace, playSound: false);
+        Require(MovementOverlay.ArmSelected(replace, replace.ID, 950, 954), "arm rejected inside deadline");
+        Require(!MovementOverlay.ArmSelected(replace, replace.ID, 955, 954), "arm accepted past deadline");
+        Require(!MovementOverlay.ArmSelected(replace, replace.ID + 1, 950, 954), "arm accepted wrong id");
+        Find.WorldSelector.Deselect(replace);
+        Require(!MovementOverlay.ArmSelected(replace, replace.ID, 950, 954), "arm accepted unselected");
+        Find.WorldSelector.Select(replace, playSound: false);
+
+        // v0.4 review 28: Reset gives a fresh snapshot epoch, not a world reload — the real reload cycle is the
+        // plan's BeforeSave/AfterReload, and Case 7 (Emphasis) runs inside AfterReload. This assertion checks the
+        // epoch-reset semantics only.
+        s.Reset();
+        Require(s.PaintedIndex == -1, "reload kept emphasis");
+    }
+
+    /// <summary>Fix round 2 N5: the near-goal set must come from the sample being committed. The first sample after a
+    /// Reset while paused saw the previous (empty) sample on the old order, so a goal that just came near lost its
+    /// connector line and the geometry key never rebuilt it (paused positions do not change).</summary>
+    private static void PausedNearTiles()
+    {
+        var settings = LivingWorldMod.Stored;
+        var savedDetail = settings.mapDetail;
+        try
+        {
+            Require(Layer() != null, "no movement draw layer");
+            var S = Layer().Snapshot;
+            PlanetTile home = Neighbourhood.Home?.Tile ?? PlanetTile.Invalid;
+            Require(home.Valid, "SKIP the colony home tile is not set");
+            float radius = Neighbourhood.RadiusNoStore(home, Tuning.T.newsNearRange);
+            using var f = new Fixture();
+            // v0.4 M8 diagnosis: a row only carries a destination when the party's goal is its public goal - a
+            // town on another tile than the party (MovementOverlay.Describe) of a faction the party's faction is
+            // not hostile to (WorldParty.HasPublicGoal). The old picker took the first named public town within
+            // the radius, so on a world whose first such town is a hostile faction's (the local v0.4 rerun:
+            // Gasqusqua hostile to the colony's nearest town's Refugee Empire) the row's destination was honestly
+            // Invalid (-1,0) and the case failed. Pick a town that can be the party's public goal; stage one
+            // beside the colony when none exists within the radius.
+            Settlement near = null;
+            foreach (Settlement t in Find.WorldObjects.Settlements)
+                if (t is { Spawned: true, HasName: true } && t.Faction is { Hidden: false } && t.Tile.Layer == home.Layer
+                    && t.Tile != f.A.Tile && !f.A.Faction.HostileTo(t.Faction)
+                    && Find.WorldGrid.ApproxDistanceInTiles(home, t.Tile) <= radius) { near = t; break; }
+            if (near == null)
+            {
+                // Fix round 3 N26: stage the public nearby goal instead of skipping — a skipped case must never
+                // count as a pass. The staged town dies with the fixture.
+                var neighbors = new List<PlanetTile>();
+                home.Layer.GetTileNeighbors(home, neighbors);
+                PlanetTile spot = default;
+                foreach (PlanetTile t in neighbors)
+                    if (!Find.WorldObjects.AnySettlementAt(t) && Find.WorldReachability.CanReach(t, home)) { spot = t; break; }
+                Require(spot != default(PlanetTile), "SKIP no free tile beside the colony to stage the neighbourhood goal on");
+                // The product's founding path: a hand-made settlement has no seeded economy, so CompSettlementLife.Active
+                // (and with it Owned/HasPublicGoal) is false and it could never read as the party's public goal.
+                Settlement staged = SettlementOps.Found(f.A.Faction, spot, 100f);
+                f.Groups.Add(staged);
+                Require(staged is { Spawned: true, HasName: true } && !staged.Faction.Hidden && staged.Tile.Layer == home.Layer
+                    && Find.WorldGrid.ApproxDistanceInTiles(home, staged.Tile) <= radius,
+                    "the staged neighbourhood town does not read as a public nearby goal");
+                near = staged;
+                Log.Message($"{Tag}M8 fixture: staged the neighbourhood goal {staged.Label} at {spot} (no usable named public town existed within the {radius:F1}-tile radius)");
+            }
+            var party = f.Party(LWPartyDefOf.LW_Merchants, goal: near);
+            Require(party.PublicGoal, "the near town is not the merchant's public goal - the case's premise is broken");
+            var keepsExtra = AccessTools.Method(typeof(MovementOverlay), "ColonyKeepsExtra");
+            Require(keepsExtra != null, "the colony extra-mark filter is missing (fix 06 is not implemented)");
+            settings.mapDetail = MapDetailLevel.ColonyFocused;
+            S.Reset(); // the first sample after a reset: the near set must be built from the rows this sample commits
+            S.Refresh(S.ReadGate(Surface, true), 0.5);
+            int index = S.IndexOf(party, false);
+            Require(index >= 0, "the staged merchant is missing from the first sample after Reset");
+            var row = S.Entries[index];
+            Require(row.Destination == near.Tile, $"the goal is not the near town ({row.Destination} vs {near.Tile})");
+            Require((bool)keepsExtra.Invoke(S, new object[] { row }),
+                "fix N5: the first sample after Reset sees an empty near set - the near goal lost its connector mark");
+            Log.Message($"{Tag}fixture M8: the first paused sample after Reset kept the near goal {near.Label}");
+        }
+        finally { settings.mapDetail = savedDetail; }
+    }
+
+    /// <summary>v0.4 N31: the Region page's real row-click handler (Page_Region.ClickMatterTarget, extracted from the
+    /// draw path) drives the item-20 behaviour: a stale siege row is refused and clears the old focus without jumping,
+    /// an unrelated row jumps to its target and clears the old focus too, a failed arm clears the old focus and escapes
+    /// the source tab in Movement mode only - outside it a siege click keeps the source tab.</summary>
+    private static void RowClicks()
+    {
+        using var f = new Fixture();
+        var enemy = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x =>
+            !x.Hidden && !x.defeated && FactionState.IsSimulated(x) && x.HostileTo(f.B.Faction));
+        Require(enemy != null, "SKIP need a hostile siege attacker");
+        var siege = f.Party(LWPartyDefOf.LW_WarBand, faction: enemy);
+        siege.siegeFactionId = f.B.Faction.loadID;
+        siege.siegeUntilTick = Tick;
+        // v0.4 N31: B held as a tributary so Sieges.Relevant accepts the band (the tour's StageSiegeBand shape);
+        // the Fixture's Dispose puts the tributary list back.
+        Comp.tributaries.Add(new TributaryRecord { settlementId = f.B.ID, state = TributaryState.Held, townName = f.B.Label });
+        int tick = Tick;
+        Matter row = OpenMatters.Build(tick).FirstOrDefault(m => m.kind == MatterKind.Siege && m.sortId == siege.ID);
+        Require(row != null, "SKIP the staged siege produced no Region row");
+        var page = new Page_Region();
+        var s = Layer().Snapshot;
+        Require(s != null, "no movement snapshot");
+        // Paint a real focus on the siege band (selected, shown, in the sample): every click below must clear it.
+        s.Reset();
+        s.Refresh(s.ReadGate(Surface, true), 900);
+        int idx = s.IndexOf(siege, false);
+        Require(idx >= 0, "the staged siege band is missing from the sample");
+        Find.WorldSelector.Select(siege, playSound: false);
+        s.Highlight(siege, 901);
+        s.Refresh(s.ReadGate(Surface, true), 901.05);
+        Require(s.PaintedIndex == idx, "the pre-set focus did not paint");
+        var witness = f.A;
+        try
+        {
+            // 1) Movement mode, stale siege row: the band stops being a march (phase off Outbound), the click is
+            // refused - the old focus clears, nothing jumps (the witness stays selected) and the source tab is kept
+            // (the refusal returns first).
+            Find.WorldSelector.Select(witness, playSound: false);
+            Find.MainTabsRoot.SetCurrentTab(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle"), playSound: false);
+            Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null, "the Chronicle tab did not open as the source");
+            var savedPhase = siege.phase;
+            siege.phase = PartyPhase.Returning;
+            try { page.ClickMatterTarget(row, tick); }
+            finally { siege.phase = savedPhase; }
+            Require(s.PaintedIndex == -1, "a stale siege row did not clear the old focus");
+            Require(Find.WorldSelector.IsSelected(witness), "a refused stale row jumped to the band");
+            Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null, "a refused stale row escaped the source tab");
+            // 2) Movement mode, unrelated row: the click jumps to its target and clears the old focus too.
+            s.Highlight(siege, 902);
+            s.Refresh(s.ReadGate(Surface, true), 902.05);
+            Require(s.PaintedIndex == idx, "the pre-set focus did not paint for the unrelated click");
+            var unrelated = new Matter { kind = MatterKind.Abroad, sortId = f.B.ID, target = new GlobalTargetInfo(f.B) };
+            page.ClickMatterTarget(unrelated, tick);
+            Require(s.PaintedIndex == -1, "an unrelated row did not clear the old focus");
+            Require(Find.WorldSelector.SingleSelectedObject == f.B, "an unrelated row did not jump to its target");
+            // 3) Movement mode, failed arm: the injected fault (the band cannot be selected) makes the arm gate refuse;
+            // the old focus clears and the source tab is escaped - the escape only the emphasis path performs.
+            Find.WorldSelector.ClearSelection();
+            Find.WorldSelector.Select(siege, playSound: false);
+            s.Highlight(siege, 903);
+            s.Refresh(s.ReadGate(Surface, true), 903.05);
+            Require(s.PaintedIndex == idx, "the pre-set focus did not paint for the failed-arm click");
+            Find.WorldSelector.Deselect(siege); // the jump cannot re-select it: the arm must fail
+            bool wasSelectable = siege.def.selectable;
+            try
+            {
+                siege.def.selectable = false;
+                double real = Time.realtimeSinceStartupAsDouble;
+                Require(!MovementOverlay.ArmSelected(siege, siege.ID, real, real + MovementOverlay.HighlightSeconds),
+                    "the arm gate accepted the unselectable band (the injected fault did not fire)");
+                page.ClickMatterTarget(row, tick);
+                Require(s.PaintedIndex == -1, "a failed arm kept the old focus");
+                Require(!Find.WorldSelector.IsSelected(siege), "the failed-arm click selected the band anyway");
+                Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() == null,
+                    "a failed arm in Movement mode did not escape the source tab");
+            }
+            finally { siege.def.selectable = wasSelectable; }
+            // 4) Outside Movement mode: a stale refusal still clears the focus and keeps the source tab, and a live
+            // siege row click keeps it too (the escape only happens where the emphasis is drawn). The focus is painted
+            // while the mode is still on - the emphasis is only drawn and resolved there - then the mode goes off.
+            var settings = LivingWorldMod.Stored;
+            var wasMode = settings.overlayMode;
+            try
+            {
+                Find.WorldSelector.Select(siege, playSound: false);
+                s.Highlight(siege, 904);
+                s.Refresh(s.ReadGate(Surface, true), 904.05);
+                Require(s.PaintedIndex == idx, "the pre-set focus did not paint before the mode switch");
+                settings.overlayMode = WorldOverlayMode.Off;
+                Find.MainTabsRoot.SetCurrentTab(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle"), playSound: false);
+                Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null, "the Chronicle tab did not reopen as the source");
+                siege.phase = PartyPhase.Returning;
+                try { page.ClickMatterTarget(row, tick); }
+                finally { siege.phase = savedPhase; }
+                Require(s.PaintedIndex == -1, "a stale row outside Movement did not clear the old focus");
+                Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null,
+                    "a stale row outside Movement escaped the source tab");
+                page.ClickMatterTarget(row, tick);
+                Require(Find.WorldSelector.SingleSelectedObject == siege, "a live siege row outside Movement did not jump to the band");
+                Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null,
+                    "a siege click outside Movement escaped the source tab");
+            }
+            finally { settings.overlayMode = wasMode; }
+        }
+        finally
+        {
+            if (Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null)
+                Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+            Find.WorldSelector.ClearSelection();
+        }
+    }
+
     private static void Prepare()
     {
         var settings = LivingWorldMod.Stored;
@@ -641,6 +1089,7 @@ internal static class MovementChecks
         private readonly PlanetLayer layer;
         private double time;
         internal MovementGate Gate => S.ReadGate(layer, true);
+        internal double Now => time;
         internal Sample(PlanetLayer layer, MovementOverlay existing = null, bool debug = true)
         {
             this.layer = layer;
@@ -712,6 +1161,45 @@ internal static class MovementChecks
     }
 
     private static readonly Dictionary<string, List<int>> hours = new();
+    private static int inFixture;
+
+    // v0.4 4.6 C1 census: exact eligible Region rows over the run's hours (two 30-day samples per the roadmap row),
+    // observational only — never clicks, never infers a jump. Zero is reported separately from missing support.
+    private static readonly HashSet<int> censusEligible = new();
+    private static readonly HashSet<int> censusMarked = new();
+    private static int censusHours, censusMarchHours, censusSightings;
+
+    private static void SiegeCensusHour()
+    {
+        if (inFixture > 0) return;
+        censusHours++;
+        var old = DebugViewSettings.drawWorldObjects;
+        try
+        {
+            DebugViewSettings.drawWorldObjects = true;
+            var s = new MovementOverlay();
+            s.Collect(Surface, false, true);
+            foreach (var band in WorldParty.All)
+                if (OpenMatters.ShowMarch(band)) { censusMarchHours++; break; }
+            foreach (var m in OpenMatters.Build(Tick))
+            {
+                if (m.kind != MatterKind.Siege) continue;
+                censusSightings++;
+                censusEligible.Add(m.sortId);
+                if (s.IndexOf(LivingWorldComponent.WorldObjectById(m.sortId) as WorldParty, false) >= 0) censusMarked.Add(m.sortId);
+            }
+        }
+        finally { DebugViewSettings.drawWorldObjects = old; }
+    }
+
+    private static IEnumerable<string> SiegeCensusReport()
+    {
+        Log.Message($"{Tag}C1 census hours={censusHours} marchHours={censusMarchHours} sightings={censusSightings} eligibleDistinct={censusEligible.Count} markedDistinct={censusMarked.Count} unmarkedDistinct={censusEligible.Count - censusMarked.Count}");
+        if (censusEligible.Count == 0)
+            Log.Message(Tag + $"C1 census zero eligible rows; support: {(censusMarchHours > 0 ? "marching war bands observed but no siege rows" : "no marching war bands observed (support absent)")}");
+        return new string[0]; // observational only; the coverage check below owns failures
+    }
+
     private static void Census()
     {
         var mode = LivingWorldMod.Stored.overlayMode;

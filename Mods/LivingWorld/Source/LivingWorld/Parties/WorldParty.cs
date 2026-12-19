@@ -281,6 +281,44 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>
+        /// At the closest zoom the expanding icon fades out and WorldObject.Draw draws Material as a tangential quad whose texture
+        /// "up" is Cross(normal, up) = east-west; vanilla close-zoom art is authored for that, our upright expanding-icon PNGs are
+        /// not, so the quad takes this compensating angle (from the icon-zoom tour shots: unrotated, the merchant bag reads 90° clockwise;
+        /// a positive rotationAngle turns clockwise on screen, so the compensation is -90).
+        /// Pole limit (review R3, accepted as vanilla behaviour): at either exact pole Cross(normal, up) vanishes and the engine's
+        /// tangent fallback leaves the orientation undefined before the angle is applied, so every world object - vanilla included -
+        /// is unoriented there; no compensation is attempted at the poles.
+        /// </summary>
+        internal const float CloseZoomRotation = -90f;
+
+        private static readonly MaterialPropertyBlock quadPropertyBlock = new MaterialPropertyBlock();
+
+        /// <summary>
+        /// WorldObject.Draw with CloseZoomRotation on the tangential quad. The base's propertyBlock is private static, so the same
+        /// colour fade goes on our own block: same alpha formula, same shader property, identical rendering.
+        /// </summary>
+        public override void Draw()
+        {
+            float averageTileSize = Tile.Layer.AverageTileSize;
+            float rawTransitionPct = ExpandableWorldObjectsUtility.RawTransitionPct;
+            if (!Tile.LayerDef.isSpace && (bool)Material)
+            {
+                float num = Rand.RangeSeeded(0f, 0.01f, ID) + def.drawAltitudeOffset;
+                if (def.expandingIcon && rawTransitionPct > 0f && !ExpandableWorldObjectsUtility.HiddenByRules(this))
+                {
+                    Color color = Material.color;
+                    float num2 = 1f - rawTransitionPct;
+                    quadPropertyBlock.SetColor(ShaderPropertyIDs.Color, new Color(color.r, color.g, color.b, color.a * num2));
+                    WorldRendererUtility.DrawQuadTangentialToPlanet(DrawPos, 0.7f * averageTileSize, DrawAltitude + num, Material, CloseZoomRotation, counterClockwise: false, useSkyboxLayer: false, quadPropertyBlock);
+                }
+                else
+                {
+                    WorldRendererUtility.DrawQuadTangentialToPlanet(DrawPos, 0.7f * averageTileSize, DrawAltitude + num, Material, CloseZoomRotation);
+                }
+            }
+        }
+
         public override Color ExpandingIconColor => Camping ? Camps.TintOf(Faction?.Color ?? Color.white) : Faction?.Color ?? Color.white;
         public override float ExpandingIconPriority => kind?.expandingIconPriority ?? base.ExpandingIconPriority;
 

@@ -520,6 +520,7 @@ internal static class CommsAccessCallChecks
                 parent.SetFaction(Faction.OfPlayer);
                 Find.WorldObjects.Add(parent);
                 otherHome = GetOrGenerateMapUtility.GetOrGenerateMap(tile, new IntVec3(75, 1, 75), null);
+                LongEventDrain.Drain("commsaccess"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
             }
             Expect(otherHome is { IsPlayerHome: true } && Find.Maps.Contains(otherHome) && Find.Maps.Contains(rig.Map),
                 "second loaded home fixture invalid");

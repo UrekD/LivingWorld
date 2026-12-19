@@ -2,6 +2,11 @@
 # Windowed UI tour with screenshots: runs the game (Xvfb + lavapipe) with plan "uitour" and saves a PNG per UI step to
 # .work/shots/. Uses the run-game.sh of ColonyScale (github.com/UrekD/ColonyScale, checked out as ../colony-scale, or
 # RW_RUNNER) in windowed mode (RW_WINDOWED=1). Default game: the native Linux build in ~/RimWorld-linux (RW_GAME_DIR).
+# Pacing (test-only, post-v0.4): LIVINGWORLD_TOUR_SHOT_DIR=<dir> makes the tour capture each step ITSELF — the game
+# frame, once the step is ready and its view has stood still for LIVINGWORLD_TOUR_SETTLE_SECONDS (default 1 s; steps
+# with camera jumps/map loads declare a longer floor) — into <dir>/NNN-<name>.png, logging "[LivingWorld:ui] shot n
+# name file ms"; LIVINGWORLD_TOUR_STEP_SECONDS (default 25) is then only the settle+shot budget and a step that
+# exceeds it fails loudly. Without SHOT_DIR the external xwd capture below is unchanged (every step held 25 s).
 set -uo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 runner=${RW_RUNNER:-$root/../colony-scale/tools/headless/run-game.sh}

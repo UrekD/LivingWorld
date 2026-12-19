@@ -3,6 +3,42 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
+## [Unreleased]
+
+## [0.4.0] - 2026-12-19
+
+### Added
+- Linked falls and ruler names in Legends, town recoveries from announced famines, breakaway settlements'
+  earliest recorded town, and a brief emphasis on the siege band a Region row jumps to.
+- Robbery reports on followed towns, visitor recollections of returned war dead and dated goods and arrivals on
+  the town tab's road rows. All three are experimental and off by default (Settings); the data keeps recording
+  while hidden, so turning one on shows the history gathered so far.
+- Groups on the move marks your relation to a group's faction on the ring outline (green friendly, red hostile),
+  keeps its own rim for live sieges and gives returning groups a small pennant; a hostile merchant keeps its
+  merchant icon and the ring carries the hostility. The legend's key explains stop marks by group kind, outbound
+  and inbound order, the trade ribbon and the old-battle mark. *Map detail* in the mod settings
+  trims extra marks (*quiet*) or keeps the extra marks of visible stops and of goals near your colonies
+  (*colony-focused*); the legend folds
+  away when the list would not fit. All display only — the simulation never changes.
+- Players using HugsLib see a short update note for this version.
+
+### Changed
+- New worlds generate their history between frames behind a progress window instead of one long step that
+  froze the game. The history itself is unchanged.
+
+### Fixed
+- Party icons on the world map keep their upright orientation at the closest zoom (they were turned 90 degrees).
+- Vanilla Expanded Framework no longer logs "Error patching" for Living World at startup.
+
+### Testing
+- The v0.4 readers ship red-first case suites (`followups` plan): Legends joins, recovery chains, breakaway
+  legacy lines, robbery scope, visitor visit contexts, road pair-days and removal cleanup. Their exposure gates
+  run as their own plans (`followups-census`, `followups-visits`); these features ship gated on measured numbers
+  (followups-census / -visits).
+- The map detail selector is verified display-only: identical journeys, letters and public totals under all three
+  choices; the legend stays readable at 1280×720 under every choice; 300 parties keep the overlay's work bounded;
+  resetting changes appearance only; quiet measurably draws less; a dormant overlay adds no work.
+
 ## [0.3.1] - 2026-12-14
 
 ### Changed

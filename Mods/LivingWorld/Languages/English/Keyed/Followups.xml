@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- v0.4 followups A1: the legends list's expanded details (a restored Rise's dated fall, a new house's rulers). -->
+  <LW_Followup_ShowFall>Show fall</LW_Followup_ShowFall>
+  <LW_Followup_ShowRulers>Show rulers</LW_Followup_ShowRulers>
+  <LW_Followup_Hide>Hide</LW_Followup_Hide>
+  <LW_Followup_Fall>{TEXT} Day {DAY} of that year.</LW_Followup_Fall>
+  <LW_Followup_Outgoing>Outgoing {NAME}.</LW_Followup_Outgoing>
+  <LW_Followup_Incoming>Incoming {NAME}.</LW_Followup_Incoming>
+  <!-- v0.4 followups B: the breakaway legacy on the Factions card (the earliest recorded new town of a split child). -->
+  <LW_Followup_Founded>Earliest recorded settlement — {DATE}, founded {PLACE}</LW_Followup_Founded>
+  <LW_Followup_Resettled>Earliest recorded settlement — {DATE}, resettled {PLACE}</LW_Followup_Resettled>
+  <LW_Followup_BrokeAway>Broke away at {PLACE}.</LW_Followup_BrokeAway>
+  <!-- v0.4 followups A2: the quiet recovery in a town's history (no letter, message, digest entry or aid attribution). -->
+  <LW_Followup_Recovered>{DATE} — {TOWN} recovered from famine.</LW_Followup_Recovered>
+  <!-- v0.4 followups D: the robbery memory of a followed town on the Region page (no coordinates, camp, victim id or route). -->
+  <LW_Followup_RobberyOne>Robbery near the colony affecting travellers from {TOWN} — {COUNT}. Reported while followed in the last seven days. Latest on {DATE}.</LW_Followup_RobberyOne>
+  <LW_Followup_RobberyMany>Robberies near the colony affecting travellers from {TOWN} — {COUNT}. Reported while followed in the last seven days. Latest on {DATE}.</LW_Followup_RobberyMany>
+  <!-- v0.4 followups F: the dated road history of the settlement tab (either endpoint; a zero-arrival row is an instant delivery). -->
+  <LW_Followup_RoadDay>{DATE} — {UNITS} stock units delivered between {A} and {B}. Observed merchant arrivals — {COUNT}.</LW_Followup_RoadDay>
+  <LW_Followup_RoadHint>Some deliveries happen without a travelling merchant.</LW_Followup_RoadHint>
+  <!-- v0.4 4.7 E1: a visitor recalls, on inspection only, a body the colony returned to their town (no letter, digest, thought or reward). -->
+  <LW_Followup_ReturnMention>{VISITOR} recalls the news from home on {DATE} — {ACCOUNT}</LW_Followup_ReturnMention>
+</LanguageData>

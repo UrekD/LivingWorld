@@ -279,6 +279,44 @@ namespace LivingWorld.Testing
         private const long NoFrameMs = 180_000, NoTickMs = 240_000, PhaseMs = 600_000;
         private static readonly Stopwatch watchClock = Stopwatch.StartNew();
         private static long lastFrameMs, lastTickMs;
+        private static int lastChunkDay = -1;
+        // Fix round 3 04: the hold is verified from the first sample in both modes - the game clock must not move at
+        // all while a history runs (no budget, no warn-only path); any TicksGame change fails the run.
+        private static int chunkBaseTicks = -1;
+        private static int chunkBeatCount;
+
+        /// <summary>The chunked history pauses the game and advances between frames: keep the watchdog's tick stamp fresh
+        /// while days actually advance (a stuck chunk loop must still trip it), and never tick through it.</summary>
+        private static void ChunkBeat()
+        {
+            stage = "history-chunks";
+            int day = WorldHistory.ProgressDays;
+            if (day != lastChunkDay)
+            {
+                lastChunkDay = day;
+                Interlocked.Exchange(ref lastTickMs, watchClock.ElapsedMilliseconds);
+            }
+            TickManager tm = Find.TickManager;
+            if (tm == null) return; // a menu frame before the game: nothing to judge yet
+            if (chunkBaseTicks < 0) chunkBaseTicks = tm.TicksGame;
+            chunkBeatCount++;
+            // Fix round 3 04: vanilla may not pass a tick Living World skips - any movement of the game clock while
+            // the history runs means the clock was not held from the first slice, and the run fails at once.
+            if (tm.TicksGame != chunkBaseTicks)
+                Finish(false, $"TicksGame moved {chunkBaseTicks} -> {tm.TicksGame} while the history ran: the clock was not held from the first slice");
+            if (!tm.Paused) tm.CurTimeSpeed = TimeSpeed.Paused; // the fade may have ended: PlayerCanControl allows it now
+        }
+
+        /// <summary>Reports the verified hold of the history that just ended: one line per run, the frozen clock and the
+        /// number of samples that saw it.</summary>
+        private static void ChunkHistoryEnded()
+        {
+            if (lastChunkDay < 0) return;
+            LWLog.Message($"[LivingWorld:test] history clock hold verified: TicksGame frozen at {chunkBaseTicks} across {chunkBeatCount} samples");
+            lastChunkDay = -1;
+            chunkBaseTicks = -1;
+            chunkBeatCount = 0;
+        }
         private static volatile string stage = "start";
         private static volatile int lastTickSeen;
         private static Timer watchdog;
@@ -308,6 +346,9 @@ namespace LivingWorld.Testing
         public static readonly List<Action<World>> OnWorldReady = new List<Action<World>>();
         /// <summary>Runs right before the halfway save, and once the reloaded game is up (round-trip checks).</summary>
         public static readonly List<Action> BeforeSave = new List<Action>();
+        /// <summary>Runs after every <see cref="BeforeSave"/> hook and immediately before the serialize: the round-trip
+        /// baseline hooks go here, so a fixture's own pre-save staging is part of the state being checked, not a false diff.</summary>
+        public static readonly List<Action> BeforeSaveSerialize = new List<Action>();
         public static readonly List<Action> AfterReload = new List<Action>();
 
         /// <summary>
@@ -373,7 +414,7 @@ namespace LivingWorld.Testing
             // World traffic (specs/traffic.md §4): every plan runs with the pre-traffic behaviour (Normal, no NPC visits, no road bonus), so no other plan sees the new draws, parties or goodwill.
             // The plans `traffic` and `banditsaccept` (the camps' acceptance runs at the shipping default: Busy, visitors on) and a run that sets LIVINGWORLD_TRAFFIC or LIVINGWORLD_NPCVISITORS (the census, the stress measurement) opt out. The history golden has nothing live to
             // change, so its pin is harmless there; it also shows that history is inert (TrafficFactor 1, bonus 0, no visits, `Send` instant).
-            bool trafficRun = Plan == "courier-census" || Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
+            bool trafficRun = Plan == "courier-census" || Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Plan is "followups-census" or "followups-visits" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
             if (!trafficRun) (LivingWorldMod.Stored.worldTraffic, LivingWorldMod.Stored.npcVisitors) = (WorldTraffic.Normal, false);
             // LIVINGWORLD_TRAFFIC=quiet|normal|busy|bustling: the level for this run (in memory only), for the census and the stress measurement.
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } level && Enum.TryParse(level, true, out WorldTraffic parsed)) LivingWorldMod.Stored.worldTraffic = parsed;
@@ -405,7 +446,8 @@ namespace LivingWorld.Testing
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_SETTINGS_OFF") is { Length: > 0 } off && !ApplySettingsOff(off)) return;
             // Short tests: parties reach the colony within a day (in memory only, settings are not saved).
             // The upgrade plan plays the settings an old release's file gave, so it pins nothing.
-            if (Plan != "upgrade" && Plan != "courier-census")
+            if (Plan != "upgrade" && Plan != "courier-census" && Plan is not ("followups-census" or "followups-visits") &&
+                Environment.GetEnvironmentVariable("LIVINGWORLD_FRONTIER_CENSUS") != "1")
             {
                 LivingWorldMod.Stored.warBandMaxHours = 24f;
                 LivingWorldMod.Stored.merchantMaxHours = 24f;
@@ -491,6 +533,9 @@ namespace LivingWorld.Testing
             Interlocked.Exchange(ref lastFrameMs, watchClock.ElapsedMilliseconds);
             try
             {
+                // Fix round 2 04: verify the clock hold while any phase steps a running history - the pump starts on the
+                // first tick, which can land before the Settle phase sees it.
+                if (WorldHistory.Running && phase is Phase.Starting or Phase.Settle or Phase.Running) ChunkBeat();
                 switch (phase)
                 {
                     case Phase.WaitMenu:
@@ -525,6 +570,10 @@ namespace LivingWorld.Testing
                         }
                         break;
                     case Phase.Settle:
+                        // A running history owns the world: no fixtures, no clock hand-over and no BeginRun until its last
+                        // day is done (review 04 - the harness used to start the run 30 frames into the generation).
+                        if (WorldHistory.Running) { ChunkBeat(); break; }
+                        ChunkHistoryEnded();
                         if (Plan == "uitour" && LoadSaveName != null || ++settleFrames >= 30) BeginRun();
                         break;
                     case Phase.Running:
@@ -715,6 +764,7 @@ namespace LivingWorld.Testing
             // Never tick through a long event (autosave, loading): vanilla doesn't, and tearing the world down while
             // one is pending kills the headless game.
             if (LongEventHandler.AnyEventNowOrWaiting) return;
+            if (WorldHistory.Running) { ChunkBeat(); return; }
             try
             {
                 TickFrame();
@@ -737,6 +787,7 @@ namespace LivingWorld.Testing
                 lastTickSeen = tm.TicksGame;
                 Interlocked.Exchange(ref lastTickMs, watchClock.ElapsedMilliseconds);
                 if (LongEventHandler.AnyEventNowOrWaiting) return;
+                if (WorldHistory.Running) return; // the chunked history owns the frame; it resumes ticking itself when done
                 int hour = tm.TicksGame / GenDate.TicksPerHour;
                 if (hour != lastHour)
                 {
@@ -800,11 +851,13 @@ namespace LivingWorld.Testing
         private static void RunTicksFor(int ticks)
         {
             if (LongEventHandler.AnyEventNowOrWaiting) return;
+            if (WorldHistory.Running) { ChunkBeat(); return; }
             TickManager tm = Find.TickManager;
             var frame = Stopwatch.StartNew();
             while (frame.ElapsedMilliseconds < 80 && tm.TicksGame - startTick < ticks)
             {
                 tm.DoSingleTick();
+                if (WorldHistory.Running) { ChunkBeat(); return; } // history started on this tick: stop fast-forwarding
                 int hour = tm.TicksGame / GenDate.TicksPerHour;
                 if (hour != lastHour)
                 {
@@ -817,10 +870,22 @@ namespace LivingWorld.Testing
         private static void SaveAndReload()
         {
             reloaded = true;
+            // v0.4 s13 round2: the burst before the save queues long events (HugsLib's per-map OnMapLoaded); pump them
+            // before the snapshot hooks read the world, so the save boundary starts from a drained state.
+            LongEventDrain.Drain("save");
             foreach (Action a in BeforeSave) a();
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_STRIP") == "parties")
                 foreach (WorldParty p in WorldParty.All.ToArray()) p.Destroy();
+            // v0.4 s13 round3: the last hooks before the serialize read the state that is actually saved (see BeforeSaveSerialize).
+            foreach (Action a in BeforeSaveSerialize) a();
             LWLog.Message($"[LivingWorld:test] saving at day {GenDate.DaysPassed}");
+            double gSum = 0; int nS = 0;
+            foreach (Settlement st in Find.WorldObjects.Settlements)
+            {
+                CompSettlementLife s = st.GetComponent<CompSettlementLife>();
+                if (s != null && s.initialized) { gSum += s.garrison; nS++; }
+            }
+            Log.Message($"[LW-PROBE] at serialize: settlements={nS} garrisonSum={gSum:F1} tick={Find.TickManager.TicksGame}");
             GameDataSaveLoader.SaveGame(SaveName);
             if (Plan == "compat") CompatChecks.DiscardedWorldTransitions(); // capture/recruit only in the world about to be discarded
             // Pawn trades allocate vanilla tale IDs. Run them in the world that the reload will discard.
@@ -854,6 +919,16 @@ namespace LivingWorld.Testing
             string summary = $"days={days} errors={ErrorCount}{(UpstreamErrorCount > 0 ? $" upstreamErrors={UpstreamErrorCount}" : "")}{(UpstreamBy.Count > 0 ? $" ({string.Join(", ", UpstreamBy.Select(kv => $"{kv.Key} {kv.Value}"))})" : "")} wall={wall.Elapsed.TotalSeconds:F0}s";
             Finish(problems.Count == 0, summary + (problems.Count > 0 ? " PROBLEMS: " + string.Join("; ", problems) : ""));
         }
+
+        /// <summary>Fix round 3 N34: the history-abort scenario latches this false when one of its assertions fails.
+        /// Complete is that scenario's forced-pass exit; it must never pass over a recorded abort failure, so an
+        /// unchanged daily tick alone can never force a PASS (a leaked static flag included).</summary>
+        internal static bool AbortAssertionsPassed = true;
+
+        /// <summary>Fix round 3 N24: a scenario whose evidence is complete ends the run here with a pass. The
+        /// deliberately broken world must not be judged by the ordinary end-of-run checks. Gated on the abort
+        /// assertions having passed (N34): a failed assertion downgrades this to a FAIL instead of forcing a pass.</summary>
+        internal static void Complete(string evidence) => Finish(AbortAssertionsPassed, evidence);
 
         private static void Finish(bool pass, string summary)
         {

@@ -67,9 +67,15 @@ internal static partial class HistoryLimitChecks
             Watch(typeof(LetterStack), nameof(LetterStack.ReceiveLetter), nameof(Delivered),
                 new[] { typeof(Letter), typeof(string), typeof(int), typeof(bool) });
         }
-        hooks.Patch(typeof(ChronicleLog).GetMethod(nameof(ChronicleLog.Record)),
-            postfix: new HarmonyMethod(typeof(HistoryLimitChecks), nameof(Recorded)));
-        Watch(typeof(WorldHistory), nameof(WorldHistory.Generate), nameof(Generated));
+        // Both public Record overloads (the restored v0.3.1 nine-argument form and the v0.4 form with ticksAbs) forward to the
+        // internal core, never to each other, so a postfix on each counts every public record once. A bare GetMethod("Record")
+        // is ambiguous since the overload was restored and threw in this plan's startup.
+        foreach (var m in typeof(ChronicleLog).GetMethods().Where(m => m.Name == nameof(ChronicleLog.Record) && !m.IsStatic))
+            hooks.Patch(m, postfix: new HarmonyMethod(typeof(HistoryLimitChecks), nameof(Recorded)));
+        // v0.4 ships WorldHistory.GenerateChunked (StartHistory calls it; Generate is only the no-pump fallback), so
+        // observe Begin - the one entry both drivers call, exactly once per start on either path - not Generate alone.
+        hooks.Patch(AccessTools.Method(typeof(WorldHistory), "Begin"),
+            postfix: new HarmonyMethod(typeof(HistoryLimitChecks), nameof(Generated)));
         Watch(typeof(WorldChecks), nameof(WorldChecks.LogYear), nameof(Year));
         AutoTest.AfterReload.Add(() => reloads++);
         AutoTest.Checks.Add(() =>

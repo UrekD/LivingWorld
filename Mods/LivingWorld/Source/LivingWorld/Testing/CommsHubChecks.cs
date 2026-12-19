@@ -27,7 +27,9 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan != "diplomacy") return;
             AutoTest.OnBegin.Add(() =>
             {
-                Settlement town = Find.WorldObjects.Settlements.FirstOrDefault(IsTalkableTown);
+                // Establish-or-skip downstream: the lifecycle case asserts on this command across the save boundary, so take the first
+                // talkable town that actually has one (a town whose faction lost its state has none, and the case would judge a gap it did not make).
+                Settlement town = Find.WorldObjects.Settlements.FirstOrDefault(t => IsTalkableTown(t) && CommandFor(t) != null);
                 beforeReload = town == null ? null : CommandFor(town);
             });
             AutoTest.Checks.Add(Check);
@@ -586,8 +588,9 @@ namespace LivingWorld.Testing
             Fixture(home != null, "no colony");
             Settlement town = Find.WorldObjects.Settlements.Where(IsTalkableTown).FirstOrDefault(t =>
                 !PlayerDiplomacy.PeaceCapped(t.Faction) && PlayerDiplomacy.EnvoyTo(t.Faction) == null
-                && PlayerDiplomacy.Destination(t.Faction, home) != null);
-            Fixture(town != null, "no eligible hirer with a route and no envoy");
+                && PlayerDiplomacy.Destination(t.Faction, home) != null
+                && HiredBands.ActiveCount(LivingWorldComponent.Instance, t.Faction.loadID) == 0);
+            Fixture(town != null, "no eligible hirer with a route, no envoy and no hire under way");
             Faction hirer = town.Faction;
             Faction player = Faction.OfPlayer;
             FactionRelation hirerPlayer = hirer.RelationWith(player), playerHirer = player.RelationWith(hirer);
@@ -681,8 +684,8 @@ namespace LivingWorld.Testing
             Fixture(home != null, "no colony");
             Settlement town = Find.WorldObjects.Settlements.Where(IsTalkableTown).FirstOrDefault(t =>
                 !PlayerDiplomacy.PeaceCapped(t.Faction) && PlayerDiplomacy.EnvoyTo(t.Faction) == null
-                && PlayerDiplomacy.Destination(t.Faction, home) != null);
-            Fixture(town != null, "no uncapped talkable town with a route and no envoy");
+                && PlayerDiplomacy.Destination(t.Faction, home) != null && CommandFor(t) != null);
+            Fixture(town != null, "no uncapped talkable town with a command, a route and no envoy");
             Faction owner = town.Faction;
             FactionState state = LivingWorldComponent.Instance.ExistingStateFor(owner);
             FactionRelation outward = owner.RelationWith(Faction.OfPlayer), inward = Faction.OfPlayer.RelationWith(owner);

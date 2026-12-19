@@ -362,6 +362,10 @@ namespace LivingWorld.Testing
 
         private static bool Near(float a, float b) => Mathf.Abs(a - b) <= 1e-4f * Mathf.Max(1f, Mathf.Abs(b));
 
+        /// <summary>The defs a <see cref="Price"/> session never compares because they are the currency (v0.4 R4):
+        /// silver, and the royal favour of its own tradeable class.</summary>
+        private static bool IsCurrencyDef(ThingDef d) => d == ThingDefOf.Silver || d.thingClass == typeof(Tradeable_RoyalFavor);
+
         private static void Factors(LivingWorldComponent comp, Map home)
         {
             Pawn negotiator = home.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p));
@@ -377,8 +381,10 @@ namespace LivingWorld.Testing
                 if (reps.Count > 0) defs.Add(reps[0]);
             }
             // A thing that is in no commodity (the patch applies nothing), found among the items a trader could hold (what class it is does not matter: the thing is made with its comps).
-            ThingDef unmapped = DefDatabase<ThingDef>.AllDefsListForReading.Where(d => d.category == ThingCategory.Item && d.tradeability != Tradeability.None && d.BaseMarketValue > 0f
-                                                                                       && !d.MadeFromStuff && !d.IsCorpse && Commodities.Of(d) == null).OrderBy(d => d.tradeability == Tradeability.All ? 0 : 1).FirstOrDefault();
+            // v0.4 R4: never a currency — Prices skips those (t.IsCurrency), so a currency would never enter the comparison.
+            var unmappedPool = DefDatabase<ThingDef>.AllDefsListForReading.Where(d => d.category == ThingCategory.Item && d.tradeability != Tradeability.None && d.BaseMarketValue > 0f
+                       && !d.MadeFromStuff && !d.IsCorpse && Commodities.Of(d) == null && !IsCurrencyDef(d)).ToList();
+            ThingDef unmapped = unmappedPool.OrderBy(d => d.tradeability == Tradeability.All ? 0 : 1).FirstOrDefault();
             if (unmapped != null) defs.Add(unmapped);
             // The same things in every session (a thing's quality is random): only the setting and the market differ between the sessions.
             var things = defs.Select(d => ThingMaker.MakeThing(d, GenStuff.DefaultStuffFor(d))).ToList();

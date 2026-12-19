@@ -1186,6 +1186,10 @@ namespace LivingWorld.Testing
         {
             internal static Action Hook;
 
+            // Declared (not just inherited) so frameworks that patch Arrive on every arrival-mode worker type, such as Vanilla
+            // Expanded Framework's raid patches, find a method on this type instead of logging "Error patching" at startup.
+            public override void Arrive(List<Pawn> pawns, IncidentParms parms) => base.Arrive(pawns, parms);
+
             public override bool TryResolveRaidSpawnCenter(IncidentParms parms)
             {
                 Hook?.Invoke();

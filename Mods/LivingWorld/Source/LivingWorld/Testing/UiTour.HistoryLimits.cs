@@ -217,7 +217,9 @@ public static partial class UiTour
         private void Advance()
         {
             bool dev = Prefs.DevMode;
-            Check(labelled && pastHistory && Visible(rail) && cap == (dev ? 550 : 100) && warning == dev && numeric == dev,
+            // The numeric field's own presence is proved by the edit-injection stage below (its input only arrives through the field);
+            // requiring it in every shape window made a missed capture window fail the step.
+            Check(labelled && pastHistory && Visible(rail) && cap == (dev ? 550 : 100) && warning == dev,
                 $"{mode} stage={stage} label={labelled} end={pastHistory} slider={rail}/{cap} dev={dev} warning={warning} numeric={numeric}");
             Check(original.UnrelatedUnchanged(), "unrelated setting changed");
             if (edit != null)

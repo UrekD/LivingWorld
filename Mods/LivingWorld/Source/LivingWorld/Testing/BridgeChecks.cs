@@ -59,6 +59,9 @@ namespace LivingWorld.Testing
         public static void Register()
         {
             if (System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1") return;
+            // v0.4 P0.1 (specs/followups.md): the followup plans observe the world only — no Bridge hourly/invite hook,
+            // no scripted dispatch, recall or invitation, before any of them is armed.
+            if (AutoTest.Plan is "followups" or "followups-census" or "followups-visits") return;
             if (AutoTest.Plan == "life")
             {
                 InviteRegister();
@@ -185,8 +188,13 @@ namespace LivingWorld.Testing
                     Log.Message($"[LivingWorld:test] merchant figure {m.name} killed on the map (was leading {led} animals)");
                 }
             }
-            // Each figure is called back once, as soon as it is free again (after day 2.5).
-            if (fired && Find.TickManager.TicksGame > GenDate.TicksPerDay * 5 / 2) FireAgain();
+            // Each figure is called back once, as soon as it is free again (after day 2.5). A recalled party needs about a
+            // day to walk home, so on a short normal run the fixed day 2.5 leaves no travel time at all and no figure can
+            // come back: call back at half the run there instead. Longer runs and every other plan keep the day 2.5 gate.
+            int recallAfter = AutoTest.Plan == "normal" && AutoTest.Days < 5
+                ? Math.Max(GenDate.TicksPerDay, AutoTest.Days * GenDate.TicksPerDay / 2)
+                : GenDate.TicksPerDay * 5 / 2;
+            if (fired && Find.TickManager.TicksGame > recallAfter) FireAgain();
             if (AutoTest.Plan == "normal" && fired && !neighboured && Find.TickManager.TicksGame > GenDate.TicksPerHour * 3) ForceNeighbourVisit();
             // Wait for the first daily step (settlement state seeded), then fire both once.
             if (fired || LivingWorldComponent.Instance.lastDailyTick < 0) return;

@@ -15,6 +15,13 @@ namespace LivingWorld
     /// <summary>What the world map overlay shows (one at a time). Saved as an int, so the order is a format: append only.</summary>
     public enum WorldOverlayMode : byte { Off, Borders, WarFronts, Trade, Prosperity, Shortage, Faiths, Movement = 7 }
 
+    /// <summary>
+    /// How much extra the world map draws beyond the groups and their known destinations (v0.4, roadmap item 4.2).
+    /// Display only: news, counts and the simulation never change with it. Saved as an int, so the order is a format:
+    /// append only. Current (0) is today's look, the default for configs without the key, and what the reset restores.
+    /// </summary>
+    public enum MapDetailLevel : byte { Current, Quiet, ColonyFocused }
+
     public class LivingWorldSettings : ModSettings
     {
         // Subsystems
@@ -81,6 +88,18 @@ namespace LivingWorld
         public int overlayModeRaw = (int)WorldOverlayMode.Borders;
         /// <summary>The commodity the shortage overlay shows, by defName ("" or an unknown one: any).</summary>
         public string overlayCommodity = "";
+        /// <summary>The map detail preset as saved ("mapDetail"): -1 means the file predates it (see <see cref="MigrateMapDetail"/>).</summary>
+        public int mapDetailRaw = (int)MapDetailLevel.Current;
+        // v0.4 X (user decision 2026-12-18): three experimental followup displays, OFF by default. They gate only the
+        // player-facing read/display of each feature (Additive keys; a config without them reads false): the recording
+        // behind them keeps running either way, so a save's data is identical and turning a switch on later shows the
+        // history gathered so far.
+        /// <summary>Robbery reports on followed towns (Story/Follows.cs: the Region page's robbery lines).</summary>
+        public bool showRobberyReports;
+        /// <summary>Dated road history rows (Systems/RoadHistory.cs: the settlement tab's delivered-vs-arrivals lines).</summary>
+        public bool showRoadHistory;
+        /// <summary>Visitor recollections of returned war dead (People/VisitorStories.cs: the inspect pane's return mention).</summary>
+        public bool showVisitorRecalls;
         // Scale
         public int historyYears = 2;
         public int maxParties = 40;
@@ -103,9 +122,22 @@ namespace LivingWorld
             set => overlayModeRaw = (int)value;
         }
 
+        /// <summary>The map detail preset, clamped to the enum.</summary>
+        public MapDetailLevel mapDetail
+        {
+            get => (MapDetailLevel)Mathf.Clamp(mapDetailRaw, 0, (int)MapDetailLevel.ColonyFocused);
+            set => mapDetailRaw = (int)value;
+        }
+
+        /// <summary>The reset (G1): the detail back to today's look. Appearance only — no simulation setting is touched.</summary>
+        internal void ResetMapDetail() => mapDetail = MapDetailLevel.Current;
+
         /// <summary>A settings file from before the overlay modes has no mode (-1): the old checkbox decides. A value outside the enum is treated the same.</summary>
         internal static int MigrateOverlayMode(int raw, bool showBorders) =>
             raw >= 0 && raw <= (int)WorldOverlayMode.Movement ? raw : (int)(showBorders ? WorldOverlayMode.Borders : WorldOverlayMode.Off);
+
+        /// <summary>A settings file from before the map detail has none (-1), or one outside the enum: today's look (Current).</summary>
+        internal static int MigrateMapDetail(int raw) => raw >= 0 && raw <= (int)MapDetailLevel.ColonyFocused ? raw : (int)MapDetailLevel.Current;
 
         internal const float BanditCampFrequencyMax = 3f;
         internal float BanditCampFrequency => NormalizeBanditCampFrequency(banditCampFrequency);
@@ -164,6 +196,11 @@ namespace LivingWorld
             Scribe_Values.Look(ref overlayModeRaw, "overlayMode", -1, forceSave: true);
             Scribe_Values.Look(ref overlayCommodity, "overlayCommodity", "");
             if (Scribe.mode == LoadSaveMode.LoadingVars) overlayModeRaw = MigrateOverlayMode(overlayModeRaw, showBorders);
+            Scribe_Values.Look(ref mapDetailRaw, "mapDetail", -1, forceSave: true);
+            if (Scribe.mode == LoadSaveMode.LoadingVars) mapDetailRaw = MigrateMapDetail(mapDetailRaw);
+            Scribe_Values.Look(ref showRobberyReports, "showRobberyReports", false);
+            Scribe_Values.Look(ref showRoadHistory, "showRoadHistory", false);
+            Scribe_Values.Look(ref showVisitorRecalls, "showVisitorRecalls", false);
             Scribe_Values.Look(ref historyYears, "historyYears", 2);
             if (Scribe.mode == LoadSaveMode.LoadingVars) historyYears = Mathf.Clamp(historyYears, 0, WorldHistory.MaxYears);
             Scribe_Values.Look(ref maxParties, "maxParties", 40);
@@ -392,7 +429,28 @@ namespace LivingWorld
             LivingWorldComponent.Instance.pendingSplits.Clear();
             LivingWorldComponent.Instance.preparedForRemoval = true;
             foreach (Settlement town in Find.WorldObjects.Settlements)
-                if (town.GetComponent<CompSettlementLife>() is { } life) life.LastTrade = null;
+                if (town.GetComponent<CompSettlementLife>() is { } life) { life.LastTrade = null; life.recoveryTicks?.Clear(); }
+            // v0.4 G (specs/followups.md §11 G): the followup memories a prepared save must not carry, cleared alongside
+            // the last trade: the famine recoveries, the pending succession strings and the dated road history with its
+            // index. The historical facts stay: legends, the chronicle, the roads and the towns are untouched, and the
+            // prepared save writes nothing new.
+            foreach (CompSettlementLife life in LivingWorldComponent.Instance.activeSettlements)
+                if (life != null) life.recoveryTicks?.Clear();
+            foreach (FactionState fs in LivingWorldComponent.Instance.factionStates)
+                if (fs != null)
+                {
+                    fs.pendingNewHouse = false;
+                    fs.pendingOldHouse = null;
+                    fs.pendingOldGenerations = 0;
+                    fs.pendingOutgoing = null;
+                    fs.pendingIncoming = null;
+                }
+            if (Roads.State is { } roadState)
+            {
+                roadState.history.Clear();
+                roadState.historyIndex?.Clear();
+                roadState.historyVersion++;
+            }
             Territory.Clear();
             Roads.Notify_PreparedForRemoval();
             Messages.Message("LW_Settings_PreparedRemoval".Translate(initial.Count(p => p.Destroyed)), MessageTypeDefOf.TaskCompletion, historical: false);
@@ -632,6 +690,12 @@ namespace LivingWorld
             s.digestDays = (int)list.Slider(s.digestDays, 1, 15);
             if (list.ButtonTextLabeled("LW_Settings_ShowBorders".Translate(), WorldOverlay.ModeLabel(s.overlayMode, s.overlayMode == WorldOverlayMode.Shortage ? WorldOverlay.ShortageCommodity : null).CapitalizeFirst()))
                 Find.WindowStack.Add(new FloatMenu(WorldOverlay.MenuOptions()));
+            // v0.4, roadmap item 4.2: map detail, beside the overlay row (the world-view button is not moved, G12). Display only;
+            // the label states the impact (G3), Current is today's look and the reset target (G1: appearance only, never the simulation).
+            if (list.ButtonTextLabeled("LW_Settings_MapDetail".Translate(), ("LW_MapDetail_" + s.mapDetail).Translate(), tooltip: "LW_Settings_MapDetailDesc".Translate()))
+                s.mapDetail = (MapDetailLevel)(((int)s.mapDetail + 1) % 3); // append-only enum order
+            if (s.mapDetail != MapDetailLevel.Current && list.ButtonText("LW_Settings_MapDetailReset".Translate()))
+                s.ResetMapDetail();
             list.Gap();
             list.Label("LW_Settings_Scale".Translate());
             bool devHistory = Prefs.DevMode;
@@ -678,6 +742,14 @@ namespace LivingWorld
             s.warBandMaxHours = Mathf.Round(list.Slider(s.warBandMaxHours, 6f, 120f));
             list.Label("LW_Settings_MerchantHours".Translate(Mathf.RoundToInt(s.merchantMaxHours)));
             s.merchantMaxHours = Mathf.Round(list.Slider(s.merchantMaxHours, 6f, 120f));
+            // v0.4 X: the experimental followup displays, sorted like the other groups; each description states the
+            // experimental, off-by-default status. Display only — the recording behind them never changes with them.
+            list.Gap();
+            list.Label("LW_Settings_Experimental".Translate());
+            Add("LW_Settings_ShowRobberyReports", text => list.CheckboxLabeled(text, ref s.showRobberyReports, "LW_Settings_ShowRobberyReportsDesc".Translate()));
+            Add("LW_Settings_ShowRoadHistory", text => list.CheckboxLabeled(text, ref s.showRoadHistory, "LW_Settings_ShowRoadHistoryDesc".Translate()));
+            Add("LW_Settings_ShowVisitorRecalls", text => list.CheckboxLabeled(text, ref s.showVisitorRecalls, "LW_Settings_ShowVisitorRecallsDesc".Translate()));
+            DrawGroup(rows);
             list.Gap();
             Add("LW_Settings_PerfLog", text =>
             {

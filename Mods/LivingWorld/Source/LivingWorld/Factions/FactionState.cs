@@ -54,6 +54,8 @@ namespace LivingWorld
         public bool pendingNewHouse;
         public string pendingOldHouse;
         public int pendingOldGenerations;
+        /// <summary>The outgoing and incoming rulers of a pending new house (snapshots; null: not known). Consumed by the day's Dynasty record.</summary>
+        public string pendingOutgoing, pendingIncoming;
         public List<RulerTraitDef> rulerTraits = new List<RulerTraitDef>();
         public RulerGoalKind goal;
         /// <summary>Faction loadID the goal is about (Conquer, Avenge; the player's faction for vengeance on the colony).</summary>
@@ -172,6 +174,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref pendingNewHouse, "pendingNewHouse");
             Scribe_Values.Look(ref pendingOldHouse, "pendingOldHouse");
             Scribe_Values.Look(ref pendingOldGenerations, "pendingOldGenerations");
+            Scribe_Values.Look(ref pendingOutgoing, "pendingOutgoing");
+            Scribe_Values.Look(ref pendingIncoming, "pendingIncoming");
             Scribe_Collections.Look(ref rulerTraits, "rulerTraits", LookMode.Def);
             Scribe_Values.Look(ref goal, "goal");
             Scribe_Values.Look(ref goalTargetId, "goalTarget", -1);

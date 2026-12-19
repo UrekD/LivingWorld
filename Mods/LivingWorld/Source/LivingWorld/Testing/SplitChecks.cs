@@ -35,12 +35,21 @@ namespace LivingWorld.Testing
                 AutoTest.Checks.Add(() => { Check(held.Count > 0 && released.Count > 0, "S8 client controls missing"); return errors; });
             }
             if (AutoTest.Plan == "splits") AutoTest.BeforeSave.Insert(0, () => Case("S1/S7", Stage));
+            if (AutoTest.Plan == "splits")
+            {
+                AutoTest.OnBegin.Add(() => Case("S11", B01Legacy));
+                AutoTest.AfterReload.Add(() => Case("S11 reload", B01LegacyReload));
+            }
             if (AutoTest.Plan == "splits-legacy") AutoTest.OnBegin.Add(() => Case("S9", Legacy));
             if (AutoTest.Plan is "splits" or "splits-legacy")
             {
                 AutoTest.BeforeSave.Insert(AutoTest.Plan == "splits" ? 1 : 0, () => Case("S7 writes", Alter));
                 AutoTest.AfterReload.Add(() => Case("S7 reload", Reload));
             }
+            // v0.4 N17: the cull runs after Stage and Alter (indices 0 and 1) and before the common snapshot —
+            // WorldChecks registers its snapshot first, so adding the cull at the end would snapshot the two legacy
+            // entries and fail the round trip on a correct reload (two fewer entries than the snapshot).
+            if (AutoTest.Plan == "splits") AutoTest.BeforeSave.Insert(2, CullLegacy);
             if (AutoTest.Plan.StartsWith("splits")) AutoTest.Checks.Add(Controlled);
         }
 
@@ -1270,6 +1279,107 @@ namespace LivingWorld.Testing
                 Require(fs.treasury == 1000 && !Settlers(fs).Any(), "S10 suspended");
             });
             GameDataSaveLoader.SaveGame("LW-split-prepared");
+        }
+
+        // v0.4 followups B: the breakaway legacy on the Factions card. A split child's retained disposition paired with its earliest recorded new town
+        // at or after its birth — v0.4 N3: finding 12 removed the 360-day cutoff; same-log order is (ticksAbs, id), no upper bound, and the winner must carry a place. Zero completions shows nothing. Retained examples only: never a live split or a full lineage.
+        private static int s_id1 = -1, s_id2 = -1, s_id3 = -1, s_id4 = -1, s_idNone = -1;
+        private static int s_culfordId = -1, s_baldwinId = -1, s_marrowId = -1, s_nowhereId = -1, s_lategateId = -1; // v0.4 N3: Lategate survives the cull and becomes b2's example
+        private static string s_line3;
+
+        private static void B01Legacy()
+        {
+            var comp = C;
+            var b1 = Realm(1); // Homebound, birthplace lost: the example stands alone
+            var b2 = Realm(1); // Expansionist: chronicle birthplace plus the resettled wording
+            var b3 = Realm(1); // Migrants, legend-only birth: the Rise's place is the birthplace, a same-day founding is allowed
+            var b4 = Realm(1); // zero completions at all: no example // v0.4 N3: was "stops at 360 days"
+            var nonchild = comp.livingStates.First(fs => Mode(fs) == 0 && fs.faction != null && !fs.faction.defeated);
+            Faction parent = comp.livingStates.First(fs => fs != b1 && fs != b2 && fs != b3 && fs != b4).faction;
+            Assign(b1, 1, PlanetTile.Invalid);
+            Assign(b2, 2, PlanetTile.Invalid);
+            Assign(b3, 3, PlanetTile.Invalid);
+            int Ago(int days) => SimClock.TicksAbs - days * GenDate.TicksPerDay;
+            ChronicleEntry Birth(FactionState fs, int days, string place)
+            {
+                var e = comp.chronicle.Record(LWChronicleDefOf.LW_Rebellion, "S11 birth", a: fs.faction, ticksAbs: Ago(days));
+                if (place != null) e.placeName = place;
+                return e;
+            }
+            ChronicleEntry Done(FactionState fs, int days, string place, ChronicleEventDef def)
+            {
+                var e = comp.chronicle.Record(def, "S11 completion", a: fs.faction, ticksAbs: Ago(days));
+                e.placeName = place;
+                return e;
+            }
+            var oldPolicy = LivingWorldMod.Settings.letterPolicy;
+            LivingWorldMod.Settings.letterPolicy = LetterPolicy.Off;
+            try
+            {
+                s_culfordId = Done(b1, 900, "Culford", LWChronicleDefOf.LW_SettlementFounded).id;
+                s_baldwinId = Done(b1, 800, "Baldwin's Rest", LWChronicleDefOf.LW_SettlementFounded).id;
+                Done(b1, 1100, "Prehistoric", LWChronicleDefOf.LW_SettlementFounded); // before the birth: never the child's
+                Birth(b1, 1000, null); // the birthplace was lost
+                Done(b1, 950, "Holdfast", LWChronicleDefOf.LW_SettlementCaptured); // a capture is not a completion
+                s_marrowId = Done(b2, 400, "Marrowford", LWChronicleDefOf.LW_RuinResettled).id;
+                s_lategateId = Done(b2, 100, "Lategate", LWChronicleDefOf.LW_SettlementFounded).id; // v0.4 N3: no upper cutoff — the earliest completion after the cull
+                Birth(b2, 500, "Halewick");
+                LegendRecords.Add(comp, LegendKind.Rise, b3.faction, parent, 0, "Legendwell", "split");
+                s_nowhereId = Done(b3, 0, "Nowhere", LWChronicleDefOf.LW_SettlementFounded).id;
+                Done(b3, 1, "Yesterday", LWChronicleDefOf.LW_SettlementFounded); // before the Rise's (year, day): rejected
+                Birth(b4, 200, "Emptymere"); // no completions at all
+            }
+            finally { LivingWorldMod.Settings.letterPolicy = oldPolicy; }
+            s_id1 = b1.factionId; s_id2 = b2.factionId; s_id3 = b3.factionId; s_id4 = b4.factionId; s_idNone = nonchild.factionId;
+            var page = new Page_Factions();
+            // v0.4 25: LegacyLine is an RNG-free read - bracketed cold (first call fills the cache) then warm (cache hit).
+            Rand.PushState(159); float lR1 = Rand.Value; Rand.PopState();
+            Rand.PushState(159);
+            string lCold = page.LegacyLine(comp, b1);
+            string lWarm = page.LegacyLine(comp, b1);
+            float lR2 = Rand.Value;
+            Rand.PopState();
+            Check(lR1.Equals(lR2) && lCold == lWarm && lCold != null, $"LegacyLine consumed RNG or is not stable ({lR1} -> {lR2})");
+            string Culford = comp.chronicle.entries.First(e => e.id == s_culfordId).DateString;
+            string Marrow = comp.chronicle.entries.First(e => e.id == s_marrowId).DateString;
+            string Nowhere = comp.chronicle.entries.First(e => e.id == s_nowhereId).DateString;
+            Check(page.LegacyLine(comp, b1) == "Earliest recorded settlement — " + Culford + ", founded Culford", "S11 earliest " + page.LegacyLine(comp, b1));
+            Check(page.LegacyLine(comp, b2) == "Broke away at Halewick. Earliest recorded settlement — " + Marrow + ", resettled Marrowford",
+                "S12 breakaway+resettled " + page.LegacyLine(comp, b2));
+            s_line3 = page.LegacyLine(comp, b3);
+            Check(s_line3 == "Broke away at Legendwell. Earliest recorded settlement — " + Nowhere + ", founded Nowhere", "S13 legend-only birth " + s_line3);
+            Check(page.LegacyLine(comp, b4) == null, "S14 no completions " + page.LegacyLine(comp, b4)); // v0.4 N3: null because b4 has no completions, not a cutoff
+            Check(page.LegacyLine(comp, nonchild) == null, "S15 non-child " + page.LegacyLine(comp, nonchild));
+        }
+
+        // Culls the two fixtures the reload must survive: the earliest completion advances to the next retained one, the only in-window completion removes.
+        private static void CullLegacy()
+        {
+            if (AutoTest.Plan != "splits" || s_id1 < 0) return;
+            int before = C.chronicle.entries.Count;
+            C.chronicle.entries.RemoveAll(e => e.id == s_culfordId || e.id == s_marrowId);
+            // v0.4 N17: assert the two removals — the snapshot taken after this hook must see the culled count.
+            Check(C.chronicle.entries.Count == before - 2
+                && !C.chronicle.entries.Any(e => e.id == s_culfordId || e.id == s_marrowId),
+                $"S11 cull did not remove both legacy completions ({before} -> {C.chronicle.entries.Count})");
+            C.chronicle.Revision++;
+        }
+
+        private static void B01LegacyReload()
+        {
+            var comp = C;
+            var page = new Page_Factions();
+            FactionState F1(int id) => C.FactionById(id) is Faction f ? C.StateFor(f) : null;
+            string Baldwin = comp.chronicle.entries.FirstOrDefault(e => e.id == s_baldwinId)?.DateString;
+            string Lategate = comp.chronicle.entries.FirstOrDefault(e => e.id == s_lategateId)?.DateString; // v0.4 N3: b2's new example after the cull
+            Check(page.LegacyLine(comp, F1(s_id1)) == "Earliest recorded settlement — " + Baldwin + ", founded Baldwin's Rest",
+                "S11 advance " + page.LegacyLine(comp, F1(s_id1)));
+            // v0.4 N3: no upper cutoff — after Marrowford is culled, Lategate (400 days after the birth) is b2's earliest completion and carries a place.
+            Check(page.LegacyLine(comp, F1(s_id2)) == "Broke away at Halewick. Earliest recorded settlement — " + Lategate + ", founded Lategate",
+                "S12 lategate example " + page.LegacyLine(comp, F1(s_id2)));
+            Check(page.LegacyLine(comp, F1(s_id3)) == s_line3, "S13 stable " + page.LegacyLine(comp, F1(s_id3)));
+            Check(page.LegacyLine(comp, F1(s_id4)) == null, "S14 still no completions " + page.LegacyLine(comp, F1(s_id4))); // v0.4 N3: still null, for the no-completions reason
+            Check(page.LegacyLine(comp, F1(s_idNone)) == null, "S15 still non-child " + page.LegacyLine(comp, F1(s_idNone)));
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Reflection;
 using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
@@ -10,6 +11,11 @@ namespace LivingWorld.Testing
     public static class WorldChecks
     {
         private static string snapshot;
+        // v0.4 s13 round2 diagnosis: per-settlement garrison and per-party state at the save, diffed at the reload
+        // (test-only instrumentation for the HugsLib round-trip investigation). Round3: the baseline is taken in
+        // BeforeSaveSerialize - after every fixture's own pre-save staging - so staging is not flagged as a round-trip loss.
+        private static readonly Dictionary<int, float> garrisonAtSave = new Dictionary<int, float>();
+        private static readonly Dictionary<int, string> partiesAtSave = new Dictionary<int, string>();
         private static readonly List<string> problems = new List<string>();
         private static double worstDailyMs;
         private static int slowDays;
@@ -27,10 +33,20 @@ namespace LivingWorld.Testing
             TownMapChecks.Register();
             LegendsChecks.Register();
             AutoTest.Checks.Add(OverlayChecks.Controlled);
-            AutoTest.BeforeSave.Add(() =>
+            AutoTest.BeforeSaveSerialize.Add(() =>
             {
                 snapshot = Snapshot();
+                garrisonAtSave.Clear();
+                partiesAtSave.Clear();
+                foreach (Settlement st in Find.WorldObjects.Settlements)
+                {
+                    CompSettlementLife s = st.GetComponent<CompSettlementLife>();
+                    if (s != null && s.initialized) garrisonAtSave[st.ID] = s.garrison;
+                }
+                foreach (WorldParty p in WorldParty.All)
+                    if (p != null) partiesAtSave[p.ID] = $"{p.kind?.defName ?? "?"}:{p.phase}:{p.strength:F1}/{p.strengthPaid:F1}";
                 Log.Message($"[LivingWorld:test] before save: {Diagnostics()}");
+                Log.Message(HugsProbe.Dump("before save"));
             });
             // Fairs held in the pre-landing history are over when the colony lands; yearly fairs of the landing twelfth
             // may start on day one, but none can run longer than a week from now.
@@ -49,12 +65,149 @@ namespace LivingWorld.Testing
             {
                 LivingWorldComponent.Instance.RebuildIndexes(seedMissing: false);
                 Log.Message($"[LivingWorld:test] after reload: {Diagnostics()}");
+                Log.Message(HugsProbe.Dump("after reload"));
+                Dictionary<int, Settlement> byId = new Dictionary<int, Settlement>();
+                foreach (Settlement st2 in Find.WorldObjects.Settlements) byId[st2.ID] = st2;
+                foreach (KeyValuePair<int, float> kv in garrisonAtSave)
+                {
+                    Settlement st = byId.TryGetValue(kv.Key, out Settlement found) ? found : null;
+                    CompSettlementLife s = st?.GetComponent<CompSettlementLife>();
+                    float nowG = s != null && s.initialized ? s.garrison : -1f;
+                    if (System.Math.Abs(nowG - kv.Value) > 0.01f)
+                        Log.Message($"[LivingWorld:test] roundtrip garrison diff: {st?.LabelCap ?? "gone"} id={kv.Key} owner={st?.Faction?.Name ?? "?"} map={(st != null && st.HasMap ? "held" : "none")} {kv.Value:F1} -> {nowG:F1}");
+                }
+                foreach (KeyValuePair<int, string> kv in partiesAtSave)
+                {
+                    string nowP = "gone";
+                    foreach (WorldParty p in WorldParty.All)
+                        if (p != null && p.ID == kv.Key) { nowP = $"{p.kind?.defName ?? "?"}:{p.phase}:{p.strength:F1}/{p.strengthPaid:F1}"; break; }
+                    if (nowP != kv.Value) Log.Message($"[LivingWorld:test] roundtrip party diff: id={kv.Key} {kv.Value} -> {nowP}");
+                }
                 // The picture is built when the load finishes, so a paused game has its borders before the first tick.
                 if (LivingWorldMod.Settings.borders && !Territory.Ready) problems.Add("borders not ready after loading a save");
                 string after = Snapshot();
                 if (after != snapshot) problems.Add($"save/load round trip changed state: before [{snapshot}] after [{after}]");
                 else Log.Message($"[LivingWorld:test] round trip ok: {after}");
             });
+            if (System.Environment.GetEnvironmentVariable("LIVINGWORLD_HISTORY_ABORT") == "1")
+                RegisterHistoryAbortScenario();
+            else
+            {
+                // Fix round 2 N2: the aborted-history marker must be per game, not a session static: inject the leak
+                // before the halfway save; the loaded game must have cleared it and kept simulating.
+                AutoTest.BeforeSave.Add(InjectHistoryFailedLeak);
+                AutoTest.AfterReload.Add(HistoryLeakAfterReload);
+                AutoTest.Checks.Add(HistoryLeakRunChecks);
+            }
+        }
+
+        // ---- Fix round 3 N2/N24 (LIVINGWORLD_HISTORY_ABORT=1): a real thrown landing must mark the run failed on the
+        // component (not only the static flag) and survive the save and reload. The world is deliberately left without
+        // a landed history; the run ends as soon as the post-reload no-simulation proof is in (days >= 3). ----
+        private static bool abortReloaded;
+        private static int abortTicksAtReload = -1, abortDailyAtReload = -2;
+
+        private static void RegisterHistoryAbortScenario()
+        {
+            // The fault arms before the first tick: the pre-landing history's landing throws through the real path.
+            AutoTest.OnWorldReady.Add(_ => WorldHistory.LandingFault = new System.InvalidOperationException("N24: the test landing throws"));
+            AutoTest.OnBegin.Add(AbortLanded);
+            AutoTest.AfterReload.Add(AbortReloaded);
+            AutoTest.Hourly.Add(AbortNoSimProof);
+        }
+
+        // v0.4 N34: every abort-assertion failure latches AutoTest.AbortAssertionsPassed, the flag Complete gates on.
+        // An unchanged daily tick alone must never force a pass over a recorded abort failure (including a leaked static).
+        private static void FailAbort(string problem)
+        {
+            AutoTest.AbortAssertionsPassed = false;
+            problems.Add(problem);
+        }
+
+        private static void AbortLanded()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            bool failed = comp != null && comp.historyFailed;
+            Log.Message($"[LivingWorld:test] N24 after the thrown landing: component historyFailed={failed}, static Failed={WorldHistory.Failed}, historyDone={comp?.historyDone}");
+            if (!failed) FailAbort("N24: the thrown landing did not mark the component (historyFailed false: the marker was lost before the save)");
+            if (!WorldHistory.Failed) FailAbort("N24: the thrown landing did not set the session marker");
+            if (comp != null && comp.chronicle.entries.Any(e => e.defName == "LW_StoryBegins"))
+                FailAbort("N24: the aborted history still landed its story-begin entry");
+        }
+
+        private static void AbortReloaded()
+        {
+            abortReloaded = true;
+            abortTicksAtReload = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+            abortDailyAtReload = LivingWorldComponent.Instance?.lastDailyTick ?? -2;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Log.Message($"[LivingWorld:test] N24 after the reload: component historyFailed={comp?.historyFailed}, static Failed={WorldHistory.Failed} (the static must be cleared, the marker must stay)");
+            if (comp == null || !comp.historyFailed) FailAbort("N24: the reloaded game lost the abort marker (the unlanded world would simulate)");
+            if (WorldHistory.Failed) FailAbort("N24: the static marker leaked into the loaded game");
+        }
+
+        private static void AbortNoSimProof()
+        {
+            if (!abortReloaded || abortTicksAtReload < 0) return;
+            int ticks = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+            if (ticks - abortTicksAtReload < GenDate.TicksPerDay) return; // wait for a full post-reload day
+            int daily = LivingWorldComponent.Instance?.lastDailyTick ?? -2;
+            Log.Message($"[LivingWorld:test] N24 no-sim proof: {ticks - abortTicksAtReload} ticks after the reload, lastDailyTick {abortDailyAtReload} -> {daily}");
+            if (daily != abortDailyAtReload)
+                FailAbort($"N24: the reloaded game simulated behind the abort marker (lastDailyTick {abortDailyAtReload} -> {daily})");
+            else if (!AutoTest.AbortAssertionsPassed)
+                // v0.4 N34: the daily tick held, but an earlier abort assertion already failed. Never force a pass here;
+                // the recorded problem fails the run through the ordinary end-of-run checks.
+                Log.Message("[LivingWorld:test] N24 no-sim proof: the daily tick held but an abort assertion already failed; not completing as a pass, the run fails on the recorded problem");
+            else
+                AutoTest.Complete($"N24 ok: the thrown landing marked the component and the marker survived the save and reload ({ticks - abortTicksAtReload} ticks, lastDailyTick {daily} unchanged)");
+        }
+
+        private static bool historyLeakInjected, historyLeakReloaded;
+        private static int historyLeakTickAtSave = -1;
+        private static int historyLeakTicksAtReload = -1;
+
+        private static void InjectHistoryFailedLeak()
+        {
+            PropertyInfo prop = typeof(WorldHistory).GetProperty("Failed", BindingFlags.Public | BindingFlags.Static);
+            if (prop == null) { problems.Add("N2: WorldHistory.Failed is missing (the marker moved without a replacement)"); return; }
+            prop.SetValue(null, true, null);
+            historyLeakInjected = (bool)prop.GetValue(null, null);
+            historyLeakTickAtSave = LivingWorldComponent.Instance.lastDailyTick;
+            Log.Message($"[LivingWorld:test] N2 injected the leaked Failed marker before the save: {historyLeakInjected} (lastDailyTick {historyLeakTickAtSave})");
+        }
+
+        private static void HistoryLeakAfterReload()
+        {
+            if (!historyLeakInjected) return;
+            historyLeakReloaded = true;
+            // The ticks the loaded game had when the reload finished: the run check below only judges the daily tick
+            // when the game actually ticked on after the reload (a run whose budget a refused startup pause consumed
+            // during the history ends at once after the reload, with no simulation window to observe).
+            historyLeakTicksAtReload = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+            bool leaked = (bool)typeof(WorldHistory).GetProperty("Failed", BindingFlags.Public | BindingFlags.Static).GetValue(null, null);
+            if (leaked) problems.Add("N2: WorldHistory.Failed leaked into the loaded game (FinalizeInit did not clear the static)");
+            FieldInfo field = typeof(LivingWorldComponent).GetField("historyFailed");
+            if (field == null) problems.Add("N2: the per-game historyFailed marker is missing");
+            else if ((bool)field.GetValue(LivingWorldComponent.Instance)) problems.Add("N2: historyFailed is set on a save whose history completed");
+        }
+
+        private static IEnumerable<string> HistoryLeakRunChecks()
+        {
+            if (!historyLeakReloaded) yield break;
+            int now = LivingWorldComponent.Instance.lastDailyTick;
+            int ticksNow = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
+            if (historyLeakTicksAtReload >= 0 && ticksNow - historyLeakTicksAtReload < GenDate.TicksPerDay)
+            {
+                // Less than a day of ticks happened after the reload: the run ended (e.g. a refused startup pause let
+                // the world burn the day budget during the history), so lastDailyTick could not move yet. There is no
+                // full day to judge; the cleared marker above is the proof this run can give.
+                Log.Message($"[LivingWorld:test] N2: no full post-reload day to judge (ticks {historyLeakTicksAtReload} -> {ticksNow}, need {GenDate.TicksPerDay}); the cleared marker is the proof of this run");
+                yield break;
+            }
+            if (now <= historyLeakTickAtSave)
+                yield return $"N2: the loaded game stopped simulating behind the leaked Failed marker (lastDailyTick {historyLeakTickAtSave} -> {now})";
+            else Log.Message($"[LivingWorld:test] N2 ok: the loaded game cleared the marker and simulated on (lastDailyTick {historyLeakTickAtSave} -> {now})");
         }
 
         /// <summary>The player's performance log: the CSV exists, has its header and one line per in-game day so far.</summary>

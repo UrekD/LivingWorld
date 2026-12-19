@@ -192,6 +192,7 @@ namespace LivingWorld
             if (result.toggle != null) view.ToggleCollapsed(result.toggle);
             if (result.faction >= 0) FollowFactionLink(result.faction);
             if (result.ruin != null) ShowRuin(result.ruin);
+            if (result.detailId >= 0) view.ToggleDetail(result.detailId);
         }
 
         private void OpenFactionMenu()

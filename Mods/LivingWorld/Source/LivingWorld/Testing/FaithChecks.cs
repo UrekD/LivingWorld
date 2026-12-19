@@ -2136,6 +2136,7 @@ namespace LivingWorld.Testing
                     try
                     {
                         map = GetOrGenerateMapUtility.GetOrGenerateMap(settlement.Tile, new IntVec3(150, 1, 150), null);
+                        LongEventDrain.Drain("faiths"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
                         if (map == null)
                         {
                             bad.Add($"faiths ({g}): the map of {settlement.LabelCap} was not made");

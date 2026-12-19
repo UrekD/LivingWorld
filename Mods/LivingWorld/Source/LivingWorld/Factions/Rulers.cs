@@ -27,6 +27,7 @@ namespace LivingWorld
         public static void Succeed(FactionState fs, Pawn leader, bool succession, bool knownBefore = false)
         {
             if (succession && fs.houseLeaderId == leader.thingIDNumber) return; // the same ruler chosen again: no new generation
+            int prevLeader = fs.houseLeaderId; // the ruler this succession replaces, before the house follows the new one
             fs.houseLeaderId = leader.thingIDNumber;
             NameTriple nt = leader.Name as NameTriple;
             string own = nt != null && nt.IsValid ? nt.Last : null;
@@ -52,6 +53,18 @@ namespace LivingWorld
             fs.pendingNewHouse = true;
             fs.pendingOldHouse = fs.house;
             fs.pendingOldGenerations = fs.houseGenerations;
+            // The dynasty pair names this succession's own predecessor, and only while the day's last ruler is that same pawn: never a guess at a skipped one.
+            if (prevLeader >= 0 && fs.lastLeaderThingId == prevLeader && prevLeader != leader.thingIDNumber)
+            {
+                fs.pendingOutgoing = LegendRecords.SnapName(fs.lastLeaderName);
+                fs.pendingIncoming = LegendRecords.SnapName(leader.Name?.ToStringFull);
+            }
+            else
+            {
+                // The predecessor cannot be confirmed: a superseded episode's pair must not survive into this one.
+                fs.pendingOutgoing = null;
+                fs.pendingIncoming = null;
+            }
             TakeOwn(fs, own);
         }
 
@@ -192,6 +205,7 @@ namespace LivingWorld
             fs.rulerAgeAnchorTick = FactionState.Never;
             fs.rulerRollTick = FactionState.Never;
             fs.rulerFriends.Clear(); // a new ruler knows nobody at the colony
+            if (Testing.DeterminismLog.Probe) Log.Message($"[LivingWorld:detroll] fid={fs.factionId} seed={TraitSeed(fs, leader)} now={SimClock.Now} t={Find.TickManager.TicksGame} off={SimClock.Offset}");
             RollTraits(fs, leader);
             fs.goal = RulerGoalKind.Hold; // the successor's choice is not dampened by the predecessor's goal
             ChooseGoal(comp, fs);

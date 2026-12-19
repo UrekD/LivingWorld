@@ -37,6 +37,16 @@ namespace LivingWorld
 
         internal bool IsShowing(ChroniclePage page) => ReferenceEquals(pages[current], page);
 
+        /// <summary>v0.4 4.6 C1: the Chronicle tab a jump originated from, for the Region page's matter rows; null when it is not open.</summary>
+        internal static MainTabWindow_Chronicle CaptureSourceTab() => Find.WindowStack?.WindowOfType<MainTabWindow_Chronicle>();
+
+        /// <summary>Closes the captured tab only while that same Chronicle is still open; never closes another tab.</summary>
+        internal static void EscapeSourceTab(MainTabWindow_Chronicle src)
+        {
+            if (src != null && Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() == src)
+                Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+        }
+
         public void SelectPage(int index)
         {
             current = Mathf.Clamp(index, 0, pages.Count - 1);
@@ -266,7 +276,7 @@ namespace LivingWorld
             const float nameW = 360f, statsW = 190f;
             float width = rect.width - 16f, totalHeight = 0f;
             var reports = new (string outcome, float outcomeHeight, string succession, float successionHeight,
-                string news, float newsHeight, string split, float splitHeight, float cardHeight)[states.Count];
+                string news, float newsHeight, string split, float splitHeight, string legacy, float legacyHeight, float cardHeight)[states.Count];
             bool traceSplits = Testing.UiTour.ExpectsTraceRepaint(this);
             long splitTicks = 0;
             int painted = -1;
@@ -279,11 +289,12 @@ namespace LivingWorld
                 var (outcome, succession) = RulerHistoryLabels(states[i].faction.loadID, ref report);
                 long started = traceSplits ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 string split = SplitDispositionLine(states[i]);
-                float splitHeight = Height(split);
+                string legacy = split == null ? null : LegacyLine(comp, states[i]);
+                float splitHeight = Height(split), legacyHeight = Height(legacy);
                 if (traceSplits) splitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
                 float outcomeHeight = Height(outcome), successionHeight = Height(succession), newsHeight = Height(report);
-                float cardHeight = detailsHeight + RadioStripHeight + outcomeHeight + successionHeight + newsHeight + splitHeight + 10f;
-                reports[i] = (outcome, outcomeHeight, succession, successionHeight, report, newsHeight, split, splitHeight, cardHeight);
+                float cardHeight = detailsHeight + RadioStripHeight + outcomeHeight + successionHeight + newsHeight + splitHeight + legacyHeight + 10f;
+                reports[i] = (outcome, outcomeHeight, succession, successionHeight, report, newsHeight, split, splitHeight, legacy, legacyHeight, cardHeight);
                 if (states[i].faction.loadID == pendingFocus) focusTop = totalHeight;
                 totalHeight += cardHeight;
             }
@@ -306,7 +317,7 @@ namespace LivingWorld
             {
                 FactionState fs = states[i];
                 Faction f = fs.faction;
-                var (outcome, outcomeHeight, succession, successionHeight, report, reportHeight, split, splitHeight, rowHeight) = reports[i];
+                var (outcome, outcomeHeight, succession, successionHeight, report, reportHeight, split, splitHeight, legacy, legacyHeight, rowHeight) = reports[i];
                 var row = new Rect(0f, y, view.width, rowHeight - 4f);
                 y += rowHeight;
                 Widgets.DrawMenuSection(row);
@@ -409,6 +420,14 @@ namespace LivingWorld
                     var label = new Rect(inner.x, detailsBottom, inner.width, splitHeight);
                     Widgets.Label(label, split);
                     TooltipHandler.TipRegion(label, SplitTooltip(fs));
+                    if (legacy != null)
+                    {
+                        // The breakaway's earliest recorded settlement wraps beside the disposition (a retained example, never a live split).
+                        var legacyLabel = new Rect(inner.x, detailsBottom + splitHeight, inner.width, legacyHeight);
+                        Widgets.Label(legacyLabel, legacy);
+                        TooltipHandler.TipRegion(legacyLabel, legacy);
+                        detailsBottom += legacyHeight;
+                    }
                     if (traceSplits)
                     {
                         splitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;

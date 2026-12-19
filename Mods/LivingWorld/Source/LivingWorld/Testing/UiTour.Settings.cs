@@ -116,6 +116,12 @@ public static partial class UiTour
             {
                 new("NpcVisitors", s => ref s.npcVisitors),
             },
+            new Toggle[] // v0.4 X: the experimental followup displays (Experimental group, off by default)
+            {
+                new("ShowRobberyReports", s => ref s.showRobberyReports),
+                new("ShowRoadHistory", s => ref s.showRoadHistory),
+                new("ShowVisitorRecalls", s => ref s.showVisitorRecalls),
+            },
             new Toggle[]
             {
                 new("PerfLog", s => ref s.perfLog),

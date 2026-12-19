@@ -31,6 +31,8 @@ namespace LivingWorld
         public int faction = -1;
         /// <summary>The name a header's link button shows.</summary>
         public string linkName;
+        /// <summary>The expanded detail this row carries (null: none); the list's detail button reads it.</summary>
+        public string detail;
 
         public static LegendRow Header(string key, string label, int count, bool collapsed, int faction = -1, string linkName = null) =>
             new LegendRow { IsHeader = true, key = key, label = label, count = count, collapsed = collapsed, faction = faction, linkName = linkName };
@@ -51,13 +53,14 @@ namespace LivingWorld
         private readonly Func<LegendRecord, string> render;
         private readonly Func<int, bool> isLive;
         private IReadOnlyList<LegendRecord> source = Array.Empty<LegendRecord>();
-        private int sourceStamp = int.MinValue, sourceCount = -1, version, collapseVersion;
-        private readonly Dictionary<int, string> texts = new Dictionary<int, string>();
+        private int sourceStamp = int.MinValue, sourceCount = -1, version, collapseVersion, detailVersion;
+        private readonly Dictionary<int, (LegendRecord rec, string text)> texts = new Dictionary<int, (LegendRecord, string)>();
+        private int detailId = -1;
         private readonly Dictionary<int, bool> liveMemo = new Dictionary<int, bool>();
         private readonly HashSet<string> collapsed = new HashSet<string>();
         private Derived derived;
         private IReadOnlyList<LegendRow> lastRows;
-        private (LegendMode, LegendFilter, int, int) lastKey;
+        private (LegendMode, LegendFilter, int, int, int) lastKey;
 
         /// <summary>How many times a record was rendered (a chip click or a range drag must not raise it).</summary>
         public int RenderCalls { get; private set; }
@@ -129,7 +132,8 @@ namespace LivingWorld
 
         /// <summary>
         /// Takes the list to show; true when it differs from the last one (another list, a new or culled record), which drops the rows. The cached texts stay while it is the
-        /// same list (a record's text never changes under its id); a new record renders alone.
+        /// same list (a record's text never changes under its id; a record replaced under a duplicate id re-renders on its own reference); a new record renders alone.
+        /// Open details are kept while their record stands in the list and dropped when it is gone.
         /// </summary>
         public bool Sync(IReadOnlyList<LegendRecord> list, int stamp)
         {
@@ -140,7 +144,23 @@ namespace LivingWorld
             sourceStamp = stamp;
             sourceCount = list.Count;
             version++;
-            if (!sameList) texts.Clear();
+            if (!sameList) { texts.Clear(); detailId = -1; }
+            else if (detailId >= 0)
+            {
+                // Lost evidence, read off the new list before any cached index is used: the open record is gone from the list,
+                // its id is shared by two records (neither claims the open one), a restored Rise's cause id is duplicated (the
+                // cause is no longer a single record), or it no longer carries a detail.
+                derived = null;
+                LegendRecord open = null;
+                bool shared = false;
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i].id == detailId)
+                    {
+                        if (open != null) { shared = true; break; }
+                        open = list[i];
+                    }
+                if (shared || open == null || DetailFor(open) == null || CauseDuplicated(open, list)) detailId = -1;
+            }
             liveMemo.Clear();
             derived = null;
             lastRows = null;
@@ -182,14 +202,13 @@ namespace LivingWorld
             return live;
         }
 
-        /// <summary>The text of a record (<see cref="LegendRecords.Render"/>), made once per record until the list changes.</summary>
+        /// <summary>The text of a record (<see cref="LegendRecords.Render"/>), made once per record until the list changes; a cache hit answers only for the very record that made it.</summary>
         public string TextOf(LegendRecord r)
         {
-            if (!texts.TryGetValue(r.id, out string text))
-            {
-                RenderCalls++;
-                texts[r.id] = text = render(r);
-            }
+            if (texts.TryGetValue(r.id, out (LegendRecord rec, string text) cached) && ReferenceEquals(cached.rec, r)) return cached.text;
+            RenderCalls++;
+            string text = render(r);
+            texts[r.id] = (r, text);
             return text;
         }
 
@@ -205,9 +224,11 @@ namespace LivingWorld
             public int minYear, maxYear;
             public bool hasEra;
             public readonly Dictionary<int, int> houseUntil = new Dictionary<int, int>(), eraNext = new Dictionary<int, int>();
+            /// <summary>Every record by id, indexed before any filter; an id held by more than one record maps to null (ambiguous, never matched).</summary>
+            public readonly Dictionary<int, LegendRecord> byId = new Dictionary<int, LegendRecord>();
             public readonly Dictionary<int, People> people = new Dictionary<int, People>();
-            /// <summary>The text of a record with its suffix (a house's span), made once per record while the source stands.</summary>
-            public readonly Dictionary<int, string> suffixed = new Dictionary<int, string>();
+            /// <summary>The text of a record with its suffix (a house's span), made once per record while the source stands; keyed by the record, so a removed duplicate cannot supply it.</summary>
+            public readonly Dictionary<LegendRecord, string> suffixed = new Dictionary<LegendRecord, string>();
             public List<(int id, string name, bool live)> factions = new List<(int, string, bool)>();
         }
 
@@ -230,6 +251,8 @@ namespace LivingWorld
                 LegendRecord r = source[i];
                 d.minYear = Math.Min(d.minYear, r.year);
                 d.maxYear = Math.Max(d.maxYear, r.year);
+                if (d.byId.TryGetValue(r.id, out LegendRecord first)) { if (!ReferenceEquals(first, r)) d.byId[r.id] = null; }
+                else d.byId[r.id] = r;
                 Name(r.factionA, r, r.nameA);
                 Name(r.factionB, r, r.nameB);
                 if (r.kind == LegendKind.Era) eras.Add(r);
@@ -270,9 +293,10 @@ namespace LivingWorld
         /// <summary>The rows of a mode under a filter. The same list (reference) comes back while mode, filter, collapse and source are unchanged.</summary>
         public IReadOnlyList<LegendRow> Build(LegendMode mode, LegendFilter filter)
         {
-            var key = (mode, filter, collapseVersion, version);
+            var key = (mode, filter, collapseVersion, version, detailVersion);
             if (lastRows != null && key.Equals(lastKey)) return lastRows;
             Derived d = Derive();
+            detailUnique = detailId < 0 || CountWithId(source, detailId) == 1; // an open id shared by two records claims neither
             var rows = new List<LegendRow>();
             var picked = new List<LegendRecord>();
             for (int i = 0; i < source.Count; i++)
@@ -283,7 +307,12 @@ namespace LivingWorld
                 case LegendMode.Ages: BuildAges(rows, picked, d); break;
                 default:
                     picked.Sort(Newer);
-                    foreach (LegendRecord r in picked) rows.Add(LegendRow.Entry(r, EntryText(r, d), 0, r.factionA));
+                    foreach (LegendRecord r in picked)
+                    {
+                        var row = LegendRow.Entry(r, EntryText(r, d), 0, r.factionA);
+                        row.detail = DetailFor(r, d);
+                        rows.Add(row);
+                    }
                     break;
             }
             lastKey = key;
@@ -294,9 +323,69 @@ namespace LivingWorld
         {
             string text = TextOf(r);
             // Only a closed span says when the house's rule ended: the record's year is when it took the rule.
-            if (r.kind != LegendKind.Dynasty || !d.houseUntil.TryGetValue(r.id, out int until)) return text;
-            if (!d.suffixed.TryGetValue(r.id, out string full)) d.suffixed[r.id] = full = text + " " + "LW_Legends_House_Until".Translate(r.detail, until).Resolve();
-            return full;
+            if (r.kind == LegendKind.Dynasty && d.houseUntil.TryGetValue(r.id, out int until))
+            {
+                if (!d.suffixed.TryGetValue(r, out string full)) d.suffixed[r] = full = text + " " + "LW_Legends_House_Until".Translate(r.detail, until).Resolve();
+                text = full;
+            }
+            if (detailUnique && detailId == r.id && DetailFor(r, d) is string detail) text = text + " " + detail;
+            return text;
+        }
+
+        /// <summary>
+        /// The expanded detail a record carries (null: none): a restored Rise's dated fall — matched by its cause id alone, never by place, name, year or chronicle id —
+        /// or a new house's outgoing and incoming rulers. Reads only; the open one is appended after the house span.
+        /// </summary>
+        internal string DetailFor(LegendRecord r) => r == null ? null : DetailFor(r, Derive());
+
+        private string DetailFor(LegendRecord r, Derived d)
+        {
+            if (r.kind == LegendKind.Rise && r.detail == "restored" && r.causeId >= 0 && r.factionB >= 0)
+            {
+                if (d.byId.TryGetValue(r.causeId, out LegendRecord fall) && fall != null && fall.kind == LegendKind.Fall
+                    && fall.factionA == r.factionB && Older(fall, r) < 0)
+                    return "LW_Followup_Fall".Translate(TextOf(fall).Named("TEXT"), (fall.day + 1).Named("DAY")).Resolve();
+            }
+            if (r.kind == LegendKind.Dynasty)
+            {
+                string outgoing = LegendRecords.SnapName(r.outgoingRuler), incoming = LegendRecords.SnapName(r.incomingRuler);
+                if (outgoing == null && incoming == null) return null;
+                string line = outgoing == null ? "" : "LW_Followup_Outgoing".Translate(outgoing.Named("NAME")).Resolve();
+                if (incoming != null) line += (line.NullOrEmpty() ? "" : " ") + "LW_Followup_Incoming".Translate(incoming.Named("NAME")).Resolve();
+                return line;
+            }
+            return null;
+        }
+
+        /// <summary>Whether a record's detail is shown expanded (one open id per view).</summary>
+        public bool DetailOpen(int recordId) => detailId == recordId;
+
+        // Set by Build: the open id stands on exactly one record. An id shared by two records claims neither.
+        private bool detailUnique;
+
+        private static int CountWithId(IReadOnlyList<LegendRecord> list, int id)
+        {
+            int n = 0;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i].id == id) n++;
+            return n;
+        }
+
+        // A restored Rise's evidence is its cause record alone: a cause id carried by two records leaves it ambiguous.
+        private static bool CauseDuplicated(LegendRecord open, IReadOnlyList<LegendRecord> list)
+        {
+            if (open.kind != LegendKind.Rise || open.detail != "restored" || open.causeId < 0) return false;
+            int seen = 0;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i].id == open.causeId && ++seen > 1) return true;
+            return false;
+        }
+
+        /// <summary>Expands or collapses a record's detail (the list row's button); the open id clears on a world change or lost evidence.</summary>
+        public void ToggleDetail(int recordId)
+        {
+            detailId = detailId == recordId ? -1 : recordId;
+            detailVersion++;
         }
 
         private void BuildPeoples(List<LegendRow> rows, List<LegendRecord> picked, Derived d)
@@ -332,7 +421,12 @@ namespace LivingWorld
                 // The people's link sits on its header; its rows name the same people and carry none.
                 rows.Add(LegendRow.Header(headerKey, label, list.Count, folded, id, linkName));
                 if (folded) continue;
-                foreach (LegendRecord r in list) rows.Add(LegendRow.Entry(r, EntryText(r, d), 1, -1));
+                foreach (LegendRecord r in list)
+                {
+                    var row = LegendRow.Entry(r, EntryText(r, d), 1, -1);
+                    row.detail = DetailFor(r, d);
+                    rows.Add(row);
+                }
             }
         }
 
@@ -347,7 +441,7 @@ namespace LivingWorld
             // A dark age before the first era shown, or with no era at all, stands on its own; the others sit beneath the era they began in.
             void Dark(LegendRecord r, int indent)
             {
-                if (!d.suffixed.TryGetValue(r.id, out string text)) d.suffixed[r.id] = text = DarkAgeText(r);
+                if (!d.suffixed.TryGetValue(r, out string text)) d.suffixed[r] = text = DarkAgeText(r);
                 rows.Add(LegendRow.Entry(r, text, indent, r.factionA));
             }
             while (next < darks.Count && (eras.Count == 0 || Older(darks[next], eras[0]) < 0)) Dark(darks[next++], 0);
@@ -357,7 +451,7 @@ namespace LivingWorld
                 string text = TextOf(era);
                 if (d.eraNext.TryGetValue(era.id, out int until))
                 {
-                    if (!d.suffixed.TryGetValue(era.id, out string full)) d.suffixed[era.id] = full = text + " " + "LW_Legends_Ages_Until".Translate(until).Resolve();
+                    if (!d.suffixed.TryGetValue(era, out string full)) d.suffixed[era] = full = text + " " + "LW_Legends_Ages_Until".Translate(until).Resolve();
                     text = full;
                 }
                 rows.Add(LegendRow.Entry(era, text, 0, -1));

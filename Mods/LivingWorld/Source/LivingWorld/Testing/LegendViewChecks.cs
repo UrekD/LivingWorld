@@ -3,12 +3,14 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
+using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
@@ -22,8 +24,8 @@ namespace LivingWorld.Testing
         private static readonly List<string> problems = new List<string>();
         private static string before;
         private static int cases, fired, skipped;
-        /// <summary>Every injected fault the plan reaches: three in CulledAndGapped, one in Perf, four in NowState (which a world without a live faction, town and second faction cannot reach: a problem in deephistory).</summary>
-        private const int ExpectedFaults = 8;
+        /// <summary>Every injected fault the plan reaches: three in CulledAndGapped, one in Perf, four in NowState (which a world without a live faction, town and second faction cannot reach: a problem in deephistory) and five in FollowupDetails (wrong kind, wrong faction, future, absent and ambiguous cause).</summary>
+        private const int ExpectedFaults = 13;
         /// <summary>The 10× budget of the spec: a build of 20 000 records in 250 ms, and the 300-year world's build, fail only far above it (Wine and a software GPU make timing noisy).</summary>
         private const long BudgetMs = 250, FailMs = 10 * BudgetMs;
 
@@ -61,8 +63,10 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan == "deephistory")
             {
                 AutoTest.OnBegin.Add(Run);
+                AutoTest.BeforeSave.Insert(0, StagePending); // first, so the staged episode stands in both world signatures
                 AutoTest.BeforeSave.Add(() => before = WorldSignature());
                 AutoTest.AfterReload.Add(AfterReload);
+                AutoTest.AfterReload.Add(ConsumePending); // last, so the consumed episode never reaches a signature
                 AutoTest.Checks.Add(Finish);
             }
             else if (AutoTest.Plan == "history-long") AutoTest.Checks.Add(LongHistory);
@@ -103,6 +107,18 @@ namespace LivingWorld.Testing
                 Perf();
                 SliderDrag();
                 Links(comp);
+                FollowupDetails();
+                DynastyNames();
+                // v0.4 fix round 1, lane C (findings 07, 10, 11, 12, 13, 30): each case is wrapped so one throwing fixture cannot hide the rest.
+                foreach ((string name, Action step) in new (string, Action)[]
+                         {
+                             ("two changes", TwoChangesBeforeDailyStep), ("detail sync", DetailSyncGuards), ("signatures", SignaturesKept),
+                             ("legacy lines", LegacyLines), ("stale state", StaleStateLookup), ("visit gates", VisitContextGates),
+                         })
+                {
+                    try { step(); }
+                    catch (Exception e) { problems.Add($"legend view: {name} threw {e.GetType().Name}: {e.Message}"); }
+                }
                 Wording();
                 Reopen();
             }
@@ -113,10 +129,10 @@ namespace LivingWorld.Testing
         }
 
         private static LegendRecord Rec(int id, int year, LegendKind kind, int a = -1, int b = -1, string nameA = null, string nameB = null, string place = null,
-            string detail = null, int weight = -1, int cause = -1, int tile = -1, int day = 0) => new LegendRecord
+            string detail = null, int weight = -1, int cause = -1, int tile = -1, int day = 0, string outgoingRuler = null, string incomingRuler = null) => new LegendRecord
         {
             id = id, year = year, day = (byte)day, kind = kind, factionA = a, factionB = b, nameA = nameA, nameB = nameB, place = place, detail = detail, causeId = cause, tile = tile,
-            weight = weight >= 0 ? weight : LegendRecords.WeightOf(kind),
+            weight = weight >= 0 ? weight : LegendRecords.WeightOf(kind), outgoingRuler = outgoingRuler, incomingRuler = incomingRuler,
         };
 
         private static string DetailFor(LegendKind kind) => kind switch
@@ -592,6 +608,249 @@ namespace LivingWorld.Testing
             Expect("LW_Legends_OpenFolder".TryTranslate(out _) && forbidden.IsMatch("Open folder"), "the whole-word test misses the existing Open folder key (it is outside the enumerated keys by design)");
         }
 
+        // ---- A1 (specs/followups.md A01/A02): restoration detail and dynasty names ----
+
+        private static int stagedId = -1, stagedNextLegendId = -1;
+        private static string stagedOut, stagedIn;
+        private static (int rulerThingId, int lastLeaderThingId, string lastLeaderName, int houseLeaderId, string house, int houseGenerations, bool pendingNewHouse,
+            string pendingOldHouse, int pendingOldGenerations, string pendingOutgoing, string pendingIncoming, RulerGoalKind goal, int goalSince) savedFs;
+
+        /// <summary>
+        /// A01: the fall a restored Rise names by its cause id alone. Same-name and same-year Falls decoy, one is filtered out of the rows yet still backs the text; the
+        /// expansion shows in both modes, one detail at a time, on fresh rows that measure taller; folds, links, counts and the duplicate-to-unique transition hold.
+        /// </summary>
+        private static void FollowupDetails()
+        {
+            var list = new List<LegendRecord>
+            {
+                Rec(1, 5500, LegendKind.Rise, 10, 20, "Reborn Realm", "Old Realm", detail: "restored", cause: 2),
+                Rec(2, 5498, LegendKind.Fall, 20, 10, "Old Realm", "Usurpers", detail: "Razed", day: 41),
+                Rec(3, 5498, LegendKind.Fall, 21, 10, "Old Realm", "Usurpers", detail: "Razed"), // same name and year, another people: a decoy
+                Rec(4, 5499, LegendKind.Rise, 11, 20, "Reborn Again", "Old Realm", detail: "restored", cause: 2),
+                Rec(5, 5505, LegendKind.Fall, 20, 10, "Old Realm", "Later Rebels", detail: "Conquered"),
+                Rec(6, 5500, LegendKind.Rise, 10, 20, "Wrong Cause", "Old Realm", detail: "restored", cause: 16), // v0.4 item 24: the people (10/20) and the year (5500) are the match's; only the cause's kind deviates (a Rise, not the Fall)
+                Rec(7, 5485, LegendKind.Rise, 13, 22, "Wrong People", "Old Realm", detail: "restored", cause: 2), // the Fall is of 20, the Rise of 22: wrong faction
+                Rec(8, 5486, LegendKind.Rise, 14, 20, "Culled Cause", "Old Realm", detail: "restored", cause: 99), // the cause is absent from the list
+                Rec(9, 5490, LegendKind.Fall, 20, 10, "Old Realm", "Quiet Reckoning", detail: "Razed", day: 0),
+                Rec(10, 5491, LegendKind.Rise, 15, 20, "First Day", "Old Realm", detail: "restored", cause: 9),
+                Rec(11, 5480, LegendKind.Dynasty, 10, nameA: "Reborn Realm", detail: "Vane", outgoingRuler: "Reginald Vane", incomingRuler: "Edmund Haleworth"),
+                Rec(12, 5470, LegendKind.Dynasty, 10, nameA: "Old Realm", detail: "Ealding", outgoingRuler: "Cwenburg"),
+                Rec(13, 5460, LegendKind.Dynasty, 10, nameA: "Old Realm", detail: "Haleworth", incomingRuler: "Aelnoth"),
+                Rec(14, 5450, LegendKind.Dynasty, 10, nameA: "Old Realm", detail: "None", outgoingRuler: "?", incomingRuler: "  "),
+                Rec(15, 5480, LegendKind.Rise, 16, 20, "Too Late", "Old Realm", detail: "restored", cause: 2), // the Fall is newer than the Rise: future
+                // v0.4 item 24: the wrong-kind control's cause - the same people (factionA 20) and the same year (5498, older
+                // than the 5500 Rise) as the match's Fall cause (Rec 2), a Rise instead: the control deviates in kind alone.
+                Rec(16, 5498, LegendKind.Rise, 20, 10, "Old Realm", "Usurpers"),
+            };
+            var view = new LegendView();
+            view.Sync(list, 1);
+            LegendRecord rise = list[0], fall = list[1];
+            string detail = view.DetailFor(rise);
+            Expect(detail != null && detail.Contains("Day 42") && detail.Contains(view.TextOf(fall)), $"the exact cause does not expand with its dated text: [{detail}]");
+            Expect(view.DetailFor(list[3]) != null, "a second Rise on the same Fall has no detail");
+            Expect(view.DetailFor(list[9]) != null && view.DetailFor(list[9]).Contains("Day 1"), "a day of year 0 does not expand as day 1");
+            // v0.4 item 24: each control counts as fired only when its rejection actually observed — an unconditional
+            // increment let a control that never fire still count toward ExpectedFaults.
+            bool wrongKind = view.DetailFor(list[5]) == null;
+            Expect(wrongKind, "a cause that is not a Fall backs its text");
+            if (wrongKind) fired++;
+            bool wrongPeople = view.DetailFor(list[6]) == null;
+            Expect(wrongPeople, "a Fall of another people backs its text");
+            if (wrongPeople) fired++;
+            bool absentCause = view.DetailFor(list[7]) == null;
+            Expect(absentCause, "an absent cause backs its text");
+            if (absentCause) fired++;
+            bool futureFall = view.DetailFor(list[14]) == null;
+            Expect(futureFall, "a Fall newer than the Rise backs its text");
+            if (futureFall) fired++;
+            int pairs = list.Count(r => r.kind == LegendKind.Rise && r.detail == "restored" && view.DetailFor(r) != null);
+            Expect(pairs == 3, $"{pairs} linked pairs, the plan says 3");
+            // One of the same-name Falls is filtered out of the rows, yet the index was built before the filter: the text stays.
+            IReadOnlyList<LegendRow> filtered = view.Build(LegendMode.Timeline, LegendFilter.None with { YearMin = 5499 });
+            Expect(!EntryIds(filtered).Contains(fall.id) && EntryIds(filtered).Contains(rise.id), "the year filter does not drop the decoy Fall while keeping the Rise");
+            Expect(view.DetailFor(rise) == detail, "a Fall filtered out of the rows stops backing the Rise's text");
+            // The dynasty detail: both names, one name, none.
+            Expect(view.DetailFor(list[10])?.Contains("Outgoing Reginald Vane") == true && view.DetailFor(list[10]).Contains("Incoming Edmund Haleworth"),
+                $"the two-name dynasty detail is wrong: [{view.DetailFor(list[10])}]");
+            string oneOut = view.DetailFor(list[11]);
+            Expect(oneOut != null && oneOut.Contains("Outgoing Cwenburg") && !oneOut.Contains("Incoming"), $"the outgoing-only detail is wrong: [{oneOut}]");
+            string oneIn = view.DetailFor(list[12]);
+            Expect(oneIn != null && oneIn.Contains("Incoming Aelnoth") && !oneIn.Contains("Outgoing"), $"the incoming-only detail is wrong: [{oneIn}]");
+            Expect(view.DetailFor(list[13]) == null, "a dynasty with no known name carries a detail");
+            // Both modes append the open detail; one detail at a time; fresh rows; the open row measures taller.
+            Expect(!view.Build(LegendMode.Peoples, LegendFilter.None).First(r => r.record?.id == rise.id).text.Contains("Day 42"), "a closed detail shows in Peoples");
+            view.ToggleDetail(rise.id);
+            Expect(view.DetailOpen(rise.id), "ToggleDetail does not open");
+            string timelineText = view.Build(LegendMode.Timeline, LegendFilter.None).First(r => r.record?.id == rise.id).text;
+            string peoplesText = view.Build(LegendMode.Peoples, LegendFilter.None).First(r => r.record?.id == rise.id).text;
+            Expect(timelineText.Contains("Day 42") && peoplesText.Contains("Day 42"), "the open detail is not appended in both modes");
+            view.ToggleDetail(list[3].id);
+            Expect(!view.DetailOpen(rise.id) && view.DetailOpen(list[3].id), "two details stay open at once");
+            Expect(!view.Build(LegendMode.Timeline, LegendFilter.None).First(r => r.record?.id == rise.id).text.Contains("Day 42"), "the closed detail still shows");
+            view.ToggleDetail(list[3].id);
+            Expect(!view.DetailOpen(list[3].id), "ToggleDetail does not close");
+            var layout = new LegendsList();
+            Func<string, float, float> calc = (text, width) => 18f * (1 + text.Length / Math.Max(1f, width / 6f));
+            IReadOnlyList<LegendRow> closedRows = view.Build(LegendMode.Timeline, LegendFilter.None);
+            layout.Measure(closedRows, 400f, calc);
+            var heights = (Dictionary<(int id, int indent, string text), float>)AccessTools.Field(typeof(LegendsList), "heights").GetValue(layout);
+            float closedHeight = heights[(rise.id, 0, closedRows.First(r => r.record?.id == rise.id).text)];
+            view.ToggleDetail(rise.id);
+            IReadOnlyList<LegendRow> openRows = view.Build(LegendMode.Timeline, LegendFilter.None);
+            Expect(!ReferenceEquals(closedRows, openRows), "the toggle reuses the closed rows");
+            string openText = openRows.First(r => r.record?.id == rise.id).text;
+            Expect(openText.Contains("Day 42"), "the opened row does not carry the detail");
+            layout.Measure(openRows, 400f, calc);
+            Expect(heights[(rise.id, 0, openText)] > closedHeight, "the opened row does not measure taller than the closed one");
+            // Folds, counts and links survive the detail.
+            var peoples = view.Build(LegendMode.Peoples, LegendFilter.None);
+            bool countsOk = true;
+            for (int i = 0; i < peoples.Count; i++)
+            {
+                if (!peoples[i].IsHeader) continue;
+                int n = 0;
+                for (int j = i + 1; j < peoples.Count && !peoples[j].IsHeader; j++) n++;
+                if (peoples[i].count != n) countsOk = false;
+            }
+            Expect(countsOk, "a Peoples header counts other rows than it holds");
+            view.ToggleCollapsed("p10");
+            IReadOnlyList<LegendRow> folded = view.Build(LegendMode.Peoples, LegendFilter.None);
+            Expect(!folded.Any(r => !r.IsHeader && list[r.record.id - 1].factionA == 10), "a folded header still shows its rows");
+            Expect(folded.Count(r => r.IsHeader) == peoples.Count(r => r.IsHeader), "folding changes the header count");
+            view.ToggleCollapsed("p10");
+            Expect(EntryIds(view.Build(LegendMode.Peoples, LegendFilter.None)).Count() == EntryIds(peoples).Count(), "unfolding does not bring the rows back");
+            var linked = new LegendView(id => id == 10);
+            linked.Sync(list, 1);
+            Expect(linked.LinkFor(linked.Build(LegendMode.Timeline, LegendFilter.None).First(r => r.record?.id == rise.id)) == 10, "the record's faction link is lost");
+            linked.ToggleDetail(rise.id);
+            Expect(linked.LinkFor(linked.Build(LegendMode.Timeline, LegendFilter.None).First(r => r.record?.id == rise.id)) == 10, "the detail loses the record's faction link");
+            // Astra 09: the text cache keys by the record, so a removed duplicate cannot supply the survivor's text.
+            var dup = new List<LegendRecord> { Rec(7, 5500, LegendKind.War, 1, 2, "A-one", "B"), Rec(7, 5501, LegendKind.War, 3, 4, "A-two", "D") };
+            var v2 = new LegendView();
+            v2.Sync(dup, 1);
+            string textA = v2.TextOf(dup[0]);
+            dup.RemoveAt(0);
+            v2.Sync(dup, 1);
+            string textB = v2.TextOf(dup[0]);
+            Expect(!textA.Equals(textB) && textB.Contains("A-two"), $"a removed duplicate still supplies the survivor's text: [{textB}]");
+            // An ambiguous cause matches nothing.
+            var amb = new List<LegendRecord>
+            {
+                Rec(2, 5498, LegendKind.Fall, 20, 10, "X", "Y", detail: "Razed"), Rec(2, 5497, LegendKind.Fall, 20, 10, "X", "Y", detail: "Razed"),
+                Rec(1, 5500, LegendKind.Rise, 10, 20, "R", "Old Realm", detail: "restored", cause: 2),
+            };
+            var v3 = new LegendView();
+            v3.Sync(amb, 1);
+            Expect(v3.DetailFor(amb[2]) == null, "an ambiguous cause id matched");
+            fired++;
+            // The open id clears when the record leaves the list.
+            view.Sync(list, 1);
+            view.ToggleDetail(rise.id);
+            var shrunk = list.Where(r => r.id != rise.id).ToList();
+            view.Sync(shrunk, 1);
+            Expect(!view.DetailOpen(rise.id), "the open id survives the record leaving the list");
+        }
+
+        /// <summary>
+        /// A02: the dynasty pair is captured when the day's last ruler is the predecessor and consumed onto the record by FactionDay. Forced succession with knownBefore
+        /// bypasses the 65% rename; the save and reload carry the pending episode (StagePending/ConsumePending); no record comes from Succeed, none is retained twice.
+        /// </summary>
+        private static void DynastyNames()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            int legends = comp.legends.Count;
+            Pawn heir = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            heir.Name = new NameTriple("Edmund", "Edmund", "Haleworth");
+            Pawn third = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            third.Name = new NameTriple("Aelnoth", "Aelnoth", "Cwenburg");
+            var fs = new FactionState { house = "Ealding", houseGenerations = 3, houseLeaderId = 101, lastLeaderThingId = 101, lastLeaderName = "Reginald Vane" };
+            Rulers.Succeed(fs, heir, succession: true, knownBefore: true);
+            Expect(fs.pendingNewHouse && fs.pendingOutgoing == "Reginald Vane" && fs.pendingIncoming == "Edmund Haleworth" && fs.house == "Haleworth" && fs.pendingOldHouse == "Ealding",
+                $"the succession does not capture the pair: out [{fs.pendingOutgoing}] in [{fs.pendingIncoming}]");
+            Expect(comp.legends.Count == legends, "Succeed adds a legend record");
+            var same = new FactionState { house = "Haleworth", houseGenerations = 2, houseLeaderId = 101, lastLeaderThingId = 101, lastLeaderName = "Edmund Haleworth" };
+            Rulers.Succeed(same, heir, succession: true, knownBefore: true);
+            Expect(same.houseGenerations == 3 && !same.pendingNewHouse && same.pendingOutgoing == null, "a same-house successor raises a pending episode");
+            var mismatch = new FactionState { house = "Ealding", houseLeaderId = 101, lastLeaderThingId = 102, lastLeaderName = "Someone Else" };
+            Rulers.Succeed(mismatch, heir, succession: true, knownBefore: true);
+            Expect(mismatch.pendingNewHouse && mismatch.pendingOutgoing == null && mismatch.pendingIncoming == null, "a skipped predecessor is named");
+            fs.lastLeaderThingId = heir.thingIDNumber;
+            fs.lastLeaderName = heir.Name.ToStringFull;
+            Rulers.Succeed(fs, third, succession: true, knownBefore: true);
+            Expect(fs.pendingOutgoing == "Edmund Haleworth" && fs.pendingIncoming == "Aelnoth Cwenburg" && fs.house == "Cwenburg",
+                $"the pair is not replaced on the next succession: out [{fs.pendingOutgoing}] in [{fs.pendingIncoming}]");
+            var unnamed = new FactionState { house = "Ealding", houseLeaderId = 101, lastLeaderThingId = 101 };
+            Rulers.Succeed(unnamed, heir, succession: true, knownBefore: true);
+            Expect(unnamed.pendingOutgoing == null && unnamed.pendingIncoming == "Edmund Haleworth", "an unnamed predecessor invents a name");
+            var placeholder = new FactionState { house = "Ealding", houseLeaderId = 101, lastLeaderThingId = 101, lastLeaderName = "?" };
+            Rulers.Succeed(placeholder, heir, succession: true, knownBefore: true);
+            Expect(placeholder.pendingOutgoing == null, "a placeholder name is kept");
+            string long200 = new string('x', 200), surrogate = new string('x', 127) + Char.ConvertFromUtf32(0x1F600);
+            Expect(LegendRecords.SnapName(long200).Length == 128 && LegendRecords.SnapName(new string('x', 128)).Length == 128
+                && LegendRecords.SnapName(null) == null && LegendRecords.SnapName("?") == null && LegendRecords.SnapName(surrogate).Length == 127,
+                "SnapName does not cap, reject or cut a surrogate pair");
+            // The pair rides the record (strings only: no pawn is retained) and the fixture leaves nothing behind.
+            LegendRecord rec = LegendRecords.AddRulers(comp, LegendKind.Dynasty, outgoingRuler: "Reginald Vane", incomingRuler: "Edmund Haleworth");
+            Expect(rec != null && rec.kind == LegendKind.Dynasty && rec.outgoingRuler == "Reginald Vane" && rec.incomingRuler == "Edmund Haleworth", "Add does not carry the pair");
+            if (rec != null) comp.legends.Remove(rec);
+            Expect(comp.legends.Count == legends, "the DynastyNames fixture leaves a record behind");
+        }
+
+        /// <summary>Stages a pending dynasty episode on a live faction before the save, so the save and reload carry it (the pending fields have their own keys).</summary>
+        private static void StagePending()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            FactionState fs = comp.factionStates.FirstOrDefault(s => s != null && s.faction != null && s.faction.leader != null && !s.faction.leader.Dead
+                && FactionState.IsSimulated(s.faction) && s.rulerThingId == s.faction.leader.thingIDNumber && !s.pendingNewHouse && s.house != null);
+            if (fs == null) { Skip("the pending dynasty episode: no live simulated faction with a ruler in this world"); return; }
+            stagedId = fs.faction.loadID;
+            stagedNextLegendId = LivingWorldComponent.Instance.nextLegendId;
+            stagedOut = "Reginald Vane";
+            stagedIn = "Edmund Haleworth";
+            savedFs = (fs.rulerThingId, fs.lastLeaderThingId, fs.lastLeaderName, fs.houseLeaderId, fs.house, fs.houseGenerations, fs.pendingNewHouse, fs.pendingOldHouse,
+                fs.pendingOldGenerations, fs.pendingOutgoing, fs.pendingIncoming, fs.goal, fs.goalSince);
+            fs.houseLeaderId = fs.faction.leader.thingIDNumber; // the day's Succeed takes the same-ruler path: no rename, no second episode
+            fs.lastLeaderThingId = fs.faction.leader.thingIDNumber; // no succession entry: only the episode is consumed
+            fs.goal = RulerGoalKind.Hold;
+            fs.goalSince = SimClock.Now;
+            fs.rulerRollTick = SimClock.Now; // AgeStep finds nothing due; the save carries this value and ConsumePending leaves it be (the round trip compares it)
+            fs.pendingNewHouse = true;
+            fs.pendingOutgoing = stagedOut;
+            fs.pendingIncoming = stagedIn;
+        }
+
+        /// <summary>Consumes the staged episode through FactionDay after the reload: the record carries the pair, the episode clears, and the world is put back.</summary>
+        private static void ConsumePending()
+        {
+            if (stagedId < 0) { Skip("save and reload: the pending dynasty episode was not staged"); return; }
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            FactionState fs = comp.factionStates.FirstOrDefault(s => s != null && s.faction?.loadID == stagedId);
+            if (fs == null) { problems.Add("legend view: the staged faction is gone after the reload"); stagedId = -1; return; }
+            Expect(fs.pendingNewHouse && fs.pendingOutgoing == stagedOut && fs.pendingIncoming == stagedIn, "the staged episode did not survive the save and reload");
+            int legends = comp.legends.Count, chronicle = comp.chronicle.entries.Count;
+            Rand.PushState(72341);
+            try
+            {
+                Narrative.FactionDay(fs);
+            }
+            finally
+            {
+                Rand.PopState();
+            }
+            LegendRecord rec = comp.legends.Count > legends ? comp.legends[comp.legends.Count - 1] : null;
+            Expect(rec != null && rec.kind == LegendKind.Dynasty && rec.factionA == stagedId && rec.detail == fs.house
+                && rec.outgoingRuler == stagedOut && rec.incomingRuler == stagedIn, "FactionDay did not consume the episode onto a Dynasty record");
+            Expect(!fs.pendingNewHouse && fs.pendingOutgoing == null && fs.pendingIncoming == null, "the episode is not cleared after consumption");
+            if (rec != null) comp.legends.Remove(rec);
+            while (comp.chronicle.entries.Count > chronicle) comp.chronicle.entries.RemoveAt(comp.chronicle.entries.Count - 1);
+            (fs.rulerThingId, fs.lastLeaderThingId, fs.lastLeaderName, fs.houseLeaderId, fs.house, fs.houseGenerations, fs.pendingNewHouse, fs.pendingOldHouse,
+                fs.pendingOldGenerations, fs.pendingOutgoing, fs.pendingIncoming, fs.goal, fs.goalSince) = savedFs;
+            // The episode's record is gone again, so the id it took goes back too (the legends round trip compares the counter).
+            if (stagedNextLegendId >= 0) LivingWorldComponent.Instance.nextLegendId = stagedNextLegendId;
+            stagedId = -1;
+            stagedNextLegendId = -1;
+        }
+
         /// <summary>The window opens on the colony with the switch, mode and filters at their defaults; a page switch keeps them (the faction link and the way back), and another save starts over.</summary>
         private static void Reopen()
         {
@@ -704,6 +963,286 @@ namespace LivingWorld.Testing
                         Fail($"{kv.Key} row {i} is indented under nothing");
             Log.Message($"[LivingWorld:test] legend view: long-history cases checked, {bad.Count} problems");
             return bad;
+        }
+
+        // ---- v0.4 fix round 1, lane C: findings 07, 10, 11, 12, 13, 30 -------------------------------------------------
+
+        /// <summary>
+        /// 11: two house changes before one daily step. The second change replaces the pending house, and when it cannot confirm its own
+        /// predecessor it must start a clean episode: the first pair of names never rides the later dynasty.
+        /// </summary>
+        private static void TwoChangesBeforeDailyStep()
+        {
+            Pawn heir = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            heir.Name = new NameTriple("Edmund", "Edmund", "Haleworth");
+            Pawn third = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            third.Name = new NameTriple("Aelnoth", "Aelnoth", "Cwenburg");
+            var fs = new FactionState { house = "Ealding", houseGenerations = 3, houseLeaderId = 101, lastLeaderThingId = 101, lastLeaderName = "Reginald Vane" };
+            Rulers.Succeed(fs, heir, succession: true, knownBefore: true); // the first change: the day's last ruler is the predecessor, the pair is captured
+            Expect(fs.pendingNewHouse && fs.pendingOutgoing == "Reginald Vane" && fs.pendingIncoming == "Edmund Haleworth",
+                $"the first change does not capture the pair: out [{fs.pendingOutgoing}] in [{fs.pendingIncoming}]");
+            // The daily step has not run: the second change sees a predecessor it cannot confirm (lastLeaderThingId still points further back).
+            Rulers.Succeed(fs, third, succession: true, knownBefore: true);
+            Expect(fs.pendingNewHouse && fs.pendingOldHouse == "Haleworth" && fs.house == "Cwenburg",
+                $"the second change does not replace the pending house: old [{fs.pendingOldHouse}] now [{fs.house}]");
+            Expect(fs.pendingOutgoing == null && fs.pendingIncoming == null,
+                $"the first episode's pair survives the second house change: out [{fs.pendingOutgoing}] in [{fs.pendingIncoming}]");
+        }
+
+        /// <summary>
+        /// 13: sync invalidates before it validates (the new list, not the previous cause index), an open id held by two records expands
+        /// neither, and a sync clears the open id once its evidence is gone.
+        /// </summary>
+        private static void DetailSyncGuards()
+        {
+            // Two records share an id: the open id must not expand both, and the next sync must clear it.
+            var shared = new List<LegendRecord>
+            {
+                Rec(5, 5500, LegendKind.Dynasty, 10, nameA: "One", detail: "Vane", outgoingRuler: "A", incomingRuler: "B"),
+                Rec(5, 5499, LegendKind.Dynasty, 11, nameA: "Two", detail: "Hale", outgoingRuler: "C", incomingRuler: "D"),
+            };
+            var view = new LegendView();
+            view.Sync(shared, 1);
+            view.ToggleDetail(5);
+            int expanded = view.Build(LegendMode.Timeline, LegendFilter.None).Count(r => !r.IsHeader && r.text.Contains("Outgoing"));
+            Expect(expanded == 0, $"both records of a shared id expand the open detail ({expanded} rows)");
+            view.Sync(shared, 2); // the same list, a moved stamp: the ambiguous open id must clear
+            Expect(!view.DetailOpen(5), "the open id survives a sync over two parents sharing it");
+            // Validation reads the new list: a record duplicated under the open record's cause id is evidence loss even though the open record stands.
+            var list = new List<LegendRecord>
+            {
+                Rec(1, 5500, LegendKind.Rise, 10, 20, "R", "Old Realm", detail: "restored", cause: 2),
+                Rec(2, 5498, LegendKind.Fall, 20, 10, "Old Realm", "Usurpers", detail: "Razed"),
+            };
+            var v2 = new LegendView();
+            v2.Sync(list, 1);
+            v2.ToggleDetail(1);
+            Expect(v2.DetailOpen(1), "the precondition: the open detail stands");
+            v2.Build(LegendMode.Timeline, LegendFilter.None); // cache the derived index while the cause is still unique
+            list.Add(Rec(2, 5497, LegendKind.Fall, 21, 10, "Other Realm", "Rebels", detail: "Razed")); // a second record under the cause id
+            v2.Sync(list, 2);
+            Expect(!v2.DetailOpen(1), "the open detail survived a sync that duplicated its cause");
+        }
+
+        /// <summary>
+        /// 30: the public CLR signatures of v0.3.1 still exist (previously compiled callers bind them); the inputs v0.4 added ride
+        /// separate helpers, checked by name through reflection so this case compiles against both branches.
+        /// </summary>
+        private static void SignaturesKept()
+        {
+            MethodInfo record9 = typeof(ChronicleLog).GetMethod("Record", BindingFlags.Public | BindingFlags.Instance, null,
+                new[] { typeof(ChronicleEventDef), typeof(string), typeof(Faction), typeof(Faction), typeof(WorldObject), typeof(PlanetTile?), typeof(bool), typeof(bool), typeof(int) }, null);
+            Expect(record9 != null, "the public Record lost its v0.3.1 signature (an optional parameter replaced it)");
+            MethodInfo add11 = typeof(LegendRecords).GetMethod("Add", BindingFlags.Public | BindingFlags.Static, null,
+                new[] { typeof(LivingWorldComponent), typeof(LegendKind), typeof(Faction), typeof(Faction), typeof(int), typeof(string), typeof(string), typeof(int), typeof(int), typeof(string), typeof(string) }, null);
+            Expect(add11 != null, "the public Add lost its v0.3.1 signature (an optional parameter replaced it)");
+            MethodInfo dated = Type.GetType("LivingWorld.ChronicleLogRecords", throwOnError: false)
+                ?.GetMethod("Record", BindingFlags.Public | BindingFlags.Static, null,
+                    new[] { typeof(ChronicleLog), typeof(ChronicleEventDef), typeof(string), typeof(Faction), typeof(Faction), typeof(WorldObject), typeof(PlanetTile?), typeof(bool), typeof(bool), typeof(int), typeof(int?) }, null);
+            Expect(dated != null, "the dated-record helper (ticksAbs) is missing");
+            MethodInfo rulers = typeof(LegendRecords).GetMethod("AddRulers", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static, null,
+                new[] { typeof(LivingWorldComponent), typeof(LegendKind), typeof(Faction), typeof(Faction), typeof(int), typeof(string), typeof(string), typeof(int), typeof(int), typeof(string), typeof(string), typeof(string), typeof(string) }, null);
+            Expect(rulers != null, "the ruler-name record helper is missing");
+        }
+
+        /// <summary>
+        /// 12: the legacy line ranks the retained completions by (ticksAbs, id) with no window, rejects a pre-birth match by date and
+        /// order, and requires a place on the winner: an unnamed earliest completion shows nothing, never a later named town.
+        /// </summary>
+        private static void LegacyLines()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Faction child = comp.livingStates.FirstOrDefault(s => s != null && s.faction != null && !s.faction.defeated && FactionState.IsSimulated(s.faction)
+                && !comp.chronicle.entries.Any(e => e != null && e.factionA == s.faction.loadID
+                    && e.defName is "LW_Rebellion" or "LW_FactionRestored" or "LW_SettlementFounded" or "LW_RuinResettled"))?.faction;
+            if (child == null) { Skip("legacy lines: no live faction free of birth and completion records in this world"); return; }
+            int now = SimClock.TicksAbs;
+            var staged = new List<ChronicleEntry>();
+            var stagedLegends = new List<LegendRecord>();
+            var stagedStates = new List<FactionState>();
+            ChronicleEntry Entry(string place, int ticks, string defName)
+            {
+                var e = new ChronicleEntry { id = comp.NextId(), ticksAbs = ticks, defName = defName, text = "lane C", factionA = child.loadID, involvesPlayer = true, placeName = place };
+                comp.chronicle.entries.Add(e);
+                staged.Add(e);
+                return e;
+            }
+            FactionState State() => stagedStates.Count == 0 ? AddState() : stagedStates[0];
+            FactionState AddState()
+            {
+                var fs = new FactionState { factionId = -12345, faction = child, splitDisposition = SplitDisposition.Migrants };
+                comp.factionStates.Add(fs);
+                stagedStates.Add(fs);
+                return fs;
+            }
+            void Clean()
+            {
+                foreach (ChronicleEntry e in staged) comp.chronicle.entries.Remove(e);
+                foreach (LegendRecord r in stagedLegends) comp.legends.Remove(r);
+                foreach (FactionState fs in stagedStates) comp.factionStates.Remove(fs);
+                staged.Clear();
+                stagedLegends.Clear();
+                stagedStates.Clear();
+                comp.chronicle.Revision++;
+            }
+            try
+            {
+                // (a) no cutoff: a completion far past any 360-day window is the child's example.
+                Entry("Oldmere", now - 500 * GenDate.TicksPerDay, "LW_Rebellion");
+                Entry("Farstop", now - 60 * GenDate.TicksPerDay, "LW_SettlementFounded");
+                string lineA = new Page_Factions().LegacyLine(comp, State());
+                Expect(lineA != null && lineA.Contains("Farstop"), $"a completion past 360 days is suppressed: [{lineA}]");
+                Clean();
+                // (b) a same-tick match ordered before the birth is not the child's: the later valid completion wins.
+                Entry("Prebirth", now - 300 * GenDate.TicksPerDay, "LW_SettlementFounded"); // created first: its id precedes the birth's at the same tick
+                Entry("Halewick", now - 300 * GenDate.TicksPerDay, "LW_Rebellion");
+                Entry("Validstop", now - 300 * GenDate.TicksPerDay + GenDate.TicksPerDay, "LW_SettlementFounded");
+                string lineB = new Page_Factions().LegacyLine(comp, State());
+                Expect(lineB != null && lineB.Contains("Validstop") && !lineB.Contains("Prebirth"), $"a same-tick pre-birth id won the ranking: [{lineB}]");
+                Clean();
+                // (c) the winner without a place shows nothing: a later named town is never the example.
+                Entry(null, now - 200 * GenDate.TicksPerDay, "LW_Rebellion");
+                Entry(null, now - 190 * GenDate.TicksPerDay, "LW_SettlementFounded");
+                Entry("Later", now - 180 * GenDate.TicksPerDay, "LW_SettlementFounded");
+                string lineC = new Page_Factions().LegacyLine(comp, State());
+                Expect(lineC == null, $"an unnamed earliest completion fell back to a later town: [{lineC}]");
+                Clean();
+                // (d) the Rise-only clock has no cutoff either.
+                int riseTicks = now - 400 * GenDate.TicksPerDay;
+                var rise = new LegendRecord
+                {
+                    id = comp.nextLegendId++, kind = LegendKind.Rise, factionA = child.loadID, detail = "split", place = "Risehold",
+                    year = GenDate.Year(riseTicks, 0f), day = (byte)Math.Max(0, Math.Min(255, GenDate.DayOfYear(riseTicks, 0f))),
+                };
+                comp.legends.Add(rise);
+                stagedLegends.Add(rise);
+                Entry("Latecomer", now, "LW_SettlementFounded");
+                string lineD = new Page_Factions().LegacyLine(comp, State());
+                Expect(lineD != null && lineD.Contains("Latecomer"), $"a Rise-only completion past 360 days is suppressed: [{lineD}]");
+            }
+            finally { Clean(); }
+        }
+
+        /// <summary>07a: the state lookup by ID rejects a stale faction object (the same loadID on an instance nobody registered).</summary>
+        private static void StaleStateLookup()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            FactionState fs = comp.livingStates.FirstOrDefault(s => s != null && s.faction != null && !s.faction.defeated && FactionState.IsSimulated(s.faction));
+            if (fs == null) { Skip("stale state lookup: no live simulated faction in this world"); return; }
+            Faction live = fs.faction;
+            Expect(comp.ExistingStateFor(live) == fs, "the live faction lost its state");
+            Faction stale;
+            Rand.PushState(48123);
+            try { stale = new Faction { loadID = live.loadID }; }
+            finally { Rand.PopState(); }
+            Expect(comp.ExistingStateFor(stale) == null, "the state lookup accepted a stale faction object");
+        }
+
+        /// <summary>
+        /// 07b/10: the mention's context gates. A context whose faction is not the visitor's own never credits an account (07b: a stale
+        /// context after the town changed hands), and the cached account is keyed per visitor, so a second pawn of the same lord is named
+        /// itself, not the first (10). One fixture: a visit lord on the home map, a credited return under the context's faction.
+        /// </summary>
+        private static void VisitContextGates()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Map map = Neighbourhood.Home;
+            FactionState host = comp.livingStates.FirstOrDefault(s => s != null && s.faction != null && !s.faction.defeated && FactionState.IsSimulated(s.faction)
+                && s.settlements.Any(t => t != null && t.Active && t.Settlement != null && t.Settlement.Spawned && t.Settlement.Faction == s.faction));
+            Faction other = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => f != host?.faction && !f.IsPlayer && !f.defeated);
+            if (map == null || host?.faction == null || other == null) { Skip("visit gates: no home map, no faction with a spawned town, or no second faction"); return; }
+            bool wasFigures = LivingWorldMod.Stored.figures, wasWarDead = LivingWorldMod.Stored.warDead, wasArmed = WarDead.Armed;
+            bool wasRecalls = LivingWorldMod.Stored.showVisitorRecalls; // v0.4 X: the recall display gate is off by default; this case reads the mention
+            LivingWorldMod.Stored.figures = true;
+            LivingWorldMod.Stored.warDead = true;
+            WarDead.Armed = true;
+            LivingWorldMod.Stored.showVisitorRecalls = true;
+            var stagedEntries = new List<ChronicleEntry>();
+            var pawns = new List<Pawn>();
+            Lord lord = null;
+            IncidentContext ctx = null;
+            WorldParty party = null;
+            bool partyDestroyed = false;
+            try
+            {
+                if (!WarDead.Active) { Skip("visit gates: WarDead is not active at begin (history still running?)"); return; }
+                Faction faction = host.faction;
+                Settlement town = host.settlements.First(t => t.Active && t.Settlement.Spawned && t.Settlement.Faction == faction).Settlement;
+                IntVec3 cell = CellFinder.TryFindRandomCellNear(map.Center, map, 12, c => c.Standable(map), out IntVec3 found) ? found : map.Center;
+                party = WorldParty.Launch(LWPartyDefOf.LW_Visitors, faction, town, map.Parent);
+                Pawn visitor = FreshVisitor(faction, cell, map, pawns);
+                Pawn twin = FreshVisitor(faction, cell, map, pawns);
+                Bridge.Scope = new IncidentContext
+                {
+                    kind = ContextKind.Visit, originId = town.ID, originName = town.Label, factionId = other.loadID,
+                    partyId = party.ID, createdTicks = Find.TickManager.TicksGame, mapLabel = map.Parent?.Label,
+                };
+                lord = LordMaker.MakeNewLord(faction, new LordJob_VisitColony(faction, cell), map, new List<Pawn> { visitor });
+                Bridge.Scope = null;
+                party.Destroy();
+                partyDestroyed = true;
+                ctx = Bridge.ContextOf(lord);
+                if (ctx == null || ctx.kind != ContextKind.Visit || ctx.partyId < 0) { Skip("visit gates: the visit lord got no context"); return; }
+                // The credited account: the colony returned a body to this town, dated within the window, ordered before the visit.
+                ChronicleEntry credit = new ChronicleEntry
+                {
+                    id = ctx.id - 1, ticksAbs = SimClock.TicksAbs - GenDate.TicksPerDay / 2, defName = LWChronicleDefOf.LW_WarDeadReturned.defName,
+                    text = "A credited return.", factionA = Faction.OfPlayer.loadID, factionB = other.loadID, worldObjectId = town.ID, involvesPlayer = true,
+                };
+                comp.chronicle.entries.Add(credit);
+                stagedEntries.Add(credit);
+                comp.chronicle.Revision++;
+                // 07b: the context names another faction than the visitor's own — its account must never be credited.
+                string wrong = VisitorStories.ReturnMention(comp, visitor, SimClock.TicksAbs);
+                Expect(wrong == null, $"a context of another faction credits its account to this visitor: [{wrong}]");
+                // 10: with the context's own faction, the account is credited per visitor: the twin is named itself, not the first pawn.
+                ctx.factionId = faction.loadID;
+                credit.factionB = faction.loadID;
+                comp.chronicle.Revision++;
+                string first = VisitorStories.ReturnMention(comp, visitor, SimClock.TicksAbs);
+                Expect(first != null && first.Contains(visitor.Name.ToStringShort), $"the first visitor is not named: [{first}]");
+                lord.AddPawn(twin); // the vanilla join (ownedPawns + pawn.lord): a bare list add leaves GetLord() null, so the read bails before the per-pawn cache
+                Expect(twin.GetLord() == lord && lord.ownedPawns.Contains(twin), "the twin never joined the lord: the visit-gate fixture precondition is broken");
+                string second = VisitorStories.ReturnMention(comp, twin, SimClock.TicksAbs);
+                Expect(second != null && second.Contains(twin.Name.ToStringShort), $"the second pawn of the lord carries the first pawn's name: [{second}]");
+            }
+            finally
+            {
+                try
+                {
+                    Bridge.Scope = null;
+                    if (!partyDestroyed) party?.Destroy();
+                    if (ctx != null && lord != null) comp.contexts.RemoveAll(c => c.lordId == lord.loadID);
+                    if (lord != null)
+                    {
+                        if (map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
+                        else map.lordManager.lords.Remove(lord);
+                    }
+                    foreach (Pawn p in pawns)
+                    {
+                        if (p == null) continue;
+                        if (p.Spawned) p.DeSpawn();
+                        if (!p.Discarded && !Find.WorldPawns.Contains(p)) Find.WorldPawns.PassToWorld(p, PawnDiscardDecideMode.Discard);
+                    }
+                    comp.figures.RemoveAll(f => pawns.Contains(f.pawn));
+                    Figures.ResetCache();
+                    foreach (ChronicleEntry e in stagedEntries) comp.chronicle.entries.Remove(e);
+                    comp.chronicle.Revision++;
+                }
+                catch (Exception e) { problems.Add("legend view: the visit-gate fixture threw while cleaning up: " + e.Message); }
+                LivingWorldMod.Stored.figures = wasFigures;
+                LivingWorldMod.Stored.warDead = wasWarDead;
+                WarDead.Armed = wasArmed;
+                LivingWorldMod.Stored.showVisitorRecalls = wasRecalls; // v0.4 X
+            }
+        }
+
+        private static Pawn FreshVisitor(Faction f, IntVec3 cell, Map map, List<Pawn> tracked)
+        {
+            Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            GenSpawn.Spawn(p, cell, map);
+            tracked.Add(p);
+            return p;
         }
     }
 }

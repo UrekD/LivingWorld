@@ -29,6 +29,12 @@ namespace LivingWorld.Testing
                 int at = steps.FindIndex(s => s.name == "world-siege-tab");
                 if (at < 0 || at + 1 >= steps.Count) return;
                 steps.Insert(at + 1, ("world-bandit-camp", CampShot));
+                // The insert is before the trace range, so every later step (invite included) moves up by one: the window moves with it.
+                if (at + 1 < firstTraceStep)
+                {
+                    firstTraceStep++;
+                    endTraceStep++;
+                }
                 var next = steps[at + 2];
                 steps[at + 2] = (next.name, () =>
                 {

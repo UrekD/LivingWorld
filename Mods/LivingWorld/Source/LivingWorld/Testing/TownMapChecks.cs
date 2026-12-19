@@ -652,6 +652,7 @@ namespace LivingWorld.Testing
             try
             {
                 map = GetOrGenerateMapUtility.GetOrGenerateMap(s.Tile, new IntVec3(150, 1, 150), null, extraGenSteps);
+                LongEventDrain.Drain("townmaps"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
                 g.ms = sw.Elapsed.TotalMilliseconds;
                 g.map = map;
                 if (map == null) return g;
@@ -1472,6 +1473,7 @@ namespace LivingWorld.Testing
             try
             {
                 r.map = GetOrGenerateMapUtility.GetOrGenerateMap(r.town.Tile, new IntVec3(150, 1, 150), null, extraGenSteps);
+                LongEventDrain.Drain("townmaps"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
                 if (r.map == null) AftermathFail(bad, name, "no map was generated");
                 else
                     foreach (Pawn p in r.map.mapPawns.AllPawnsSpawned)

@@ -63,6 +63,19 @@
   <LW_LetterPolicy_All>every notable event</LW_LetterPolicy_All>
   <LW_Settings_DigestDays>Digest every {0} days</LW_Settings_DigestDays>
   <LW_Settings_ShowBorders>World map overlay</LW_Settings_ShowBorders>
+  <LW_Settings_MapDetail>Map detail</LW_Settings_MapDetail>
+  <LW_Settings_MapDetailDesc>How much extra the world map draws: today's marks, fewer extra marks, or the marks around your colonies. Display only — it never changes news, counts or the simulation. Current is the default and what the reset restores.</LW_Settings_MapDetailDesc>
+  <LW_MapDetail_Current>current</LW_MapDetail_Current>
+  <LW_MapDetail_Quiet>quiet</LW_MapDetail_Quiet>
+  <LW_MapDetail_ColonyFocused>colony-focused</LW_MapDetail_ColonyFocused>
+  <LW_Settings_MapDetailReset>Reset map detail</LW_Settings_MapDetailReset>
+  <LW_Settings_Experimental>Experimental</LW_Settings_Experimental>
+  <LW_Settings_ShowRobberyReports>Robbery reports on followed towns</LW_Settings_ShowRobberyReports>
+  <LW_Settings_ShowRobberyReportsDesc>Experimental, off by default.</LW_Settings_ShowRobberyReportsDesc>
+  <LW_Settings_ShowRoadHistory>Dated road history rows</LW_Settings_ShowRoadHistory>
+  <LW_Settings_ShowRoadHistoryDesc>Experimental, off by default.</LW_Settings_ShowRoadHistoryDesc>
+  <LW_Settings_ShowVisitorRecalls>Visitor recollections</LW_Settings_ShowVisitorRecalls>
+  <LW_Settings_ShowVisitorRecallsDesc>Experimental, off by default.</LW_Settings_ShowVisitorRecallsDesc>
   <LW_Overlay_Toggle>World overlay: {0}</LW_Overlay_Toggle>
   <LW_Overlay_Mode_Off>off</LW_Overlay_Mode_Off>
   <LW_Overlay_Mode_Borders>faction territory and borders</LW_Overlay_Mode_Borders>
@@ -297,6 +310,8 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Envoy_Mission_Alliance>Proposing an alliance to {0}.</LW_Envoy_Mission_Alliance>
   <LW_Party_Carrying>Mostly {0}</LW_Party_Carrying>
   <LW_GeneratingHistory>The world lives through its history...</LW_GeneratingHistory>
+  <LW_HistoryProgress>Generating world history…</LW_HistoryProgress>
+  <LW_HistoryProgressYear>Year {0} of {1}</LW_HistoryProgressYear>
 
   <!-- Markets -->
   <LW_Market_Tooltip>Market in {0}: x{1} ({2})</LW_Market_Tooltip>

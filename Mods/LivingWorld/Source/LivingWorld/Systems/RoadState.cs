@@ -112,6 +112,28 @@ namespace LivingWorld
         /// <summary>When the next contract may be offered (<see cref="FactionState.Never"/>: the first search only sets the grace).</summary>
         public int nextContractTick = FactionState.Never;
 
+        /// <summary>v0.4 followups F: the dated road history under its own key; empty for an old save and a new game alike.</summary>
+        internal List<RoadDay> history = new List<RoadDay>();
+
+        /// <summary>Rebuilt in PostLoadInit; keeps <see cref="RoadHistory.Note"/> at one lookup per write.</summary>
+        [Unsaved]
+        internal Dictionary<(long pair, int day), RoadDay> historyIndex = new Dictionary<(long pair, int day), RoadDay>();
+
+        /// <summary>
+        /// Pairs admitted per day, rebuilt with <see cref="historyIndex"/>: v0.4 15 keeps the day's admission count here so a
+        /// write never scans the row list to find out whether the day is full.
+        /// </summary>
+        [Unsaved]
+        internal Dictionary<int, int> historyAdmitted = new Dictionary<int, int>();
+
+        /// <summary>The day the window was last pruned to; <see cref="RoadHistory.Note"/> prunes both structures when it moves.</summary>
+        [Unsaved]
+        internal int historyPrunedDay = int.MinValue;
+
+        /// <summary>Incremented on every history change so the tab's render cache knows when to re-read.</summary>
+        [Unsaved]
+        internal int historyVersion;
+
         // Set from the incoming world format before normalization. Prepared worlds defer the migration until re-enable.
         internal bool migrateClaims;
 
@@ -181,6 +203,8 @@ namespace LivingWorld
             Scribe_Collections.Look(ref contracts, "contracts", LookMode.Deep);
             Scribe_Collections.Look(ref contractSkip, "contractSkip", LookMode.Value, LookMode.Value);
             Scribe_Values.Look(ref nextContractTick, "nextContract", FactionState.Never);
+            // The history keys on its own: an old save simply has no rows, and the index is rebuilt from them below.
+            Scribe_Collections.Look(ref history, "lw_roadHistory", LookMode.Deep);
             if (Scribe.mode != LoadSaveMode.PostLoadInit) return;
             edges ??= new List<RoadEdge>();
             routes ??= new List<RoadRoute>();
@@ -202,6 +226,55 @@ namespace LivingWorld
                 routeByPair[r.PairKey] = r;
             }
             NormalizeContracts();
+            history ??= new List<RoadDay>();
+            NormalizeHistory();
+        }
+
+        /// <summary>The row stored for a pair-day, or null; the index is kept in sync by <see cref="RoadHistory.Note"/> and the rebuild.</summary>
+        internal RoadDay HistoryAt(long pair, int day) =>
+            historyIndex != null && historyIndex.TryGetValue((pair, day), out RoadDay d) ? d : null;
+
+        /// <summary>Rebuilds the row index and the per-day admission counts together, so a write reads neither by scanning.</summary>
+        internal void RebuildHistoryIndex()
+        {
+            historyIndex ??= new Dictionary<(long pair, int day), RoadDay>();
+            historyAdmitted ??= new Dictionary<int, int>();
+            historyIndex.Clear();
+            historyAdmitted.Clear();
+            foreach (RoadDay row in history)
+            {
+                if (row == null) continue;
+                historyIndex[(row.pair, row.day)] = row;
+                historyAdmitted.TryGetValue(row.day, out int used);
+                historyAdmitted[row.day] = used + 1;
+            }
+            historyPrunedDay = int.MinValue; // the next write prunes to the current window
+        }
+
+        /// <summary>A hand-edited or corrupt history: no nulls, nothing outside the window, no duplicate pair-days, sorted, and the caps applied (first 128 pairs per day, 896 rows worldwide) before the index is rebuilt.</summary>
+        private void NormalizeHistory()
+        {
+            int today = RoadHistory.DayOf(SimClock.TicksAbs);
+            int minDay = today - RoadHistory.WindowDays + 1;
+            history.RemoveAll(r => r == null || r.pair <= 0 || r.day < minDay || r.day > today
+                || !double.IsFinite(r.units) || r.units < 0 || r.arrivals < 0
+                || (r.units <= 0 && r.arrivals <= 0));
+            history.Sort((a, b) => a.day != b.day ? a.day.CompareTo(b.day) : a.pair.CompareTo(b.pair));
+            var seen = new HashSet<(long, int)>();
+            var perDay = new Dictionary<int, int>();
+            var kept = new List<RoadDay>(history.Count);
+            foreach (RoadDay row in history)
+            {
+                if (!seen.Add((row.pair, row.day))) continue; // a duplicate pair-day loads once
+                int used = perDay.TryGetValue(row.day, out int n) ? n : 0;
+                if (used >= RoadHistory.PairsPerDay) continue; // the day's first pairs stay; later ones are dropped whole
+                perDay[row.day] = used + 1;
+                kept.Add(row);
+                if (kept.Count == RoadHistory.MaxRecords) break;
+            }
+            history.Clear();
+            history.AddRange(kept);
+            RebuildHistoryIndex();
         }
 
         /// <summary>A hand-edited or corrupt save: no null contracts, the caravan list parallel to the edges, and at most one open contract (the lowest id stays).</summary>

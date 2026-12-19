@@ -148,14 +148,34 @@ namespace LivingWorld
                 if (buyer != null && buyer.Active)
                 {
                     LivingWorldComponent comp = LivingWorldComponent.Instance;
+                    Settlement seller = p.OwnedOrigin;
+                    // v0.4 followups F: the arrival is recorded once per unload, mirroring the NoteDelivery guards at
+                    // delivery time. An instant send, an aborted load or the trip home never reaches here, and a robbery
+                    // on the way home cannot take the row back. v0.4 16: the endpoints are the very towns this unload names,
+                    // not merely ids that resolve.
+                    long histPair = 0;
+                    bool counted = false;
                     for (int i = 0; i < p.cargo.Length; i++)
                     {
                         if (p.cargo[i] <= 0f) continue;
-                        Trade.Deliver(comp, p.OwnedOrigin, buyer, i, p.cargo[i], out float profit);
+                        float amount = p.cargo[i];
+                        Trade.Deliver(comp, seller, buyer, i, amount, out float profit);
+                        if (!counted && amount > 0f && float.IsFinite(amount) && comp != null
+                            && LivingWorldMod.Settings.simulateEconomy
+                            && Current.ProgramState == ProgramState.Playing
+                            && seller != null && seller.GetComponent<CompSettlementLife>() is CompSettlementLife sellerLife && sellerLife.Active
+                            && ts != seller
+                            && ReferenceEquals(LivingWorldComponent.WorldObjectById(seller.ID), seller)
+                            && ReferenceEquals(LivingWorldComponent.WorldObjectById(ts.ID), ts))
+                        {
+                            histPair = Roads.PairKey(seller.ID, ts.ID);
+                            counted = true;
+                        }
                         p.silver += profit;
-                        p.population += p.cargo[i]; // remembered as trade volume for the way home
+                        p.population += amount; // remembered as trade volume for the way home
                         p.cargo[i] = 0f;
                     }
+                    if (counted) RoadHistory.Note(Roads.State, histPair, SimClock.TicksAbs, 0d, 1);
                 }
             }
             p.TurnBack();

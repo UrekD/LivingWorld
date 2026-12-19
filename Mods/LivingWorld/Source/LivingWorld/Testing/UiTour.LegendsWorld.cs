@@ -13,7 +13,7 @@ namespace LivingWorld.Testing
     /// </summary>
     public static partial class UiTour
     {
-        private const string LegendsStep = "chronicle-legends-world", LegendsAgesStep = LegendsStep + "-ages", LegendsLinkStep = LegendsStep + "-link", LegendsNowStep = LegendsStep + "-now";
+        private const string LegendsStep = "chronicle-legends-world", LegendsAgesStep = LegendsStep + "-ages", LegendsLinkStep = LegendsStep + "-link", LegendsNowStep = LegendsStep + "-now", LegendsDetailStep = LegendsStep + "-detail";
 
         // What the steps share: the live peoples the fixture names, the injected records, and what puts the seeded state back.
         private static List<Faction> legendsPeoples;
@@ -36,6 +36,7 @@ namespace LivingWorld.Testing
                 steps.Insert(endTraceStep++, (LegendsAgesStep, ShowLegendsAges));
                 steps.Insert(endTraceStep++, (LegendsLinkStep, ClickLegendsLink));
                 steps.Insert(endTraceStep++, (LegendsNowStep, ShowLegendsNow));
+                steps.Insert(endTraceStep++, (LegendsDetailStep, ShowLegendsDetail));
             }
         }
 
@@ -78,7 +79,7 @@ namespace LivingWorld.Testing
                 id = id, year = now - ago, day = (byte)(id * 7 % 60), kind = kind, factionA = a, factionB = b, nameA = nameA, nameB = nameB, detail = detail, place = place,
                 weight = LegendRecords.WeightOf(kind),
             };
-            return new List<LegendRecord>
+            var records = new List<LegendRecord>
             {
                 R(1, 300, LegendKind.Rise, p[0].loadID, -1, p[0].Name, null, "arrival"),
                 R(2, 290, LegendKind.Era, -1, -1, "Age of Iron", null, "shift"),
@@ -96,6 +97,11 @@ namespace LivingWorld.Testing
                 R(14, 40, LegendKind.Dynasty, p[1].loadID, -1, p[1].Name, "Corvane", "Ashby"),
                 R(15, 10, LegendKind.Era, -1, -1, "Age of Rails", null, "shift"),
             };
+            // The detail step expands this record's named pair (the row's button does the same through the view).
+            LegendRecord pair = records.First(r => r.id == 10);
+            pair.outgoingRuler = "Reginald Vane";
+            pair.incomingRuler = "Edmund Haleworth";
+            return records;
         }
 
         private static void ShowLegendsWorld()
@@ -182,6 +188,9 @@ namespace LivingWorld.Testing
         private static void ShowLegendsNow()
         {
             legendsRepaints = 0;
+            // The detail step checks the view this step re-establishes: hold the fixture through it, or the release at the
+            // detail step's dispatch (EscapeCurrentTab + injected = null + OnWindowOpen) runs before its precondition.
+            keepTraceThrough = LegendsDetailStep;
             var comp = TraceContext.Live ?? throw new InvalidOperationException("Legends tour requires a live world");
             var (window, page) = LegendsPage();
             Faction player = Faction.OfPlayer;
@@ -222,6 +231,24 @@ namespace LivingWorld.Testing
             if (!lines.Any(l => l.Contains("grievance against")) || !lines.Any(l => l.Contains("was formerly held by")) || !lines.Any(l => l.Contains("was razed by")))
                 throw new InvalidOperationException("Legends tour: the panel lacks a grievance, holding or site line: " + string.Join(" | ", lines));
             ExpectTraceRepaint(page, shown => shown.Contains("mode:Timeline") && lines.All(shown.Contains) && SecondRepaint());
+        }
+        private static void ShowLegendsDetail()
+        {
+            legendsRepaints = 0;
+            var (window, page) = LegendsPage();
+            if (!window.IsShowing(page) || Page_Legends.injected != legendsRecords) throw new InvalidOperationException("Legends tour: the world view is gone");
+            Page_Legends.mode = LegendMode.Timeline;
+            Page_Legends.majorOnly = false;
+            Page_Legends.nowOpen = false;
+            Page_Legends.chips = LegendChip.None;
+            Page_Legends.years = null;
+            // The dynasty record the fixture names a pair on, toggled the way the row's button does: the pair rides the row's own text.
+            LegendRecord dynasty = legendsRecords.FirstOrDefault(r => r.id == 10 && r.outgoingRuler == "Reginald Vane" && r.incomingRuler == "Edmund Haleworth");
+            if (dynasty == null) throw new InvalidOperationException("Legends tour SKIP: the fixture lost the dynasty pair");
+            page.View.ToggleDetail(dynasty.id);
+            string detail = "Outgoing Reginald Vane. Incoming Edmund Haleworth.";
+            ExpectTraceRepaint(page, shown => shown.Contains("mode:Timeline") && shown.Any(t => t.Contains(detail)) && SecondRepaint());
+            page.View.ToggleDetail(dynasty.id); // closed again: the next step (and the end-of-tour check) sees the untouched browse
         }
     }
 }

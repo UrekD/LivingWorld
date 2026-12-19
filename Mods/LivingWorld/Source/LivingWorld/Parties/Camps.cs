@@ -833,6 +833,7 @@ namespace LivingWorld
         internal static void AnnounceRobbery(WorldParty victim, WorldParty camp)
         {
             if (SimClock.InHistory || !NearColony(camp.Tile)) return;
+            Follows.NoteRobbery(victim, SimClock.TicksAbs); // v0.4 4.4 D: the followed town remembers it even when the day's message cap is spent
             int now = Find.TickManager.TicksGame;
             if (!Sieges.TakeCampMessageSlot(now / GenDate.TicksPerDay)) return;
             string origin = victim.originName ?? victim.Origin?.Label ?? "?";

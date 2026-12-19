@@ -4,9 +4,9 @@ This is where Living World is heading. It is a plan, not a promise: every featur
 that it actually happens often enough to matter and that it does not slow the game down or break saves. Features that
 fail that check are cut or shrunk rather than shipped half-working. Order and contents can change.
 
-Last updated: v0.3.1 (2026-12-14).
+Last updated: v0.4 (2026-12-18).
 
-## Next releases
+## Shipped
 
 ### v0.4 · Tell the groups apart and read what happened
 
@@ -14,10 +14,14 @@ Last updated: v0.3.1 (2026-12-14).
   explains the symbols on the world map.
 - Choose how many extra marks the map shows (current, quiet or colony-focused).
 - History pages link a restoration to the fall it undid, and a ruling house to the rulers before and after.
-- Town history remembers when a famine ended and recent robberies nearby.
+- A breakaway's card pairs its settlement tendency with its earliest recorded new town.
+- Town history remembers when a famine ended.
+- A followed town remembers recent robberies near your colony.
 - A town's tab separates goods actually delivered from merchants who merely arrived.
 - Jump from the Region page straight to a siege on the map.
 - A visitor can remember a colonist you returned home by name.
+
+## Next releases
 
 ### v0.5 · Follow a dispute from the map to its history
 
@@ -26,7 +30,8 @@ Last updated: v0.3.1 (2026-12-14).
 - Pick one group out of several sharing a tile, and follow an announced trip to its last known stage.
 - Inspect a road stretch to see who still maintains it.
 - Search the mod settings.
-- Anniversary recaps link back to the places they mention; colonists away from home can read news from home.
+- Anniversary recaps link back to the places they mention, and colonists away from home can read news from home.
+  This last item waits on test colonies that survive the test campaigns.
 
 ### v0.6 · A town needs help
 
@@ -37,6 +42,10 @@ Last updated: v0.3.1 (2026-12-14).
 
 ## Later
 
+- **Frontier expeditions (in progress).** Scouts travel far beyond today's short settler trips to explore empty
+  land; if their report is good, a settler column follows and founds a distant frontier town that may later break
+  away. Lost expeditions enter the history books. Famine and war can push people to move between towns. Measuring
+  how much empty, reachable land real worlds have is under way; the feature follows the measurement.
 - **Deep history.** Optional centuries of history before your colony lands, so factions start with ancestors, fallen
   neighbours, claims, grudges, ruins and roads that have a cause you can read in game.
 - **Treaties and ruling houses.** Peace terms you can read, ceasefires that expire or break, demands before a war,
@@ -48,10 +57,6 @@ Last updated: v0.3.1 (2026-12-14).
 
 ## Wishlist (ideas being looked at)
 
-- **Frontier expeditions.** Scouts travel far beyond today's short settler trips to explore empty land; if their report
-  is good, a settler column follows and founds a distant frontier town that may later break away. Lost expeditions
-  enter the history books. Famine and war can push people to move between towns. The first step is measuring how much
-  empty, reachable land real worlds have.
 - **Caravan robbery.** Bandits who rob merchant caravans on the road, with diplomatic consequences; first checked
   against how often caravans and bandits actually meet.
 - **More map ideas** on readability, travel, war, towns, markets, roads, seasons, performance and space travel; each one

@@ -102,6 +102,10 @@ namespace LivingWorld
         public int campClockStartTick = -1;
         public int lastDailyTick = -1;
         public bool historyDone;
+        /// <summary>A history of this game aborted half way (fix round 2 N2): the per-game marker of the session-wide
+        /// <see cref="WorldHistory.Failed"/> static, saved with the world so a loaded game keeps blocking its own partial
+        /// history and a fresh game never inherits an earlier game's abort.</summary>
+        public bool historyFailed;
 
         // Derived indexes (not saved).
         private readonly Dictionary<int, FactionState> stateById = new Dictionary<int, FactionState>();
@@ -195,6 +199,9 @@ namespace LivingWorld
         public override void FinalizeInit(bool fromLoad)
         {
             Instance = this;
+            // Fix round 2 N2: the abort marker is per game. Clear the session static on every game init (a new game and
+            // a load alike): after one abort, loading any other save must not inherit the blocked simulation.
+            WorldHistory.ResetFailed();
             // FillComponents can add LW to a save that never scribed a component. Validate
             // its external references at the same point as a component loaded from XML.
             if (fromLoad && !idValidationPending && Scribe.mode == LoadSaveMode.LoadingVars)
@@ -245,6 +252,12 @@ namespace LivingWorld
                 Feuds.RebuildHunters(this); // not saved: avengers on a map with their nemesis hunt again after a load
             }
             if (!historyDone) StartHistory(ticks);
+            // The chunked history owns the world from here until it finishes: the rest of this tick (and every
+            // tick until the pump ends) must not touch it - the synchronous driver runs all of that AFTER the
+            // history, and any pre-day-0 change (e.g. the DailyStep below, whose lastDailyTick is still -1)
+            // would desync the two. SimClock.InHistory is false again by the time Generate returns.
+            if (SimClock.InHistory) return;
+            if (WorldHistory.Failed || historyFailed) return; // an aborted history left the world half generated: never simulate it (N2: the per-game marker survives a load, the static only guards the running game)
             Couriers.Tick(this);
             RoadContracts.TickCheck(this); // a link the player laid for an open road contract is judged at once
             if (ticks % 250 == 0) Tributaries.TickSafe(this); // yielded towns whose maps are gone, and the held ones' identity
@@ -273,8 +286,11 @@ namespace LivingWorld
             int years = WorldHistory.EffectiveHistoryYears(stored, dev);
             if (!dev && stored > years) LWLog.Message($"history limited to {years} years for this new world (developer mode reaches {WorldHistory.MaxYears}); the stored {stored} stays dormant");
             if (years <= 0 || ticks > GenDate.TicksPerDay || lastDailyTick >= 0) return;
-            if (Testing.AutoTest.Active) WorldHistory.Generate(this, years);
-            else LongEventHandler.QueueLongEvent(() => WorldHistory.Generate(this, years), "LW_GeneratingHistory", doAsynchronously: false, null);
+            // The shipped path advances the history between frames behind a progress window (WorldHistory.GenerateChunked);
+            // LW_CHUNK_PHASE=sync runs the old synchronous path for the equivalence checks (LW_CHUNK_PHASE=chunked is the default).
+            // The autotest runs take the shipped (chunked) path too: the harness never ticks while it runs (see AutoTest).
+            if (Testing.HistoryChunkChecks.ForceSync) WorldHistory.Generate(this, years);
+            else WorldHistory.GenerateChunked(this, years);
         }
 
         /// <summary>One simulated day for the whole world.</summary>
@@ -436,8 +452,9 @@ namespace LivingWorld
             wars.RemoveAll(w => !w.Active && (long)now - w.endTicks > GenDate.TicksPerYear * 3);
         }
 
-        /// <summary>The faction's state if it has one; never creates (safe inside loops over factionStates).</summary>
-        public FactionState ExistingStateFor(Faction f) => f != null && stateById.TryGetValue(f.loadID, out FactionState fs) ? fs : null;
+        /// <summary>The faction's state if it has one; never creates (safe inside loops over factionStates). A faction instance that
+        /// merely shares the loadID (a detached copy of a registered faction) is not the registered faction: it gets null.</summary>
+        public FactionState ExistingStateFor(Faction f) => f != null && stateById.TryGetValue(f.loadID, out FactionState fs) && ReferenceEquals(fs.faction, f) ? fs : null;
 
         public FactionState StateFor(Faction f)
         {
@@ -624,6 +641,7 @@ namespace LivingWorld
             ScribeNextId(ref nextId);
             Scribe_Values.Look(ref lastDailyTick, "lastDailyTick", -1);
             Scribe_Values.Look(ref historyDone, "historyDone");
+            Scribe_Values.Look(ref historyFailed, "historyFailed");
             Scribe_Collections.Look(ref factionStates, "factionStates", LookMode.Deep);
             Scribe_Collections.Look(ref displacedFactionStates, "lw_displacedFactionStates", LookMode.Deep);
             // v0.2.0 also used schema 1. This list was added with shared claims and is

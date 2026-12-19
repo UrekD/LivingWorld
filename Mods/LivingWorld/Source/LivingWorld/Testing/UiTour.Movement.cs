@@ -174,7 +174,20 @@ public static partial class UiTour
                 }
                 if (name == "orbit")
                 {
-                    focus = flight = f.Flight("Gravship", Find.WorldGrid.PlanetLayers.Values.OfType<OrbitLayer>().First());
+                    var orbit = Find.WorldGrid.PlanetLayers.Values.OfType<OrbitLayer>().First();
+                    if (!f.TryProjectedPair(orbit, out _, out _))
+                    {
+                        // v0.4 orbit fixture fix (run 1961de58860b): on a world whose orbit layer is coarser
+                        // than the surface every fixture tile can project onto one orbit tile (the user's PC
+                        // fast tour failed step 88 that way). No flight can be staged - skip loudly, never a
+                        // misleading FAIL, never a silent pass.
+                        Log.Message($"[LivingWorld:ui] movement-orbit: SKIP every fixture tile projects onto one {orbit.Def.defName} tile on this world - no flight can be staged, step skipped");
+                        f.Dispose();
+                        f = null;
+                        ReadyWithoutRowRepaint();
+                        return;
+                    }
+                    focus = flight = f.Flight("Gravship", orbit);
                     PlanetLayer.Selected = flight.Tile.Layer;
                     BuildTourWorld();
                 }

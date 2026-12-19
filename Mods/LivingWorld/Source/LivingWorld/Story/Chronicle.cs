@@ -124,17 +124,27 @@ namespace LivingWorld
         /// <summary>Minor entries (the ones maxMinorEntries caps).</summary>
         internal int MinorCount => minorCount;
 
+        /// <summary>The v0.3.1 signature, restored exactly (fix round 2, 30): a previously compiled caller binds this
+        /// method by its nine-parameter form. Nine arguments and no defaults: a nine-argument call prefers this candidate
+        /// (C# overload resolution never reaches for optional arguments when an exact candidate exists).</summary>
+        public ChronicleEntry Record(ChronicleEventDef def, string text, Faction a, Faction b, WorldObject wo,
+            PlanetTile? tile, bool involvesPlayer, bool silent, int causeId) =>
+            Record(true, def, text, a, b, wo, tile, involvesPlayer, silent, causeId, null);
+
+        /// <summary>The v0.4 form: the dated input (<c>ticksAbs</c>) rides an optional parameter, so calls shorter than
+        /// nine arguments and calls naming <c>ticksAbs</c> bind here, while the restored v0.3.1 method above keeps the
+        /// exact signature old binaries reference.</summary>
         public ChronicleEntry Record(ChronicleEventDef def, string text, Faction a = null, Faction b = null, WorldObject wo = null,
-            PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1) =>
-            Record(true, def, text, a, b, wo, tile, involvesPlayer, silent, causeId);
+            PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1, int? ticksAbs = null) =>
+            Record(true, def, text, a, b, wo, tile, involvesPlayer, silent, causeId, ticksAbs);
 
         /// <summary>Records optional news. Returns null when no ID can be issued.</summary>
         internal ChronicleEntry RecordIfAvailable(ChronicleEventDef def, string text, Faction a = null, Faction b = null, WorldObject wo = null,
             PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1) =>
-            Record(false, def, text, a, b, wo, tile, involvesPlayer, silent, causeId);
+            Record(false, def, text, a, b, wo, tile, involvesPlayer, silent, causeId, null);
 
-        private ChronicleEntry Record(bool required, ChronicleEventDef def, string text, Faction a, Faction b, WorldObject wo,
-            PlanetTile? tile, bool involvesPlayer, bool silent, int causeId)
+        internal ChronicleEntry Record(bool required, ChronicleEventDef def, string text, Faction a, Faction b, WorldObject wo,
+            PlanetTile? tile, bool involvesPlayer, bool silent, int causeId, int? ticksAbs = null)
         {
             var owner = LivingWorldComponent.Instance;
             if (!required && owner?.CanAllocate != true)
@@ -145,7 +155,7 @@ namespace LivingWorld
             bool history = SimClock.InHistory;
             var e = new ChronicleEntry
             {
-                ticksAbs = SimClock.TicksAbs,
+                ticksAbs = ticksAbs ?? SimClock.TicksAbs,
                 def = def,
                 text = text,
                 factionA = a?.loadID ?? -1,
@@ -597,5 +607,18 @@ namespace LivingWorld
             Recount();
             Revision++;
         }
+    }
+
+    /// <summary>
+    /// The v0.4 dated-record input (an explicit <c>ticksAbs</c>) as a standalone helper. The public instance
+    /// <see cref="ChronicleLog.Record"/> carries both the restored nine-argument v0.3.1 signature (no defaults) and the
+    /// ten-argument optional form; a nine-argument call binds the former, so callers staging a dated entry explicitly
+    /// (history replay, test fixtures) may use either.
+    /// </summary>
+    public static class ChronicleLogRecords
+    {
+        public static ChronicleEntry Record(ChronicleLog log, ChronicleEventDef def, string text, Faction a = null, Faction b = null, WorldObject wo = null,
+            PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1, int? ticksAbs = null) =>
+            log.Record(true, def, text, a, b, wo, tile, involvesPlayer, silent, causeId, ticksAbs);
     }
 }

@@ -18,6 +18,28 @@ namespace LivingWorld
         private bool visitsVerdict;
         internal int visitsChecks;
 
+        // v0.4 followups F: the rendered road-history lines, cached by state, mutation version, day and selection. v0.4 16 adds
+        // what the cached text was painted from: the selected rows and the endpoint labels they named, so a razing, a rename,
+        // an inactive endpoint or a language change on the same day rebuilds the text.
+        private RoadState roadHistState;
+        private int roadHistVersion = -1;
+        private int roadHistDay = int.MinValue;
+        private int roadHistTownId = int.MinValue;
+        private List<RoadDay> roadHistRows;
+        private List<(string first, string second)> roadHistLabels;
+        private List<string> roadHistText;
+        private LoadedLanguage roadHistLanguage;
+        private bool roadHistDisplay; // v0.4 X: the display switch the cached text was read under; a switch rebuilds it
+        // v0.4 17: the town's history rows, rebuilt only when the town, its log and revision, the excluded entry, the recovery
+        // list, the label, the longitude or the language changed; a rebuild selects twelve before it formats any.
+        private CompSettlementLife histTown;
+        private ChronicleLog histLog;
+        private int histRevision = -1, histExclude = int.MinValue, histCount = -1, histLastTick;
+        private string histLabel;
+        private Vector2 histLongitude;
+        private LoadedLanguage histLanguage;
+        private List<string> histRows = new List<string>();
+
         public WITab_SettlementLife()
         {
             size = new Vector2(520f, 560f);
@@ -50,6 +72,7 @@ namespace LivingWorld
             int territory = Territory.TileCount(st);
             if (territory > 0) Line(ref y, view.width, CountLabel.Of("LW_Inspect_Territory", territory));
             if (Roads.InspectLine(st) is string road) Line(ref y, view.width, road);
+            DrawRoadHistory(st, view.width, outer, ref y);
             if (s.specialty != null) Line(ref y, view.width, "LW_Tab_KnownFor".Translate(s.specialty.specialtyLabel));
             if (s.growthState != GrowthState.Unknown) Line(ref y, view.width, ("LW_Tab_Growth_" + s.growthState).Translate()); // known after the first day
             float season = s.SeasonFactor(LWDefOf.LW_Food, s.TwelfthNow);
@@ -71,6 +94,8 @@ namespace LivingWorld
             DrawPeoples(s, view.width, ref y);
             // Market: stock against what the town wants, and the price it pays.
             bool traceRepaint = Testing.UiTour.ExpectsTraceRepaint(this);
+            // v0.4 G lane C (specs/followups.md §G3): the followup steps trace their own rows; bypass trade tracing and auto-scroll.
+            if (Testing.UiTour.WatchingFollowups(this)) traceRepaint = false;
             bool marketRepaint = traceRepaint && Testing.UiTour.IsMarketAdviceStep;
             bool memoryRepaint = traceRepaint && Testing.UiTour.IsTownMemoryStep;
             float marketTop = y;
@@ -141,18 +166,16 @@ namespace LivingWorld
                 }
             }
             y += 4f;
-            // Recent history of the town.
+            // Recent history of the town: chronicle entries and quiet recoveries from famine, newest first (v0.4 4.4 A2).
             Text.Font = GameFont.Tiny;
-            var history = comp.chronicle?.entries;
-            int shown = 0;
-            for (int i = (history?.Count ?? 0) - 1; i >= 0 && shown < 12; i--)
+            foreach (string text in HistoryRowsFor(s, memory.entryId))
             {
-                ChronicleEntry e = history[i];
-                if (e == null || e.worldObjectId != st.ID || e.id == memory.entryId) continue;
-                shown++;
-                string text = $"{e.DateString}: {e.text}";
                 float h = Text.CalcHeight(text, view.width);
-                Widgets.Label(new Rect(0f, y, view.width, h), text);
+                var rowRect = new Rect(0f, y, view.width, h);
+                Widgets.Label(rowRect, text);
+                // v0.4 G lane C (specs/followups.md §G3): the scoped tour observer sees every painted history row.
+                if (Testing.UiTour.WatchingFollowups(this))
+                    Testing.UiTour.ObserveFollowup(this, "recovery", s.Settlement.ID, text, rowRect, outer, ref scroll);
                 y += h + 2f;
             }
             Text.Font = GameFont.Small;
@@ -165,6 +188,77 @@ namespace LivingWorld
                 else
                     Testing.UiTour.TraceRepaint(this, marketRepaint ? MarketAdvice : visibleTradeRows);
             }
+        }
+
+        /// <summary>
+        /// <see cref="HistoryRows"/> for this tab, cached: the rows are re-read only when the town, its chronicle and its
+        /// revision, the excluded entry, the recovery list, the town's label, its longitude or the language changed (v0.4 17).
+        /// </summary>
+        private List<string> HistoryRowsFor(CompSettlementLife s, int? excludeEntryId)
+        {
+            ChronicleLog log = LivingWorldComponent.Instance?.chronicle;
+            Vector2 ll = Territory.LayerOf(s.Settlement.Tile) != null ? Find.WorldGrid.LongLatOf(s.Settlement.Tile) : Vector2.zero;
+            int count = s.recoveryTicks?.Count ?? 0;
+            int last = count > 0 ? s.recoveryTicks[count - 1] : 0;
+            int revision = log?.Revision ?? -1;
+            if (ReferenceEquals(histTown, s) && ReferenceEquals(histLog, log) && histRevision == revision
+                && histExclude == (excludeEntryId ?? int.MinValue) && histCount == count && histLastTick == last
+                && histLabel == s.Settlement.Label && histLongitude.Equals(ll)
+                && ReferenceEquals(histLanguage, LanguageDatabase.activeLanguage))
+                return histRows;
+            histRows = HistoryRows(log?.entries, s, excludeEntryId);
+            histTown = s;
+            histLog = log;
+            histRevision = revision;
+            histExclude = excludeEntryId ?? int.MinValue;
+            histCount = count;
+            histLastTick = last;
+            histLabel = s.Settlement.Label;
+            histLongitude = ll;
+            histLanguage = LanguageDatabase.activeLanguage;
+            return histRows;
+        }
+
+        /// <summary>
+        /// Rows of the town's recent history: its chronicle entries and its quiet recoveries from famine (v0.4 4.4 A2), newest
+        /// first, at most 12, the town's own memory entry excluded. On equal absolute ticks the chronicle entry comes first, then
+        /// the recovery, then descending entry id. Dates are formatted at the town's longitude. The twelve are selected before
+        /// any of them is formatted (v0.4 17).
+        /// </summary>
+        internal static List<string> HistoryRows(List<ChronicleEntry> history, CompSettlementLife s, int? excludeEntryId)
+        {
+            var rows = new List<(int ticksAbs, int kind, int id, ChronicleEntry entry)>();
+            if (history != null)
+            {
+                foreach (ChronicleEntry e in history)
+                {
+                    if (e == null || e.worldObjectId != s.Settlement.ID || e.id == excludeEntryId) continue;
+                    rows.Add((e.ticksAbs, 0, e.id, e));
+                }
+            }
+            if (s.recoveryTicks != null)
+            {
+                foreach (int tick in s.recoveryTicks)
+                    rows.Add((tick, 1, 0, null));
+            }
+            rows.Sort((a, b) =>
+            {
+                int byTick = b.ticksAbs.CompareTo(a.ticksAbs);
+                if (byTick != 0) return byTick;
+                int byKind = a.kind.CompareTo(b.kind); // the chronicle entry first on a tie
+                if (byKind != 0) return byKind;
+                return b.id.CompareTo(a.id); // then descending entry id
+            });
+            if (rows.Count > 12) rows.RemoveRange(12, rows.Count - 12); // only the twelve that are shown are formatted
+            Vector2 ll = Territory.LayerOf(s.Settlement.Tile) != null ? Find.WorldGrid.LongLatOf(s.Settlement.Tile) : Vector2.zero;
+            var text = new List<string>(rows.Count);
+            foreach ((int ticksAbs, int kind, int id, ChronicleEntry entry) row in rows)
+            {
+                text.Add(row.kind == 0
+                    ? $"{GenDate.DateFullStringAt(row.ticksAbs, ll)}: {row.entry.text}"
+                    : "LW_Followup_Recovered".Translate(GenDate.DateFullStringAt(row.ticksAbs, ll).Named("DATE"), s.Settlement.Label.Named("TOWN")).Resolve());
+            }
+            return text;
         }
 
         /// <summary><see cref="Fame.MayVisit"/> for this town, asked again only when the town or the game hour changed.</summary>
@@ -283,6 +377,69 @@ namespace LivingWorld
             if (held.protectedUntilTick > now) Line(ref y, width, "LW_Tab_Tributary_Protected".Translate((held.protectedUntilTick - now).ToStringTicksToPeriod()));
             if (held.abandonedUntilTick > now) Line(ref y, width, "LW_Tab_Tributary_Abandoned".Translate((held.abandonedUntilTick - now).ToStringTicksToPeriod()));
             if (life != null && life.unrest >= Tuning.T.tributaryWarnUnrest) Line(ref y, width, "LW_Tab_Tribute_Restless".Translate(life.unrest.ToStringPercent()));
+        }
+
+        /// <summary>
+        /// v0.4 followups F: the three most recent retained pair-days of the dated road history, Small font with a local
+        /// wrap. The rows are re-read only when the state, its mutation version, the day or the selection changed, or when
+        /// what the cached text was painted from no longer holds (v0.4 16: an endpoint razed, renamed or gone inactive, or
+        /// another language); a zero-arrival row is an instant delivery, and no path is ever drawn.
+        /// </summary>
+        private void DrawRoadHistory(Settlement town, float width, Rect viewport, ref float y)
+        {
+            RoadState st = Roads.State;
+            if (st == null) return;
+            int ticksAbs = SimClock.TicksAbs;
+            int day = ticksAbs / GenDate.TicksPerDay;
+            if (roadHistState != st || roadHistVersion != st.historyVersion || roadHistDay != day || roadHistTownId != town.ID
+                || !ReferenceEquals(roadHistLanguage, LanguageDatabase.activeLanguage) || roadHistDisplay != LivingWorldMod.Settings.showRoadHistory
+                || !EndpointsAsPainted())
+            {
+                roadHistState = st;
+                roadHistVersion = st.historyVersion;
+                roadHistDay = day;
+                roadHistTownId = town.ID;
+                roadHistLanguage = LanguageDatabase.activeLanguage;
+                roadHistDisplay = LivingWorldMod.Settings.showRoadHistory; // v0.4 X
+                roadHistRows = RoadHistory.Selected(st, town, ticksAbs);
+                roadHistLabels = new List<(string, string)>(roadHistRows.Count);
+                roadHistText = new List<string>();
+                foreach (RoadDay row in roadHistRows)
+                {
+                    Roads.SplitKey(row.pair, out int a, out int b);
+                    roadHistLabels.Add((LivingWorldComponent.WorldObjectById(a)?.Label, LivingWorldComponent.WorldObjectById(b)?.Label));
+                    roadHistText.AddRange(RoadHistory.LineTexts(row));
+                }
+            }
+            if (roadHistText == null) return;
+            foreach (string text in roadHistText)
+            {
+                float h = Text.CalcHeight(text, width);
+                var rowRect = new Rect(0f, y, width, h);
+                Widgets.Label(rowRect, text);
+                // v0.4 G lane C (specs/followups.md §G3): the scoped tour observer sees every painted road row.
+                if (Testing.UiTour.WatchingFollowups(this))
+                    Testing.UiTour.ObserveFollowup(this, "road", town.ID, text, rowRect, viewport, ref scroll);
+                y += h + 2f;
+            }
+        }
+
+        /// <summary>
+        /// v0.4 16: every row the cached text was painted from still names the very towns it named, and both of them are still
+        /// registered, active settlements. One razing, rename or inactivity on the same day rebuilds the text instead of
+        /// painting a town that is no longer there.
+        /// </summary>
+        private bool EndpointsAsPainted()
+        {
+            if (roadHistRows == null || roadHistLabels == null || roadHistRows.Count != roadHistLabels.Count) return false;
+            for (int i = 0; i < roadHistRows.Count; i++)
+            {
+                Roads.SplitKey(roadHistRows[i].pair, out int a, out int b);
+                if (!(LivingWorldComponent.WorldObjectById(a) is Settlement first) || !(LivingWorldComponent.WorldObjectById(b) is Settlement second)) return false;
+                if (first.Label != roadHistLabels[i].first || second.Label != roadHistLabels[i].second) return false;
+                if (first.GetComponent<CompSettlementLife>() is not { Active: true } || second.GetComponent<CompSettlementLife>() is not { Active: true }) return false;
+            }
+            return true;
         }
 
         private static void Line(ref float y, float width, string text)

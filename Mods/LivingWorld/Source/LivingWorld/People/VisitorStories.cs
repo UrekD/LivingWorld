@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -173,6 +175,118 @@ namespace LivingWorld
             if (Figures.Of(visitor) is Figure f) return f.visits >= 2 && f.friends.Contains(colonist.thingIDNumber);
             return visitor.Faction?.leader == visitor && LivingWorldComponent.Instance.ExistingStateFor(visitor.Faction) is FactionState fs && fs.rulerFriends.Contains(colonist.thingIDNumber);
         }
+
+        // ---- v0.4 4.7 E1: a visitor recalls, on inspection only, a body the colony returned to their town -----------------
+
+        /// <summary>
+        /// The one line a visitor whose group is a registered visit (an exact vanilla or supported Hospitality visit lord,
+        /// exactly one current context for its lord ID, one supported claim on its party) carries while it stands on the
+        /// map: the dated account of a credited return to its town, if such an account was entered into the chronicle no
+        /// later than its group's arrival and no more than 30 days ago. Inspection only — no interaction, thought, reward
+        /// or roll; the account is the saved chronicle text, never re-derived; a cached hit or miss per weak visitor pawn is
+        /// rechecked against expiry, ownership and account presence on every read.
+        /// </summary>
+        internal static string ReturnMention(LivingWorldComponent comp, Pawn visitor, int nowAbs)
+        {
+            if (comp == null || visitor == null || LivingWorldMod.PreparingForRemoval || comp.preparedForRemoval || !WarDead.Active
+                || !LivingWorldMod.Settings.showVisitorRecalls) return null; // v0.4 X: display gate; the credits keep being recorded either way
+            if (visitor.Dead || !visitor.Spawned || visitor.RaceProps?.Humanlike != true || visitor.Faction == null || visitor.Faction.IsPlayer) return null;
+            Map map = visitor.Map;
+            if (map == null || !map.IsPlayerHome) return null;
+            Lord lord = visitor.GetLord();
+            if (lord == null || lord.lordManager != map.lordManager || !map.lordManager.lords.Contains(lord)) return null;
+            int lordSeen = 0;
+            foreach (Lord l in map.lordManager.lords)
+                if (l.loadID == lord.loadID && ++lordSeen > 1) return null; // a unique lord loadID
+            if (!lord.ownedPawns.Contains(visitor)) return null;
+            if (!SupportedVisitJob(lord.LordJob?.GetType())) return null; // collectors, traders, bodies and towns never arm
+
+            IncidentContext ctx = null;
+            foreach (IncidentContext c in comp.contexts)
+            {
+                if (c.lordId != lord.loadID) continue;
+                if (ctx != null) return null; // exactly one current context for the lord ID (Bridge.ContextOf)
+                ctx = c;
+            }
+            if (ctx == null || ctx.kind != ContextKind.Visit || ctx.id <= 0 || ctx.partyId < 0) return null;
+            int idSeen = 0;
+            foreach (IncidentContext c in comp.contexts)
+                if (c.id == ctx.id && ++idSeen > 1) return null; // a positive unique context ID
+            int ticksGame = Find.TickManager.TicksGame;
+            if (ctx.createdTicks < 0 || ctx.createdTicks > ticksGame) return null;
+            int arrivalAbs = nowAbs - (ticksGame - ctx.createdTicks); // G1: createdTicks are ticks-since-start
+
+            Faction vf = visitor.Faction;
+            if (vf != lord.faction || vf.defeated || !FactionState.IsSimulated(vf)) return null;
+            if (ctx.factionId != vf.loadID) return null; // the context's faction is the visitor's own: a stale context after the town changed hands credits nothing
+            if (LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement origin || !origin.Spawned || origin.Faction != vf) return null;
+            if (comp.ExistingStateFor(vf) == null) return null; // the visitor's faction must be registered
+            foreach (IncidentContext c in comp.contexts) // no other supported visit lord may claim the same party
+            {
+                if (c == ctx || c.kind != ContextKind.Visit || c.partyId != ctx.partyId) continue;
+                Lord other = FindLord(c.lordId);
+                if (other != null && SupportedVisitJob(other.LordJob?.GetType())) return null;
+            }
+
+            string visitorName = visitor.Name.ToString();
+            string language = LanguageDatabase.activeLanguage?.folderName; // v0.4 10: the language identifier, not the instance
+            if (returnMentions.TryGetValue(visitor, out ReturnMentionEntry entry) && entry.comp == comp && entry.log == comp.chronicle
+                && entry.revision == comp.chronicle.Revision && entry.arrivalAbs == arrivalAbs
+                && entry.name == visitorName && entry.language == language) // v0.4 10: a rename or a language switch must not serve stale text
+            {
+                if (entry.mention == null) return null; // a miss stays a miss until the log, the arrival, the name or the language moves
+                ChronicleEntry e = comp.chronicle.Get(entry.entryId); // v0.4 10: indexed lookup, not a log scan; the credited account must still be present...
+                if (e != null && entry.entryId == e.id && nowAbs - e.ticksAbs >= 0 && nowAbs - e.ticksAbs < GenDate.TicksPerDay * 30)
+                    return entry.mention; // ...and within the window
+            }
+            ChronicleEntry best = LatestCredit(comp, ctx, arrivalAbs, nowAbs);
+            string mention = best == null || best.text.NullOrEmpty()
+                ? null
+                : "LW_Followup_ReturnMention".Translate(visitor.Named("VISITOR"), best.DateString.Named("DATE"), best.text.Named("ACCOUNT")).Resolve();
+            ReturnMentionEntry fresh = new ReturnMentionEntry { comp = comp, log = comp.chronicle, revision = comp.chronicle.Revision, arrivalAbs = arrivalAbs, name = visitorName, language = language, entryId = best?.id ?? -1, mention = mention };
+            returnMentions.Remove(visitor);
+            returnMentions.Add(visitor, fresh);
+            return mention;
+        }
+
+        /// <summary>An exact vanilla LordJob_VisitColony, or — when Hospitality is active — its exact Hospitality guest type.</summary>
+        private static bool SupportedVisitJob(Type jobType)
+        {
+            if (jobType == null) return false;
+            if (jobType == typeof(LordJob_VisitColony)) return true;
+            return HospitalityCompat.Active && jobType == HospitalityCompat.VisitorWorkerType?.Assembly?.GetType("Hospitality.LordJob_VisitColony");
+        }
+
+        /// <summary>The most recent credited return to this group's origin predating its registration and within 30 days.</summary>
+        private static ChronicleEntry LatestCredit(LivingWorldComponent comp, IncidentContext ctx, int arrivalAbs, int nowAbs)
+        {
+            ChronicleEntry best = null;
+            foreach (ChronicleEntry e in comp.chronicle.entries)
+            {
+                if (e.def != LWChronicleDefOf.LW_WarDeadReturned || e.factionA != Faction.OfPlayer.loadID || e.factionB != ctx.factionId || e.worldObjectId != ctx.originId) continue;
+                if (e.ticksAbs > arrivalAbs || e.id >= ctx.id) continue; // predating the visit's registration, by date and by order
+                int age = nowAbs - e.ticksAbs;
+                if (age < 0 || age >= GenDate.TicksPerDay * 30) continue; // expired (or not yet entered)
+                if (best == null || e.ticksAbs > best.ticksAbs || (e.ticksAbs == best.ticksAbs && e.id > best.id)) best = e;
+            }
+            return best;
+        }
+
+        private sealed class ReturnMentionEntry
+        {
+            internal LivingWorldComponent comp;
+            internal ChronicleLog log;
+            internal int revision;
+            internal int arrivalAbs;
+            internal string name;
+            internal string language;
+            internal int entryId = -1;
+            internal string mention;
+        }
+
+        // One hit or miss per weak visitor pawn, keyed by the pawn the mention names: a second pawn of the same lord is named
+        // itself, not the first. The key dies with the pawn; a new visit moves arrivalAbs, so the entry recomputes.
+        private static readonly ConditionalWeakTable<Pawn, ReturnMentionEntry> returnMentions = new ConditionalWeakTable<Pawn, ReturnMentionEntry>();
 
         /// <summary>A returning figure or ruler meets a colonist they have dealt with before: they greet each other.</summary>
         private static void Reunions(LivingWorldComponent comp, IncidentContext ctx, Lord lord)

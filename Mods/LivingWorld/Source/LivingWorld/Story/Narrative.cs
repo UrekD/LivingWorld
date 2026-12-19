@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -25,7 +26,24 @@ namespace LivingWorld
                 s.famineAnnounced = true;
                 Refugees.Notify_Disaster(st, razed: false);
             }
-            if (s.famineDays == 0) s.famineAnnounced = false;
+            if (s.famineDays == 0 && s.famineAnnounced)
+        {
+            // The first zero of a real famine (v0.4 4.4 A2): consume the announcement (the prehistory reset stays) and, only for a
+            // standing active town in play, record a quiet recovery in its history. A repeated zero, a loading, a seeding, a razing
+            // and a sale record nothing; no letter, message, follow quota, digest entry or aid attribution.
+            s.famineAnnounced = false;
+            if (!SimClock.InHistory && s.Active)
+            {
+                s.recoveryTicks ??= new List<int>();
+                int tick = SimClock.TicksAbs;
+                if (s.recoveryTicks.Count == 0 || s.recoveryTicks[s.recoveryTicks.Count - 1] != tick)
+                {
+                    s.recoveryTicks.Add(tick);
+                    while (s.recoveryTicks.Count > 4) s.recoveryTicks.RemoveAt(0);
+                }
+            }
+        }
+        else if (s.famineDays == 0) s.famineAnnounced = false;
         }
 
         public static void FactionDay(FactionState fs)
@@ -47,7 +65,8 @@ namespace LivingWorld
                 ChronicleEventDef nh = LWChronicleDefOf.LW_NewHouse;
                 Log.Record(nh, nh.text.Formatted(fs.house.Named("HOUSE"), f.Name.Named("FACTION"), leader.Name.ToStringFull.Named("NAME"), fs.pendingOldHouse.Named("OLD"),
                     fs.pendingOldGenerations.Named("GENERATIONS")).Resolve(), f);
-                LegendRecords.Add(comp, LegendKind.Dynasty, f, detail: fs.house, nameB: fs.pendingOldHouse);
+                LegendRecords.AddRulers(comp, LegendKind.Dynasty, f, detail: fs.house, nameB: fs.pendingOldHouse, outgoingRuler: fs.pendingOutgoing, incomingRuler: fs.pendingIncoming);
+                fs.pendingOutgoing = fs.pendingIncoming = null; // the episode is consumed, even when the record came back null (inert, no ids)
             }
             if (succession)
             {

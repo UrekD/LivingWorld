@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using Verse;
@@ -27,6 +28,7 @@ namespace LivingWorld
             Step("storyteller worker declarations", Bridge.SwapWorkers);
             Step("aid worker declaration", MilitaryAid.SwapWorker);
             var harmony = new Harmony(HarmonyId);
+            Testing.AutoTest.CheckCommandLine(); // must precede PatchTypes(): its Testing-namespace filter keys off AutoTest.Active
             Type[] types = PatchTypes();
             RuntimeCompatProbe.RegisterWithRuntimeTrace(LivingWorldMod.Stored.runtimeCompatProbe, types, () =>
             {
@@ -40,8 +42,19 @@ namespace LivingWorld
                 if (LivingWorldMod.Stored.perfLog)
                     Step("performance log", () => PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false));
             }, RuntimeCompatProbe.Prepare, RuntimeCompatProbe.Install);
-            Testing.AutoTest.CheckCommandLine();
             if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "courier-census" or "courier") Testing.CourierChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "followups" or "followups-census" or "followups-visits")
+            {
+                // v0.4 P0.1 (specs/followups.md): the followup plans run their own registrations only — no shared
+                // scenario checks and no Bridge hourly/invite hook; the censuses keep the life plan's fed-and-steady
+                // hourly block through LifeChecks (allowed there for the two census plans only).
+                if (Testing.AutoTest.Plan == "followups") Testing.FollowupChecks.Register();
+                else
+                {
+                    Testing.FollowupCensus.Register();
+                    Testing.LifeChecks.Register();
+                }
+            }
             else if (Testing.AutoTest.Active)
             {
                 Testing.WorldChecks.Register();
@@ -70,9 +83,15 @@ namespace LivingWorld
                 Testing.CampChecks.Register(); // the bandits plan (and the tuning acceptance run); its last check prepares the run's world for removal
                 Testing.TrafficChecks.Register();
                 Testing.MovementChecks.Register();
+                Testing.MapMarksChecks.Register(); // the v0.4 4.1 M2 movement key: legend rows + keyed labels
+                Testing.MapDetailSelectorChecks.Register(); // v0.4 4.2 S1: the map detail selector's settings round-trip and reset
+                Testing.RoadHistoryChecks.Register(); // v0.4 4.5: the dated road history; it self-gates on the plan
+                Testing.HistoryChunkChecks.Register(); // history equivalence: chronicle digest of the produced history (LW_CHUNK_PHASE)
+                Testing.AutoTest.Checks.Add(PatchTypeFilterCheck); // review 02: partial discovery must not abort the normal-play filter
                 Testing.UpgradeChecks.Register(); // the upgrade plan only
                 Testing.NewsChecks.Register(); // last: its last check prepares the run's world for removal
                 Testing.SplitChecks.Register();
+                Testing.FrontierCensus.Register();
                 Testing.Patch_StartJob_Diagnostics.Apply(harmony);
                 Testing.Patch_Storyteller_NoRoadTestCaravans.Apply(harmony);
                 // Tests of the player's performance log file (normal plan in tools/regression.sh).
@@ -109,6 +128,43 @@ namespace LivingWorld
         }
 
         private static Type[] PatchTypes()
+        {
+            // Test-only patch classes (e.g. BridgeChecks+PawnsArrivalModeWorker_AidProbe) must not apply in
+            // normal play: on newer engine revisions their targets drift and Harmony logs "Error patching"
+            // (user report 2026-12-15, 1.7.5028 rev893). Autotest runs include them via AutoTest.Active.
+            return FilterPatchTypes(AllPatchTypes(), Testing.AutoTest.Active);
+        }
+
+        /// <summary>Drops the nulls a partial assembly load leaves in <see cref="ReflectionTypeLoadException.Types"/> and,
+        /// outside autotest, the Testing-namespace patch classes. The nulls went first because reading <c>t.Namespace</c>
+        /// of a null aborted startup before the safe per-class patching could skip it (review 02).</summary>
+        internal static Type[] FilterPatchTypes(Type[] types, bool keepTesting)
+        {
+            var kept = new List<Type>(types.Length);
+            foreach (Type t in types)
+            {
+                if (t == null) continue;
+                if (!keepTesting && t.Namespace != null && t.Namespace.StartsWith("LivingWorld.Testing", StringComparison.Ordinal)) continue;
+                kept.Add(t);
+            }
+            return kept.ToArray();
+        }
+
+        /// <summary>Review 02's test: a partial discovery (nulls in the array) must neither abort the normal-play filter
+        /// nor let a Testing patch class through it, while an autotest run keeps every non-null class.</summary>
+        internal static IEnumerable<string> PatchTypeFilterCheck()
+        {
+            Type[] probe = { null, typeof(LivingWorldStartup), typeof(Testing.HistoryChunkChecks), null };
+            Type[] normal = FilterPatchTypes(probe, keepTesting: false);
+            if (normal.Contains(null)) yield return "normal-play filter kept a null type";
+            if (!normal.Contains(typeof(LivingWorldStartup))) yield return "normal-play filter dropped a real patch class";
+            if (normal.Contains(typeof(Testing.HistoryChunkChecks))) yield return "normal-play filter kept a Testing patch class";
+            Type[] autotest = FilterPatchTypes(probe, keepTesting: true);
+            if (autotest.Length != 2) yield return $"autotest filter kept {autotest.Length} of the probe's 2 non-null types";
+            if (!autotest.Contains(typeof(Testing.HistoryChunkChecks))) yield return "autotest filter dropped a Testing patch class";
+        }
+
+        private static Type[] AllPatchTypes()
         {
             try { return typeof(LivingWorldStartup).Assembly.GetTypes(); }
             catch (ReflectionTypeLoadException e)

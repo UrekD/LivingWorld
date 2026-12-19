@@ -30,6 +30,8 @@ namespace LivingWorld
                 if (story != null) sb.Append(" · ").Append(story);
                 if (Fame.ShortLine(life) is string fame) sb.Append(" · ").Append(fame);
             }
+            // v0.4 4.7 E1: the one line a visitor carries of a body the colony returned to their town (inspection only).
+            if (VisitorStories.ReturnMention(comp, p, SimClock.TicksAbs) is string mention) sb.AppendLine().Append(mention);
             if (Figures.Of(p) is Figure f)
             {
                 sb.AppendLine().Append("LW_Inspect_Figure".Translate(f.RoleLabel, f.visits));

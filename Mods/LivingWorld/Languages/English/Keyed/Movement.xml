@@ -61,4 +61,30 @@
   <LW_Movement_HandoffTick>Handed to storyteller at tick {0}</LW_Movement_HandoffTick>
   <LW_Movement_CreatedTick>Invitation created at tick {0}</LW_Movement_CreatedTick>
   <LW_Movement_QuestTick>Possible quest check from tick {0}</LW_Movement_QuestTick>
+  <LW_Movement_Key_GStop>Stopped groups (square ring)</LW_Movement_Key_GStop>
+  <LW_Movement_Key_StopWar>War bands and raiders: camped or besieging</LW_Movement_Key_StopWar>
+  <LW_Movement_Key_StopMerchant>Merchants: waiting with a caravan</LW_Movement_Key_StopMerchant>
+  <LW_Movement_Key_StopTribute>Tribute: holding</LW_Movement_Key_StopTribute>
+  <LW_Movement_Key_StopKin>Kin, visitors and pilgrims: holding</LW_Movement_Key_StopKin>
+  <LW_Movement_Key_StopOther>All others: idle or paused</LW_Movement_Key_StopOther>
+  <LW_Movement_Key_GOrders>Orders</LW_Movement_Key_GOrders>
+  <LW_Movement_Key_OrderOut>Outbound: travelling toward a destination</LW_Movement_Key_OrderOut>
+  <LW_Movement_Key_OrderIn>Inbound: returning home</LW_Movement_Key_OrderIn>
+  <LW_Movement_Key_GMarks>Trade and battle</LW_Movement_Key_GMarks>
+  <LW_Movement_Key_Ribbon>Trade ribbon: traffic between towns, not a travelled path</LW_Movement_Key_Ribbon>
+  <LW_Movement_Key_OldBattle>Old battle: a past fight, not a live siege</LW_Movement_Key_OldBattle>
+  <LW_Movement_Key_GRelations>Relations</LW_Movement_Key_GRelations>
+  <LW_Movement_Key_Contrast>Similar hues stay distinct by icon and shape</LW_Movement_Key_Contrast>
+  <LW_Movement_Key_Pennant>A pennant marks a group returning</LW_Movement_Key_Pennant>
+  <LW_Movement_Key_Labels>Traveller, visitor and pilgrim are told apart by role</LW_Movement_Key_Labels>
+  <LW_Movement_Key_Scar>A scar is a past defeat that fades, not a current siege</LW_Movement_Key_Scar>
+  <LW_Movement_Key_Outpost>An outpost keeps its tile; it is never NPC stock</LW_Movement_Key_Outpost>
+  <LW_Movement_Key_PodReceipt>A pod drop is not a trip</LW_Movement_Key_PodReceipt>
+  <LW_Movement_Key_Meeting>A meeting is observed contact, not an invitation</LW_Movement_Key_Meeting>
+  <LW_Movement_Key_GExamples>Examples</LW_Movement_Key_GExamples>
+  <LW_Movement_Key_Example>Rare symbols are shown as still, labelled examples</LW_Movement_Key_Example>
+  <LW_Movement_Key_GTracks>Layer tracks</LW_Movement_Key_GTracks>
+  <LW_Movement_Key_Track>Each layer keeps its own track behind the icons</LW_Movement_Key_Track>
+  <LW_Movement_CollapseLegend>Collapse the movement legend</LW_Movement_CollapseLegend>
+  <LW_Movement_ExpandLegend>Expand the movement legend</LW_Movement_ExpandLegend>
 </LanguageData>

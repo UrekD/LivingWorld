@@ -1668,6 +1668,7 @@ namespace LivingWorld.Testing
             Find.WorldObjects.Add(parent);
             var map = MapGenerator.GenerateMap(new IntVec3(80,1,80),parent,new MapGeneratorDef { genSteps = new List<GenStepDef>() },
                 extraInitBeforeContentGen:m => { foreach (var cell in m.AllCells) m.terrainGrid.SetTerrain(cell,TerrainDefOf.Soil); });
+            LongEventDrain.Drain("courier"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
             var r = MakeAsk(Town);
             WorldParty p = LoadedParty(r,ReturnMode.Courier);
             var c = p.courier;

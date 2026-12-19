@@ -45,6 +45,8 @@ run history-limit 1 history-limit .work/savedata
 for mode in off on zero; do LIVINGWORLD_HL_CASE=$mode run history-start-$mode 1 history-start .work/savedata; done
 RW_WINDOWED=1 run auditfix 2 auditfix .work/savedata
 LIVINGWORLD_PERFLOG=file run normal 5 normal .work/savedata
+# v0.4 N34: the N2/N24 abort scenario (a thrown landing marks the component, the marker survives the save and reload) only runs with this env var.
+LIVINGWORLD_HISTORY_ABORT=1 run normal-abort 3 normal .work/savedata
 run roadtrade 2 roadtrade .work/savedata
 run traffic 3 traffic .work/savedata
 run movement 2 movement .work/savedata
@@ -66,6 +68,7 @@ run knownvoices 1 knownvoices .work/savedata
 run prisoners 1 prisoners .work/savedata
 run ages 1 ages .work/savedata
 run splits 3 splits .work/savedata
+run followups 3 followups .work/savedata
 run commissions 1 commissions .work/savedata
 run arrivals 1 arrivals .work/savedata
 run news 3 news .work/savedata

@@ -32,10 +32,12 @@ namespace LivingWorld.Testing
 
         internal static string PlaceRow(ChronicleEntry e) => "LW_PlacesEvent".Translate(e.DateString, e.text).Resolve();
 
-        private static void PlaceSkip(string reason, bool required = true)
+        /// <summary>A world shape this case needs and the run does not have: a LOUD SKIP, never a failure (v0.4 R3: the
+        /// missing shape was counted as a problem, so a world without it failed the suite). Every expectation below the
+        /// guard still judges the run whenever the shape is there, so the check stays required when it exists.</summary>
+        private static void PlaceSkip(string reason)
         {
             Log.Message(Tag + "Places SKIP: " + reason);
-            Expect(!required, "Places SKIP: " + reason);
         }
 
         private static void CheckSiteLifecycle(PlanetTile site, int oldId, Settlement origin, ChronicleEntry razed)
@@ -164,7 +166,13 @@ namespace LivingWorld.Testing
                     Rec(LWChronicleDefOf.LW_SettlementRazed, "missing layer", tile: missing, silent: true);
                     ExpectPlaceRows("player raze and date ties", rebuild, player);
 
-                    if (other == null) PlaceSkip("no second planet layer", required: ModsConfig.OdysseyActive);
+                    if (other == null)
+                    {
+                        // v0.4 N35: a missing second layer while Odyssey is active is a real layer regression - FAIL,
+                        // not a skip; without Odyssey the shape is genuinely absent and stays a loud skip.
+                        if (ModsConfig.OdysseyActive) Expect(false, "Places: no second planet layer although Odyssey is active");
+                        else PlaceSkip("no second planet layer");
+                    }
                     else
                     {
                         Expect(site.tileId < other.TilesCount, "Places fixture: second layer has no matching index");

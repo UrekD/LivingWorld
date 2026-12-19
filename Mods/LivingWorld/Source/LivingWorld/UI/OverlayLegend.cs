@@ -340,7 +340,7 @@ namespace LivingWorld
     internal sealed class MovementLegend
     {
         private const float Line = 23f;
-        private readonly record struct Item(string Text, MovementKind Kind, int Index, bool Debug, bool Header, bool Jump);
+        private readonly record struct Item(string Text, MovementKind Kind, int Index, bool Debug, bool Header, bool Jump, bool Icon = false, bool Group = false);
         private readonly List<Item> items = new();
         private readonly List<string> tooltips = new();
         private readonly List<(Rect Box, Item Row, MovementClick Click)> hits = new();
@@ -351,6 +351,9 @@ namespace LivingWorld
         private string title, toggle, hint, key, empty, jump, debugJump, source;
         private MovementKind? expanded;
         private bool dev;
+        // A13: collapse is offered only for measured clipping, never saved, and cleared by every Reset.
+        private bool collapsed, collapseButton;
+        private Rect collapseRect;
         private int capturedButtons;
         private long revision = -1;
         internal long PaintedRevision => revision;
@@ -376,6 +379,8 @@ namespace LivingWorld
         internal void Reset(bool releaseCapture = true)
         {
             expanded = null;
+            collapsed = false;
+            collapseButton = false;
             Offset = 0;
             hits.Clear();
             items.Clear();
@@ -451,27 +456,61 @@ namespace LivingWorld
                     }
                 start += count;
             }
-            if (!snapshot.ShowDebug) return;
-            items.Add(new(key, default, -1, true, false, false));
-            // Pending sources first, anonymous unlocated records in their own final section.
-            if (details.Count > 2 * snapshot.DebugEntries.Count + 64) details.Clear();
-            for (int group = 0; group < 3; group++)
+            if (snapshot.ShowDebug)
             {
-                bool heading = false;
-                for (int i = 0; i < snapshot.DebugEntries.Count; i++)
+                items.Add(new(key, default, -1, true, false, false));
+                // Pending sources first, anonymous unlocated records in their own final section.
+                if (details.Count > 2 * snapshot.DebugEntries.Count + 64) details.Clear();
+                for (int group = 0; group < 3; group++)
                 {
-                    var e = snapshot.DebugEntries[i];
-                    if (group != (!e.Anchor.Valid ? 1 : e.Kind >= MovementKind.PendingRevenge ? 0 : 2)) continue;
-                    if (group == 1 && !heading)
+                    bool heading = false;
+                    for (int i = 0; i < snapshot.DebugEntries.Count; i++)
                     {
-                        items.Add(new(Tagged(Label("Unlocated")), default, -1, true, false, false));
-                        heading = true;
+                        var e = snapshot.DebugEntries[i];
+                        if (group != (!e.Anchor.Valid ? 1 : e.Kind >= MovementKind.PendingRevenge ? 0 : 2)) continue;
+                        if (group == 1 && !heading)
+                        {
+                            items.Add(new(Tagged(Label("Unlocated")), default, -1, true, false, false));
+                            heading = true;
+                        }
+                        var display = e with { Position = default, Anchor = PlanetTile.Invalid };
+                        if (!details.TryGetValue(display, out var lines)) details[display] = lines = DebugLines(display);
+                        for (int j = 0; j < lines.Length; j++) items.Add(new(lines[j], e.Kind, i, true, false, j == 0 && e.Anchor.Valid));
                     }
-                    var display = e with { Position = default, Anchor = PlanetTile.Invalid };
-                    if (!details.TryGetValue(display, out var lines)) details[display] = lines = DebugLines(display);
-                    for (int j = 0; j < lines.Length; j++) items.Add(new(lines[j], e.Kind, i, true, false, j == 0 && e.Anchor.Valid));
                 }
+                // No key while the diagnostics show: the window holds only ~15-19 rows at 1280x720, so 24 key rows
+                // above these push them off-window at offset 0, and below them they take the scrolled tail that
+                // UiTour.Movement's movement-debug/audit-debug steps assert. The key explains the marks to players,
+                // who run without the debug toggle; it is composed last, after everything else, when they do not.
+                return;
             }
+            // The single key (v0.4 4.1 M2): one section explaining the map's marks, composed from public state only.
+            void AddKey(string key, MovementKind icon = default, bool hasIcon = false, bool group = false) =>
+                items.Add(new(key.Translate().Resolve(), icon, -1, false, false, false, hasIcon, group));
+            AddKey("LW_Movement_Key_GStop", group: true);
+            AddKey("LW_Movement_Key_StopWar", MovementKind.WarBand, true);
+            AddKey("LW_Movement_Key_StopMerchant", MovementKind.Merchants, true);
+            AddKey("LW_Movement_Key_StopTribute", MovementKind.Tribute, true);
+            AddKey("LW_Movement_Key_StopKin", MovementKind.Visitors, true);
+            AddKey("LW_Movement_Key_StopOther");
+            AddKey("LW_Movement_Key_GOrders", group: true);
+            AddKey("LW_Movement_Key_OrderOut");
+            AddKey("LW_Movement_Key_OrderIn");
+            AddKey("LW_Movement_Key_GMarks", group: true);
+            AddKey("LW_Movement_Key_Ribbon");
+            AddKey("LW_Movement_Key_OldBattle");
+            AddKey("LW_Movement_Key_GRelations", group: true);
+            AddKey("LW_Movement_Key_Contrast");
+            AddKey("LW_Movement_Key_Pennant");
+            AddKey("LW_Movement_Key_Labels");
+            AddKey("LW_Movement_Key_Scar");
+            AddKey("LW_Movement_Key_Outpost");
+            AddKey("LW_Movement_Key_PodReceipt");
+            AddKey("LW_Movement_Key_Meeting");
+            AddKey("LW_Movement_Key_GExamples", group: true);
+            AddKey("LW_Movement_Key_Example");
+            AddKey("LW_Movement_Key_GTracks", group: true);
+            AddKey("LW_Movement_Key_Track");
         }
 
         private static bool Covered(Vector2 pos) => Find.WindowStack.GetWindowAt(UI.MousePositionOnUIInverted) != null ||
@@ -498,12 +537,15 @@ namespace LivingWorld
             if (Covered(pos)) return;
             if (!Panel.Contains(pos)) return;
             if (e.type == EventType.ScrollWheel)
-                Offset = Mathf.Clamp(Offset + Mathf.RoundToInt(e.delta.y), 0, limit);
+            {
+                if (!collapsed) Offset = Mathf.Clamp(Offset + Mathf.RoundToInt(e.delta.y), 0, limit);
+            }
             else
             {
                 if (e.button == 0)
                 {
                     if (Prefs.DevMode && Toggle.Contains(pos)) snapshot.SetDebug(!snapshot.ShowDebug);
+                    else if (collapseButton && collapseRect.Contains(pos)) { collapsed = !collapsed; Offset = 0; }
                     else foreach (var hit in hits)
                     {
                         if (!hit.Box.Contains(pos)) continue;
@@ -532,15 +574,29 @@ namespace LivingWorld
             // postfix. Keep the entire conditions/letters/alerts column clear.
             const float right = Alert.Width + 12f, bottom = 164f, padding = 16f;
             int space = Mathf.Max(1, Mathf.FloorToInt((UI.screenHeight - top - bottom - padding) / Line) - (dev ? 3 : 2));
-            limit = Mathf.Max(0, items.Count - space);
+            // A13 + fix 31: the collapse is offered only while composed rows measurably exceed the reserved column,
+            // and a collapse that no longer clips clears itself — the expand control can never vanish with zero rows.
+            int visible = Layout(items.Count, space);
+            limit = Mathf.Max(0, items.Count - visible);
             Offset = Mathf.Clamp(Offset, 0, limit);
-            int visible = Mathf.Min(items.Count, space);
             float width = Mathf.Min(350f, UI.screenWidth * .5f - right - 48f);
-            Panel = new Rect(UI.screenWidth - width - right, top, width, (visible + (dev ? 3 : 2)) * Line + padding);
+            Panel = new Rect(UI.screenWidth - width - right, top, width,
+                (visible + (dev ? 3 : 2) + (collapseButton ? 1 : 0)) * Line + padding);
             VisibleRows.Clear();
             hits.Clear();
             tooltips.Clear();
             PaintWidgets(snapshot, visible, false);
+        }
+
+        /// <summary>The collapse decision of Draw, extracted so the shrink-to-fit rule is testable (fix 31): offer
+        /// the button only while composed rows exceed the reserved column; clear a collapse that no longer clips, so
+        /// the expand control cannot disappear while visible rows remain zero.</summary>
+        internal int Layout(int itemCount, int space)
+        {
+            collapseButton = itemCount > space;
+            if (!collapseButton) collapsed = false;
+            int rowSpace = collapseButton ? space - 1 : space;
+            return collapsed ? 0 : Mathf.Min(itemCount, rowSpace);
         }
 
         // The performance tour repeats the same widget calls with the already composed rows.
@@ -585,6 +641,13 @@ namespace LivingWorld
                     if (!repeat) VisibleRows.Add(toggle);
                     rect.y += Line;
                 }
+                collapseRect = default;
+                if (collapseButton)
+                {
+                    collapseRect = rect;
+                    Widgets.Label(rect, collapsed ? Label("ExpandLegend") : Label("CollapseLegend"));
+                    rect.y += Line;
+                }
                 float start = rect.y;
                 for (int i = Offset; i < Offset + visible; i++, rect.y += Line)
                 {
@@ -597,8 +660,8 @@ namespace LivingWorld
                         hits.Add((rect, item, snapshot.ClickAt(item.Debug, item.Index)));
                     }
                     bool hover = rect.Contains(Event.current.mousePosition);
-                    if (item.Header || (item.Jump && hover)) Widgets.DrawBoxSolid(rect, new Color(.3f, .4f, .48f, hover ? .7f : .28f));
-                    if (item.Header)
+                    if (item.Header || item.Group || (item.Jump && hover)) Widgets.DrawBoxSolid(rect, new Color(.3f, .4f, .48f, hover ? .7f : .28f));
+                    if (item.Header || item.Icon)
                     {
                         Color colour = MovementOverlay.Colour(item.Kind);
                         if (PartyIcon(item.Kind) is { } icon)
@@ -609,7 +672,7 @@ namespace LivingWorld
                         else Widgets.DrawBoxSolid(new Rect(rect.x + 6, rect.y + 6, 11, 11), colour);
                     }
                     GUI.color = item.Debug ? new Color(1f, .76f, .94f) : Color.white;
-                    float inset = item.Header || item.Jump ? 26 : 5;
+                    float inset = item.Header || item.Jump || item.Icon ? 26 : 5;
                     Widgets.Label(new Rect(rect.x + inset, rect.y, rect.width - inset - 14, Line), item.Text);
                     if (item.Header || item.Jump)
                         Widgets.Label(new Rect(rect.xMax - 14, rect.y, 14, Line), item.Header ? expanded == item.Kind ? "−" : "+" : "›");

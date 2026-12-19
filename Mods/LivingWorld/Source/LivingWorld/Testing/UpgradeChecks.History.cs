@@ -28,8 +28,10 @@ internal static partial class UpgradeChecks
         var h = new Harmony("urekd.livingworld.test.history.load");
         h.Patch(AccessTools.Method(typeof(WorldHistory), nameof(WorldHistory.Generate)),
             prefix: new HarmonyMethod(typeof(UpgradeChecks), nameof(Generating)));
-        h.Patch(typeof(ChronicleLog).GetMethod(nameof(ChronicleLog.Record)),
-            postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(Story)));
+        // Both public Record overloads forward to the internal core (never to each other): one postfix each sees every record
+        // once. A bare GetMethod is ambiguous since the v0.3.1 nine-argument form was restored.
+        foreach (var m in typeof(ChronicleLog).GetMethods().Where(m => m.Name == nameof(ChronicleLog.Record) && !m.IsStatic))
+            h.Patch(m, postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(Story)));
         h.Patch(AccessTools.Method(typeof(LivingWorldComponent), nameof(LivingWorldComponent.WorldComponentTick)),
             prefix: new HarmonyMethod(typeof(UpgradeChecks), nameof(Entering)),
             postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(Leaving)));

@@ -56,10 +56,15 @@ namespace LivingWorld.Testing
         private static void SiegeStateWords()
         {
             const string c = "s21";
+            // The world may have moved under the fixture (a day of NPC warfare runs between the fixture and here): the case stages its own
+            // precondition — the town back with the owner it asserts on, E at war with it, a sendable FROM — or skips loudly (StagedCamped).
+            WorldParty b = StagedCamped(200f, $"siege {c}");
+            if (b == null) return;
+            sBands.Add(b); // the case's clean-up disbands it (StagedCamped leaves kept bands to their caller)
+            if (!SiegeHeld($"siege {c}", b)) return;
             Settlement town = sT.Settlement;
             int now = Find.TickManager.TicksGame, wait = Mathf.RoundToInt(Tuning.T.siegeMaxWaitHours * GenDate.TicksPerHour);
             // (a) a deadline an hour away: camped.
-            WorldParty b = Camped(200f);
             Caravan car = CaravanAt(b.Tile);
             b.siegeUntilTick = now + GenDate.TicksPerHour;
             StateSurfaces(c, "a", b, SiegeState.Camped, car, gizmo: true);
@@ -68,6 +73,7 @@ namespace LivingWorld.Testing
             StateSurfaces(c, "b", b, SiegeState.Waiting, car, gizmo: true);
             // (c) past the deadline with the map still held: overdue, told once, still camped.
             b.siegeUntilTick = now - 1;
+            if (!SiegeHeld($"siege {c} (c)", b)) return;
             int notices = Sieges.StatOverdueNotices;
             Sieges.Step(b, now);
             SExpect(c, b.Besieging && !b.Destroyed, "(c) the camp stormed or left a town whose map was held");
@@ -86,10 +92,13 @@ namespace LivingWorld.Testing
             LivingWorldMod.Stored.sieges = true;
             Sieges.TestBusyTownId = -1;
             b.siegeUntilTick = now - 1;
+            if (!SiegeHeld($"siege {c} (e)", b)) return;
             int battles = Battles();
             Sieges.Step(b, now);
             SExpect(c, Battles() == battles + 1 && !b.Besieging, $"(e) a camp past its deadline with no map to wait for fought {Battles() - battles} battles (expected 1), camped {b.Besieging}");
-            // (f) a camp the colony is fighting: fighting, with the setting on and off.
+            // (f) a camp the colony is fighting: fighting, with the setting on and off. (No band in the guard: (e)'s storm may have ended this
+            // case's band; the part needs the town and the relation, which the guard checks.)
+            if (!SiegeHeld($"siege {c} (f)")) return;
             WorldParty f = Camped(150f);
             f.siegeEngagedTick = now;
             StateSurfaces(c, "f", f, SiegeState.Fighting, car, gizmo: true);
@@ -222,6 +231,9 @@ namespace LivingWorld.Testing
         private static void SiegeMatters()
         {
             const string c = "s24";
+            // Stage the precondition the rows assert on (the town with its owner, E at war with it, a sendable FROM) or skip loudly.
+            if (SiegeStage($"siege {c}") == null) return;
+            if (!SiegeHeld($"siege {c}")) return;
             Settlement town = sT.Settlement;
             int now = Find.TickManager.TicksGame;
             // A marching band: one row, due when it will have camped and stormed.
@@ -236,6 +248,7 @@ namespace LivingWorld.Testing
             }
             // Camped: the phrase, due at the deadline.
             ArriveAt(m);
+            if (!SiegeHeld($"siege {c} (camped)", m)) return;
             rows = SiegeRowsOf(now, m);
             SExpect(c, rows.Count == 1 && rows[0].siege == SiegeState.Camped && Has(rows[0].due, Sieges.StatePhrase(m, now)) && rows[0].dueTick == m.siegeUntilTick,
                 $"a camped band made {rows.Count} rows; due '{(rows.Count > 0 ? rows[0].due : "-")}' at {(rows.Count > 0 ? rows[0].dueTick : -1)}, expected the phrase '{Sieges.StatePhrase(m, now)}' at {m.siegeUntilTick}");
@@ -268,6 +281,7 @@ namespace LivingWorld.Testing
             Sieges.ResetStatics();
             Sieges.TestBusyTownId = town.ID;
             WorldParty control = Band(150f, sT);
+            if (!SiegeHeld($"siege {c} (overdue)", m)) return;
             m.siegeUntilTick = now - 1;
             rows = OpenMatters.Build(now);
             int overdueAt = rows.FindIndex(x => x.kind == MatterKind.Siege && x.target.HasWorldObject && x.target.WorldObject == m);
@@ -305,6 +319,9 @@ namespace LivingWorld.Testing
         private static void SiegeOwnerWords()
         {
             const string c = "s25";
+            // Stage the precondition (the town with the owner the case starts from, E at war with it) or skip loudly.
+            if (SiegeStage($"siege {c}") == null) return;
+            if (!SiegeHeld($"siege {c}")) return;
             Settlement town = sT.Settlement;
             Faction owner = town.Faction;
             string label = town.Label;
@@ -325,8 +342,11 @@ namespace LivingWorld.Testing
             int hours = Sieges.WindowTicks(sT) / GenDate.TicksPerHour;
             string afresh = "LW_SiegeState_ChangedCamp".Translate(label.Named("TOWN"), hours.Named("HOURS")).Resolve();
             // (a) The town changed hands to another enemy of the band while the colony holds its map, past the old deadline: nothing storms when the map is gone, a fresh camp begins.
-            Relation(hEnemy, sB2, hostile: true);
+            // Every part turns the town over to B2 under a relation the case needs; each flip is proved first, so a phrase read under a relation the fixture could
+            // not make is a loud skip and a camp a proved peace did not call off stays a failure of the product.
+            if (!PairRelation(hEnemy, sB2, hostile: true, $"siege {c}: (a)")) return;
             WorldParty b = Camped(200f);
+            if (!SiegeCamped($"siege {c} (a)", b)) return;
             Caravan car = CaravanAt(b.Tile);
             int now = Find.TickManager.TicksGame;
             Sieges.TestBusyTownId = town.ID;
@@ -355,23 +375,31 @@ namespace LivingWorld.Testing
             SExpect(c, rows.Count == 1 && rows[0].siege == SiegeState.Camped, $"(a) after the reset the row: {rows.Count} rows, state {(rows.Count > 0 ? rows[0].siege.ToString() : "-")}, expected the camp listed again against its new owner");
             // (b) The town changed hands to a faction the band is at peace with: the phrase says the camp is called off, and it is, at the next step, map or no map.
             town.SetFaction(owner);
-            Relation(hEnemy, sB2, hostile: false);
-            WorldParty p = Camped(200f);
-            Sieges.TestBusyTownId = town.ID;
-            town.SetFaction(sB2);
-            now = Find.TickManager.TicksGame;
-            p.siegeUntilTick = now - 1;
-            string off = "LW_SiegeState_ChangedOff".Translate(label.Named("TOWN")).Resolve();
-            SExpect(c, Sieges.StateOf(p, now) == SiegeState.Changed && Has(Sieges.StatePhrase(p, now), off), $"(b) the state is {Sieges.StateOf(p, now)}, the phrase '{Sieges.StatePhrase(p, now)}': a camp before a town that went to the band's friend must say it is called off");
-            SExpect(c, Has(Sieges.InspectLine(p), off) && Has(Sieges.TownLine(sT), off), "(b) the inspect line or the town's line does not say the camp is called off");
-            Sieges.Step(p, now);
-            SExpect(c, Battles() == battles && !p.Besieging && p.phase == PartyPhase.Returning, $"(b) the camp the phrase called off did not end ({(p.Besieging ? "still camped" : "ended")}, phase {p.phase}, battles {Battles() - battles})");
+            if (PairRelation(hEnemy, sB2, hostile: false, $"siege {c}: (b)"))
+            {
+                WorldParty p = Camped(200f);
+                if (!SiegeCamped($"siege {c} (b)", p)) Sieges.TestBusyTownId = -1;
+                else
+                {
+                Sieges.TestBusyTownId = town.ID;
+                town.SetFaction(sB2);
+                now = Find.TickManager.TicksGame;
+                p.siegeUntilTick = now - 1;
+                string off = "LW_SiegeState_ChangedOff".Translate(label.Named("TOWN")).Resolve();
+                string stood = $"({hEnemy.Name} hostile to {sB2.Name} {hEnemy.HostileTo(sB2)}, goodwill {hEnemy.GoodwillWith(sB2)}, kind {hEnemy.RelationWith(sB2).kind}, town owner {town.Faction?.Name})";
+                SExpect(c, Sieges.StateOf(p, now) == SiegeState.Changed && Has(Sieges.StatePhrase(p, now), off), $"(b) the state is {Sieges.StateOf(p, now)}, the phrase '{Sieges.StatePhrase(p, now)}': a camp before a town that went to the band's friend must say it is called off {stood}");
+                SExpect(c, Has(Sieges.InspectLine(p), off) && Has(Sieges.TownLine(sT), off), $"(b) the inspect line or the town's line does not say the camp is called off {stood}");
+                Sieges.Step(p, now);
+                SExpect(c, Battles() == battles && !p.Besieging && p.phase == PartyPhase.Returning, $"(b) the camp the phrase called off did not end ({(p.Besieging ? "still camped" : "ended")}, phase {p.phase}, battles {Battles() - battles}) {stood}");
+                }
+            }
             // (c) A hamlet (no window to camp through) that changed hands to another enemy of the band: it does storm the moment the map is gone, and the phrase and the notice say so
             // even with the old deadline still ahead.
             Sieges.TestBusyTownId = -1;
             town.SetFaction(owner);
-            Relation(hEnemy, sB2, hostile: true);
+            if (!PairRelation(hEnemy, sB2, hostile: true, $"siege {c}: (c)")) return;
             WorldParty h = Camped(200f);
+            if (!SiegeCamped($"siege {c} (c)", h)) return;
             Sieges.TestBusyTownId = town.ID;
             town.SetFaction(sB2);
             sT.population = 20f;

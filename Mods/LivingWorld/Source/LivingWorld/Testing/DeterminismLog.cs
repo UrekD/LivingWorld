@@ -25,6 +25,11 @@ namespace LivingWorld.Testing
     {
         public static readonly bool Enabled = System.Environment.GetEnvironmentVariable("LIVINGWORLD_DETERMINISM") == "1";
 
+        /// <summary>LW_CHUNK_PROBE=1 (with LIVINGWORLD_DETERMINISM=1): one extra [LivingWorld:detfac] line per faction per day, hashing the
+        /// exact sub-fields hFac mixes (same order, same expressions), so two runs (or the sync and chunked drivers) can be diffed field by
+        /// field to find which faction state a frame-dependent write changes. Reads only.</summary>
+        public static readonly bool Probe = Enabled && System.Environment.GetEnvironmentVariable("LW_CHUNK_PROBE") == "1";
+
         // Rand's state (private): the current seed, the draws since it was set, and the stack PushState saves to.
         private static readonly FieldInfo randSeed = typeof(Rand).GetField("seed", BindingFlags.NonPublic | BindingFlags.Static);
         private static readonly FieldInfo randIterations = typeof(Rand).GetField("iterations", BindingFlags.NonPublic | BindingFlags.Static);
@@ -149,6 +154,38 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:det] day={(day < 0 ? "start" : day.ToString())} state={state:x8} seed={(seed is uint u ? u.ToString("x8") : "?")} iter={iter ?? "?"} stack={stack} " +
                         $"hTown={towns:x8} hFac={factions:x8} hWar={wars:x8} hRel={rel:x8} settlements={settlements} pop={pop:F0} garrison={garrison:F0} " +
                         $"stock={stock:F0} treasury={treasury:F0} factions={comp.factionStates.Count} chronicle={comp.chronicle.Count} wars={comp.wars.Count} active={active}");
+            if (Probe) Facets(comp, day);
+        }
+
+        /// <summary>The per-faction breakdown of hFac (LW_CHUNK_PROBE=1): every sub-field hFac mixes, per faction, as its own value or hash.
+        /// Diff two runs' detfac lines to find the first faction field a divergent write touches. Reads only: no RNG, no writes.</summary>
+        private static void Facets(LivingWorldComponent comp, int day)
+        {
+            foreach (FactionState fs in comp.factionStates)
+            {
+                uint tr = Fnv, rt = Fnv, sp = Fnv;
+                foreach (FactionTraitDef t in fs.traits) tr = Mix(tr, t.shortHash);
+                foreach (RulerTraitDef t in fs.rulerTraits) rt = Mix(rt, t.shortHash);
+                if (fs.splitDisposition != SplitDisposition.None)
+                {
+                    sp = Mix(sp, (int)fs.splitDisposition);
+                    PlanetLayer layer = Territory.LayerOf(fs.splitOriginTile);
+                    sp = Mix(sp, layer == null ? -1 : fs.splitOriginTile.tileId);
+                    sp = Mix(sp, layer?.LayerID ?? -1);
+                    UnityEngine.Color32 tint = fs.faction?.Color ?? default;
+                    sp = Mix(sp, fs.faction == null ? -1 : tint.r);
+                    sp = Mix(sp, fs.faction == null ? -1 : tint.g);
+                    sp = Mix(sp, fs.faction == null ? -1 : tint.b);
+                    sp = Mix(sp, fs.faction == null ? -1 : tint.a);
+                }
+                Log.Message($"[LivingWorld:detfac] day={(day < 0 ? "start" : day.ToString())} fid={fs.factionId} " +
+                            $"tre={fs.treasury.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} ww={fs.warWeariness.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} " +
+                            $"tp={fs.techProgress.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} tb={fs.techBonus} tr={tr:x8} " +
+                            $"rn={(fs.rulerThingId < 0 ? 0 : GenText.StableStringHash(fs.faction?.leader?.Name?.ToStringFull ?? "?")):x8} rt={rt:x8} " +
+                            $"go={(int)fs.goal} gt={fs.goalTargetId} gp={fs.goalProgress} gr={fs.grievances.Count} " +
+                            $"ra={fs.rulerAgeDays} da={fs.darkAgeUntilTick} tw={fs.townsAtWindowStart} ry={fs.retiredYear} py={fs.poorYears} sp={sp:x8}");
+            }
+            Log.Message($"[LivingWorld:detfac] day={(day < 0 ? "start" : day.ToString())} fid=- comp ls={comp.livingStates.Count} lg={comp.legends.Count} eb={comp.eraBand} now={SimClock.Now} t={Find.TickManager?.TicksGame ?? -1} off={SimClock.Offset} psd={Find.TickManager?.Paused.ToString()} spd={Find.TickManager?.CurTimeSpeed}");
         }
 
         /// <summary>The game's id counters and each simulated faction's leader (loadID:thingIDNumber) as history starts.</summary>

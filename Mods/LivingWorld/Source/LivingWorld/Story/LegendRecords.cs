@@ -20,6 +20,8 @@ namespace LivingWorld
         public int factionA = -1, factionB = -1;
         public int tile = -1;
         public string nameA, nameB, place, detail;
+        /// <summary>The outgoing and incoming rulers of a new house (name snapshots; null: none known). Only the dynasty detail shows them.</summary>
+        public string outgoingRuler, incomingRuler;
         /// <summary>The <see cref="LegendRecord.id"/> of the record that led to this one (-1: none).</summary>
         public int causeId = -1;
         public int weight;
@@ -38,6 +40,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref place, "place");
             Scribe_Values.Look(ref detail, "detail");
             Scribe_Values.Look(ref causeId, "cause", -1);
+            Scribe_Values.Look(ref outgoingRuler, "outRuler");
+            Scribe_Values.Look(ref incomingRuler, "inRuler");
             Scribe_Values.Look(ref weight, "weight");
         }
     }
@@ -100,9 +104,15 @@ namespace LivingWorld
 
         public static int YearNow() => GenDate.Year(SimClock.TicksAbs, 0f);
 
-        /// <summary>Adds a record dated now (null when the legend records are off: the inert test run). Draws no RNG.</summary>
+        /// <summary>Adds a record dated now (null when the legend records are off: the inert test run). Draws no RNG. The public CLR signature is
+        /// v0.3.1's: previously compiled callers bind it; the ruling-house pair rides the AddRulers helper below.</summary>
         public static LegendRecord Add(LivingWorldComponent comp, LegendKind kind, Faction a = null, Faction b = null, int tile = -1, string place = null,
-            string detail = null, int causeId = -1, int weight = -1, string nameA = null, string nameB = null)
+            string detail = null, int causeId = -1, int weight = -1, string nameA = null, string nameB = null) =>
+            AddRulers(comp, kind, a, b, tile, place, detail, causeId, weight, nameA, nameB, null, null);
+
+        /// <summary>Add carries the v0.3.1 signature; the v0.4 inputs (a Dynasty record's outgoing and incoming rulers) ride here.</summary>
+        public static LegendRecord AddRulers(LivingWorldComponent comp, LegendKind kind, Faction a = null, Faction b = null, int tile = -1, string place = null,
+            string detail = null, int causeId = -1, int weight = -1, string nameA = null, string nameB = null, string outgoingRuler = null, string incomingRuler = null)
         {
             if (comp == null || Tuning.Inert) return null;
             int abs = SimClock.TicksAbs;
@@ -120,6 +130,8 @@ namespace LivingWorld
                 place = place,
                 detail = detail,
                 causeId = causeId,
+                outgoingRuler = outgoingRuler,
+                incomingRuler = incomingRuler,
                 weight = weight >= 0 ? weight : WeightOf(kind),
             };
             comp.legends.Add(r);
@@ -159,6 +171,14 @@ namespace LivingWorld
             for (int i = comp.legends.Count - 1; i >= 0; i--)
                 if (comp.legends[i].kind == LegendKind.Fall && comp.legends[i].factionA == factionId) return comp.legends[i].id;
             return -1;
+        }
+
+        /// <summary>A ruler name for a snapshot: blank and the "?" placeholder trim to null; at most 128 UTF-16 units, never cutting a surrogate pair.</summary>
+        internal static string SnapName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name == "?") return null;
+            if (name.Length <= 128) return name;
+            return name.Substring(0, char.IsHighSurrogate(name[127]) ? 127 : 128);
         }
 
         private static string Name(string name) => name.NullOrEmpty() ? "?" : name;

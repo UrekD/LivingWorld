@@ -41,6 +41,12 @@ namespace LivingWorld
         /// <summary>Share of food needs that went unmet yesterday (0..1).</summary>
         public float hunger;
         public bool famineAnnounced;
+        /// <summary>
+        /// Quiet recoveries from famine (v0.4 4.4 A2): absolute sim ticks of the first zero of real famine announcements, the four newest,
+        /// unique and ascending. Recorded only for a standing active town in play; the announcement is consumed on the first zero, so a
+        /// repeated zero, a loading, a seeding, a razing and a sale record nothing. Missing in old saves (coalesced on load).
+        /// </summary>
+        internal List<int> recoveryTicks = new List<int>();
         /// <summary>-1..1: the colony's reputation here, from how its people were treated as guests.</summary>
         public float fame;
         /// <summary>Faction that founded or first held the town (loadID); differs from the owner while occupied.</summary>
@@ -344,6 +350,20 @@ namespace LivingWorld
             Scribe_Values.Look(ref famineDays, "lw_famineDays");
             Scribe_Values.Look(ref hunger, "lw_hunger");
             Scribe_Values.Look(ref famineAnnounced, "lw_famineAnnounced");
+            // Recovery ticks (v0.4 4.4 A2): absent in old saves; coalesce and normalise on load (four newest unique, ascending).
+            Scribe_Collections.Look(ref recoveryTicks, "lw_recoveryTicks", LookMode.Value);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                recoveryTicks ??= new List<int>();
+                // v0.4 14: against the loaded clock, before the cap - a tick the clock has not reached is not a fact yet and
+                // would be shown at once and crowd a real recovery out of the four the list keeps.
+                int now = SimClock.TicksAbs;
+                recoveryTicks.RemoveAll(t => t <= 0 || t > now);
+                recoveryTicks.Sort();
+                for (int i = recoveryTicks.Count - 1; i > 0; i--)
+                    if (recoveryTicks[i] == recoveryTicks[i - 1]) recoveryTicks.RemoveAt(i);
+                while (recoveryTicks.Count > 4) recoveryTicks.RemoveAt(0);
+            }
             Scribe_Values.Look(ref fame, "lw_fame");
             Scribe_Values.Look(ref originalFactionId, "lw_originalFaction", -1);
             Scribe_Values.Look(ref occupiedSinceTicks, "lw_occupiedSince", -1);

@@ -718,6 +718,8 @@ namespace LivingWorld
             outpostTilesDirty = false;
         }
 
+        internal static bool InColonyReachPublic(PlanetTile tile) => InColonyReach(tile);
+
         private static bool InColonyReach(PlanetTile tile)
         {
             List<Map> maps = Find.Maps;

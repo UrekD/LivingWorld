@@ -17,8 +17,16 @@ namespace LivingWorld.Testing
     /// </summary>
     public static partial class UiTour
     {
-        private const float StepSeconds = 25f;
-        private const float RepaintTimeout = 60f;
+        // Windowed runs on a loaded host can spend over a minute on the first frame (shader compilation under
+        // lavapipe); LIVINGWORLD_TOUR_REPAINT_TIMEOUT raises the repaint grace without touching the default.
+        private static readonly float RepaintTimeout = float.TryParse(
+            System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_REPAINT_TIMEOUT"),
+            out float repTimeout) && repTimeout > 60f ? repTimeout : 60f;
+        // N10: a step whose own settle budget outlasts RepaintTimeout declares it (DeclareTourStepGrace) and names
+        // the phase it is waiting in; the outer repaint timeout then waits for the step's deadline and reports the
+        // pending reason instead of masking the step's own diagnosis with "No expected repaint".
+        private static float tourRepaintGrace;
+        private static string tourPendingReason;
         private static int step = -1;
         private static float nextAt;
         private static readonly List<(string name, System.Action action)> steps = new List<(string, System.Action)>();
@@ -84,11 +92,13 @@ namespace LivingWorld.Testing
         static partial void RegisterSuccessionTour();
         static partial void RegisterRoadLinksTour();
         static partial void AddMovementSteps(List<(string, System.Action)> steps);
+        static partial void AddMapMarksSteps(List<(string, System.Action)> steps);
         static partial void AddPeaceConversationSteps(List<(string, System.Action)> steps);
         static partial void AddFactionNewsTour();
         static partial void AddSettingsTourSteps();
         static partial void AddHistoryLimitsTourSteps();
         static partial void AddCourierSteps(List<(string, System.Action)> steps);
+        static partial void AddFollowupsTour();
         static partial void CleanUpCourier();
 
         private static void AddTraceStep(string name, System.Action setup) => steps.Add((name, setup));
@@ -111,6 +121,15 @@ namespace LivingWorld.Testing
             traceCleanup = null;
             keepTraceThrough = null;
             cleanup?.Invoke();
+        }
+
+        /// <summary>N10: the step declares the repaint grace its settle needs beyond RepaintTimeout (the largest
+        /// declaration of the step wins; the dispatch reads it once) and the reason it is waiting for, which the
+        /// outer repaint timeout then names.</summary>
+        private static void DeclareTourStepGrace(float graceSeconds, string pendingReason)
+        {
+            tourRepaintGrace = Mathf.Max(tourRepaintGrace, graceSeconds);
+            tourPendingReason = pendingReason;
         }
 
         private static void ExpectTraceRepaint(object panel, System.Func<IReadOnlyList<string>, bool> matchesRows)
@@ -143,6 +162,15 @@ namespace LivingWorld.Testing
             waitingForRepaint = false;
             nextAt = Time.realtimeSinceStartup + StepSeconds;
             Log.Message($"[LivingWorld:ui] ready {step} {steps[step].name}");
+            if (ShotDir != null)
+            {
+                // Self-shot mode: the hold above is now the settle+shot budget (UiTour.Pacing).
+                readyAt = Time.realtimeSinceStartup;
+                viewMovedAt = readyAt;
+                viewMoves = 0;
+                haveView = false;
+                pace = Pace.Settling;
+            }
         }
 
         public static void Update()
@@ -172,10 +200,22 @@ namespace LivingWorld.Testing
                             (firstTraceStep, endTraceStep) = (0, IsTraceIndex(index) ? 1 : 0);
                         }
                     }
+                    else if (GenCommandLine.TryGetCommandLineArg("livingworld-tour-from", out string from))
+                    {
+                        // Resume at a step: keep that step and everything after it; the trace window shifts down like the focus parse does.
+                        var index = int.TryParse(from, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int at) && at < steps.Count ? at : steps.FindIndex(s => s.name == from); // a step name or its zero-based index
+                        if (index < 0) throw new System.InvalidOperationException($"Unknown tour step {from}");
+                        steps.RemoveRange(0, index);
+                        int keptFirst = System.Math.Max(0, firstTraceStep - index);
+                        (firstTraceStep, endTraceStep) = (keptFirst, System.Math.Max(keptFirst, endTraceStep - index));
+                    }
                     if (steps.Any(s => s.action == null || !System.Text.RegularExpressions.Regex.IsMatch(s.name ?? "", @"\A[a-z0-9-]+\z"))
                         || steps.Select(s => s.name).Distinct().Count() != steps.Count)
                         throw new System.InvalidOperationException("Invalid or duplicate tour step registration");
                     Log.Message("[LivingWorld:ui] manifest " + string.Join(" ", steps.Select((s, i) => $"{i}:{s.name}")));
+                    DeclareSettles();
+                    Log.Message(PacingLine());
+                    if (ShotDir != null) System.IO.Directory.CreateDirectory(ShotDirFull);
                     if (GenCommandLine.TryGetCommandLineArg("livingworld-tour-register", out _))
                     {
                         FinishTour();
@@ -196,8 +236,11 @@ namespace LivingWorld.Testing
                     nextFrame = null;
                     pending();
                 }
+                if (ShotDir != null) PaceUpdate();
                 if (Time.realtimeSinceStartup < nextAt) return;
-                if (waitingForRepaint) throw new System.TimeoutException($"No expected repaint for {steps[step].name}");
+                if (waitingForRepaint)
+                    throw new System.TimeoutException($"No expected repaint for {steps[step].name}" +
+                        (string.IsNullOrEmpty(tourPendingReason) ? "" : $" - pending: {tourPendingReason}"));
 
                 if (step + 1 == steps.Count)
                 {
@@ -208,10 +251,12 @@ namespace LivingWorld.Testing
                 ReleaseTraceFixture(steps[step].name);
                 expectedTracePanel = null;
                 expectedTraceRows = null;
+                tourRepaintGrace = 0f;
+                tourPendingReason = null;
                 steps[step].action();
                 CloseDiagnosticWindows();
                 waitingForRepaint = true;
-                nextAt = Time.realtimeSinceStartup + RepaintTimeout;
+                nextAt = Time.realtimeSinceStartup + Mathf.Max(RepaintTimeout, tourRepaintGrace);
                 Log.Message($"[LivingWorld:ui] step {step} {steps[step].name}");
             }
             catch (System.Exception e)
@@ -592,10 +637,13 @@ namespace LivingWorld.Testing
             AddSettingsTourSteps();
             AddHistoryLimitsTourSteps();
             AddMovementSteps(steps);
+            AddMapMarksSteps(steps);
             RegisterFactionSplitsTour();
+            AddFollowupsTour();
             endTraceStep = steps.Count;
             AddPeaceConversationSteps(steps);
             AddFactionNewsTour();
+            AddIconZoomSteps(steps);
         }
 
         private static void IntroduceVisitorTour()
@@ -680,7 +728,7 @@ namespace LivingWorld.Testing
             Pawn child = map?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !p.IsQuestLodger() && !p.IsSlave);
             if (child == null)
             {
-                Log.Error("[LivingWorld] ui tour: no eligible invitation child");
+                Log.Message("[LivingWorld:ui] invite: no eligible invitation child on the home map, step skipped");
                 return;
             }
 
@@ -690,7 +738,10 @@ namespace LivingWorld.Testing
                 .OrderBy(t => Find.WorldGrid.ApproxDistanceInTiles(t.Settlement.Tile, map.Tile)).FirstOrDefault();
             if (town == null)
             {
-                Log.Error("[LivingWorld] ui tour: no eligible invitation town");
+                // A generated world can leave every town blocked (hostile or cold factions); say why and skip, like the hold steps do.
+                string why = string.Join("; ", comp.activeSettlements.Where(t => t.Active).Take(8)
+                    .Select(t => $"{t.Settlement.Label}:{(Bridge.PartiesAllowed(t.Settlement.Faction) ? Invitations.CheckWalking(t, map, null).ToString() : "parties")}"));
+                Log.Message($"[LivingWorld:ui] invite: no eligible invitation town ({why}), step skipped");
                 return;
             }
 

@@ -172,6 +172,16 @@ internal static class SettingsChecks
                 Expect(!old.npcVisitors && old.historyYears == 30 && old.maxParties == 120 && old.worldTraffic == WorldTraffic.Bustling
                     && old.overlayMode == WorldOverlayMode.Borders && old.banditCamps != off && Raw(old) == 1 && Value(old) == 1, $"v0.2.0 defaults, off={off}");
             }
+            // v0.4 X: the three experimental display keys are additive — a config without them reads false, and explicit values survive a round trip.
+            var missingKeys = From("");
+            Expect(!missingKeys.showRobberyReports && !missingKeys.showRoadHistory && !missingKeys.showVisitorRecalls, "experimental displays default on");
+            var picked = From("<showRobberyReports>True</showRobberyReports><showRoadHistory>True</showRoadHistory><showVisitorRecalls>False</showVisitorRecalls>");
+            Expect(picked.showRobberyReports && picked.showRoadHistory && !picked.showVisitorRecalls, "experimental display keys not read");
+            Scribe.saver.InitSaving(path, "SettingsBlock");
+            try { Scribe_Deep.Look(ref picked, "ModSettings"); }
+            finally { Scribe.saver.FinalizeSaving(); }
+            var reloadedPicks = Read(path);
+            Expect(reloadedPicks.showRobberyReports && reloadedPicks.showRoadHistory && !reloadedPicks.showVisitorRecalls, "experimental display keys lost on round trip");
             foreach (var (input, expected) in new (float, float)[] { (.5f,.5f), (0,0), (-0f,0), (1,1), (3,Maximum), (-5,0), (7,Maximum), (.3f,.25f),
                 (.125f,0), (.375f,.5f), (.625f,.5f), (float.NaN,1), (float.PositiveInfinity,1), (float.NegativeInfinity,1) })
             {

@@ -1,5 +1,10 @@
 # Living World
 
+![Steam Downloads](https://img.shields.io/steam/downloads/3846875441)
+![Steam Subscriptions](https://img.shields.io/steam/subscriptions/3846875441)
+![Steam Favorites](https://img.shields.io/steam/favorites/3846875441)
+
+
 **[Subscribe on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3846875441)**
 
 > **Proof of concept, work in progress. AI-generated under human direction.** Tested in an automated harness and one
@@ -12,6 +17,20 @@ RimWorld 1.7 mod (work in progress). The world beyond your colony is a living si
 Fortress. Factions, settlements and people keep living, trading, fighting and changing on their own. What the
 storyteller sends you comes from that world, and what you do feeds back into it. Requires
 [Harmony](https://github.com/pardeike/HarmonyRimWorld).
+
+## What's new in v0.4.0
+
+- Legends link falls and ruler names; towns recover from announced famines; breakaway settlements
+  show their earliest recorded town.
+- Groups on the move: relation rings (green friendly, red hostile), own rims for live sieges,
+  pennants on returning groups, and a *Map detail* setting (current / quiet / colony-focused) —
+  display only.
+- Three experimental displays, **off by default** (*Experimental* in the mod settings): robbery
+  reports on followed towns, visitor recollections of returned war dead, and dated road history
+  rows. They record while hidden, so turning one on shows the history so far.
+- New worlds generate their history between frames behind a progress window; the history is unchanged.
+- Fixed: party icons keep their upright orientation at the closest world-map zoom, and Vanilla
+  Expanded Framework no longer logs "Error patching" at startup.
 
 ## Screenshots
 
@@ -98,7 +117,9 @@ Some events and offers were staged for the tour. Select an image to see it at fu
 - **Wars:** war bands march on enemy settlements and plunder, conquer or (rarely) raze them. Factions can be wiped
   out. Occupied towns resent their masters and may rise up. Big factions can split, and rebels found a new faction.
 - **Fight in their wars.** With *Sieges and relief* on, a hostile band marching on a nonhostile town can trigger
-  an alert. Follow a town or faction to hear about it at any distance. Otherwise, watch for alerts within 25 tiles
+  an alert. Follow a town or faction to hear about it at any distance. A followed town also remembers robberies
+  near your colony over the last seven days (experimental, off by default — *Robbery reports on followed towns*
+  in the settings). Otherwise, watch for alerts within 25 tiles
   for allies or factions at +40 goodwill or above. The limit is one per town every 24 hours and four per day.
   Held towns have their own letters. Ordinary bands may camp outside villages or larger towns and drain food.
   Hired bands skip the wait. Turning sieges off stops the drain, though a camp already in place can still storm.
@@ -115,7 +136,8 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   faction's land outside colony reach. Turning borders off lifts those limits. Turning off *New settlements*
   stops new expeditions and ruler settlement offers. Parties already on the road finish their journeys.
 - **New breakaways** get icon colours that contrast with their former rulers. Look under **Chronicle → Factions**
-  for their settlement preferences. When expanding on their own, **Homebound** factions favour nearby land,
+  for their settlement preferences, each disposition paired with the breakaway's earliest recorded new town
+  when a record survives. When expanding on their own, **Homebound** factions favour nearby land,
   **Expansionist** factions look farther afield and **Migrants** try to move outward from their birthplace.
   Without a known birthplace they look outward from the sending town. These tendencies are easiest to see in
   generated history and long games. Older breakaways can gain a disposition from surviving birth records.
@@ -197,12 +219,19 @@ Some events and offers were staged for the tour. Select an image to see it at fu
     their age when known, and the colonists who know them.
   - *Relations* compares faction standings.
   - *Legends* opens your colony's deeds and the world's history. Switch to *The world* for peoples, houses,
-    wars, ruins and ages. Select a living people's name to open its faction card.
+    wars, ruins and ages. Select a living people's name to open its faction card. A restored people can expand
+    to the dated fall of its founders, and a change of ruling house can name the outgoing and incoming rulers,
+    where records survive.
 - **World map overlays.** Open the overlay menu among the bottom-right buttons in the world view.
   The legend at the top explains the colours.
   - **Movement** (*Groups on the move*) marks visible caravans, parties and flights. Dashes connect groups
     to known destinations. The legend counts groups by type. Open a type to jump to a group. In Development mode,
     the legend offers a separate *[DEBUG] Show internal movement* layer for intentions and pending records.
+    The ring outline shows your relation to the group's faction (green friendly, red hostile), a live siege keeps
+    its own rim, and a returning group flies a small pennant. A hostile merchant keeps its merchant icon; the ring
+    carries the hostility. The legend's key explains the symbols: stop marks by group kind, outbound and inbound
+    order, the trade ribbon and the old-battle mark. *Map detail* in the mod settings trims extra marks
+    or keeps only the marks around your colonies; the legend folds away when the list would not fit.
   - *Borders* shows faction territory.
   - *War fronts* shows wartime borders, battles from the last 30 days and disclosed war band targets.
   - *Trade* shows busy trade links and merchants on the road.
@@ -272,7 +301,8 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   They may offer a pact, a joint campaign, a nearby settlement with expansion enabled, or a gift.
 - **Known voices:** on an eligible merchant's or traveller's first visit, *Ask about home* gives a dated report
   when available. *Ask where they're from* gives their hometown. *Introduce colonist…* lets an eligible colonist
-  attempt a greeting.
+  attempt a greeting. A visiting figure can also recall by name a return of the dead credited to their town
+  when you inspect them (experimental, off by default — *Visitor recollections* in the settings).
 - **Prisoners have a home:** a captured raider is from a real town. Their faction may offer a ransom; set them
   free and that town remembers it kindly, let them die in your cells and it holds a grudge. Their next visitors
   say so to your colonists, and a captive you freed may come back one day with a gift, looking for the colonists
@@ -351,8 +381,12 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   towns on the world map, where *Records* shows the dated deed. *Export legends* writes the world's history to
   `<save data folder>/LivingWorld/Legends/` as a web page and a plain-text file: factions, wars, settlements,
   figures, your deeds and the chronicle year by year.
-- Each settlement has a *Living world* inspect tab on the world map: people, market, notable people and history. The
-  Chronicle also has a *Relations* matrix.
+- Each settlement has a *Living world* inspect tab on the world map: people, market, notable people and history.
+  The history quietly records recoveries from announced famines (the four newest dates per town).
+  The three newest dated road rows show stock units delivered between the town and the town at the other end of
+  a road pair, counted apart from merchant arrivals observed there (experimental, off by default — *Dated road
+  history rows* in the settings). Some deliveries happen without a travelling
+  merchant. The Chronicle also has a *Relations* matrix.
 
 **Your own conquests and hires**
 - **Hold a conquered town:** when your colonists beat the defenders of a hostile town, a dialog lets you *Hold* it or
@@ -390,6 +424,12 @@ have no individual switch.
   allows two bands near colonies and six worldwide. The first overdue nearby camp can use a slot beyond the peaceful traffic limit, up to the overall party cap.
   At 0× new launches stop and existing bands continue. Uncheck *Bandit camps* to send them home.
   Storyteller raids keep their own schedule.
+- **Following towns.** Follow a town to see robberies near your colony reported while
+  followed in the last seven days. With Movement selected, jumping from Region to a siege briefly highlights the
+  visible band on the map.
+- **Experimental.** *Robbery reports on followed towns*, *Dated road history rows* and *Visitor recollections*
+  are experimental and off by default. The data behind them keeps recording while hidden, so turning one on shows
+  the history gathered so far.
 - **Breakaways.** *Conquest and razing* governs new uprisings. Independent expansion requires
   *Settlement economies* and *New settlements*. Held clients cannot send settlers. *Territory and borders*
   restricts sites. Turning these settings off leaves existing colours and dispositions in place.
@@ -398,6 +438,9 @@ have no individual switch.
   Choose 0 to skip history. Developer mode adds an exact entry field and raises the limit from 100 to 550.
   With developer mode off, a higher saved value stays stored and new worlds use 100 years. Moving the slider
   replaces the saved value. Existing colonies keep their past.
+- **Map detail.** Choose what extra the world map draws: today's marks (*current*, the default and what the reset
+  restores), fewer extra marks (*quiet*), or only the marks around your colonies (*colony-focused*). Display
+  only — it never changes news, counts or the simulation.
 - **Markets.** *Dynamic market prices* also scales some traders' stock and is required for new aid requests.
 - **Technology.** Turn off *Factions learn new ages* to freeze progress. *Reset faction tech levels* returns
   each faction to its kind's age in the current save and leaves the checkbox unchanged.
@@ -434,7 +477,9 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
 ## Compatibility
 
 - **Hospitality (Continued)** (`Orion.Hospitality`): guests come from real towns as world parties. How they were
-  treated feeds into your fame there.
+  treated feeds into your fame there. Builds 1.1.8 and newer change internals Living World patches; Living World
+  detects the change, disables its guest adapter and logs a warning, and family invitations to those guests are
+  unavailable until the fix ships.
 - **Rimsential Spaceports (Continued)** (`zal.spaceports`). At a spaceport, some spacefaring groups may arrive
   by shuttle depending on how Spaceports handles the visit. Upstream Spaceports has no 1.7 build yet.
   `tools/compat/build-spaceports-1.7.sh` builds one from its source.
@@ -550,6 +595,7 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `traffic` | world traffic: NPC visits (launch, save/load, arrival, return, no leak), the gates and their random draws, the peaceful budget, the level multiplier, the road range, goodwill and Chronicle limits, the shared faith cap, and the injected faults (path budget, destination lost, a fault in the arrival); every plan also logs a `traffic` metrics line (live parties by kind, launches, path work) |
 | `auditfix` | passenger health and custody, paused loads, duplicate faction balances and automatic road encounters (windowed) |
 | `intercept` | a player caravan meets a war band (encounter maps need a windowed run: `RW_WINDOWED=1`) |
+| `followups` | v0.4 follow-up readers: Legends fall and ruler links, famine recoveries, breakaway legacy lines, robbery memory, visitor recollections, dated road history and removal cleanup; `followups-census` and `followups-visits` measure their exposure against the release gates |
 | `refugees` | a nearby disaster sends refugees (vanilla lodger quest, Royalty) |
 | `demands` | tribute: refusing or ignoring it starts a vendetta, paying uses silver on the map and keeps that faction's raids away; war request rewards; per-save removal switch |
 | `courier` | collection of requested war dead, pickup jobs, payment, custody, travel, reload and removal |

@@ -17,6 +17,10 @@ namespace LivingWorld
             public int faction;
             public DestroyedSettlement ruin;
             public string toggle;
+            /// <summary>The record whose detail the row's button toggled (-1: none pressed).</summary>
+            public int detailId = -1;
+
+            public Result() { detailId = -1; }
         }
 
         /// <summary>How many rows the last frame drew (read by the tour only).</summary>
@@ -142,6 +146,13 @@ namespace LivingWorld
                     string place = row.record.place.NullOrEmpty() ? "?" : row.record.place;
                     if (Widgets.ButtonText(button, "LW_Legends_ShowRuin".Translate(), doMouseoverSound: false)) result.ruin = ruin;
                     TooltipHandler.TipRegion(button, "LW_Legends_ShowRuinTip".Translate(place));
+                }
+                else if (row.detail != null)
+                {
+                    var button = new Rect(right - LinkWidth, rect.y + 1f, LinkWidth, Mathf.Min(26f, rect.height - 2f));
+                    string label = view.DetailOpen(row.record.id) ? "LW_Followup_Hide".Translate()
+                        : row.record.kind == LegendKind.Dynasty ? "LW_Followup_ShowRulers".Translate() : "LW_Followup_ShowFall".Translate();
+                    if (Widgets.ButtonText(button, label.Truncate(LinkWidth - 12f), doMouseoverSound: false)) result.detailId = row.record.id;
                 }
             }
             Text.WordWrap = wrap;

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Update news shown once per version by HugsLib (optional: read only by HugsLib from this News/ folder;
+     RimWorld itself never loads it, so nothing changes without HugsLib). One entry per player-facing release,
+     newest first. assemblyVersion = the release version (major.minor.patch). Content: paragraphs separated by |, inside CDATA (Unity markup such as <b> would otherwise parse
+     as XML child elements and HugsLib rejects the item with "content value must be set"). -->
+<Defs>
+  <HugsLib.UpdateFeatureDef>
+    <defName>LivingWorld_News_0_4_0</defName>
+    <modNameReadable>Living World</modNameReadable>
+    <assemblyVersion>0.4.0</assemblyVersion>
+    <targetAudience>AllPlayers</targetAudience>
+    <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
+    <content><![CDATA[Legends links falls and ruler names, towns recover from announced famines, breakaway settlements show their earliest recorded town, and a Region row briefly emphasizes the siege band it jumps to.|Groups on the move: the ring outline shows your relation to a group's faction (green friendly, red hostile), live sieges keep their own rim and returning groups carry a small pennant. <b>Map detail</b> in the mod settings trims extra marks (quiet) or keeps the extra marks of visible stops and of goals near your colonies (colony-focused).|New and <b>off by default</b>: robbery reports on followed towns, visitor recollections of returned war dead, and dated goods and arrivals on a town's road rows. Turn them on in the mod settings; they record while hidden, so turning one on shows the history gathered so far.|New worlds generate their history between frames behind a progress window.|Fixed: party icons keep their upright orientation at the closest world-map zoom, and Vanilla Expanded Framework no longer logs an "Error patching" line at startup.]]></content>
+  </HugsLib.UpdateFeatureDef>
+</Defs>

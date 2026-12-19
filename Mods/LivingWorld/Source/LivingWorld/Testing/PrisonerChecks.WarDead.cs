@@ -582,10 +582,12 @@ namespace LivingWorld.Testing
         {
             // The real map and spawn/kill paths, with plain terrain and no generated inhabitants.
             var generator = new MapGeneratorDef { genSteps = new List<GenStepDef>() };
-            return MapGenerator.GenerateMap(new IntVec3(80, 1, 80), parent, generator, extraInitBeforeContentGen: map =>
+            Map map = MapGenerator.GenerateMap(new IntVec3(80, 1, 80), parent, generator, extraInitBeforeContentGen: m =>
             {
-                foreach (IntVec3 cell in map.AllCells) map.terrainGrid.SetTerrain(cell, TerrainDefOf.Soil);
+                foreach (IntVec3 cell in m.AllCells) m.terrainGrid.SetTerrain(cell, TerrainDefOf.Soil);
             });
+            LongEventDrain.Drain("warddead"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
+            return map;
         }
 
         private static void DOffHomeDeaths(DX x)

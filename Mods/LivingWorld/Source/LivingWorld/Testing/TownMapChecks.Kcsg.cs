@@ -238,6 +238,7 @@ namespace LivingWorld.Testing
             try
             {
                 o.map = GetOrGenerateMapUtility.GetOrGenerateMap(s.Tile, new IntVec3(150, 1, 150), null);
+                LongEventDrain.Drain("kcsg"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
                 if (o.map != null)
                     foreach (Pawn p in o.map.mapPawns.AllPawnsSpawned)
                         if (p.Faction == s.Faction) o.made.Add(p);

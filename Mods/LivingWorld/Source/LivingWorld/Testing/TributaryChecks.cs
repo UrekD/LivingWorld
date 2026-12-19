@@ -3727,6 +3727,8 @@ namespace LivingWorld.Testing
                 LivingWorldComponent comp = Comp;
                 comp.RebuildIndexes(seedMissing: true);
                 foreach (WorldParty p in WorldParty.All.ToArray()) p.Destroy();
+                // v0.4 G2 (§11): the control pair carries no followup fixtures, naturally accumulated history included.
+                FollowupChecks.ClearFollowupData(comp);
                 GameDataSaveLoader.SaveGame("LW-baseline-raw");
                 LivingWorldMod.PrepareForRemoval();
                 GameDataSaveLoader.SaveGame("LW-baseline");
@@ -3757,6 +3759,9 @@ namespace LivingWorld.Testing
                 string info = $"settlement={s.ID}\nfaction={r.clientFactionId}\n";
                 info += XenoChecks.RemovalPawn(bad); // a retained pawn of a xenotype outside its faction's set, made through a town's scope (D4)
                 foreach (WorldParty p in WorldParty.All.ToArray()) p.Destroy(); // none of the world's parties are in the unprepared fixture
+                // v0.4 G2 (§11): the followup fixtures ride this pair only, staged immediately before the raw save;
+                // the preparation below must clear all four details before the prepared save is written.
+                FollowupChecks.SeedRemoval(comp);
                 GameDataSaveLoader.SaveGame("LW-removal-raw");
                 File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, "LW-removal-raw.info"), info);
                 // A tribute convoy on the road when the save is prepared: the preparation refuses while it is in transit (it has no verifiable receipt here),

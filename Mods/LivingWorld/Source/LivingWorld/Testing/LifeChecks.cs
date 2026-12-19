@@ -14,14 +14,18 @@ namespace LivingWorld.Testing
     {
         public static void Register()
         {
-            if (AutoTest.Plan != "life") return;
-            AutoTest.DailyMetrics.Add(() =>
-                $"life visits={Bridge.StatVisitsArrived} trades={Bridge.StatTradesArrived} raids={Bridge.StatRaidsArrived} neighbours={Neighbours.StatSent} figures={LivingWorldComponent.Instance.figures.Count} " +
-                $"returning={LivingWorldComponent.Instance.figures.Count(f => f.visits >= 2)} orders={Commissions.StatOffers}/{Commissions.StatDelivered} unfunded={Commissions.StatUnfunded} pleas={VisitorPleas.StatPleas} " +
-                $"contracts={Mercenaries.StatContracts} rulerVisits={Figures.StatRulerVisits} kin={Kin.StatCreated} colonists={Find.AnyPlayerHomeMap?.mapPawns.FreeColonistsSpawnedCount ?? 0} " +
-                $"abroad trips={Abroad.StatTrips} threatsRooted={Abroad.StatThreatsRooted} calls={Abroad.StatCalls} tooFarMarch={Abroad.StatCallsTooFarMarch} tooFarCamp={Abroad.StatCallsTooFarCamp} " +
-                $"bounties assigned={Riders.StatAssigned} swapped={Riders.StatSwapped} posted={Bounties.StatPosted} paid={Bounties.StatPaid} handedOver={Bounties.StatHandedOver} ended={Bounties.StatEnded} " +
-                $"wardead recorded={WarDead.StatRecorded} asked={WarDead.StatAsked} returned={WarDead.StatReturned} ended={WarDead.StatEnded}");
+            // v0.4 P0.1: the followup censuses run the colony-side world for real days; they get the fed-and-steady
+            // hourly block below only — no life metrics, no life checks (specs/followups.md P0.1).
+            bool census = AutoTest.Plan is "followups-census" or "followups-visits";
+            if (AutoTest.Plan != "life" && !census) return;
+            if (!census)
+                AutoTest.DailyMetrics.Add(() =>
+                    $"life visits={Bridge.StatVisitsArrived} trades={Bridge.StatTradesArrived} raids={Bridge.StatRaidsArrived} neighbours={Neighbours.StatSent} figures={LivingWorldComponent.Instance.figures.Count} " +
+                    $"returning={LivingWorldComponent.Instance.figures.Count(f => f.visits >= 2)} orders={Commissions.StatOffers}/{Commissions.StatDelivered} unfunded={Commissions.StatUnfunded} pleas={VisitorPleas.StatPleas} " +
+                    $"contracts={Mercenaries.StatContracts} rulerVisits={Figures.StatRulerVisits} kin={Kin.StatCreated} colonists={Find.AnyPlayerHomeMap?.mapPawns.FreeColonistsSpawnedCount ?? 0} " +
+                    $"abroad trips={Abroad.StatTrips} threatsRooted={Abroad.StatThreatsRooted} calls={Abroad.StatCalls} tooFarMarch={Abroad.StatCallsTooFarMarch} tooFarCamp={Abroad.StatCallsTooFarCamp} " +
+                    $"bounties assigned={Riders.StatAssigned} swapped={Riders.StatSwapped} posted={Bounties.StatPosted} paid={Bounties.StatPaid} handedOver={Bounties.StatHandedOver} ended={Bounties.StatEnded} " +
+                    $"wardead recorded={WarDead.StatRecorded} asked={WarDead.StatAsked} returned={WarDead.StatReturned} ended={WarDead.StatEnded}");
             // Nobody manages the colony in a headless test: keep the colonists fed and steady so it lives the month (it starved
             // by day 14, then broke down and fought itself to death by day 12).
             AutoTest.Hourly.Add(() =>
@@ -33,7 +37,7 @@ namespace LivingWorld.Testing
                         if (p.needs?.mood != null) p.needs.mood.CurLevel = Mathf.Max(p.needs.mood.CurLevel, 0.7f);
                     }
             });
-            AutoTest.Checks.Add(Checks);
+            if (!census) AutoTest.Checks.Add(Checks);
         }
 
         private static IEnumerable<string> Checks()

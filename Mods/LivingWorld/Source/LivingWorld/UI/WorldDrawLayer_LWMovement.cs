@@ -30,6 +30,10 @@ internal sealed class MovementGeometry
     private float radius, tile, unit;
     private Vector3 origin;
     private static readonly Color32 Outline = new(25, 28, 36, 245), DebugColour = new(255, 117, 230, 255);
+    // v0.4 M3 A7/D2: outline geometry per player relation and live siege — equal kind fill, distinct rim.
+    // Unknown relation keeps Outline, so an unreadable fog provider degrades to today's look (no extra mark).
+    internal static readonly Color32 HostileRim = new(172, 38, 32, 255),
+        FriendlyRim = new(38, 132, 66, 255), SiegeRim = new(120, 26, 24, 255);
     private static readonly Vector2[] circle = Circle();
 
     private static Vector2[] Circle()
@@ -71,9 +75,10 @@ internal sealed class MovementGeometry
         origin = current.Layer.Origin;
         radius = current.Layer.Radius + .22f;
         first = firstIndex = 0;
-        if (current.DrawObjects) BuildPass(snapshot.Entries, false);
+        // v0.4 4.6 C1: the current public index goes into the public pass only (−1 for the debug pass).
+        if (current.DrawObjects) BuildPass(snapshot.Entries, snapshot, false, snapshot.PaintedIndex);
         PublicBatches = Batches.Count;
-        if (current.Debug) BuildPass(snapshot.DebugEntries, true);
+        if (current.Debug) BuildPass(snapshot.DebugEntries, snapshot, true, -1);
         built = snapshot;
         revision = snapshot.GeometryRevision;
         Builds++;
@@ -88,20 +93,25 @@ internal sealed class MovementGeometry
         firstIndex = Triangles.Count;
     }
 
-    private void BuildPass(IReadOnlyList<MovementEntry> rows, bool debug)
+    private void BuildPass(IReadOnlyList<MovementEntry> rows, MovementOverlay snapshot, bool debug, int emphasised)
     {
+        // G9: the Quiet preset limits the extra connector lines; rings, labels and totals stay.
+        // Fix 06/G2: colony focus keeps one public sample — it limits only the extra connector mark, kept for a
+        // public obligation or a public goal near the colony home (MovementOverlay.ColonyKeepsExtra).
+        bool quiet = !debug && gate.Detail == MapDetailLevel.Quiet;
+        bool colony = !debug && gate.Detail == MapDetailLevel.ColonyFocused;
         for (int i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
             if (!row.Anchor.Valid || !MovementOverlay.Usable(row.Position)) continue;
             bool marker = !debug || row.Kind >= MovementKind.PendingRevenge || (row.Detail & MovementDetail.Suppressed) != 0;
-            bool line = row.Destination.Valid;
+            bool line = row.Destination.Valid && !quiet && (!colony || snapshot.ColonyKeepsExtra(row));
             if (!marker && !line) continue;
             if (Vertices.Count - first + (marker ? 48 : 0) + (line ? 100 : 0) > 40000) Finish(debug);
             int start = Vertices.Count;
             var colour = debug ? DebugColour : MovementOverlay.Colour(row.Kind);
             var normal = (row.Position - origin).normalized;
-            if (marker) Ring(normal, row, colour, debug);
+            if (marker) Ring(normal, row, colour, debug, i == emphasised);
             int ring = Vertices.Count - start;
             int dashes = line ? Connector(normal, gate.Layer.GetTileCenter(row.Destination).normalized, colour, debug) : 0;
             Ranges.Add(new(debug, i, Batches.Count, start, ring, dashes, line ? 4 : 0));
@@ -122,13 +132,17 @@ internal sealed class MovementGeometry
         Triangles.Add(a); Triangles.Add(c); Triangles.Add(d);
     }
 
-    private void Ring(Vector3 normal, MovementEntry row, Color32 colour, bool debug)
+    private void Ring(Vector3 normal, MovementEntry row, Color32 colour, bool debug, bool emphasised)
     {
         bool square = MovementOverlay.Stopped(row.Status) || debug;
         bool diamond = row.Status == MovementStatus.Airborne;
-        int n = square || diamond ? 4 : 12;
-        float inner = Math.Max(.55f * tile, (21.214f * scale.IconFactor + 3f) * unit);
+        // v0.4 B6: a static pennant (triangle) tells a returning leg from an outbound one; never a private home.
+        bool pennant = !debug && !square && !diamond && row.Status == MovementStatus.Returning;
+        int n = square || diamond ? 4 : pennant ? 3 : 12;
+        float inner = Math.Min(Math.Max(.55f * tile, (21.214f * scale.IconFactor + 3f) * unit),
+            Math.Max((21.214f * scale.IconFactor + 3f) * unit, 33f * unit)); // A2: cap the visual radius near the icon footprint; far zoom unchanged, hit areas untouched.
         float corner = n == 4 ? 1.414214f : 1.03528f;
+        var rim = debug ? Outline : RimOf(row);
         var center = origin + normal * radius;
         var x = Tangent(normal);
         var y = Vector3.Cross(normal, x);
@@ -139,14 +153,25 @@ internal sealed class MovementGeometry
             var dir = square ? x * (v.x - v.y) + y * (v.y + v.x) : (x * v.x + y * v.y) * corner;
             var p = center + dir * inner;
             var delta = dir * unit;
-            Vertex(p, Outline);
+            Vertex(p, rim);
             Vertex(p + delta, colour);
-            Vertex(p + 3.5f * delta, colour);
-            Vertex(p + 4.5f * delta, Outline);
+            // v0.4 4.6 C1: the brief emphasis widens only the kind-colour band (outer offsets 3.5/4.5 → 6/7); shape, counts and connectors stay.
+            Vertex(p + (emphasised ? 6f : 3.5f) * delta, colour);
+            Vertex(p + (emphasised ? 7f : 4.5f) * delta, rim);
             int a = start + i * 4, b = start + (i + 1) % n * 4;
             for (int k = 0; k < 3; k++) Quad(a + k, a + k + 1, b + k + 1, b + k);
         }
     }
+
+    // v0.4 M3: the siege rim marks a live siege (D2); relation rims mark the player's stance (A7).
+    private static Color32 RimOf(MovementEntry row) =>
+        row.Status == MovementStatus.Besieging ? SiegeRim :
+        row.Relation switch
+        {
+            MovementRelation.Hostile => HostileRim,
+            MovementRelation.Friendly => FriendlyRim,
+            _ => Outline,
+        };
 
     private int Connector(Vector3 from, Vector3 to, Color32 colour, bool debug)
     {

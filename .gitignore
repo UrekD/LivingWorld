@@ -14,3 +14,8 @@ obj/
 /tools/removal-probe/Assemblies/
 /dist/
 /.publish.local
+
+# Stray screenshots never belong in the repo
+/*.jpg
+/*.jpeg
+/*.png

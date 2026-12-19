@@ -5,6 +5,24 @@ versions follow [SemVer](https://semver.org/) (minor = feature release, patch = 
 
 ## [Unreleased]
 
+### Known issues in 0.4.0
+- Early in a game, a tiny raid (even a single raider) can make its leader a named warlord, so several "warlords" appear
+  within the first weeks and Legends fills with their deeds. Fix planned for 0.5.
+- Small raids still march across the world map as visible war bands, which makes a one-raider raid look larger than it is.
+- With Hospitality 1.1.8 or newer, Living World's visitor-invitation adapter switches itself off (a warning in the log);
+  invitations through Hospitality guests are unavailable until the compatibility fix.
+- Fighter requests from visitors do not yet say how many days the colonist will be away.
+
+### Planned for 0.5
+- Following a war on the map (war focus), counting and cycling groups that share a tile, road upkeep on a selected road,
+  search in the mod settings.
+- Map detail reachable from the world-map overlay menu; clear friendly and enemy marks on world groups (three styles,
+  can be switched off) replacing the coloured rings; smoother movement of marks; a movable legend; new icons for town
+  commands and the overlay menu.
+- Compatibility: Living World leaves Empire Refactored's colonies alone.
+
+Plans can change; this list says what is being worked on, not a promise.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

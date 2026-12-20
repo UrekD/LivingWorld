@@ -22,7 +22,8 @@ namespace LivingWorld
         {
             int n = 0;
             foreach (Settlement s in Find.WorldObjects.Settlements)
-                if (s.Faction == f) n++;
+                // Empire Refactored player colonies are never counted for a faction (Compat/EmpireCompat).
+                if (s.Faction == f && !EmpireCompat.IsForeignManagedColony(s)) n++;
             return n;
         }
 

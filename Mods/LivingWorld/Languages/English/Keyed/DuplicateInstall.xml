@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_DuplicateInstall_Error>Living World is installed twice: {FOLDERS}. Disable one copy (Mods menu, or unsubscribe the Workshop version), then reload your save; do not save in this session. Two active copies load the mod twice, which splits type identity and the def database: faction trait defs fail to load and the world simulation can stop silently.</LW_DuplicateInstall_Error>
+  <LW_DuplicateInstall_Dialog>Living World is installed twice - disable one copy, then reload your save; do not save in this session.\n\nCopies found:\n{FOLDERS}\n\nDisable one of them in the Mods menu (or unsubscribe the Workshop version), then reload your original save.</LW_DuplicateInstall_Dialog>
+</LanguageData>

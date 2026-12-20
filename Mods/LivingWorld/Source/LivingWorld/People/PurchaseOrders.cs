@@ -543,7 +543,7 @@ namespace LivingWorld
             Figure f = Figures.Of(p);
             Map map = p.Map;
             if (f == null || !MayTalk(f, map)) yield break;
-            icon ??= ContentFinder<Texture2D>.Get("UI/Commands/FulfillTradeRequest");
+            icon ??= LWIcons.OrderGoods;
             string home = Supplier(f)?.Settlement.Label ?? f.homeName ?? "?";
             var command = new Command_Action
             {

@@ -691,6 +691,9 @@ namespace LivingWorld
             internal void Mark(string reason) => recorder.Mark("fixture", Short(reason));
             internal void FailedBinding() => recorder.BindPhase(null, "fixture-missing-boundary");
             internal string ControlStatus => recorder.PerfStatus;
+            // Whether the PerfLog.Postfix observer (the PerfLog witness) actually attached. PerfStatus conflates the prefix+postfix
+            // pair, so a case that binds only the postfix reads Unavailable on every host; this is the per-witness signal.
+            internal bool PerfPostfixBound => recorder.Callback(PerfPostfix)?.Attached == true;
             internal string FilePath => recorder.Path;
             internal void Launch(bool enabled, Type[] types, Action register) =>
                 RegisterWithRuntimeTrace(enabled, types, register, selected => Prepare(recorder, selected, folder), Install);

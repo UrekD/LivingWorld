@@ -247,8 +247,16 @@ namespace LivingWorld.Testing
             if (dynasty == null) throw new InvalidOperationException("Legends tour SKIP: the fixture lost the dynasty pair");
             page.View.ToggleDetail(dynasty.id);
             string detail = "Outgoing Reginald Vane. Incoming Edmund Haleworth.";
-            ExpectTraceRepaint(page, shown => shown.Contains("mode:Timeline") && shown.Any(t => t.Contains(detail)) && SecondRepaint());
-            page.View.ToggleDetail(dynasty.id); // closed again: the next step (and the end-of-tour check) sees the untouched browse
+            bool closed = false;
+            ExpectTraceRepaint(page, shown =>
+            {
+                bool match = shown.Contains("mode:Timeline") && shown.Any(t => t.Contains(detail)) && SecondRepaint();
+                // Close only once the matching repaint has been seen: closing it in this same call would mean the
+                // awaited repaint can never contain the detail (the step then times out). With the close here, the
+                // next step - and the end-of-tour check - still sees the untouched browse.
+                if (match && !closed) { closed = true; page.View.ToggleDetail(dynasty.id); }
+                return match;
+            });
         }
     }
 }

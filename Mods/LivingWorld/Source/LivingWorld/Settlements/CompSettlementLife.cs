@@ -157,7 +157,8 @@ namespace LivingWorld
         public static bool IsSimulatable(Settlement s)
         {
             Faction f = s?.Faction;
-            return f != null && !f.IsPlayer && LivingWorldComponent.Instance?.CanAllocate == true && SettlementCompInjector.Ready(s.def)
+            // Empire Refactored player colonies (Compat/EmpireCompat): another mod's settlement system, never LW's.
+            return f != null && !f.IsPlayer && !EmpireCompat.IsForeignManagedColony(s) && LivingWorldComponent.Instance?.CanAllocate == true && SettlementCompInjector.Ready(s.def)
                 && Territory.LayerOf(s.Tile)?.IsRootSurface == true && FactionState.IsSimulated(f);
         }
 
@@ -307,7 +308,7 @@ namespace LivingWorld
                 {
                     defaultLabel = "LW_TownDiplomacy_Gizmo".Translate(),
                     defaultDesc = "LW_TownDiplomacy_GizmoDesc".Translate(),
-                    icon = MainButtonDefOf.Factions?.Icon,
+                    icon = LWIcons.Diplomacy,
                     groupKey = 0x4C575444, // LWTD
                     groupable = false,
                     action = () =>
@@ -424,6 +425,8 @@ namespace LivingWorld
 
         private static bool PrepareTabs(WorldObjectDef def)
         {
+            // Empire Refactored player colonies: no LW comp, inspect tab or gizmos on them at all (Compat/EmpireCompat).
+            if (EmpireCompat.IsColonyWorldObjectDef(def)) return false;
             if (def.inspectorTabs?.Contains(null) == true || def.inspectorTabsResolved?.Contains(null) == true)
             {
                 WorldCompSetup.Warn(def, "inspect tab entry is missing; skipped LW settlement setup");

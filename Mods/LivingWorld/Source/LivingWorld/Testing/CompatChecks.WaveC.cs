@@ -121,6 +121,9 @@ namespace LivingWorld.Testing
                 case "v4": return skip == "sieges are off" || skip == "no hostile faction with a town" || skip == "no town to besiege";
                 case "h1": return skip == "no Industrial ranged candidate within the cap";
                 case "h2": return skip == "Biotech is not active";
+                // rc11/rc12: the PerfLog observer is a Harmony-wrapped witness; hosts that cannot generate its replacement wrapper
+                // leave the probe fail-open (BindFailed), so the witness precondition is unmet and the case skips rather than fails.
+                case "rc11": case "rc12": return skip == "host Harmony cannot generate the PerfLog observer wrapper";
                 default:
                     bool allowed = false;
                     WaveDSkipE1(name, skip, ref allowed);

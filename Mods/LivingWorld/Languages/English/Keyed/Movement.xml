@@ -74,6 +74,9 @@
   <LW_Movement_Key_Ribbon>Trade ribbon: traffic between towns, not a travelled path</LW_Movement_Key_Ribbon>
   <LW_Movement_Key_OldBattle>Old battle: a past fight, not a live siege</LW_Movement_Key_OldBattle>
   <LW_Movement_Key_GRelations>Relations</LW_Movement_Key_GRelations>
+  <LW_Movement_Key_MarkFriendly>Friendly: your colony or a known ally — marked with the friendly sign of the chosen style</LW_Movement_Key_MarkFriendly>
+  <LW_Movement_Key_MarkEnemy>Enemy: a faction you know to be hostile</LW_Movement_Key_MarkEnemy>
+  <LW_Movement_Key_MarkUnknown>Neutral, unknown and hidden owners get no mark; nothing is read from swords, a siege or cargo</LW_Movement_Key_MarkUnknown>
   <LW_Movement_Key_Contrast>Similar hues stay distinct by icon and shape</LW_Movement_Key_Contrast>
   <LW_Movement_Key_Pennant>A pennant marks a group returning</LW_Movement_Key_Pennant>
   <LW_Movement_Key_Labels>Traveller, visitor and pilgrim are told apart by role</LW_Movement_Key_Labels>

@@ -417,6 +417,8 @@ namespace LivingWorld
             foreach (Settlement s in Find.WorldObjects.Settlements)
             {
                 if (s.Destroyed || !OnSurface(s.Tile, surface)) continue;
+                // Empire Refactored player colonies are not LW's to claim or to keep (Compat/EmpireCompat).
+                if (EmpireCompat.IsForeignManagedColony(s)) continue;
                 // Sim state decides the reach; a settlement without it (hidden or no faction, other mods) just keeps its own tile.
                 CompSettlementLife life = s.Faction == null || s.Faction.IsPlayer ? null : s.GetComponent<CompSettlementLife>();
                 if (life != null && !life.Active) life = null;

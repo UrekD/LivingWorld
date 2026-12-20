@@ -2219,7 +2219,7 @@ namespace LivingWorld
             {
                 defaultLabel = "LW_Tributary_RateButton".Translate(RateLabel(r.rate).CapitalizeFirst()),
                 defaultDesc = "LW_Tributary_RateDesc".Translate(s.Label, Tuning.T.tributeIntervalDays),
-                icon = ContentFinder<Texture2D>.Get("UI/Commands/Trade"),
+                icon = LWIcons.TributeRate,
                 action = () => Find.WindowStack.Add(new FloatMenu(RateOptions(r))),
             };
             string locked = CannotSetRate(r);
@@ -2230,7 +2230,7 @@ namespace LivingWorld
             {
                 defaultLabel = "LW_Tributary_GoodsButton".Translate(AskLabel(r)),
                 defaultDesc = "LW_Tributary_GoodsDesc".Translate(s.Label, Mathf.RoundToInt(Tuning.T.tributeGoodsMaxValue)),
-                icon = ContentFinder<Texture2D>.Get("UI/Commands/FulfillTradeRequest"),
+                icon = LWIcons.TributeGoods,
                 action = () => Find.WindowStack.Add(new FloatMenu(GoodsOptions(r))),
             };
             string noGoods = CannotAskGoods(r, s);
@@ -2243,7 +2243,7 @@ namespace LivingWorld
                 {
                     defaultLabel = "LW_Tributary_GiftButton".Translate(GiftPrice(life)),
                     defaultDesc = "LW_Tributary_GiftDesc".Translate(s.Label, GiftPrice(life), GiftCooldownDays),
-                    icon = TexCommand.GatherSpotActive,
+                    icon = LWIcons.Gift,
                     action = () => SendGift(HeldFor(s)),
                 };
                 string why = CannotGift(r, s);
@@ -2254,7 +2254,7 @@ namespace LivingWorld
             {
                 defaultLabel = "LW_Tributary_ReleaseButton".Translate(),
                 defaultDesc = "LW_Tributary_ReleaseDesc".Translate(s.Label),
-                icon = TexCommand.ClearPrioritizedWork,
+                icon = LWIcons.ReleaseTown,
                 action = () => Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("LW_Tributary_ReleaseConfirm".Translate(s.Label), () => Release(HeldFor(s)), destructive: true)),
             };
         }

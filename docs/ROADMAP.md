@@ -4,9 +4,22 @@ This is where Living World is heading. It is a plan, not a promise: every featur
 that it actually happens often enough to matter and that it does not slow the game down or break saves. Features that
 fail that check are cut or shrunk rather than shipped half-working. Order and contents can change.
 
-Last updated: v0.4 (2026-12-18).
+Last updated: v0.5 (2026-12-20).
 
 ## Shipped
+
+### v0.5 · Follow a dispute from the map to its history
+
+- A faction's card (*Profile*): origin, recorded rulers, foremost enemy, largest town. The focus of one war
+  (*Focus*): its events in order, repeated targets, the cause town and its holder, credited relief. Wars say why.
+- Groups sharing a world-map tile are counted and cycled one by one; a selected road stretch shows who still
+  maintains it; the mod settings are searchable.
+- Relation marks (badges, signs, underlines, or off) replace the coloured ring outline and follow their group
+  smoothly; legends move and resize; *Map detail* is in the world-map overlay menu; 41 new icons.
+- Frontier expeditions (experimental, off by default): scouts and settler columns to far land.
+- Trades with visiting merchants build friendships; tiny raids no longer crown warlords; fighter requests say how
+  many days the colonist is away; Living World active twice is caught with a warning; Empire Refactored colonies
+  are left alone.
 
 ### v0.4 · Tell the groups apart and read what happened
 
@@ -23,29 +36,28 @@ Last updated: v0.4 (2026-12-18).
 
 ## Next releases
 
-### v0.5 · Follow a dispute from the map to its history
+### v0.5.1 · Hospitality compatibility
 
-- A faction profile: where the faction came from, its rulers, recent enemies, its seat and why its current war began.
-- Step through one war's events at a place, including relief and retakes.
-- Pick one group out of several sharing a tile, and follow an announced trip to its last known stage.
-- Inspect a road stretch to see who still maintains it.
-- Search the mod settings.
-- Anniversary recaps link back to the places they mention, and colonists away from home can read news from home.
-  This last item waits on test colonies that survive the test campaigns.
+- The visitor-invitation adapter works again with Hospitality 1.1.8 and newer (v0.5 detects the changed internals
+  and switches the adapter off with a warning). The fix recognises the newer builds per feature instead of
+  disabling everything.
 
-### v0.6 · A town needs help
+### v0.6 · User experience, balance and enjoyment
 
-- A town explains its specialty, food, seasons and real hunger; fair dates link to market advice.
-- Towns post dated requests, and you can see what your delivery actually changed.
-- A town hit by an outbreak can ask for medicine; a besieged colony can be supplied with food.
-- A bounded bad season can hit a region, with losses, recovery and people asking for shelter.
+No big new features. Candidates: a readability and pacing pass over the marks, legend and settings; balance of
+wars, raids and the economy; restoring the follow-its-trip stage line for groups sharing a tile (waiting on its
+review findings); linking the anniversary recap back to the places it mentions.
 
 ## Later
 
-- **Frontier expeditions (in progress).** Scouts travel far beyond today's short settler trips to explore empty
-  land; if their report is good, a settler column follows and founds a distant frontier town that may later break
-  away. Lost expeditions enter the history books. Famine and war can push people to move between towns. Measuring
-  how much empty, reachable land real worlds have is under way; the feature follows the measurement.
+- **Frontier expeditions, further.** The experimental v0.5 version scouts far land and founds towns; what remains
+  is lost expeditions entering the history books and famine- or war-driven movement between towns, each following
+  the measurement of how much empty, reachable land real worlds have.
+- **Storytellers.** Deeper world-sourced incidents: the bridge today covers walk-in raids from real towns, road
+  encounters, reprisals and trader links; widening it is checked against measured exposure first.
+- **A town needs help.** Towns explain their specialty, food, seasons and real hunger; post dated requests whose
+  outcomes you can see; an outbreak can ask for medicine and a besieged colony can be supplied with food; a bounded
+  bad season can hit a region, with losses, recovery and people asking for shelter.
 - **Deep history.** Optional centuries of history before your colony lands, so factions start with ancestors, fallen
   neighbours, claims, grudges, ruins and roads that have a cause you can read in game.
 - **Treaties and ruling houses.** Peace terms you can read, ceasefires that expire or break, demands before a war,

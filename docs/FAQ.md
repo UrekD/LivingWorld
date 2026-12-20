@@ -26,9 +26,11 @@ individual switch.
 
 ### What if I have both the Workshop version and a local copy?
 
-RimWorld keeps one mod per package id. When a Workshop subscription and a local `Mods/LivingWorld` copy share the
-id, the game renames the duplicate — the Workshop one becomes `urekd.livingworld_steam` — and a profile that
-activates `urekd.livingworld` loads your local copy. Enable one of the two; the rename only keeps both installable.
+Enable only one. RimWorld keeps both installable — the Workshop copy gets renamed to `urekd.livingworld_steam` —
+but with both enabled Living World loads twice, which splits type identity and the def database: faction trait defs
+fail to load and the world simulation can stop silently. Since v0.5 the mod catches this itself: one loud error
+naming both folders at startup, plus a one-time main-menu dialog. If it happened, disable one copy (Mods menu, or
+unsubscribe the Workshop version), then reload your save — do not save in that session.
 
 ## Saves, compatibility and removal
 
@@ -278,13 +280,30 @@ Dashes connect a group to its known destination, and opening a type in the legen
 Development mode the legend offers an extra *[DEBUG] Show internal movement* layer for intentions and pending
 records.
 
+### What are the marks next to the moving groups?
+
+Since v0.5 a small mark beside a group shows your relation to its faction: a friendly mark for you or a known
+ally, an enemy mark for a known hostile (v0.4's coloured ring outline is retired; neutral, unknown and hidden
+owners get no mark). Three styles — badges, signs, underlines — plus off, switched in the mod settings under
+*Group relation marks*; the settings row cycles the styles and the world-map toggle button turns the marks on
+and off with one click, remembering the last style. Display only — it never changes
+news, counts or the simulation. The emphasis ring of a Region-row jump and the Development-mode diagnostics keep
+their rings.
+
+### Can I move the legend?
+
+Yes. Drag any overlay legend by its title row; the movement legend also resizes from its bottom-right corner grip.
+The placement is remembered in the mod settings and clamped to the screen; **Reset legend position** in the
+settings (Presentation column) puts every legend back.
+
 ### Can I make the world map draw less?
 
-Yes: **Map detail** in the mod settings (Presentation column, under the world-map overlay row). **Current**
-(default) draws everything: every group's ring and its dashed destination line. **Quiet** drops the destination
-lines and keeps the rings, labels and totals. **Colony-focused** keeps destination lines only for groups that have
-stopped or head somewhere near your colony. All three are display only — news, counts and the simulation never
-change, and *current* has no cap: it draws every group. A reset button restores the default. In Development mode
+Yes: **Map detail** in the mod settings (Presentation column, under the world-map overlay row), and since v0.5
+also in the world-map overlay menu beside the overlay modes, with a reset. **Current** (default, what the reset
+restores) draws every dashed destination line; **Quiet** drops the destination lines, keeping the labels, totals
+and relation marks; **Colony-focused** keeps destination lines only for groups that have stopped or head somewhere
+near your colony. All three are display only — news, counts and the simulation never change, and *current* has no
+cap: it draws every group. The relation marks have their own setting (*Group relation marks*). In Development mode
 an extra debug layer shows intentions and pending records.
 
 ### How do I change how busy the world map is?

@@ -18,19 +18,22 @@ Fortress. Factions, settlements and people keep living, trading, fighting and ch
 storyteller sends you comes from that world, and what you do feeds back into it. Requires
 [Harmony](https://github.com/pardeike/HarmonyRimWorld).
 
-## What's new in v0.4.0
+## What's new in v0.5.0
 
-- Legends link falls and ruler names; towns recover from announced famines; breakaway settlements
-  show their earliest recorded town.
-- Groups on the move: relation rings (green friendly, red hostile), own rims for live sieges,
-  pennants on returning groups, and a *Map detail* setting (current / quiet / colony-focused) —
-  display only.
-- Three experimental displays, **off by default** (*Experimental* in the mod settings): robbery
-  reports on followed towns, visitor recollections of returned war dead, and dated road history
-  rows. They record while hidden, so turning one on shows the history so far.
-- New worlds generate their history between frames behind a progress window; the history is unchanged.
-- Fixed: party icons keep their upright orientation at the closest world-map zoom, and Vanilla
-  Expanded Framework no longer logs "Error patching" at startup.
+- Factions and wars got deeper: a faction's card (*Profile*) shows its origin, rulers, foremost enemy and largest
+  town; *Focus* on a Wars row steps through one war's events in order; and wars say why (a grudge carries the
+  town it plundered).
+- Groups on the move: relation marks beside the group (three switchable styles) replace the coloured ring outline
+  and follow it smoothly; groups sharing a tile are counted and can be cycled one by one; legends move and resize;
+  *Map detail* is reachable from the world-map overlay menu.
+- Frontier expeditions (experimental, **off by default**): prosperous factions scout far land and send settler
+  columns to found towns.
+- A selected road stretch shows who still maintains it; the mod settings are searchable, and a row explains when
+  a feature is unavailable.
+- Fixed: tiny early raids no longer crown warlords (a band needs 3+ fighters and enough raid points); fighter
+  requests say how many days the colonist will be away; Living World active twice is caught with a warning;
+  Empire Refactored colonies are left alone. Trades with visiting merchants build friendships.
+- 41 new icons for town commands, the overlay menu and the movement legend.
 
 ## Screenshots
 
@@ -86,6 +89,8 @@ Some events and offers were staged for the tour. Select an image to see it at fu
 | Legends → The world · Peoples and houses | Legends → The world · Ages |
 | ![The world timeline with current grievances, holdings and ruins](docs/screenshots/chronicle-legends-world-now.png) | ![Landing anniversary recap in Region](docs/screenshots/landing-anniversary.png) |
 | Legends → The world · How past events affect the present | A second-year landing recap |
+| ![A faction's card: origin, rulers, enemy, wars](docs/screenshots/faction-profile.png) | ![A war with its grudge as the reason](docs/screenshots/wars-reasons.png) |
+| A faction's card (staged example) | A war that says why (staged example) |
 | ![Order from town in a merchant's trade window](docs/screenshots/order-from-town.png) | ![Faction tech settings](docs/screenshots/settings-faction-tech.png) |
 | Ordering from a town during a trade visit | Freezing or resetting faction technology |
 
@@ -135,6 +140,10 @@ Some events and offers were staged for the tour. Select an image to see it at fu
 - **Expansion.** Settlers found towns and rebuild ruins. With borders on, they seek unclaimed land or their own
   faction's land outside colony reach. Turning borders off lifts those limits. Turning off *New settlements*
   stops new expeditions and ruler settlement offers. Parties already on the road finish their journeys.
+- **Frontier expeditions** (experimental, off by default). A crowded, prosperous faction may send a two-person
+  scout toward unsettled land 30–80 tiles out; if the scout finds the site still open it reports back and the
+  town sends a settler column under the ordinary settler rules. At most four frontier parties at a time, one per
+  faction, each on its own daily chance. *Frontier expeditions* in the mod settings.
 - **New breakaways** get icon colours that contrast with their former rulers. Look under **Chronicle → Factions**
   for their settlement preferences, each disposition paired with the breakaway's earliest recorded new town
   when a record survives. When expanding on their own, **Homebound** factions favour nearby land,
@@ -209,9 +218,12 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   - *News:* the world's history, with dates, filters and jump-to.
   - *Region:* open matters by due time, with grouped actions kept together, then the landing anniversary recap
     and followed or nearby news. The recap can be empty if no entries survive for the last completed year.
-  - *Factions:* traits, leader, strength, treasury, enemies and the latest notable news.
+  - *Factions:* traits, leader, strength, treasury, enemies and the latest notable news. *Profile* (also in the header of *Diplomacy* and on a war's
+    names) opens the faction's card: its origin, its rulers, its foremost enemy and its wars, each fact with its date, and "not recorded" where the
+    chronicle has lost it. Wars on record are the active ones and those that ended within three years; the card says so.
   - *Wars:* causes, battles and who's winning. A previous war can show its ending or just its end date.
-    Without a prior record, that line is omitted.
+    Without a prior record, that line is omitted. Hover a war for its cause, its declaration date and what each side now holds against the other;
+    a grudge war says why ("an old grudge against X (most recently, they plundered Y)").
   - *Settlements:* sortable table.
   - *Markets* shows local stock pressure. *Routes* estimates relative prices, profit and travel time from
     observed markets. Stock, access, title requirements and prices can change.
@@ -484,6 +496,9 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
   by shuttle depending on how Spaceports handles the visit. Upstream Spaceports has no 1.7 build yet.
   `tools/compat/build-spaceports-1.7.sh` builds one from its source.
   See [docs/compat-hospitality-spaceports.md](docs/compat-hospitality-spaceports.md).
+- **World Map in Motion** (untested together): for Living World's travelling groups, turn off *Caravan encounters* and
+  *Colony arrivals and departures* in World Map in Motion; turn off *Caravans between settlements* too if you want to see
+  only Living World's inter-town traffic. Its weather, wildlife and settlement effects can stay on.
 - **Vanilla Outposts Expanded** (`vanillaexpanded.outposts`): compatible; outposts keep their tile on the border map, NPC
   towns are never founded on or next to them. Outpost occupants don't count toward the colony's strength.
 - **Vanilla Base Generation Expanded, VFE Medieval 2 / Classical** (KCSG towns): town maps follow the town's strength,
@@ -601,6 +616,8 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `courier` | collection of requested war dead, pickup jobs, payment, custody, travel, reload and removal |
 | `prisoners` | captives (ransom, death in captivity, release), visitors' pleas, mercenary contracts, kin, blood feuds (sworn, hunted, ended, avenged, blood price, warnings), careers (merchant princes, dread warlords, retirement) hostages (the shield, renewing offers, peace for a return, rescue and breakout, escape, sale, kidnap, save/load) colonists abroad (teach, learn, the call home), bounties (riders, posting, kill, hand-over, ends, save/load) and war dead (the request, the ask, the command, the return and what it eases, a feud laid down or softened, lost and lapsed requests, the way into enemy country, save/load) |
 | `ages` | raider weapons of a faction's learned age, a faction advancing and its old ways splitting off, a new people arriving, a deposed house leading a breakaway, a frozen faction not advancing (day, capture, teaching), the tech reset and its population clamp |
+| `faction-profile` | the faction card on staged records: origins, rulers (order, a new house after a fall), the foremost enemy and its window, wars, legend rows and their dedupe, reads that draw nothing, the grudge cause, the button strip and the card's guard, and the cards across a save and reload |
+| `war-focus` | the focus of one war, reached by clicking the button on a real war row: the events the chronicle keeps in order, towns attacked more than once, the claim beside the current owner, relief the colony is credited for, the gap where the war counts battles no entry shows, and a war whose end account did not survive saying so |
 | `diplomacy` | the colony's envoys: peace, tribute, call to arms (forced answers), and one envoy walking there and back; ruling houses; hiring a war band |
 | `life` | a month on Peaceful with nothing forced (colonists kept fed): what visits, orders and pleas happen on their own |
 | `townmaps` | real maps of one town in several states: size by tier, defenders, loot, sacked and starving, a faded scar |

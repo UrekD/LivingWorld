@@ -61,7 +61,9 @@ namespace LivingWorld.Testing
             if (System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1") return;
             // v0.4 P0.1 (specs/followups.md): the followup plans observe the world only — no Bridge hourly/invite hook,
             // no scripted dispatch, recall or invitation, before any of them is armed.
-            if (AutoTest.Plan is "followups" or "followups-census" or "followups-visits") return;
+            // R11 (frontier fix round 1): the frontier plan observes the world only too — its save/reload determinism
+            // claims need no forced raid, trade caravan or visitor dispatch before the midpoint save.
+            if (AutoTest.Plan is "followups" or "followups-census" or "followups-visits" or "frontier") return;
             if (AutoTest.Plan == "life")
             {
                 InviteRegister();
@@ -359,6 +361,21 @@ namespace LivingWorld.Testing
                     if (AutoTest.Plan == "normal" && fac.leader != null)
                     {
                         if (fac.PlayerGoodwill < 70) fac.TryAffectGoodwillWith(Faction.OfPlayer, 70 - fac.PlayerGoodwill, canSendMessage: false, canSendHostilityLetter: false);
+                        // Red/green fixture (LIVINGWORLD_STAGE_GIFT_VISIT=1): every recalled visit's faction gets a
+                        // treasury that cannot pay its gift (< 100) and a Hold goal, so whichever forced ruler visit
+                        // happens skips its letter on purpose; the check must read that documented skip, not a bug.
+                        if (Environment.GetEnvironmentVariable("LIVINGWORLD_STAGE_GIFT_VISIT") == "1")
+                        {
+                            FactionState staged = LivingWorldComponent.Instance.StateFor(fac);
+                            if (staged == null) Log.Message($"[LivingWorld:test] gift-visit staging skipped: {fac.Name} has no faction state");
+                            else
+                            {
+                                staged.treasury = 0f;
+                                staged.goal = RulerGoalKind.Hold;
+                                staged.goalSince = SimClock.Now;
+                                Log.Message($"[LivingWorld:test] staged gift visit: {fac.Name} treasury 0, goal Hold");
+                            }
+                        }
                         Figures.TestForceRulerVisit = true;
                         rulerVisitAsked = true;
                     }
@@ -2043,8 +2060,19 @@ namespace LivingWorld.Testing
             else if (AutoTest.Plan == "normal")
                 yield return commissionTaken ? "commission: the merchant for the accepted order is missing" : "commission SKIP: no merchant order to accept";
             if (audienceResult == "FAILED") yield return "ruler audience: accepting the proposal had no effect";
-            // The audience letter is only checked in plan normal.
-            if (AutoTest.Plan == "normal" && Figures.StatRulerVisits > 0 && !audienceTested) yield return "a ruler visited but no audience letter came";
+            // The audience letter is only checked in plan normal. A gift visit whose treasury cannot pay its gift skips
+            // the letter on purpose (RulerAudience.Open): that documented skip passes as INFO with its reason, any other
+            // no-letter case fails.
+            if (AutoTest.Plan == "normal" && Figures.StatRulerVisits > 0 && !audienceTested)
+            {
+                string skip = RulerAudience.TestLastSkip;
+                if (skip == RulerAudience.SkipGiftEmptyTreasury)
+                    Log.Message($"[LivingWorld:test] ruler visit(s) without an audience letter: documented skip '{skip}'");
+                else if (skip != null)
+                    yield return $"a ruler visited but no audience letter came (Open skipped: {skip})";
+                else
+                    yield return "a ruler visited but no audience letter came";
+            }
             int stories = 0, told = 0;
             foreach (IncidentContext ctx in LivingWorldComponent.Instance.contexts)
                 if (ctx.story != 0)

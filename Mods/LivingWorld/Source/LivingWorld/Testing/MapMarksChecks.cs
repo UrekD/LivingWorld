@@ -40,12 +40,8 @@ internal static class MapMarksChecks
     // (full keyed name, the row text it must resolve to, the party icon the composed row must paint; default = none)
     private static readonly (string Key, string Text, MovementKind Icon)[] Rows =
     {
-        (Prefix + "_GStop",      "Stopped groups (square ring)",                   default),
-        (Prefix + "_StopWar",    "War bands and raiders: camped or besieging",     MovementKind.WarBand),
-        (Prefix + "_StopMerchant", "Merchants: waiting with a caravan",            MovementKind.Merchants),
-        (Prefix + "_StopTribute", "Tribute: holding",                              MovementKind.Tribute),
-        (Prefix + "_StopKin",    "Kin, visitors and pilgrims: holding",            MovementKind.Visitors),
-        (Prefix + "_StopOther",  "All others: idle or paused",                     default),
+        // v0.5 relation markers: the retired shape hints (square-ring stops, the pennant, the rim hues) are gone from
+        // the composed legend, so they are no longer pinned here.
         (Prefix + "_GOrders",    "Orders",                                         default),
         (Prefix + "_OrderOut",   "Outbound: travelling toward a destination",      default),
         (Prefix + "_OrderIn",    "Inbound: returning home",                        default),
@@ -53,8 +49,6 @@ internal static class MapMarksChecks
         (Prefix + "_Ribbon",     "Trade ribbon: traffic between towns, not a travelled path", default),
         (Prefix + "_OldBattle",  "Old battle: a past fight, not a live siege",     default),
         (Prefix + "_GRelations", "Relations",                                      default),
-        (Prefix + "_Contrast",   "Similar hues stay distinct by icon and shape",   default),
-        (Prefix + "_Pennant",    "A pennant marks a group returning",              default),
         (Prefix + "_Labels",     "Traveller, visitor and pilgrim are told apart by role", default),
         (Prefix + "_Scar",       "A scar is a past defeat that fades, not a current siege", default),
         (Prefix + "_Outpost",    "An outpost keeps its tile; it is never NPC stock", default),
@@ -325,7 +319,6 @@ internal static class MapMarksChecks
                 var siegeRim = (Color32)SiegeRimField.GetValue(null);
                 Require(!hostileRim.Equals(friendlyRim) && !hostileRim.Equals(siegeRim) && !friendlyRim.Equals(siegeRim), "A7: relation rims must be distinct");
                 var merchantFill = MovementOverlay.Colour(MovementKind.Merchants);
-                var tributeFill = MovementOverlay.Colour(MovementKind.Tribute);
                 Require(!hostileRim.Equals(merchantFill) && !friendlyRim.Equals(merchantFill) && !siegeRim.Equals(merchantFill), "A7: rims must not reuse the kind fill");
 
                 void View(string when, MovementScale scale)
@@ -347,38 +340,20 @@ internal static class MapMarksChecks
                     Require(S.Entries[besiegerIdx].Kind == MovementKind.Siege && S.Entries[besiegerIdx].Status == MovementStatus.Besieging, $"{when}: siege role/stop");
                     Require(S.Entries[camperIdx].Kind == MovementKind.Bandits && S.Entries[camperIdx].Status == MovementStatus.Camped, $"{when}: camped role/stop");
                     Require(S.Entries[strangerIdx].Kind == MovementKind.Merchants && S.Entries[strangerIdx].Status == MovementStatus.Outbound, $"{when}: private-goal stranger role/stop");
-                    // Recognition at this zoom: rim per player relation at equal kind fill; pennant on the return leg.
-                    List<Color32> Ring(int index)
+                    // v0.5 relation markers: the public rings retire (the marks are drawn via RelationMarks instead);
+                    // every staged row keeps its range, dashes and dot and draws no ring vertices. The rim colours and
+                    // the pennant shape survive only in the dev-mode diagnostics and on the emphasised row —
+                    // MovementChecks.Emphasis pins the siege rim there.
+                    void NoRing(int index, string what)
                     {
-                        var r = G.Ranges.Single(x => !x.Debug && x.Row == index);
-                        Require(r.MarkerVertices > 0, $"{when}: row {index} drew no ring");
-                        return G.Colours.GetRange(r.FirstVertex, r.MarkerVertices);
+                        // v0.5 round 2: a retired row may carry no range at all (ranges exist for dashes/dots and for
+                        // dev/emphasis rings only); the default struct's zero vertices then prove no ring too.
+                        var r = G.Ranges.FirstOrDefault(x => !x.Debug && x.Row == index);
+                        Require(r.MarkerVertices == 0, $"{when}: {what} still draws a public ring (retired by v0.5 relation markers)");
                     }
-                    var allyRing = Ring(allyIdx);
-                    var hostileRing = Ring(hostileIdx);
-                    Require(hostileRing.Contains(hostileRim) && !hostileRing.Contains(friendlyRim), $"{when}: hostile rim");
-                    Require(allyRing.Contains(friendlyRim) && !allyRing.Contains(hostileRim), $"{when}: allied rim");
-                    Require(Ring(besiegerIdx).Contains(siegeRim), $"{when}: siege rim");
-                    Require(allyRing.Contains(merchantFill) && hostileRing.Contains(merchantFill), $"{when}: relation must not change the kind fill (A7)");
-                    var tributeRing = Ring(tributeIdx);
-                    Require(tributeRing.Contains(tributeFill) && !tributeRing.Contains(merchantFill), $"{when}: tribute keeps its own hue (B6)");
-                    int outbound = G.Ranges.Single(x => !x.Debug && x.Row == allyIdx).MarkerVertices;
-                    int pennant = G.Ranges.Single(x => !x.Debug && x.Row == returningIdx).MarkerVertices;
-                    Require(outbound == 48 && pennant == 12, $"{when}: pennant geometry (B6) expected 48/12, got {outbound}/{pennant}");
-                    // A2: cap the visual radius near the icon footprint; today's far-zoom ring stays untouched.
-                    var origin = surface.Origin;
-                    foreach (var (index, label) in new[] { (allyIdx, "ally"), (returningIdx, "returning") })
-                    {
-                        var row = S.Entries[index];
-                        var center = origin + (row.Position - origin).normalized * (surface.Radius + .22f);
-                        var r = G.Ranges.Single(x => !x.Debug && x.Row == index);
-                        float max = 0;
-                        for (int i = r.FirstVertex; i < r.FirstVertex + r.MarkerVertices; i++)
-                            max = Math.Max(max, Vector3.Distance(G.Vertices[i], center));
-                        float icon = (21.214f * scale.IconFactor + 3f) * scale.UnitsPerUiPoint;
-                        Require(max <= (icon + 9.6f * scale.UnitsPerUiPoint) * 1.04f + 1e-2f,
-                            $"{when}: {label} ring radius not capped (A2): {max} > {(icon + 9.6f * scale.UnitsPerUiPoint) * 1.04f + 1e-2f}");
-                    }
+                    NoRing(allyIdx, "ally"); NoRing(hostileIdx, "hostile"); NoRing(tributeIdx, "tribute");
+                    NoRing(returningIdx, "returning"); NoRing(besiegerIdx, "besieger"); NoRing(camperIdx, "camper");
+                    NoRing(strangerIdx, "stranger");
                     // Missed selections: every staged row still resolves through the mod's click path.
                     foreach (var (party, index) in new[] { (ally, allyIdx), (hostile, hostileIdx), (tribute, tributeIdx),
                         (returning, returningIdx), (besieger, besiegerIdx), (camper, camperIdx), (stranger, strangerIdx) })
@@ -412,13 +387,14 @@ internal static class MapMarksChecks
                 Require(G.Ranges.Count == 0 && G.Batches.Count == 0 && S.Entries.Count == beforeOff, "A5: draw-off must suppress detail only");
                 Read();
 
-                // G9: Quiet limits the extra connector lines; rings, totals and selection stay.
+                // G9: Quiet limits the extra connector lines; totals and selection stay. The public rings are retired
+                // for every detail level (v0.5 relation markers), so quiet keeps no rings either.
                 settings.mapDetail = MapDetailLevel.Quiet;
                 Read();
                 int quietEntries = S.Entries.Count;
                 G.BuildIfChanged(S, Gate(), near);
                 Require(G.Ranges.Where(r => !r.Debug).All(r => r.DashCount == 0 && r.DotVertices == 0), "G9: quiet must suppress connector lines and dots");
-                Require(G.Ranges.Where(r => !r.Debug).All(r => r.MarkerVertices > 0), "G9: quiet must keep the rings");
+                Require(G.Ranges.Where(r => !r.Debug).All(r => r.MarkerVertices == 0), "G9: quiet keeps no public rings (v0.5 retired them)");
                 Require(S.Entries.Count == quietEntries, "G9: quiet must keep the total");
                 Require(S.TryResolve(S.ClickAt(false, S.IndexOf(ally, false)), Gate(), out _), "G9: quiet must keep selection");
 
@@ -438,16 +414,16 @@ internal static class MapMarksChecks
                 int total = 0;
                 foreach (MovementKind k in Enum.GetValues(typeof(MovementKind))) total += S.Count(k);
                 Require(total == S.Entries.Count, "A11/G13: the visible count must equal the drawn list from one sample");
-                // The extra-mark filter: every drawn connector is an obligation or a near-home goal; a distant
-                // public goal keeps its ring and loses the mark (where this world has one).
+                // The extra-mark filter: every drawn connector is an obligation or a near-home goal; a distant public
+                // goal loses the extra mark. The public rings are retired for every row (v0.5 relation markers).
                 G.BuildIfChanged(S, Gate(), near);
                 Require(G.GeometryProblem() == null, G.GeometryProblem());
                 int dropped = 0;
                 for (int i = 0; i < S.Entries.Count; i++)
                 {
                     var row = S.Entries[i];
-                    var range = G.Ranges.Single(x => !x.Debug && x.Row == i);
-                    Require(range.MarkerVertices > 0, $"fix 06: every row keeps its ring under colony focus (row {i})");
+                    var range = G.Ranges.FirstOrDefault(x => !x.Debug && x.Row == i);
+                    Require(range.MarkerVertices == 0, $"fix 06: colony focus keeps the row but the public rings are retired (row {i})");
                     bool keeps = (bool)keepsExtra.Invoke(S, new object[] { row });
                     if (!row.Destination.Valid)
                         Require(range.DashCount == 0, $"fix 06: a row without a public goal draws no connector (row {i})");
@@ -750,8 +726,10 @@ internal static class MapMarksChecks
                 Require(G.Batches.All(b => b.Vertices <= 40000), $"crowd-gate: {level} batch budget");
                 Require(G.Batches.Count <= 8 && G.PublicBatches <= 4,
                     $"crowd-gate: {level} draw-call budget batches={G.Batches.Count} public={G.PublicBatches}");
-                Require(G.Ranges.Count(r => !r.Debug) >= S.Entries.Count / 2,
-                    $"crowd-gate: {level} must keep the public list in range ({G.Ranges.Count(r => !r.Debug)}/{S.Entries.Count})");
+                // v0.5 round 2: the public rings are retired, so a range exists only for a connector line/dot row or a
+                // dev/emphasis ring. The budget now bounds ranges by the public list instead of requiring one per row.
+                Require(G.Ranges.Count(r => !r.Debug) <= S.Entries.Count,
+                    $"crowd-gate: {level} geometry ranges must stay within the public list ({G.Ranges.Count(r => !r.Debug)}/{S.Entries.Count})");
                 Require(G.Vertices.Count <= S.Entries.Count * 148 + 64,
                     $"crowd-gate: {level} vertex budget ({G.Vertices.Count} > {S.Entries.Count * 148 + 64})");
                 Log.Message($"{Tag}crowd-gate {level}: entries={S.Entries.Count} vertices={G.Vertices.Count} batches={G.Batches.Count} public={G.PublicBatches}");
@@ -944,16 +922,16 @@ internal static class MapMarksChecks
             int idx = S.IndexOf(stranger, false);
             Require(idx >= 0, "phase-flip: the staged party is missing from the public sample");
             Require(G.BuildIfChanged(S, gate, near), "phase-flip: the first build must run");
-            int outbound = G.Ranges.Single(x => !x.Debug && x.Row == idx).MarkerVertices;
-            Require(outbound == 48, $"phase-flip: the outbound leg is a ring (expected 48, got {outbound})");
+            int outbound = G.Ranges.FirstOrDefault(x => !x.Debug && x.Row == idx).MarkerVertices;
+            Require(outbound == 0, $"phase-flip: the outbound leg draws no public ring (v0.5 retired them, got {outbound})");
             stranger.phase = PartyPhase.Returning;
             S.Refresh(gate, ++time);
             Require(S.Entries[idx].Status == MovementStatus.Returning, "phase-flip: the leg must read as returning");
             Require(G.BuildIfChanged(S, gate, near),
                 "fix 21: a phase flip between two moving statuses must rebuild the geometry (the key missed the pennant)");
-            int pennant = G.Ranges.Single(x => !x.Debug && x.Row == idx).MarkerVertices;
-            Require(pennant == 12, $"phase-flip: the return leg must paint the pennant (expected 12, got {pennant})");
-            Log.Message($"{Tag}phase-flip: the fixed-position phase flip repainted {outbound} -> {pennant} vertices");
+            int pennant = G.Ranges.FirstOrDefault(x => !x.Debug && x.Row == idx).MarkerVertices;
+            Require(pennant == 0, $"phase-flip: the return leg draws no public ring either (v0.5 retired them, got {pennant})");
+            Log.Message($"{Tag}phase-flip: the fixed-position phase flip rebuilt with no public ring ({outbound} -> {pennant} vertices)");
         });
     }
 

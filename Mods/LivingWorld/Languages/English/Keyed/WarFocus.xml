@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_WarFocus_Button>Focus</LW_WarFocus_Button>
+  <LW_WarFocus_ButtonTip>What the world retains of this war: its recorded events, the towns attacked more than once, who wants a town back and who holds it now.</LW_WarFocus_ButtonTip>
+  <LW_WarFocus_Title>{0} vs {1}: what is retained</LW_WarFocus_Title>
+  <LW_WarFocus_None>No events could be matched to this war.</LW_WarFocus_None>
+  <LW_WarFocus_Event>{0}: {1}</LW_WarFocus_Event>
+  <LW_WarFocus_Repeated>{0} attacked {1} times on record.</LW_WarFocus_Repeated>
+  <LW_WarFocus_RepeatedGone>Historical location: {0} attacked {1} times on record.</LW_WarFocus_RepeatedGone>
+  <LW_WarFocus_DatedChange>Dated record: {0} changed hands on {1}.</LW_WarFocus_DatedChange>
+  <LW_WarFocus_Claim>{0} wants {1} back (a documented dispute).</LW_WarFocus_Claim>
+  <LW_WarFocus_Owner>{0} holds {1} now.</LW_WarFocus_Owner>
+  <LW_WarFocus_Relief>The colony broke {0} of this war on record.</LW_WarFocus_Relief>
+  <LW_WarFocus_Sieges_One>{0} siege</LW_WarFocus_Sieges_One>
+  <LW_WarFocus_Sieges>{0} sieges</LW_WarFocus_Sieges>
+  <LW_WarFocus_Battles_One>{0} battle</LW_WarFocus_Battles_One>
+  <LW_WarFocus_Battles>{0} battles</LW_WarFocus_Battles>
+  <LW_WarFocus_Attacks_One>{0} settlement attack</LW_WarFocus_Attacks_One>
+  <LW_WarFocus_Attacks>{0} settlement attacks</LW_WarFocus_Attacks>
+  <LW_WarFocus_Gap>The war counts {0}. The chronicle retains {1} on record.</LW_WarFocus_Gap>
+  <LW_WarFocus_Ended>Ended: {0}</LW_WarFocus_Ended>
+  <LW_WarFocus_NoEnd>No end account survived for this war.</LW_WarFocus_NoEnd>
+</LanguageData>

@@ -65,7 +65,7 @@ public partial class Page_Factions
         return caption.Translate(date).Resolve() + body;
     }
 
-    private static string CurrentRulerLine(LivingWorldComponent comp, FactionState state)
+    internal static string CurrentRulerLine(LivingWorldComponent comp, FactionState state)
     {
         var leader = state.faction.leader;
         if (leader?.Name == null) return null;

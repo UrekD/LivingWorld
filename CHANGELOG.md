@@ -5,21 +5,70 @@ versions follow [SemVer](https://semver.org/) (minor = feature release, patch = 
 
 ## [Unreleased]
 
-### Known issues in 0.4.0
-- Early in a game, a tiny raid (even a single raider) can make its leader a named warlord, so several "warlords" appear
-  within the first weeks and Legends fills with their deeds. Fix planned for 0.5.
-- Small raids still march across the world map as visible war bands, which makes a one-raider raid look larger than it is.
-- With Hospitality 1.1.8 or newer, Living World's visitor-invitation adapter switches itself off (a warning in the log);
-  invitations through Hospitality guests are unavailable until the compatibility fix.
-- Fighter requests from visitors do not yet say how many days the colonist will be away.
+## [0.5.0] - 2026-12-20
 
-### Planned for 0.5
-- Following a war on the map (war focus), counting and cycling groups that share a tile, road upkeep on a selected road,
-  search in the mod settings.
-- Map detail reachable from the world-map overlay menu; clear friendly and enemy marks on world groups (three styles,
-  can be switched off) replacing the coloured rings; smoother movement of marks; a movable legend; new icons for town
-  commands and the overlay menu.
-- Compatibility: Living World leaves Empire Refactored's colonies alone.
+### Added
+- Frontier expeditions (experimental, off by default): prosperous factions scout far land 30–80 tiles out and,
+  on a good report, send settler columns to found towns under the ordinary settler rules.
+- A faction's card (*Profile* on a Factions row, in the *Diplomacy* header and on a war's names): its origin, its
+  recorded rulers with how each came to power, its foremost enemy over the wars on record and its largest town, each
+  fact dated and "not recorded" where the chronicle has lost it. Wars on record are the active ones and those that
+  ended within three years, and the card prints that window.
+- The focus of one war (*Focus* on a Wars row): the events the chronicle keeps for it in order, the towns it attacked
+  more than once, the town named in the war's cause and who holds it now, relief the colony is credited for breaking,
+  and the gap where the war counts battles no entry shows. A war whose end account did not survive says so. Reading it
+  changes nothing: no new field on a war, and every saved war reads as before.
+- War reasons say why: a grudge war reads "an old grudge against X (most recently, they plundered Y)" when the
+  grievance was written as something they did; first-person or foreign-language reasons keep the plain label, and
+  saved wars keep their text. The Wars page row tooltip adds the declaration date, the declaration as the chronicle
+  told it and what each side now holds against the other.
+- Groups that share a world-map tile are counted ("N groups on this tile") and can be cycled one by one; the
+  selection moves to the next group on the tile.
+- A selected road stretch shows its upkeep in the town's *Living world* tab: the towns and road contracts behind
+  the link, the crew phase it is in, and whether it is a world road, shared, mixed or wearing down.
+- The mod settings are searchable: type to filter by translated name, and a row explains when a feature is
+  unavailable because a prerequisite or another mod is switched off.
+- *Map detail* is reachable from the world-map overlay menu as well, beside the overlay modes, with a reset.
+- Trades build friendships: completing a trade with a visiting merchant records the silver that settled and makes
+  your colonist someone the merchant greets on later visits. Gifts do not count as trades, and *Notable people*
+  being off writes nothing.
+
+### Changed
+- Groups on the move show your relation to their faction with a mark beside the group instead of the coloured ring
+  outline: three styles (badges, signs, underlines) plus off, switchable under *Group relation marks* in the
+  settings. Only friendly and hostile groups are marked; neutral, unknown and hidden owners get no mark. Display
+  only — it never changes news, counts or the simulation. The emphasis ring of a Region-row jump and the
+  Development-mode diagnostics keep their rings.
+- The overlay legends can be moved (drag the title row) and the movement legend resized (corner grip); the
+  placement is remembered, clamped to the screen, and has a reset button in the settings.
+- New icons for town commands, the overlay menu and the movement legend (41 textures, wired at the command sites,
+  the overlay menu's leading column and the legend's flight headers).
+
+### Fixed
+- Tiny early raids no longer mint named warlords: a band crowns a town's first warlord only with at least three
+  fighters and enough raid points (3 fighters / 300 points by default). An existing warlord still leads and swaps.
+- Fighter requests from visitors say how many days the colonist will be away, as the dispatch estimates the walk;
+  it says so plainly when no number can be made.
+- Marks and rings follow their group every frame, so they no longer jump between position samples (the reported
+  close-zoom jitter).
+- Living World active twice (a local copy and the Workshop copy, both enabled) is caught at startup: one loud
+  error naming both folders and a one-time main-menu dialog. Keep one copy; if it happened, disable one and reload
+  the save without saving in between.
+- Empire Refactored player colonies are left alone: their faction rows stay out of the world simulation indexes
+  and no ruler simulation runs on Empire's faction.
+
+### Known issues in 0.5.0
+- With Hospitality 1.1.8 or newer, Living World's visitor-invitation adapter switches itself off (a warning in the
+  log); invitations through Hospitality guests are unavailable until the compatibility fix planned for 0.5.1.
+- Small raids still march across the world map as visible war bands, which makes a one-raider raid look larger
+  than it is (the warlord part above is fixed).
+- A war whose cause was shared with a joined war can stay ambiguous after the joined war's record is pruned
+  (display only; the war itself is unaffected).
+- The duplicate-install warning can show the folder names with changed capitalisation (cosmetic).
+
+### Planned for 0.6
+- User experience, balance and player enjoyment rather than big new features: clearer marks, legend and settings,
+  fewer and better news items, a pass over war and raid balance, and small raids shown as raiding parties.
 
 Plans can change; this list says what is being worked on, not a promise.
 

@@ -50,7 +50,6 @@ namespace LivingWorld.Testing
 
         // C5b.
         private static long peakParties;
-        private static int peacefulOver;
 
         // C1/C2 scratch.
         private static readonly List<PlanetTile> legal30 = new List<PlanetTile>();
@@ -148,7 +147,10 @@ namespace LivingWorld.Testing
             {
                 int count = WorldParty.All.Count;
                 if (count > peakParties) peakParties = count;
-                if (count > PartyBudget.PeacefulCeiling(LivingWorldMod.Settings.maxParties)) peacefulOver++;
+                // R6: total occupancy is reported, not judged — political parties (settlers, war bands, envoys)
+                // lawfully fill the map past the peaceful ceiling up to the npc cap. The peaceful invariant is
+                // enforced at dispatch (PartyBudget.CanLaunchPeaceful stops at the ceiling) and reported as
+                // StatPeacefulChecks (checks passed, N7); the old all-party sample counter counted legal political admissions.
                 if (!day30Done && !SimClock.InHistory && Find.TickManager.TicksGame >= 30 * GenDate.TicksPerDay)
                 {
                     day30Done = true;
@@ -537,8 +539,6 @@ namespace LivingWorld.Testing
             try { C5bEnd(); }
             catch (Exception e) { NoteFailure("c5b end", e); }
             if (censusProblem != null) problems.Add(censusProblem);
-            if (peacefulOver > 0)
-                problems.Add($"c5b peacefulOver={peacefulOver}: the census launches nothing; the harness left the peaceful budget");
             return problems;
         }
 
@@ -569,7 +569,7 @@ namespace LivingWorld.Testing
         {
             int launched(string defName) => WorldParty.StatLaunchedBy.TryGetValue(defName, out int v) ? v : 0;
             Report($"when=end c5b peakParties={peakParties} peacefulCeiling={PartyBudget.PeacefulCeiling(LivingWorldMod.Settings.maxParties)} " +
-                $"peacefulOver={peacefulOver} warBandLaunches={launched(LWPartyDefOf.LW_WarBand.defName)} " +
+                $"peacefulChecksPassed={PartyBudget.StatPeacefulChecks} warBandLaunches={launched(LWPartyDefOf.LW_WarBand.defName)} " +
                 $"envoyLaunches={launched(LWPartyDefOf.LW_Envoy.defName)} settlerLaunches={launched(LWPartyDefOf.LW_Settlers.defName)} " +
                 $"statPathMsPeak={WorldParty.StatPathMsPeak:F2} pathBudgetStops={WorldParty.StatPathBudgetStops} " +
                 $"queuePeak={WorldParty.StatPathQueuePeak}");

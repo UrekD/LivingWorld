@@ -10,3 +10,6 @@ The v0.3.0 fixture spells out the new `banditCampFrequency` default (1×). A nor
 The v0.2.0 fixture covers loading with that key absent.
 
 The v0.3.1 fixture has the same keys as v0.3.0 (v0.3.1 added no setting; only the developer range of `historyYears` grew to 550).
+
+The v0.4.0 fixture adds the keys v0.4.0 introduced: `mapDetail` (always saved; 1 = Quiet, a player choice that must survive) and one of
+the new report toggles switched on (`showRoadHistory`); `showRobberyReports` and `showVisitorRecalls` stay at their default (absent).

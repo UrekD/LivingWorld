@@ -265,5 +265,8 @@
     <npcRoadRangeBonus>6</npcRoadRangeBonus>
     <reservedForPolitics>10</reservedForPolitics>
     <pathBudgetMs>3</pathBudgetMs>
+    <!-- Figures (People/Figures.cs): the smallest band that crowns a town's first warlord; a smaller band arrives without crowning anyone. 3 fighters / 300 raid points separates tiny early raids from real war parties. -->
+    <warlordMinFighters>3</warlordMinFighters>
+    <warlordMinPoints>300</warlordMinPoints>
   </LivingWorld.LivingWorldTuningDef>
 </Defs>

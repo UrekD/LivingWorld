@@ -7,4 +7,16 @@
   <LW_Traces_RoadSupported>Supported by a route</LW_Traces_RoadSupported>
   <LW_Traces_RoadNeglected>Neglected at last check</LW_Traces_RoadNeglected>
   <LW_Traces_RoadUnknown>Maintainer unknown</LW_Traces_RoadUnknown>
+  <!-- v0.5 (roadmap 5.4): upkeep of one selected stretch. Only the facts the link line above does not carry: the
+       maintainer itself is line 1's business, so a stretch line 1 already states gets no second line here. -->
+  <LW_Traces_RoadUpkeep_Player>Does not wear — laid by your caravan</LW_Traces_RoadUpkeep_Player>
+  <LW_Traces_RoadUpkeep_Decaying>Decaying, no active maintenance</LW_Traces_RoadUpkeep_Decaying>
+  <LW_Traces_RoadUpkeep_Shared>Multiple maintainers</LW_Traces_RoadUpkeep_Shared>
+  <LW_Traces_RoadUpkeep_Mixed>Some maintenance claims are inactive</LW_Traces_RoadUpkeep_Mixed>
+  <LW_Traces_RoadUpkeep_Replaced>Road differs from the record</LW_Traces_RoadUpkeep_Replaced>
+  <LW_Traces_RoadCrew_Rest>Crew resting</LW_Traces_RoadCrew_Rest>
+  <LW_Traces_RoadCrew_Travel>Crew travelling</LW_Traces_RoadCrew_Travel>
+  <LW_Traces_RoadCrew_Work>Crew working</LW_Traces_RoadCrew_Work>
+  <LW_Traces_RoadCrew_Wait>Crew waiting for materials</LW_Traces_RoadCrew_Wait>
+  <LW_Traces_RoadContract_Recorded>Recorded while the {0}–{1} road contract was open</LW_Traces_RoadContract_Recorded>
 </LanguageData>

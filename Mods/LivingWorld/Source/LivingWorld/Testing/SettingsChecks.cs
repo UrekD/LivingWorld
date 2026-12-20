@@ -26,6 +26,28 @@ internal static class SettingsChecks
     private static readonly HashSet<string> completed = new();
     internal static readonly float Maximum = (float)(AccessTools.Field(typeof(LivingWorldSettings), "BanditCampFrequencyMax")?.GetRawConstantValue() ?? 3f);
     private static readonly float[] factors = new[] { 0, .5f, 1, 1.25f, 2, 3 }.Where(m => m <= Maximum).ToArray();
+    // v0.5 5.5 (roadmap G10/G11/I13): the new search, inactive-reason and integration members, found by name.
+    private static readonly Type SearchType = AccessTools.TypeByName("LivingWorld.SettingsSearch");
+    private static readonly MethodInfo SearchMatches = AccessTools.Method(SearchType, "Matches");
+    private static readonly MethodInfo SearchShown = AccessTools.Method(SearchType, "Shown");
+    private static readonly MethodInfo SearchMatchCount = AccessTools.Method(SearchType, "MatchCount");
+    private static readonly MethodInfo SearchIndex = AccessTools.Method(SearchType, "Index");
+    private static readonly MethodInfo SearchInvalidate = AccessTools.Method(SearchType, "Invalidate");
+    private static readonly MethodInfo SearchKeys = AccessTools.Method(SearchType, "Keys");
+    private static readonly MethodInfo SearchBindingOf = AccessTools.Method(SearchType, "BindingOf");
+    private static readonly MethodInfo SearchLabelOf = AccessTools.Method(SearchType, "LabelOf");
+    private static readonly MethodInfo SearchGate = AccessTools.Method(SearchType, "Gate");
+    private static readonly MethodInfo SearchGateArgument = AccessTools.Method(SearchType, "GateArgument");
+    private static readonly MethodInfo SearchReasonText = AccessTools.Method(SearchType, "ReasonText");
+    private static readonly MethodInfo SearchStoredChoice = AccessTools.Method(SearchType, "StoredChoice");
+    private static readonly MethodInfo SearchIntegrationNote = AccessTools.Method(SearchType, "IntegrationNote");
+    private static readonly MethodInfo SearchNoneText = AccessTools.Method(SearchType, "NoneText");
+    private static readonly Type LifeType = typeof(LifeChecks);
+    private static readonly MethodInfo CensusSample = AccessTools.Method(LifeType, "FollowTickSample", new[] { typeof(ChronicleLog) });
+    private static readonly MethodInfo CensusLetters = AccessTools.Method(LifeType, "FollowTickLetters", new[] { typeof(ChronicleLog) });
+    private static readonly MethodInfo CensusBar = AccessTools.Method(LifeType, "VerdictBar");
+    private static readonly MethodInfo CensusReplay = AccessTools.Method(LifeType, "ReplayDelivered");
+    private static readonly MethodInfo SearchAdapterLines = AccessTools.Method(SearchType, "AdapterLines");
     private static LivingWorldSettings Settings => LivingWorldMod.Stored;
     private static LivingWorldTuningDef Tune => Tuning.T;
     private static int Now => Find.TickManager.TicksGame;
@@ -50,13 +72,18 @@ internal static class SettingsChecks
             Case("settings-camp-rate", () => WithWorld(Rate));
             Case("settings-camp-caps", () => WithWorld(Caps));
             Case("settings-camp-lifecycle", () => WithWorld(Lifecycle));
+            Case("settings-search", Search);
+            Case("settings-inactive", Inactive);
+            Case("settings-integration", Integration);
+            Case("settings-search-alloc", SearchAlloc);
+            Case("follow-census", FollowCensus);
             if (cost)
                 Case("settings-camp-caps-cost", () => WithWorld(Cost));
         });
         RequireRoundTrip(() => CheckClean("before save"), CheckSave);
         AutoTest.Checks.Add(() =>
         {
-            foreach (string name in new[] { "history-years", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle" })
+            foreach (string name in new[] { "history-years", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle", "settings-search", "settings-inactive", "settings-integration", "settings-search-alloc", "follow-census" })
                 Expect(completed.Contains(name), "missing " + name);
             if (cost) Expect(completed.Contains("settings-camp-caps-cost"), "missing settings-camp-caps-cost");
             return Results();
@@ -74,6 +101,397 @@ internal static class SettingsChecks
         Expect(completed.Contains("settings-before-save"), "missing settings-before-save");
         Expect(completed.Contains("settings-reload"), "missing settings-reload");
         return problems;
+    }
+
+    // v0.5 5.5: the search, inactive-reason and integration members must exist for the cases below to mean anything.
+    private static bool SearchApi()
+    {
+        bool ok = SearchType != null && SearchMatches != null && SearchShown != null && SearchMatchCount != null
+            && SearchIndex != null && SearchInvalidate != null && SearchKeys != null && SearchBindingOf != null && SearchLabelOf != null
+            && SearchGate != null && SearchGateArgument != null && SearchReasonText != null && SearchStoredChoice != null
+            && SearchIntegrationNote != null && SearchNoneText != null;
+        Expect(ok, "missing LivingWorld.SettingsSearch members");
+        return ok;
+    }
+
+    // SS1 (G10): type, alias, clear, empty result, DLC-absent rows; the label index is cached by language and carries the binding.
+    private static void Search()
+    {
+        if (!SearchApi()) return;
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Roads", "road" }), "type: 'road' misses Roads");
+        Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Roads", "qzxv" }), "type: noise matches Roads");
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCamps", "pirate" }), "alias: 'pirate' misses Bandit camps");
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Faiths", "ideology" }), "alias: 'ideology' misses Faiths");
+        string[] keys = (string[])SearchKeys.Invoke(null, null);
+        int count = (int)SearchMatchCount.Invoke(null, new object[] { "" });
+        Expect(count == keys.Length, $"empty query shows {count} of {keys.Length}");
+        foreach (string key in keys)
+            Expect((bool)SearchShown.Invoke(null, new object[] { key, "" }), "empty query hides " + key);
+        Expect((int)SearchMatchCount.Invoke(null, new object[] { "   " }) == count, "blank query filters");
+        Expect((int)SearchMatchCount.Invoke(null, new object[] { "qzxv-no-such-setting" }) == 0, "noise matches something");
+        Expect(!((string)SearchNoneText.Invoke(null, new object[] { "qzxv-no-such-setting" })).NullOrEmpty(), "empty-result text missing");
+        Expect(keys.Contains("LW_Settings_Faiths") && keys.Contains("LW_Settings_Xenotypes"), "DLC rows missing from the index");
+        bool ideo = ModsConfig.IdeologyActive, bio = ModsConfig.BiotechActive;
+        string ideoSuffix = " (" + "LW_Settings_NeedsDlc".Translate("Ideology").Resolve() + ")";
+        string bioSuffix = " (" + "LW_Settings_NeedsDlc".Translate("Biotech").Resolve() + ")";
+        Expect((string)SearchLabelOf.Invoke(null, new object[] { "LW_Settings_Faiths" }) == (ideo ? "LW_Settings_Faiths".Translate().Resolve() : "LW_Settings_Faiths".Translate().Resolve() + ideoSuffix),
+            "Faiths label does not follow the Ideology state the window shows");
+        Expect((string)SearchLabelOf.Invoke(null, new object[] { "LW_Settings_Xenotypes" }) == (bio ? "LW_Settings_Xenotypes".Translate().Resolve() : "LW_Settings_Xenotypes".Translate().Resolve() + bioSuffix),
+            "Xenotypes label does not follow the Biotech state the window shows");
+        object first = SearchIndex.Invoke(null, null);
+        Expect(ReferenceEquals(first, SearchIndex.Invoke(null, null)), "index not cached between draws");
+        SearchInvalidate.Invoke(null, null);
+        Expect(!ReferenceEquals(first, SearchIndex.Invoke(null, null)), "index not rebuilt after invalidate");
+        // R9: the cache must follow the language change on its own (no explicit invalidation here).
+        LoadedLanguage other = LanguageDatabase.AllLoadedLanguages.FirstOrDefault(l => !ReferenceEquals(l, LanguageDatabase.activeLanguage));
+        if (other == null)
+            Record("language invalidation skipped: only one language is loaded");
+        else
+        {
+            LoadedLanguage saved = LanguageDatabase.activeLanguage;
+            object current = SearchIndex.Invoke(null, null); // F5: the real current index, for the consecutive comparisons below
+            try
+            {
+                LanguageDatabase.activeLanguage = other;
+                object swapped = SearchIndex.Invoke(null, null);
+                Expect(!ReferenceEquals(swapped, current), "index not rebuilt on the language change");
+                string label = (string)SearchLabelOf.Invoke(null, new object[] { "LW_Settings_Economy" });
+                Expect(!label.NullOrEmpty() && label == "LW_Settings_Economy".Translate().Resolve(), "label did not resolve in the switched language");
+                string token = label.Split(' ').FirstOrDefault(t => t.Length > 3)?.Trim('.', ',', ':') ?? "";
+                Expect(token.Length <= 3 || (bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Economy", token }), "a word of the switched-language label does not match");
+            }
+            finally { LanguageDatabase.activeLanguage = saved; }
+            // F5: compare consecutive real indexes — the old check compared against `first`, which the invalidate
+            // had already retired, so a restore handing back the swapped list would have passed it.
+            Expect(!ReferenceEquals(SearchIndex.Invoke(null, null), current), "index not rebuilt when the language returns");
+        }
+        // R5: the window draws formatted labels (the digest days, the bandit-camp child, the live party cap);
+        // the search must match what is on screen, not the raw {0} template. Changing values stay out of the cache.
+        int savedDigest = LivingWorldMod.Stored.digestDays;
+        try
+        {
+            LivingWorldMod.Stored.digestDays = 5;
+            Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "digest every 5" }), "the formatted digest label is missed");
+            Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "digest every 6" }), "a stale digest value still matches");
+        }
+        finally { LivingWorldMod.Stored.digestDays = savedDigest; }
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCamps", "bandit camp frequency" }), "the bandit-camp child label is missed");
+        if (Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null)
+            Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_MaxParties", "(now" }), "the live party-cap label is missed");
+        // F4: a formatted row matches against its live text and aliases only — the '{0}' placeholder of the cached
+        // template is never a match; the separate camp parent label stays.
+        Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "0" }), "the digest template's {0} placeholder matches a digit query");
+        Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "{0}" }), "the placeholder itself matches a query");
+        Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_MaxParties", "{0}" }), "the party-cap template's placeholder matches a query");
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCamps", "bandit camps" }), "the camp parent label is lost");
+        // R9: a translated label word no alias carries must still match the row (labels, not only aliases).
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Tributaries", "conquered" }), "a label word with no alias does not match Tributasies");
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_QuestsReadWorld", "world" }), "a label word with no alias does not match QuestsReadWorld");
+        foreach (string key in keys)
+        {
+            string binding = (string)SearchBindingOf.Invoke(null, new object[] { key });
+            Expect(!binding.NullOrEmpty() && typeof(LivingWorldSettings).GetMember(binding).Length > 0, $"binding '{binding}' for {key} is not a setting member");
+        }
+    }
+
+    // SS2 (G11): the reason appears exactly when the gate is closed and vanishes when it opens; the stored choice behind it.
+    private static void Inactive()
+    {
+        if (!SearchApi()) return;
+        var s = new LivingWorldSettings(); // defaults: every subsystem on, letters on digest
+        // DLC gates through the existing capability flags (Core/Dlc.cs reads the same ones).
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Faiths", s, false, true, false }) == 1, "Faiths without Ideology is not Dlc-gated");
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Faiths", s, true, true, true }) == 1, "Faiths in classic mode is not Dlc-gated");
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Faiths", s, true, true, false }) == 0, "open Faiths is gated");
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Xenotypes", s, true, false, false }) == 1, "Xenotypes without Biotech is not Dlc-gated");
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Xenotypes", s, true, true, false }) == 0, "open Xenotypes is gated");
+        // Prerequisite gates: toggle the prerequisite setting off and on around the check.
+        foreach (var (key, set) in new (string, System.Action<LivingWorldSettings, bool>)[]
+                 {
+                     ("LW_Settings_RoadContracts", (x, on) => { x.roads = on; x.simulateEconomy = on; }),
+                     ("LW_Settings_HireBands", (x, on) => { x.simulateDiplomacy = on; x.worldParties = on; x.simulateWarfare = on; }),
+                 })
+        {
+            set(s, false);
+            Expect((int)SearchGate.Invoke(null, new object[] { key, s, true, true, false }) == 2, key + " with prerequisites off is not Prerequisite-gated");
+            string reason = (string)SearchReasonText.Invoke(null, new object[] { key, s, true, true, false });
+            Expect(!reason.NullOrEmpty(), key + " reason missing while the gate is closed");
+            Expect((string)SearchGateArgument.Invoke(null, new object[] { key, s, true, true, false }) != null, key + " reason argument missing");
+            set(s, true);
+            Expect((int)SearchGate.Invoke(null, new object[] { key, s, true, true, false }) == 0, key + " still gated when open");
+            Expect(SearchReasonText.Invoke(null, new object[] { key, s, true, true, false }) == null, key + " reason persists when open");
+        }
+        // Superseded: a stored value another setting makes inert.
+        s.letterPolicy = LetterPolicy.Off;
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_DigestDays", s, true, true, false }) == 3, "DigestDays with letters off is not Superseded");
+        Expect(!((string)SearchReasonText.Invoke(null, new object[] { "LW_Settings_DigestDays", s, true, true, false })).NullOrEmpty(), "DigestDays reason missing");
+        s.letterPolicy = LetterPolicy.Digest;
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_DigestDays", s, true, true, false }) == 0, "DigestDays gated while letters are on");
+        s.banditCamps = false;
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", s, true, true, false }) == 3, "frequency with camps off is not Superseded");
+        s.banditCamps = true;
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", s, true, true, false }) == 0, "frequency gated while camps are on");
+        // R6: the digest queue is cleared under both non-digest policies, and the reason shows the actual policy.
+        s.letterPolicy = LetterPolicy.All;
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_DigestDays", s, true, true, false }) == 3, "DigestDays under All is not Superseded");
+        string allReason = (string)SearchReasonText.Invoke(null, new object[] { "LW_Settings_DigestDays", s, true, true, false });
+        Expect(allReason != null && allReason.Contains("LW_LetterPolicy_All".Translate().Resolve(), System.StringComparison.OrdinalIgnoreCase), "the DigestDays reason does not show the actual policy");
+        s.letterPolicy = LetterPolicy.Digest;
+        // R6: the prerequisites the subsystems themselves check (TradeRequests, PurchaseOrders, Riders/Bounties,
+        // WarDead), each toggled alone; the stored choice shows behind a closed gate like the other bool rows.
+        foreach (var (key, prereq, set) in new (string, string, System.Action<LivingWorldSettings, bool>)[]
+                 {
+                     ("LW_Settings_QuestsReadWorld", "simulateEconomy", (x, on) => x.simulateEconomy = on),
+                     ("LW_Settings_PurchaseOrders", "simulateEconomy", (x, on) => x.simulateEconomy = on),
+                     ("LW_Settings_PurchaseOrders", "figures", (x, on) => x.figures = on),
+                     ("LW_Settings_Bounties", "figures", (x, on) => x.figures = on),
+                     ("LW_Settings_WarDead", "figures", (x, on) => x.figures = on),
+                     // N2: Abroad is inert unless PlayerDiplomacy.Enabled, which needs diplomacy and world parties.
+                     ("LW_Settings_Abroad", "simulateDiplomacy+worldParties", (x, on) => { x.simulateDiplomacy = on; x.worldParties = on; }),
+                 })
+        {
+            set(s, false);
+            Expect((int)SearchGate.Invoke(null, new object[] { key, s, true, true, false }) == 2, key + " without " + prereq + " is not Prerequisite-gated");
+            Expect(!((string)SearchReasonText.Invoke(null, new object[] { key, s, true, true, false })).NullOrEmpty(), key + " reason missing without " + prereq);
+            set(s, true);
+            Expect((int)SearchGate.Invoke(null, new object[] { key, s, true, true, false }) == 0, key + " still gated with " + prereq + " on");
+            Expect(SearchReasonText.Invoke(null, new object[] { key, s, true, true, false }) == null, key + " reason persists with " + prereq + " on");
+        }
+        // F3: the dependent settings explain their dependency, each switch toggled alone: world parties off stops
+        // NPC visits, walking raids and requested caravans (NpcVisits.GatesOpen via PartyBudget.CanLaunchPeaceful,
+        // Bridge.PartiesAllowed, RequestedTraders.OnOption); economy off also stops NPC visits (GatesOpen).
+        foreach (var (key, prereq, set) in new (string, string, System.Action<LivingWorldSettings, bool>)[]
+                 {
+                     ("LW_Settings_NpcVisitors", "simulateEconomy", (x, on) => x.simulateEconomy = on),
+                     ("LW_Settings_NpcVisitors", "worldParties", (x, on) => x.worldParties = on),
+                     ("LW_Settings_WarBands", "worldParties", (x, on) => x.worldParties = on),
+                     ("LW_Settings_RequestedCaravansWalk", "worldParties", (x, on) => x.worldParties = on),
+                 })
+        {
+            set(s, false);
+            Expect((int)SearchGate.Invoke(null, new object[] { key, s, true, true, false }) == 2, key + " without " + prereq + " is not Prerequisite-gated");
+            Expect(!((string)SearchReasonText.Invoke(null, new object[] { key, s, true, true, false })).NullOrEmpty(), key + " reason missing without " + prereq);
+            set(s, true);
+            Expect((int)SearchGate.Invoke(null, new object[] { key, s, true, true, false }) == 0, key + " still gated with " + prereq + " on");
+            Expect(SearchReasonText.Invoke(null, new object[] { key, s, true, true, false }) == null, key + " reason persists with " + prereq + " on");
+        }
+        s.figures = false;
+        s.purchaseOrders = true;
+        Expect(!((string)SearchStoredChoice.Invoke(null, new object[] { "LW_Settings_PurchaseOrders", s, true, true, false })).NullOrEmpty(), "the stored choice is hidden behind the PurchaseOrders gate");
+        s.purchaseOrders = false;
+        // N4: a grey row has no checkbox, so a stored OFF choice must show too, not only a stored ON one.
+        Expect(!((string)SearchStoredChoice.Invoke(null, new object[] { "LW_Settings_PurchaseOrders", s, true, true, false })).NullOrEmpty(), "the stored off choice is hidden");
+        s.figures = true;
+        // N2: the Abroad stored choice shows behind its closed prerequisite gate like the other bool rows.
+        s.simulateDiplomacy = false;
+        s.abroad = true;
+        Expect(!((string)SearchStoredChoice.Invoke(null, new object[] { "LW_Settings_Abroad", s, true, true, false })).NullOrEmpty(), "the stored choice is hidden behind the Abroad gate");
+        s.simulateDiplomacy = true;
+        // Stored choice: a stored-on bool row whose gate is closed, and never an open gate or an off choice.
+        s.faiths = true;
+        Expect(!((string)SearchStoredChoice.Invoke(null, new object[] { "LW_Settings_Faiths", s, false, true, false })).NullOrEmpty(), "stored choice missing while the gate is closed");
+        Expect(SearchStoredChoice.Invoke(null, new object[] { "LW_Settings_Faiths", s, true, true, false }) == null, "stored choice shown while the gate is open");
+        s.faiths = false;
+        // N4: the DLC-gated grey row hides its checkbox entirely, so the stored OFF choice must show as well.
+        Expect(!((string)SearchStoredChoice.Invoke(null, new object[] { "LW_Settings_Faiths", s, false, true, false })).NullOrEmpty(), "the stored off choice is hidden behind the DLC gate");
+        // N6: the bandit-camp reason must fit the 22 px rectangle the slider reserves; a wrapping translation is
+        // truncated with an ellipsis (the caller carries the full text on the tooltip), never overflowed into the row below.
+        MethodInfo fit = AccessTools.Method(typeof(LivingWorldMod), "FitReason");
+        Expect(fit != null, "missing LivingWorldMod.FitReason");
+        if (fit != null)
+        {
+            GameFont font = Text.Font;
+            Text.Font = GameFont.Tiny;
+            try
+            {
+                var rect = new Rect(0f, 0f, 300f, 22f);
+                string shortReason = "Bandit camps: Off";
+                Expect((string)fit.Invoke(null, new object[] { shortReason, rect }) == shortReason, "a reason that fits is truncated");
+                string longReason = string.Join(" ", Enumerable.Repeat("unusually-long-translation-word", 12));
+                Expect(Text.CalcHeight(longReason, rect.width) > rect.height, "control: the long reason does not overflow the rectangle");
+                string fitted = (string)fit.Invoke(null, new object[] { longReason, rect });
+                Expect(fitted != longReason && Text.CalcHeight(fitted, rect.width) <= rect.height, $"a wrapping reason overflows the rectangle: '{fitted}'");
+            }
+            finally { Text.Font = font; }
+        }
+    }
+
+    // SS3 (I13): the note reuses the cached conflict lines; presence alone proves no conflict, no new warning is added.
+    private static void Integration()
+    {
+        if (!SearchApi()) return;
+        List<string> lines = IncompatibleMods.Lines();
+        Expect(ReferenceEquals(lines, IncompatibleMods.Lines()), "conflict lines not cached");
+        string note = (string)SearchIntegrationNote.Invoke(null, new object[] { lines });
+        Expect(lines.Count == 0 ? !note.NullOrEmpty() : note == null, "integration note does not follow the cached conflict lines");
+        IncompatibleMods.TestActive.Add("rimwar");
+        IncompatibleMods.Invalidate();
+        try
+        {
+            List<string> withConflict = IncompatibleMods.Lines();
+            Expect(withConflict.Count == 1, "fake conflict did not produce a line");
+            Expect(SearchIntegrationNote.Invoke(null, new object[] { withConflict }) == null, "note shown next to a conflict line");
+        }
+        finally
+        {
+            IncompatibleMods.TestActive.Remove("rimwar");
+            IncompatibleMods.Invalidate();
+        }
+        Expect(IncompatibleMods.Lines().Count == lines.Count, "conflict lines not restored");
+        // N1: a FAILED conflict check (null lines) must stay silent — the calm promise belongs to an empty check only.
+        Expect(SearchIntegrationNote.Invoke(null, new object[] { null }) == null, "a failed conflict check shows the calm promise");
+        // R7/N5: the summary keeps the conflict wording scoped to the checks and reports known adapter outcomes
+        // (cached results only, no discovery) for EVERY adapter: an absent or unchecked adapter stays silent, a
+        // ready one adds nothing, a failed one says so.
+        Expect(SearchAdapterLines != null, "missing SettingsSearch.AdapterLines");
+        if (SearchAdapterLines != null)
+        {
+            string Line(string noteKey, bool expected, bool? active) =>
+                (string)SearchAdapterLines.Invoke(null, new object[] { new (string, bool, bool?)[] { (noteKey, expected, active) } });
+            Expect(Line("LW_Settings_Integration_CeAmmo", true, false) != null, "a known CE ammo limitation is not reported");
+            Expect(Line("LW_Settings_Integration_CeStrength", true, false) != null, "a known CE strength limitation is not reported");
+            Expect(Line("LW_Settings_Integration_Wtl", true, false) != null, "a known WTL limitation is not reported");
+            Expect(Line("LW_Settings_Integration_Kcsg", true, false) != null, "a known KCSG limitation is not reported");
+            Expect(Line("LW_Settings_Integration_Wtl", false, false) == null, "an absent adapter is reported as a limitation");
+            Expect(Line("LW_Settings_Integration_Wtl", true, null) == null, "an unchecked adapter is reported");
+            Expect(Line("LW_Settings_Integration_Wtl", true, true) == null, "a ready adapter is reported as a limitation");
+        }
+        // F1 (truth rule): the compat notes state only what Living World itself cannot do — never a claim that
+        // KCSG stopped generating towns or that the world's tech level stopped applying globally.
+        string wtlNote = "LW_Settings_Integration_Wtl".Translate().Resolve();
+        string kcsgNote = "LW_Settings_Integration_Kcsg".Translate().Resolve();
+        Expect(wtlNote.Contains("Living World", StringComparison.Ordinal), "F1: the WTL note does not say what Living World itself cannot do");
+        Expect(!wtlNote.Contains("the world's tech level is not applied"), "F1: the WTL note claims the world's tech level is not applied");
+        Expect(kcsgNote.Contains("Living World", StringComparison.Ordinal) && kcsgNote.Contains("defenders", StringComparison.OrdinalIgnoreCase),
+            "F1: the KCSG note does not say Living World cannot adjust the defenders' points");
+        Expect(!kcsgNote.Contains("without KCSG generation"), "F1: the KCSG note claims KCSG generation stopped");
+        // F5: the note is exercised through the REAL adapter wiring — the complete displayed note (multiline when
+        // adapter lines join) is compared against the cached states the production helpers read, no synthetic tuples.
+        if (lines.Count == 0)
+        {
+            var ce = CeCompat.CachedReadiness;
+            string expectedNote = "LW_Settings_Integration_Note".Translate().Resolve();
+            if (CeCompat.Expected && ce.ammo == false) expectedNote += "\n" + "LW_Settings_Integration_CeAmmo".Translate().Resolve();
+            if (CeCompat.Expected && ce.strength == false) expectedNote += "\n" + "LW_Settings_Integration_CeStrength".Translate().Resolve();
+            if (WtlCompat.Expected && WtlCompat.CachedActive == false) expectedNote += "\n" + "LW_Settings_Integration_Wtl".Translate().Resolve();
+            if (KcsgCompat.Expected && KcsgCompat.CachedActive == false) expectedNote += "\n" + "LW_Settings_Integration_Kcsg".Translate().Resolve();
+            Expect((string)SearchIntegrationNote.Invoke(null, new object[] { lines }) == expectedNote,
+                "the displayed note does not follow the real cached adapter states");
+        }
+    }
+
+    // F2: a clean redraw must not allocate. The summary, the match set, the reasons and the fitted reason are
+    // cached per search revision + language; the measured pipeline is exactly what the window's draw loop
+    // consumes per redraw (count + per-row match + note + reasons + fitted reason), warmed first.
+    private static void SearchAlloc()
+    {
+        if (!SearchApi()) return;
+        var s = LivingWorldMod.Stored;
+        var (ideology, biotech, classic) = SettingsSearch.WindowFlags();
+        string[] keys = (string[])SearchKeys.Invoke(null, null);
+        var emptyLines = new List<string>();
+        const string LongReason = "an unusually long reason line that must be measured against the reserved rectangle";
+        var rect = new Rect(0f, 0f, 300f, 22f);
+        var matches = (Func<string, string, bool>)Delegate.CreateDelegate(typeof(Func<string, string, bool>), SearchMatches);
+        var matchCount = (Func<string, int>)Delegate.CreateDelegate(typeof(Func<string, int>), SearchMatchCount);
+        var integration = (Func<List<string>, string>)Delegate.CreateDelegate(typeof(Func<List<string>, string>), SearchIntegrationNote);
+        var reasonText = (Func<string, LivingWorldSettings, bool, bool, bool, string>)Delegate.CreateDelegate(typeof(Func<string, LivingWorldSettings, bool, bool, bool, string>), SearchReasonText);
+        var storedChoice = (Func<string, LivingWorldSettings, bool, bool, bool, string>)Delegate.CreateDelegate(typeof(Func<string, LivingWorldSettings, bool, bool, bool, string>), SearchStoredChoice);
+        MethodInfo fit = AccessTools.Method(typeof(LivingWorldMod), "FitReason");
+        Expect(fit != null, "missing LivingWorldMod.FitReason");
+        if (fit == null) return;
+        var fitReason = (Func<string, Rect, string>)Delegate.CreateDelegate(typeof(Func<string, Rect, string>), fit);
+        bool roadsSaved = s.roads;
+        GameFont font = Text.Font;
+        Text.Font = GameFont.Tiny;
+        try
+        {
+            s.roads = false; // a closed prerequisite gate: the reason cache is exercised with real content
+            void Pipeline(string query)
+            {
+                matchCount(query);
+                foreach (string key in keys)
+                {
+                    matches(key, query);
+                    reasonText(key, s, ideology, biotech, classic);
+                    storedChoice(key, s, ideology, biotech, classic);
+                }
+                integration(emptyLines);
+                fitReason(LongReason, rect);
+            }
+            for (int i = 0; i < 3; i++) Pipeline("road"); // warm: caches built, JIT done
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 20; i++) Pipeline("road");
+            long delta = GC.GetAllocatedBytesForCurrentThread() - before;
+            Expect(delta == 0, $"a clean redraw allocated {delta} bytes over 20 redraws (F2)");
+        }
+        finally { s.roads = roadsSaved; Text.Font = font; }
+    }
+
+    // v0.5 5.5 fix R1/R2/R8: the follow-filter census observer counts each distinct faction once per entry, tracks
+    // letter deltas by the delivery day (log.followDay), and its verdict needs a delivery-difference replay, never
+    // counts alone (specs/roadmap-2027.md:83). Drives the life plan's observers directly; they are test code.
+    private static object CensusValue(string name) => AccessTools.Field(LifeType, name)?.GetValue(null);
+
+    private static void ResetCensus()
+    {
+        (CensusValue("followLogged") as HashSet<int>)?.Clear();
+        foreach (string name in new[] { "followWar", "followOther", "followDayLetters", "followFactionCandidates" })
+            (CensusValue(name) as System.Collections.IDictionary)?.Clear();
+        foreach (string name in new[] { "followEntries", "followLetters", "followCapDays" })
+            AccessTools.Field(LifeType, name)?.SetValue(null, 0);
+    }
+
+    private static int CensusInt(string name) => CensusValue(name) is int v ? v : 0;
+
+    private static void FollowCensus()
+    {
+        Expect(CensusSample != null && CensusLetters != null, "missing LifeChecks follow observers");
+        if (CensusSample == null || CensusLetters == null) return;
+        ResetCensus();
+        var warDef = DefDatabase<ChronicleEventDef>.AllDefs.FirstOrDefault(d => d.category == ChronicleCategory.War && d.importance >= ChronicleImportance.Notable);
+        var otherDef = DefDatabase<ChronicleEventDef>.AllDefs.FirstOrDefault(d => d.category != ChronicleCategory.War && d.importance >= ChronicleImportance.Notable);
+        Require(warDef != null && otherDef != null, "no Notable war and non-war chronicle defs");
+        // R1: one entry whose two towns share an owner supplies one count per faction, not two (Story/Follows.cs matches it once).
+        var log = new ChronicleLog { followScannedId = 0 };
+        log.entries.Add(new ChronicleEntry { id = 501, defName = otherDef.defName, factionA = 77, factionB = 77, worldObjectId = -1 });
+        log.PendingDigest.Add(501);
+        log.entries.Add(new ChronicleEntry { id = 502, defName = warDef.defName, factionA = 77, factionB = 77, worldObjectId = -1 });
+        log.FollowCandidates.Add(502);
+        CensusSample.Invoke(null, new object[] { log });
+        int o = CensusValue("followOther") is System.Collections.IDictionary ob ? ob[77] as int? ?? -1 : -1;
+        int w = CensusValue("followWar") is System.Collections.IDictionary wb ? wb[77] as int? ?? -1 : -1;
+        Expect(o == 1, $"R1: a same-owner entry counts {o} times as other, expected 1");
+        Expect(w == 1, $"R1: a same-owner entry counts {w} times as war, expected 1");
+        // R8: a quiet day must not inherit yesterday's letters and the first letters of a new day must count.
+        var log2 = new ChronicleLog();
+        log2.followDay = 5; log2.followLettersToday = 3;
+        CensusLetters.Invoke(null, new object[] { log2 });
+        log2.followDay = 6; log2.followLettersToday = 1;
+        CensusLetters.Invoke(null, new object[] { log2 });
+        log2.followLettersToday = 2;
+        CensusLetters.Invoke(null, new object[] { log2 });
+        Expect(CensusInt("followLetters") == 5, $"R8: letters of a new day or a same-day second tick go uncounted (got {CensusInt("followLetters")}, expected 5)");
+        log2.followDay = 7; log2.followLettersToday = 3;
+        CensusLetters.Invoke(null, new object[] { log2 });
+        Expect(CensusInt("followCapDays") == 2, $"R8: cap days keyed on the game day, not the delivery day (got {CensusInt("followCapDays")}, expected 2)");
+        // R2: the verdict stays PENDING unless the delivery-difference replay shows a real difference.
+        Expect(CensusBar != null && CensusReplay != null, "missing census verdict members (VerdictBar/ReplayDelivered)");
+        if (CensusBar == null || CensusReplay == null) return;
+        Expect((string)CensusBar.Invoke(null, new object[] { true, false }) == "PENDING", "counts alone must stay PENDING");
+        Expect((string)CensusBar.Invoke(null, new object[] { true, true }) == "PASS", "counts plus a delivery difference must pass");
+        Expect((string)CensusBar.Invoke(null, new object[] { false, true }) == "FAIL", "missing counts must fail");
+        var stream = new List<(int day, int id, bool war)>
+        {
+            (1, 10, true), (1, 11, true), (1, 12, false), (2, 13, false), (2, 14, false),
+        };
+        var all = (List<int>)CensusReplay.Invoke(null, new object[] { stream, 3, false });
+        var wars = (List<int>)CensusReplay.Invoke(null, new object[] { stream, 3, true });
+        Expect(all.Count == 5 && all[0] == 10 && all[4] == 14, "replay order wrong for the all mode");
+        Expect(wars.Count == 2 && wars[0] == 10 && wars[1] == 11, "replay wrong for the war-only mode");
+        Expect(!all.SequenceEqual(wars), "the replay must show a delivery difference here");
+        var five = Enumerable.Range(20, 5).Select(i => (day: 1, id: i, war: true)).ToList();
+        Expect(((List<int>)CensusReplay.Invoke(null, new object[] { five, 3, true })).Count == 3, "the daily cap must hold in the replay");
     }
 
     private static void Case(string name, Action run)

@@ -201,8 +201,14 @@ internal static partial class UpgradeChecks
         rulerDeathsAtLoad = DeepTotals.RulerDeaths;
     }
 
-    /// <summary>The field a settings key names (the key is the field's name, except the overlay mode, saved as "overlayMode").</summary>
-    private static FieldInfo SettingsField(string key) => typeof(LivingWorldSettings).GetField(key == "overlayMode" ? nameof(LivingWorldSettings.overlayModeRaw) : key, BindingFlags.Public | BindingFlags.Instance);
+    /// <summary>The field a settings key names (the key is the field's name, except the overlay mode, saved as "overlayMode", and
+    /// the map detail preset, saved as "mapDetail" since v0.4.0).</summary>
+    private static FieldInfo SettingsField(string key) => typeof(LivingWorldSettings).GetField(key switch
+    {
+        "overlayMode" => nameof(LivingWorldSettings.overlayModeRaw),
+        "mapDetail" => nameof(LivingWorldSettings.mapDetailRaw),
+        _ => key,
+    }, BindingFlags.Public | BindingFlags.Instance);
 
     private static object ParseSetting(FieldInfo f, string text)
     {
@@ -227,6 +233,7 @@ internal static partial class UpgradeChecks
             string key = e.Name.LocalName;
             fileKeys.Add(key);
             FieldInfo f = SettingsField(key);
+            if (f != null) fileKeys.Add(f.Name); // a key saved under another name (mapDetail -> mapDetailRaw) is in the file too
             if (f == null)
             {
                 dropped.Add(key);

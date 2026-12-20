@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Frontier expeditions (specs/frontier-expeditions.md F1): experimental, off by default. -->
+  <LW_Settings_Frontier>Frontier expeditions</LW_Settings_Frontier>
+  <LW_Settings_FrontierDesc>Experimental (off by default): prosperous factions scout far land and send settler columns to found towns 30-80 tiles away.</LW_Settings_FrontierDesc>
+</LanguageData>

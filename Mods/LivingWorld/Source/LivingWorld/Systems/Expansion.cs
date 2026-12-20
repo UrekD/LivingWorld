@@ -17,7 +17,13 @@ namespace LivingWorld
 
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
+            // Frontier off-resolution comes before the expansion gate (N2): an off world must drop its rows even
+            // while expansion is off, or re-enabling frontier would revive a pre-OFF report. A never-enabled
+            // world has a null list and stays outside the frontier code (R1).
+            if (!LivingWorldMod.Settings.frontierExpeditions && comp.lw_frontierExpeditions != null) Frontier.ResolveOutstanding(comp);
             if (!LivingWorldMod.Settings.allowExpansion) return;
+            // Frontier expeditions (D1/R1): the setting gate — the daily pass below is the feature's entry when on.
+            if (LivingWorldMod.Settings.frontierExpeditions) Frontier.StepColumns(comp);
             foreach (FactionState fs in comp.factionStates)
             {
                 Faction f = fs.faction;
@@ -33,22 +39,29 @@ namespace LivingWorld
                     SplitDisposition.Migrants => 0.90f,
                     _ => 1f
                 };
-                if (!Rand.Chance(0.02f * pace * exp * (fs.goal == RulerGoalKind.Expand ? 2f : 1f) * factor)) continue;
-                CompSettlementLife origin = Sender(fs, policy);
-                if (origin == null || !TryFindAutonomousSite(fs, origin.Settlement.Tile, out PlanetTile site)) continue;
-                float people = Mathf.Max(Tuning.T.minPopulation, origin.population * 0.12f);
-                bool travel = PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Settlers);
-                if (travel)
+                // The ordinary 2% roll: unchanged (one draw per faction, same expression).
+                if (Rand.Chance(0.02f * pace * exp * (fs.goal == RulerGoalKind.Expand ? 2f : 1f) * factor))
                 {
-                    WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Settlers, f, origin.Settlement, null, site);
-                    if (!p.Spawned || p.Destroyed) continue;
-                    p.population = people;
-                    p.strength = people;
+                    CompSettlementLife origin = Sender(fs, policy);
+                    if (origin == null || !TryFindAutonomousSite(fs, origin.Settlement.Tile, out PlanetTile site)) continue;
+                    float people = Mathf.Max(Tuning.T.minPopulation, origin.population * 0.12f);
+                    bool travel = PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Settlers);
+                    if (travel)
+                    {
+                        WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Settlers, f, origin.Settlement, null, site);
+                        if (!p.Spawned || p.Destroyed) continue;
+                        p.population = people;
+                        p.strength = people;
+                    }
+                    else if (Settle(comp, f, origin.Settlement, site, people) == null) continue;
+                    origin.population -= people;
+                    fs.treasury -= 500f;
                 }
-                else if (Settle(comp, f, origin.Settlement, site, people) == null) continue;
-                origin.population -= people;
-                fs.treasury -= 500f;
             }
+            // Frontier expeditions (D8/R5): the feature's own ordered pass (loadID order, fresh eligibility checks),
+            // after the ordinary loop — a failed ordinary roll or search never skips a faction's frontier attempt.
+            // Off -> never reached, zero draws (D1).
+            if (LivingWorldMod.Settings.frontierExpeditions) Frontier.DailyPass(comp, pace);
         }
 
         /// <summary>How many towns a faction may found up to: the world's starting faction size, scaled by its temperament.</summary>
@@ -72,7 +85,7 @@ namespace LivingWorld
         private static bool OnSurface(PlanetTile t) =>
             Find.WorldGrid?.Surface is { IsRootSurface: true } surface && Territory.LayerOf(t) == surface;
 
-        private static CompSettlementLife Sender(FactionState fs, SplitDisposition policy)
+        internal static CompSettlementLife Sender(FactionState fs, SplitDisposition policy)
         {
             bool outward = policy == SplitDisposition.Migrants && OnSurface(fs.splitOriginTile);
             CompSettlementLife best = null;
@@ -216,7 +229,12 @@ namespace LivingWorld
             Settle(comp, f, origin, site, people, null);
 
         // A captured town can still be named in the history, but cannot supply faith or culture.
-        internal static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people, string originName)
+        internal static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people, string originName) =>
+            Settle(comp, f, origin, site, people, originName, false);
+
+        // partyOnSite: an arriving frontier column stands on the site; its presence must not block its own founding
+        // (Frontier.TileValidForFounding). Ordinary callers keep the vanilla check unchanged.
+        internal static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people, string originName, bool partyOnSite)
         {
             // Land can change hands while settlers walk: check again on arrival, before the ruin is touched.
             if (!site.Valid || !Territory.CanFound(f, site) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(site))
@@ -232,7 +250,7 @@ namespace LivingWorld
                 return null;
             }
             if (ruin != null && !ruin.HasMap) ruin.Destroy();
-            if (ruin == null && !TileFinder.IsValidTileForNewSettlement(site)) return null;
+            if (ruin == null && !(partyOnSite ? Frontier.TileValidForFounding(site) : TileFinder.IsValidTileForNewSettlement(site))) return null;
             Settlement s = SettlementOps.Found(f, site, people);
             StatSettled++;
             Faiths.Notify_Founded(s.GetComponent<CompSettlementLife>(), origin?.GetComponent<CompSettlementLife>());
@@ -244,13 +262,24 @@ namespace LivingWorld
         }
     }
 
+    /// <summary>
+    /// The settler worker ("LW_Settlers"), also the two frontier missions (D2): a scout evaluates the site it was sent
+    /// to and turns back; a column settles where the scout's report passed. Ordinary settlers: found and join, or turn
+    /// back and the people come home.
+    /// </summary>
     public class PartyWorker_Settlers : PartyWorker
     {
         public override bool ArrivedAtDestination(WorldParty p)
         {
+            if (p.mission == Frontier.ScoutMission) return Frontier.OnScoutArrived(p);
             if (p.Faction == null || p.Faction.defeated) return true;
-            Settlement s = Expansion.Settle(LivingWorldComponent.Instance, p.Faction, p.OwnedOrigin, p.Tile, p.population, p.originName ?? p.Origin?.Label);
-            if (s != null) return true;
+            if (p.mission == Frontier.ColumnMission && !Frontier.OnColumnArrival(p)) return false; // off, corrupt or unverified: turned back, no founding
+            Settlement s = Expansion.Settle(LivingWorldComponent.Instance, p.Faction, p.OwnedOrigin, p.Tile, p.population, p.originName ?? p.Origin?.Label, p.mission == Frontier.ColumnMission);
+            if (s != null)
+            {
+                if (p.mission == Frontier.ColumnMission) Frontier.OnColumnSettled(p);
+                return true;
+            }
             p.TurnBack(); // the site was taken: go home
             return false;
         }
@@ -259,6 +288,7 @@ namespace LivingWorld
         {
             CompSettlementLife life = p.OwnedOrigin?.GetComponent<CompSettlementLife>();
             if (life != null && life.initialized) life.population += p.population;
+            if (p.mission == Frontier.ScoutMission || p.mission == Frontier.ColumnMission) Frontier.OnPartyHome(p);
         }
 
         public override void DestinationLost(WorldParty p) => p.TurnBack();

@@ -19,7 +19,7 @@ namespace LivingWorld
             {
                 defaultLabel = "LW_Stewardship".Translate(),
                 defaultDesc = "LW_Stewardship_Desc".Translate(),
-                icon = TexButton.Info,
+                icon = LWIcons.Stewardship,
                 groupable = false,
                 action = () =>
                 {

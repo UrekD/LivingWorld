@@ -41,10 +41,10 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>A held town with a colony to pay, in a known state: 300 people, prosperity 0.6, calm, a rich client, nothing in the stores (no goods), the normal rate.</summary>
-        private static Case HeldTown(string c, Func<Settlement, bool> where = null)
+        private static Case HeldTown(string c, Func<Settlement, bool> where = null, bool quiet = false)
         {
             // A convoy walks only where the colony can be reached: the cases that count on one need a town that can.
-            Case x = Start(c, where ?? (t => Tributaries.ColonyFor(t).reachable), pump: true);
+            Case x = Start(c, where ?? (t => Tributaries.ColonyFor(t).reachable), pump: true, quiet: quiet);
             if (x == null) return null;
             if (x.record.state != TributaryState.Held || ClientOf(x.record) == null)
             {
@@ -1593,11 +1593,61 @@ namespace LivingWorld.Testing
 
         // ---- Gifts -----------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// Why the kind a town would become as a client cannot answer a call for aid on <paramref name="map"/>: vanilla turns the "request military aid"
+        /// option off outside the kind's arrival temperature range (<c>FactionDialogMaker.RequestMilitaryAidOption</c>, the option the levy case clicks),
+        /// so such a town is no target for it. Null when the kind may answer here.
+        /// </summary>
+        internal static string AidNoAnswer(Settlement t, Map map)
+        {
+            if (t?.Faction == null) return "the town has no faction";
+            FactionDef kind = Tributaries.ClientDefFor(t.Faction.def);
+            if (kind == null) return $"{t.Faction.def.defName} has no kind that can be a client";
+            if (map == null) return "no colony map to call from";
+            FloatRange range = kind.allowedArrivalTemperatureRange.ExpandedBy(-4f);
+            float temp = map.mapTemperature.SeasonalTemp;
+            return range.Includes(temp) ? null : $"{kind.defName} arrives within {range.min:F0}..{range.max:F0} and the colony map is at {temp:F1}";
+        }
+
+        /// <summary>
+        /// The levy case's own town: one whose kind may answer a call for aid on the colony's map. The shared town may be of a kind the colony's
+        /// temperature shuts out (a fresh random world), so the case takes a town of its own then; where no town can answer it skips with the reason
+        /// instead of failing on a precondition it never set.
+        /// </summary>
+        private static Case AidFixture(string c)
+        {
+            Map map = Find.AnyPlayerHomeMap;
+            Case shared = fixture;
+            if (shared != null && shared.record.state == TributaryState.Held && !shared.town.Destroyed
+                && shared.town.Faction == ClientOf(shared.record) && Tributaries.ColonyFor(shared.town).map != null
+                && AidNoAnswer(shared.town, map) == null)
+                return Fixture(c);
+            int offered = 0;
+            var blocked = new List<string>();
+            Case x = HeldTown(c, t =>
+            {
+                string why = AidNoAnswer(t, map);
+                if (why == null)
+                {
+                    offered++;
+                    return Tributaries.ColonyFor(t).reachable;
+                }
+                if (blocked.Count < 4) blocked.Add(why);
+                return false;
+            }, quiet: true);
+            if (x == null)
+                Skip(c, map == null ? "no colony map to call from"
+                    : offered == 0 ? $"no town whose kind may answer a call for aid here (the colony map is at {map.mapTemperature.SeasonalTemp:F1}): "
+                        + (blocked.Count == 0 ? "no candidate town" : string.Join("; ", blocked))
+                    : "no town of a kind that may answer a call for aid that the colony can reach");
+            return x;
+        }
+
         /// <summary>A held town answers a call for military aid (BridgeChecks.Aid.cs, t-aid): its unrest rises with the share of its garrison taken, and stops at 1.</summary>
         private static void AidLevy()
         {
             const string c = "aid levy";
-            Case x = Fixture(c);
+            Case x = AidFixture(c);
             if (x == null) return;
             CompSettlementLife life = Life(x);
             float garrison = life.garrison, unrest = life.unrest, population = life.population;

@@ -111,7 +111,7 @@ namespace LivingWorld
                     if (ActiveWar(comp, x.faction, y.faction) != null) continue;
                     // First reconcile: old feuds from world generation. Later: hostility from outside (quests, other mods).
                     bool ancient = !comp.warsSeeded;
-                    StartWar(comp, x.faction, y.faction, ancient ? "LW_WarCause_Ancient".Translate().Resolve() : "LW_WarCause_Unknown".Translate().Resolve(), ancient, announce: !ancient);
+                    StartWar(comp, x.faction, y.faction, ancient ? "LW_WarCause_Ancient".Translate().Resolve() : "LW_WarCause_Unknown".Translate().Resolve(), ancient, announce: !ancient, neutral: true);
                 }
             }
             comp.warsSeeded = true;
@@ -165,7 +165,7 @@ namespace LivingWorld
                     comp.chronicle.Record(ad, ad.text.Formatted(a.Name.Named("A"), b.Name.Named("B")).Resolve(), a, b);
                 }
                 else if (after == FactionRelationKind.Hostile && war == null)
-                    war = StartWar(comp, a, b, "LW_WarCause_Escalation".Translate().Resolve(), ancient: false, announce: true);
+                    war = StartWar(comp, a, b, "LW_WarCause_Escalation".Translate().Resolve(), ancient: false, announce: true, neutral: true);
             }
             if (!LivingWorldMod.Settings.simulateDiplomacy) return;
             if (war == null)
@@ -396,10 +396,44 @@ namespace LivingWorld
                 reclaim = true;
                 return Claims.CauseLabel(agg.faction, def.faction);
             }
-            return GrudgeAgainst(agg, def.faction) > 20f ? "LW_WarCause_Grudge".Translate(def.faction.Name).Resolve()
+            return GrudgeAgainst(agg, def.faction) > 20f ? GrudgeCause(agg, def.faction)
                 : agg.TraitFactor(t => t.expansion) > 1.2f ? "LW_WarCause_Land".Translate().Resolve()
                 : Territory.Ready && Territory.SharedBorder(agg.faction, def.faction) == 0 ? "LW_WarCause_Escalation".Translate().Resolve()
                 : "LW_WarCause_Border".Translate().Resolve();
+        }
+
+        /// <summary>
+        /// The grudge as a cause: with why, when the grievance's reason (stored as the text it was written in, not as a key) reads as something they did, in the third person:
+        /// the plunder of a town. Any other reason (first person: "declared war on us"; or one of another language) keeps the plain label. Pure.
+        /// </summary>
+        internal static string GrudgeCause(FactionState agg, Faction def)
+        {
+            string why = agg.grievances.Find(g => g.otherFactionId == def.loadID)?.reason;
+            if (IsThirdPersonReason(why)) return "LW_WarCause_GrudgeBecause".Translate(def.Name, why).Resolve();
+            return "LW_WarCause_Grudge".Translate(def.Name).Resolve();
+        }
+
+        /// <summary>The reason is a plunder: read as the translation of <c>LW_Grudge_Plundered</c> around its town. Pure;
+        /// the translations are the production inputs, injected so the tests can give a template English does not have.</summary>
+        internal static bool IsThirdPersonReason(string reason)
+        {
+            const string marker = "\u0001";
+            return IsThirdPersonReason(reason, "LW_Grudge_Plundered".Translate(marker).Resolve(), "LW_Grudge_DeclaredWar".Translate().Resolve());
+        }
+
+        internal static bool IsThirdPersonReason(string reason, string template, string declared)
+        {
+            if (reason.NullOrEmpty() || template.NullOrEmpty()) return false;
+            // The translated first-person declaration is rejected first: it can open with the plunder's own words.
+            if (!declared.NullOrEmpty() && reason.StartsWith(declared, System.StringComparison.Ordinal)) return false;
+            int at = template.IndexOf("\u0001", System.StringComparison.Ordinal);
+            if (at < 0) return false;
+            // Both fixed sides of the town placeholder must match; with neither side fixed, every reason would match.
+            string prefix = template.Substring(0, at), suffix = template.Substring(at + 1);
+            if (prefix.Length == 0 && suffix.Length == 0) return false;
+            bool head = prefix.Length == 0 || reason.Length > prefix.Length && reason.StartsWith(prefix, System.StringComparison.Ordinal);
+            bool tail = suffix.Length == 0 || reason.Length > suffix.Length && reason.EndsWith(suffix, System.StringComparison.Ordinal);
+            return head && tail;
         }
 
         public static War DeclareWar(LivingWorldComponent comp, Faction aggressor, Faction target, string cause) =>
@@ -430,7 +464,7 @@ namespace LivingWorld
             return w;
         }
 
-        public static War StartWar(LivingWorldComponent comp, Faction a, Faction b, string cause, bool ancient, bool announce)
+        public static War StartWar(LivingWorldComponent comp, Faction a, Faction b, string cause, bool ancient, bool announce, bool neutral = false)
         {
             if (!comp.HasIds(announce ? 2 : 1)) return null;
             var w = new War
@@ -448,7 +482,8 @@ namespace LivingWorld
             if (!ancient) HistoryTotals.WarsStarted++;
             if (announce)
             {
-                ChronicleEventDef def = LWChronicleDefOf.LW_WarDeclared;
+                // A start that names no aggressor (reconciliation, drifting relations) is recorded without a declarer.
+                ChronicleEventDef def = neutral ? LWChronicleDefOf.LW_WarBegan : LWChronicleDefOf.LW_WarDeclared;
                 w.chronicleId = comp.chronicle.Record(def, def.text.Formatted(a.Name.Named("A"), b.Name.Named("B"), cause.Named("CAUSE")).Resolve(), a, b).id;
             }
             Tributaries.Notify_WarStarted(comp, w); // a held town's war is the colony's to answer for

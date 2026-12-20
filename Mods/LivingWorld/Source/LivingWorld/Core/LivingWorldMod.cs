@@ -1,4 +1,5 @@
 using HarmonyLib;
+using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
@@ -22,6 +23,13 @@ namespace LivingWorld
     /// </summary>
     public enum MapDetailLevel : byte { Current, Quiet, ColonyFocused }
 
+    /// <summary>
+    /// Which pair of marks the world map puts on a group (v0.5 relation markers, user decision 2026-12-19: all three
+    /// candidate styles ship as a choice). Saved as an int, so the order is a format: append only. Badges is the
+    /// default and what a config without the key reads (see <see cref="MigrateRelationMarks"/>).
+    /// </summary>
+    public enum RelationMarkStyle : byte { Badges, Signs, Underlines, Off }
+
     public class LivingWorldSettings : ModSettings
     {
         // Subsystems
@@ -30,6 +38,8 @@ namespace LivingWorld
         public bool simulateWarfare = true;
         public bool allowConquest = true;
         public bool allowExpansion = true;
+        /// <summary>Frontier expeditions (Systems/Frontier.cs, F1): scouts and settler columns to far land. Experimental, off by default.</summary>
+        public bool frontierExpeditions = false;
         /// <summary>Factions advance in know-how (Factions/KnowHow.cs). Off freezes them: the ages already learned stay in effect, none is gained.</summary>
         public bool factionsLearn = true;
         /// <summary>After winning an assault the colony may hold the town as a free town instead of razing it (Story/Tributaries.cs).</summary>
@@ -90,6 +100,20 @@ namespace LivingWorld
         public string overlayCommodity = "";
         /// <summary>The map detail preset as saved ("mapDetail"): -1 means the file predates it (see <see cref="MigrateMapDetail"/>).</summary>
         public int mapDetailRaw = (int)MapDetailLevel.Current;
+        /// <summary>The relation-mark style as saved ("relationMarks"): -1 means the file predates it (see <see cref="MigrateRelationMarks"/>).</summary>
+        public int relationMarksRaw = (int)RelationMarkStyle.Badges;
+        /// <summary>The style the world-map button restores when it cycles back on: the last style that was not Off.</summary>
+        public int relationMarksLastRaw = (int)RelationMarkStyle.Badges;
+        // v0.5 (user request 12-19): where the world-map overlay legends sit. Additive keys; a config without them
+        // reads the defaults (0), today's placement, so existing installs look unchanged. The offsets are from each
+        // legend's default anchor (the movement legend's top-right slot, the swatch box's top-centre slot); the
+        // movement legend's size is 0 = auto (today's fit-to-content box). Display only; clamped to the screen at draw.
+        /// <summary>The movement legend's drag offset from its default anchor ("legendDX"/"legendDY").</summary>
+        public float legendDX, legendDY;
+        /// <summary>The movement legend's player-set size ("legendW"/"legendH"); 0 = auto.</summary>
+        public int legendW, legendH;
+        /// <summary>The swatch box's drag offset from its default anchor ("boxDX"/"boxDY").</summary>
+        public float boxDX, boxDY;
         // v0.4 X (user decision 2026-12-18): three experimental followup displays, OFF by default. They gate only the
         // player-facing read/display of each feature (Additive keys; a config without them reads false): the recording
         // behind them keeps running either way, so a save's data is identical and turning a switch on later shows the
@@ -129,8 +153,60 @@ namespace LivingWorld
             set => mapDetailRaw = (int)value;
         }
 
+        /// <summary>The relation-mark style, clamped to the enum.</summary>
+        public RelationMarkStyle relationMarks
+        {
+            get => (RelationMarkStyle)Mathf.Clamp(relationMarksRaw, 0, (int)RelationMarkStyle.Off);
+            set => relationMarksRaw = (int)value;
+        }
+
+        /// <summary>The style the world button restores: the stored last style when it is a real one, else Badges.</summary>
+        public RelationMarkStyle relationMarksLast
+        {
+            get => (RelationMarkStyle)Mathf.Clamp(relationMarksLastRaw, 0, (int)RelationMarkStyle.Underlines);
+            set => relationMarksLastRaw = (int)value;
+        }
+
+        /// <summary>The one-click world button: Off goes back to the last style, any style goes to Off (and is remembered).</summary>
+        internal void ToggleRelationMarks()
+        {
+            if (relationMarks == RelationMarkStyle.Off) relationMarks = relationMarksLast;
+            else { relationMarksLast = relationMarks; relationMarks = RelationMarkStyle.Off; }
+        }
+
+        /// <summary>The settings row: cycles the four styles in the append-only enum order. Leaving a style for Off
+        /// remembers it, like the one-click button does, so the button restores what the row last turned off
+        /// (review N14).</summary>
+        internal void CycleRelationMarks()
+        {
+            RelationMarkStyle next = (RelationMarkStyle)(((int)relationMarks + 1) % 4);
+            if (next == RelationMarkStyle.Off && relationMarks != RelationMarkStyle.Off) relationMarksLast = relationMarks;
+            relationMarks = next;
+        }
+
         /// <summary>The reset (G1): the detail back to today's look. Appearance only — no simulation setting is touched.</summary>
         internal void ResetMapDetail() => mapDetail = MapDetailLevel.Current;
+
+        /// <summary>A non-finite or negative saved placement reads as the default (today's placement).</summary>
+        internal void NormalizeLegendPlacement()
+        {
+            if (!float.IsFinite(legendDX)) legendDX = 0f;
+            if (!float.IsFinite(legendDY)) legendDY = 0f;
+            if (!float.IsFinite(boxDX)) boxDX = 0f;
+            if (!float.IsFinite(boxDY)) boxDY = 0f;
+            legendW = Mathf.Max(0, legendW);
+            legendH = Mathf.Max(0, legendH);
+        }
+
+        /// <summary>True when any placement key differs from the default (today's placement): the reset button shows.</summary>
+        internal bool LegendMoved => legendDX != 0f || legendDY != 0f || legendW != 0 || legendH != 0 || boxDX != 0f || boxDY != 0f;
+
+        /// <summary>The reset (G1 pattern): every legend back to today's placement. Appearance only — nothing else is touched.</summary>
+        internal void ResetLegendPlacement()
+        {
+            legendDX = legendDY = boxDX = boxDY = 0f;
+            legendW = legendH = 0;
+        }
 
         /// <summary>A settings file from before the overlay modes has no mode (-1): the old checkbox decides. A value outside the enum is treated the same.</summary>
         internal static int MigrateOverlayMode(int raw, bool showBorders) =>
@@ -138,6 +214,10 @@ namespace LivingWorld
 
         /// <summary>A settings file from before the map detail has none (-1), or one outside the enum: today's look (Current).</summary>
         internal static int MigrateMapDetail(int raw) => raw >= 0 && raw <= (int)MapDetailLevel.ColonyFocused ? raw : (int)MapDetailLevel.Current;
+
+        /// <summary>A settings file from before the relation marks has none (-1), or one outside the enum: Badges, the default style.</summary>
+        internal static int MigrateRelationMarks(int raw) =>
+            raw >= 0 && raw <= (int)RelationMarkStyle.Off ? raw : (int)RelationMarkStyle.Badges;
 
         internal const float BanditCampFrequencyMax = 3f;
         internal float BanditCampFrequency => NormalizeBanditCampFrequency(banditCampFrequency);
@@ -157,6 +237,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref simulateWarfare, "simulateWarfare", true);
             Scribe_Values.Look(ref allowConquest, "allowConquest", true);
             Scribe_Values.Look(ref allowExpansion, "allowExpansion", true);
+            Scribe_Values.Look(ref frontierExpeditions, "frontierExpeditions", false);
             Scribe_Values.Look(ref factionsLearn, "factionsLearn", true);
             Scribe_Values.Look(ref tributaries, "tributaries", true);
             Scribe_Values.Look(ref hireWarBands, "hireWarBands", true);
@@ -198,6 +279,20 @@ namespace LivingWorld
             if (Scribe.mode == LoadSaveMode.LoadingVars) overlayModeRaw = MigrateOverlayMode(overlayModeRaw, showBorders);
             Scribe_Values.Look(ref mapDetailRaw, "mapDetail", -1, forceSave: true);
             if (Scribe.mode == LoadSaveMode.LoadingVars) mapDetailRaw = MigrateMapDetail(mapDetailRaw);
+            Scribe_Values.Look(ref relationMarksRaw, "relationMarks", -1, forceSave: true);
+            Scribe_Values.Look(ref relationMarksLastRaw, "relationMarksLast", -1, forceSave: true);
+            if (Scribe.mode == LoadSaveMode.LoadingVars)
+            {
+                relationMarksRaw = MigrateRelationMarks(relationMarksRaw);
+                relationMarksLastRaw = MigrateRelationMarks(relationMarksLastRaw);
+            }
+            Scribe_Values.Look(ref legendDX, "legendDX", 0f);
+            Scribe_Values.Look(ref legendDY, "legendDY", 0f);
+            Scribe_Values.Look(ref legendW, "legendW", 0);
+            Scribe_Values.Look(ref legendH, "legendH", 0);
+            Scribe_Values.Look(ref boxDX, "boxDX", 0f);
+            Scribe_Values.Look(ref boxDY, "boxDY", 0f);
+            if (Scribe.mode == LoadSaveMode.LoadingVars) NormalizeLegendPlacement();
             Scribe_Values.Look(ref showRobberyReports, "showRobberyReports", false);
             Scribe_Values.Look(ref showRoadHistory, "showRoadHistory", false);
             Scribe_Values.Look(ref showVisitorRecalls, "showVisitorRecalls", false);
@@ -226,6 +321,7 @@ namespace LivingWorld
             simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, sieges = false, banditCamps = false, reclaimWars = false,
             worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
             overlayModeRaw = (int)WorldOverlayMode.Off,
+            relationMarksRaw = (int)RelationMarkStyle.Off,
         };
 
         /// <summary>The player's own settings (write through this; <see cref="Settings"/> may be the shared all-off set).</summary>
@@ -240,6 +336,9 @@ namespace LivingWorld
         internal const int CapEntryMax = 5000;
 
         private static string capBuffer;
+
+        /// <summary>The settings search query (v0.5 5.5 G10): null or empty shows every row; dropped when the dialog closes.</summary>
+        private string settingsSearch;
 
         /// <summary>The cap after the slider was drawn at <c>min(cap, CapSliderMax)</c> and returned <paramref name="dragged"/>: unchanged unless the player moved it (a typed 450 stays 450 on a redraw).</summary>
         internal static int CapAfterSlider(int cap, int dragged) => dragged == Mathf.Min(cap, CapSliderMax) ? cap : RoundPartyCap(dragged);
@@ -388,6 +487,7 @@ namespace LivingWorld
             HiredBands.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             RequestedTraders.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // requested caravans on the road go back to vanilla's queue
             Revenge.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            Frontier.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // frontier expeditions end here: parties turn back, every record and report clears (R3)
             foreach (WorldParty p in WorldParty.All.ToArray())
             {
                 try { p.Destroy(); }
@@ -529,7 +629,7 @@ namespace LivingWorld
 
         private readonly record struct SettingsRow(string Key, string Text, System.Action<string> Draw);
 
-        private static void DrawGroup(System.Collections.Generic.List<SettingsRow> rows)
+        private static void DrawGroup(System.Collections.Generic.List<SettingsRow> rows, Listing_Standard list)
         {
             var comparer = System.StringComparer.CurrentCultureIgnoreCase;
             rows.Sort((a, b) =>
@@ -537,7 +637,25 @@ namespace LivingWorld
                 int order = comparer.Compare(a.Text, b.Text);
                 return order != 0 ? order : System.StringComparer.Ordinal.Compare(a.Key, b.Key);
             });
-            foreach (var row in rows) row.Draw(row.Text);
+            var (ideology, biotech, classic) = SettingsSearch.WindowFlags();
+            foreach (var row in rows)
+            {
+                row.Draw(row.Text);
+                // v0.5 5.5 SS2 (G11): a stored option whose gate is closed says why (existing capability checks only),
+                // and what the player stored behind it. The rows keep their bindings: sorting moves the whole row.
+                string reason = SettingsSearch.ReasonText(row.Key, Stored, ideology, biotech, classic);
+                string stored = SettingsSearch.StoredChoice(row.Key, Stored, ideology, biotech, classic);
+                if (reason != null || stored != null)
+                {
+                    Color color = GUI.color;
+                    GUI.color = Color.gray;
+                    Text.Font = GameFont.Tiny;
+                    if (reason != null) list.Label(reason);
+                    if (stored != null) list.Label(stored);
+                    Text.Font = GameFont.Small;
+                    GUI.color = color;
+                }
+            }
             rows.Clear();
         }
 
@@ -552,8 +670,23 @@ namespace LivingWorld
                 Color color = GUI.color;
                 GUI.color = Color.gray;
                 list.Label(label, tooltip: tip);
+                // v0.5 5.5 fix R4: the reason is drawn inside the rectangle the slider reserves (the same height as
+                // Listing_Standard.Slider, without its input handler), so the next row keeps its position when the
+                // camps are toggled (specs/settings-sort-bandits.md:93 equal-height requirement).
+                string reason = SettingsSearch.ReasonText("LW_Settings_BanditCampFrequency", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
+                Rect sliderRect = list.GetRect(22f); // the space a Listing_Standard.Slider would take, reserved either way
+                if (reason != null)
+                {
+                    Text.Font = GameFont.Tiny;
+                    // Fix N6: measure the reason against the reserved rectangle — a translation that wraps is
+                    // truncated with an ellipsis (full text on the tooltip), never overflowed into the next row.
+                    string fitted = FitReason(reason, sliderRect);
+                    Widgets.Label(sliderRect, fitted);
+                    if (fitted != reason) TooltipHandler.TipRegion(sliderRect, new TipSignal(reason));
+                    Text.Font = GameFont.Small;
+                }
                 GUI.color = color;
-                list.Gap(22f + list.verticalSpacing); // Listing_Standard.Slider without its input handler.
+                list.Gap(list.verticalSpacing); // the rest of what Slider reserves.
                 return;
             }
             list.Label(label, tooltip: tip);
@@ -561,11 +694,55 @@ namespace LivingWorld
             if (edited != shown) s.banditCampFrequency = LivingWorldSettings.NormalizeBanditCampFrequency(edited);
         }
 
+        private static string fitReasonCached, fitReasonFitted;
+        private static float fitReasonWidth = -1f;
+
+        /// <summary>Fix F2: a clean redraw passes the same cached reason instance at the same width — return the
+        /// fitted text without re-splitting and re-measuring it.</summary>
+        internal static string FitReason(string reason, Rect rect)
+        {
+            if (ReferenceEquals(reason, fitReasonCached) && rect.width == fitReasonWidth) return fitReasonFitted;
+            string fitted = FitReasonMeasured(reason, rect);
+            fitReasonCached = reason;
+            fitReasonWidth = rect.width;
+            fitReasonFitted = fitted;
+            return fitted;
+        }
+
+        /// <summary>Fix N6: the reason must not overflow the rectangle it is drawn in (22 px at Tiny font): measure
+        /// with the drawn font and truncate at a word boundary with an ellipsis when a translation wraps past it; the
+        /// caller carries the full text on the tooltip. The font must already be set (the draw sets Tiny first).</summary>
+        private static string FitReasonMeasured(string reason, Rect rect)
+        {
+            if (string.IsNullOrEmpty(reason) || Text.CalcHeight(reason, rect.width) <= rect.height) return reason;
+            const string Ellipsis = "…";
+            var kept = new List<string>();
+            string best = Ellipsis;
+            foreach (string word in reason.Split(' '))
+            {
+                string candidate = string.Join(" ", kept) + (kept.Count == 0 ? "" : " ") + word + Ellipsis;
+                if (Text.CalcHeight(candidate, rect.width) > rect.height) break;
+                kept.Add(word);
+                best = candidate;
+            }
+            if (kept.Count == 0)
+            {
+                // Even the first word plus the ellipsis is too tall: hard-cut at a character boundary.
+                for (int n = reason.Length - 1; n > 0; n--)
+                {
+                    string cut = reason.Substring(0, n) + Ellipsis;
+                    if (Text.CalcHeight(cut, rect.width) <= rect.height) return cut;
+                }
+                return Ellipsis;
+            }
+            return best;
+        }
+
         /// <summary>Called when the mod settings dialog closes: drop the transient history numeric buffer so a reopen starts clean (the stored value is already saved).</summary>
         public override void WriteSettings()
         {
             try { base.WriteSettings(); }
-            finally { historyBuffer = null; historyDevMode = null; }
+            finally { historyBuffer = null; historyDevMode = null; settingsSearch = null; }
         }
 
         public override void DoSettingsWindowContents(Rect inRect)
@@ -596,10 +773,36 @@ namespace LivingWorld
                 GUI.color = Color.white;
                 list.Gap();
             }
-            list.Label("LW_Settings_Simulation".Translate());
+            // v0.5 5.5 SS3 (I13): with no conflict line the cached adapter status proves no conflict; one calm line says so.
+            string integration = SettingsSearch.IntegrationNote(conflicts);
+            if (integration != null) list.Label(integration);
+            // v0.5 5.5 SS1 (G10): search over the translated labels; the index is cached by language and binding.
+            string query = settingsSearch;
+            string typed = list.TextEntryLabeled("LW_Settings_Search".Translate(), query ?? string.Empty);
+            if (typed != (query ?? string.Empty)) settingsSearch = typed;
+            query = settingsSearch;
+            if (!query.NullOrEmpty() && list.ButtonText("LW_Settings_SearchClear".Translate()))
+            {
+                settingsSearch = null;
+                query = null;
+            }
+            bool filtering = !query.NullOrEmpty();
+            int matched = filtering ? SettingsSearch.MatchCount(query) : -1;
+            // Fix F2: the matched keys come from the cached single match pass (one pass per search revision +
+            // language); the draw loop indexes the set instead of re-running a capturing lookup per row.
+            var matchedKeys = filtering ? SettingsSearch.MatchedKeys(query) : null;
+            if (filtering && matched == 0) list.Label(SettingsSearch.NoneText(query));
+            if (!filtering || matched > 0) list.Label("LW_Settings_Simulation".Translate());
             // Resolve labels once per draw. During a sort the rows carry their field bindings and any controls below them.
             var rows = new System.Collections.Generic.List<SettingsRow>(30);
             void Add(string key, System.Action<string> draw) => rows.Add(new SettingsRow(key, key.Translate(), draw));
+            void DrawGroupFiltered()
+            {
+                if (filtering)
+                    for (int i = rows.Count - 1; i >= 0; i--)
+                        if (!matchedKeys.Contains(rows[i].Key)) rows.RemoveAt(i);
+                DrawGroup(rows, list);
+            }
 
             bool hadParties = s.worldParties, hadFigures = s.figures;
             Add("LW_Settings_Economy", text =>
@@ -622,6 +825,12 @@ namespace LivingWorld
             });
             Add("LW_Settings_ReclaimWars", text => list.CheckboxLabeled(text, ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate()));
             Add("LW_Settings_Expansion", text => list.CheckboxLabeled(text, ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate()));
+            Add("LW_Settings_Frontier", text =>
+            {
+                bool frontier = s.frontierExpeditions;
+                list.CheckboxLabeled(text, ref s.frontierExpeditions, "LW_Settings_FrontierDesc".Translate());
+                if (s.frontierExpeditions != frontier) Frontier.Notify_SettingChanged(LivingWorldComponent.Instance); // M1: the live OFF transition resolves outstanding expeditions now, whatever the economy switch
+            });
             Add("LW_Settings_FactionsLearn", text => list.CheckboxLabeled(text, ref s.factionsLearn, "LW_Settings_FactionsLearnDesc".Translate()));
             Add("LW_Settings_Parties", text => list.CheckboxLabeled(text, ref s.worldParties, "LW_Settings_PartiesDesc".Translate()));
             Add("LW_Settings_WarBands", text => list.CheckboxLabeled(text, ref s.raidsAsWarBands, "LW_Settings_WarBandsDesc".Translate()));
@@ -653,10 +862,10 @@ namespace LivingWorld
             Add("LW_Settings_Abroad", text => list.CheckboxLabeled(text, ref s.abroad, "LW_Settings_AbroadDesc".Translate()));
             Add("LW_Settings_Bounties", text => list.CheckboxLabeled(text, ref s.bounties, "LW_Settings_BountiesDesc".Translate()));
             Add("LW_Settings_WarDead", text => list.CheckboxLabeled(text, ref s.warDead, "LW_Settings_WarDeadDesc".Translate()));
-            DrawGroup(rows);
+            DrawGroupFiltered();
             if ((hadParties && !s.worldParties) || (hadFigures && !s.figures)) Invitations.ObserveSettings();
             list.Gap(6f);
-            list.Label("LW_Settings_Dlc".Translate());
+            if (!filtering || matched > 0) list.Label("LW_Settings_Dlc".Translate());
             void Expansion(string key, bool active, string dlc, System.Action<string> draw)
             {
                 if (active)
@@ -681,24 +890,59 @@ namespace LivingWorld
             });
             Expansion("LW_Settings_Xenotypes", ModsConfig.BiotechActive, "Biotech",
                 text => list.CheckboxLabeled(text, ref s.xenotypes, "LW_Settings_XenotypesDesc".Translate()));
-            DrawGroup(rows);
+            DrawGroupFiltered();
             list.NewColumn();
-            list.Label("LW_Settings_Presentation".Translate());
-            if (list.ButtonTextLabeled("LW_Settings_Letters".Translate(), ("LW_LetterPolicy_" + s.letterPolicy).Translate()))
-                s.letterPolicy = (LetterPolicy)(((int)s.letterPolicy + 1) % 3);
-            list.Label("LW_Settings_DigestDays".Translate(s.digestDays));
-            s.digestDays = (int)list.Slider(s.digestDays, 1, 15);
-            if (list.ButtonTextLabeled("LW_Settings_ShowBorders".Translate(), WorldOverlay.ModeLabel(s.overlayMode, s.overlayMode == WorldOverlayMode.Shortage ? WorldOverlay.ShortageCommodity : null).CapitalizeFirst()))
-                Find.WindowStack.Add(new FloatMenu(WorldOverlay.MenuOptions()));
+            if (!filtering || matched > 0) list.Label("LW_Settings_Presentation".Translate());
+            if (SettingsSearch.Shown("LW_Settings_Letters", query))
+            {
+                if (list.ButtonTextLabeled("LW_Settings_Letters".Translate(), ("LW_LetterPolicy_" + s.letterPolicy).Translate()))
+                    s.letterPolicy = (LetterPolicy)(((int)s.letterPolicy + 1) % 3);
+            }
+            if (SettingsSearch.Shown("LW_Settings_DigestDays", query))
+            {
+                list.Label("LW_Settings_DigestDays".Translate(s.digestDays));
+                s.digestDays = (int)list.Slider(s.digestDays, 1, 15);
+                // v0.5 5.5 SS2 (G11): the digest days are stored but inert while letters are off.
+                string digestReason = SettingsSearch.ReasonText("LW_Settings_DigestDays", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
+                if (digestReason != null)
+                {
+                    Color color = GUI.color;
+                    GUI.color = Color.gray;
+                    Text.Font = GameFont.Tiny;
+                    list.Label(digestReason);
+                    Text.Font = GameFont.Small;
+                    GUI.color = color;
+                }
+            }
+            if (SettingsSearch.Shown("LW_Settings_ShowBorders", query))
+            {
+                if (list.ButtonTextLabeled("LW_Settings_ShowBorders".Translate(), WorldOverlay.ModeLabel(s.overlayMode, s.overlayMode == WorldOverlayMode.Shortage ? WorldOverlay.ShortageCommodity : null).CapitalizeFirst()))
+                    Find.WindowStack.Add(new FloatMenu(WorldOverlay.MenuOptions()));
+            }
             // v0.4, roadmap item 4.2: map detail, beside the overlay row (the world-view button is not moved, G12). Display only;
             // the label states the impact (G3), Current is today's look and the reset target (G1: appearance only, never the simulation).
-            if (list.ButtonTextLabeled("LW_Settings_MapDetail".Translate(), ("LW_MapDetail_" + s.mapDetail).Translate(), tooltip: "LW_Settings_MapDetailDesc".Translate()))
-                s.mapDetail = (MapDetailLevel)(((int)s.mapDetail + 1) % 3); // append-only enum order
-            if (s.mapDetail != MapDetailLevel.Current && list.ButtonText("LW_Settings_MapDetailReset".Translate()))
-                s.ResetMapDetail();
+            // The selector keeps its place under search (5.5 risk: keep the existing map selector).
+            if (SettingsSearch.Shown("LW_Settings_MapDetail", query))
+            {
+                if (list.ButtonTextLabeled("LW_Settings_MapDetail".Translate(), ("LW_MapDetail_" + s.mapDetail).Translate(), tooltip: "LW_Settings_MapDetailDesc".Translate()))
+                    s.mapDetail = (MapDetailLevel)(((int)s.mapDetail + 1) % 3); // append-only enum order
+                if (s.mapDetail != MapDetailLevel.Current && list.ButtonText("LW_Settings_MapDetailReset".Translate()))
+                    s.ResetMapDetail();
+            }
+            // v0.5 relation markers (user decision 2026-12-19): which pair of marks the world map puts on a group.
+            // Display only; the world-map button beside the overlay picker cycles the same stored value.
+            if (SettingsSearch.Shown("LW_Settings_RelationMarks", query)
+                && list.ButtonTextLabeled("LW_Settings_RelationMarks".Translate(), ("LW_RelationMarks_" + s.relationMarks).Translate(),
+                tooltip: "LW_Settings_RelationMarksDesc".Translate()))
+                s.CycleRelationMarks();
+            // v0.5: the legends' placement back to today's (shown only while a legend was moved or resized).
+            if (s.LegendMoved && SettingsSearch.Shown("LW_Settings_LegendReset", query) && list.ButtonText("LW_Settings_LegendReset".Translate()))
+                s.ResetLegendPlacement();
             list.Gap();
-            list.Label("LW_Settings_Scale".Translate());
-            bool devHistory = Prefs.DevMode;
+            if (!filtering || matched > 0) list.Label("LW_Settings_Scale".Translate());
+            if (SettingsSearch.Shown("LW_Settings_HistoryYears", query))
+            {
+                bool devHistory = Prefs.DevMode;
             if (historyDevMode != devHistory || s.historyYears != historyLastValue) historyBuffer = null;
             int historyCap = devHistory ? WorldHistory.MaxYears : WorldHistory.NormalHistoryYears;
             int historyShown = Mathf.Min(s.historyYears, historyCap);
@@ -715,33 +959,66 @@ namespace LivingWorld
                 Text.Font = GameFont.Small;
                 list.TextFieldNumeric(ref s.historyYears, ref historyBuffer, 0, WorldHistory.MaxYears);
             }
-            historyDevMode = devHistory;
-            historyLastValue = s.historyYears;
-            // The live count is only known with a world loaded: the main menu shows the cap alone.
-            list.Label(Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null
-                ? "LW_Settings_MaxPartiesLive".Translate(WorldParty.All.Count, s.maxParties)
-                : "LW_Settings_MaxParties".Translate(s.maxParties));
-            int shown = Mathf.Min(s.maxParties, CapSliderMax); // a typed value above the bar's end must not read as a drag back to it
-            int dragged = (int)list.Slider(shown, 0, CapSliderMax);
-            int cap = CapAfterSlider(s.maxParties, dragged);
-            if (cap != s.maxParties)
-            {
-                s.maxParties = cap;
-                capBuffer = null;
+                historyDevMode = devHistory;
+                historyLastValue = s.historyYears;
             }
-            Text.Font = GameFont.Tiny;
-            list.Label("LW_Settings_MaxPartiesExact".Translate());
-            Text.Font = GameFont.Small;
-            list.TextFieldNumeric(ref s.maxParties, ref capBuffer, 0, CapEntryMax);
-            if (list.ButtonTextLabeled("LW_Settings_WorldTraffic".Translate(), ("LW_WorldTraffic_" + s.worldTraffic).Translate(), tooltip: "LW_Settings_WorldTrafficDesc".Translate()))
-                s.worldTraffic = (WorldTraffic)(((int)s.worldTraffic + 1) % 4);
-            list.CheckboxLabeled("LW_Settings_NpcVisitors".Translate(), ref s.npcVisitors, "LW_Settings_NpcVisitorsDesc".Translate());
-            list.Label("LW_Settings_Pace".Translate(s.pace.ToStringPercent()), tooltip: "LW_Settings_PaceDesc".Translate());
-            s.pace = Mathf.Round(list.Slider(s.pace, 0.25f, 3f) * 20f) / 20f;
-            list.Label("LW_Settings_WarBandHours".Translate(Mathf.RoundToInt(s.warBandMaxHours)), tooltip: "LW_Settings_WarBandHoursDesc".Translate());
-            s.warBandMaxHours = Mathf.Round(list.Slider(s.warBandMaxHours, 6f, 120f));
-            list.Label("LW_Settings_MerchantHours".Translate(Mathf.RoundToInt(s.merchantMaxHours)));
-            s.merchantMaxHours = Mathf.Round(list.Slider(s.merchantMaxHours, 6f, 120f));
+            // The live count is only known with a world loaded: the main menu shows the cap alone.
+            if (SettingsSearch.Shown("LW_Settings_MaxParties", query))
+            {
+                list.Label(Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null
+                    ? "LW_Settings_MaxPartiesLive".Translate(WorldParty.All.Count, s.maxParties)
+                    : "LW_Settings_MaxParties".Translate(s.maxParties));
+                int shown = Mathf.Min(s.maxParties, CapSliderMax); // a typed value above the bar's end must not read as a drag back to it
+                int dragged = (int)list.Slider(shown, 0, CapSliderMax);
+                int cap = CapAfterSlider(s.maxParties, dragged);
+                if (cap != s.maxParties)
+                {
+                    s.maxParties = cap;
+                    capBuffer = null;
+                }
+                Text.Font = GameFont.Tiny;
+                list.Label("LW_Settings_MaxPartiesExact".Translate());
+                Text.Font = GameFont.Small;
+                list.TextFieldNumeric(ref s.maxParties, ref capBuffer, 0, CapEntryMax);
+            }
+            if (SettingsSearch.Shown("LW_Settings_WorldTraffic", query))
+            {
+                if (list.ButtonTextLabeled("LW_Settings_WorldTraffic".Translate(), ("LW_WorldTraffic_" + s.worldTraffic).Translate(), tooltip: "LW_Settings_WorldTrafficDesc".Translate()))
+                    s.worldTraffic = (WorldTraffic)(((int)s.worldTraffic + 1) % 4);
+            }
+            if (SettingsSearch.Shown("LW_Settings_NpcVisitors", query))
+            {
+                list.CheckboxLabeled("LW_Settings_NpcVisitors".Translate(), ref s.npcVisitors, "LW_Settings_NpcVisitorsDesc".Translate());
+                // v0.5 5.5 fix F3: the visit launches check economy and world parties themselves (NpcVisits.cs:63-71
+                // GatesOpen, PartyBudget.cs:65-68 CanLaunchPeaceful); the directly drawn visitor row says so too.
+                string visitReason = SettingsSearch.ReasonText("LW_Settings_NpcVisitors", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
+                string visitStored = SettingsSearch.StoredChoice("LW_Settings_NpcVisitors", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
+                if (visitReason != null || visitStored != null)
+                {
+                    Color color = GUI.color;
+                    GUI.color = Color.gray;
+                    Text.Font = GameFont.Tiny;
+                    if (visitReason != null) list.Label(visitReason);
+                    if (visitStored != null) list.Label(visitStored);
+                    Text.Font = GameFont.Small;
+                    GUI.color = color;
+                }
+            }
+            if (SettingsSearch.Shown("LW_Settings_Pace", query))
+            {
+                list.Label("LW_Settings_Pace".Translate(s.pace.ToStringPercent()), tooltip: "LW_Settings_PaceDesc".Translate());
+                s.pace = Mathf.Round(list.Slider(s.pace, 0.25f, 3f) * 20f) / 20f;
+            }
+            if (SettingsSearch.Shown("LW_Settings_WarBandHours", query))
+            {
+                list.Label("LW_Settings_WarBandHours".Translate(Mathf.RoundToInt(s.warBandMaxHours)), tooltip: "LW_Settings_WarBandHoursDesc".Translate());
+                s.warBandMaxHours = Mathf.Round(list.Slider(s.warBandMaxHours, 6f, 120f));
+            }
+            if (SettingsSearch.Shown("LW_Settings_MerchantHours", query))
+            {
+                list.Label("LW_Settings_MerchantHours".Translate(Mathf.RoundToInt(s.merchantMaxHours)));
+                s.merchantMaxHours = Mathf.Round(list.Slider(s.merchantMaxHours, 6f, 120f));
+            }
             // v0.4 X: the experimental followup displays, sorted like the other groups; each description states the
             // experimental, off-by-default status. Display only — the recording behind them never changes with them.
             list.Gap();
@@ -749,7 +1026,6 @@ namespace LivingWorld
             Add("LW_Settings_ShowRobberyReports", text => list.CheckboxLabeled(text, ref s.showRobberyReports, "LW_Settings_ShowRobberyReportsDesc".Translate()));
             Add("LW_Settings_ShowRoadHistory", text => list.CheckboxLabeled(text, ref s.showRoadHistory, "LW_Settings_ShowRoadHistoryDesc".Translate()));
             Add("LW_Settings_ShowVisitorRecalls", text => list.CheckboxLabeled(text, ref s.showVisitorRecalls, "LW_Settings_ShowVisitorRecallsDesc".Translate()));
-            DrawGroup(rows);
             list.Gap();
             Add("LW_Settings_PerfLog", text =>
             {
@@ -791,7 +1067,7 @@ namespace LivingWorld
                     }
                 }
             });
-            DrawGroup(rows);
+            DrawGroupFiltered();
             LivingWorldComponent comp = Current.ProgramState == ProgramState.Playing ? LivingWorldComponent.Instance : null;
             if (comp != null && !comp.preparedForRemoval && list.ButtonText("LW_Settings_PrepareRemoval".Translate()))
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("LW_Settings_PrepareRemovalConfirm".Translate(), PrepareForRemoval, destructive: true));

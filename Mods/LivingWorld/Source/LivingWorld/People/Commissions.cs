@@ -398,7 +398,7 @@ namespace LivingWorld
             return Handover.Command<SellOrderCommand>("LW_Commission_SellGizmo".Translate(goods, thing, silver).Resolve(),
                 "LW_Commission_SellGizmoDesc".Translate(f.name.Named("NAME"), (f.homeName ?? "?").Named("HOME"), goods, thing, silver).Resolve(),
                 "LW_Commission_SellConfirm".Translate(f.name.Named("NAME"), goods, thing, silver).Resolve(),
-                () => SellOrder(figureId, orderId), Shortage(map, def, count));
+                () => SellOrder(figureId, orderId), Shortage(map, def, count), LWIcons.SellNow);
         }
 
         internal static Command_Action SellCommandSafe(Pawn p)

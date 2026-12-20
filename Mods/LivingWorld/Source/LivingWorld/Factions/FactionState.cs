@@ -138,7 +138,7 @@ namespace LivingWorld
 
         /// <summary>Factions the simulation models: visible, permanent, humanlike NPC factions (pirates included).</summary>
         public static bool IsSimulated(Faction f) =>
-            f != null && !f.IsPlayer && !f.Hidden && !f.temporary && f.def.humanlikeFaction;
+            f != null && !f.IsPlayer && !f.Hidden && !f.temporary && f.def.humanlikeFaction && !EmpireCompat.IsForeignFaction(f);
 
         public void ExposeData()
         {

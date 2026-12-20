@@ -81,19 +81,26 @@ namespace LivingWorld
             return units;
         }
 
-        /// <summary>A handover command shaped like vanilla's "fulfil trade request": its icon, a confirmation, one callback.</summary>
-        public static Command_Action Command(string label, string desc, string confirmText, Action confirmed, string disabledReason) =>
-            Command<Command_Action>(label, desc, confirmText, confirmed, disabledReason);
+        /// <summary>A handover command shaped like vanilla's "fulfil trade request": its icon, a confirmation, one callback.
+        /// <paramref name="iconOverride"/> picks the caller's own glyph (SellNow, ReturnBody); without it the cached fulfilment
+        /// default stays, so a commercial delivery never grows a coffin (INVENTORY: KEEP).</summary>
+        public static Command_Action Command(string label, string desc, string confirmText, Action confirmed, string disabledReason, Texture2D iconOverride = null) =>
+            Command<Command_Action>(label, desc, confirmText, confirmed, disabledReason, iconOverride);
 
         /// <summary>The same command as a subclass of <see cref="Command_Action"/>, so that its owner can recognise it among the gizmos.</summary>
-        public static T Command<T>(string label, string desc, string confirmText, Action confirmed, string disabledReason) where T : Command_Action, new()
+        public static T Command<T>(string label, string desc, string confirmText, Action confirmed, string disabledReason, Texture2D iconOverride = null) where T : Command_Action, new()
         {
-            icon ??= ContentFinder<Texture2D>.Get("UI/Commands/FulfillTradeRequest");
+            Texture2D used = iconOverride;
+            if (used == null)
+            {
+                icon ??= ContentFinder<Texture2D>.Get("UI/Commands/FulfillTradeRequest");
+                used = icon;
+            }
             var command = new T
             {
                 defaultLabel = label,
                 defaultDesc = desc,
-                icon = icon,
+                icon = used,
                 groupable = false,
                 action = () => Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirmText, confirmed)),
             };

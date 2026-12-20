@@ -846,7 +846,7 @@ namespace LivingWorld
             var distances = new List<float>();
             foreach (Settlement town in Find.WorldObjects.Settlements)
             {
-                if (town.Faction == null || town.Faction.IsPlayer) continue;
+                if (town.Faction == null || town.Faction.IsPlayer || EmpireCompat.IsForeignManagedColony(town)) continue;
                 if (!Invitations.TryTile(town.Tile, out PlanetLayer other)) return null;
                 if (other == layer) distances.Add(Find.WorldGrid.ApproxDistanceInTiles(map.Tile, town.Tile));
             }

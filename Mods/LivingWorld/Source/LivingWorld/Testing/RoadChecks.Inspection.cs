@@ -334,6 +334,27 @@ namespace LivingWorld.Testing
             available(selection, ref visible);
             var rows = new List<string>();
             ReadRoadRows()(selection, rows);
+            // 5.4 (review 08, N3a): the upkeep line is an added feature line per visible link, and it appears only when
+            // the upkeep carries a fact the link line itself does not (WITab_LocalTraces.DistinctFact). Where it does
+            // appear it must sit directly under that link's own line; where it does not, a second line would only repeat
+            // line 1 (RI5 and the tour carry the positive witness that a distinct fact does render).
+            RoadState inspectionLedger = selection.Component.roadState;
+            var rendered = new List<string>(rows);
+            var upkeep = new List<string>();
+            foreach ((int neighbor, RoadDef def) in WITab_LocalTraces.VisibleRoadLinks(selection))
+            {
+                string line = WITab_LocalTraces.RoadUpkeepLine(selection.Component, selection.TileIndex, neighbor);
+                if (string.IsNullOrEmpty(line)) continue;
+                upkeep.Add(line);
+                string linkLine = "LW_Traces_RoadLink".Translate(def.LabelCap, neighbor,
+                    WITab_LocalTraces.RoadSupport(inspectionLedger, inspectionLedger.Edge(Roads.EdgeKey(selection.TileIndex, neighbor)), def));
+                int at = rendered.IndexOf(linkLine);
+                if (at < 0 || at + 1 >= rendered.Count || rendered[at + 1] != line)
+                    bad.Add($"roads (inspection): {name} upkeep line for {def.LabelCap} to tile {neighbor} is not adjacent under its link line (rows={string.Join(" | ", rendered)})");
+            }
+
+            foreach (string line in upkeep)
+                if (!rows.Remove(line)) bad.Add($"roads (inspection): {name} rendered no upkeep line for a visible link");
             var all = expected.Length == 0 ? expected : expected.Prepend((string)"LW_Traces_Roads".Translate());
             if (visible != (expected.Length > 0) || !rows.SequenceEqual(all))
                 bad.Add($"roads (inspection): {name} (available={visible}, rows={string.Join(" | ", rows)})");

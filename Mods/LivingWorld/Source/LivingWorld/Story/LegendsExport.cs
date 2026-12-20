@@ -469,6 +469,8 @@ namespace LivingWorld
                 }
                 foreach (Settlement s in Find.WorldObjects.Settlements)
                 {
+                    // Empire Refactored player colonies stay out of the exported town list (Compat/EmpireCompat).
+                    if (EmpireCompat.IsForeignManagedColony(s)) continue;
                     if (!places.TryGetValue(s.Tile, out Place p)) places[s.Tile] = p = new Place { tile = s.Tile };
                     if (p.live != null) continue;
                     p.other = s;

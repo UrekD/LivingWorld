@@ -240,6 +240,17 @@ namespace LivingWorld
             return news.GetValueOrDefault(faction.loadID) ?? FactionNews.Quiet;
         }
 
+        /// <summary>
+        /// The right-hand column of a row: the relations text above, the buttons on the strip under it (Diplomacy at the right end, the Profile button left of it; alone, Profile takes
+        /// Diplomacy's place). The strip is kept while either button shows.
+        /// </summary>
+        internal static void StripRects(Rect inner, float rx, float detailsBottom, bool diplomacy, bool profile, out Rect relations, out Rect diplomacyRect, out Rect profileRect)
+        {
+            relations = new Rect(rx, inner.y, inner.xMax - rx, detailsBottom - inner.y - (diplomacy || profile ? 28f : 0f));
+            diplomacyRect = new Rect(inner.xMax - 120f, detailsBottom - 28f, 120f, 26f);
+            profileRect = diplomacy ? new Rect(diplomacyRect.x - 4f - 90f, diplomacyRect.y, 90f, 26f) : diplomacyRect;
+        }
+
         internal static string SplitDispositionLine(FactionState fs)
         {
             if (Tuning.Inert || fs == null || fs.splitDisposition == SplitDisposition.None ||
@@ -388,12 +399,14 @@ namespace LivingWorld
                 }
                 float rx = cx + statsW + 10f;
                 bool button = PlayerDiplomacy.Enabled && !f.def.permanentEnemy && f.HasGoodwill;
+                // Every listed row has a card; the room under the details is kept for the buttons that show.
+                bool profile = FactionNews.IsLive(comp, f);
                 var enemies = new List<string>();
                 foreach (FactionState o in states)
                     if (o.faction != f && f.RelationWith(o.faction, allowNull: true)?.kind == FactionRelationKind.Hostile) enemies.Add(o.faction.Name);
                 string rel = f.def.permanentEnemy ? "LW_Faction_HostileToAll".Translate().Resolve() : enemies.Count == 0 ? "LW_Faction_AtPeace".Translate().Resolve() : "LW_Faction_HostileTo".Translate(string.Join(", ", enemies)).Resolve();
                 float detailsBottom = row.y + detailsHeight;
-                Rect relRect = new Rect(rx, inner.y, inner.xMax - rx, detailsBottom - inner.y - (button ? 28f : 0f));
+                StripRects(inner, rx, detailsBottom, button, profile, out Rect relRect, out Rect dipRect, out Rect profileRect);
                 Text.Font = GameFont.Tiny;
                 var relation = player == null ? null : f.RelationWith(player, allowNull: true);
                 int? cap = relation == null ? null : PlayerDiplomacy.PreviewGoodwillCap(f);
@@ -412,8 +425,13 @@ namespace LivingWorld
                 Widgets.Label(relRect, relText);
                 TooltipHandler.TipRegion(relRect, relText);
                 Text.Font = GameFont.Small;
-                if (button && Widgets.ButtonText(new Rect(inner.xMax - 120f, detailsBottom - 28f, 120f, 26f), "LW_Dipl_Button".Translate(), doMouseoverSound: false))
+                if (button && Widgets.ButtonText(dipRect, "LW_Dipl_Button".Translate(), doMouseoverSound: false))
                     Find.WindowStack.Add(new Dialog_Diplomacy(f));
+                if (profile)
+                {
+                    if (Widgets.ButtonText(profileRect, "LW_Profile_Button".Translate(), doMouseoverSound: false)) Dialog_FactionProfile.Open(f);
+                    TooltipHandler.TipRegion(profileRect, "LW_Profile_ButtonTip".Translate(f.Name));
+                }
                 if (split != null)
                 {
                     long started = traceSplits ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;

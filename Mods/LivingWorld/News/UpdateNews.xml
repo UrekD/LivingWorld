@@ -5,6 +5,14 @@
      as XML child elements and HugsLib rejects the item with "content value must be set"). -->
 <Defs>
   <HugsLib.UpdateFeatureDef>
+    <defName>LivingWorld_News_0_5_0</defName>
+    <modNameReadable>Living World</modNameReadable>
+    <assemblyVersion>0.5.0</assemblyVersion>
+    <targetAudience>AllPlayers</targetAudience>
+    <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
+    <content><![CDATA[Factions and wars got deeper: a faction's card (<b>Profile</b>) shows its origin, recorded rulers, foremost enemy and largest town; <b>Focus</b> on a Wars row steps through one war's events in order; and wars say why - a grudge carries the town it plundered.|Groups on the move: relation marks beside the group (badges, signs, underlines, or off, in the mod settings) replace the coloured ring outline and follow it smoothly. Groups sharing a tile are counted and cycled one by one. Legends move (drag the title row) and the movement legend resizes (corner grip). <b>Map detail</b> is now also in the world-map overlay menu. 41 new icons for town commands, the overlay menu and the legend.|A selected road stretch shows who still maintains it, and the mod settings are searchable - a row explains when a feature is unavailable.|New and <b>off by default</b>: frontier expeditions - prosperous factions scout far land and send settler columns to found towns.|Trades with visiting merchants build friendships (gifts do not count). Fixed: tiny early raids no longer crown warlords; fighter requests say how many days the colonist will be away; Living World active twice is caught at startup with a loud error and a main-menu warning; Empire Refactored player colonies are left alone.]]></content>
+  </HugsLib.UpdateFeatureDef>
+  <HugsLib.UpdateFeatureDef>
     <defName>LivingWorld_News_0_4_0</defName>
     <modNameReadable>Living World</modNameReadable>
     <assemblyVersion>0.4.0</assemblyVersion>

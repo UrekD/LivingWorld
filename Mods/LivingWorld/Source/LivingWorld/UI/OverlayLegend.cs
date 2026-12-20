@@ -137,6 +137,122 @@ namespace LivingWorld
             return new Rect((UI.screenWidth - width) / 2f, top, width, Height);
         }
 
+        /// <summary>v0.5: where the box is really drawn — the saved offset (boxDX/boxDY) from today's anchor, clamped to the screen.</summary>
+        internal static Rect DrawnRect()
+        {
+            LivingWorldSettings s = LivingWorldMod.Stored;
+            Rect r = BoxRect();
+            r.position += new Vector2(s.boxDX, s.boxDY);
+            return ClampToScreen(r);
+        }
+
+        /// <summary>Keeps a legend rect on-screen: clamped every frame, so a resolution change can never leave it off-screen.</summary>
+        internal static Rect ClampToScreen(Rect r)
+        {
+            r.width = Mathf.Min(r.width, UI.screenWidth);
+            r.height = Mathf.Min(r.height, UI.screenHeight);
+            r.x = Mathf.Clamp(r.x, 0f, Mathf.Max(0f, UI.screenWidth - r.width));
+            r.y = Mathf.Clamp(r.y, 0f, Mathf.Max(0f, UI.screenHeight - r.height));
+            return r;
+        }
+
+        // v0.5: the box is dragged by its title row only — the rest of the box is click-through, as in v0.4,
+        // so a click on a swatch row belongs to the world view underneath (N14). The placement lives in the
+        // settings (boxDX/boxDY); a drag that started on the title row is consumed here — the postfix runs
+        // before the world view's low-priority input, so the map never receives it.
+        private static int capturedBoxButton = -1;
+        private static bool sawBoxPhysical;
+        private static Vector2 boxGrabMouse;
+        private static float boxGrabDX, boxGrabDY;
+
+        /// <summary>A3: only pointer events belong to a captured gesture — the host leaves KeyDown/KeyUp at
+        /// button zero, so a left-button capture must never consume them (probe 3 returned Used for both).</summary>
+        internal static bool IsPointerEvent(EventType type) =>
+            type is EventType.MouseDown or EventType.MouseUp or EventType.MouseDrag or EventType.MouseMove or EventType.ScrollWheel;
+
+        /// <summary>A drag whose legend is no longer drawn ends here; it never leaks to the world view.</summary>
+        internal static void CancelBoxDrag()
+        {
+            if (capturedBoxButton >= 0)
+            {
+                capturedBoxButton = -1;
+                sawBoxPhysical = false;
+                SaveBoxPlacementIfChanged(); // a cancelled drag keeps what it moved (N5), and only writes if it moved (A3)
+            }
+        }
+
+        /// <summary>The box's title row — the only part that drags (N14). Matches the drawn title label.</summary>
+        private static Rect TitleRow(Rect box) => new Rect(box.x, box.y + 2f, box.width, TitleHeight);
+
+        /// <summary>N5: the placement is saved at once when a gesture ends, like WorldOverlay.SetMode — RimWorld
+        /// otherwise writes mod settings only when the mod-settings dialog closes. A3: only when it changed.</summary>
+        internal static void SaveLegendPlacement() => LoadedModManager.GetMod<LivingWorldMod>().WriteSettings();
+
+        /// <summary>A3: WriteSettings only when the box placement actually moved from what the gesture grabbed.</summary>
+        private static bool SaveBoxPlacementIfChanged()
+        {
+            LivingWorldSettings s = LivingWorldMod.Stored;
+            if (s.boxDX == boxGrabDX && s.boxDY == boxGrabDY) return false;
+            SaveLegendPlacement();
+            return true;
+        }
+
+        private static bool BoxCovered(Vector2 pos) =>
+            Find.WindowStack.GetWindowAt(UI.MousePositionOnUIInverted) != null || Find.WindowStack.GetWindowAt(pos) != null;
+
+        private static void HandleBoxInput()
+        {
+            var e = Event.current;
+            // N1: a release whose MouseUp never arrives (alt-tab mid-drag) must not leave the box glued to
+            // the cursor — the physical button is sampled on every event, Repaint and Layout included.
+            // The physical state is only trusted once it has been seen held: injected test events carry no
+            // physical state, and those gestures stay event-driven.
+            // A3: a queued MouseUp owns the release — while the host still owes this button's MouseUp pass
+            // (GetMouseButtonUp is true on the release frame), the cleanup waits for the event instead of
+            // ending the capture before the MouseUp arrives.
+            if (capturedBoxButton >= 0)
+            {
+                int b = capturedBoxButton;
+                if (Input.GetMouseButton(b)) sawBoxPhysical = true;
+                else if (sawBoxPhysical && !Input.GetMouseButtonUp(b))
+                {
+                    capturedBoxButton = -1;
+                    sawBoxPhysical = false;
+                    SaveBoxPlacementIfChanged(); // N5: the placement saved at once on gesture end
+                }
+            }
+            // N1: a Repaint/Layout frame is never consumed and never captured — during a held press the box
+            // keeps painting and everything after WorldInterfaceOnGUI (main buttons, alerts, windows) too.
+            if (e.type is EventType.Repaint or EventType.Layout) return;
+            // A3: only pointer events are captured; keyboard and other events pass through to the world view.
+            if (!IsPointerEvent(e.type)) return;
+            if (capturedBoxButton >= 0)
+            {
+                if (e.button != capturedBoxButton) return;
+                if (e.type == EventType.MouseUp || e.rawType == EventType.MouseUp) { capturedBoxButton = -1; sawBoxPhysical = false; SaveBoxPlacementIfChanged(); }
+                // v0.5: same as the movement legend — the Linux headless host re-emits a held drag as mouseDown.
+                else
+                {
+                    LivingWorldSettings s = LivingWorldMod.Stored;
+                    float dx = boxGrabDX + e.mousePosition.x - boxGrabMouse.x;
+                    float dy = boxGrabDY + e.mousePosition.y - boxGrabMouse.y;
+                    if (float.IsFinite(dx)) s.boxDX = dx;
+                    if (float.IsFinite(dy)) s.boxDY = dy;
+                }
+                if (e.type != EventType.Used && !BoxCovered(e.mousePosition)) e.Use();
+                return;
+            }
+            if (e.type == EventType.MouseDown && e.button == 0 && !BoxCovered(e.mousePosition) && TitleRow(DrawnRect()).Contains(e.mousePosition))
+            {
+                capturedBoxButton = 0;
+                boxGrabMouse = e.mousePosition;
+                LivingWorldSettings s = LivingWorldMod.Stored;
+                boxGrabDX = s.boxDX;
+                boxGrabDY = s.boxDY;
+                e.Use();
+            }
+        }
+
         /// <summary>A band as the map shows it: its colour at the wash alpha over the land, not the opaque palette colour.</summary>
         internal static Color SwatchColour(Color32 fill) =>
             Color.Lerp(Terrain, new Color(fill.r / 255f, fill.g / 255f, fill.b / 255f, 1f), fill.a / 255f);
@@ -159,13 +275,14 @@ namespace LivingWorld
                 return;
             }
             CommodityDef commodity = mode == WorldOverlayMode.Shortage ? WorldOverlay.ShortageCommodity : null;
+            HandleBoxInput();
             int day = SimClock.Now / GenDate.TicksPerDay;
             // The war count changes at the day's first hourly check, a few ticks after the day begins: it is part of what the text depends on. The trade
             // legend depends on whether a ribbon is drawn (1), none is but some pair has traffic (2), or there is no traffic at all (0).
             int extra = mode == WorldOverlayMode.WarFronts ? WorldOverlay.LastWarSetChanges : mode == WorldOverlayMode.Trade ? TradeState() : mode == WorldOverlayMode.Faiths ? FaithPaint.Changes : 0;
             if (!built || mode != cachedMode || commodity != cachedCommodity || day != cachedDay || extra != cachedExtra || !ReferenceEquals(cachedLanguage, LanguageDatabase.activeLanguage))
                 Build(mode, commodity, day, extra);
-            Rect box = BoxRect();
+            Rect box = DrawnRect();
             Widgets.DrawBoxSolid(box, new Color(0.08f, 0.08f, 0.08f, 0.75f));
             Widgets.DrawBox(box);
             try
@@ -323,7 +440,11 @@ namespace LivingWorld
                     return;
                 }
                 if (!WorldRendererUtility.WorldSelected || !OverlayLegend.Visible(mode) ||
-                    Find.UIRoot.screenshotMode.FiltersCurrentEvent || !Find.WorldCamera.gameObject.activeInHierarchy) return;
+                    Find.UIRoot.screenshotMode.FiltersCurrentEvent || !Find.WorldCamera.gameObject.activeInHierarchy)
+                {
+                    OverlayLegend.CancelBoxDrag(); // a drag whose legend is gone ends here
+                    return;
+                }
                 OverlayLegend.Draw(mode);
             }
             catch (System.Exception e)
@@ -340,7 +461,9 @@ namespace LivingWorld
     internal sealed class MovementLegend
     {
         private const float Line = 23f;
-        private readonly record struct Item(string Text, MovementKind Kind, int Index, bool Debug, bool Header, bool Jump, bool Icon = false, bool Group = false);
+        // v0.5: the drag handle (the title row), the resize grip (the bottom-right corner) and the size bounds.
+        private const float GripSize = 14f, MinWidth = 170f;
+        private readonly record struct Item(string Text, MovementKind Kind, int Index, bool Debug, bool Header, bool Jump, bool Icon = false, bool Group = false, bool Cycle = false);
         private readonly List<Item> items = new();
         private readonly List<string> tooltips = new();
         private readonly List<(Rect Box, Item Row, MovementClick Click)> hits = new();
@@ -354,14 +477,41 @@ namespace LivingWorld
         // A13: collapse is offered only for measured clipping, never saved, and cleared by every Reset.
         private bool collapsed, collapseButton;
         private Rect collapseRect;
+        // v0.5: a live drag (title row) or resize (corner grip); the placement lives in the settings while it moves.
+        private bool dragging, resizing;
+        private Vector2 grabMouse;
+        private float grabDX, grabDY, grabW, grabH;
+        // A3: the settings values the gesture grabbed — the release writes only if they differ from these.
+        private int grabSetW, grabSetH;
         private int capturedButtons;
+        // N1: per-button mask of the physical buttons seen held during the capture — the release detector
+        // trusts the physical state only from then on (injected test events carry none). A3: each button is
+        // tracked independently, so one button's release never touches another button's capture.
+        private int sawPhysicalButtons;
+        // A3: the button the live drag/resize gesture was started with; only its release ends the gesture.
+        private int gestureButton = -1;
         private long revision = -1;
         internal long PaintedRevision => revision;
+        // v0.5 5.3 R1: the selection the current composition was built for; a change recomposes.
+        private int selection = -1;
+        // v0.5 5.3 N2: the selected row's tile and membership the composition was built for (a crossing, a
+        // join or a leave recomposes even when the sample revision did not move).
+        private PlanetTile anchoredTile;
+        private int anchoredCount;
+        // v0.5 N12: the relation-mark style the composition was built for; a change recomposes the key rows.
+        private RelationMarkStyle composedMarks;
         private int limit;
         internal int Offset { get; private set; }
         internal int PaintedFrame { get; private set; } = -1;
+        /// <summary>v0.5: true while a drag/resize gesture is live (tests).</summary>
+        internal bool GestureActive => dragging || resizing;
         internal Rect Panel { get; private set; }
         internal Rect Toggle { get; private set; }
+        /// <summary>v0.5: the title row drags the panel; the corner grip resizes it. Last painted rects.</summary>
+        internal Rect DragHandle { get; private set; }
+        internal Rect ResizeGrip { get; private set; }
+        /// <summary>The rows scrolled out of view above the window (tests).</summary>
+        internal int Limit => limit;
         internal readonly List<string> VisibleRows = new();
 
         internal Rect Header(MovementKind kind)
@@ -376,6 +526,28 @@ namespace LivingWorld
             return default;
         }
 
+        // v0.5 5.3 R1/R9: the painted cycle control's hit box, for the tour's real-click check.
+        internal Rect CycleRow()
+        {
+            foreach (var hit in hits) if (hit.Row.Cycle) return hit.Box;
+            return default;
+        }
+
+        // v0.5 5.3 R1/N1/N11: the cycle control moves the ordinary selection to the next group on the shared
+        // tile — any row kind the legend counts — through the overlay's public path, then recomposes so count
+        // and hint follow the new group. N11: the PAINTED hit handle is passed through (a refresh between paint
+        // and input must never cycle a different selection or revision), and the overlay checks the live single
+        // selection and the painted anchor before replacing it.
+        internal void CycleRow(MovementOverlay snapshot, MovementClick painted)
+        {
+            WorldObject next = snapshot.CyclePainted(painted);
+            if (next == null) return;
+            // Cycling moves the ordinary selection: replace it, never stack (a stack leaves SingleSelectedObject null).
+            Find.WorldSelector.ClearSelection();
+            Find.WorldSelector.Select(next, playSound: false);
+            revision = -1;
+        }
+
         internal void Reset(bool releaseCapture = true)
         {
             expanded = null;
@@ -387,9 +559,15 @@ namespace LivingWorld
             details.Clear();
             VisibleRows.Clear();
             revision = PaintedFrame = -1;
-            if (releaseCapture) capturedButtons = 0;
+            selection = -1;
+            anchoredTile = PlanetTile.Invalid;
+            anchoredCount = 0;
+            composedMarks = RelationMarkStyle.Off;
+            if (releaseCapture) { capturedButtons = 0; sawPhysicalButtons = 0; }
+            EndGesture(); // A3/N5: a reset mid-gesture keeps what it moved — and only writes if it moved
             tooltips.Clear();
             Panel = Toggle = default;
+            DragHandle = ResizeGrip = default;
         }
 
         private static string Label(string suffix) => ("LW_Movement_" + suffix).Translate().Resolve();
@@ -437,6 +615,25 @@ namespace LivingWorld
         {
             items.Clear();
             revision = snapshot.Revision;
+            selection = snapshot.SelectedIndex;
+            anchoredTile = PlanetTile.Invalid;
+            anchoredCount = 0;
+            // N12: the style this composition was built for — Draw's staleness key includes it, so a toggle
+            // while paused recomposes the key rows. Recorded on every path (the debug path returns below).
+            composedMarks = LivingWorldMod.Stored?.relationMarks ?? RelationMarkStyle.Off;
+            // v0.5 5.3 R1/N2: the shared-tile section — the selected group's tile count and cycle control while
+            // the tile is shared. Public state only; composed with the debug legend off as well.
+            if (snapshot.SelectedIndex >= 0 && (uint)snapshot.SelectedIndex < snapshot.Entries.Count)
+            {
+                var entry = snapshot.Entries[snapshot.SelectedIndex];
+                anchoredTile = entry.Anchor;
+                anchoredCount = snapshot.CountAt(anchoredTile);
+                if (anchoredCount >= 2)
+                {
+                    items.Add(new("LW_Group_Tile_Count".Translate(anchoredCount).Resolve(), entry.Kind, -1, false, false, false, false, true));
+                    items.Add(new("LW_Group_Tile_Cycle".Translate().Resolve(), entry.Kind, snapshot.SelectedIndex, false, false, false, false, false, true));
+                }
+            }
             if (snapshot.Entries.Count == 0) items.Add(new(empty, default, -1, false, false, false));
             for (int start = 0; start < snapshot.Entries.Count;)
             {
@@ -487,12 +684,8 @@ namespace LivingWorld
             // The single key (v0.4 4.1 M2): one section explaining the map's marks, composed from public state only.
             void AddKey(string key, MovementKind icon = default, bool hasIcon = false, bool group = false) =>
                 items.Add(new(key.Translate().Resolve(), icon, -1, false, false, false, hasIcon, group));
-            AddKey("LW_Movement_Key_GStop", group: true);
-            AddKey("LW_Movement_Key_StopWar", MovementKind.WarBand, true);
-            AddKey("LW_Movement_Key_StopMerchant", MovementKind.Merchants, true);
-            AddKey("LW_Movement_Key_StopTribute", MovementKind.Tribute, true);
-            AddKey("LW_Movement_Key_StopKin", MovementKind.Visitors, true);
-            AddKey("LW_Movement_Key_StopOther");
+            // v0.5 relation markers: the v0.4 shape hints (the stopped-group square rings, the pennant and the rim
+            // hues) are retired with the public rings — RelationMarks' mark pair replaces them, so they are not composed.
             AddKey("LW_Movement_Key_GOrders", group: true);
             AddKey("LW_Movement_Key_OrderOut");
             AddKey("LW_Movement_Key_OrderIn");
@@ -500,8 +693,13 @@ namespace LivingWorld
             AddKey("LW_Movement_Key_Ribbon");
             AddKey("LW_Movement_Key_OldBattle");
             AddKey("LW_Movement_Key_GRelations", group: true);
-            AddKey("LW_Movement_Key_Contrast");
-            AddKey("LW_Movement_Key_Pennant");
+            // v0.5 relation markers: the mark pair itself, only while a style is on.
+            if (composedMarks != RelationMarkStyle.Off)
+            {
+                AddKey("LW_Movement_Key_MarkFriendly");
+                AddKey("LW_Movement_Key_MarkEnemy");
+                AddKey("LW_Movement_Key_MarkUnknown");
+            }
             AddKey("LW_Movement_Key_Labels");
             AddKey("LW_Movement_Key_Scar");
             AddKey("LW_Movement_Key_Outpost");
@@ -518,16 +716,124 @@ namespace LivingWorld
 
         // A toggle invalidates the sampled gate immediately. Its drag/release still
         // belongs to the original button until release, even over another window.
+        // v0.5: a legend drag/resize rides the same capture — the settings carry the placement while it moves.
+        // N1: Repaint/Layout frames are never consumed and never captured (below), and only the drag/resize
+        // gestures capture the button — an ordinary click never tracks it, as in v0.4.
         internal bool HandleCapture()
         {
             var e = Event.current;
+            // N1: a release whose MouseUp never reaches us (alt-tab mid-drag) must not leave the gesture
+            // running: the physical button is sampled on every event — Repaint and Layout included — and the
+            // capture ends when it is gone. Reading the state consumes nothing; a held drag keeps it true
+            // (the Linux headless host re-emits it as mouseDown: UnityGUIBugsFixer.MouseDrag reads the
+            // physical button, not the event type), so the gesture still follows every re-emitted event.
+            // The physical state is only trusted once it has been seen held: injected test events carry no
+            // physical state, and those gestures stay event-driven.
+            // A3: each captured button is tracked independently (sawPhysicalButtons), and the cleanup waits
+            // for a queued MouseUp instead of ending the capture before the event arrives.
+            if (capturedButtons != 0)
+                for (int b = 0; b < 3; b++)
+                {
+                    if ((capturedButtons & (1 << b)) == 0) continue;
+                    if (UnityEngine.Input.GetMouseButton(b)) { sawPhysicalButtons |= 1 << b; continue; }
+                    if ((sawPhysicalButtons & (1 << b)) == 0) continue;
+                    // A3: a queued MouseUp owns the release — while the host still owes this button's MouseUp
+                    // pass (GetMouseButtonUp is true on the release frame), the cleanup waits for the event.
+                    if (UnityEngine.Input.GetMouseButtonUp(b)) continue;
+                    ReleaseCapturedButton(b);
+                }
+            // N1: a Repaint/Layout frame is never consumed and never captured — during a held press the legend
+            // keeps painting (DrawMovement draws after this call), and everything after WorldInterfaceOnGUI in
+            // UIRoot_Play.UIRootOnGUI (main buttons, alerts, WindowStackOnGUI) keeps drawing too.
+            if (e.type is EventType.Repaint or EventType.Layout) return false;
+            // A3: only pointer events belong to a captured gesture — KeyDown/KeyUp (which the host leaves at
+            // button zero) and every other event pass through to the world view untouched.
+            if (!OverlayLegend.IsPointerEvent(e.type)) return false;
+            if (LivingWorld.Testing.AutoTest.BridgeFiredForTour && capturedButtons != 0)
+                Log.Message($"[LivingWorld:legend] capture: type={e.type} raw={e.rawType} pos={e.mousePosition} used={(e.type == EventType.Used)}");
             int button = 1 << e.button;
             if ((capturedButtons & button) == 0) return false;
-            if (e.type == EventType.MouseUp || e.rawType == EventType.MouseUp) capturedButtons &= ~button;
-            else if (e.type != EventType.MouseDrag) return false;
+            if (e.type == EventType.MouseUp || e.rawType == EventType.MouseUp) ReleaseCapturedButton(e.button);
+            // v0.5: the Linux headless host re-emits a held drag as mouseDown, so a captured gesture follows
+            // any event while the button is held; ApplyGesture is position-based, hence idempotent across the
+            // host's re-emissions.
+            else if (dragging || resizing) ApplyGesture(e.mousePosition);
             if (e.type != EventType.Used && !Covered(e.mousePosition)) e.Use();
             return true;
         }
+
+        /// <summary>A3: one captured button's release — clears only that button's capture and physical
+        /// tracking; the drag/resize gesture ends (and its placement is saved, only if it moved) with the
+        /// button it was started with, so another button's release never ends someone else's drag.</summary>
+        private void ReleaseCapturedButton(int b)
+        {
+            capturedButtons &= ~(1 << b);
+            sawPhysicalButtons &= ~(1 << b);
+            if (b == gestureButton) EndGesture();
+        }
+
+        /// <summary>N5: the placement saved at once on gesture end — A3: only when it actually changed from
+        /// what the gesture grabbed (a stationary press or a plain row click writes nothing).</summary>
+        private void EndGesture()
+        {
+            if (dragging || resizing)
+            {
+                dragging = resizing = false;
+                LivingWorldSettings s = LivingWorldMod.Stored;
+                if (s.legendDX != grabDX || s.legendDY != grabDY || s.legendW != grabSetW || s.legendH != grabSetH)
+                    OverlayLegend.SaveLegendPlacement();
+            }
+            gestureButton = -1;
+        }
+
+        /// <summary>The live drag/resize: the settings hold the placement while the cursor moves, so the next repaint
+        /// follows it. Sizes are clamped to the sensible range; only finite values are kept.</summary>
+        private void ApplyGesture(Vector2 pos)
+        {
+            LivingWorldSettings s = LivingWorldMod.Stored;
+            if (dragging)
+            {
+                float dx = grabDX + pos.x - grabMouse.x, dy = grabDY + pos.y - grabMouse.y;
+                if (float.IsFinite(dx)) s.legendDX = dx;
+                if (float.IsFinite(dy)) s.legendDY = dy;
+            }
+            if (resizing)
+            {
+                float w = Mathf.Clamp(grabW + pos.x - grabMouse.x, MinWidth, MaxWidth());
+                float h = Mathf.Clamp(grabH + pos.y - grabMouse.y, MinHeight(), UI.screenHeight);
+                if (float.IsFinite(w))
+                {
+                    s.legendW = Mathf.RoundToInt(w);
+                    // N7: the grip is the panel's bottom-right corner, and the panel's right edge is anchored
+                    // (x = screenWidth - width - right + dx), so widening alone grew the panel leftwards and
+                    // the grip stayed put while the cursor left it. Anchor the left edge instead: the saved
+                    // offset rides the width change, so the dragged corner grows toward the cursor.
+                    float dw = w - grabW;
+                    if (float.IsFinite(grabDX + dw)) s.legendDX = grabDX + dw;
+                }
+                if (float.IsFinite(h)) s.legendH = Mathf.RoundToInt(h);
+            }
+        }
+
+        private void BeginGesture(bool resize, Vector2 pos, int button)
+        {
+            dragging = !resize;
+            resizing = resize;
+            gestureButton = button; // A3: only this button's release ends the gesture
+            grabMouse = pos;
+            LivingWorldSettings s = LivingWorldMod.Stored;
+            grabDX = s.legendDX;
+            grabDY = s.legendDY;
+            grabW = Panel.width;
+            grabH = Panel.height;
+            grabSetW = s.legendW; // A3: the change check compares the settings the gesture grabbed
+            grabSetH = s.legendH;
+        }
+
+        private static float MaxWidth() => Mathf.Max(MinWidth, UI.screenWidth - (Alert.Width + 12f) - 24f);
+
+        /// <summary>The smallest sensible panel: the fixed rows (title, hint, the dev toggle), the collapse row and one item row.</summary>
+        private float MinHeight() => ((dev ? 3 : 2) + 2) * Line + 16f;
 
         private void Input(MovementOverlay snapshot)
         {
@@ -542,9 +848,16 @@ namespace LivingWorld
             }
             else
             {
+                // v0.5: the corner grip resizes, the title row drags; both end on the release (HandleCapture).
+                // N1: HandleCapture never Uses Repaint/Layout any more, so an ordinary held click no longer
+                // blanks the HUD, and the physical-button sampling ends a gesture whose MouseUp never arrives.
+                // Any consumed press still tracks its button (as v0.4/v0.5 did), so a toggle's or row click's
+                // release stays consumed; only the gestures move the panel.
                 if (e.button == 0)
                 {
-                    if (Prefs.DevMode && Toggle.Contains(pos)) snapshot.SetDebug(!snapshot.ShowDebug);
+                    if (ResizeGrip.Contains(pos)) BeginGesture(true, pos, e.button);
+                    else if (DragHandle.Contains(pos)) BeginGesture(false, pos, e.button);
+                    else if (Prefs.DevMode && Toggle.Contains(pos)) snapshot.SetDebug(!snapshot.ShowDebug);
                     else if (collapseButton && collapseRect.Contains(pos)) { collapsed = !collapsed; Offset = 0; }
                     else foreach (var hit in hits)
                     {
@@ -554,11 +867,11 @@ namespace LivingWorld
                             expanded = expanded == hit.Row.Kind ? null : hit.Row.Kind;
                             revision = -1;
                         }
+                        else if (hit.Row.Cycle) CycleRow(snapshot, hit.Click);
                         else if (hit.Row.Jump) snapshot.TryJump(hit.Click);
                         break;
                     }
                 }
-                // A toggle resets the list. Keep the corresponding drag/up captured.
                 capturedButtons |= 1 << e.button;
             }
             e.Use();
@@ -568,20 +881,40 @@ namespace LivingWorld
         {
             if (Event.current.type != EventType.Repaint) { Input(snapshot); return; }
             if (language != LanguageDatabase.activeLanguage || title == null) Language();
-            if (revision != snapshot.Revision) Compose(snapshot);
+            // N2: recompose when the composition's inputs moved on — a new sample, a new selection, or the
+            // selected row's tile membership (a crossing, a join, a leave — the sample revision deliberately
+            // ignores tile crossings). N12: the relation-mark style is part of the key too, so its key rows
+            // recompose on a toggle while paused.
+            bool stale = revision != snapshot.Revision || selection != snapshot.SelectedIndex
+                || composedMarks != (LivingWorldMod.Stored?.relationMarks ?? RelationMarkStyle.Off);
+            if (!stale && selection >= 0 && (uint)selection < snapshot.Entries.Count)
+            {
+                var anchor = snapshot.Entries[selection].Anchor;
+                stale = anchor != anchoredTile || snapshot.CountAt(anchor) != anchoredCount;
+            }
+            if (stale) Compose(snapshot);
             dev = Prefs.DevMode;
             // WorldGlobalControls handles letters and the route planner before this
             // postfix. Keep the entire conditions/letters/alerts column clear.
             const float right = Alert.Width + 12f, bottom = 164f, padding = 16f;
-            int space = Mathf.Max(1, Mathf.FloorToInt((UI.screenHeight - top - bottom - padding) / Line) - (dev ? 3 : 2));
+            LivingWorldSettings s = LivingWorldMod.Stored;
+            // v0.5: a player-set height replaces the reserved column's fit; the collapse rule below is unchanged.
+            int userH = s.legendH > 0 ? Mathf.Clamp(s.legendH, Mathf.CeilToInt(MinHeight()), UI.screenHeight) : 0;
+            int space = userH > 0
+                ? Mathf.Max(1, Mathf.FloorToInt((userH - padding) / Line) - (dev ? 3 : 2))
+                : Mathf.Max(1, Mathf.FloorToInt((UI.screenHeight - top - bottom - padding) / Line) - (dev ? 3 : 2));
             // A13 + fix 31: the collapse is offered only while composed rows measurably exceed the reserved column,
             // and a collapse that no longer clips clears itself — the expand control can never vanish with zero rows.
             int visible = Layout(items.Count, space);
             limit = Mathf.Max(0, items.Count - visible);
             Offset = Mathf.Clamp(Offset, 0, limit);
-            float width = Mathf.Min(350f, UI.screenWidth * .5f - right - 48f);
-            Panel = new Rect(UI.screenWidth - width - right, top, width,
-                (visible + (dev ? 3 : 2) + (collapseButton ? 1 : 0)) * Line + padding);
+            float width = s.legendW > 0 ? Mathf.Clamp(s.legendW, MinWidth, MaxWidth())
+                : Mathf.Min(350f, UI.screenWidth * .5f - right - 48f);
+            float height = userH > 0 ? userH : (visible + (dev ? 3 : 2) + (collapseButton ? 1 : 0)) * Line + padding;
+            // v0.5: the saved offset moves the panel off its default anchor, clamped to the screen every frame.
+            Panel = OverlayLegend.ClampToScreen(new Rect(UI.screenWidth - width - right + s.legendDX, top + s.legendDY, width, height));
+            DragHandle = new Rect(Panel.x, Panel.y, Panel.width, Line);
+            ResizeGrip = new Rect(Panel.xMax - GripSize, Panel.yMax - GripSize, GripSize, GripSize);
             VisibleRows.Clear();
             hits.Clear();
             tooltips.Clear();
@@ -611,6 +944,13 @@ namespace LivingWorld
             MovementKind.Envoy => LWPartyDefOf.LW_Envoy?.Icon,
             MovementKind.Settlers => LWPartyDefOf.LW_Settlers?.Icon,
             MovementKind.Tribute => LWPartyDefOf.LW_Tribute?.Icon,
+            MovementKind.PlayerCaravan => LWIcons.PlayerCaravan,
+            MovementKind.NpcCaravan => LWIcons.NpcCaravan,
+            MovementKind.Pods => LWIcons.Pods,
+            MovementKind.ImperialShuttle => LWIcons.ImperialShuttle,
+            MovementKind.PassengerShuttle => LWIcons.PassengerShuttle,
+            MovementKind.Gravship => LWIcons.Gravship,
+            MovementKind.OtherFlight => LWIcons.OtherFlight,
             _ => null
         };
 
@@ -660,7 +1000,7 @@ namespace LivingWorld
                         hits.Add((rect, item, snapshot.ClickAt(item.Debug, item.Index)));
                     }
                     bool hover = rect.Contains(Event.current.mousePosition);
-                    if (item.Header || item.Group || (item.Jump && hover)) Widgets.DrawBoxSolid(rect, new Color(.3f, .4f, .48f, hover ? .7f : .28f));
+                    if (item.Header || item.Group || item.Cycle || (item.Jump && hover)) Widgets.DrawBoxSolid(rect, new Color(.3f, .4f, .48f, hover ? .7f : .28f));
                     if (item.Header || item.Icon)
                     {
                         Color colour = MovementOverlay.Colour(item.Kind);
@@ -674,7 +1014,7 @@ namespace LivingWorld
                     GUI.color = item.Debug ? new Color(1f, .76f, .94f) : Color.white;
                     float inset = item.Header || item.Jump || item.Icon ? 26 : 5;
                     Widgets.Label(new Rect(rect.x + inset, rect.y, rect.width - inset - 14, Line), item.Text);
-                    if (item.Header || item.Jump)
+                    if (item.Header || item.Jump || item.Cycle)
                         Widgets.Label(new Rect(rect.xMax - 14, rect.y, 14, Line), item.Header ? expanded == item.Kind ? "−" : "+" : "›");
                     if (item.Jump && hover) TooltipHandler.TipRegion(rect, tooltips[i - Offset]);
                     GUI.color = Color.white;
@@ -684,6 +1024,13 @@ namespace LivingWorld
                     float ratio = visible * Line / items.Count;
                     Widgets.DrawBoxSolid(new Rect(Panel.xMax - 6, start + Offset * ratio, 3, visible * ratio), Color.gray);
                 }
+                // v0.5: the affordances — a corner bracket to resize and dots beside the title to move.
+                var grip = new Color(1f, 1f, 1f, .4f);
+                Widgets.DrawBoxSolid(new Rect(Panel.xMax - 9f, Panel.yMax - 3f, 6f, 1.5f), grip);
+                Widgets.DrawBoxSolid(new Rect(Panel.xMax - 3f, Panel.yMax - 9f, 1.5f, 6f), grip);
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 2; j++)
+                        Widgets.DrawBoxSolid(new Rect(Panel.x + 3.5f + j * 3f, Panel.y + 7.5f + i * 4f, 2f, 2f), grip);
                 PaintedFrame = Time.frameCount;
             }
             finally { (Text.Font, Text.Anchor, Text.WordWrap, GUI.color) = old; }

@@ -54,6 +54,13 @@
     <text>{A} declared war on {B} ({CAUSE}).</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_WarBegan</defName>
+    <label>war began</label>
+    <category>War</category>
+    <importance>Major</importance>
+    <text>War began between {A} and {B} ({CAUSE}).</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_JoinedWar</defName>
     <label>joined a war</label>
     <category>War</category>

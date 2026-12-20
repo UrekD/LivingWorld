@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Profile_Button>Profile</LW_Profile_Button>
+  <LW_Profile_ButtonTip>What the world has on record of {0}: where it came from, its rulers, its wars and what it holds now.</LW_Profile_ButtonTip>
+  <LW_Profile_Title>{0}: on record</LW_Profile_Title>
+  <LW_Profile_Unknown>another realm</LW_Profile_Unknown>
+  <LW_Profile_Head_Origin>Origin</LW_Profile_Head_Origin>
+  <LW_Profile_Head_Leaders>Rulers on record</LW_Profile_Head_Leaders>
+  <LW_Profile_Head_Enemy>Enemies</LW_Profile_Head_Enemy>
+  <LW_Profile_Head_Present>Now</LW_Profile_Head_Present>
+  <LW_Profile_Head_Wars>Wars on record (active, or ended within three years)</LW_Profile_Head_Wars>
+  <LW_Profile_Head_Legends>In the legends</LW_Profile_Head_Legends>
+  <LW_Profile_Dated>{0}: {1}</LW_Profile_Dated>
+  <LW_Profile_OriginNone>Origin not recorded</LW_Profile_OriginNone>
+  <LW_Profile_OriginSplit>Broke away from {0} on {1}: {2}</LW_Profile_OriginSplit>
+  <LW_Profile_OriginArrival>Arrived as a new people on {0}: {1}</LW_Profile_OriginArrival>
+  <LW_Profile_OriginClient>Founded as a client of {0}</LW_Profile_OriginClient>
+  <LW_Profile_OriginClientOn>Founded as a client of {0} on {1}</LW_Profile_OriginClientOn>
+  <LW_Profile_OriginRestored>Restored after {0} held it, on {1}: {2}</LW_Profile_OriginRestored>
+  <LW_Profile_FoundingRuler>Founding ruler not recorded</LW_Profile_FoundingRuler>
+  <LW_Profile_Hows> ({0})</LW_Profile_Hows>
+  <LW_Profile_HowNewHouse>new house</LW_Profile_HowNewHouse>
+  <LW_Profile_HowFell>after the fall of {0}</LW_Profile_HowFell>
+  <LW_Profile_HowFellUnknown>after the fall of a town</LW_Profile_HowFellUnknown>
+  <LW_Profile_HowDied>after the previous ruler's death</LW_Profile_HowDied>
+  <LW_Profile_NoWars>No wars on record</LW_Profile_NoWars>
+  <LW_Profile_Enemy>Foremost enemy: {0}. In wars on record (active, or ended within three years), it fought {1} in {2} and lost {3}.</LW_Profile_Enemy>
+  <LW_Profile_EnemyNow>Now it holds a grudge against {0} ({1}).</LW_Profile_EnemyNow>
+  <LW_Profile_TownsLost>Towns lost on record: {0} taken or razed in the chronicle, {1} more ruined in the legends.</LW_Profile_TownsLost>
+  <LW_Profile_Count_Wars>{0} wars</LW_Profile_Count_Wars>
+  <LW_Profile_Count_Wars_One>{0} war</LW_Profile_Count_Wars_One>
+  <LW_Profile_Count_Towns>{0} towns</LW_Profile_Count_Towns>
+  <LW_Profile_Count_Towns_One>{0} town</LW_Profile_Count_Towns_One>
+  <LW_Profile_Largest>Largest town: {0} ({1})</LW_Profile_Largest>
+  <LW_Profile_War>Against {0}: {1}</LW_Profile_War>
+  <LW_Profile_War_Before>before the record</LW_Profile_War_Before>
+  <LW_Profile_War_Since>since {0}</LW_Profile_War_Since>
+  <LW_Profile_War_Span>from {0} to {1}</LW_Profile_War_Span>
+  <LW_Profile_War_Even>neither side ahead</LW_Profile_War_Even>
+  <LW_Profile_War_Favours>favours {0}</LW_Profile_War_Favours>
+  <LW_Profile_War_Joined>joined as an ally in a war begun by others</LW_Profile_War_Joined>
+  <LW_Profile_War_JoinedAgainst>an ally joined the war against it</LW_Profile_War_JoinedAgainst>
+  <LW_WarCause_GrudgeBecause>an old grudge against {0} (most recently, they {1})</LW_WarCause_GrudgeBecause>
+  <LW_WarTip_Pair>{0} against {1}</LW_WarTip_Pair>
+  <LW_WarTip_Cause>Cause: {0}</LW_WarTip_Cause>
+  <LW_WarTip_Declared>Declared: {0}</LW_WarTip_Declared>
+  <LW_WarTip_Started>Started: {0}</LW_WarTip_Started>
+  <LW_WarTip_Ancient>A feud older than the record; its start is not recorded.</LW_WarTip_Ancient>
+  <LW_WarTip_Joined>Joined as an ally in a war begun by others.</LW_WarTip_Joined>
+  <LW_WarTip_Quote>In the chronicle: {0}</LW_WarTip_Quote>
+  <LW_WarTip_Grudge>{0} now holds a grudge against {1} ({2}).</LW_WarTip_Grudge>
+  <LW_WarTip_Profile>Click a name to open its profile.</LW_WarTip_Profile>
+</LanguageData>

@@ -79,6 +79,9 @@ namespace LivingWorld
         public int lastBountyTick = FactionState.Never;
         /// <summary>Open requests for the body of a fallen figure (Story/WarDead.cs).</summary>
         public List<WarDeadRecord> warDead = new List<WarDeadRecord>();
+        /// <summary>Frontier expeditions in flight (Systems/Frontier.cs, F1): additive key, missing = inert. Lazily
+        /// allocated — a world that never enabled the feature keeps it null and writes no key (R1).</summary>
+        public List<FrontierExpedition> lw_frontierExpeditions;
         public int lastWarRequestTick = FactionState.Never, lastTributeTick = FactionState.Never, lastNeighbourVisitTick = FactionState.Never;
         /// <summary>"Prepare this save for removing the mod" was used: the simulation is off in this save.</summary>
         public bool preparedForRemoval;
@@ -146,6 +149,7 @@ namespace LivingWorld
             Roads.Reset();
             TradePlanner.Reset();
             Expansion.ResetStatics();
+            PartyBudget.ResetStatics();
             Tributaries.ResetStatics();
             FriendsInside.ResetStatics();
             Sieges.ResetStatics();
@@ -454,11 +458,13 @@ namespace LivingWorld
 
         /// <summary>The faction's state if it has one; never creates (safe inside loops over factionStates). A faction instance that
         /// merely shares the loadID (a detached copy of a registered faction) is not the registered faction: it gets null.</summary>
-        public FactionState ExistingStateFor(Faction f) => f != null && stateById.TryGetValue(f.loadID, out FactionState fs) && ReferenceEquals(fs.faction, f) ? fs : null;
+        /// <summary>A faction instance that merely shares the loadID (a detached copy of a registered faction) is not the registered faction: it gets null. Empire Refactored's PColony faction is never LW's (R2).</summary>
+        public FactionState ExistingStateFor(Faction f) => f != null && !EmpireCompat.IsForeignFaction(f) && stateById.TryGetValue(f.loadID, out FactionState fs) && ReferenceEquals(fs.faction, f) ? fs : null;
 
         public FactionState StateFor(Faction f)
         {
-            if (f == null) return null;
+            // A foreign faction never gets a state, and a row saved by an older build for one stays unreachable (R2).
+            if (f == null || EmpireCompat.IsForeignFaction(f)) return null;
             if (stateById.TryGetValue(f.loadID, out FactionState fs)) return fs;
             // A load callback can run after LoadingVars but before FinalizeInit builds the index.
             if (!indexesBuilt && factionStates != null)
@@ -491,6 +497,19 @@ namespace LivingWorld
             displacedFactionStates ??= new();
             displacedFactionStates.RemoveAll(x => x == null);
             pendingSplits ??= new();
+            // Bind before judging, so a saved row's faction is known here as it is after the load. Empire
+            // Refactored's PColony rows are never LW's - a v0.4 save can hold a live one - and they leave the
+            // simulation indexes here: kept as history in the displaced list (saved under its own key), out of
+            // factionStates, stateById and every loop over either, so no daily step, lookup or war loop reaches them (R2).
+            ResolveFactionReferences();
+            for (int i = factionStates.Count - 1; i >= 0; i--)
+            {
+                if (factionStates[i] is { factionId: >= 0 } fs && EmpireCompat.IsForeignFaction(fs.faction))
+                {
+                    if (!displacedFactionStates.Contains(fs)) displacedFactionStates.Add(fs);
+                    factionStates.RemoveAt(i);
+                }
+            }
             var groups = new Dictionary<int, (int last, int count)>();
             for (int i = 0; i < factionStates.Count; i++)
             {
@@ -520,7 +539,6 @@ namespace LivingWorld
                 factionStates[kept++] = fs;
             }
             factionStates.RemoveRange(kept, factionStates.Count - kept);
-            ResolveFactionReferences();
         }
 
         // Storyteller, maps, pawns and road indexes must all be available. The settlement
@@ -536,6 +554,9 @@ namespace LivingWorld
                 return;
             }
             if (!CanAllocate) return;
+            // N6: an OFF load with no outstanding rows never enters the frontier code: the list is the only
+            // durable frontier state, and frontier parties live and die with their rows.
+            if (lw_frontierExpeditions != null) Frontier.ResolveOutstanding(this); // an OFF world loaded with outstanding expeditions resolves them now (R2)
             Figures.RepairLoadedLinks(this);
             Roads.ReconcileClaims(roadState);
             Revenge.ReconcileTruces(this);
@@ -560,12 +581,15 @@ namespace LivingWorld
                 fs.settlements.Clear();
                 fs.strength = 0f;
                 fs.population = 0f;
-                stateById[fs.factionId] = fs;
+                // Belt: a foreign row that slipped past the load repair stays out of the lookup index (R2).
+                if (!EmpireCompat.IsForeignFaction(fs.faction)) stateById[fs.factionId] = fs;
             }
             livingStates.Clear();
             foreach (FactionState fs in factionStates)
-                if (fs.faction != null && !fs.faction.defeated) livingStates.Add(fs);
-            foreach (Faction f in Find.FactionManager.AllFactionsListForReading) StateFor(f);
+                // Empire Refactored's PColony faction is never LW's: a state saved by an older build must not re-enter.
+                if (fs.faction != null && !fs.faction.defeated && !EmpireCompat.IsForeignFaction(fs.faction)) livingStates.Add(fs);
+            foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
+                if (!EmpireCompat.IsForeignFaction(f)) StateFor(f);
             RebuildFactionIndex(Find.FactionManager.AllFactionsListForReading);
             activeSettlements.Clear();
             foreach (Settlement st in Find.WorldObjects.Settlements)
@@ -687,6 +711,12 @@ namespace LivingWorld
             Scribe_Collections.Look(ref bounties, "lw_bounties", LookMode.Deep);
             Scribe_Values.Look(ref lastBountyTick, "lw_lastBounty", FactionState.Never);
             Scribe_Collections.Look(ref warDead, "lw_warDead", LookMode.Deep);
+            // Saving a null list would write an empty element (R1): only the loaded/allocated list is ever saved.
+            // M1: a save made while the setting is off never carries the key at all — the OFF transition
+            // resolves the rows, and this guard covers any save made before that (while off: absent, not empty).
+            bool frontierOn = LivingWorldMod.Settings?.frontierExpeditions ?? true;
+            if ((lw_frontierExpeditions != null && frontierOn) || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_frontierExpeditions, "lw_frontierExpeditions", LookMode.Deep);
             Scribe_Values.Look(ref lastWarRequestTick, "lastWarRequestTick", FactionState.Never);
             Scribe_Values.Look(ref lastTributeTick, "lastTributeTick", FactionState.Never);
             Scribe_Values.Look(ref lastNeighbourVisitTick, "lastNeighbourVisitTick", FactionState.Never);
@@ -741,6 +771,7 @@ namespace LivingWorld
                 bounties ??= new List<Bounty>();
                 bounties.RemoveAll(b => b == null);
                 warDead ??= new List<WarDeadRecord>();
+                lw_frontierExpeditions?.RemoveAll(r => r == null); // no allocation: a missing key stays missing (R1)
                 warDead.RemoveAll(r => r?.pawn == null);
                 tributeTruces ??= new Dictionary<int, int>();
                 feudEnded ??= new Dictionary<int, int>();

@@ -69,6 +69,14 @@
   <LW_MapDetail_Quiet>quiet</LW_MapDetail_Quiet>
   <LW_MapDetail_ColonyFocused>colony-focused</LW_MapDetail_ColonyFocused>
   <LW_Settings_MapDetailReset>Reset map detail</LW_Settings_MapDetailReset>
+  <LW_Settings_RelationMarks>Group relation marks</LW_Settings_RelationMarks>
+  <LW_Settings_RelationMarksDesc>Which pair of marks the world map puts on a group: badges, signs, underlines, or none. A mark means the group belongs to you or a known ally (friendly), or to a known hostile (enemy). Neutral, unknown and hidden owners get no mark. Display only — it never changes news, counts or the simulation.</LW_Settings_RelationMarksDesc>
+  <LW_RelationMarks_Badges>badges</LW_RelationMarks_Badges>
+  <LW_RelationMarks_Signs>signs</LW_RelationMarks_Signs>
+  <LW_RelationMarks_Underlines>underlines</LW_RelationMarks_Underlines>
+  <LW_RelationMarks_Off>off</LW_RelationMarks_Off>
+  <LW_RelationMarks_Toggle>Group relation marks: {0}. Click to switch between off and the last style.</LW_RelationMarks_Toggle>
+  <LW_Settings_LegendReset>Reset legend position</LW_Settings_LegendReset>
   <LW_Settings_Experimental>Experimental</LW_Settings_Experimental>
   <LW_Settings_ShowRobberyReports>Robbery reports on followed towns</LW_Settings_ShowRobberyReports>
   <LW_Settings_ShowRobberyReportsDesc>Experimental, off by default.</LW_Settings_ShowRobberyReportsDesc>
@@ -87,6 +95,7 @@
   <LW_Overlay_Mode_ShortageAnyTip>Each town's price factor over the goods it consumes, weighted by how much of each it consumes and never below 1: a scarce good shows in proportion to how much the town needs it.</LW_Overlay_Mode_ShortageAnyTip>
   <LW_Overlay_Mode_ShortageOf>shortage of {0}</LW_Overlay_Mode_ShortageOf>
   <LW_Overlay_Menu_Shortage>Shortage of a good...</LW_Overlay_Menu_Shortage>
+  <LW_Overlay_Menu_MapDetail>Map detail...</LW_Overlay_Menu_MapDetail>
   <LW_Overlay_AnyGood>All goods (by consumption)</LW_Overlay_AnyGood>
   <LW_Overlay_Famine>famine</LW_Overlay_Famine>
   <LW_Overlay_Surplus>surplus</LW_Overlay_Surplus>
@@ -687,7 +696,10 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Plea_RefugeText>{PAWN_nameFull} came with the visitors from {HOME} ({FACTION}). Raiders sacked {HOME} days ago, and {PAWN_pronoun} has nothing to go back to.\n\n{PAWN_pronoun} asks to stay and join your colony.</LW_Plea_RefugeText>
   <LW_Plea_RefugeAccept>Welcome {0} to the colony</LW_Plea_RefugeAccept>
   <LW_Plea_MercenaryLabel>Visitors from {0} want to hire a fighter</LW_Plea_MercenaryLabel>
-  <LW_Plea_MercenaryText>Visitors from {HOME} ({FACTION}) ask {PAWN_nameDef} to fight one battle on arrival for a base pay of {SILVER} silver. If {PAWN_pronoun} survives, the journey home starts immediately. Pay varies with the outcome.</LW_Plea_MercenaryText>
+  <LW_Plea_MercenaryText>Visitors from {HOME} ({FACTION}) ask {PAWN_nameDef} to fight one battle on arrival for a base pay of {SILVER} silver. About {DAYS} days away: ~{GOING} days to {HOME}, the battle, ~{BACK} days back. If {PAWN_pronoun} survives, the journey home starts immediately. Pay varies with the outcome.</LW_Plea_MercenaryText>
+  <LW_Plea_MercenaryTextNoRoute>Visitors from {HOME} ({FACTION}) ask {PAWN_nameDef} to fight one battle on arrival for a base pay of {SILVER} silver. How long the trip takes cannot be judged from here. If {PAWN_pronoun} survives, the journey home starts immediately. Pay varies with the outcome.</LW_Plea_MercenaryTextNoRoute>
+  <LW_Plea_MercenaryTextShort>Visitors from {HOME} ({FACTION}) ask {PAWN_nameDef} to fight one battle on arrival for a base pay of {SILVER} silver. The trip takes under a day each way. If {PAWN_pronoun} survives, the journey home starts immediately. Pay varies with the outcome.</LW_Plea_MercenaryTextShort>
+  <LW_Plea_MercenaryTextOne>Visitors from {HOME} ({FACTION}) ask {PAWN_nameDef} to fight one battle on arrival for a base pay of {SILVER} silver. About 2 days away: ~1 day to {HOME}, the battle, ~1 day back. If {PAWN_pronoun} survives, the journey home starts immediately. Pay varies with the outcome.</LW_Plea_MercenaryTextOne>
   <LW_Plea_MercenaryAccept>Send {0} ({1} silver)</LW_Plea_MercenaryAccept>
   <LW_Merc_SetOut>{PAWN_nameDef} sets out to fight for {TOWN}; about {ETA} to get there.</LW_Merc_SetOut>
   <LW_Merc_Label>{0} fought abroad</LW_Merc_Label>

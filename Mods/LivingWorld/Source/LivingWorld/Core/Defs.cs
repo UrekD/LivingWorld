@@ -521,6 +521,12 @@ namespace LivingWorld
         public int reservedForPolitics = 10;
         /// <summary>Milliseconds of path searching a tick may spend before the rest of its path requests wait for the next tick (at least one is always served).</summary>
         public float pathBudgetMs = 3f;
+        /// <summary>Figures (People/Figures.cs): the smallest band that crowns a town's first warlord. A war party needs at
+        /// least this many humanlike fighters AND at least warlordMinPoints raid points; a smaller band arrives without
+        /// crowning anyone. Vanilla's early-colony raids sit near the colonist curve (15 points per colonist at low wealth,
+        /// a ~35 floor) and the raid-beacon threat floor is 500, so 300 separates tiny first raids from real war parties.</summary>
+        public int warlordMinFighters = 3;
+        public float warlordMinPoints = 300f;
         /// <summary>Trade requests that read the world (Incidents/TradeRequests.cs): a town counts as short of a commodity from this price factor; a short town weighs 1 + this x (its worst price factor above that) in the town pick; filling a request raises the colony's fame in the town by questFame.</summary>
         public float questShortAt = 1.15f;
         public float questTownWeight = 10f;
@@ -617,6 +623,7 @@ namespace LivingWorld
         public static ChronicleEventDef LW_WarBandMarches;
         public static ChronicleEventDef LW_RaidEnded;
         public static ChronicleEventDef LW_WarDeclared;
+        public static ChronicleEventDef LW_WarBegan;
         public static ChronicleEventDef LW_JoinedWar;
         public static ChronicleEventDef LW_PeaceMade;
         public static ChronicleEventDef LW_AllianceFormed;

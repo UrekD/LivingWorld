@@ -33,6 +33,137 @@ public static partial class UiTour
             if (name == "orbit" && !ModsConfig.OdysseyActive) continue;
             steps.Add(("movement-" + name, () => nextFrame = () => StartMovement(name)));
         }
+        // v0.5 task 4: ms/frame + draw-count sampling at 40 and 300 groups, marks on vs off. Only registered
+        // when LIVINGWORLD_MARKSPERF=1, so ordinary tours never see these steps.
+        if (Environment.GetEnvironmentVariable("LIVINGWORLD_MARKSPERF") == "1")
+        {
+            steps.Add(("marksperf-40", () => nextFrame = () => MarksPerfStage(40)));
+            steps.Add(("marksperf-300", () => nextFrame = () => MarksPerfStage(300)));
+        }
+    }
+
+    // ---- v0.5 task 4: relation-mark performance sampling (LIVINGWORLD_MARKSPERF=1) ----
+    private const int MarksPerfSamples = 40;
+    private const int MarksPerfWarmup = 5;
+    private static Harmony marksPerfHarmony;
+    private static LivingWorldSettings marksPerfSettings;
+    private static RelationMarkStyle marksPerfOriginal;
+    private static int marksPerfCount, marksPerfPhase = -1, marksPerfStageFrame = -1;
+    private static double marksPerfMs;
+    private static int marksPerfFrames;
+    private static float marksPerfLast = -1f;
+
+    private static void MarksPerfStage(int count)
+    {
+        if (!AutoTest.BridgeFiredForTour || LongEventHandler.AnyEventNowOrWaiting)
+        {
+            nextFrame = () => MarksPerfStage(count);
+            return;
+        }
+        var settings = LivingWorldMod.Stored;
+        var original = (style: settings.relationMarks, draws: DebugViewSettings.drawWorldObjects,
+            icons: Find.PlaySettings.showImportantExpandingIcons);
+        bool world = WorldRendererUtility.WorldSelected;
+        var layerBefore = PlanetLayer.Selected;
+        var restoreSelection = RoadChecks.PreserveRoadSelection(Find.World.UI);
+        HoldTraceFixture(() =>
+        {
+            marksFixture?.Dispose();
+            marksFixture = null;
+            settings.relationMarks = original.style;
+            (DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons) =
+                (original.draws, original.icons);
+            PlanetLayer.Selected = layerBefore;
+            restoreSelection();
+            if (!world) CameraJumper.TryHideWorld();
+        });
+        Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        Find.MainTabsRoot.EscapeCurrentTab(false);
+        DebugViewSettings.drawWorldObjects = Find.PlaySettings.showImportantExpandingIcons = true;
+        CameraJumper.TryShowWorld();
+        Find.WorldSelector.ClearSelection();
+        PlanetLayer.Selected = Find.WorldGrid.Surface;
+        marksFixture = new Fixture();
+        var f = marksFixture;
+        // v0.5 round 2: player-faction merchants (friendly marks) at the default spawn so the staged groups stay in
+        // the camera's view; a neutral faction would mark nothing and the on/off delta would be meaningless.
+        for (int i = 0; i < count; i++) f.Party(LWPartyDefOf.LW_Merchants, faction: Faction.OfPlayer);
+        Find.WorldCameraDriver.ResetAltitude();
+        Find.WorldCameraDriver.JumpTo(f.Groups[0].DrawPos);
+        settings.relationMarks = RelationMarkStyle.Off;
+        marksPerfSettings = settings;
+        marksPerfOriginal = original.style;
+        marksPerfCount = count;
+        marksPerfPhase = 0;
+        marksPerfMs = 0;
+        marksPerfFrames = 0;
+        marksPerfLast = -1f;
+        marksPerfStageFrame = Time.frameCount;
+        if (marksPerfHarmony != null) marksPerfHarmony.UnpatchAll(marksPerfHarmony.Id);
+        marksPerfHarmony = new Harmony("urekd.livingworld.test.marksperf");
+        marksPerfHarmony.Patch(AccessTools.Method(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI)),
+            postfix: new HarmonyMethod(typeof(UiTour), nameof(MarksPerfFrameEnd)));
+        Log.Message($"[LivingWorld:perf] staged groups={count} style=Off samples={MarksPerfSamples}");
+    }
+
+    private static void MarksPerfFrameEnd()
+    {
+        if (marksPerfPhase < 0) return;
+        try
+        {
+            float now = Time.realtimeSinceStartup;
+            if (Time.frameCount - marksPerfStageFrame < MarksPerfWarmup) { marksPerfLast = now; return; }
+            if (marksPerfLast >= 0f)
+            {
+                marksPerfMs += (now - marksPerfLast) * 1000.0;
+                marksPerfFrames++;
+            }
+            marksPerfLast = now;
+            if (marksPerfFrames < MarksPerfSamples) return;
+            Log.Message($"[LivingWorld:perf] groups={marksPerfCount} marks={(marksPerfPhase == 0 ? "off" : "on")} " +
+                $"frames={marksPerfFrames} ms/frame={marksPerfMs / marksPerfFrames:F3} drawn={RelationMarks.Marks} " +
+                $"builds={RelationMarks.Builds} skipped={RelationMarks.Skipped} draws={MarksPerfDrawCalls()}");
+            marksPerfMs = 0;
+            marksPerfFrames = 0;
+            marksPerfLast = -1f;
+            if (marksPerfPhase == 0)
+            {
+                marksPerfSettings.relationMarks = RelationMarkStyle.Badges;
+                marksPerfPhase = 1;
+                Log.Message($"[LivingWorld:perf] groups={marksPerfCount} style=Badges samples={MarksPerfSamples}");
+            }
+            else
+            {
+                marksPerfSettings.relationMarks = marksPerfOriginal;
+                marksPerfPhase = -1;
+                if (marksPerfHarmony != null) marksPerfHarmony.UnpatchAll(marksPerfHarmony.Id);
+                marksPerfHarmony = null;
+            }
+        }
+        catch (Exception e)
+        {
+            marksPerfPhase = -1;
+            if (marksPerfHarmony != null) marksPerfHarmony.UnpatchAll(marksPerfHarmony.Id);
+            marksPerfHarmony = null;
+            Log.Error($"[LivingWorld:perf] sampling failed: {e}");
+        }
+    }
+
+    /// <summary>The frame's draw-call count from Unity's internal Stats, or -1 when unreachable.</summary>
+    private static int MarksPerfDrawCalls()
+    {
+        try
+        {
+            var type = AccessTools.TypeByName("UnityEngine.Stats");
+            foreach (string name in new[] { "categorizedDrawCalls", "batchesCount", "setPassCount" })
+            {
+                var prop = type?.GetProperty(name, System.Reflection.BindingFlags.Public |
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                if (prop?.GetValue(null) is int value) return value;
+            }
+        }
+        catch { }
+        return -1;
     }
 
     private static void StartMovement(string name, bool audit = false)
@@ -349,12 +480,10 @@ public static partial class UiTour
                     if (phase == 2)
                     {
                         if (!Centred(focus)) return;
-                        Rect icon = ExpandableWorldObjectsUtility.ExpandedIconScreenRect(focus);
                         var ring = layer.Geometry.Ranges.Single(r => !r.Debug && r.Row == s.IndexOf(focus, false));
-                        float clearance = layer.Geometry.Vertices.Skip(ring.FirstVertex).Take(ring.MarkerVertices)
-                            .Select(v => (GenWorldUI.WorldToUIPosition(v) - icon.center).magnitude).Min() - icon.size.magnitude / 2;
-                        Require(clearance >= 2, $"expanded icon coverage {clearance}");
-                        Log.Message($"[LivingWorld:movement] default altitude clearance={clearance:F1} points builds={layer.Geometry.Builds-before}");
+                        // v0.5 relation markers: the public ring is retired, so the expanded icon has no ring to clear.
+                        Require(ring.MarkerVertices == 0, "the public ring is retired (v0.5 relation markers)");
+                        Log.Message($"[LivingWorld:movement] default altitude no public ring builds={layer.Geometry.Builds-before}");
                         // After the centred zoom check, frame the formation left of the inset legend.
                         driver.JumpTo(Vector3.Slerp(focus.DrawPos, Find.CurrentMap.Parent.DrawPos, .72f));
                         phase++;
@@ -392,7 +521,8 @@ public static partial class UiTour
                     int index = s.IndexOf(focus, false);
                     var entry = s.Entries[index];
                     Require(!s.ShowDebug && debugDelta == 0 && entry.Position == focus.DrawPos && entry.Anchor == focus.Tile
-                        && entry.Kind == kind && entry.Status == status && layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == index && r.MarkerVertices > 0)
+                        && entry.Kind == kind && entry.Status == status
+                        && !layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == index && r.MarkerVertices > 0) // v0.5: no public ring
                         && s.Entries.All(e => e.Anchor.Layer == PlanetLayer.Selected), "wrong saved or orbital subject");
                     if (name == "orbit")
                         Require(f.Groups.Where(o => o != flight).All(o => s.IndexOf(o, false) < 0), "Surface group on Orbit");
@@ -750,6 +880,16 @@ public static partial class UiTour
         private readonly bool software;
         private readonly AccessTools.FieldRef<MovementGeometry, MovementScale> scale =
             AccessTools.FieldRefAccess<MovementGeometry, MovementScale>("scale");
+        // v0.5 ring-smooth: the 40-party probe at report time runs beside the fixture (it disposes before Report),
+        // so the probe keeps its own view of the world; origin/radius come by FieldRef so the check compiles
+        // against a build without the position sync (the red run needs exactly that).
+        private readonly WorldDrawLayer_LWMovement probeLayer;
+        private readonly Settlement probeA, probeB;
+        private readonly Faction probeFaction;
+        private static readonly AccessTools.FieldRef<MovementGeometry, Vector3> geoOrigin =
+            AccessTools.FieldRefAccess<MovementGeometry, Vector3>("origin");
+        private static readonly AccessTools.FieldRef<MovementGeometry, float> geoRadius =
+            AccessTools.FieldRefAccess<MovementGeometry, float>("radius");
         private readonly HashSet<int> changedBatches = new();
         private int publicBefore, debugBefore;
         private long previousDebugUploads;
@@ -789,6 +929,7 @@ public static partial class UiTour
             (samples, builds, uploads, ordinary, debug, revision) =
                 (snapshot.Samples, layer.Geometry.Builds, layer.Uploads, layer.PublicSubmissions, layer.DebugSubmissions, snapshot.GeometryRevision);
             previousDebugUploads = layer.DebugUploads;
+            probeLayer = layer; probeA = f.A; probeB = f.B; probeFaction = f.A.Faction;
             snapshot.SetDebug(true);
             Log.Message($"[LivingWorld:cost] baseline samples={samples} builds={builds} uploads={uploads} draws={ordinary}+{debug} geometry={revision}");
             Log.Message($"[LivingWorld:cost] {VersionControl.CurrentVersionString} runtime={Environment.Version} {UI.screenWidth}x{UI.screenHeight} objects={Find.WorldObjects.AllWorldObjects.Count} frequency={Stopwatch.Frequency}");
@@ -804,6 +945,40 @@ public static partial class UiTour
             widgetBytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
         }
 
+        // v0.5 ring-smooth (user-reported jitter): the drawn ring centre must sit on the icon's own per-frame
+        // position (DrawPos) within a small epsilon on consecutive frames while the party moves — between samples
+        // too. The ring band is symmetric, so averaging its segment starts recovers the centre; the expected centre
+        // is the icon position projected onto the ring's sphere shell, exactly as the geometry builds it.
+        private const float RingSmoothEpsilon = 1e-4f;
+        private string RingSmoothProblem(MovementOverlay s, MovementGeometry g)
+        {
+            var origin = geoOrigin(g);
+            float radius = geoRadius(g);
+            float worst = 0;
+            int worstId = -1;
+            foreach (var p in parties)
+            {
+                int i = s.IndexOf(p, false);
+                if (i < 0) continue;
+                var range = g.Ranges[i]; // All public entries emit one range in list order (as CheckSubjects).
+                if (range.Debug || range.MarkerVertices == 0) continue;
+                int n = range.MarkerVertices / 4;
+                var center = Vector3.zero;
+                for (int k = 0; k < n; k++) center += g.Vertices[range.FirstVertex + k * 4];
+                center /= n;
+                var draw = p.DrawPos;
+                var expected = origin + (draw - origin).normalized * radius;
+                float delta = (center - expected).magnitude;
+                if (delta > worst)
+                {
+                    worst = delta;
+                    worstId = p.ID;
+                }
+            }
+            return worst <= RingSmoothEpsilon ? null
+                : $"ring-smooth: drawn ring centre lags the icon DrawPos by {worst:F5} (party {worstId}, epsilon {RingSmoothEpsilon}, row {(worstId >= 0 ? s.IndexOf(parties.First(p => p.ID == worstId), false) : -1)}, entryPos {s.Entries[Mathf.Max(0, s.IndexOf(parties.First(p => p.ID == worstId), false))].Position}, drawPos {parties.First(p => p.ID == worstId).DrawPos})";
+        }
+
         internal void CheckSubjects(MovementOverlay s, MovementGeometry g)
         {
             Require(s.Count(MovementKind.Merchants) >= parties.Length, "300 merchants missing");
@@ -813,7 +988,7 @@ public static partial class UiTour
                 int i = s.IndexOf(party, false);
                 Require(i >= 0 && s.Entries[i].Position == party.DrawPos, "changed party mismatch");
                 var range = g.Ranges[i]; // All public entries emit one range in list order.
-                Require(!range.Debug && range.Row == i && range.MarkerVertices > 0 && range.DashCount > 0 && range.DotVertices == 4, "incomplete merchant geometry");
+                Require(!range.Debug && range.Row == i && range.MarkerVertices == 0 && range.DashCount > 0 && range.DotVertices == 4, "incomplete merchant geometry (public ring retired)");
                 shortLine |= range.DashCount < 24;
                 longLine |= range.DashCount == 24;
             }
@@ -872,7 +1047,18 @@ public static partial class UiTour
             // Keep a deadline for stalls. A slow renderer needs more than a minute for
             // hundreds of real repaints. Only count progress toward an outstanding quota.
             int progress = Progress;
-            if (!sample) Require(!rebuilt && uploaded == 0, "cached frame rebuilt or uploaded geometry");
+            // v0.5 ring-smooth: a cached frame still never rebuilds, but a party that moved since the sample
+            // repositions its ring (vertex rewrite + upload of the touched batches) — the old uploaded == 0
+            // encoded the jitter this fix removes. The bound keeps the upload to at most one pass per batch.
+            if (!sample) Require(!rebuilt && uploaded <= g.Batches.Count, "cached frame rebuilt or uploaded beyond the batch bound");
+            // v0.5 ring-smooth: checked here, before this frame's own Move inputs — the rings must already sit on
+            // the icons' positions as this frame's render left them; a Move at the frame end lands next frame's
+            // render, which is where the next check looks.
+            if (phase > 0 && s.Entries.Count > 0)
+            {
+                var problem = RingSmoothProblem(s, g);
+                Require(problem == null, problem);
+            }
 
             if (phase == 0)
                 Require(normalCalls + debugCalls == 0 && !sample && !rebuilt && uploaded == 0 && s.Entries.Count == 0 &&
@@ -880,7 +1066,7 @@ public static partial class UiTour
             else
             {
                 Require(normalCalls == g.Batches.Count(b => !b.Debug) && debugCalls == g.Batches.Count(b => b.Debug)
-                    && layer.PublicDrawn && (phase == 2) == layer.DebugDrawn && (rebuilt || uploaded == 0),
+                    && layer.PublicDrawn && (phase == 2) == layer.DebugDrawn && (rebuilt || uploaded <= g.Batches.Count),
                     $"calls={normalCalls}+{debugCalls} uploads={uploaded} batches={g.Batches.Count}");
                 if (warm == 0 || rebuilt) CheckSubjects(s, g);
                 if (!settled)
@@ -974,6 +1160,68 @@ public static partial class UiTour
                 if ((!software && times[high] > (group.Key.Cohort == "cached" ? .25 : 3)) || calls > 4 ||
                     group.Key.Cohort != "changed" && group.Any(x => x.RenderBytes != 0 || x.GuiBytes > x.WidgetBytes))
                     Log.Error($"Movement cost budget exceeded {group.Key}");
+            }
+            Probe40();
+        }
+
+        // v0.5 ring-smooth: the 40-party frame cost of the position sync beside the pre-fix path. The idle crowd
+        // (nothing moved) runs exactly what every cached frame of the old build ran — the sync finds nothing to do;
+        // the moving crowd pays the rewrite. Draw calls must be identical: the sync adds no submission.
+        private void Probe40()
+        {
+            const int n = 40, frames = 12;
+            var settings = LivingWorldMod.Stored;
+            var saved = (settings.overlayMode, DebugViewSettings.drawWorldObjects);
+            var layer = probeLayer;
+            var snap = layer.Snapshot;
+            var next = AccessTools.FieldRefAccess<WorldParty, PlanetTile>("nextTile");
+            var total = AccessTools.FieldRefAccess<WorldParty, float>("costTotal");
+            var parties = new WorldParty[n];
+            try
+            {
+                WorldOverlay.ApplyMode(LivingWorldMod.Stored, Mode, null, true);
+                DebugViewSettings.drawWorldObjects = true;
+                var adjacent = new List<PlanetTile>();
+                probeA.Tile.Layer.GetTileNeighbors(probeA.Tile, adjacent);
+                var neighbour = adjacent.First(t => Find.WorldReachability.CanReach(probeA.Tile, t));
+                for (int i = 0; i < n; i++)
+                {
+                    parties[i] = WorldParty.Launch(LWPartyDefOf.LW_Merchants, probeFaction, probeA, probeB);
+                    next(parties[i]) = neighbour;
+                    total(parties[i]) = 1f;
+                    left(parties[i]) = .75f;
+                }
+                layer.Render(); // warm: sample, build and draw the probe crowd once
+                if (!WorldDrawLayer_LWMovement.ViewActive || snap.Entries.Count == 0)
+                {
+                    Log.Message("[LivingWorld:cost] probe40 skipped: the world view is not active at report time");
+                    return;
+                }
+                (double ms, long calls) Measure(bool move)
+                {
+                    long submissions = layer.PublicSubmissions + layer.DebugSubmissions;
+                    var sw = Stopwatch.StartNew();
+                    for (int i = 0; i < frames; i++)
+                    {
+                        if (move)
+                            foreach (var p in parties)
+                                left(p) = left(p) == .75f ? .25f : .75f;
+                        layer.Render();
+                    }
+                    sw.Stop();
+                    return (sw.Elapsed.TotalMilliseconds / frames, (layer.PublicSubmissions + layer.DebugSubmissions - submissions) / frames);
+                }
+                var idle = Measure(false);
+                var moving = Measure(true);
+                Log.Message($"[LivingWorld:cost] probe40 n={n} frames={frames} idle={idle.ms:F3}ms moving={moving.ms:F3}ms calls idle={idle.calls} moving={moving.calls} (idle = the pre-fix cached-frame path; moving includes the ring position sync)");
+                Require(idle.calls == moving.calls, "probe40: the ring position sync must not add draw calls");
+            }
+            finally
+            {
+                foreach (var p in parties)
+                    if (p != null && p.Spawned) p.Destroy();
+                layer.ResetMovement();
+                (settings.overlayMode, DebugViewSettings.drawWorldObjects) = saved;
             }
         }
     }

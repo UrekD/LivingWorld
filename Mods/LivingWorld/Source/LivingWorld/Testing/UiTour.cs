@@ -36,6 +36,14 @@ namespace LivingWorld.Testing
         private static System.Func<IReadOnlyList<string>, bool> expectedTraceRows;
         private static System.Action traceCleanup;
         private static string keepTraceThrough;
+        // N1 hook — the one addition to the shared runner: a step that exercises a jump arms the requirement before
+        // it lands and marks itself verified once it has; ReleaseTraceFixture (which runs on advance and on finish)
+        // refuses to pass a trace step whose jump was never verified.
+        private static bool traceVerifiedRequired, traceVerified;
+
+        internal static void ArmTraceVerification() { traceVerifiedRequired = true; traceVerified = false; }
+
+        internal static void MarkTraceVerified() => traceVerified = true;
         private const int TownMaxLinks = 8;
         private const int BareLinks = 5;
         private const float TradeShotTiles = 12f;
@@ -91,8 +99,11 @@ namespace LivingWorld.Testing
         static partial void RegisterPlaceHistoryTour();
         static partial void RegisterSuccessionTour();
         static partial void RegisterRoadLinksTour();
+        static partial void RegisterRoadUpkeepTour();
         static partial void AddMovementSteps(List<(string, System.Action)> steps);
+        static partial void AddSharedTileSteps(List<(string, System.Action)> steps);
         static partial void AddMapMarksSteps(List<(string, System.Action)> steps);
+        static partial void AddRelationMarksSteps(List<(string, System.Action)> steps);
         static partial void AddPeaceConversationSteps(List<(string, System.Action)> steps);
         static partial void AddFactionNewsTour();
         static partial void AddSettingsTourSteps();
@@ -112,6 +123,13 @@ namespace LivingWorld.Testing
 
         private static void ReleaseTraceFixture(string next = null)
         {
+            if (traceVerifiedRequired && !traceVerified)
+            {
+                traceVerifiedRequired = false;
+                int completed = next == null ? step : step - 1;
+                throw new System.InvalidOperationException(
+                    $"tour step {(completed >= 0 && completed < steps.Count ? steps[completed].name : "?")} left its jump unverified");
+            }
             if (next != null && next == keepTraceThrough)
             {
                 keepTraceThrough = null;
@@ -253,6 +271,7 @@ namespace LivingWorld.Testing
                 expectedTraceRows = null;
                 tourRepaintGrace = 0f;
                 tourPendingReason = null;
+                traceVerifiedRequired = traceVerified = false;
                 steps[step].action();
                 CloseDiagnosticWindows();
                 waitingForRepaint = true;
@@ -633,17 +652,25 @@ namespace LivingWorld.Testing
             RegisterPlaceHistoryTour();
             RegisterSuccessionTour();
             RegisterRoadLinksTour();
+            RegisterRoadUpkeepTour();
             RegisterMarketAdviceTour();
             AddSettingsTourSteps();
             AddHistoryLimitsTourSteps();
             AddMovementSteps(steps);
+            AddSharedTileSteps(steps);
             AddMapMarksSteps(steps);
             RegisterFactionSplitsTour();
             AddFollowupsTour();
             endTraceStep = steps.Count;
+            // v0.5 relation marks: after endTraceStep, so the marks' own steps are not legend-trace steps (the marks
+            // do not need the movement overlay, and their steps prove the painted world, not a legend row).
+            AddRelationMarksSteps(steps);
             AddPeaceConversationSteps(steps);
             AddFactionNewsTour();
             AddIconZoomSteps(steps);
+            AddMapDetailMenuSteps(steps);
+            AddIconsV3Steps(steps);
+            AddLegendMoveSteps(steps);
         }
 
         private static void IntroduceVisitorTour()

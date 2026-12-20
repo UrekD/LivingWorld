@@ -15,7 +15,7 @@ namespace LivingWorld
 
         public override string Label => "LW_Tab_Wars".Translate();
 
-        public override void OnOpen() => scroll = Vector2.zero;
+        public override void OnOpen() { scroll = Vector2.zero; focusScroll = Vector2.zero; }
 
         public override void Draw(Rect rect)
         {
@@ -31,6 +31,10 @@ namespace LivingWorld
             Text.Font = GameFont.Small;
             bool wordWrap = Text.WordWrap;
             Text.WordWrap = true;
+            // The focus button sits beside the names when the row has room; a narrow row moves it to the metadata
+            // line and gives the metadata the room back (WF-R6: Focus stays reachable on narrow rows).
+            bool wide = innerWidth > 878f;
+            float metaWidth = wide ? innerWidth : innerWidth - 102f;
             var rows = active.Concat(ended).Select(w =>
             {
                 var (ending, hasAccount) = EndingLine(w);
@@ -40,16 +44,28 @@ namespace LivingWorld
                     metadata += " · " + ending;
                     ending = null;
                 }
-                float metadataHeight = Mathf.Max(22f, Text.CalcHeight(metadata, innerWidth));
+                float metadataHeight = Mathf.Max(wide ? 22f : 28f, Text.CalcHeight(metadata, metaWidth));
                 float endingHeight = ending == null ? 0f : Text.CalcHeight(ending, innerWidth);
                 float height = MetadataTop + metadataHeight + 4f + (ending == null ? 0f : endingHeight + historyGap);
                 return (war: w, metadata, metadataHeight, ending, endingHeight, height);
             }).ToArray();
             float height = 32f + (ended.Count > 0 ? 38f : 0f) + rows.Sum(r => r.height);
+            // The focus of one war sits under the rows (v0.5 5.2): it is drawn inside the body, never below the
+            // list's floor, and scrolls inside itself when the retained history is longer than the room it gets (WF-R6).
+            var focused = FocusOf(comp);
+            var focusLines = focused == null ? null : FocusLines(comp, focused);
+            float panelHeight = 0f;
+            float listHeight = rect.height;
+            if (focusLines != null)
+            {
+                float focusHeight = FocusHeight(focusLines, FocusWidth(rect.width));
+                panelHeight = Mathf.Min(focusHeight, rect.height - 120f - 6f);
+                listHeight = rect.height - panelHeight - 6f;
+            }
             var view = new Rect(0f, 0f, width, height);
-            scroll.y = Mathf.Clamp(scroll.y, 0f, Mathf.Max(0f, height - rect.height));
-            Widgets.BeginScrollView(rect, ref scroll, view);
-            var viewport = new Rect(scroll.x, scroll.y, width, rect.height);
+            scroll.y = Mathf.Clamp(scroll.y, 0f, Mathf.Max(0f, height - listHeight));
+            Widgets.BeginScrollView(new Rect(rect.x, rect.y, rect.width, listHeight), ref scroll, view);
+            var viewport = new Rect(scroll.x, scroll.y, width, listHeight);
             void DrawLabel(Rect label, string text)
             {
                 Widgets.Label(label, text);
@@ -71,14 +87,19 @@ namespace LivingWorld
                     y += 38f;
                 }
                 var (war, metadata, metadataHeight, ending, endingHeight, rowHeight) = rows[i];
-                DrawWar(comp, war, new Rect(0f, y, width, rowHeight - 4f));
+                var rowRect = new Rect(0f, y, width, rowHeight - 4f);
+                // Only a card the viewport shows whole is traced: a half-shown card can clip its focus button (WF-R12).
+                bool visRow = rowRect.y >= viewport.y && rowRect.yMax <= viewport.yMax && rowRect.xMax <= viewport.xMax;
+                DrawWar(comp, war, rowRect, wide, painted != null && visRow);
                 GUI.color = new Color(0.75f, 0.75f, 0.75f);
-                DrawLabel(new Rect(6f, y + MetadataTop, innerWidth, metadataHeight), metadata);
+                DrawLabel(new Rect(6f, y + MetadataTop, metaWidth, metadataHeight), metadata);
                 GUI.color = Color.white;
                 if (ending != null) DrawLabel(new Rect(6f, y + MetadataTop + metadataHeight, innerWidth, endingHeight), ending);
                 y += rowHeight;
             }
             Widgets.EndScrollView();
+            if (focused != null && focusLines != null)
+                DrawFocus(new Rect(rect.x, rect.y + listHeight + 6f, rect.width, panelHeight), comp, focused, focusLines, painted);
             Text.WordWrap = wordWrap;
             if (painted != null)
             {
@@ -95,25 +116,52 @@ namespace LivingWorld
             return $"{CauseText(w)} · {state} · " + CountLabel.Of("LW_Wars_Battles", w.battles);
         }
 
-        private static void DrawWar(LivingWorldComponent comp, War w, Rect row)
+        private void DrawWar(LivingWorldComponent comp, War w, Rect row, bool wide, bool trace)
         {
             Widgets.DrawMenuSection(row);
             Rect inner = row.ContractedBy(6f);
             Faction a = comp.FactionById(w.factionA), b = comp.FactionById(w.factionB);
-            GUI.color = a?.Color ?? Color.gray;
-            Widgets.Label(new Rect(inner.x, inner.y, 260f, 22f), w.nameA);
-            GUI.color = Color.white;
+            // A people that is still in the world opens its card from its name.
+            void Name(Rect rect, Faction f, string name)
+            {
+                GUI.color = f?.Color ?? Color.gray;
+                Widgets.Label(rect, name);
+                GUI.color = Color.white;
+                if (!FactionNews.IsLive(comp, f)) return;
+                var hit = new Rect(rect.x, rect.y, Mathf.Min(rect.width, Text.CalcSize(name).x), rect.height);
+                Widgets.DrawHighlightIfMouseover(hit);
+                if (Widgets.ButtonInvisible(hit, doMouseoverSound: false)) Dialog_FactionProfile.Open(f);
+            }
+            Name(new Rect(inner.x, inner.y, 260f, 22f), a, w.nameA);
             Widgets.Label(new Rect(inner.x + 262f, inner.y, 30f, 22f), "vs");
-            GUI.color = b?.Color ?? Color.gray;
-            Widgets.Label(new Rect(inner.x + 292f, inner.y, 260f, 22f), w.nameB);
-            GUI.color = Color.white;
-            // Score bar: who is winning.
+            Name(new Rect(inner.x + 292f, inner.y, 260f, 22f), b, w.nameB);
+            // The focus button: what the world retains of this war — beside the names when there is room, on the
+            // metadata line when the row is narrow (WF-R6).
+            var focusAt = wide ? new Rect(inner.x + 556f, inner.y, 96f, 22f)
+                : new Rect(inner.xMax - 96f, inner.y + MetadataTop + 1f, 96f, 20f);
             var bar = new Rect(inner.xMax - 220f, inner.y + 8f, 220f, 18f);
+            if (Widgets.ButtonText(focusAt, "LW_WarFocus_Button".Translate())) ToggleFocus(w);
+            // The tip belongs to the hover, registered whether or not the button is clicked (WF-R12).
+            TooltipHandler.TipRegion(focusAt, "LW_WarFocus_ButtonTip".Translate());
+            // Only the tour's expected repaints record the button's screen point, and only a painted button the scroll
+            // viewport actually shows (WF-R12). A traced card refuses to paint a button that leaves it: the narrow
+            // layout is proved by that refusal, not by a measurement taken somewhere else (N5).
+            if (trace)
+            {
+                if (!row.Contains(focusAt.min) || !row.Contains(focusAt.max))
+                    throw new System.InvalidOperationException($"Wars: the focus button leaves its card ({focusAt} in {row})");
+                Testing.UiTour.NoteWarFocusButton(w.id, GUIUtility.GUIToScreenPoint(focusAt.center), !wide);
+            }
             Widgets.DrawBoxSolid(bar, new Color(0.15f, 0.15f, 0.15f));
             float share = Mathf.Clamp01(0.5f + w.score / 4000f);
             Widgets.DrawBoxSolid(bar.LeftPart(share), (a?.Color ?? Color.gray) * 0.8f);
             Widgets.DrawBoxSolid(bar.RightPart(1f - share), (b?.Color ?? Color.gray) * 0.8f);
             TooltipHandler.TipRegion(bar, "LW_Wars_ScoreTip".Translate(w.nameA, w.nameB, Mathf.RoundToInt(w.score)));
+            // The rest of the card says why and since when (worked out only while the pointer is over it; the bar and
+            // the focus button keep their own tips, so the row tip stops before the nearer of the two — on a wide row
+            // the button sits left of the bar, and a tip that covered it would show both at once, WF-R12).
+            float tipRight = Mathf.Min(bar.xMin, focusAt.xMin);
+            TooltipHandler.TipRegion(new Rect(row.x, row.y, tipRight - row.x - 6f, row.height), () => WarTip(comp, w), unchecked(w.id * 7919 + 0x1ACE));
         }
     }
 

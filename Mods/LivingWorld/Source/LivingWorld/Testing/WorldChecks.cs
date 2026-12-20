@@ -397,7 +397,8 @@ namespace LivingWorld.Testing
                         $"pairs hostile/neutral/ally={hostile}/{neutral}/{ally} avgGoodwill={(pairs == 0 ? 0 : gw / pairs):F0} parties={WorldParty.All.Count} " +
                         $"settled={Expansion.StatSettled} settleRejected={Expansion.StatSettleRejected} {Territory.Summary()} {Roads.Summary()}");
             // The politics balance line (own tag, so it stays out of the goldens): declared wars and formed alliances so far (Chronicle), the pairs at year end.
-            Log.Message($"[LivingWorld:politics] year={year} wars={c.chronicle.entries.Count(e => e.defName == "LW_WarDeclared")} alliances={c.chronicle.entries.Count(e => e.defName == "LW_AllianceFormed")} " +
+            // Both war-start defs count, so the metric does not drop when a start names no declarer (the field stays `wars=`).
+            Log.Message($"[LivingWorld:politics] year={year} wars={c.chronicle.entries.Count(e => e.defName is "LW_WarDeclared" or "LW_WarBegan")} alliances={c.chronicle.entries.Count(e => e.defName == "LW_AllianceFormed")} " +
                         $"hostile={hostile} ally={ally} pairs={pairs} avgGoodwill={(pairs == 0 ? 0f : gw / pairs):F1} alive={alive}");
             if (Claims.Active) Log.Message(Claims.YearLine(c, year));
             if (!Tuning.Inert && FallEligible(c)) LegendChecks.EligibleYears++;

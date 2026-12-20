@@ -77,8 +77,22 @@ namespace LivingWorld
             var letter = (ChoiceLetter_VisitorPlea)LetterMaker.MakeLetter(LWLetterDefOf.LW_VisitorPlea);
             Faction f = lord.faction;
             letter.Label = ("LW_Plea_" + kind + "Label").Translate(ctx.originName);
-            letter.Text = ("LW_Plea_" + kind + "Text").Translate(f.NameColored.Named("FACTION"), (ctx.originName ?? "?").Named("HOME"), Meals.Named("COUNT"),
-                silver.Named("SILVER"), (asker != null ? asker.Named("PAWN") : "?".Named("PAWN")));
+            if (kind == PleaKind.Mercenary)
+            {
+                // How long the fighter is away, as the dispatch would estimate the walk (AwayDays): there and back,
+                // the battle on arrival taking no day of its own. N9: three honest answers — unknown (no route),
+                // under a day (a number exists, it is just below one) and whole days (one day stays singular).
+                letter.Text = MercenaryText(AwayDays(lord, ctx, asker),
+                    f.NameColored.Named("FACTION"), (ctx.originName ?? "?").Named("HOME"),
+                    silver.Named("SILVER"), asker != null ? asker.Named("PAWN") : "?".Named("PAWN"));
+            }
+            else
+            {
+                var fac = f.NameColored.Named("FACTION");
+                var home = (ctx.originName ?? "?").Named("HOME");
+                var pa = asker != null ? asker.Named("PAWN") : "?".Named("PAWN");
+                letter.Text = ("LW_Plea_" + kind + "Text").Translate(fac, home, Meals.Named("COUNT"), silver.Named("SILVER"), pa);
+            }
             letter.lookTargets = asker != null ? new LookTargets(asker) : new LookTargets(lord.ownedPawns);
             letter.relatedFaction = f;
             letter.kind = kind;
@@ -92,6 +106,29 @@ namespace LivingWorld
         }
 
         public static void Accept(ChoiceLetter_VisitorPlea l) => TryAccept(l);
+
+        /// <summary>Days of the one-way walk, as the dispatch estimates it: <see cref="Abroad.PartyEta"/> is the
+        /// straight-line estimate a launched party starts from (<see cref="WorldParty.TicksToArrive"/> at launch speed).
+        /// The fighter is away that long there and the same back (the battle on arrival taking no day of its own).
+        /// -1 when no honest number can be made (the home town cannot be resolved or reached); 0 when the walk is
+        /// under a day — the number exists, it just rounds below one (N9); otherwise the whole days.</summary>
+        private static int AwayDays(Lord lord, IncidentContext ctx, Pawn asker)
+        {
+            if (asker?.MapHeld is not Map map || !map.Tile.Valid) return -1;
+            if (Commissions.IssuerTown(ctx.originId, lord.faction) is not Settlement town || !town.Tile.Valid
+                || town.Tile.Layer != map.Tile.Layer || !Find.WorldReachability.CanReach(map.Tile, town.Tile)) return -1;
+            int days = Mathf.RoundToInt(Abroad.PartyEta(asker, town) / (float)GenDate.TicksPerDay);
+            return days >= 1 ? days : 0;
+        }
+
+        /// <summary>N9: the mercenary letter's answer about the trip, from the away estimate alone: -1 unknown
+        /// (the NoRoute text), 0 under a day (the number exists, it is just below one), 1 singular ("~1 day",
+        /// never "~1 days") and whole days plural (the round trip is twice the one-way walk).</summary>
+        internal static string MercenaryText(int away, NamedArgument fac, NamedArgument home, NamedArgument silver, NamedArgument pa) =>
+            away < 0 ? "LW_Plea_MercenaryTextNoRoute".Translate(fac, home, silver, pa)
+            : away == 0 ? "LW_Plea_MercenaryTextShort".Translate(fac, home, silver, pa)
+            : away == 1 ? "LW_Plea_MercenaryTextOne".Translate(fac, home, silver, pa)
+            : "LW_Plea_MercenaryText".Translate(fac, home, silver, pa, (away * 2).Named("DAYS"), away.Named("GOING"), away.Named("BACK"));
 
         internal static OfferResult TryAccept(ChoiceLetter_VisitorPlea l)
         {

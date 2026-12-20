@@ -46,6 +46,10 @@ namespace LivingWorld
         /// <summary>The mod is active and its strength members resolved (cached).</summary>
         public static bool StrengthReady => strengthReady ??= ResolveStrength();
 
+        /// <summary>Fix R7 (settings note): the cached ammo/strength readiness — null when a part has never been
+        /// resolved. Reading this never resolves a member (no discovery).</summary>
+        internal static (bool? ammo, bool? strength) CachedReadiness => (ammoReady, strengthReady);
+
         /// <summary>The members that did not resolve (null when all did, or when the mod is not active).</summary>
         internal static string Missing
         {

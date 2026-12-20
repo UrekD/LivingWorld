@@ -212,6 +212,7 @@ namespace LivingWorld
             DrawFactionNewsPin(inRect, ref titleWidth);
             if (DrawRecentDealingsAction(inRect, ref titleWidth)) return;
             if (DrawTownsAction(inRect, ref titleWidth)) return;
+            DrawProfileAction(inRect, ref titleWidth);
             string title = "LW_Dipl_Title".Translate(faction.Name);
             float titleHeight = Text.CalcHeight(title, titleWidth);
             Widgets.Label(new Rect(inRect.x, inRect.y, titleWidth, titleHeight), title);

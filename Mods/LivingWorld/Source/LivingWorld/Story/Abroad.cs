@@ -806,7 +806,7 @@ namespace LivingWorld
             {
                 defaultLabel = "LW_Abroad_Gizmo".Translate(),
                 defaultDesc = "LW_Abroad_GizmoDesc".Translate(town.Label),
-                icon = TexCommand.Attack,
+                icon = LWIcons.SendAbroad,
                 action = () => OpenMenu(town),
             };
             AbroadOffer offer = Offer(town);
@@ -822,8 +822,8 @@ namespace LivingWorld
                         yield return p;
         }
 
-        /// <summary>The ticks a walk of the colony's envoy party from the colonist's map to the town takes, as the party itself would estimate it.</summary>
-        private static int PartyEta(Pawn p, Settlement town) =>
+        /// <summary>The ticks a walk of the colony's envoy party from the colonist's map to the town takes, as the party itself would estimate it (the offer dialogs and the hire plea use it before launch; a launched party's own <see cref="WorldParty.TicksToArrive"/> starts from the same number).</summary>
+        internal static int PartyEta(Pawn p, Settlement town) =>
             Mathf.RoundToInt(Find.WorldGrid.ApproxDistanceInTiles(p.MapHeld.Tile, town.Tile) * LWPartyDefOf.LW_Envoy.ticksPerTile * 1.3f);
 
         internal static List<FloatMenuOption> MenuOptions(Settlement town)

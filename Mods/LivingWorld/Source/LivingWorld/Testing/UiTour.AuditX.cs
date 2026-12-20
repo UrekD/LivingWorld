@@ -33,8 +33,9 @@ public static partial class UiTour
                 plea.lookTargets = new LookTargets(fighter);
                 plea.silver = Mercenaries.PayFor(fighter.Map);
                 plea.Label = "LW_Plea_MercenaryLabel".Translate(town.Label);
+                int away = Mathf.RoundToInt(Abroad.PartyEta(fighter, town) / (float)GenDate.TicksPerDay);
                 plea.Text = "LW_Plea_MercenaryText".Translate(town.Label.Named("HOME"), town.Faction.NameColored.Named("FACTION"),
-                    fighter.Named("PAWN"), plea.silver.Named("SILVER"));
+                    fighter.Named("PAWN"), plea.silver.Named("SILVER"), (away * 2).Named("DAYS"), away.Named("GOING"), away.Named("BACK"));
                 Find.LetterStack.ReceiveLetter(plea);
                 return plea;
             })));

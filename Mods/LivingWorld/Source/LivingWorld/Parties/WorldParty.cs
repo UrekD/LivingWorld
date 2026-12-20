@@ -1751,6 +1751,7 @@ namespace LivingWorld
                 yield return new Command_Action
                 {
                     defaultLabel = "LW_ReturnPassengers".Translate(),
+                    icon = LWIcons.BringHome,
                     action = () =>
                     {
                         if (!Destroyed && Faction == Faction.OfPlayer && !CanTravel && !BlocksPreparation && HasPassengerStock) RecoverPassengers(PlayerHome());

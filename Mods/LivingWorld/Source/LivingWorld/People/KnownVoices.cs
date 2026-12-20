@@ -116,7 +116,7 @@ namespace LivingWorld
             {
                 defaultLabel = (report.StoryKey != null ? "LW_KnownVoices_AskReport" : "LW_KnownVoices_AskHome").Translate(),
                 defaultDesc = "LW_KnownVoices_AskDesc".Translate(report.Visit.Figure.name),
-                icon = TexButton.Info,
+                icon = LWIcons.AskHome,
                 groupable = false,
                 action = () => OpenReport(report.Visit),
             };

@@ -710,7 +710,7 @@ namespace LivingWorld
             {
                 defaultLabel = "LW_Hire_Gizmo".Translate(),
                 defaultDesc = "LW_Hire_GizmoDesc".Translate(s.Label),
-                icon = TexCommand.Attack,
+                icon = LWIcons.HireBand,
                 action = () => OpenMenu(s),
             };
             string off = WhyOff();

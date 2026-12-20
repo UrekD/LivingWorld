@@ -26,7 +26,7 @@ namespace LivingWorld
             {
                 defaultLabel = "LW_Introduction_Command".Translate(),
                 defaultDesc = "LW_Introduction_Description".Translate(visit.Pawn.LabelShort),
-                icon = TexButton.Info,
+                icon = LWIcons.Introduce,
                 groupable = false,
                 action = () => Open(visit),
             };

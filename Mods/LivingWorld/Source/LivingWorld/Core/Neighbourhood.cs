@@ -69,7 +69,7 @@ namespace LivingWorld
         {
             distances.Clear();
             foreach (Settlement s in Find.WorldObjects.Settlements)
-                if (s.Faction != null && !s.Faction.IsPlayer && s.Tile.Layer == home.Layer)
+                if (s.Faction != null && !s.Faction.IsPlayer && !EmpireCompat.IsForeignManagedColony(s) && s.Tile.Layer == home.Layer)
                     distances.Add(Find.WorldGrid.ApproxDistanceInTiles(home, s.Tile));
             distances.Sort();
             return distances.Count == 0 ? 0f : distances[Mathf.Min(Towns, distances.Count) - 1] * 1.05f;

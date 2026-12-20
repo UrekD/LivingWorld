@@ -16,6 +16,40 @@ namespace LivingWorld
         internal static string CauseText(War war) => (string.IsNullOrWhiteSpace(war.cause)
             ? "LW_WarCause_Unknown".Translate().Resolve() : war.cause).CapitalizeFirst();
 
+        /// <summary>The war's row tooltip: the two peoples, the cause, when it started (declared only when the chronicle records a declaration of this very pair), the declaration as the chronicle told it, each side's grudge now.</summary>
+        internal static string WarTip(LivingWorldComponent comp, War w)
+        {
+            var lines = new List<string>
+            {
+                "LW_WarTip_Pair".Translate(w.nameA, w.nameB).Resolve(),
+                "LW_WarTip_Cause".Translate(CauseText(w)).Resolve(),
+            };
+            bool joined = FactionProfile.IsJoinWar(comp, w);
+            // A joined war carries the declaration of the war it joined: that text is about another pair. A start under
+            // another pair's declaration is this war's own ambiguity: "Started", never that pair's quote. A neutral
+            // start (LW_WarBegan, no declarer named) is this war's own record and is quoted as such.
+            ChronicleEntry declared = !joined && w.chronicleId >= 0
+                ? comp.chronicle?.entries?.Find(e => e != null && e.id == w.chronicleId
+                    && e.defName is "LW_WarDeclared" or "LW_WarBegan" && !string.IsNullOrWhiteSpace(e.text) && w.Between(e.factionA, e.factionB))
+                : null;
+            lines.Add(w.ancient ? "LW_WarTip_Ancient".Translate().Resolve()
+                : declared is { defName: "LW_WarDeclared" } ? "LW_WarTip_Declared".Translate(FactionProfile.DateAt(w.startTicks)).Resolve()
+                : "LW_WarTip_Started".Translate(FactionProfile.DateAt(w.startTicks)).Resolve());
+            if (joined) lines.Add("LW_WarTip_Joined".Translate().Resolve());
+            if (declared != null) lines.Add("LW_WarTip_Quote".Translate(declared.text).Resolve());
+            void Grudge(int holderId, string holderName, int otherId, string otherName)
+            {
+                if (comp.ExistingStateFor(comp.FactionById(holderId)) is not { } state) return;
+                foreach (Grievance g in state.grievances)
+                    if (g.otherFactionId == otherId && g.amount >= 5f && !g.reason.NullOrEmpty())
+                        lines.Add("LW_WarTip_Grudge".Translate(holderName, otherName, g.reason).Resolve());
+            }
+            Grudge(w.factionA, w.nameA, w.factionB, w.nameB);
+            Grudge(w.factionB, w.nameB, w.factionA, w.nameA);
+            lines.Add("LW_WarTip_Profile".Translate().Resolve());
+            return string.Join("\n", lines);
+        }
+
         internal (string text, bool hasAccount) EndingLine(War card)
         {
             var (war, account, closedAt) = ReadEnding(card);

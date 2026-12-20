@@ -65,11 +65,12 @@ namespace LivingWorld
         /// <summary>Sends the audience letter for a ruler who just arrived with a visit.</summary>
         public static void Open(Pawn ruler, Faction f, Settlement home)
         {
+            TestLastSkip = null;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             FactionState fs = comp.StateFor(f);
-            if (fs == null) return;
+            if (fs == null) { TestLastSkip = "no faction state"; return; }
             AudienceProposal proposal = ProposalFor(comp, fs, out Faction enemy, out Settlement target);
-            if (proposal == AudienceProposal.Gift && GiftSilver(fs) == 0) return;
+            if (proposal == AudienceProposal.Gift && GiftSilver(fs) == 0) { TestLastSkip = SkipGiftEmptyTreasury; return; }
             var letter = (ChoiceLetter_RulerAudience)LetterMaker.MakeLetter(LWLetterDefOf.LW_RulerAudience);
             letter.Label = "LW_RulerVisitsLabel".Translate(f.LeaderTitle.CapitalizeFirst(), f.Name);
             string intro = "LW_RulerVisitsText".Translate(ruler.Named("PAWN"), f.LeaderTitle.Named("TITLE"), f.NameColored.Named("FACTION"), home.Label.Named("HOME"));
@@ -218,6 +219,10 @@ namespace LivingWorld
         }
 
         public static int StatAccepted;
+        /// <summary>Tests: why the last Open call sent no letter (null = it sent one). Plain memory: no save data, no RNG.</summary>
+        public static string TestLastSkip;
+        /// <summary>The documented no-letter skip: a gift visit whose treasury cannot pay (GiftSilver == 0).</summary>
+        public const string SkipGiftEmptyTreasury = "gift, empty treasury";
     }
 
     /// <summary>The ruler's proposal: accept or decline (a gift can only be accepted).</summary>

@@ -101,7 +101,8 @@ internal static class TrafficChecks
     /// <summary>The politics census: wars declared and alliances formed since the first metrics line (live days only), the mean daily goodwill drift the trade links give (the PairDay term min(0.5, trade / 2000), the part of politics trade moves directly), and the mean goodwill over every pair of non-player, non-permanently-hostile factions with towns.</summary>
     private static (int wars, int alliances, float goodwill, float tradeDrift) Politics(LivingWorldComponent comp, List<FactionState> states)
     {
-        int wars = comp.chronicle.entries.Count(e => e.defName == "LW_WarDeclared"), alliances = comp.chronicle.entries.Count(e => e.defName == "LW_AllianceFormed");
+        // Both war-start defs count: a declaration and a neutral start are both a war begun (the field stays `wars=`).
+        int wars = comp.chronicle.entries.Count(e => e.defName is "LW_WarDeclared" or "LW_WarBegan"), alliances = comp.chronicle.entries.Count(e => e.defName == "LW_AllianceFormed");
         float sum = 0f, drift = 0f;
         int pairs = 0;
         for (int i = 0; i < states.Count; i++)

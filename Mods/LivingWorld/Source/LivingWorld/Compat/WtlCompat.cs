@@ -33,6 +33,10 @@ namespace LivingWorld
         /// <summary>The mod is active and everything resolved (cached).</summary>
         public static bool Active => active ??= Resolve();
 
+        /// <summary>Fix N5: the cached resolution — null when never resolved. Reading this never resolves a
+        /// member (no discovery).</summary>
+        internal static bool? CachedActive => active;
+
         /// <summary>The members that did not resolve (null when all did, or when the mod is not active).</summary>
         internal static string Missing
         {

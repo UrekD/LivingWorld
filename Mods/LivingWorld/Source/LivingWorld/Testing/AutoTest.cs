@@ -412,9 +412,10 @@ namespace LivingWorld.Testing
             if ((Plan == "history" || Plan == "history-long") && int.TryParse(Environment.GetEnvironmentVariable("LIVINGWORLD_HISTORY_YEARS"), out int historyYears) && historyYears > 0)
                 LivingWorldMod.Stored.historyYears = historyYears;
             // World traffic (specs/traffic.md §4): every plan runs with the pre-traffic behaviour (Normal, no NPC visits, no road bonus), so no other plan sees the new draws, parties or goodwill.
-            // The plans `traffic` and `banditsaccept` (the camps' acceptance runs at the shipping default: Busy, visitors on) and a run that sets LIVINGWORLD_TRAFFIC or LIVINGWORLD_NPCVISITORS (the census, the stress measurement) opt out. The history golden has nothing live to
+            // The plans `traffic` and `banditsaccept` (the camps' acceptance runs at the shipping default: Busy, visitors on), `war-focus` (the v0.5 5.2 census, which supplies its own
+            // 30-day Busy/visitors config below, R9) and a run that sets LIVINGWORLD_TRAFFIC or LIVINGWORLD_NPCVISITORS (the census, the stress measurement) opt out. The history golden has nothing live to
             // change, so its pin is harmless there; it also shows that history is inert (TrafficFactor 1, bonus 0, no visits, `Send` instant).
-            bool trafficRun = Plan == "courier-census" || Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Plan is "followups-census" or "followups-visits" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
+            bool trafficRun = Plan == "courier-census" || Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Plan is "followups-census" or "followups-visits" || Plan == "war-focus" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
             if (!trafficRun) (LivingWorldMod.Stored.worldTraffic, LivingWorldMod.Stored.npcVisitors) = (WorldTraffic.Normal, false);
             // LIVINGWORLD_TRAFFIC=quiet|normal|busy|bustling: the level for this run (in memory only), for the census and the stress measurement.
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } level && Enum.TryParse(level, true, out WorldTraffic parsed)) LivingWorldMod.Stored.worldTraffic = parsed;
@@ -430,6 +431,10 @@ namespace LivingWorld.Testing
                 LivingWorldMod.Stored.maxParties = maxParties;
             }
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 } visitors) LivingWorldMod.Stored.npcVisitors = visitors != "0";
+            // war-focus (v0.5 5.2 census, review R9): the plan supplies its own protocol config — 30 live days at Busy
+            // traffic with NPC visitors on, exactly what WarFocusChecks.AssertSetup asserts — so the harness pin above
+            // cannot starve it and tools/regression.sh can schedule it without census env vars.
+            if (Plan == "war-focus") { days = 30; LivingWorldMod.Stored.worldTraffic = WorldTraffic.Busy; LivingWorldMod.Stored.npcVisitors = true; }
             // LIVINGWORLD_COALITION=<drift>[,<relative>]: the coalition's daily drift (and relative limit) for this run (in memory only), for the politics balance table.
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_COALITION") is { Length: > 0 } coalition)
             {

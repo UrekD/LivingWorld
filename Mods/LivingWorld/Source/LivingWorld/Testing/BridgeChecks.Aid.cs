@@ -1711,7 +1711,11 @@ namespace LivingWorld.Testing
             aidSkipNow = null;
             var mark = AidMark.Take(map);
             LivingWorldComponent comp = AidComp;
-            using (AidRig r = AidRig.ForTown(map, held))
+            // The option this case clicks is vanilla's, and vanilla turns it off outside the ally kind's arrival temperature range
+            // (FactionDialogMaker.RequestMilitaryAidOption). TributaryChecks.AidFixture picks a town that can answer here; if one ever cannot, say why.
+            string blocked = TributaryChecks.AidNoAnswer(held, map);
+            if (blocked != null) problems.Add($"the town cannot answer a call for aid here: {blocked}");
+            else using (AidRig r = AidRig.ForTown(map, held))
             {
                 try
                 {

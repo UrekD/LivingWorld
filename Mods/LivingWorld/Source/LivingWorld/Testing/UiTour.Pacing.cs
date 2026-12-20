@@ -14,7 +14,10 @@ namespace LivingWorld.Testing
     /// view has stood still for SettleSeconds (LIVINGWORLD_TOUR_SETTLE_SECONDS, default 1.0; a step may declare a
     /// longer floor at registration, see DeclareSettles), it takes one ScreenCapture screenshot into the
     /// directory, waits until the PNG is on disk and non-empty, logs "[LivingWorld:ui] shot n name file ms"
-    /// (ms since ready) and advances at once. StepSeconds is then only the budget for settle+shot; a step that
+    /// (ms since ready) and advances at once. LIVINGWORLD_TOUR_TEXTURE_CAPTURE=1 swaps the deferred
+    /// ScreenCapture.CaptureScreenshot for CaptureScreenshotAsTexture + EncodeToPNG on the same frame (no
+    /// async write to wait for); a step that yields no PNG fails loudly there, never silently falling back.
+    /// StepSeconds is then only the budget for settle+shot; a step that
     /// exceeds it fails loudly with the reason, never silently skipping a shot. The capture path reads nothing
     /// but the two camera transforms and the clock: no RNG, no world state.
     /// </summary>
@@ -27,6 +30,9 @@ namespace LivingWorld.Testing
         // When set, the tour shoots each step itself into this directory (NNN-<name>.png).
         private static readonly string ShotDir = EmptyToNull(System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_SHOT_DIR"));
         private static readonly string ShotDirFull = ShotDir == null ? null : Path.GetFullPath(ShotDir);
+        // Optional shot variant (measured on lavapipe, 2026-12-20): encode the settled frame to PNG immediately
+        // on the same tick instead of waiting for ScreenCapture.CaptureScreenshot's deferred write.
+        private static readonly bool TextureCapture = System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_TEXTURE_CAPTURE") == "1";
 
         // Floors for what a still frame cannot show: a map load needs render warm-up (the first repaint can
         // precede the finished draw under lavapipe), a world jump the globe camera's lerp tail (slow at low fps).
@@ -134,7 +140,14 @@ namespace LivingWorld.Testing
                 }
                 if (now - viewMovedAt < NeededSettle(name)) return;
                 shotFile = Path.Combine(ShotDirFull, $"{step:D3}-{name}.png");
-                Log.Message($"[LivingWorld:ui] capture {step} {name} {shotFile} settled {now - viewMovedAt:0.##} s of {NeededSettle(name):0.##} s needed, view moved {viewMoves}x since ready, {(int)((now - readyAt) * 1000f)} ms");
+                Log.Message($"[LivingWorld:ui] capture {step} {name} {shotFile} settled {now - viewMovedAt:0.##} s of {NeededSettle(name):0.##} s needed, view moved {viewMoves}x since ready, {(int)((now - readyAt) * 1000f)} ms{(TextureCapture ? " [texture]" : "")}");
+                if (TextureCapture)
+                {
+                    CaptureTextureNow(shotFile, name, now);
+                    pace = Pace.Idle;
+                    nextAt = now; // advance on this tick
+                    return;
+                }
                 ScreenCapture.CaptureScreenshot(shotFile);
                 pace = Pace.Shooting;
                 return;
@@ -148,12 +161,35 @@ namespace LivingWorld.Testing
             }
         }
 
+        /// <summary>Texture-capture variant: grab the settled frame now and encode it immediately on the same
+        /// tick (no deferred write). Red-first: any step that yields no PNG fails loudly here, never silently
+        /// falling back to ScreenCapture.CaptureScreenshot.</summary>
+        private static void CaptureTextureNow(string path, string name, float now)
+        {
+            Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
+            try
+            {
+                byte[] png = tex.EncodeToPNG();
+                if (png == null || png.Length == 0)
+                    throw new System.InvalidOperationException($"step {step} {name}: CaptureScreenshotAsTexture + EncodeToPNG produced no PNG bytes");
+                File.WriteAllBytes(path, png);
+                if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                    throw new System.InvalidOperationException($"step {step} {name}: texture PNG {path} was not written");
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+            Log.Message($"[LivingWorld:ui] shot {step} {name} {path} {(int)((now - readyAt) * 1000f)}");
+            Log.Message($"[LivingWorld:ui] settle {step} {name} still {now - viewMovedAt:0.##} s of {NeededSettle(name):0.##} s needed, view moved {viewMoves}x since ready");
+        }
+
         /// <summary>The pacing config, logged once at tour start (Build).</summary>
         private static string PacingLine()
         {
             string mode = ShotDir == null
                 ? $"hold {StepSeconds:0.#} s per step (external capture)"
-                : $"self-shot into {ShotDirFull}, settle {SettleSeconds:0.#} s, budget {StepSeconds:0.#} s";
+                : $"self-shot into {ShotDirFull}, settle {SettleSeconds:0.#} s, budget {StepSeconds:0.#} s" + (TextureCapture ? ", texture capture (EncodeToPNG same frame)" : "");
             return $"[LivingWorld:ui] pacing: {mode}" + (minSettle.Count == 0 ? "" : ", declared: " + string.Join(" ", minSettle.Select(kv => $"{kv.Key}={kv.Value:0.#}")));
         }
     }

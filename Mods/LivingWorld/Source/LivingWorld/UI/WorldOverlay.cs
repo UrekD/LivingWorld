@@ -814,24 +814,26 @@ namespace LivingWorld
             FaithPaint.Changes = 0;
         }
 
-        /// <summary>One line of a menu: its text, what it does (null: disabled), and whether it is the current choice.</summary>
+        /// <summary>One line of a menu: its text, what it does (null: disabled), whether it is the current choice, and its leading glyph.</summary>
         internal readonly struct MenuEntry
         {
             public readonly string label;
             public readonly System.Action action;
             public readonly bool ticked;
+            public readonly Texture2D icon;
 
-            public MenuEntry(string label, System.Action action, bool ticked)
+            public MenuEntry(string label, System.Action action, bool ticked, Texture2D icon = null)
             {
                 this.label = label;
                 this.action = action;
                 this.ticked = ticked;
+                this.icon = icon;
             }
 
             public bool Disabled => action == null;
         }
 
-        /// <summary>The menu the button and the settings window open: every implemented mode, the current one ticked, one that cannot draw disabled with its reason. Shortage opens a second menu for the good.</summary>
+        /// <summary>The menu the settings window's overlay row opens: every implemented mode, the current one ticked, one that cannot draw disabled with its reason. Shortage opens a second menu for the good; Map detail has its own row beside it there, and the world view's button adds it through <see cref="WorldMapMenuOptions"/>.</summary>
         internal static List<MenuEntry> MenuEntries()
         {
             var list = new List<MenuEntry>();
@@ -842,12 +844,28 @@ namespace LivingWorld
                 WorldOverlayMode m = mode;
                 string label = m == WorldOverlayMode.Shortage ? "LW_Overlay_Menu_Shortage".Translate().Resolve() : ModeLabel(m).CapitalizeFirst();
                 bool ticked = m == current;
-                if (CannotUse(m) is string why) list.Add(new MenuEntry($"{label} ({why})", null, ticked));
-                else if (m == WorldOverlayMode.Shortage) list.Add(new MenuEntry(label, () => Find.WindowStack.Add(new FloatMenu(ShortageMenuOptions())), ticked));
-                else list.Add(new MenuEntry(label, () => { if (LivingWorldMod.Stored?.overlayMode != m) SetMode(m); }, ticked));
+                Texture2D glyph = MenuGlyph(m);
+                if (CannotUse(m) is string why) list.Add(new MenuEntry($"{label} ({why})", null, ticked, glyph));
+                else if (m == WorldOverlayMode.Shortage) list.Add(new MenuEntry(label, () => Find.WindowStack.Add(new FloatMenu(ShortageMenuOptions())), ticked, glyph));
+                else list.Add(new MenuEntry(label, () => { if (LivingWorldMod.Stored?.overlayMode != m) SetMode(m); }, ticked, glyph));
             }
             return list;
         }
+
+        /// <summary>The v3 leading glyph of a first-level row; the borders row reuses the installed v2 art. Null for any mode
+        /// without a candidate (the row then keeps its plain layout).</summary>
+        private static Texture2D MenuGlyph(WorldOverlayMode mode) => mode switch
+        {
+            WorldOverlayMode.Off => LWIcons.Off,
+            WorldOverlayMode.Borders => LWIcons.Borders,
+            WorldOverlayMode.WarFronts => LWIcons.WarFronts,
+            WorldOverlayMode.Trade => LWIcons.TradeRoutes,
+            WorldOverlayMode.Prosperity => LWIcons.Prosperity,
+            WorldOverlayMode.Shortage => LWIcons.Shortage,
+            WorldOverlayMode.Faiths => LWIcons.Faiths,
+            WorldOverlayMode.Movement => LWIcons.Movement,
+            _ => null,
+        };
 
         /// <summary>The second menu: any good, then one entry per commodity.</summary>
         internal static List<MenuEntry> ShortageMenuEntries()
@@ -865,15 +883,62 @@ namespace LivingWorld
             return list;
         }
 
+        /// <summary>The second menu Map detail opens: the three detail choices in their append-only order, the current one ticked, then the reset — only while another choice shows, as the settings row shows its reset button.</summary>
+        internal static List<MenuEntry> MapDetailMenuEntries()
+        {
+            var list = new List<MenuEntry>();
+            LivingWorldSettings stored = LivingWorldMod.Stored;
+            MapDetailLevel current = stored?.mapDetail ?? MapDetailLevel.Current;
+            foreach (MapDetailLevel level in (MapDetailLevel[])System.Enum.GetValues(typeof(MapDetailLevel)))
+            {
+                MapDetailLevel choice = level;
+                list.Add(new MenuEntry(("LW_MapDetail_" + choice).Translate().Resolve().CapitalizeFirst(), () => ChooseMapDetail(choice), current == choice));
+            }
+            System.Action reset = current == MapDetailLevel.Current ? null : ResetMapDetail;
+            list.Add(new MenuEntry("LW_Settings_MapDetailReset".Translate().Resolve(), reset, false));
+            return list;
+        }
+
         internal static List<FloatMenuOption> MenuOptions() => ToOptions(MenuEntries());
 
         internal static List<FloatMenuOption> ShortageMenuOptions() => ToOptions(ShortageMenuEntries());
+
+        internal static List<FloatMenuOption> MapDetailMenuOptions() => ToOptions(MapDetailMenuEntries());
+
+        /// <summary>The world view's button menu (v0.5 candidate: the user looked for Map detail on the world map and did not find it):
+        /// the mode menu plus the Map detail entry, which opens the choices and the reset. The settings window keeps its own row.</summary>
+        internal static List<FloatMenuOption> WorldMapMenuOptions()
+        {
+            var options = MenuOptions();
+            options.Add(new FloatMenuOption("LW_Overlay_Menu_MapDetail".Translate().Resolve(),
+                () => Find.WindowStack.Add(new FloatMenu(MapDetailMenuOptions()))));
+            return options;
+        }
 
         private static void ChooseShortage(CommodityDef good)
         {
             LivingWorldSettings stored = LivingWorldMod.Stored;
             if (stored != null && stored.overlayMode == WorldOverlayMode.Shortage && ShortageCommodity == good) return;
             SetMode(WorldOverlayMode.Shortage, good);
+        }
+
+        /// <summary>The world-map counterpart of the settings row's map detail control: the same stored field, saved at once
+        /// (the row's dialog saves on close; SetMode saves here, and so do these). Display only: the movement layer reads
+        /// the choice through its gate on the next frame, and nothing else watches it.</summary>
+        private static void ChooseMapDetail(MapDetailLevel level)
+        {
+            LivingWorldSettings stored = LivingWorldMod.Stored;
+            if (stored == null || stored.mapDetail == level) return;
+            stored.mapDetail = level;
+            LoadedModManager.GetMod<LivingWorldMod>().WriteSettings();
+        }
+
+        private static void ResetMapDetail()
+        {
+            LivingWorldSettings stored = LivingWorldMod.Stored;
+            if (stored == null || stored.mapDetail == MapDetailLevel.Current) return;
+            stored.ResetMapDetail();
+            LoadedModManager.GetMod<LivingWorldMod>().WriteSettings();
         }
 
         /// <summary>The entries as menu options, the current one with a check mark at its right end (a drawn box, not a glyph the fonts may lack), greyed when the entry cannot be used.</summary>
@@ -884,18 +949,15 @@ namespace LivingWorld
             {
                 if (!e.ticked)
                 {
-                    list.Add(new FloatMenuOption(e.label, e.action));
+                    list.Add(new FloatMenuOption(e.label, e.action, e.icon, Color.white));
                     continue;
                 }
                 bool disabled = e.Disabled;
-                list.Add(new FloatMenuOption(e.label, e.action, extraPartWidth: 24f, extraPartOnGUI: rect =>
+                list.Add(new FloatMenuOption(e.label, e.action, e.icon, Color.white, MenuOptionPriority.Default, null, null, 24f, rect =>
                 {
                     Widgets.CheckboxDraw(rect.x, rect.y + (rect.height - 24f) / 2f, true, disabled);
                     return false;
-                })
-                {
-                    extraPartRightJustified = true,
-                });
+                }, null, true, 0, HorizontalJustification.Left, true));
             }
             return list;
         }

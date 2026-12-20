@@ -23,8 +23,8 @@ namespace LivingWorld.Testing
     {
         private const string Tag = "[LivingWorld:test] news: ";
         private const string Mark = "NEWSTEST";
-        /// <summary>Cases that run in a full plan: 17 hourly, 1 before the save, 2 after the reload, 4 at the end.</summary>
-        private const int Expected = 24;
+        /// <summary>Cases that run in a full plan: 18 hourly, 1 before the save, 2 after the reload, 4 at the end.</summary>
+        private const int Expected = 25;
         /// <summary>A vanished town key for the isolated Region page case.</summary>
         private const int GhostTownId = 2000000011;
         private const string GhostLabel = Mark + " vanished town";
@@ -231,6 +231,7 @@ namespace LivingWorld.Testing
             Isolated("4d follow a figure", FollowFigure);
             Isolated("4e letter policies", Policies);
             Isolated("4f follow silent news", FollowSilent);
+            Isolated("4g digest, nothing followed", DigestUnfollowed);
             Isolated("6 follow cap", FollowCap);
             Isolated("7a minor retention", MinorRetention);
             Isolated("7b major retention", MajorRetention);
@@ -563,6 +564,50 @@ namespace LivingWorld.Testing
             ChronicleEntry again = Rec(LWChronicleDefOf.LW_LeaderChanged, "policy digest again", f);
             log.FollowTick();
             Expect(LettersAbout(again, digest: false).Count == 1, "policy Digest again: no follow letter");
+        }
+
+        /// <summary>
+        /// The noise audit's stall scenario end to end (v06-noise-audit item 10, which misread Chronicle.cs:237): policy Digest,
+        /// nothing followed, Notable news waiting - the digest letter goes out. FollowTick's followed gate (hit inside DigestTick)
+        /// gates the follow letters only; DigestTick has no followed check. The 5-day cadence itself is witnessed by the
+        /// 2026-12-19 user save (three 'World news' letters at days 5/10/15, followed empty); here the digest is made due
+        /// with the standing test hook (ForceDigest, as case 1 uses), so the case stays deterministic at any hour.
+        /// </summary>
+        private static void DigestUnfollowed()
+        {
+            LivingWorldComponent comp = Comp;
+            ChronicleLog log = Chronicle;
+            LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
+            Expect(comp.followed.Count == 0, "unfollowed digest: the case ran with a non-empty follow list");
+            log.PendingDigest.Clear();
+            ChronicleEntry war = Rec(LWChronicleDefOf.LW_WarDeclared, "unfollowed war", FarFaction());
+            ChronicleEntry ruler = Rec(LWChronicleDefOf.LW_LeaderChanged, "unfollowed ruler", towns[0].Faction, towns[0]);
+            Expect(log.PendingDigest.Contains(war.id) && log.PendingDigest.Contains(ruler.id),
+                $"unfollowed digest: the queue holds [{string.Join(",", log.PendingDigest)}], expected the two new entries");
+            int before = DigestLetterCount();
+            log.ForceDigest();
+            int after = DigestLetterCount();
+            Log.Message(Tag + $"case 4g: 'World news' letters {before} -> {after}, nothing followed, digestDays {LivingWorldMod.Stored.digestDays}");
+            Expect(after == before + 1, $"unfollowed digest: no digest letter went out ({before} -> {after})");
+            Letter letter = Digest();
+            string text = TextOf(letter);
+            Expect(letter != null && text.Contains(war.text) && text.Contains(ruler.text), "unfollowed digest: the letter is not the digest of the two entries");
+            Expect(!log.PendingDigest.Contains(war.id) && !log.PendingDigest.Contains(ruler.id), "unfollowed digest: the entries stayed in the queue");
+        }
+
+        /// <summary>The 'World news' letters the player has (unread stack plus archive, each counted once).</summary>
+        private static int DigestLetterCount()
+        {
+            var seen = new HashSet<Letter>();
+            int count = 0;
+            void Count(IEnumerable<Letter> letters)
+            {
+                foreach (Letter l in letters)
+                    if (seen.Add(l) && l.Label.Resolve() == DigestLabel) count++;
+            }
+            Count(Find.LetterStack.LettersListForReading);
+            if (Find.Archive != null) Count(Find.Archive.ArchivablesListForReading.OfType<Letter>());
+            return count;
         }
 
         /// <summary>

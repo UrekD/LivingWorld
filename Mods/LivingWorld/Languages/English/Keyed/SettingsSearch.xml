@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- v0.5 5.5: settings search (G10), inactive reasons (G11), integration summary (I13). -->
+  <LW_Settings_Search>Search settings</LW_Settings_Search>
+  <LW_Settings_SearchNone>No settings match "{0}".</LW_Settings_SearchNone>
+  <LW_Settings_SearchClear>clear</LW_Settings_SearchClear>
+  <LW_Settings_Inactive_Dlc>Inactive: {0}.</LW_Settings_Inactive_Dlc>
+  <LW_Settings_Inactive_Prerequisite>Inactive: {0}.</LW_Settings_Inactive_Prerequisite>
+  <LW_Settings_Inactive_Superseded>Inactive while {0}.</LW_Settings_Inactive_Superseded>
+  <LW_Settings_StoredChoice>Stored choice: {0}.</LW_Settings_StoredChoice>
+  <LW_Settings_Integration_Note>No known mod conflicts.</LW_Settings_Integration_Note>
+  <LW_Settings_Integration_CeAmmo>Combat Extended is active, but its ammo handling is unavailable: upgraded raiders get no better weapons.</LW_Settings_Integration_CeAmmo>
+  <LW_Settings_Integration_CeStrength>Combat Extended is active, but its faction strength is not applied to war bands.</LW_Settings_Integration_CeStrength>
+  <LW_Settings_Integration_Wtl>World Tech Level is active, but Living World could not read its members: Living World does not apply the world's tech level to its own raiders, peoples, goods and xenotypes.</LW_Settings_Integration_Wtl>
+  <LW_Settings_Integration_Kcsg>Vanilla Expanded Framework is active, but Living World could not read the KCSG members: Living World cannot adjust the defenders' points of KCSG towns.</LW_Settings_Integration_Kcsg>
+  <LW_Settings_NeedsNonClassic>needs a non-classic mode</LW_Settings_NeedsNonClassic>
+  <LW_Settings_On>on</LW_Settings_On>
+  <LW_Settings_Off>off</LW_Settings_Off>
+</LanguageData>

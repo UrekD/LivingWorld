@@ -101,6 +101,16 @@ namespace LivingWorld
             return speed;
         }
 
+        /// <summary>True when at least one pawn could work right now — the same eligibility as <see cref="Workers"/>, without
+        /// allocating a list. The step works nothing without a worker, so a reader must not report work either.</summary>
+        internal static bool HasWorker(Caravan c)
+        {
+            if (c == null) return false;
+            foreach (Pawn p in c.PawnsListForReading)
+                if (!p.Dead && !p.Downed && !p.InMentalState && p.IsColonist && p.skills != null && !p.WorkTypeIsDisabled(WorkTypeDefOf.Construction)) return true;
+            return false;
+        }
+
         /// <summary>Stone blocks across everything the caravan's pawns carry.</summary>
         public static int StoneBlocksOwned(Caravan c)
         {

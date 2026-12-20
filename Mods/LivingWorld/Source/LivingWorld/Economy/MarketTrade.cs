@@ -265,6 +265,36 @@ namespace LivingWorld
         }
     }
 
+    // The deal's own completion (the one vanilla path): the merchant figure remembers the trade — the silver
+    // that actually settled and the negotiator becomes a friend (Figures.Notify_Traded), once per completed deal.
+    [HarmonyPatch(typeof(TradeDeal), nameof(TradeDeal.TryExecute))]
+    public static class Patch_TradeDeal_TryExecute_Figures
+    {
+        // TryExecute recomputes the currency row and caps it to the trader's funds after the quote (a short-handed
+        // trader pays less, Dialog_Trade only asks), and Reset replaces the rows afterwards: keep the currency row
+        // and the session's trader and negotiator, so the postfix reads what settled and credits the people this
+        // deal belongs to even if the global session moved on before our postfix ran (r1-astra R3). Gift mode is
+        // captured with them (r2-opus C3): the gift branch of TryExecute keeps the currency row's count (GiveGift
+        // only resolves the things rows and returns before Reset), so a gift would otherwise be credited as
+        // traded silver and befriend the negotiator - a gift is not a trade.
+        internal sealed record SettledSilver(TradeDeal Deal, Tradeable Currency, Pawn Trader, Pawn Negotiator, bool GiftMode);
+
+        internal static void Prefix(TradeDeal __instance, out SettledSilver __state) =>
+            __state = __instance?.CurrencyTradeable is { } currency && currency.AnyThing is Thing
+                ? new SettledSilver(__instance, currency, TradeSession.trader as Pawn, TradeSession.playerNegotiator, TradeSession.giftMode)
+                : null;
+
+        internal static void Postfix(TradeDeal __instance, bool actuallyTraded, SettledSilver __state, bool __runOriginal, bool __result)
+        {
+            if (!__runOriginal || !__result || !actuallyTraded || __state is not { } state || state.Deal != __instance) return;
+            if (state.GiftMode) return; // a gift is not a trade: no credit, no friendship (r2-opus C3)
+            if (TradeSession.trader != state.Trader) return; // the session moved on: these are no longer this deal's people
+            if (state.Currency.AnyThing is not Thing cur) return;
+            float settled = Mathf.Abs(state.Currency.CountToTransfer) * cur.MarketValue;
+            if (settled > 0f) Figures.Notify_Traded(state.Trader, state.Negotiator, settled);
+        }
+    }
+
     [HarmonyPatch(typeof(Settlement_TraderTracker), "RegenerateStock")]
     public static class Patch_Settlement_TraderTracker_RegenerateStock
     {

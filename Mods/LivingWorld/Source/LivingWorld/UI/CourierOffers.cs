@@ -53,7 +53,7 @@ namespace LivingWorld
 
         private static Gizmo[] RetryCommand(Corpse body, int record, string name) => new Gizmo[]
         {
-            new Command_Action { groupable = false, defaultLabel = Text("RetryLabel"), defaultDesc = name + "\n" + Text("Retry"), icon = body.def.uiIcon, action = () => Retry(record) }
+            new Command_Action { groupable = false, defaultLabel = Text("RetryLabel"), defaultDesc = name + "\n" + Text("Retry"), icon = LWIcons.RetryCollection, action = () => Retry(record) }
         };
 
         private static Command_Action[] OfferCommands(int record, int corpse, int parent, bool disabled, string name)

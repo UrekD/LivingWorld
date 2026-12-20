@@ -42,7 +42,7 @@ namespace LivingWorld
             foreach (Settlement s in Find.WorldObjects.Settlements)
             {
                 Faction f = s.Faction;
-                if (f == null || f.IsPlayer) continue;
+                if (f == null || f.IsPlayer || EmpireCompat.IsForeignManagedColony(s)) continue;
                 owners[f.loadID] = f;
                 if (!c.HasHome) continue;
                 bool sameLayer = s.Tile.Layer == home.Layer;

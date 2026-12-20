@@ -21,6 +21,14 @@ public static partial class UiTour
     private static (Rect parent, Rect child) lastIcons;
     private static object splitPanel;
     private static bool rngChanged;
+    // The icon-overlap search: candidate parent towns (best first), the altitude ladder and what it measured so far.
+    // The ladder is bounded below by the expansion zoom: under ~150 the world camera leaves it, the icons stop
+    // drawing and the step could never pass, so 152 is the floor.
+    private static List<Settlement> splitCandidates = new List<Settlement>();
+    private static readonly float[] SplitAltitudes = { 195f, 178f, 162f, 152f };
+    private static int splitCandidate, splitAltitude;
+    private static bool splitSearchDone;
+    private static float splitBestGap = float.MaxValue;
 
     private static object SplitRng() => AccessTools.Method(typeof(SplitChecks), "RandomState").Invoke(null, null);
     private static void BeforeSplitRows(out object __state) => __state = ExpectsTraceRepaint(splitPanel) ? SplitRng() : null;
@@ -86,6 +94,7 @@ public static partial class UiTour
             comp.RebuildIndexes(false);
             Territory.Rebuild(comp);
             splitPanel = splitParent = splitChild = null;
+            splitCandidates.Clear();
             Find.TickManager.CurTimeSpeed = speed;
             if (rngChanged) throw new InvalidOperationException("Factions repaint changed Rand");
         });
@@ -105,8 +114,12 @@ public static partial class UiTour
         }
         finally { Rand.PopState(); }
         splitChild = child.settlements.Single().Settlement;
-        splitParent = parent.settlements.Select(x => x.Settlement)
-            .OrderBy(t => Math.Abs(Find.WorldGrid.ApproxDistanceInTiles(t.Tile, splitChild.Tile) - 9)).First();
+        splitCandidates = parent.settlements.Select(x => x.Settlement)
+            .OrderBy(t => Math.Abs(Find.WorldGrid.ApproxDistanceInTiles(t.Tile, splitChild.Tile) - 9)).ToList();
+        splitParent = splitCandidates.First();
+        splitCandidate = splitAltitude = 0;
+        splitSearchDone = false;
+        splitBestGap = float.MaxValue;
         if (splitParent.ExpandingIconColor == splitChild.ExpandingIconColor) throw new InvalidOperationException("same icon tint");
         if (world)
         {
@@ -175,16 +188,59 @@ public static partial class UiTour
 
     private static void SplitIconsPainted()
     {
-        if (!ExpectsTraceRepaint(splitPanel) || !DebugViewSettings.drawWorldObjects) return;
+        if (!ExpectsTraceRepaint(splitPanel) || !DebugViewSettings.drawWorldObjects || splitSearchDone) return;
         bool Visible(Settlement town, out Rect box)
         {
             box = ExpandableWorldObjectsUtility.ExpandedIconScreenRect(town);
             return ExpandableWorldObjectsUtility.IsExpanded(town) && !town.HiddenBehindTerrainNow()
                 && box.xMin > 0 && box.yMin > 0 && box.xMax < UI.screenWidth && box.yMax < UI.screenHeight - 60;
         }
-        if (!Visible(splitParent, out var a) || !Visible(splitChild, out var b) || a.Overlaps(b)) { lastIcons = default; return; }
+        string force = Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_FORCE_ICON_OVERLAP");
+        if (!Visible(splitParent, out var a) || !Visible(splitChild, out var b)) { lastIcons = default; return; }
+        // Negative gap = the two icon boxes overlap on both axes, exactly what Rect.Overlaps reports.
+        float gap = Mathf.Max(a.xMin - b.xMax, b.xMin - a.xMax, a.yMin - b.yMax, b.yMin - a.yMax);
+        splitBestGap = Mathf.Min(splitBestGap, gap);
+        // Test-only knobs: =2 counts every pair as overlapping (proves the bound fails loudly); =1 counts only the
+        // first configuration (the search must climb out of one overlap), so the forced overlap needs no world surgery.
+        if (gap < 0 || force == "2" || (force == "1" && splitCandidate == 0 && splitAltitude == 0))
+        {
+            SplitIconsSearchAdvance(gap < 0 ? $"icons overlap by {-gap:F0}px" : "forced overlap (test knob)");
+            return;
+        }
         if (lastIcons.parent == a && lastIcons.child == b)
+        {
+            splitSearchDone = true;
             TraceRepaint(splitPanel, new[] { splitParent.Label, splitChild.Label });
+        }
         lastIcons = (a, b);
     }
+
+    /// <summary>
+    /// The overlap search the painted check drives: try every candidate parent town at the current altitude first,
+    /// then lower the altitude one step and restart the candidates (the projection separates them as the camera
+    /// comes closer). Past the bound the step fails loudly with the reason - never a silent pass.
+    /// </summary>
+    private static void SplitIconsSearchAdvance(string why)
+    {
+        Log.Message($"[LivingWorld:splits] icon search: {why} (parent {splitParent.Label}, best gap so far {(splitBestGap == float.MaxValue ? float.NaN : splitBestGap):F0}px)");
+        if (splitCandidate < splitCandidates.Count - 1) splitCandidate++;
+        else if (splitAltitude < SplitAltitudes.Length - 1) { splitAltitude++; splitCandidate = 0; }
+        else
+        {
+            splitSearchDone = true;
+            DeclareTourStepGrace(RepaintTimeout,
+                $"split-world-icons: no separated parent/child icons (parents {string.Join(", ", splitCandidates.Select(t => t.Label))}; altitudes {string.Join("/", SplitAltitudes.Select(a => a.ToString("F0")))}; best gap {(splitBestGap == float.MaxValue ? float.NaN : splitBestGap):F0}px; last {why})");
+            nextAt = Time.realtimeSinceStartup; // the outer repaint timeout names the pending reason on the next tick
+            return;
+        }
+        splitParent = splitCandidates[splitCandidate];
+        var camera = Find.WorldCameraDriver;
+        var desired = Traverse.Create(camera).Field("desiredAltitude");
+        camera.JumpTo((splitParent.DrawPos + splitChild.DrawPos) * .5f);
+        camera.altitude = SplitAltitudes[splitAltitude];
+        desired.SetValue(SplitAltitudes[splitAltitude]);
+        lastIcons = default;
+    }
+
+
 }

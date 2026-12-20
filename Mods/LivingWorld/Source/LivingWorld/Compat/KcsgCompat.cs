@@ -32,6 +32,10 @@ namespace LivingWorld
         /// <summary>The mod is active and every member this integration reads resolved (cached).</summary>
         public static bool Active => active ??= Resolve();
 
+        /// <summary>Fix N5: the cached resolution — null when never resolved. Reading this never resolves a
+        /// member (no discovery).</summary>
+        internal static bool? CachedActive => active;
+
         /// <summary>The members that did not resolve (null when all did, or when the mod is not active).</summary>
         internal static string Missing
         {
@@ -82,7 +86,7 @@ namespace LivingWorld
             if (defenseKind == null) lost.Add("KCSG.DefenseOptions.groupKindDef");
             if (lost.Count == 0) return true;
             missing = string.Join(", ", lost);
-            LWLog.Warning("Vanilla Expanded Framework is active but KCSG members were not found (" + missing + "); town maps of KCSG factions stay vanilla-less (record only, no points)");
+            LWLog.Warning("Vanilla Expanded Framework is active but KCSG members were not found (" + missing + "); Living World cannot adjust the defenders' points of KCSG towns");
             return false;
         }
 

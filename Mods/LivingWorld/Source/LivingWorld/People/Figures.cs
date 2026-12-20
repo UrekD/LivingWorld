@@ -330,21 +330,42 @@ namespace LivingWorld
             return "LW_MerchantSuccession".Translate(pawn, former, town);
         }
 
+        // v0.5 tiny-raid census (LIVINGWORLD_WARLORD_CENSUS=1): count warlord crowns per arriving band and their size, to
+        // measure the effect of crowning only real war parties. Measurement only, never saved.
+        internal static int StatWarlordArrivals, StatWarlordCrowns;
+        private static bool? warlordCensus;
+        private static bool WarlordCensus => warlordCensus ??= Environment.GetEnvironmentVariable("LIVINGWORLD_WARLORD_CENSUS") == "1";
+
         private static void WarbandArrived(Lord lord, Settlement home, IncidentContext ctx)
         {
             Figure rider = Riders.RiderOf(ctx);
             Figure f = rider ?? FindFor(home.ID, FigureRole.Warlord);
             if (rider == null && f != null && Riders.Active && (ctx.partyId >= 0 || Riders.RidesElsewhere(f, -1))) return; // a warlord on the road with a band is that band's: nobody else's swap
             Pawn strongest = null;
+            int fighters = 0;
             foreach (Pawn p in lord.ownedPawns)
-                if (p.RaceProps.Humanlike && (strongest == null || p.kindDef.combatPower > strongest.kindDef.combatPower)) strongest = p;
+                if (p.RaceProps.Humanlike)
+                {
+                    fighters++;
+                    if (strongest == null || p.kindDef.combatPower > strongest.kindDef.combatPower) strongest = p;
+                }
             if (strongest == null) return;
             if (f == null)
             {
+                // v0.5 tiny-raid fix: only a real war party crowns a town's first warlord. A tiny early raid (too few
+                // fighters, too few raid points) arrives without crowning anyone, so a colony of small towns no longer
+                // mints a named warlord per raid. An existing warlord still leads and swaps as before.
+                if (fighters < Tuning.T.warlordMinFighters || ctx.points < Tuning.T.warlordMinPoints)
+                {
+                    if (WarlordCensus) { StatWarlordArrivals++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=False crowned=no"); }
+                    return;
+                }
                 f = Register(strongest, FigureRole.Warlord, home);
+                if (WarlordCensus) { StatWarlordArrivals++; if (f != null) StatWarlordCrowns++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=False crowned={(f != null ? "yes" : "no")}"); }
                 if (f != null) f.visits = 1;
                 return;
             }
+            if (WarlordCensus) { StatWarlordArrivals++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=True crowned=no"); }
             if (!f.Available || !Swap(lord, strongest, f.pawn, asTrader: false)) return;
             f.visits++;
             Careers.Notify_Led(f);
@@ -636,11 +657,15 @@ namespace LivingWorld
             if (f.FeudOpen) Feuds.Close(comp, f, LWChronicleDefOf.LW_FeudBroken);
         }
 
-        public static void Notify_Traded(float silver)
+        /// <summary>A completed deal with a visiting merchant figure: remember the silver that settled and make the
+        /// negotiator a friend. Gated on the effective figures setting and on removal preparation (r1-astra R4): a
+        /// world with figures switched off, or a save prepared for removing the mod, writes nothing new.</summary>
+        public static void Notify_Traded(Pawn trader, Pawn negotiator, float silver)
         {
-            if (TradeSession.trader is not Pawn p || Of(p) is not Figure f) return;
+            if (!LivingWorldMod.Settings.figures || LivingWorldMod.PreparingForRemoval) return;
+            if (trader == null || Of(trader) is not Figure f) return;
             f.tradedSilver += silver;
-            if (TradeSession.playerNegotiator is Pawn n) Befriend(f, n);
+            if (negotiator != null) Befriend(f, negotiator);
         }
 
         /// <summary>The figure now knows this colonist (they will greet them on a later visit).</summary>

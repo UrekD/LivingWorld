@@ -978,6 +978,11 @@ namespace LivingWorld.Testing
                 fixture.Bind(postfix, "postfix");
                 fixture.Bind(hold, "prefix");
                 fixture.Inventory();
+                // The PerfLog observer is a Harmony-wrapped witness. Some hosts (observed on the Windows PC) cannot generate the
+                // replacement wrapper for PerfLog.Postfix, so the witness never attaches and the probe degrades fail-open. That is a
+                // host capability the case cannot provide, not a regression: establish it as a precondition and SKIP loudly.
+                if (!fixture.PerfPostfixBound)
+                    return "host Harmony cannot generate the PerfLog observer wrapper";
                 fixture.Clock(17, 1);
                 stamp += Stopwatch.Frequency / 40;
                 WithPerfWarningAlreadyReported(perf =>
@@ -1444,6 +1449,10 @@ namespace LivingWorld.Testing
                 fixture.Bind(AccessTools.DeclaredMethod(typeof(PerfLog), "Postfix"), "postfix");
                 fixture.FailedBinding();
                 fixture.Inventory();
+                // Same host-capability precondition as rc11: when Harmony cannot generate the PerfLog.Postfix wrapper the witness
+                // never attaches (fail-open), so it cannot be exercised and the later unguarded foreign patch would throw.
+                if (!fixture.PerfPostfixBound)
+                    return "host Harmony cannot generate the PerfLog observer wrapper";
                 fixture.Clock(0, 1);
                 object[] args = { 0, null };
                 prefix.Invoke(null, args);

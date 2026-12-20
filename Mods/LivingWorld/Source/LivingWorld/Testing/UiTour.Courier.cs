@@ -302,8 +302,9 @@ namespace LivingWorld.Testing
                     int i = s.IndexOf(party, false);
                     string header = "LW_Movement_Count".Translate("LW_Movement_Kind_Merchants".Translate().Resolve(), s.Count(MovementKind.Merchants)).Resolve();
                     if (i < 0 || s.Entries[i].Kind != MovementKind.Merchants || s.ShowDebug || !layer.PublicDrawn
-                        || !s.Legend.VisibleRows.Contains(header) || !layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == i && r.MarkerVertices > 0))
-                        throw new InvalidOperationException("Missing courier on the public movement layer or legend");
+                        || !s.Legend.VisibleRows.Contains(header)
+                        || layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == i && r.MarkerVertices > 0)) // v0.5: no public ring
+                        throw new InvalidOperationException("Missing courier on the public movement layer or legend, or a public ring survived the retirement");
                 });
                 return;
             }

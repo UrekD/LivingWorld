@@ -23,6 +23,8 @@ namespace LivingWorld
             {
                 RoadEdge edge = ledger.Edge(Roads.EdgeKey(selection.TileIndex, neighbor));
                 rows.Add("LW_Traces_RoadLink".Translate(def.LabelCap, neighbor, RoadSupport(ledger, edge, def)));
+                string upkeep = RoadUpkeepLine(selection.Component, selection.TileIndex, neighbor); // 5.4 R1: the upkeep facts of this stretch, read fresh from live state (review 01: no cache to go stale)
+                if (upkeep != null) rows.Add(upkeep);
             }
         }
 
@@ -74,8 +76,8 @@ namespace LivingWorld
                     if (route?.claimed?.Contains(edge.key) != true) continue;
                     if (route.Building || (route.state == RouteState.Finished && !route.decaying))
                         builders.Add(route.builderId);
-                    else if (route.state == RouteState.Finished && route.decaying)
-                        neglected = true;
+                    else if (route.decaying || route.state == RouteState.Abandoned)
+                        neglected = true; // a route gone quiet OR abandoned holds nothing: its links are being worn down
                 }
             }
 

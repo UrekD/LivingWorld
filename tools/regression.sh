@@ -65,6 +65,12 @@ run comms-towns 1 comms-towns .work/savedata
 # The radio call check clicks real Chronicle widgets, so it needs a rendered (windowed) game.
 RW_WINDOWED=1 run comms-access-call 1 comms-access-call .work/savedata
 run knownvoices 1 knownvoices .work/savedata
+run warlord 3 warlord .work/savedata # v0.5 tiny-raid fix: WarbandChecks (a 1-pawn band from a warlord-less town crowns nobody)
+# v0.5 5.2 plans (review R9): war-focus carries its own 30-day Busy/visitors config in the plan (Testing/AutoTest.cs),
+# so it needs no census env here; faction-profile and frontier are staged-record plans on the harness defaults.
+run war-focus 30 war-focus .work/savedata
+run faction-profile 3 faction-profile .work/savedata
+run frontier 3 frontier .work/savedata
 run prisoners 1 prisoners .work/savedata
 run ages 1 ages .work/savedata
 run splits 3 splits .work/savedata

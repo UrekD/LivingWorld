@@ -134,6 +134,7 @@ namespace LivingWorld.Testing
         {
             selector = GenCommandLine.TryGetCommandLineArg("livingworld-courier", out string arg) ? arg : "suite";
             phase = selector?.Split(':').ElementAtOrDefault(1);
+            lostStaged = GenCommandLine.TryGetCommandLineArg("livingworld-courier-lost", out _);
             if (!(selector == "suite" || Enumerable.Range(1, 8).Any(i => selector == $"c{i:00}") || selector == "c11"
                 || phases.Any(p => selector == "c09:" + p) || removals.Any(p => selector == "c10:" + p)))
                 failures.Add("unknown courier selector " + selector);
@@ -1209,6 +1210,14 @@ namespace LivingWorld.Testing
             if (selector == "c08" && !registration) ArmFault(body);
             if (selector == "c11") LocalBudget(Trader,"pickup-reservations");
             Trace("booked " + Snapshot());
+            if (lostStaged && selector == "c08" && !IsKin && Boundary == "destroy-after")
+            {
+                lostStaged = false;
+                Lord lord = Home.lordManager.lords.FirstOrDefault(l => l.loadID == (int)Read(Load, "lordId"));
+                Require(lord != null, "staged lord missing");
+                Trace("staging cancelled departure: visit lord removed before the group exited");
+                Home.lordManager.RemoveLord(lord);
+            }
         }
 
         private static void Advance()
@@ -1221,6 +1230,16 @@ namespace LivingWorld.Testing
                     if (Home.lordManager.lords.Any(l => l.LordJob is LordJob_TradeWithColony && l.faction.loadID == otherId))
                     {
                         Require(Now - attemptStart < 15000, "prior trader did not leave");
+                        // A cancelled trip can leave its own visit stuck on the map (a broken
+                        // mental state keeps the trader from exiting). Send that group away once.
+                        if (lostLord > 0 && !lostForced &&
+                            Home.lordManager.lords.FirstOrDefault(l => l.loadID == lostLord) is Lord stuck)
+                        {
+                            lostForced = true;
+                            Trace("forcing the cancelled trip's stuck visit off the map");
+                            foreach (Pawn p in stuck.ownedPawns.ToArray())
+                                if (p.Spawned) p.ExitMap(false, Rot4.North);
+                        }
                         return;
                     }
                     traderId = Visit(Comp.FactionById(otherId),WarDead.BodyOf(Ask)).thingIDNumber;
@@ -1282,6 +1301,7 @@ namespace LivingWorld.Testing
             if (Party != null && Stage != lastStage)
             {
                 Trace("phase " + Snapshot());
+                lastLordId = (int)Read(Load, "lordId");
                 CheckTripIcon("phase");
                 if (Stage == "Stopping" && !faulted && Party.courier.cleanup == CleanupAction.ReleaseLocal)
                     Trace("interrupted roster " + string.Join(" ", Party.courier.roster.Select(id =>
@@ -1297,7 +1317,24 @@ namespace LivingWorld.Testing
                 Require(Party != null && Party.courier.OnRoad && Couriers.Cargo(Party.courier) == body && body?.thingIDNumber == bodyId, "early arrival or lost freight");
             if (Party == null)
             {
-                if (selector == "c08") { CheckFault(body); return; }
+                if (selector == "c08")
+                {
+                    // A cancelled trip never reached the fault: rebook the same boundary on a
+                    // fresh visit, keeping the fault armed. Bounded so a real defect still fails.
+                    if (!faulted && Ask != null && WarDead.BodyOf(Ask)?.Spawned == true && ++lostTrips <= 3)
+                    {
+                        Trace($"trip cancelled without {Boundary} fault, retry {lostTrips}/3");
+                        traderId = partyId = -1;
+                        attemptStart = Now;
+                        lostLord = lastLordId;
+                        lostForced = false;
+                        carried = departed = booked = verifiedDebit = false;
+                        lastStage = null;
+                        return;
+                    }
+                    CheckFault(body);
+                    return;
+                }
                 if (phase is "kin-stale" or "paid-stale")
                     Require(loaded && faulted && !departed && body?.Spawned == true && body.Map == Home && body.thingIDNumber == bodyId
                         && Demands.ColonySilver(Home) == funds && returned == WarDead.StatReturned, "stale exit paid or lost body");
@@ -1463,6 +1500,14 @@ namespace LivingWorld.Testing
 
         private static readonly string[] boundaries = { "transfer-out", "transfer-in", "grab", "silver-short", "silver-throw", "destroy-inner", "destroy-after", "registration", "kin-spawn", "kin-lord" };
         private static int boundary, attemptStart;
+        // A booked trip can be cancelled locally when its visit departs without a certified claim
+        // (the lord is removed before every exit is counted). Retry the same boundary on a fresh
+        // visit; the fault must still fire and be asserted. -livingworld-courier-lost stages one
+        // such cancellation on destroy-after.
+        private static int lostTrips;
+        private static bool lostStaged;
+        private static int lastLordId = -1, lostLord = -1;
+        private static bool lostForced;
         private static bool? savedRandomMentalStates;
         private static string Boundary => boundaries[boundary];
         private static int splitAmount;
@@ -1621,6 +1666,7 @@ namespace LivingWorld.Testing
             traderId = -1;
             partyId = -1;
             attemptStart = Now;
+            lostTrips = 0;
             carried = departed = booked = faulted = verifiedDebit = false;
         }
 

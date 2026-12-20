@@ -327,7 +327,7 @@ namespace LivingWorld
                     destination != town ? NotHere(r, home) : StopReason(r, town, caravan);
                 string desc = "LW_WarDead_Desc".Translate(name, r.roleLabel.Named("ROLE"), home.Named("HOME"), faction.Name.Named("FACTION")).Resolve();
                 string confirm = "LW_WarDead_Confirm".Translate(name, home.Named("HOME")).Resolve();
-                yield return Handover.Command("LW_WarDead_Label".Translate(name).Resolve(), desc, confirm, () => Return(recordId, caravan, town), reason);
+                yield return Handover.Command("LW_WarDead_Label".Translate(name).Resolve(), desc, confirm, () => Return(recordId, caravan, town), reason, LWIcons.ReturnBody);
             }
         }
 

@@ -62,10 +62,25 @@ namespace LivingWorld
         /// </summary>
         internal static bool CanLaunchPeaceful(PartyKindDef kind) => CanMake(kind) && CanLaunchPeaceful();
 
+        /// <summary>
+        /// Measurement (census C5b, R6/N7): peaceful budget CHECKS PASSED, counted where the predicate runs —
+        /// not launches: a gated caller rechecks (NpcVisits), and a camp probe (Camps) counts too. The predicate
+        /// itself is the invariant — it returns false at the ceiling — so an admission at or above the ceiling is
+        /// impossible by construction; the census reports these checks and total occupancy instead of counting
+        /// every party (political parties lawfully fill the map up to the npc cap, and are not peaceful-ceiling
+        /// breaches).
+        /// </summary>
+        internal static int StatPeacefulChecks;
+
+        /// <summary>A new world: the counter starts over (same boundary as <see cref="Expansion.ResetStatics"/>).</summary>
+        public static void ResetStatics() => StatPeacefulChecks = 0;
+
         public static bool CanLaunchPeaceful()
         {
             LivingWorldSettings s = LivingWorldMod.Settings;
-            return !SimClock.InHistory && s.worldParties && WorldParty.All.Count < PeacefulCeiling(s.maxParties);
+            if (SimClock.InHistory || !s.worldParties || WorldParty.All.Count >= PeacefulCeiling(s.maxParties)) return false;
+            StatPeacefulChecks++;
+            return true;
         }
 
         /// <summary>Slots kept for war bands, settlers and envoys: the tuning's reservedForPolitics, or a quarter of the cap if that is smaller.</summary>

@@ -167,6 +167,9 @@ internal sealed class MovementOverlay
     private PlanetTile nearHome = PlanetTile.Invalid;
     private readonly HashSet<PlanetTile> nearCandidate = new();
     private int painted = -1;
+    // v0.5 5.3 R5: the player's ordinary selection, resolved afresh from the world selector each refresh;
+    // connector dimming follows it, never the brief emphasis. Invalidated on retarget and selection loss.
+    private int selected = -1;
     internal readonly MovementLegend Legend = new();
     internal IReadOnlyList<MovementEntry> Entries => normal.Rows;
     internal IReadOnlyList<MovementEntry> DebugEntries => diagnostics.Rows;
@@ -178,6 +181,17 @@ internal sealed class MovementOverlay
     internal int Count(MovementKind kind) => counts[(int)kind];
     internal int IndexOf(WorldObject group, bool debug) =>
         (debug ? diagnostics : normal).Indices.TryGetValue(group, out int i) ? i : -1;
+
+    /// <summary>v0.5 ring-smooth: the group's position right now — the very value its icon draws at this frame
+    /// (WorldParty interpolation, caravan tweener, flight slerp) — resolved without sampling. False when the row
+    /// has no live holder (a pending record) or the holder left the layer.</summary>
+    internal bool TryLivePosition(int index, bool debug, PlanetLayer layer, out Vector3 position)
+    {
+        position = Vector3.zero;
+        var pass = debug ? diagnostics : normal;
+        if ((uint)index >= pass.Rows.Count || pass.Links[index].Group is not { Spawned: true, Destroyed: false } o) return false;
+        return Position(o, layer, out position);
+    }
     internal static bool Stopped(MovementStatus s) => s is MovementStatus.Idle or MovementStatus.Paused
         or MovementStatus.Besieging or MovementStatus.Camped or MovementStatus.Holding or MovementStatus.Staying or MovementStatus.AtCaravan;
 
@@ -219,6 +233,8 @@ internal sealed class MovementOverlay
     internal const double HighlightSeconds = 4;
     /// <summary>The public row the current sample paints emphasised; −1 when none. Resolved afresh — never a saved ordinal.</summary>
     internal int PaintedIndex => painted;
+    /// <summary>The public row the player has selected; −1 when nothing selectable is selected (R5).</summary>
+    internal int SelectedIndex => selected;
 
     /// <summary>Arms the brief emphasis on one live instance (null clears). Binds instance, id, world, layer, owner, role and
     /// expiry (click + <see cref="HighlightSeconds"/> real seconds) at the call; the old focus clears at once.</summary>
@@ -255,7 +271,8 @@ internal sealed class MovementOverlay
 
     /// <summary>After every Refresh: validates the binding against the current sample (no TryResolve, IndexWorld, matters
     /// rebuild or goal comparison on this path; a changed goal refreshes at normal cadence) and invalidates geometry when
-    /// the effective emphasis changes or expires, including between samples.</summary>
+    /// the effective emphasis changes or expires, including between samples. The ordinary selection (R5) is resolved on the
+    /// same path; either change invalidates once.</summary>
     private void UpdateEmphasis(in MovementGate gate, double now)
     {
         int next = -1;
@@ -276,6 +293,9 @@ internal sealed class MovementOverlay
                 else if ((next = IndexOf(p, false)) < 0) drop = true;
             }
         }
+        int nextSelected = -1;
+        if (gate.Active && Find.WorldSelector?.SingleSelectedObject is { } sel
+            && normal.Indices.TryGetValue(sel, out int si)) nextSelected = si;
         if (drop)
         {
             emph = null;
@@ -283,7 +303,13 @@ internal sealed class MovementOverlay
         }
         // Fix 20: an inactive gate carries no sample to resolve against — keep the pending focus instead of
         // discarding it against the empty sample; the expiry and identity checks above still drop it.
-        else if (gate.Active && next != painted) { painted = next; GeometryRevision++; }
+        // v0.5 5.3 R5: the ordinary selection (connector dimming) resolves on the same beat; either change invalidates once.
+        else if (gate.Active && (next != painted || nextSelected != selected))
+        {
+            painted = next;
+            selected = nextSelected;
+            GeometryRevision++;
+        }
     }
 
     internal static Color32 Colour(MovementKind kind) => kind switch
@@ -326,6 +352,7 @@ internal sealed class MovementOverlay
         nextSample = 0;
         emph = null;
         painted = -1;
+        selected = -1;
         normal.Clear();
         diagnostics.Clear();
         sources.Clear();
@@ -336,6 +363,8 @@ internal sealed class MovementOverlay
         nearTiles.Clear();
         nearCandidate.Clear();
         nearHome = PlanetTile.Invalid;
+        flightAnchors.Clear();
+        tileGroups.Clear();
         Array.Clear(counts);
         Legend.Reset();
         Revision++;
@@ -453,6 +482,7 @@ internal sealed class MovementOverlay
         Array.Clear(counts);
         IconFactor = 1;
         IndexWorld();
+        PruneFlightAnchors(); // C7: dead flights leave the anchor cache at the next sample, not at a Reset
         foreach (var o in Find.WorldObjects.AllWorldObjects)
         {
             if (o is not (WorldParty or Caravan or TravellingTransporters or Gravship) || objects.GetValueOrDefault(o.ID) != o
@@ -500,6 +530,7 @@ internal sealed class MovementOverlay
         normal.Commit(ref changed, ref geometry, false);
         diagnostics.Commit(ref changed, ref geometry, true);
         RebuildNearTiles(ref geometry);
+        RebuildTileGroups();
         sampled = gate;
         if (changed) Revision++;
         if (geometry) GeometryRevision++;
@@ -601,7 +632,88 @@ internal sealed class MovementOverlay
         }
         link = new(o, o.ID, owner, owner?.loadID ?? -1, goal, goalId, goal?.Faction, goal?.Faction?.loadID ?? -1, target,
             null, status, -1, party?.kind, party?.mission ?? 0, party?.phase ?? default);
-        row = new(kind, status, 0, located ? o.Tile : PlanetTile.Invalid, destination, position, -1, null, RelationOf(owner));
+        PlanetTile anchor = located ? o.Tile : PlanetTile.Invalid;
+        // N13: a flight's marker interpolates away from its launch tile while the object still reports it; the
+        // row anchors at the tile under its PUBLIC position, so grouping, counting and the cycle agree on where
+        // the flight visibly is (a launch group can never count a distant flight as "on this tile").
+        if (anchor.Valid && o is TravellingTransporters or Gravship) anchor = NearestTile(layer, position, o);
+        row = new(kind, status, 0, anchor, destination, position, -1, null, RelationOf(owner));
+    }
+
+    // v0.5 review R7: the tile under a flight's public position (vanilla exposes no position→tile). The old code
+    // scanned every tile centre of the layer per located flight per sample — and again per cycle candidate. The
+    // climb now walks the layer's hex neighbours from the flight's last resolved tile (temporal coherence), so a
+    // sample costs the neighbourhood, not the planet; the cached anchor also keeps LiveTile's recheck consistent
+    // with the row's anchor. The full bounded scan remains the fallback when no seed resolves, the neighbour list
+    // is empty, or the climb hits its step cap.
+    private const int NearestClimbSteps = 96;
+    private readonly Dictionary<WorldObject, PlanetTile> flightAnchors = new(ReferenceEqualityComparer.Instance);
+    // v0.5 review C7: the cache must not outlive its flights. Reset runs only on a removal revision, a component
+    // change or the overlay being disabled, so a long session of pod launches would otherwise keep every WorldObject
+    // ever sampled — landed and destroyed ones included, with their emptied containers — alive here. Each collect
+    // prunes the keys that are Destroyed or no longer Spawned, the way RebuildTileGroups prunes stale tiles.
+    private readonly List<WorldObject> prunedAnchors = new();
+
+    private void PruneFlightAnchors()
+    {
+        prunedAnchors.Clear();
+        foreach (var key in flightAnchors.Keys)
+            if (key is null || key.Destroyed || !key.Spawned) prunedAnchors.Add(key);
+        for (int i = 0; i < prunedAnchors.Count; i++) flightAnchors.Remove(prunedAnchors[i]);
+    }
+
+    private PlanetTile NearestTile(PlanetLayer layer, Vector3 position, WorldObject flight)
+    {
+        // A cache miss must not read as default(PlanetTile) (tile 0 is a valid, arbitrary seed): take the
+        // reported tile instead, and cache EVERY resolved anchor so the next sample climbs from it.
+        PlanetTile seed = flightAnchors.TryGetValue(flight, out var cached) ? cached : PlanetTile.Invalid;
+        if (!UsableSeed(layer, seed)) seed = flight.Tile; // Position proved the reported tile on this layer for located objects
+        if (!UsableSeed(layer, seed)) return Cache(flight, FullScan(layer, position));
+        var offsets = layer.UnsafeTileIDToNeighbors_offsets;
+        var values = layer.UnsafeTileIDToNeighbors_values;
+        if (!offsets.IsCreated || !values.IsCreated) return Cache(flight, FullScan(layer, position));
+        int cur = seed.tileId;
+        float best = (layer.GetTileCenter(cur) - position).sqrMagnitude;
+        for (int step = 0; step < NearestClimbSteps; step++)
+        {
+            int start = offsets[cur];
+            int end = cur + 1 < offsets.Length ? offsets[cur + 1] : values.Length;
+            if (start == end) return Cache(flight, FullScan(layer, position)); // no neighbour data: the bounded scan decides
+            int next = -1;
+            float nd = best;
+            for (int k = start; k < end; k++)
+            {
+                int n = values[k].tileId;
+                float d = (layer.GetTileCenter(n) - position).sqrMagnitude;
+                if (d < nd) { nd = d; next = n; }
+            }
+            if (next < 0) return Cache(flight, new PlanetTile(cur, layer));
+            cur = next;
+            best = nd;
+        }
+        return Cache(flight, FullScan(layer, position)); // the climb ran out of steps: the bounded scan decides
+    }
+
+    private PlanetTile Cache(WorldObject flight, PlanetTile anchor)
+    {
+        flightAnchors[flight] = anchor;
+        return anchor;
+    }
+
+    private static bool UsableSeed(PlanetLayer layer, PlanetTile seed) =>
+        seed.Valid && seed.Layer == layer && (uint)seed.tileId < layer.TilesCount;
+
+    /// <summary>The bounded fallback: the old struct-only scan over the layer's tile ids; no allocation.</summary>
+    private static PlanetTile FullScan(PlanetLayer layer, Vector3 position)
+    {
+        int bestID = -1;
+        float best = float.MaxValue;
+        for (int tileID = 0; tileID < layer.TilesCount; tileID++)
+        {
+            float d = (layer.GetTileCenter(tileID) - position).sqrMagnitude;
+            if (d < best) { best = d; bestID = tileID; }
+        }
+        return bestID < 0 ? PlanetTile.Invalid : new PlanetTile(bestID, layer);
     }
 
     private static bool PendingShape(Invitation i) => i is { state: InviteState.Pending, partyId: -1, mapParentId: -1,
@@ -675,6 +787,105 @@ internal sealed class MovementOverlay
     }
 
     internal MovementClick ClickAt(bool debug, int index) => new(epoch, Revision, debug, index);
+
+    // v0.5 5.3 A6: one grouping pass per sample over the public rows — a tile dictionary rebuilt while the pass
+    // commits, indices into Entries in paint order. No quadratic screen solver, no second tracker.
+    private readonly Dictionary<PlanetTile, List<int>> tileGroups = new();
+    // N8: keys are pruned per sample — a tile nobody anchors at any more leaves the dictionary, so a long session
+    // neither walks nor keeps every tile ever occupied. The scratch lists are reused fields: no allocation.
+    private readonly List<PlanetTile> knownTiles = new();
+    private readonly HashSet<PlanetTile> touchedTiles = new();
+
+    /// <summary>The public entries anchored at <paramref name="anchor"/> in paint order; empty when the tile has no group.</summary>
+    internal IReadOnlyList<int> EntriesAt(PlanetTile anchor) =>
+        anchor.Valid && tileGroups.TryGetValue(anchor, out var list) ? list : Array.Empty<int>();
+
+    /// <summary>How many public groups share <paramref name="anchor"/>; 0 when it has none.</summary>
+    internal int CountAt(PlanetTile anchor) => anchor.Valid && tileGroups.TryGetValue(anchor, out var list) ? list.Count : 0;
+
+    private void RebuildTileGroups()
+    {
+        // R11: reuse the tile lists — an unchanged sample clears and refills the same buffers (no allocation);
+        // only a tile never seen before allocates. N8: keys left empty by the sample are removed again.
+        knownTiles.Clear();
+        touchedTiles.Clear();
+        foreach (var pair in tileGroups)
+        {
+            pair.Value.Clear();
+            knownTiles.Add(pair.Key);
+        }
+        for (int i = 0; i < normal.Rows.Count; i++)
+        {
+            var anchor = normal.Rows[i].Anchor;
+            if (!anchor.Valid) continue;
+            touchedTiles.Add(anchor);
+            if (!tileGroups.TryGetValue(anchor, out var list)) tileGroups[anchor] = list = new();
+            list.Add(i);
+        }
+        for (int i = knownTiles.Count - 1; i >= 0; i--)
+            if (!touchedTiles.Contains(knownTiles[i])) tileGroups.Remove(knownTiles[i]);
+    }
+
+    // v0.5 5.3 A9: cycle to the next public group on the same tile. The click re-checks epoch + Revision + gate
+    // exactly like TryResolve, and the next group must resolve live before its click is handed back.
+    internal bool TryCycle(in MovementClick click, out MovementClick next)
+    {
+        next = default;
+        return TryCycle(click, ReadGate(PlanetLayer.Selected, WorldDrawLayer_LWMovement.ViewActive), out next);
+    }
+
+    internal bool TryCycle(in MovementClick click, in MovementGate gate, out MovementClick next)
+    {
+        next = default;
+        if (click.Debug) return false; // cycling rides the public list only (EntriesAt indexes Entries)
+        if (!TryResolve(click, gate, out _) || (uint)click.Index >= normal.Rows.Count) return false;
+        var anchor = normal.Rows[click.Index].Anchor;
+        if (!anchor.Valid || !tileGroups.TryGetValue(anchor, out var list) || list.Count < 2) return false;
+        int at = list.IndexOf(click.Index);
+        if (at < 0) return false;
+        // R6: both live anchors must still be the sampled tile — a group that crossed tiles since the sample is
+        // no longer in this group, on either end of the cycle. N13: a flight's live anchor is the tile under its
+        // public position, matching the anchor its row was composed with.
+        if (LiveTile(normal.Links[click.Index].Group, gate.Layer) != anchor) return false;
+        // N1: every row kind the legend counts cycles alike (caravans, flights, parties); a candidate that no
+        // longer resolves or left the tile since the sample is skipped, up to the whole group — one dead row
+        // never stalls the cycle.
+        for (int step = 1; step < list.Count; step++)
+        {
+            var candidate = ClickAt(false, list[(at + step) % list.Count]);
+            if (TryResolve(candidate, gate, out _) && LiveTile(normal.Links[candidate.Index].Group, gate.Layer) == anchor)
+            {
+                next = candidate;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private PlanetTile LiveTile(WorldObject group, PlanetLayer layer) =>
+        group is { Destroyed: false }
+            ? group is TravellingTransporters or Gravship && TryFlightPosition(group, layer, out var position)
+                ? NearestTile(layer, position, group)
+                : group.Tile
+            : PlanetTile.Invalid;
+
+    /// <summary>R1/N1/N11: the group the player's cycle control moves to from the PAINTED row — any row kind the
+    /// legend counts (a caravan, a flight, a party alike) — or null. N11: the caller passes the painted hit
+    /// handle (epoch, revision and index exactly as painted); the live single selection must still be that row's
+    /// group and the painted anchor must still be the group's live tile, so a refresh between paint and input
+    /// can never silently cycle a different selection or revision.</summary>
+    internal WorldObject CyclePainted(in MovementClick painted) =>
+        CyclePainted(painted, ReadGate(PlanetLayer.Selected, WorldDrawLayer_LWMovement.ViewActive));
+
+    /// <summary>The test-facing overload: the same checks against an explicit (forced-active) gate.</summary>
+    internal WorldObject CyclePainted(in MovementClick painted, in MovementGate gate)
+    {
+        if (painted.Debug || (uint)painted.Index >= normal.Rows.Count) return null;
+        if (!TryResolve(painted, gate, out _)) return null;
+        if (Find.WorldSelector?.SingleSelectedObject is not { } sel || normal.Links[painted.Index].Group != sel) return null;
+        if (normal.Rows[painted.Index].Anchor != LiveTile(sel, gate.Layer)) return null;
+        return TryCycle(painted, gate, out var next) ? normal.Links[next.Index].Group : null;
+    }
 
     internal bool TryResolve(in MovementClick click, in MovementGate gate, out Vector3 position)
     {

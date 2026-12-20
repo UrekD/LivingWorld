@@ -218,7 +218,8 @@ namespace LivingWorld.Testing
                 return bad;
             }
             // The plans that run the whole simulation; the scenario plans (intercept, ambush, …) keep their own worlds undisturbed.
-            if (AutoTest.Plan != "normal" && AutoTest.Plan != "history" && AutoTest.Plan != "stress") return bad;
+            // normal-nodlc is the same simulation on the Core-only profile (5.4: the upkeep census runs on both profiles).
+            if (AutoTest.Plan != "normal" && AutoTest.Plan != "normal-nodlc" && AutoTest.Plan != "history" && AutoTest.Plan != "stress") return bad;
             int tick = Find.TickManager.TicksGame;
             try
             {
@@ -238,6 +239,7 @@ namespace LivingWorld.Testing
                 Guard(bad, "player link drawn", () => PlayerLinkDrawn(bad));
                 Guard(bad, "redraw", () => Redraw(bad));
                 Guard(bad, "contracts", () => Contracts(bad, c));
+                Guard(bad, "road upkeep", () => RoadUpkeepCases(bad)); // 5.4: RI0–RI8 (RI0 is the 0.3.1 repro; the census gate logs per run)
                 Guard(bad, "removal", () => Removal(bad, c)); // last: it switches this save off and back on
                 if (AutoTest.Plan == "normal" && RoadContracts.Active)
                 {
@@ -1060,9 +1062,12 @@ namespace LivingWorld.Testing
 
         /// <summary>
         /// A start tile next to the colony (one not in <paramref name="used"/>) and a destination <paramref name="minEdges"/>–<paramref name="maxEdges"/>
-        /// links away over bare land that the planner accepts with a route of that length.
+        /// links away over bare land that the planner accepts with a route of that length. With <paramref name="requireDirtFirst"/>,
+        /// also the route's ACTUAL first edge must still need a dirt road (r3-astra A5: RI4's mid-job fixture lays
+        /// dirt on that edge and requires LaySegment Changed; a link that already carries a road of dirt's grade or
+        /// better answers AlreadySatisfied and kills the fixture before the reload it exists to test).
         /// </summary>
-        private static bool FindJobSites(PlanetLayer surface, int minEdges, int maxEdges, HashSet<int> used, out PlanetTile start, out PlanetTile dest)
+        private static bool FindJobSites(PlanetLayer surface, int minEdges, int maxEdges, HashSet<int> used, out PlanetTile start, out PlanetTile dest, bool requireDirtFirst = false)
         {
             start = dest = PlanetTile.Invalid;
             Map home = Neighbourhood.Home;
@@ -1093,6 +1098,7 @@ namespace LivingWorld.Testing
                     if (seen[t] < minEdges || seen[t] > maxEdges || tried++ > 25) continue;
                     var candidate = new PlanetTile(t, surface);
                     if (!Roads.PlanRoute(s, candidate, 30, tiles, out RouteReject _) || tiles.Count - 1 < minEdges || tiles.Count - 1 > maxEdges) continue;
+                    if (requireDirtFirst && Roads.Need(tiles[0], tiles[1], LWRoadDefOf.DirtRoad) != EdgeNeed.Needs) continue;
                     start = s;
                     dest = candidate;
                     used?.Add(s.tileId);
@@ -1136,12 +1142,13 @@ namespace LivingWorld.Testing
 
             /// <summary>
             /// Starts a road job through the click path (working phase), or with <paramref name="travelling"/> also finishes the first link
-            /// at once, so the caravan is walking to the next tile on the job's own account.
+            /// at once, so the caravan is walking to the next tile on the job's own account. <paramref name="def"/> orders a grade other
+            /// than dirt (review F5: a stone order over a dirt link keeps the crew genuinely working its segment).
             /// </summary>
-            public bool Job(Caravan car, PlanetTile start, PlanetTile dest, bool travelling, out CompRoadBuilder comp)
+            public bool Job(Caravan car, PlanetTile start, PlanetTile dest, bool travelling, out CompRoadBuilder comp, RoadDef def = null)
             {
                 comp = car.GetComponent<CompRoadBuilder>();
-                if (comp == null || !comp.OnTargetChosen(LWRoadDefOf.DirtRoad, start, new GlobalTargetInfo(dest)) || !comp.HasJob) return false;
+                if (comp == null || !comp.OnTargetChosen(def ?? LWRoadDefOf.DirtRoad, start, new GlobalTargetInfo(dest)) || !comp.HasJob) return false;
                 int a = comp.JobTiles[0], b = comp.JobTiles[1];
                 links.Add((a, b, Roads.RoadBetween(a, b)));
                 return !travelling || (comp.Test_CompleteLinkNow() && comp.Phase == RoadPhase.Travelling && car.pather.Moving && comp.JobOwnsMove);

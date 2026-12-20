@@ -375,7 +375,7 @@ namespace LivingWorld
             if (!toward.Valid)
                 foreach (Settlement s in Find.WorldObjects.Settlements)
                 {
-                    if (s.Destroyed || !s.Spawned || s.Tile.Layer != from.Layer || s.Tile == from) continue;
+                    if (s.Destroyed || !s.Spawned || s.Tile.Layer != from.Layer || s.Tile == from || EmpireCompat.IsForeignManagedColony(s)) continue;
                     float d = Find.WorldGrid.ApproxDistanceInTiles(from, s.Tile);
                     if (d < bestTo || (d == bestTo && s.Tile.tileId < toward.tileId)) (bestTo, toward) = (d, s.Tile);
                 }
@@ -658,7 +658,7 @@ namespace LivingWorld
             float bestD = 25f;
             foreach (Settlement s in Find.WorldObjects.Settlements)
             {
-                if (s.Destroyed || !s.Spawned || s.Tile.Layer != tile.Layer) continue;
+                if (s.Destroyed || !s.Spawned || s.Tile.Layer != tile.Layer || EmpireCompat.IsForeignManagedColony(s)) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(s.Tile, tile);
                 if (d < bestD || (d == bestD && best != null && s.ID < best.ID))
                 {

@@ -14,7 +14,7 @@ public static partial class UiTour
         private static bool Prepare() => (GenCommandLine.TryGetCommandLineArg("livingworld-plan", out string plan) && !plan.NullOrEmpty()
             ? plan : Environment.GetEnvironmentVariable("LIVINGWORLD_PLAN")) == "uitour";
 
-        /// <summary>Right after the settings step, which is before the trace steps: their indices move up by the two inserted.</summary>
+        /// <summary>Inserted after the settings step; the trace-step indices shift up by the two insertions.</summary>
         private static void Postfix(bool __runOriginal)
         {
             int at = __runOriginal ? steps.FindIndex(s => s.name == "settings") : -1;
@@ -29,7 +29,8 @@ public static partial class UiTour
         }
     }
 
-    /// <summary>The settings window scrolled so the "Factions learn new ages" checkbox (first column, about a third down) is in view.</summary>
+    /// <summary>The settings window scrolled so the "Factions learn new ages" checkbox (first column, about a third down) is in
+    /// view.</summary>
     private static void ShowFactionTechToggle() => ShowSettingsScrolled(150f);
 
     /// <summary>The settings window scrolled to its end: the "Reset faction tech levels" button is below the second column.</summary>
@@ -40,7 +41,7 @@ public static partial class UiTour
         Mod mod = LoadedModManager.GetMod<LivingWorldMod>();
         if (Find.WindowStack.WindowOfType<Dialog_ModSettings>() == null) Find.WindowStack.Add(new Dialog_ModSettings(mod));
         Traverse scroll = Traverse.Create(mod).Field("settingsScroll");
-        // The scroll view is clamped to the height measured by the last frame: scrolled once the window has been drawn.
+        // The scroll view clamps to last frame's measured height, so scroll only after the window has drawn.
         nextFrame = () => scroll.SetValue(new Vector2(0f, y));
     }
 }

@@ -11,12 +11,9 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Vanilla special trade requests read the world (specs/quests.md, setting <c>questsReadWorld</c>). The quest script (<c>TradeRequest</c>) picks a nearby town
-    /// and then a thing to ask for, each by its own random draw. Seven patches watch those two picks: the validators of both collect the candidates vanilla
-    /// itself accepted (so every choice made here is one vanilla would have accepted), a town that lacks something a request could ask for weighs more in the
-    /// town pick, and the thing pick prefers what that town lacks most. Filling a request restocks the town like any handover (<see cref="Handover"/>), raises
-    /// the colony's name there and is chronicled. Nothing is saved: a request is a vanilla quest with vanilla values, and one made with the part off (or before
-    /// it existed) gets the same receipt. Play only: nothing here runs in the world's history.
+    /// Vanilla special trade requests read the world (setting <c>questsReadWorld</c>): seven patches watch vanilla's town and thing picks, so every choice
+    /// stays one vanilla would have accepted, short towns weigh more in the town pick and the thing pick prefers what the town lacks most. Filling a
+    /// request restocks the town like any handover; nothing is saved. Play only.
     /// </summary>
     public static class TradeRequests
     {
@@ -42,9 +39,9 @@ namespace LivingWorld
         private static string townVar;
 
         /// <summary>
-        /// The instances of the town and item nodes in the vanilla <c>TradeRequest</c> script (walked through every field of type QuestNode or
-        /// IEnumerable of QuestNode). During <c>CanRun</c>'s test run the quest generator's root is not set, so node identity is the one test that holds in
-        /// both paths; a script of another mod using the same classes is left alone. None found: inert, one warning.
+        /// The instances of the town and item nodes in the vanilla <c>TradeRequest</c> script. During <c>CanRun</c>'s test run the quest generator's root
+        /// is not set, so node identity is the one test that holds in both paths; a script of another mod using the same classes is left alone. None
+        /// found: inert, one warning.
         /// </summary>
         internal static IReadOnlyCollection<QuestNode> Nodes
         {
@@ -126,10 +123,8 @@ namespace LivingWorld
         internal const string DrugsCommodity = "LW_Drugs";
 
         /// <summary>
-        /// The non-essential commodities that at least one def vanilla's request validator accepts before it looks at the map maps to, without drugs. Built once
-        /// per process. Drugs are dropped by name: the classic ones are human-edible, but a DLC's serums and catalysts map to <c>LW_Drugs</c> and pass the
-        /// map-independent tests, while almost none of them can pass the map-dependent one (nothing makes them), so a town short of drugs would be weighed up
-        /// for a request that is never made. Materials stay through plasteel, uranium...
+        /// The non-essential commodities that at least one def vanilla's request validator accepts before it looks at the map maps to, without drugs (a DLC's
+        /// serums pass the map-independent tests but almost never the map-dependent one). Built once per process. Materials stay through plasteel, uranium...
         /// </summary>
         internal static IReadOnlyCollection<CommodityDef> Requestable
         {

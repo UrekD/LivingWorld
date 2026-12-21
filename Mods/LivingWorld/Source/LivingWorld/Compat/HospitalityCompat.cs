@@ -14,9 +14,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Soft integration with Hospitality (Continued), packageId Orion.Hospitality: its visitor groups set out from a
-    /// real friendly settlement and walk to the colony like other world parties. Everything goes through reflection
-    /// and a guarded Harmony patch; a missing type or method disables the integration (logged), never half of it.
+    /// Hospitality (Continued) visitor groups set out from a real friendly settlement and walk to the colony like other
+    /// world parties; all by reflection and a guarded patch, so a missing member disables the integration, never half of it.
     /// </summary>
     public static partial class HospitalityCompat
     {
@@ -49,7 +48,7 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>A visit that never arrived: let Hospitality plan the faction's next one (it only does so after a visit).</summary>
+        /// <summary>A visit that never arrived: Hospitality only plans the faction's next one after a visit, so plan it here.</summary>
         public static void Notify_VisitCalledOff(IncidentParms parms)
         {
             if (!Active || planNewVisit == null || parms?.target is not Map map || parms.faction == null) return;
@@ -120,17 +119,14 @@ namespace LivingWorld
     public static partial class HospitalityCompat
     {
         internal const string InvitationHarmonyId = "urekd.livingworld.hospitality.invitation";
-        private static MethodInfo nativeSpawnGroup, nativeSpawnPawns, nativeGenerate, nativeCreateLord, nativeInitialize, nativeRefresh,
-            nativeValidGuest, nativeSetup, nativeAsk, nativeShow, nativeMaybeRevisit, nativeAllow, nativeRefuse, nativeDontAsk, nativeBedOption,
-            nativeGuestRegistered, nativeMapRegistered, nativePawnTable;
+        private static MethodInfo nativeSpawnGroup, nativeSpawnPawns, nativeGenerate, nativeCreateLord, nativeCreateCore, nativeCreateRecovered,
+            nativeInitialize, nativeRefresh, nativeValidGuest, nativeSetup, nativeAsk, nativeShow, nativeMaybeRevisit, nativeAllow, nativeRefuse,
+            nativeDontAsk, nativeBedOption, nativeGuestRegistered, nativePawnTable;
         private static Type mapComponentType, gameComponentType, guestCompType, guestJobType;
         private static FieldInfo guestLord, guestBed, guestLeaving, mapDefaultArea, mapShoppingArea, mapEntertain, mapMakeFriends, guestFood,
             guestTraderKind, dialogRoot, workerOuter, workerParms, workerMap, bedMap, bedRefuse,
             presentLords, presentGuests, guestArea, shoppingArea, guestEntertain, guestMakeFriends;
-        private static readonly Dictionary<MethodBase, List<(MethodInfo original, MethodInfo replacement)>> guestCallSites =
-            new Dictionary<MethodBase, List<(MethodInfo, MethodInfo)>>();
         private static readonly Dictionary<WorldParty, GuestDecisionToken> decisions = new Dictionary<WorldParty, GuestDecisionToken>();
-        private static bool installing, verified;
 
         [ThreadStatic] private static VisitExecution spawnOwner;
         [ThreadStatic] private static ActivationFrame activation;
@@ -151,7 +147,7 @@ namespace LivingWorld
             internal Faction faction;
             internal Map map;
             internal List<Pawn> roster;
-            internal bool replay, taken;
+            internal bool replay, taken, enteredCore;
         }
 
         private sealed class CreateFrame
@@ -167,8 +163,6 @@ namespace LivingWorld
             internal bool showOpen, exposed;
         }
 
-        internal static bool InvitationAdapterReady { get; private set; }
-
         private static MethodInfo Adapter(string name) => AccessTools.DeclaredMethod(typeof(HospitalityCompat), name);
 
         private static MethodInfo Declared(Type type, string name, Type result, bool isStatic, params Type[] args)
@@ -177,6 +171,14 @@ namespace LivingWorld
             if (method?.DeclaringType != type || method == null || method.ReturnType != result || method.IsStatic != isStatic)
                 throw new InvalidOperationException($"unrecognized Hospitality member {type?.FullName}.{name}");
             return method;
+        }
+
+        /// <summary>The same lookup as <see cref="Declared"/> but for members that may legitimately be absent
+        /// (the ≥ 1.1.8 CreateLord split): null instead of a throw.</summary>
+        private static MethodInfo TryDeclared(Type type, string name, Type result, bool isStatic, params Type[] args)
+        {
+            MethodInfo method = type == null ? null : AccessTools.DeclaredMethod(type, name, args);
+            return method != null && method.DeclaringType == type && method.ReturnType == result && method.IsStatic == isStatic ? method : null;
         }
 
         private static FieldInfo Field(Type owner, string name, Type type)
@@ -196,16 +198,13 @@ namespace LivingWorld
             return candidates[0];
         }
 
-        private static void Site(MethodBase method, MethodInfo called, string replacement)
-        {
-            if (!guestCallSites.TryGetValue(method, out var sites)) guestCallSites.Add(method, sites = new List<(MethodInfo, MethodInfo)>());
-            sites.Add((called, Adapter(replacement)));
-            if (called == null || PatchProcessor.GetOriginalInstructions(method).Count(i => i.Calls(called)) != 1)
-                throw new InvalidOperationException($"unrecognized Hospitality call {method.Name} to {called?.Name}");
-        }
-
         private static void InitInvitations(MethodInfo worker)
         {
+            installed = false;
+            guestCallSites.Clear();
+            requiredHooks.Clear();
+            guestInitializer = null;
+            verifiedDelegations.Clear();
             var harmony = new Harmony(InvitationHarmonyId);
             try
             {
@@ -221,8 +220,13 @@ namespace LivingWorld
                 nativeSpawnGroup = Declared(owner, "SpawnGroup", typeof(bool), false, typeof(IncidentParms), typeof(Map));
                 nativeSpawnPawns = Declared(owner, "SpawnPawns", typeof(void), false, typeof(IncidentParms), typeof(List<Pawn>));
                 nativeGenerate = Declared(owner, "GenerateNewPawns", typeof(IEnumerable<Pawn>), false, typeof(IncidentParms), typeof(int));
-                nativeCreateLord = Declared(owner, "CreateLord", typeof(void), true,
-                    typeof(Faction), typeof(IntVec3), typeof(List<Pawn>), typeof(Map), typeof(bool), typeof(bool), typeof(int));
+                Type[] createArgs = { typeof(Faction), typeof(IntVec3), typeof(List<Pawn>), typeof(Map), typeof(bool), typeof(bool), typeof(int) };
+                nativeCreateLord = Declared(owner, "CreateLord", typeof(void), true, createArgs);
+                // Hospitality 1.1.8 moved the guest-lord body behind the public seven-argument entry.
+                nativeCreateCore = TryDeclared(owner, "CreateLordCore", typeof(void), true, createArgs.Concat(new[] { typeof(bool) }).ToArray());
+                nativeCreateRecovered = TryDeclared(owner, "CreateRecoveredLord", typeof(void), true, createArgs);
+                if (nativeCreateCore != null)
+                    LWLog.Message("Hospitality CreateLord split detected: hooking wrapper + core" + (nativeCreateRecovered == null ? "" : " + CreateRecoveredLord"));
                 nativeInitialize = Declared(owner, "InitializePawnForLord", typeof(void), true, typeof(Pawn), typeof(Lord), mapComponentType);
                 nativeAsk = Declared(owner, "AskForSafety", typeof(void), false,
                     typeof(IncidentParms), typeof(Map), typeof(string), typeof(Action), typeof(Action), typeof(Action));
@@ -231,7 +235,6 @@ namespace LivingWorld
                 nativeMaybeRevisit = Declared(owner, "MaybeRevisit", typeof(void), true, typeof(IncidentParms), typeof(Map), typeof(FloatRange));
                 nativeRefresh = Declared(mapComponentType, "RefreshGuestListTotal", typeof(void), false);
                 nativeGuestRegistered = Declared(guests, "OnLordSpawned", typeof(void), true, typeof(Lord));
-                nativeMapRegistered = Declared(mapComponentType, "OnLordSpawned", typeof(void), false, typeof(Lord));
                 nativePawnTable = Declared(typeof(MainTabWindowUtility), nameof(MainTabWindowUtility.NotifyAllPawnTables_PawnsChanged), typeof(void), true);
                 nativeValidGuest = Declared(utility, "ValidGuest", typeof(bool), true, typeof(Pawn), typeof(Faction));
                 nativeSetup = Declared(utility, "SetupAsVisitor", typeof(void), true, typeof(Pawn));
@@ -271,55 +274,61 @@ namespace LivingWorld
                 var close = Declared(typeof(Dialog_NodeTree), nameof(Dialog_NodeTree.PostClose), typeof(void), false);
                 var add = Declared(typeof(WindowStack), nameof(WindowStack.Add), typeof(void), false, typeof(Window));
 
-                guestCallSites.Clear();
-                Site(worker, nativeAsk, nameof(AskAtNativeSite));
                 Site(worker, nativeSpawnGroup, nameof(SpawnAtNativeSite));
-                Site(worker, planNewVisit, nameof(PlanAtNativeSite));
-                Site(worker, nativeMaybeRevisit, nameof(RevisitAtNativeSite));
+                Site(worker, planNewVisit, nameof(PlanAtNativeSite), required: false);
+                Site(worker, nativeMaybeRevisit, nameof(RevisitAtNativeSite), required: false);
+                Site(worker, nativeAsk, nameof(AskAtNativeSite));
                 Site(nativeAllow, nativeSpawnGroup, nameof(SpawnAtNativeSite));
                 Site(nativeDontAsk, nativeSpawnGroup, nameof(SpawnAtNativeSite));
-                Site(nativeRefuse, nativeMaybeRevisit, nameof(RevisitAtNativeSite));
+                Site(nativeRefuse, nativeMaybeRevisit, nameof(RevisitAtNativeSite), required: false);
                 Site(nativeAsk, nativeShow, nameof(ShowAtNativeSite));
                 Site(nativeShow, add, nameof(AddAtNativeSite));
                 Site(nativeSpawnGroup, nativeSpawnPawns, nameof(SpawnPawnsAtNativeSite));
                 Site(nativeSpawnGroup, nativeCreateLord, nameof(CreateAtNativeSite));
-                Site(nativeSpawnGroup, nativeRefresh, nameof(RefreshAtNativeSite));
-                Site(nativeSpawnGroup, planNewVisit, nameof(PlanAtNativeSite));
-                Site(nativeGuestRegistered, nativePawnTable, nameof(NotifyPawnTableAtNativeSite));
-                Site(nativeRefresh, nativePawnTable, nameof(NotifyPawnTableAtNativeSite));
+                Site(nativeSpawnGroup, nativeRefresh, nameof(RefreshAtNativeSite), required: false);
+                Site(nativeSpawnGroup, planNewVisit, nameof(PlanAtNativeSite), required: false);
+                Site(nativeGuestRegistered, nativePawnTable, nameof(NotifyPawnTableAtNativeSite), required: false);
+                Site(nativeRefresh, nativePawnTable, nameof(NotifyPawnTableAtNativeSite), required: false);
                 MethodInfo select = Declared(owner, "GetPawnsToSpawn", typeof(IEnumerable<Pawn>), false, typeof(IncidentParms));
                 Site(select, nativeGenerate, nameof(GenerateAtNativeSite));
-                IList<ExceptionHandlingClause> handlers = nativeSpawnGroup.GetMethodBody()?.ExceptionHandlingClauses;
-                if (PatchProcessor.GetOriginalInstructions(nativeGuestRegistered).Count(i => i.Calls(nativeMapRegistered)) != 1
-                    || !VerifiedSpawnHandlers(handlers))
-                    throw new InvalidOperationException("unrecognized Hospitality refresh/teardown block");
-
-                installing = verified = true;
-                foreach (MethodBase method in guestCallSites.Keys)
-                    harmony.Patch(method, transpiler: new HarmonyMethod(Adapter(nameof(ReplaceGuestCalls))));
-                harmony.Patch(worker, prefix: new HarmonyMethod(Adapter(nameof(EnterNativeWorker))) { priority = Priority.First + 1 },
+                DiagnoseGuestStructure();
+                foreach (var (method, rewrite) in guestCallSites)
+                    Hook(harmony, method, transpiler: new HarmonyMethod(Adapter(nameof(ReplaceGuestCalls))), required: rewrite.required);
+                Hook(harmony, worker, prefix: new HarmonyMethod(Adapter(nameof(EnterNativeWorker))) { priority = Priority.First + 1 },
                     finalizer: new HarmonyMethod(Adapter(nameof(LeaveNativeWorker))));
-                harmony.Patch(nativeCreateLord, prefix: new HarmonyMethod(Adapter(nameof(EnterNativeCreate))) { priority = Priority.First },
-                    transpiler: new HarmonyMethod(Adapter(nameof(DeferNativePresentation))),
-                    finalizer: new HarmonyMethod(Adapter(nameof(LeaveNativeCreate))));
-                harmony.Patch(pool, postfix: new HarmonyMethod(Adapter(nameof(FilterKnownPool))));
-                harmony.Patch(activate, prefix: new HarmonyMethod(Adapter(nameof(BeginActivation))) { priority = Priority.First },
+                guestCallSites.Add(CreationBody, new GuestRewrite { required = true });
+                foreach (MethodInfo create in new[] { nativeCreateLord, nativeCreateCore, nativeCreateRecovered }.Where(m => m != null))
+                    Hook(harmony, create, prefix: new HarmonyMethod(Adapter(nameof(EnterNativeCreate))) { priority = Priority.First },
+                        transpiler: create == CreationBody ? new HarmonyMethod(Adapter(nameof(DeferNativePresentation))) : null,
+                        finalizer: new HarmonyMethod(Adapter(nameof(LeaveNativeCreate))));
+                Hook(harmony, pool, postfix: new HarmonyMethod(Adapter(nameof(FilterKnownPool))));
+                Hook(harmony, activate, prefix: new HarmonyMethod(Adapter(nameof(BeginActivation))) { priority = Priority.First },
                     finalizer: new HarmonyMethod(Adapter(nameof(EndActivation))));
-                harmony.Patch(close, postfix: new HarmonyMethod(Adapter(nameof(ObserveGuestClose))));
-                InvitationAdapterReady = verified;
-                if (!verified) throw new InvalidOperationException("unrecognized patched Hospitality call sites");
-                string hash = string.IsNullOrEmpty(assembly.Location) ? "unknown"
-                    : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.IO.File.ReadAllBytes(assembly.Location)));
+                Hook(harmony, close, postfix: new HarmonyMethod(Adapter(nameof(ObserveGuestClose))));
+                VerifyInvitations();
+                installed = true;
+                string hash = "unknown";
+                try
+                {
+                    if (!assembly.IsDynamic && !string.IsNullOrEmpty(assembly.Location))
+                        hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.IO.File.ReadAllBytes(assembly.Location)));
+                }
+                catch (Exception e) { LWLog.Warning("Hospitality assembly diagnostic unavailable: " + e.Message); }
                 LWLog.Message($"Hospitality invitation adapter active for {assembly.GetName()} SHA256={hash}");
             }
-            catch (Exception error)
+            catch (Exception error) { DisableInvitations(error); }
+        }
+
+        private static void DiagnoseGuestStructure()
+        {
+            try
             {
-                InvitationAdapterReady = false;
-                try { harmony.UnpatchAll(InvitationHarmonyId); }
-                catch (Exception cleanup) { LWLog.Warning("Hospitality invitation hook cleanup: " + cleanup.Message); }
-                LWLog.Warning("Hospitality invitation adapter unavailable: " + error.Message);
+                MethodInfo mapRegistered = TryDeclared(mapComponentType, "OnLordSpawned", typeof(void), false, typeof(Lord));
+                if (mapRegistered == null || PatchProcessor.GetOriginalInstructions(nativeGuestRegistered).Count(i => i.Calls(mapRegistered)) != 1
+                    || !VerifiedSpawnHandlers(nativeSpawnGroup.GetMethodBody()?.ExceptionHandlingClauses))
+                    LWLog.Warning("Hospitality refresh/teardown structure drifted");
             }
-            finally { installing = false; }
+            catch (Exception e) { LWLog.Warning("Hospitality structure diagnostic unavailable: " + e.Message); }
         }
 
         private static bool VerifiedSpawnHandlers(IList<ExceptionHandlingClause> handlers)
@@ -333,27 +342,35 @@ namespace LivingWorld
 
         private static IEnumerable<CodeInstruction> ReplaceGuestCalls(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
+            GuestRewrite rewrite = guestCallSites[__originalMethod];
+            rewrite.Begin();
             var body = instructions.ToList();
-            if ((!installing && !InvitationAdapterReady) || __originalMethod == null || !guestCallSites.TryGetValue(__originalMethod, out var sites))
-                return body;
-            foreach (var (method, replacement) in sites)
+            var changes = new List<(CodeInstruction call, MethodInfo replacement)>();
+            foreach (var (method, replacement, required) in rewrite.sites)
             {
                 CodeInstruction[] matches = body.Where(i => i.Calls(method)).ToArray();
-                if (matches.Length != 1)
+                if (matches.Length != 1 || body.Any(i => i.Calls(replacement)))
                 {
-                    verified = InvitationAdapterReady = false;
-                    return body;
+                    LWLog.Warning($"Hospitality {__originalMethod.Name} -> {method.Name}: {matches.Length} calls, expected one unreplaced call");
+                    if (required) return body;
+                    continue;
                 }
-                matches[0].opcode = OpCodes.Call;
-                matches[0].operand = replacement;
+                changes.Add((matches[0], replacement));
             }
+            foreach (var (call, replacement) in changes)
+            {
+                call.opcode = OpCodes.Call;
+                call.operand = replacement;
+            }
+            rewrite.written = true;
             return body;
         }
 
         private static IEnumerable<CodeInstruction> DeferNativePresentation(IEnumerable<CodeInstruction> instructions, ILGenerator generator, MethodBase __originalMethod)
         {
+            GuestRewrite rewrite = guestCallSites[__originalMethod];
+            rewrite.Begin();
             var body = instructions.ToList();
-            if ((!installing && !InvitationAdapterReady) || __originalMethod != nativeCreateLord) return body;
             MethodInfo maker = AccessTools.DeclaredMethod(typeof(LordMaker), nameof(LordMaker.MakeNewLord));
             MethodInfo each = typeof(List<Pawn>).GetMethod(nameof(List<Pawn>.ForEach));
             MethodInfo remove = AccessTools.DeclaredMethod(VisitorWorkerType, "RemovePawnsFromMapLords", new[] { typeof(List<Pawn>), typeof(Map) });
@@ -365,19 +382,15 @@ namespace LivingWorld
                 && before == 5 && body[before].opcode == OpCodes.Ldarg_2 && body[before - 1].opcode == OpCodes.Stfld
                 && init > make && init >= 2 && body[init - 2].opcode == OpCodes.Ldftn
                 && body[init - 2].operand is MethodInfo initializer && initializer.DeclaringType?.DeclaringType == VisitorWorkerType
-                && PatchProcessor.GetOriginalInstructions(initializer).Count(i => i.Calls(nativeInitialize)) == 1
                 && register > init && body[register].opcode == OpCodes.Ldloc_0 && body[register + 1].opcode == OpCodes.Ldfld
-                && body[register + 3].opcode == OpCodes.Ret && register + 3 == end
+                && register + 3 == end && body[end].opcode == OpCodes.Ret
                 && body.All(i => i.blocks.Count == 0)
                 && body.Skip(init + 1).Take(register - init - 1).Count(i => i.operand is MethodInfo m
                     && m.DeclaringType == typeof(LetterStack) && m.Name == nameof(LetterStack.ReceiveLetter)) == 1
                 && body.Skip(init + 1).Take(register - init - 1).Count(i => i.operand is MethodInfo m
                     && m.DeclaringType == typeof(PawnRelationUtility) && m.Name == nameof(PawnRelationUtility.Notify_PawnsSeenByPlayer_Letter)) == 1;
-            if (!okay)
-            {
-                verified = InvitationAdapterReady = false;
-                return body;
-            }
+            if (!okay) return body;
+            guestInitializer = (MethodInfo)body[init - 2].operand;
             body[make].operand = Adapter(nameof(MakeGuestLordAtNativeSite));
             body[init].opcode = OpCodes.Call;
             body[init].operand = Adapter(nameof(InitializeInviteRoster));
@@ -403,6 +416,7 @@ namespace LivingWorld
                 new CodeInstruction(OpCodes.Ldarg_2), new CodeInstruction(OpCodes.Call, Adapter(nameof(IsPresentationReplay))),
                 new CodeInstruction(OpCodes.Brtrue, presentation),
             });
+            rewrite.written = TakeoverPresent(body);
             return body;
         }
 
@@ -420,9 +434,9 @@ namespace LivingWorld
             ref bool __result, out WorkerFrame __state)
         {
             __state = null;
-            if (!InvitationAdapterReady || !UnityData.IsInMainThread || __originalMethod == null || __instance == null
+            if (!UnityData.IsInMainThread || __originalMethod == null || __instance == null
                 || parms == null || __originalMethod.DeclaringType != VisitorWorkerType
-                || (Bridge.CurrentVisit == null && nativeWorker == null)) return true;
+                || (Bridge.CurrentVisit == null && nativeWorker == null) || !InvitationAdapterReady) return true;
             VisitExecution visit = Matching(__instance, parms, parms.target as Map);
             var frame = new WorkerFrame { previous = nativeWorker };
             nativeWorker = __state = frame;
@@ -443,20 +457,30 @@ namespace LivingWorld
             return __exception;
         }
 
-        private static bool EnterNativeCreate(Faction faction, List<Pawn> pawns, Map map, MethodBase __originalMethod, out CreateFrame __state)
+        // Positions 0/2/3 are the faction, roster and map on every entry, even with renamed parameters.
+        private static bool EnterNativeCreate(Faction __0, List<Pawn> __2, Map __3, MethodBase __originalMethod, out CreateFrame __state)
         {
             __state = null;
-            if (!InvitationAdapterReady || !UnityData.IsInMainThread || __originalMethod != nativeCreateLord
-                || (createTicket == null && nativeCreate == null)) return true;
+            if (!UnityData.IsInMainThread
+                || (__originalMethod != nativeCreateLord && __originalMethod != nativeCreateCore && __originalMethod != nativeCreateRecovered)
+                || (createTicket == null && nativeCreate == null) || !InvitationAdapterReady) return true;
             var frame = new CreateFrame { previous = nativeCreate };
             nativeCreate = __state = frame;
             CreateTicket ticket = createTicket;
-            if (ticket == null || ticket.faction != faction || ticket.map != map || ticket.roster != pawns) return true;
+            if (ticket == null || ticket.faction != __0 || ticket.map != __3 || ticket.roster != __2) return true;
             if (ticket.taken)
             {
+                // Allow one direct wrapper-to-core hop on both initial creation and presentation replay.
+                if (__originalMethod == nativeCreateCore && !ticket.enteredCore && frame.previous?.ticket == ticket)
+                {
+                    ticket.enteredCore = true;
+                    frame.ticket = ticket;
+                    return true;
+                }
                 if (!ticket.replay) ticket.visit.ambiguous = true;
                 return false;
             }
+            if (__originalMethod != nativeCreateLord) return true;
             ticket.taken = true;
             frame.ticket = ticket;
             return true;
@@ -478,7 +502,7 @@ namespace LivingWorld
 
         private static VisitExecution Matching(IncidentWorker worker, IncidentParms parms, Map map)
         {
-            if (!InvitationAdapterReady || !UnityData.IsInMainThread || worker == null || parms == null || map == null) return null;
+            if (!UnityData.IsInMainThread || worker == null || parms == null || map == null || Bridge.CurrentVisit == null || !InvitationAdapterReady) return null;
             VisitExecution visit = Bridge.ExactVisit(worker, parms);
             return visit?.workerType == InviteWorker.Hospitality && map == visit.map ? visit : null;
         }
@@ -576,7 +600,7 @@ namespace LivingWorld
         }
 
         private static VisitExecution ExactGuestCreation(List<Pawn> pawns) =>
-            InvitationAdapterReady && UnityData.IsInMainThread && nativeCreate?.ticket is { replay: false } ticket
+            UnityData.IsInMainThread && nativeCreate?.ticket is { replay: false } ticket && InvitationAdapterReady
                 && ticket.visit.game == Current.Game && ticket.roster == pawns ? ticket.visit : null;
 
         private static bool DeferPresentationFor(List<Pawn> pawns)
@@ -587,8 +611,8 @@ namespace LivingWorld
             return true;
         }
 
-        private static bool IsPresentationReplay(List<Pawn> pawns) => InvitationAdapterReady && UnityData.IsInMainThread
-            && nativeCreate?.ticket is { replay: true } ticket && ticket.visit.game == Current.Game && ticket.roster == pawns;
+        private static bool IsPresentationReplay(List<Pawn> pawns) => UnityData.IsInMainThread
+            && nativeCreate?.ticket is { replay: true } ticket && InvitationAdapterReady && ticket.visit.game == Current.Game && ticket.roster == pawns;
 
         private static void InitializeInviteRoster(List<Pawn> pawns, Action<Pawn> native)
         {
@@ -725,7 +749,7 @@ namespace LivingWorld
 
         private static void FilterKnownPool(IncidentParms parms, ref IEnumerable<Pawn> __result)
         {
-            if (!InvitationAdapterReady || parms == null || __result == null || !UnityData.IsInMainThread
+            if (parms == null || __result == null || !UnityData.IsInMainThread
                 || Invitations.Current == null || !Invitations.Active) return;
             IncidentDef def = IncidentDefOf.VisitorGroup;
             if (Invitations.ReadWorker(def)?.GetType() == VisitorWorkerType) __result = WithoutReserved(__result);
@@ -914,7 +938,7 @@ namespace LivingWorld
         private static bool BeginActivation(DiaOption __instance, out ActivationFrame __state)
         {
             __state = null;
-            if (!InvitationAdapterReady || !UnityData.IsInMainThread || __instance == null || decisions.Count == 0) return true;
+            if (!UnityData.IsInMainThread || __instance == null || decisions.Count == 0 || !InvitationAdapterReady) return true;
             GuestDecisionToken token = decisions.Values.FirstOrDefault(d => d.options.ContainsKey(__instance));
             if (token == null) return true;
             if (token.phase != GuestDecisionPhase.Waiting || token.closed || __instance.dialog != token.window
@@ -939,7 +963,7 @@ namespace LivingWorld
 
         private static void ObserveGuestClose(Dialog_NodeTree __instance)
         {
-            if (!InvitationAdapterReady || !UnityData.IsInMainThread || __instance == null || decisions.Count == 0) return;
+            if (!UnityData.IsInMainThread || __instance == null || decisions.Count == 0 || !InvitationAdapterReady) return;
             GuestDecisionToken token = decisions.Values.FirstOrDefault(d => d.window == __instance);
             if (token != null && activation?.token != token) token.closed = true;
         }

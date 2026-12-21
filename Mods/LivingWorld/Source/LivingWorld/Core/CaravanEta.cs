@@ -6,8 +6,7 @@ namespace LivingWorld
 {
     /// <summary>
     /// A guess at how long a caravan of the colony needs to reach a tile: the straight distance from the nearest home, at vanilla's default pace, with a detour and
-    /// night-rest factor on top. No path search, no random numbers; the only write is vanilla's reachability cache. Real trips differ (terrain, roads, load,
-    /// departure hour), so every line built on it says "about" and "may" (specs/legibility.md, Decision 6).
+    /// night-rest factor on top. No path search, no RNG; the only write is vanilla's reachability cache. Real trips differ, so every line built on it says "about" and "may".
     /// </summary>
     public static class CaravanEta
     {

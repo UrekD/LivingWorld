@@ -4,8 +4,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// One gate per DLC part (specs/dlc.md). Every part is inert while its gate is false: it reads no DLC def, draws no RNG, writes no state and
-    /// adds no line to the metrics. Later steps add their own gates here (xenotypes, the Empire, dark towns).
+    /// One gate per DLC part. Every part is inert while its gate is false: it reads no DLC def, draws no RNG, writes no state and
+    /// adds no line to the metrics.
     /// </summary>
     public static class Dlc
     {

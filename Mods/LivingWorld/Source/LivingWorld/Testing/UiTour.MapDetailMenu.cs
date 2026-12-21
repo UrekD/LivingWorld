@@ -9,15 +9,13 @@ using static LivingWorld.Testing.MovementChecks;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>v0.5 candidate (Map detail on the world map): the player looked for the Map detail setting on the
-    /// world map and did not find it. This step opens the menu the world view button opens, requires the Map detail
-    /// entry (it fails until the menu carries one), clicks it open, checks the three choices and the reset, writes
-    /// the choice through the menu, puts the player's choice back and reopens the submenu fresh for the shot.</summary>
+    /// <summary>Requires a Map detail entry on the world map menu, checks its three choices and the reset, then writes and restores the
+    /// player's setting.</summary>
     public static partial class UiTour
     {
         static partial void AddMapDetailMenuSteps(List<(string, Action)> steps);
 
-        // The submenu the entry opened, read off the window it added (the same list ToOptions built).
+        // The submenu's option list lives in FloatMenu's private field (built by ToOptions).
         private static readonly FieldInfo FloatMenuOptionsField = AccessTools.Field(typeof(FloatMenu), "options");
 
         static partial void AddMapDetailMenuSteps(List<(string, Action)> steps) => steps.Add(("map-detail-menu", MapDetailMenu));
@@ -48,7 +46,6 @@ namespace LivingWorld.Testing
             }
             finally
             {
-                // The player's choice goes back, saved with it; the shot shows a submenu rebuilt after the restore.
                 LivingWorldMod.Stored.mapDetail = before;
                 LoadedModManager.GetMod<LivingWorldMod>().WriteSettings();
             }
@@ -57,7 +54,7 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:ui] map-detail-menu: submenu open over the world map, the stored detail was {before}");
         }
 
-        /// <summary>What a click on the entry does: the submenu opens over the menu, and the parent menu closes with the click.</summary>
+        /// <summary>Opens the entry's submenu over the menu and closes the parent menu, as a click would.</summary>
         private static FloatMenu OpenMapDetailSubmenu(List<FloatMenuOption> options, FloatMenuOption entry)
         {
             var main = new FloatMenu(options) { vanishIfMouseDistant = false };

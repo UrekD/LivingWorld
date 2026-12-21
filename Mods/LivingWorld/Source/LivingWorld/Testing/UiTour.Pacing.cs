@@ -7,31 +7,19 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// The tour's pacing (task "test tooling", 2026-12-19). By default every step is held for StepSeconds (25)
-    /// after "ready" so the external capturer in tools/uitour.sh can shoot from outside the game. With
-    /// LIVINGWORLD_TOUR_SHOT_DIR set the tour captures each step itself instead: once the step is ready and its
-    /// view has stood still for SettleSeconds (LIVINGWORLD_TOUR_SETTLE_SECONDS, default 1.0; a step may declare a
-    /// longer floor at registration, see DeclareSettles), it takes one ScreenCapture screenshot into the
-    /// directory, waits until the PNG is on disk and non-empty, logs "[LivingWorld:ui] shot n name file ms"
-    /// (ms since ready) and advances at once. LIVINGWORLD_TOUR_TEXTURE_CAPTURE=1 swaps the deferred
-    /// ScreenCapture.CaptureScreenshot for CaptureScreenshotAsTexture + EncodeToPNG on the same frame (no
-    /// async write to wait for); a step that yields no PNG fails loudly there, never silently falling back.
-    /// StepSeconds is then only the budget for settle+shot; a step that
-    /// exceeds it fails loudly with the reason, never silently skipping a shot. The capture path reads nothing
-    /// but the two camera transforms and the clock: no RNG, no world state.
-    /// </summary>
+    /// <summary>Pacing: steps held StepSeconds after ready for tools/uitour.sh; with LIVINGWORLD_TOUR_SHOT_DIR the tour settles, shoots,
+    /// advances — StepSeconds is the settle+shot budget, exceeded steps fail; capture reads only camera transforms/clock. </summary>
     public static partial class UiTour
     {
-        // Max hold per step (default 25 = the old behaviour); with a shot dir it is the settle+shot budget.
+        // Max hold per step; with a shot dir it is the settle+shot budget.
         internal static readonly float StepSeconds = EnvFloat("LIVINGWORLD_TOUR_STEP_SECONDS", 25f, min: 1f);
         // How long the view must stand still before the shot (consecutive frames without a visible move).
         internal static readonly float SettleSeconds = EnvFloat("LIVINGWORLD_TOUR_SETTLE_SECONDS", 1f, min: 0f);
         // When set, the tour shoots each step itself into this directory (NNN-<name>.png).
         private static readonly string ShotDir = EmptyToNull(System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_SHOT_DIR"));
         private static readonly string ShotDirFull = ShotDir == null ? null : Path.GetFullPath(ShotDir);
-        // Optional shot variant (measured on lavapipe, 2026-12-20): encode the settled frame to PNG immediately
-        // on the same tick instead of waiting for ScreenCapture.CaptureScreenshot's deferred write.
+        // Optional shot variant: encode the settled frame to PNG immediately on the same tick instead of waiting for
+        // ScreenCapture.CaptureScreenshot's deferred write.
         private static readonly bool TextureCapture = System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_TEXTURE_CAPTURE") == "1";
 
         // Floors for what a still frame cannot show: a map load needs render warm-up (the first repaint can
@@ -63,13 +51,8 @@ namespace LivingWorld.Testing
         /// <summary>Declares a step's minimum view-still time before its shot (seconds); called from Build at registration.</summary>
         private static void DeclareSettle(string name, float seconds) => minSettle[name] = seconds;
 
-        /// <summary>
-        /// The steps that need longer than the default settle, by name (registration site in Build unless noted):
-        /// map loads (town-healthy, town-sacked, hold-dialog switch the current map; their first repaint can
-        /// precede the finished draw) and the world-view jumps (the globe camera eases to its target, slow under
-        /// a software renderer). Steps registered in other partials that jump (followups, place-ruin, movement)
-        /// are trace steps whose repaint is content-verified, so the default floor covers them.
-        /// </summary>
+        /// <summary>Steps needing longer than the default settle: map loads (the first repaint can precede the finished draw) and
+        /// world-view jumps (the globe camera eases to its target, slow under a software renderer).</summary>
         private static void DeclareSettles()
         {
             DeclareSettle("town-healthy", MapLoadSettle);
@@ -89,7 +72,8 @@ namespace LivingWorld.Testing
         private static float NeededSettle(string name) =>
             Mathf.Max(SettleSeconds, minSettle.TryGetValue(name, out float declared) ? declared : 0f);
 
-        /// <summary>The view fingerprint moved beyond the thresholds since the last frame? (first sample after ready: yes).</summary>
+        /// <summary>True when the view fingerprint moved beyond the thresholds since the last frame (first sample after ready:
+        /// yes).</summary>
         private static bool ViewMoved()
         {
             Vector3 mapPos = Vector3.zero, worldPos = Vector3.zero, worldLook = Vector3.zero;
@@ -161,9 +145,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Texture-capture variant: grab the settled frame now and encode it immediately on the same
-        /// tick (no deferred write). Red-first: any step that yields no PNG fails loudly here, never silently
-        /// falling back to ScreenCapture.CaptureScreenshot.</summary>
+        /// <summary>Texture-capture variant: grab the settled frame and encode it on the same tick; a step that yields no PNG fails
+        /// loudly, never silently falling back.</summary>
         private static void CaptureTextureNow(string path, string name, float now)
         {
             Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();

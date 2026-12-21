@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using UnityEngine;
 using RimWorld;
@@ -95,7 +96,7 @@ namespace LivingWorld.Testing
             string[] expected = AutoTest.Plan switch
             {
                 "arrivals" => Enumerable.Range(1, 14).Select(i => "i" + i).ToArray(),
-                "hospitality" => new[] { "i-hosp" },
+                "hospitality" => new[] { "i-hosp", "i-hosp-recog" },
                 "life" => new[] { "i-life", "i-life-controlled" },
                 _ => new[] { "i-removal" },
             };
@@ -526,6 +527,8 @@ namespace LivingWorld.Testing
             inviteStarted = true;
             if (AutoTest.Plan == "hospitality")
             {
+                // Recognition probe first: it reinstalls the live adapter afterwards, so i-hosp below runs on the restored control.
+                InviteCase("i-hosp-recog", HospRecogRecognition);
                 InviteHospitality(guestEvidence);
                 return;
             }
@@ -3458,6 +3461,611 @@ namespace LivingWorld.Testing
             letter.Text = "This visitor party is waiting at the colony.";
             letter.lookTargets = new LookTargets(party);
             return letter;
+        }
+
+        // Drive the real installer in isolation. Keep dispatch installed and restore the live invitation
+        // adapter before i-hosp runs its booking, arrival and save/reload checks.
+        private enum HospShape
+        {
+            Monolithic116, SplitWrapperCore, SplitExtraInstruction, SplitDriftedCore, SplitDisconnectedCore,
+            RenamedCoreParameters, T4ClosureDrift, DoublePlanCall, DoubleRosterCall, MissingRegistrationDiagnostic,
+        }
+
+        private static readonly FieldInfo HospWorkerTypeField = AccessTools.Field(typeof(HospitalityCompat), "<VisitorWorkerType>k__BackingField");
+        private static readonly FieldInfo HospPlanField = AccessTools.Field(typeof(HospitalityCompat), "planNewVisit");
+        private static readonly MethodInfo HospInitMethod = AccessTools.Method(typeof(HospitalityCompat), "InitInvitations", new[] { typeof(MethodInfo) });
+
+        private static void HospRecogRecognition(InviteCaseResult result)
+        {
+            Type realOwner = HospitalityCompat.VisitorWorkerType;
+            MethodInfo realWorker = realOwner == null ? null : AccessTools.DeclaredMethod(realOwner, "TryExecuteWorker");
+            if (!HospitalityCompat.Active || realWorker == null || !HospitalityCompat.InvitationAdapterReady)
+            {
+                result.Missing("live Hospitality invitation adapter");
+                return;
+            }
+            var realPlan = (MethodInfo)HospPlanField.GetValue(null);
+            var adapter = new Harmony(HospitalityCompat.InvitationHarmonyId);
+            int installed = adapter.GetPatchedMethods().Count();
+            void Install(Type type, MethodInfo plan, MethodInfo worker)
+            {
+                HospitalityCompat.ResetInvitationStatics();
+                HospWorkerTypeField.SetValue(null, type);
+                HospPlanField.SetValue(null, plan);
+                HospInitMethod.Invoke(null, new object[] { worker });
+            }
+            void Remove() => adapter.UnpatchAll(adapter.Id);
+            void Refused(string test)
+            {
+                var residual = adapter.GetPatchedMethods().Select(m => m.Name).ToArray();
+                result.Check(!HospitalityCompat.InvitationAdapterReady && residual.Length == 0,
+                    $"{test}: refused adapter left hooks on {string.Join(", ", residual)}");
+            }
+
+            try
+            {
+                Remove();
+                foreach (HospShape shape in Enum.GetValues(typeof(HospShape)))
+                {
+                    try
+                    {
+                        var dbl = HospDoubleBuilder.Build(shape);
+                        Install(dbl.owner, dbl.planNewVisit, dbl.worker);
+                        bool ready = HospitalityCompat.InvitationAdapterReady;
+                        bool expected = shape switch
+                        {
+                            HospShape.Monolithic116 or HospShape.SplitWrapperCore or HospShape.SplitExtraInstruction
+                                or HospShape.RenamedCoreParameters or HospShape.DoublePlanCall or HospShape.MissingRegistrationDiagnostic => true,
+                            HospShape.SplitDriftedCore or HospShape.SplitDisconnectedCore or HospShape.T4ClosureDrift or HospShape.DoubleRosterCall => false,
+                            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+                        };
+                        Log.Message($"{InviteTag}i-hosp-recog shape={shape} adapter-ready={ready} expected={expected}");
+                        result.Check(ready == expected, $"{shape}: expected readiness {expected}");
+                        if (!expected) Refused(shape.ToString());
+                        else if (ready)
+                        {
+                            if (shape == HospShape.DoublePlanCall)
+                            {
+                                var calls = PatchProcessor.GetCurrentInstructions(dbl.worker);
+                                result.Check(calls.Count(i => i.Calls(dbl.planNewVisit)) == 2
+                                    && calls.Count(i => i.Calls(AccessTools.DeclaredMethod(typeof(HospitalityCompat), "SpawnAtNativeSite"))) == 1,
+                                    "optional duplicate scheduling calls stay native alongside the required spawn rewrite");
+                            }
+                            HospProvesRewriteAndSplit(result, shape, dbl.owner);
+                            if (shape == HospShape.SplitWrapperCore)
+                                Drift(dbl.owner, dbl.worker, "CreateLordCore", null, late: true);
+                        }
+                    }
+                    catch (Exception e) { result.Check(false, $"{shape}: {e}"); }
+                    finally { Remove(); }
+                }
+
+                MethodInfo body = AccessTools.DeclaredMethod(realOwner, "CreateLordCore") ?? AccessTools.DeclaredMethod(realOwner, "CreateLord");
+                foreach (bool late in new[] { false, true })
+                    foreach (var (method, call) in new[] {
+                        (body.Name, (string)null), ("SpawnGroup", "SpawnPawns"), ("SpawnGroup", "CreateLord"),
+                        ("GetPawnsToSpawn", "GenerateNewPawns"), ("ShowAskMayComeDialog", "Add"),
+                    })
+                    {
+                        if (late) Install(realOwner, realPlan, realWorker);
+                        Drift(realOwner, realWorker, method, call, late);
+                    }
+
+                // An earlier transpiler changes its output on a later rebuild, before our own rewrite.
+                var foreign = new Harmony("urekd.livingworld.test.hospitality.rebuild");
+                try
+                {
+                    hospDriftCall = "disabled";
+                    foreign.Patch(body, transpiler: new HarmonyMethod(typeof(BridgeChecks), nameof(HospDrift)));
+                    Install(realOwner, realPlan, realWorker);
+                    result.Check(HospitalityCompat.InvitationAdapterReady, "unchanged rebuild control");
+                    using var fixture = new InviteFixture();
+                    if (fixture.SetUp(result))
+                    {
+                        var def = IncidentDefOf.VisitorGroup;
+                        var parms = new IncidentParms { target = fixture.map, faction = fixture.Faction, points = 160 };
+                        var request = Bridge.NewInviteLaunch(fixture.Seed(), def, def.Worker, parms, fixture.town,
+                            fixture.map, fixture.map, fixture.comp.lastNeighbourVisitTick, null);
+                        result.Check(request?.workerType == InviteWorker.Hospitality, "request bound before drift");
+                        hospDriftCall = null;
+                        foreign.Patch(body, postfix: new HarmonyMethod(typeof(BridgeChecks), nameof(HospRebuild)));
+                        bool declined = request != null && Bridge.ExecuteInvitation(request, null) == InviteSend.Declined
+                            && !request.started && request.stage == null;
+                        result.Check(declined, "a previously bound request must decline before starting after a later NOP");
+                        Log.Message($"{InviteTag}i-hosp-recog earlier transpiler rebuilt with NOP declined={declined} ready={HospitalityCompat.InvitationAdapterReady}");
+                        Refused("earlier transpiler rebuilt with NOP");
+                    }
+                }
+                finally
+                {
+                    Remove();
+                    foreign.Unpatch(body, HarmonyPatchType.All, foreign.Id);
+                    hospDriftCall = null;
+                }
+                Install(realOwner, realPlan, realWorker);
+                adapter.Unpatch(AccessTools.DeclaredMethod(typeof(DiaOption), "Activate"), HarmonyPatchType.Prefix, adapter.Id);
+                result.Check(!HospitalityCompat.InvitationAdapterReady, "missing activation prefix must revoke readiness");
+                Refused("lost decision activation");
+            }
+            finally
+            {
+                Remove();
+                Install(realOwner, realPlan, realWorker);
+                result.Check(HospitalityCompat.InvitationAdapterReady && adapter.GetPatchedMethods().Count() == installed
+                    && Invitations.ReadWorker(IncidentDefOf.VisitorGroup) == IncidentDefOf.VisitorGroup.Worker,
+                    "live adapter restored with the original patch set and worker binding");
+            }
+
+            void Drift(Type owner, MethodInfo worker, string method, string call, bool late)
+            {
+                var foreign = new Harmony("urekd.livingworld.test.hospitality.drift");
+                var target = AccessTools.DeclaredMethod(owner, method);
+                string test = $"{method}/{call ?? "NOP"} {(late ? "after" : "before")} install";
+                try
+                {
+                    if (late) result.Check(HospitalityCompat.InvitationAdapterReady, test + " needs a ready control");
+                    hospDriftCall = call;
+                    foreign.Patch(target, transpiler: new HarmonyMethod(typeof(BridgeChecks), nameof(HospDrift)));
+                    if (!late) Install(realOwner, realPlan, worker);
+                    bool bound = Invitations.ReadWorker(IncidentDefOf.VisitorGroup) != null;
+                    bool ready = HospitalityCompat.InvitationAdapterReady;
+                    Log.Message($"{InviteTag}i-hosp-recog drift={test} ready={ready} bound={bound} residual={adapter.GetPatchedMethods().Count()}");
+                    result.Check(!ready && !bound && Harmony.GetPatchInfo(target).Owners.Contains(foreign.Id),
+                        test + " must disable invitations and preserve the foreign patch");
+                    Refused(test);
+                }
+                finally
+                {
+                    Remove();
+                    foreign.Unpatch(target, HarmonyPatchType.All, foreign.Id);
+                    hospDriftCall = null;
+                }
+            }
+        }
+
+        // Same priority in both install orders. Drop a call with its stack effect intact, whether it
+        // is the native call or our replacement. These methods are rebuilt but never run under drift.
+        private static void HospRebuild() { }
+        private static string hospDriftCall;
+        private static IEnumerable<CodeInstruction> HospDrift(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
+        {
+            if (hospDriftCall == "disabled") return instructions;
+            string replacement = hospDriftCall switch
+            {
+                "CreateLord" => "CreateAtNativeSite",
+                "SpawnPawns" => "SpawnPawnsAtNativeSite",
+                "GenerateNewPawns" => "GenerateAtNativeSite",
+                "Add" => "AddAtNativeSite",
+                _ => null,
+            };
+            var body = instructions.ToList();
+            if (hospDriftCall == null) body.Insert(0, new CodeInstruction(OpCodes.Nop));
+            else
+            {
+                MethodInfo original = hospDriftCall == "Add"
+                    ? AccessTools.DeclaredMethod(typeof(WindowStack), nameof(WindowStack.Add), new[] { typeof(Window) })
+                    : AccessTools.DeclaredMethod(__originalMethod.DeclaringType, hospDriftCall);
+                MethodInfo wrapper = AccessTools.DeclaredMethod(typeof(HospitalityCompat), replacement);
+                var site = body.Single(i => i.Calls(original) || i.Calls(wrapper));
+                int index = body.IndexOf(site);
+                var method = (MethodInfo)site.operand;
+                int args = method.GetParameters().Length + (method.IsStatic ? 0 : 1);
+                site.opcode = OpCodes.Pop;
+                site.operand = null;
+                for (int i = 1; i < args; i++) body.Insert(index + i, new CodeInstruction(OpCodes.Pop));
+                if (method.ReturnType != typeof(void)) body.Insert(index + args, new CodeInstruction(OpCodes.Ldnull));
+            }
+            return body;
+        }
+
+        private static void HospProvesRewriteAndSplit(InviteCaseResult result, HospShape shape, Type owner)
+        {
+            MethodInfo core = AccessTools.DeclaredMethod(owner, "CreateLordCore");
+            var body = PatchProcessor.GetCurrentInstructions(core ?? AccessTools.DeclaredMethod(owner, "CreateLord"));
+            foreach (string name in new[] { "MakeGuestLordAtNativeSite", "InitializeInviteRoster", "DeferPresentationFor", "IsPresentationReplay" })
+                result.Check(body.Count(i => i.Calls(AccessTools.DeclaredMethod(typeof(HospitalityCompat), name))) == (name == "IsPresentationReplay" ? 2 : 1),
+                    $"{shape}: incorrect number of {name} calls in the installed body");
+            if (core == null) return;
+
+            using var fixture = new InviteFixture();
+            if (!fixture.SetUp(result)) return;
+            var party = fixture.DispatchFixture();
+            var visit = new VisitExecution(party, party.deferredDef.Worker, Invitations.Current);
+            Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(fixture.Faction.RandomPawnKind(), fixture.Faction,
+                forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            GenSpawn.Spawn(pawn, CellFinder.RandomClosewalkCellNear(fixture.map.Center, fixture.map, 8), fixture.map);
+            visit.guest.roster = new List<Pawn> { pawn };
+            int Count(string name) => (int)owner.GetField(name).GetValue(null);
+            FieldInfo spawn = AccessTools.Field(typeof(HospitalityCompat), "spawnOwner");
+            MethodInfo create = AccessTools.DeclaredMethod(typeof(HospitalityCompat), "CreateAtNativeSite");
+            MethodInfo present = AccessTools.DeclaredMethod(typeof(HospitalityCompat), "PresentGuestLetter");
+            Bridge.WithVisit(visit, () =>
+            {
+                spawn.SetValue(null, visit);
+                try
+                {
+                    create.Invoke(null, new object[] { fixture.Faction, pawn.Position, visit.guest.roster, fixture.map, false, false, 0 });
+                }
+                finally { spawn.SetValue(null, null); }
+                return true;
+            });
+            result.Check(visit.LiveGroup() && visit.makerResult == pawn.lord && visit.lord == pawn.lord && !visit.ambiguous
+                && visit.guest.initialized?.Single() == pawn && Count("initialized") == 1 && Count("registered") == 1,
+                $"{shape}: wrapper and core must share one ticket through lord takeover and roster initialization");
+            result.Check(visit.guest.presentationDeferred && Count("presented") == 0, $"{shape}: presentation deferred");
+            present.Invoke(null, new object[] { visit });
+            present.Invoke(null, new object[] { visit });
+            result.Check(visit.guest.published && Count("presented") == 1 && Count("registered") == 1 && Count("initialized") == 1
+                && visit.LiveGroup() && visit.lord == pawn.lord, $"{shape}: exactly one presentation replay without a second creation");
+            result.Check(new[] { "createTicket", "nativeCreate" }.All(n => AccessTools.Field(typeof(HospitalityCompat), n).GetValue(null) == null),
+                $"{shape}: ticket and frames balanced");
+            Log.Message($"{InviteTag}i-hosp-recog {shape} takeover={visit.lord == pawn.lord} initialized={Count("initialized")} deferred={visit.guest.presentationDeferred} replay={Count("presented")} registered={Count("registered")}");
+        }
+
+        private static class HospDoubleBuilder
+        {
+            internal sealed class HospDouble
+            {
+                internal Type owner;
+                internal MethodInfo worker, planNewVisit;
+            }
+
+            internal static HospDouble Build(HospShape shape)
+            {
+                bool split = shape is HospShape.SplitWrapperCore or HospShape.SplitExtraInstruction or HospShape.SplitDriftedCore
+                    or HospShape.SplitDisconnectedCore or HospShape.RenamedCoreParameters;
+                bool driftedCore = shape == HospShape.SplitDriftedCore;
+                bool renamedCore = shape == HospShape.RenamedCoreParameters;
+                bool t4Drift = shape == HospShape.T4ClosureDrift;
+                var asm = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("HospitalitySynthetic"), AssemblyBuilderAccess.Run);
+                var mod = asm.DefineDynamicModule("HospitalitySynthetic");
+
+                TypeBuilder owner = mod.DefineType("Hospitality.IncidentWorker_VisitorGroup", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, typeof(IncidentWorker));
+                TypeBuilder displayA = owner.DefineNestedType("<TryExecuteWorker>d__0", TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
+                TypeBuilder displayB = owner.DefineNestedType("<ShowAskMayComeDialog>d__0", TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
+                TypeBuilder displayC = owner.DefineNestedType("<CreateLord>d__0", TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
+                TypeBuilder utility = mod.DefineType("Hospitality.Utilities.SpawnGroupUtility", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
+                TypeBuilder guests = mod.DefineType("Hospitality.Utilities.GuestUtility", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
+                TypeBuilder generic = mod.DefineType("Hospitality.Utilities.GenericUtility", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
+                // No real bases where recognition does not need them: MapComponent's ctor takes a Map and Mono then
+                // demands an explicit derived default ctor; the adapter only reads members off these types.
+                TypeBuilder mapComp = mod.DefineType("Hospitality.Hospitality_MapComponent", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
+                TypeBuilder gameComp = mod.DefineType("Hospitality.Hospitality_GameComponent", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, typeof(GameComponent));
+                TypeBuilder guestComp = mod.DefineType("Hospitality.CompGuest", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, typeof(ThingComp));
+                var compCtor = guestComp.DefineDefaultConstructor(MethodAttributes.Public);
+                TypeBuilder guestJob = mod.DefineType("Hospitality.LordJob_VisitColony", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, typeof(LordJob_DefendPoint));
+                ConstructorBuilder guestJobCtor = guestJob.DefineDefaultConstructor(MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.RTSpecialName);
+
+                static MethodBuilder DefM(TypeBuilder t, string name, Type ret, MethodAttributes attrs, params Type[] args) => t.DefineMethod(name, attrs, ret, args);
+                // Harmony binds prefix/postfix arguments by parameter NAME; dynamic methods start unnamed, so every
+                // member the adapter patches by name needs its real parameter names back (found by the probe).
+                static void ParamNames(MethodBuilder m, params string[] names)
+                {
+                    for (int i = 0; i < names.Length; i++) m.DefineParameter(i + 1, ParameterAttributes.None, names[i]);
+                }
+                static MethodInfo AnyMethod(Type type, string name) => type
+                    .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+                    .FirstOrDefault(m => m.Name == name);
+                const MethodAttributes Inst = MethodAttributes.Public | MethodAttributes.HideBySig;
+                const MethodAttributes Stat = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
+
+                FieldBuilder Counter(string name) => owner.DefineField(name, typeof(int), FieldAttributes.Public | FieldAttributes.Static);
+                var initialized = Counter("initialized");
+                var registered = Counter("registered");
+                var presented = Counter("presented");
+                static void Increment(ILGenerator il, FieldBuilder counter)
+                {
+                    il.Emit(OpCodes.Ldsfld, counter);
+                    il.Emit(OpCodes.Ldc_I4_1);
+                    il.Emit(OpCodes.Add);
+                    il.Emit(OpCodes.Stsfld, counter);
+                }
+                MethodBuilder tryExecute = DefM(owner, "TryExecuteWorker", typeof(bool), Inst, typeof(IncidentParms));
+                ParamNames(tryExecute, "parms");
+                MethodBuilder spawnGroup = DefM(owner, "SpawnGroup", typeof(bool), Inst, typeof(IncidentParms), typeof(Map));
+                MethodBuilder spawnPawns = DefM(owner, "SpawnPawns", typeof(void), Inst, typeof(IncidentParms), typeof(List<Pawn>));
+                MethodBuilder generate = DefM(owner, "GenerateNewPawns", typeof(IEnumerable<Pawn>), Inst, typeof(IncidentParms), typeof(int));
+                Type[] createArgs = { typeof(Faction), typeof(IntVec3), typeof(List<Pawn>), typeof(Map), typeof(bool), typeof(bool), typeof(int) };
+                MethodBuilder createLord = DefM(owner, "CreateLord", typeof(void), Stat, createArgs);
+                MethodBuilder createCore = split ? DefM(owner, "CreateLordCore", typeof(void), MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig, createArgs.Concat(new[] { typeof(bool) }).ToArray()) : null;
+                MethodBuilder recovered = split ? DefM(owner, "CreateRecoveredLord", typeof(void), MethodAttributes.Family | MethodAttributes.Assembly | MethodAttributes.Static | MethodAttributes.HideBySig, createArgs) : null;
+                ParamNames(createLord, "faction", "chillSpot", "pawns", "map", "showLetter", "getUpsetWhenLost", "duration");
+                if (createCore != null)
+                    ParamNames(createCore, renamedCore
+                        ? new[] { "f2", "spot2", "p2", "m2", "show2", "upset2", "duration2", "recovered2" }
+                        : new[] { "faction", "chillSpot", "pawns", "map", "showLetter", "getUpsetWhenLost", "duration", "recoveredOnMap" });
+                if (recovered != null)
+                    ParamNames(recovered, renamedCore
+                        ? new[] { "f2", "spot2", "p2", "m2", "show2", "upset2", "duration2" }
+                        : new[] { "faction", "chillSpot", "pawns", "map", "showLetter", "getUpsetWhenLost", "duration" });
+                MethodBuilder initialize = DefM(owner, "InitializePawnForLord", typeof(void), Stat, typeof(Pawn), typeof(Lord), mapComp);
+                MethodBuilder ask = DefM(owner, "AskForSafety", typeof(void), Inst, typeof(IncidentParms), typeof(Map), typeof(string), typeof(Action), typeof(Action), typeof(Action));
+                MethodBuilder show = DefM(owner, "ShowAskMayComeDialog", typeof(void), Stat, typeof(Faction), typeof(Map), typeof(TaggedString), typeof(Direction8Way), typeof(Action), typeof(Action), typeof(Action));
+                MethodBuilder revisit = DefM(owner, "MaybeRevisit", typeof(void), Stat, typeof(IncidentParms), typeof(Map), typeof(FloatRange));
+                MethodBuilder removePawns = DefM(owner, "RemovePawnsFromMapLords", typeof(void), Stat, typeof(List<Pawn>), typeof(Map));
+                MethodBuilder select = DefM(owner, "GetPawnsToSpawn", typeof(IEnumerable<Pawn>), Inst, typeof(IncidentParms));
+
+                displayA.DefineField("<>4__this", owner, FieldAttributes.Private);
+                displayA.DefineField("parms", typeof(IncidentParms), FieldAttributes.Private);
+                displayA.DefineField("map", typeof(Map), FieldAttributes.Private);
+                MethodBuilder allow = DefM(displayA, t4Drift ? "<TryExecuteWorker>g__AllowX|0_0" : "<TryExecuteWorker>g__Allow|0_0", typeof(void), MethodAttributes.Public | MethodAttributes.HideBySig);
+                MethodBuilder refuse = DefM(displayA, "<TryExecuteWorker>g__Refuse|0_0", typeof(void), MethodAttributes.Public | MethodAttributes.HideBySig);
+                MethodBuilder dontAsk = DefM(displayA, "<TryExecuteWorker>g__DontAskAgain|0_0", typeof(void), MethodAttributes.Public | MethodAttributes.HideBySig);
+                displayB.DefineField("map", typeof(Map), FieldAttributes.Private);
+                displayB.DefineField("refuse", typeof(Action), FieldAttributes.Private);
+                MethodBuilder bedOption = DefM(displayB, "<ShowAskMayComeDialog>b__0_0", typeof(void), MethodAttributes.Public | MethodAttributes.HideBySig);
+                MethodBuilder initializer = DefM(displayC, "<CreateLord>g__Init|0_0", typeof(void), MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, typeof(Pawn));
+
+                MethodBuilder validGuest = DefM(utility, "ValidGuest", typeof(bool), Stat, typeof(Pawn), typeof(Faction));
+                MethodBuilder setupVisitor = DefM(utility, "SetupAsVisitor", typeof(void), Stat, typeof(Pawn));
+                MethodBuilder knownPool = DefM(utility, "GetKnownPawns", typeof(IEnumerable<Pawn>), Stat, typeof(IncidentParms));
+                ParamNames(knownPool, "parms");
+                MethodBuilder guestRegistered = DefM(guests, "OnLordSpawned", typeof(void), Stat, typeof(Lord));
+                guests.DefineField("traderKindDef", typeof(TraderKindDef), FieldAttributes.Public | FieldAttributes.Static);
+                MethodBuilder planVisit = DefM(generic, "PlanNewVisit", typeof(void), Stat, typeof(IIncidentTarget), typeof(float), typeof(Faction));
+                MethodBuilder refresh = DefM(mapComp, "RefreshGuestListTotal", typeof(void), Inst);
+                MethodBuilder mapRegistered = DefM(mapComp, shape == HospShape.MissingRegistrationDiagnostic ? "ChangedRegistration" : "OnLordSpawned",
+                    typeof(void), Inst, typeof(Lord));
+                mapComp.DefineField("defaultAreaRestriction", typeof(Area), FieldAttributes.Public);
+                mapComp.DefineField("defaultAreaShopping", typeof(Area), FieldAttributes.Public);
+                mapComp.DefineField("defaultEntertain", typeof(bool), FieldAttributes.Public);
+                mapComp.DefineField("defaultMakeFriends", typeof(bool), FieldAttributes.Public);
+                mapComp.DefineField("<PresentLords>k__BackingField", typeof(List<Lord>), FieldAttributes.Public);
+                mapComp.DefineField("<PresentGuests>k__BackingField", typeof(HashSet<Pawn>), FieldAttributes.Public);
+                gameComp.DefineField("defaultFoodRestriction", typeof(FoodPolicy), FieldAttributes.Public);
+                MethodBuilder resetForGuest = DefM(guestComp, "ResetForGuest", typeof(void), Inst, typeof(Lord));
+                FieldBuilder compLordField = guestComp.DefineField("lord", typeof(Lord), FieldAttributes.Public);
+                guestComp.DefineField("bed", typeof(object), FieldAttributes.Public);
+                guestComp.DefineField("guestArea_int", typeof(Area), FieldAttributes.Public);
+                guestComp.DefineField("shoppingArea_int", typeof(Area), FieldAttributes.Public);
+                guestComp.DefineField("entertain", typeof(bool), FieldAttributes.Public);
+                guestComp.DefineField("makeFriends", typeof(bool), FieldAttributes.Public);
+                guestJob.DefineField("leaving", typeof(bool), FieldAttributes.Public);
+                guestJob.DefineField("recoveredOnMap", typeof(bool), FieldAttributes.Public);
+
+                // Game members the recognition counts against, resolved exactly as the adapter resolves them.
+                MethodInfo maker = AccessTools.DeclaredMethod(typeof(LordMaker), nameof(LordMaker.MakeNewLord))
+                    ?? throw new InvalidOperationException("fixture: LordMaker.MakeNewLord missing");
+                MethodInfo each = typeof(List<Pawn>).GetMethod(nameof(List<Pawn>.ForEach))
+                    ?? throw new InvalidOperationException("fixture: List<Pawn>.ForEach missing");
+                ConstructorInfo actionPawnCtor = typeof(Action<Pawn>).GetConstructor(new[] { typeof(object), typeof(IntPtr) })
+                    ?? throw new InvalidOperationException("fixture: Action<Pawn> ctor missing");
+                MethodInfo add = AccessTools.DeclaredMethod(typeof(WindowStack), nameof(WindowStack.Add), new[] { typeof(Window) })
+                    ?? throw new InvalidOperationException("fixture: WindowStack.Add missing");
+                MethodInfo pawnTable = AccessTools.DeclaredMethod(typeof(MainTabWindowUtility), nameof(MainTabWindowUtility.NotifyAllPawnTables_PawnsChanged))
+                    ?? throw new InvalidOperationException("fixture: NotifyAllPawnTables_PawnsChanged missing");
+                MethodInfo receiveLetter = AnyMethod(typeof(LetterStack), nameof(LetterStack.ReceiveLetter))
+                    ?? throw new InvalidOperationException("fixture: LetterStack.ReceiveLetter missing");
+                MethodInfo notifySeen = AnyMethod(typeof(PawnRelationUtility), "Notify_PawnsSeenByPlayer_Letter")
+                    ?? throw new InvalidOperationException("fixture: PawnRelationUtility.Notify_PawnsSeenByPlayer_Letter missing");
+
+                // The letter calls must be stack-verifiable: Harmony JITs patched dynamic methods, so every synthetic
+                // body has to balance its own stack with the real signatures.
+                void NotifyLetter(ILGenerator il)
+                {
+                    ParameterInfo[] ps = notifySeen.GetParameters();
+                    for (int i = 0; i < ps.Length; i++)
+                    {
+                        Type t = ps[i].ParameterType;
+                        if (t.IsByRef) { LocalBuilder lb = il.DeclareLocal(t.GetElementType()); il.Emit(OpCodes.Ldloca, lb); }
+                        else if (t == typeof(List<Pawn>)) il.Emit(OpCodes.Ldarg_2);
+                        else if (t == typeof(bool)) il.Emit(OpCodes.Ldc_I4_1);
+                        else il.Emit(OpCodes.Ldnull);
+                    }
+                    il.Emit(OpCodes.Call, notifySeen);
+                }
+
+                void Dummy(ILGenerator il, MethodInfo target, Type[] paramTypes)
+                {
+                    var locals = new Dictionary<int, LocalBuilder>();
+                    PushDefaults(il, target, paramTypes, locals);
+                    il.Emit(target.IsStatic ? OpCodes.Call : OpCodes.Callvirt, target);
+                    if (target.ReturnType != typeof(void)) il.Emit(OpCodes.Pop);
+                }
+
+                void PushDefaults(ILGenerator il, MethodInfo target, Type[] ps, Dictionary<int, LocalBuilder> locals)
+                {
+                    if (!target.IsStatic) il.Emit(OpCodes.Ldnull);
+                    for (int i = 0; i < ps.Length; i++)
+                    {
+                        Type t = ps[i];
+                        if (t.IsEnum) il.Emit(OpCodes.Ldc_I4_0);
+                        else if (t.IsValueType)
+                        {
+                            if (!locals.TryGetValue(i, out LocalBuilder lb)) { lb = il.DeclareLocal(t); locals[i] = lb; }
+                            il.Emit(OpCodes.Ldloca, lb);
+                            il.Emit(OpCodes.Initobj, t);
+                            il.Emit(OpCodes.Ldloc, lb);
+                        }
+                        else il.Emit(OpCodes.Ldnull);
+                    }
+                }
+
+                // The 1.1.6 monolithic body shape the adapter's deferral transpiler pins (verified against the real
+                // DLL's IL): five instructions to Stfld+Ldarg_2, the removal call, MakeNewLord, the ForEach initializer,
+                // one letter pair, then Ldloc_0/Ldfld(comp.lord)/call OnLordSpawned/Ret.
+                void CreationBody(ILGenerator il, bool drift = false)
+                {
+                    if (drift) il.Emit(OpCodes.Nop); // N2 fixture: shifts every pinned anchor by one, so the shape pin must refuse
+                    Label skipLetters = il.DefineLabel();
+                    il.DeclareLocal(guestComp); // local 0: the comp whose `lord` field feeds OnLordSpawned
+                    il.DeclareLocal(typeof(Lord));                     // local 1: the created lord
+                    il.Emit(OpCodes.Newobj, compCtor);
+                    il.Emit(OpCodes.Stloc_0);
+                    il.Emit(OpCodes.Ldloc_0);
+                    il.Emit(OpCodes.Ldnull);
+                    il.Emit(OpCodes.Stfld, compLordField);
+                    il.Emit(OpCodes.Ldarg_2);
+                    il.Emit(OpCodes.Ldarg_3);
+                    il.Emit(OpCodes.Call, removePawns);
+                    il.Emit(OpCodes.Ldarg_0);
+                    il.Emit(OpCodes.Newobj, guestJobCtor);
+                    il.Emit(OpCodes.Ldarg_3);
+                    il.Emit(OpCodes.Ldarg_2);
+                    il.Emit(OpCodes.Call, maker);
+                    il.Emit(OpCodes.Stloc_1);
+                    il.Emit(OpCodes.Ldloc_0);
+                    il.Emit(OpCodes.Ldloc_1);
+                    il.Emit(OpCodes.Stfld, compLordField);
+                    il.Emit(OpCodes.Ldarg_2);
+                    // Roslyn builds the ForEach delegate as target+fnptr+newobj (the real IL has the newobj between
+                    // the Ldftn and the call, and the deferral pin reads body[init-2] as the Ldftn). A raw fnptr is
+                    // not an Action<Pawn>: Mono rejects the patched body at JIT unless the delegate is really built.
+                    il.Emit(OpCodes.Ldnull);
+                    il.Emit(OpCodes.Ldftn, initializer);
+                    il.Emit(OpCodes.Newobj, actionPawnCtor);
+                    il.Emit(OpCodes.Callvirt, each);
+                    Increment(il, presented); // observe the actual presentation block without sending a game letter
+                    il.Emit(OpCodes.Ldarg, 4); // showLetter — the real body branches over the letters; keep that
+                    il.Emit(OpCodes.Brfalse_S, skipLetters); // structure so the deferral rewrite meets real labels
+                    PushDefaults(il, receiveLetter, receiveLetter.GetParameters().Select(p => p.ParameterType).ToArray(), new Dictionary<int, LocalBuilder>());
+                    il.Emit(OpCodes.Call, receiveLetter);
+                    NotifyLetter(il);
+                    il.MarkLabel(skipLetters);
+                    il.Emit(OpCodes.Ldloc_0);
+                    il.Emit(OpCodes.Ldfld, compLordField);
+                    il.Emit(OpCodes.Call, guestRegistered);
+                    il.Emit(OpCodes.Ret);
+                }
+
+                { // TryExecuteWorker
+                    ILGenerator il = tryExecute.GetILGenerator();
+                    Dummy(il, ask, new[] { typeof(IncidentParms), typeof(Map), typeof(string), typeof(Action), typeof(Action), typeof(Action) });
+                    Dummy(il, spawnGroup, new[] { typeof(IncidentParms), typeof(Map) });
+                    Dummy(il, planVisit, new[] { typeof(IIncidentTarget), typeof(float), typeof(Faction) });
+                    if (shape == HospShape.DoublePlanCall) Dummy(il, planVisit, new[] { typeof(IIncidentTarget), typeof(float), typeof(Faction) });
+                    Dummy(il, revisit, new[] { typeof(IncidentParms), typeof(Map), typeof(FloatRange) });
+                    il.Emit(OpCodes.Ldc_I4_0);
+                    il.Emit(OpCodes.Ret);
+                }
+                { // SpawnGroup: the two-clause teardown the structural gate reads (Clause(Exception) around one
+                    // Finally), in the real 1.1.6 body's shape: try and catch both fall through to one shared tail
+                    // outside the exception region. The inner finally models disposal inside the catch.
+                    ILGenerator il = spawnGroup.GetILGenerator();
+                    il.BeginExceptionBlock();
+                    Dummy(il, spawnPawns, new[] { typeof(IncidentParms), typeof(List<Pawn>) });
+                    if (shape == HospShape.DoubleRosterCall) Dummy(il, spawnPawns, new[] { typeof(IncidentParms), typeof(List<Pawn>) });
+                    Dummy(il, createLord, createArgs);
+                    Dummy(il, refresh, Type.EmptyTypes);
+                    Dummy(il, planVisit, new[] { typeof(IIncidentTarget), typeof(float), typeof(Faction) });
+                    il.BeginCatchBlock(typeof(Exception));
+                    il.Emit(OpCodes.Pop); // consume the caught exception object, as Roslyn does
+                    il.BeginExceptionBlock();
+                    il.Emit(OpCodes.Nop);
+                    il.BeginFinallyBlock();
+                    il.Emit(OpCodes.Nop);
+                    il.EndExceptionBlock();
+                    il.EndExceptionBlock();
+                    il.Emit(OpCodes.Ldc_I4_0); // shared tail
+                    il.Emit(OpCodes.Ret);
+                }
+                {
+                    spawnPawns.GetILGenerator().Emit(OpCodes.Ret);
+                    generate.GetILGenerator().Emit(OpCodes.Ldnull);
+                    generate.GetILGenerator().Emit(OpCodes.Ret);
+                    Increment(initialize.GetILGenerator(), initialized);
+                    initialize.GetILGenerator().Emit(OpCodes.Ret);
+                    removePawns.GetILGenerator().Emit(OpCodes.Ret);
+                    revisit.GetILGenerator().Emit(OpCodes.Ret);
+                    validGuest.GetILGenerator().Emit(OpCodes.Ldc_I4_0);
+                    validGuest.GetILGenerator().Emit(OpCodes.Ret);
+                    setupVisitor.GetILGenerator().Emit(OpCodes.Ret);
+                    knownPool.GetILGenerator().Emit(OpCodes.Ldnull);
+                    knownPool.GetILGenerator().Emit(OpCodes.Ret);
+                    planVisit.GetILGenerator().Emit(OpCodes.Ret);
+                    resetForGuest.GetILGenerator().Emit(OpCodes.Ret);
+                    bedOption.GetILGenerator().Emit(OpCodes.Ret);
+                }
+                { // AskForSafety -> ShowAskMayComeDialog -> WindowStack.Add, one call each.
+                    ILGenerator il = ask.GetILGenerator();
+                    Dummy(il, show, new[] { typeof(Faction), typeof(Map), typeof(TaggedString), typeof(Direction8Way), typeof(Action), typeof(Action), typeof(Action) });
+                    il.Emit(OpCodes.Ret);
+                    il = show.GetILGenerator();
+                    Dummy(il, add, new[] { typeof(Window) });
+                    il.Emit(OpCodes.Ret);
+                }
+                { // GuestUtility.OnLordSpawned -> map component + pawn table; RefreshGuestListTotal -> pawn table.
+                    ILGenerator il = guestRegistered.GetILGenerator();
+                    Increment(il, registered);
+                    Label done = il.DefineLabel();
+                    il.Emit(OpCodes.Ldarg_0);
+                    il.Emit(OpCodes.Brtrue, done);
+                    Dummy(il, mapRegistered, new[] { typeof(Lord) });
+                    Dummy(il, pawnTable, Type.EmptyTypes);
+                    il.MarkLabel(done);
+                    il.Emit(OpCodes.Ret);
+                    il = refresh.GetILGenerator();
+                    Dummy(il, pawnTable, Type.EmptyTypes);
+                    il.Emit(OpCodes.Ret);
+                }
+                { // The worker's decision closures and the display-class members.
+                    ILGenerator il = allow.GetILGenerator();
+                    Dummy(il, spawnGroup, new[] { typeof(IncidentParms), typeof(Map) });
+                    il.Emit(OpCodes.Ret);
+                    il = dontAsk.GetILGenerator();
+                    Dummy(il, spawnGroup, new[] { typeof(IncidentParms), typeof(Map) });
+                    il.Emit(OpCodes.Ret);
+                    il = refuse.GetILGenerator();
+                    Dummy(il, revisit, new[] { typeof(IncidentParms), typeof(Map), typeof(FloatRange) });
+                    il.Emit(OpCodes.Ret);
+                    il = select.GetILGenerator();
+                    // Return the generated sequence directly. Dummy would pop it.
+                    PushDefaults(il, generate, new[] { typeof(IncidentParms), typeof(int) }, new Dictionary<int, LocalBuilder>());
+                    il.Emit(OpCodes.Callvirt, generate);
+                    il.Emit(OpCodes.Ret);
+                    il = initializer.GetILGenerator();
+                    il.Emit(OpCodes.Ldarg_0);
+                    il.Emit(OpCodes.Ldnull);
+                    il.Emit(OpCodes.Ldnull);
+                    il.Emit(OpCodes.Call, initialize);
+                    il.Emit(OpCodes.Ret);
+                }
+                if (split)
+                {
+                    { // The ≥ 1.1.8 wrapper: the public signature preserved, the body delegated to the core.
+                        ILGenerator il = createLord.GetILGenerator();
+                        if (shape != HospShape.SplitDisconnectedCore)
+                        {
+                            for (int i = 0; i < 7; i++) il.Emit(OpCodes.Ldarg, i);
+                            il.Emit(OpCodes.Ldc_I4_0);
+                            il.Emit(OpCodes.Call, createCore);
+                        }
+                        if (shape == HospShape.SplitExtraInstruction) il.Emit(OpCodes.Nop);
+                        il.Emit(OpCodes.Ret);
+                    }
+                    { // CreateRecoveredLord delegates with recoveredOnMap true.
+                        ILGenerator il = recovered.GetILGenerator();
+                        for (int i = 0; i < 7; i++) il.Emit(OpCodes.Ldarg, i);
+                        il.Emit(OpCodes.Ldc_I4_1);
+                        il.Emit(OpCodes.Call, createCore);
+                        il.Emit(OpCodes.Ret);
+                    }
+                    CreationBody(createCore.GetILGenerator(), driftedCore);
+                }
+                else CreationBody(createLord.GetILGenerator());
+
+                // Create the owner first: the display class carries a field typed with the owner, and Mono resolves
+                // field types at CreateType ("Type has not been created" otherwise). Body references stay lazy.
+                Type ownerType = owner.CreateType();
+                displayB.CreateType();
+                displayC.CreateType();
+                displayA.CreateType();
+                utility.CreateType();
+                guests.CreateType();
+                Type genericType = generic.CreateType();
+                mapComp.CreateType();
+                gameComp.CreateType();
+                guestComp.CreateType();
+                guestJob.CreateType();
+                // Re-resolve from the created type: the installer identity-checks the worker MethodInfo
+                // (a raw MethodBuilder never equals the runtime method) and reads IL off it.
+                return new HospDouble
+                {
+                    owner = ownerType,
+                    worker = AccessTools.Method(ownerType, "TryExecuteWorker", new[] { typeof(IncidentParms) }),
+                    planNewVisit = AccessTools.Method(genericType, "PlanNewVisit"),
+                };
+            }
         }
     }
 }

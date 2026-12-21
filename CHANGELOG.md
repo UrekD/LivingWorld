@@ -5,6 +5,41 @@ versions follow [SemVer](https://semver.org/) (minor = feature release, patch = 
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-21
+
+### Fixed
+- With Hospitality 1.1.8 or newer, inviting guests through Living World works again: the adapter now checks Hospitality's
+  rewritten methods after every rebuild instead of switching itself off.
+- A ruler who visits too poor to bring the promised gift no longer arrives in silence: a short courtesy letter says so, and
+  your colonists still enjoy hosting them.
+- War focus: a war whose cause it shared with an already-ended joined war no longer claims that war's deeds (display only).
+- The warning about Living World being installed twice keeps the folder names' exact capitalisation.
+- More of the mod's text can be translated (settlement tiers, the chronicle button, world-talk interactions), and counts in
+  the settlement panel use the right singular or plural.
+
+### Changed
+- New screenshots for the README and the Workshop page, showing v0.5: relation marks, the movable legend, map detail,
+  settings search, war focus, road upkeep and the new town command icons.
+
+### Known issues in 0.5.1
+- Small raids still march across the world map as war bands, and a town's existing warlord can still lead a very small raid.
+  Fix planned for 0.5.2.
+- A booked courier trip is occasionally cancelled when the merchant group leaves; nothing is lost (no fee is charged and the
+  body can be booked again). Fix planned for 0.5.2.
+- The movement legend can cut off its longest relation rows at its default width; widen it with the corner grip. Fix planned
+  for 0.5.2.
+- On modlists with many factions, the log can show a harmless vanilla error ("Could not get a unique fixed deity name") when
+  Living World creates a client or rebel faction.
+
+### Planned for 0.5.2
+- Warlords lead only larger war bands, with a higher bar to become one; the courier booking fix; the legend rows wrap.
+
+### Planned for 0.6
+- User experience, balance and player enjoyment rather than big new features: clearer marks, legend and settings, fewer and
+  better news items, a pass over war and raid balance, and small raids shown as raiding parties.
+
+Plans can change; this list says what is being worked on, not a promise.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

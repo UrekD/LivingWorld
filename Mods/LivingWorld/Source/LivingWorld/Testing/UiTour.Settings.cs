@@ -87,6 +87,7 @@ public static partial class UiTour
                 new("BanditCamps", s => ref s.banditCamps),
                 new("ReclaimWars", s => ref s.reclaimWars),
                 new("Expansion", s => ref s.allowExpansion),
+                new("Frontier", s => ref s.frontierExpeditions), // v0.5 F1: frontier expeditions, experimental, drawn inside the Simulation group
                 new("FactionsLearn", s => ref s.factionsLearn),
                 new("Parties", s => ref s.worldParties),
                 new("WarBands", s => ref s.raidsAsWarBands),
@@ -116,14 +117,11 @@ public static partial class UiTour
             {
                 new("NpcVisitors", s => ref s.npcVisitors),
             },
-            new Toggle[] // v0.4 X: the experimental followup displays (Experimental group, off by default)
+            new Toggle[] // the experimental followup displays and the diagnostics: one sorted group since v0.5
             {
                 new("ShowRobberyReports", s => ref s.showRobberyReports),
                 new("ShowRoadHistory", s => ref s.showRoadHistory),
                 new("ShowVisitorRecalls", s => ref s.showVisitorRecalls),
-            },
-            new Toggle[]
-            {
                 new("PerfLog", s => ref s.perfLog),
                 new("RuntimeCompat", s => ref s.runtimeCompatProbe),
             },

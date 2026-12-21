@@ -21,9 +21,8 @@ public static partial class UiTour
     private static (Rect parent, Rect child) lastIcons;
     private static object splitPanel;
     private static bool rngChanged;
-    // The icon-overlap search: candidate parent towns (best first), the altitude ladder and what it measured so far.
-    // The ladder is bounded below by the expansion zoom: under ~150 the world camera leaves it, the icons stop
-    // drawing and the step could never pass, so 152 is the floor.
+    // The altitude ladder is bounded below by the expansion zoom: under ~150 the world camera leaves it,
+    // the icons stop drawing and the step could never pass, so 152 is the floor.
     private static List<Settlement> splitCandidates = new List<Settlement>();
     private static readonly float[] SplitAltitudes = { 195f, 178f, 162f, 152f };
     private static int splitCandidate, splitAltitude;
@@ -215,11 +214,8 @@ public static partial class UiTour
         lastIcons = (a, b);
     }
 
-    /// <summary>
-    /// The overlap search the painted check drives: try every candidate parent town at the current altitude first,
-    /// then lower the altitude one step and restart the candidates (the projection separates them as the camera
-    /// comes closer). Past the bound the step fails loudly with the reason - never a silent pass.
-    /// </summary>
+    /// <summary>The overlap search: try every candidate parent town at the current altitude, then lower the altitude one step; past the
+    /// bound the step fails loudly.</summary>
     private static void SplitIconsSearchAdvance(string why)
     {
         Log.Message($"[LivingWorld:splits] icon search: {why} (parent {splitParent.Label}, best gap so far {(splitBestGap == float.MaxValue ? float.NaN : splitBestGap):F0}px)");

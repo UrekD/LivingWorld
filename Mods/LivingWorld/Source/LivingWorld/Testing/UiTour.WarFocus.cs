@@ -10,13 +10,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// v0.5 5.2: the war focus, reached the way a player reaches it — a real click on the focus button painted on a
-    /// real war row, the panel that appears under the rows verified across repaints, then a real entry jump on a dated
-    /// row. The input goes through the host's own pass from inside this registered patch class; every step stages its
-    /// own fixture preview, so a focused run can take either step alone (WF-R9). The fixture is staged into the page
-    /// for drawing only (as the war-history tour does), so nothing here changes the world a tick or a save would see.
-    /// </summary>
+    /// <summary>The war-focus tour steps: real clicks on the painted focus button and dated rows, each staging its own fixture
+    /// preview.</summary>
     public static partial class UiTour
     {
         private static (Vector2 Position, bool Press)? focusClick;
@@ -48,9 +43,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        // v0.5 5.2: where the Wars page painted each war's focus button and each dated panel row (screen points), so
-        // the tour clicks the real button and the real row instead of calling the page. The shared UiTour.cs stays at
-        // its one registration line; these live here with the steps that read them.
+        // Screen points where the Wars page painted each focus button and dated row, so the tour clicks the real widgets.
         private static readonly Dictionary<int, (Vector2 Point, bool Narrow)> warFocusButtons = new();
 
         internal static void NoteWarFocusButton(int warId, Vector2 screenPoint, bool narrow) => warFocusButtons[warId] = (screenPoint, narrow);
@@ -74,8 +67,6 @@ namespace LivingWorld.Testing
 
         internal static bool TryWarFocusRow(int chronicleId, out Vector2 point) => warFocusRows.TryGetValue(chronicleId, out point);
 
-        // The repeated-town rows (N7): the tour clicks the gone town's row for real and proves its labelled
-        // historical-location jump lands on the recorded tile.
         private static readonly Dictionary<int, Vector2> warFocusTownRows = new();
 
         internal static void NoteWarFocusTownRow(int townId, Vector2 screenPoint) => warFocusTownRows[townId] = screenPoint;
@@ -90,11 +81,8 @@ namespace LivingWorld.Testing
         private static float s_repeatArmAt;
         private static bool s_finalPanel;
 
-        // The harness takes the step's shot 14 s after the step reports ready, so every click and its proof run
-        // before the step reports ready: the shot then captures the still-open panel, and the N1 hook finds both
-        // jumps already verified when the step ends instead of a jump dropped at the step boundary. The jumps leave
-        // the page behind (the host shows the world and drops the tab), so the landings are polled from the frame
-        // loop and the held page is reopened between clicks and once more for the shot.
+        // The harness takes the shot 14 s after the step reports ready, so every click and proof runs before ready;
+        // the jumps leave the page, so landings are polled from the frame loop and the page reopened between clicks.
         private const float PollGrace = 45f;
 
         private static void ReopenPage()
@@ -108,9 +96,7 @@ namespace LivingWorld.Testing
             window.SelectPage(index);
         }
 
-        /// <summary>The entry row's jump, polled from the frame loop because the jump leaves the page behind: the
-        /// press and release go through the host's input pass, then the entry town must be selected — or the step
-        /// fails (N1: the runner refuses to pass a step whose jump was never verified).</summary>
+        /// <summary>Polls the entry row's jump from the frame loop; the step fails if the entry town is never selected.</summary>
         private static void PollEntryLanding()
         {
             if (focusClick is not null)
@@ -127,19 +113,17 @@ namespace LivingWorld.Testing
             }
             Log.Message("[ui-diag] entry jump verified: " + s_jumpTown.Label + " selected");
             MarkTraceVerified();
-            // The first open hid the world before opening the page, and only that combination takes clicks on this
-            // host; repeat it before reopening so the repeated-row click lands the way the first one did.
+            // Only hide-world-then-open-page takes clicks on this host; repeat it before reopening so the repeat click lands alike.
             CameraJumper.TryHideWorld();
             ReopenPage();
             s_repeatArmAt = Time.realtimeSinceStartup;
-            s_repeatPhase = 4; // the predicate arms the repeated press from inside a repaint, like the entry click
+            s_repeatPhase = 4; // arm the repeated press from inside a repaint, like the entry click
             nextFrame = null;
         }
 
         private static int s_repeatPhase;
 
-        /// <summary>The repeated-town click of N7: the labelled historical-location jump must land the camera on the
-        /// recorded tile; then the page is reopened once more so the step's shot captures it.</summary>
+        /// <summary>The repeated-town jump must land the camera on the recorded tile; then the page is reopened for the shot.</summary>
         private static void PollRepeatLanding()
         {
             if (focusClick is not null)
@@ -163,13 +147,12 @@ namespace LivingWorld.Testing
             Log.Message($"[ui-diag] repeated-row landing verified at {s_repeatTile}");
             MarkTraceVerified();
             ReopenPage();
-            s_finalPanel = true; // the reopened panel's next repaint readies the step for the shot
+            s_finalPanel = true; // the reopened panel's next repaint readies the step
             nextFrame = null;
             Log.Message("[ui-diag] all jumps verified; step ready with the panel open for the shot");
         }
 
-        // The click goes through the host's own input pass on its own frame; the phases below feed it one transition
-        // per repaint and verify the painted result on the repaint after it (input and verification are separate).
+        // The phases feed the host's input pass one transition per repaint and verify the painted result on the next repaint.
         private static void ShowWarFocus()
         {
             if (!AutoTest.BridgeFiredForTour) { nextFrame = ShowWarFocus; return; }
@@ -177,7 +160,6 @@ namespace LivingWorld.Testing
             var fixture = WarFocusFeature.Fixture();
             Log.Message($"[ui-diag] war-focus staged: open={fixture.Open.id} ended={fixture.Ended.id} town={fixture.OpenTown.Label} jump={fixture.JumpEntryId}");
             string repeated = "LW_WarFocus_Repeated".Translate(fixture.OpenTown.Label, 2).Resolve();
-            // The gone town's row is labelled a historical location and jumps to its recorded tile only (N7).
             string repeatedGone = "LW_WarFocus_RepeatedGone".Translate("Ashen Ford", 2).Resolve();
             string relief = "LW_WarFocus_Relief".Translate(CountLabel.Of("LW_WarFocus_Sieges", 2)).Resolve();
             string none = "LW_WarFocus_None".Translate().Resolve();
@@ -188,22 +170,21 @@ namespace LivingWorld.Testing
             {
                 switch (phase)
                 {
-                    case 0: // the painted button of the fixture's open war: press the real button on this frame's point
+                    case 0:
                         if (!TryWarFocusButton(fixture.Open.id, out Vector2 point, out _)) return false;
                         focusClick = (new Vector2(point.x, Screen.height - point.y), true);
                         phase = 1;
                         Log.Message($"[ui-diag] phase0->1 press at {point}");
                         return false;
-                    case 1: // release: the click lands on the next repaint (a double-dispatched press+release leaves nothing armed)
+                    case 1: // the click lands on the next repaint (a double-dispatched press+release leaves nothing armed)
                         if (focusClick is { Press: true } press) focusClick = (press.Position, false);
                         phase = 2;
                         Log.Message("[ui-diag] phase1->2 release queued");
                         return false;
-                    case 2: // the panel is painted: verify it, then click the dated entry row through the same pass
+                    case 2:
                         if (!rows.Contains(repeated)) return false;
                         if (!rows.Contains(repeatedGone)) return false;
                         if (!rows.Any(r => r.Contains("counts 6 battles") && r.Contains("retains 5 settlement attacks"))) return false;
-                        // The credited relief is painted beside the two counters (N2: the fixture ledger is swapped too).
                         if (!rows.Contains(relief)) return false;
                         if (rows.Contains(none) || rows.Any(r => r.StartsWith("Ended: ", StringComparison.Ordinal))) return false;
                         if (rows.Any(r => r.Contains("does not show"))) return false;
@@ -217,7 +198,7 @@ namespace LivingWorld.Testing
                         s_repeatTownId = fixture.GoneTownId;
                         s_repeatTile = fixture.GoneTile;
                         ArmTraceVerification();
-                        // A town an earlier step left selected would satisfy the landing proof vacuously (N1).
+                        // A town an earlier step left selected would satisfy the landing proof vacuously.
                         Find.WorldSelector.ClearSelection();
                         focusClick = (new Vector2(entryAt.x, Screen.height - entryAt.y), true);
                         s_pollDeadline = Time.realtimeSinceStartup + PollGrace;
@@ -226,8 +207,7 @@ namespace LivingWorld.Testing
                         Log.Message($"[ui-diag] phase2->3 entry press armed at {entryAt}");
                         return false;
                     default:
-                        // After the entry jump the page was reopened; once it has repainted, arm the repeated-row
-                        // click from inside this repaint (the entry click's working pattern), then poll the landing.
+                        // Once the reopened page repainted, arm the repeated-row click from inside this repaint, then poll the landing.
                         if (s_repeatPhase == 4)
                         {
                             if (Time.realtimeSinceStartup < s_repeatArmAt + 1.5f) return false;
@@ -240,14 +220,13 @@ namespace LivingWorld.Testing
                             nextFrame = PollRepeatLanding;
                             return false;
                         }
-                        // The reopened panel's repaint readies the step for the shot once the landing is verified.
                         return s_finalPanel;
                 }
             });
         }
 
-        // A narrow window puts the focus button on the metadata line; the page itself refuses to paint a button that
-        // leaves its card (Page_WarsMarkets.DrawWar), and this step proves the narrow branch is the one taken (N5).
+        // A narrow window moves the focus button to the metadata line; the page refuses a button that leaves its card
+        // (Page_WarsMarkets.DrawWar).
         private const int NarrowScreenWidth = 880;
 
         private static void ShowWarFocusNarrow()
@@ -300,9 +279,8 @@ namespace LivingWorld.Testing
             });
         }
 
-        /// <summary>Stages the fixture preview over the Wars page and holds it until the step's cleanup runs. The
-        /// points of the previous step are dropped first (N6: constant fixture ids would otherwise let a stale point
-        /// be clicked), and a nonzero width narrows the window so the rows take the narrow layout (N5).</summary>
+        /// <summary>Stages the fixture preview over the Wars page, dropping stale points first; a nonzero width forces the narrow
+        /// layout.</summary>
         private static (WarFocusPreview preview, TimeSpeed speed) StageFocusPreview(int screenWidth = 0)
         {
             if (TraceContext.Live == null) throw new InvalidOperationException("War focus requires a live world");
@@ -345,8 +323,7 @@ namespace LivingWorld.Testing
             return (preview, speed);
         }
 
-        /// <summary>The page sees the fixture only while drawing (the war-history tour's rule): the wars, the log and
-        /// the credit ledger are all swapped, so the relief line is painted from the fixture too (N2).</summary>
+        /// <summary>The page sees the fixture only while drawing: wars, log and credit ledger are swapped for the draw.</summary>
         private sealed class WarFocusPreview(List<War> wars, ChronicleLog log, List<SiegeCredit> credits) : Page_Wars
         {
             public override void Draw(Rect rect)
@@ -360,10 +337,7 @@ namespace LivingWorld.Testing
         }
     }
 
-    /// <summary>Staged wars, the entries that name them, their credit ledger and the live town the jump can really
-    /// reach: the open war with a repeated attack, a credited relief and a gap, the ended war with a retained peace,
-    /// and the gone town whose repeated row is a labelled historical location (N7). Built from records only — no
-    /// RNG, no save key, nothing staged into the live world.</summary>
+    /// <summary>Staged wars and jump targets built from records only — no RNG, no save key, nothing staged into the live world.</summary>
     internal sealed record WarFocusFixture(List<War> Wars, ChronicleLog Log, List<SiegeCredit> Credits, Settlement OpenTown,
         int JumpEntryId, int GoneTownId, PlanetTile GoneTile)
     {

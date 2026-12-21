@@ -9,7 +9,8 @@
 # exceeds it fails loudly. Without SHOT_DIR the external xwd capture below is unchanged (every step held 25 s).
 # Fast mode (RW_TOUR_FAST=1, or LIVINGWORLD_TOUR_SHOT_DIR already set): the shot dir (+ SETTLE/STEP defaults
 # 1/60) is exported, the external loop is skipped, and each manifest step is verified from the game's
-# "[LivingWorld:ui] shot n name file" lines plus its PNG (same completeness and PASS/FAIL rules). The shot
+# "[LivingWorld:ui] shot n name file" lines plus its PNG, validated like external mode's (N10; same completeness
+# and PASS/FAIL rules). The shot
 # destination is resolved ONCE before setup (RW_SHOTS, else a caller-set LIVINGWORLD_TOUR_SHOT_DIR, else
 # .work/shots) and used for capture, verification and listing; cleanup only removes generated shot-shaped PNGs.
 set -uo pipefail
@@ -18,7 +19,10 @@ runner=${RW_RUNNER:-$root/../colony-scale/tools/headless/run-game.sh}
 # R11: one resolved destination for capture, verification and listing — RW_SHOTS, else a caller-set
 # LIVINGWORLD_TOUR_SHOT_DIR (fast mode's self-shoot target), else the default. Cleanup stays scoped to
 # generated shot-shaped files (NN-name.png from the external capture, NNN-name.png from the game's self-shot).
+# N10: made absolute once — a relative dir resolves against different working directories in the script and in
+# the game, which makes every step show as missing.
 shots=${RW_SHOTS:-${LIVINGWORLD_TOUR_SHOT_DIR:-$root/.work/shots}}
+shots=$(realpath -m -- "$shots")
 savedata=${RW_SAVEDATA:-$root/.work/savedata-ui}
 log=${RW_LOG:-$root/.work/run/uitour.log}
 mkdir -p "$shots" "$savedata/Config" "$(dirname "$log")"
@@ -38,8 +42,9 @@ cat > "$savedata/Config/Prefs.xml" <<'P'
 </PrefsData>
 P
 # Fast mode: RW_TOUR_FAST=1, or the caller already set LIVINGWORLD_TOUR_SHOT_DIR -> the game self-shoots
-# (Testing/UiTour.Pacing); the external xwd loop below is skipped and shots are verified from the game's
-# "[LivingWorld:ui] shot n name file" lines + the PNG files. SETTLE/STEP default to 1/60 unless the caller set them.
+# (Testing/UiTour.Pacing); the external xwd loop below is skipped and each manifest step is verified from the
+# game's "[LivingWorld:ui] shot n name file" lines plus its PNG, validated like external mode's (N10).
+# SETTLE/STEP default to 1/60 unless the caller set them.
 fast=0
 if [[ ${RW_TOUR_FAST:-0} == 1 || -n ${LIVINGWORLD_TOUR_SHOT_DIR:-} ]]; then fast=1; fi
 if (( fast )); then
@@ -132,7 +137,7 @@ for key in "${expected[@]}"; do
   n=${key%%:*}
   name=${key#*:}
   if (( fast )); then
-    if [[ -z ${shotSeen[$key]+x} || ! -s $shots/$(printf %03d "$n")-$name.png ]]; then
+    if [[ -z ${shotSeen[$key]+x} ]] || ! valid_png "$shots/$(printf %03d "$n")-$name.png" 2>/dev/null; then
       echo "[uitour] missing self-shot or valid PNG for $n $name" >&2
       missing=1
     fi

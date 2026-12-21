@@ -5,9 +5,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// The value RimHUD shows for the "Living World" widget (<c>Defs/Compat/RimHUD.xml</c>, a <c>RimHUD.CustomValueDef</c> that only exists when RimHUD is active): a visitor's origin and story, the
-    /// first non-blank line of the inspect pane's extra lines, with the whole of it as the tooltip. RimHUD binds <see cref="GetParameters"/> by this exact return type; no reference to its assembly.
-    /// A pawn the pane says nothing about gives nulls, which RimHUD draws as nothing.
+    /// The RimHUD "Living World" widget value (Defs/Compat/RimHUD.xml; the CustomValueDef only exists when RimHUD is
+    /// active): the inspect pane's first non-blank extra line, the whole as tooltip. RimHUD binds by this exact return type; no reference.
     /// </summary>
     public static class RimHudCompat
     {

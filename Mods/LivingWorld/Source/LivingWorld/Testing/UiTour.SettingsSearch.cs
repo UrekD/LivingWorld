@@ -9,10 +9,8 @@ using static LivingWorld.Testing.CommsHubChecks;
 
 namespace LivingWorld.Testing;
 
-// v0.5 5.5 SS1–SS3 (roadmap G10/G11/I13): the settings-window search tour. Three held shots: a query filtering the
-// rows (with one prerequisite switched off so an inactive reason shows), a query with no match, and the cleared list.
-// The rows are collected from the real draw of the real dialog; the expectation is the independent inventory below
-// plus the production helpers' own texts (the helpers themselves are checked by the settings plan).
+// Settings-window search tour: rows come from the real dialog's draw; expectations are the inventory below plus
+// the production helpers' texts (the helpers themselves are the settings plan's job).
 public static partial class UiTour
 {
     private const string SearchFilteredStep = "settings-search-filtered";
@@ -21,9 +19,7 @@ public static partial class UiTour
     private const string SearchEmptyStep = "settings-search-empty";
     private const string SearchClearedStep = "settings-search-cleared";
 
-    // The checkbox inventory as the window must show it when nothing is filtered (independent of the production
-    // index). Fix R5 (v0.5 round 1): the four experimental rows the window draws (Frontier expeditions, the three
-    // display toggles) belong to the witness too — they were drawn but never indexed, so search dropped them.
+    // The checkbox inventory as the window must show it unfiltered — independent of the production index on purpose.
     private static readonly string[] SearchToggleKeys =
     {
         "LW_Settings_Economy", "LW_Settings_Diplomacy", "LW_Settings_Warfare", "LW_Settings_Conquest", "LW_Settings_Tributaries",
@@ -41,11 +37,10 @@ public static partial class UiTour
     private static LivingWorldMod searchMod;
     private static bool originalRoads;
     private static readonly List<string> searchDrawn = new();
-    // Fix R5: the checkbox labels only — the drawn-vs-searchable comparison reads this, not every drawn row.
+    // Checkbox labels only: the drawn-vs-searchable check reads this list, not every drawn row.
     private static readonly List<string> searchCheckboxLabels = new();
     private static bool searchWatching;
     private static string searchPhase;
-    // v0.5 5.5 fix R9: rectangle capture for the grouped and direct controls, and the injected real-widget input.
     private static readonly List<(string kind, Rect rect)> searchRects = new();
     private static string searchTypeQuery;
     private static bool searchClickClear;
@@ -85,8 +80,7 @@ public static partial class UiTour
             (firstTraceStep, endTraceStep) = (0, steps.Count);
         }
 
-        // The byref-typed row hooks go through the runtime Patch helper (an attribute cannot express bool&),
-        // the same pattern UiTour.Settings uses. Everything is unpatched again in SearchCleanup.
+        // Byref-typed hooks need the runtime Patch helper (a Harmony attribute cannot express bool&); unpatched in SearchCleanup.
         private static void Install()
         {
             hooks = new Harmony("urekd.livingworld.tour.settingssearch");
@@ -102,7 +96,6 @@ public static partial class UiTour
                 args: new[] { typeof(string), typeof(string), typeof(TextAnchor), typeof(string), typeof(string) });
             Patch(typeof(Listing_Standard), "ButtonText", nameof(Button), args: new[] { typeof(string), typeof(string), typeof(float) });
             Patch(typeof(Listing_Standard), "TextEntryLabeled", nameof(Field), args: new[] { typeof(string), typeof(string), typeof(int) });
-            // Fix R9: the widget-level rects (grouped checkboxes, direct sliders) and the injected real-widget input.
             Patch(typeof(Widgets), "CheckboxLabeled", prefix: nameof(CheckRect),
                 args: new[] { typeof(Rect), typeof(string), typeof(bool).MakeByRefType(), typeof(bool), typeof(Texture2D), typeof(Texture2D), typeof(bool), typeof(bool) });
             Patch(typeof(Widgets), "HorizontalSlider", prefix: nameof(SliderRect),
@@ -149,8 +142,7 @@ public static partial class UiTour
 
         private static void Field(string label) => Row(label);
 
-        // Fix R9: the injected real-widget input — the typed text and the clear click pass through the production
-        // widget calls, so the production assignment and the clear handler must be there to act on them.
+        // The injected query rides the real TextEntryLabeled result, so the production assignment acts on it.
         private static void FieldResult(Rect rect, string label, ref string __result)
         {
             Recture("field", rect);
@@ -199,17 +191,15 @@ public static partial class UiTour
         LivingWorldMod.Stored.roads = false; // the Road contracts row shows its inactive reason in this shot
         searchDialog = new Dialog_ModSettings(searchMod);
         searchPhase = SearchFilteredStep;
-        // Fix R3: hold through the LABEL-MATCH step (the one right after this), not the cleared one.
+        // Hold through the label-match step (the next one), not the cleared one.
         HoldTraceFixture(SearchCleanup, SearchLabelMatchStep);
         ExpectTraceRepaint(searchDialog, visible => SearchRowsMatch(SearchFilteredStep, visible));
-        // Fix R9: the query goes through the real text field, so the production assignment must carry it.
         searchTypeQuery = "road";
         Find.WindowStack.Add(searchDialog);
         Log.Message("[LivingWorld:ui] settings-search filtered query=road roadsOff=1 drawn=0");
     }
 
-    // Fix R9: a query that matches nothing but the translated label itself — "bandit camp frequency" is no alias of
-    // the row and no substring of its cached label, only of the live formatted child label the window draws.
+    // A query matching only the live formatted child label — no alias, no substring of the cached label.
     private static void ShowSearchLabelMatch()
     {
         Expect(searchDialog?.IsOpen == true, "the search dialog did not survive the filtered capture hold");
@@ -220,9 +210,7 @@ public static partial class UiTour
         Log.Message("[LivingWorld:ui] settings-search labelmatch query=bandit camp frequency");
     }
 
-    // Fix R5 (v0.5 round 1): a query that is the row's own translated label must keep the row — the exact label
-    // match over the searchable index. Frontier expeditions is the witness: it draws as a checkbox but was not
-    // indexed, so even its exact label matched nothing and the row vanished under search.
+    // A query equal to the row's own translated label must keep the row (exact match over the searchable index).
     private static void ShowSearchExactLabel()
     {
         Expect(searchDialog?.IsOpen == true, "the search dialog did not survive the label-match capture hold");
@@ -237,7 +225,7 @@ public static partial class UiTour
     private static void ShowSearchEmpty()
     {
         Expect(searchDialog?.IsOpen == true, "the search dialog did not survive the first capture hold");
-        // Fix R3: the cleared step is the next one — hold through it.
+        // Hold through the cleared step, the next one.
         keepTraceThrough = SearchClearedStep;
         searchPhase = SearchEmptyStep;
         searchTypeQuery = "qzxv-no-such-setting";
@@ -248,8 +236,7 @@ public static partial class UiTour
     private static void ShowSearchCleared()
     {
         Expect(searchDialog?.IsOpen == true, "the search dialog did not survive the empty capture hold");
-        // Fix R9: switch the language — the index must follow it on its own (the cache keys on the language
-        // identity), and the expectations resolve in the current language.
+        // Switch language: the search cache keys on the language identity, so the index must follow on its own.
         searchLangSaved = LanguageDatabase.activeLanguage;
         LoadedLanguage other = LanguageDatabase.AllLoadedLanguages.FirstOrDefault(l => !ReferenceEquals(l, searchLangSaved));
         if (other != null)
@@ -259,7 +246,7 @@ public static partial class UiTour
             Log.Message($"[LivingWorld:ui] settings-search language swapped to {other.folderName}");
         }
         else Log.Message("[LivingWorld:ui] settings-search language check skipped: only one language loaded");
-        // Fix R9: the clear goes through the real button, so the production clear handler must be there to act on it.
+        // The clear click rides the real button result, so the production clear handler must act on it.
         searchClickClear = true;
         searchPhase = SearchClearedStep;
         ExpectTraceRepaint(searchDialog, visible => SearchRowsMatch(SearchClearedStep, visible));
@@ -281,14 +268,13 @@ public static partial class UiTour
         Log.Message($"[LivingWorld:ui] settings-search cleanup drawn={searchDrawn.Count} rects={searchRects.Count} typed={searchTypeInjections} cleared={searchClearInjections}");
     }
 
-    // The expected rows of a phase: the independent witness literals, the production helpers' texts for the reason and
-    // the note (their correctness is the settings plan's job; here the window must draw exactly what they say).
+    // Expected rows per phase: witness literals plus the production helpers' texts; here the window must draw
+    // exactly what the helpers return (their correctness is the settings plan's job).
     private static List<string> SearchExpected(string phase)
     {
         var expected = new List<string> { "LW_Settings_Search".Translate().Resolve() };
-        if (phase != SearchClearedStep) expected.Add("LW_Settings_SearchClear".Translate().Resolve()); // the clear button only draws while a query is set
-        // F5: the COMPLETE displayed note — multiline when known adapter limitations join it (the settings plan
-        // checks the wiring; here the window must draw exactly what the helper returns).
+        // the clear button only draws while a query is set The complete displayed note, multiline when known adapter limitations join it.
+        if (phase != SearchClearedStep) expected.Add("LW_Settings_SearchClear".Translate().Resolve());
         string note = SettingsSearch.IntegrationNote(IncompatibleMods.Lines());
         if (note != null) expected.Add(note);
         var (ideology, biotech, classic) = SettingsSearch.WindowFlags();
@@ -318,8 +304,7 @@ public static partial class UiTour
         return expected.Where(e => e != null).ToList();
     }
 
-    // Fix R9: every drawn control's rect is a real, reachable one (grouped and direct alike): positive size and
-    // within the measured scroll content (settingsHeight) — nothing clipped away or unreachable on repaint.
+    // Every drawn rect must be positive-size and within the measured scroll content — nothing clipped or unreachable.
     private static bool SearchRectsValid()
     {
         if (searchRects.Count == 0) return false;
@@ -329,10 +314,8 @@ public static partial class UiTour
         return true;
     }
 
-    // Fix R5: every drawn checkbox control must be a searchable setting — a control whose key is not in the
-    // index vanishes under search even on an exact label match. The drawn side is the captured checkbox labels,
-    // the searchable side the production index's own resolved labels (the two independent halves of the review's
-    // "compare drawn controls against searchable keys").
+    // Every drawn checkbox must be a searchable setting: a control missing from the index vanishes under search.
+    // Drawn side = captured checkbox labels; searchable side = the production index's resolved labels.
     private static bool CheckboxesSearchable()
     {
         var searchable = new HashSet<string>(StringComparer.Ordinal);
@@ -363,21 +346,18 @@ public static partial class UiTour
         }
         if (phase == SearchExactLabelStep)
         {
-            // R5: the exact-label query keeps its own row; a non-matching row stays out.
+            // The exact-label query keeps its own row; a non-matching row stays out.
             if (!drawn.Contains("LW_Settings_Frontier".Translate().Resolve())) return false;
             return !drawn.Contains("LW_Settings_Roads".Translate().Resolve());
         }
         if (phase == SearchEmptyStep)
         {
-            // Nothing matched: not one toggle row of the whole inventory is drawn.
             foreach (string key in SearchToggleKeys)
                 if (drawn.Contains(key.Translate().Resolve()) || drawn.Contains(SettingsSearch.LabelOf(key))) return false;
             return true;
         }
-        // Cleared: the full toggle inventory is back.
         foreach (string key in SearchToggleKeys)
             if (!drawn.Contains(key.Translate().Resolve()) && !drawn.Contains(SettingsSearch.LabelOf(key))) return false;
-        // Fix R9: the direct controls (sliders, the search field) are drawn with reachable rectangles too.
         if (!searchRects.Any(r => r.kind == "slider") || !searchRects.Any(r => r.kind == "field")) return false;
         return !drawn.Contains(SettingsSearch.NoneText("qzxv-no-such-setting"));
     }
@@ -386,7 +366,7 @@ public static partial class UiTour
     {
         var visible = searchDrawn.ToList();
         bool ok = SearchRowsMatch(searchPhase, visible);
-        // Fix R9: the injected input must have fired through the real widgets — a broken typing or clear path fails here.
+        // The injection counters prove the typed text and clear click went through the real widgets.
         if (ok && searchPhase == SearchFilteredStep) ok = searchTypeInjections >= 1;
         if (ok && searchPhase == SearchLabelMatchStep) ok = searchTypeInjections >= 2;
         if (ok && searchPhase == SearchExactLabelStep) ok = searchTypeInjections >= 3;

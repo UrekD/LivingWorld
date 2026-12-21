@@ -7,10 +7,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Soft integration with World Tech Level (m00nl1ght.worldtechlevel; specs/compat-wave-d.md decision 7), by reflection and resolved lazily (the mod loads late, through
-    /// LunarLoader): the world's level caps what factions learn and what Living World hands out by def: raiders' upgraded weapons, new peoples, tribute goods, orders,
-    /// commissions and town xenotypes. Without the mod every cap is Archotech (none) and every filter lets everything through. A WTL member that does not resolve, or a
-    /// WTL call that throws, leaves no cap, with one warning.
+    /// World Tech Level caps what factions learn and what Living World hands out by def; resolved lazily because the mod
+    /// loads late (LunarLoader). Without the mod, and on any unresolved member or throw, every cap is Archotech (none), one warning.
     /// </summary>
     public static class WtlCompat
     {
@@ -27,14 +25,12 @@ namespace LivingWorld
         private static FieldInfo settingsField, filterWeaponsField, filterXenotypesField;
         private static FieldInfo weaponsValue, xenotypesValue;
 
-        /// <summary>The mod is in the active list (case-insensitive).</summary>
         public static bool Expected => ModsConfig.IsActive(PackageId);
 
         /// <summary>The mod is active and everything resolved (cached).</summary>
         public static bool Active => active ??= Resolve();
 
-        /// <summary>Fix N5: the cached resolution — null when never resolved. Reading this never resolves a
-        /// member (no discovery).</summary>
+        /// <summary>The cached resolution, null when never resolved; reading it never resolves a member (no discovery).</summary>
         internal static bool? CachedActive => active;
 
         /// <summary>The members that did not resolve (null when all did, or when the mod is not active).</summary>
@@ -104,10 +100,10 @@ namespace LivingWorld
             LWLog.Warning("World Tech Level's check threw, so nothing is capped: " + e.GetBaseException().Message);
         }
 
-        /// <summary>The world's current level (Archotech, no cap, without the mod).</summary>
+        /// <summary>The world's current level as the mod holds it.</summary>
         private static TechLevel Current => (TechLevel)currentProp.GetValue(null);
 
-        /// <summary>The level the faction's kind is held to: the world's level, or Archotech for a kind the mod excludes. Archotech without the mod and for no faction.</summary>
+        /// <summary>The level the faction's kind is held to (Archotech = no cap): the world's level, or Archotech for a kind the mod excludes.</summary>
         public static TechLevel Cap(Faction f) => Cap(f?.def);
 
         public static TechLevel Cap(FactionDef d)
@@ -139,7 +135,6 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>A thing that may exist in the world: its level is within the world's.</summary>
         public static bool AllowsWorld(ThingDef d)
         {
             if (d == null || !Active) return true;
@@ -169,9 +164,7 @@ namespace LivingWorld
             }
         }
 
-        // ---- Tests ----
-
-        /// <summary>Tests: the world's level as the mod holds it (Archotech without it).</summary>
+        /// <summary>The world's level as the mod holds it (Archotech without it).</summary>
         internal static TechLevel World => Active ? Current : TechLevel.Archotech;
 
         /// <summary>Tests: sets the world's level; Dispose puts the old one back.</summary>
@@ -190,8 +183,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Tests: kinds the mod does not cap (its "excluded factions" setting, in memory only; <see cref="Cap(FactionDef)"/> reads Archotech for them). The game creates the Empire and
-        /// the Traders Guild again whenever a save loads, whatever the world's generation filtered out, so a capped world holds them at Ultra and Spacer.
+        /// Tests: kinds the mod does not cap (its "excluded factions" setting, in memory only). The game recreates the
+        /// Empire and the Traders Guild on every save load, so a capped world holds them at Ultra and Spacer.
         /// </summary>
         internal static void TestExcludeFactions(params string[] defNames)
         {

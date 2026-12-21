@@ -22,10 +22,8 @@ namespace LivingWorld
     }
 
     /// <summary>
-    /// Merchants and visitors that reach the colony while a group of their enemies is on the map (vanilla's own rule for who may arrive,
-    /// <see cref="NeutralGroupIncidentUtility.AnyBlockingHostileLord"/>) wait outside for up to a day, and come in when the way is clear or go home
-    /// (specs/arrivals.md). Play only: nothing here runs in the world's history, draws a number or takes an id. The state lives on the party
-    /// (<see cref="WorldParty.holdState"/> and its four siblings); the workers ask <see cref="Gate"/> at arrival and act on its answer.
+    /// Merchants and visitors that reach the colony while a group of their enemies is on the map (vanilla's own rule for who may arrive) wait outside
+    /// for up to a day, and come in when the way is clear or go home. Play only: nothing here runs in the world's history, draws a number or takes an id.
     /// </summary>
     public static class ArrivalHolds
     {

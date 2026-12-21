@@ -11,12 +11,7 @@ using static LivingWorld.Testing.MovementChecks;
 
 namespace LivingWorld.Testing;
 
-/// <summary>
-/// The v3 icon steps (focused or full): every step stages its own scene and asserts the production icons before the shot.
-/// "icons-v3-assets" checks the installed set, the overlay menu glyphs, the legend headers and the handover default without
-/// staging; the town, overlay-menu, movement-legend and stranded-party steps stage their surface, assert it and leave it for
-/// the screenshot. The held-town fixture is released by the framework when the stranded step begins (full runs).
-/// </summary>
+/// <summary>The v3 icon steps: each stages its own scene and asserts the production icons before the shot.</summary>
 public static partial class UiTour
 {
     private static WorldParty strandedParty;
@@ -45,8 +40,8 @@ public static partial class UiTour
         Log.Message(IconsV3Tag + "assets step done");
     }
 
-    /// <summary>The town row: hold the nearest eligible town the way the hold-dialog and tributary-tab steps do (assault, Hold
-    /// option, transfer ticks), then select it so the gizmo row and the selection-dependent commands are live for the shot.</summary>
+    /// <summary>Hold the nearest eligible town and select it so the gizmo row and selection-dependent commands are live for the
+    /// shot.</summary>
     private static void IconsV3TownStep()
     {
         if (LongEventHandler.AnyEventNowOrWaiting)
@@ -117,9 +112,7 @@ public static partial class UiTour
         Log.Message(IconsV3Tag + $"movement legend: mode {WorldOverlayMode.Movement}, layer {(PlanetLayer.Selected is PlanetLayer l ? l.ToString() : "none")}, legend shown {OverlayLegend.Visible(WorldOverlayMode.Movement)}");
     }
 
-    /// <summary>A player envoy that cannot travel and carries a passenger: the recover-passengers command (BringHome) is the
-    /// only way to get them home. Staged by hand (launch, a generated pawn into the stock, the arrival worker marked done),
-    /// paused for the shot; the framework never saves the tour, so the party stays.</summary>
+    /// <summary>Stage a stranded envoy carrying a passenger (BringHome is the only way home) and pause for the shot.</summary>
     private static void IconsV3StrandedStep()
     {
         if (LongEventHandler.AnyEventNowOrWaiting)

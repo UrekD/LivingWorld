@@ -8,10 +8,8 @@ using Verse.Grammar;
 namespace LivingWorld
 {
     /// <summary>
-    /// Names of the factions Living World makes (<see cref="Rebellion.CreateFaction"/>) never fail. Vanilla tries 150 times for a name nobody holds, then logs
-    /// "Could not get new name" and hands back the duplicate: a faction kind with one fixed name (VFE Classical's republics) does that for every second faction of
-    /// its kind, and a small deity pool does it for ideologies. Inside <see cref="Scope"/> the same tries run in the same order (so every draw stays vanilla's),
-    /// without the error; <see cref="EnsureUnique"/> then numbers what is still a duplicate ("Western Republic 2").
+    /// Faction names Living World makes never fail: vanilla gives up after 150 tries and hands back a duplicate. Inside
+    /// Scope the same tries run in the same order (draws stay vanilla's) without the error; EnsureUnique numbers duplicates.
     /// </summary>
     public static class FactionNaming
     {
@@ -45,8 +43,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// A faction whose name is taken by another visible faction (vanilla's set, ordinal) is numbered: "Name 2", "Name 3", the first free one. A faction with no name (or an
-        /// empty one) gets its kind's label, numbered the same way when that is taken. A name nobody else holds stays.
+        /// A faction whose name is taken by another visible faction (vanilla's set, ordinal) is numbered: "Name 2", "Name 3",
+        /// the first free one. A faction with no name gets its kind's label, numbered the same way.
         /// </summary>
         public static void EnsureUnique(Faction f)
         {
@@ -72,8 +70,8 @@ namespace LivingWorld
         private static bool capLogged;
 
         /// <summary>
-        /// The name with one trailing " number" taken off, then the first of "name 2", "name 3", … the predicate accepts, up to <paramref name="limit"/>. A caller whose names
-        /// come from a finite set passes its size plus two, which always reaches a free one; the default cap is for a validator that may reject everything (one error, the stem is returned).
+        /// The name with one trailing " number" taken off, then the first of "name 2", "name 3", … the predicate accepts, up
+        /// to <paramref name="limit"/> (a finite-set caller passes its size plus two; the default suits a validator that may reject everything).
         /// </summary>
         internal static string Numbered(string name, Predicate<string> free, int limit = NumberedCap)
         {

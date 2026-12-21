@@ -185,7 +185,7 @@ namespace LivingWorld
 
         internal static void ExitPlayerRaze(int previous) => playerRazeTownId = previous;
 
-        /// <summary>Why this death is not the colony's destruction of a parent's town (null: act). A figure never dies on a town map in v1: the scope is the cause.</summary>
+        /// <summary>Why this death is not the colony's destruction of a parent's town (null: act). A figure never dies on a town map: the scope is the cause.</summary>
         internal static string KinFellSkipReason(Figure f, Pawn p)
         {
             if (f.role != FigureRole.Kin) return "role";

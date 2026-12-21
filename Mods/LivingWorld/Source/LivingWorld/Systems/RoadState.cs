@@ -112,7 +112,7 @@ namespace LivingWorld
         /// <summary>When the next contract may be offered (<see cref="FactionState.Never"/>: the first search only sets the grace).</summary>
         public int nextContractTick = FactionState.Never;
 
-        /// <summary>v0.4 followups F: the dated road history under its own key; empty for an old save and a new game alike.</summary>
+        /// <summary>The dated road history under its own key; empty for an old save and a new game alike.</summary>
         internal List<RoadDay> history = new List<RoadDay>();
 
         /// <summary>Rebuilt in PostLoadInit; keeps <see cref="RoadHistory.Note"/> at one lookup per write.</summary>
@@ -120,7 +120,7 @@ namespace LivingWorld
         internal Dictionary<(long pair, int day), RoadDay> historyIndex = new Dictionary<(long pair, int day), RoadDay>();
 
         /// <summary>
-        /// Pairs admitted per day, rebuilt with <see cref="historyIndex"/>: v0.4 15 keeps the day's admission count here so a
+        /// Pairs admitted per day, rebuilt with <see cref="historyIndex"/>: the day's admission count is kept here so a
         /// write never scans the row list to find out whether the day is full.
         /// </summary>
         [Unsaved]

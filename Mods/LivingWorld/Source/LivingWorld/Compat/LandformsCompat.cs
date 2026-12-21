@@ -8,9 +8,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Soft integration with Geological Landforms (m00nl1ght.geologicallandforms): a landform lists the incident workers it keeps away by exact worker type
-    /// (<c>NodeUIMapIncidents.CanHaveIncidentNow</c>), and Living World's workers are subclasses of vanilla's, which never match. The check is handed the
-    /// vanilla twin of a worker declared in this assembly instead, so a landform that keeps traders or visitors away keeps ours away too.
+    /// Geological Landforms keeps incident workers away by exact type, and our workers are subclasses of vanilla's, so
+    /// CanHaveIncidentNow is handed the vanilla twin of our workers — a landform that keeps traders away keeps ours away too.
     /// </summary>
     public static class LandformsCompat
     {
@@ -21,13 +20,12 @@ namespace LivingWorld
         private static MethodBase canHaveIncidentNow;
         private static readonly Dictionary<(Type, IncidentDef), IncidentWorker> twins = new Dictionary<(Type, IncidentDef), IncidentWorker>();
 
-        /// <summary>The mod is in the active list (case-insensitive).</summary>
         public static bool Expected => ModsConfig.IsActive(PackageId);
 
-        /// <summary>The mod is active and the member this integration patches resolved (cached).</summary>
+        /// <summary>Active and the patched member resolved (cached).</summary>
         public static bool Active => active ??= Resolve();
 
-        /// <summary>The members that did not resolve (null when all did, or when the mod is not active).</summary>
+        /// <summary>The members that did not resolve; null when all did or the mod is not active.</summary>
         internal static string Missing
         {
             get
@@ -45,7 +43,7 @@ namespace LivingWorld
             if (!Expected) return false;
             Type node = AccessTools.TypeByName("GeologicalLandforms.GraphEditor.NodeUIMapIncidents");
             canHaveIncidentNow = node == null ? null : AccessTools.DeclaredMethod(node, "CanHaveIncidentNow", new[] { typeof(IncidentWorker) });
-            // Our patch binds the parameter by name (ref IncidentWorker worker): a rename upstream would make the patch throw while the adapter read as ready.
+            // The patch binds the parameter by name; an upstream rename would make it throw while the adapter read as ready.
             if (canHaveIncidentNow != null && canHaveIncidentNow.GetParameters()[0].Name != "worker") canHaveIncidentNow = null;
             if (canHaveIncidentNow != null) return true;
             missing = node == null ? "GeologicalLandforms.GraphEditor.NodeUIMapIncidents" : "NodeUIMapIncidents.CanHaveIncidentNow(IncidentWorker worker)";
@@ -53,7 +51,7 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>The first ancestor of the type (the type itself when it is not ours) that is not declared in this assembly.</summary>
+        /// <summary>The first ancestor not declared in this assembly (the type itself when it is not ours).</summary>
         internal static Type TwinType(Type t)
         {
             Assembly ours = typeof(LandformsCompat).Assembly;
@@ -82,7 +80,6 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>Geological Landforms' incident filter, asked about the vanilla twin of our workers.</summary>
     [HarmonyPatch]
     public static class Patch_GL_CanHaveIncidentNow
     {

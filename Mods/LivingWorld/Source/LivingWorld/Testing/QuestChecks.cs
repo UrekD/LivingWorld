@@ -11,13 +11,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Plan "commissions", the trade request half (Q0-Q8; specs/quests.md): the patches are in place; towns that lack something weigh more in the town
-    /// pick and a request asks for what they lack; the picks agree with vanilla's own acceptance; a failure in our part leaves vanilla's values;
-    /// filling a request restocks the town; with the setting off everything is vanilla. A test-only rig makes the set of items vanilla accepts exactly
-    /// known (two defs of each requestable commodity), so the cases do not depend on what the colony's map can make. Run from
-    /// <see cref="CommissionChecks.Run"/> after the handover cases; its problems go into that list.
-    /// </summary>
+    /// <summary>Plan "commissions" (trade requests): short towns weigh more in the pick, picks agree with vanilla's acceptance, our
+    /// failures leave vanilla's values, and with the setting off everything is vanilla.</summary>
     public static class QuestChecks
     {
         internal const int CasesTotal = 9;
@@ -56,8 +51,6 @@ namespace LivingWorld.Testing
 
         private static void Expect(bool ok, string what) => CommissionChecks.Expect(ok, what);
 
-        // ---- Fixtures ----
-
         private static Slate TownSlate()
         {
             var slate = new Slate();
@@ -74,7 +67,8 @@ namespace LivingWorld.Testing
 
         private static (uint seed, uint iterations) RandState() => ((uint)randSeed.GetValue(null), (uint)randIterations.GetValue(null));
 
-        /// <summary>The town node's TestRun under a seed: success, the stored town (null when it failed) and Rand's state right after.</summary>
+        /// <summary>The town node's TestRun under a seed: success, the stored town (null when it failed) and Rand's state right
+        /// after.</summary>
         private static bool RunTown(int seed, out Settlement picked, out (uint seed, uint iterations) rand)
         {
             Rand.PushState(seed);
@@ -145,7 +139,8 @@ namespace LivingWorld.Testing
             return life.PriceFactor(c) >= Tuning.T.questShortAt + 0.5f;
         }
 
-        /// <summary>Every settlement but the kept ones gets a live trade request, so the town pick cannot choose it. Returns the action that puts them back.</summary>
+        /// <summary>Every settlement but the kept ones gets a live trade request, so the town pick cannot choose it; returns the action
+        /// that puts them back.</summary>
         private static Action Exclude(Func<Settlement, bool> keep)
         {
             var back = new List<Action>();
@@ -167,7 +162,8 @@ namespace LivingWorld.Testing
             return all;
         }
 
-        /// <summary>Both sides' standing with the colony at goodwill 0 (away from the thresholds a goodwill reward could cross); the action puts them back.</summary>
+        /// <summary>Both sides' standing with the colony at goodwill 0 (away from the thresholds a goodwill reward could cross); the action
+        /// puts them back.</summary>
         private static Action ZeroGoodwill(Faction f)
         {
             Faction player = Faction.OfPlayer;
@@ -185,7 +181,8 @@ namespace LivingWorld.Testing
             return back;
         }
 
-        /// <summary>Two defs of each requestable commodity that vanilla's validator accepts up to the map (a commission good first), in def order.</summary>
+        /// <summary>Two defs of each requestable commodity that vanilla's validator accepts up to the map (a commission good first), in def
+        /// order.</summary>
         private static HashSet<ThingDef> BuildRig(out int commodities)
         {
             List<ThingDef> dont = itemNode.dontRequest.GetValue(new Slate()) ?? new List<ThingDef>();
@@ -205,8 +202,6 @@ namespace LivingWorld.Testing
 
         private static List<CommodityDef> RigCommodities() =>
             Rig.Select(Commodities.Of).Where(c => c != null).Distinct().OrderBy(c => c.index).ToList();
-
-        // ---- The run ----
 
         internal static void Run()
         {
@@ -261,7 +256,6 @@ namespace LivingWorld.Testing
                 }
                 int commissionsRaised() => comp.chronicle.entries.Count(e => e.defName == "LW_TradeRequestFilled");
 
-                // Q0 ready.
                 {
                     MethodBase[] targets = { TradeRequests.TownPickMethod, TradeRequests.ItemRunMethod, TradeRequests.ItemTestRunMethod, TradeRequests.ThingPickMethod, TradeRequests.TownValidator, TradeRequests.ThingValidator, TradeRequests.FulfillMethod };
                     Expect(targets.All(m => m != null), "Q0: a vanilla target was not found (a validator or Fulfill)");
@@ -269,9 +263,8 @@ namespace LivingWorld.Testing
                         if (m != null) Expect(Harmony.GetPatchInfo(m)?.Owners.Contains(LivingWorldStartup.HarmonyId) == true, $"Q0: {m.DeclaringType?.Name}.{m.Name} is not patched by Living World");
                     Expect(TradeRequests.Nodes.Count == 2, $"Q0: {TradeRequests.Nodes.Count} TradeRequest nodes found of 2");
                     Expect(TradeRequests.TownVar == "settlement", $"Q0: the town variable is '{TradeRequests.TownVar}'");
-                    // Vanilla's map-independent tests written out again here (not through PassesBaseFilter): per def, and then as the commodities they map to, without drugs
-                    // (a DLC's serums map to drugs and pass these tests, but nothing makes them, so a request for them is never made) and without the essential ones.
-                    // The def-level comparison is what catches a dropped test whose defs all map to commodities that are left out anyway.
+                    // Vanilla's map-independent tests rewritten here (not via PassesBaseFilter) at def level — which catches a dropped
+                    // test — and per commodity, without drugs (a DLC's serums pass pre-map, never requested) and essentials.
                     bool Vanilla(ThingDef td) => !(td.BaseMarketValue / td.BaseMass < 5f) && td.alwaysHaulable && !(td.GetCompProperties<CompProperties_Rottable>()?.daysToRotStart < 10f)
                         && !(td.ingestible?.HumanEdible ?? false) && td != ThingDefOf.Silver && td.PlayerAcquirable;
                     List<string> filterDiffers = ThingSetMakerUtility.allGeneratableItems.Where(d => TradeRequests.PassesBaseFilter(d) != Vanilla(d)).Select(d => d.defName).ToList();
@@ -283,7 +276,6 @@ namespace LivingWorld.Testing
                     Expect(t.questShortAt >= 1f && t.questTownWeight >= 0f && t.questFame >= 0f && t.questFame <= 1f, "Q0: a quest tuning field is out of range");
                     CasesDone++;
                 }
-                // Q1 G: only the TradeRequest nodes.
                 {
                     if (T != null && star != null) ShortT();
                     var otherTown = new QuestNode_GetNearbySettlement { maxTileDistance = 32f, storeAs = "x", canBeSpace = false };
@@ -307,7 +299,6 @@ namespace LivingWorld.Testing
                     return;
                 }
 
-                // Q2 short towns weigh more.
                 {
                     Neutralize();
                     Expect(candidates.Where(IsLw).All(s => Mathf.Abs(TradeRequests.TownWeight(s, origin) - 1f) < 1e-6f), "Q2: a neutral town weighs more than 1");
@@ -315,7 +306,7 @@ namespace LivingWorld.Testing
                     float w = 1f + Tuning.T.questTownWeight * (lifeT.PriceFactor(star) - Tuning.T.questShortAt);
                     Expect(Mathf.Abs(TradeRequests.TownWeight(T, origin) - w) < 1e-4f, $"Q2: the short town weighs {TradeRequests.TownWeight(T, origin)} of {w}");
                     Expect(TradeRequests.TownWeight(T, PlanetTile.Invalid) == 1f, "Q2: a town weighs more than 1 from an origin it cannot be reached from");
-                    // The rule behind the weights is vanilla's own: per town on the origin's layer, Feasible agrees with the duration node's "no offer" (-1), which draws, so under a pushed state.
+                    // Feasible must agree with the duration node's own rule (-1 = no offer); its draw needs a pushed Rand state.
                     int agree = 0, infeasible = 0;
                     var disagree = new List<string>();
                     foreach (Settlement s in Find.WorldObjects.SettlementBases)
@@ -338,7 +329,7 @@ namespace LivingWorld.Testing
                     }
                     Expect(disagree.Count == 0, $"Q2: Feasible differs from the duration node's own rule for {disagree.Count} towns ({string.Join(", ", disagree.Take(5))}; {agree} agree, {infeasible} unreachable in time)");
                     Log.Message($"[LivingWorld:test] quests: Q2 feasibility agrees for {agree} towns, {infeasible} of them too far");
-                    // Drugs (dropped by name: with a DLC some defs of it pass vanilla's tests before the map, none can pass the one that follows): short of them alone, a town weighs 1.
+                    // Drugs are never requested (DLC defs pass the pre-map test, none the next): short of them alone, a town weighs 1.
                     CommodityDef never = Commodities.All.FirstOrDefault(c => c.defName == "LW_Drugs");
                     Settlement neverTown = candidates.FirstOrDefault(s => s != T && IsLw(s) && TradeRequests.Feasible(origin, s)) ?? U;
                     if (neverTown != null && never != null)
@@ -348,8 +339,8 @@ namespace LivingWorld.Testing
                         Expect(TradeRequests.TownWeight(neverTown, origin) == 1f, $"Q2: a town short of {never.defName} only (never requested) weighs more than 1");
                     }
                     else CommissionChecks.problems.Add($"commissions: Q2: fixture: no commodity a request cannot ask for ({never?.defName}) or no second town ({neverTown != null})");
-                    // The spec asks for p >= 3/n, which no fixture with three candidates or fewer can meet; the fixture needs power instead: what the weights guarantee
-                    // (three sigma under p) must stand clear of what vanilla's uniform pick would reach (four sigma over 1/n).
+                    // The fixture needs power: the guaranteed bound (three sigma under p) must clear what a uniform pick reaches (four
+                    // sigma over 1/n).
                     int n = candidates.Count;
                     float p = w / (w + n - 1);
                     double bound = 60 * p - 3 * Math.Sqrt(60 * p * (1 - p));
@@ -363,7 +354,6 @@ namespace LivingWorld.Testing
                     CasesDone++;
                 }
 
-                // Q3 the short commodity.
                 {
                     ShortT();
                     TradeRequests.LastThings.Clear();
@@ -387,7 +377,6 @@ namespace LivingWorld.Testing
                     CasesDone++;
                 }
 
-                // Q4 agreement and the neutral cases.
                 {
                     ShortT();
                     int mismatches = 0, outside = 0;
@@ -407,7 +396,6 @@ namespace LivingWorld.Testing
                     }
                     Expect(mismatches == 0, $"Q4a: the nodes' success differed from vanilla's in {mismatches} of 20 seeds");
                     Expect(outside == 0, $"Q4a: a pick was outside the set vanilla accepted in {outside} of 20 seeds");
-                    // (b) every town has a live request: nothing to pick, on or off.
                     Action release = Exclude(_ => false);
                     int picks = TradeRequests.StatTownPicks;
                     bool onB = RunTown(6000, out Settlement pickedB, out _);
@@ -416,7 +404,6 @@ namespace LivingWorld.Testing
                     settings.questsReadWorld = true;
                     Expect(!onB && !offB && pickedB == null && TradeRequests.StatTownPicks == picks, $"Q4b: with every town excluded the pick succeeded (on {onB}, off {offB}, picks +{TradeRequests.StatTownPicks - picks})");
                     release();
-                    // (c) nothing vanilla accepts.
                     HashSet<ThingDef> rig = Rig;
                     Rig = new HashSet<ThingDef>();
                     int thingPicks = TradeRequests.StatThingPicks;
@@ -426,7 +413,6 @@ namespace LivingWorld.Testing
                     settings.questsReadWorld = true;
                     Rig = rig;
                     Expect(!onC && !offC && TradeRequests.StatThingPicks == thingPicks, $"Q4c: with nothing accepted the item pick succeeded (on {onC}, off {offC}, picks +{TradeRequests.StatThingPicks - thingPicks})");
-                    // (d) nothing is short: no draw, the same Rand state as off.
                     Neutralize();
                     picks = TradeRequests.StatTownPicks;
                     thingPicks = TradeRequests.StatThingPicks;
@@ -438,7 +424,6 @@ namespace LivingWorld.Testing
                     settings.questsReadWorld = true;
                     Expect(TradeRequests.StatTownPicks == picks && TradeRequests.StatThingPicks == thingPicks, "Q4d: with nothing short a pick was counted");
                     Expect(townOn == townOff && itemOn == itemOff, $"Q4d: with nothing short Rand moved differently from vanilla's (town {townOn} vs {townOff}, item {itemOn} vs {itemOff})");
-                    // (e) a single candidate.
                     ShortT();
                     release = Exclude(s => s == T);
                     picks = TradeRequests.StatTownPicks;
@@ -451,7 +436,6 @@ namespace LivingWorld.Testing
                     CasesDone++;
                 }
 
-                // Q5 the generation path.
                 {
                     ShortT();
                     int picks = TradeRequests.StatTownPicks, errorsBefore = AutoTest.ErrorCount, atT = 0;
@@ -494,7 +478,6 @@ namespace LivingWorld.Testing
                     CasesDone++;
                 }
 
-                // Q6 failures.
                 {
                     ShortT();
                     settings.questsReadWorld = false;
@@ -517,7 +500,6 @@ namespace LivingWorld.Testing
                     while (AutoTest.FirstErrors.Count > firstBefore) AutoTest.FirstErrors.RemoveAt(AutoTest.FirstErrors.Count - 1);
                     Expect(onOk == offOk && onPicked == offPicked, $"Q6a: a failing weight changed the result (ok {onOk} vs {offOk}, town {onPicked?.Label} vs {offPicked?.Label})");
                     Expect(got == 1, $"Q6a: a failing weight logged {got} errors, expected exactly 1");
-                    // (b) a failure inside vanilla's own selector.
                     errorsBefore = AutoTest.ErrorCount;
                     firstBefore = AutoTest.FirstErrors.Count;
                     TradeRequests.TestThrowValidator = true;
@@ -545,7 +527,6 @@ namespace LivingWorld.Testing
                     CasesDone++;
                 }
 
-                // Q7 a real quest, filled.
                 {
                     ShortT();
                     Action release = Exclude(s => s == T);
@@ -561,7 +542,7 @@ namespace LivingWorld.Testing
                         int count = part.requestedCount;
                         Expect(part.settlement == T && Commodities.Of(def) == star && count == TradeRequests.RequestCount(def) && part.requestDuration > 0,
                             $"Q7: the request is {count} {def} at {part.settlement?.Label} (commodity {Commodities.Of(def)?.defName}, vanilla's count {TradeRequests.RequestCount(def)}, duration {part.requestDuration})");
-                        // Choose the reward as the quest window does (accepting with a choice open is a vanilla error).
+                        // Choose rewards as the quest window does: accepting with a choice open is a vanilla error.
                         foreach (QuestPart_Choice choice in quest.PartsListForReading.OfType<QuestPart_Choice>().ToList())
                             if (choice.choices.Count > 0 && !choice.choiceUsed) choice.Choose(choice.choices[0]);
                         quest.Accept(null);
@@ -602,7 +583,6 @@ namespace LivingWorld.Testing
                             Expect(Faction.OfPlayer.RelationWith(T.Faction).baseGoodwill - goodwillBefore >= 12, $"Q7: vanilla's goodwill was {Faction.OfPlayer.RelationWith(T.Faction).baseGoodwill - goodwillBefore} of at least 12");
                             Expect(quest.State == QuestState.EndedSuccess && !request.ActiveRequest, $"Q7: the quest is {quest.State} and the request {(request.ActiveRequest ? "still" : "no longer")} active");
                             Expect(AutoTest.ErrorCount == errorsBefore, $"Q7: {AutoTest.ErrorCount - errorsBefore} errors were logged filling the request");
-                            // (b) a second call on the inactive request with nothing to give.
                             Caravan empty = CommissionChecks.TownCaravan(T);
                             if (empty != null)
                             {
@@ -612,7 +592,8 @@ namespace LivingWorld.Testing
                                 TradeRequests.FulfillMethod.Invoke(request, new object[] { empty });
                                 Expect(lifeT.Stock(c) == stock && commissionsRaised() == filled, "Q7b: filling an inactive request with nothing in the caravan restocked the town");
                             }
-                            // Beyond the spec: vanilla's Fulfill does not ask again whether the request is live, so it takes what a caravan holds; the town must still get no receipt.
+                            // Vanilla's Fulfill does not re-check whether the request is live, so it takes what a caravan holds; the town
+                            // still gets no receipt.
                             Caravan holding = CommissionChecks.TownCaravan(T, (def, 2));
                             if (holding != null)
                             {
@@ -624,7 +605,6 @@ namespace LivingWorld.Testing
                             }
                             goodwill();
                         }
-                        // (c) a synthetic request at a second town: a caravan with fewer than the count.
                         if (U != null)
                         {
                             Neutral(Life(U));
@@ -632,8 +612,8 @@ namespace LivingWorld.Testing
                             (float stock, float units, int filled) result = Synthetic(U, def, 5, 3, caravans);
                             Expect(Mathf.Abs(result.stock - result.units) < 1e-3f && result.units > 0f, $"Q7c: a request for 5 with 3 given restocked {result.stock} of {result.units}");
                             Expect(result.filled == 1, $"Q7c: {result.filled} entries for one filled request");
-                            // (d) the quest's reward lands in the caravan before Fulfill returns and holds the same def (a market value filler can be gold, uranium...): the receipt is
-                            // for what the town was given, however much the caravan holds afterwards (as much as before, here).
+                            // A reward can land in the caravan before Fulfill returns (a market-value filler can be gold); the receipt
+                            // covers only what the town was given.
                             Neutral(Life(U));
                             (float stock, float units, int filled) rewarded = Synthetic(U, def, 5, 5, caravans, reward: 5, quests: quests);
                             Expect(Mathf.Abs(rewarded.stock - rewarded.units) < 1e-3f && rewarded.units > 0f, $"Q7d: a request for 5 filled by 5 with 5 of the same def given back restocked {rewarded.stock} of {rewarded.units}");
@@ -646,7 +626,6 @@ namespace LivingWorld.Testing
                     CasesDone++;
                 }
 
-                // Q8 off is vanilla.
                 {
                     ShortT();
                     ThingDef genDef = null;
@@ -656,7 +635,6 @@ namespace LivingWorld.Testing
                         Neutral(Life(U));
                         CommodityDef some = Commodities.Of(Rig.First());
                         Action goodwillU = ZeroGoodwill(U.Faction);
-                        // The setting off: the town pick, the item pick and a fulfilment are vanilla.
                         settings.questsReadWorld = false;
                         TradeRequests.LastTownIds.Clear();
                         int picks = TradeRequests.StatTownPicks, thingPicks = TradeRequests.StatThingPicks;
@@ -680,12 +658,11 @@ namespace LivingWorld.Testing
                         foreach (KeyValuePair<Settlement, List<string>> kv in tags) kv.Key.questTags = kv.Value?.ToList();
                         (float stock, float units, int filled) off = Synthetic(U, genDef, genCount, genCount, caravans);
                         Expect(off.stock == 0f && off.filled == 0, $"Q8: with the setting off a fulfilment restocked {off.stock} or recorded {off.filled} entries");
-                        // The economy off: no receipt either.
                         settings.questsReadWorld = true;
                         settings.simulateEconomy = false;
                         (float stock, float units, int filled) noEconomy = Synthetic(U, genDef, genCount, genCount, caravans);
                         Expect(noEconomy.stock == 0f && noEconomy.filled == 0, $"Q8: with the economy off a fulfilment restocked {noEconomy.stock} or recorded {noEconomy.filled} entries");
-                        // Back on: the request generated while off is paid like any other (no generation-time state is needed).
+                        // Back on: a request generated while off is paid like any other (no generation-time state is needed).
                         settings.simulateEconomy = true;
                         (float stock, float units, int filled) on = Synthetic(U, genDef, genCount, genCount, caravans);
                         Expect(Mathf.Abs(on.stock - on.units) < 1e-3f && on.units > 0f && on.filled == 1, $"Q8: a request generated with the setting off restocked {on.stock} of {on.units} ({on.filled} entries) once it was back on");
@@ -693,10 +670,9 @@ namespace LivingWorld.Testing
                         if (some == null) CommissionChecks.problems.Add("commissions: Q8: fixture: the rig holds a thing that does not trade");
                     }
                     else CommissionChecks.problems.Add("commissions: Q8: fixture: no second town with a trade request");
-                    // Nothing for no town and for the colony's own settlement, and no error.
                     int filledBefore = commissionsRaised(), fulfilled = TradeRequests.StatFulfilled, errorsBefore = AutoTest.ErrorCount;
                     ThingDef any = genDef ?? Rig.First();
-                    // The receipt has its own gate, apart from the patch's: called directly with the setting off, nothing happens at a simulated town.
+                    // The receipt has its own gate, apart from the patch's: a direct call with the setting off does nothing.
                     if (U != null)
                     {
                         settings.questsReadWorld = false;
@@ -734,10 +710,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// A request that exists only as comp fields (no quest) at a town, filled by a caravan holding <paramref name="given"/> of the thing:
-        /// the town's stock change, what that is worth for the units taken, and the entries recorded. The comp is put back as it was.
-        /// </summary>
+        /// <summary>A comp-fields-only request at a town filled by a caravan holding <paramref name="given"/> : the stock change, its
+        /// worth for the units taken and the entries recorded; the comp is put back.</summary>
         private static (float stock, float units, int filled) Synthetic(Settlement s, ThingDef def, int asked, int given, List<Caravan> caravans, int reward = 0, List<Quest> quests = null)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -750,7 +724,8 @@ namespace LivingWorld.Testing
             Caravan car = CommissionChecks.TownCaravan(s, (def, given));
             if (car == null) CommissionChecks.problems.Add("commissions: quests: fixture: no test colonist");
             else caravans.Add(car);
-            // A quest of its own that gives <reward> of the same def to the caravan when the town signals the request fulfilled (vanilla's order: the goods are destroyed, then the signal).
+            // A quest giving <reward> of the same def when the town signals fulfilled (vanilla's order: the goods are destroyed, then the
+            // signal).
             List<string> tagsWas = s.questTags?.ToList();
             if (reward > 0)
             {

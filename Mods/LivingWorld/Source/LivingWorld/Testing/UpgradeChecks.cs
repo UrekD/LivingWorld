@@ -13,12 +13,8 @@ using Verse;
 
 namespace LivingWorld.Testing;
 
-/// <summary>
-/// Plan "upgrade" (tools/upgrade-check.sh): a save an earlier release made (-livingworld-loadsave=name) is loaded from the main menu and played for the run's days with this
-/// build. The old save is read, never faked: what it held before is read from the save file itself (an old release logs none of it), what it holds after the load from the
-/// game. Each case logs <c>[LivingWorld:upgrade] PASS|FAIL|INFO name: detail</c>; the run's own error count, its borders and round-trip checks (WorldChecks) apply as in every plan,
-/// and the run saves and reloads halfway as always (the round trip with this build, after the upgrade).
-/// </summary>
+/// <summary>Plan "upgrade" (tools/upgrade-check.sh): a save an earlier release made is loaded from the main menu and played with this
+/// build; what the old save held is read from the save file itself, never faked.</summary>
 internal static partial class UpgradeChecks
 {
     internal const string Plan = "upgrade";
@@ -28,7 +24,8 @@ internal static partial class UpgradeChecks
 
     // What the save file held (read before the game loads it).
     private static bool haveBefore;
-    private static readonly Dictionary<int, int> leaderBefore = new(); // faction load id -> thing id number of its leader (factions that had one, not defeated)
+    private static readonly Dictionary<int, int> leaderBefore = new(); // faction load id -> thing id number of its leader (factions that
+    // had one, not defeated)
     private static readonly Dictionary<int, (string id, int num)> leaderCandidates = new();
     private static int partiesBefore;
     private static (int rebellion, int renewal) cooldownsBefore;
@@ -76,7 +73,8 @@ internal static partial class UpgradeChecks
         {
             Fail("read-save", $"the old save could not be read: {e.Message}");
         }
-        // Observation only: how many camp launches found no tile (Camps.TryLaunch returns false only then). The game counts none (StatNoTile is the band that arrived and found none).
+        // Observation only: how many camp launches found no tile (Camps.TryLaunch returns false only then). The game counts none
+        // (StatNoTile is the band that arrived and found none).
         var camps = new Harmony("urekd.livingworld.test.upgrade");
         camps.Patch(AccessTools.Method(typeof(Camps), "SpawnStep"),
             prefix: new HarmonyMethod(typeof(UpgradeChecks), nameof(SnapshotPityDay)),
@@ -97,7 +95,8 @@ internal static partial class UpgradeChecks
         else nearRefusals++;
     }
 
-    // ---- Logging -----------------------------------------------------------------------------------------------------------------------------------------
+    // ---- Logging
+    // -------------------------------------------------------------------------------------------------------------------------------------
 
     private static void Pass(string name, string detail) => LWLog.Message($"[LivingWorld:upgrade] PASS {name}: {detail}");
 
@@ -115,7 +114,8 @@ internal static partial class UpgradeChecks
         else Fail(name, detail);
     }
 
-    // ---- The old save and settings file, read as files ---------------------------------------------------------------------------------------------------
+    // ---- The old save and settings file, read as files
+    // ---------------------------------------------------------------------------------------------------
 
     private static void ReadSave(string name)
     {
@@ -136,13 +136,15 @@ internal static partial class UpgradeChecks
         {
             int loadId = int.TryParse(f.Element("loadID")?.Value, out int id) ? id : 0; // loadID 0 is not written
             string leader = f.Element("leader")?.Value;
-            bool defeated = string.Equals(f.Element("defeated")?.Value, "true", StringComparison.OrdinalIgnoreCase); // Scribe writes bool.ToString(): "True"
+            bool defeated = string.Equals(f.Element("defeated")?.Value, "true", StringComparison.OrdinalIgnoreCase); // Scribe writes
+            // bool.ToString(): "True"
             if (defeated || leader.NullOrEmpty() || leader == "null" || !leader.StartsWith("Thing_", StringComparison.Ordinal)) continue;
             int digits = leader.Length - 1;
             while (digits >= 0 && char.IsDigit(leader[digits])) digits--;
             if (int.TryParse(leader.Substring(digits + 1), out int thingId)) leaderCandidates[loadId] = (leader.Substring(6), thingId);
         }
-        // Only leaders alive in the save count as "before": a dead leader not yet replaced (or a fallen faction's) is not a ruler the load must keep.
+        // Only leaders alive in the save count as "before": a dead leader not yet replaced (or a fallen faction's) is not a ruler the load
+        // must keep.
         XElement pawnsDead = game.Element("world")?.Element("worldPawns")?.Element("pawnsDead");
         var deadIds = new HashSet<string>((pawnsDead?.Elements("li") ?? Enumerable.Empty<XElement>()).Select(e => e.Value.StartsWith("Thing_", StringComparison.Ordinal) ? e.Value.Substring(6) : e.Element("id")?.Value).Where(v => v != null));
         int deadLeaders = 0;
@@ -158,7 +160,8 @@ internal static partial class UpgradeChecks
         LWLog.Message($"[LivingWorld:upgrade] before (read from the save file): rulers={leaderBefore.Count} (dead leaders left out: {deadLeaders}) worldParties={partiesBefore}");
     }
 
-    /// <summary>The settings file the old release wrote, if there is one (a missing file is the player who never opened the settings: every key is its default).</summary>
+    /// <summary>The settings file the old release wrote, if there is one (a missing file is the player who never opened the settings: every
+    /// key is its default).</summary>
     private static void ReadSettingsFile()
     {
         settingsExpected = GenCommandLine.CommandLineArgPassed("livingworld-settings-expected");
@@ -174,7 +177,8 @@ internal static partial class UpgradeChecks
         LWLog.Message($"[LivingWorld:upgrade] settings file {Path.GetFileName(settingsFile)}: {keys.Length} keys; has worldTraffic={keys.Contains("worldTraffic")} banditCamps={keys.Contains("banditCamps")} npcVisitors={keys.Contains("npcVisitors")}");
     }
 
-    // ---- Right after the load (before the first tick) ----------------------------------------------------------------------------------------------------
+    // ---- Right after the load (before the first tick)
+    // ----------------------------------------------------------------------------------------------------
 
     private static void AtLoad()
     {
@@ -190,7 +194,8 @@ internal static partial class UpgradeChecks
         legendsAtLoad = comp.legends?.Count ?? 0;
         campEverAtLoad = comp.campEver;
         foreach (Caravan c in Find.WorldObjects.Caravans)
-            if (c.IsPlayerControlled) RoadChecks.ExemptCaravan(c); // the old run kept its road-test caravans out of ambushes by an in-memory list
+            if (c.IsPlayerControlled) RoadChecks.ExemptCaravan(c); // the old run kept its road-test caravans out of ambushes by an
+            // in-memory list
         launchedAtLoad = new Dictionary<string, int>(WorldParty.StatLaunchedBy);
         npcLaunchedAtLoad = NpcVisits.StatLaunched;
         campsAtLoad = Camps.StatSpawned;
@@ -201,12 +206,14 @@ internal static partial class UpgradeChecks
         rulerDeathsAtLoad = DeepTotals.RulerDeaths;
     }
 
-    /// <summary>The field a settings key names (the key is the field's name, except the overlay mode, saved as "overlayMode", and
-    /// the map detail preset, saved as "mapDetail" since v0.4.0).</summary>
+    /// <summary>The field a settings key names: the field's own name, except keys saved under another name (overlayMode,
+    /// mapDetail, relationMarks, relationMarksLast).</summary>
     private static FieldInfo SettingsField(string key) => typeof(LivingWorldSettings).GetField(key switch
     {
         "overlayMode" => nameof(LivingWorldSettings.overlayModeRaw),
         "mapDetail" => nameof(LivingWorldSettings.mapDetailRaw),
+        "relationMarks" => nameof(LivingWorldSettings.relationMarksRaw),
+        "relationMarksLast" => nameof(LivingWorldSettings.relationMarksLastRaw),
         _ => key,
     }, BindingFlags.Public | BindingFlags.Instance);
 
@@ -218,7 +225,8 @@ internal static partial class UpgradeChecks
         return Convert.ChangeType(text, t, System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    // Keys of the file are compared with what the game resolved; every other key must be the default of this build (the file keeps only what differs from it).
+    // Keys of the file are compared with what the game resolved; every other key must be the default of this build (the file keeps only
+    // what differs from it).
     private static void CheckSettings(LivingWorldComponent comp)
     {
         LivingWorldSettings s = LivingWorldMod.Stored;
@@ -250,7 +258,8 @@ internal static partial class UpgradeChecks
                 wrong.Add($"{key}: file value {e.Value} unreadable ({ex.GetType().Name})");
             }
         }
-        // Keys not in the file are this build's defaults, whatever they are (new keys such as worldTraffic, banditCamps, npcVisitors included). The overlay and the presentation keys the game keeps in step are left out.
+        // Keys not in the file are this build's defaults, whatever they are (new keys such as worldTraffic, banditCamps, npcVisitors
+        // included). The overlay and the presentation keys the game keeps in step are left out.
         LivingWorldSettings fresh = new();
         var skip = new HashSet<string> { nameof(LivingWorldSettings.showBorders), nameof(LivingWorldSettings.overlayModeRaw), nameof(LivingWorldSettings.overlayCommodity) };
         int defaults = 0;
@@ -263,7 +272,8 @@ internal static partial class UpgradeChecks
         Case("settings-values", wrong.Count == 0 && inEffect, $"{compared} file keys equal the game's value, {defaults} other keys are this build's default; Settings is Stored={inEffect}{(wrong.Count > 0 ? "; wrong: " + string.Join("; ", wrong) : "")}");
         if (dropped.Count > 0) Info("settings-dropped", $"dropped key, ignored on read: {string.Join(", ", dropped)} (this build has no such setting)");
         Info("settings-new", $"worldTraffic={s.worldTraffic} (factor {PartyBudget.TrafficFactor()}) banditCamps={s.banditCamps} npcVisitors={s.npcVisitors}");
-        // Deep history has no setting of its own: the years setting above and the tuning def, which carries the ruler death chances and the collapse numbers.
+        // Deep history has no setting of its own: the years setting above and the tuning def, which carries the ruler death chances and the
+        // collapse numbers.
         LivingWorldTuningDef t = Tuning.T;
         Case("settings-deephistory-tuning", t != null && t.rulerDeathAt55 > 0f && t.rulerDeathAt80 > 0f, $"rulerDeathMinAge={t?.rulerDeathMinAge} at55={t?.rulerDeathAt55} at80={t?.rulerDeathAt80} (no setting key: deep history rides on historyYears and the def)");
     }
@@ -295,7 +305,8 @@ internal static partial class UpgradeChecks
         {
             Pawn leader = f.leader;
             if (leader == null || leader.Dead) continue;
-            // The loaded list itself: the component's index is built at the first tick, and StateFor before that would make a second state for each faction.
+            // The loaded list itself: the component's index is built at the first tick, and StateFor before that would make a second state
+            // for each faction.
             FactionState fs = comp.factionStates.Find(x => x != null && x.factionId == f.loadID);
             if (fs == null) continue;
             float years = Rulers.AgeDays(fs, leader, SimClock.Now) / (float)GenDate.DaysPerYear;
@@ -313,7 +324,8 @@ internal static partial class UpgradeChecks
         Case("parties-load", haveBefore && partiesBefore > 0 && WorldParty.All.Count == partiesBefore && noKind == 0, $"before={partiesBefore} after={WorldParty.All.Count} withoutKind={noKind}");
     }
 
-    // ---- The first days ----------------------------------------------------------------------------------------------------------------------------------
+    // ---- The first days
+    // ----------------------------------------------------------------------------------------------------------------------------------
 
     private static readonly MethodInfo campSources = AccessTools.Method(typeof(Camps), "Sources");
 
@@ -389,7 +401,8 @@ internal static partial class UpgradeChecks
         Case("round-trip", roundTripBefore == after, roundTripBefore == after ? $"unchanged by the save and reload: {after}" : $"before [{roundTripBefore}] after [{after}]");
     }
 
-    /// <summary>What the save/load round trip of this build must keep, beyond WorldChecks' own snapshot: the rulers, the parties and the new state.</summary>
+    /// <summary>What the save/load round trip of this build must keep, beyond WorldChecks' own snapshot: the rulers, the parties and the
+    /// new state.</summary>
     private static string Snapshot()
     {
         LivingWorldComponent c = LivingWorldComponent.Instance;
@@ -398,7 +411,8 @@ internal static partial class UpgradeChecks
                $"states={c.factionStates.Count} rolls={c.factionStates.Count(s => s.rulerRollTick != FactionState.Never)} dark={c.factionStates.Count(s => s.darkAgeUntilTick != FactionState.Never)}";
     }
 
-    // ---- State sanity ------------------------------------------------------------------------------------------------------------------------------------
+    // ---- State sanity
+    // ------------------------------------------------------------------------------------------------------------------------------------
 
     /// <summary>A float or double anywhere in the object's public fields (arrays and lists of them too) that is NaN or infinite.</summary>
     private static IEnumerable<string> BadNumbers(object o, string label)
@@ -467,7 +481,8 @@ internal static partial class UpgradeChecks
             $"legends {legends.Count} (invalid {badRecords}), next id {comp.nextLegendId}, era band {comp.eraBand} since year {comp.eraSinceYear}; since load: collapses {collapses}, tech losses {losses}, era changes {eras}, factions in a dark age {dark}");
     }
 
-    // ---- The end of the run ------------------------------------------------------------------------------------------------------------------------------
+    // ---- The end of the run
+    // ------------------------------------------------------------------------------------------------------------------------------
 
     private static IEnumerable<string> AtEnd()
     {
@@ -492,8 +507,8 @@ internal static partial class UpgradeChecks
         int bands = Launched(LWPartyDefOf.LW_WarBand), envoys = Launched(LWPartyDefOf.LW_Envoy), settlers = Launched(LWPartyDefOf.LW_Settlers);
         Case("traffic", merchants + npc > 0,
             $"launched in {days} days at {LivingWorldMod.Settings.worldTraffic}: merchants {merchants}, npc visits {npc} (visitor parties {visitors}), war bands {bands}, envoys {envoys}, settlers {settlers}; live {WorldParty.All.Count} of cap {LivingWorldMod.Settings.maxParties}");
-        // Bandit camps. A camp needs a colony, a pirate town near it with men to spare and a tile; the pity camp is due on camp-clock day banditPityDay. When that day fell inside the run and a near town had
-        // men to spare, no camp spawning is a fault (FAIL); otherwise the reason is reported (INFO).
+        // Bandit camps. A camp needs a colony, a pirate town near it with men to spare and a tile; the pity camp is due on camp-clock day
+        // banditPityDay. If that day fell in the run with men to spare, no camp is a fault (FAIL); else the reason is reported (INFO).
         int spawned = Camps.StatSpawned - campsAtLoad, pity = Camps.StatPity - pityAtLoad;
         List<Map> colonies = Find.Maps.Where(m => m.IsPlayerHome && m.Tile.Valid).ToList();
         float nearest = float.MaxValue;

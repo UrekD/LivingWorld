@@ -7,9 +7,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// The ruler (vanilla faction leader) as an actor: each new ruler gets a temperament (two RulerTraitDefs, which
-    /// multiply into FactionState.TraitFactor) and a goal that biases diplomacy, war and expansion. Goals end in
-    /// success or are given up, and a contested succession can split a big faction.
+    /// The ruler (vanilla faction leader) as an actor: each gets a temperament (two RulerTraitDefs) and a goal that biases
+    /// diplomacy, war and expansion; goals end in success or are given up, and a contested succession can split a faction.
     /// </summary>
     public static class Rulers
     {
@@ -19,10 +18,8 @@ namespace LivingWorld
         public const int ConquestTowns = 2;
 
         /// <summary>
-        /// The ruling house when a ruler is chosen (Faction.TryGenerateNewLeader, before vanilla's letter names them) or first
-        /// seen: usually an heir of the house follows and bears its name; sometimes a rival house seizes the rule (then
-        /// pendingNewHouse is set for the day's chronicle). A pawn the player knows, or one in a quest, keeps their name:
-        /// their own house takes over instead.
+        /// The ruling house when a ruler is chosen (before vanilla's letter names them) or first seen: usually an heir of
+        /// the house follows; sometimes a rival house seizes the rule. A pawn the player knows or one in a quest keeps their name.
         /// </summary>
         public static void Succeed(FactionState fs, Pawn leader, bool succession, bool knownBefore = false)
         {
@@ -232,9 +229,9 @@ namespace LivingWorld
         private static bool InvolvesPlayer(FactionState fs) => fs.goalTargetId == Faction.OfPlayer.loadID;
 
         /// <summary>
-        /// The seed of a ruler's temperament: the faction (as in FactionState.RollTraits), the accession tick and the ruler's name. Not the
-        /// thingIDNumber: that counter is shared with every thing the game makes (world generation, the landing, gear, relatives), so the
-        /// same ruler got other traits, hence another goal, in another run of the same seed.
+        /// The seed of a ruler's temperament: the faction (as in FactionState.RollTraits), the accession tick and the ruler's
+        /// name. Not the thingIDNumber: that counter is shared with every thing the game makes, so the same ruler got other
+        /// traits, hence another goal, in another run of the same seed.
         /// </summary>
         internal static int TraitSeed(FactionState fs, Pawn leader)
         {

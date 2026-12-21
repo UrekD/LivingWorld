@@ -17,7 +17,7 @@ internal static class MovementChecks
     private static readonly List<string> failures = new();
     private static int passed, skipped;
 
-    // R10: a case whose subject is absent in this install counts as SKIP, never as a silent PASS.
+    // A case whose subject is absent in this install counts as SKIP, never as a silent PASS.
     private sealed class CaseSkip : Exception
     {
         internal CaseSkip(string reason) : base(reason) { }
@@ -25,16 +25,14 @@ internal static class MovementChecks
     private static PlanetLayer Surface => Find.WorldGrid.Surface;
     private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
     private static int Tick => Find.TickManager.TicksGame;
-    // Test-only knob (orbit fixture fix, run 1961de58860b): 1 makes every projection onto a non-Surface
-    // layer land on the first one, staging a world too coarse for two fixture tiles to differ - it keeps
-    // the movement-orbit SKIP path testable on worlds whose orbit layer is fine enough for a real pair.
+    // Test-only knob: 1 makes every projection onto a non-Surface layer land on the first one, keeping the
+    // movement-orbit SKIP path testable on worlds whose orbit layer is fine enough for a real pair.
     private static readonly bool CollapseProjections =
         Environment.GetEnvironmentVariable("LIVINGWORLD_MOVEMENT_ORBIT_COLLAPSE") == "1";
 
     internal static void Register()
     {
-        // v0.4 4.6 C1 census rides the canonical two 30-day Movement runs (movement-view.md:44-46):
-        // life plan + LIVINGWORLD_MOVEMENT_CENSUS=1, alongside the traffic census.
+        // The census rides the canonical life-plan runs (life plan + LIVINGWORLD_MOVEMENT_CENSUS=1).
         if (AutoTest.Plan == "life" && Environment.GetEnvironmentVariable("LIVINGWORLD_MOVEMENT_CENSUS") == "1")
         {
             AutoTest.Hourly.Add(Census);
@@ -42,9 +40,8 @@ internal static class MovementChecks
             AutoTest.Hourly.Add(SiegeCensusHour);
             AutoTest.Checks.Add(SiegeCensusReport);
         }
-        // v0.5 5.3 measurement gate (R8): shared tiles vs projected overlap and notice→object→result chains on
-        // the canonical two-seed life protocol. Observer only — its own throwaway sample per hour, never the
-        // live layer's snapshot; rides the life plan with LIVINGWORLD_GROUP_CENSUS=1.
+        // Measurement gate: shared tiles vs projected overlap and notice→object chains, observer only (a throwaway
+        // sample per hour); rides the life plan with LIVINGWORLD_GROUP_CENSUS=1.
         if (AutoTest.Plan == "life" && Environment.GetEnvironmentVariable("LIVINGWORLD_GROUP_CENSUS") == "1")
         {
             AutoTest.Hourly.Add(GroupCensusHour);
@@ -67,26 +64,23 @@ internal static class MovementChecks
             Case(7, Emphasis);
             Case(8, PausedNearTiles);
             Case(9, RowClicks);
-            // v0.5 5.3 group tracking (plan §5.3 GT1–GT9).
             Case(10, Grouping);
             Case(11, Cycle);
             Case(12, ShuttleGuard);
             Case(13, Selection);
             Case(14, Compat);
-            // v0.5 review round 1 (astra): R10 ring sync must compare against the LAST WRITTEN position
-            // (A -> B -> A without recollecting); R7 located-flight anchors must cost the neighbourhood,
-            // not a scan of every layer tile per sample. Round 2 (opus) C7: the anchor cache must not
-            // outlive its flights — a destroyed flight leaves it at the next collect, not at a Reset.
+            // Ring sync must compare against the LAST WRITTEN position (A -> B -> A without recollecting); located-flight
+            // anchors must cost the neighbourhood, not a per-tile scan; the anchor cache must not outlive its flights.
             Case(15, RingSync);
             Case(16, FlightCost);
             Case(17, FlightAnchorPrune);
         });
-        // v0.4 4.6 C1 census: exact eligible Region rows with a public marker over the run's hours; observational only.
+        // Exact eligible Region rows with a public marker over the run's hours; observational only.
         AutoTest.Hourly.Add(SiegeCensusHour);
         AutoTest.Checks.Add(SiegeCensusReport);
         AutoTest.Checks.Add(() =>
         {
-            // R10: skipped cases (absent subjects) are counted separately — they never complete the coverage.
+            // Skipped cases (absent subjects) never complete the coverage.
             if (passed + skipped == 17) Prepare();
             Log.Message($"{Tag}cases={passed}/17 skipped={skipped} compat: {CompatCoverage}");
             if (passed + skipped != 17 && failures.Count == 0) failures.Add("movement coverage incomplete");
@@ -184,12 +178,8 @@ internal static class MovementChecks
             inFixture++;
         }
 
-        /// <summary>v0.4 orbit fixture fix (run 1961de58860b): the flight fixture needs two surface tiles
-        /// whose projections onto the flight's layer differ, but on a world whose orbit layer is coarser
-        /// than the surface every tile can fall onto one orbit tile (the user's PC fast tour failed step 88
-        /// that way: A and B projected onto the same orbit tile). Search the fixture's own tiles
-        /// deterministically - the towns nearest the colony first, then the colony tile - no RNG; false when
-        /// every candidate collapses onto one tile, which callers must then SKIP loudly, never fail on.</summary>
+        /// <summary>Two surface tiles whose projections onto the flight's layer differ, searched deterministically
+        /// over the fixture's own tiles (no RNG); false when every candidate collapses onto one tile — callers must SKIP loudly.</summary>
         internal bool TryProjectedPair(PlanetLayer layer, out PlanetTile from, out PlanetTile to)
         {
             from = to = default;
@@ -221,7 +211,7 @@ internal static class MovementChecks
             Groups.Add(p);
             p.mission = mission;
             Require(p.Spawned && p.kind == kind && p.Tile == A.Tile && p.destinationId == (goal ?? B).ID, "party setup");
-            if (tile.HasValue) p.Tile = tile.Value; // N10: stage on an empty reachable tile, computed after the launch assertion
+            if (tile.HasValue) p.Tile = tile.Value; // staged on an empty reachable tile, after the launch assertion
             return p;
         }
 
@@ -248,7 +238,6 @@ internal static class MovementChecks
         internal WorldObject Flight(string defName, PlanetLayer layer)
         {
             var def = DefDatabase<WorldObjectDef>.GetNamed(defName);
-            // v0.4 orbit fixture fix: the premise is a pair whose projections onto the flight's layer differ.
             Require(TryProjectedPair(layer, out PlanetTile from, out PlanetTile to),
                 $"SKIP no two fixture tiles project onto different {layer.Def.defName} tiles on this world");
             WorldObject obj;
@@ -665,8 +654,8 @@ internal static class MovementChecks
             $"publicRings={g.Ranges.Count(r => !r.Debug && r.MarkerVertices > 0)}");
         Require(g.Batches.Count(b => !b.Debug) >= 1 && g.Batches.All(b => b.Vertices <= 40000)
             && g.Ranges.Any(r => r.DashCount == 24) && g.Ranges.Any(r => r.Debug && r.DashCount > 0)
-            // v0.5 round 2: public rings are retired, so at this scale no public range carries ring vertices;
-            // the debug pass keeps its diagnostic dashes instead of the old marker-only debug range.
+            // Public rings are retired: at this scale no public range carries ring vertices; the debug pass keeps
+            // its diagnostic dashes instead.
             && g.Ranges.Where(r => !r.Debug).All(r => r.MarkerVertices == 0), "batch coverage");
         long builds = g.Builds;
         check.Read();
@@ -704,9 +693,8 @@ internal static class MovementChecks
         Log.Message($"{Tag}300 vertices={g.Vertices.Count} batches={g.Batches.Count}");
     }
 
-    // v0.4 4.6 C1: brief siege emphasis. One live eligible siege band among 300 merchants; gate, selection and clock injected;
-    // CPU geometry only (counts, connectors, ring vertices); expiry between samples, hidden objects, debug/mode toggles,
-    // layer swap, deselect, despawn, same-ID replacement, reorder, owner change, reload, camp/clearing exclusion, arm deadline.
+    // One live eligible siege band among 300 merchants: gate, selection and clock injected; CPU geometry only;
+    // expiry, hidden objects, toggles, layer swap, replacement, reorder, owner change, reload and arm deadline below.
     private static void Emphasis()
     {
         using var f = new Fixture();
@@ -735,7 +723,7 @@ internal static class MovementChecks
         Require(index >= 0, "siege band has no public row");
         Vector3[] Slice(MovementRange r) => check.G.Vertices.GetRange(r.FirstVertex, r.MarkerVertices).ToArray();
         Vector3[] RingAt(int row) => Slice(check.G.Ranges.FirstOrDefault(r => !r.Debug && r.Row == row));
-        // v0.5 5.3 A8: the first dash vertex of a row (rings paint first); a dashed row beside the selection dims
+        // The first dash vertex of a row (rings paint first); a dashed row beside the selection dims.
         Color32 DashColor(int row)
         {
             var r = check.G.Ranges.Single(x => !x.Debug && x.Row == row);
@@ -757,14 +745,11 @@ internal static class MovementChecks
         check.G.BuildIfChanged(s, check.Gate, new(1, .1f, 1));
         Require(check.G.GeometryProblem() == null, check.G.GeometryProblem());
         Require(s.PaintedIndex == index && Find.WorldSelector.IsSelected(siege), "not painted after validation");
-        // v0.4 review 28: a steady warmed measurement — the painted state has to settle over repeated repaints,
-        // not be read off one sample. v0.4 N16: the clock is held at +1 second for the stability loop - a fixed
-        // origin advanced by 0.05 s per sample reaches the +4 s expiry at sample 80, so the only state that could
-        // stay stable for 120 samples was -1 - and the target index is required on every sample. The independent
-        // expiry checks below are unchanged.
+        // A steady warmed measurement: the painted state must settle over repeated repaints, not be read off one
+        // sample; the clock is held at +1 s inside the +4 s expiry so only a truly stable state survives 120 samples.
         int painted = s.PaintedIndex;
         int stable = 0;
-        double hold = check.Now + 1; // v0.4 N16: hold the clock inside the +4 s expiry for the whole loop
+        double hold = check.Now + 1; // hold the clock inside the +4 s expiry for the whole loop
         for (int k = 0; k < 120; k++)
         {
             s.Refresh(check.Gate, hold);
@@ -782,8 +767,8 @@ internal static class MovementChecks
         for (int i = 0; i < ranges.Length; i++)
         {
             var b = baseRanges[i];
-            // v0.5 relation markers: the public rings are retired, so the base carries no ring anywhere; arming the
-            // emphasis gives the one painted row its ring back (widened). Every other count stays identical.
+            // With the rings retired the base carries no ring anywhere; arming the emphasis gives the one painted
+            // row its ring back (widened). Every other count stays identical.
             Require(ranges[i].Debug == b.Debug && ranges[i].Row == b.Row && ranges[i].Batch == b.Batch
                 && ranges[i].DashCount == b.DashCount && ranges[i].DotVertices == b.DotVertices
                 && (ranges[i].MarkerVertices == b.MarkerVertices
@@ -794,8 +779,8 @@ internal static class MovementChecks
             if (!same) emphasised++;
         }
         Require(emphasised == 1, "widened more than the one ring");
-        // The emphasised ring keeps the v0.4 D2 siege rim — the only place a public ring survives (v0.5 retirement).
-        // v0.5 round 2: with the rings retired, range positions no longer equal row indexes — select by Row.
+        // The emphasised ring keeps the siege rim; with the rings retired, range positions no longer equal row
+        // indexes — select by Row.
         var emphasisedRange = ranges.First(r => !r.Debug && r.Row == index);
         var emphasisedColours = check.G.Colours.GetRange(emphasisedRange.FirstVertex, emphasisedRange.MarkerVertices);
         Log.Message($"{Tag}emphasis ring: vertices={emphasisedRange.MarkerVertices} colours={emphasisedColours.Count} " +
@@ -811,8 +796,8 @@ internal static class MovementChecks
         Require(s.Samples == samples && s.GeometryRevision == rev + 1 && s.PaintedIndex == -1, "expiry between samples");
         check.G.BuildIfChanged(s, check.Gate, new(1, .1f, 1));
         Require(RingAt(index).SequenceEqual(baseSlices[index]), "ring did not shrink back");
-        // v0.5 5.3 R5: dimming follows ordinary selection, not the emphasis lifetime — the selection survives
-        // the expiry, so the connectors stay dimmed; losing the selection invalidates the dim.
+        // Dimming follows ordinary selection, not the emphasis lifetime: the selection survives the expiry, so the
+        // connectors stay dimmed; losing the selection invalidates the dim.
         Require(!SameColor(DashColor(dashRow), dashBase), "A8 dim dropped with emphasis while selected");
         Find.WorldSelector.Deselect(siege);
         s.Refresh(check.Gate, 104.1);
@@ -851,9 +836,8 @@ internal static class MovementChecks
         s.Reset();
         Require(s.PaintedIndex == -1 && s.HighlightedIndex(check.Gate, 301) == -1, "reset kept emphasis");
 
-        // v0.4 N25: a Reset empties the objects index and an inactive refresh never builds it; a click landed before
-        // the first active sample must survive an inactive refresh (pending focus judged by live holder membership and
-        // expiry only) and paint on the first active one. Reset -> click -> inactive refresh -> active refresh.
+        // A click landed before the first active sample must survive an inactive refresh (pending focus judged by
+        // live holder membership and expiry only) and paint on the first active one.
         s.Reset();
         s.Highlight(siege, 302);
         var inactive = new MovementGate(Surface, false, true, true, LivingWorldMod.Stored.mapDetail);
@@ -946,16 +930,14 @@ internal static class MovementChecks
         Require(!MovementOverlay.ArmSelected(replace, replace.ID, 950, 954), "arm accepted unselected");
         Find.WorldSelector.Select(replace, playSound: false);
 
-        // v0.4 review 28: Reset gives a fresh snapshot epoch, not a world reload — the real reload cycle is the
-        // plan's BeforeSave/AfterReload, and Case 7 (Emphasis) runs inside AfterReload. This assertion checks the
-        // epoch-reset semantics only.
+        // Reset gives a fresh snapshot epoch, not a world reload (the real reload cycle is the plan's
+        // BeforeSave/AfterReload); this assertion checks the epoch-reset semantics only.
         s.Reset();
         Require(s.PaintedIndex == -1, "reload kept emphasis");
     }
 
-    /// <summary>Fix round 2 N5: the near-goal set must come from the sample being committed. The first sample after a
-    /// Reset while paused saw the previous (empty) sample on the old order, so a goal that just came near lost its
-    /// connector line and the geometry key never rebuilt it (paused positions do not change).</summary>
+    /// <summary>The near-goal set must come from the sample being committed: the first sample after a Reset while
+    /// paused once saw the previous empty sample, so a just-near goal lost its connector line.</summary>
     private static void PausedNearTiles()
     {
         var settings = LivingWorldMod.Stored;
@@ -968,13 +950,8 @@ internal static class MovementChecks
             Require(home.Valid, "SKIP the colony home tile is not set");
             float radius = Neighbourhood.RadiusNoStore(home, Tuning.T.newsNearRange);
             using var f = new Fixture();
-            // v0.4 M8 diagnosis: a row only carries a destination when the party's goal is its public goal - a
-            // town on another tile than the party (MovementOverlay.Describe) of a faction the party's faction is
-            // not hostile to (WorldParty.HasPublicGoal). The old picker took the first named public town within
-            // the radius, so on a world whose first such town is a hostile faction's (the local v0.4 rerun:
-            // Gasqusqua hostile to the colony's nearest town's Refugee Empire) the row's destination was honestly
-            // Invalid (-1,0) and the case failed. Pick a town that can be the party's public goal; stage one
-            // beside the colony when none exists within the radius.
+            // A row only carries a destination when the party's goal is its public goal (a town on another tile of a
+            // non-hostile faction); pick such a town, staging one beside the colony when none exists within the radius.
             Settlement near = null;
             foreach (Settlement t in Find.WorldObjects.Settlements)
                 if (t is { Spawned: true, HasName: true } && t.Faction is { Hidden: false } && t.Tile.Layer == home.Layer
@@ -982,16 +959,15 @@ internal static class MovementChecks
                     && Find.WorldGrid.ApproxDistanceInTiles(home, t.Tile) <= radius) { near = t; break; }
             if (near == null)
             {
-                // Fix round 3 N26: stage the public nearby goal instead of skipping — a skipped case must never
-                // count as a pass. The staged town dies with the fixture.
+                // Stage the public nearby goal instead of skipping — a skipped case must never count as a pass.
                 var neighbors = new List<PlanetTile>();
                 home.Layer.GetTileNeighbors(home, neighbors);
                 PlanetTile spot = default;
                 foreach (PlanetTile t in neighbors)
                     if (!Find.WorldObjects.AnySettlementAt(t) && Find.WorldReachability.CanReach(t, home)) { spot = t; break; }
                 Require(spot != default(PlanetTile), "SKIP no free tile beside the colony to stage the neighbourhood goal on");
-                // The product's founding path: a hand-made settlement has no seeded economy, so CompSettlementLife.Active
-                // (and with it Owned/HasPublicGoal) is false and it could never read as the party's public goal.
+                // A hand-made settlement has no seeded economy, so CompSettlementLife.Active (and with it
+                // Owned/HasPublicGoal) is false — found it through the product's founding path instead.
                 Settlement staged = SettlementOps.Found(f.A.Faction, spot, 100f);
                 f.Groups.Add(staged);
                 Require(staged is { Spawned: true, HasName: true } && !staged.Faction.Hidden && staged.Tile.Layer == home.Layer
@@ -1018,10 +994,8 @@ internal static class MovementChecks
         finally { settings.mapDetail = savedDetail; }
     }
 
-    /// <summary>v0.4 N31: the Region page's real row-click handler (Page_Region.ClickMatterTarget, extracted from the
-    /// draw path) drives the item-20 behaviour: a stale siege row is refused and clears the old focus without jumping,
-    /// an unrelated row jumps to its target and clears the old focus too, a failed arm clears the old focus and escapes
-    /// the source tab in Movement mode only - outside it a siege click keeps the source tab.</summary>
+    /// <summary>The Region page's row-click handler: a stale siege row is refused and clears the old focus without jumping; an unrelated
+    /// row jumps and clears too; a failed arm clears and escapes the source tab in Movement mode only.</summary>
     private static void RowClicks()
     {
         using var f = new Fixture();
@@ -1031,8 +1005,7 @@ internal static class MovementChecks
         var siege = f.Party(LWPartyDefOf.LW_WarBand, faction: enemy);
         siege.siegeFactionId = f.B.Faction.loadID;
         siege.siegeUntilTick = Tick;
-        // v0.4 N31: B held as a tributary so Sieges.Relevant accepts the band (the tour's StageSiegeBand shape);
-        // the Fixture's Dispose puts the tributary list back.
+        // B held as a tributary so Sieges.Relevant accepts the band; Dispose puts the tributary list back.
         Comp.tributaries.Add(new TributaryRecord { settlementId = f.B.ID, state = TributaryState.Held, townName = f.B.Label });
         int tick = Tick;
         Matter row = OpenMatters.Build(tick).FirstOrDefault(m => m.kind == MatterKind.Siege && m.sortId == siege.ID);
@@ -1052,9 +1025,7 @@ internal static class MovementChecks
         var witness = f.A;
         try
         {
-            // 1) Movement mode, stale siege row: the band stops being a march (phase off Outbound), the click is
-            // refused - the old focus clears, nothing jumps (the witness stays selected) and the source tab is kept
-            // (the refusal returns first).
+            // 1) Movement mode, stale siege row: refused — the old focus clears, nothing jumps, the source tab is kept.
             Find.WorldSelector.Select(witness, playSound: false);
             Find.MainTabsRoot.SetCurrentTab(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle"), playSound: false);
             Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null, "the Chronicle tab did not open as the source");
@@ -1065,7 +1036,7 @@ internal static class MovementChecks
             Require(s.PaintedIndex == -1, "a stale siege row did not clear the old focus");
             Require(Find.WorldSelector.IsSelected(witness), "a refused stale row jumped to the band");
             Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null, "a refused stale row escaped the source tab");
-            // 2) Movement mode, unrelated row: the click jumps to its target and clears the old focus too.
+            // 2) Movement mode, unrelated row: jumps to its target and clears the old focus too.
             s.Highlight(siege, 902);
             s.Refresh(s.ReadGate(Surface, true), 902.05);
             Require(s.PaintedIndex == idx, "the pre-set focus did not paint for the unrelated click");
@@ -1073,8 +1044,8 @@ internal static class MovementChecks
             page.ClickMatterTarget(unrelated, tick);
             Require(s.PaintedIndex == -1, "an unrelated row did not clear the old focus");
             Require(Find.WorldSelector.SingleSelectedObject == f.B, "an unrelated row did not jump to its target");
-            // 3) Movement mode, failed arm: the injected fault (the band cannot be selected) makes the arm gate refuse;
-            // the old focus clears and the source tab is escaped - the escape only the emphasis path performs.
+            // 3) Movement mode, failed arm (injected: the band cannot be selected): the old focus clears and the
+            // source tab is escaped — the escape only the emphasis path performs.
             Find.WorldSelector.ClearSelection();
             Find.WorldSelector.Select(siege, playSound: false);
             s.Highlight(siege, 903);
@@ -1095,9 +1066,8 @@ internal static class MovementChecks
                     "a failed arm in Movement mode did not escape the source tab");
             }
             finally { siege.def.selectable = wasSelectable; }
-            // 4) Outside Movement mode: a stale refusal still clears the focus and keeps the source tab, and a live
-            // siege row click keeps it too (the escape only happens where the emphasis is drawn). The focus is painted
-            // while the mode is still on - the emphasis is only drawn and resolved there - then the mode goes off.
+            // 4) Outside Movement mode: a stale refusal still clears the focus and keeps the tab, and a live siege
+            // row click keeps it too; the focus is painted while the mode is still on.
             var settings = LivingWorldMod.Stored;
             var wasMode = settings.overlayMode;
             try
@@ -1130,17 +1100,14 @@ internal static class MovementChecks
         }
     }
 
-    // ---- v0.5 5.3 group tracking (GT1–GT9) --------------------------------------------------------------------
+    // ---- Group tracking --------------------------------------------------------------------
 
-    // GT1: the grouping pass agrees with a linear scan of the painted rows (one pass per sample, no solver);
-    // R11: a warmed, unchanged sample allocates nothing for the grouping (buffers are reused), a moving one
-    // allocates only for the tile it moves to, and the numbers are logged against the warm control.
+    // The grouping pass agrees with a linear scan of the painted rows; a warmed unchanged sample allocates nothing,
+    // a moving one only for the tile it moves to.
     private static void Grouping()
     {
-        // R11: the allocation bar measures the grouping pass's own reuse on a FROZEN world — live simulation
-        // traffic (a party crossing into a tile nobody has keyed yet) would otherwise register as allocation
-        // (152B seen on a warm sample between two identical runs). Paused, the probe sees only the fixtures'
-        // state changes; the census counts live tiles the same way on its own protocol.
+        // Measured on a FROZEN world: live traffic (a party crossing into an unkeyed tile) would otherwise register
+        // as allocation; paused, the probe sees only the fixtures' state changes.
         var speed = Find.TickManager.CurTimeSpeed;
         Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
         try { GroupingBody(); }
@@ -1164,17 +1131,11 @@ internal static class MovementChecks
         foreach (var o in shared)
             Require(group.Contains(check.S.IndexOf(o, false)), $"GT1 fixture group {o.ID} missing from the tile group");
         Require(check.S.EntriesAt(PlanetTile.Invalid).Count == 0 && check.S.CountAt(PlanetTile.Invalid) == 0, "GT1 invalid tile");
-        // R11: allocation measurement on a throwaway overlay (same protocol as the census observers).
         var probe = new MovementOverlay();
         probe.Collect(Surface, false, true);
         probe.Collect(Surface, false, true); // warmed
-        // M10 determinism (warm-sample flake 2026-12-19: 152B/280B on sparse worlds, 0B on busy ones —
-        // evidence-v05-final-c7-n9 red-movement-with-tests-console.log:6013 count=5 warm=152B settled=0B):
-        // RebuildTileGroups snapshots knownTiles BEFORE the refill creates a new key, so the first sample
-        // after a tile becomes newly keyed refills K+1 entries into a buffer that can sit exactly at capacity
-        // K — a one-shot growth that lands on the warm sample and scales with the world's keyed-tile count.
-        // Presize the scratch from the probe's own keyed-tile count so the bar measures the grouping's reuse,
-        // not where the buffer's growth points happen to land; a broken reuse still fails every gate below.
+        // RebuildTileGroups snapshots knownTiles before the refill, so the first sample after a newly keyed tile can
+        // grow the buffer by one; presize from the keyed-tile count so the bar measures reuse, not growth.
         var knownField = AccessTools.Field(typeof(MovementOverlay), "knownTiles");
         Require(knownField != null, "GT1: the knownTiles scratch is absent");
         var keyedField = AccessTools.Field(typeof(MovementOverlay), "tileGroups");
@@ -1197,7 +1158,7 @@ internal static class MovementChecks
         probe.Collect(Surface, false, true); // settled: the scratch buffers have seen this exact state once already
         long settled = GC.GetAllocatedBytesForCurrentThread() - before;
         shared[0].Tile = f.A.Tile;
-        probe.Collect(Surface, false, true); // the moved-from tile is empty again: its key must be pruned (N8)
+        probe.Collect(Surface, false, true); // the moved-from tile is empty again: its key must be pruned
         var tiles = (Dictionary<PlanetTile, List<int>>)AccessTools.Field(typeof(MovementOverlay), "tileGroups").GetValue(probe);
         Require(tiles.ContainsKey(f.A.Tile) && tiles[f.A.Tile].Count > 0, "GT1 live tile pruned");
         Require(!tiles.ContainsKey(f.B.Tile), "GT1 empty tile key kept (N8)");
@@ -1205,8 +1166,7 @@ internal static class MovementChecks
         Require(unchanged == 0, $"GT1 grouping allocated {unchanged}B on an unchanged warm sample (buffers must be reused)");
         Require(warm == 0, $"GT1 grouping allocated {warm}B on the warm sample after the move");
         Require(settled == 0, $"GT1 grouping allocated {settled}B on a settled warm sample after the move (buffers must be reused)");
-        // N13: a flight groups by the tile under its PUBLIC position, not its launch tile. Mid-flight (.75 toward
-        // B) it must NOT count at the launch tile; at pct 0 (the launch centre) it joins the launch group.
+        // A flight groups by the tile under its PUBLIC position, not its launch tile.
         var pod = f.Flight("TravellingTransporters", Surface);
         check.Read();
         int podRow = check.S.IndexOf(pod, false);
@@ -1218,9 +1178,8 @@ internal static class MovementChecks
         Log.Message($"{Tag}GT1/N13 pod groups by public position: launch={f.A.Tile} mid-flight excluded, at-launch joined");
     }
 
-    // GT2: every rejection path is exercised independently (R6): the cycle re-checks epoch, Revision and the
-    // gate exactly like TryResolve, a lone tile never cycles, and a source or candidate that crossed tiles
-    // since the sample is rejected against the sampled tile on both ends.
+    // Every rejection path is exercised independently: the cycle re-checks epoch, Revision and the gate exactly like
+    // TryResolve; a lone tile never cycles; a crossed source or candidate is rejected against the sampled tile.
     private static void Cycle()
     {
         using var f = new Fixture();
@@ -1235,9 +1194,8 @@ internal static class MovementChecks
             "GT2 cycle click lost its binding");
         Require(check.Resolve(next), "GT2 cycle target unresolvable");
         Require(check.S.Entries[next.Index].Anchor == f.A.Tile, "GT2 cycled off the tile");
-        // The tile's population is whatever the world put there (live traffic can share f.A.Tile on some
-        // seeds), so the cycle is walked over the ACTUAL entries: a full walk returns to the start within
-        // CountAt steps, never leaving the tile — deterministic on a crowded tile, unchanged on a pair.
+        // The tile's population is whatever the world put there, so the cycle is walked over the ACTUAL entries: a
+        // full walk returns to the start within CountAt steps, never leaving the tile.
         int tileCount = check.S.CountAt(f.A.Tile);
         Require(tileCount >= 2, "GT2 group count lost the shared tile");
         int steps = 1;
@@ -1251,15 +1209,14 @@ internal static class MovementChecks
             steps++;
         }
         Require(steps <= tileCount, $"GT2 cycle walked {steps} steps over {tileCount} tile entries");
-        // R6: the source crossed tiles since the sample — its live anchor is no longer the sampled tile.
+        // The source crossed tiles since the sample — its live anchor is no longer the sampled tile.
         var stale = check.Handle(a);
         a.Tile = f.B.Tile;
         Require(!check.S.TryCycle(stale, check.Gate, out _), "GT2 crossed source cycled in its old group");
         a.Tile = f.A.Tile;
         check.Read();
-        // R6: the candidate crossed tiles since the sample — the next group is no longer on the sampled tile.
         // A crossed candidate is never offered; on a tile live traffic shares the cycle survives via the other
-        // entries, on the fixture's two-entry tile it dies with the crossed pair — the population decides.
+        // entries, on the fixture's two-entry tile it dies with the crossed pair.
         var click2 = check.Handle(a);
         Require(check.S.TryCycle(click2, check.Gate, out _), "GT2 cycle lost after restoring the source");
         int bIndex = check.S.IndexOf(b, false);
@@ -1276,7 +1233,7 @@ internal static class MovementChecks
             if (check.S.Entries[i].Anchor.Valid && check.S.CountAt(check.S.Entries[i].Anchor) == 1) { soloIndex = i; break; }
         Require(soloIndex >= 0, "GT2 no ordinary tile in the sample");
         Require(!check.S.TryCycle(check.S.ClickAt(false, soloIndex), check.Gate, out _), "GT2 cycled a lone group");
-        // R6: a valid click whose revision alone changed is rejected (the sample moved on).
+        // A valid click whose revision alone changed is rejected (the sample moved on).
         Require(!check.S.TryCycle(click with { Revision = click.Revision + 1 }, check.Gate, out _), "GT2 bumped revision accepted");
         Require(!check.S.TryCycle(click with { Epoch = new object() }, check.Gate, out _), "GT2 stale epoch accepted");
         long rev = check.S.Revision;
@@ -1286,15 +1243,14 @@ internal static class MovementChecks
         var fresh = new Sample(Surface);
         Require(!fresh.S.TryCycle(click, fresh.S.ReadGate(null, true), out _), "GT2 gate loss accepted");
         Require(!fresh.S.TryCycle(new MovementClick(click.Epoch, click.Revision, false, int.MaxValue), fresh.Gate, out _), "GT2 out-of-range accepted");
-        // N1: the cycle crosses every row kind the legend counts — a player caravan beside the merchants cycles
-        // both ways, and the painted-handle path (CyclePainted, the legend's own control) returns the next row's
-        // group, whatever its kind.
+        // The cycle crosses every row kind the legend counts, and the painted-handle path (CyclePainted) returns
+        // the next row's group, whatever its kind.
         var caravan = f.Caravan(Faction.OfPlayer);
         check.Read();
         int caravanIndex = check.S.IndexOf(caravan, false);
         Require(caravanIndex >= 0 && check.S.CountAt(f.A.Tile) >= 3, "GT2 caravan fixture lost the shared tile");
-        // Live traffic can share the tile: when an NPC caravan sorts between the player caravan and the
-        // merchants, the first cycle step lands on it — the cross-kind claim holds either way.
+        // Live traffic can share the tile: when an NPC caravan sorts between the player caravan and the merchants,
+        // the first cycle step lands on it — the cross-kind claim holds either way.
         bool npcOnTile = false;
         for (int i = 0; i < check.S.Entries.Count; i++)
             if (check.S.Entries[i].Anchor == f.A.Tile && check.S.Entries[i].Kind == MovementKind.NpcCaravan) { npcOnTile = true; break; }
@@ -1302,8 +1258,7 @@ internal static class MovementChecks
         Require(check.S.TryCycle(cycleClick, check.Gate, out var partyNext) && check.S.Entries[partyNext.Index].Anchor == f.A.Tile
             && check.S.Entries[partyNext.Index].Kind == (npcOnTile ? MovementKind.NpcCaravan : MovementKind.Merchants),
             "GT2 caravan did not cycle to a merchant");
-        // Whatever else shares the tile, the walk from the caravan returns to it within the tile's entries
-        // (the cross-kind wrap the legend counts: caravan -> merchants -> ... -> caravan).
+        // Whatever else shares the tile, the walk from the caravan returns to it within the tile's entries.
         int crowdCount = check.S.CountAt(f.A.Tile);
         int steps2 = 1;
         var walk2 = partyNext;
@@ -1319,21 +1274,17 @@ internal static class MovementChecks
         Find.WorldSelector.Select(caravan, playSound: false);
         check.S.Refresh(check.Gate, check.Now + .05);
         Require(check.S.SelectedIndex == caravanIndex, "GT2 selection not resolved");
-        // N11: the cycle control rides the PAINTED handle — it moves only while the live single selection is the
-        // painted row's group and the painted anchor is still the group's live tile. A refresh between paint and
-        // input can never silently cycle a different selection or revision.
+        // The cycle control rides the PAINTED handle: it moves only while the live single selection is the painted
+        // row's group and the painted anchor is still the group's live tile.
         var paintedCaravan = check.Handle(caravan);
         var paintedNext = check.S.CyclePainted(paintedCaravan, check.Gate);
         Require(paintedNext != null && (npcOnTile ? paintedNext is Caravan : paintedNext is WorldParty),
             "GT2 CyclePainted did not return the next group across kinds");
-        // The live selection is a different group: the painted row is stale — no replacement.
         Find.WorldSelector.Select(b, playSound: false);
         Require(check.S.CyclePainted(paintedCaravan, check.Gate) == null, "GT2 CyclePainted cycled over a different selection");
-        // No selection at all: likewise.
         Find.WorldSelector.ClearSelection();
         Require(check.S.CyclePainted(paintedCaravan, check.Gate) == null, "GT2 CyclePainted cycled without a selection");
-        // The painted path wraps across kinds too: from the tile group's LAST row the cycle returns to its
-        // first (the caravan sorts first) — whatever else shares the tile, the wrap rides the group's own order.
+        // The painted path wraps across kinds too: from the group's LAST row the cycle returns to its first.
         var groupRows = check.S.EntriesAt(f.A.Tile);
         int lastRow = groupRows[groupRows.Count - 1];
         WorldObject lastObj = null;
@@ -1343,13 +1294,12 @@ internal static class MovementChecks
         Find.WorldSelector.Select(lastObj, playSound: false);
         Require(check.S.CyclePainted(check.Handle(lastObj), check.Gate) is Caravan,
             "GT2 CyclePainted from the last party did not wrap to the caravan");
-        // Painted anchor stale: the selected group crossed tiles since the sample — no replacement.
         Find.WorldSelector.Select(caravan, playSound: false);
         caravan.Tile = f.B.Tile;
         Require(check.S.CyclePainted(paintedCaravan, check.Gate) == null, "GT2 CyclePainted cycled over a stale painted anchor");
         caravan.Tile = f.A.Tile;
         Find.WorldSelector.ClearSelection();
-        // N1: one unresolvable group in the tile never stalls the cycle — the dead row is skipped.
+        // One unresolvable group in the tile never stalls the cycle — the dead row is skipped.
         var third2 = f.Party(LWPartyDefOf.LW_Merchants, goal: f.Far);
         check.Read();
         var members = check.S.EntriesAt(f.A.Tile);
@@ -1370,8 +1320,7 @@ internal static class MovementChecks
         Require(!check.S.TryResolve(check.S.ClickAt(false, dead), check.Gate, out _), "GT2 dead row still resolved");
         Require(check.S.TryCycle(check.S.ClickAt(false, from), check.Gate, out var skipped) && skipped.Index != dead
             && check.S.Entries[skipped.Index].Anchor == f.A.Tile, "GT2 dead candidate stalled the cycle");
-        // N2: a tile crossing moves the row's membership — the count the legend recomposes on follows it (the
-        // crossing surfaces in the next sample's membership, which is exactly the input the legend keys on).
+        // A tile crossing moves the row's membership — the count the legend recomposes on follows it.
         check.Read(); // the destroyed row leaves the sample first: the crossing is measured alone
         int beforeCross = check.S.CountAt(f.A.Tile);
         third2.Tile = f.B.Tile;
@@ -1382,10 +1331,8 @@ internal static class MovementChecks
         Log.Message($"{Tag}GT2 cycle verified on tile {f.A.Tile} (each rejection path independent; cross-kind and skip verified)");
     }
 
-    // GT7/J3: a REAL vanilla landing runs to its end — the arrival action consumes the flight object — and
-    // invents no lord, no duplicate walk and no caravan. Vanilla pod arrival provably makes no lord of its own
-    // (the compat mods' landing lords are reported separately, R10); the trip-stage reading that once rode this
-    // case was cut from the 5.3 scope (specs/followups.md, "follow its trip").
+    // A REAL vanilla landing runs to its end — the arrival action consumes the flight object — and invents no
+    // lord, no duplicate walk and no caravan; vanilla pod arrival makes no lord of its own.
     private static void ShuttleGuard()
     {
         using var f = new Fixture();
@@ -1399,7 +1346,6 @@ internal static class MovementChecks
         Require(before.SequenceEqual(check.S.Entries) && WorldParty.All.Count == parties, "GT7 re-sample mutated the rows or walked a party");
         int index = check.S.IndexOf(pod, false);
         Require(index >= 0 && check.S.Entries[index].Status == MovementStatus.Airborne, "GT7 flight row changed");
-        // N5: a REAL vanilla landing — the arrival action runs and consumes the flight object; nothing else is made.
         int lords = Find.Maps.Sum(m => m.lordManager.lords.Count);
         int caravans = Find.World.worldObjects.Caravans.Count;
         int objects = Find.WorldObjects.AllWorldObjects.Count;
@@ -1413,8 +1359,8 @@ internal static class MovementChecks
             "GT7 landing left extra or missing world objects");
         Require(Find.Maps.Sum(m => m.lordManager.lords.Count) == lords, "GT7 landing invented a lord");
         Require(Find.World.worldObjects.Caravans.Count == caravans, "GT7 landing invented a caravan");
-        // N5: the WouldFly predicate is honest — it never predicts without its mod, and when the mod is present
-        // a true answer is backed by the two Spaceports buildings it heuristically checks for.
+        // WouldFly never predicts without its mod; when present, a true answer is backed by the two Spaceports
+        // buildings it heuristically checks for.
         bool wouldFly = SpaceportsCompat.WouldFly(Find.CurrentMap, Faction.OfPlayer);
         if (SpaceportsCompat.Active)
         {
@@ -1431,10 +1377,8 @@ internal static class MovementChecks
             + " (vanilla pod arrival makes no lord of its own — R10)");
     }
 
-    // GT8/A9: the selection harness — ordinary vs crowded matched pairs; R9 honest protocol: the baseline is a
-    // player picking painted rows one by one until the target is selected (a naive first pick errs on the crowded
-    // tile, and every pick pays the real resolve); the harness cycles with the revision rechecked per step. Both
-    // timings measure the real selection path; missed vanilla clicks are the GUI's concern (the tour asserts Used).
+    // Ordinary vs crowded matched pairs: the baseline is a player picking painted rows one by one until the target
+    // (a naive first pick errs on the crowded tile); the harness cycles with the revision rechecked per step.
     private static void Selection()
     {
         using var f = new Fixture();
@@ -1450,7 +1394,6 @@ internal static class MovementChecks
         foreach (var target in crowd)
         {
             int index = check.S.IndexOf(target, false);
-            // Baseline: pick rows in paint order until the target is selected; each pick pays the real resolve.
             double t0 = watch.Elapsed.TotalMilliseconds;
             int picks = 0;
             foreach (int row in check.S.EntriesAt(f.A.Tile))
@@ -1462,7 +1405,6 @@ internal static class MovementChecks
             double t1 = watch.Elapsed.TotalMilliseconds;
             basePicks += picks;
             if (picks > 1) baseWrong++;
-            // Harness: one naive first pick, then cycling with the revision rechecked per step.
             var click = check.S.ClickAt(false, firstRow);
             if (click.Index != index) wrong++;
             for (int guard = 0; guard < size && click.Index != index; guard++)
@@ -1476,7 +1418,6 @@ internal static class MovementChecks
             baseMs += t1 - t0;
             harnessMs += t2 - t1;
         }
-        // The ordinary matched pair: a tile with exactly one group needs no cycling and never errs.
         int soloIndex = -1;
         for (int i = 0; i < check.S.Entries.Count; i++)
             if (check.S.Entries[i].Anchor.Valid && check.S.CountAt(check.S.Entries[i].Anchor) == 1) { soloIndex = i; break; }
@@ -1491,12 +1432,8 @@ internal static class MovementChecks
             " (baseline picks rows until the target, harness rechecked cycles; missed vanilla clicks are not measured here — the tour asserts Used events)");
     }
 
-    // v0.5 review round 1 R10: the per-frame ring sync compares the live position against the LAST WRITTEN one,
-    // not the sampled one — a ring that leaves the sampled position and returns to it before the next sample must
-    // be rewritten back (A -> B -> A without recollecting), never left stranded at the intermediate position.
-    // v0.5 relation markers retired the public rings (a66afb6b): BuildPass writes a public ring only for the
-    // emphasised row, so the walk rides the EMPHASISED march ring of a moving siege WorldParty (the Emphasis
-    // fixture: live Region row + Highlight + selection inside the +4 s expiry) instead of a flight's.
+    // Ring sync compares the live position against the LAST WRITTEN one, not the sampled one: a ring that leaves and
+    // returns before the next sample must be rewritten back. The walk rides the emphasised march ring of a moving siege band.
     private static void RingSync()
     {
         using var f = new Fixture();
@@ -1536,10 +1473,8 @@ internal static class MovementChecks
         Log.Message($"{Tag}R10 ring walked A->B->A between samples and returned to A without recollecting");
     }
 
-    // v0.5 review round 1 R7: a located flight's anchor tile costs the layer's NEIGHBOURHOOD — a cached
-    // nearby-tile climb (MovementOverlay.flightAnchors) — not a scan of every tile centre per sample. The cache
-    // is the structural red (absent where a scan would run), every anchor at three flight fractions equals a
-    // brute-force nearest-tile scan, and the warm-sample cost is logged with the 300-party crowd for before/after.
+    // A located flight's anchor tile costs the layer's neighbourhood (a cached nearby-tile climb), not a scan of
+    // every tile centre; every anchor at three flight fractions must equal a brute-force nearest-tile scan.
     private static void FlightCost()
     {
         using var f = new Fixture();
@@ -1562,8 +1497,7 @@ internal static class MovementChecks
         Require(cache.Count == cached, "R7: the anchor cache grew on a settled warm sample");
         Log.Message($"{Tag}R7 flights={flights.Count} parties={parties.Length} tiles={Surface.TilesCount} " +
             $"cachedAnchors={cached} sampleMs={sampleMs:F2} (300-party crowd included)");
-        // Correctness guard: at three flight fractions every anchor equals the brute-force nearest tile centre
-        // of its public position — the climb must never strand an anchor at a stale or locally-best tile.
+        // Every anchor must equal the brute-force nearest tile centre — never a stale or locally-best tile.
         PlanetTile BruteForce(Vector3 position)
         {
             int bestID = -1;
@@ -1592,10 +1526,8 @@ internal static class MovementChecks
         Log.Message($"{Tag}R7 every flight anchor equals the brute-force nearest tile at .02/.5/.98");
     }
 
-    // v0.5 review round 2 C7: the anchor cache must not outlive its flights. Reset runs only on a removal
-    // revision, a component change or the overlay being disabled, so a long session of pod launches would keep
-    // every WorldObject ever sampled — landed and destroyed ones included, with their emptied containers —
-    // alive in flightAnchors. Each collect prunes the keys that are Destroyed or no longer Spawned.
+    // The anchor cache must not outlive its flights: Reset runs only on a removal revision, a component change or
+    // the overlay being disabled, so each collect prunes the keys that are Destroyed or no longer Spawned.
     private static void FlightAnchorPrune()
     {
         using var f = new Fixture();
@@ -1613,8 +1545,8 @@ internal static class MovementChecks
         Log.Message($"{Tag}C7 the destroyed flight left the anchor dictionary at the next collect");
     }
 
-    // GT9: the two compat ranks (Caravan Formation Improvements, Trading Control). Installed integrations are
-    // exercised when the mods exist; absent coverage is reported separately and never folded into a silent PASS.
+    // Installed integrations are exercised when the mods exist; absent coverage is reported separately and never
+    // folded into a silent PASS.
     internal static string CompatCoverage = "not run";
     private static void Compat()
     {
@@ -1625,7 +1557,6 @@ internal static class MovementChecks
         if (!formation && !trading)
         {
             CompatCoverage = "absent (neither mod installed; no adapters exist — nothing verified)";
-            // R10: absence counts as SKIP, never as a silent PASS.
             throw new CaseSkip($"compat coverage ABSENT: caravanFormation={formation} tradingControl={trading}; no adapters exist, nothing was verified");
         }
         CompatCoverage = $"gap (installed: caravanFormation={formation} tradingControl={trading}; adapters absent — form/exit/meet/re-enter and one-dismiss return untested)";
@@ -1726,10 +1657,10 @@ internal static class MovementChecks
             var row = S.Entries[index];
             var range = G.Ranges.FirstOrDefault(r => !r.Debug && r.Row == index);
             var rand = DeedPlaceChecks.RandomStamp();
-            // The test changes a stationary party's tile within a paused tick. Vanilla caches its old DrawPos.
+            // The test changes a stationary party's tile within a paused tick; vanilla caches its old DrawPos.
             var expected = o is WorldParty ? layer.Origin + layer.GetTileCenter(o.Tile) : o.DrawPos;
             Require(row.Kind == kind && row.Status == status && row.Detail == 0 && row.Destination == (goal ?? PlanetTile.Invalid)
-                && range.MarkerVertices == 0 // v0.5: the public ring is retired; RelationMarks draws the marks
+                && range.MarkerVertices == 0 // the public ring is retired; RelationMarks draws the marks
                 && (range.DashCount > 0) == goal.HasValue && (range.DotVertices > 0) == goal.HasValue
                 && S.Count(kind) == S.Entries.Count(e => e.Kind == kind)
                 && S.TryResolve(Handle(o), Gate, out Vector3 pos) && pos == row.Position && pos == expected
@@ -1740,12 +1671,8 @@ internal static class MovementChecks
     private static readonly Dictionary<string, List<int>> hours = new();
     private static int inFixture;
 
-    // v0.5 5.3 measurement gate (R8): per hour, one throwaway public sample per layer on the two-seed life
-    // protocol. shared = tiles with 2+ public entries; co-location = two groups whose WORLD markers sit at the
-    // same position (screen-marker overlap is not measured — the label says co-located, honestly); chains pair a
-    // live notice (matter row) with its object (targeted party), deduplicated across hours. The chain RESULT side
-    // is absent in this release: the trip-stage derivation that proved it was cut from the 5.3 scope
-    // (specs/followups.md, "follow its trip") — outcomes are reported absent, never invented. Observational only.
+    // Per-hour observer: shared = tiles with 2+ public entries; co-located = world markers at the same position (screen
+    // overlap not measured); chains pair a live notice with its targeted party, deduplicated. Results out of scope — reported absent.
     private static int gtHours, gtTiles, gtShared, gtSharedGroups, gtMax, gtColocated, gtSameDest, gtChains;
     private static readonly HashSet<int> gtChainParties = new();
     private static readonly Dictionary<int, int> gtSizes = new();
@@ -1778,9 +1705,8 @@ internal static class MovementChecks
                     gtSharedGroups += list.Count;
                     gtMax = Math.Max(gtMax, list.Count);
                     if (!gtSizes.TryAdd(list.Count, 1)) gtSizes[list.Count]++;
-                    // Co-location: two groups whose world markers sit at the same position (what the player
-                    // cannot tell apart at the tile). Screen-marker overlap is NOT measured here; shared
-                    // destinations are counted separately as information.
+                    // Co-location: two groups whose world markers sit at the same position (what the player cannot
+                    // tell apart at the tile); screen-marker overlap is NOT measured here.
                     bool colocated = false, sameDest = false;
                     for (int a = 0; a < list.Count; a++)
                         for (int b = a + 1; b < list.Count; b++)
@@ -1794,9 +1720,8 @@ internal static class MovementChecks
                     if (sameDest) gtSameDest++;
                 }
             }
-            // notice→object: every live OpenMatters row is a notice; its object is the targeted party. The
-            // result side is absent (see the header): chains are counted, outcomes are not claimed. Unique
-            // parties are deduplicated across hours — a repeated sighting of one party is one chain.
+            // Every live OpenMatters row is a notice; its object is the targeted party. Unique parties are
+            // deduplicated across hours — a repeated sighting of one party is one chain.
             foreach (var m in OpenMatters.Build(Tick))
             {
                 if (m.target.WorldObject is not WorldParty p || p.Destroyed || !p.Spawned) continue;
@@ -1823,8 +1748,8 @@ internal static class MovementChecks
         return new string[0]; // observational only
     }
 
-    // v0.4 4.6 C1 census: exact eligible Region rows over the run's hours (two 30-day samples per the roadmap row),
-    // observational only — never clicks, never infers a jump. Zero is reported separately from missing support.
+    // Exact eligible Region rows over the run's hours; observational only — never clicks, never infers a jump.
+    // Zero is reported separately from missing support.
     private static readonly HashSet<int> censusEligible = new();
     private static readonly HashSet<int> censusMarked = new();
     private static int censusHours, censusMarchHours, censusSightings;

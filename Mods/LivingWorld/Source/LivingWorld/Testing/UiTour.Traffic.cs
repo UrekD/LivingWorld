@@ -12,7 +12,8 @@ public static partial class UiTour
         private static bool Prepare() => (GenCommandLine.TryGetCommandLineArg("livingworld-plan", out string plan) && !plan.NullOrEmpty()
             ? plan : Environment.GetEnvironmentVariable("LIVINGWORLD_PLAN")) == "uitour";
 
-        /// <summary>Right after the settings step: the Scale section at Normal, at Bustling, and at the default (Busy), then the level the run had before is put back (a last step).</summary>
+        /// <summary>After the settings step: the Scale section at Normal, Bustling and the default, then the previous level is
+        /// restored.</summary>
         private static void Postfix(bool __runOriginal)
         {
             int at = __runOriginal ? steps.FindIndex(s => s.name == "settings") : -1;
@@ -35,7 +36,8 @@ public static partial class UiTour
 
     private static WorldTraffic levelBefore = WorldTraffic.Busy;
 
-    /// <summary>The traffic row's texts must all be translated (a raw key on screen would pass a screenshot), then the settings window is shown scrolled to the Scale section at the level.</summary>
+    /// <summary>The traffic row's texts must all be translated (a raw key on screen would pass a screenshot), then the settings window is
+    /// shown scrolled to the Scale section at the level.</summary>
     private static void ShowTraffic(WorldTraffic level)
     {
         foreach (string key in new[] { "LW_Settings_WorldTraffic", "LW_Settings_WorldTrafficDesc", "LW_Settings_NpcVisitors", "LW_Settings_NpcVisitorsDesc", "LW_Settings_MaxParties", "LW_Settings_MaxPartiesLive", "LW_Settings_MaxPartiesExact", "LW_WorldTraffic_" + level })

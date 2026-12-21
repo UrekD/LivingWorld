@@ -4,9 +4,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Soft integration with Rimsential Spaceports (zal.spaceports): when a colony runs a spaceport (landing pad and
-    /// beacon), visitors and traders of spacefaring factions fly in by shuttle, so they don't also walk across the
-    /// world map. Detection by defName only, no types.
+    /// With a Rimsential Spaceports pad and beacon on the map, spacefaring factions' visitors and traders fly in by
+    /// shuttle and do not also walk across the world map. Detection by defName only, no types.
     /// </summary>
     public static class SpaceportsCompat
     {
@@ -14,7 +13,6 @@ namespace LivingWorld
 
         public static bool Active => active ??= ModLister.GetActiveModWithIdentifier("zal.spaceports", ignorePostfix: true) != null;
 
-        /// <summary>Would Spaceports bring this faction's group by shuttle to this map?</summary>
         public static bool WouldFly(Map map, Faction faction)
         {
             if (!Active || map == null || faction == null || faction.def.techLevel <= TechLevel.Neolithic) return false;

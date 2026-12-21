@@ -46,7 +46,7 @@ namespace LivingWorld
     /// War bands that reach a village or bigger camp before its walls for a day or two (the town's food drains meanwhile) and storm them when the window
     /// ends, instead of fighting at once. The colony hears of a march on a friend's town, and a caravan of its own on or next to the camp can attack it
     /// (the interception's encounter map): a camp broken that way lifts the siege, and the saved town's faction remembers who did it. Live game time only:
-    /// history makes no parties, so none of this runs there. Nothing here draws a random number (specs/wars.md).
+    /// history makes no parties, so none of this runs there. Nothing here draws a random number.
     /// </summary>
     public static class Sieges
     {
@@ -193,7 +193,7 @@ namespace LivingWorld
             return Find.WorldGrid.ApproxDistanceInTiles(home.Tile, town.Tile) <= Tuning.T.siegeAlertRange ? "LW_SiegeAlert_Friend" : null;
         }
 
-        /// <summary>The colony hears of a camp (or the end of one) before this town: a friend's or followed town, or a held one (A5's letter names only the arrival).</summary>
+        /// <summary>The colony hears of a camp (or the end of one) before this town: a friend's or followed town, or a held one.</summary>
         internal static bool CampRelevant(Settlement town, WorldParty band) =>
             Active && !SimClock.InHistory && town != null && band != null && band.Faction?.HostileTo(Faction.OfPlayer) == true
             && (AlertReason(town, band.Faction) != null || Tributaries.HeldFor(town) != null);
@@ -429,7 +429,7 @@ namespace LivingWorld
             band.siegeDrainTick = now;
         }
 
-        /// <summary>The unanswered threat letters (A5) of this band last until the tick it really storms, so the colony can pay for defenders until then.</summary>
+        /// <summary>The unanswered threat letters of this band last until the tick it really storms, so the colony can pay for defenders until then.</summary>
         internal static void SyncThreatLetters(WorldParty band, int untilTick)
         {
             List<Letter> letters = Find.LetterStack.LettersListForReading;

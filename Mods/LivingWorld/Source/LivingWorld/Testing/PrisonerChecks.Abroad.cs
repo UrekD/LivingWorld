@@ -8,11 +8,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Colonists abroad (specs/abroad.md): a1-a22 run after the hostage cases in the plan's setup, a12 across the halfway save. A fixture: faction F (simulated, not
-    /// a permanent enemy, with goodwill, able to learn, two towns T and U the colony can reach) at goodwill 60, a second faction E for war bands; every case starts and
-    /// ends with what it made removed and what it changed put back.
-    /// </summary>
+    /// <summary>Colonists abroad (specs/abroad.md): faction F (simulated, teachable, two reachable towns) at goodwill 60
+    /// and faction E for war bands; every case removes what it made and puts back what it changed.</summary>
     public static partial class PrisonerChecks
     {
         private const string AT = "[LivingWorld:test] abroad ";
@@ -53,7 +50,8 @@ namespace LivingWorld.Testing
             public TechLevel? colonyTech;
             public bool alwaysInTime, noSpare, unreachable;
             public (int baseGoodwill, FactionRelationKind kind)[] relations;
-            // What a killed test colonist does to the world's real ones: the memories they hold and the count of colonists killed; and what the cases count or queue.
+            // What a killed test colonist does to the world's real ones: the memories they hold and the count of colonists killed; and what
+            // the cases count or queue.
             public readonly Dictionary<Pawn, HashSet<Thought_Memory>> memories = new Dictionary<Pawn, HashSet<Thought_Memory>>();
             public int colonistsKilled;
             public List<int> splits;
@@ -139,7 +137,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>F's stance towards the colony set directly (the maps' attack target caches are told, as <see cref="HStance"/> does); E and F are at war.</summary>
+        /// <summary>F's stance towards the colony set directly (the maps' attack target caches are told, as <see cref="HStance"/> does); E
+        /// and F are at war.</summary>
         private static void AGoodwill(AX x, int goodwill, bool hostile)
         {
             bool was = x.f.HostileTo(Faction.OfPlayer);
@@ -153,7 +152,8 @@ namespace LivingWorld.Testing
             foreach (Map m in Find.Maps) m.attackTargetsCache.Notify_FactionHostilityChanged(Faction.OfPlayer, x.f);
         }
 
-        /// <summary>Everything a case made is gone: letters (answered first), parties (their pawns walk back in, or are dropped), bands, caravans, pawns and their roots and deeds.</summary>
+        /// <summary>Everything a case made is gone: letters (answered first), parties (their pawns walk back in, or are dropped), bands,
+        /// caravans, pawns and their roots and deeds.</summary>
         private static void AClean(AX x)
         {
             foreach (Letter l in Find.LetterStack.LettersListForReading.Where(l => !x.letters.Contains(l)).ToList())
@@ -178,7 +178,8 @@ namespace LivingWorld.Testing
             foreach (Pawn p in x.pawns) HDropPawn(p);
             x.pawns.Clear();
             if (x.comp.roots.Count > x.rootsCount) x.comp.roots.RemoveRange(x.rootsCount, x.comp.roots.Count - x.rootsCount);
-            // A killed test colonist gave the world's colonists "colonist died" memories (and the like): the ones that came after the fixture go.
+            // A killed test colonist gave the world's colonists "colonist died" memories (and the like): the ones that came after the
+            // fixture go.
             foreach (KeyValuePair<Pawn, HashSet<Thought_Memory>> kv in x.memories)
             {
                 if (kv.Key.Discarded || kv.Key.needs?.mood == null) continue;
@@ -280,7 +281,8 @@ namespace LivingWorld.Testing
 
         // ---- Pieces ----
 
-        /// <summary>A fresh adult colonist near the map's centre with the skills asked for (the colony's own colonists stay: one of them is always spare).</summary>
+        /// <summary>A fresh adult colonist near the map's centre with the skills asked for (the colony's own colonists stay: one of them is
+        /// always spare).</summary>
         private static Pawn AGen(AX x, System.Action<Pawn> set = null, bool violent = false, params SkillDef[] enabled)
         {
             int unfit = 0, refused = 0;
@@ -343,7 +345,7 @@ namespace LivingWorld.Testing
                 }
                 if (!CellFinder.TryFindRandomCellNear(x.map.Center, x.map, 12, c => c.Standable(x.map), out IntVec3 cell)) cell = x.map.Center;
                 GenSpawn.Spawn(p, cell, x.map);
-                // One who could not go for another reason (the flu, an old wound) is not what a2 and a14 ask for.
+                // One who could not go for another reason (the flu, an old wound) is not what a sending case asks for.
                 if (!Abroad.CanSend(p, false))
                 {
                     made = true;
@@ -378,7 +380,8 @@ namespace LivingWorld.Testing
 
         private static TechLevel ATech(AX x, int delta) => (TechLevel)Mathf.Clamp((int)KnowHow.Effective(x.f) + delta, (int)TechLevel.Animal, (int)TechLevel.Archotech);
 
-        /// <summary>How many places hold the pawn (or its corpse): a map, the world's pawns (caravans too), a party's stock. Exactly one, always.</summary>
+        /// <summary>How many places hold the pawn (or its corpse) — a map, the world's pawns (caravans too), a party's stock —
+        /// exactly one, always.</summary>
         private static int AHolders(Pawn p)
         {
             int n = p.Spawned || (p.Corpse?.Spawned ?? false) ? 1 : 0;
@@ -417,7 +420,8 @@ namespace LivingWorld.Testing
 
         private static string AText(string key, params NamedArgument[] args) => key.Translate(args).Resolve();
 
-        /// <summary>A message as the game stores it: the translation as a plain string (the same conversion Messages gets), first letter capital.</summary>
+        /// <summary>A message as the game stores it: the translation as a plain string (the same conversion Messages gets), first letter
+        /// capital.</summary>
         private static string AMsg(string key, params NamedArgument[] args) => ((string)key.Translate(args)).CapitalizeFirst();
 
         private static bool ASaid(string raw)
@@ -436,7 +440,8 @@ namespace LivingWorld.Testing
 
         private static bool AHasMemory(Pawn p, ThoughtDef def) => p.needs?.mood?.thoughts.memories.GetFirstMemoryOfDef(def) != null;
 
-        /// <summary>The experience of a stay, written out (not <see cref="Abroad.LearnXp"/>): a day's worth with the gap's step, the flat bonus for a full stay, the learning stats.</summary>
+        /// <summary>The experience of a stay, written out (not <see cref="Abroad.LearnXp"/>): a day's worth with the gap's step, the flat
+        /// bonus for a full stay, the learning stats.</summary>
         private static float ALearnXp(Pawn p, SkillDef skill, int gap, float days, bool full)
         {
             float xp = Tuning.T.abroadLearnXpPerDay * days * (1f + 0.25f * (gap - 1)) + (full ? Tuning.T.abroadLearnXpFlat : 0f);
@@ -533,7 +538,7 @@ namespace LivingWorld.Testing
             Log.Message($"{AT}cases={aCases}/22 (a12 counts after the reload)");
         }
 
-        /// <summary>a1: the offer is pure.</summary>
+        /// <summary>The offer is pure.</summary>
         private static void A1(AX x)
         {
             Abroad.TestColonyTech = ATech(x, 1);
@@ -558,7 +563,7 @@ namespace LivingWorld.Testing
             AExpect("a1", Abroad.ColonyTech() >= Faction.OfPlayer.def.techLevel, $"colony tech {Abroad.ColonyTech()} is below its kind's {Faction.OfPlayer.def.techLevel}");
         }
 
-        /// <summary>a2: who can go.</summary>
+        /// <summary>Who can go.</summary>
         private static void A2(AX x)
         {
             Abroad.TestColonyTech = ATech(x, 1);
@@ -612,7 +617,7 @@ namespace LivingWorld.Testing
             AExpect("a2", Abroad.Send(novice, x.t, EnvoyMission.PlayerTeach) == null && novice.Spawned, "a teacher of level 5 was sent");
         }
 
-        // ---- a3, a4, a5, a9: one trip, followed from the road to home ----
+        // ---- one trip, followed from the road to home ----
 
         private static Pawn aC;
         private static WorldParty aTrip;
@@ -649,7 +654,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>a3: sending a teacher.</summary>
+        /// <summary>Sending a teacher.</summary>
         private static void A3(AX x)
         {
             Abroad.TestColonyTech = ATech(x, 1);
@@ -669,7 +674,7 @@ namespace LivingWorld.Testing
             AExpect("a3", busy.cannot == AText("LW_Abroad_Busy", x.f.Name.Named("0")), $"a second trip to the faction: '{busy.cannot}'");
         }
 
-        /// <summary>a4: the arrival only stays.</summary>
+        /// <summary>The arrival only stays.</summary>
         private static void A4(AX x)
         {
             int goodwill = x.f.PlayerGoodwill;
@@ -683,7 +688,7 @@ namespace LivingWorld.Testing
             AExpect("a4", !AHasMemory(aC, LWThoughtDefOf.LW_HomeHelped), "the home thought came before the teaching");
         }
 
-        /// <summary>a5: the end of the teaching.</summary>
+        /// <summary>The end of the teaching.</summary>
         private static void A5(AX x)
         {
             Abroad.TestColonyTech = ATech(x, 2);
@@ -706,7 +711,7 @@ namespace LivingWorld.Testing
             AExpect("a5", !AHasMemory(aC, LWThoughtDefOf.LW_HomeHelped), "the home thought came before the walk home");
         }
 
-        /// <summary>a9: home.</summary>
+        /// <summary>Home.</summary>
         private static void A9(AX x)
         {
             Abroad.TestColonyTech = null;
@@ -721,7 +726,7 @@ namespace LivingWorld.Testing
             AExpect("a9", AHasMemory(aC, LWThoughtDefOf.LW_HomeHelped), "a teacher from the town did not feel they helped it");
         }
 
-        /// <summary>a6: the same faction waits.</summary>
+        /// <summary>The same faction waits.</summary>
         private static void A6(AX x)
         {
             Abroad.TestColonyTech = ATech(x, 1);
@@ -738,7 +743,7 @@ namespace LivingWorld.Testing
             AExpect("a6", o.kind == AbroadKind.Teach, $"{days + 1} days later: {o.kind} '{o.cannot}'");
         }
 
-        /// <summary>a7: the end rechecks, the amount is capped, an age is gained.</summary>
+        /// <summary>The end rechecks, the amount is capped, an age is gained.</summary>
         private static void A7(AX x)
         {
             x.fs.lw_lastTaughtTick = FactionState.Never;
@@ -799,7 +804,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>a8: learning (the clock is moved on: a stay that began days ago has a start above zero).</summary>
+        /// <summary>Learning (the clock is moved on: a stay that began days ago has a start above zero).</summary>
         private static void A8(AX x) => HAdvance(20 * GenDate.TicksPerDay, () => A8Body(x));
 
         private static void A8Body(AX x)
@@ -839,7 +844,7 @@ namespace LivingWorld.Testing
             AExpect("a8", Mathf.Abs(AXp(p, skill) - after) < 0.5f, "experience changed on the way in");
         }
 
-        /// <summary>a10: cut short.</summary>
+        /// <summary>Cut short.</summary>
         private static void A10(AX x) => HAdvance(20 * GenDate.TicksPerDay, () => A10Body(x));
 
         private static void A10Body(AX x)
@@ -903,7 +908,7 @@ namespace LivingWorld.Testing
             AHome(x, trip);
         }
 
-        /// <summary>a11 (guard): no home to walk into.</summary>
+        /// <summary>Guard: no home to walk into.</summary>
         private static void A11(AX x)
         {
             Abroad.TestColonyTech = TechLevel.Animal;
@@ -922,10 +927,11 @@ namespace LivingWorld.Testing
             AExpect("a11", ANewLetters(x).Any(l => l.Label.Resolve() == AText("LW_PartyStrandedLabel")), "no 'stranded' letter");
         }
 
-        /// <summary>a13: removal.</summary>
+        /// <summary>Removal.</summary>
         private static void A13(AX x)
         {
-            // The removal hook acts on every player party that carries pawns and every call letter, the world's own too: the world must have none.
+            // The removal hook acts on every player party that carries pawns and every call letter, the world's own too: the world must
+            // have none.
             if (x.partiesBefore.Any(w => !w.Destroyed && w.Faction == Faction.OfPlayer && w.Passengers.Any()) || x.letters.OfType<ChoiceLetter_CallHome>().Any())
                 throw new System.Exception("the world has colonists away or calls of its own, which the removal hook would act on as well");
             Abroad.TestColonyTech = TechLevel.Animal;
@@ -959,7 +965,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>a14: the call.</summary>
+        /// <summary>The call.</summary>
         private static void A14(AX x)
         {
             Pawn r = AFighter(x, 12), r2 = AFighter(x, 5, AExpectedSkill(x.ul));
@@ -1019,7 +1025,7 @@ namespace LivingWorld.Testing
             AExpect("a14", !ANewLetters(x).OfType<ChoiceLetter_CallHome>().Any() && !band5.lw_calledHome, "a hostile town was defended");
         }
 
-        /// <summary>a15: go.</summary>
+        /// <summary>Go.</summary>
         private static void A15(AX x)
         {
             Pawn r = AFighter(x, 9);
@@ -1058,7 +1064,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>a16: the factor in the battle.</summary>
+        /// <summary>The factor in the battle.</summary>
         private static void A16(AX x)
         {
             Battle.TestNoFall = true;
@@ -1131,7 +1137,7 @@ namespace LivingWorld.Testing
             Reset();
         }
 
-        /// <summary>a17: the outcome.</summary>
+        /// <summary>The outcome.</summary>
         private static void A17(AX x)
         {
             Pawn r = AFighter(x, 8);
@@ -1183,7 +1189,7 @@ namespace LivingWorld.Testing
             AExpect("a17", d.Corpse != null && d.Corpse.Spawned && AHolders(d) == 1, $"the body did not come home (spawned {d.Corpse?.Spawned}, holders {AHolders(d)})");
         }
 
-        /// <summary>a18: the danger passed.</summary>
+        /// <summary>The danger passed.</summary>
         private static void A18(AX x)
         {
             Pawn r = AFighter(x, 8);
@@ -1224,7 +1230,7 @@ namespace LivingWorld.Testing
             AHome(x, t3);
         }
 
-        /// <summary>a19: silence is refusal.</summary>
+        /// <summary>Silence is refusal.</summary>
         private static void A19(AX x)
         {
             Pawn r = AFighter(x, 8);
@@ -1234,7 +1240,8 @@ namespace LivingWorld.Testing
             ThoughtDef refused = LWThoughtDefOf.LW_CallHomeRefused;
             Abroad.Refuse(l, false);
             AExpect("a19", AHasMemory(r, refused) && l.answered, "a refusal left no resentment");
-            // The thought stacks to one, and a second gain renews the one there (its age goes back to 0): the same memory with its age kept is no second gain.
+            // The thought stacks to one, and a second gain renews the one there (its age goes back to 0): the same memory with its age kept
+            // is no second gain.
             Thought_Memory first = AMemories(r, refused).FirstOrDefault();
             if (first != null) first.age = 5000;
             Find.LetterStack.RemoveLetter(l);
@@ -1278,11 +1285,12 @@ namespace LivingWorld.Testing
             AExpect("a19", !Find.LetterStack.LettersListForReading.Contains(hl) && !AHasMemory(r, LWThoughtDefOf.LW_CallHomeRefused) && hl.answered, "a call that was over was refused by the hour");
         }
 
-        /// <summary>a20 (guard): history, the setting and removal switch it all off.</summary>
+        /// <summary>Guard: history, the setting and removal switch it all off.</summary>
         private static void A20(AX x)
         {
             Abroad.TestColonyTech = ATech(x, 1);
-            // A fighter who could also teach (Intellectual 8, Crafting 3 as ATeacher makes one): the only thing in the way of the trip is the switch.
+            // A fighter who could also teach (Intellectual 8, Crafting 3 as ATeacher makes one): the only thing in the way of the trip is
+            // the switch.
             Pawn r = AGen(x, p => ASkills(p, intellectual: 8, crafting: 3, shooting: 8, melee: 0), true, SkillDefOf.Shooting, SkillDefOf.Melee, SkillDefOf.Intellectual, SkillDefOf.Crafting);
             ARoot(x, r, x.t);
             string off = AText("LW_Abroad_Off");
@@ -1310,7 +1318,7 @@ namespace LivingWorld.Testing
             AExpect("a20", !offSetting, "the settings of a save prepared for removal have colonists abroad on");
         }
 
-        /// <summary>a21 (guard): a colonist away keeps the game going.</summary>
+        /// <summary>Guard: a colonist away keeps the game going.</summary>
         private static void A21(AX x)
         {
             Abroad.TestColonyTech = TechLevel.Animal;
@@ -1325,7 +1333,7 @@ namespace LivingWorld.Testing
             AExpect("a21", !ending, "the game would end with a colonist abroad");
         }
 
-        /// <summary>a22: the Region page.</summary>
+        /// <summary>The Region page.</summary>
         private static void A22(AX x)
         {
             Pawn teacher = ATeacher(x), student = AGen(x), guard = AFighter(x, 8), merc = AFighter(x, 6);
@@ -1356,14 +1364,15 @@ namespace LivingWorld.Testing
             AExpect("a22", hired != null && rows.Any(m => m.kind == MatterKind.Envoy && m.target.WorldObject == hired), "a mercenary has no envoy row");
         }
 
-        // ---- a12: across the save ----
+        // ---- across the save ----
 
         private static int aTripPawn = -1, aGuestPawn = -1, aBandId = -1, aLetterId = -1, aUntil, aSince, aTaught, aFactionId = -1, aTownId = -1;
         private static string aSkill;
         private static (int baseGoodwill, FactionRelationKind kind)[] aRelations;
         private static int aOldTaught, aEnemyId = -1;
 
-        /// <summary>Before the halfway save: a trip, a called band and a call letter are made and left for the save. Nothing here may stop the save: a failure is a problem, never a throw.</summary>
+        /// <summary>Before the halfway save a trip, a called band and a call letter are made and left for the save; nothing here may stop
+        /// the save (a failure is a problem, never a throw).</summary>
         private static void AbroadBeforeSave()
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -1456,7 +1465,7 @@ namespace LivingWorld.Testing
                 : Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_CallHome>().FirstOrDefault(l => l.bandId == aLetterId && l.pawn != null && l.pawn.thingIDNumber == aGuestPawn);
             try
             {
-                // No trip: the problem was recorded before the save (a12 is not counted then).
+                // No trip: the problem was recorded before the save, so the case is not counted.
                 if (aTripPawn >= 0)
                 {
                     AExpect("a12", trip != null, "the staying party did not survive the save");
@@ -1483,7 +1492,8 @@ namespace LivingWorld.Testing
             }
             finally
             {
-                // However the checks ended, and whether or not a trip was made: the test's pieces go and the fixture's changes are put back.
+                // However the checks ended, and whether or not a trip was made: the test's pieces go and the fixture's changes are put
+                // back.
                 ASafe("a12", () =>
                 {
                     if (trip != null && !trip.Destroyed)

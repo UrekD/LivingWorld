@@ -2,8 +2,7 @@ namespace LivingWorld
 {
     /// <summary>
     /// Unsaved counters of the world events history produces, printed once as the history plan's <c>totals</c> line
-    /// (<see cref="Testing.WorldChecks.LogTotals"/>) so balance targets can be compared with the golden files. They only count: no
-    /// RNG, no state read by the simulation.
+    /// (<see cref="Testing.WorldChecks.LogTotals"/>). They only count: no RNG, no state read by the simulation.
     /// </summary>
     public static class HistoryTotals
     {

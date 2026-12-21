@@ -5,7 +5,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Riders (specs/bounties.md): a town's warlord rides out with one NPC war band at a time. The band carries the figure's id (<see cref="WorldParty.lw_figureId"/>) and nothing else is stored, so a
+    /// Riders: a town's warlord rides out with one NPC war band at a time. The band carries the figure's id (<see cref="WorldParty.lw_figureId"/>) and nothing else is stored, so a
     /// party's removal frees its rider by itself. A figure rides while it is alive and a live party carries its id. Play only: every entry is off in history, with the setting off or for a save prepared for
     /// removal.
     /// </summary>

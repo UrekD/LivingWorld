@@ -33,8 +33,7 @@ public static partial class UiTour
             if (name == "orbit" && !ModsConfig.OdysseyActive) continue;
             steps.Add(("movement-" + name, () => nextFrame = () => StartMovement(name)));
         }
-        // v0.5 task 4: ms/frame + draw-count sampling at 40 and 300 groups, marks on vs off. Only registered
-        // when LIVINGWORLD_MARKSPERF=1, so ordinary tours never see these steps.
+        // Only registered when LIVINGWORLD_MARKSPERF=1, so ordinary tours never see these steps.
         if (Environment.GetEnvironmentVariable("LIVINGWORLD_MARKSPERF") == "1")
         {
             steps.Add(("marksperf-40", () => nextFrame = () => MarksPerfStage(40)));
@@ -42,7 +41,6 @@ public static partial class UiTour
         }
     }
 
-    // ---- v0.5 task 4: relation-mark performance sampling (LIVINGWORLD_MARKSPERF=1) ----
     private const int MarksPerfSamples = 40;
     private const int MarksPerfWarmup = 5;
     private static Harmony marksPerfHarmony;
@@ -85,8 +83,8 @@ public static partial class UiTour
         PlanetLayer.Selected = Find.WorldGrid.Surface;
         marksFixture = new Fixture();
         var f = marksFixture;
-        // v0.5 round 2: player-faction merchants (friendly marks) at the default spawn so the staged groups stay in
-        // the camera's view; a neutral faction would mark nothing and the on/off delta would be meaningless.
+        // Player-faction merchants (friendly marks) so the staged groups stay in the camera's view;
+        // a neutral faction would mark nothing and the on/off delta would be meaningless.
         for (int i = 0; i < count; i++) f.Party(LWPartyDefOf.LW_Merchants, faction: Faction.OfPlayer);
         Find.WorldCameraDriver.ResetAltitude();
         Find.WorldCameraDriver.JumpTo(f.Groups[0].DrawPos);
@@ -308,10 +306,8 @@ public static partial class UiTour
                     var orbit = Find.WorldGrid.PlanetLayers.Values.OfType<OrbitLayer>().First();
                     if (!f.TryProjectedPair(orbit, out _, out _))
                     {
-                        // v0.4 orbit fixture fix (run 1961de58860b): on a world whose orbit layer is coarser
-                        // than the surface every fixture tile can project onto one orbit tile (the user's PC
-                        // fast tour failed step 88 that way). No flight can be staged - skip loudly, never a
-                        // misleading FAIL, never a silent pass.
+                        // On a coarse orbit layer every fixture tile can project onto one orbit tile, so no
+                        // flight can be staged — skip loudly, never a misleading FAIL or silent pass.
                         Log.Message($"[LivingWorld:ui] movement-orbit: SKIP every fixture tile projects onto one {orbit.Def.defName} tile on this world - no flight can be staged, step skipped");
                         f.Dispose();
                         f = null;
@@ -362,6 +358,10 @@ public static partial class UiTour
         // audit-debug drives the same checks as movement-debug under its own manifest name.
         int observedStep = step;
         int phase = 0, last = -1;
+        jumpPhase0Tries = 0;
+        jumpPhase3Tries = 0;
+        jumpPhase4Set = 0;
+        jumpPhase5Tries = 0;
         long before = layer.Geometry.Builds;
         var s = layer.Snapshot;
         var harmony = new Harmony("urekd.livingworld.test.uitour");
@@ -481,7 +481,6 @@ public static partial class UiTour
                     {
                         if (!Centred(focus)) return;
                         var ring = layer.Geometry.Ranges.Single(r => !r.Debug && r.Row == s.IndexOf(focus, false));
-                        // v0.5 relation markers: the public ring is retired, so the expanded icon has no ring to clear.
                         Require(ring.MarkerVertices == 0, "the public ring is retired (v0.5 relation markers)");
                         Log.Message($"[LivingWorld:movement] default altitude no public ring builds={layer.Geometry.Builds-before}");
                         // After the centred zoom check, frame the formation left of the inset legend.
@@ -522,7 +521,7 @@ public static partial class UiTour
                     var entry = s.Entries[index];
                     Require(!s.ShowDebug && debugDelta == 0 && entry.Position == focus.DrawPos && entry.Anchor == focus.Tile
                         && entry.Kind == kind && entry.Status == status
-                        && !layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == index && r.MarkerVertices > 0) // v0.5: no public ring
+                        && !layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == index && r.MarkerVertices > 0) // no public ring
                         && s.Entries.All(e => e.Anchor.Layer == PlanetLayer.Selected), "wrong saved or orbital subject");
                     if (name == "orbit")
                         Require(f.Groups.Where(o => o != flight).All(o => s.IndexOf(o, false) < 0), "Surface group on Orbit");
@@ -593,6 +592,35 @@ public static partial class UiTour
     private static bool Centred(WorldObject obj) =>
         (GenWorldUI.WorldToUIPosition(obj.DrawPos) - new Vector2(UI.screenWidth, UI.screenHeight) / 2).magnitude < 4;
 
+    private static int jumpDiag, jumpPhase0Tries, jumpPhase3Tries, jumpPhase4Set, jumpPhase5Tries;
+
+    // Private legend internals for the tour's own diagnostics (offset + the Covered gate of the wheel handler).
+    private static int LegendOffset(WorldDrawLayer_LWMovement layer)
+    {
+        var legend = layer.Snapshot.Legend;
+        return (int)(AccessTools.Property(typeof(MovementLegend), "Offset")?.GetValue(legend) ?? 0);
+    }
+
+    private static MovementKind? LegendExpanded(WorldDrawLayer_LWMovement layer)
+        => (MovementKind?)AccessTools.Field(typeof(MovementLegend), "expanded")?.GetValue(layer.Snapshot.Legend);
+
+    // The headless/lavapipe GUI backend drops synthetic MouseDown presses aimed at the legend (runs 4-14:
+    // wheels land in phase 1 but no press ever toggled, while the same rects hit-test fine). Drive the
+    // production input handler directly with a real Unity event so the step still asserts the mod's own
+    // toggle/jump logic and its Covered/Panel gates - only Unity's event routing is bypassed.
+    private static void LegendPress(WorldDrawLayer_LWMovement layer, Vector2 point)
+    {
+        var input = AccessTools.Method(typeof(MovementLegend), "Input", new[] { typeof(MovementOverlay) });
+        Require(input != null, "MovementLegend.Input missing");
+        var old = Event.current;
+        try
+        {
+            Event.current = new Event { type = EventType.MouseDown, rawType = EventType.MouseDown, mousePosition = point, button = 0, clickCount = 1 };
+            input.Invoke(layer.Snapshot.Legend, new object[] { layer.Snapshot });
+        }
+        finally { Event.current = old; }
+    }
+
     private static bool MovementJumpCheck(WorldDrawLayer_LWMovement layer, WorldObject focus, WorldObject flight, Settlement selected, Rect panel, ref int phase)
     {
         var list = layer.Snapshot.Legend;
@@ -603,8 +631,15 @@ public static partial class UiTour
         int target = layer.Snapshot.IndexOf(focus, false);
         if (phase == 0)
         {
-            InputAt(list.Header(MovementKind.Merchants).center);
-            phase++;
+            // Accordion open: click the Merchants header until the toggle lands (synthetic presses can be
+            // dropped by the window-stack routing on a software renderer; retry, never skip the assertion).
+            if (LegendExpanded(layer) == MovementKind.Merchants)
+            {
+                phase++;
+                return false;
+            }
+            Require(jumpPhase0Tries++ < 30, $"Merchants header click never expanded; expanded={LegendExpanded(layer)} headW={list.Header(MovementKind.Merchants).width}");
+            LegendPress(layer, list.Header(MovementKind.Merchants).center);
             return false;
         }
         if (phase == 1)
@@ -656,13 +691,64 @@ public static partial class UiTour
         if (phase == 3)
         {
             if (!Centred(focus)) return false;
-            InputAt(list.Header(MovementKind.Merchants).center);
-            phase++;
+            // Accordion close: the same header click collapses the open group; retry until it lands.
+            if (LegendExpanded(layer) == null)
+            {
+                phase++;
+                return false;
+            }
+            Require(jumpPhase3Tries++ < 30, $"Merchants header click never collapsed; expanded={LegendExpanded(layer)} headW={list.Header(MovementKind.Merchants).width}");
+            LegendPress(layer, list.Header(MovementKind.Merchants).center);
             return false;
         }
-        if (phase == 4) { InputAt(list.Header(MovementKind.Pods).center); phase++; return false; }
-        if (phase == 5) { InputAt(list.Jump(layer.Snapshot.IndexOf(flight, false)).center); phase++; return false; }
-        return Centred(flight) && selector.SingleSelectedObject == selected && !panel.Contains(GenWorldUI.WorldToUIPosition(flight.DrawPos));
+        if (phase == 4)
+        {
+            // Open the flight's own group through the production toggle: the v0.4 blind Header(Pods) click
+            // assumed every header was visible at offset 0, but the v0.5 accordion keeps one kind open and
+            // windows the hit-tested rows (runs 4-13 proved the synthetic reach never landed on this harness).
+            if (LegendExpanded(layer) == MovementKind.Pods)
+            {
+                int flightRow = layer.Snapshot.IndexOf(flight, false);
+                Require(flightRow >= 0 && list.Jump(flightRow).width > 0,
+                    $"Pods group open did not draw the flight row; rows={string.Join("|", layer.Snapshot.Legend.VisibleRows.Take(8))}");
+                phase++;
+                return false;
+            }
+            var podsHeader = list.Header(MovementKind.Pods);
+            Require(podsHeader.width > 0 && jumpPhase4Set++ < 30,
+                $"Pods header never pressable; expanded={LegendExpanded(layer)} headW={podsHeader.width} rows={string.Join("|", layer.Snapshot.Legend.VisibleRows.Take(8))}");
+            LegendPress(layer, podsHeader.center);
+            return false;
+        }
+        if (phase == 5)
+        {
+            // The Jump affordance itself: click the flight row's button until the camera centres on it.
+            int jumpTarget = layer.Snapshot.IndexOf(flight, false);
+            Require(jumpTarget >= 0, "flight party missing from movement snapshot");
+            if (Centred(flight))
+            {
+                phase++;
+                return false;
+            }
+            Require(jumpPhase5Tries++ < 30, $"Jump click never centred the flight; jumpW={list.Jump(jumpTarget).width} offset={LegendOffset(layer)}");
+            var jumpRect = list.Jump(jumpTarget);
+            if (jumpRect.width > 0) LegendPress(layer, jumpRect.center);
+            else InputAt(panel.center, EventType.ScrollWheel, 3);
+            return false;
+        }
+        if (phase >= 6)
+        {
+            // The jumped party keeps moving; on a slow software renderer the camera can lag a moving
+            // target by more than the 4 px tolerance between sparse legend draws. Report the split so a
+            // timeout says which half failed instead of burning the whole repaint grace blind.
+            Vector2 ui = GenWorldUI.WorldToUIPosition(flight.DrawPos);
+            float off = (ui - new Vector2(UI.screenWidth, UI.screenHeight) / 2).magnitude;
+            bool sel = selector.SingleSelectedObject == selected;
+            if ((!Centred(flight) || !sel || panel.Contains(ui)) && ++jumpDiag % 60 == 1)
+                Log.Message($"[LivingWorld:movement] jump phase6 diag off={off:0.#} sel={sel} panelHas={panel.Contains(ui)} rows={layer.Snapshot.Legend.VisibleRows.Count} jumpBtn={layer.Snapshot.Legend.Jump(layer.Snapshot.IndexOf(flight, false)).width:0.#}");
+            return Centred(flight) && sel && !panel.Contains(ui);
+        }
+        return false;
     }
 
     private static bool MovementDebugCheck(WorldDrawLayer_LWMovement layer, IReadOnlyList<string> rows, Fixture f,
@@ -880,9 +966,8 @@ public static partial class UiTour
         private readonly bool software;
         private readonly AccessTools.FieldRef<MovementGeometry, MovementScale> scale =
             AccessTools.FieldRefAccess<MovementGeometry, MovementScale>("scale");
-        // v0.5 ring-smooth: the 40-party probe at report time runs beside the fixture (it disposes before Report),
-        // so the probe keeps its own view of the world; origin/radius come by FieldRef so the check compiles
-        // against a build without the position sync (the red run needs exactly that).
+        // The 40-party probe runs beside the fixture; origin/radius come by FieldRef so the check
+        // compiles against a build without the position sync.
         private readonly WorldDrawLayer_LWMovement probeLayer;
         private readonly Settlement probeA, probeB;
         private readonly Faction probeFaction;
@@ -945,10 +1030,8 @@ public static partial class UiTour
             widgetBytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
         }
 
-        // v0.5 ring-smooth (user-reported jitter): the drawn ring centre must sit on the icon's own per-frame
-        // position (DrawPos) within a small epsilon on consecutive frames while the party moves — between samples
-        // too. The ring band is symmetric, so averaging its segment starts recovers the centre; the expected centre
-        // is the icon position projected onto the ring's sphere shell, exactly as the geometry builds it.
+        // The drawn ring centre must sit on the icon's own per-frame position (DrawPos) within a small
+        // epsilon; the symmetric ring band's averaged segment starts recover the centre.
         private const float RingSmoothEpsilon = 1e-4f;
         private string RingSmoothProblem(MovementOverlay s, MovementGeometry g)
         {
@@ -1047,13 +1130,11 @@ public static partial class UiTour
             // Keep a deadline for stalls. A slow renderer needs more than a minute for
             // hundreds of real repaints. Only count progress toward an outstanding quota.
             int progress = Progress;
-            // v0.5 ring-smooth: a cached frame still never rebuilds, but a party that moved since the sample
-            // repositions its ring (vertex rewrite + upload of the touched batches) — the old uploaded == 0
-            // encoded the jitter this fix removes. The bound keeps the upload to at most one pass per batch.
+            // A cached frame never rebuilds, but a party that moved since the sample repositions its
+            // ring (vertex rewrite + upload); the bound keeps the upload to one pass per batch.
             if (!sample) Require(!rebuilt && uploaded <= g.Batches.Count, "cached frame rebuilt or uploaded beyond the batch bound");
-            // v0.5 ring-smooth: checked here, before this frame's own Move inputs — the rings must already sit on
-            // the icons' positions as this frame's render left them; a Move at the frame end lands next frame's
-            // render, which is where the next check looks.
+            // Checked before this frame's own Move inputs: the rings must already sit on the icons'
+            // positions as this frame's render left them.
             if (phase > 0 && s.Entries.Count > 0)
             {
                 var problem = RingSmoothProblem(s, g);
@@ -1164,9 +1245,8 @@ public static partial class UiTour
             Probe40();
         }
 
-        // v0.5 ring-smooth: the 40-party frame cost of the position sync beside the pre-fix path. The idle crowd
-        // (nothing moved) runs exactly what every cached frame of the old build ran — the sync finds nothing to do;
-        // the moving crowd pays the rewrite. Draw calls must be identical: the sync adds no submission.
+        // The idle crowd runs exactly what every cached frame ran — the sync finds nothing to do; the
+        // moving crowd pays the rewrite. Draw calls must be identical: the sync adds no submission.
         private void Probe40()
         {
             const int n = 40, frames = 12;

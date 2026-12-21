@@ -31,7 +31,7 @@ namespace LivingWorld
             Step("aid worker declaration", MilitaryAid.SwapWorker);
             var harmony = new Harmony(HarmonyId);
             Testing.AutoTest.CheckCommandLine(); // must precede PatchTypes(): its Testing-namespace filter keys off AutoTest.Active
-            if (Testing.AutoTest.Active) Testing.DuplicateInstallChecks.Register(); // v0.5: the two-copies detection's pure check, on every plan
+            if (Testing.AutoTest.Active) Testing.DuplicateInstallChecks.Register(); // the two-copies detection's pure check, on every plan
             Type[] types = PatchTypes();
             RuntimeCompatProbe.RegisterWithRuntimeTrace(LivingWorldMod.Stored.runtimeCompatProbe, types, () =>
             {
@@ -46,12 +46,11 @@ namespace LivingWorld
                     Step("performance log", () => PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false));
             }, RuntimeCompatProbe.Prepare, RuntimeCompatProbe.Install);
             if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "courier-census" or "courier") Testing.CourierChecks.Register();
-            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "war-focus") { Testing.WarFocusChecks.Register(); Testing.WarFocusFeature.Register(); } // v0.5 5.2: its own registrations only, like the census plans
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "war-focus") { Testing.WarFocusChecks.Register(); Testing.WarFocusFeature.Register(); } // its own registrations only, like the census plans
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "followups" or "followups-census" or "followups-visits")
             {
-                // v0.4 P0.1 (specs/followups.md): the followup plans run their own registrations only — no shared
-                // scenario checks and no Bridge hourly/invite hook; the censuses keep the life plan's fed-and-steady
-                // hourly block through LifeChecks (allowed there for the two census plans only).
+                // The followup plans run their own registrations only — no shared scenario checks and no Bridge
+                // hourly/invite hook; the censuses keep the life plan's hourly block through LifeChecks.
                 if (Testing.AutoTest.Plan == "followups") Testing.FollowupChecks.Register();
                 else
                 {
@@ -82,7 +81,7 @@ namespace LivingWorld
                 Testing.TradedFriendChecks.Register(); // prototype: a completed trade befriends the merchant figure once
                 Testing.CommissionChecks.Register();
                 Testing.KnownVoicesChecks.Register();
-                Testing.WarbandChecks.Register(); // v0.5 tiny-raid fix: a 1-pawn band from a warlord-less town crowns nobody
+                Testing.WarbandChecks.Register(); // a 1-pawn band from a warlord-less town crowns nobody
                 Testing.AgencyCampaign.Register();
                 Testing.LegibilityChecks.Register(); // before NewsChecks: its cases run first, its checks before the last one
                 Testing.CommsHubChecks.Register(); // diplomacy plan only, after the other diplomacy checks
@@ -91,17 +90,17 @@ namespace LivingWorld
                 Testing.CampChecks.Register(); // the bandits plan (and the tuning acceptance run); its last check prepares the run's world for removal
                 Testing.TrafficChecks.Register();
                 Testing.MovementChecks.Register();
-                Testing.MapMarksChecks.Register(); // the v0.4 4.1 M2 movement key: legend rows + keyed labels
-                Testing.MapDetailSelectorChecks.Register(); // v0.4 4.2 S1: the map detail selector's settings round-trip and reset
-                Testing.RelationMarksChecks.Register(); // v0.5: the relation-mark style's key, cycle, atlas and truth rule
-                Testing.RoadHistoryChecks.Register(); // v0.4 4.5: the dated road history; it self-gates on the plan
+                Testing.MapMarksChecks.Register(); // the movement key: legend rows + keyed labels
+                Testing.MapDetailSelectorChecks.Register(); // the map detail selector's settings round-trip and reset
+                Testing.RelationMarksChecks.Register(); // the relation-mark style's key, cycle, atlas and truth rule
+                Testing.RoadHistoryChecks.Register(); // the dated road history; it self-gates on the plan
                 Testing.HistoryChunkChecks.Register(); // history equivalence: chronicle digest of the produced history (LW_CHUNK_PHASE)
-                Testing.AutoTest.Checks.Add(PatchTypeFilterCheck); // review 02: partial discovery must not abort the normal-play filter
+                Testing.AutoTest.Checks.Add(PatchTypeFilterCheck); // partial discovery must not abort the normal-play filter
                 Testing.UpgradeChecks.Register(); // the upgrade plan only
                 Testing.NewsChecks.Register(); // last: its last check prepares the run's world for removal
                 Testing.SplitChecks.Register();
                 Testing.FrontierCensus.Register();
-                Testing.FrontierChecks.Register(); // plan "frontier" only (F1, specs/frontier-expeditions.md); self-gates like CampChecks
+                Testing.FrontierChecks.Register(); // plan "frontier" only; self-gates like CampChecks
                 Testing.Patch_StartJob_Diagnostics.Apply(harmony);
                 Testing.Patch_Storyteller_NoRoadTestCaravans.Apply(harmony);
                 // Tests of the player's performance log file (normal plan in tools/regression.sh).
@@ -139,15 +138,13 @@ namespace LivingWorld
 
         private static Type[] PatchTypes()
         {
-            // Test-only patch classes (e.g. BridgeChecks+PawnsArrivalModeWorker_AidProbe) must not apply in
-            // normal play: on newer engine revisions their targets drift and Harmony logs "Error patching"
-            // (user report 2026-12-15, 1.7.5028 rev893). Autotest runs include them via AutoTest.Active.
+            // Test-only patch classes must not apply in normal play: on newer engine revisions their targets
+            // drift and Harmony logs "Error patching". Autotest runs include them via AutoTest.Active.
             return FilterPatchTypes(AllPatchTypes(), Testing.AutoTest.Active);
         }
 
         /// <summary>Drops the nulls a partial assembly load leaves in <see cref="ReflectionTypeLoadException.Types"/> and,
-        /// outside autotest, the Testing-namespace patch classes. The nulls went first because reading <c>t.Namespace</c>
-        /// of a null aborted startup before the safe per-class patching could skip it (review 02).</summary>
+        /// outside autotest, the Testing-namespace patch classes; nulls first, since reading a null's namespace aborts startup.</summary>
         internal static Type[] FilterPatchTypes(Type[] types, bool keepTesting)
         {
             var kept = new List<Type>(types.Length);
@@ -160,8 +157,8 @@ namespace LivingWorld
             return kept.ToArray();
         }
 
-        /// <summary>Review 02's test: a partial discovery (nulls in the array) must neither abort the normal-play filter
-        /// nor let a Testing patch class through it, while an autotest run keeps every non-null class.</summary>
+        /// <summary>A partial discovery (nulls in the array) must neither abort the normal-play filter nor let a
+        /// Testing patch class through it; an autotest run keeps every non-null class.</summary>
         internal static IEnumerable<string> PatchTypeFilterCheck()
         {
             Type[] probe = { null, typeof(LivingWorldStartup), typeof(Testing.HistoryChunkChecks), null };

@@ -8,12 +8,8 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// v0.5 tiny-raid fix: a warlord is crowned only from a real war party. A 1-pawn early raid arriving from a
-    /// warlord-less town must register no warlord (before the fix it crowned its lone raider, so every tiny first raid
-    /// from a new town minted another named warlord); a band that meets warlordMinFighters and warlordMinPoints still
-    /// crowns. Red-first: TinyRaidNoCrown fails on the unfixed production.
-    /// </summary>
+    /// <summary>A band crowns a warlord only when it meets both warlord knobs; a tiny raid from a warlord-less town crowns
+    /// nobody.</summary>
     public static class WarbandChecks
     {
         public static void Register()
@@ -26,8 +22,8 @@ namespace LivingWorld.Testing
             comp.activeSettlements.FirstOrDefault(x => x.Active && x.Settlement != null &&
                 x.Settlement.Faction.HostileTo(Faction.OfPlayer) && Figures.FindFor(x.Settlement.ID, FigureRole.Warlord) == null);
 
-        /// <summary>Send a band of <paramref name="fighters"/> humanlike pawns from <paramref name="home"/> as a raid of
-        /// <paramref name="points"/> raid points, and return how many new warlords it crowned (then undo everything).</summary>
+        /// <summary>Send a raid of <paramref name="fighters"/> pawns worth <paramref name="points"/> raid points from
+        /// <paramref name="home"/> ; returns new warlords crowned, then undoes everything.</summary>
         private static int SendBand(LivingWorldComponent comp, Settlement home, int fighters, float points, int seed)
         {
             Faction f = home.Faction;

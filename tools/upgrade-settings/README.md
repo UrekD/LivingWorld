@@ -13,3 +13,6 @@ The v0.3.1 fixture has the same keys as v0.3.0 (v0.3.1 added no setting; only th
 
 The v0.4.0 fixture adds the keys v0.4.0 introduced: `mapDetail` (always saved; 1 = Quiet, a player choice that must survive) and one of
 the new report toggles switched on (`showRoadHistory`); `showRobberyReports` and `showVisitorRecalls` stay at their default (absent).
+
+The v0.5.0 fixture adds the keys v0.5.0 introduced: `relationMarks`/`relationMarksLast` (always saved; 1 = Signs, a player choice),
+a moved movement legend (`legendDX`/`legendDY`) and Frontier expeditions switched on; `boxDX`/`boxDY`/`legendW`/`legendH` stay default.

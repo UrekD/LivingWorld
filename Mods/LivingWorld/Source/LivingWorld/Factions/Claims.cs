@@ -6,10 +6,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// A faction that lost towns it founded has a claim on them against whoever holds them now (specs/reclaim.md). Derived from saved state
-    /// (<see cref="CompSettlementLife.originalFactionId"/> and the tributary records), nothing is saved here; the setting <c>reclaimWars</c> gates all of it.
-    /// A claim has no clock: it ends when the town goes back to its claimant, the claimant is defeated, a rising makes the town the rebels' own, the hold ends or the town is destroyed.
-    /// Everything here is pure (no <see cref="Rand"/>); only the diplomacy step rebuilds the pair cache, and only <see cref="Diplomacy"/> reads it.
+    /// A faction that lost towns it founded claims them against whoever holds them now; derived from saved state, gated by
+    /// <c>reclaimWars</c>, pure (no Rand). A claim has no clock: it ends when the town goes back, the claimant falls or the town is destroyed.
     /// </summary>
     public static class Claims
     {
@@ -35,7 +33,7 @@ namespace LivingWorld
             Faction owner = town.Settlement.Faction;
             int candidate;
             TributaryRecord held = Tributaries.HeldFor(town.Settlement);
-            // A town the colony holds is its old masters' claim (A5), whatever its origin says (the client's): the record is the only claim it has.
+            // A town the colony holds is its old masters' claim, whatever its origin says (the client's): the record is the only claim it has.
             if (held != null && held.clientFactionId == owner.loadID) candidate = held.oldFactionId;
             else if (!town.Occupied) return -1;
             else candidate = town.originalFactionId;
@@ -131,7 +129,7 @@ namespace LivingWorld
             return best;
         }
 
-        /// <summary>A town is about to be taken back by its claimant's army: the old masters of a held town own it as its founders from now on (as after A5's liberation).</summary>
+        /// <summary>A town is about to be taken back by its claimant's army: the old masters of a held town own it as its founders from now on.</summary>
         internal static void Notify_Reclaimed(CompSettlementLife town, Faction by)
         {
             if (town.originalFactionId != by.loadID) town.originalFactionId = by.loadID;

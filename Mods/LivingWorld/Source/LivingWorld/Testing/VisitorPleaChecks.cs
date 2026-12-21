@@ -8,14 +8,8 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing;
 
-/// <summary>
-/// The mercenary hire plea must say how long the fighter is away. The expected number comes from a launched
-/// party's OWN estimate (<see cref="WorldParty.TicksToArrive"/>), not from the plea's helper
-/// (<see cref="Abroad.PartyEta"/>), so a drift between the two fails here instead of agreeing by construction;
-/// the letter's honest forms (unknown / under a day / singular / plural) are checked through the dispatch
-/// itself (v0.5 review N9). Staged like auditC's food case: a visiting group of the two-town faction with a
-/// war story, the colony's best fighter answering. Plan "prisoners".
-/// </summary>
+/// <summary>The mercenary hire plea must say how long the fighter is away, judged against a launched party's OWN estimate (<see
+/// cref="WorldParty.TicksToArrive"/>) so drift from the plea helper fails here.</summary>
 public static partial class PrisonerChecks
 {
     [HarmonyPatch(typeof(PrisonerChecks), nameof(Register))]
@@ -47,8 +41,6 @@ public static partial class PrisonerChecks
             if (fighter == null) { FixtureSkip("pleaDays", "no colonist who can be spared to fight"); return; }
             Settlement town = Commissions.IssuerTown(x.t.ID, x.f);
             if (town == null) throw new System.Exception("precondition: the staged home town is not an active issuer town");
-            // N9: the expected number is the launched party's OWN estimate, not the plea's helper — a drift
-            // between WorldParty.TicksToArrive and Abroad.PartyEta must fail here, not agree by construction.
             if (x.map.Parent is not Settlement colony) throw new System.Exception("precondition: the colony map has no settlement parent");
             WorldParty probe = WorldParty.Launch(LWPartyDefOf.LW_Envoy, Faction.OfPlayer, colony, town);
             int eta;
@@ -86,10 +78,8 @@ public static partial class PrisonerChecks
             }
         }
 
-        /// <summary>N9: the letter's honest forms, from the away estimate alone — unknown (-1), under a day
-        /// (0; the number exists, it is just below one), one day (singular) and whole days (plural; the round
-        /// trip is twice the one-way walk). The dispatch is found by reflection so the check fails loudly
-        /// where no such dispatch exists.</summary>
+        /// <summary>The letter's honest away forms — unknown, under a day, singular, plural — found by reflection so a missing dispatch
+        /// fails loudly.</summary>
         private static void MercenaryForms(DX x)
         {
             var seam = AccessTools.Method(typeof(VisitorPleas), "MercenaryText",

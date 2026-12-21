@@ -10,18 +10,10 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// v0.4 Part G lane C (specs/followups.md §G3): the rendered tour of the landed followup summaries — the Region page's
-    /// quiet recoveries and robbery lines (v0.4 4.4 A2/D), the settlement life tab's quiet recovery and dated road rows
-    /// (v0.4 4.4 A2, 4.5 F) and the visitor's return mention in the inspect pane (v0.4 4.7 E1). Each step stages its own
-    /// fixtures on production data, holds them through the capture with <see cref="HoldTraceFixture"/> and puts back exactly
-    /// what it made. Completion runs through the scoped observers below: the owned draw sites report every painted followup
-    /// row while <see cref="WatchingFollowups"/> is watching, and the step becomes ready only after two stable repaints with
-    /// the exact expected string fully inside the viewport (Astra 05: target and scroll to exact visible rows after readiness).
-    /// </summary>
+    /// <summary>Tours the landed followup summaries (specs/followups.md §G3): each step stages its fixtures, holds them through the
+    /// capture and gates readiness on the exact expected row being fully visible.</summary>
     public static partial class UiTour
     {
-        // ---- the followup row the current step observes (kind + town id + the exact resolved string) ----
         private static string followupKind;
         private static int followupId;
         private static string followupText;
@@ -36,11 +28,8 @@ namespace LivingWorld.Testing
             waitingForRepaint && IsFollowupsStep && nextFrame == null && expectedTracePanel != null
             && ReferenceEquals(panel, expectedTracePanel) && Event.current?.type == EventType.Repaint;
 
-        /// <summary>
-        /// One painted followup row at an owned draw site: tracks the target by panel, row kind and id, scrolls it into view
-        /// after layout and becomes ready after two stable repaints with the exact expected string fully inside the viewport.
-        /// Synthetic input never reaches here (the repaint gate is the same as for the other trace steps).
-        /// </summary>
+        /// <summary>Tracks one painted followup row (panel, kind, id), scrolls it into view and becomes ready after two stable repaints
+        /// with the exact string inside the viewport; synthetic input never reaches it.</summary>
         internal static void ObserveFollowup(object panel, string kind, int id, string text, Rect row, Rect viewport, ref Vector2 scroll)
         {
             if (!WatchingFollowups(panel) || kind != followupKind || id != followupId) return;
@@ -83,7 +72,6 @@ namespace LivingWorld.Testing
             AddTraceStep("followups-recovered", FollowupsRecoveredStep);
             AddTraceStep("followups-road", FollowupsRoadStep);
             AddTraceStep("followups-visitor", FollowupsVisitorStep);
-            // v0.4 item 28: the paused colony and globe siege clicks and the followups row cost.
             AddTraceStep("followups-siege-click-colony", FollowupsSiegeClickColonyStep);
             AddTraceStep("followups-siege-click-globe", FollowupsSiegeClickGlobeStep);
             AddTraceStep("followups-cost", FollowupsCostStep);
@@ -110,11 +98,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>
-        /// v0.4 X (user decision 2026-12-18): the three followup displays ship OFF by default and gate their own reads;
-        /// a tour step that reads or paints their lines turns them on for the step and returns the restore for the step's
-        /// own fixture cleanup. Display only — no recording depends on these.
-        /// </summary>
+        /// <summary>The three followup displays ship OFF by default; a step that paints their lines turns them on for the step and
+        /// returns the restore for its cleanup (display only, no recording depends on these).</summary>
         private static System.Action HoldFollowupDisplays()
         {
             bool robbery = LivingWorldMod.Stored.showRobberyReports;
@@ -140,10 +125,8 @@ namespace LivingWorld.Testing
             return (Page_Region)Traverse.Create(window).Field("pages").GetValue<List<ChroniclePage>>()[1];
         }
 
-        /// <summary>
-        /// followups-recovered-region: a followed town's quiet recovery and its robbery line together under the town's row on
-        /// the Region page (A2/D "both summaries together"; the quiet hint is suppressed while either summary exists).
-        /// </summary>
+        /// <summary>followups-recovered-region: a followed town's quiet recovery and its robbery line together under the town's row on
+        /// the Region page (the quiet hint is suppressed while either summary exists).</summary>
         private static void FollowupsRecoveredRegionStep()
         {
             var comp = TraceContext.Live ?? throw new InvalidOperationException("The followups region tour requires a live Chronicle");
@@ -154,12 +137,12 @@ namespace LivingWorld.Testing
             int today = SimClock.TicksAbs / GenDate.TicksPerDay;
             var savedTicks = new List<int>(life.recoveryTicks);
             FollowKey key = FollowKeyOf(comp, town.ID);
-            var releaseFollowups = HoldFollowupDisplays(); // v0.4 X: the robbery line below reads through the display gate
+            var releaseFollowups = HoldFollowupDisplays();
             var savedRobberyDays = key == null ? null : new List<int>(key.robberyDays);
             var savedRobberyCounts = key == null ? null : new List<int>(key.robberyCounts);
             bool followedHere = false;
-            // v0.4 N33: the cleanup is registered before the first staging throw, so a failure mid-stage also unwinds
-            // the display hold and whatever the stage managed to touch (as the visitor step does).
+            // Registering the cleanup before the first staging throw lets a mid-stage failure unwind
+            // the display hold and whatever the stage managed to touch.
             HoldTraceFixture(() =>
             {
                 releaseFollowups();
@@ -214,12 +197,12 @@ namespace LivingWorld.Testing
             TimeSpeed speed = ticks.CurTimeSpeed;
             int today = SimClock.TicksAbs / GenDate.TicksPerDay;
             FollowKey key = FollowKeyOf(comp, town.ID);
-            var releaseFollowups = HoldFollowupDisplays(); // v0.4 X: the robbery line below reads through the display gate
+            var releaseFollowups = HoldFollowupDisplays();
             var savedRobberyDays = key == null ? null : new List<int>(key.robberyDays);
             var savedRobberyCounts = key == null ? null : new List<int>(key.robberyCounts);
             bool followedHere = false;
-            // v0.4 N33: the cleanup is registered before the first staging throw, so a failure mid-stage also unwinds
-            // the display hold and whatever the stage managed to touch (as the visitor step does).
+            // Registering the cleanup before the first staging throw lets a mid-stage failure unwind
+            // the display hold and whatever the stage managed to touch.
             HoldTraceFixture(() =>
             {
                 releaseFollowups();
@@ -259,10 +242,8 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:ui] followups robberies: town {town.ID} '{town.Label}', line '{expected}'");
         }
 
-        /// <summary>
-        /// Opens the settlement life tab of <paramref name="town"/> the way the town memory step does, pausing the game,
-        /// and leaves the selection and the pane for the caller's fixture.
-        /// </summary>
+        /// <summary>Opens the settlement life tab of <paramref name="town"/> with the game paused and leaves the selection and pane for
+        /// the caller's fixture.</summary>
         private static void OpenSettlementTab(Settlement town, TimeSpeed speed, System.Action extraCleanup)
         {
             var ticks = Find.TickManager;
@@ -313,7 +294,8 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:ui] followups recovered: town {town.ID} '{town.Label}', row '{expected}'");
         }
 
-        /// <summary>followups-road: the newest dated road row of the town in the settlement life tab (4.5 F), staged on the pair to another active town.</summary>
+        /// <summary>followups-road: the newest dated road row of the town in the settlement life tab, staged on the pair to another
+        /// active town.</summary>
         private static void FollowupsRoadStep()
         {
             var comp = TraceContext.Live ?? throw new InvalidOperationException("The followups road tour requires a live Chronicle");
@@ -324,10 +306,10 @@ namespace LivingWorld.Testing
                 ?? throw new InvalidOperationException("No second active town for the followups road tour");
             var ticks = Find.TickManager;
             TimeSpeed speed = ticks.CurTimeSpeed;
-            var releaseFollowups = HoldFollowupDisplays(); // v0.4 X: the road row below reads through the display gate
+            var releaseFollowups = HoldFollowupDisplays();
             var snapshot = SnapshotRoadHistory(st);
-            // v0.4 N33: the tab opens (and with it the fixture) before the first staging throw, so a failure mid-stage
-            // also unwinds the display hold and the staged road row.
+            // Opening the tab (and with it the fixture) before the first staging throw lets a mid-stage
+            // failure unwind the display hold and the staged road row.
             OpenSettlementTab(town, speed, () =>
             {
                 releaseFollowups();
@@ -346,18 +328,12 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:ui] followups road: town {town.ID} '{town.Label}' with {other.Label}, row '{expected}'");
         }
 
-        /// <summary>
-        /// followups-visitor: the visitor's return mention (v0.4 4.7 E1) in the inspect pane. v0.4 N8/N22/N23: the step
-        /// returns to the colony first (the preceding road step leaves the tour on the planet view), stages its own
-        /// registered visit through the production API with the cleanup installed BEFORE spawning, tracks the pawn that
-        /// actually joined the lord (a visit can register a traveller or swap in an existing one), fails loudly when the
-        /// registration is missing (unverified ≠ passed) and gates readiness on the staged visitor being the only
-        /// selection whose inspect text — the exact string the vanilla pane renders — carries the mention.
-        /// </summary>
+        /// <summary>Stages a registered visit through the production API with the cleanup installed before spawning, then gates readiness
+        /// on the staged visitor being the only selection whose inspect text carries the return mention.</summary>
         private static void FollowupsVisitorStep()
         {
             var comp = TraceContext.Live ?? throw new InvalidOperationException("The followups visitor tour requires a live Chronicle");
-            // v0.4 N22: return to the colony — staging a colony visit from the planet view would certify the wrong view.
+            // Return to the colony first: staging a colony visit from the planet view would certify the wrong view.
             if (Current.Game.CurrentMap != Neighbourhood.Home) Current.Game.CurrentMap = Neighbourhood.Home;
             Map map = Find.CurrentMap;
             if (map == null || !map.IsPlayerHome)
@@ -366,7 +342,7 @@ namespace LivingWorld.Testing
                 ReadyWithoutRowRepaint();
                 return;
             }
-            // v0.4 N8: the mention needs an armed war-dead memory; without it the fixture can never produce its output.
+            // The mention needs an armed war-dead memory; without it the fixture can never produce its output.
             if (!WarDead.Active)
             {
                 Log.Message("[LivingWorld:ui] followups visitor: war-dead memories are off, the mention cannot arm, step skipped");
@@ -382,9 +358,8 @@ namespace LivingWorld.Testing
             }
             Settlement town = life.Settlement;
             Faction faction = town.Faction;
-            var releaseFollowups = HoldFollowupDisplays(); // v0.4 X: the mention below reads through the display gate
-            // v0.4 N23: the cleanup is installed BEFORE spawning so an exception mid-stage also unwinds; the holders
-            // let it act on whatever the stage managed to create, including the pawn that actually joined the lord.
+            var releaseFollowups = HoldFollowupDisplays();
+            // Cleanup is installed BEFORE spawning so a mid-stage exception unwinds whatever the stage created.
             Pawn staged = null, joined = null;
             Lord lord = null;
             WorldParty party = null;
@@ -393,10 +368,10 @@ namespace LivingWorld.Testing
             var speed = Find.TickManager.CurTimeSpeed;
             HoldTraceFixture(() =>
             {
-                releaseFollowups(); // v0.4 X
+                releaseFollowups();
                 if (credit != null) comp.chronicle.entries.Remove(credit);
                 DiscardStagedVisitor(comp, map, lord, joined ?? staged);
-                party?.Destroy(); // v0.4 N30: the launched visit party is bookkeeping only; destroy it in cleanup so no party arrives under the fixture's claim and a mid-stage throw unwinds it too
+                party?.Destroy(); // bookkeeping only: destroying it in cleanup unwinds a mid-stage throw too
                 Find.Selector.ClearSelection();
                 foreach (object obj in selected) Find.Selector.Select(obj, playSound: false);
                 Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
@@ -405,18 +380,15 @@ namespace LivingWorld.Testing
             if (speed != TimeSpeed.Paused) Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             if (Find.TickManager.CurTimeSpeed != TimeSpeed.Paused) throw new InvalidOperationException("Could not pause for the followups visitor tour");
             CloseDialogs();
-            // v0.4 N8: stage the registered visit through the production API: a launched visitor party for the claim, a
-            // fresh pawn under the Bridge's visit scope and a LordJob_VisitColony lord, exactly as E01 arms its visitor.
+            // Stage the registered visit through the production API: a launched visitor party for the claim, a
+            // fresh pawn under the Bridge's visit scope and a LordJob_VisitColony lord.
             staged = PawnGenerator.GeneratePawn(new PawnGenerationRequest(faction.RandomPawnKind(), faction,
                 PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
             IntVec3 cell = CellFinder.TryFindRandomCellNear(map.Center, map, 12, c => c.Standable(map), out IntVec3 found) ? found : map.Center;
             GenSpawn.Spawn(staged, cell, map);
             party = WorldParty.Launch(LWPartyDefOf.LW_Visitors, faction, town, map.Parent);
-            // v0.4 N30: ONE lord, made with the figures system off. A linked visit under figures-on can swap a
-            // pre-existing traveller figure into the lord (Figures.TravellerArrived -> Swap), and the cleanup would
-            // then discard a world figure that was already there; with figures off the stage only ever meets its own
-            // fresh pawn. The party is destroyed in the cleanup above (bookkeeping only: no party arrives under the
-            // fixture's claim), so a mid-stage throw unwinds it too.
+            // ONE lord, made with the figures system off: a linked visit under figures-on can swap a pre-existing
+            // traveller figure into the lord, which the cleanup would then discard.
             bool ewasFigures = LivingWorldMod.Stored.figures;
             try
             {
@@ -433,19 +405,18 @@ namespace LivingWorld.Testing
                 Bridge.Scope = null;
                 LivingWorldMod.Stored.figures = ewasFigures;
             }
-            // v0.4 N23/N30: with the figures system off the stage cannot swap, so the lord keeps the fresh pawn; the
-            // lookup stays as a guard, and the cleanup drops exactly that pawn (never a pre-existing figure record).
+            // With figures off the stage cannot swap, so the lord keeps the fresh pawn; the lookup stays a guard.
             joined = lord?.ownedPawns.FirstOrDefault(p => p.Faction != null && p.Faction.loadID == faction.loadID) ?? staged;
             IncidentContext ctx = lord == null ? null : Bridge.ContextOf(lord);
-            // v0.4 N8/N22: a visit the production path did not register is unverified — the step fails, never advances
-            // as ready. The ctx.id >= 2 check keeps the credited account's order before the registration.
+            // A visit the production path did not register is unverified — fail, never advance; the ctx.id >= 2
+            // check keeps the credited account's order before the registration.
             if (ctx == null || ctx.kind != ContextKind.Visit || ctx.partyId < 0 || ctx.originId != town.ID || ctx.factionId != faction.loadID || ctx.id < 2)
                 throw new InvalidOperationException($"followups-visitor: the staged visit lord got no usable context (unverified ≠ passed; lord {lord?.loadID.ToString() ?? "none"}, ctx id {ctx?.id.ToString() ?? "none"})");
             int nowAbs = SimClock.TicksAbs;
             int arrivalAbs = nowAbs - (Find.TickManager.TicksGame - ctx.createdTicks);
             credit = new ChronicleEntry
             {
-                id = ctx.id - 1, // v0.4 N8: ctx.id >= 2 was checked above, so the account predates the registration by order
+                id = ctx.id - 1, // ctx.id >= 2 was checked above, so the account predates the registration by order
                 def = LWChronicleDefOf.LW_WarDeadReturned,
                 factionA = Faction.OfPlayer.loadID,
                 factionB = ctx.factionId,
@@ -458,18 +429,15 @@ namespace LivingWorld.Testing
             string extra = mention.NullOrEmpty() ? null : PawnInspect.ExtraLines(joined);
             if (mention.NullOrEmpty() || extra == null || !extra.Contains(mention))
             {
-                // v0.4 review 28 holds on the staged visit: the staged visit produced no mention — the step's own output
-                // is missing, so the step fails instead of advancing the tour as a skip.
                 throw new InvalidOperationException($"followups-visitor: the staged visit for {joined.Name.ToStringShort} produced no mention (unverified ≠ passed)");
             }
-            // v0.4 N22: select ONLY the staged visitor and require the expected inspect text at the repaint gate.
             Find.Selector.ClearSelection();
             CameraJumper.TryJumpAndSelect(joined);
             Log.Message($"[LivingWorld:ui] followups visitor: {joined.Name.ToStringShort} of {ctx.originId} carries '{mention}'");
             nextFrame = () =>
             {
                 // The vanilla inspect pane has no scoped observer row, so the gate re-reads the exact string the pane
-                // renders (the GetInspectString patch appends PawnInspect.ExtraLines) and the single selection.
+                // renders and the single selection.
                 var sole = Find.Selector.SelectedObjectsListForReading;
                 if (sole.Count != 1 || !ReferenceEquals(sole.First(), joined))
                     throw new InvalidOperationException("followups-visitor: the staged visitor is not the only selected pawn at the repaint gate");
@@ -480,8 +448,8 @@ namespace LivingWorld.Testing
             };
         }
 
-        // v0.4 N8/N23: put back exactly what the step staged — the visit lord, its context, the fresh pawn and any figure
-        // record the registered visit added (E01's teardown shape, extended to the pawn that actually joined).
+        // Puts back exactly what the step staged — the visit lord, its context, the fresh pawn and any figure
+        // record the registered visit added.
         private static void DiscardStagedVisitor(LivingWorldComponent comp, Map map, Lord lord, Pawn visitor)
         {
             if (lord != null)
@@ -492,7 +460,7 @@ namespace LivingWorld.Testing
             }
             if (visitor != null && !visitor.Discarded)
             {
-                // v0.4 N23: a registered visit can add a figure record pointing at the pawn — drop it too and reset the cache.
+                // A registered visit can add a figure record pointing at the pawn — drop it and reset the cache.
                 comp.figures.RemoveAll(f => f.pawn == visitor);
                 Figures.ResetCache();
                 if (visitor.Spawned) visitor.DeSpawn();
@@ -500,20 +468,14 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- v0.4 item 28: the paused colony and globe siege clicks -----------------------------------------------
-
         private static MovementChecks.Fixture followupsSiegeFixture;
         private static WorldParty followupsSiegeBand;
         private static Matter followupsSiegeMatter;
         private static TributaryRecord followupsSiegeTributary;
         private static TimeSpeed followupsSiegeSpeed = TimeSpeed.Paused;
 
-        /// <summary>
-        /// followups-siege-click-colony: a live siege band staged on a colony-held tributary town (the M7 shape), then the
-        /// exact click sequence the Region page's siege row performs — row recheck, jump and select, arm, highlight —
-        /// from the paused colony view. The fixture is held through the globe step (<see cref="HoldTraceFixture"/>'s
-        /// throughStep) and disposed there.
-        /// </summary>
+        /// <summary>Stages a live siege band on a colony-held tributary town and replays the Region page's siege-row click sequence from
+        /// the paused colony view; the fixture is held through the globe step.</summary>
         private static void FollowupsSiegeClickColonyStep()
         {
             if (TraceContext.Live == null) throw new InvalidOperationException("The siege click tour requires a live Chronicle");
@@ -521,8 +483,8 @@ namespace LivingWorld.Testing
             Map map = Find.CurrentMap;
             if (map == null || !map.IsPlayerHome) throw new InvalidOperationException("The siege click tour requires the colony view");
             followupsSiegeFixture = new MovementChecks.Fixture();
-            // v0.4 item 28: the attacker must be hostile to the besieged town's faction (M7's shape) — Sieges.Relevant
-            // rejects a band that is only hostile to the player, and the row never appears.
+            // The attacker must be hostile to the besieged town's faction: Sieges.Relevant rejects a band
+            // that is only hostile to the player, and the row never appears.
             var enemy = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x =>
                 !x.Hidden && !x.defeated && FactionState.IsSimulated(x) && x.HostileTo(followupsSiegeFixture.B.Faction));
             if (enemy == null) { followupsSiegeFixture.Dispose(); followupsSiegeFixture = null; throw new InvalidOperationException("No hostile simulated faction to stage a siege attacker"); }
@@ -546,8 +508,8 @@ namespace LivingWorld.Testing
             ClickSiegeRow("colony");
         }
 
-        /// <summary>followups-siege-click-globe: the same staged band and click sequence from the globe view. Run
-        /// focused it stages its own fixture (and cleans it up itself); run after the colony step it reuses the held one.</summary>
+        /// <summary>followups-siege-click-globe: the same staged band and click sequence from the globe view — focused it stages its own
+        /// fixture (and cleans it up), after the colony step it reuses the held one.</summary>
         private static void FollowupsSiegeClickGlobeStep()
         {
             if (followupsSiegeFixture == null)
@@ -581,8 +543,8 @@ namespace LivingWorld.Testing
                 void Wait()
                 {
                     if (!WorldRendererUtility.WorldSelected) { nextFrame = Wait; return; }
-                    // v0.4 item 28: the player watching the colony's planet has its surface layer selected — the same
-                    // layer the staged band lives on (VisibleOnLayer compares against Find.WorldSelector.SelectedLayer).
+                    // The player watching the colony's planet has its surface layer selected — the layer the
+                    // staged band lives on (VisibleOnLayer compares against SelectedLayer).
                     if (Find.WorldSelector.SelectedLayer != followupsSiegeBand.Tile.Layer)
                         Find.WorldSelector.SelectedLayer = followupsSiegeBand.Tile.Layer;
                     ClickSiegeRow("globe");
@@ -595,28 +557,25 @@ namespace LivingWorld.Testing
             ClickSiegeRow("globe");
         }
 
-        /// <summary>Stages the live siege band on the fixture's colony-held town, exactly as M7 does headless.</summary>
+        /// <summary>Stages the live siege band on the fixture's colony-held town, headless.</summary>
         private static void StageSiegeBand(Faction enemy)
         {
             int tick = Find.TickManager.TicksGame;
             followupsSiegeBand = followupsSiegeFixture.Party(LWPartyDefOf.LW_WarBand, faction: enemy);
             followupsSiegeBand.siegeUntilTick = tick;
-            followupsSiegeBand.siegeFactionId = followupsSiegeFixture.B.Faction.loadID; // a live AddSieges row at B (Besieging => PublicGoal)
+            followupsSiegeBand.siegeFactionId = followupsSiegeFixture.B.Faction.loadID; // a live AddSieges row at B (Besieging =>
+            // PublicGoal)
             followupsSiegeTributary = new TributaryRecord { settlementId = followupsSiegeFixture.B.ID, state = TributaryState.Held, townName = followupsSiegeFixture.B.Label };
             LivingWorldComponent.Instance.tributaries.Add(followupsSiegeTributary);
             MovementChecks.Require(LivingWorld.OpenMatters.Build(tick).Any(m => m.kind == MatterKind.Siege && m.sortId == followupsSiegeBand.ID),
                 "the staged siege produced no eligible Region row");
-            // v0.4 item 28: capture the row now — the page's matters build can differ across a view switch, and the
-            // click sequence rechecks the same captured row in both views.
+            // Capture the row now: the page's matters build can differ across a view switch, and both views
+            // recheck the same captured row.
             followupsSiegeMatter = LivingWorld.OpenMatters.Build(tick).First(m => m.kind == MatterKind.Siege && m.sortId == followupsSiegeBand.ID);
         }
 
-        /// <summary>
-        /// The Region page's siege-row click drives Page_Region's real row-click handler (ClickMatterTarget, v0.4 N31)
-        /// on the captured row: recheck the live band, jump and select it, arm the emphasis and hand it to the draw
-        /// layer's highlight. The camera jump tweens, so the centred check re-arms across frames until the
-        /// RepaintTimeout gates it.
-        /// </summary>
+        /// <summary>Drives Page_Region's real row-click handler (ClickMatterTarget) on the captured row; the camera jump tweens, so the
+        /// centred check re-arms across frames until the repaint timeout gates it.</summary>
         private static void ClickSiegeRow(string view)
         {
             int tick = Find.TickManager.TicksGame;
@@ -653,7 +612,7 @@ namespace LivingWorld.Testing
             if (towns.Count == 0) throw new InvalidOperationException("No active town to stage followup summaries on");
             var speed = Find.TickManager.CurTimeSpeed;
             var staged = new List<(FollowKey key, List<int> days, List<int> counts, CompSettlementLife life, List<int> recov, bool followedHere)>();
-            var releaseFollowups = HoldFollowupDisplays(); // v0.4 X: the robbery/recovery lines below read through the display gate
+            var releaseFollowups = HoldFollowupDisplays();
             HoldTraceFixture(() =>
             {
                 releaseFollowups();
@@ -701,7 +660,6 @@ namespace LivingWorld.Testing
                 if (!line.NullOrEmpty() && firstRobbery == null) { firstRobbery = line; firstRobberyTown = town.ID; }
             }
             if (staged.Count == 0 || firstRobbery == null) throw new InvalidOperationException("The staged followup summaries produced no line");
-            // Time the page's own resolution work: matters build plus robbery/recovery line resolution per iteration.
             const int iters = 200;
             double t0 = Time.realtimeSinceStartupAsDouble;
             long a0 = GC.GetAllocatedBytesForCurrentThread();
@@ -726,10 +684,8 @@ namespace LivingWorld.Testing
         }
 
 
-        /// <summary>
-        /// The visitor mention lives in the vanilla inspect pane, which has no scoped observer row, so this step asserts
-        /// the resolved string itself and hands readiness back on the next frame instead of waiting on a trace repaint.
-        /// </summary>
+        /// <summary>The vanilla inspect pane has no scoped observer row, so readiness hands back on the next frame instead of waiting on
+        /// a trace repaint.</summary>
         private static void ReadyWithoutRowRepaint() => nextFrame = MarkReady;
     }
 }

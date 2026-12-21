@@ -10,15 +10,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Plan "news": what reaches the player first and what the chronicle keeps (Story/NewsRelevance.cs, Follows.cs, Chronicle.cs, UI/Page_Region.cs).
-    /// Every case runs once, synchronously, at the first hour after the history, on the chronicle as it is (a snapshot taken before and restored after,
-    /// with the tuning fields it lowers, the letter policy, the follow list, the letters and the archive), and logs its own PASS or FAIL; a restore
-    /// that did not put the chronicle back is a failure too. The follow list is saved with the quota used up (the fixture runs before WorldChecks
-    /// takes its snapshot), and what survives the reload, a same-day entry (digest, no letter) and the next day (letters again) are checked after.
-    /// The case that razes a real town runs at the very end, after every check that reads the world, and keeps its chronicle entries. The
-    /// last line, [LivingWorld:news] cases=n/expected, fails the plan when a case did not run, so an unwired plan cannot pass.
-    /// </summary>
+    /// <summary>Plan "news": isolated cases for relevance, follow, retention, the Region page and the save round-trip, each restoring the
+    /// chronicle, follow list, letters and archive; the razing case runs last.</summary>
     public static partial class NewsChecks
     {
         private const string Tag = "[LivingWorld:test] news: ";
@@ -34,7 +27,7 @@ namespace LivingWorld.Testing
         private static bool ran;
         private static List<Settlement> towns;
         private static PlanetTile home;
-        // A faction whose news uses up the day's quota just before the save is followed across it.
+        // A faction followed across the save, whose quota ran out just before it.
         private static int followedFactionId = -1;
         private static string fixturePawnId;
         private static List<(FollowKind kind, int id, string label)> savedKeys;
@@ -50,7 +43,7 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan != "news") return;
             LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
             AutoTest.Hourly.Add(Hourly);
-            // First: WorldChecks takes its round-trip snapshot in its own BeforeSave hook.
+            // Inserted first: WorldChecks takes its round-trip snapshot in its own BeforeSave hook.
             AutoTest.BeforeSave.Insert(0, BeforeSave);
             AutoTest.AfterReload.Add(AfterReload);
             AutoTest.AfterReload.Add(() => Run("12 landing anniversary", Anniversary));
@@ -62,9 +55,7 @@ namespace LivingWorld.Testing
             if (!ok) problems.Add("news: " + what);
         }
 
-        // ---- Helpers ------------------------------------------------------------------------------------------------
-
-        /// <summary>A case, alone: whatever it does to the chronicle, the follow list, the letters and the archive, the policy and the tuning is put back, and checked.</summary>
+        /// <summary>A case, alone: everything it changes is put back and the restore is checked.</summary>
         private static void Isolated(string name, Action body)
         {
             LivingWorldComponent comp = Comp;
@@ -107,7 +98,7 @@ namespace LivingWorld.Testing
                 foreach (Letter letter in stack.LettersListForReading.Where(l => !letters.Contains(l)).ToList()) stack.RemoveLetter(letter);
                 var archivedSet = new HashSet<IArchivable>(archived);
                 foreach (IArchivable entry in list.Where(a => !archivedSet.Contains(a)).ToList()) archive.Remove(entry);
-                // A received letter can also evict an older entry from the archive.
+                // A received letter can evict an older archive entry too.
                 if (!list.SequenceEqual(archived))
                 {
                     list.Clear();
@@ -125,7 +116,8 @@ namespace LivingWorld.Testing
             };
         }
 
-        /// <summary>Cheap picture of a log: counts, ends, queues and follow fields (a failed <see cref="ChronicleLog.Restore"/> shows in it).</summary>
+        /// <summary>Cheap picture of a log: counts, ends, queues and follow fields, so a failed <see cref="ChronicleLog.Restore"/> shows
+        /// in it.</summary>
         private static string Fingerprint(ChronicleLog log) =>
             $"{log.Count}:{(log.Count > 0 ? log.entries[0].id : -1)}:{(log.Count > 0 ? log.entries[log.Count - 1].id : -1)}:{log.MinorCount}:{log.MajorCount}:[{string.Join(",", log.PendingDigest)}]:[{string.Join(",", log.FollowCandidates)}]:{log.followScannedId}:{log.followDay}:{log.followLettersToday}:{log.minorRetryAbove}:{log.majorRetryAbove}";
 
@@ -148,7 +140,7 @@ namespace LivingWorld.Testing
             Log.Message($"{Tag}case {name}: {(problems.Count == before ? "PASS" : "FAIL")}");
         }
 
-        /// <summary>A real entry (the way the systems record one: announced, unless silent), with a text that names the test.</summary>
+        /// <summary>A real entry recorded the way the systems do, with a text that names the test.</summary>
         private static ChronicleEntry Rec(ChronicleEventDef def, string text, Faction a = null, Settlement town = null, PlanetTile? tile = null, bool silent = false, bool player = false) =>
             Chronicle.Record(def, $"{Mark} {text} [{++serial}]", a, null, town, tile, involvesPlayer: player, silent: silent);
 
@@ -188,7 +180,8 @@ namespace LivingWorld.Testing
         /// <summary>The digest letter the last forced digest sent (null: none).</summary>
         private static Letter Digest() => Find.LetterStack.LettersListForReading.LastOrDefault(l => l.Label.Resolve() == DigestLabel);
 
-        /// <summary>A figure that holds every entry the log has now as a deed: the prune keeps them all, so a case can look at its own entries alone.</summary>
+        /// <summary>A figure that holds every entry the log has now as a deed: the prune keeps them all, so a case can look at its own
+        /// entries alone.</summary>
         private static Figure ProtectEverything(ChronicleLog log)
         {
             var fake = new Figure { id = -777001, name = Mark };
@@ -198,8 +191,6 @@ namespace LivingWorld.Testing
         }
 
         private static Faction FarFaction() => towns[towns.Count - 1].Faction;
-
-        // ---- The driver ---------------------------------------------------------------------------------------------
 
         private static void Hourly()
         {
@@ -242,9 +233,8 @@ namespace LivingWorld.Testing
             Isolated("11 retained site events", RetainedSiteEvents);
         }
 
-        // ---- 1-3: relevance --------------------------------------------------------------------------------------------
-
-        /// <summary>20 Major entries far away (or placeless) and one Notable on the nearest town: the digest holds the near one (Major-first fills the 12 lines), in the same order every time.</summary>
+        /// <summary>20 Major entries far away (or placeless) and one Notable on the nearest town: the digest holds only the near one, in
+        /// a stable order.</summary>
         private static void DigestRelevance()
         {
             ChronicleLog log = Chronicle;
@@ -258,7 +248,7 @@ namespace LivingWorld.Testing
                 if (Find.WorldGrid.ApproxDistanceInTiles(home, s.Tile) <= c.radius * 3f) break; // sorted: the rest are nearer
                 if (!c.touchTowns.Contains(s.ID) && !c.touchFactions.Contains(s.Faction.loadID)) far = s;
             }
-            // No town past three times the range that is nobody's concern: placeless entries (relevance 0.4) stand in for the far ones.
+            // Without a far untouched town, placeless entries (relevance 0.4) stand in for the Majors.
             Log.Message(Tag + (far != null ? $"case 1: the Majors are on {far.Label}, {Find.WorldGrid.ApproxDistanceInTiles(home, far.Tile):F0} tiles out (near range {c.radius:F0})" : "case 1: no far untouched town: the Majors are placeless"));
             var majors = new List<ChronicleEntry>();
             for (int i = 0; i < 20; i++)
@@ -274,7 +264,6 @@ namespace LivingWorld.Testing
             Expect(text.Split('•').Length - 1 == T.digestMaxLines, $"the digest has {text.Split('•').Length - 1} lines, expected {T.digestMaxLines}");
             Expect(text.Contains("LW_DigestMore".Translate(21 - T.digestMaxLines).Resolve()), "the digest does not say how many more events there are");
             Expect(letter != null && letter.lookTargets != null && letter.lookTargets.PrimaryTarget == notable.Target, "the digest letter does not point at its top entry");
-            // The same order every time, whatever order the entries come in.
             var all = log.entries.Where(e => e.text.StartsWith(Mark)).ToList();
             var forward = new List<ChronicleEntry>(all);
             var backward = new List<ChronicleEntry>(all);
@@ -285,7 +274,8 @@ namespace LivingWorld.Testing
             Expect(forward.Count > 0 && forward[0] == notable, "the near Notable entry is not the most relevant of the 21");
         }
 
-        /// <summary>The same Notable entry on the same far tile: the one on a colonist's home town outranks the one on an untouched town (and was recorded second, so the id does not decide).</summary>
+        /// <summary>The same entry on the same far tile: the one on a colonist's home town outranks the untouched one even recorded
+        /// later, so the id does not decide.</summary>
         private static void Touch()
         {
             LivingWorldComponent comp = Comp;
@@ -293,7 +283,8 @@ namespace LivingWorld.Testing
             Expect(colonist != null, "no colonist to come from a town");
             if (colonist == null) return;
             NewsRelevance.Context before = NewsRelevance.Build();
-            Settlement untouched = towns.Last(s => !before.touchTowns.Contains(s.ID)); // the entries name no faction: only the town can touch
+            Settlement untouched = towns.Last(s => !before.touchTowns.Contains(s.ID)); // the entries name no faction: only the town can
+            // touch
             Settlement rooted = towns.Last(s => s != untouched && !before.touchTowns.Contains(s.ID));
             PlanetTile far = towns[towns.Count - 1].Tile;
             ChronicleEntry first = Rec(LWChronicleDefOf.LW_LeaderChanged, "untouched town", town: untouched, tile: far, silent: true);
@@ -315,7 +306,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>No colony on the surface: distance counts for nothing (every score is the importance weight), touching still does.</summary>
+        /// <summary>No colony on the surface: distance counts for nothing, touching still does.</summary>
         private static void NoHome()
         {
             NewsRelevance.Context c = NewsRelevance.Build(PlanetTile.Invalid);
@@ -334,7 +325,8 @@ namespace LivingWorld.Testing
                 Expect(Math.Abs(NewsRelevance.Score(e, c) - want) < 0.0001f, $"no home: {what} scores {NewsRelevance.Score(e, c):F3}, expected {want:F3}");
         }
 
-        /// <summary>1 within the near range, a line to the far floor at three times it, the floor beyond; the unknown share for an entry with no place; the range is the neighbourhood's.</summary>
+        /// <summary>1 within the near range, a line to the far floor at three times it, the floor beyond; the unknown share for an entry
+        /// with no place; the range is the neighbourhood's.</summary>
         private static void Proximity()
         {
             NewsRelevance.Context c = NewsRelevance.Build(home);
@@ -342,7 +334,6 @@ namespace LivingWorld.Testing
             Expect(Math.Abs(r - Neighbourhood.Radius(home, T.newsNearRange)) < 0.0001f, $"proximity: the near range is {r:F2}, the neighbourhood's is {Neighbourhood.Radius(home, T.newsNearRange):F2}");
             Expect(r >= T.newsNearRange && r <= Neighbourhood.MaxRadius, $"proximity: the near range {r:F2} is outside its bounds");
             float Want(float d) => d <= r ? 1f : d >= 3f * r ? T.newsFarFloor : 1f + (T.newsFarFloor - 1f) * (d - r) / (2f * r);
-            // A tile-only notable entry on towns at about 0.5, 1.5, 2 and 3 times the range, and on the farthest one.
             var picked = new List<Settlement> { towns[0], towns[towns.Count - 1] };
             foreach (float k in new[] { 0.5f, 1.5f, 2f, 3f })
                 picked.Add(towns.OrderBy(s => Math.Abs(Find.WorldGrid.ApproxDistanceInTiles(home, s.Tile) - k * r)).First());
@@ -359,7 +350,7 @@ namespace LivingWorld.Testing
             for (int i = 1; i < scored.Count; i++) Expect(scored[i].score <= scored[i - 1].score + 0.0001f, "proximity: a farther entry scores higher than a nearer one");
             var placeless = new ChronicleEntry { id = 1, def = LWChronicleDefOf.LW_LeaderChanged };
             Expect(Math.Abs(NewsRelevance.Score(placeless, c) - T.newsUnknownProximity) < 0.0001f, "proximity: an entry with no place and no faction does not score the unknown share");
-            // No tile: the nearest town of its faction.
+            // No tile: the faction's nearest town decides the distance.
             Faction f = towns[towns.Count - 1].Faction;
             var byFaction = new ChronicleEntry { id = 1, def = LWChronicleDefOf.LW_LeaderChanged, factionA = f.loadID };
             Expect(c.factionDistance.TryGetValue(f.loadID, out float fd) && Math.Abs(NewsRelevance.Score(byFaction, c) - Want(fd) * (c.touchFactions.Contains(f.loadID) ? T.newsTouchFactor : 1f)) < 0.0001f,
@@ -368,9 +359,7 @@ namespace LivingWorld.Testing
             Expect(T.newsMajorWeight * T.newsFarFloor * T.newsTouchFactor < 1f, "proximity: newsMajorWeight × newsFarFloor × newsTouchFactor is not below 1");
         }
 
-        // ---- 4-6: follow ---------------------------------------------------------------------------------------------
-
-        /// <summary>A followed far faction's Notable entry: a letter of its own (the faction in the label) and no line in the next digest.</summary>
+        /// <summary>A followed far faction's Notable entry: a letter of its own and no line in the next digest.</summary>
         private static void FollowLetter()
         {
             ChronicleLog log = Chronicle;
@@ -390,7 +379,7 @@ namespace LivingWorld.Testing
             log.ForceDigest();
             Expect(LettersAbout(elsewhere, digest: true).Count == 1, "follow: the unfollowed entry is not in the digest");
             Expect(LettersAbout(followed, digest: true).Count == 0, "follow: the followed entry is also in the digest");
-            // The most specific key names the letter whatever the order they were followed in: the faction was first, now its town.
+            // The most specific key names the letter whatever the follow order: faction first, then its town.
             Settlement town = towns[towns.Count - 1];
             Follows.Toggle(FollowKind.Town, town.ID, town.Label);
             ChronicleEntry both = Rec(LWChronicleDefOf.LW_LeaderChanged, "news of a followed town of a followed faction", f, town);
@@ -439,11 +428,8 @@ namespace LivingWorld.Testing
             Expect(LettersAbout(e, digest: false).Count == 0 && log.PendingDigest.Contains(e.id), "unfollow: news of an unfollowed faction got a letter or left the digest queue");
         }
 
-        /// <summary>
-        /// A followed person, through the real path: the rise to renown is recorded, the figure added to the entry after it (so not at Record), and the next
-        /// look finds it. The figure is built as <see cref="Figures.Register"/> builds it, without its prune (at the cap it forgets real figures and ends their
-        /// orders, which no restore undoes); the pawn is discarded and the renown counter put back after.
-        /// </summary>
+        /// <summary>A followed person via the real path: the figure is built as <see cref="Figures.Register"/> does, without its prune
+        /// (which would forget real figures at the cap); pawn and renown counter are put back after.</summary>
         private static void FollowFigure()
         {
             LivingWorldComponent comp = Comp;
@@ -452,7 +438,7 @@ namespace LivingWorld.Testing
             log.PendingDigest.Clear();
             ResetQuota();
             Settlement town = towns[towns.Count - 1];
-            // Always a new pawn (the plain overload may reuse a free world pawn, which the cleanup below would then discard), and no relations to other pawns.
+            // forceGenerateNewPawn: the plain overload may reuse a free world pawn, which the cleanup would then discard.
             var request = new PawnGenerationRequest(town.Faction.RandomPawnKind(), town.Faction, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false);
             Pawn p = PawnGenerator.GeneratePawn(request);
             fixturePawnId = p.ThingID;
@@ -475,7 +461,7 @@ namespace LivingWorld.Testing
             {
                 fig.visits = Careers.PrinceVisits;
                 fig.renownTold = false;
-                // The faction and the home town first, the person last: the entry matches all three, and the person names the letter.
+                // Faction and home town first, the person last: the person names the letter.
                 Follows.Toggle(FollowKind.Faction, town.Faction.loadID, town.Faction.Name);
                 Follows.Toggle(FollowKind.Town, town.ID, town.Label);
                 Follows.Toggle(FollowKind.Figure, fig.id, fig.name);
@@ -498,16 +484,14 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// Silent entries (a faction's succession, a ruler's vow, a retirement: notable, recorded the way the systems record them, with no letter and no
-        /// digest line) about a followed faction still get a follow letter; the colony's own, a minor one and another faction's get none; policy Off sends nothing.
-        /// </summary>
+        /// <summary>Silent entries of a followed faction still get a follow letter; the colony's own, a minor one and another faction's
+        /// get none; policy Off sends nothing.</summary>
         private static void FollowSilent()
         {
             ChronicleLog log = Chronicle;
             LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
             log.PendingDigest.Clear();
-            log.FollowTick(); // everything before this case is looked at, and the candidates it left are gone
+            log.FollowTick(); // drains the candidates left by earlier cases
             ResetQuota();
             Faction f = FarFaction(), other = towns.First(s => s.Faction != f).Faction;
             Follows.Toggle(FollowKind.Faction, f.loadID, f.Name);
@@ -532,7 +516,8 @@ namespace LivingWorld.Testing
             Expect(Find.LetterStack.LettersListForReading.Count == count && LettersAbout(off, digest: false).Count == 0 && log.FollowCandidates.Count == 0, "silent: policy Off sent a letter or kept candidates");
         }
 
-        /// <summary>Digest → All → Off → Digest. All: a letter for a followed entry that got none of its own, none beyond the own one; Off: nothing, and the queue is emptied by the daily check.</summary>
+        /// <summary>Digest → All → Off → Digest — All: a letter for a followed entry that got none of its own, none beyond the own
+        /// one; Off: nothing, and the queue is emptied by the daily check.</summary>
         private static void Policies()
         {
             ChronicleLog log = Chronicle;
@@ -566,13 +551,8 @@ namespace LivingWorld.Testing
             Expect(LettersAbout(again, digest: false).Count == 1, "policy Digest again: no follow letter");
         }
 
-        /// <summary>
-        /// The noise audit's stall scenario end to end (v06-noise-audit item 10, which misread Chronicle.cs:237): policy Digest,
-        /// nothing followed, Notable news waiting - the digest letter goes out. FollowTick's followed gate (hit inside DigestTick)
-        /// gates the follow letters only; DigestTick has no followed check. The 5-day cadence itself is witnessed by the
-        /// 2026-12-19 user save (three 'World news' letters at days 5/10/15, followed empty); here the digest is made due
-        /// with the standing test hook (ForceDigest, as case 1 uses), so the case stays deterministic at any hour.
-        /// </summary>
+        /// <summary>Nothing followed with Notable news waiting: the digest letter still goes out (DigestTick has no followed check);
+        /// ForceDigest keeps the case deterministic at any hour.</summary>
         private static void DigestUnfollowed()
         {
             LivingWorldComponent comp = Comp;
@@ -610,11 +590,8 @@ namespace LivingWorld.Testing
             return count;
         }
 
-        /// <summary>
-        /// A followed town razed through the real path (a won attack forced to raze it): its entry is delivered, and the row on the Region page is dimmed,
-        /// with the label kept. The raze changes the shared world for good (the town, the defender's treasury, grudges, war score, refugees), so this is the
-        /// last case but the removal one: no isolation, and its chronicle entries stay, so the history agrees with the world it left. Nothing reads the world after it.
-        /// </summary>
+        /// <summary>A followed town razed through the real path: its entry is delivered and the Region page row dimmed with the label
+        /// kept; it runs last, un-isolated, because the raze changes the world for good.</summary>
         private static void FollowRazed()
         {
             LivingWorldComponent comp = Comp;
@@ -623,9 +600,9 @@ namespace LivingWorld.Testing
             LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
             log.PendingDigest.Clear();
             ResetQuota();
-            // The world has been through a save and a reload since the hourly cases: the towns are looked up again.
+            // The world went through a save and reload since the hourly cases: look the towns up again.
             towns = comp.activeSettlements.Select(c => c.Settlement).Where(s => s != null && s.Faction != null && !s.Faction.IsPlayer && s.Spawned && !s.Destroyed).ToList();
-            // Not a capital: its fall is recorded after the raze (a ruler's end, on the same town), and the row's newest entry would not be the raze.
+            // Not a capital: a later ruler's-end entry on the same town would become the row's newest.
             Settlement victim = towns.LastOrDefault(s => !s.Faction.def.permanentEnemy && SettlementOps.CanFall(s)
                 && SettlementOps.CapitalOf(s.Faction) != s && SettlementOps.SettlementCount(s.Faction) >= 3
                 && s.GetComponent<CompSettlementLife>()?.Active == true && Tributaries.HeldFor(s) == null
@@ -685,13 +662,8 @@ namespace LivingWorld.Testing
             Expect(Follows.Toggle(FollowKind.Faction, 99, "room again") && comp.followed.Count == max, "cap: following with room again was refused");
         }
 
-        // ---- 7: retention --------------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// Minor entries over the cap: the deed-referenced one survives (the existing log is held by a figure's deeds and the cap is one, so everything
-        /// not protected goes), the unprotected old ones are dropped, the new one stays; a prune that protection leaves over the cap does not run
-        /// again until the class passes what protection holds plus the cap.
-        /// </summary>
+        /// <summary>Minor entries over the cap: the deed-referenced one survives, the unprotected old ones are dropped, and a prune left
+        /// over the cap by protection does not rerun until the class passes protected plus cap.</summary>
         private static void MinorRetention()
         {
             LivingWorldComponent comp = Comp;
@@ -704,7 +676,8 @@ namespace LivingWorld.Testing
             {
                 ChronicleEntry keep = Rec(LWChronicleDefOf.LW_SettlementGrew, "minor with a deed", silent: true);
                 fake.deeds.Add(keep.id);
-                ChronicleEntry own = Rec(LWChronicleDefOf.LW_SettlementGrew, "minor of the colony", silent: true, player: true); // nobody's deed: only being the colony's keeps it
+                ChronicleEntry own = Rec(LWChronicleDefOf.LW_SettlementGrew, "minor of the colony", silent: true, player: true); // nobody's
+                // deed: only being the colony's keeps it
                 int renown = Legends.Renown(comp);
                 var lose = new List<ChronicleEntry>();
                 for (int i = 0; i < 6; i++) lose.Add(Rec(LWChronicleDefOf.LW_SettlementGrew, $"minor of no one {i}", silent: true));
@@ -718,11 +691,11 @@ namespace LivingWorld.Testing
                 Expect(log.Get(trigger.id) != null, "minor: the entry just recorded was pruned");
                 Expect(log.Get(own.id) != null && Legends.Renown(comp) == renown, $"minor: the colony's own minor entry was pruned (renown {renown} → {Legends.Renown(comp)})");
                 Expect(existing.All(id => log.Get(id) != null), "minor: an entry held by a figure's deeds was pruned");
-                // Left over the cap by protection: not again until the class passes what is protected plus the cap.
+                // Hysteresis: no rerun until the class passes what protection holds plus the cap.
                 int retry = log.minorRetryAbove;
                 Expect(retry > T.maxMinorEntries && retry >= log.MinorCount, $"minor: no hysteresis after a prune left {log.MinorCount} minor entries over a cap of {T.maxMinorEntries} (retry above {retry})");
                 int runs2 = log.PruneRuns;
-                int gap = retry - log.MinorCount; // the cap: everything unprotected went, so what protection holds is what is left
+                int gap = retry - log.MinorCount; // the cap: what protection holds is all that is left
                 Expect(gap >= 1 && gap <= 8, $"minor: {gap} entries to the end of the hysteresis, expected a handful");
                 for (int i = 0; i < Math.Min(gap, 8); i++) Rec(LWChronicleDefOf.LW_SettlementGrew, "minor inside the hysteresis", silent: true);
                 Expect(log.PruneRuns == runs2, "minor: the protected set was built again inside the hysteresis");
@@ -739,11 +712,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// Notable and Major entries over their cap, the log made to overflow by lowering the cap after the entries were recorded (a loaded log over its
-        /// cap): Notables go before the older Majors, the colony's own entries stay (renown is unchanged), the count ends within the cap, a pruned id reads as null,
-        /// and the legends export (which reads the chronicle by id) runs.
-        /// </summary>
+        /// <summary>Notable and Major entries over their cap (lowered after recording, as a loaded log can be): Notables go before older
+        /// Majors, the colony's entries stay, a pruned id reads as null.</summary>
         private static void MajorRetention()
         {
             LivingWorldComponent comp = Comp;
@@ -761,13 +731,13 @@ namespace LivingWorld.Testing
                 for (int i = 0; i < players; i++) own.Add(Rec(LWChronicleDefOf.LW_RulerVow, $"notable of the colony {i}", silent: true, player: true));
                 var majors = new List<ChronicleEntry>();
                 for (int i = 0; i < majorCount; i++) majors.Add(Rec(LWChronicleDefOf.LW_WarDeclared, $"major {i}", silent: true));
-                int protectedCount = e0 + players + 1; // the existing log, the colony's entries, the entry that overflows
+                int protectedCount = e0 + players + 1;
                 int notableCount = (protectedCount + 6) / 3 + 6;
                 var notables = new List<ChronicleEntry>();
                 for (int i = 0; i < notableCount; i++) notables.Add(Rec(LWChronicleDefOf.LW_LeaderChanged, $"notable {i}", silent: true));
                 log.FollowTick();
                 int renown = Legends.Renown(comp);
-                // A prune drops count − ¾ cap: set the cap so that it is every Notable and the two oldest Majors.
+                // A prune drops count − ¾ cap: this cap keeps every Notable and the two oldest Majors.
                 int keepCount = protectedCount + majorCount - 2;
                 int cap = (4 * keepCount + 2) / 3;
                 T.maxMajorEntries = cap;
@@ -781,7 +751,7 @@ namespace LivingWorld.Testing
                 Expect(log.MajorCount == keepCount && log.MajorCount <= cap, $"major: {log.MajorCount} entries left, expected {keepCount} (cap {cap})");
                 Expect(Legends.Renown(comp) == renown, $"major: renown changed from {renown} to {Legends.Renown(comp)} by a prune");
                 Expect(log.Get(notables[0].id) == null, "major: a pruned id still reads as an entry");
-                // Everything that reads the chronicle by id, with ids gone: the Region page and the legends export (the fake figure holds the old log's ids and has no pawn: out of the way first).
+                // The fake figure holds stale ids and no pawn: out of the way before the readers run.
                 comp.figures.Remove(fake);
                 new Page_Region().Rebuild(log);
                 LegendsExport.Result exported = LegendsExport.Export(dir);
@@ -800,7 +770,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The cap filled and a real Notable recorded: the prune runs inside Record, before the entry is announced or looked at, and the entry survives and is delivered (digest, or a letter when followed).</summary>
+        /// <summary>The cap filled and a real Notable recorded: the prune runs inside Record, before the entry is announced or looked at,
+        /// and the entry survives and is delivered (digest, or a letter when followed).</summary>
         private static void InFlight()
         {
             ChronicleLog log = Chronicle;
@@ -876,13 +847,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- 8: the Region page --------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// The page's lists (rebuilt directly, no drawing): a followed faction whose only entry is 40 days old still shows it; one entry on two followed
-        /// rows shows on both; the near list holds the Notable and the colony's minor entry but not an untouched minor one nor the old one; the same
-        /// order twice; a newer entry extends the cached newest.
-        /// </summary>
+        /// <summary>The page's lists rebuilt directly: an old only-entry still shows on its row, one entry on two rows shows on both, the
+        /// near list filters, the order is stable, a newer entry extends the cached newest.</summary>
         private static void RegionPage()
         {
             ChronicleLog log = Chronicle;
@@ -892,15 +858,15 @@ namespace LivingWorld.Testing
             Follows.Toggle(FollowKind.Faction, f1.loadID, f1.Name);
             Follows.Toggle(FollowKind.Faction, f2.loadID, f2.Name);
             Follows.Toggle(FollowKind.Town, t2.ID, t2.Label);
-            // The old entry first: the page stops reading back at the first entry older than its days.
+            // Old first: the page stops reading back at the first entry older than its days.
             ChronicleEntry old = Rec(LWChronicleDefOf.LW_LeaderChanged, "old news", f1, silent: true);
             old.ticksAbs -= (T.regionNearDays + 10) * GenDate.TicksPerDay;
             ChronicleEntry both = Rec(LWChronicleDefOf.LW_LeaderChanged, "news of a town and its faction", f2, t2, silent: true);
-            // On a tile with no faction and no town: it cannot be the newest entry of a followed faction or town, whoever owns the nearest town.
+            // Tile-only: cannot be the newest entry of a followed faction or town, whoever owns the nearest town.
             ChronicleEntry nearNotable = Rec(LWChronicleDefOf.LW_LeaderChanged, "near notable", tile: towns[0].Tile, silent: true);
             ChronicleEntry minor = Rec(LWChronicleDefOf.LW_SettlementGrew, "minor of no one", silent: true);
             ChronicleEntry playerMinor = Rec(LWChronicleDefOf.LW_SettlementGrew, "minor of the colony", silent: true, player: true);
-            T.regionMaxRows = 1000; // the history's last month may hold more than the page shows: the cap is looked at below
+            T.regionMaxRows = 1000; // above the page's real cap, so the capped case below is meaningful
             var page = new Page_Region();
             page.Rebuild(log);
             Page_Region.FollowRow RowOf(FollowKind kind, int id) => page.followRows.FirstOrDefault(r => r.key.kind == kind && r.key.id == id);
@@ -928,8 +894,6 @@ namespace LivingWorld.Testing
             Expect(ghost != null && Follows.Matches(new ChronicleEntry { worldObjectId = GhostTownId }, ghost.key),
                 "region: matching a vanished town's entry fails");
         }
-
-        // ---- 5b, 5c, 9, 10: the save, the next day, old saves, removal --------------------------------------------------
 
         /// <summary>Fill the quota in an isolated log and save the counters with the real faction follow and scan point.</summary>
         private static void BeforeSave()

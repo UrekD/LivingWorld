@@ -9,11 +9,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Town maps under KCSG (specs/compat-wave-c.md, cases k1 to k10; plan "townmaps"). KCSG replaces vanilla's town step, so Living World steers only the points
-    /// KCSG reads and writes the aftermath's record. A step another mod replaces (VFE Settlers) or a KCSG resolver we do not steer gets the record alone. The cases
-    /// are required when the framework (VEF) is active and its adapter must then be ready; without it they are one SKIP line, except k10 (the fixture search).
-    /// </summary>
+    /// <summary>Town maps under KCSG (cases k1 to k10; plan "townmaps"): Living World steers only the points KCSG reads and writes the
+    /// aftermath's record; cases are required when VEF is active (adapter must be ready), else one SKIP line each except k10.</summary>
     public static partial class TownMapChecks
     {
         private const string VbgePackageId = "vanillaexpanded.basegeneration", Medieval2PackageId = "oskarpotocki.vfe.medieval2", ClassicalPackageId = "oskarpotocki.vfe.classical";
@@ -23,7 +20,8 @@ namespace LivingWorld.Testing
 
         // ---- Probes (case-local patches, own Harmony id, undone in the case's finally) ----
 
-        /// <summary>What the town's own pawn group symbol was asked for, and whether the town's people were generated in the town's scope.</summary>
+        /// <summary>What the town's own pawn group symbol was asked for, and whether the town's people were generated in the town's
+        /// scope.</summary>
         private sealed class KcsgProbe : IDisposable
         {
             private const string Id = "UrekD.LivingWorld.test.kcsgprobe";
@@ -77,7 +75,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A step another mod replaced: spawns six humanlike pawns of the town's faction and skips the original (what Settlers' prefix does, without its content).</summary>
+        /// <summary>A step another mod replaced: spawns six humanlike pawns of the town's faction and skips the original (what Settlers'
+        /// prefix does, without its content).</summary>
         private static class ReplaceStep
         {
             private const string Id = "UrekD.LivingWorld.test.replacestep";
@@ -96,7 +95,8 @@ namespace LivingWorld.Testing
                 });
             }
 
-            /// <summary>True when a patch of this class is still on vanilla's step (a case that did not undo it); it is removed here.</summary>
+            /// <summary>True when a patch of this class is still on vanilla's step (a case that did not undo it); it is removed
+            /// here.</summary>
             public static bool Leaked()
             {
                 bool leaked = On || (Harmony.GetPatchInfo(AccessTools.Method(typeof(GenStep_Settlement), "ScatterAt"))?.Prefixes.Any(p => p.owner == Id) ?? false);
@@ -136,11 +136,8 @@ namespace LivingWorld.Testing
 
         private static System.Reflection.FieldInfo kcsgStructureLayout;
 
-        /// <summary>
-        /// KCSG sets <c>GenOption.structureLayout</c> for a faction with single layouts and never clears it; the pre-clear of a later settlement-layout town (<c>LayoutUtils.CleanRect</c>)
-        /// reads that stale layout against its own, larger rect and throws "Error in GenStep: IndexOutOfRangeException" (an upstream fault: any play session that makes a single-layout
-        /// town map and then a settlement-layout one has it). The maps of these cases are generated one after the other, so each starts from a cleared static.
-        /// </summary>
+        /// <summary>KCSG sets <c> GenOption.structureLayout</c> and never clears it, so a later settlement-layout town's pre-clear reads
+        /// stale layout, throws IndexOutOfRangeException (upstream fault); case maps generate from cleared statics.</summary>
         internal static void ResetStaleKcsgLayout()
         {
             if (!KcsgCompat.Active) return;
@@ -159,7 +156,8 @@ namespace LivingWorld.Testing
             if (now.rooms > mark.rooms) Log.Message($"{Tag}{what}: {now.rooms - mark.rooms} upstream errors of {KcsgRooms} (KCSG's own, filtered)");
         }
 
-        /// <summary>One KCSG case, logged PASS, FAIL or SKIP by name; the body returns null when it ran, or the reason it could not.</summary>
+        /// <summary>One KCSG case, logged PASS, FAIL or SKIP by name; the body returns null when it ran, or the reason it could
+        /// not.</summary>
         private static void KcsgCase(List<string> bad, string name, Func<string> body)
         {
             int before = bad.Count;
@@ -176,7 +174,8 @@ namespace LivingWorld.Testing
 
         private static bool Layouts => ModsConfig.IsActive(VbgePackageId) || ModsConfig.IsActive(Medieval2PackageId);
 
-        /// <summary>Whether the pawn group kind's makers of the faction can make a group from the points (vanilla's own test, as <c>VanillaAccepts</c> for the settlement kind).</summary>
+        /// <summary>Whether the pawn group kind's makers of the faction can make a group from the points (vanilla's own test, as
+        /// <c>VanillaAccepts</c> for the settlement kind).</summary>
         private static bool Accepts(Settlement s, float points, PawnGroupKindDef kind)
         {
             Faction f = s.Faction;
@@ -184,7 +183,8 @@ namespace LivingWorld.Testing
             return f.def.pawnGroupMakers != null && f.def.pawnGroupMakers.Any(m => m.kindDef == kind && m.CanGenerateFrom(parms));
         }
 
-        /// <summary>The colony hostile to the town's faction for a case (field by field, as the aftermath cases do), then as it was.</summary>
+        /// <summary>The colony hostile to the town's faction for a case (field by field, as the aftermath cases do), then as it
+        /// was.</summary>
         private sealed class Hostile : IDisposable
         {
             private readonly Faction faction, player;
@@ -219,7 +219,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The map of a town held open (the town's state as the case set it), with the pawns it made; closed with <see cref="CloseOpen"/>.</summary>
+        /// <summary>The map of a town held open (the town's state as the case set it), with the pawns it made; closed with <see
+        /// cref="CloseOpen"/>.</summary>
         private sealed class OpenMap
         {
             public Settlement town;
@@ -238,7 +239,7 @@ namespace LivingWorld.Testing
             try
             {
                 o.map = GetOrGenerateMapUtility.GetOrGenerateMap(s.Tile, new IntVec3(150, 1, 150), null);
-                LongEventDrain.Drain("kcsg"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
+                LongEventDrain.Drain("kcsg"); // the burst has no frames; pump what the map queued
                 if (o.map != null)
                     foreach (Pawn p in o.map.mapPawns.AllPawnsSpawned)
                         if (p.Faction == s.Faction) o.made.Add(p);
@@ -260,7 +261,7 @@ namespace LivingWorld.Testing
 
         // ---- The cases ----
 
-        /// <summary>k1 to k10. Required when VEF is active (its adapter must be ready); k10 runs everywhere.</summary>
+        /// <summary>k1 to k10: required when VEF is active (its adapter must be ready); k10 runs everywhere.</summary>
         private static void KcsgCases(List<string> bad, LivingWorldComponent c)
         {
             kcsgTowns.Clear();
@@ -286,10 +287,8 @@ namespace LivingWorld.Testing
             Log.Message($"{Tag}kcsg skips={kcsgSkips}");
         }
 
-        /// <summary>
-        /// The towns the KCSG cases used so far: a town whose map was made before has its defenders kept by the world (vanilla reuses them), so the cases that need defenders to
-        /// fall take a town no case used yet when the world has one.
-        /// </summary>
+        /// <summary>Towns the KCSG cases used so far: the world keeps defenders of a remapped town, so cases needing defenders to fall
+        /// take an unused town.</summary>
         private static readonly HashSet<int> kcsgTowns = new HashSet<int>();
 
         private static CompSettlementLife Fresh(LivingWorldComponent c, Func<Faction, bool> prefer)
@@ -322,7 +321,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>The checks both layout kinds share: the map went through our KCSG hooks, steered the points KCSG reads, and left its layout alone.</summary>
+        /// <summary>The checks both layout kinds share: the map went through our KCSG hooks, steered the points KCSG reads, and left its
+        /// layout alone.</summary>
         private static void KcsgTown(List<string> bad, string name, CompSettlementLife town, Generated g, KcsgProbe probe, float factorBefore, bool expectSingle)
         {
             Settlement ts = town.Settlement;
@@ -378,7 +378,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>k2s: right after k2, a town of a faction with single layouts (Classical republics): the factor is the stale one k2's layout left.</summary>
+        /// <summary>k2s: right after k2, a town of a faction with single layouts (Classical republics): the factor is the stale one k2's
+        /// layout left.</summary>
         private static string K2s(List<string> bad, LivingWorldComponent c)
         {
             if (!ModsConfig.IsActive(ClassicalPackageId)) return "VFE Classical is not active";
@@ -439,7 +440,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>k4: the record is the garrison and the defenders on the map; half of them killed and the map removed lowers the garrison and is chronicled.</summary>
+        /// <summary>k4: the record is the garrison and the defenders on the map; half of them killed and the map removed lowers the
+        /// garrison and is chronicled.</summary>
         private static string K4(List<string> bad, LivingWorldComponent c)
         {
             CompSettlementLife town = AnyKcsgFixture(c);
@@ -447,10 +449,8 @@ namespace LivingWorld.Testing
             return Raid(bad, "k4", c, town, kill: 0, expectRecordOnly: false);
         }
 
-        /// <summary>
-        /// A map of the town held open, a heavy share of its defenders (or <paramref name="kill"/> of them when it is above 0) down, then removed for real: the record held what the map was made with, the
-        /// garrison falls by the share lost, and a heavy loss is chronicled once. <paramref name="expectRecordOnly"/> asks for the aftermath's record alone (a replaced step).
-        /// </summary>
+        /// <summary>Holds a map open, drops heavy defenders (or <paramref name="kill"/> ), removes it: record holds what the map was made
+        /// with, heavy loss chronicled once; <paramref name="expectRecordOnly"/> asks record alone (replaced step).</summary>
         private static string Raid(List<string> bad, string name, LivingWorldComponent c, CompSettlementLife town, int kill, bool expectRecordOnly, IDisposable replace = null)
         {
             Settlement ts = town.Settlement;
@@ -484,7 +484,8 @@ namespace LivingWorld.Testing
                     }
                     int standing = TownMaps.CountDefenders(r.map, faction, standingOnly: false);
                     if (town.mapDefenders != standing) KcsgFail(bad, name, $"the record counts {town.mapDefenders} defenders, the map has {standing}");
-                    int count = kill > 0 ? kill : (int)Math.Ceiling(r.defenders * (Tuning.T.v8LostThreshold + 0.05f)); // a heavy loss, with a margin over the threshold (the world's own pawns among the defenders cannot be killed)
+                    // a heavy loss, with a margin over the threshold (the world's own pawns among the defenders cannot be killed)
+                    int count = kill > 0 ? kill : (int)Math.Ceiling(r.defenders * (Tuning.T.v8LostThreshold + 0.05f));
                     if (r.victims.Count < count || count < 1)
                     {
                         KcsgFail(bad, name, $"only {r.victims.Count} of the {r.defenders} defenders can be killed, {count} are needed (fixture)");
@@ -576,7 +577,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>k6: a famine town's stockpiles are thinned, inside its rect; the case sets no loot value that would make the loot hook's absence block it.</summary>
+        /// <summary>k6: a famine town's stockpiles are thinned, inside its rect; the case sets no loot value that would make the loot
+        /// hook's absence block it.</summary>
         private static string K6(List<string> bad, LivingWorldComponent c)
         {
             CompSettlementLife town = AnyKcsgFixture(c);
@@ -602,31 +604,32 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// k6's verdict on a finished map's stats: null when food in the stockpiles thinned as the scale asks, else the reason there was nothing to judge.
-        /// Only food is at famine level, so only food has to thin: the overall stockpile value may stay put when the layout's stockpiles hold nothing else of the sort, or no food.
-        /// Only what lies in the layout's own rect is looked at: every thing the thinning counted is inside it by construction (itemsBefore counts rect things only).
-        /// </summary>
+        /// <summary>k6's verdict: null when food in the stockpiles thinned as the scale asks, else why there was nothing to judge — only
+        /// food is at famine level and only the layout's own rect is looked at.</summary>
         internal static string K6Judge(List<string> bad, TownMapStats st, CommodityDef food, float scale)
         {
             if (!Thinned(bad, "kcsg k6 thinning of food", st, food, scale)) return "no food in the stockpiles of this layout";
             var e = st.byCommodity[food];
-            // A decrease is certain only when rounding cannot keep every unit (a stack of one stays with the chance the share says): up to the upper bound, "unchanged" is a valid outcome.
+            // A decrease is certain only when rounding cannot keep every unit (a stack of one stays with the chance the share says): up to
+            // the upper bound, "unchanged" is a valid outcome.
             if (st.afterBounds[food].high < e.valueBefore - 0.01f && !(e.valueAfter < e.valueBefore)) KcsgFail(bad, "k6", $"the food in the stockpiles went from {e.valueBefore:F0} to {e.valueAfter:F0}, expected less (the rounding keeps at most {st.afterBounds[food].high:F0})");
             return null;
         }
 
-        /// <summary>k7: a step another mod replaced (six pawns, original skipped): the record only, and the aftermath works from it.</summary>
+        /// <summary>k7: a step another mod replaced (six pawns, original skipped): the record only, and the aftermath works from
+        /// it.</summary>
         private static string K7(List<string> bad, LivingWorldComponent c)
         {
             CompSettlementLife town = Fresh(c, f => !KcsgCompat.Generates(f));
             if (town == null) return "kcsg: no vanilla-generated town";
-            // The patch is on every vanilla town map of the session until undone: it goes in any case, also when the case throws before the map is open.
+            // The patch is on every vanilla town map of the session until undone: it goes in any case, also when the case throws before the
+            // map is open.
             using (IDisposable replace = ReplaceStep.Install())
                 return Raid(bad, "k7", c, town, kill: 4, expectRecordOnly: true, replace);
         }
 
-        /// <summary>The checks of a map whose step was replaced or whose resolver we do not steer: the record alone, no points, nothing thinned.</summary>
+        /// <summary>The checks of a map whose step was replaced or whose resolver we do not steer: the record alone, no points, nothing
+        /// thinned.</summary>
         private static void RecordOnlyChecks(List<string> bad, string name, string wantSkip, TownMapStats st, string skip)
         {
             if (skip != wantSkip) KcsgFail(bad, name, $"the skip reason was {skip ?? "none"}, expected {wantSkip}");
@@ -639,7 +642,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>k8: the faction's KCSG extension names another resolver than the settlement one: its map gets the record only, KCSG's pawn group never asked.</summary>
+        /// <summary>k8: the faction's KCSG extension names another resolver than the settlement one: its map gets the record only, KCSG's
+        /// pawn group never asked.</summary>
         private static string K8(List<string> bad, LivingWorldComponent c)
         {
             CompSettlementLife town = AnyKcsgFixture(c);
@@ -677,7 +681,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>k9: a Settlers civil town: its step is Settlers', so the record only; the record holds the garrison and the defenders on the map.</summary>
+        /// <summary>k9: a Settlers civil town: its step is Settlers', so the record only; the record holds the garrison and the defenders
+        /// on the map.</summary>
         private static string K9(List<string> bad, LivingWorldComponent c)
         {
             if (!ModsConfig.IsActive(SettlersPackageId)) return "VFE Settlers is not active";
@@ -728,24 +733,28 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>k11 (everywhere): a building that cannot be destroyed (a steam geyser, which a KCSG layout can carry in a town's grounds), and a powered one in a town whose grid is already built, are never ones the scars hit.</summary>
+        /// <summary>k11 (everywhere): a building that cannot be destroyed (a steam geyser, which a KCSG layout can carry in a town's
+        /// grounds), and a powered one in a town whose grid is already built, are never ones the scars hit.</summary>
         private static string K11(List<string> bad, LivingWorldComponent c)
         {
             ThingDef geyser = ThingDefOf.SteamGeyser;
             if (geyser == null || geyser.destroyable) return "no steam geyser def, or it is destroyable";
             Map map = Find.CurrentMap ?? Find.AnyPlayerHomeMap;
             if (map == null) return "no map";
-            // Never spawned, so there is nothing to take out of the world (destroying a geyser would itself log the error this case is about).
+            // Never spawned, so there is nothing to take out of the world (destroying a geyser would itself log the error this case is
+            // about).
             var b = (Building)ThingMaker.MakeThing(geyser);
             if (TownMaps.Breakable(b, map)) KcsgFail(bad, "k11", "a steam geyser, which cannot be destroyed, counts as a building the scars may damage");
             var plain = (Building)ThingMaker.MakeThing(ThingDefOf.Heater);
             if (!TownMaps.Breakable(plain, map)) KcsgFail(bad, "k11", "a heater, an ordinary building, is not damageable (the control)");
-            // A KCSG town's power grid is built before the scars land: its powered buildings stand (a vanilla town has none yet at that point).
+            // A KCSG town's power grid is built before the scars land: its powered buildings stand (a vanilla town has none yet at that
+            // point).
             if (plain.GetComp<CompPower>() == null || TownMaps.Breakable(plain, map, keepPower: true)) KcsgFail(bad, "k11", "a powered building is damageable in a town whose grid is already built");
             return null;
         }
 
-        /// <summary>k10: the fixture search: strict finds only what the preference accepts, the loose one falls back to a town, and neither returns a town whose step another mod replaced.</summary>
+        /// <summary>k10: the fixture search: strict finds only what the preference accepts, the loose one falls back to a town, and neither
+        /// returns a town whose step another mod replaced.</summary>
         private static string K10(List<string> bad, LivingWorldComponent c)
         {
             CompSettlementLife none = FindMapFixture(c, empire: false, prefer: f => false, strict: true);

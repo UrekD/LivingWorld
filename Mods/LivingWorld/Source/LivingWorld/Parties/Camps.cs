@@ -10,7 +10,7 @@ using Verse.AI.Group;
 namespace LivingWorld
 {
     /// <summary>
-    /// Bandit camps (specs/bandits.md): a pirate town with men to spare sends a band to camp on a tile near a colony or a road. The band stays six to ten days, stops a travelling merchant
+    /// Bandit camps: a pirate town with men to spare sends a band to camp on a tile near a colony or a road. The band stays six to ten days, stops a travelling merchant
     /// party that enters its tile (or turns it back), can be attacked by a caravan of the colony (the interception's encounter map, with the band's loot lying there to take), and is
     /// cleared by a neighbouring town now and then. A band is a <c>LW_WarBand</c> party whose <see cref="WorldParty.mission"/> is <see cref="Camp"/> (camping while
     /// <see cref="WorldParty.campUntilTick"/> is set) or <see cref="ClearCamp"/> (a town's band sent against one). What the colony may read is what it saw and when, never the exact tile or count.
@@ -94,7 +94,7 @@ namespace LivingWorld
 
         // ---- Who sends bands -------------------------------------------------------------------------------------
 
-        /// <summary>The def rule of <see cref="Eligible"/>: a permanent enemy, humanlike, not hidden, and the pirates or a faction of at least medieval tech (a tribe's raiders are v2). A test lists which loaded defs qualify.</summary>
+        /// <summary>The def rule of <see cref="Eligible"/>: a permanent enemy, humanlike, not hidden, and the pirates or a faction of at least medieval tech. A test lists which loaded defs qualify.</summary>
         internal static bool QualifiesDef(FactionDef d) => d != null && d.permanentEnemy && d.humanlikeFaction && !d.hidden && (d == FactionDefOf.Pirate || d.techLevel >= TechLevel.Medieval);
 
         /// <summary>Bandits: a pirate-like faction (permanent enemy, humanlike, not hidden, and not a tribe), simulated, with a town.</summary>
@@ -833,7 +833,7 @@ namespace LivingWorld
         internal static void AnnounceRobbery(WorldParty victim, WorldParty camp)
         {
             if (SimClock.InHistory || !NearColony(camp.Tile)) return;
-            Follows.NoteRobbery(victim, SimClock.TicksAbs); // v0.4 4.4 D: the followed town remembers it even when the day's message cap is spent
+            Follows.NoteRobbery(victim, SimClock.TicksAbs); // the followed town remembers it even when the day's message cap is spent
             int now = Find.TickManager.TicksGame;
             if (!Sieges.TakeCampMessageSlot(now / GenDate.TicksPerDay)) return;
             string origin = victim.originName ?? victim.Origin?.Label ?? "?";

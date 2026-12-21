@@ -368,7 +368,7 @@ namespace LivingWorld
         public float tributaryRevoltHazard = 0.2f;
         /// <summary>A town that rises goes back to its old masters with this chance (if they live and fight its client), else it breaks free.</summary>
         public float tributaryLiberateShare = 0.4f;
-        /// <summary>Terms of the unrest target: defenders paid for (A5), neglect (A5), and a road to the colony.</summary>
+        /// <summary>Terms of the unrest target: defenders paid for, neglect, and a road to the colony.</summary>
         public float tributaryProtectedTerm = -0.10f;
         public float tributaryAbandonedTerm = 0.15f;
         public float tributaryRoadTerm = -0.03f;
@@ -467,7 +467,7 @@ namespace LivingWorld
         public float reclaimWarFactor = 1.2f;
         public float reclaimTargetFactor = 2f;
         public float reclaimGoalWeight = 0.5f;
-        /// <summary>Deep history P1 (specs/deep-history.md). Ruler death: the yearly chance at age 55 and at age 80 (Gompertz between and beyond; none below <c>rulerDeathMinAge</c>); 0 = rulers do not die of age. Fall rule: a history of fewer years than <c>fallGraceFullYears</c> has no last-town fall at all, a longer one has none in its first <c>max(fallGraceMinYears, min(fallGraceMaxYears, years / 3))</c> years; history never leaves fewer living factions than the larger of <c>minLivingFactions</c> and this share of those it started with.</summary>
+        /// <summary>Ruler death: the yearly chance at age 55 and at age 80 (Gompertz between and beyond; none below <c>rulerDeathMinAge</c>); 0 = rulers do not die of age. Fall rule: a history of fewer years than <c>fallGraceFullYears</c> has no last-town fall at all, a longer one has none in its first <c>max(fallGraceMinYears, min(fallGraceMaxYears, years / 3))</c> years; history never leaves fewer living factions than the larger of <c>minLivingFactions</c> and this share of those it started with.</summary>
         public float rulerDeathAt55 = 0.01f;
         public float rulerDeathAt80 = 0.12f;
         public int rulerDeathMinAge = 45;
@@ -502,7 +502,7 @@ namespace LivingWorld
         public int legendWarYears = 3;
         /// <summary>The coalition's threshold is the larger of <c>coalitionShare</c> and this x 1 / (living factions), so a normal world does not stand against its biggest faction from the first year; 0 = the plain share.</summary>
         public float coalitionRelative = 2.25f;
-        // World traffic (specs/traffic.md)
+        // World traffic
         /// <summary>NPC travellers: a faction's daily chance to send some at Normal (the level makes it that many tries, never certain), most live visits per faction at Normal (the traffic level scales it), least goodwill with the town visited, goodwill an arrival adds, arrivals per pair per quarter that count, and the reach in tiles.</summary>
         public float npcVisitorChance = 0.7f;
         public int npcVisitorFactionCap = 1;
@@ -595,7 +595,7 @@ namespace LivingWorld
         public float banditLootMax = 2500f;
         public float banditClearRadius = 20f;
         public float banditClearChance = 0.15f;
-        /// <summary>Bandit camps (specs/bandits.md): how far from its town a camp may pick a tile on observed traffic (tiles), how many days a tile's traffic is remembered, and the most a new camp takes along from its town's stock (silver value).</summary>
+        /// <summary>Bandit camps: how far from its town a camp may pick a tile on observed traffic (tiles), how many days a tile's traffic is remembered, and the most a new camp takes along from its town's stock (silver value).</summary>
         public float banditTrafficReach = 30f;
         public int banditTrafficDays = 6;
         public float banditPurseValue = 200f;
@@ -724,8 +724,9 @@ namespace LivingWorld
         private static bool? inert;
 
         /// <summary>
-        /// Tests only (LIVINGWORLD_P1_INERT=1 in an autotest run): every deep-history P1 behaviour is off (the old last-town rule, no ruler deaths and age sync, no collapse, decay, eras,
-        /// anti-snowball or restored faction, no legend records, no extra checksum in the determinism log), so a run reproduces the golden of the build before P1.
+        /// Tests only (LIVINGWORLD_P1_INERT=1 in an autotest run): every deep-history behaviour is off (the old last-town
+        /// rule, no ruler deaths and age sync, no collapse, decay, eras, anti-snowball or restored faction, no legend
+        /// records, no extra checksum in the determinism log), so a run reproduces the pre-deep-history golden.
         /// </summary>
         public static bool Inert => inert ??= Testing.AutoTest.Active && System.Environment.GetEnvironmentVariable("LIVINGWORLD_P1_INERT") == "1";
     }

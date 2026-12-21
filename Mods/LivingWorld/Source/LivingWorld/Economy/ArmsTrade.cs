@@ -6,9 +6,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Arms to the front: weapons (and medicine at half) the colony sells or gives a town whose faction is at war strengthen that town's
-    /// defence in <see cref="Battle.Resolve"/>, anger the buyer's enemies who are not yet hostile to the colony, and are chronicled. Only the
-    /// player's own deals count (<see cref="Patch_TradeDeal_TryExecute"/>); the supply is used up in battles and fades over time. No RNG.
+    /// Arms to the front: weapons (and medicine at half) sold or given to a town whose faction is at war strengthen that town's
+    /// defence, anger the buyer's enemies and are chronicled; only the player's own deals count, and the supply is used up in battles.
     /// </summary>
     public static class ArmsTrade
     {
@@ -37,8 +36,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Who a sale arms: the trader's own faction, while it still owns the town the trader comes from (a merchant whose home was taken arms nobody),
-        /// and only a faction diplomacy runs for that is not hostile to the colony. Null otherwise.
+        /// Who a sale arms: the trader's own faction, while it still owns the town the trader comes from, and only a faction
+        /// diplomacy runs for that is not hostile to the colony. Null otherwise.
         /// </summary>
         internal static Faction Buyer(CompSettlementLife origin, Faction traderFaction)
         {
@@ -88,8 +87,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// A finished deal (or gift) with a trader of <paramref name="origin"/>'s market. Counts only at war (R1): supply on the town, the wars' ledgers,
-        /// grudge and goodwill with the buyer's enemies, and the chronicle. Nothing happens at peace.
+        /// A finished deal (or gift) with a trader of <paramref name="origin"/>'s market. Counts only at war: supply on the town,
+        /// the wars' ledgers, grudge and goodwill with the buyer's enemies, and the chronicle.
         /// </summary>
         public static void Notify_Deal(CompSettlementLife origin, Faction traderFaction, List<(CommodityDef, float, float)> moves, Pawn negotiator)
         {
@@ -104,7 +103,7 @@ namespace LivingWorld
             QualifyingWars(comp, buyer, wars);
             if (wars.Count == 0) return;
 
-            // Supply on the town (R2).
+            // Supply on the town.
             if (origin.armsFactionId != buyer.loadID)
             {
                 origin.armsSupplied = 0f;
@@ -114,7 +113,7 @@ namespace LivingWorld
             float cap = StoreCap(origin);
             if (origin.armsSupplied < cap) origin.armsSupplied = Mathf.Min(origin.armsSupplied + w, cap);
 
-            // Ledgers, thresholds and both sides (R4).
+            // Ledgers, thresholds and both sides.
             var crossed = new List<War>();
             var newest = new List<float>();
             List<float> thresholds = Tuning.T.armsChronicleThresholds;
@@ -138,7 +137,7 @@ namespace LivingWorld
                     NoteBothSides(comp, war, buyer, origin, negotiator);
             }
 
-            // Grudge and goodwill: each distinct enemy of the colony's customer that is not yet the colony's own (R3).
+            // Grudge and goodwill: each distinct enemy of the colony's customer that is not yet the colony's own.
             var enemies = new List<Faction>();
             foreach (War war in wars)
             {
@@ -211,7 +210,7 @@ namespace LivingWorld
             s.armsFactionId = -1;
         }
 
-        /// <summary>The warning under the price of a weapon or medicine the player sells to a town at war, or null when nothing counts (R5).</summary>
+        /// <summary>The warning under the price of a weapon or medicine the player sells to a town at war, or null when nothing counts.</summary>
         public static string TooltipLines(CompSettlementLife origin, Faction traderFaction, CommodityDef c)
         {
             if (!LivingWorldMod.Settings.armsTrade || origin == null || !origin.Active || (c != LWDefOf.LW_Weapons && c != LWDefOf.LW_Medicine)) return null;

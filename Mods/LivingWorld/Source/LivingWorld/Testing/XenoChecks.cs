@@ -11,14 +11,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Plan "xenotypes" (D4, Biotech): the peoples of the towns. The seed (vanilla's xenotypes for the faction, a border blend), the owner's pull, neighbours,
-    /// trade, conquest, settlers, hook failures, the generation postfix (the raid path, traders, kinds left alone, the total, the cost anchor, no random
-    /// numbers, in place, no seeding inside a generation, a town's own map), the round trip, and a reading of the postfix's cost. Every case works on a
-    /// copy of the state it touches (<see cref="WorldSnap"/>) or a disposable town and puts it back. The fixtures do not depend on <see cref="Peoples"/>:
-    /// the cases find eligible kinds with their own copy of the seed kind rule and compute vanilla's dictionary themselves. With the gate off the plan only
-    /// logs that it is skipped (that the part is inert is <see cref="DlcInertChecks"/>'s job). <see cref="RemovalPawn"/> makes the pawn of the removal check.
-    /// </summary>
+    /// <summary>Plan "xenotypes": the peoples of the towns — seed, pull, neighbours, trade, conquest, settlers, the generation postfix
+    /// and the round trip; every case restores what it touches.</summary>
     public static class XenoChecks
     {
         private const string Tag = "[LivingWorld:test] xenotypes: ";
@@ -35,7 +29,8 @@ namespace LivingWorld.Testing
         public static void Register()
         {
             if (AutoTest.Plan != "xenotypes") return;
-            // After landing, before any test action: what the natural daily steps of the history made (x0), and the def sets as they were (x12).
+            // After landing, before any test action: what the natural daily steps of the history made (x0), and the def sets as they were
+            // (x12).
             AutoTest.OnBegin.Add(() =>
             {
                 setsAtStart = SetsFingerprint();
@@ -102,7 +97,6 @@ namespace LivingWorld.Testing
             return bad;
         }
 
-        // ---- Scaffolding ----
 
         private static void Guard(List<string> bad, string name, Action test)
         {
@@ -125,7 +119,8 @@ namespace LivingWorld.Testing
 
         private static XenotypeDef Def(string name) => DefDatabase<XenotypeDef>.GetNamedSilentFail(name);
 
-        /// <summary>A copy of the state the cases touch: every town's mix and trade weight, every faction's seed and aggregate, the counters and switches. Put back by <see cref="Restore"/>.</summary>
+        /// <summary>A copy of the state the cases touch — every town's mix and trade weight, every faction's seed and aggregate, the
+        /// counters and switches — put back by <see cref="Restore"/>.</summary>
         private sealed class WorldSnap
         {
             private readonly List<(CompSettlementLife s, List<string> k, List<float> v, float used)> towns = new List<(CompSettlementLife, List<string>, List<float>, float)>();
@@ -237,11 +232,11 @@ namespace LivingWorld.Testing
             Expect(bad, group, got == 1, $"{what}: {got} errors were logged, expected exactly 1");
         }
 
-        // ---- The test's own copy of the seed rules (not Peoples') ----
 
         private static bool EligibleKind(PawnKindDef k) => k != null && k.race == ThingDefOf.Human && k.useFactionXenotypes && k.xenotypeSet == null;
 
-        /// <summary>D3's rule: the first eligible kind of the basic member, the settlement makers, the combat makers, every other maker, the guards, the traders.</summary>
+        /// <summary>The seed rule: the first eligible kind of the basic member, the settlement makers, the combat makers, every other
+        /// maker, the guards, the traders.</summary>
         private static PawnKindDef OwnKind(FactionDef def)
         {
             if (EligibleKind(def.basicMemberKind)) return def.basicMemberKind;
@@ -267,7 +262,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>Vanilla's dictionary for the kind and faction as the game's rule reads (PawnGenerator.XenotypesAvailableFor), worked out here.</summary>
+        /// <summary>Vanilla's dictionary for the kind and faction as the game's rule reads (PawnGenerator.XenotypesAvailableFor), worked
+        /// out here.</summary>
         private static Dictionary<XenotypeDef, float> Vanilla(PawnKindDef kind, Faction f)
         {
             var d = new Dictionary<XenotypeDef, float>();
@@ -290,7 +286,8 @@ namespace LivingWorld.Testing
             return d;
         }
 
-        /// <summary>The faction's seed as the rule says (null: no eligible kind): shares by defName, below the drop share gone, the K largest.</summary>
+        /// <summary>The faction's seed as the rule says (null: no eligible kind): shares by defName, below the drop share gone, the K
+        /// largest.</summary>
         private static List<KeyValuePair<string, float>> VanillaSeed(Faction f)
         {
             PawnKindDef kind = OwnKind(f.def);
@@ -318,7 +315,8 @@ namespace LivingWorld.Testing
             public PawnGroupMaker combat;
         }
 
-        /// <summary>Towns of humanlike factions whose combat maker has an eligible option kind (the kind is the first such option).</summary>
+        /// <summary>Towns of humanlike factions whose combat maker has an eligible option kind (the kind is the first such
+        /// option).</summary>
         private static IEnumerable<Fix> Fixes(LivingWorldComponent c)
         {
             foreach (CompSettlementLife s in c.activeSettlements)
@@ -386,7 +384,8 @@ namespace LivingWorld.Testing
         private static PawnGenerationRequest RequestFor(PawnKindDef kind, Faction f, bool violence = true) =>
             new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false, mustBeCapableOfViolence: violence);
 
-        /// <summary>A xenotype that is no key of the list, is not the baseliner and can be a combatant (the first in a fixed preference, then any).</summary>
+        /// <summary>A xenotype that is no key of the list, is not the baseliner and can be a combatant (the first in a fixed preference,
+        /// then any).</summary>
         private static XenotypeDef Foreign(IEnumerable<string> notIn)
         {
             var taken = new HashSet<string>(notIn ?? Enumerable.Empty<string>());
@@ -411,7 +410,6 @@ namespace LivingWorld.Testing
             return sb.ToString();
         }
 
-        // ---- x0 ----
 
         private static void Natural(List<string> bad, LivingWorldComponent c)
         {
@@ -427,7 +425,6 @@ namespace LivingWorld.Testing
             Log.Message(Tag + $"x0: after landing {l.withMix} towns with a mix, {l.seeded} seeded, {l.steps} town steps in the last daily step");
         }
 
-        // ---- x1 ----
 
         private static void SeedIsVanilla(List<string> bad, LivingWorldComponent c)
         {
@@ -458,7 +455,6 @@ namespace LivingWorld.Testing
                 bool same = keys.Count == want.Count && want.All(kv => Near(TownMix.Get(keys, shares, kv.Key), kv.Value, Eps));
                 Expect(bad, g, same, $"{f.Name}: the seed is {string.Join(", ", keys.Select((k, i) => $"{k} {shares[i]:F3}"))}, vanilla's rule gives {string.Join(", ", want.Select(kv => $"{kv.Key} {kv.Value:F3}"))}");
                 Expect(bad, g, Near(shares.Sum(), 1f, Eps), $"{f.Name}: the seed sums to {shares.Sum():F4}");
-                // (b) It also equals the dictionary of an out-of-scope call (divided by its total).
                 PawnKindDef kind = f.def.pawnGroupMakers?.Where(m => m.kindDef == PawnGroupKindDefOf.Combat && m.options != null).SelectMany(m => m.options).Select(o => o.kind).FirstOrDefault(EligibleKind);
                 if (kind != null)
                 {
@@ -470,7 +466,6 @@ namespace LivingWorld.Testing
             }
             Log.Message(Tag + $"x1: {checkedFactions} faction seeds equal vanilla's rule; {noKind} factions without an eligible kind ({noKindFaction?.Name ?? "none"})");
             Expect(bad, g, checkedFactions > 0, "no faction with an eligible kind to check");
-            // (c) A faction with no eligible kind has no seed, and its virgin town no mix after a step.
             Fix none = null;
             foreach (CompSettlementLife s in c.activeSettlements)
                 if (s.Settlement.Faction is { } owner && !owner.IsPlayer && c.ExistingStateFor(owner) != null && OwnKind(owner.def) == null) { none = new Fix { town = s, owner = owner }; break; }
@@ -481,7 +476,6 @@ namespace LivingWorld.Testing
                 none.town.xenoShares = null;
                 StepOnly(c, none.town, 1f);
                 Expect(bad, g, none.town.xenoKeys == null, $"x1c: a virgin town of {none.owner.Name}, which has no seed, got a mix");
-                // (d) An inherited mix stays valid, unchanged within 1e-6 (no pull) with no qualifying neighbour.
                 if (Def("Hussar") != null)
                 {
                     SetMix(none.town, ("Hussar", 0.7f), ("Baseliner", 0.3f));
@@ -499,7 +493,6 @@ namespace LivingWorld.Testing
             public void Dispose() => snap.Restore();
         }
 
-        // ---- x2 ----
 
         private static void SinglePeoples(List<string> bad, LivingWorldComponent c)
         {
@@ -543,7 +536,6 @@ namespace LivingWorld.Testing
             Log.Message(Tag + $"x2: {factions} single-xenotype factions, {interior} interior towns, {border} border towns checked{(factions == 0 ? " (none in this world)" : "")}");
         }
 
-        // ---- x3 ----
 
         private static void BorderBlend(List<string> bad, LivingWorldComponent c)
         {
@@ -613,13 +605,11 @@ namespace LivingWorld.Testing
             Log.Message(Tag + $"x3: {best.Settlement.LabelCap} ({owner.Name}) foreign fraction {(totalN == 0 ? 0f : (float)foreignN / totalN):F2}, blend weight {w:F4}");
         }
 
-        // ---- x4 ----
 
         private static void Isolation(List<string> bad, LivingWorldComponent c)
         {
             const string g = "x4 isolation";
             using var snapshot = new Restorer(new WorldSnap(c));
-            // (a) Two towns of one faction: changing one list changes neither the other nor the faction's seed.
             FactionState two = c.factionStates.FirstOrDefault(fs => fs.faction != null && VanillaSeed(fs.faction) != null && fs.settlements.Count(s => s.Active && s.Settlement.Faction == fs.faction) >= 2);
             if (two == null) Log.Message(Tag + "x4a: SKIP no faction with two active towns and a seed");
             else
@@ -649,7 +639,6 @@ namespace LivingWorld.Testing
                     Expect(bad, g, seedKeysAfter != null && seedKeysAfter.SequenceEqual(seedKeysBefore) && seedSharesAfter.SequenceEqual(seedSharesBefore), "x4a: changing a town's list changed the faction's seed");
                 }
             }
-            // (b) The seed ignores the scope: a town of the faction holding {Hussar 1} in scope does not change what the seed computes, and no rewrite happens.
             Fix fx = FirstFix(c, f => VanillaSeed(f.owner) != null);
             if (fx == null)
             {
@@ -673,7 +662,6 @@ namespace LivingWorld.Testing
             {
                 TownMixScope.MapTown = map;
             }
-            // (c) A throw inside the seed leaves Seeding false; the next scoped call is rewritten; with the seam off the seed computes.
             ClearSeeds(c);
             SetMix(fx.town, ("Genie", 1f));
             Peoples.TestThrowInSeed = true;
@@ -718,7 +706,6 @@ namespace LivingWorld.Testing
             Expect(bad, g, Peoples.FactionSeed(fx.owner, out _, out _), "x4c: with the seam off the seed did not compute");
         }
 
-        // ---- x5 ----
 
         private static void OwnerPull(List<string> bad, LivingWorldComponent c)
         {
@@ -734,7 +721,6 @@ namespace LivingWorld.Testing
             List<KeyValuePair<string, float>> seed = VanillaSeed(fx.owner);
             ClearSeeds(c);
             XenotypeDef foreign = Foreign(seed.Select(kv => kv.Key));
-            // (a) and (b): a forced mix of the foreign people and the seed's dominant, one step, then at pace 2.
             foreach (float pace in new[] { 1f, 2f })
             {
                 SetMix(fx.town, (foreign.defName, 0.6f), (seed[0].Key, 0.4f));
@@ -749,7 +735,6 @@ namespace LivingWorld.Testing
                     Expect(bad, g, Near(Share(fx.town, key), want, Eps), $"{(pace == 1f ? "x5a" : "x5b")}: at pace {pace} {key} is {Share(fx.town, key):F5}, expected {want:F5} (mix {m:F2}, seed {s:F3})");
                 }
             }
-            // (c) A seed entry absent from the mix comes back at pull × its seed share and survives the prune.
             KeyValuePair<string, float> lost = seed.Last(kv => kv.Value >= 0.02f);
             var rest = seed.Where(kv => kv.Key != lost.Key).ToList();
             float restSum = rest.Sum(kv => kv.Value);
@@ -758,7 +743,6 @@ namespace LivingWorld.Testing
             Quiet(c, fx.town);
             StepOnly(c, fx.town, 1f);
             Expect(bad, g, Near(Share(fx.town, lost.Key), a * lost.Value, 1e-5f) && fx.town.xenoKeys.Contains(lost.Key), $"x5c: {lost.Key} ({lost.Value:F3} of the seed) was absent and came back as {Share(fx.town, lost.Key):F6}, expected {a * lost.Value:F6}");
-            // (d) A seed entry whose gain is below the floor is kept (a seed key).
             FactionState fs = c.ExistingStateFor(fx.owner);
             XenotypeDef b = Foreign(new[] { "Baseliner" });
             fs.xenoSeedKeys = new List<string> { "Baseliner", b.defName };
@@ -770,7 +754,6 @@ namespace LivingWorld.Testing
             Expect(bad, g, Share(fx.town, b.defName) > 0f && Near(Share(fx.town, b.defName), a * 0.25f * 0.0005f, 1e-6f), $"x5d: {b.defName} (seed share 0.0005, gain below the floor) is {Share(fx.town, b.defName):E2} after a step at pace 0.25, expected {a * 0.25f * 0.0005f:E2}");
         }
 
-        // ---- x6 ----
 
         private static void Neighbours(List<string> bad, LivingWorldComponent c)
         {
@@ -801,13 +784,11 @@ namespace LivingWorld.Testing
                 town.xenoShares = seed.Select(kv => kv.Value).ToList();
                 Quiet(c, town);
             }
-            // (a) A neighbour whose majority people is absent from the town's mix introduces it.
             Reset();
             SetMix(other, (d.defName, 0.8f), ("Baseliner", 0.2f));
             StepOnly(c, town, 1f);
             float want = t.xenoDiffuse * 0.8f * PopRatio(other);
             Expect(bad, g, Share(town, d.defName) > 0f && Near(Share(town, d.defName), want, Mathf.Max(1e-6f, 0.1f * want)), $"x6a: {d.defName} from a neighbour at 80 % is {Share(town, d.defName):E3}, expected {want:E3}");
-            // (b) The same majority, or a majority share below 0.5, gives nothing: the town's mix is what the pull leaves of it (the seed itself: unchanged).
             bool Unchanged() => town.xenoKeys.Count == seed.Count && seed.All(kv => Near(Share(town, kv.Key), kv.Value, 1e-6f));
             Reset();
             CopyMix(town, other);
@@ -817,7 +798,6 @@ namespace LivingWorld.Testing
             SetMix(other, (d.defName, 0.4f), ("Baseliner", 0.3f), ("Hussar", 0.3f));
             StepOnly(c, town, 1f);
             Expect(bad, g, Share(town, d.defName) == 0f && Unchanged(), $"x6b: a neighbour whose largest people is only 40 % changed the town: {string.Join(", ", town.xenoKeys.Select((k, i) => $"{k} {town.xenoShares[i]:F6}"))}");
-            // (c) The cap: with the per-neighbour gain raised to 1, one neighbour adds exactly the cap (times the pace).
             float diffuse = t.xenoDiffuse;
             try
             {
@@ -850,7 +830,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- x7 ----
 
         private static void TradeCases(List<string> bad, LivingWorldComponent c)
         {
@@ -872,7 +851,6 @@ namespace LivingWorld.Testing
             ClearSeeds(c);
             XenotypeDef n = Def("Neanderthal") ?? Foreign(null);
             float used = t.xenoTradeCap;
-            // (a) A delivery of 0.15 × the buyer's people is a tenth of the size factor: w = 0.003 × 0.1.
             SetMix(seller, (n.defName, 0.9f), ("Baseliner", 0.1f));
             SetMix(buyer, ("Baseliner", 1f));
             buyer.xenoTradeUsed = 0f;
@@ -887,7 +865,6 @@ namespace LivingWorld.Testing
             StepOnly(c, buyer, 1f);
             Expect(bad, g, Share(buyer, n.defName) > 0f, $"x7a: {n.defName} is gone after the buyer's step");
             Expect(bad, g, buyer.xenoTradeUsed == 0f, "x7a: a step did not reset the trade weight");
-            // (b) The cap: the weight ends at the cap and the gains stop.
             SetMix(buyer, ("Baseliner", 1f));
             buyer.xenoTradeUsed = 0f;
             float product = 1f, weight = 0f;
@@ -899,7 +876,6 @@ namespace LivingWorld.Testing
             }
             Expect(bad, g, Near(buyer.xenoTradeUsed, used, 1e-6f), $"x7b: after 60 deliveries the weight is {buyer.xenoTradeUsed:E3}, the cap is {used:E3}");
             Expect(bad, g, Near(Share(buyer, n.defName), 0.9f * (1f - product), 2e-4f), $"x7b: {n.defName} is {Share(buyer, n.defName):E3} after the cap, expected {0.9f * (1f - product):E3}");
-            // (c) Small deliveries add up, although each gain is below the floor.
             XenotypeDef x = Foreign(new[] { "Baseliner" });
             SetMix(seller, ("Baseliner", 0.95f), (x.defName, 0.05f));
             SetMix(buyer, ("Baseliner", 1f));
@@ -910,7 +886,6 @@ namespace LivingWorld.Testing
             Expect(bad, g, Near(built, 5e-5f, 1.5e-5f), $"x7c: after 10 small deliveries {x.defName} is {built:E3}, expected about 5e-5");
             StepOnly(c, buyer, 1f);
             Expect(bad, g, Share(buyer, x.defName) > 1e-5f, $"x7c: {x.defName} is {Share(buyer, x.defName):E3} after the buyer's step, expected about 5e-5 (the floor is {t.xenoDropShare:E0})");
-            // (d) The buyer's own mix, a null seller: nothing. The mix stays a mix.
             CopyMix(seller, buyer);
             buyer.xenoTradeUsed = 0f;
             List<float> same = new List<float>(buyer.xenoShares);
@@ -925,14 +900,14 @@ namespace LivingWorld.Testing
             SetMix(buyer, ("Baseliner", 1f));
             for (int i = 0; i < 20; i++) Peoples.Notify_Delivery(seller.Settlement, buyer, amount);
             Expect(bad, g, Near(buyer.xenoShares.Sum(), 1f, Eps) && buyer.xenoKeys.Count <= Peoples.K && buyer.xenoKeys.Count == buyer.xenoShares.Count, $"x7d: the mix after deliveries is not a mix (sum {buyer.xenoShares.Sum():F4}, {buyer.xenoKeys.Count} entries, K {Peoples.K})");
-            // (e) One wired Trade.Deliver moves the buyer's mix (everything else it touches is put back).
             RoadState st = c.roadState;
             var trafficBefore = new Dictionary<long, float>(st.traffic);
             float maxBefore = Roads.StatMaxTraffic, stockBefore = buyer.stock[0], tradeBefore = buyer.recentTrade;
             float importBefore = buyer.importsDaily != null && buyer.importsDaily.Length > 0 ? buyer.importsDaily[0] : 0f;
             List<(PairValue link, float value)> linksBefore = c.tradeLinks.Select(l => (l, l.value)).ToList();
             (List<string> fk, List<float> fv, string fm, float fu) = (buyer.faithKeys, buyer.faithShares, buyer.faithMajority, buyer.faithTradeUsed);
-            // Copies of the faith lists are attached for the delivery (Faiths.Notify_Delivery changes them in place); the references are put back after.
+            // Copies of the faith lists are attached for the delivery (Faiths.Notify_Delivery changes them in place); the references are
+            // put back after.
             (List<string> fkCopy, List<float> fvCopy) = (fk == null ? null : new List<string>(fk), fv == null ? null : new List<float>(fv));
             (List<string> fkWas, List<float> fvWas) = (fk == null ? null : new List<string>(fk), fv == null ? null : new List<float>(fv));
             int lastId = c.chronicle.Count == 0 ? 0 : c.chronicle.entries[c.chronicle.entries.Count - 1].id;
@@ -961,14 +936,14 @@ namespace LivingWorld.Testing
                 Roads.StatMaxTraffic = maxBefore;
                 c.chronicle.entries.RemoveAll(e => e.id > lastId);
             }
-            // What the wired delivery did to the faiths (D2) is gone: the original lists, the majority and the trade weight are as they were.
+            // What the wired delivery did to the faiths (D2) is gone: the original lists, the majority and the trade weight are as they
+            // were.
             Expect(bad, g, (buyer.faithKeys == null ? fkWas == null : fkWas != null && buyer.faithKeys.SequenceEqual(fkWas))
                 && (buyer.faithShares == null ? fvWas == null : fvWas != null && buyer.faithShares.SequenceEqual(fvWas))
                 && buyer.faithMajority == fm && buyer.faithTradeUsed == fu,
                 "x7e: the buyer's faith keys, shares, majority or trade weight changed across the wired Trade.Deliver");
         }
 
-        // ---- x8 ----
 
         private static Settlement Disposable(Faction f, PlanetTile near) =>
             Expansion.TryFindSite(f, near, out PlanetTile site) ? SettlementOps.Found(f, site, 70f) : null;
@@ -1105,7 +1080,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- x9 ----
 
         private static void RaidPath(List<string> bad, LivingWorldComponent c)
         {
@@ -1168,7 +1142,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- x10 ----
 
         private static void Traders(List<string> bad, LivingWorldComponent c)
         {
@@ -1238,7 +1211,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- x11 ----
 
         private static void LeftAlone(List<string> bad, LivingWorldComponent c)
         {
@@ -1318,7 +1290,6 @@ namespace LivingWorld.Testing
             Log.Message(Tag + $"x11: {kinds.Count} kinds left alone ({string.Join(", ", kinds.Select(k => k.what))})");
         }
 
-        // ---- x12 ----
 
         private static void TotalAndSets(List<string> bad, LivingWorldComponent c)
         {
@@ -1347,7 +1318,6 @@ namespace LivingWorld.Testing
             if (setsAtStart != null) Expect(bad, g, SetsFingerprint() == setsAtStart, "a FactionDef, PawnKindDef or MemeDef xenotype set is not what it was at the start of the plan");
         }
 
-        // ---- x13 ----
 
         private static void Fallback(List<string> bad, LivingWorldComponent c)
         {
@@ -1396,7 +1366,6 @@ namespace LivingWorld.Testing
             Expect(bad, g, fx.town.xenoKeys != null && !fx.town.xenoKeys.Contains("LW_NoSuchXenotype") && Near(fx.town.xenoShares.Sum(), 1f, Eps), $"the unresolved key is still in the mix after a step: {(fx.town.xenoKeys == null ? "null" : string.Join(", ", fx.town.xenoKeys))}");
         }
 
-        // ---- x14 ----
 
         private static void NoRng(List<string> bad, LivingWorldComponent c)
         {
@@ -1454,7 +1423,6 @@ namespace LivingWorld.Testing
             Expect(bad, g, Iterations() == before, $"a scoped generation call drew {Iterations() - before} random numbers");
         }
 
-        // ---- x15 ----
 
         private static void InPlace(List<string> bad, LivingWorldComponent c)
         {
@@ -1481,7 +1449,6 @@ namespace LivingWorld.Testing
             Expect(bad, g, genie == 20, $"{genie} of 20 pawns of a town that is all Genie were Genie");
         }
 
-        // ---- x16 ----
 
         private static void NoSeedingInGeneration(List<string> bad, LivingWorldComponent c)
         {
@@ -1520,7 +1487,6 @@ namespace LivingWorld.Testing
             Expect(bad, g, fx.town.xenoKeys != null && Patch_PawnGenerator_XenotypesAvailableFor.Applied == applied + 1, "after EnsureMix the next scoped call was not rewritten");
         }
 
-        // ---- x17 ----
 
         private static void TownMap(List<string> bad, LivingWorldComponent c)
         {
@@ -1558,7 +1524,7 @@ namespace LivingWorld.Testing
                     try
                     {
                         map = GetOrGenerateMapUtility.GetOrGenerateMap(settlement.Tile, new IntVec3(150, 1, 150), null);
-                        LongEventDrain.Drain("xeno"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
+                        LongEventDrain.Drain("xeno"); // the burst has no frames; pump what the map queued
                         if (map == null)
                         {
                             bad.Add($"xenotypes ({g}): the map of {settlement.LabelCap} was not made");
@@ -1596,7 +1562,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- x19 ----
 
         private static void CostAnchor(List<string> bad, LivingWorldComponent c)
         {
@@ -1624,7 +1589,6 @@ namespace LivingWorld.Testing
             try
             {
                 SetMix(fx.town, ("Neanderthal", 1f));
-                // (a) The dictionary: the mix and the anchor at a thousandth.
                 Dictionary<XenotypeDef, float> vanilla = null, got = null;
                 Outside(() => vanilla = Avail(fx.kind, fx.owner));
                 float total = vanilla.Values.Sum();
@@ -1633,7 +1597,6 @@ namespace LivingWorld.Testing
                 bool shape = got.Count == 2 && got.TryGetValue(neanderthal, out float vn) && got.TryGetValue(cheapest, out float vc)
                              && Near(vn / (total / 1.001f), 1f, Eps) && Near(vc / (total * 0.001f / 1.001f), 1f, Eps);
                 Expect(bad, g, shape && Patch_PawnGenerator_XenotypesAvailableFor.Anchored == anchored + 1, $"x19a: the dictionary is {Show(got)} (anchored {Patch_PawnGenerator_XenotypesAvailableFor.Anchored - anchored}), expected Neanderthal {total / 1.001f:F3} and {cheapest.defName} {total * 0.001f / 1.001f:F3}");
-                // (b) The group makers' minimum in scope is no more than the def-derived one.
                 foreach (PawnGroupMaker m in def.pawnGroupMakers.Where(m => m.kindDef == PawnGroupKindDefOf.Combat))
                 {
                     float scoped = 0f, plain = 0f;
@@ -1642,7 +1605,6 @@ namespace LivingWorld.Testing
                     Outside(() => plain = m.MinPointsToGenerateAnything(def));
                     Expect(bad, g, scoped <= plain * (1f + 1e-4f), $"x19b: a combat maker's minimum is {scoped:F1} points in the town's scope, {plain:F1} by the def");
                 }
-                // (c) A group at the minimum the raid clamp computes is made, with no error.
                 if (!Patch_PawnGenerator_FreshUnrelated.On) Patch_PawnGenerator_FreshUnrelated.Enable();
                 int errors = AutoTest.ErrorCount, count = 0;
                 InScope(fx.town, () =>
@@ -1655,7 +1617,6 @@ namespace LivingWorld.Testing
                     }
                 });
                 Expect(bad, g, count >= 1 && AutoTest.ErrorCount == errors, $"x19c: a group at the faction's minimum points had {count} pawns and logged {AutoTest.ErrorCount - errors} errors");
-                // (d) Every settlement maker can be generated from at the bottom of the points the town map plans for it.
                 foreach (PawnGroupMaker m in def.pawnGroupMakers.Where(m => m.kindDef == PawnGroupKindDefOf.Settlement))
                 {
                     (float lo, float hi)? iv = TownMaps.MakerInterval(m.MinPointsToGenerateAnything(def), m.maxTotalPoints, Tuning.T.townMapMaxPoints);
@@ -1664,7 +1625,6 @@ namespace LivingWorld.Testing
                     InScope(fx.town, () => can = m.CanGenerateFrom(new PawnGroupMakerParms { groupKind = PawnGroupKindDefOf.Settlement, faction = fx.owner, points = iv.Value.lo, tile = fx.town.Settlement.Tile }));
                     Expect(bad, g, can, $"x19d: a settlement maker of {def.defName} cannot generate from {iv.Value.lo:F0} points in a town of Neanderthal");
                 }
-                // (e) A mix that has people as cheap as vanilla's gets no anchor.
                 SetMix(fx.town, ("Hussar", 0.6f), ("Baseliner", 0.4f));
                 anchored = Patch_PawnGenerator_XenotypesAvailableFor.Anchored;
                 InScope(fx.town, () => got = Avail(fx.kind, fx.owner));
@@ -1677,7 +1637,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- x20 ----
 
         private static void PostfixCost(LivingWorldComponent c)
         {
@@ -1712,7 +1671,6 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:peoples] postfix: in {inUs:F2} µs/call, out {outUs:F2} µs/call, extra bytes/call {bytes}");
         }
 
-        // ---- x21: the texts ----
 
         private static void Texts(List<string> bad, LivingWorldComponent c)
         {
@@ -1733,7 +1691,6 @@ namespace LivingWorld.Testing
             Expect(bad, g, rows != null && rows.Length == 2 && index[1] == -1, $"a mix with two entries below the shown share has {rows?.Length ?? -1} rows (expected the first and an others row)");
         }
 
-        // ---- Invariants ----
 
         private static void Invariants(List<string> bad, LivingWorldComponent c)
         {
@@ -1759,12 +1716,9 @@ namespace LivingWorld.Testing
             Log.Message(Tag + $"invariants: {c.activeSettlements.Count(s => s.xenoKeys != null)} towns with a mix, K {Peoples.K}, anchored {Patch_PawnGenerator_XenotypesAvailableFor.Anchored}, applied {Patch_PawnGenerator_XenotypesAvailableFor.Applied}");
         }
 
-        // ---- The probe of DlcInertChecks ----
 
-        /// <summary>
-        /// One generation in a town's test scope with a forced mix {Genie 1}: (made, rewritten). <paramref name="real"/> makes a pawn through the generator
-        /// instead of asking for the dictionary (pawns discarded). The town's mix and the scope are put back.
-        /// </summary>
+        /// <summary>One generation in a town's test scope with a forced mix {Genie 1}; the town's mix and the scope are put
+        /// back.</summary>
         internal static (bool made, bool rewritten) GenerationProbe(LivingWorldComponent c, bool real = false)
         {
             Fix fx = FirstFix(c);
@@ -1788,15 +1742,11 @@ namespace LivingWorld.Testing
             return (true, Patch_PawnGenerator_XenotypesAvailableFor.Applied != applied);
         }
 
-        // ---- The removal fixture ----
 
         private const int RemovalDraws = 24;
 
-        /// <summary>
-        /// For tools/removal-check.sh (<see cref="TributaryChecks"/>' removal saves): one retained pawn of a xenotype outside its faction's set, made through a
-        /// town's scope, so both saves carry a pawn only this part could have made. Returns the sidecar lines ("" when not applicable). A problem goes to
-        /// <paramref name="bad"/>.
-        /// </summary>
+        /// <summary>For tools/removal-check.sh: one retained pawn of a xenotype outside its faction's set, so both removal saves carry a
+        /// pawn only this part could have made.</summary>
         internal static string RemovalPawn(List<string> bad)
         {
             if (!Dlc.Xenotypes)
@@ -1825,7 +1775,8 @@ namespace LivingWorld.Testing
             {
                 SetMix(fx.town, (x.defName, 1f));
                 TownMixScope.MapTown = fx.town;
-                // The forced mix keeps the owner's cost anchor (about 1 pawn in 1000), so a draw of another xenotype is discarded and drawn again, within a bound.
+                // The forced mix keeps the owner's cost anchor (about 1 pawn in 1000), so a draw of another xenotype is discarded and drawn
+                // again, within a bound.
                 for (; draws < RemovalDraws && pawn == null; draws++)
                 {
                     Pawn drawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(fx.kind, fx.owner, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, mustBeCapableOfViolence: true));

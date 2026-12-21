@@ -12,12 +12,10 @@ namespace LivingWorld
     internal readonly record struct FocusEvent(int chronicleId, int ticksAbs, string defName, string text, string placeName, int worldObjectId, PlanetTile tile);
 
     /// <summary>
-    /// v0.5 5.2: what the world retains about one war (<see cref="War"/>), read off the records that exist and nothing
-    /// else. Pure read: no RNG, no ids, no component mutation, no save keys. The timeline holds exactly this war's own
-    /// records — its declaration by id, and the entries that name it as their cause and belong to its own two peoples
-    /// inside its window (an ally sharing the cause is another war's business; so is an adjacent conflict of the same
-    /// pair). The pair order never names a declarer, a missing link prints as a gap between the two counters that
-    /// disagree, and an ending is shown only for a war that ended.
+    /// What the world retains about one war (<see cref="War"/>), read off the records that exist and nothing else. Pure
+    /// read: no RNG, no ids, no component mutation, no save keys. The timeline holds exactly this war's own records —
+    /// its declaration by id, and the entries that name it as their cause and belong to its own two peoples inside its
+    /// window; the pair order never names a declarer, and an ending is shown only for a war that ended.
     /// </summary>
     internal sealed class WarFocus
     {
@@ -25,24 +23,21 @@ namespace LivingWorld
         /// to its own pair inside its window, plus its own declaration record by exact id.</summary>
         internal readonly List<FocusEvent> Timeline = new();
 
-        /// <summary>Towns attacked more than once while this war ran, counted per entry (C5), with the last tile the
+        /// <summary>Towns attacked more than once while this war ran, counted per entry, with the last tile the
         /// records place the town on (invalid when no record places it).</summary>
         internal readonly List<(int townId, string placeName, int count, PlanetTile tile)> RepeatedAttacks = new();
 
         /// <summary>Whether each <see cref="RepeatedAttacks"/> town is still a live object (read on every build):
-        /// a gone town's row is labelled a historical location and jumps to its recorded tile only (N7).</summary>
+        /// a gone town's row is labelled a historical location and jumps to its recorded tile only.</summary>
         internal readonly List<bool> RepeatedLive = new();
 
         /// <summary>The colony's own siege-breaking deeds (LW_ColonyBrokeSiege) that are positively this war's
-        /// (N9, R6): they name this war's cause record, their attacker is one of this war's two peoples, and their
-        /// tick falls inside this war's window; a deed several surviving wars sharing the cause could claim is
-        /// suppressed for all of them. They are dated rows of their own and survive a credit-ledger prune and the
-        /// chronicle's protection of player deeds after a war expires — so a pruned war's deed never moves to a
-        /// survivor.</summary>
+        /// (they name this war's cause record, their attacker is one of this war's two peoples, their tick falls
+        /// inside its window); a deed several surviving wars sharing the cause could claim is suppressed for all.</summary>
         internal readonly List<FocusEvent> ReliefDeeds = new();
 
         /// <summary>The town the war's own cause record names, -1 when that record places no town. A first attack is
-        /// never a cause (WF-R4): the recorded cause is the only source.</summary>
+        /// never a cause: the recorded cause is the only source.</summary>
         internal int CauseTownId = -1;
 
         /// <summary>Who wants the cause town back (<see cref="Claims.ClaimantOf"/>), -1 when no documented dispute
@@ -53,20 +48,20 @@ namespace LivingWorld
         /// from the claim: the claim beside it is never the owner.</summary>
         internal int OwnerId = -1;
 
-        /// <summary>Sieges the colony is credited for breaking in this war (C7): one row per ledger entry, a resumed
+        /// <summary>Sieges the colony is credited for breaking in this war: one row per ledger entry, a resumed
         /// siege stands on its own because the ledger counts credits, not continuations. Keyed by war id, so an ally
         /// sharing the cause never inherits them.</summary>
         internal readonly List<int> Reliefs = new();
 
         /// <summary>The battles the war record counts, and the settlement attacks the retained timeline shows: the gap
-        /// line describes the difference between the two counters, never an absence (WF-R3).</summary>
+        /// line describes the difference between the two counters, never an absence.</summary>
         internal int WarBattles, RecordedAttacks;
 
         /// <summary>Whether an end account (a peace or an end entry at the war's close) survived. Only meaningful for
-        /// a war that ended (WF-R2).</summary>
+        /// a war that ended.</summary>
         internal bool HasEndAccount;
 
-        /// <summary>The towns the war's own records date a change of hands on (C9, WF-R4), the cause town excluded:
+        /// <summary>The towns the war's own records date a change of hands on, the cause town excluded:
         /// their live holder is read by the captured town's id beside the claim block.</summary>
         internal readonly List<int> DatedTownIds = new();
 
@@ -86,12 +81,9 @@ namespace LivingWorld
         private static bool cachedEnded;
         private static int cachedLogRevision = -1, cachedCreditSum = -1, cachedCauseShare = -1;
         private static WarFocus cached;
-        // The live cause-town lookup, cached by world revision and world identity (WF-R8, A4): a razed town costs one
-        // scan per removal revision, not one per GUI event. The world identity is weak — a static strong World
-        // reference would root the last world across saves — and a hit is only a hit while the cached town is still
-        // this war's live cause town: spawned, undestroyed and matching. A raze destroys the town without moving
-        // RemovalRevision (SettlementOps.Raze), so the cached target can be a destroyed settlement; that is a miss,
-        // and the scan re-reads the world.
+        // The live cause-town lookup, cached by world revision and world identity (a strong World reference would
+        // root the last world across saves): a raze does not move RemovalRevision (SettlementOps.Raze), so a cached
+        // target can be a destroyed settlement — that is a miss, and the scan re-reads the world.
         private static int cachedLiveTownId = -2, cachedLiveRevision = -1;
         private static readonly System.WeakReference<World> cachedLiveWorld = new(null);
         private static bool cachedLiveMiss;
@@ -184,7 +176,7 @@ namespace LivingWorld
             foreach (FocusEvent e in focus.Timeline)
                 if (IsAttack(e.defName)) focus.RecordedAttacks++;
 
-            // Repeated attacks at one town (C5), counted per entry; the town is the place the war's own events name.
+            // Repeated attacks at one town, counted per entry; the town is the place the war's own events name.
             var attacks = new Dictionary<int, (string place, int count)>();
             var lastTiles = new Dictionary<int, PlanetTile>();
             foreach (FocusEvent e in focus.Timeline)
@@ -193,7 +185,7 @@ namespace LivingWorld
                 var (place, count) = attacks.TryGetValue(e.worldObjectId, out var known) ? known : (e.placeName, 0);
                 attacks[e.worldObjectId] = (place.NullOrEmpty() ? e.placeName : place, count + 1);
                 // The last tile the records place the town on: when the town object is gone the row still has a
-                // recorded place to show (place-only evidence after a raze or a rebuild, C5), never an invented one.
+                // recorded place to show (place-only evidence after a raze or a rebuild), never an invented one.
                 if (e.tile.Valid) lastTiles[e.worldObjectId] = e.tile;
             }
             foreach ((int townId, var known) in attacks)
@@ -202,12 +194,12 @@ namespace LivingWorld
             focus.RepeatedAttacks.Sort((a, b) => b.count != a.count ? b.count.CompareTo(a.count) : a.townId.CompareTo(b.townId));
             for (int i = 0; i < focus.RepeatedAttacks.Count; i++) focus.RepeatedLive.Add(false);
 
-            // The cause town is what the war's own cause record names, by exact id (WF-R4): never the first attack.
+            // The cause town is what the war's own cause record names, by exact id: never the first attack.
             if (w.chronicleId >= 0 && log?.Get(w.chronicleId) is { } cause && cause.worldObjectId >= 0)
                 focus.CauseTownId = cause.worldObjectId;
 
-            // The towns the records date a change of hands on (C9): the cause town keeps the claim-and-owner block,
-            // every other dated town gets its live holder by the captured town's id (WF-R4).
+            // The towns the records date a change of hands on: the cause town keeps the claim-and-owner block,
+            // every other dated town gets its live holder by the captured town's id.
             var dated = new HashSet<int>();
             foreach (FocusEvent e in focus.Timeline)
                 if (ChangesHands(e.defName) && e.worldObjectId >= 0) dated.Add(e.worldObjectId);
@@ -215,17 +207,14 @@ namespace LivingWorld
                 if (townId != focus.CauseTownId) focus.DatedTownIds.Add(townId);
             focus.DatedTownIds.Sort();
 
-            // Credited relief (C7): the ledger's own entries for this war, one row each, keyed by war id.
+            // Credited relief: the ledger's own entries for this war, one row each, keyed by war id.
             if (credits != null)
                 foreach (SiegeCredit credit in credits)
                     if (credit != null && credit.warId == w.id && credit.count > 0) focus.Reliefs.Add(credit.count);
 
-            // The colony's siege-breaking deeds naming this cause (N9, R6): a deed is this war's row only with
-            // positive evidence for it — the deed's own attacker is one of this war's two peoples and the deed's
-            // tick falls inside this war's window — and never when another surviving war sharing the cause matches
-            // it the same way. The count of remaining wars alone cannot gate this: pruning one partner of a shared
-            // cause would hand the pruned war's deed to the survivor (the deed records its attacker, Sieges.Credit,
-            // and the chronicle protects player deeds after a war expires, Chronicle.Prune).
+            // The colony's siege-breaking deeds naming this cause: a deed is this war's row only with positive
+            // evidence (attacker one of this war's two peoples, tick inside the window), never when another
+            // surviving war sharing the cause matches it the same way (pruning a partner would hand its deed over).
             if (w.chronicleId >= 0 && log?.entries is { } deedEntries)
                 foreach (ChronicleEntry e in deedEntries)
                     if (e != null && e.defName == "LW_ColonyBrokeSiege" && e.causeId == w.chronicleId
@@ -245,13 +234,9 @@ namespace LivingWorld
         }
 
         /// <summary>Whether this entry belongs to this war and no other: it names the war as its cause and belongs to
-        /// the war's own pair inside the window, or it is the war's own record by exact id (the declaration, or a cause
-        /// deed whose pair is another story — a joined war's shared declaration is another war's record, and the join
-        /// entry itself carries the join war's pair). At a shared boundary the split is by entry id, never by tick
-        /// alone (N8): an entry at the opening tick recorded before the war existed belongs to the earlier war — even
-        /// after that war is pruned — and an entry at the closing tick recorded after a successor opened there
-        /// (<see cref="SuccessorWarId"/>) is the successor's, so a rematch neither inherits its predecessor's peace
-        /// nor loses its own opening attack.</summary>
+        /// the war's own pair inside the window, or it is the war's own record by exact id. At a shared boundary the
+        /// split is by entry id, never by tick alone: an opening-tick entry predates this war, a closing-tick entry
+        /// may be the successor's (<see cref="SuccessorWarId"/>), so a rematch neither inherits nor loses its own.</summary>
         internal static bool IsOwnRecord(ChronicleEntry e, War w, bool joined, long from, long to, int successorId = -1)
         {
             if (e == null || w.chronicleId < 0 || e.ticksAbs < from || e.ticksAbs > to) return false;
@@ -262,7 +247,7 @@ namespace LivingWorld
                 return PairMatches(e, w);
             }
             // The war's own record by exact id. A joined war never takes it, whatever its pair: the declaration is
-            // the record of the war it joined (WF-R10).
+            // the record of the war it joined.
             return e.id == w.chronicleId && !joined;
         }
 
@@ -281,8 +266,8 @@ namespace LivingWorld
 
         /// <summary>The id of the war opening exactly where this war closes under the same cause and pair (the
         /// successor of a shared boundary), -1 when none survives. The closing war gives up the entries recorded
-        /// after it (N8); unlike <see cref="BoundaryClosedByEarlierWar"/> it reads forward, by the successor's own
-        /// id, so the split holds even after the earlier war is pruned.</summary>
+        /// after it; unlike <see cref="BoundaryClosedByEarlierWar"/> it reads forward, by the successor's own id,
+        /// so the split holds even after the earlier war is pruned.</summary>
         internal static int SuccessorWarId(LivingWorldComponent comp, War w)
         {
             if (comp?.wars == null || w == null || !w.ended || w.chronicleId < 0) return -1;
@@ -297,10 +282,8 @@ namespace LivingWorld
         private static bool PairMatches(ChronicleEntry e, War w) =>
             e.factionA >= 0 && e.factionB >= 0 && w.Between(e.factionA, e.factionB);
 
-        /// <summary>Whether a colony siege-breaking deed is positively this war's (R6): the deed names this war's
-        /// cause, its attacker is one of the war's two peoples, and its tick falls inside the war's window; and no
-        /// other surviving war sharing the cause matches it the same way — a deed several wars could claim stays
-        /// suppressed for all of them, and a deed whose only match was pruned stays suppressed.</summary>
+        /// <summary>Whether a colony siege-breaking deed is this war's: it names the war's cause, its attacker is one of the war's
+        /// peoples, its tick is inside the war's window, and no other surviving war or join with a pruned war shares it.</summary>
         private static bool DeedIsOwnEvidence(LivingWorldComponent comp, War w, ChronicleEntry e, long from, long to)
         {
             int attacker = DeedAttacker(e);
@@ -311,6 +294,27 @@ namespace LivingWorld
                     (long oFrom, long oTo) = Window(other);
                     if (other.Involves(attacker) && e.ticksAbs >= oFrom && e.ticksAbs <= oTo) return false;
                 }
+            // C6: a join entry keeps its cause shared after the joined war's record is pruned. The entry names the
+            // joined pair without a window (Diplomacy.DeclareWar records StartWar(ally, aggressor) under the main
+            // declaration), and the deed stores player + attacker only (Sieges.Credit), so once that war is gone a
+            // deed whose attacker is one of the pair matches the survivor alone yet was never attributable to it —
+            // the cause stays shared while the entry exists and the deed stays suppressed (display only).
+            if (comp.chronicle?.entries != null)
+                foreach (ChronicleEntry j in comp.chronicle.entries)
+                    if (j != null && j.defName == "LW_JoinedWar" && j.causeId == w.chronicleId
+                        && (attacker == j.factionA || attacker == j.factionB) && JoinedWarPruned(comp, j))
+                        return false;
+            return true;
+        }
+
+        /// <summary>C6: whether no surviving war carries the join entry's pair — the joined war's record was pruned
+        /// (Chronicle.Prune protects player deeds, not the join entry) and the entry is the only evidence left that
+        /// the war existed.</summary>
+        private static bool JoinedWarPruned(LivingWorldComponent comp, ChronicleEntry join)
+        {
+            if (comp.wars == null) return true;
+            foreach (War o in comp.wars)
+                if (o != null && o.chronicleId == join.causeId && o.Between(join.factionA, join.factionB)) return false;
             return true;
         }
 
@@ -327,8 +331,8 @@ namespace LivingWorld
 
         /// <summary>The live inputs, read fresh on every build: the owner straight from the settlement (independently
         /// of claim eligibility) and the documented claimant beside it, the live holder of every dated change-of-hands
-        /// town by the captured town's id (WF-R4), and whether each repeated town is still live (N7). The cause-town
-        /// scan is cached by world revision (WF-R8); the rest never rebuilds the world-object index.</summary>
+        /// town by the captured town's id, and whether each repeated town is still live. The cause-town scan is cached
+        /// by world revision; the rest never rebuilds the world-object index.</summary>
         private void RefreshLive(LivingWorldComponent comp)
         {
             ClaimantId = -1;
@@ -346,9 +350,9 @@ namespace LivingWorld
                     DatedOwners.Add((townId, dated.Faction.loadID, dated.Label));
         }
 
-        /// <summary>The live cause town, cached by world revision and world identity (WF-R8, A4): a miss is cached
-        /// too, so a razed town costs one scan per removal revision, not one per GUI event. A hit must be a spawned,
-        /// undestroyed, matching town — a destroyed settlement is never returned, however the cache was filled.</summary>
+        /// <summary>The live cause town, cached by world revision and world identity: a miss is cached too, so a razed
+        /// town costs one scan per removal revision, not one per GUI event. A hit must be a spawned, undestroyed,
+        /// matching town — a destroyed settlement is never returned, however the cache was filled.</summary>
         private Settlement LiveCauseTown()
         {
             if (CauseTownId < 0) return null;
@@ -381,7 +385,7 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>The jump target of a retained entry, resolved at click time (WF-R5): the live object while it is
+        /// <summary>The jump target of a retained entry, resolved at click time: the live object while it is
         /// still there and layered, else the entry's historical tile while that tile is still layered. False when the
         /// entry would jump nowhere — plain text gets no action at all.</summary>
         internal static bool TryJumpTarget(int worldObjectId, PlanetTile tile, out GlobalTargetInfo target)
@@ -408,7 +412,7 @@ namespace LivingWorld
             defName is "LW_SettlementPlundered" or "LW_SettlementCaptured" or "LW_SettlementReclaimed"
                 or "LW_SettlementRazed" or "LW_AttackRepelled";
 
-        /// <summary>A recorded change of hands (C9): the defNames the war panel dates as such.</summary>
+        /// <summary>A recorded change of hands: the defNames the war panel dates as such.</summary>
         internal static bool ChangesHands(string defName) =>
             defName is "LW_SettlementCaptured" or "LW_SettlementReclaimed";
     }

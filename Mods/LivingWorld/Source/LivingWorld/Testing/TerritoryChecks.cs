@@ -7,12 +7,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Territory cases that build their own situation instead of hoping a random world has it: the bounded-corridor ranking,
-    /// a retained snapshot, a factionless site, the settings checkbox, a renown threshold crossing and a moved colony between
-    /// live founding checks, and settlers turned away from a ruin. Each one restores what it touched, and the founding
-    /// counters (metrics) are put back, so a failure never leaves the test world changed.
-    /// </summary>
+    /// <summary>Territory cases that build their own situation instead of hoping a random world has it; each restores what it touched and
+    /// puts the founding counters back.</summary>
     public static class TerritoryChecks
     {
         private const string Tag = "[LivingWorld:test] territory: ";
@@ -60,11 +56,6 @@ namespace LivingWorld.Testing
 
         // ---- Ranking ----
 
-        /// <summary>
-        /// The bounded-corridor counterexample on real tiles: hamlet A (reach 2) and capital B (reach 6) with B three steps from A, and
-        /// a tile X three steps from A on the far side, six from B. X is outside A's reach and exactly inside B's, and B's way there runs
-        /// through A's land: it must be B's, whatever order the sources are listed in. A has object id 0 (owner storage is index + 1).
-        /// </summary>
         private static void Corridor(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -153,10 +144,6 @@ namespace LivingWorld.Testing
 
         // ---- Snapshots ----
 
-        /// <summary>
-        /// A snapshot kept across rebuilds (order permutation, a source added, a source removed): still coherent after the
-        /// next one, expired (reads as empty, never throws or mixes in another rebuild's owners) once its buffer is recycled.
-        /// </summary>
         private static void RetainedSnapshot(List<string> bad, LivingWorldComponent c)
         {
             Territory.Rebuild(c);
@@ -177,7 +164,7 @@ namespace LivingWorld.Testing
             try
             {
                 if (FindSiteTile(out _, out PlanetTile tile)) site = AddSite(tile);
-                Territory.Rebuild(c); // third: recycles a's buffer (with an extra source if there was one)
+                Territory.Rebuild(c); // recycles a's buffer (with an extra source if there was one)
                 if (!a.Expired) bad.Add("territory (retained snapshot): not expired after two further rebuilds");
                 int keptSeen = 0;
                 foreach (int t in kept) keptSeen++;
@@ -189,12 +176,13 @@ namespace LivingWorld.Testing
             finally
             {
                 RemoveSite(site);
-                Territory.Rebuild(c); // fourth, the source gone again: recycles b's buffer
+                Territory.Rebuild(c); // recycles b's buffer (the source gone again)
             }
             if (!b.Expired || b.Claimed.Count != 0 || b.SourceIndexAt(someTile) != -1) bad.Add("territory (retained snapshot): not expired after the source was removed");
         }
 
-        /// <summary>Tiles whose owner in the snapshot differs from the recorded object ids (or that are missing), plus a count mismatch.</summary>
+        /// <summary>Tiles whose owner in the snapshot differs from the recorded object ids (or that are missing), plus a count
+        /// mismatch.</summary>
         private static int Differences(TerritorySnapshot snap, Dictionary<int, int> owners)
         {
             int n = snap.Claimed.Count != owners.Count ? 1 : 0;
@@ -208,7 +196,6 @@ namespace LivingWorld.Testing
 
         // ---- Sources ----
 
-        /// <summary>A factionless site inside a town's land keeps its own tile: it owns it, flies no faction, borders no one, is not drawn.</summary>
         private static void FactionlessSite(List<string> bad, LivingWorldComponent c)
         {
             Territory.Rebuild(c);
@@ -259,7 +246,7 @@ namespace LivingWorld.Testing
             return false;
         }
 
-        /// <summary>A site without a faction (as quests make them), spawned on the tile. Nothing draws it before it is removed again.</summary>
+        /// <summary>A site without a faction (as quests make them), spawned on the tile.</summary>
         private static Site AddSite(PlanetTile tile)
         {
             var site = (Site)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.Site);
@@ -276,10 +263,6 @@ namespace LivingWorld.Testing
 
         // ---- Setting ----
 
-        /// <summary>
-        /// The borders checkbox with no time passing: off drops the picture at once, on rebuilds from the world as it is now
-        /// (a capture made while it was off shows), not from what was there before.
-        /// </summary>
         private static void Checkbox(List<string> bad, LivingWorldComponent c)
         {
             Territory.Rebuild(c);
@@ -313,10 +296,6 @@ namespace LivingWorld.Testing
 
         // ---- Live reservation ----
 
-        /// <summary>
-        /// Two founding checks in one tick with the colony's renown crossing a tier between them: the ring the higher tier newly
-        /// protects is open to the first and closed to the second, and open again once the renown is gone.
-        /// </summary>
         private static void RenownCrossing(List<string> bad, LivingWorldComponent c)
         {
             Territory.Rebuild(c);
@@ -367,7 +346,6 @@ namespace LivingWorld.Testing
             if (Find.TickManager.TicksGame != tick) bad.Add("territory (renown): the tick moved during the test");
         }
 
-        /// <summary>A colony moved to another tile keeps its id and its map, and still counts as changed (the hourly check).</summary>
         private static void MovedColony(List<string> bad, LivingWorldComponent c)
         {
             Territory.Rebuild(c);
@@ -410,7 +388,6 @@ namespace LivingWorld.Testing
 
         // ---- Founding ----
 
-        /// <summary>Settlers arriving at a ruin inside another faction's land are turned away, and the ruin is left as it was.</summary>
         private static void RejectedSettlers(List<string> bad, LivingWorldComponent c)
         {
             Territory.Rebuild(c);
@@ -434,8 +411,7 @@ namespace LivingWorld.Testing
             Settlement made = null;
             try
             {
-                // Only call Settle when the rule already says no: a regressed rule must not found a town (ruler progress,
-                // chronicle, letters) in the test world.
+                // Only call Settle when the rule already says no: a regressed rule must not found a town in the test world.
                 if (Territory.CanFound(other, tile))
                 {
                     bad.Add($"territory (rejected settlers): {other.Name} may found inside {town.Faction.Name}'s land");

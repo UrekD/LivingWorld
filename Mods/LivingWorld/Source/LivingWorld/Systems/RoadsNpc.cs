@@ -37,10 +37,9 @@ namespace LivingWorld
             long key = PairKey(seller.ID, buyer.ID);
             st.traffic.TryGetValue(key, out float v);
             st.traffic[key] = v + amount;
-            // v0.4 followups F: the dated road history records the raw units per delivery. A history generation records
-            // nothing, a pair only counts while both endpoints are still the very towns this call names (v0.4 16: the exact
-            // registered instances, not merely an id that resolves), and the roads switch stays out of it. The guards above
-            // already excluded null sellers, the same town and inactive towns.
+            // The dated road history records the raw units per delivery. A history generation records nothing, a pair only
+            // counts while both endpoints are still the very towns this call names (the exact registered instances, not
+            // merely an id that resolves), and the roads switch stays out of it.
             if (!SimClock.InHistory && Current.ProgramState == ProgramState.Playing && float.IsFinite(amount)
                 && ReferenceEquals(LivingWorldComponent.WorldObjectById(seller.ID), seller)
                 && ReferenceEquals(LivingWorldComponent.WorldObjectById(buyer.ID), buyer))

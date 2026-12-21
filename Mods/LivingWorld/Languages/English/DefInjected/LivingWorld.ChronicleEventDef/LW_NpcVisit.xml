@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <LW_NpcVisit.label>travellers visited</LW_NpcVisit.label>
+  <LW_NpcVisit.text>Travellers from {ORIGIN} of {FACTION} visited {DESTINATION} of {OTHER}.</LW_NpcVisit.text>
+</Defs>

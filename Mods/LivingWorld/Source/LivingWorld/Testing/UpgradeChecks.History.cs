@@ -28,8 +28,8 @@ internal static partial class UpgradeChecks
         var h = new Harmony("urekd.livingworld.test.history.load");
         h.Patch(AccessTools.Method(typeof(WorldHistory), nameof(WorldHistory.Generate)),
             prefix: new HarmonyMethod(typeof(UpgradeChecks), nameof(Generating)));
-        // Both public Record overloads forward to the internal core (never to each other): one postfix each sees every record
-        // once. A bare GetMethod is ambiguous since the v0.3.1 nine-argument form was restored.
+        // Both public Record overloads forward to the internal core (never to each other), so one postfix sees every record once; a bare
+        // GetMethod is ambiguous between the overloads.
         foreach (var m in typeof(ChronicleLog).GetMethods().Where(m => m.Name == nameof(ChronicleLog.Record) && !m.IsStatic))
             h.Patch(m, postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(Story)));
         h.Patch(AccessTools.Method(typeof(LivingWorldComponent), nameof(LivingWorldComponent.WorldComponentTick)),
@@ -137,8 +137,7 @@ internal static partial class UpgradeChecks
         if (keys.Count != values.Count) throw new InvalidDataException("invalid backoff pairs");
         for (int i = 0; i < keys.Count; i++) input.Add($"backoff/{(long)keys[i]}", ((int)values[i]).ToString());
 
-        // Log the raw input separately from the resolved state. An absent component
-        // and a completed history both resolve to done, but exercise different paths.
+        // An absent component and a completed history both resolve to done, but exercise different paths.
         if (AutoTest.NamedHistory)
         {
             string flag = c == null ? "absent" : ((string)c.Element("historyDone") ?? "missing").ToLowerInvariant();

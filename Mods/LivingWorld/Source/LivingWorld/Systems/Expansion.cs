@@ -17,12 +17,12 @@ namespace LivingWorld
 
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
-            // Frontier off-resolution comes before the expansion gate (N2): an off world must drop its rows even
+            // Frontier off-resolution comes before the expansion gate: an off world must drop its rows even
             // while expansion is off, or re-enabling frontier would revive a pre-OFF report. A never-enabled
-            // world has a null list and stays outside the frontier code (R1).
+            // world has a null list and stays outside the frontier code.
             if (!LivingWorldMod.Settings.frontierExpeditions && comp.lw_frontierExpeditions != null) Frontier.ResolveOutstanding(comp);
             if (!LivingWorldMod.Settings.allowExpansion) return;
-            // Frontier expeditions (D1/R1): the setting gate — the daily pass below is the feature's entry when on.
+            // Frontier expeditions: the setting gate — the daily pass below is the feature's entry when on.
             if (LivingWorldMod.Settings.frontierExpeditions) Frontier.StepColumns(comp);
             foreach (FactionState fs in comp.factionStates)
             {
@@ -58,9 +58,9 @@ namespace LivingWorld
                     fs.treasury -= 500f;
                 }
             }
-            // Frontier expeditions (D8/R5): the feature's own ordered pass (loadID order, fresh eligibility checks),
+            // Frontier expeditions: the feature's own ordered pass (loadID order, fresh eligibility checks),
             // after the ordinary loop — a failed ordinary roll or search never skips a faction's frontier attempt.
-            // Off -> never reached, zero draws (D1).
+            // Off -> never reached, zero draws.
             if (LivingWorldMod.Settings.frontierExpeditions) Frontier.DailyPass(comp, pace);
         }
 
@@ -263,7 +263,7 @@ namespace LivingWorld
     }
 
     /// <summary>
-    /// The settler worker ("LW_Settlers"), also the two frontier missions (D2): a scout evaluates the site it was sent
+    /// The settler worker ("LW_Settlers"), also the two frontier missions: a scout evaluates the site it was sent
     /// to and turns back; a column settles where the scout's report passed. Ordinary settlers: found and join, or turn
     /// back and the people come home.
     /// </summary>

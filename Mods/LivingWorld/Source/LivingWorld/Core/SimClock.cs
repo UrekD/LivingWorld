@@ -4,24 +4,16 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Simulation time. Equals game time, except while history is generated before the landing: then it runs in the
-    /// past (Offset &lt; 0), so wars, foundings and chronicle entries get their real (earlier) dates.
-    /// <see cref="InHistory"/> is an explicit flag, set only by a <see cref="HistoryScope"/> (or a test restoring a saved <see cref="State"/>),
-    /// so it no longer follows the sign of the offset.
+    /// Simulation time: game time, except while history is generated before the landing, when it runs in the past
+    /// (Offset &lt; 0) so wars, foundings and chronicle entries get their real dates. InHistory is an explicit flag set only by a <see cref="HistoryScope"/> (or a test), not by the offset's sign.
     /// </summary>
     public static class SimClock
     {
         public static int Offset { get; private set; }
         public static bool InHistory { get; private set; }
 
-        // The tick base a history run counts from. The engine will not hold the clock still for the chunked generator:
-        // CurTimeSpeed = Paused is refused at world start (TickManager.PlayerCanControl is false while the start screen
-        // fades), so the real loop keeps ticking between the pump's frames and Find.TickManager.TicksGame creeps (measured:
-        // 1 -> 57 over one run). Every date history writes - ruler temperament (Rulers.TraitSeed), goals, ages, war dates -
-        // reads SimClock.Now, so those creeping ticks reseed the factions and desync the chunked run from the synchronous one
-        // (and from itself run to run). Freezing the base at the tick history starts on makes those dates identical to the
-        // synchronous driver's (which runs in a single tick) and identical across runs. Anchored on every live -> history
-        // transition, so a harness that fakes history with Restore(state) keeps today's behaviour (the base is the live tick).
+        // The engine will not hold the clock still during history generation (Paused is refused at world start and
+        // TicksGame creeps), which would reseed every date history writes; freezing the base keeps them identical across runs.
         internal static int FrozenTicks { get; private set; }
         internal static int FrozenTicksAbs { get; private set; }
 

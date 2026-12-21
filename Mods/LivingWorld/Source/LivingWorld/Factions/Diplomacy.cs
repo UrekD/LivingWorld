@@ -21,9 +21,8 @@ namespace LivingWorld
     }
 
     /// <summary>
-    /// NPC↔NPC relations: daily goodwill drift from neighbourhood, trade, faith, grudges and common enemies; war
-    /// declarations, alliances and peace. The truth is vanilla goodwill (so pawns on maps agree); <see cref="War"/>
-    /// records are reconciled against it every day.
+    /// NPC↔NPC relations: daily goodwill drift, war declarations, alliances and peace. The truth is vanilla goodwill
+    /// (so pawns on maps agree); <see cref="War"/> records are reconciled against it every day.
     /// </summary>
     public static class Diplomacy
     {
@@ -118,8 +117,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The drift two factions' primary ideoligions give them (0 when either has none): with the faith part on, <see cref="Faiths.PairDrift"/>; otherwise
-        /// the old fixed values, +0.2 for the same ideoligion and −0.1 for another.
+        /// The drift two factions' primary ideoligions give them (0 when either has none): <see cref="Faiths.PairDrift"/>
+        /// with the faith part on, otherwise +0.2 for the same ideoligion and −0.1 for another.
         /// </summary>
         internal static float FaithDrift(FactionState x, FactionState y)
         {
@@ -178,8 +177,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Neighbours drift apart: lands that touch most, settlements close across water or mountains less, farther ones a little.
-        /// Without borders (off, or no snapshot yet) the distance alone decides, as before.
+        /// Neighbours drift apart: lands that touch most, settlements close across water or mountains less, farther ones
+        /// a little. Without borders (off, or no snapshot yet) the distance alone decides.
         /// </summary>
         private static float NeighbourDrift(FactionState x, FactionState y)
         {
@@ -403,8 +402,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The grudge as a cause: with why, when the grievance's reason (stored as the text it was written in, not as a key) reads as something they did, in the third person:
-        /// the plunder of a town. Any other reason (first person: "declared war on us"; or one of another language) keeps the plain label. Pure.
+        /// The grudge as a cause: with why, when the grievance's reason (stored as the text it was written in, not as a key)
+        /// reads as something they did, in the third person: the plunder of a town. Any other reason keeps the plain label.
         /// </summary>
         internal static string GrudgeCause(FactionState agg, Faction def)
         {

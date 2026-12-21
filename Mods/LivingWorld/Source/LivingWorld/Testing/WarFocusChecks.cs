@@ -8,17 +8,13 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// v0.5 5.2 (specs/v05-plan.md §5.2): the war-focus census (WF8) and the feature checks. The census is an
-    /// observer: it reads <see cref="LivingWorldComponent.wars"/> and the retained chronicle only, draws no RNG,
-    /// launches nothing, writes no save key and arms no tuning. Its bar (roadmap "Use a stop rule") is a relevant
-    /// public case of each measure in at least two of the three fixed seeds over 30 live days.
-    /// </summary>
+    /// <summary>War-focus census/features: census is an observer (reads <see cref="LivingWorldComponent.wars"/> and retained chronicle
+    /// only, no RNG, no save key), barred at a relevant public case per measure in two of three fixed seeds over 30 live days.</summary>
     internal static class WarFocusChecks
     {
         private const string Tag = "[LivingWorld:census] war-focus";
 
-        /// <summary>Entries that are an attack on a town (the C5 "repeated attacks" measure).</summary>
+        /// <summary>Entries that are an attack on a town (the "repeated attacks" measure).</summary>
         private static readonly HashSet<string> Attacks = new()
         {
             "LW_SettlementPlundered", "LW_SettlementCaptured", "LW_SettlementReclaimed", "LW_SettlementRazed", "LW_AttackRepelled",
@@ -30,9 +26,8 @@ namespace LivingWorld.Testing
         internal static void Register()
         {
             if (AutoTest.Plan != "war-focus") return;
-            // The protocol asks for 48 h travel limits; the harness pins every other plan to 24 h
-            // (Testing/AutoTest.cs:422-427) and this plan is not one of its exemptions, so the census restores them
-            // here — in memory, before world generation — and says so in its setup line.
+            // The protocol asks for 48 h travel limits; the harness pins other plans to 24 h (Testing/AutoTest.cs),
+            // so the census restores them here — in memory, before world generation.
             LivingWorldMod.Stored.warBandMaxHours = 48f;
             LivingWorldMod.Stored.merchantMaxHours = 48f;
             AutoTest.OnBegin.Add(AssertSetup);
@@ -98,7 +93,7 @@ namespace LivingWorld.Testing
                 lastLiveDay = day;
                 liveDays++;
                 last = Measure(LivingWorldComponent.Instance);
-                // Each maximum is tracked independently (WF-R11): the peak of one counter is not the peak of another.
+                // Each maximum is tracked independently: the peak of one counter is not the peak of another.
                 peak = new Counts(Math.Max(peak.Wars, last.Wars), Math.Max(peak.Linked2, last.Linked2),
                     Math.Max(peak.Repeats, last.Repeats), Math.Max(peak.TileReuse, last.TileReuse));
                 if (liveDays % 5 == 0 || liveDays == 1)
@@ -107,11 +102,8 @@ namespace LivingWorld.Testing
             catch (Exception e) { problems.Add("census sample failed: " + e.Message); }
         }
 
-        /// <summary>The four counters over the retained records only (zero perturbation: no writes, no RNG, no ids).
-        /// Linked events and repeats are attributed per war and per town (WF-R11) through the same membership rule the
-        /// focus uses: an ally sharing a cause qualifies no other war, and a town attacked once in each of two wars is
-        /// a repeat of neither. Tile reuse counts two distinct town identities on one tile (a razed town and its
-        /// replacement), never two arbitrary objects.</summary>
+        /// <summary>The four counters over the retained records only (no writes, no RNG, no ids), attributing linked events and
+        /// repeats per war and per town, with tile reuse counting two distinct town identities on one tile.</summary>
         internal static Counts Measure(LivingWorldComponent comp)
         {
             if (comp?.wars == null || comp.chronicle?.entries == null) return default;
@@ -166,15 +158,10 @@ namespace LivingWorld.Testing
         }
     }
 }
-// ---- v0.5 5.2 feature checks (WF1-WF7 + census attribution): isolated fixtures, exact outcomes ----
 namespace LivingWorld.Testing
 {
-/// <summary>
-/// The fix-round checks (review WF-R1..R12): every fixture is isolated (its own chronicle log, credit ledger and war
-/// list, swapped into the component for the read and restored in a finally — nothing is appended to or removed by id
-/// from a live collection), and every assertion is an exact outcome: ids, counts, live transitions, UI actions and
-/// read purity. A fixture that cannot establish its precondition says so loudly instead of passing.
-/// </summary>
+/// <summary>Every fixture is isolated (own chronicle log, credit ledger and war list, swapped in and restored in a
+/// finally) and every assertion is an exact outcome; a fixture that cannot establish its precondition says so loudly.</summary>
 internal static class WarFocusFeature
 {
     private const string Tag = "[LivingWorld:census] war-focus";
@@ -184,9 +171,8 @@ internal static class WarFocusFeature
     // The staged peoples and wars (ids far above any live loadID, so no collision can ever reach a genuine record).
     private const int FA = 910001, FB = 910002, FC = 910003, FD = 910004, FE = 910005;
     private const int WMain = 920001, WEnded = 920002, WJoin = 920003, WSilent = 920004, WCause = 920005, WClaim = 920006, WQuiet = 920007, WRaze = 920009;
-    // The rematch pair shares one cause with the war before it (N8): production allocates war and chronicle ids from
-    // one counter, so the shared-boundary records sit in id order — old war < peace < rematch < attack — and the
-    // rematch's id sits above the peace it must never inherit.
+    // The rematch pair shares one cause with the war before it: production allocates war and chronicle ids from one
+    // counter, so the boundary records sit in id order — old war < peace < rematch < attack.
     private const int WBefore = 920008, WAfter = 930100;
     private const int F1 = 950001, F2 = 950002, F3 = 950003, F4 = 950004, F5 = 950005, F6 = 950006, F7 = 950007, F8 = 950008, F9 = 950009;
 
@@ -208,6 +194,7 @@ internal static class WarFocusFeature
                 ReliefSitsBesideTheGap(fx, comp);
                 ReliefDeedsAreRetainedAfterPruning(fx, comp);
                 ReliefDeedsNeedTheirOwnWarEvidence(fx, comp);
+                DeedStaysSuppressedAfterJoinPrune(fx, comp);
                 ClaimIsReadLiveAndNotTheOwner(fx, comp);
                 ReliefFollowsTheLedgerWithoutResets(fx, comp);
                 JoinAndPeaceAreLabelled(fx);
@@ -235,12 +222,12 @@ internal static class WarFocusFeature
     {
         var comp = LivingWorldComponent.Instance ?? throw new InvalidOperationException("SKIP war focus: no live world");
         var fx = StagedFixture.Build(comp);
-        // The tour clicks the gone town's repeated row: its recorded place and the tile the records place it on (N7).
+        // The tour clicks the gone town's repeated row: its recorded place and the tile the records place it on.
         return new WarFocusFixture(fx.Wars, fx.Log, fx.Credits, fx.RealTown, 930015, fx.RealTown.ID + 900007, fx.ReplTile);
     }
 
-    /// <summary>The isolated fixture: live towns picked from the world, staged wars, a sorted chronicle log and a
-    /// credit ledger — none of them a live collection. Reads swap the fixture in and restore it (see Use/Dispose).</summary>
+    /// <summary>The isolated fixture: live towns, staged wars, a sorted chronicle log and a credit ledger — none of
+    /// them a live collection; reads swap the fixture in and restore it (see Use/Dispose).</summary>
     private sealed class StagedFixture
     {
         internal List<War> Wars = new();
@@ -298,9 +285,8 @@ internal static class WarFocusFeature
             // The declaration of the main war, and the ally's join under the same declaration on the same tick.
             fx.Entry(930010, -1, "LW_WarDeclared", FA, FB, fx.At(40), text: "Hill League and River Compact declared war.");
             fx.Entry(930012, 930010, "LW_JoinedWar", FC, FA, fx.At(40), text: "Ember Confederation joined the war against Hill League.");
-            // Two attacks on the real town (the repeated place); the log keeps its appended-id order, as production
-            // does (ChronicleLog.Get binary-searches it), and the ticks fall out of that order so the timeline sort
-            // has real work to do (WF-R10).
+            // Two attacks on the real town (the repeated place); the log keeps its appended-id order (ChronicleLog.Get
+            // binary-searches it) and the ticks fall out of that order so the timeline sort has real work to do.
             fx.Entry(930015, 930010, "LW_SettlementCaptured", FA, FB, fx.At(30), wo: fx.RealTown.ID, tile: fx.RealTown.Tile, place: fx.RealTown.Label);
             fx.Entry(930018, 930010, "LW_SettlementPlundered", FA, FB, fx.At(20), wo: fx.RealTown.ID, tile: fx.RealTown.Tile, place: fx.RealTown.Label);
             fx.Entry(930020, 930010, "LW_AttackRepelled", FA, FB, fx.At(20), wo: Gone(7), place: "Ashen Ford");
@@ -323,23 +309,20 @@ internal static class WarFocusFeature
             if (fx.ClaimTownUsable)
                 fx.Entry(930070, -1, "LW_PlayerTookTown", -1, fx.ClaimTown.Faction.loadID, fx.At(5), wo: fx.ClaimTown.ID, tile: fx.ClaimTown.Tile,
                     place: fx.ClaimTown.Label, text: $"The Colony took {fx.ClaimTown.Label}.");
-            // The quiet war: two counted battles and two recorded attacks (no gap), and the colony's siege-breaking
-            // deed under a cause no other war shares (N9).
+            // The quiet war: two counted attacks (no gap) and the colony's siege-breaking deed under a cause no other war shares.
             fx.Entry(930080, -1, "LW_WarDeclared", FA, FB, fx.At(3), text: "Hill League and River Compact declared war again.");
             fx.Entry(930082, 930080, "LW_AttackRepelled", FA, FB, fx.At(2), wo: F9, place: "Quiet Field");
             fx.Entry(930084, 930080, "LW_AttackRepelled", FA, FB, fx.At(1), wo: F1, place: "Ashen Ford");
             fx.Entry(930094, 930080, "LW_ColonyBrokeSiege", -1, FA, fx.At(2), place: "Quiet Field",
                 text: "The Colony broke the siege of Quiet Field.");
-            // A rematch on one shared cause: the first war closes on the tick the second opens, so the boundary tick
-            // is the only place the two can be told apart (WF-R1, N8). The old war's peace and the rematch's opening
-            // attack share that tick and cause; only the entry id tells them apart, in production order.
+            // A rematch on one shared cause: the first war closes on the tick the second opens, so only the entry id
+            // tells the boundary rows apart.
             fx.Wars.Add(fx.War(WBefore, FA, FB, "Hill League", "River Compact", 20, 930090, 1, ended: true, endDaysAgo: 10));
             fx.Wars.Add(fx.War(WAfter, FA, FB, "River Compact", "Hill League", 10, 930090, 1));
             fx.Entry(930090, -1, "LW_WarDeclared", FA, FB, fx.At(20), text: "Hill League and River Compact declared war over the pass.");
             fx.Entry(930092, 930090, "LW_PeaceMade", FA, FB, fx.At(10), text: "Hill League and River Compact made peace.");
             fx.Entry(930101, 930090, "LW_AttackRepelled", FA, FB, fx.At(10), wo: Gone(2), place: "Rematch Strike");
-            // The colony's deed under the main war's cause, which the joined war also carries: ambiguous between the
-            // two, so it must never become a row of either (N9).
+            // The colony's deed under a cause two wars share: ambiguous, so it must never become a row of either.
             fx.Entry(930096, 930010, "LW_ColonyBrokeSiege", -1, FA, fx.At(21), place: "Broken Camp",
                 text: "The Colony broke the siege of the pass.");
 
@@ -373,7 +356,7 @@ internal static class WarFocusFeature
         }
     }
 
-    // ---- WF1: the timeline is exactly this war's own records, in (tick, id) order ----
+    // ---- The timeline is exactly this war's own records, in (tick, id) order ----
     private static void TimelineIsTheCauseJoin(StagedFixture fx)
     {
         var comp = LivingWorldComponent.Instance;
@@ -388,14 +371,14 @@ internal static class WarFocusFeature
             Check(focus.Timeline[i - 1].ticksAbs <= focus.Timeline[i].ticksAbs, "WF1: the timeline is not in tick order.");
     }
 
-    // ---- WF2: repeats are counted per war and per town; the cause town comes from the recorded cause ----
+    // ---- Repeats are counted per war and per town; the cause town comes from the recorded cause ----
     private static void RepeatedAttacksAndCauseTown(StagedFixture fx)
     {
         var comp = LivingWorldComponent.Instance;
         WarFocus.ResetCacheForTests();
         var focus = WarFocus.Build(comp, fx.Wars[0]);
         if (focus == null) return;
-        // The live town's own repeat and the gone town's repeat (N7: the tour clicks the latter), exact and ordered.
+        // The live town's own repeat and the gone town's repeat (the tour clicks the latter), exact and ordered.
         int gone = fx.RealTown.ID + 900007;
         Check(focus.RepeatedAttacks.Count == 2
                 && focus.RepeatedAttacks[0].townId == fx.RealTown.ID && focus.RepeatedAttacks[0].count == 2
@@ -408,8 +391,7 @@ internal static class WarFocusFeature
         var cf = WarFocus.Build(comp, causeWar);
         Check(cf != null && cf.CauseTownId == F6, $"WF2: the cause town is not the recorded one ({cf?.CauseTownId}); a first attack is not a cause.");
         Check(cf != null && cf.RepeatedAttacks.Count == 0, "WF2: a town attacked once per war is a repeat of no war (cross-war F1).");
-        // N10: the cross-war case stages one absent town in two wars — precondition asserted — and neither war
-        // repeats what it saw once.
+        // The cross-war case stages one absent town in two wars — precondition asserted — and neither war repeats what it saw once.
         Check(fx.Log.entries.First(e => e != null && e.id == 930034).worldObjectId == F1
                 && fx.Log.entries.First(e => e != null && e.id == 930084).worldObjectId == F1,
             "N10 precondition: the cross-war town is not the same absent id in both wars.");
@@ -420,7 +402,7 @@ internal static class WarFocusFeature
         Check(qf != null && qf.RepeatedAttacks.All(r => r.townId != F1), "N10: the cross-war F1 became a repeat of the quiet war.");
     }
 
-    // ---- N9: the relief deed is shown only when uniquely attributable, survives a ledger prune as a dated row,
+    // ---- The relief deed is shown only when uniquely attributable, survives a ledger prune as a dated row,
     // and no summary claims it once the ledger forgets it ----
     private static void ReliefDeedsAreRetainedAfterPruning(StagedFixture fx, LivingWorldComponent comp)
     {
@@ -450,19 +432,15 @@ internal static class WarFocusFeature
             $"N9: a summary claims the pruned ledger: {string.Join(" | ", afterPrune.Select(l => l.text))}.");
     }
 
-    // ---- R6: a relief deed is this war's only on positive evidence of its own — the deed's attacker is one of
-    // the war's two peoples and the deed's tick falls inside the war's window — and pruning either partner of a
-    // shared cause never moves a deed. The count of remaining wars alone cannot tell a pruned deed's war from a
-    // survivor: the deed records its attacker (Sieges.Credit), and the chronicle protects player deeds after a war
-    // expires (Chronicle.Prune), so a deed of a pruned war outlives the war and must not slide to the survivor.
+    // ---- A relief deed belongs to this war only on positive evidence of its own (its attacker is one of the
+    // war's peoples, its tick inside the war's window); pruning a shared-cause partner never moves a deed ----
     private static void ReliefDeedsNeedTheirOwnWarEvidence(StagedFixture fx, LivingWorldComponent comp)
     {
         var page = new Page_Wars();
         War main = fx.Wars.First(x => x.id == WMain), join = fx.Wars.First(x => x.id == WJoin);
         War before = fx.Wars.First(x => x.id == WBefore), after = fx.Wars.First(x => x.id == WAfter);
-        // The joined war's own attacker under the shared declaration: FC is one of the join pair and not of the
-        // main pair, so the deed is evidence for the joined war alone. The rematch cause's deed sits inside the
-        // earlier war's window (At(20)..At(10)) and outside the rematch's, which opened at At(10).
+        // The joined war's own attacker under the shared declaration: FC is one of the join pair, so the deed is
+        // evidence for the joined war alone; the rematch cause's deed sits inside the earlier war's window only.
         string allyDeed = "The Colony broke the siege of the pass camp.";
         string oldDeed = "The Colony broke the siege of the old pass.";
         fx.Entry(930110, 930010, "LW_ColonyBrokeSiege", -1, FC, fx.At(35), place: "Pass Camp", text: allyDeed);
@@ -470,7 +448,6 @@ internal static class WarFocusFeature
         Check(main.Between(FA, FB) && join.Between(FC, FA) && before.Between(FA, FB) && after.Between(FA, FB)
                 && main.chronicleId == 930010 && join.chronicleId == 930010 && before.chronicleId == 930090 && after.chronicleId == 930090,
             "R6 precondition: the staged wars do not carry the staged causes and pairs.");
-        // Both partners present: each deed sits with the one war holding positive evidence for it.
         WarFocus.ResetCacheForTests();
         var joinLines = page.FocusLines(comp, join);
         Check(joinLines.Any(l => l.text.Contains(allyDeed)),
@@ -488,7 +465,7 @@ internal static class WarFocusFeature
         Check(!afterLines.Any(l => l.text.Contains(oldDeed)),
             $"R6: the rematch took a deed dated before it opened: {string.Join(" | ", afterLines.Select(l => l.text))}.");
         // Prune the deed's own partner (the joined war): the survivor must not gain the deed — the count of
-        // remaining wars alone would hand it over (R6).
+        // remaining wars alone would hand it over.
         int joinIndex = fx.Wars.IndexOf(join);
         fx.Wars.RemoveAt(joinIndex);
         WarFocus.ResetCacheForTests();
@@ -496,7 +473,6 @@ internal static class WarFocusFeature
         Check(!mainLines.Any(l => l.text.Contains(allyDeed)),
             $"R6: pruning the joined war moved its deed to the survivor: {string.Join(" | ", mainLines.Select(l => l.text))}.");
         fx.Wars.Insert(joinIndex, join);
-        // Prune the other partner (the main war): the deed stays with its own war, unchanged.
         int mainIndex = fx.Wars.IndexOf(main);
         fx.Wars.RemoveAt(mainIndex);
         WarFocus.ResetCacheForTests();
@@ -504,7 +480,6 @@ internal static class WarFocusFeature
         Check(joinLines.Count(l => l.text.Contains(allyDeed)) == 1,
             $"R6: pruning the main war changed the joined war's deed rows: {string.Join(" | ", joinLines.Select(l => l.text))}.");
         fx.Wars.Insert(mainIndex, main);
-        // Prune the earlier war of the rematch pair: the rematch must not gain the deed dated before it opened.
         int beforeIndex = fx.Wars.IndexOf(before);
         fx.Wars.RemoveAt(beforeIndex);
         WarFocus.ResetCacheForTests();
@@ -512,6 +487,36 @@ internal static class WarFocusFeature
         Check(!afterLines.Any(l => l.text.Contains(oldDeed)),
             $"R6: pruning the earlier war moved its dated deed to the rematch: {string.Join(" | ", afterLines.Select(l => l.text))}.");
         fx.Wars.Insert(beforeIndex, before);
+        WarFocus.ResetCacheForTests();
+    }
+
+    // ---- C6 (r2-opus residual): the joined war's record pruned while its join entry survives — a deed whose
+    // attacker the joined war could also claim stays suppressed for the survivor instead of sliding to it. The
+    // deed records player + attacker only (Sieges.Credit), and the chronicle protects player deeds after a war
+    // expires (Chronicle.Prune), so the survivor's match alone is not positive evidence that the deed was its
+    // (the cause stays shared while a join entry exists; display only — the deed never moves).
+    private static void DeedStaysSuppressedAfterJoinPrune(StagedFixture fx, LivingWorldComponent comp)
+    {
+        var page = new Page_Wars();
+        War main = fx.Wars.First(x => x.id == WMain), join = fx.Wars.First(x => x.id == WJoin);
+        string deed = "The Colony broke the siege of the pass.";
+        ChronicleEntry joinEntry = fx.Log.entries.First(e => e != null && e.id == 930012);
+        Check(main.chronicleId == 930010 && join.chronicleId == 930010 && joinEntry.causeId == 930010
+                && joinEntry.defName == "LW_JoinedWar" && main.Between(FA, FB) && join.Between(FC, FA) && FA != FC,
+            "C6 precondition: the staged wars and join entry do not carry the shared cause and pairs.");
+        // While both wars live the deed is suppressed for both (N9 asserts the main side); the prune below must
+        // not be what starts the suppression.
+        WarFocus.ResetCacheForTests();
+        Check(!page.FocusLines(comp, main).Any(l => l.text.Contains(deed)),
+            "C6 precondition: the ambiguous deed is not suppressed while both wars live.");
+        // Prune the joined war's record; the join entry outlives it (Chronicle.Prune protects player deeds, not joins).
+        int joinIndex = fx.Wars.IndexOf(join);
+        fx.Wars.RemoveAt(joinIndex);
+        WarFocus.ResetCacheForTests();
+        var mainLines = page.FocusLines(comp, main);
+        Check(!mainLines.Any(l => l.text.Contains(deed)),
+            $"C6: pruning the joined war moved its ambiguous deed to the survivor: {string.Join(" | ", mainLines.Select(l => l.text))}.");
+        fx.Wars.Insert(joinIndex, join);
         WarFocus.ResetCacheForTests();
     }
 
@@ -528,12 +533,12 @@ internal static class WarFocusFeature
             $"WF-R3: the panel claims what the record does not show: {string.Join(" | ", lines.Select(l => l.text))}");
     }
 
-    // ---- WF3: claim and owner are read live, separately, and never without a recorded cause town ----
+    // ---- Claim and owner are read live, separately, and never without a recorded cause town ----
     private static void ClaimIsReadLiveAndNotTheOwner(StagedFixture fx, LivingWorldComponent comp)
     {
         var mainLines = new Page_Wars().FocusLines(comp, fx.Wars[0]);
-        // C9/WF-R4: the claim needs the recorded cause town; the live holder may also be shown for a town the
-        // records date a change of hands on (the main war's RealTown capture), by the captured town's id.
+        // The claim needs the recorded cause town; the live holder may also be shown for a town the records date a
+        // change of hands on (the main war's RealTown capture).
         Check(mainLines.All(l => !l.text.Contains("wants")), "WF3: a claim line printed with no recorded cause town.");
         Check(mainLines.Where(l => l.text.Contains("holds")).All(l => l.text.Contains(fx.RealTown.Label)),
             $"WF3: an owner line for a town that is neither the cause nor a dated capture: {string.Join(" | ", mainLines.Select(l => l.text))}.");
@@ -546,7 +551,6 @@ internal static class WarFocusFeature
         Check(focus != null && focus.CauseTownId == fx.ClaimTown.ID, $"WF3: the cause town is not the documented one ({focus?.CauseTownId}).");
         Check(focus.OwnerId == fx.ClaimTown.Faction.loadID, $"WF3: the owner is not the live holder ({focus?.OwnerId}).");
         Check(focus.ClaimantId == expectedClaimant, $"WF3: the claim is not the documented one ({focus?.ClaimantId} != {expectedClaimant}).");
-        // Live transitions: the setting off removes the claim at once; the owner does not move with it.
         bool was = LivingWorldMod.Settings.reclaimWars;
         try
         {
@@ -565,17 +569,15 @@ internal static class WarFocusFeature
             Check(lines.Any(l => l.text.Contains(owner.Name) && l.text.Contains("holds")), "WF3: the owner line is missing.");
     }
 
-    // ---- WF4: relief follows the ledger without any cache reset (in-place counts, pruning, other wars) ----
+    // ---- Relief follows the ledger without any cache reset (in-place counts, pruning, other wars) ----
     private static void ReliefFollowsTheLedgerWithoutResets(StagedFixture fx, LivingWorldComponent comp)
     {
         WarFocus.ResetCacheForTests();
         var focus = WarFocus.Build(comp, fx.Wars[0]);
         Check(focus.Reliefs.SequenceEqual(new[] { 2 }), $"WF4: expected the ledger's [2], got [{string.Join(",", focus.Reliefs)}].");
-        // An in-place count change (a second credited break) must show without any reset.
         fx.Credits[0].count = 3;
         var grown = WarFocus.Build(comp, fx.Wars[0]);
         Check(grown.Reliefs.SequenceEqual(new[] { 3 }), $"WF4: the in-place credit change was not read ({string.Join(",", grown.Reliefs)}).");
-        // Another war's credit stays out; pruning (a length change) is read too.
         fx.Credits.Add(new SiegeCredit { warId = WEnded, attackerId = FB, defenderId = FD, count = 7, lastTick = SimClock.Now });
         Check(WarFocus.Build(comp, fx.Wars[0]).Reliefs.SequenceEqual(new[] { 3 }), "WF4: another war's credit leaked in.");
         Check(WarFocus.Build(comp, fx.Wars.First(x => x.id == WEnded)).Reliefs.Contains(7), "WF4: the other war's own credit is missing.");
@@ -583,7 +585,7 @@ internal static class WarFocusFeature
         Check(WarFocus.Build(comp, fx.Wars[0]).Reliefs.Count == 0, "WF4: the removed credit outlived its removal.");
     }
 
-    // ---- WF5: a joined war shows its own join and attacks; a retained peace is the ending, once ----
+    // ---- A joined war shows its own join and attacks; a retained peace is the ending, once ----
     private static void JoinAndPeaceAreLabelled(StagedFixture fx)
     {
         var comp = LivingWorldComponent.Instance;
@@ -597,8 +599,7 @@ internal static class WarFocusFeature
         var page = new Page_Wars();
         var (ending, hasAccount) = page.EndingLine(ended);
         Check(hasAccount && ending.Contains("made peace"), "WF5: the retained peace is not the ending line.");
-        // The joined war never takes the declaration it joined, whatever its pair: asserted on the rule itself, so
-        // dropping the join gate cannot pass (WF-R10).
+        // Asserted on the rule itself, so dropping the join gate cannot pass.
         var impostor = new War { id = 929999, factionA = FA, factionB = FB, nameA = "Hill League", nameB = "River Compact",
             chronicleId = 930010, startTicks = fx.NowTicks - 40 * GenDate.TicksPerDay };
         ChronicleEntry declared = fx.Log.entries.First(e => e.id == 930010);
@@ -614,16 +615,16 @@ internal static class WarFocusFeature
             $"WF5/N4: the retained peace is printed twice ({string.Join(" | ", elines.Select(l => l.text))}): the account shown as the ending is not repeated as a row.");
     }
 
-    // ---- WF-R1 / N8: a rematch opening on its predecessor's closing tick is told apart by entry id at the shared
-    // boundary, and the split survives pruning the old war ----
+    // ---- A rematch opening on its predecessor's closing tick is told apart by entry id at the shared boundary,
+    // and the split survives pruning the old war ----
     private static void RematchBoundaryIsTiedById(StagedFixture fx)
     {
         var comp = LivingWorldComponent.Instance;
         War before = fx.Wars.First(x => x.id == WBefore), after = fx.Wars.First(x => x.id == WAfter);
         Check(WarFocus.BoundaryClosedByEarlierWar(comp, after), "WF-R1: the rematch's opening tick is not recognised as the earlier war's close.");
         Check(!WarFocus.BoundaryClosedByEarlierWar(comp, before), "WF-R1: the earlier war's own opening tick was called a boundary.");
-        // N8 precondition: production allocates war and chronicle ids from one counter, so the boundary records
-        // sit in id order — old war < peace < rematch < attack.
+        // Production allocates war and chronicle ids from one counter, so the boundary records sit in id order —
+        // old war < peace < rematch < attack.
         Check(before.id < 930092 && 930092 < after.id && after.id < 930101,
             "N8 precondition: the shared-boundary records are not in production id order.");
         Check(WarFocus.SuccessorWarId(comp, before) == after.id, "N8: the old war sees no successor opening at its closing tick.");
@@ -636,10 +637,8 @@ internal static class WarFocusFeature
         var af = WarFocus.Build(comp, after);
         Check(af != null && af.Timeline.Select(e => e.chronicleId).SequenceEqual(new[] { 930101 }),
             $"N8: the rematch's timeline [{string.Join(",", af?.Timeline.Select(e => e.chronicleId))}] != [930101] (it inherited the old peace or lost its attack).");
-        // The old war's retained peace is found under the production id order (the ending index's interval passes).
         var (ending, hasAccount) = new Page_Wars().EndingLine(before);
         Check(hasAccount && ending.Contains("made peace"), "N8: the old war's retained peace is rejected by the ending index.");
-        // Prune the old war and rebuild: the rematch keeps its attack and still gains no peace.
         int beforeIndex = fx.Wars.IndexOf(before);
         fx.Wars.RemoveAt(beforeIndex);
         WarFocus.ResetCacheForTests();
@@ -651,7 +650,7 @@ internal static class WarFocusFeature
         WarFocus.ResetCacheForTests();
     }
 
-    // ---- WF-R10: equal-tick rows come out in id order, whatever order the records were appended in ----
+    // ---- Equal-tick rows come out in id order, whatever order the records were appended in ----
     private static void EqualTickRowsAreOrderedById(StagedFixture fx)
     {
         var comp = LivingWorldComponent.Instance;
@@ -680,7 +679,7 @@ internal static class WarFocusFeature
         }
     }
 
-    // ---- L1 / WF-R5: every click target is revalidated against the world at click time ----
+    // ---- Every click target is revalidated against the world at click time ----
     private static void ClickTimeTargetsAreRevalidated(StagedFixture fx, LivingWorldComponent comp)
     {
         Check(!Page_Wars.EntryTarget(comp, 999991, out _), "L1: a pruned record still had a click target.");
@@ -699,7 +698,7 @@ internal static class WarFocusFeature
         Check(!Page_Wars.TryRepeatedTarget(gone, PlanetTile.Invalid, out _, out _), "WF-R5: a repeated row with nothing left acted anyway.");
     }
 
-    // ---- WF6: endings gate on ended; the gap describes the two counters ----
+    // ---- Endings gate on ended; the gap describes the two counters ----
     private static void EndingGatesOnEndedAndGapCounts(StagedFixture fx)
     {
         var comp = LivingWorldComponent.Instance;
@@ -718,7 +717,7 @@ internal static class WarFocusFeature
         Check(!quietLines.Any(l => l.text.Contains("counts") && l.text.Contains("retains")), "WF6: a reconciled war prints a gap.");
     }
 
-    // ---- WF7: reading the focus moves no clock and returns the same records on a warm read ----
+    // ---- Reading the focus moves no clock and returns the same records on a warm read ----
     private static void ReadingDrawsNothing(StagedFixture fx, LivingWorldComponent comp)
     {
         var unchanged = WarHistoryChecks.CaptureReadState(comp);
@@ -733,7 +732,7 @@ internal static class WarFocusFeature
             "WF7: the focus changed between two reads of the same records.");
     }
 
-    // ---- WF9: the census attributes evidence per war and per town, never globally ----
+    // ---- The census attributes evidence per war and per town, never globally ----
     private static void CensusAttributesPerWar(StagedFixture fx, LivingWorldComponent comp)
     {
         var counts = WarFocusChecks.Measure(comp);
@@ -743,11 +742,11 @@ internal static class WarFocusFeature
         Check(counts.TileReuse == 1, $"WF9: tileReuse {counts.TileReuse} != 1.");
     }
 
-    // ---- A4 (review round 3): razing the cause town after seeing its war drops the cached holder, never the stale one ----
+    // ---- Razing the cause town after seeing its war drops the cached holder, never the stale one ----
     private static void RazedCauseTownDropsTheCachedHolder(StagedFixture fx, LivingWorldComponent comp)
     {
-        // An unclaimed live town of a non-player faction: no documented claim, so the holder line is the only live
-        // fact about it (the review's "unclaimed cause town").
+        // An unclaimed live town of a non-player faction: no documented claim, so the holder line is the only
+        // live fact about it.
         CompSettlementLife unclaimed = null;
         foreach (CompSettlementLife t in comp.activeSettlements)
             if (t != null && t.Active && t.Settlement is { Spawned: true, Destroyed: false } s

@@ -70,7 +70,7 @@ namespace LivingWorld
     /// never an import, never the trader's inventory); the price is a Normal-price trader's at the town, plus a premium, fixed when the order is placed and paid on arrival.
     /// Nothing is summoned: the merchant brings the goods on a later ordinary visit (the order only prefers the ordering town as the origin of that faction's next caravan).
     /// Play only: no order exists before a click, the daily check runs outside history, and nothing reachable from the history draws a random number.
-    /// Every end goes through <see cref="End"/>, which removes the record first. See specs/orders.md.
+    /// Every end goes through <see cref="End"/>, which removes the record first.
     /// </summary>
     public static class PurchaseOrders
     {

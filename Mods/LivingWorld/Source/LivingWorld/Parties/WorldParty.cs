@@ -104,7 +104,7 @@ namespace LivingWorld
         private static int pathRequestsTick = -1;
         private static int pathRequestsThisTick;
         private const int MaxPathRequestsPerTick = 3;
-        /// <summary>Stopwatch ticks the tick's path searches have taken so far, and how many parties waited for a path this tick (specs/traffic.md: the budget in time next to the count).</summary>
+        /// <summary>Stopwatch ticks the tick's path searches have taken so far, and how many parties waited for a path this tick.</summary>
         private static long pathSearchTicksThisTick;
         private static int pathDeferredThisTick;
         /// <summary>Path searches stopped by the time budget, the most parties that waited in one tick, and the slowest tick's search time (diagnostics, tests).</summary>
@@ -284,11 +284,9 @@ namespace LivingWorld
         /// <summary>
         /// At the closest zoom the expanding icon fades out and WorldObject.Draw draws Material as a tangential quad whose texture
         /// "up" is Cross(normal, up) = east-west; vanilla close-zoom art is authored for that, our upright expanding-icon PNGs are
-        /// not, so the quad takes this compensating angle (from the icon-zoom tour shots: unrotated, the merchant bag reads 90° clockwise;
-        /// a positive rotationAngle turns clockwise on screen, so the compensation is -90).
-        /// Pole limit (review R3, accepted as vanilla behaviour): at either exact pole Cross(normal, up) vanishes and the engine's
-        /// tangent fallback leaves the orientation undefined before the angle is applied, so every world object - vanilla included -
-        /// is unoriented there; no compensation is attempted at the poles.
+        /// not, so the quad takes this compensating angle (-90: a positive rotationAngle turns clockwise on screen). At either exact
+        /// pole Cross(normal, up) vanishes and the engine's tangent fallback leaves the orientation undefined, as for every world
+        /// object; no compensation is attempted at the poles.
         /// </summary>
         internal const float CloseZoomRotation = -90f;
 

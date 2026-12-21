@@ -11,9 +11,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Performance log (mod setting, or LIVINGWORLD_PROFILE in autotests): times named methods (ours, vanilla's, other
-    /// mods' by type name) and writes one CSV line per in-game day: real seconds the day took, average tick and frame
-    /// cost, and ms + calls per timed method. The file goes to the save-data folder so a player can send it in.
+    /// Performance log (mod setting, or LIVINGWORLD_PROFILE in autotests): times named methods and writes one CSV line
+    /// per in-game day — real seconds, average tick/frame cost, ms + calls per method — to the save-data folder.
     /// </summary>
     public static class PerfLog
     {

@@ -12,17 +12,8 @@ namespace LivingWorld.Testing
 {
     public static partial class UiTour
     {
-        // v0.5 5.3 fix r3 (N10/N11/N15, scope cut): the canonical shared tile — three fixture groups (a player
-        // caravan beside two merchants) staged on an EMPTY reachable tile, never on a town tile, and disposal
-        // removes only the fixture objects (N10). The debug legend is OFF; the first selection is anchored
-        // programmatically because the world pick reads the physical mouse (headless cannot synthesize it);
-        // every selection-moving step after that is a REAL click on the painted cycle control (N11: the painted
-        // handle), asserted to land on the exact expected group through the exact wrap (N15). The membership
-        // phase then moves both peers off the tile WITHOUT removing them and without touching the selection:
-        // the sample revision stays constant (tile crossings do not bump it), the count/cycle rows recompose on
-        // membership alone — they disappear at a lone tile and return when a peer comes back (N15). The stage
-        // line itself is out of this release's scope (specs/followups.md, "follow its trip"). The screenshot
-        // catches the painted legend.
+        // The canonical shared-tile tour: three fixture groups on an EMPTY reachable tile (never a town tile), debug
+        // legend off; the first selection is anchored programmatically (world pick reads the physical mouse), later moves are real clicks.
         static partial void AddSharedTileSteps(List<(string, Action)> steps) =>
             steps.Add(("movement-sharedtile", () => nextFrame = SharedTile));
 
@@ -70,18 +61,17 @@ namespace LivingWorld.Testing
             BuildTourWorld();
             Log.Message("[LivingWorld:ui] sharedtile: world built");
             f = new Fixture();
-            // N10: stage the three fixtures on an object-free reachable neighbour of the launch town — the old
-            // version staged on the town tile and destroyed every other object there (the settlement included);
-            // now nothing else is ever touched, and the tile holds exactly the three fixtures by construction.
+            // Stage on an object-free reachable neighbour of the launch town: nothing else is ever touched, and
+            // the tile holds exactly the three fixtures by construction.
             var surface = Find.WorldGrid.Surface;
             var neighbours = new List<PlanetTile>();
             surface.GetTileNeighbors(f.A.Tile, neighbours);
             var occupied = new HashSet<PlanetTile>(Find.WorldObjects.AllWorldObjects.Where(o => o.Tile.Valid).Select(o => o.Tile));
             var cross = neighbours.Where(t => t.Valid && !occupied.Contains(t) && Find.WorldReachability.CanReach(f.A.Tile, t)).DefaultIfEmpty(PlanetTile.Invalid).First();
             Require(cross.Valid, "SKIP need an object-free reachable neighbour of the launch town");
-            var caravan = f.Caravan(Faction.OfPlayer, cross); // the player caravan on the empty tile
+            var caravan = f.Caravan(Faction.OfPlayer, cross);
             var ally = f.Party(LWPartyDefOf.LW_Merchants, tile: cross);
-            var other = f.Party(LWPartyDefOf.LW_Merchants, goal: f.Far, tile: cross); // three groups share the tile
+            var other = f.Party(LWPartyDefOf.LW_Merchants, goal: f.Far, tile: cross);
             WorldOverlay.ApplyMode(settings, Mode, null, true);
             Find.WorldCameraDriver.ResetAltitude();
             Find.WorldCameraDriver.JumpTo(ally.DrawPos);
@@ -112,7 +102,7 @@ namespace LivingWorld.Testing
                 bool held = Find.WorldSelector.SingleSelectedObject == ally && s.SelectedIndex == iAlly && s.Revision == heldRevision;
                 switch (phase)
                 {
-                    case 0: // R9/N10: the indices are computed AFTER staging; the tile holds exactly the three fixtures.
+                    case 0: // the indices are computed AFTER staging; the tile holds exactly the three fixtures.
                         if (iAlly < 0)
                         {
                             Require(s.CountAt(cross) == 3, $"sharedtile: tile is not exactly the three fixtures: {s.CountAt(cross)}");
@@ -124,10 +114,8 @@ namespace LivingWorld.Testing
                         }
                         if (sub == 0)
                         {
-                            // R9: the first selection anchors the merchant programmatically — the world pick path
-                            // (WorldSelector → UI.MousePositionOnUI → Input.mousePosition) reads the PHYSICAL GLFW
-                            // mouse, which a headless run cannot synthesize. Every selection MOVING operation below
-                            // is a real click whose outcome is asserted.
+                            // The first selection anchors programmatically: the world pick path reads the PHYSICAL
+                            // mouse, which a headless run cannot synthesize; every selection-moving operation below is a real click.
                             Find.WorldSelector.Select(ally, playSound: false);
                             sub = 2;
                         }
@@ -141,20 +129,20 @@ namespace LivingWorld.Testing
                         if (phase == 0 && sub == 2 && stallFrames > 240)
                             Require(false, $"sharedtile: the anchored selection never sampled (sel={(Find.WorldSelector?.SingleSelectedObject)?.GetType().Name ?? "null"})");
                         break;
-                    case 1: // the painted player-facing rows: the count and the cycle hint (no stage line in this release).
+                    case 1: // the painted player-facing rows: the count and the cycle hint.
                         if (!held) { phase = 0; sub = 2; break; }
                         Require(legend.VisibleRows.Contains("LW_Group_Tile_Count".Translate(3).Resolve()), "sharedtile: painted count missing");
                         Require(legend.VisibleRows.Contains(cycleText), "sharedtile: painted cycle hint missing");
                         phase = 2;
                         break;
-                    case 2: // N11: a real click on the painted cycle control — the painted handle drives the move.
+                    case 2: // a real click on the painted cycle control: the painted handle drives the move.
                         var row = legend.CycleRow();
                         Require(row.width > 0, "sharedtile: cycle row not painted");
                         Log.Message($"[LivingWorld:ui] sharedtile: cycle click 1 at {row.center} sel={(Find.WorldSelector?.SingleSelectedObject)?.GetType().Name ?? "null"} idx={s.SelectedIndex}");
                         InputAt(row.center);
                         phase = 3;
                         break;
-                    case 3: // N15: the exact next group — the other merchant.
+                    case 3: // the exact next group: the other merchant.
                         if (Find.WorldSelector.SingleSelectedObject != other || s.SelectedIndex != iOther)
                         {
                             if (++stallFrames % 120 == 1)
@@ -163,7 +151,7 @@ namespace LivingWorld.Testing
                         }
                         phase = 4;
                         break;
-                    case 4: // cycle click 2 crosses the kinds: the exact next row is the player caravan (N1).
+                    case 4: // cycle click 2 crosses the kinds: the exact next row is the player caravan.
                         var row2 = legend.CycleRow();
                         Require(row2.width > 0, "sharedtile: cycle row not painted");
                         Log.Message($"[LivingWorld:ui] sharedtile: cycle click 2 at {row2.center} idx={s.SelectedIndex}");
@@ -177,22 +165,21 @@ namespace LivingWorld.Testing
                                 Log.Message($"[LivingWorld:ui] sharedtile: waiting for cycle 2: sel={(Find.WorldSelector?.SingleSelectedObject)?.GetType().Name ?? "null"} SelectedIndex={s.SelectedIndex} want={iCaravan}");
                             break;
                         }
-                        // cycle click 3 wraps back to the first merchant — the exact wrap (N15).
+                        // cycle click 3 wraps back to the first merchant — the exact wrap.
                         var row3 = legend.CycleRow();
                         Require(row3.width > 0, "sharedtile: cycle row not painted");
                         InputAt(row3.center);
                         phase = 6;
                         break;
-                    case 6: // N15: the exact wrap — the selection is the first merchant again.
+                    case 6: // the exact wrap: the selection is the first merchant again.
                         if (Find.WorldSelector.SingleSelectedObject != ally || s.SelectedIndex != iAlly)
                         {
                             if (++stallFrames % 120 == 1)
                                 Log.Message($"[LivingWorld:ui] sharedtile: waiting for the wrap: sel={(Find.WorldSelector?.SingleSelectedObject)?.GetType().Name ?? "null"} SelectedIndex={s.SelectedIndex} want={iAlly}");
                             break;
                         }
-                        // N15: membership phase — move BOTH peers off the tile WITHOUT removing them and without
-                        // touching the selection; the sample revision must stay constant (tile crossings do not
-                        // bump it), so the recomposition can only come from the membership change.
+                        // Membership phase: move BOTH peers off the tile WITHOUT removing them or touching the
+                        // selection; the sample revision stays constant, so the recomposition can only come from the membership change.
                         heldRevision = s.Revision;
                         other.Tile = f.B.Tile;
                         phase = 7;
@@ -211,7 +198,7 @@ namespace LivingWorld.Testing
                                                   // collapsed into the current tile would change the row (and the revision)
                         phase = 8;
                         break;
-                    case 8: // N15: peer 2 left — a lone tile: the count and cycle rows disappear, nothing removed.
+                    case 8: // peer 2 left: a lone tile — the count and cycle rows disappear, nothing removed.
                         if (!held || s.CountAt(cross) != 1)
                         {
                             if (++stallFrames % 120 == 1)
@@ -226,7 +213,7 @@ namespace LivingWorld.Testing
                         other.Tile = cross; // the peer returns — membership alone brings the rows back
                         phase = 9;
                         break;
-                    case 9: // N15: the peer is back — the count and cycle rows return, selection and revision constant.
+                    case 9: // the peer is back: the count and cycle rows return, selection and revision constant.
                         if (!held || s.CountAt(cross) != 2)
                         {
                             if (++stallFrames % 120 == 1)

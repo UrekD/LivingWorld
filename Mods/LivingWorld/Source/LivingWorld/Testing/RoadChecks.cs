@@ -12,20 +12,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Roads. <see cref="Controlled"/> builds its own situations at the end of a run (ledger rules on a bare chain of tiles, the
-    /// planner's rejections, an NPC route built and decayed in simulated days, effects and caches, who owns a caravan's walk, the
-    /// progress gate, real merges, roads off, and last the real "prepare for removal"); each case restores what it touched. The normal
-    /// plan also runs four caravans of temporary colonists through the real click path while the game ticks, each with milestones that
-    /// must all be reached within a set allowance: a dirt road held at link 1 and then put into its travelling phase for the halfway
-    /// save, which must really move on after the reload; a stone road that finishes and pays exactly its blocks (one link already
-    /// stone: free); a stone road that waits for materials across the reload and goes on when they come; and a road job that an
-    /// ordinary move order cancels. The world's links, ledger, routes and jobs must come back from the reload exactly. The test
-    /// caravans are not intercepted by war bands (<c>Interception.TryEncounter</c>: an encounter map never finishes generating under
-    /// -headless, which was the confirmed cause of the normal plan's hang) and, as defence in depth, are not storyteller targets either
-    /// (a caravan incident opens dialogs and the world view). They are removed with their colonists as soon as their case is judged,
-    /// and every case has a deadline, so nothing here can hold the run up.
-    /// </summary>
+    /// <summary>Roads: <see cref="Controlled"/> builds and restores its situations and runs four caravans through the real click path; no
+    /// interception or storyteller targets (encounter maps never finish generating under -headless); every case has a deadline.</summary>
     public static partial class RoadChecks
     {
         private const string Tag = "[LivingWorld:test] roads: ";
@@ -37,7 +25,7 @@ namespace LivingWorld.Testing
         private static readonly List<Pawn> keptPawns = new List<Pawn>();
         private static readonly HashSet<string> testPawnIds = new HashSet<string>();
 
-        /// <summary>Marks a caravan's pawns as test pawns, as a road test's own caravans are (plan upgrade: the old save's player caravans, whose run kept the list in memory).</summary>
+        /// <summary>Marks a caravan's pawns as test pawns.</summary>
         internal static void ExemptCaravan(Caravan c)
         {
             foreach (Pawn p in c.PawnsListForReading) testPawnIds.Add(p.ThingID);
@@ -52,10 +40,8 @@ namespace LivingWorld.Testing
             return false;
         }
 
-        /// <summary>
-        /// Takes a test caravan out of the world with its colonists: they leave the caravan first (a destroyed caravan would stay their
-        /// holder, un-fed, in the world pawns), then they are destroyed and discarded.
-        /// </summary>
+        /// <summary>Removes the pawns first (a destroyed caravan would stay their un-fed holder in the world pawns), then destroys and
+        /// discards them.</summary>
         internal static void DisposeCaravan(Caravan c)
         {
             if (c == null || c.Destroyed) return;
@@ -106,19 +92,21 @@ namespace LivingWorld.Testing
         public static void Register()
         {
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1") return;
-            // The five Tuning values the contract rigs lower, at the start of the run: Controlled compares them with the end values, so a path
-            // that lowered them without a rig to restore them (R-T8 and R-T11 both skipping) fails the run.
+            // The five Tuning values the contract rigs lower, at the start of the run: Controlled compares them with the
+            // end values, so a skip path that lowered them without a rig to restore them fails the run.
             LivingWorldTuningDef t0 = Tuning.T;
             if (t0 != null) tunStart = (t0.roadContractReserve, t0.roadContractMinPay, t0.roadContractPayFactor, t0.roadContractGoodwill, t0.roadContractFame);
             AutoTest.DailyMetrics.Add(() => Roads.Summary());
             AutoTest.DailyMetrics.Add(() => RoadContracts.Summary());
             AutoTest.Checks.Add(Controlled);
             AutoTest.Checks.Add(LiveProblems);
-            // First of all, ahead of every module's pre-save snapshot (WorldChecks takes treasury and chronicle): the paid contract changes both.
+            // First of all, ahead of every module's pre-save snapshot (WorldChecks takes treasury and chronicle): the paid contract changes
+            // both.
             AutoTest.BeforeSave.Insert(0, ContractLive.Notify_BeforeSave);
             AutoTest.BeforeSave.Add(() =>
             {
-                if (AutoTest.Plan == "normal") Live.Notify_BeforeSave(); // puts the held job into its travelling phase: the snapshot is of that state
+                if (AutoTest.Plan == "normal") Live.Notify_BeforeSave(); // puts the held job into its travelling phase: the snapshot is of
+                // that state
                 snapshot = Snapshot();
                 Log.Message($"{Tag}before save: {snapshot}");
             });
@@ -134,7 +122,8 @@ namespace LivingWorld.Testing
             {
                 AutoTest.Hourly.Add(Live.Hourly);
                 AutoTest.Checks.Insert(0, Live.Finish); // before Controlled: it puts the test tuning back
-                AutoTest.Checks.Insert(0, ContractLive.Finish); // likewise, and the contract case count is complete when Controlled reads it
+                AutoTest.Checks.Insert(0, ContractLive.Finish); // likewise, and the contract case count is complete when Controlled reads
+                // it
             }
         }
 
@@ -150,10 +139,8 @@ namespace LivingWorld.Testing
             return h;
         }
 
-        /// <summary>
-        /// The ledger, the routes, every traffic pair and value, every backoff deadline, the joined towns, every road link on the planet
-        /// (order-independent sums), and each caravan job's saved fields. Compared before the halfway save and after the reload.
-        /// </summary>
+        /// <summary>The ledger, routes, traffic pairs, backoffs, joined towns, every planet road link (order-independent sums) and each
+        /// caravan job's saved fields; compared before the halfway save and after the reload.</summary>
         private static string Snapshot()
         {
             RoadState st = Roads.State;
@@ -217,8 +204,7 @@ namespace LivingWorld.Testing
                 Guard(bad, "roads off world", () => RoadsOffWorld(bad, c));
                 return bad;
             }
-            // The plans that run the whole simulation; the scenario plans (intercept, ambush, …) keep their own worlds undisturbed.
-            // normal-nodlc is the same simulation on the Core-only profile (5.4: the upkeep census runs on both profiles).
+            // Only the full-simulation plans run these; the scenario plans keep their own worlds undisturbed.
             if (AutoTest.Plan != "normal" && AutoTest.Plan != "normal-nodlc" && AutoTest.Plan != "history" && AutoTest.Plan != "stress") return bad;
             int tick = Find.TickManager.TicksGame;
             try
@@ -239,18 +225,17 @@ namespace LivingWorld.Testing
                 Guard(bad, "player link drawn", () => PlayerLinkDrawn(bad));
                 Guard(bad, "redraw", () => Redraw(bad));
                 Guard(bad, "contracts", () => Contracts(bad, c));
-                Guard(bad, "road upkeep", () => RoadUpkeepCases(bad)); // 5.4: RI0–RI8 (RI0 is the 0.3.1 repro; the census gate logs per run)
+                Guard(bad, "road upkeep", () => RoadUpkeepCases(bad)); // the census gate logs per run
                 Guard(bad, "removal", () => Removal(bad, c)); // last: it switches this save off and back on
                 if (AutoTest.Plan == "normal" && RoadContracts.Active)
                 {
-                    // The NOPAIR switch must have fired: with LIVINGWORLD_TEST_NOPAIR=1 the override cleared at least one search, else the run
-                    // would pass without exercising the skip (removing the towns.Clear() fails here).
+                    // The NOPAIR override must have fired: with LIVINGWORLD_TEST_NOPAIR=1 the override cleared at least
+                    // one search, else the run would pass without exercising the skip.
                     if (Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOPAIR") == "1")
                     {
                         Log.Message($"{Tag}contracts: NOPAIR override cleared {noPairClears} searches");
                         if (noPairClears == 0) bad.Add("roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 was set but the override never cleared a search (the skip was not exercised)");
-                        // Exactly the skips the override must cause: the controlled contract cases, R-T7, and on a run of four days R-T8 and
-                        // R-T11; only R-T10 completes. Removing the towns.Clear() of the override makes the cases run, so this fails the run.
+                        // Exactly the skips the override must cause: only R-T10 may complete.
                         if (contractsSkip == null) bad.Add("roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 but the controlled contract cases were not skipped (the override did not take)");
                         if (!ContractRemoval.Skipped) bad.Add("roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 but R-T7 was not skipped");
                         if (AutoTest.Days >= 4)
@@ -260,15 +245,15 @@ namespace LivingWorld.Testing
                         }
                         if (contractCases != 1) bad.Add($"roads (contracts): LIVINGWORLD_TEST_NOPAIR=1 but {contractCases} cases completed (only R-T10 may)");
                     }
-                    // The five Tuning values must be back at the run's start values: every rig disposed (and restored) before this, and a skip
-                    // path that lowered them without a rig to restore them leaks them into the rest of the run.
+                    // The five Tuning values must be back at the run's start values: a skip path that lowered them without
+                    // a rig to restore them leaks them into the rest of the run.
                     if (tunStart is (float reserve, int minPay, float payFactor, int goodwill, float fame) && Tuning.T is LivingWorldTuningDef tEnd)
                     {
                         Log.Message($"{Tag}contracts: tuning restored: reserve={tEnd.roadContractReserve}/{reserve} minPay={tEnd.roadContractMinPay}/{minPay} payFactor={tEnd.roadContractPayFactor}/{payFactor} goodwill={tEnd.roadContractGoodwill}/{goodwill} fame={tEnd.roadContractFame}/{fame}");
                         if (tEnd.roadContractReserve != reserve || tEnd.roadContractMinPay != minPay || tEnd.roadContractPayFactor != payFactor || tEnd.roadContractGoodwill != goodwill || tEnd.roadContractFame != fame)
                             bad.Add($"roads (contracts): the tuning was left lowered (reserve {tEnd.roadContractReserve} != {reserve}, minPay {tEnd.roadContractMinPay} != {minPay}, payFactor {tEnd.roadContractPayFactor} != {payFactor}, goodwill {tEnd.roadContractGoodwill} != {goodwill}, fame {tEnd.roadContractFame} != {fame})");
                     }
-                    // The two live cases need a run of four days; a case with no pair of towns to run on is skipped (logged), one expected case fewer each.
+                    // The two live cases need a run of four days; a skipped case is one expected case fewer each.
                     int expected = (AutoTest.Days >= 4 ? ContractCaseCount : ContractCaseCount - 2)
                         - (contractsSkip != null ? 7 : 0)          // R-T1-R-T6, R-T9, the controlled cases
                         - (ContractRemoval.Skipped ? 1 : 0)        // R-T7
@@ -307,7 +292,8 @@ namespace LivingWorld.Testing
 
         private static SurfaceTile TileOf(PlanetLayer surface, int id) => surface.Tiles[id] as SurfaceTile;
 
-        /// <summary>Every raw link on the planet joins two distinct neighbours, is present on both tiles with the same def, and appears once.</summary>
+        /// <summary>Every raw link on the planet joins two distinct neighbours, is present on both tiles with the same def, and appears
+        /// once.</summary>
         private static void LinkIntegrity(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -342,7 +328,8 @@ namespace LivingWorld.Testing
 
         // ---- Finding bare ground ----
 
-        /// <summary>A chain of <paramref name="tiles"/> distinct neighbouring buildable tiles with no road links on or between them.</summary>
+        /// <summary>A chain of <paramref name="tiles"/> distinct neighbouring buildable tiles with no road links on or between
+        /// them.</summary>
         private static bool FindChain(PlanetLayer surface, int tiles, out List<int> chain, int skip = 0, int startLimit = int.MaxValue)
         {
             chain = null;
@@ -371,7 +358,8 @@ namespace LivingWorld.Testing
             return false;
         }
 
-        /// <summary>Two bare, buildable tiles that are not neighbours but share a neighbour (so the pair is as close as a wrong link could be).</summary>
+        /// <summary>Two bare, buildable tiles that are not neighbours but share a neighbour (so the pair is as close as a wrong link could
+        /// be).</summary>
         private static bool FindNonNeighbours(PlanetLayer surface, out int a, out int b)
         {
             a = b = -1;
@@ -474,8 +462,8 @@ namespace LivingWorld.Testing
                 if (Roads.LaySegment(landBesideNoRoad, noRoad, LWRoadDefOf.DirtRoad) != LayResult.Invalid || Roads.RoadBetween(landBesideNoRoad, noRoad) != null) bad.Add("roads (planner): a road was laid onto land that forbids roads");
             }
             else Log.Message(Tag + "no ice or other road-less land in this world: the ice case is skipped");
-            // Not neighbours (two bare tiles with a tile between them that are no neighbours of each other: a chain of three on this grid
-            // can close into a triangle, so its ends are not a safe pair), the same tile twice, and an unfit def.
+            // Not neighbours (a chain of three can close into a triangle, so its ends are not a safe pair), the same
+            // tile twice, and an unfit def.
             RoadState st = c.roadState;
             if (FindNonNeighbours(surface, out int far0, out int far1))
             {
@@ -497,12 +485,8 @@ namespace LivingWorld.Testing
 
         // ---- Planner rejection classification ----
 
-        /// <summary>
-        /// Classifies a <see cref="Roads.PlanRoute"/> rejection the way the contract search does: true = the search's fault (the case must
-        /// fail), false = the world's reason (a skip). Invalid and SameTile cannot happen to a live town pair. Unreachable is ambiguous in
-        /// the planner (no path at all, or a path with wrong endpoints): the planner's own path query is re-run — a way that is still found
-        /// makes the rejection the search's fault (a malformed path), not the world's.
-        /// </summary>
+        /// <summary>Classifies a <see cref="Roads.PlanRoute"/> rejection — true = search's fault (must fail), false = the world's reason
+        /// (skip); Unreachable is ambiguous, so rerun the planner's path query: a way still found means malformed path.</summary>
         private static bool RouteRejectIsFault(RouteReject reject, PlanetTile from, PlanetTile to)
         {
             if (reject == RouteReject.Invalid || reject == RouteReject.SameTile) return true;
@@ -524,13 +508,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// The planner's rejection classification (what <see cref="FindContractPair"/> does with a reject): an over-limit route (TooLong) is
-        /// the world's reason (a skip), a malformed path is the search's fault (a fail). The malformed case is injected: the game's path
-        /// search is patched to return a path with wrong endpoints for one pair, which <see cref="Roads.PlanRoute"/> must turn into
-        /// Unreachable; the classification re-runs the query, sees the way still there, and must call it a fault. The injection is asserted
-        /// to have fired.
-        /// </summary>
+        /// <summary>Injects planner rejections by patching the game's path search for one pair (the injection is asserted to have fired):
+        /// TooLong is the world's reason (a skip), a malformed path (found, wrong endpoints) the search's fault (a fail).</summary>
         private static void PlannerRejections(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -581,11 +560,8 @@ namespace LivingWorld.Testing
         /// <summary>How many path searches the malformed-path injection has corrupted (PlannerRejections asserts it fired).</summary>
         private static int malformedFinds;
 
-        /// <summary>
-        /// The malformed-path injection (a test-only patch of the game's path search, armed by <see cref="PlannerRejections"/> for one pair):
-        /// the returned path keeps its found state but gets wrong endpoints, the malformed path <see cref="Roads.PlanRoute"/> turns into
-        /// Unreachable. The pool clears the nodes on release, so nothing leaks.
-        /// </summary>
+        /// <summary>Test-only patch of the game's path search, armed for one pair: the returned path keeps its found state but gets wrong
+        /// endpoints — the malformed path <see cref="Roads.PlanRoute"/> turns into Unreachable.</summary>
         private static void MalformedPath(WorldPathing __instance, PlanetTile startTile, PlanetTile destTile, Caravan caravan, WorldPath __result)
         {
             (PlanetTile from, PlanetTile to)? armed = malformedPair;
@@ -597,10 +573,8 @@ namespace LivingWorld.Testing
 
         // ---- Ledger ----
 
-        /// <summary>
-        /// On bare land the mod's link has no baseline and decays tier by tier to nothing; on a vanilla road it stops at that road; a link
-        /// changed from outside is let go; a lay on a link that is already as good changes nothing and is not claimed.
-        /// </summary>
+        /// <summary>On bare land the mod's link has no baseline and decays tier by tier to nothing; on a vanilla road it stops at that
+        /// road; a link changed from outside is let go; a lay no better than the one there changes nothing and is not claimed.</summary>
         private static void Ledger(List<string> bad, LivingWorldComponent c)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -652,10 +626,8 @@ namespace LivingWorld.Testing
 
         // ---- NPC route ----
 
-        /// <summary>
-        /// A route forced between two towns of one faction is built a link a day for exactly its price, finishes with one chronicle
-        /// entry, and (abandoned) decays tier by tier until its links are gone and its record dropped.
-        /// </summary>
+        /// <summary>A route forced between two towns of one faction is built a link a day for exactly its price, finishes with one
+        /// chronicle entry, and (abandoned) decays tier by tier until its links are gone and its record dropped.</summary>
         private static void NpcRoute(List<string> bad, LivingWorldComponent c)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -721,7 +693,8 @@ namespace LivingWorld.Testing
                 while (route.state == RouteState.Open && steps++ < tiles.Count + 3)
                 {
                     int before = route.changed;
-                    Roads.StepOneRoute(c, route); // only this route: on a big world the others spend the same treasury and chronicle their own ends
+                    Roads.StepOneRoute(c, route); // only this route: on a big world the others spend the same treasury and chronicle their
+                    // own ends
                     if (route.changed - before > 1) bad.Add("roads (npc route): a route laid more than one link in a day");
                 }
                 if (route.state != RouteState.Finished && st.Route(route.id) != null) bad.Add($"roads (npc route): after {steps} days the route is {route.state}, not finished");
@@ -772,11 +745,8 @@ namespace LivingWorld.Testing
             return wo;
         }
 
-        /// <summary>
-        /// The id index the NPC roads rely on to tell a dead town from a live one: with the index populated, one world object replaced by
-        /// another (the count unchanged, the tick unchanged: what refounding a ruin does, and what history does all day) must be seen at
-        /// once, and traffic with the new object must not be pruned as traffic with a dead one.
-        /// </summary>
+        /// <summary>The id index that tells a dead town from a live one: an object replaced by another (count and tick unchanged, as
+        /// refounding a ruin does) must be seen at once, and new-object traffic must not be pruned as dead-town traffic.</summary>
         private static void ObjectIndex(List<string> bad, LivingWorldComponent c)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -837,7 +807,8 @@ namespace LivingWorld.Testing
             long key = Roads.PairKey(buyer.Settlement.ID, seller.Settlement.ID);
             st.traffic.TryGetValue(key, out float before);
             int pairs = st.traffic.Count;
-            // Deliver adds the traffic exactly once (with the economy on: it is the economy that counts it, roads or not); goods from nowhere, from the same town, or between a town and a non-town count for nothing.
+            // Deliver adds the traffic exactly once (with the economy on: it is the economy that counts it, roads or not); goods from
+            // nowhere, from the same town, or between a town and a non-town count for nothing.
             float want = LivingWorldMod.Settings.simulateEconomy ? 1f : 0f;
             Trade.Deliver(c, seller.Settlement, buyer, 0, 1f, out float _);
             st.traffic.TryGetValue(key, out float after);
@@ -862,7 +833,8 @@ namespace LivingWorld.Testing
             foreach (CompSettlementLife s in c.activeSettlements.OrderBy(x => Find.WorldGrid.ApproxDistanceInTiles(home.Tile, x.Settlement.Tile)))
             {
                 Faction f = s.Settlement.Faction;
-                if (!s.Active || f.HostileTo(Faction.OfPlayer) || f.def.permanentEnemy || Roads.Connected(home, s.Settlement) || tries++ > 12) continue; // not one vanilla roads already join
+                // not one vanilla roads already join
+                if (!s.Active || f.HostileTo(Faction.OfPlayer) || f.def.permanentEnemy || Roads.Connected(home, s.Settlement) || tries++ > 12) continue;
                 if (!Roads.PlanRoute(home.Tile, s.Settlement.Tile, Tuning.T.roadPlayerMaxEdges, tiles, out RouteReject _)) continue;
                 town = s;
                 return true;
@@ -870,11 +842,8 @@ namespace LivingWorld.Testing
             return false;
         }
 
-        /// <summary>
-        /// A road from the colony to a friendly town joins them (and only while the road is visible and short enough), changes the
-        /// Neighbours score, lifts fame by the rule (never past the ceiling, never lowering a higher one), is credited once, and
-        /// goes away with the road.
-        /// </summary>
+        /// <summary>A road from the colony to a friendly town joins them (only while the road is visible and short enough), changes the
+        /// Neighbours score, lifts fame by the rule (never past the ceiling), is credited once, and goes away with the road.</summary>
         private static void Effects(List<string> bad, LivingWorldComponent c)
         {
             Map home = Neighbourhood.Home;
@@ -958,10 +927,8 @@ namespace LivingWorld.Testing
 
         // ---- Roads off ----
 
-        /// <summary>
-        /// Switched off: no building by NPCs, no effects, no gizmo; nothing is lost either (what is built stays). Traffic is still counted (it follows the economy,
-        /// the trade routes overlay draws it; the overlay checks cover that gate): the cases here only put the pair's traffic back to what it was.
-        /// </summary>
+        /// <summary>Switched off (no NPC building, no effects, no gizmo; nothing is lost, what is built stays), while traffic is still
+        /// counted (it follows the economy), so the cases only put the pair's traffic back to what it was.</summary>
         private static void RoadsOff(List<string> bad, LivingWorldComponent c)
         {
             LivingWorldSettings stored = LivingWorldMod.Stored;
@@ -1007,14 +974,16 @@ namespace LivingWorld.Testing
             if (!Roads.Active) bad.Add("roads (off): not Active after the setting went back on");
         }
 
-        /// <summary>A world prepared for removal / roads off from the start: nothing builds, no traffic is counted without the economy (it is with it, roads or not), and a caravan job is not kept.</summary>
+        /// <summary>A world prepared for removal / roads off from the start: nothing builds, no traffic is counted without the economy (it
+        /// is with it, roads or not), and a caravan job is not kept.</summary>
         private static void RoadsOffWorld(List<string> bad, LivingWorldComponent c)
         {
             RoadState st = c.roadState;
             if (st.routes.Any(r => r.state == RouteState.Open && r.changed > 0)) bad.Add("roads (off world): a route was building with roads off");
             if (Roads.StatEdgesLaid > 0) bad.Add($"roads (off world): {Roads.StatEdgesLaid} links were laid with roads off");
             if (!LivingWorldMod.Settings.simulateEconomy && st.traffic.Count > 0) bad.Add($"roads (off world): {st.traffic.Count} pairs counted traffic with the economy off");
-            // With the economy on, traffic is counted whether roads are on or not (V7): history's direct deliveries leave some by landing. Logged, not asserted: a short run may have none.
+            // With the economy on, traffic is counted whether roads are on or not: history's direct deliveries leave some by landing.
+            // Logged, not asserted: a short run may have none.
             if (LivingWorldMod.Settings.simulateEconomy) Log.Message($"{Tag}roads off world: {st.traffic.Count} pairs with traffic (counted with roads off, the economy on){(st.traffic.Count == 0 ? ", NONE: nothing was delivered yet, or counting is gated on roads again" : "")}");
             foreach (Caravan car in Find.WorldObjects.Caravans)
                 if (car.GetComponent<CompRoadBuilder>()?.HasJob == true) bad.Add("roads (off world): a caravan still has a road job");
@@ -1060,13 +1029,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// A start tile next to the colony (one not in <paramref name="used"/>) and a destination <paramref name="minEdges"/>–<paramref name="maxEdges"/>
-        /// links away over bare land that the planner accepts with a route of that length. With <paramref name="requireDirtFirst"/>,
-        /// also the route's ACTUAL first edge must still need a dirt road (r3-astra A5: RI4's mid-job fixture lays
-        /// dirt on that edge and requires LaySegment Changed; a link that already carries a road of dirt's grade or
-        /// better answers AlreadySatisfied and kills the fixture before the reload it exists to test).
-        /// </summary>
+        /// <summary>Start tile by colony (not in <paramref name="used"/> ), target <paramref name="minEdges"/>
+        /// – <paramref name="maxEdges"/> links off; <paramref name="requireDirtFirst"/> : ACTUAL first edge needs dirt. </summary>
         private static bool FindJobSites(PlanetLayer surface, int minEdges, int maxEdges, HashSet<int> used, out PlanetTile start, out PlanetTile dest, bool requireDirtFirst = false)
         {
             start = dest = PlanetTile.Invalid;
@@ -1116,11 +1080,8 @@ namespace LivingWorld.Testing
             public readonly List<Caravan> caravans = new List<Caravan>();
             private readonly List<(int a, int b, RoadDef was)> links = new List<(int, int, RoadDef)>();
 
-            /// <summary>
-            /// A caravan of <paramref name="pawns"/> temporary colonists at the tile, null if none could be made. A caravan that <paramref name="walksAtNight"/>
-            /// has no pawn with a rest need: a case that walks it with the clock frozen (the pather moves nothing during the night's rest at the tile's own
-            /// longitude) would otherwise pass or stall by the seed.
-            /// </summary>
+            /// <summary>A caravan of <paramref name="pawns"/> temporary colonists at the tile (null if none could be made); with
+            /// <paramref name="walksAtNight"/> it has no rest need, since the clock-frozen walk would pass or stall by the seed.</summary>
             public Caravan Make(PlanetTile at, int pawns, bool walksAtNight = false)
             {
                 var list = new List<Pawn>();
@@ -1140,11 +1101,8 @@ namespace LivingWorld.Testing
                 return car;
             }
 
-            /// <summary>
-            /// Starts a road job through the click path (working phase), or with <paramref name="travelling"/> also finishes the first link
-            /// at once, so the caravan is walking to the next tile on the job's own account. <paramref name="def"/> orders a grade other
-            /// than dirt (review F5: a stone order over a dirt link keeps the crew genuinely working its segment).
-            /// </summary>
+            /// <summary>Starts a road job via the click path (working phase), finishing the first link at once with <paramref
+            /// name="travelling"/> so the caravan walks on the job's account; <paramref name="def"/> orders a non-dirt grade.</summary>
             public bool Job(Caravan car, PlanetTile start, PlanetTile dest, bool travelling, out CompRoadBuilder comp, RoadDef def = null)
             {
                 comp = car.GetComponent<CompRoadBuilder>();
@@ -1157,7 +1115,8 @@ namespace LivingWorld.Testing
             public void Dispose()
             {
                 foreach (Caravan car in caravans) DisposeCaravan(car);
-                for (int i = links.Count - 1; i >= 0; i--) Roads.RestoreLink(links[i].a, links[i].b, links[i].was); // newest first: the oldest record holds the original
+                // newest first: the oldest record holds the original
+                for (int i = links.Count - 1; i >= 0; i--) Roads.RestoreLink(links[i].a, links[i].b, links[i].was);
             }
         }
 
@@ -1169,12 +1128,8 @@ namespace LivingWorld.Testing
 
         // ---- Who owns a caravan's walk ----
 
-        /// <summary>
-        /// The job's own walk, anyone else's order and vanilla's own restarts, told apart: the arrival of the job's own hop is swallowed, but
-        /// an arrival action set in the gap before the comp's next step runs exactly once; an order to the very tile the job walks to (with
-        /// or without an action) ends the job and keeps the order; stopping or disabling afterwards touches nothing of the player's; the job's
-        /// own walk is stopped; a reload's restart and a rest's pause keep the job.
-        /// </summary>
+        /// <summary>Job's own walk vs others' orders and vanilla restarts: hop arrivals are swallowed but an arrival action set in the
+        /// gap runs once; an order to the next tile ends the job and keeps it; a reload restart and a rest pause keep the job.</summary>
         private static void TravelOwnership(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -1257,10 +1212,8 @@ namespace LivingWorld.Testing
 
         // ---- The progress gate ----
 
-        /// <summary>
-        /// "Progress" means the caravan moved, the job went on to a later link or work grew; a phase value alone is not. A deliberately
-        /// frozen pather keeps the job in its travelling phase, and the gate must refuse it; the same job with the pather running passes.
-        /// </summary>
+        /// <summary>"Progress" means the caravan moved, the job went on or work grew, not a phase value alone: a deliberately frozen pather
+        /// keeps the job in travelling phase and the gate must refuse it, while the same job with the pather running passes.</summary>
         private static void ProgressGate(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -1301,11 +1254,8 @@ namespace LivingWorld.Testing
 
         // ---- Merge, split, map entry ----
 
-        /// <summary>
-        /// Through the game's own merge (the bigger caravan survives, in either listing order): the loser's job is gone, the survivor's
-        /// stays and revalidates; a caravan split off with the dialog's own steps starts idle and leaves the old job alone; a caravan that
-        /// enters a map keeps no job.
-        /// </summary>
+        /// <summary>Through the game's merge (bigger caravan survives, either listing order): loser's job gone, survivor's stays and
+        /// revalidates; split-off caravans (dialog's steps) start idle, old job untouched; caravans entering a map keep no job.</summary>
         private static void MergeAndSplit(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -1386,11 +1336,8 @@ namespace LivingWorld.Testing
 
         // ---- Removal ----
 
-        /// <summary>
-        /// The real "prepare for removal" (through <see cref="LivingWorldMod.PrepareForRemoval"/>) with a working job, a job on its own
-        /// walk and an ordinary walk: both jobs end at once, the job's own walk is stopped and the other is not, the finished link stays,
-        /// nothing is built afterwards and no new job can start; then the save is switched back on.
-        /// </summary>
+        /// <summary>The real "prepare for removal" (via <see cref="LivingWorldMod.PrepareForRemoval"/> ): both jobs end at once; the
+        /// job's own walk stops, the ordinary one does not; finished link stays, nothing built after, no new job starts.</summary>
         private static void Removal(List<string> bad, LivingWorldComponent c)
         {
             ContractRemoval contract = ContractRemoval.Begin(bad, c);
@@ -1471,12 +1418,8 @@ namespace LivingWorld.Testing
 
         // ---- Redraw ----
 
-        /// <summary>
-        /// The roads layer is dirtied once for a burst of changes; NPC changes while the world view is drawn dirty it at most once per
-        /// roadRedrawMinDays (a week of continuous changes gives a few invalidations, not one per change), a player's link at once, and a
-        /// hidden world view takes every change straight away (free: the rebuild is when it opens). Vanilla's full rebuild is timed twice
-        /// (the first may include JIT) and held to a regression guard.
-        /// </summary>
+        /// <summary>Layer dirtied once per burst; NPC changes while the view draws throttle to one per roadRedrawMinDays, player links go
+        /// at once, a hidden view takes every change; full rebuild timed twice (first may include JIT) vs regression guard.</summary>
         private static void Redraw(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -1570,11 +1513,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// A player's new link (the way the caravan job lays it) marks the roads layer dirty at once with the throttle open, and the
-        /// layer's next rebuild holds geometry for it: more vertices than before, and some of them at the laid tiles. This is what the
-        /// UI tour's "road built" step shows; the layer is rebuilt in the test with <c>RegenerateNow</c> because nothing is drawn here.
-        /// </summary>
+        /// <summary>A player's new link marks the roads layer dirty at once with the throttle open, and the layer's next rebuild holds
+        /// geometry for it; the layer is rebuilt with <c>RegenerateNow</c> because nothing is drawn here.</summary>
         private static void PlayerLinkDrawn(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -1621,7 +1561,8 @@ namespace LivingWorld.Testing
                 LWDefOf.LW_Medicine = medicine;
                 LivingWorldStartup.RefreshSimulationReady();
                 for (int i = laid.Count - 1; i >= 0; i--) Roads.RestoreLink(laid[i].a, laid[i].b, null);
-                Roads.WorldRenderedOverride = false; // the view is "hidden": the layer is marked at once, so the next rebuild drops the fixture
+                Roads.WorldRenderedOverride = false; // the view is "hidden": the layer is marked at once, so the next rebuild drops the
+                // fixture
                 Roads.FlushRedraw();
                 Roads.WorldRenderedOverride = null;
                 Roads.ResetRedrawThrottle();
@@ -1630,14 +1571,18 @@ namespace LivingWorld.Testing
 
         // ---- Road contracts ----
 
-        /// <summary>Cases that reached their last assertion (pass or fail): an unwired or skipped case cannot pass (see <see cref="Controlled"/>).</summary>
+        /// <summary>Cases that reached their last assertion (pass or fail): an unwired or skipped case cannot pass (see <see
+        /// cref="Controlled"/>).</summary>
         private static int contractCases;
         private const int ContractCaseCount = 11;
-        /// <summary>Why the controlled contract cases (R-T1-R-T6, R-T9) had no pair of towns to run on (the search's tally); null when they ran.</summary>
+        /// <summary>Why the controlled contract cases (R-T1-R-T6, R-T9) had no pair of towns to run on (the search's tally); null when they
+        /// ran.</summary>
         private static string contractsSkip;
-        /// <summary>How many searches the LIVINGWORLD_TEST_NOPAIR=1 override cleared (Controlled requires it > 0 when the switch is set).</summary>
+        /// <summary>How many searches the LIVINGWORLD_TEST_NOPAIR=1 override cleared (Controlled requires it > 0 when the switch is
+        /// set).</summary>
         private static int noPairClears;
-        /// <summary>The five Tuning values the contract rigs lower, at the start of the run (Register); compared with the end values by Controlled.</summary>
+        /// <summary>The five Tuning values the contract rigs lower, at the start of the run (Register); compared with the end values by
+        /// Controlled.</summary>
         private static (float reserve, int minPay, float payFactor, int goodwill, float fame)? tunStart;
         private static readonly FieldInfo randSeed = typeof(Rand).GetField("seed", BindingFlags.NonPublic | BindingFlags.Static);
         private static readonly FieldInfo randIterations = typeof(Rand).GetField("iterations", BindingFlags.NonPublic | BindingFlags.Static);
@@ -1678,7 +1623,8 @@ namespace LivingWorld.Testing
             return tiles;
         }
 
-        /// <summary>The player's links over the whole route, recorded the way a job's commit records them (only a link made out of nothing counts).</summary>
+        /// <summary>The player's links over the whole route, recorded the way a job's commit records them (only a link made out of nothing
+        /// counts).</summary>
         private static void LayRoute(ContractRig rig, List<int> plan, Caravan builder)
         {
             for (int i = 0; i + 1 < plan.Count; i++)
@@ -1689,10 +1635,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// A bare buildable link from the tile to a neighbour that is not on the route (a spur): the neighbour's id, -1 if there is none. The neighbour must
-        /// have no road of its own: one that touches the NPC roads would make the spur a bypass, and then no single link of the route is necessary on its own.
-        /// </summary>
+        /// <summary>A bare buildable link from the tile to an off-route neighbour that has no road of its own (a spur), or -1;
+        /// one touching the NPC roads would make the spur a bypass.</summary>
         private static int SpurFrom(PlanetLayer surface, int tile, List<int> route)
         {
             var around = new List<PlanetTile>();
@@ -1711,10 +1655,8 @@ namespace LivingWorld.Testing
             return false;
         }
 
-        /// <summary>
-        /// A spur for a case: the one beside <paramref name="preferred"/> if it has one, else beside any other tile of the route (a spur is never needed
-        /// to join the towns, so where it leaves the route does not matter). False when the route has none anywhere.
-        /// </summary>
+        /// <summary>A spur for a case — the one beside <paramref name="preferred"/> if it has one, else beside any other tile of the route
+        /// (a spur is never needed to join the towns) — false when the route has none anywhere.</summary>
         private static bool SpurAlong(PlanetLayer surface, int preferred, List<int> route, out int from, out int to)
         {
             from = preferred;
@@ -1730,15 +1672,8 @@ namespace LivingWorld.Testing
             return false;
         }
 
-        /// <summary>
-        /// The faction's goodwill can be changed by a gift. Its standing does not matter: a controlled rig puts both factions at neutral zero (field by
-        /// field, put back at the end) so that the gifts of one case cannot cross a threshold, whatever the world did meanwhile, and the live rigs give
-        /// no goodwill at all. (A window on the standing instead left no pair on the no-DLC seed whenever its one other faction sat just under +75.)
-        /// </summary>
-        /// <summary>
-        /// The index of a link of the route with no road that the towns cannot do without once every other link is laid, -1 if there is none. Lays the
-        /// whole route as a trial and puts it back (the rig's own record).
-        /// </summary>
+        /// <summary>The index of a route link with no road that the towns cannot do without once every other link is laid, -1 if there is
+        /// none (lays the whole route as a trial, then puts it back).</summary>
         private static int NecessaryGapLink(ContractRig rig, List<int> plan)
         {
             var gaps = new List<int>();
@@ -1766,12 +1701,8 @@ namespace LivingWorld.Testing
             public List<int> tiles;
         }
 
-        /// <summary>
-        /// Two live towns for a contract case, the first pair (in pair-key order) that passes: friendly to the colony and to each other, not held, a
-        /// goodwill gift that fits, no route record, not joined, a route of 3-30 links with at least two of them gaps (no road) planned from the payer (the town of the richer faction now: the
-        /// cases set their treasuries by role, so the payer stays the payer) over links with no ledger entry and clear of <paramref name="avoidTiles"/>.
-        /// <paramref name="sameFaction"/> asks for one faction's two towns instead.
-        /// </summary>
+        /// <summary>Two live towns, first passing pair (pair-key order): friendly to colony/each other, not held, gift
+        /// fits, no route record, unjoined, 3-30-link route, ≥2 gaps; <paramref name="sameFaction"/> wants one faction's towns. </summary>
         internal static ContractFixture FindContractPair(LivingWorldComponent comp, bool distinctFactions, HashSet<int> avoidTiles, bool sameFaction = false)
         {
             lastFound = false;
@@ -1779,8 +1710,8 @@ namespace LivingWorld.Testing
             LivingWorldTuningDef t = Tuning.T;
             Faction player = Faction.OfPlayer;
             List<CompSettlementLife> towns = comp.activeSettlements.Where(s => s.Active && !s.Settlement.Destroyed).OrderBy(s => s.Settlement.ID).ToList();
-            // Test switch (LIVINGWORLD_TEST_NOPAIR=1, red test of the skip): the search sees no eligible pair at all. Controlled requires the
-            // override to have fired (noPairClears > 0), so removing the clear fails the run.
+            // Test switch (LIVINGWORLD_TEST_NOPAIR=1): the search sees no eligible pair at all; Controlled requires
+            // the override to have fired.
             bool forced = false;
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOPAIR") == "1") { towns.Clear(); forced = true; noPairClears++; }
             var pairs = new List<(long key, CompSettlementLife a, CompSettlementLife b)>();
@@ -1816,10 +1747,8 @@ namespace LivingWorld.Testing
                 if (searches++ >= 60) { Reject("search budget"); searchFault = true; break; }
                 if (!Roads.PlanRoute(payer.Settlement.Tile, other.Settlement.Tile, t.roadPlayerMaxEdges, plan, out RouteReject reject))
                 {
-                    // A route that was found and then rejected (a detour over the edge limit, terrain that disallows roads) is a world's
-                    // reason: the pair is not eligible in this world. Invalid/SameTile cannot happen to a live town pair: the search's fault.
-                    // Unreachable is ambiguous in the planner (no path at all, or a path with wrong endpoints): the planner's own query is
-                    // re-run to tell them apart, a malformed path staying the search's fault.
+                    // A found-then-rejected route is the world's reason; Invalid/SameTile cannot happen to a live pair (the search's
+                    // fault); Unreachable is ambiguous — the planner's own query is re-run to tell them apart.
                     bool ownFault = RouteRejectIsFault(reject, payer.Settlement.Tile, other.Settlement.Tile);
                     Reject(ownFault && reject == RouteReject.Unreachable ? "no plan (Unreachable, malformed path)" : ownFault ? "no plan" : $"no plan ({reject})");
                     if (ownFault) searchFault = true;
@@ -1837,7 +1766,8 @@ namespace LivingWorld.Testing
                 }
                 if (avoided) { Reject("tiles in use"); continue; }
                 if (ledger) { Reject("ledger links"); continue; }
-                if (gaps < 2) { Reject("fewer than two gaps"); continue; } // R-T2 lays one link as a dirt path and prices the rest: it needs a gap on each side of that
+                if (gaps < 2) { Reject("fewer than two gaps"); continue; } // R-T2 lays one link as a dirt path and prices the rest: it
+                // needs a gap on each side of that
                 fixtureWhy = "";
                 lastFound = true;
                 lastNoEligiblePair = false;
@@ -1852,26 +1782,20 @@ namespace LivingWorld.Testing
         /// <summary>Why the last <see cref="FindContractPair"/> found nothing (the pairs turned down, by reason).</summary>
         private static string fixtureWhy = "";
 
-        /// <summary>True iff the last <see cref="FindContractPair"/> returned a pair (a skip that is taken while it is true dropped a pair that was found).</summary>
+        /// <summary>True iff the last <see cref="FindContractPair"/> returned a pair (a skip that is taken while it is true dropped a pair
+        /// that was found).</summary>
         private static bool lastFound;
 
-        /// <summary>True iff the last <see cref="FindContractPair"/> returned null because the world has no eligible pair (every rejection of fixtureWhy's
-        /// tally is a world's reason: factions, hostile, held, goodwill, route record, far, no plan (TooLong/Unbuildable, an Unreachable with no
-        /// path at all), plan length, joined, tiles in use, ledger links, fewer than two gaps) and not because its own search gave up (an
-        /// Invalid/SameTile route, a malformed Unreachable — a path the planner turned into Unreachable with wrong endpoints — the search budget run out).</summary>
+        /// <summary>True iff the last <see cref="FindContractPair"/> returned null because the world has no eligible pair (every rejection
+        /// in fixtureWhy's tally is a world's reason) and not because its own search gave up.</summary>
         private static bool lastNoEligiblePair;
 
-        /// <summary>The last <see cref="FindContractPair"/> returned null and the case must fail (the search rejected a pair for a reason that is the
-        /// code's fault); the world truly has no eligible pair exactly when this is false. (<see cref="lastFound"/> is set only on the found return,
-        /// so it is always false here; R-T11 keeps its own check of it.)</summary>
+        /// <summary>The last <see cref="FindContractPair"/> returned null for a reason that is the code's fault; the world truly has no
+        /// eligible pair exactly when this is false.</summary>
         private static bool PairMissingIsFault => !lastNoEligiblePair;
 
-        /// <summary>
-        /// What a contract case changes, put back: it holds ids (towns, factions), not references, so a live case can keep one across the reload. The
-        /// pair's traffic and backoff, the skip list, the next offer, the test statics and the Tuning fields the cases lower are always saved; a controlled
-        /// rig also saves the contracts, both factions' treasuries, relations and both towns' fame, and the joined towns (the live ones leave
-        /// those alone: the simulation changes them meanwhile).
-        /// </summary>
+        /// <summary>Contract-case changes, put back: holds ids, not references (live cases keep them across the reload); traffic,
+        /// backoff, skip list, next offer, statics, Tuning saved; rig also contracts, treasuries, relations, fame, towns. </summary>
         internal sealed class ContractRig : IDisposable
         {
             private readonly long pair;
@@ -1945,7 +1869,8 @@ namespace LivingWorld.Testing
                 treasuries.Clear();
             }
 
-            /// <summary>Both factions neutral at zero towards the colony, field by field (no relation notification): a gift cannot cross a threshold. Put back by <see cref="Dispose"/>.</summary>
+            /// <summary>Both factions neutral at zero towards the colony, field by field (no relation notification), so a gift cannot
+            /// cross a threshold; put back by <see cref="Dispose"/></summary>
             public void Neutral()
             {
                 Faction player = Faction.OfPlayer;
@@ -2054,7 +1979,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A controlled case's start: a rig, no contracts, the offer step quiet (unless the case tests offering), the pair the only candidate, payer 5000 and the other town's faction 100, the pair blocked.</summary>
+        /// <summary>A controlled case's start: a rig, no contracts, the offer step quiet (unless the case tests offering), the pair the
+        /// only candidate, payer 5000 and the other town's faction 100, the pair blocked.</summary>
         private static ContractRig ContractSetup(LivingWorldComponent c, ContractFixture fx, bool offering = false)
         {
             RoadState st = c.roadState;
@@ -2072,7 +1998,8 @@ namespace LivingWorld.Testing
 
         private static void ContractCase(List<string> bad, string name, Action test) => Guard(bad, "contracts " + name, test);
 
-        /// <summary>Road contracts, the controlled cases (R-T1 to R-T6, R-T9, R-T10): each runs in its own rig and puts back what it touched.</summary>
+        /// <summary>Road contracts, the controlled cases (R-T1 to R-T6, R-T9, R-T10): each runs in its own rig and puts back what it
+        /// touched.</summary>
         private static void Contracts(List<string> bad, LivingWorldComponent c)
         {
             if (AutoTest.Plan != "normal" || !RoadContracts.Active)
@@ -2203,7 +2130,8 @@ namespace LivingWorld.Testing
             Faction fp = fx.payer.Settlement.Faction;
             using (ContractRig rig = ContractSetup(c, fx, offering: true))
             {
-                // One link of the route as a dirt path (below both payer roads) that the replanned route still follows: it has a road, so it is not paid for.
+                // One link of the route as a dirt path (below both payer roads) that the replanned route still follows: it has a road, so
+                // it is not paid for.
                 int gapsBefore = 0, dirtLink = -1;
                 for (int i = 0; i + 1 < fx.tiles.Count; i++)
                     if (Roads.RoadBetween(fx.tiles[i], fx.tiles[i + 1]) == null) gapsBefore++;
@@ -2221,7 +2149,7 @@ namespace LivingWorld.Testing
                 }
                 if (dirtLink < 0)
                 {
-                    // Without it the independent price below uses the same formula as the code, and mutation 11 passes unseen.
+                    // Without it the independent price below uses the same formula as the code, and the mutation passes unseen.
                     bad.Add($"roads (contracts R-T2): no link of the {gapsBefore}-gap route could be laid as a dirt path and stay on the replanned route, the price case cannot tell a gap from an upgrade");
                     return;
                 }
@@ -2268,8 +2196,8 @@ namespace LivingWorld.Testing
                     Chk(bad, id, RoadContracts.ById(k.id) is RoadContract found && !found.Open, "the declined contract is open or gone");
                     Chk(bad, id, letters[0].Choices.Count() == 1, "a stale letter of an ended contract offers more than Close");
                 }
-                // Affordability: the payer keeps its reserve after paying. The least price is lowered so that a short route's price is its own (at the
-                // default minimum the cheap gate in front of the price gate would decide); the rig puts it back.
+                // Affordability: the payer keeps its reserve after paying. The least price is lowered so the cheap gate in
+                // front of the price gate does not decide; the rig puts it back.
                 t.roadContractMinPay = 10;
                 st.contracts.Clear();
                 st.contractSkip.Remove(fx.pair);
@@ -2425,7 +2353,8 @@ namespace LivingWorld.Testing
                         {
                             List<int> route = PlanFor(fx);
                             LayRoute(rig, route, p);
-                            // Q's link is a spur, the newest one (mutation 14 gives it the deed): beside the other town if it has room, else anywhere along the route.
+                            // Q's link is a spur, the newest one (it gets the deed): beside the other town if it has room, else anywhere
+                            // along the route.
                             if (!SpurAlong(surface, Roads.SurfaceId(surface, fx.other.Settlement.Tile), route, out int spurFrom, out int spur))
                             {
                                 bad.Add("roads (contracts R-T3b): no spur link beside the route, the second caravan has no link and the deed case cannot tell the builders apart");
@@ -2532,8 +2461,8 @@ namespace LivingWorld.Testing
                     $"a pair joined by the NPC on another path: the contract is {k.phase} (paid {k.paid})");
                 Chk(bad, id + "a", Math.Abs((20000f - TreasuryOf(c, fp)) - route.paid) < 0.05f, $"the payer's treasury is down {20000f - TreasuryOf(c, fp):F2}, the NPC route cost {route.paid:F2}");
             }
-            // (b) The player's one link is on the shared chain: necessary, so the colony is paid, and the payer pays the NPC route as well. (A payer that
-            // builds dirt skips the player's link; one that builds stone upgrades it, and the upgrade is in route.paid: the sum holds either way.)
+            // (b) The player's one link is on the shared chain: necessary, so the colony is paid, and the payer pays the NPC route as
+            // well.
             using (ContractRig rig = ContractSetup(c, fx))
             {
                 rig.SetTreasury(fp, 20000f);
@@ -2544,9 +2473,8 @@ namespace LivingWorld.Testing
                     return;
                 }
                 List<int> plan = PlanFor(fx);
-                // The player's link is one the towns cannot do without: a link with no road (one that had a road is not made "out of nothing" and is not
-                // recorded) such that, with the whole route laid, they are not joined without it. Not every gap is one: the payer's other roads can
-                // lead to the chain further along, and then the player's link is void-worthy like any other that the join does not need.
+                // A link with no road (one that had a road is not made "out of nothing") such that, with the whole route
+                // laid, the towns are not joined without it.
                 int mine = NecessaryGapLink(rig, plan);
                 if (mine < 0 || rig.Lay(plan[mine], plan[mine + 1], LWRoadDefOf.DirtRoad, player: true) != LayResult.Changed)
                 {
@@ -2670,7 +2598,8 @@ namespace LivingWorld.Testing
                         continue;
                     }
                     int edges0 = k.edges.Count, withdrawn0 = RoadContracts.StatWithdrawn;
-                    bool pending0 = RoadContracts.Pending; // whatever an earlier sub-case left: the gate is judged against it, not against the order of the cases
+                    bool pending0 = RoadContracts.Pending; // whatever an earlier sub-case left: the gate is judged against it, not against
+                    // the order of the cases
                     SetSwitch(name, false);
                     try
                     {
@@ -2844,7 +2773,8 @@ namespace LivingWorld.Testing
 
         // R-T7 (inside the removal case)
 
-        /// <summary>An open contract and its letter, set up before "prepare for removal" and judged after it and after the save is switched back on.</summary>
+        /// <summary>An open contract and its letter, set up before "prepare for removal" and judged after it and after the save is switched
+        /// back on.</summary>
         private sealed class ContractRemoval : IDisposable
         {
             /// <summary>Why the removal case (R-T7) had no pair of towns to run on (the search's tally); null when it ran.</summary>
@@ -2859,7 +2789,8 @@ namespace LivingWorld.Testing
             private readonly int paid0, withdrawn0;
             private readonly Faction payer;
             private float treasuryBefore, refund;
-            /// <summary>The links the open contract has when the removal starts: the travelling job's first link can be laid after the offer (the contract counts it), and a withdrawn contract must not count another.</summary>
+            /// <summary>The links the open contract has when the removal starts: the travelling job's first link can be laid after the
+            /// offer (the contract counts it), and a withdrawn contract must not count another.</summary>
             private int edges0;
             private string shape;
 
@@ -2899,11 +2830,8 @@ namespace LivingWorld.Testing
                 return new ContractRemoval(c, fx, rig, k);
             }
 
-            /// <summary>
-            /// Just before "prepare for removal": the payer's treasury, and what the removal itself gives back to it. An order a live figure of the payer's faction
-            /// has open (the commission case's, delivered on a later visit) is refunded to that faction's treasury (<c>Commissions.Notify_PreparedForRemoval</c>),
-            /// so only the change beyond that refund can be the contract's.
-            /// </summary>
+            /// <summary>Just before "prepare for removal": the payer's treasury and the refund the removal itself gives back (open
+            /// commission orders), so only the change beyond that refund can be the contract's.</summary>
             public void Snapshot()
             {
                 treasuryBefore = TreasuryOf(c, payer);
@@ -2938,12 +2866,8 @@ namespace LivingWorld.Testing
 
         // R-T8 and R-T11 (live: the halfway save)
 
-        /// <summary>
-        /// A contract paid and one left open with its whole road laid cross the halfway save (the open one is paid by the component's own first daily
-        /// step after the reload, with no new link: the unsaved pending flag is gone; judged in <see cref="Finish"/>); the same scheduler then makes an
-        /// offer on its own, with no test call, before the end. The first live daily check must only have set the grace. The setup runs ahead of every
-        /// module's pre-save snapshot (see <c>Register</c>), and nothing is paid inside an AfterReload hook.
-        /// </summary>
+        /// <summary>One contract paid, one open, road laid cross the halfway save (paid by the component's first daily step after reload,
+        /// judged in <see cref="Finish"/>; nothing paid inside an AfterReload hook), with scheduler offers before the end.</summary>
         private static class ContractLive
         {
             private static ContractRig first, second;
@@ -2959,7 +2883,8 @@ namespace LivingWorld.Testing
             /// <summary>R-T8 found no pair in this world: a logged skip, one case fewer.</summary>
             internal static bool SaveSkipped => saveSkip != null;
 
-            /// <summary>Why the scheduler case (R-T11) had no second pair of towns to run on (the search's tally); null when it ran.</summary>
+            /// <summary>Why the scheduler case (R-T11) had no second pair of towns to run on (the search's tally); null when it
+            /// ran.</summary>
             private static string secondSkip;
 
             /// <summary>R-T11 found no second pair in this world: a logged skip, one case fewer.</summary>
@@ -2973,7 +2898,8 @@ namespace LivingWorld.Testing
                 t.roadContractReserve = 0f;
                 t.roadContractMinPay = 10;
                 t.roadContractPayFactor = 0.01f;
-                // The live rigs are not controlled: what a payment gives must not reach the world the other modules read (BridgeChecks' ally transition).
+                // The live rigs are not controlled: what a payment gives must not reach the world the other modules read (BridgeChecks'
+                // ally transition).
                 t.roadContractGoodwill = 0;
                 t.roadContractFame = 0f;
             }
@@ -3012,7 +2938,8 @@ namespace LivingWorld.Testing
                     if (PairMissingIsFault) problems.Add($"roads (contracts R-T8): no pair of towns for the save case: {fixtureWhy}");
                     else
                     {
-                        // The world has no eligible pair: the save case skips (its reload checks and the count below follow); R-T11 still looks for its own second pair.
+                        // The world has no eligible pair: the save case skips (its reload checks and the count below follow); R-T11 still
+                        // looks for its own second pair.
                         saveSkip = fixtureWhy;
                         Log.Message($"{Tag}contract R-T8: SKIP no eligible pair: {fixtureWhy}");
                     }
@@ -3087,9 +3014,8 @@ namespace LivingWorld.Testing
                     Chk(bad, "R-T8", z.Open, "the tick check judged an open contract that had no new link");
                     problems.AddRange(bad);
                     zBaselined = true;
-                    // The road-complete contract is left to the component's own daily step (judged in Finish). Its payment must not reach the world: the
-                    // live goodwill and fame go off again (the BeforeSave hook put the tuning back after the save) until the rigs are disposed, the second
-                    // one made first so that it saves the real values.
+                    // The road-complete contract is left to the component's own daily step (judged in Finish); its payment must not reach
+                    // the world, so goodwill and fame go off again until the rigs are disposed.
                 }
                 // R-T11, part 2: due now, nobody calls an offer API.
                 var avoid = new HashSet<int>(Live.UsedTiles());
@@ -3098,7 +3024,8 @@ namespace LivingWorld.Testing
                 ContractFixture fw = FindContractPair(c, distinctFactions: true, avoidTiles: avoid);
                 if (fw == null)
                 {
-                    // A world with too few friendly pairs has none: R-T11 is skipped (and R-T8's repeat check still runs). A pair the search did find must never be dropped.
+                    // A world with too few friendly pairs has none: R-T11 is skipped (and R-T8's repeat check still runs). A pair the
+                    // search did find must never be dropped.
                     if (lastFound) problems.Add("roads (contracts R-T11): skipped although a pair was found");
                     else if (!lastNoEligiblePair) problems.Add($"roads (contracts R-T11): no second pair, the search rejected the pairs for a reason that is not the world's: {fixtureWhy}");
                     else
@@ -3106,8 +3033,8 @@ namespace LivingWorld.Testing
                         secondSkip = fixtureWhy;
                         Log.Message($"{Tag}contract R-T11: SKIP no eligible pair: {fixtureWhy}");
                     }
-                    // Lowering the tuning must always have a rig that puts it back on disposal (Finish); when R-T8 skipped too there is none, so
-                    // the tuning stays as it was (Controlled compares it with the run's start values).
+                    // Lowering the tuning must always have a rig that puts it back on disposal (Finish); when R-T8 skipped too there is
+                    // none, so the tuning stays as it was (Controlled compares it with the run's start values).
                     if (first != null) Lower();
                     return;
                 }
@@ -3122,7 +3049,8 @@ namespace LivingWorld.Testing
                 offered0 = RoadContracts.StatOffered;
             }
 
-            /// <summary>R-T8 after the reload: the open contract with its road laid was paid, once, by the component's own daily step.</summary>
+            /// <summary>R-T8 after the reload: the open contract with its road laid was paid, once, by the component's own daily
+            /// step.</summary>
             private static void JudgeReloaded(List<string> bad)
             {
                 RoadContract z = RoadContracts.ById(zId);
@@ -3131,11 +3059,12 @@ namespace LivingWorld.Testing
                 Chk(bad, "R-T8", z.phase == RoadContractPhase.Done && z.paid && RoadContracts.StatPaid == paid0 + 1, $"the daily step after the reload left the road-complete contract {z.phase} (paid {z.paid}, {RoadContracts.StatPaid - paid0} payments)");
                 Chk(bad, "R-T8", DoneEntries(c, z.payerTownName, z.otherTownName) == named0 + 1, "the second contract is not chronicled once");
                 Chk(bad, "R-T8", DeedsWith(c, deedText) == deeds0, "a deed was given for links no caravan is known to have made");
-                // The silver, the treasury and the drop pod are not read here: the simulation moves the treasury every day and the pod lands within the
-                // hour (R-T3 holds the debit and the pod to the exact amount).
+                // The silver, the treasury and the drop pod are not read here: the simulation moves the treasury every day and the pod
+                // lands within the hour (R-T3 holds the debit and the pod to the exact amount).
             }
 
-            /// <summary>After the R-T11 reading (a daily check may offer): one more daily check changes nothing of the paid contract.</summary>
+            /// <summary>After the R-T11 reading (a daily check may offer): one more daily check changes nothing of the paid
+            /// contract.</summary>
             private static void RepeatDaily(List<string> bad)
             {
                 RoadContract z = RoadContracts.ById(zId);
@@ -3187,11 +3116,8 @@ namespace LivingWorld.Testing
 
         // ---- Live caravans (normal plan) ----
 
-        /// <summary>
-        /// Four caravans of temporary colonists, each through the real click path (OnTargetChosen), watched hourly, each with milestones
-        /// that must be reached before its deadline: a case that cannot be set up, is lost or runs out of time fails the run (it is not a
-        /// skip). Judged cases are removed from the world at once. The cases need a run of at least four days (the halfway save is in the middle).
-        /// </summary>
+        /// <summary>Four temporary-colonist caravans through the real click path, watched hourly, milestones due before deadlines
+        /// (unset-up, lost, timed-out fail the run); judged cases removed at once; needs ≥4 days (halfway save in the middle).</summary>
         private static class Live
         {
             private sealed class Case
@@ -3255,7 +3181,8 @@ namespace LivingWorld.Testing
 
             private static string Mass(Caravan c) => $"mass {c.MassUsage:F1} of {c.MassCapacity:F1} kg";
 
-            /// <summary>For a case that ran out of time: what the walk was doing (cost of the hop, where the pather is going, how far it has to go, what stops it).</summary>
+            /// <summary>For a case that ran out of time: what the walk was doing (cost of the hop, where the pather is going, how far it
+            /// has to go, what stops it).</summary>
             private static string Diagnose(Case k, Caravan c, CompRoadBuilder comp)
             {
                 Caravan_PathFollower pather = c.pather;
@@ -3270,7 +3197,8 @@ namespace LivingWorld.Testing
                     + $"route {string.Join(">", k.route)}";
             }
 
-            /// <summary>The case is over (judged or failed): its job is cancelled and the caravan leaves the world (and the storyteller's reach).</summary>
+            /// <summary>The case is over (judged or failed): its job is cancelled and the caravan leaves the world (and the storyteller's
+            /// reach).</summary>
             private static void Retire(Case k)
             {
                 if (k.retired) return;
@@ -3298,7 +3226,8 @@ namespace LivingWorld.Testing
 
             private static bool Open(Case k) => k.verdict == null && k.problem == null;
 
-            /// <summary>Right before the halfway save: the dirt job (held at link 1) goes into its travelling phase; the waiting job must be waiting.</summary>
+            /// <summary>Right before the halfway save: the dirt job (held at link 1) goes into its travelling phase; the waiting job must
+            /// be waiting.</summary>
             public static void Notify_BeforeSave()
             {
                 if (!Applies || !LivingWorldMod.Settings.roads) return;
@@ -3400,8 +3329,8 @@ namespace LivingWorld.Testing
                 }
                 if (k == stone)
                 {
-                    // Two carriers with different kinds of block, neither enough for the whole road but together over it, and light enough
-                    // that the caravan is not immobilised by mass (a granite block weighs 1.25 kg, a pawn carries 35 kg with its meals and gear).
+                    // Two carriers with different kinds of block, neither enough for the road but together over it, light enough that the
+                    // caravan is not immobilised by mass (a granite block weighs 1.25 kg, a pawn carries 35 kg with its meals and gear).
                     int each = Tuning.T.roadStoneBlocksPerEdge * 3 / 5;
                     Give(pawns[0], ThingDefOf.BlocksGranite, each);
                     Give(pawns[1], DefDatabase<ThingDef>.GetNamed("BlocksSandstone"), each);
@@ -3481,7 +3410,8 @@ namespace LivingWorld.Testing
 
             private static bool TimedOut(Case k) => Find.TickManager.TicksGame - k.startTick > Allowance;
 
-            /// <summary>Held at link 1 until the halfway save (see <see cref="Notify_BeforeSave"/>); after the reload it must really move on.</summary>
+            /// <summary>Held at link 1 until the halfway save (see <see cref="Notify_BeforeSave"/>); after the reload it must really move
+            /// on.</summary>
             private static void UpdateDirt(Case k, Caravan c, CompRoadBuilder comp)
             {
                 if (!comp.HasJob)
@@ -3551,7 +3481,8 @@ namespace LivingWorld.Testing
                 else Pass(k, $"finished, paid {paid} blocks for {playerEdges} link(s)");
             }
 
-            /// <summary>Waits for materials before the save, still waits after the reload, then the blocks come, exactly one link is paid and the job goes on.</summary>
+            /// <summary>Waits for materials before the save, still waits after the reload, then the blocks come, exactly one link is paid
+            /// and the job goes on.</summary>
             private static void UpdateWaiting(Case k, Caravan c, CompRoadBuilder comp)
             {
                 if (!comp.HasJob)
@@ -3600,7 +3531,8 @@ namespace LivingWorld.Testing
                 else if (Find.TickManager.TicksGame - k.blocksAddedTick > Day) Fail(k, "the blocks were there for a day and no link was paid for");
             }
 
-            /// <summary>An ordinary move order ends the job at once (not at the comp's next step) and leaves the caravan its own walk.</summary>
+            /// <summary>An ordinary move order ends the job at once (not at the comp's next step) and leaves the caravan its own
+            /// walk.</summary>
             private static void UpdateOrdered(Case k, Caravan c, CompRoadBuilder comp)
             {
                 if (!comp.HasJob)
@@ -3635,7 +3567,8 @@ namespace LivingWorld.Testing
                 else Pass(k, "an ordinary move order ended the job and kept the caravan's own walk");
             }
 
-            /// <summary>End of the run: every case must have been judged; the test pace is put back and nothing is left in the world.</summary>
+            /// <summary>End of the run: every case must have been judged; the test pace is put back and nothing is left in the
+            /// world.</summary>
             public static IEnumerable<string> Finish()
             {
                 var bad = new List<string>();
@@ -3671,13 +3604,8 @@ namespace LivingWorld.Testing
         }
     }
 
-    /// <summary>
-    /// The road tests' caravans are no targets for the storyteller. Defence in depth, not the cure of the normal plan's hang (that was a
-    /// war band's interception, see <c>Interception.TryEncounter</c>): a caravan incident (meeting, demand, ambush) opens a dialog,
-    /// jumps the camera to the world view and may generate a map in a long event, none of which works in a headless run. Only
-    /// autotests, only the temporary colonists' caravans. Applied by <c>LivingWorldStartup</c> only when a test is armed (not a
-    /// <c>[HarmonyPatch]</c> class, which would be patched in every game).
-    /// </summary>
+    /// <summary>Road-test caravans get no storyteller targets — incidents open dialogs/world view and none work headless (hang: war band
+    /// interception) — applied by <c>LivingWorldStartup</c> when armed, not as <c>[HarmonyPatch]</c> (patches every game).</summary>
     public static class Patch_Storyteller_NoRoadTestCaravans
     {
         public static void Apply(Harmony harmony) =>

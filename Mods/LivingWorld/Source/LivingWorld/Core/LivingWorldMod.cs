@@ -17,16 +17,14 @@ namespace LivingWorld
     public enum WorldOverlayMode : byte { Off, Borders, WarFronts, Trade, Prosperity, Shortage, Faiths, Movement = 7 }
 
     /// <summary>
-    /// How much extra the world map draws beyond the groups and their known destinations (v0.4, roadmap item 4.2).
-    /// Display only: news, counts and the simulation never change with it. Saved as an int, so the order is a format:
-    /// append only. Current (0) is today's look, the default for configs without the key, and what the reset restores.
+    /// How much extra the world map draws beyond the groups and their known destinations. Display only: news, counts
+    /// and the simulation never change with it. Saved as an int, so the order is a format: append only.
     /// </summary>
     public enum MapDetailLevel : byte { Current, Quiet, ColonyFocused }
 
     /// <summary>
-    /// Which pair of marks the world map puts on a group (v0.5 relation markers, user decision 2026-12-19: all three
-    /// candidate styles ship as a choice). Saved as an int, so the order is a format: append only. Badges is the
-    /// default and what a config without the key reads (see <see cref="MigrateRelationMarks"/>).
+    /// Which pair of marks the world map puts on a group. Saved as an int, so the order is a format: append only.
+    /// Badges is the default and what a config without the key reads (see <see cref="MigrateRelationMarks"/>).
     /// </summary>
     public enum RelationMarkStyle : byte { Badges, Signs, Underlines, Off }
 
@@ -38,7 +36,7 @@ namespace LivingWorld
         public bool simulateWarfare = true;
         public bool allowConquest = true;
         public bool allowExpansion = true;
-        /// <summary>Frontier expeditions (Systems/Frontier.cs, F1): scouts and settler columns to far land. Experimental, off by default.</summary>
+        /// <summary>Frontier expeditions (Systems/Frontier.cs): scouts and settler columns to far land. Experimental, off by default.</summary>
         public bool frontierExpeditions = false;
         /// <summary>Factions advance in know-how (Factions/KnowHow.cs). Off freezes them: the ages already learned stay in effect, none is gained.</summary>
         public bool factionsLearn = true;
@@ -104,20 +102,16 @@ namespace LivingWorld
         public int relationMarksRaw = (int)RelationMarkStyle.Badges;
         /// <summary>The style the world-map button restores when it cycles back on: the last style that was not Off.</summary>
         public int relationMarksLastRaw = (int)RelationMarkStyle.Badges;
-        // v0.5 (user request 12-19): where the world-map overlay legends sit. Additive keys; a config without them
-        // reads the defaults (0), today's placement, so existing installs look unchanged. The offsets are from each
-        // legend's default anchor (the movement legend's top-right slot, the swatch box's top-centre slot); the
-        // movement legend's size is 0 = auto (today's fit-to-content box). Display only; clamped to the screen at draw.
+        // Where the world-map overlay legends sit. Additive keys; a config without them reads the defaults (0). The
+        // offsets are from each legend's default anchor; the movement legend's size is 0 = auto. Display only.
         /// <summary>The movement legend's drag offset from its default anchor ("legendDX"/"legendDY").</summary>
         public float legendDX, legendDY;
         /// <summary>The movement legend's player-set size ("legendW"/"legendH"); 0 = auto.</summary>
         public int legendW, legendH;
         /// <summary>The swatch box's drag offset from its default anchor ("boxDX"/"boxDY").</summary>
         public float boxDX, boxDY;
-        // v0.4 X (user decision 2026-12-18): three experimental followup displays, OFF by default. They gate only the
-        // player-facing read/display of each feature (Additive keys; a config without them reads false): the recording
-        // behind them keeps running either way, so a save's data is identical and turning a switch on later shows the
-        // history gathered so far.
+        // Three experimental followup displays, OFF by default. They gate only the player-facing read/display: the
+        // recording behind them keeps running either way, so a save's data is identical either way.
         /// <summary>Robbery reports on followed towns (Story/Follows.cs: the Region page's robbery lines).</summary>
         public bool showRobberyReports;
         /// <summary>Dated road history rows (Systems/RoadHistory.cs: the settlement tab's delivered-vs-arrivals lines).</summary>
@@ -175,8 +169,7 @@ namespace LivingWorld
         }
 
         /// <summary>The settings row: cycles the four styles in the append-only enum order. Leaving a style for Off
-        /// remembers it, like the one-click button does, so the button restores what the row last turned off
-        /// (review N14).</summary>
+        /// remembers it, like the one-click button does, so the button restores what the row last turned off.</summary>
         internal void CycleRelationMarks()
         {
             RelationMarkStyle next = (RelationMarkStyle)(((int)relationMarks + 1) % 4);
@@ -184,7 +177,7 @@ namespace LivingWorld
             relationMarks = next;
         }
 
-        /// <summary>The reset (G1): the detail back to today's look. Appearance only — no simulation setting is touched.</summary>
+        /// <summary>The reset: the detail back to today's look. Appearance only — no simulation setting is touched.</summary>
         internal void ResetMapDetail() => mapDetail = MapDetailLevel.Current;
 
         /// <summary>A non-finite or negative saved placement reads as the default (today's placement).</summary>
@@ -201,7 +194,7 @@ namespace LivingWorld
         /// <summary>True when any placement key differs from the default (today's placement): the reset button shows.</summary>
         internal bool LegendMoved => legendDX != 0f || legendDY != 0f || legendW != 0 || legendH != 0 || boxDX != 0f || boxDY != 0f;
 
-        /// <summary>The reset (G1 pattern): every legend back to today's placement. Appearance only — nothing else is touched.</summary>
+        /// <summary>The reset: every legend back to today's placement. Appearance only — nothing else is touched.</summary>
         internal void ResetLegendPlacement()
         {
             legendDX = legendDY = boxDX = boxDY = 0f;
@@ -337,7 +330,7 @@ namespace LivingWorld
 
         private static string capBuffer;
 
-        /// <summary>The settings search query (v0.5 5.5 G10): null or empty shows every row; dropped when the dialog closes.</summary>
+        /// <summary>The settings search query: null or empty shows every row; dropped when the dialog closes.</summary>
         private string settingsSearch;
 
         /// <summary>The cap after the slider was drawn at <c>min(cap, CapSliderMax)</c> and returned <paramref name="dragged"/>: unchanged unless the player moved it (a typed 450 stays 450 on a redraw).</summary>
@@ -355,9 +348,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The settings in effect: the player's, unless the current save was prepared for removing the mod. This holds from the moment a world is being
-        /// loaded or played (maps are generated in MapInitializing too), not at the main menu; the component must belong to the current world, so
-        /// one left over from a previous game never switches anything off.
+        /// The settings in effect: the player's, unless the current save was prepared for removing the mod. Holds from
+        /// the moment a world is loaded or played; the component must belong to the current world.
         /// </summary>
         public static LivingWorldSettings Settings => GameplayDisabled ? Off : stored;
 
@@ -454,9 +446,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Leaves a save that loads cleanly without the mod: world parties (our own world object class) and our letters
-        /// are removed, and this save runs with every subsystem off (other saves keep the player's settings).
-        /// Settlement data lives in fields the game ignores without the mod.
+        /// Leaves a save that loads cleanly without the mod: our world parties and letters are removed and this save
+        /// runs with every subsystem off; settlement data lives in fields the game ignores without the mod.
         /// </summary>
         public static void PrepareForRemoval()
         {
@@ -487,7 +478,7 @@ namespace LivingWorld
             HiredBands.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             RequestedTraders.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // requested caravans on the road go back to vanilla's queue
             Revenge.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
-            Frontier.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // frontier expeditions end here: parties turn back, every record and report clears (R3)
+            Frontier.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // frontier expeditions end here: parties turn back, every record and report clears
             foreach (WorldParty p in WorldParty.All.ToArray())
             {
                 try { p.Destroy(); }
@@ -530,10 +521,8 @@ namespace LivingWorld
             LivingWorldComponent.Instance.preparedForRemoval = true;
             foreach (Settlement town in Find.WorldObjects.Settlements)
                 if (town.GetComponent<CompSettlementLife>() is { } life) { life.LastTrade = null; life.recoveryTicks?.Clear(); }
-            // v0.4 G (specs/followups.md §11 G): the followup memories a prepared save must not carry, cleared alongside
-            // the last trade: the famine recoveries, the pending succession strings and the dated road history with its
-            // index. The historical facts stay: legends, the chronicle, the roads and the towns are untouched, and the
-            // prepared save writes nothing new.
+            // The followup memories a prepared save must not carry, cleared alongside the last trade: famine
+            // recoveries, pending succession strings, the dated road history. Historical facts stay untouched.
             foreach (CompSettlementLife life in LivingWorldComponent.Instance.activeSettlements)
                 if (life != null) life.recoveryTicks?.Clear();
             foreach (FactionState fs in LivingWorldComponent.Instance.factionStates)
@@ -567,9 +556,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Takes every memory whose def this mod added (<see cref="Def.modContentPack"/> is its pack: the LW_ thoughts of Defs/Thoughts) from every pawn that can be saved
-        /// (world pawns alive or dead, caravans, maps, passengers of world parties, temporary pawns), so a save loaded without the mod has no unknown ThoughtDef.
-        /// Situational thoughts are not saved, and the mod has no hediff, trait or record defs (the interactions are <see cref="RemoveOwnInteractions"/>). Returns how many memories went.
+        /// Takes every memory whose def this mod added (the LW_ thoughts of Defs/Thoughts) from every pawn that can be
+        /// saved; the mod has no hediff, trait or record defs. Returns how many went.
         /// </summary>
         internal static int RemoveOwnThoughts()
         {
@@ -590,8 +578,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Vanilla fields used by removal preparation. Held in a class of their own (initialised on first use, not with the Mod class): FieldRefAccess throws for a
-        /// field a game patch renamed, and that must break the removal only, not the mod.
+        /// Vanilla fields used by removal preparation, in a class of their own (initialised on first use): FieldRefAccess
+        /// throws for a field a game patch renamed, and that must break the removal only, not the mod.
         /// </summary>
         private static class RemovalAccess
         {
@@ -604,8 +592,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Takes the mod's interactions (the world talk and the visitors' news, <see cref="InteractionDef"/>s of its pack) out of what is saved: the play log entries of them and the last
-        /// interaction a pawn remembers (null is its state before any), since a save loaded without the mod has no such InteractionDef. Returns how many went.
+        /// Takes the mod's interactions out of what is saved (play log entries and the last interaction a pawn remembers),
+        /// since a save loaded without the mod has no such InteractionDef. Returns how many went.
         /// </summary>
         internal static int RemoveOwnInteractions()
         {
@@ -641,8 +629,8 @@ namespace LivingWorld
             foreach (var row in rows)
             {
                 row.Draw(row.Text);
-                // v0.5 5.5 SS2 (G11): a stored option whose gate is closed says why (existing capability checks only),
-                // and what the player stored behind it. The rows keep their bindings: sorting moves the whole row.
+                // A stored option whose gate is closed says why (existing capability checks only), and what the
+                // player stored behind it. The rows keep their bindings: sorting moves the whole row.
                 string reason = SettingsSearch.ReasonText(row.Key, Stored, ideology, biotech, classic);
                 string stored = SettingsSearch.StoredChoice(row.Key, Stored, ideology, biotech, classic);
                 if (reason != null || stored != null)
@@ -670,15 +658,14 @@ namespace LivingWorld
                 Color color = GUI.color;
                 GUI.color = Color.gray;
                 list.Label(label, tooltip: tip);
-                // v0.5 5.5 fix R4: the reason is drawn inside the rectangle the slider reserves (the same height as
-                // Listing_Standard.Slider, without its input handler), so the next row keeps its position when the
-                // camps are toggled (specs/settings-sort-bandits.md:93 equal-height requirement).
+                // The reason is drawn inside the rectangle the slider reserves (the same height as
+                // Listing_Standard.Slider, without its input handler), so the next row keeps its position when the camps are toggled.
                 string reason = SettingsSearch.ReasonText("LW_Settings_BanditCampFrequency", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
                 Rect sliderRect = list.GetRect(22f); // the space a Listing_Standard.Slider would take, reserved either way
                 if (reason != null)
                 {
                     Text.Font = GameFont.Tiny;
-                    // Fix N6: measure the reason against the reserved rectangle — a translation that wraps is
+                    // Measure the reason against the reserved rectangle — a translation that wraps is
                     // truncated with an ellipsis (full text on the tooltip), never overflowed into the next row.
                     string fitted = FitReason(reason, sliderRect);
                     Widgets.Label(sliderRect, fitted);
@@ -697,7 +684,7 @@ namespace LivingWorld
         private static string fitReasonCached, fitReasonFitted;
         private static float fitReasonWidth = -1f;
 
-        /// <summary>Fix F2: a clean redraw passes the same cached reason instance at the same width — return the
+        /// <summary>A clean redraw passes the same cached reason instance at the same width — return the
         /// fitted text without re-splitting and re-measuring it.</summary>
         internal static string FitReason(string reason, Rect rect)
         {
@@ -709,7 +696,7 @@ namespace LivingWorld
             return fitted;
         }
 
-        /// <summary>Fix N6: the reason must not overflow the rectangle it is drawn in (22 px at Tiny font): measure
+        /// <summary>The reason must not overflow the rectangle it is drawn in (22 px at Tiny font): measure
         /// with the drawn font and truncate at a word boundary with an ellipsis when a translation wraps past it; the
         /// caller carries the full text on the tooltip. The font must already be set (the draw sets Tiny first).</summary>
         private static string FitReasonMeasured(string reason, Rect rect)
@@ -773,10 +760,10 @@ namespace LivingWorld
                 GUI.color = Color.white;
                 list.Gap();
             }
-            // v0.5 5.5 SS3 (I13): with no conflict line the cached adapter status proves no conflict; one calm line says so.
+            // With no conflict line the cached adapter status proves no conflict; one calm line says so.
             string integration = SettingsSearch.IntegrationNote(conflicts);
             if (integration != null) list.Label(integration);
-            // v0.5 5.5 SS1 (G10): search over the translated labels; the index is cached by language and binding.
+            // Search over the translated labels; the index is cached by language and binding.
             string query = settingsSearch;
             string typed = list.TextEntryLabeled("LW_Settings_Search".Translate(), query ?? string.Empty);
             if (typed != (query ?? string.Empty)) settingsSearch = typed;
@@ -788,7 +775,7 @@ namespace LivingWorld
             }
             bool filtering = !query.NullOrEmpty();
             int matched = filtering ? SettingsSearch.MatchCount(query) : -1;
-            // Fix F2: the matched keys come from the cached single match pass (one pass per search revision +
+            // The matched keys come from the cached single match pass (one pass per search revision +
             // language); the draw loop indexes the set instead of re-running a capturing lookup per row.
             var matchedKeys = filtering ? SettingsSearch.MatchedKeys(query) : null;
             if (filtering && matched == 0) list.Label(SettingsSearch.NoneText(query));
@@ -902,7 +889,7 @@ namespace LivingWorld
             {
                 list.Label("LW_Settings_DigestDays".Translate(s.digestDays));
                 s.digestDays = (int)list.Slider(s.digestDays, 1, 15);
-                // v0.5 5.5 SS2 (G11): the digest days are stored but inert while letters are off.
+                // The digest days are stored but inert while letters are off.
                 string digestReason = SettingsSearch.ReasonText("LW_Settings_DigestDays", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
                 if (digestReason != null)
                 {
@@ -919,9 +906,8 @@ namespace LivingWorld
                 if (list.ButtonTextLabeled("LW_Settings_ShowBorders".Translate(), WorldOverlay.ModeLabel(s.overlayMode, s.overlayMode == WorldOverlayMode.Shortage ? WorldOverlay.ShortageCommodity : null).CapitalizeFirst()))
                     Find.WindowStack.Add(new FloatMenu(WorldOverlay.MenuOptions()));
             }
-            // v0.4, roadmap item 4.2: map detail, beside the overlay row (the world-view button is not moved, G12). Display only;
-            // the label states the impact (G3), Current is today's look and the reset target (G1: appearance only, never the simulation).
-            // The selector keeps its place under search (5.5 risk: keep the existing map selector).
+            // Map detail, beside the overlay row. Display only; the label states the impact, Current is today's
+            // look and the reset target (appearance only, never the simulation).
             if (SettingsSearch.Shown("LW_Settings_MapDetail", query))
             {
                 if (list.ButtonTextLabeled("LW_Settings_MapDetail".Translate(), ("LW_MapDetail_" + s.mapDetail).Translate(), tooltip: "LW_Settings_MapDetailDesc".Translate()))
@@ -929,13 +915,13 @@ namespace LivingWorld
                 if (s.mapDetail != MapDetailLevel.Current && list.ButtonText("LW_Settings_MapDetailReset".Translate()))
                     s.ResetMapDetail();
             }
-            // v0.5 relation markers (user decision 2026-12-19): which pair of marks the world map puts on a group.
-            // Display only; the world-map button beside the overlay picker cycles the same stored value.
+            // Which pair of marks the world map puts on a group. Display only; the world-map button beside the
+            // overlay picker cycles the same stored value.
             if (SettingsSearch.Shown("LW_Settings_RelationMarks", query)
                 && list.ButtonTextLabeled("LW_Settings_RelationMarks".Translate(), ("LW_RelationMarks_" + s.relationMarks).Translate(),
                 tooltip: "LW_Settings_RelationMarksDesc".Translate()))
                 s.CycleRelationMarks();
-            // v0.5: the legends' placement back to today's (shown only while a legend was moved or resized).
+            // The legends' placement back to today's (shown only while a legend was moved or resized).
             if (s.LegendMoved && SettingsSearch.Shown("LW_Settings_LegendReset", query) && list.ButtonText("LW_Settings_LegendReset".Translate()))
                 s.ResetLegendPlacement();
             list.Gap();
@@ -989,8 +975,8 @@ namespace LivingWorld
             if (SettingsSearch.Shown("LW_Settings_NpcVisitors", query))
             {
                 list.CheckboxLabeled("LW_Settings_NpcVisitors".Translate(), ref s.npcVisitors, "LW_Settings_NpcVisitorsDesc".Translate());
-                // v0.5 5.5 fix F3: the visit launches check economy and world parties themselves (NpcVisits.cs:63-71
-                // GatesOpen, PartyBudget.cs:65-68 CanLaunchPeaceful); the directly drawn visitor row says so too.
+                // The visit launches check economy and world parties themselves (NpcVisits.GatesOpen,
+                // PartyBudget.CanLaunchPeaceful); the directly drawn visitor row says so too.
                 string visitReason = SettingsSearch.ReasonText("LW_Settings_NpcVisitors", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
                 string visitStored = SettingsSearch.StoredChoice("LW_Settings_NpcVisitors", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
                 if (visitReason != null || visitStored != null)
@@ -1019,7 +1005,7 @@ namespace LivingWorld
                 list.Label("LW_Settings_MerchantHours".Translate(Mathf.RoundToInt(s.merchantMaxHours)));
                 s.merchantMaxHours = Mathf.Round(list.Slider(s.merchantMaxHours, 6f, 120f));
             }
-            // v0.4 X: the experimental followup displays, sorted like the other groups; each description states the
+            // The experimental followup displays, sorted like the other groups; each description states the
             // experimental, off-by-default status. Display only — the recording behind them never changes with them.
             list.Gap();
             list.Label("LW_Settings_Experimental".Translate());

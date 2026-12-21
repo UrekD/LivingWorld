@@ -11,12 +11,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// The faith map (Ideology only, specs/dlc.md §5a). Each simulated town keeps a mix of ideoligions (<see cref="CompSettlementLife.faithKeys"/>:
-    /// ideo load ids, shares summing to 1). The owner's faith pulls it, neighbouring towns and trade carry other faiths in, a conqueror's faith takes
-    /// a part of a captured town. A faction's mix is the population-weighted sum of its towns'. The mixes colour a world overlay, change the unrest
-    /// of towns that mostly follow another faith, and the drift between two factions (<see cref="PairDrift"/>).
-    /// Nothing here runs unless <see cref="Dlc.Faiths"/>: no vanilla ideo is created, changed or removed, no RNG is drawn, and only our own comp
-    /// fields are written. The player's colony is not a town and has no mix.
+    /// The faith map (Ideology only): each simulated town keeps a mix of ideoligions; the owner's faith pulls it, neighbours
+    /// and trade carry others in, a conqueror takes a part. Nothing runs unless Dlc.Faiths: no vanilla ideo is touched, no RNG drawn.
     /// </summary>
     public static class Faiths
     {
@@ -139,9 +135,8 @@ namespace LivingWorld
         // ---- Ideos by key ----
 
         /// <summary>
-        /// Rebuilds the key tables when the day (or the world) changed, and clears the derived caches every few days. The tables are a snapshot of the day:
-        /// an ideo made or queued for removal during the day is only seen from the next one (D1 only reads, so that is harmless; a step that writes to a
-        /// vanilla ideo list must re-check the live lists itself).
+        /// Rebuilds the key tables when the day (or the world) changed, and clears the derived caches every few days. The
+        /// tables are a day's snapshot: a step that writes to a vanilla ideo list must re-check the live lists itself.
         /// </summary>
         private static void EnsureFresh()
         {
@@ -190,8 +185,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// A faction is about to hold the ideo: false when the manager no longer has it (nothing to give), otherwise true after taking it off the removal
-        /// queue (the manager queued it when nobody held it; vanilla's check would refuse it now, and its next tick would remove it from under the holder).
+        /// A faction is about to hold the ideo: false when the manager no longer has it, otherwise true after taking it off
+        /// the removal queue (vanilla's check would refuse it now, and its next tick would remove it from under the holder).
         /// </summary>
         internal static bool Claim(Ideo ideo)
         {
@@ -332,8 +327,8 @@ namespace LivingWorld
         // ---- The daily step ----
 
         /// <summary>
-        /// Staggered by the day: a fraction (1 / faithStepDays) of the towns, then of the factions, steps each simulated day. Exceptions in one
-        /// town are caught (the town skips its step) and logged once per day.
+        /// Staggered by the day: a fraction (1 / faithStepDays) of the towns, then of the factions, steps each day. A town
+        /// whose step throws skips it and is logged once per day.
         /// </summary>
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {

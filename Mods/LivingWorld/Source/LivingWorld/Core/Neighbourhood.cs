@@ -36,8 +36,7 @@ namespace LivingWorld
         public static float Radius(PlanetTile home, float baseRange) => Mathf.Max(baseRange, Mathf.Min(MaxRadius, Reach(home)));
 
         /// <summary>
-        /// <see cref="Radius"/> for a page or tab: the same value, but a stale cache is not refreshed. The simulation reads the cache, so a UI call must not stamp it with the moment
-        /// a window happened to be open.
+        /// <see cref="Radius"/> for a page or tab: the same value, but a stale cache is not refreshed — the simulation reads the cache, so a UI call must not stamp it.
         /// </summary>
         public static float RadiusNoStore(PlanetTile home, float baseRange) => Mathf.Max(baseRange, Mathf.Min(MaxRadius, ReachNoStore(home)));
 

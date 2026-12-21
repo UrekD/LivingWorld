@@ -334,10 +334,8 @@ namespace LivingWorld.Testing
             available(selection, ref visible);
             var rows = new List<string>();
             ReadRoadRows()(selection, rows);
-            // 5.4 (review 08, N3a): the upkeep line is an added feature line per visible link, and it appears only when
-            // the upkeep carries a fact the link line itself does not (WITab_LocalTraces.DistinctFact). Where it does
-            // appear it must sit directly under that link's own line; where it does not, a second line would only repeat
-            // line 1 (RI5 and the tour carry the positive witness that a distinct fact does render).
+            // The upkeep line renders only when it carries a fact the link line does not (WITab_LocalTraces.DistinctFact),
+            // and then must sit directly under that link's own line.
             RoadState inspectionLedger = selection.Component.roadState;
             var rendered = new List<string>(rows);
             var upkeep = new List<string>();

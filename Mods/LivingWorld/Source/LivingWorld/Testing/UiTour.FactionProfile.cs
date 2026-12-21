@@ -8,11 +8,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// The faction card and the readable war reasons on the tour (specs/faction-card.md §9): the card of a live faction staged with a break-away origin, two successions (one a new house
-    /// after a fall), a war with a grudge cause and a war that ended, and the Wars page row with that cause. The fixture is injected while the window draws, never left in the world.
-    /// LIVINGWORLD_TOUR_PROFILE_ONLY=1 trims the tour to the map step and these.
-    /// </summary>
+    /// <summary>Tours the faction card and readable war reasons (specs/faction-card.md §9); the staged fixture is injected only while the
+    /// window draws, and LIVINGWORLD_TOUR_PROFILE_ONLY=1 trims the tour to these steps.</summary>
     public static partial class UiTour
     {
         private const string ProfileStep = "faction-profile", ProfileWarsStep = ProfileStep + "-wars", ReasonsStep = "war-reasons";
@@ -57,7 +54,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The staged records, on real factions: the busiest live one is the subject. Null (a loud skip) when the world has no three live factions.</summary>
+        /// <summary>The staged records, on real factions: the busiest live one is the subject; null (a loud skip) when the world has no
+        /// three live factions.</summary>
         private static ProfileFixture StageProfile(LivingWorldComponent comp)
         {
             var strengths = ChroniclePage.LiveSettlements().ToLookup(town => town.Settlement.Faction, town => town.garrison);
@@ -144,7 +142,6 @@ namespace LivingWorld.Testing
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             Find.WindowStack.Add(window);
             if (toEnd) window.ScrollToEnd();
-            // The rows of the card the shot must show: the origin and a succession with its how at the top; the war and its cause at the end.
             ExpectTraceRepaint(window, rows => toEnd
                 ? rows.Any(r => r.Contains(fx.cause, StringComparison.OrdinalIgnoreCase)) && rows.Any(r => r.StartsWith("Against ", StringComparison.Ordinal))
                 : rows.Contains(fx.origin) && rows.Any(r => r.Contains("(new house, after the fall of Ashford)")) && rows.Any(r => r.StartsWith("Foremost enemy: ", StringComparison.Ordinal)));
@@ -194,7 +191,8 @@ namespace LivingWorld.Testing
             ExpectTraceRepaint(preview, rows => rows.Count >= 1 && rows[0].StartsWith(Page_Wars.CauseText(fx.wars[0]) + " · ", StringComparison.Ordinal));
         }
 
-        /// <summary>The real controls lead here too: the Factions row's Profile button opens the staged card, and the guard closes a stale one.</summary>
+        /// <summary>The real controls lead here too: the Factions row's Profile button opens the staged card, and the guard closes a stale
+        /// one.</summary>
         private static void ExerciseRealControls(LivingWorldComponent comp, ProfileFixture fx)
         {
             var tabButton = DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle");
@@ -230,7 +228,8 @@ namespace LivingWorld.Testing
             foreach (var w in Find.WindowStack.Windows.OfType<Dialog_FactionProfile>().ToList()) Find.WindowStack.TryRemove(w, doCloseSound: false);
         }
 
-        /// <summary>Records the widgets a headless paint draws (the TownsGui/DeskGui pattern) so a check or the tour can click what a player clicks.</summary>
+        /// <summary>Records the widgets a headless paint draws (the TownsGui/DeskGui pattern) so a check or the tour can click what a
+        /// player clicks.</summary>
         internal sealed class ProfileGuiSpy : IDisposable
         {
             private static readonly System.Reflection.MethodInfo ButtonMethod = AccessTools.Method(typeof(Verse.Widgets), nameof(Verse.Widgets.ButtonText),
@@ -277,8 +276,8 @@ namespace LivingWorld.Testing
                 finally { observing = null; Event.current = saved; }
             }
 
-            /// <summary>The row a widget belongs to: the events since the menu section that contains it. A control is only
-            /// ever matched inside its own row, so a name of another row can never lend its button.</summary>
+            /// <summary>The row a widget belongs to (events since the containing menu section): a control is only ever matched inside its
+            /// own row, so a name of another row can never lend its button.</summary>
             private int RowOf(int i)
             {
                 for (int j = i; j >= 0; j--)
@@ -308,9 +307,8 @@ namespace LivingWorld.Testing
                 return null;
             }
 
-            /// <summary>The invisible button covering the name label <paramref name="name"/> of its row (a Wars row's
-            /// name): a name button is matched where it overlaps its own label, so an inert faction's row never lends
-            /// a neighbour's button.</summary>
+            /// <summary>The invisible button covering the row's name label: matched where it overlaps its own label, so an inert
+            /// faction's row never lends a neighbour's button.</summary>
             internal Rect? InvisibleAfter(string name)
             {
                 for (int i = 0; i < Events.Count; i++)

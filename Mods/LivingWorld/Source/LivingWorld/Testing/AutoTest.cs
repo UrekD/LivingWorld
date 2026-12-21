@@ -989,6 +989,14 @@ namespace LivingWorld.Testing
                 Log.Message("[LivingWorld:test] upstream (Hospitality GiveItems destroys an indestructible item): " + text);
                 return;
             }
+            // Vanilla joy loop: an Ingest job for a dropped beer fails its toil and the joy giver re-issues it in the
+            // same tick; BeerJoyLoop matches the exact shape and the vanilla recursion, with no Living World frame of ours inside.
+            if (Patch_Log_Error_Count.BeerJoyLoop(text))
+            {
+                lock (AutoTest.CountLock) AutoTest.UpstreamErrorCount++;
+                Log.Message("[LivingWorld:test] upstream (vanilla joy loop re-tries an unreachable beer): " + (text.Length > 160 ? text.Substring(0, 160) : text));
+                return;
+            }
             // Vanilla backstory gaps: some pawn kinds have no shuffled backstory for their faction; vanilla picks a random one.
             if (text.StartsWith("No shuffled Adulthood found") || text.StartsWith("No shuffled Childhood found"))
             {
@@ -1030,6 +1038,62 @@ namespace LivingWorld.Testing
                 AutoTest.ErrorCount++;
                 if (AutoTest.FirstErrors.Count < 5) AutoTest.FirstErrors.Add(text.Length > 300 ? text.Substring(0, 300) : text);
             }
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex BeerJoyLoopHead = new(@"^.* started 10 jobs in one tick\. newJob=Ingest \(Job_(\d+)\) A = Thing_Beer(\d+) jobGiver=RimWorld\.JobGiver_(?:IdleJoy|GetJoy\w*) jobList=", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex BeerJoyLoopList = new(@"^[\s]*(?:\(Ingest \(Job_\d+\) A = Thing_Beer\d+\)[\s]*)+$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex BeerJoyLoopEntry = new(@"\(Ingest \(Job_(\d+)\) A = Thing_Beer(\d+)\)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>The beer joy loop and nothing else: one thing across newJob and the whole list, and the vanilla toil-fail recursion below the harness frames.</summary>
+        internal static bool BeerJoyLoop(string text) => BeerJoyLoop(text, System.Environment.StackTrace);
+
+        // The stack is a parameter so the classifier can be checked offline against logged evidence stacks.
+        internal static bool BeerJoyLoop(string text, string stack)
+        {
+            int cut = text.IndexOf("jobList=", StringComparison.Ordinal);
+            if (cut < 0) return false;
+            System.Text.RegularExpressions.Match head = BeerJoyLoopHead.Match(text.Substring(0, cut + 8));
+            if (!head.Success) return false;
+            string list = text.Substring(cut + 8);
+            if (!BeerJoyLoopList.IsMatch(list)) return false;
+            System.Text.RegularExpressions.MatchCollection entries = BeerJoyLoopEntry.Matches(list);
+            // The overflow log lists every job given this tick: the ten before the overflowing one plus it, all on one thing.
+            if (entries.Count != 11) return false;
+            string thingId = head.Groups[2].Value;
+            foreach (System.Text.RegularExpressions.Match e in entries) if (e.Groups[2].Value != thingId) return false;
+            System.Text.RegularExpressions.Match last = entries[entries.Count - 1];
+            if (last.Groups[1].Value != head.Groups[1].Value) return false; // vanilla appends the overflowing job, so it is the last listed
+            return BeerJoyLoopStack(stack);
+        }
+
+        /// <summary>The five toil-fail frames of one loop pass, in stack order; two passes prove the recursion is looping.</summary>
+        private static readonly string[] BeerJoyLoopCycle = { "TryFindAndStartJob", "EndCurrentJob", "EndJobWith", "CheckCurrentToilEndOrFail", "TryActuallyStartNextToil" };
+
+        private static bool BeerJoyLoopStack(string stack)
+        {
+            List<string> vanilla = new List<string>();
+            foreach (string line in stack.Split('\n'))
+            {
+                string l = line.TrimStart();
+                if (!l.StartsWith("at ", StringComparison.Ordinal)) continue;
+                // Harness frames only: the counting postfix and this filter, the tick driver that runs the game, and the
+                // Harmony wrapper of the test-only StartJob finalizer; any other Living World frame makes the loop ours.
+                if (l.Contains("LivingWorld.Testing.Patch_Log_Error_Count.") || l.Contains("LivingWorld.Testing.AutoTest.TickFrame(")
+                    || l.Contains("LivingWorld.Testing.AutoTest.Update(") || l.Contains("LivingWorld.Testing.Patch_Root_Update_AutoTest.Postfix(")
+                    || l.Contains("Pawn_JobTracker.StartJob_Patch")) continue;
+                if (l.IndexOf("livingworld", StringComparison.OrdinalIgnoreCase) >= 0) return false; // a gameplay frame of ours inside the loop
+                int open = l.IndexOf('(');
+                int dot = l.LastIndexOf('.', open < 0 ? l.Length : open);
+                vanilla.Add(l.Substring(dot + 1, (open < 0 ? l.Length : open) - dot - 1));
+            }
+            int start = vanilla.IndexOf("TryStartErrorRecoverJob");
+            if (start < 0) return false;
+            for (int rep = 0; rep < 2; rep++)
+            {
+                int at = start + 1 + rep * BeerJoyLoopCycle.Length;
+                for (int k = 0; k < BeerJoyLoopCycle.Length; k++) if (at + k >= vanilla.Count || vanilla[at + k] != BeerJoyLoopCycle[k]) return false;
+            }
+            return true;
         }
     }
 }

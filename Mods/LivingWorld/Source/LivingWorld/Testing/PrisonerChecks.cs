@@ -8,11 +8,7 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Plan "prisoners": three captives of a hostile faction. One is ransomed (offer letter, accept: silver in, captive
-    /// gone home), one dies in captivity (grudge, chronicle, the town's visitors will hold it against the colony), one is
-    /// set free (chronicle, kind words at home).
-    /// </summary>
+    /// <summary>Plan "prisoners": three captives of a hostile faction — one ransomed, one dies in captivity, one set free.</summary>
     public static partial class PrisonerChecks
     {
         private static readonly List<string> problems = new List<string>();
@@ -31,8 +27,7 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan != "prisoners") return;
             AutoTest.OnBegin.Add(() => CustodyChecks(saving: false));
             AutoTest.OnBegin.Add(Run);
-            // Generating the custody colonists recomputes the player's primary ideology.
-            // Snapshot the actual save state, including all the prisoners fixtures, in WorldChecks.
+            // First: generating the custody colonists recomputes the player's primary ideology, so WorldChecks snapshots after.
             AutoTest.BeforeSave.InsertRange(0, new Action[]
             {
                 () =>
@@ -479,7 +474,6 @@ namespace LivingWorld.Testing
             fs.treasury = System.Math.Max(fs.treasury, 5000f);
             Pawn ransomed = Capture(f, map), dying = Capture(f, map), freed = Capture(f, map);
             if (comp.prisoners.Count != 3) problems.Add($"captives recorded: {comp.prisoners.Count} of 3");
-            // Ransom: offered now, accepted.
             Prisoners.TestOfferNow = true;
             int letters = Find.LetterStack.LettersListForReading.Count;
             Prisoners.DailyCheck(comp);
@@ -493,11 +487,9 @@ namespace LivingWorld.Testing
                 Log.Message($"[LivingWorld:test] prisoners: ransom {offer.amount} for {ransomed.LabelShort}: silver {silverBefore}->{Demands.ColonySilver(map)}, prisoner={ransomed.IsPrisonerOfColony} spawned={ransomed.Spawned}");
                 if (Demands.ColonySilver(map) != silverBefore + offer.amount || ransomed.IsPrisonerOfColony || ransomed.Spawned) problems.Add("ransom: silver or release wrong");
             }
-            // Dies in captivity.
             float grudge = Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
             int chronicle = comp.chronicle.Count;
             dying.Kill(null);
-            // Set free.
             freed.guest.SetGuestStatus(null);
             Prisoners.DailyCheck(comp);
             float grudgeAfter = Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
@@ -505,7 +497,6 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:test] prisoners: grudge {grudge:F0}->{grudgeAfter:F0}, chronicle +{comp.chronicle.Count - chronicle}, records left {comp.prisoners.Count}");
             if (comp.chronicle.Count - chronicle < 2) problems.Add("death in captivity and release not both chronicled");
             if (comp.prisoners.Count != 0) problems.Add($"{comp.prisoners.Count} prisoner records left");
-            // The town now has news of the colony's captives for its visitors.
             int towns = comp.activeSettlements.Count(s => s.captiveNews != CaptiveNews.None);
             if (towns == 0) problems.Add("no town heard of its captives");
             FreedReturns(comp, map, freed, f);
@@ -520,9 +511,8 @@ namespace LivingWorld.Testing
             WarDeadChecks(comp, map);
         }
 
-        /// <summary>
-        /// The colony's raid on a town map (V8) is a story its visitors tell, for a fortnight; not for a town the colony holds as a tributary.
-        /// </summary>
+        /// <summary>The colony's raid on a town map is a story its visitors tell for a fortnight; not for a town held as a
+        /// tributary.</summary>
         private static void RaidStoryChecks(LivingWorldComponent comp)
         {
             CompSettlementLife life = comp.activeSettlements.FirstOrDefault(c => c.Active && c.Settlement.Faction != null && !c.Settlement.Faction.IsPlayer && Tributaries.RecordFor(c.Settlement.ID) == null);
@@ -565,7 +555,7 @@ namespace LivingWorld.Testing
             int warBands = Bridge.StatWarBands, retired = Careers.StatRetired, renowned = Careers.StatRenowned, silver = Careers.StatPrinceSilver;
             try
             {
-                // DailyCheck and the figure cap must act only on these fixtures.
+                // Figure cap and DailyCheck must act only on these fixtures.
                 comp.figures = new List<Figure>();
                 LivingWorldMod.Settings.figures = true;
                 CheckCareers(comp, map, f);
@@ -621,7 +611,6 @@ namespace LivingWorld.Testing
             if (m.status != FigureStatus.Retired || heir == null || heir.successorOf != m.id) problems.Add("careers: the old merchant did not retire to a successor");
             else if (heir.pawn.GetFather() != old && heir.pawn.GetMother() != old) problems.Add("careers: the successor is not the old merchant's child");
             if (!Figures.ShouldKeep(old)) problems.Add("careers: the retired merchant is not kept for their heir");
-            // A merchant prince brings a heavier purse when leading their caravan in.
             Figure prince = Figures.FindFor(town.ID, FigureRole.Merchant);
             if (prince != null && map != null)
             {
@@ -639,12 +628,11 @@ namespace LivingWorld.Testing
             }
             DreadCareerCheck(comp, map, f);
 
-            // Vanilla must not reuse a retired parent as some group's random pawn.
             var isValid = HarmonyLib.AccessTools.Method(typeof(PawnGenerator), "IsValidCandidateToRedress");
             bool reusable = (bool)isValid.Invoke(null, new object[] { old, new PawnGenerationRequest(old.kindDef, f) });
             Log.Message($"[LivingWorld:test] careers: retired parent reusable by vanilla = {reusable}");
             if (reusable) problems.Add("careers: vanilla may reuse a retired parent as a random pawn");
-            // With notable people off, nobody retires (no heir could be registered): the figure carries on unchanged.
+            // Figures off: nobody retires, since no heir could be registered.
             Settlement town3 = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Faction == f && Figures.FindFor(x.ID, FigureRole.Merchant) == null && x != town);
             if (town3 != null)
             {
@@ -664,7 +652,7 @@ namespace LivingWorld.Testing
                 }
             }
             else FixtureSkip("careers retirement with figures off:", "no second town for a merchant");
-            // Retiring with the list full: the retiree (the heir's parent) must survive the pruning that registering the heir does.
+            // At the figure cap: retiring must not prune the retiree (the heir's parent).
             var request2 = new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, fixedBiologicalAge: 70f, fixedChronologicalAge: 70f);
             Settlement town2 = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Faction == f && x != town && Figures.FindFor(x.ID, FigureRole.Warlord) == null);
             if (town2 != null)
@@ -681,7 +669,6 @@ namespace LivingWorld.Testing
                 }
                 Figure heir2 = Careers.Retire(comp, w);
                 bool kept = comp.figures.Contains(w);
-                // Several at once at the cap: every successor's parent must still be a registered figure.
                 Careers.TestRetireNow = true;
                 Careers.DailyCheck(comp);
                 foreach (Figure x in comp.figures)
@@ -786,11 +773,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// Blood feuds: a colonist slays a warlord, the warlord's child swears to kill them; the avenger downed by that
-        /// colonist bleeds out on the map, which ends it (and the town swears no new feud for a while); a second feud
-        /// ends with the avenger's revenge on another colonist.
-        /// </summary>
+        /// <summary>Blood feuds: an avenger sworn on the slayer ends by bleeding out on the map, a second by revenge, a third settled
+        /// with a blood price.</summary>
         private static void FeudChecks(LivingWorldComponent comp, Map map, Faction f)
         {
             Settlement home = Find.WorldObjects.Settlements.FirstOrDefault(s => s.Faction == f);
@@ -810,12 +794,11 @@ namespace LivingWorld.Testing
                 if (!avenger.heirOfFallen) problems.Add("feud: an old warlord's avenger is not their child");
                 if (!LWThoughtDefOf.LW_MarkedForVengeance.Worker.CurrentState(slayer).Active && !slayer.story.traits.HasTrait(TraitDefOf.Psychopath))
                     problems.Add("feud: the slayer does not feel marked for vengeance");
-                // The colony talks about it, the hunted one most.
                 InteractionDef talk = DefDatabase<InteractionDef>.GetNamed("LW_TalkFeud");
                 float hunted = talk.Worker.RandomSelectionWeight(slayer, second), other = talk.Worker.RandomSelectionWeight(second, slayer);
                 Log.Message($"[LivingWorld:test] feud: talk weight hunted {hunted:F2}, other {other:F2}");
                 if (other <= 0f || hunted <= other) problems.Add("feud: the colony does not talk about the feud (the hunted one most)");
-                // Downed by the slayer on the colony's map, then bleeds out (no instigator): the feud ends.
+                // Downed by the slayer, then bleeds out (Kill with no instigator): the feud ends.
                 int ended = Feuds.StatEnded;
                 if (!CellFinder.TryFindRandomEdgeCellWith(c => c.Standable(map), map, 0f, out IntVec3 cell)) cell = map.Center;
                 if (Find.WorldPawns.Contains(avenger.pawn)) Find.WorldPawns.RemovePawn(avenger.pawn);
@@ -825,12 +808,11 @@ namespace LivingWorld.Testing
                 if (Feuds.StatEnded != ended + 1) problems.Add("feud: the avenger bleeding out after the slayer downed them did not end the feud");
                 if (!Legends.Of(comp, slayer).Any(d => d.text.Contains(avenger.name))) problems.Add("feud: no deed for ending it");
                 if (slayer.needs?.mood != null && !slayer.needs.mood.thoughts.memories.Memories.Any(m => m.def == LWThoughtDefOf.LW_FeudOver)) problems.Add("feud: no relief when it ended");
-                // The town has had enough: its next warlord slain by the colony swears no new feud yet.
+                // A just-ended feud suppresses the town's next oath.
                 int sworn = Feuds.StatSworn;
                 Swear(home, slayer, 52f, out _);
                 if (Feuds.StatSworn != sworn) problems.Add("feud: a new feud right after one ended");
             }
-            // A second feud ends with the avenger's revenge.
             Figure avenger2 = Swear(home2, second, 30f, out _);
             if (avenger2 == null || avenger2.nemesis != second) problems.Add("feud: no second avenger");
             else
@@ -845,7 +827,6 @@ namespace LivingWorld.Testing
             FeudReturnAndCapture(comp, map, f, home, slayer);
             FeudConqueredHome(comp, f, slayer);
             BleedOutCheck(comp, f);
-            // A third feud is settled with a blood price carried by an envoy.
             Settlement home3 = Find.WorldObjects.Settlements.FirstOrDefault(x => x != home && x != home2 && x.Faction != null && !x.Faction.IsPlayer && x.Faction.def.humanlikeFaction
                                                                                && !x.Faction.Hidden && PlayerDiplomacy.CannotSend(x.Faction) == null);
             Figure avenger3 = home3 == null ? null : Swear(home3, slayer, 30f, out _);
@@ -987,7 +968,6 @@ namespace LivingWorld.Testing
             Feuds.DailyCheck(comp);
             Log.Message($"[LivingWorld:test] feud: {a.name} returns={a.feudReturns}, pending revenge={comp.revenge.Count} (open={a.FeudOpen} alive={a.Alive} hostile={f.HostileTo(Faction.OfPlayer)} defeated={f.defeated} sworn={a.swornTick} now={Find.TickManager.TicksGame} nemesisFaction={a.nemesis?.Faction?.Name})");
             if (a.feudReturns != 1 || comp.revenge.Count != 1) problems.Add("feud: an open feud did not bring the avenger back");
-            // Hunting: on the map with their nemesis, the avenger's combat AI keeps the nemesis as its target.
             if (Find.WorldPawns.Contains(a.pawn)) Find.WorldPawns.RemovePawn(a.pawn);
             if (!CellFinder.TryFindRandomCellNear(map.Center, map, 12, c => c.Standable(map), out IntVec3 at)) at = map.Center;
             GenSpawn.Spawn(a.pawn, at, map);
@@ -996,13 +976,11 @@ namespace LivingWorld.Testing
             Patch_AIFightEnemy_UpdateEnemyTarget_Feuds.Postfix(a.pawn);
             Log.Message($"[LivingWorld:test] feud: hunting target {a.pawn.mindState.enemyTarget?.LabelShort} (nemesis {slayer.LabelShort})");
             if (a.pawn.mindState.enemyTarget != slayer) problems.Add("feud: the avenger does not target the slayer");
-            // Breaking off (exit duty): the hunt must not keep them on the map.
             a.pawn.mindState.enemyTarget = null;
             a.pawn.mindState.duty = new Verse.AI.PawnDuty(DutyDefOf.ExitMapBestAndDefendSelf);
             Patch_AIFightEnemy_UpdateEnemyTarget_Feuds.Postfix(a.pawn);
             if (a.pawn.mindState.enemyTarget == slayer) problems.Add("feud: a fleeing avenger is still forced onto the slayer");
             a.pawn.mindState.duty = null;
-            // Recovering from a downing forgets who did it.
             a.downedBy = slayer;
             Feuds.Notify_Undowned(a.pawn);
             if (a.downedBy != null) problems.Add("feud: an old downing is still credited after recovery");
@@ -1066,7 +1044,8 @@ namespace LivingWorld.Testing
             if (VisitorStories.StatFeudWarnings <= before) problems.Add("feud: visitors standing by the hunted colonist gave no warning");
         }
 
-        /// <summary>Downed by the avenger's band, the hunted colonist dies: of blood loss, the band's revenge; of anything else, a moot oath.</summary>
+        /// <summary>Downed by the avenger's band, the hunted colonist dies: of blood loss, the band's revenge; of anything else, a moot
+        /// oath.</summary>
         private static void BleedOutCheck(LivingWorldComponent comp, Faction f)
         {
             Settlement town = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Faction == f);
@@ -1101,7 +1080,6 @@ namespace LivingWorld.Testing
             if (!bleedRight) problems.Add("feud: bleeding out after the band's downing did not count as vengeance");
             h1.Destroy();
             h2.Destroy();
-            // Leave no stray figures behind for the rest of the run.
             foreach (Figure x in new[] { f1, f2 })
             {
                 comp.figures.Remove(x);
@@ -1149,7 +1127,6 @@ namespace LivingWorld.Testing
             Figures.Notify_GroupArrived(lord, new IncidentContext { id = comp.NextId(), kind = ContextKind.Visit, originId = kin.homeId, originName = kin.homeName, factionId = f.loadID, lordId = lord.loadID });
             Log.Message($"[LivingWorld:test] kin: parent came to visit={kin.pawn.Spawned}");
             if (!kin.pawn.Spawned) problems.Add("kin: the parent did not come with their town's visitors");
-            // Back home, then the town falls.
             if (kin.pawn.Spawned)
             {
                 kin.pawn.GetLord()?.RemovePawn(kin.pawn);
@@ -1171,11 +1148,10 @@ namespace LivingWorld.Testing
                 problems.Add("freed captive not remembered as a figure");
                 return;
             }
-            // Home again, and their people now friendly enough to visit.
             if (freed.Spawned) freed.DeSpawn();
             if (!Find.WorldPawns.Contains(freed)) Find.WorldPawns.PassToWorld(freed);
             if (f.PlayerGoodwill < 30) f.TryAffectGoodwillWith(Faction.OfPlayer, 30 - f.PlayerGoodwill, canSendMessage: false, canSendHostilityLetter: false);
-            // Counted before the group exists: making its lord already runs the arrival hook (the captive may come then).
+            // Counted before the group: making its lord already runs the arrival hook.
             int silver = Demands.ColonySilver(map), before = Figures.StatFreedReturns;
             var pawns = new List<Pawn>();
             for (int i = 0; i < 3; i++)
@@ -1223,7 +1199,6 @@ namespace LivingWorld.Testing
             }
             VisitorPleas.TestAlways = true;
             Kin.TestAlways = true;
-            // Food: give the colony meals first.
             Thing meals = ThingMaker.MakeThing(ThingDefOf.MealSimple);
             meals.stackCount = 12;
             GenPlace.TryPlaceThing(meals, map.Center, map, ThingPlaceMode.Near);
@@ -1239,7 +1214,6 @@ namespace LivingWorld.Testing
                 if (Demands.ColonySilver(map) != silver + food.silver) problems.Add("plea: food not paid");
                 if (food.silver < VisitorPleas.Meals * 10) problems.Add($"plea: {VisitorPleas.Meals} meals priced at only {food.silver} silver");
             }
-            // Refuge.
             var shaken = Group(HomeStory.Sacked, out IncidentContext c2);
             VisitorPleas.TryPlea(comp, c2, shaken);
             ChoiceLetter_VisitorPlea refuge = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_VisitorPlea>().LastOrDefault(l => l.kind == PleaKind.Refuge);
@@ -1251,7 +1225,6 @@ namespace LivingWorld.Testing
                 if (refuge.asker?.Faction != Faction.OfPlayer) problems.Add("plea: the refugee did not join");
                 else KinChecks(comp, map, refuge.asker);
             }
-            // Mercenary contract: visitors from a town at war hire the colony's best fighter.
             var warring = Group(HomeStory.War, out IncidentContext c3);
             VisitorPleas.TryPlea(comp, c3, warring);
             ChoiceLetter_VisitorPlea merc = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_VisitorPlea>().LastOrDefault(l => l.kind == PleaKind.Mercenary);
@@ -1266,7 +1239,7 @@ namespace LivingWorld.Testing
                 if (party == null) problems.Add("mercenary: the fighter did not leave with a party");
                 else
                 {
-                    // A colonist away with the party keeps the game from ending (as if the rest of the colony fell).
+                    // A colonist away with the party keeps the game from ending.
                     Find.GameEnder.gameEnding = true;
                     Patch_GameEnder_CheckOrUpdateGameOver.Postfix(Find.GameEnder);
                     if (Find.GameEnder.gameEnding) problems.Add("mercenary: the game would end with a colonist away");
@@ -1307,7 +1280,7 @@ namespace LivingWorld.Testing
                 problems.Add("mercenary: second hire failed");
                 return;
             }
-            // The employer gone (or turned hostile) by the time they arrive: no fight, no roll.
+            // Employer gone (or hostile) by arrival: no fight, no roll.
             int fights = Mercenaries.StatFights;
             Mercenaries.Fight(LivingWorldComponent.Instance, party, null);
             if (Mercenaries.StatFights != fights || second.Dead) problems.Add("mercenary: fought for an employer that was gone");

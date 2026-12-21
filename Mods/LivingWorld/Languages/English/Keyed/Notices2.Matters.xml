@@ -2,7 +2,6 @@
 <LanguageData>
   <LW_Notices2_TradeMatters>{TOWN} · {GOOD}</LW_Notices2_TradeMatters>
   <LW_Notices2_MattersRenewed>{ACTION} · Renewed</LW_Notices2_MattersRenewed>
-  <LW_Notices2_MattersAidSale>Sell {AMOUNT} silver worth of {GOOD} to {TOWN}. Qualifying sales credit aid.</LW_Notices2_MattersAidSale>
   <LW_Notices2_MattersAidNeed>Aid for {TOWN}: {AMOUNT} silver worth of {GOOD}</LW_Notices2_MattersAidNeed>
   <LW_Notices2_MattersAidPricesOff>Sales do not credit aid while “{0}” is off.</LW_Notices2_MattersAidPricesOff>
   <LW_Notices2_MattersCommission>Hand over {GOODS} to {NAME} of {HOME} to fill the commission for a fixed {PRICE} silver</LW_Notices2_MattersCommission>

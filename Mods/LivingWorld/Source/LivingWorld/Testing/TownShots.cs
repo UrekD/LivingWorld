@@ -6,11 +6,7 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// The tour's town map shots: the nearest town's map as it would be generated for an attack, once with healthy stores and once sacked and
-    /// starving. The map is made the way an assault makes it, shown as the current map, and taken away again (with the pawns it made) before the
-    /// next shot and at the end of the tour. The town's state is put back as soon as the map exists.
-    /// </summary>
+    /// <summary>The tour's town map shots: the nearest town's assault-generated map shown healthy, then sacked.</summary>
     internal static class TownShots
     {
         private static Map map;
@@ -20,14 +16,15 @@ namespace LivingWorld.Testing
         private static readonly List<Pawn> made = new List<Pawn>();
         private static TimeSpeed speed;
 
-        /// <summary>The sacked shot is a scar at its full (severity 1, one day ago), the most the post pass shows.</summary>
+        /// <summary>The most the post pass shows: severity 1, one day ago.</summary>
         private const float FullScar = 1f;
-        /// <summary>Half the height of the sacked shot, in cells (the camera's closest zoom is 11): 22 rows by about 39 columns, near enough to see broken walls, ash and rubble.</summary>
+        /// <summary>Close-shot camera size in cells; 11 is the camera's closest zoom.</summary>
         private const float CloseSize = 11f;
         private const int CloseHalfWidth = 18;
         private const int CloseHalfHeight = 10;
 
-        /// <summary>A town map is on screen. The tour runs no ticks meanwhile: on its first tick the game removes an NPC map that holds no colonist of ours.</summary>
+        /// <summary>True while a town map is held; the tour runs no ticks because the game removes NPC maps holding no colonist on their
+        /// first tick.</summary>
         internal static bool Held => settlement != null;
 
         internal static void Show(bool sacked)
@@ -82,7 +79,7 @@ namespace LivingWorld.Testing
                             $"stockpile {st.stockpileValueBefore:F0} -> {st.stockpileValueAfter:F0}, hungry {st.hungry}"));
         }
 
-        /// <summary>The map of the last shot, its pawns and what it left in the world are taken away; the home map is current again and time runs as before.</summary>
+        /// <summary>Takes away the last shot's map and pawns and restores the home map and time speed.</summary>
         internal static void Clear()
         {
             if (settlement == null) return;
@@ -96,10 +93,8 @@ namespace LivingWorld.Testing
             made.Clear();
         }
 
-        /// <summary>
-        /// The middle of the most damaged window of the shot's size: the one whose damage spots (weighted: fallen buildings most) add up highest, centred
-        /// on the weighted mean of the spots in it so the damage sits in the middle of the frame.
-        /// </summary>
+        /// <summary>The centre of the damage window with the highest weighted spot total, centred on the weighted mean of its
+        /// spots.</summary>
         private static bool Worst(TownMapStats st, out IntVec3 centre, out int spotsInView)
         {
             centre = IntVec3.Invalid;
@@ -132,7 +127,7 @@ namespace LivingWorld.Testing
             return true;
         }
 
-        /// <summary>The nearest town to the colony that an attack could generate a map for without touching anything of the colony's.</summary>
+        /// <summary>The nearest town an assault could generate a map for without touching anything of the colony's.</summary>
         private static CompSettlementLife Nearest(Map colony)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;

@@ -11,10 +11,8 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Plan "uitour" (windowed runs): steps through the mod's UI on a real-time timer and logs
-    /// "[LivingWorld:ui] step N name" so tools/uitour.sh can screenshot each step. Quits at the end.
-    /// </summary>
+    /// <summary>Plan "uitour": steps through the mod's UI on a real-time timer, logging "[LivingWorld:ui] step N name" so tools/uitour.sh
+    /// can screenshot each step; quits at the end.</summary>
     public static partial class UiTour
     {
         // Windowed runs on a loaded host can spend over a minute on the first frame (shader compilation under
@@ -22,9 +20,8 @@ namespace LivingWorld.Testing
         private static readonly float RepaintTimeout = float.TryParse(
             System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_REPAINT_TIMEOUT"),
             out float repTimeout) && repTimeout > 60f ? repTimeout : 60f;
-        // N10: a step whose own settle budget outlasts RepaintTimeout declares it (DeclareTourStepGrace) and names
-        // the phase it is waiting in; the outer repaint timeout then waits for the step's deadline and reports the
-        // pending reason instead of masking the step's own diagnosis with "No expected repaint".
+        // A step whose own settle budget outlasts RepaintTimeout declares it (DeclareTourStepGrace) and names the
+        // waiting phase; the outer timeout then reports the pending reason instead of masking the step's diagnosis.
         private static float tourRepaintGrace;
         private static string tourPendingReason;
         private static int step = -1;
@@ -36,9 +33,8 @@ namespace LivingWorld.Testing
         private static System.Func<IReadOnlyList<string>, bool> expectedTraceRows;
         private static System.Action traceCleanup;
         private static string keepTraceThrough;
-        // N1 hook — the one addition to the shared runner: a step that exercises a jump arms the requirement before
-        // it lands and marks itself verified once it has; ReleaseTraceFixture (which runs on advance and on finish)
-        // refuses to pass a trace step whose jump was never verified.
+        // A step that exercises a jump arms the requirement before it lands and marks itself verified once it has;
+        // ReleaseTraceFixture refuses to pass a trace step whose jump was never verified.
         private static bool traceVerifiedRequired, traceVerified;
 
         internal static void ArmTraceVerification() { traceVerifiedRequired = true; traceVerified = false; }
@@ -48,10 +44,12 @@ namespace LivingWorld.Testing
         private const int BareLinks = 5;
         private const float TradeShotTiles = 12f;
         private static Caravan roadCaravan;
-        /// <summary>The road contract step's rig: what the step made the world (a blocked pair, an open offer) until the next step takes it back.</summary>
+        /// <summary>The road contract step's rig: what the step made the world (a blocked pair, an open offer) until the next step takes it
+        /// back.</summary>
         private static RoadChecks.ContractRig tourContract;
         private static readonly List<(int a, int b, RoadDef was)> roadLinks = new List<(int, int, RoadDef)>();
-        // The hold steps: the assault map and town the dialog is for, what the tour put on the world (speed, the town's old masters' relation with the colony, a made-up war) and takes back.
+        // The hold steps: the assault map and town the dialog is for, what the tour put on the world (speed, the town's old masters'
+        // relation with the colony, a made-up war) and takes back.
         private static TributaryChecks.Assault holdAssault;
         private static Settlement holdTown;
         private static TimeSpeed holdSpeed;
@@ -59,13 +57,15 @@ namespace LivingWorld.Testing
         private static War holdWar;
         // The arms step: the town and the supply it held before the tour made one up (put back by CleanUpArms).
         private static (CompSettlementLife town, float supplied, int factionId)? armsShot;
-        /// <summary>Runs on the frame after the step that set it (the inspect pane takes a selection a frame later, and only then keeps the tab it is told to open).</summary>
+        /// <summary>Runs on the frame after the step that set it (the inspect pane takes a selection a frame later, and only then keeps the
+        /// tab it is told to open).</summary>
         private static System.Action nextFrame;
         // The friends-inside step: the made-up freed captive (figure and pawn) and the letter it sent, which the next step takes back.
         private static Figure friendsFigure;
         private static Pawn friendsPawn;
         private static Letter friendsLetter;
-        // The siege step: the caravan beside the camp, and what the step made the world (a band of its own sent from FROM, the besieged town's food before the camp), put back by CleanUpSiege.
+        // The siege step: the caravan beside the camp, and what the step made the world (a band of its own sent from FROM, the besieged
+        // town's food before the camp), put back by CleanUpSiege.
         private const float SiegeStrength = 200f;
         private static Caravan siegeCaravan;
         private static WorldParty siegeBand;
@@ -74,7 +74,8 @@ namespace LivingWorld.Testing
         private static Settlement siegeTown;
         // The aid and request-trader steps' rigs (what they made of the world is put back by CleanUpAid).
         private static BridgeChecks.AidRig aidRig, traderRig;
-        // The purchase, commission and open-matters steps' visiting merchants with the market and relations they changed; the hostage step's captive; the matters step's made-up records.
+        // The purchase, commission and open-matters steps' visiting merchants with the market and relations they changed; the hostage
+        // step's captive; the matters step's made-up records.
         private static TourVisit purchase, commission, mattersOrder;
         private static Pawn hostagePawn;
         private static Figure hostageFigure;
@@ -141,9 +142,8 @@ namespace LivingWorld.Testing
             cleanup?.Invoke();
         }
 
-        /// <summary>N10: the step declares the repaint grace its settle needs beyond RepaintTimeout (the largest
-        /// declaration of the step wins; the dispatch reads it once) and the reason it is waiting for, which the
-        /// outer repaint timeout then names.</summary>
+        /// <summary>The step declares the repaint grace its settle needs beyond RepaintTimeout (the largest declaration wins) and the
+        /// reason it is waiting for.</summary>
         private static void DeclareTourStepGrace(float graceSeconds, string pendingReason)
         {
             tourRepaintGrace = Mathf.Max(tourRepaintGrace, graceSeconds);
@@ -221,7 +221,8 @@ namespace LivingWorld.Testing
                     else if (GenCommandLine.TryGetCommandLineArg("livingworld-tour-from", out string from))
                     {
                         // Resume at a step: keep that step and everything after it; the trace window shifts down like the focus parse does.
-                        var index = int.TryParse(from, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int at) && at < steps.Count ? at : steps.FindIndex(s => s.name == from); // a step name or its zero-based index
+                        // a step name or its zero-based index
+                        var index = int.TryParse(from, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int at) && at < steps.Count ? at : steps.FindIndex(s => s.name == from);
                         if (index < 0) throw new System.InvalidOperationException($"Unknown tour step {from}");
                         steps.RemoveRange(0, index);
                         int keptFirst = System.Math.Max(0, firstTraceStep - index);
@@ -365,10 +366,8 @@ namespace LivingWorld.Testing
 
         private static bool seededEnvoy, seededFeud;
 
-        /// <summary>
-        /// What the Region page's open matters made over the frames it was open: the rows (and their kinds) and how many times they were built (the first draw builds them, no draw
-        /// after it builds them again unless the hour changed). The envoy and the feud the tour seeds are matters: with either seeded there must be a row.
-        /// </summary>
+        /// <summary>Logs the Region page's open matters rows and how many times they were built (the first draw builds them, later draws
+        /// only when the hour changed; a seeded envoy or feud must have a row).</summary>
         private static void LogOpenMatters()
         {
             Page_Region page = Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() is { } w ? Traverse.Create(w).Field("pages").GetValue<List<ChroniclePage>>()?.OfType<Page_Region>().FirstOrDefault() : null;
@@ -531,7 +530,8 @@ namespace LivingWorld.Testing
                 Find.WindowStack.TryRemove(typeof(FloatMenu), doCloseSound: false);
                 WorldOverlay.SetMode(WorldOverlayMode.Borders); // the overlay is left as it was before the heatmap and war steps
                 CameraJumper.TryHideWorld();
-                // A made-up conflict (Rim War) for this step and the next: the red line atop the settings and the letter (put back by CleanUpConflict at the step after).
+                // A made-up conflict (Rim War) for this step and the next: the red line atop the settings and the letter (put back by
+                // CleanUpConflict at the step after).
                 conflictLetterWas = IncompatibleMods.LetterSent;
                 IncompatibleMods.TestActive.Add("rimwar");
                 IncompatibleMods.Invalidate();
@@ -614,7 +614,8 @@ namespace LivingWorld.Testing
                 Log.Message($"[LivingWorld:ui] road of {route.Count - 1} links ({roadLinks.Count} laid), town {town?.Label ?? "none"}: {(town == null ? "-" : Roads.InspectLine(town) ?? "not joined")}");
             }));
             steps.Add(("world-road-contract", RoadContractShot));
-            // What the merchants and the comms console show a player (each step puts back what the one before made, the last one at the start of town-healthy).
+            // What the merchants and the comms console show a player (each step puts back what the one before made, the last one at the
+            // start of town-healthy).
             steps.Add(("aid-call", AidCall));
             steps.Add(("aid-refused", AidRefused));
             steps.Add(("request-trader", RequestTrader));
@@ -630,7 +631,8 @@ namespace LivingWorld.Testing
             steps.Add(("war-dead", WarDeadStep));
             AddCourierSteps(steps);
             steps.Add(("open-matters", () => OpenMatters(chronicle)));
-            // The nearest town's map as an attack would find it: healthy stores, then sacked and starving. Each map goes at the next step (and at the end).
+            // The nearest town's map as an attack would find it: healthy stores, then sacked and starving. Each map goes at the next step
+            // (and at the end).
             steps.Add(("town-healthy", () =>
             {
                 LogOpenMatters(); // the Region page of the step before: it was drawn for a whole step with the made-up matters
@@ -662,8 +664,7 @@ namespace LivingWorld.Testing
             RegisterFactionSplitsTour();
             AddFollowupsTour();
             endTraceStep = steps.Count;
-            // v0.5 relation marks: after endTraceStep, so the marks' own steps are not legend-trace steps (the marks
-            // do not need the movement overlay, and their steps prove the painted world, not a legend row).
+            // After endTraceStep, so the marks' own steps are not legend-trace steps.
             AddRelationMarksSteps(steps);
             AddPeaceConversationSteps(steps);
             AddFactionNewsTour();
@@ -859,10 +860,8 @@ namespace LivingWorld.Testing
             cleanup?.Invoke();
         }
 
-        /// <summary>
-        /// The hold choice as a player meets it: a town of a faction at odds with the colony is attacked the way the assault tests do (its map, the defenders gone, one
-        /// colonist of ours on it), and the real defeat check opens the real dialog (no test answer) over the assault map. Time stands still while it is open.
-        /// </summary>
+        /// <summary>The hold choice as a player meets it: an attacked town of a faction at odds with the colony, with the real defeat
+        /// dialog over the assault map and time stood still.</summary>
         private static void HoldDialog()
         {
             TownShots.Clear();
@@ -886,7 +885,8 @@ namespace LivingWorld.Testing
             holdAssault = TributaryChecks.Attack(s);
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             Tributaries.TestChoice = null;
-            Current.Game.CurrentMap = holdAssault.map; // the player meets the dialog looking at the assault map (removed with the assault, by the next step or CleanUpHold)
+            Current.Game.CurrentMap = holdAssault.map; // the player meets the dialog looking at the assault map (removed with the assault,
+            // by the next step or CleanUpHold)
             SettlementDefeatUtility.CheckDefeated(s);
             bool open = Find.WindowStack.WindowOfType<Dialog_NodeTree>() != null;
             string cannot = Tributaries.CannotHold(s);
@@ -899,10 +899,8 @@ namespace LivingWorld.Testing
             WorldParty.All.FirstOrDefault(x => x.kind == LWPartyDefOf.LW_WarBand && Marching(x) && TilesToNearestSettlement(x) >= 3f)
             ?? WorldParty.All.FirstOrDefault(x => x.kind == LWPartyDefOf.LW_WarBand) ?? WorldParty.All.FirstOrDefault();
 
-        /// <summary>
-        /// The colony presses Hold (the node is built again, as the dialog's was, and its first option runs), its people walk out, the transfer runs, and a war with a
-        /// faction the colony is not at odds with is answered by standing aside (so the tab has the A5 line). The world view opens on the town with its tab.
-        /// </summary>
+        /// <summary>The colony presses Hold, its people walk out and the transfer runs (a war with a faction the colony is not at odds
+        /// with is answered by standing aside), and the world view opens on the town's tab.</summary>
         private static void TributaryTab()
         {
             Find.WindowStack.TryRemove(typeof(Dialog_NodeTree), doCloseSound: false);
@@ -936,10 +934,8 @@ namespace LivingWorld.Testing
                         $"tab line: {(Tributaries.InspectLine(s) ?? "none")}");
         }
 
-        /// <summary>
-        /// The colony asks the town it holds for medicine (food in surplus too, so the town's own choice would have been food; medicine for at least two items at the projected share):
-        /// the world view opens on the town's tab, which says what it would send, and the Goods menu's options are logged.
-        /// </summary>
+        /// <summary>The colony asks the town it holds for medicine (food in surplus too, so medicine is the town's own choice): the world
+        /// view opens on the town's tab and the Goods menu's options are logged.</summary>
         private static void TributeGoodsStep()
         {
             const string tag = "[LivingWorld:ui] tribute goods: ";
@@ -975,7 +971,8 @@ namespace LivingWorld.Testing
             Log.Message(tag + $"{s.LabelCap} asked medicine; lines '{lines.ElementAtOrDefault(1)}' '{lines.ElementAtOrDefault(0)}'; options {options.Count}: {string.Join(" | ", options.Select(o => ColoredText.StripTags(o.Label)))}");
         }
 
-        /// <summary>A war between the held town's client and a faction the colony is at peace with, as the game would tell it: the letter comes, and the colony stands aside. The made-up war ends at once.</summary>
+        /// <summary>A war between the held town's client and a faction the colony is at peace with, as the game would tell it: the letter
+        /// comes, and the colony stands aside; the made-up war ends at once.</summary>
         private static void AnswerWar(LivingWorldComponent comp, TributaryRecord r)
         {
             Faction client = comp.FactionById(r.clientFactionId);
@@ -998,7 +995,8 @@ namespace LivingWorld.Testing
             Find.LetterStack.RemoveLetter(letter);
         }
 
-        /// <summary>The nearest town the colony could hold, one of a faction already at odds with it when there is one (the assault then changes no relation): see <see cref="HoldDialog"/>.</summary>
+        /// <summary>The nearest town the colony could hold, one of a faction already at odds with it when there is one (the assault then
+        /// changes no relation): see <see cref="HoldDialog"/>.</summary>
         private static CompSettlementLife HoldTarget(Map home)
         {
             CompSettlementLife best = null;
@@ -1020,10 +1018,8 @@ namespace LivingWorld.Testing
             return best;
         }
 
-        /// <summary>
-        /// A freed captive of the nearest hostile town, made up for the shot: the town selected with its inspect pane showing "Friends inside: ..." under the defenders line, and the letter
-        /// the friends send in the letter stack. Taken back by <see cref="CleanUpFriends"/> (the tour is never saved, so the chronicle entry stays).
-        /// </summary>
+        /// <summary>A freed captive of the nearest hostile town, made up for the shot: the town selected with its "Friends inside: ..."
+        /// inspect line and the friends' letter; taken back by <see cref="CleanUpFriends"/> .</summary>
         private static void FriendsInsideShot()
         {
             Find.World.UI.inspectPane.OpenTabType = null;
@@ -1064,7 +1060,8 @@ namespace LivingWorld.Testing
             if (line == null || friendsLetter == null) Log.Error($"[LivingWorld] ui tour: friends inside at {s.LabelCap}: inspect line {line ?? "missing"}, letter {(friendsLetter != null ? "sent" : "missing")}");
         }
 
-        /// <summary>The friends step's made-up captive, its letter and the pawn go again (a figure of the world's is never touched).</summary>
+        /// <summary>The friends step's made-up captive, its letter and the pawn go again (a figure of the world's is never
+        /// touched).</summary>
         private static void CleanUpFriends()
         {
             try
@@ -1090,10 +1087,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// The settlement tab of a town at war that the colony armed (a supply made up for the shot: +12 % on its defence): the arms line under the fame line.
-        /// The nearest town whose faction is at peace with the colony and at war with another, else the nearest town of any faction diplomacy runs for.
-        /// </summary>
+        /// <summary>The settlement tab of a town at war that the colony armed (a supply made up for the shot): the arms line under the
+        /// fame line.</summary>
         private static void ArmsTab()
         {
             CleanUpArms();
@@ -1152,15 +1147,8 @@ namespace LivingWorld.Testing
             armsShot = null;
         }
 
-        /// <summary>
-        /// A war band camped before a town of village size or more, and a caravan of the colony's on the camp, selected, with the gizmo to attack the besiegers in the gizmo
-        /// bar. A camp of the world's when there is one; else a hostile faction's band is sent from one of its towns and arrives at once (see <see cref="MakeCamp"/>).
-        /// What the step made goes again in <see cref="CleanUpSiege"/>.
-        /// </summary>
-        /// <summary>
-        /// The settlement tab of a town with more than one people (the peoples bar under the faith bar): the nearest town whose mix has two peoples of at least 5 %,
-        /// else the town with the largest second entry. Selection only, nothing to clean up. A missing line while the part is on is an error, which fails the tour.
-        /// </summary>
+        /// <summary>The settlement tab of a town with more than one people (the peoples bar under the faith bar): the nearest town whose
+        /// mix has two peoples of at least 5 %, else the town with the largest second entry.</summary>
         private static void PeoplesShot()
         {
             if (!Dlc.Xenotypes)
@@ -1197,6 +1185,8 @@ namespace LivingWorld.Testing
             else Log.Message($"[LivingWorld:ui] peoples: {pick.Settlement.LabelCap} ({pick.Settlement.Faction?.Name}): {line}; tab rows {rows.Length}");
         }
 
+        /// <summary>A war band camped before a town of village size or more with a colony caravan on the camp, selected, with the attack
+        /// gizmo in the gizmo bar; <see cref="CleanUpSiege"/> takes back what the step made.</summary>
         private static void SiegeShot()
         {
             CleanUpSiege();
@@ -1232,7 +1222,8 @@ namespace LivingWorld.Testing
             if (gizmo == null || gizmo.Disabled) Log.Error($"[LivingWorld] ui tour: the siege gizmo of the caravan on the camp before {town.LabelCap} is {state}");
         }
 
-        /// <summary>The camped band of the world's nearest the colony that a caravan on its camp could attack now (a hostile camp beside its town, not in a fight, on ground an encounter map can be made on); null when none.</summary>
+        /// <summary>The camped band of the world's nearest the colony that a caravan on its camp could attack now (a hostile camp beside
+        /// its town, not in a fight, on ground an encounter map can be made on); null when none.</summary>
         private static WorldParty CampedBand(Map home)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -1250,11 +1241,8 @@ namespace LivingWorld.Testing
             return best;
         }
 
-        /// <summary>
-        /// A camp made for the shot. E is a faction hostile to the colony with an active town FROM (its strongest); T the active town of village size or more nearest the colony
-        /// whose owner is hostile to E and that has a camp tile, one not hostile to the colony first. E's band of <see cref="SiegeStrength"/> is launched from FROM (with room in
-        /// the party budget, so it is a band and not a battle at once), stood on T and arrived: it camps. Null (and the skip logged) when there is no such pair.
-        /// </summary>
+        /// <summary>A camp made for the shot: E's band of <see cref="SiegeStrength"/> launched from its town FROM, stood on T (hostile to
+        /// E, village size or more) and arrived; null when no such pair exists.</summary>
         private static WorldParty MakeCamp(Map home)
         {
             if (!Sieges.Active || !LivingWorldMod.Settings.worldParties)
@@ -1341,7 +1329,8 @@ namespace LivingWorld.Testing
             return band;
         }
 
-        /// <summary>The siege step's caravan goes, its band (if it made one) is disbanded with the strength back in FROM, and the besieged town's food is as it was before the camp.</summary>
+        /// <summary>The siege step's caravan goes, its band (if it made one) is disbanded with the strength back in FROM, and the besieged
+        /// town's food is as it was before the camp.</summary>
         private static void CleanUpSiege()
         {
             try
@@ -1377,7 +1366,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The hold steps' loose ends: the dialog and the assault map (if the tab step never ran), the made-up war, the old masters' relation, time as it was.</summary>
+        /// <summary>The hold steps' loose ends: the dialog and the assault map (if the tab step never ran), the made-up war, the old
+        /// masters' relation, time as it was.</summary>
         private static void CleanUpHold()
         {
             try
@@ -1385,7 +1375,8 @@ namespace LivingWorld.Testing
                 Find.WindowStack.TryRemove(typeof(Dialog_NodeTree), doCloseSound: false);
                 if (holdAssault != null)
                 {
-                    holdAssault.town.GetComponent<CompSettlementLife>().mapGarrison = -1f; // a fixture raid: no aftermath charge on the fixture town
+                    holdAssault.town.GetComponent<CompSettlementLife>().mapGarrison = -1f; // a fixture raid: no aftermath charge on the
+                    // fixture town
                     TributaryChecks.Leave(holdAssault);
                     holdAssault = null;
                     Find.TickManager.CurTimeSpeed = holdSpeed;
@@ -1417,8 +1408,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Every dialog and float menu the order steps open goes (a letter's dialog is a subclass of Dialog_NodeTree, a comms dialog too: TryRemove(typeof) would miss them).</summary>
-        /// <summary>The conflict steps' made-up Rim War, its letter (stack and archive) and the "sent" flag are as they were.</summary>
+        /// <summary>Every dialog and float menu the order steps open goes (a letter's dialog subclasses Dialog_NodeTree, comms dialogs too:
+        /// TryRemove(typeof) would miss them), and the made-up Rim War, its letter, stack, archive and sent flag as they were.</summary>
         private static void CleanUpConflict()
         {
             if (!IncompatibleMods.TestActive.Remove("rimwar")) return;
@@ -1472,7 +1463,8 @@ namespace LivingWorld.Testing
             return window;
         }
 
-        /// <summary>The aid check's first case: an ally with two towns in reach, one sendable, so the option names the town that would send the fighters.</summary>
+        /// <summary>The aid check's first case: an ally with two towns in reach, one sendable, so the option names the town that would send
+        /// the fighters.</summary>
         private static void AidCall()
         {
             CloseDialogs(); // the road contract's offer (its record stays, for the open matters shot)
@@ -1511,7 +1503,8 @@ namespace LivingWorld.Testing
                 Log.Error($"[LivingWorld] ui tour: the aid option of {aidRig.A.Name} is {(option == null ? "missing" : option.disabled ? "disabled" : "enabled")} with the plan {plan.state}, expected {(expectReady ? "an enabled option naming the town" : "a refusal")}");
         }
 
-        /// <summary>The picker of the Request trader option, as a player gets to it: the option, the kinds node, one kind's list of towns that could send the caravan.</summary>
+        /// <summary>The picker of the Request trader option, as a player gets to it: the option, the kinds node, one kind's list of towns
+        /// that could send the caravan.</summary>
         private static void RequestTrader()
         {
             CloseDialogs();
@@ -1558,7 +1551,8 @@ namespace LivingWorld.Testing
 
         // ---- A visiting merchant: purchase orders and commissions ----
 
-        /// <summary>A merchant of a town of the world, made up for a shot: the town's market and the faction's relation and treasury as they were are put back by <see cref="End"/>.</summary>
+        /// <summary>A merchant of a town of the world, made up for a shot: the town's market and the faction's relation and treasury as
+        /// they were are put back by <see cref="End"/>.</summary>
         private sealed class TourVisit
         {
             public CompSettlementLife life;
@@ -1610,10 +1604,8 @@ namespace LivingWorld.Testing
             visit = null;
         }
 
-        /// <summary>
-        /// A merchant (a figure, not on the map) of the nearest town of the world that has none, reachable from the colony, not hostile when there is one that is not; the town is
-        /// <paramref name="prepare"/>d with its market snapshotted (false: another town). Null when there is none or registering a figure would prune a real one.
-        /// </summary>
+        /// <summary>A merchant (figure, not on map) of the nearest town having none, reachable, not hostile when an unhostile one exists;
+        /// the town is <paramref name="prepare"/>d with its market snapshotted; null if none or registering would prune one.</summary>
         private static TourVisit MakeVisit(Map home, System.Func<CompSettlementLife, bool> prepare)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -1654,7 +1646,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>The merchant walks onto the colony map (not through the entry that tells their order: the shot is about the window).</summary>
+        /// <summary>The merchant walks onto the colony map (not through the entry that tells their order: the shot is about the
+        /// window).</summary>
         private static void PutOnMap(TourVisit visit)
         {
             Pawn p = visit.figure.pawn;
@@ -1663,7 +1656,8 @@ namespace LivingWorld.Testing
             GenSpawn.Spawn(p, CellFinder.RandomClosewalkCellNear(visit.Home.Center, visit.Home, 8), visit.Home);
         }
 
-        /// <summary>Stock for three orders over the reserve of every commodity the town could make for an order (so every option of the menu is a quote); false when it makes none.</summary>
+        /// <summary>Stock for three orders over the reserve of every commodity the town could make for an order (so every option of the
+        /// menu is a quote); false when it makes none.</summary>
         private static bool MakeSurplus(CompSettlementLife life)
         {
             TechLevel tech = PurchaseOrders.TechOf(life.Settlement.Faction);
@@ -1681,7 +1675,8 @@ namespace LivingWorld.Testing
             return any;
         }
 
-        /// <summary>The visiting merchant selected on the colony map, and the menu their "Order goods" command opens (the options are the quotes, or why not).</summary>
+        /// <summary>The visiting merchant selected on the colony map, and the menu their "Order goods" command opens (the options are the
+        /// quotes, or why not).</summary>
         private static void PurchaseMenu()
         {
             CloseDialogs();
@@ -1726,7 +1721,8 @@ namespace LivingWorld.Testing
             if (Find.WindowStack.WindowOfType<Dialog_MessageBox>() == null) Log.Error("[LivingWorld] ui tour: the purchase confirmation did not open");
         }
 
-        /// <summary>An open order of the merchant's: some goods the colony can make, at the price an offer would have asked, due in the usual time (no silver is set aside: <see cref="TourVisit.End"/> clears it without a refund).</summary>
+        /// <summary>An open order of the merchant's: some goods the colony can make, at the price an offer would have asked, due in the
+        /// usual time (no silver is set aside: <see cref="TourVisit.End"/> clears it without a refund).</summary>
         private static CommissionGood MakeOrder(Figure f)
         {
             CommissionGood good = Commodities.All.Where(c => !c.commissionGoods.NullOrEmpty()).SelectMany(c => c.commissionGoods).FirstOrDefault(g => g.thing != null);
@@ -1739,10 +1735,8 @@ namespace LivingWorld.Testing
             return good;
         }
 
-        /// <summary>
-        /// A caravan of the colony at the merchant's town with the goods of their open order, selected, and the real "Hand over the order" command pressed (its confirmation opens;
-        /// it is never confirmed, so no goods or silver move).
-        /// </summary>
+        /// <summary> A caravan of the colony at the merchant's town with the goods of their open order, selected, and the real "Hand over
+        /// the order" command pressed (its confirmation opens; it is never confirmed, so no goods or silver move). </summary>
         private static void CommissionHandover()
         {
             CloseDialogs();
@@ -1778,10 +1772,8 @@ namespace LivingWorld.Testing
 
         // ---- A trade request at a short town ----
 
-        /// <summary>
-        /// The vanilla trade request quest made the way the quest checks make it, at a town of the world made short of one thing the colony could be asked for (every other
-        /// request-offering town is busy, so the town pick has one to choose): the quest is made available, its letter sent, and the quests tab opened on it. It is never accepted.
-        /// </summary>
+        /// <summary>The vanilla trade request quest made the way the quest checks make it, at a town made short of one thing the colony
+        /// could be asked for; it is never accepted.</summary>
         private static void TradeRequestQuest()
         {
             CloseDialogs();
@@ -1860,7 +1852,8 @@ namespace LivingWorld.Testing
             if (part.settlement != town) Log.Error($"[LivingWorld] ui tour: the trade request names {part.settlement?.LabelCap}, not the short town {town.LabelCap}");
         }
 
-        /// <summary>The trade request step's quest, its letters, and the town's market, tags and the others' requests as they were.</summary>
+        /// <summary>The trade request step's quest, its letters, and the town's market, tags and the others' requests as they
+        /// were.</summary>
         private static void CleanUpRequestQuest()
         {
             if (requestQuest == null && requestUndo.Count == 0) return;
@@ -1894,11 +1887,8 @@ namespace LivingWorld.Testing
 
         // ---- A captured warlord: the offer letter ----
 
-        /// <summary>
-        /// A warlord of a hostile faction taken captive by the colony as the game does it (spawned on the colony map, made a prisoner: the capture is recorded), the faction able to
-        /// pay, and the real offer made (the daily check, told the wait is over): its letter is opened over the colony map with the prisoner selected. It counts as the faction's
-        /// hostage, so the letter offers peace for their return when the faction has goodwill to give. The record, figure and pawn go again by <see cref="CleanUpHostage"/>.
-        /// </summary>
+        /// <summary>A warlord of a hostile faction taken captive by the colony as the game does it and the real offer made: its letter
+        /// opens over the colony map; the record, figure and pawn go again by <see cref="CleanUpHostage"/> .</summary>
         private static void HostageLetter()
         {
             CloseDialogs();
@@ -1962,7 +1952,8 @@ namespace LivingWorld.Testing
             hostageLetter?.OpenLetter();
         }
 
-        /// <summary>The captive's letter, record, figure and pawn go (the record without the ending a release would chronicle), and the faction's treasury is as it was.</summary>
+        /// <summary>The captive's letter, record, figure and pawn go (the record without the ending a release would chronicle), and the
+        /// faction's treasury is as it was.</summary>
         private static void CleanUpHostage()
         {
             if (hostagePawn == null) return;
@@ -2003,11 +1994,8 @@ namespace LivingWorld.Testing
 
         // ---- A merchant party waiting at the colony's door: the prompt ----
 
-        /// <summary>
-        /// Merchants of one faction reach the colony while a group of its enemies is on the map: the real arrival gate holds them, and the letter that asks the player to let them
-        /// wait or send them home is opened over the colony map. The party stays through the open-matters step (its row says when they give up) and goes, with the enemies'
-        /// lord and the relations the fixture set, by <see cref="CleanUpArrival"/>.
-        /// </summary>
+        /// <summary>Merchants of one faction reach the colony while its enemies are on the map: the real arrival gate holds them and the
+        /// wait-or-send-home letter opens; <see cref="CleanUpArrival"/> takes the party and relations back.</summary>
         private static void ArrivalHoldLetter()
         {
             CloseDialogs();
@@ -2034,7 +2022,8 @@ namespace LivingWorld.Testing
 
         // ---- Colonists abroad: the menu and the call home ----
 
-        // What the two steps made of the world (put back by CleanUpAbroad): relations they set, the colonist, their root, the band, the letter.
+        // What the two steps made of the world (put back by CleanUpAbroad): relations they set, the colonist, their root, the band, the
+        // letter.
         private static readonly List<(FactionRelation relation, int goodwill, FactionRelationKind kind)> abroadRelations = new List<(FactionRelation, int, FactionRelationKind)>();
         private static Pawn abroadPawn;
         private static PawnRoot abroadRoot;
@@ -2042,7 +2031,8 @@ namespace LivingWorld.Testing
         private static ChoiceLetter_CallHome abroadLetter;
         private static bool abroadTouched;
 
-        /// <summary>Sets the stance of a faction towards the colony and another faction, remembering what it was (<see cref="CleanUpAbroad"/>).</summary>
+        /// <summary>Sets the stance of a faction towards the colony and another faction, remembering what it was (<see
+        /// cref="CleanUpAbroad"/>).</summary>
         private static void AbroadStance(Faction f, Faction enemy)
         {
             void Set(FactionRelation rel, int goodwill, FactionRelationKind kind)
@@ -2058,7 +2048,8 @@ namespace LivingWorld.Testing
             Set(enemy.RelationWith(f), -100, FactionRelationKind.Hostile);
         }
 
-        /// <summary>The town nearest the colony of a faction that can still learn an age (and, with <paramref name="enemy"/>, has another faction with a town to be at war with).</summary>
+        /// <summary>The town nearest the colony of a faction that can still learn an age (and, with <paramref name="enemy"/>, has another
+        /// faction with a town to be at war with).</summary>
         private static CompSettlementLife AbroadTown(Map home, out Faction enemy, bool needEnemy)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -2075,7 +2066,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>A town of a faction that knows less than the colony (the colony's age is set one above), selected, with the gizmo's menu open.</summary>
+        /// <summary>A town of a faction that knows less than the colony (the colony's age is set one above), selected, with the gizmo's
+        /// menu open.</summary>
         private static void AbroadMenu()
         {
             CloseDialogs();
@@ -2103,7 +2095,8 @@ namespace LivingWorld.Testing
             else gizmo.action();
         }
 
-        /// <summary>A colonist who grew up in a friendly town, a hostile band launched at it, and the letter that asks whether to let them go, open over the colony map.</summary>
+        /// <summary>A colonist who grew up in a friendly town, a hostile band launched at it, and the letter that asks whether to let them
+        /// go, open over the colony map.</summary>
         private static void CallHomeLetter()
         {
             CloseDialogs();
@@ -2160,7 +2153,8 @@ namespace LivingWorld.Testing
             else abroadLetter.OpenLetter();
         }
 
-        /// <summary>The letter (answered first: no resentment), the band, the colonist and their root, and the relations and test switches the two steps set go.</summary>
+        /// <summary>The letter (answered first: no resentment), the band, the colonist and their root, and the relations and test switches
+        /// the two steps set go.</summary>
         private static void CleanUpAbroad()
         {
             if (!abroadTouched) return;
@@ -2213,23 +2207,23 @@ namespace LivingWorld.Testing
 
         // ---- Bounties: the letter ----
 
-        // What the step made of the world (put back by CleanUpBounty): the relations it set, the war record it made, the warlord and their pawn, the band, the bounties it posted.
+        // What the step made of the world (put back by CleanUpBounty): the relations it set, the war record it made, the warlord and their
+        // pawn, the band, the bounties it posted.
         private static readonly List<(FactionRelation relation, int goodwill, FactionRelationKind kind)> bountyRelations = new List<(FactionRelation, int, FactionRelationKind)>();
         private static War bountyWar;
         private static Figure bountyFigure;
         private static WorldParty bountyBand;
         private static List<Bounty> bountiesBefore;
         private static bool bountyTouched;
-        // The knobs the step set so the daily check finds its warlord (put back by CleanUpBounty, as the b-cases' fixture does): the range and the chance, the poster's treasury, the town's garrison, the gap's clock.
+        // The knobs the step set so the daily check finds its warlord (put back by CleanUpBounty, as the b-cases' fixture does): the range
+        // and the chance, the poster's treasury, the town's garrison, the gap's clock.
         private static float bountyRangeBefore, bountyChanceBefore, bountyTreasuryBefore, bountyGarrisonBefore;
         private static int bountyLastBefore;
         private static FactionState bountyPosterState;
         private static CompSettlementLife bountyTown;
 
-        /// <summary>
-        /// A hostile faction's town without a warlord, a friendly faction at war with it (a made-up war if need be), a renowned warlord made for the town riding with a band of its own, and the
-        /// real daily check posting the price: the letter that says so open over the world map with the band selected.
-        /// </summary>
+        /// <summary>A hostile faction's town with no warlord, a friendly faction at war with it (made-up if need be), renowned warlord for
+        /// the town with its own band, and the daily check posting the price: the letter open over the world map, band selected.</summary>
         private static void BountyLetter()
         {
             CloseDialogs();
@@ -2266,7 +2260,8 @@ namespace LivingWorld.Testing
             }
             bountyTouched = true;
             bountiesBefore = comp.bounties.ToList();
-            // As the b-cases' fixture (BFixture): a range that reaches the towns, no chance roll of its own accord, a poster rich enough for the least reward, the gap passed.
+            // As the b-cases' fixture (BFixture): a range that reaches the towns, no chance roll of its own accord, a poster rich enough
+            // for the least reward, the gap passed.
             LivingWorldTuningDef tuning = Tuning.T;
             bountyRangeBefore = tuning.bountyRange;
             bountyChanceBefore = tuning.bountyChancePerDay;
@@ -2321,7 +2316,8 @@ namespace LivingWorld.Testing
             Bounty b = Bounties.For(bountyFigure);
             if (b == null)
             {
-                // Another warlord ranked first (or the daily check found none): the price on this one is posted as the daily check would have, by the poster chosen above.
+                // Another warlord ranked first (or the daily check found none): the price on this one is posted as the daily check would
+                // have, by the poster chosen above.
                 int reward = Bounties.Reward(bountyFigure, p, home);
                 if (reward <= 0) reward = Tuning.T.bountyMin;
                 b = Bounties.Post(bountyFigure, p, reward);
@@ -2342,7 +2338,8 @@ namespace LivingWorld.Testing
             letter.OpenLetter();
         }
 
-        /// <summary>The letter (stack and archive), the bounties the step posted (refunded), the band, the warlord and their pawn, the made-up war and the relations the step set go.</summary>
+        /// <summary>The letter (stack and archive), the bounties the step posted (refunded), the band, the warlord and their pawn, the
+        /// made-up war and the relations the step set go.</summary>
         private static void CleanUpBounty()
         {
             if (!bountyTouched) return;
@@ -2606,7 +2603,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The held party, the enemies' lord and its people, the letter (stack and archive) and the relations the step set go.</summary>
+        /// <summary>The held party, the enemies' lord and its people, the letter (stack and archive) and the relations the step set
+        /// go.</summary>
         private static void CleanUpArrival()
         {
             if (arrivalCleanUp == null) return;
@@ -2629,10 +2627,8 @@ namespace LivingWorld.Testing
 
         // ---- The Region page's open matters ----
 
-        /// <summary>
-        /// The Region page with several rows: besides what the tour made before (the envoy, the blood feud, the road contract offer, the captured warlord, whichever are still
-        /// there), an aid request, a war request and a commission are made up. The page builds its rows when it opens, so they are made first.
-        /// </summary>
+        /// <summary>The Region page with several rows: an aid request, a war request and a commission made up beside whatever the tour
+        /// left; made before the page opens, which builds its rows then.</summary>
         private static void OpenMatters(MainButtonDef chronicle)
         {
             CleanUpCourier();
@@ -2696,7 +2692,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A heatmap on, centred on the colony, or the war fronts on, centred on something that shows them (see <see cref="WarShotTarget"/>), with how many towns are in each band (or the wars, fronts, battles and lines) logged.</summary>
+        /// <summary>A heatmap on, centred on the colony, or the war fronts on, centred on something that shows them (see <see
+        /// cref="WarShotTarget"/>), with how many towns are in each band (or the wars, fronts, battles and lines) logged.</summary>
         private static void OverlayShot(WorldOverlayMode mode, CommodityDef commodity)
         {
             Find.WindowStack.TryRemove(typeof(FloatMenu), doCloseSound: false);
@@ -2706,8 +2703,8 @@ namespace LivingWorld.Testing
             Map home = Find.AnyPlayerHomeMap;
             if (mode == WorldOverlayMode.WarFronts)
             {
-                // Wars, battles and marching bands are rarely near the colony: the shot is centred on the nearest thing that has one, at the game's playing zoom
-                // (close enough to see a front's band and a marker's halo, which the expanded town icons at a distance would hide).
+                // Wars, battles and marching bands are rarely near the colony: the shot centres on the nearest that has one, at the game's
+                // playing zoom (close enough to see a front's band and a marker's halo, which expanded town icons afar would hide).
                 PlanetTile at = WarShotTarget(home, out string why);
                 if (at.Valid)
                 {
@@ -2736,18 +2733,16 @@ namespace LivingWorld.Testing
                         $"bands: {WorldOverlay.HeatSummary() ?? "none"}, tint {tint?.LastVerts ?? 0} vertices full regen {tint?.LastFullRegenMs ?? 0d:F1} ms, legend box {OverlayLegend.BoxRect()}");
         }
 
-        /// <summary>
-        /// Where the war fronts shot looks: a tile on the border of two factions at war (the one nearest the newest battle marker of the window, else the colony), else
-        /// the newest battle marker, else a marching war band that has a line, else the colony. <paramref name="why"/> says which, for the log.
-        /// </summary>
+        /// <summary>War fronts shot target: a border tile of two factions at war (nearest the newest battle marker, else the colony),
+        /// else the newest marker, else a marching band with a line, else the colony; <paramref name="why"/> says which.</summary>
         private static PlanetTile WarShotTarget(Map home, out string why)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             var battles = new List<ChronicleEntry>();
             WorldDrawLayer_LWOverlayMarks.ScanBattles(comp?.chronicle, surface, SimClock.TicksAbs, battles, out _, out _);
-            // The shot is about the fronts first: the front tile nearest the newest battle marker (so the marker is in the frame when a battle was fought on one), else the
-            // one nearest the colony. A marker alone is the fallback for a world with no front.
+            // The shot is about the fronts first: the front tile nearest the newest battle marker (so the marker is in the frame when a
+            // battle was fought on one), else the one nearest the colony. A marker alone is the fallback for a world with no front.
             ChronicleEntry newest = battles.Count > 0 ? battles[0] : null; // newest first
             TerritorySnapshot snap = Territory.Current;
             if (snap != null && Territory.Ready && WorldOverlay.WarCount > 0)
@@ -2794,10 +2789,8 @@ namespace LivingWorld.Testing
             return home != null ? home.Tile : PlanetTile.Invalid;
         }
 
-        /// <summary>
-        /// Where the trade routes shot looks: the colony when a drawn ribbon ends within <see cref="TradeShotTiles"/> tiles of it (the shot is "centred on the colony"), else the
-        /// town at the nearer end of the drawn ribbon nearest the colony, else the colony. <paramref name="why"/> says which, for the log.
-        /// </summary>
+        /// <summary>Trade routes shot target: the colony when a drawn ribbon ends within <see cref="TradeShotTiles"/> tiles of it, else
+        /// the town at the nearer ribbon end nearest the colony, else the colony; <paramref name="why"/> names it for the log.</summary>
         private static PlanetTile TradeShotTarget(Map home, out string why)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -2832,7 +2825,8 @@ namespace LivingWorld.Testing
             return home != null ? home.Tile : PlanetTile.Invalid;
         }
 
-        /// <summary>What the trade routes shot should show: the ribbons by width band, the busiest pair's traffic, the merchants' lines and the legend.</summary>
+        /// <summary>What the trade routes shot should show: the ribbons by width band, the busiest pair's traffic, the merchants' lines and
+        /// the legend.</summary>
         private static void TradeSummary()
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -2850,7 +2844,8 @@ namespace LivingWorld.Testing
                         $"{merchants} merchants marching, {segments} line segments, roads {(Roads.Active ? "on" : "off")}, legend box {OverlayLegend.BoxRect()}");
         }
 
-        /// <summary>What the war fronts shot should show: the wars, the front bands the tint layer drew, the battle markers by kind and the war band lines (the party the tour showed earlier is a marching war band when there is one).</summary>
+        /// <summary>What the war fronts shot should show: the wars, the front bands the tint layer drew, the battle markers by kind and the
+        /// war band lines (the party the tour showed earlier is a marching war band when there is one).</summary>
         private static void WarSummary(WorldDrawLayer_LWBorders tint)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -2864,10 +2859,8 @@ namespace LivingWorld.Testing
                         $"{marks?.Battles ?? 0} battle markers of the last {Tuning.T.overlayBattleDays} days ({kinds}), {bands} war bands marching, {segments} line segments, legend box {OverlayLegend.BoxRect()}");
         }
 
-        /// <summary>
-        /// Stone blocks for this many links, but no more than the colonists can carry (the caravan stays mobile, so the build gizmo is
-        /// enabled in the shot). The temporary colonists' meals go: they are for the live tests and only weigh the caravan down.
-        /// </summary>
+        /// <summary>Stone blocks for this many links, but no more than the colonists can carry; the temporary colonists' meals go, they
+        /// only weigh the caravan down.</summary>
         private static void GiveBlocksForLinks(List<Pawn> pawns, int links)
         {
             foreach (Pawn p in pawns) p.inventory.innerContainer.ClearAndDestroyContents();
@@ -2882,11 +2875,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// A route out of the colony to show: to the nearest friendly town not yet joined when one lies within <see cref="TownMaxLinks"/>
-        /// links (the road then joins it), else a bare stretch of <see cref="BareLinks"/> links leading straight away from the colony
-        /// (every step to the neighbour farthest from it: the first one that fits curls round the colony, under its icon and territory tint).
-        /// </summary>
+        /// <summary>A route out of the colony: to the nearest unjoined friendly town within <see cref="TownMaxLinks"/> links, else a bare
+        /// stretch of <see cref="BareLinks"/> links away from the colony.</summary>
         private static List<int> RoadSite(PlanetLayer surface, Map home, out Settlement town)
         {
             town = null;
@@ -2920,10 +2910,8 @@ namespace LivingWorld.Testing
             return route;
         }
 
-        /// <summary>
-        /// A road contract's offer as a player meets it: a pair of towns near the colony is made a candidate (busy, blocked, the payer able to pay the real price at
-        /// the moment of the offer), offered through the real offer step, and its letter opened over the world view with the payer town selected. Needs no colonists.
-        /// </summary>
+        /// <summary>A road contract's offer: towns by the colony made candidates (busy, blocked, payer able to pay the real price at offer
+        /// time), offered through the real step, letter opened over the world view, payer town selected; needs no colonists.</summary>
         private static void RoadContractShot()
         {
             Find.WindowStack.TryRemove(typeof(FloatMenu), doCloseSound: false);
@@ -2960,13 +2948,15 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:ui] road contract: {rc.payerName} pays {rc.amount} for {rc.payerTownName}-{rc.otherTownName} ({rc.gapEdges} links), tab line: {RoadContracts.TabLine(fx.payer.Settlement) ?? "none"}");
         }
 
-        /// <summary>The contract step's offer dialog is closed, the offer declined (its record stays as an ended contract), and the world is put back as the step found it.</summary>
+        /// <summary>The contract step's offer dialog is closed, the offer declined (its record stays as an ended contract), and the world
+        /// is put back as the step found it.</summary>
         private static void CleanUpRoadContract()
         {
             if (tourContract == null) return;
             try
             {
-                // The offer is a Dialog_NodeTreeWithFactionInfo: TryRemove(typeof(...)) matches the exact type only and would leave it open over every shot after.
+                // The offer is a Dialog_NodeTreeWithFactionInfo: TryRemove(typeof(...)) matches the exact type only and would leave it open
+                // over every shot after.
                 Window offer = Find.WindowStack.WindowOfType<Dialog_NodeTree>();
                 if (offer != null) Find.WindowStack.TryRemove(offer, doCloseSound: false);
                 tourContract.Dispose();
@@ -2981,7 +2971,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>At the end of the tour: the road steps' caravan and links are taken away again, the links back to what they were.</summary>
+        /// <summary>At the end of the tour: the road steps' caravan and links are taken away again, the links back to what they
+        /// were.</summary>
         private static void CleanUpRoads()
         {
             try

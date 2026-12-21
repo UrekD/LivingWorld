@@ -86,8 +86,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// What the trade patch makes of the player's price for a good at a market, as a multiple of the vanilla price: 1 with market prices off, no
-        /// market or an unmapped good (the patch applies nothing then), else scarcity × fame × fair. Pure: reads no trade session.
+        /// What the trade patch makes of the player's price for a good at a market, as a multiple of the vanilla price: 1 with
+        /// market prices off, no market or an unmapped good, else scarcity × fame × fair. Pure: reads no trade session.
         /// </summary>
         public static float PlayerFactorAt(CompSettlementLife origin, CommodityDef c, bool playerBuys)
         {
@@ -97,8 +97,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// <see cref="PlayerFactorAt"/> for every good at one market, into two arrays by commodity index (buy, sell): the same values, with the fame and
-        /// fair worked out once and the scarcity once per good.
+        /// <see cref="PlayerFactorAt"/> for every good at one market, into two arrays by commodity index (buy, sell): the same
+        /// values, with fame and fair worked out once and the scarcity once per good.
         /// </summary>
         internal static void PlayerFactorsAt(CompSettlementLife origin, float[] buy, float[] sell)
         {
@@ -270,13 +270,8 @@ namespace LivingWorld
     [HarmonyPatch(typeof(TradeDeal), nameof(TradeDeal.TryExecute))]
     public static class Patch_TradeDeal_TryExecute_Figures
     {
-        // TryExecute recomputes the currency row and caps it to the trader's funds after the quote (a short-handed
-        // trader pays less, Dialog_Trade only asks), and Reset replaces the rows afterwards: keep the currency row
-        // and the session's trader and negotiator, so the postfix reads what settled and credits the people this
-        // deal belongs to even if the global session moved on before our postfix ran (r1-astra R3). Gift mode is
-        // captured with them (r2-opus C3): the gift branch of TryExecute keeps the currency row's count (GiveGift
-        // only resolves the things rows and returns before Reset), so a gift would otherwise be credited as
-        // traded silver and befriend the negotiator - a gift is not a trade.
+        // TryExecute recomputes and caps the currency row, and Reset replaces the rows afterwards: capture the row,
+        // the trader, the negotiator and gift mode, so a gift is never credited as traded silver if the session moved on.
         internal sealed record SettledSilver(TradeDeal Deal, Tradeable Currency, Pawn Trader, Pawn Negotiator, bool GiftMode);
 
         internal static void Prefix(TradeDeal __instance, out SettledSilver __state) =>
@@ -287,7 +282,7 @@ namespace LivingWorld
         internal static void Postfix(TradeDeal __instance, bool actuallyTraded, SettledSilver __state, bool __runOriginal, bool __result)
         {
             if (!__runOriginal || !__result || !actuallyTraded || __state is not { } state || state.Deal != __instance) return;
-            if (state.GiftMode) return; // a gift is not a trade: no credit, no friendship (r2-opus C3)
+            if (state.GiftMode) return; // a gift is not a trade: no credit, no friendship
             if (TradeSession.trader != state.Trader) return; // the session moved on: these are no longer this deal's people
             if (state.Currency.AnyThing is not Thing cur) return;
             float settled = Mathf.Abs(state.Currency.CountToTransfer) * cur.MarketValue;

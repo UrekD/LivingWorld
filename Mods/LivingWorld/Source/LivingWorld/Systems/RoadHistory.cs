@@ -7,7 +7,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// v0.4 followups F (v04-plan.md §7): one row per pair-day of the dated road history, stored under
+    /// One row per pair-day of the dated road history, stored under
     /// <c>lw_roadHistory</c>. A row is a record, never a planner: nothing here touches routes, traffic or backoff.
     /// </summary>
     internal sealed class RoadDay : IExposable
@@ -57,7 +57,7 @@ namespace LivingWorld
 
         /// <summary>Records raw units (and one arrival) on the pair-day of <paramref name="ticksAbs"/>. Prehistory and the
         /// future record nothing; a pair past the day's admission is dropped whole; sums saturate; the window is pruned on
-        /// write, both the rows and the indexes together, and a write reads neither by scanning (v0.4 15). A record, never a
+        /// write, both the rows and the indexes together, and a write reads neither by scanning. A record, never a
         /// planner: nothing here touches routes, traffic or backoff.</summary>
         internal static void Note(RoadState state, long pair, int ticksAbs, double units, int arrivals)
         {
@@ -89,7 +89,7 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// v0.4 15: drops the days before <paramref name="minDay"/> from the rows and from both indexes together, and only when
+        /// Drops the days before <paramref name="minDay"/> from the rows and from both indexes together, and only when
         /// the window moved (once a day, not once a write). Rows another caller pulled out from under us (the removal path
         /// clears the list and the index) leave the admission counts stale; an empty history admits again.
         /// </summary>
@@ -129,12 +129,12 @@ namespace LivingWorld
 
         /// <summary>
         /// The rows <see cref="Lines"/> shows, newest first, without formatting: the settlement tab caches these and repaints
-        /// the text, so it can tell when a painted endpoint was razed, renamed or went quiet (v0.4 16).
+        /// the text, so it can tell when a painted endpoint was razed, renamed or went quiet.
         /// </summary>
         internal static List<RoadDay> Selected(RoadState state, Settlement town, int ticksAbs)
         {
             var found = new List<RoadDay>();
-            if (!LivingWorldMod.Settings.showRoadHistory) return found; // v0.4 X: display gate; the rows keep being recorded either way
+            if (!LivingWorldMod.Settings.showRoadHistory) return found; // display gate; the rows keep being recorded either way
             if (state?.history == null || town == null) return found;
             if (LivingWorldComponent.Instance == null) return found;
             CompSettlementLife mine = town.GetComponent<CompSettlementLife>();
@@ -159,7 +159,7 @@ namespace LivingWorld
         }
 
         /// <summary>One selected row's painted text and, after a zero-arrival row, the hint. The endpoints are resolved here,
-        /// so whoever caches the text has to re-check them against these rows (v0.4 16).</summary>
+        /// so whoever caches the text has to re-check them against these rows.</summary>
         internal static List<string> LineTexts(RoadDay row)
         {
             var texts = new List<string>(2);
@@ -178,9 +178,9 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// v0.4 32: a positive amount below one unit never paints as zero - the precision grows until the text shows a value
-        /// above zero, whole units keep the plain rounding. Fix round 2 N6: zero (an arrival-only row) reads "0", not
-        /// "0.0000". Localized like every other number here.
+        /// A positive amount below one unit never paints as zero - the precision grows until the text shows a value
+        /// above zero; whole units keep the plain rounding, and zero (an arrival-only row) reads "0", not "0.0000".
+        /// Localized like every other number here.
         /// </summary>
         private static string UnitsText(double units)
         {

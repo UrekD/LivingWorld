@@ -11,10 +11,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Soft integration with the Kit's Custom Structure Generation (KCSG) that ships in Vanilla Expanded Framework (packageId
-    /// oskarpotocki.vanillafactionsexpanded.core): a faction whose def carries <c>KCSG.CustomGenOption</c> gets a settlement map from
-    /// <c>KCSG.GenStep_Settlement</c>, which replaces vanilla's town step. Living World steers only what KCSG reads (the defenders' points) and leaves the layout
-    /// alone. Everything goes through reflection; an unresolved member disables the integration (tests fail on a folder that has the mod).
+    /// Vanilla Expanded Framework's KCSG gives factions whose def carries <c>KCSG.CustomGenOption</c> a settlement map
+    /// from its own town step; Living World steers only what KCSG reads (the defenders' points), all by reflection — an unresolved member disables the integration.
     /// </summary>
     public static class KcsgCompat
     {
@@ -26,14 +24,12 @@ namespace LivingWorld
         private static Type extensionType;
         private static FieldInfo chooseFromLayouts, genOptionExtension, genOptionLayout, genOptionStructure, layoutDefense, defenseMultiplier, defenseKind;
 
-        /// <summary>The mod is in the active list (case-insensitive).</summary>
         public static bool Expected => ModsConfig.IsActive(PackageId);
 
         /// <summary>The mod is active and every member this integration reads resolved (cached).</summary>
         public static bool Active => active ??= Resolve();
 
-        /// <summary>Fix N5: the cached resolution — null when never resolved. Reading this never resolves a
-        /// member (no discovery).</summary>
+        /// <summary>The cached resolution, null when never resolved; reading it never resolves a member (no discovery).</summary>
         internal static bool? CachedActive => active;
 
         /// <summary>The members that did not resolve (null when all did, or when the mod is not active).</summary>
@@ -69,8 +65,8 @@ namespace LivingWorld
             layoutDefense = layout == null ? null : AccessTools.Field(layout, "defenseOptions");
             defenseMultiplier = defense == null ? null : AccessTools.Field(defense, "pawnGroupMultiplier");
             defenseKind = defense == null ? null : AccessTools.Field(defense, "groupKindDef");
-            // Our patches bind by name and type: the parameters "map" and "rp", and a step that still is a vanilla GenStep_Settlement (the prefix's __instance). A change upstream would
-            // make the patch throw in PatchAllSafely while the adapter read as ready.
+            // The patches bind by name and type (the "map" and "rp" parameters, a step still a GenStep_Settlement); an
+            // upstream change would make them throw while the adapter read as ready.
             if (step != null && !typeof(GenStep_Settlement).IsAssignableFrom(step)) scatterAt = null;
             if (scatterAt != null && !Array.Exists(scatterAt.GetParameters(), p => p.Name == "map" && p.ParameterType == typeof(Map))) scatterAt = null;
             if (settlementResolve != null && settlementResolve.GetParameters()[0].Name != "rp") settlementResolve = null;

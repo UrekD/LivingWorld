@@ -10,9 +10,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Soft integration with Combat Extended (ceteam.combatextended; specs/compat-wave-d.md decisions 2 and 3), by reflection: no reference, no XML it needs. Two parts, each
-    /// with its own readiness: the ammo part (raiders' upgraded guns are loaded and carry the spare magazines CE's loadout would give them) and the strength part (CE's
-    /// faction strength: a faction CE has broken sends no war band). A member missing in an active mod disables only its part, with one warning.
+    /// Combat Extended by reflection (no reference, no XML): the ammo part (raiders' upgraded guns get CE's loadout ammo
+    /// and spare magazines) and the strength part (a faction CE has broken sends no war band); a missing member disables only its part, with one warning.
     /// </summary>
     public static class CeCompat
     {
@@ -35,9 +34,9 @@ namespace LivingWorld
         /// <summary>The mod is in the active list (case-insensitive).</summary>
         public static bool Expected => ModsConfig.IsActive(PackageId);
 
-        /// <summary>Tests (c2): the ammo part reads as not ready.</summary>
+        /// <summary>Tests: the ammo part reads as not ready.</summary>
         internal static bool TestForceNotReady;
-        /// <summary>Tests (c3): loading a weapon throws.</summary>
+        /// <summary>Tests: loading a weapon throws.</summary>
         internal static bool TestFailLoad;
 
         /// <summary>The mod is active and its ammo members resolved (cached).</summary>
@@ -46,8 +45,7 @@ namespace LivingWorld
         /// <summary>The mod is active and its strength members resolved (cached).</summary>
         public static bool StrengthReady => strengthReady ??= ResolveStrength();
 
-        /// <summary>Fix R7 (settings note): the cached ammo/strength readiness — null when a part has never been
-        /// resolved. Reading this never resolves a member (no discovery).</summary>
+        /// <summary>The cached ammo/strength readiness, null when a part has never been resolved; reading it never resolves a member (no discovery).</summary>
         internal static (bool? ammo, bool? strength) CachedReadiness => (ammoReady, strengthReady);
 
         /// <summary>The members that did not resolve (null when all did, or when the mod is not active).</summary>
@@ -148,7 +146,7 @@ namespace LivingWorld
 
         private static DefModExtension LoadoutOf(Pawn p) => p?.kindDef?.modExtensions?.FirstOrDefault(e => loadoutType.IsInstanceOfType(e));
 
-        /// <summary>The gun's ammo state: whether it uses ammo, has a magazine, how many rounds are in it, and what it holds. All empty for a gun without CE's comp.</summary>
+        /// <summary>The gun's ammo state; all-empty for a gun without CE's comp.</summary>
         internal static (bool usesAmmo, bool hasMagazine, int curMag, ThingDef ammo) AmmoState(ThingWithComps gun)
         {
             if (!AmmoReady) return (false, false, 0, null);
@@ -168,8 +166,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Before the swap: CE loads a kind's gun with ammo only in its own generation postfix, so the new gun is loaded here the way CE does (for a kind with CE's loadout
-        /// extension; without one CE does nothing for the kind). False when the load failed or left an ammo-using gun empty: the caller destroys the gun and keeps the old one.
+        /// CE loads a kind's gun with ammo only in its own generation postfix, so the new gun is loaded here the way CE
+        /// does; false when the load failed or left an ammo-using gun empty — the caller destroys the gun and keeps the old one.
         /// </summary>
         public static bool PrepareWeapon(Pawn p, ThingWithComps weapon)
         {
@@ -190,7 +188,7 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>After the swap: the spare magazines CE's loadout gives the primary, as far as the pack holds them (the old calibre stays as loot).</summary>
+        /// <summary>Gives the spare magazines CE's loadout allows, as far as the pack holds (the old calibre stays as loot).</summary>
         public static void AfterWeaponSwap(Pawn p, ThingWithComps weapon)
         {
             if (!Expected || !AmmoReady) return;
@@ -246,11 +244,9 @@ namespace LivingWorld
         /// <summary>CE's single-use launcher verb (its guns hold one round and consume themselves): compared by name, so no reference is needed.</summary>
         internal static bool OneUseVerb(Type verbClass) => verbClass != null && verbClass.FullName == OneUseVerbName;
 
-        // ---- Points scope ----
-
         private static int keepDepth;
 
-        /// <summary>While open, <see cref="Patch_Ce_KeepRaidPoints"/> puts back the points a raid already had when CE's postfix has scaled them (the dispatch resolves, the arrival scales).</summary>
+        /// <summary>While open, <see cref="Patch_Ce_KeepRaidPoints"/> puts back the points a raid already had (the dispatch resolves, the arrival scales).</summary>
         internal struct KeepScope : IDisposable
         {
             private readonly bool opened;
@@ -270,9 +266,7 @@ namespace LivingWorld
 
         internal static bool Keeping => keepDepth > 0;
 
-        // ---- Tests ----
-
-        /// <summary>Tests: registers a strength record of the given value for the faction (a day long); Dispose removes it and resets CE's two expiry caches.</summary>
+        /// <summary>Registers a strength record of the given value for the faction (a day long); Dispose removes it and resets CE's two expiry caches.</summary>
         internal static IDisposable TestStrengthRecord(Faction f, float value)
         {
             if (!StrengthReady) throw new InvalidOperationException("CE's strength part is not ready");
@@ -311,9 +305,8 @@ namespace LivingWorld
     }
 
     /// <summary>
-    /// CE scales a raid's points by the faction's strength in a postfix of <c>ResolveRaidPoints</c>. The war band's dispatch resolves the points of a raid it carries later, and
-    /// the arrival resolves them again through the same patched method: a raid with points already (a vendetta's, a truce retry's) would be scaled twice. Inside
-    /// <see cref="CeCompat.KeepPoints"/> the points the raid had are put back after CE's postfix, so the arrival scales once. Only while CE is active.
+    /// CE scales raid points in a <c>ResolveRaidPoints</c> postfix and the arrival resolves them again through the same
+    /// method, so a raid that already has points would be scaled twice; inside <see cref="CeCompat.KeepPoints"/> the old points are put back so the arrival scales once.
     /// </summary>
     [HarmonyPatch(typeof(IncidentWorker_RaidEnemy), "ResolveRaidPoints")]
     public static class Patch_Ce_KeepRaidPoints

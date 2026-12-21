@@ -501,6 +501,8 @@ namespace LivingWorld.Testing
                     state.grievances = new() { new Grievance { otherFactionId = player.loadID, amount = 40 } };
                     int count = Receipts, stat = WarDead.StatReturned, before = Comp.deeds.Count;
                     int gain = mode == ReturnMode.Personal ? 10 : mode == ReturnMode.Kin ? 7 : 4;
+                    // A positive change drifts toward natural goodwill; mirror the engine adjustment the commit gets.
+                    int expected = f.CalculateAdjustedGoodwillChange(Faction.OfPlayer, gain);
                     var matching = new PendingRevenge { factionId = r.factionId, causeId = Comp.NextId() };
                     var unrelated = new PendingRevenge { factionId = r.factionId, causeId = Comp.NextId() };
                     r.vendettaCause = matching.causeId;
@@ -545,8 +547,8 @@ namespace LivingWorld.Testing
                             p.Disband();
                         }
                         float grudge = Diplomacy.GrudgeAgainst(state,player);
-                        Trace($"outside {mode} goodwill={f.PlayerGoodwill} fame={life.fame} grudge={grudge} feud={WarDead.LastFeudRest}");
-                        Require(body.Destroyed && !Comp.warDead.Contains(r) && f.PlayerGoodwill == gain && Math.Abs(life.fame - gain * .02f) < .0001f &&
+                        Trace($"outside {mode} goodwill={f.PlayerGoodwill} expected={expected} natural={f.NaturalGoodwill} fame={life.fame} grudge={grudge} feud={WarDead.LastFeudRest}");
+                        Require(body.Destroyed && !Comp.warDead.Contains(r) && f.PlayerGoodwill == expected && Math.Abs(life.fame - gain * .02f) < .0001f &&
                             grudge == 25 && Receipts == count + 1 && WarDead.StatReturned == stat + 1 && Comp.deeds.Count == before + (mode == ReturnMode.Personal ? 1 : 0),
                             "outside credit " + mode);
                         Require(!Comp.revenge.Contains(matching) && Comp.revenge.Contains(unrelated) && (avenger.heirOfFallen ?

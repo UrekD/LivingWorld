@@ -10,19 +10,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Roadmap 5.4 (inspect one road stretch), plan <c>roads</c>: the RI0–RI9 cases (v05-plan 5.4, Tests; round-1 review
-    /// fixes 01–05, 08–13). Rules: a case whose precondition cannot be staged logs a loud SKIP (with the reason) and is
-    /// counted as skipped, never as run; an injected fault must be asserted to have fired before the case's own checks
-    /// mean anything; no test def is ever created (only <see cref="LWRoadDefOf"/>'s vanilla roads) and no letter or
-    /// chronicle entry is allowed to reach the save. Every row assertion goes through the rendered rows (the same path
-    /// FillTab draws: TraceRows/AppendRoads + RoadUpkeepLine), never through a re-derived expectation of the reader
-    /// under test: the upkeep line must be a positive witness (a null line fails), and the adjacent link line is compared
-    /// exactly. Coverage (review 13): completed, skipped and failed cases are tracked separately and the required set is
-    /// asserted at the end; a skip is a coverage failure on the plans that must run every case.
-    /// Nothing here writes save data: the reloads go through a temp file that is deleted, and every fixture link is
-    /// restored (and the swapped ledger/stats/drawing fields put back) in a finally.
-    /// </summary>
+    /// <summary>Road-trace inspection cases: preconditions SKIP loudly, faults must fire, nothing made (defs, letters, chronicle) reaches
+    /// the save, assertions go through rendered rows; reloads use a deleted temp file, fixtures restore in a finally.</summary>
     public static partial class RoadChecks
     {
         private enum UpkeepCaseState { Pending, Ran, Skipped }
@@ -80,8 +69,8 @@ namespace LivingWorld.Testing
 
         // ---- Row witnesses (the rendered rows, the same path FillTab draws) ----
 
-        /// <summary>The roads section of the rendered rows for a tile selection (TraceRows' road part), or null when the
-        /// selection or the pane is not available. Read-only: no ledger, version or RNG change (RI8 measures this).</summary>
+        /// <summary>The roads part of TraceRows' rendered rows for a tile selection, or null when the selection or pane is
+        /// unavailable; read-only (no ledger, version or RNG change).</summary>
         private static List<string> TraceRoadRows(TraceSelection selection)
         {
             if (selection.Component?.world?.UI == null) return null;
@@ -90,7 +79,7 @@ namespace LivingWorld.Testing
             return header < 0 ? new List<string>() : rows.GetRange(header, rows.Count - header);
         }
 
-        /// <summary>Selects a tile through the real selector and reads its rows; restores the previous selection. Null when
+        /// <summary>Selects a tile through the real selector and reads its rows, restoring the previous selection; null when
         /// the live pane cannot take the selection (a loud per-case skip, never a silent pass).</summary>
         private static List<string> SelectTileRows(LivingWorldComponent comp, int tileIndex, out TraceSelection selection)
         {
@@ -137,16 +126,8 @@ namespace LivingWorld.Testing
             return c;
         }
 
-        /// <summary>
-        /// RI0 — the 0.3.1 repro in the task's wording (specs/orphan-road-fix.md), as one combined sequence (review 11):
-        /// an unpaid sole claimant times out on one pair, and a free completion on a different crossing pair must not
-        /// orphan either. Route A lays the first link of pair P1 alone, blocks unpaid on the last and times out: it must
-        /// stay on as that link's decay owner. A crosser then free-completes over existing links of pair P2 (different
-        /// tiles, no link shared with P1) where it is the last claim on each: it must stay on as their decay owner too,
-        /// and every crossed link must still wear back to its baseline. RED if either retention is reverted (a dropped
-        /// free-completed route leaves its links unclaimed and they never wear); green on the current base means the
-        /// defect does not reproduce.
-        /// </summary>
+        /// <summary>An unpaid sole claimant times out and stays on as its link's decay owner, and a free completion across another pair's
+        /// links stays owner of those too; every crossed link must still wear back to its baseline.</summary>
         private static void RI0_OrphanedCrossing(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -249,15 +230,8 @@ namespace LivingWorld.Testing
             UpkeepDone("RI0");
         }
 
-        /// <summary>
-        /// RI1 — the roadmap gate census, per run (review 10): the visible reciprocal surface pairs are enumerated
-        /// independently of the reader under test (own walk of the surface, own reciprocity rules), and the reader's
-        /// accepted keys and counts are compared against that independent set both ways. A zero reported deliberately is
-        /// evidence, a missing count is not; the set must not be empty while the ledger holds any entry (positive
-        /// witness). Categories come from the ledger with the RoadSupport eligibility (a building or kept-up route
-        /// supports; a decaying finished route declines; an abandoned one never reads as maintained), and the four
-        /// categories partition every link.
-        /// </summary>
+        /// <summary>The gate census: visible reciprocal surface pairs are enumerated independently of the reader and compared both ways;
+        /// a deliberate zero is evidence, a missing count is not, and the four RoadSupport categories partition every link.</summary>
         private static void RI1_Census(List<string> bad)
         {
             LivingWorldComponent c = LivingWorldComponent.Instance;
@@ -270,8 +244,8 @@ namespace LivingWorld.Testing
             RoadState ledger = c.roadState;
             // The independent walk: every canonical pair with a unique reciprocal visible link, classified from the ledger.
             var expected = IndependentCensus(ledger);
-            // The reader's own view of the same stretch must agree key for key AND category for category (review 10: the
-            // logged categories are the reader's own, and the walk's classification is checked against them, not swapped for it).
+            // The reader's own view must agree key for key AND category for category: the walk's classification is
+            // checked against the logged categories, not swapped for them.
             var walkCounts = new SortedDictionary<string, int>();
             var readerCounts = new SortedDictionary<string, int>();
             int reads = 0, mismatched = 0;
@@ -336,12 +310,8 @@ namespace LivingWorld.Testing
             _ => "?",
         };
 
-        /// <summary>The independent census walk (RI1/RI5): every canonical pair with a unique reciprocal visible link,
-        /// classified from the ledger with the same eligibility the pane uses — a building or kept-up route maintains,
-        /// a route gone quiet or abandoned declines, a player caravan's link is held up by construction and never
-        /// wears, an entry whose written road is not the one standing here differs from the record (and an unresolved
-        /// written def reads unknown: the record says nothing), and a pair with
-        /// no entry at all is a world road nobody recorded. Keys are canonical edge keys.</summary>
+        /// <summary>Independent census walk: every canonical pair with a unique reciprocal link, classified from the ledger by the pane's
+        /// eligibility; an unresolved written def reads unknown, a pair with no entry is a world road unrecorded.</summary>
         private static Dictionary<long, string> IndependentCensus(RoadState ledger)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -357,7 +327,8 @@ namespace LivingWorld.Testing
                     long key = Roads.EdgeKey(t, n);
                     RoadEdge e = ledger.Edge(key);
                     string category;
-                    if (e != null && e.WrittenDef == null) category = "unknown"; // an unresolved written def is quiet, like an unclaimed link (review F2)
+                    if (e != null && e.WrittenDef == null) category = "unknown";
+                    // an unresolved written def is quiet, like an unclaimed link
                     else if (e != null && e.WrittenDef != link.road) category = "replaced";
                     else if (e == null) category = "world";
                     else
@@ -407,14 +378,8 @@ namespace LivingWorld.Testing
             return found;
         }
 
-        /// <summary>
-        /// RI2 — F5 reflected through the rendered rows (review 08): an external link change and an interrupted player
-        /// job are asserted as whole rows (the adjacent link line and the upkeep line) through the roads section of
-        /// TraceRows, before and after each mutation, read fresh from live state every time (there is no cache: a
-        /// replacement road may not inherit the previous maintainer). A stale ledger entry (its written def no longer
-        /// matches the visible link) reports the rewrite and none of the stale claims; an interrupted crew's link reads
-        /// as player construction that does not wear, never as maintenance.
-        /// </summary>
+        /// <summary>External link changes and interrupted player jobs, asserted as whole rendered rows before and after each mutation,
+        /// read fresh every time (no cache: a replacement road may not inherit the previous maintainer).</summary>
         private static void RI2_EditAndInterruptedJob(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -436,8 +401,7 @@ namespace LivingWorld.Testing
             }
             RoadState st = c.roadState;
             RoadDef dirt = LWRoadDefOf.DirtRoad, stone = LWRoadDefOf.StoneRoad;
-            // Review F1/F2: the recorded-claims wording is asserted verbatim — the old lines asserted states
-            // that were never recorded ("Partly maintained, part decaying", "Rewritten by someone else").
+            // The recorded-claims wording is asserted verbatim, never paraphrased.
             string shared = "Multiple maintainers", replaced = "Road differs from the record";
             // Two reciprocal route claims: the row says several routes share this stretch (a fact line 1 lacks), so a
             // replacement that dropped the claims would have to change the row.
@@ -472,8 +436,8 @@ namespace LivingWorld.Testing
                 ChkU(bad, "RI2", rows != null && rows.Any(r => r.Contains(stone.LabelCap.ToString()))
                     && rows.Any(r => r == replaced),
                     "the rendered rows do not show the replaced link and its rewritten upkeep line");
-                // Review F2: an unresolved written def stays quiet — the record names a def that no longer
-                // resolves, so nothing about this stretch may be asserted from it (no line, no invented actor).
+                // An unresolved written def stays quiet: the record names a def that no longer resolves, so nothing
+                // about this stretch may be asserted from it (no line, no invented actor).
                 st.Edge(linkKey).written = "LW_MissingRoadUpkeepDef";
                 ChkU(bad, "RI2", st.Edge(linkKey)?.WrittenDef == null, "the unresolved-def fault did not fire");
                 string unresolved = UpkeepRow(c, t[0], t[1]);
@@ -490,9 +454,8 @@ namespace LivingWorld.Testing
             // maintenance: the row must say what was recorded (laid by the crew), never a maintained stretch.
             using (var rig = new Rig())
             {
-                // Stage the job working at its start tile, make sure its first link is bare (a pre-existing grade
-                // would satisfy the order and the job would skip laying it), lay it through the job's own commit, then
-                // interrupt: construction is not maintenance, so the row must say the link does not wear.
+                // Stage the job working at its start tile; its first link must be bare, since a pre-existing grade
+                // would satisfy the order and the job would skip laying it.
                 Caravan car = rig.Make(start, 1);
                 if (car == null)
                 {
@@ -530,12 +493,8 @@ namespace LivingWorld.Testing
             UpkeepDone("RI2");
         }
 
-        /// <summary>
-        /// RI3 — caravan split/merge with live job rows (review 09): the crew line is asserted on the rendered rows of
-        /// the segment the job is on, before and after a real merge (the destroyed caravan's comp must stop reading as
-        /// crew activity) and a split (the fresh caravan starts jobless, the old one keeps its job and its line). The
-        /// CrewPhase(null) witness stays as the destroyed-comp control.
-        /// </summary>
+        /// <summary>Caravan split/merge with live job rows: the crew line is asserted on the rendered rows before and after a real merge
+        /// (the destroyed caravan's comp must stop reading as crew activity) and a split (the fresh caravan starts jobless).</summary>
         private static void RI3_MergeSplitCrewPhase(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -564,9 +523,8 @@ namespace LivingWorld.Testing
                     UpkeepSkip("RI3", "no construction-capable temporary colonists");
                     return;
                 }
-                // The job rides the caravan the merge destroys: its crew line must go with it. The jobs lay their
-                // first link and travel (a visible stretch to read the crew line on). Only the doomed caravan holds a
-                // job, so its segment is the witness: after the merge no caravan may read crew activity on it.
+                // The job rides the caravan the merge destroys: its crew line must go with it. Only the doomed caravan
+                // holds a job, so its segment is the witness — after the merge no caravan may read crew activity on it.
                 if (!rig.Job(small, start, dest, travelling: true, out CompRoadBuilder cs))
                 {
                     UpkeepSkip("RI3", "could not start the job");
@@ -614,15 +572,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// RI4 — reload mid-job with a live player crew (review 09, partial; F5): a caravan holds a real job whose CURRENT
-        /// segment is the inspected stretch (working phase, held; a stone order over the dirt link, so the crew genuinely
-        /// works it and the rows witness the crew text before and after), the ledger holds a half-built route and an open
-        /// contract record on that same stretch; the rows come back unchanged across a Scribe round trip of the ledger,
-        /// and the job's own saved fields come back unchanged through their own Scribe round trip. RoadUpkeep is
-        /// transient (save impact: none). No letter or chronicle entry may be issued on the way (the letter count and
-        /// the chronicle are asserted).
-        /// </summary>
+        /// <summary>Reload mid-job with a live player crew: the rows come back unchanged across a Scribe round trip of the ledger and of
+        /// the job's own saved fields; no letter or chronicle entry may be issued on the way.</summary>
         private static void RI4_ReloadMidJob(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -634,9 +585,8 @@ namespace LivingWorld.Testing
             }
 
             var pair = c.activeSettlements.Where(t => t.Active).GroupBy(t => t.Settlement.Faction).FirstOrDefault(g => g.Count() >= 2);
-            // r3-astra A5: the mid-job fixture lays DIRT on the job's first segment and requires LaySegment Changed,
-            // so the route must be one whose ACTUAL first edge still needs dirt: a route that already carries a road
-            // of dirt's grade or better answers AlreadySatisfied and fails the fixture before the reload it tests.
+            // The fixture lays DIRT on the job's first segment and requires LaySegment Changed, so the route's ACTUAL
+            // first edge must still need dirt: a better grade answers AlreadySatisfied and fails the fixture.
             if (pair == null || !FindJobSites(surface, 3, 6, null, out PlanetTile start, out PlanetTile dest, requireDirtFirst: true))
             {
                 UpkeepSkip("RI4", "needs two towns of one faction and a job route whose first edge needs dirt");
@@ -651,7 +601,7 @@ namespace LivingWorld.Testing
             RoadDef dirt = LWRoadDefOf.DirtRoad;
             long shared = 0;
             int a0 = -1, a1 = -1; // the job's own current segment: the inspected stretch, filled once the job exists
-            RoadDef priorLink = null; // review F7: what stood on the job's segment before the fixture, restored exactly
+            RoadDef priorLink = null; // what stood on the job's segment before the fixture, restored exactly
             var prior = (c.roadState, c.chronicle, Roads.StatEdgesLaid, Roads.StatPlayerEdges);
             int priorCheck = c.roadState.lastCheckTick;
             var drawing = new[] { "<Version>k__BackingField", "redrawPending", "redrawUrgent" }
@@ -661,15 +611,15 @@ namespace LivingWorld.Testing
             {
             using (var rig = new Rig())
             {
-                // Review F5: walksAtNight keeps the rest need away, so the held job reads as working at any clock.
+                // walksAtNight keeps the rest need away, so the held job reads as working at any clock.
                 Caravan car = rig.Make(start, 1, walksAtNight: true);
                 if (car == null)
                 {
                     UpkeepSkip("RI4", "no construction-capable temporary colonist");
                     return;
                 }
-                // Review F5: a stone order over a dirt link — the order still Needs the segment, so the crew
-                // genuinely works it (a dirt order over dirt would be satisfied and suppress the crew line).
+                // A stone order over a dirt link — the order still Needs the segment, so the crew genuinely works it
+                // (a dirt order over dirt would be satisfied and suppress the crew line).
                 if (!rig.Job(car, start, dest, false, out CompRoadBuilder live, LWRoadDefOf.StoneRoad))
                 {
                     UpkeepSkip("RI4", "could not start the player job");
@@ -698,8 +648,8 @@ namespace LivingWorld.Testing
                         condition = 0.8f,
                     };
                     st.Add(mid);
-                    // r3-astra A5: log the prior link and the actual LaySegment result, so a setup failure names the
-                    // edge's former road and the enum value instead of only "could not lay".
+                    // Log the prior link and the actual LaySegment result, so a setup failure names the edge's former
+                    // road and the enum value instead of only "could not lay".
                     LayResult laid = Roads.LaySegment(a0, a1, dirt, mid.id);
                     Log.Message($"{Tag}road upkeep RI4: first edge {a0}->{a1}, prior link {(priorLink?.defName ?? "none")}, LaySegment result {laid}");
                     if (laid != LayResult.Changed)
@@ -725,8 +675,8 @@ namespace LivingWorld.Testing
                     ChkU(bad, "RI4", after != null && after == before && rowsAfter != null && rowsBefore != null
                         && rowsAfter.SequenceEqual(rowsBefore),
                         $"the stretch's rows changed across the reload (before: {before ?? "null"}, after: {after ?? "null"})");
-                    // Review F5: the live job (untouched by the ledger reload and the detached round trip below)
-                    // must still read as working its segment after the reload.
+                    // The live job (untouched by the ledger reload and the detached round trip below) must still read
+                    // as working its segment after the reload.
                     ChkU(bad, "RI4", after != null && after.Contains(working),
                         $"the live job's crew line did not survive the reload and the detached job round trip (row: {after ?? "null"})");
                     ChkU(bad, "RI4", loaded.Route(13) is RoadRoute reloaded && reloaded.tiles.SequenceEqual(mid.tiles)
@@ -755,14 +705,13 @@ namespace LivingWorld.Testing
                 (c.roadState, c.chronicle, Roads.StatEdgesLaid, Roads.StatPlayerEdges) = prior;
                 c.roadState.lastCheckTick = priorCheck;
                 foreach (KeyValuePair<FieldInfo, object> kv in drawing) kv.Key.SetValue(null, kv.Value);
-                if (a0 >= 0) Roads.RestoreLink(a0, a1, priorLink); // review F7: restore exactly what stood on the job's segment — blanking a pre-existing road is never cleanup
+                if (a0 >= 0) Roads.RestoreLink(a0, a1, priorLink);
+                // restore exactly what stood on the job's segment — blanking a pre-existing road is never cleanup
             }
         }
 
-        /// <summary>A Scribe round trip of one comp's own saved fields through its production PostExposeData (the
-        /// namespaced fields the caravan save holds), into a detached instance; null when the round trip could not run.
-        /// (WorldObjectComp is not IExposable — the game saves comps through PostExposeData inside the object's node,
-        /// which is what this mirrors.)</summary>
+        /// <summary>A Scribe round trip of one comp's own saved fields through its production PostExposeData into a detached instance;
+        /// the game saves comps that way because WorldObjectComp is not IExposable.</summary>
         private static CompRoadBuilder RoundTripJob(CompRoadBuilder live)
         {
             string path = Path.GetTempFileName();
@@ -783,10 +732,8 @@ namespace LivingWorld.Testing
             finally { File.Delete(path); }
         }
 
-        /// <summary>
-        /// RI4's ledger reload: the same Scribe round trip the auditR cases use (temp file, deleted afterwards; no save
-        /// data is written), plus the post-load reconciliation a real load runs (twice: it must be idempotent).
-        /// </summary>
+        /// <summary>The ledger reload: the same Scribe round trip through a temp file (deleted afterwards, no save data written), plus
+        /// the post-load reconciliation a real load runs — twice, to prove it idempotent.</summary>
         private static RoadState ReloadRoadState(RoadState state)
         {
             string path = Path.GetTempFileName();
@@ -806,14 +753,8 @@ namespace LivingWorld.Testing
             finally { File.Delete(path); }
         }
 
-        /// <summary>
-        /// RI5 — the DLC gate (review 10, F8): zero reads of absent defs, on both profiles of the pair run. Every census
-        /// link is read through the live path, every row the distinct-fact rule requires is counted (all categories,
-        /// both contract names checked), and every def name any read could
-        /// surface (the link's def, every ledger entry's written and baseline, every route's def) must resolve in the
-        /// DefDatabase — absent-def access is counted and must be zero. A zero-link run reports that deliberately; a run
-        /// with ledger entries must read at least one link (positive witness).
-        /// </summary>
+        /// <summary>The DLC gate: every def name any read could surface must resolve in the DefDatabase (absent-def access counted and
+        /// zero on both profiles), and a run with ledger entries must read at least one link.</summary>
         private static void RI5_DlcGate(List<string> bad)
         {
             LivingWorldComponent c = LivingWorldComponent.Instance;
@@ -837,10 +778,8 @@ namespace LivingWorld.Testing
                     ChkU(bad, "RI5", false, $"a census link read an unresolvable def ({u.def.defName})");
                 }
 
-                // The rendering rule (review 5.4 N3a, F8): a line appears exactly when the upkeep carries a
-                // fact line 1 does not — every category counts (the quiet rule needs explicit grouping: an
-                // `and` binds tighter than the `or`s), both contract endpoints gate the fact, and every row
-                // that must appear is counted and checked for both contract names.
+                // A line appears exactly when the upkeep carries a fact line 1 does not; the quiet rule needs explicit
+                // grouping (an `and` binds tighter than the `or`s), and both contract endpoints gate the fact.
                 string text = WITab_LocalTraces.UpkeepText(u);
                 bool quiet = (u.category is UpkeepCategory.World or UpkeepCategory.Unclaimed or UpkeepCategory.Claimed)
                     && u.crewPhase == (int)RoadCrewPhase.None && u.contractA == null && u.contractB == null;
@@ -874,12 +813,8 @@ namespace LivingWorld.Testing
             UpkeepDone("RI5");
         }
 
-        /// <summary>
-        /// RI6 — hidden infrastructure respected (the VisibleRoadLinks rules ReadUpkeep encodes), now also as rendered
-        /// rows (review 09): a link hidden on one side, a pair whose two sides disagree, and a duplicated link entry all
-        /// yield no upkeep facts and no rows — what Map Mode Framework and friends leave behind must never surface as a
-        /// maintained stretch.
-        /// </summary>
+        /// <summary>Hidden infrastructure respected: a link hidden on one side, a pair whose sides disagree, and a duplicated entry all
+        /// yield no upkeep facts and no rows — what hider mods leave behind must never surface as a maintained stretch.</summary>
         private static void RI6_HiddenInfrastructure(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -935,15 +870,8 @@ namespace LivingWorld.Testing
             UpkeepDone("RI6");
         }
 
-        /// <summary>
-        /// RI7 — mesh regeneration across a hidden and a shown view (regeneration check, review F6; relabeled from
-        /// "no orphan marks after hide/show"): a hide/show of an INTACT link — the surface and the ledger are never
-        /// touched, only the world-view flag — so the rows must keep the stretch throughout and the mesh must come
-        /// back exactly as it was (vertices return to the with-link count, so nothing of the hidden state is left).
-        /// The flags only steer the redraw throttle and both rebuilds are forced here, so this proves REGENERATION,
-        /// not the game's own visibility path: I7 (an actual disappear + return through the real world view) stays
-        /// OPEN — listed in the run notes.
-        /// </summary>
+        /// <summary>Hide/show of an INTACT link (surface and ledger untouched): rows keep the stretch, mesh returns exactly; the flags
+        /// only steer the redraw throttle and both rebuilds are forced, proving regeneration, not the game's visibility path.</summary>
         private static void RI7_HideShowNoOrphans(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -1003,20 +931,16 @@ namespace LivingWorld.Testing
             finally
             {
                 Roads.RestoreLink(chain[0], chain[1], null);
-                Roads.WorldRenderedOverride = false; // the view is "hidden": the layer is marked at once, so the next rebuild drops the fixture
+                Roads.WorldRenderedOverride = false; // the view is "hidden": the layer is marked at once, so the next rebuild drops the
+                // fixture
                 Roads.FlushRedraw();
                 Roads.WorldRenderedOverride = null;
                 Roads.ResetRedrawThrottle();
             }
         }
 
-        /// <summary>
-        /// RI8 — selection cost (review 08, F3/F8): the whole read including formatting (RoadUpkeepLine, the live path
-        /// the pane draws) repeated over selected stretches must not move StatRedraws, the ledger version, the ledger
-        /// counts or the RNG state, every rendered row must be non-empty, the warmed fact reads must allocate nothing
-        /// (F3: the read tracks its builders with locals), and a second pass over the same links must return the same
-        /// rows — nulls included (F8): re-reading live state is stable, not merely unmeasured.
-        /// </summary>
+        /// <summary>Selection cost: reads over selected stretches, formatting included, must not move StatRedraws, ledger version/counts
+        /// or RNG state; warmed reads must not allocate; second pass returns same rows — nulls included.</summary>
         private static void RI8_SelectionCost(List<string> bad)
         {
             LivingWorldComponent c = LivingWorldComponent.Instance;
@@ -1046,10 +970,8 @@ namespace LivingWorld.Testing
             }
 
             sample = distinct;
-            // Warmed fact-read allocation measurement (review F3): the read's per-link work lives on recorded
-            // links (their claims are read there), so the measurement targets one when the census has it, else
-            // the sample; one warm read puts JIT and any lazy def resolution out of the way, then N reads must
-            // allocate nothing on this thread.
+            // Warmed fact-read allocation measurement: the read's per-link work lives on recorded links, so the
+            // measurement targets one when the census has it; one warm read puts JIT and lazy def resolution out of the way.
             long allocTarget = -1;
             foreach (KeyValuePair<long, string> kv in expected) if (c.roadState.Edge(kv.Key) != null) { allocTarget = kv.Key; break; }
             Roads.SplitKey(allocTarget >= 0 ? allocTarget : sample[0], out int wa, out int wb);
@@ -1079,7 +1001,7 @@ namespace LivingWorld.Testing
                     nonNull++;
                     if (line.Length == 0) ChkU(bad, "RI8", false, "the row rendered empty");
                 }
-                firstPass.TryAdd(key, line); // nulls are recorded too: the warm pass compares them (review F8)
+                firstPass.TryAdd(key, line); // nulls are recorded too: the warm pass compares them
             }
             int secondPassChanged = 0;
             foreach (KeyValuePair<long, string> kv in firstPass)
@@ -1098,16 +1020,8 @@ namespace LivingWorld.Testing
             UpkeepDone("RI8");
         }
 
-        /// <summary>
-        /// RI9 — every transition read fresh (review 01, 5.4 N9: there is no cache, so nothing has to be warmed): a read
-        /// reflects the visible grade and the ledger identity at this moment — a replacement road may not inherit the
-        /// previous maintainer, decay AND abandonment must both read as a link wearing down with nobody holding it up
-        /// (5.4 N1), mixed claims state the recorded claims only, with and without player protection (F1), and a
-        /// cancelled job and a contract change must show on the next read without any unrelated road write. The crew
-        /// line belongs to the segment the job is on only (review 05), and every crew assertion is on a row that exists
-        /// independently of the crew (review 5.4 N6): the fixture links carry a decaying claim, so a dropped crew line
-        /// cannot hide behind a null row.
-        /// </summary>
+        /// <summary>Every transition read fresh (no cache): it reflects the visible grade and ledger identity now; decay and abandonment
+        /// read as wearing down, mixed claims state recorded claims only, cancelled jobs and contract changes show on next read.</summary>
         private static void RI9_LiveReadTransitions(List<string> bad)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -1146,7 +1060,8 @@ namespace LivingWorld.Testing
                     return;
                 }
 
-                string before = WITab_LocalTraces.RoadUpkeepLine(c, t[0], t[1]); // one route maintains it: line 1 says so, so no second line
+                string before = WITab_LocalTraces.RoadUpkeepLine(c, t[0], t[1]); // one route maintains it: line 1 says so, so no second
+                // line
                 ChkU(bad, "RI9", before == null, $"a stretch line 1 already states got a second upkeep line (row: {before})");
                 Find.WorldGrid.OverlayRoad(new PlanetTile(t[0], surface), new PlanetTile(t[1], surface), stone);
                 ChkU(bad, "RI9", Raw(surface, t[0], t[1]) == stone && st.Edge(key)?.written == dirt.defName,
@@ -1166,15 +1081,14 @@ namespace LivingWorld.Testing
                 string decayed = WITab_LocalTraces.RoadUpkeepLine(c, t[0], t[1]);
                 ChkU(bad, "RI9", decayed == decaying, $"the decay did not reach the read (row: {decayed ?? "null"})");
                 // Abandoned with the decay flag cleared (a wiped-out crew): it holds nothing either and its links are
-                // wearing down — reading them as unclaimed (5.4 N1) would say nobody is on them and nothing is wrong.
+                // wearing down — reading them as unclaimed would say nobody is on them and nothing is wrong.
                 keeper.decaying = false;
                 keeper.state = RouteState.Abandoned;
                 string abandoned = WITab_LocalTraces.RoadUpkeepLine(c, t[0], t[1]);
                 ChkU(bad, "RI9", abandoned == decaying,
                     $"an abandoned route's links read as nothing wearing them (row: {abandoned ?? "null"}; expected {decaying})");
-                // Mixed claims (review F1): an eligible claimant beside an inactive one. The line states the
-                // recorded claims only — never "partly maintained, part decaying": one active claimant (or
-                // player protection) prevents any downgrade, so the inactive claim is the only fact worth stating.
+                // Mixed claims: the row states recorded claims only — one active claimant (or player protection) blocks
+                // any downgrade, so the inactive claim is the only fact worth stating.
                 keeper.state = RouteState.Finished;
                 keeper.decaying = false;
                 var lapsed = new RoadRoute { id = int.MaxValue - 3, builderId = -4, otherId = -5, def = dirt.defName, state = RouteState.Finished, decaying = true };
@@ -1197,9 +1111,8 @@ namespace LivingWorld.Testing
                 finally { st.Drop(lapsed); }
                 keeper.state = RouteState.Finished;
                 Roads.RestoreLink(t[0], t[1], null);
-                // --- cancellation and segment matching: a live job on a multi-link itinerary ---
-                // A stone order over a dirt link: the job works the visible current segment (the order still needs it),
-                // a future itinerary segment stays crew-free, an upgraded link reads satisfied, a cancelled job reads none.
+                // Cancellation and segment matching: a stone order over a dirt link works the visible current segment (the order still
+                // needs it); a future segment stays crew-free, an upgraded link reads satisfied, a cancelled job reads none.
                 using (var rig = new Rig())
                 {
                     Caravan car = rig.Make(start, 1, walksAtNight: true);
@@ -1228,15 +1141,14 @@ namespace LivingWorld.Testing
                     string working = CategoryText("LW_Traces_RoadCrew_Work");
                     int a0 = jobTiles[0], a1 = jobTiles[1], a2 = jobTiles[2], a3 = jobTiles[3];
                     // The current segment: visible (dirt) and still below the stone order, so the crew genuinely works
-                    // it. Both checked segments carry a decaying claim, so each row exists on its own: a crew line that
-                    // went missing would leave the row null instead of merely losing its crew part (review 5.4 N6).
+                    // it. Both checked segments carry a decaying claim, so a missing crew line would leave the row null.
                     var wear = new RoadRoute { id = int.MaxValue - 4, builderId = -5, otherId = -6, def = dirt.defName, state = RouteState.Finished, decaying = true };
                     long currentKey = Roads.EdgeKey(a0, a1), futureKey = Roads.EdgeKey(a2, a3);
                     wear.claimed.Add(currentKey);
                     wear.claimed.Add(futureKey);
                     st.Add(wear);
-                    // Review F7: the planned path may follow an existing road — never blank it as cleanup: record
-                    // what stood on both checked segments and restore exactly that.
+                    // The planned path may follow an existing road — never blank it as cleanup: record what stood on
+                    // both checked segments and restore exactly that.
                     RoadDef priorCurrent = Roads.RoadBetween(a0, a1), priorFuture = Roads.RoadBetween(a2, a3);
                     try
                     {
@@ -1293,7 +1205,7 @@ namespace LivingWorld.Testing
                     }
                 }
 
-                // --- the two quiet phases (review 5.4 N4): resting at the hour set for rest, then waiting for materials ---
+                // --- the two quiet phases: resting at the hour set for rest, then waiting for materials ---
                 QuietPhases(c, start, dest, bad);
 
                 // --- contract: the recorded relation only for the links the contract names; withdrawn never looks open ---
@@ -1309,13 +1221,8 @@ namespace LivingWorld.Testing
             UpkeepDone("RI9");
         }
 
-        /// <summary>
-        /// The two crew phases that are not "working" (review 5.4 N4): a caravan resting at the hour the game sets for
-        /// rest, and a job that has the work done but not the stone. Both are read on the segment the job is on, and
-        /// both must show on the row instead of the working line. An order completed by someone else while the job
-        /// waits must drop the waiting line (review F4). The clock is moved into the rest window and put back
-        /// exactly where it was; the fixture caravan and its job are disposed with the rig.
-        /// </summary>
+        /// <summary>Two crew phases that are not "working" — resting at the game's rest hour, and work done but no stone: both show on
+        /// the row; an order completed by another drops the waiting line; the clock moves into the rest window and back exactly.</summary>
         private static void QuietPhases(LivingWorldComponent c, PlanetTile start, PlanetTile dest, List<string> bad)
         {
             using var rig = new Rig();
@@ -1337,7 +1244,7 @@ namespace LivingWorld.Testing
             comp.TestHold = true;
             int a0 = comp.JobTiles[0], a1 = comp.JobTiles[1];
             RoadDef dirt = LWRoadDefOf.DirtRoad;
-            // Review F7: never blank a pre-existing road — record what stood here and restore exactly that.
+            // Never blank a pre-existing road: record what stood here and restore exactly that.
             RoadDef priorLink = Roads.RoadBetween(a0, a1);
             if (priorLink != null) Roads.RestoreLink(a0, a1, null); // staging: the order must still need the segment
             if (Roads.LaySegment(a0, a1, dirt) != LayResult.Changed)
@@ -1348,8 +1255,8 @@ namespace LivingWorld.Testing
                 return;
             }
 
-            // Review F4/N6 witness: a decaying claim keeps the row alive on its own, so the crew part going
-            // missing is witnessed by a surviving row, not by a null.
+            // Witness: a decaying claim keeps the row alive on its own, so the crew part going missing is witnessed
+            // by a surviving row, not by a null.
             RoadState st = c.roadState;
             var wear = new RoadRoute { id = int.MaxValue - 6, builderId = -7, otherId = -8, def = dirt.defName, state = RouteState.Finished, decaying = true };
             long waitKey = Roads.EdgeKey(a0, a1);
@@ -1388,10 +1295,8 @@ namespace LivingWorld.Testing
                 string waitRow = WITab_LocalTraces.RoadUpkeepLine(c, a0, a1);
                 ChkU(bad, "RI9", waitRow != null && waitRow.Contains(waiting) && !waitRow.Contains(working) && !waitRow.Contains(resting),
                     $"a job waiting for materials does not read as waiting on its segment (row: {waitRow ?? "null"}; expected {waiting})");
-                // External completion during the wait (review F4): someone else upgrades the link while the job
-                // waits for materials. Both stationary phases require a valid order that still Needs the
-                // segment, so the read drops the waiting line — the job's own step commits or walks on at its
-                // next tick. The row itself stays, on the decaying claim (N6).
+                // External completion during the wait: someone else upgrades the link while the job waits for materials.
+                // Both stationary phases require a valid order that still Needs the segment, so the read drops the line.
                 LayResult external = Roads.LaySegment(a0, a1, LWRoadDefOf.StoneRoad);
                 ChkU(bad, "RI9", external == LayResult.Changed, $"the external completion did not upgrade the waiting segment ({external})");
                 string afterExternal = WITab_LocalTraces.RoadUpkeepLine(c, a0, a1);
@@ -1406,14 +1311,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// RI9's contract part, on a fixture link so every transition is staged rather than skipped (review 5.4 partial
-        /// 13): a recorded link the contract names, and a recorded link beside it that the contract does NOT name (the
-        /// spur case, review N3 — the line states the recorded relation, never ownership of a stretch the contract is
-        /// not about). Both carry a decaying claim, so their rows exist independently of the contract (N6). Between two
-        /// ended records the newest by end tick is the record shown, whatever order they were staged in (N5). False (with
-        /// a loud skip) when the fixture cannot be staged: the caller then leaves RI9 marked skipped, never run.
-        /// </summary>
+        /// <summary>Contract part on a fixture link: a link the contract names, and one beside it it does NOT name — the line states the
+        /// relation, never ownership of a stretch outside the contract; between two ended records the newest by end tick shows.</summary>
         private static bool ContractTransitions(LivingWorldComponent c, RoadState st, List<string> bad)
         {
             PlanetLayer surface = Roads.Surface();
@@ -1426,8 +1325,8 @@ namespace LivingWorld.Testing
 
             RoadDef dirt = LWRoadDefOf.DirtRoad;
             long named = Roads.EdgeKey(q[0], q[1]), spur = Roads.EdgeKey(q[1], q[2]);
-            // Review F7: cleanup restores these segments to the bare state they were found in, so the fixture
-            // requires them unrecorded — erasing a pre-existing ledger entry is never cleanup.
+            // Cleanup restores these segments to the bare state they were found in, so the fixture requires them
+            // unrecorded — erasing a pre-existing ledger entry is never cleanup.
             if (st.Edge(named) != null || st.Edge(spur) != null)
             {
                 Log.Message($"{Tag}road upkeep RI9 contract: SKIP — the fixture segments are already recorded (cleanup must never erase pre-existing claims)");

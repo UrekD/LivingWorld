@@ -454,9 +454,8 @@ namespace LivingWorld
         public static bool ExecuteDeferred(WorldParty p, ContextKind kind) => ExecuteDeferred(p, kind, out _);
 
         /// <summary>
-        /// As above, and says why a war band's raid did not come. A failed raid is tried again from the request as it was made: no way in →
-        /// another walk-in arrival, once; nobody generated (vanilla returns false without a log when the group maker it drew cannot field
-        /// anyone at that many points) → a fresh group with the seed cleared, up to <see cref="MaxGroupRerolls"/> more times.
+        /// As above, and says why a war band's raid did not come. A failed raid is tried again from the request as it was made: no way in → another
+        /// walk-in arrival, once; nobody generated → a fresh group with the seed cleared, up to <see cref="MaxGroupRerolls"/> more times.
         /// </summary>
         public static bool ExecuteDeferred(WorldParty p, ContextKind kind, out DeferredOutcome outcome) =>
             ExecuteDeferred(p, kind, p?.deferredParms == null ? null : IncidentWorkers.ReadDeferred(p.deferredDef), out outcome, out _);
@@ -664,10 +663,9 @@ namespace LivingWorld
         private static readonly System.Reflection.FieldInfo MapEdgeCellsField = AccessTools.Field(typeof(CellFinder), "mapEdgeCells");
         private static readonly System.Reflection.FieldInfo MapEdgeCellsSizeField = AccessTools.Field(typeof(CellFinder), "mapEdgeCellsSize");
 
-        /// <summary>The raid's arrival mode finds its spawn spot (asked on a copy: the parms of the real attempt stay as they are). The
-        /// resolvers draw from the random stream and the edge search shuffles <c>CellFinder</c>'s cached list of edge cells in place (or
-        /// rebuilds it for the map's size), so both are put back: the probe must not change what the game rolls or which edge cell its
-        /// next search finds. Only walk-in modes get here: a drop mode's resolver rewrites the arrival and delay and keeps static caches.)</summary>
+        /// <summary>The raid's arrival mode finds its spawn spot (asked on a copy: the parms of the real attempt stay as they are). The resolvers draw from
+        /// the random stream and the edge search shuffles <c>CellFinder</c>'s cached list of edge cells in place, so both are put back: the probe must not
+        /// change what the game rolls. Only walk-in modes get here.</summary>
         private static bool SpawnSpotResolves(IncidentParms parms)
         {
             if (parms.raidArrivalMode == null) return false;
@@ -1193,7 +1191,8 @@ namespace LivingWorld
         internal static InviteSend ExecuteInvitation(InviteLaunch request, Action<InviteLaunch> announce)
         {
             if (!UnityData.IsInMainThread || request == null || request.started || request.game != Current.Game || request.booking != Invitations.Current
-                || !InviteDispatchReady || request.phase != InviteLaunchPhase.Checking) return InviteSend.Declined;
+                || !InviteDispatchReady || request.phase != InviteLaunchPhase.Checking
+                || (request.workerType == InviteWorker.Hospitality && !HospitalityCompat.InvitationAdapterReady)) return InviteSend.Declined;
             request.started = true;
             request.previous = inviteLaunch;
             inviteLaunch = request;
@@ -1210,7 +1209,7 @@ namespace LivingWorld
                         bool allowed;
                         try { allowed = request.worker.CanFireNow(request.parms); }
                         finally { fireCheck = old; }
-                        if (allowed)
+                        if (allowed && (request.workerType != InviteWorker.Hospitality || HospitalityCompat.InvitationAdapterReady))
                         {
                             request.phase = InviteLaunchPhase.Armed;
                             unbound = request.worker.TryExecute(request.parms) && request.phase != InviteLaunchPhase.Committed;
@@ -1599,7 +1598,7 @@ namespace LivingWorld
                     visit.parms.spawnCenter = IntVec3.Invalid;
                     if (visit.workerType == InviteWorker.Core)
                         ran = ((IncidentWorker_VisitorGroup_LW)visit.worker).ExecuteNow(visit.parms);
-                    else ran = ExecuteWorkerDirect(visit.worker, visit.parms);
+                    else if (HospitalityCompat.InvitationAdapterReady) ran = ExecuteWorkerDirect(visit.worker, visit.parms);
                 }
                 catch (Exception e) { error = e; }
                 if (visit.workerType == InviteWorker.Core)

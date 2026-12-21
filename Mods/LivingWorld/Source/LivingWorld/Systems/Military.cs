@@ -192,7 +192,7 @@ namespace LivingWorld
             // The colony's arms in the town (after both dice are drawn): 1 when there are none, the setting is off or the owner changed.
             float arms = ArmsTrade.UseInBattle(target);
             if (arms != 1f) def *= arms;
-            float guard = Abroad.DefenceFactor(target); // colonists home from abroad to defend it (specs/abroad.md)
+            float guard = Abroad.DefenceFactor(target); // colonists home from abroad to defend it
             if (guard != 1f) def *= guard;
             LastDefence = def;
             War war = defender != null ? Diplomacy.ActiveWar(comp, attacker, defender) : null;
@@ -266,7 +266,7 @@ namespace LivingWorld
                     Faiths.Notify_Capturing(target);
                     if (reclaimed) Claims.Notify_Reclaimed(target, attacker);
                     SettlementOps.Capture(ts, attacker);
-                    Faiths.Notify_Conquered(target, attacker, holyWar: false); // holy wars come with the war's own record (D3)
+                    Faiths.Notify_Conquered(target, attacker, holyWar: false); // holy wars come with the war's own record
                     Peoples.Notify_Conquered(target, attacker);
                 }
                 else

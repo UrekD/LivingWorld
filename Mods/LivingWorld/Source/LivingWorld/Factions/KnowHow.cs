@@ -8,10 +8,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Factions learn: a faction's know-how can rise above its kind's tech level (up to two ages, never past Ultra).
-    /// Prosperity drives it slowly, trade with more advanced factions faster, taking a more advanced town gives a jump,
-    /// famine sets it back. The effective tech level feeds the economy (production, how many people the land carries),
-    /// battles, diplomacy, and the weapons raiders carry onto the colony map. The faction's kind (def) never changes.
+    /// Factions learn: know-how can rise above the faction's kind (up to two ages, never past Ultra) — prosperity drives it
+    /// slowly, trade faster, taking an advanced town gives a jump, famine sets it back. The kind (def) never changes.
     /// </summary>
     public static class KnowHow
     {
@@ -94,8 +92,9 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Daily, per faction: the window of towns the collapse is measured against (its peak within <c>collapseWindowYears</c>), and once a year the checks: a collapse when
-        /// the faction lost <c>collapseTownShare</c> of its peak towns, or its capital fell in a time of famine; and the slow decay of a faction poor for <c>decayYears</c> in a row.
+        /// Daily, per faction: the window of towns the collapse is measured against (its peak within <c>collapseWindowYears</c>),
+        /// and once a year the checks: a collapse when the faction lost <c>collapseTownShare</c> of its peak towns, or its
+        /// capital fell in a famine; and the slow decay of a faction poor for <c>decayYears</c> in a row.
         /// </summary>
         /// <summary>Tests: the yearly checks of <see cref="Regress"/> run on any day.</summary>
         internal static bool TestEveryDayIsYearly;
@@ -187,9 +186,8 @@ namespace LivingWorld
         private static int lastEraYear = int.MinValue;
 
         /// <summary>
-        /// Once a year: the world's age. The scalar is the mean of the living factions' effective tech levels, weighted by population; its band (the whole level) changes
-        /// only after <c>eraHysteresisYears</c> and a margin past the edge. Every 20 years the scalar is compared with the one 20 years ago: a drop of <c>eraDarkDrop</c> is a
-        /// dark age of the world, a rich and peaceful world (mean prosperity 0.55 and few wars) a golden one. Each change is an era legend.
+        /// Once a year: the world's age (population-weighted mean effective tech level), banded with hysteresis; a 20-year
+        /// drop of <c>eraDarkDrop</c> is a world dark age, a rich peaceful world a golden one. Each change is an era legend.
         /// </summary>
         private static void EraStep(LivingWorldComponent comp)
         {
@@ -292,10 +290,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The settings window's reset: every faction back to its kind's age (bonus and progress zero) and every town's profile recomputed. The
-        /// lower tech lowers what a town can carry and feed, so a town above that is brought down to it at once (one step, not a famine wave:
-        /// the tier follows the population). Old-ways splits and new peoples stay. Does not touch the setting. Returns the factions that stood
-        /// above their kind and the towns whose population came down.
+        /// The settings window's reset: every faction back to its kind's age, every town's profile recomputed (a town above
+        /// what the lower tech carries comes down at once, one step). Old-ways splits and new peoples stay.
         /// </summary>
         public static (int factions, int towns) ResetAll(LivingWorldComponent comp)
         {
@@ -345,7 +341,7 @@ namespace LivingWorld
 
         /// <summary>
         /// Not everyone follows: when a big faction enters a new age, its most traditional town (poor, far from the
-        /// capital) may break away as a faction of the old kind, keeping the old ways, at war with the reformers.
+        /// capital) may break away as a faction of the old kind, at war with the reformers.
         /// </summary>
         private static void KeepTheOldWays(LivingWorldComponent comp, FactionState fs)
         {
@@ -398,7 +394,7 @@ namespace LivingWorld
 
     /// <summary>
     /// Raiders of a faction that has learned beyond its kind bring better weapons: when the raid's lord is made, some
-    /// raiders swap their weapon for one of the faction's effective age (ranged for ranged, melee for melee).
+    /// raiders swap for a weapon of the faction's effective age (ranged for ranged, melee for melee).
     /// </summary>
     public static class RaidGear
     {

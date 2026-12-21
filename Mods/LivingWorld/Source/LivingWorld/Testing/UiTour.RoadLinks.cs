@@ -43,7 +43,7 @@ namespace LivingWorld.Testing
             WorldSelector selector = comp.world.UI.selector;
             selector.ClearSelection();
             selector.SelectedLayer = surface;
-            // Prefer a named town's existing road. The legacy road step also leaves verified player roads.
+            // Prefer a named town's existing road, then any verified player road.
             foreach (bool named in new[] { true, false })
             {
                 foreach (var (edge, tile, neighbor) in candidates)

@@ -12,16 +12,13 @@ namespace LivingWorld.Testing
 {
     public static partial class UiTour
     {
-        // v0.4 M4: a visible smoke tour of the map marks. It stages one allied merchant, one hostile camp,
-        // one returning leg and a crowded merchant field, opens the movement overlay at the dev resolution and
-        // lets the screenshot catch the painted legend. The deep geometry, colour and preset assertions live in
-        // the headless recognition census (MapMarksChecks); this step only proves the marks reach the screen.
+        // A visible smoke tour of the map marks: stage the fixtures, open the movement overlay and let the
+        // screenshot catch the painted legend; deep assertions live in the headless census (MapMarksChecks).
         static partial void AddMapMarksSteps(List<(string, Action)> steps)
         {
             steps.Add(("map-marks", () => nextFrame = MapMarks));
-            // v0.4 4.2 S3 red case 2 (painted half, plan :551): at 1280x720 the legend stays readable under every
-            // map detail choice — the step cycles Quiet → ColonyFocused → Current and asserts the painted panel
-            // fits the screen at each level. The headless layout math lives in MapMarksChecks.LegendFits.
+            // At 1280x720 the legend must stay readable under every map detail choice: the step cycles
+            // Quiet → ColonyFocused → Current and asserts the painted panel fits. Headless math: MapMarksChecks.LegendFits.
             steps.Add(("map-detail", () => nextFrame = MapDetail));
         }
 
@@ -78,9 +75,8 @@ namespace LivingWorld.Testing
             var layer = MovementChecks.Layer();
             Require(layer != null, "map-marks fixture established but Surface movement layer missing");
             ExpectTraceRepaint(layer, rows => rows.Contains(WorldOverlay.ModeLabel(Mode).CapitalizeFirst()));
-            // Unlike the test panels, the movement layer does not self-report: feed the legend
-            // rows through the shared frame-end hook (MovementFrameEnd, see ObserveMovement)
-            // while this step is current, so the repaint the step waits for can arrive.
+            // The movement layer does not self-report like the test panels: feed the legend rows through the
+            // shared frame-end hook (MovementFrameEnd) so the repaint the step waits for can arrive.
             int observedStep = step;
             var harmony = new Harmony("urekd.livingworld.test.uitour");
             var root = AccessTools.Method(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI));

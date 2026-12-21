@@ -15,7 +15,7 @@ namespace LivingWorld
     public enum AidState : byte { NotApplicable, Refused, Ready }
 
     /// <summary>
-    /// Military aid from a real town (specs/aid.md): the comms console's call and the storyteller's unrequested reinforcements are
+    /// Military aid from a real town: the comms console's call and the storyteller's unrequested reinforcements are
     /// answered by one town of the ally within reach, with a share of its garrison. The town is weaker until its fighters come home
     /// (the bridge sends the survivors back as a war band, <see cref="Bridge.Notify_LordRemoved"/>) and the fallen stay lost.
     /// Play only: <see cref="Plan"/> reads and draws nothing the game would notice (a seeded pick), and history never gets here.
@@ -143,11 +143,9 @@ namespace LivingWorld
             Mathf.Max(Tuning.T.aidMinPoints, RaidStrategyDefOf.ImmediateAttackFriendly.Worker.MinimumPoints(f, PawnGroupKindDefOf.Combat) * 1.05f);
 
         /// <summary>
-        /// The points vanilla generates the group for: never more than the town pays (vanilla's own scaling can raise them: its floor, a factor above 1). Only for
-        /// the adjustment made by the incident that owns the scope: the parms <c>TryGenerateRaidInfo</c> is generating (the top of <see cref="raids"/>) are the call's own parms,
-        /// by reference; any other adjustment made meanwhile (another incident's, however alike its faction, map, strategy and arrival; a call without a generation) is vanilla's.
-        /// A bare call of the static method from a callback inside the call's own generation has no parms to tell it by, so it must also be made with the call's faction, target,
-        /// strategy and arrival (read live: vanilla has resolved them by then; the points are not compared, vanilla scales that argument in place before a postfix reads it).
+        /// The points vanilla generates the group for: never more than the town pays (vanilla's own scaling can raise them). Only for the adjustment made by
+        /// the incident that owns the scope: the parms <c>TryGenerateRaidInfo</c> is generating (the top of <see cref="raids"/>) identify the call's own
+        /// parms by reference; any other adjustment made meanwhile is vanilla's.
         /// </summary>
         internal static float Capped(float adjusted, PawnsArrivalModeDef arrival, RaidStrategyDef strategy, Faction faction, IIncidentTarget target)
         {

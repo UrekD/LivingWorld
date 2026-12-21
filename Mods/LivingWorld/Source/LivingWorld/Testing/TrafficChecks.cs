@@ -9,18 +9,16 @@ using Verse;
 
 namespace LivingWorld.Testing;
 
-/// <summary>
-/// World traffic (specs/traffic.md): the per-kind metrics line (every plan: it is also the census) and, in plan "traffic", the fixtures for NPC visits, the gates,
-/// the peaceful budget, the level multiplier, the road range, the Faiths cap and the injected faults. Every fixture sets its own preconditions and pins the settings
-/// it reads, or says SKIP and why.
-/// </summary>
+/// <summary>World traffic: the per-kind metrics line on every plan and, in plan "traffic", the visit, gate and budget fixtures with
+/// pinned settings.</summary>
 internal static class TrafficChecks
 {
     private const string Plan = "traffic";
     private static readonly List<string> Problems = new();
     private static int livePeak, midTripId = -1;
     private static int midTripOrigin, midTripDestination;
-    /// <summary>A pair record and the world-wide Chronicle counters written just before the save: they must be the same after the reload.</summary>
+    /// <summary>A pair record and the world-wide Chronicle counters written just before the save: they must be the same after the
+    /// reload.</summary>
     private const long SavedPairKey = -9100;
     private static bool savedMarks;
     private static (int quarter, int count) chronBeforeMarks;
@@ -31,15 +29,13 @@ internal static class TrafficChecks
     {
         AutoTest.DailyMetrics.Add(MetricsLine);
         AutoTest.Hourly.Add(() => livePeak = Math.Max(livePeak, WorldParty.All.Count));
-        // LIVINGWORLD_FORCE_PARTIES=N: keep N NPC visits live (the cost probe of the stress measurement: ms per tick with ~0/40/100/300 parties). In memory only, never in a save.
+        // LIVINGWORLD_FORCE_PARTIES=N keeps N NPC visits live for the stress cost probe; in memory only, never in a save.
         if (int.TryParse(Environment.GetEnvironmentVariable("LIVINGWORLD_FORCE_PARTIES"), out int forced) && forced > 0) AutoTest.Hourly.Add(() => KeepLive(forced));
         if (AutoTest.Plan != Plan) return;
         AutoTest.BeforeSave.Add(LaunchMidTrip);
         AutoTest.AfterReload.Add(RunAll);
         AutoTest.Checks.Add(() => Problems);
     }
-
-    // ---- metrics ---------------------------------------------------------------------------------------------------------------------------------------
 
     private static int Live(PartyKindDef kind) => WorldParty.All.Count(p => p.kind == kind);
 
@@ -98,7 +94,8 @@ internal static class TrafficChecks
                $"pathMsPeak={WorldParty.StatPathMsPeak:F2} treasuryAvg={treasury:F0} roadTraffic={roadTraffic:F0} towns={comp.activeSettlements.Count} wars={wars} alliances={alliances} goodwillMean={goodwill:F2}(start {goodwillBase:F2}) tradeDrift={tradeDrift:F4} tickMs={tickMs:F3} tradeMs={comp.LastTradeSectionMs:F2} dailyMs={comp.lastDailyMs:F2}";
     }
 
-    /// <summary>The politics census: wars declared and alliances formed since the first metrics line (live days only), the mean daily goodwill drift the trade links give (the PairDay term min(0.5, trade / 2000), the part of politics trade moves directly), and the mean goodwill over every pair of non-player, non-permanently-hostile factions with towns.</summary>
+    /// <summary>Wars and alliances since the first metrics line, the mean daily goodwill drift the trade links give, and the mean
+    /// goodwill over town-owning faction pairs.</summary>
     private static (int wars, int alliances, float goodwill, float tradeDrift) Politics(LivingWorldComponent comp, List<FactionState> states)
     {
         // Both war-start defs count: a declaration and a neutral start are both a war begun (the field stays `wars=`).
@@ -122,8 +119,6 @@ internal static class TrafficChecks
         }
         return (wars - warsBase, alliances - alliancesBase, mean, pairs == 0 ? 0f : drift / pairs);
     }
-
-    // ---- helpers ---------------------------------------------------------------------------------------------------------------------------------------
 
     private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
 
@@ -168,7 +163,8 @@ internal static class TrafficChecks
 
     private static bool Usable(CompSettlementLife s) => s != null && s.Active && s.Settlement.Faction != null && !s.Settlement.Faction.IsPlayer;
 
-    /// <summary>Two active towns, between minTiles and maxTiles apart, of one faction or of two friendly (not hostile) ones, reachable from each other.</summary>
+    /// <summary>Two active towns, between minTiles and maxTiles apart, of one faction or of two friendly (not hostile) ones, reachable from
+    /// each other.</summary>
     private static bool FindPair(bool sameFaction, float minTiles, float maxTiles, bool reachable, out CompSettlementLife a, out CompSettlementLife b, Func<CompSettlementLife, CompSettlementLife, bool> accept = null)
     {
         LivingWorldComponent comp = Comp;
@@ -269,9 +265,8 @@ internal static class TrafficChecks
         Log.Message($"[LivingWorld:test] {Plan} required={cases.Length} executed={cases.Length - skipped} skipped={skipped}");
     }
 
-    // ---- cases ------------------------------------------------------------------------------------------------------------------------------------------
-
-    /// <summary>The travellers launched before the save, after the reload: flag, kind, phase, origin and destination, then the whole lifecycle on that party. The pair record and the counters written before the save are checked first; with no party launched the case says SKIP, never PASS.</summary>
+    /// <summary>The travellers launched before the save, checked after the reload; with no party launched the case says SKIP, never
+    /// PASS.</summary>
     private static void CheckSaved()
     {
         LivingWorldComponent comp = Comp;
@@ -327,11 +322,8 @@ internal static class TrafficChecks
         finally { Kill(p); }
     }
 
-    /// <summary>
-    /// The pair went hostile while the travellers were on the road: arrival re-checks the current relation, so no goodwill, no faith, nothing counted, and they still turn home.
-    /// The case sets its own preconditions (goodwill above the visitors' minimum, a fresh pair record below the quarter cap) and a control arrival without the flip must count first,
-    /// so a hostile re-check that is removed from NpcVisits.Effects fails the case instead of passing on an early return.
-    /// </summary>
+    /// <summary>The pair went hostile mid-road: arrival re-checks the relation, so nothing counts and they turn home; a control arrival
+    /// without the flip must count first.</summary>
     private static void CheckRevalidation()
     {
         LivingWorldComponent comp = Comp;
@@ -354,7 +346,6 @@ internal static class TrafficChecks
         try
         {
             Expect(NpcVisits.Friendly(comp, f, g), "the pair is not friendly after raising goodwill: the case has no precondition");
-            // Control: the same arrival without the flip counts.
             control = NpcVisits.Launch(a, b);
             Expect(control != null, "no control party");
             int counted0 = NpcVisits.StatCounted;
@@ -387,7 +378,8 @@ internal static class TrafficChecks
         }
     }
 
-    /// <summary>The trade-link credit of a delivery is divided by the level's factor (politics stay as at Normal); everything else a delivery does is the same at every level.</summary>
+    /// <summary>The trade-link credit of a delivery is divided by the level's factor (politics stay as at Normal); everything else a
+    /// delivery does is the same at every level.</summary>
     private static void CheckTradeCredit()
     {
         LivingWorldComponent comp = Comp;
@@ -405,7 +397,7 @@ internal static class TrafficChecks
             {
                 pins.S.worldTraffic = level;
                 float link = Diplomacy.TradeBetween(comp, f, g), stock = buyer.stock[good.index], recent = buyer.recentTrade;
-                // The profit follows the buyer's price, which each delivery moves (stock, imports): the expectation is read before the delivery, so only a level-dependent profit fails.
+                // The expectation is read before the delivery because each delivery moves the buyer's price.
                 float expected = amount * Mathf.Max(0.1f, buyer.PriceFactor(good) - 0.8f);
                 Trade.Deliver(comp, seller.Settlement, buyer, good.index, amount, out float profit);
                 seen.Add((Diplomacy.TradeBetween(comp, f, g) - link, buyer.stock[good.index] - stock, buyer.recentTrade - recent, profit, expected));
@@ -441,7 +433,7 @@ internal static class TrafficChecks
         SimClock.State clock0 = SimClock.Save();
         try
         {
-            // The control: open gates and a certain roll launch something, so the closed gates below are not vacuous.
+            // The control proves open gates launch, so the closed gates below are not vacuous.
             int l0 = NpcVisits.StatLaunched;
             NpcVisits.DailyStep(comp, 1f);
             if (NpcVisits.StatLaunched == l0) Skip("no faction has a friendly town pair to visit, so a closed gate cannot be told from an empty world");
@@ -469,7 +461,6 @@ internal static class TrafficChecks
             Closed("no economy", () => s.simulateEconomy = false, () => s.simulateEconomy = true);
             Expect(!SimClock.InHistory && SimClock.Offset == 0, "the history gate case left the clock in the past");
 
-            // Gates after the first draw: no launch, whatever is rolled.
             int cap = t.npcVisitorFactionCap;
             t.npcVisitorFactionCap = 0;
             int n0 = NpcVisits.StatLaunched;
@@ -489,7 +480,6 @@ internal static class TrafficChecks
             Expect(NpcVisits.StatLaunched == n0, "permanent enemies still launched travellers");
             Clean();
 
-            // A hostile pair is not a visit.
             if (!FindPair(false, 1f, 14f, false, out CompSettlementLife a, out CompSettlementLife b)) Skip("no two friendly factions with towns near each other for the hostile-pair gate");
             Faction f = a.Settlement.Faction, g = b.Settlement.Faction;
             FactionRelation rel = f.RelationWith(g);
@@ -526,13 +516,12 @@ internal static class TrafficChecks
         int launched = NpcVisits.StatLaunched;
         NpcVisits.DailyStep(comp, 1f);
         Expect(NpcVisits.StatLaunched == launched, "travellers launched at the peaceful ceiling");
-        // Merchants: the deal is delivered at once, no party.
+        // Merchants deliver the deal at once, no party.
         if (!FindPair(false, 1f, 14f, false, out CompSettlementLife from, out CompSettlementLife to)) Skip("no town pair for a deal");
         CommodityDef good = Commodities.All[0];
         int full = Trade.StatSkippedFull, parties = WorldParty.All.Count;
         Trade.Send(comp, from, to, good, 1f);
         Expect(Trade.StatSkippedFull == full + 1 && WorldParty.All.Count == parties, "a merchant launched at the peaceful ceiling");
-        // Below the ceiling the same deal launches a merchant.
         s.maxParties = cap + 20;
         int sent = Trade.StatLaunched;
         Trade.Send(comp, from, to, good, 1f);
@@ -559,17 +548,17 @@ internal static class TrafficChecks
             finally { Rand.PopState(); }
             return n;
         }
-        // The chance Trade.DailyStep rolls (DayChance is the call it makes), at each level.
+        // DayChance is the roll Trade.DailyStep makes, at each level.
         int[] counts = Enum.GetValues(typeof(WorldTraffic)).Cast<WorldTraffic>().Select(level => Count(s => Trade.DayChance(comp.StateFor(s.Settlement.Faction), s, 1f, PartyBudget.TrafficFactor(level)))).ToArray();
         Expect(counts[0] < counts[1] && counts[1] < counts[2] && counts[2] < counts[3], $"launch rolls are not monotonic in the level: {string.Join("/", counts)}");
-        // The roll as it was before the setting existed, written out again.
+        // The pre-setting roll, written out again as the reference.
         int reference = Count(s =>
         {
             FactionState fs = comp.StateFor(s.Settlement.Faction);
             return 0.1f * 1f * fs.TraitFactor(t => t.tradeVolume) * s.Tier.tradeFactor * (0.5f + s.prosperity);
         });
         Expect(reference == counts[1], $"the Normal roll differs from the one before the setting: {reference} against {counts[1]}");
-        // Visits: the daily roll and the per-faction cap both grow with the level, and the roll is not saturated at any level (a chance of 1 or more would make the levels equal).
+        // The roll is not saturated at any level (a chance of 1 or more would make the levels equal).
         float[] visit = Enum.GetValues(typeof(WorldTraffic)).Cast<WorldTraffic>().Select(level => NpcVisits.VisitChance(1f, PartyBudget.TrafficFactor(level))).ToArray();
         Expect(visit[0] < visit[1] && visit[1] < visit[2] && visit[2] < visit[3] && visit[3] < 1f, $"the visit roll is not monotonic or saturates before Bustling at default tuning: {string.Join("/", visit)}");
         int[] caps = Enum.GetValues(typeof(WorldTraffic)).Cast<WorldTraffic>().Select(level => NpcVisits.FactionCap(1, PartyBudget.TrafficFactor(level))).ToArray();
@@ -587,7 +576,8 @@ internal static class TrafficChecks
         LivingWorldComponent comp = Comp;
         RoadState st = Roads.State;
         Expect(st != null, "roads have no state");
-        bool NoRoute(CompSettlementLife x, CompSettlementLife y) => st.RouteFor(Roads.PairKey(x.Settlement.ID, y.Settlement.ID)) == null; // a pair the save already joined would fail "unlinked" for the wrong reason
+        // a pair the save already joined would fail "unlinked" for the wrong reason
+        bool NoRoute(CompSettlementLife x, CompSettlementLife y) => st.RouteFor(Roads.PairKey(x.Settlement.ID, y.Settlement.ID)) == null;
         if (!FindPair(false, 15f, 19.5f, false, out CompSettlementLife a, out CompSettlementLife b, NoRoute) && !FindPair(true, 15f, 19.5f, false, out a, out b, NoRoute))
             Skip("no two active towns 15 to 19.5 tiles apart without a route between them");
         using var pins = new Pins(WorldTraffic.Busy);
@@ -621,7 +611,7 @@ internal static class TrafficChecks
             pins.S.roads = false;
             Expect(!Has(a, b), "the road range applied with roads off");
             pins.S.roads = true;
-            // Beyond the bonus even a linked pair is out of reach.
+            // Beyond the road-range bonus even a linked pair is out of reach.
             if (FindPair(false, 20.5f, 40f, false, out CompSettlementLife c, out CompSettlementLife e))
             {
                 var far = new RoadRoute { id = -777002, factionId = c.Settlement.Faction.loadID, builderId = c.Settlement.ID, otherId = e.Settlement.ID, def = "DirtPath", state = RouteState.Finished };
@@ -630,7 +620,6 @@ internal static class TrafficChecks
                 finally { st.Drop(far); }
             }
             else Log.Message($"[LivingWorld:test] {Plan}: no pair beyond 20.5 tiles for the far-link check");
-            // The candidates Near found are the same with and without a link.
             pins.S.worldTraffic = WorldTraffic.Normal;
             Trade.Candidates(comp, a, found);
             var plain = found.ToList();
@@ -654,7 +643,8 @@ internal static class TrafficChecks
         comp.npcVisits.RemoveAll(v => v.key == key);
         (int chronQuarter, int chronCount) = (comp.npcVisitChronicleQuarter, comp.npcVisitChronicleCount);
         var launched = new List<WorldParty>();
-        (comp.npcVisitChronicleQuarter, comp.npcVisitChronicleCount) = (NpcVisits.Quarter, 0); // live visits may have used this quarter's world-wide allowance already
+        (comp.npcVisitChronicleQuarter, comp.npcVisitChronicleCount) = (NpcVisits.Quarter, 0); // live visits may have used this quarter's
+        // world-wide allowance already
         if (start < 30)
         {
             f.TryAffectGoodwillWith(g, 30 - start, canSendMessage: false, canSendHostilityLetter: false);
@@ -681,7 +671,6 @@ internal static class TrafficChecks
             Expect(gain >= 0 && gain <= Math.Ceiling(t.npcVisitorPairCap * t.npcVisitorGoodwill), $"goodwill rose {gain} for {t.npcVisitorPairCap} visits of {t.npcVisitorGoodwill}");
             Expect(comp.chronicle.entries.Count(e => e.def == LWChronicleDefOf.LW_NpcVisit) == entries0 + 1, "the pair did not get exactly one Chronicle entry for the quarter");
 
-            // Never toward the alliance gate by visits alone.
             int now = f.GoodwillWith(g);
             int up = t.npcVisitorGoodwillCeiling + 1 - now;
             if (up > 0) f.TryAffectGoodwillWith(g, up, canSendMessage: false, canSendHostilityLetter: false);
@@ -698,7 +687,6 @@ internal static class TrafficChecks
             }
             Expect(f.GoodwillWith(g) == gw1, "visits raised the goodwill of a pair at the ceiling");
 
-            // The world-wide Chronicle cap per quarter.
             pr.arrivals = 0;
             pr.chronicled = false;
             comp.npcVisitChronicleQuarter = NpcVisits.Quarter;
@@ -710,7 +698,6 @@ internal static class TrafficChecks
             Kill(q);
             Expect(comp.chronicle.entries.Count(e => e.def == LWChronicleDefOf.LW_NpcVisit) == entries1 && NpcVisits.StatChronicleCapped == capped + 1, "the quarter's Chronicle cap did not hold");
 
-            // Pruning: a pair two quarters old goes, a pair from last quarter stays.
             int quarter = NpcVisits.Quarter;
             comp.npcVisits.Add(new NpcVisitPair { key = -9001, quarter = quarter - 2 });
             comp.npcVisits.Add(new NpcVisitPair { key = -9002, quarter = quarter - 1 });
@@ -728,11 +715,8 @@ internal static class TrafficChecks
         }
     }
 
-    /// <summary>
-    /// The live day at Normal with the travellers off, against the rule as it was before traffic (written out here from the old Trade.DailyStep and FindDeal: the roll with no factor,
-    /// the candidates from Near(14), the reach 14). Same seed, same world: the deals (seller, buyer, good, amount) and the Rand state after the day must be identical, at a few paces.
-    /// Deals are recorded, not sent, so the world stays as it was for both runs. What this does not cover: the peaceful ceiling (cap - 16 now, cap - 6 before) only matters near a full map.
-    /// </summary>
+    /// <summary>The live day at Normal with the travellers off must match the pre-traffic rule on the same seed: identical deals and Rand
+    /// state; deals are recorded, not sent.</summary>
     private static void CheckInertNormal()
     {
         LivingWorldComponent comp = Comp;
@@ -820,7 +804,8 @@ internal static class TrafficChecks
         }
     }
 
-    /// <summary>The cap's numeric entry (a settings-level check: nothing here sets the game's cap above 300). A typed value above the slider's end survives a redraw and a save/load of the settings; a drag still moves it.</summary>
+    /// <summary>A typed cap above the slider's end survives a redraw and save/load; the check never sets the game's cap above
+    /// 300.</summary>
     private static void CheckCapEntry()
     {
         Expect(LivingWorldMod.CapAfterSlider(450, 300) == 450, "a typed 450 was clamped back to 300 when the slider redrew (it returns its own end)");

@@ -163,6 +163,7 @@
   <LW_Inspect_Territory>Territory: {0} tiles</LW_Inspect_Territory>
   <LW_Inspect_Territory_One>Territory: {0} tile</LW_Inspect_Territory_One>
   <LW_Inspect_Famine>Famine: {0} days of hunger</LW_Inspect_Famine>
+  <LW_Inspect_Famine_One>Famine: {0} day of hunger</LW_Inspect_Famine_One>
   <LW_Inspect_Faith>Faith: {0}</LW_Inspect_Faith>
   <LW_Faith_Forgotten>A forgotten faith</LW_Faith_Forgotten>
   <LW_Tab_FaithHeader>Faith of its people</LW_Tab_FaithHeader>
@@ -318,7 +319,6 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Envoy_Mission_Peace>Carrying an offer of peace to {0}.</LW_Envoy_Mission_Peace>
   <LW_Envoy_Mission_Alliance>Proposing an alliance to {0}.</LW_Envoy_Mission_Alliance>
   <LW_Party_Carrying>Mostly {0}</LW_Party_Carrying>
-  <LW_GeneratingHistory>The world lives through its history...</LW_GeneratingHistory>
   <LW_HistoryProgress>Generating world history…</LW_HistoryProgress>
   <LW_HistoryProgressYear>Year {0} of {1}</LW_HistoryProgressYear>
 
@@ -476,21 +476,16 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Tab_LeanSeason>Lean season: food output ×{0}, living off stores for {1}</LW_Tab_LeanSeason>
   <LW_Tab_FoodReserve>Food stores for {0}</LW_Tab_FoodReserve>
   <LW_Tab_YearlyFair>Holds a yearly fair in {0}</LW_Tab_YearlyFair>
-  <LW_FairComing>{SETTLEMENT} ({FACTION}) will hold its yearly fair within a few days. Traders are gathering.</LW_FairComing>
   <LW_Inspect_Restless>Restless (unrest {0})</LW_Inspect_Restless>
   <LW_Faction_WarWeary>war-weary ({0})</LW_Faction_WarWeary>
   <LW_Faction_GrudgeVsYou>They hold a grudge against you: {0}</LW_Faction_GrudgeVsYou>
   <LW_FairLabel>Great fair at {0}</LW_FairLabel>
   <LW_FairText>{SETTLEMENT} ({FACTION}) opened a {DAYS}-day fair on {DATE}. With Dynamic market prices on, mapped goods get a {PCT}% adjustment in your favour before limits.</LW_FairText>
   <LW_InterceptLabel>War band met on the road</LW_InterceptLabel>
-  <LW_InterceptText>{CARAVAN} has run into {PARTY} from {ORIGIN}. They attack!</LW_InterceptText>
   <LW_InterceptStoppedRaid>This war band was on its way to raid your colony. If you beat it here, it will never get there.</LW_InterceptStoppedRaid>
 
   <!-- Aid requests -->
   <LW_AidLabel>Plea from {0}</LW_AidLabel>
-  <LW_AidText>A messenger from {SETTLEMENT} ({FACTION}) has come to your colony: {WHY}\n\nThey ask for {GOOD}, about {AMOUNT} silver worth, within {DAYS} days. They pay ×{PRICE} the usual price for it.\n\nSell it to them, by caravan or to their merchants, and they will not forget it.</LW_AidText>
-  <LW_AidWhy_Famine>the town is starving.</LW_AidWhy_Famine>
-  <LW_AidWhy_Shortage>they have run out of {0}.</LW_AidWhy_Shortage>
   <LW_AidExpired>{0} no longer waits for your {1}.</LW_AidExpired>
   <LW_Inspect_Aid>Asks you for {0}: {1} silver worth still wanted ({2} left)</LW_Inspect_Aid>
 
@@ -524,7 +519,6 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_WarRequestLabel>Call to arms: {0}</LW_WarRequestLabel>
   <LW_WarRequestText>{ASKER} are at war with {ENEMY} and ask for your help.\n\nDestroy their settlement {TARGET} within {DAYS} days, and {ASKER} will send you {REWARD} silver and remember the favour.</LW_WarRequestText>
   <LW_TributeLabel>Tribute demanded: {0}</LW_TributeLabel>
-  <LW_TributeText>A messenger from {ORIGIN} brings word from {FACTION}: pay {AMOUNT} silver, and they will leave your colony alone for a season.\n\nRefuse, and their warriors will come. The messenger waits two days; silence counts as a refusal.</LW_TributeText>
   <LW_TributePay>Pay {0} silver</LW_TributePay>
   <LW_TributeNoSilver>Not enough silver in your stores (unforbidden, on the home map)</LW_TributeNoSilver>
   <LW_WarRequestMoot>{1} is no longer in enemy hands: the request from {0} lapses.</LW_WarRequestMoot>
@@ -674,6 +668,7 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <LW_Reunion>{VISITOR_nameDef} and {COLONIST_nameDef} meet again and greet each other like old friends.</LW_Reunion>
   <LW_RulerVisitsLabel>{0} of {1} visits</LW_RulerVisitsLabel>
   <LW_RulerVisitsText>{PAWN_nameFull}, {TITLE} of {FACTION}, has come in person with the visitors from {HOME}.\n\nA ruler's visit is an honour. Treat {PAWN_objective} well — what happens to {PAWN_objective} here will be remembered.</LW_RulerVisitsText>
+  <LW_RulerVisitsPoorText>{PAWN_nameFull}, {TITLE} of {FACTION}, has come in person with the visitors from {HOME}.\n\n{PAWN_nameDef} meant to bring a gift of silver as a sign of friendship, but {PAWN_possessive} treasury cannot pay one. A poor chest does not make a poor friend: the visit itself is the gift.</LW_RulerVisitsPoorText>
   <LW_Audience_TradePact>{PAWN_nameDef} proposes a trade pact: for {DAYS} days their merchants come more often, and your name is better in all their towns.</LW_Audience_TradePact>
   <LW_Audience_MarchWithUs>{PAWN_nameDef} asks you to march with them against {ENEMY}: destroy {TARGET}, and they will pay you well.</LW_Audience_MarchWithUs>
   <LW_Audience_SettleNearby>{PAWN_nameDef} asks your leave to found a town of their people near your colony. A friendly neighbour, and a debt of gratitude.</LW_Audience_SettleNearby>

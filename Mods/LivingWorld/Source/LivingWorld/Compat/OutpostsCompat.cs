@@ -8,9 +8,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Soft integration with Vanilla Outposts Expanded (vanillaexpanded.outposts; the outpost class lives in VE Framework): an outpost is
-    /// a map parent that never generates a map and is never raided, so nothing here changes how it plays. It only keeps its tile on the
-    /// border map, and NPC towns are not founded on or next to it. Detection by defName and type name, no references.
+    /// Vanilla Outposts Expanded outposts never generate a map and are never raided; Living World only keeps their tile
+    /// on the border map and founds no NPC town on or next to them. Detection by type name, no references.
     /// </summary>
     public static class OutpostsCompat
     {

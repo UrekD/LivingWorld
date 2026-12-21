@@ -23,6 +23,7 @@ namespace LivingWorld.Testing
         private const string LegacyNormalRaidMarker = "LW_TestNormalRaidLeave";
         private const string NormalRaidOutboundSave = "LivingWorldAutotestOutboundRaid";
         private static Harmony normalRaidHooks;
+        private static Harmony poorVisitHooks;
         private static bool normalRaidTracking;
         private static readonly HashSet<int> activeNormalRaidBands = new HashSet<int>();
         private static readonly Dictionary<int, NormalRaidCheck> normalRaidChecks = new Dictionary<int, NormalRaidCheck>();
@@ -31,6 +32,11 @@ namespace LivingWorld.Testing
         private static bool colonyWiped;
         private static string neighbourResult;
         private static bool rulerVisitAsked, merchantKilled, audienceTested, returnVisitAttempted;
+        private static readonly List<int> poorVisitIds = new List<int>();
+        private static readonly HashSet<int> poorVisitLetters = new HashSet<int>();
+        private static int poorVisitMatched;
+        private static int poorVisitsAtSave = -1;
+        private static bool deferPoorVisitMatch;
         private static int returnVisitsPassed;
         private static string audienceResult;
         private static string ropeResult;
@@ -91,12 +97,29 @@ namespace LivingWorld.Testing
                     postfix: new HarmonyMethod(typeof(BridgeChecks), nameof(RetreatNormalRaid)));
                 normalRaidHooks.Patch(AccessTools.Method(typeof(Lord), nameof(Lord.Notify_PawnLost)),
                     prefix: new HarmonyMethod(typeof(BridgeChecks), nameof(ObserveNormalRaidPawnLoss)));
+                // One record per Open call: the next visit overwrites TestLastSkip before the hourly can see it.
+                poorVisitHooks = new Harmony(LivingWorldStartup.HarmonyId + ".poorvisit");
+                poorVisitHooks.Patch(AccessTools.Method(typeof(RulerAudience), nameof(RulerAudience.Open)),
+                    prefix: new HarmonyMethod(typeof(BridgeChecks), nameof(RestageGiftVisit)),
+                    postfix: new HarmonyMethod(typeof(BridgeChecks), nameof(RecordRulerOpen)));
                 AutoTest.DailyMetrics.Add(() => $"colony freeColonists={Find.AnyPlayerHomeMap?.mapPawns.FreeColonistsSpawnedCount ?? 0}");
                 AutoTest.BeforeSave.Insert(0, () =>
                 {
                     Action restoreHistory = IsolateFactionHistory();
                     try
                     {
+                        if (AutoTest.Plan == "normal")
+                        {
+                            poorVisitsAtSave = poorVisitIds.Count;
+                            Log.Message($"[LivingWorld:test] poor visits recorded before the save: {poorVisitsAtSave}");
+                            if (poorVisitIds.Count > 0)
+                            {
+                                deferPoorVisitMatch = true;
+                                poorVisitMatched = 0;
+                                poorVisitLetters.Clear();
+                                Log.Message($"[LivingWorld:test] deferring {poorVisitIds.Count} poor-visit matches across the save");
+                            }
+                        }
                         TraderBeforeSave();
                         AidBeforeSave();
                     }
@@ -106,6 +129,7 @@ namespace LivingWorld.Testing
                     }
                 });
                 AutoTest.AfterReload.Add(BeginNormalRaidTracking);
+                AutoTest.AfterReload.Add(() => deferPoorVisitMatch = false);
                 AutoTest.AfterReload.Add(AidAfterReload);
                 AutoTest.AfterReload.Add(TraderAfterReload);
                 // Run the on-map death only after the halfway save is written, even if cleanup throws.
@@ -152,6 +176,7 @@ namespace LivingWorld.Testing
         {
             if (Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_GameEnded>().Any()) colonyWiped = true;
             AidHourly();
+            ReturningFigureHourly();
             if (AutoTest.Plan == "roadtrade" && roadCaravan != null && !roadTraded) TryRoadTrade();
             // Traders can only trade once they reached their spot: retry hourly for a day.
             if (!probed && Bridge.StatTradesArrived > 0)
@@ -174,6 +199,7 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan == "normal") CommissionStep();
             if (AutoTest.Plan == "normal" && !audienceTested && Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_RulerAudience>().FirstOrDefault() is ChoiceLetter_RulerAudience audience)
                 AudienceTest(audience);
+            if (AutoTest.Plan == "normal") WatchPoorVisits();
             // normal: the returning merchant (who took over a caravan and its roped animals) dies on the map; the animals must
             // carry on without errors (a rope transfer bug left them pointing at a broken rope).
             if (AutoTest.Plan == "normal" && !merchantKilled)
@@ -335,14 +361,52 @@ namespace LivingWorld.Testing
             finally { (context.originId, context.originUnlinked) = saved; }
         }
 
+        // The daily economy can refill a staged treasury before the visit lands; restage in the tick Open reads it.
+        private static void RestageGiftVisit(Faction f)
+        {
+            if (AutoTest.Plan != "normal" || Environment.GetEnvironmentVariable("LIVINGWORLD_STAGE_GIFT_VISIT") != "1") return;
+            if (LivingWorldComponent.Instance?.StateFor(f) is FactionState fs)
+            {
+                fs.treasury = 0f;
+                fs.goal = RulerGoalKind.Hold;
+                fs.goalSince = SimClock.Now;
+            }
+        }
+
+        // Open's skip reason is overwritten by the next visit; record each poor visit while its cause is still set.
+        private static void RecordRulerOpen(Pawn ruler, Faction f, Settlement home)
+        {
+            if (AutoTest.Plan == "normal" && RulerAudience.TestLastSkip == RulerAudience.SkipGiftEmptyTreasury)
+                poorVisitIds.Add(f.loadID);
+        }
+
+        // A halfway save makes new faction objects: match by loadID so visits recorded before it still find their letters.
+        private static void WatchPoorVisits()
+        {
+            // Hold matches across the save so pre-save records are matched against reloaded objects after the reload.
+            if (deferPoorVisitMatch) return;
+            while (poorVisitMatched < poorVisitIds.Count)
+            {
+                int id = poorVisitIds[poorVisitMatched];
+                Letter letter = Find.LetterStack.LettersListForReading.FirstOrDefault(l => l is StandardLetter && !poorVisitLetters.Contains(l.ID)
+                    && l.relatedFaction != null && l.relatedFaction.loadID == id && l.Label.ToString().EndsWith(" visits"));
+                if (letter == null) return;
+                poorVisitLetters.Add(letter.ID);
+                poorVisitMatched++;
+                string name = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x.loadID == id)?.Name ?? ("faction " + id);
+                Log.Message($"[LivingWorld:test] poor ruler visit {poorVisitMatched}/{poorVisitIds.Count} ({name}): courtesy letter {letter.ID} seen in the letter stack");
+            }
+        }
+
         /// <summary>Send more traffic from the same towns to exercise ruler visits, merchant commissions and the merchant death case.</summary>
         private static void FireAgain()
         {
             Map map = Find.AnyPlayerHomeMap;
-            foreach (Figure f in LivingWorldComponent.Instance.figures.OrderByDescending(f => f.id == commissionFigure))
+            foreach (Figure f in LivingWorldComponent.Instance.figures.OrderByDescending(f => f.id == returnFigureId).ThenByDescending(f => f.id == commissionFigure))
             {
-                // Keep a call available for the accepted order even if other figures become free sooner.
-                if (f.id != commissionFigure && refired.Count >= (commissionTaken && commissionPaid <= 0 ? 2 : 3)) continue;
+                // Keep a call available for the accepted order even if other figures become free sooner; the
+                // designated returning figure is called first so the cap never costs the recurring case.
+                if (f.id != commissionFigure && f.id != returnFigureId && refired.Count >= (commissionTaken && commissionPaid <= 0 ? 2 : 3)) continue;
                 if (f.role is FigureRole.Freed or FigureRole.Kin) continue; // these return of their own accord
                 if (!f.Available || !refired.Add(f.pawn.thingIDNumber)) continue;
                 Log.Message($"[LivingWorld:test] figure {f.name} ({f.role}, {f.homeName}) status={f.status} visits={f.visits}: calling back");
@@ -358,6 +422,7 @@ namespace LivingWorld.Testing
                 else if (f.role == FigureRole.Traveller)
                 {
                     // normal: this visit brings the faction's ruler along (goodwill raised, chance forced).
+                    bool stagedGift = false;
                     if (AutoTest.Plan == "normal" && fac.leader != null)
                     {
                         if (fac.PlayerGoodwill < 70) fac.TryAffectGoodwillWith(Faction.OfPlayer, 70 - fac.PlayerGoodwill, canSendMessage: false, canSendHostilityLetter: false);
@@ -374,6 +439,7 @@ namespace LivingWorld.Testing
                                 staged.goal = RulerGoalKind.Hold;
                                 staged.goalSince = SimClock.Now;
                                 Log.Message($"[LivingWorld:test] staged gift visit: {fac.Name} treasury 0, goal Hold");
+                                stagedGift = true;
                             }
                         }
                         Figures.TestForceRulerVisit = true;
@@ -384,12 +450,29 @@ namespace LivingWorld.Testing
                     visit.faction = fac;
                     visit.points = 120f;
                     Log.Message($"[LivingWorld:test] second visit from {f.homeName}: {IncidentDefOf.VisitorGroup.Worker.TryExecute(visit)}");
+                    // A home that is neither the capital nor inside the neighbourhood radius is refused for a ruler
+                    // visit; the staged visit then also walks in from the capital, which always passes the distance rule.
+                    if (stagedGift && OutOfRulerRange(f, fac) && SettlementOps.CapitalOf(fac) is Settlement capital)
+                    {
+                        Bridge.PreferredVisitSource[fac.loadID] = capital.ID;
+                        IncidentParms fromCapital = StorytellerUtility.DefaultParmsNow(IncidentDefOf.VisitorGroup.category, map);
+                        fromCapital.faction = fac;
+                        fromCapital.points = 120f;
+                        Log.Message($"[LivingWorld:test] staged visit from the capital {capital.Label} ({f.homeName} is out of ruler range): {IncidentDefOf.VisitorGroup.Worker.TryExecute(fromCapital)}");
+                    }
                 }
                 else
                 {
                     Log.Message($"[LivingWorld:test] second raid from {f.homeName}: {FireRaid(map, fac)}");
                 }
             }
+        }
+
+        // The ruler-visit refusal of Figures.RulerVisits: a home that is neither the capital nor within the radius.
+        private static bool OutOfRulerRange(Figure f, Faction fac)
+        {
+            if (LivingWorldComponent.WorldObjectById(f.homeId) is not Settlement home || home == SettlementOps.CapitalOf(fac)) return false;
+            return Neighbourhood.Home is Map m && Find.WorldGrid.ApproxDistanceInTiles(m.Tile, home.Tile) > Neighbourhood.Radius(m.Tile, Neighbours.Range);
         }
 
         private static bool FireRaid(Map map, Faction faction)
@@ -2073,6 +2156,14 @@ namespace LivingWorld.Testing
                 else
                     yield return "a ruler visited but no audience letter came";
             }
+            // The courtesy note is checked whatever the audience-letter flow above did.
+            if (AutoTest.Plan == "normal") WatchPoorVisits();
+            if (AutoTest.Plan == "normal" && poorVisitIds.Count > poorVisitMatched)
+                yield return $"a poor ruler visit was silent: {poorVisitIds.Count - poorVisitMatched} of {poorVisitIds.Count} courtesy letters never came";
+            if (AutoTest.Plan == "normal" && poorVisitsAtSave >= 0 && poorVisitsAtSave > poorVisitMatched)
+                yield return $"{poorVisitsAtSave - poorVisitMatched} poor visits recorded before the save were never matched after the reload";
+            if (AutoTest.Plan == "normal" && Environment.GetEnvironmentVariable("LIVINGWORLD_STAGE_GIFT_VISIT") == "1" && poorVisitIds.Count == 0)
+                yield return "LIVINGWORLD_STAGE_GIFT_VISIT asked for a poor visit but none was recorded";
             int stories = 0, told = 0;
             foreach (IncidentContext ctx in LivingWorldComponent.Instance.contexts)
                 if (ctx.story != 0)

@@ -32,7 +32,8 @@ public static partial class UiTour
         }
     }
 
-    /// <summary>The offer letter of a merchant who stands on the colony map with the goods on it: its first choice is the enabled "Sell them now". Nothing is answered.</summary>
+    /// <summary>The offer letter of a merchant who stands on the colony map with the goods on it: its first choice is the enabled "Sell
+    /// them now"; nothing is answered.</summary>
     private static void SellNowLetter()
     {
         CloseDialogs();
@@ -76,7 +77,8 @@ public static partial class UiTour
         sellNowLetter.OpenLetter();
     }
 
-    /// <summary>The same merchant with an open order for those goods, selected: their "Sell the order" command is on the command bar. Nothing is pressed.</summary>
+    /// <summary>The same merchant with an open order for those goods, selected: their "Sell the order" command is on the command bar;
+    /// nothing is pressed.</summary>
     private static void SellNowMerchant()
     {
         CloseDialogs();

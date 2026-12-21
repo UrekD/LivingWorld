@@ -9,11 +9,8 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Bounties on named people (specs/bounties.md): b1-b20 run after the abroad cases in the plan's setup, b21 across the halfway save. A fixture: faction F (simulated, hostile to the
-    /// colony, an active town T without a living warlord), faction P (simulated, diplomatic, friendly, an active town U) at war with F. Every case starts and ends with what it made removed
-    /// and what it changed (the fixture's snapshot) given back.
-    /// </summary>
+    /// <summary>Bounties on named people (specs/bounties.md): b1-b20 after the abroad cases, b21 across the halfway save; every case
+    /// starts and ends with what it made removed and given back.</summary>
     public static partial class PrisonerChecks
     {
         private const string BT = "[LivingWorld:test] bounties ";
@@ -41,7 +38,6 @@ namespace LivingWorld.Testing
             public readonly List<Caravan> caravans = new List<Caravan>();
             public readonly List<Lord> lords = new List<Lord>();
             public readonly List<Bounty> kept = new List<Bounty>();
-            // What the world had before the fixture.
             public HashSet<Letter> letters;
             public HashSet<IArchivable> archive;
             public HashSet<WorldParty> partiesBefore;
@@ -80,7 +76,8 @@ namespace LivingWorld.Testing
 
         private static List<Message> BLive() => (List<Message>)BMessages.GetValue(null);
 
-        /// <summary>How many live messages say this (the game capitalises the first letter, and takes a repeat of the same text away).</summary>
+        /// <summary>How many live messages say this (the game capitalises the first letter, and takes a repeat of the same text
+        /// away).</summary>
         private static int BMsg(string text) => BLive().Count(m => m.text == text.CapitalizeFirst());
 
         private static string BEndText(BX x, Bounty b, string end) =>
@@ -111,7 +108,6 @@ namespace LivingWorld.Testing
                     if (ul == null) continue;
                     var x = new BX { comp = comp, map = map, f = f, p = p, fs = comp.StateFor(f), ps = comp.StateFor(p), tl = tl, ul = ul, t = tl.Settlement, u = ul.Settlement };
                     BTake(x);
-                    // Settings and knobs the cases rely on: bounties and notable people on, no chance roll of its own accord, a range that reaches both towns.
                     LivingWorldMod.Stored.bounties = true;
                     LivingWorldMod.Stored.figures = true;
                     LivingWorldTuningDef t = Tuning.T;
@@ -175,7 +171,8 @@ namespace LivingWorld.Testing
         private static IEnumerable<FactionRelation> BRelations(BX x) =>
             new[] { x.f.RelationWith(Faction.OfPlayer), Faction.OfPlayer.RelationWith(x.f), x.p.RelationWith(Faction.OfPlayer), Faction.OfPlayer.RelationWith(x.p), x.p.RelationWith(x.f), x.f.RelationWith(x.p) };
 
-        /// <summary>The faction's stance towards the colony set directly (the maps' attack target caches are told, as <see cref="HStance"/> does).</summary>
+        /// <summary>The faction's stance towards the colony set directly (the maps' attack target caches are told, as <see cref="HStance"/>
+        /// does).</summary>
         private static void BStance(Faction fac, int goodwill, bool hostile)
         {
             bool was = fac.HostileTo(Faction.OfPlayer);
@@ -218,7 +215,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Everything a case made is gone and everything it changed is as it was (the bounties of <see cref="BX.kept"/> stay).</summary>
+        /// <summary>Everything a case made is gone and everything it changed is as it was (the bounties of <see cref="BX.kept"/>
+        /// stay).</summary>
         private static void BClean(BX x, string id)
         {
             LivingWorldComponent comp = x.comp;
@@ -241,7 +239,7 @@ namespace LivingWorld.Testing
             {
                 foreach (WorldParty w in WorldParty.All.Where(w => !x.partiesBefore.Contains(w) && !w.Destroyed).ToList()) w.Disband();
                 x.bands.Clear();
-                // The world's own bands ride as they did (b19's reconcile with the setting off lets them go).
+                // The world's own bands ride as they did.
                 foreach ((WorldParty party, int figureId) r in x.ridersBefore)
                     if (!r.party.Destroyed) r.party.lw_figureId = r.figureId;
             });
@@ -350,7 +348,6 @@ namespace LivingWorld.Testing
         private static void BCase(BX x, string id, System.Action body)
         {
             BClean(x, id);
-            // The stance the fixture gave: the clean-up gave the world's back.
             BSetup(x);
             try
             {
@@ -397,7 +394,8 @@ namespace LivingWorld.Testing
             return p;
         }
 
-        /// <summary>A warlord as the world keeps one: a world pawn of the faction with a figure of the town (<paramref name="of"/>: the figure's faction, when not the town's).</summary>
+        /// <summary>A warlord as the world keeps one: a world pawn of the faction with a figure of the town (<paramref name="of"/>: the
+        /// figure's faction, when not the town's).</summary>
         private static Figure BW(BX x, Settlement town, bool renowned = false, Faction of = null)
         {
             of ??= town.Faction;
@@ -452,7 +450,8 @@ namespace LivingWorld.Testing
             p.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
         }
 
-        /// <summary>A caravan of the colony at T's tile, with a colonist (and the pawns asked for) in it; disposed of by the clean-up.</summary>
+        /// <summary>A caravan of the colony at T's tile, with a colonist (and the pawns asked for) in it; disposed of by the
+        /// clean-up.</summary>
         private static Caravan BCaravan(BX x, params Pawn[] with)
         {
             Pawn colonist = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
@@ -463,7 +462,8 @@ namespace LivingWorld.Testing
 
         private static Bounty BPost(BX x, Figure w, int reward = 1000) => Bounties.Post(w, x.p, reward);
 
-        /// <summary>A bounty on a fresh warlord of T, held: the warlord is captured at home. Returns the bounty and the letter.</summary>
+        /// <summary>A bounty on a fresh warlord of T, held: the warlord is captured at home; returns the bounty and the
+        /// letter.</summary>
         private static (Figure w, Bounty b, ChoiceLetter_BountyHandOver letter) BHeld(BX x, bool renowned = false)
         {
             Figure w = BW(x, x.t, renowned);
@@ -556,7 +556,7 @@ namespace LivingWorld.Testing
             w.avenges = null;
             WorldParty hired = BBand(x, x.t, x.u, false);
             BExpect("b2", hired.lw_figureId == -1, $"a band launched without a rider has one ({hired.lw_figureId})");
-            // Another faction's band from T (a conquered town): nobody rides.
+            // Another faction's band from a conquered town (T): nobody rides.
             WorldParty foreign = Military.LaunchBand(x.comp, x.ps, x.tl, x.ul, 100f, withRider: true).party;
             if (foreign != null) x.bands.Add(foreign);
             BExpect("b2", foreign == null && !Riders.Riding(w), $"a band of another faction from T took T's warlord ({foreign?.lw_figureId})");
@@ -565,7 +565,6 @@ namespace LivingWorld.Testing
             WorldParty conquered = Military.LaunchBand(x.comp, x.ps, x.ul, x.tl, 100f, withRider: true).party;
             if (conquered != null) x.bands.Add(conquered);
             BExpect("b2", conquered != null && conquered.lw_figureId == -1, $"the old owner's warlord rides with the new owner's band ({conquered?.lw_figureId}, {old.id})");
-            // Riders off: nothing rides, and no random number is drawn.
             WorldParty bare = BBand(x, x.t, x.u, false);
             LivingWorldMod.Stored.bounties = false;
             ulong rand = ARand();
@@ -664,20 +663,19 @@ namespace LivingWorld.Testing
         {
             Figure w = BW(x, x.t);
             WorldParty riderless = BBand(x, x.t, x.u, false);
-            // The band's rider comes along to the fight (a bounty on them says so).
             int swapped = Riders.StatSwapped;
             Bounty posted = BPost(x, w);
             Messages.Clear();
             Lord lord = BEncounterLord(x, BContext(x, riderless.ID, w.id));
             BExpect("b5", w.pawn.Spawned && w.pawn.GetLord() == lord, "the rider is not in the lord on the map");
             BExpect("b5", Riders.StatSwapped == swapped + 1, $"StatSwapped {swapped} -> {Riders.StatSwapped}");
-            string here = "LW_BountyTargetHere".Translate(w.pawn.Named("PAWN"), posted.posterName.Named("POSTER"), posted.reward.Named("SILVER")).Resolve().StripTags(); // the message shows the name without its colour
+            // the message shows the name without its colour
+            string here = "LW_BountyTargetHere".Translate(w.pawn.Named("PAWN"), posted.posterName.Named("POSTER"), posted.reward.Named("SILVER")).Resolve().StripTags();
             BExpect("b5", BMsg(here) == 1, $"the message that the target of a bounty is on the map: {BMsg(here)}");
             BClean(x, "b5");
             BSetup(x);
             w = BW(x, x.t);
             riderless = BBand(x, x.t, x.u, false);
-            // A riderless band's group does not bring the town's warlord (party-borne contexts).
             int figures = x.comp.figures.Count;
             lord = BEncounterLord(x, BContext(x, riderless.ID, -1));
             BExpect("b5", !w.pawn.Spawned && w.pawn.GetLord() == null, "the town's warlord came with a riderless band's group");
@@ -685,14 +683,12 @@ namespace LivingWorld.Testing
             BClean(x, "b5");
             BSetup(x);
             w = BW(x, x.t);
-            // A warlord on the road is not swapped into a group that came the vanilla way.
             WorldParty ride = BBand(x, x.t, x.u, true);
             BExpect("b5", Riders.Riding(w), "precondition: the warlord does not ride");
             figures = x.comp.figures.Count;
             lord = BEncounterLord(x, BContext(x, -1, -1));
             BExpect("b5", !w.pawn.Spawned && w.pawn.GetLord() == null, "a warlord on the road came with a group that came the vanilla way");
             BExpect("b5", x.comp.figures.Count == figures, $"a figure was registered ({figures} -> {x.comp.figures.Count})");
-            // The encounter carries the band's rider into its context.
             Caravan caravan = BCaravan(x);
             Interception.TestNoMap = true;
             bool met = Interception.Encounter(ride, caravan);
@@ -709,7 +705,6 @@ namespace LivingWorld.Testing
             BExpect("b6", Riders.Riding(w), "precondition: the warlord does not ride");
             band.Disband();
             BExpect("b6", !Riders.Riding(w) && w.Available, $"after the band was disbanded: riding {Riders.Riding(w)}, available {w.Available}");
-            // The band comes home with its rider.
             WorldParty home = BBand(x, x.t, x.u, true);
             BExpect("b6", home.lw_figureId == w.id, "precondition: the warlord does not ride again");
             home.phase = PartyPhase.Returning;
@@ -724,12 +719,11 @@ namespace LivingWorld.Testing
             BExpect("b6", again.lw_figureId == -1, $"a captured rider still rides ({again.lw_figureId})");
             w.pawn.guest.SetGuestStatus(null);
             BExpect("b6", again.lw_figureId == -1 && !Riders.Riding(w), "a freed warlord rides again of their own accord");
-            // A band that names a figure the world forgot.
             WorldParty ghost = BBand(x, x.t, x.u, false);
             ghost.lw_figureId = 9876543;
             Riders.Reconcile(x.comp);
             BExpect("b6", ghost.lw_figureId == -1, $"a rider nobody listed is still carried ({ghost.lw_figureId})");
-            // The list full: a rider is not forgotten.
+            // The list full: a rider, and the target of a bounty, are not forgotten.
             BClean(x, "b6");
             BSetup(x);
             w = BW(x, x.t);
@@ -737,7 +731,6 @@ namespace LivingWorld.Testing
             BExpect("b6", Riders.Riding(w), "precondition: the warlord does not ride (the list)");
             BPrune(x, w);
             BExpect("b6", x.comp.figures.Contains(w), "a rider was forgotten with the list full");
-            // ... nor the target of a bounty.
             BClean(x, "b6");
             BSetup(x);
             w = BW(x, x.t);
@@ -746,11 +739,12 @@ namespace LivingWorld.Testing
             BExpect("b6", x.comp.figures.Contains(w), "the target of a bounty was forgotten with the list full");
         }
 
-        /// <summary>The list is full, W the least remarkable (the first, nobody has seen them), another filler next: one more is registered.</summary>
+        /// <summary>The list is full, W the least remarkable: one more is registered.</summary>
         private static void BPrune(BX x, Figure w)
         {
             LivingWorldComponent comp = x.comp;
-            comp.figures.RemoveAll(f => f != w && f.status != FigureStatus.Active); // the dead would be forgotten first and the list would not be full
+            comp.figures.RemoveAll(f => f != w && f.status != FigureStatus.Active); // the dead would be forgotten first and the list would
+            // not be full
             comp.figures.Remove(w);
             comp.figures.Insert(0, w);
             w.visits = 0;
@@ -772,7 +766,8 @@ namespace LivingWorld.Testing
             LivingWorldTuningDef t = Tuning.T;
             t.bountyMin = 50;
             t.bountyMax = 100000;
-            t.bountyThreatFactor = 40f; // the colony's threat points are few at the start: scaled so that the factor for a dread warlord shows
+            t.bountyThreatFactor = 40f; // the colony's threat points are few at the start: scaled so that the factor for a dread warlord
+            // shows
             BStance(x.p, 100, false);
             WorldParty band = BBand(x, x.t, x.u, true);
             BExpect("b7", Riders.Riding(w), "precondition: the warlord does not ride");
@@ -818,24 +813,19 @@ namespace LivingWorld.Testing
             w.visits = 50;
             bool Offered(Figure target, Faction poster) => Bounties.Candidates(comp, x.map).Any(c => c.target == target && (poster == null || c.poster == poster));
             BExpect("b8", Offered(w, x.p), "precondition: the warlord is not offered by P");
-            // P hostile.
             BStance(x.p, -80, true);
             BExpect("b8", !Offered(w, x.p), "a hostile poster");
             BStance(x.p, 50, false);
-            // No war.
             x.war.ended = true;
             BExpect("b8", !Offered(w, x.p), "a poster at no war with F");
             x.war.ended = x.warEnded;
-            // F not hostile.
             BStance(x.f, 0, false);
             BExpect("b8", !Offered(w, null), "a target of a faction that is not hostile");
             BStance(x.f, -100, true);
-            // P the colony's client.
             var client = new TributaryRecord { id = comp.NextId(), settlementId = x.u.ID, state = TributaryState.Held, clientFactionId = x.p.loadID };
             comp.tributaries.Add(client);
             BExpect("b8", !Offered(w, x.p), "a poster that is the colony's client");
             comp.tributaries.Remove(client);
-            // Captured, a leader, a bounty open.
             w.status = FigureStatus.Captured;
             BExpect("b8", !Offered(w, null), "a captive");
             w.status = FigureStatus.Active;
@@ -846,7 +836,6 @@ namespace LivingWorld.Testing
             BExpect("b8", !Offered(w, null), "a target with a bounty open");
             comp.bounties.Remove(open);
             x.ps.treasury += open.reward;
-            // P already posting; two open.
             Figure w2 = BW(x, x.t), w3 = BW(x, x.t);
             Bounty one = BPost(x, w2), two = BPost(x, w3);
             BExpect("b8", !Offered(w, x.p), "a poster with a bounty of its own open");
@@ -855,17 +844,14 @@ namespace LivingWorld.Testing
             BExpect("b8", Bounties.For(w) == null && comp.bounties.Count == 2, $"two open and a third was posted ({comp.bounties.Count})");
             comp.bounties.Clear();
             x.ps.treasury = 20000f;
-            // The gap not passed.
             comp.lastBountyTick = BNow - 5 * GenDate.TicksPerDay;
             Bounties.TestPostNow = true;
             Bounties.DailyCheck(comp);
             BExpect("b8", Bounties.For(w) == null, "posted before the gap passed");
             comp.lastBountyTick = x.lastBounty;
-            // P too poor.
             x.ps.treasury = 100f;
             BExpect("b8", !Offered(w, x.p), "a poster too poor to pay the least");
             x.ps.treasury = 20000f;
-            // Nobody qualifies: no random number is drawn.
             t.bountyMinGoodwill = 101;
             t.bountyChancePerDay = 0.5f;
             ulong rand = ARand();
@@ -970,7 +956,6 @@ namespace LivingWorld.Testing
         private static void B14(BX x)
         {
             (Figure w, Bounty b, ChoiceLetter_BountyHandOver letter) = BHeld(x);
-            // A rescue of theirs waits for them.
             x.comp.revenge.Add(new PendingRevenge { factionId = x.f.loadID, homeId = x.t.ID, fireTicks = BNow, lw_rescuePawn = w.pawn.thingIDNumber });
             float grudge = Diplomacy.GrudgeAgainst(x.fs, Faction.OfPlayer);
             int pods = BPods(x), handed = BChron(x.comp, "LW_BountyHandedOver"), paid = BChron(x.comp, "LW_BountyPaid"), statHanded = Bounties.StatHandedOver, statPaid = Bounties.StatPaid;
@@ -986,7 +971,6 @@ namespace LivingWorld.Testing
             BExpect("b14", !x.comp.bounties.Contains(b), "the bounty is still listed");
             Bounties.HandOver(letter);
             BExpect("b14", BPods(x) == pods + 1, "handed over twice, paid twice");
-            // A captive in a caravan cannot be handed over.
             Figure w2 = BW(x, x.t);
             Bounty b2 = BPost(x, w2);
             BCapture(x, w2.pawn);
@@ -999,7 +983,6 @@ namespace LivingWorld.Testing
             int before = BPods(x);
             Bounties.HandOver(letter2);
             BExpect("b14", BPods(x) == before && x.comp.bounties.Contains(b2) && w2.status != FigureStatus.Gone, "a captive in a caravan was handed over");
-            // A letter of an older captivity.
             RoadChecks.DisposeCaravan(caravan);
             x.caravans.Clear();
             (Figure w3, Bounty b3, ChoiceLetter_BountyHandOver letter3) = BHeld(x);
@@ -1022,7 +1005,6 @@ namespace LivingWorld.Testing
             BExpect("b15", System.Math.Abs(BTreasury(x.p) - before) < 0.01f, $"the poster's treasury {before} expected, {BTreasury(x.p)}");
             BExpect("b15", !Find.LetterStack.LettersListForReading.Contains(letter), "the letter is still on the stack");
             BExpect("b15", w.pawn.IsPrisonerOfColony && Prisoners.RecordOf(w.pawn) != null, "the captive is no longer a prisoner");
-            // Another offer for the same captive lapses with its time.
             float again = BTreasury(x.p);
             Bounty b2 = BPost(x, w);
             Bounties.DailyCheck(x.comp);
@@ -1030,7 +1012,7 @@ namespace LivingWorld.Testing
             b2.heldUntil = BNow - 1;
             Bounties.DailyCheck(x.comp);
             BExpect("b15", !x.comp.bounties.Contains(b2) && System.Math.Abs(BTreasury(x.p) - again) < 0.01f && BHandLetters().Count == 0, $"after the lapse: listed {x.comp.bounties.Contains(b2)}, treasury {BTreasury(x.p)}/{again}, letters {BHandLetters().Count}");
-            // Held again (a captivity the hooks missed) past the first deadline: the bounty is held anew, not expired.
+            // Held again (a captivity the hooks missed) past the first deadline: held anew, not expired.
             Bounty b3 = BPost(x, w);
             Bounties.DailyCheck(x.comp);
             PrisonerRecord record = Prisoners.RecordOf(w.pawn);
@@ -1045,7 +1027,6 @@ namespace LivingWorld.Testing
         /// <summary>b16: free again.</summary>
         private static void B16(BX x)
         {
-            // A ransom is the colony's choice.
             (Figure w, Bounty b, ChoiceLetter_BountyHandOver letter) = BHeld(x);
             float before = BTreasury(x.p) + b.reward;
             Messages.Clear();
@@ -1056,7 +1037,6 @@ namespace LivingWorld.Testing
             BExpect("b16", BMsg(BEndText(x, b, "LetGo")) == 1, "a ransom: no message that the colony let them go");
             BClean(x, "b16");
             BSetup(x);
-            // Released by the colony.
             (w, b, letter) = BHeld(x);
             before = BTreasury(x.p) + b.reward;
             w.pawn.guest.SetGuestStatus(null);
@@ -1077,7 +1057,6 @@ namespace LivingWorld.Testing
             BExpect("b16", b.phase == BountyPhase.Held && r != null && b.heldTick == r.capturedTick && BHandLetters().Count == 1 && BHandLetters()[0].heldTick == b.heldTick, $"retaken: phase {b.phase}, held {b.heldTick}/{r?.capturedTick}, letters {BHandLetters().Count}");
             BClean(x, "b16");
             BSetup(x);
-            // The war ends, then they escape: nothing stands.
             (w, b, letter) = BHeld(x);
             before = BTreasury(x.p) + b.reward;
             x.war.ended = true;
@@ -1107,7 +1086,8 @@ namespace LivingWorld.Testing
             Prisoners.DailyCheck(x.comp);
             BExpect("b17", !x.comp.bounties.Contains(b) && BPods(x) == pods && System.Math.Abs(BTreasury(x.p) - before) < 0.01f, $"a hostile poster: listed {x.comp.bounties.Contains(b)}, pods {BPods(x) - pods}, treasury {BTreasury(x.p)}/{before}");
             BExpect("b17", BMsg(BEndText(x, b, "PosterHostile")) == 1, "no message that the poster is hostile");
-            // A record whose pawn is gone (destroyed, then through a save): a death in custody still pays; any other end says the target is gone.
+            // A record whose pawn is gone (destroyed, then through a save): a death in custody still pays; any other end says the target is
+            // gone.
             BClean(x, "b17");
             BSetup(x);
             (w, b, letter) = BHeld(x);
@@ -1155,7 +1135,7 @@ namespace LivingWorld.Testing
             One("TargetGone", (w, b) => w.status = FigureStatus.Gone);
             One("TargetGone", (w, b) => x.f.leader = w.pawn);
             One("FellElsewhere", (w, b) => w.status = FigureStatus.Dead);
-            // A faction that is defeated has no war to make peace in: the target is gone.
+            // A faction that is defeated has no war to make peace in.
             One("TargetGone", (w, b) =>
             {
                 x.war.ended = true;
@@ -1180,13 +1160,11 @@ namespace LivingWorld.Testing
             BExpect("b19", band.lw_figureId == -1, $"off: the band still carries {band.lw_figureId}");
             BExpect("b19", ARand() == rand, "off: a random number was drawn");
             LivingWorldMod.Stored.bounties = true;
-            // In history nothing is posted.
             BW(x, x.t, renowned: true).visits = 50;
             Bounties.TestPostNow = true;
             using (SimClock.History(-5 * GenDate.TicksPerDay))
                 Bounties.DailyCheck(x.comp);
             BExpect("b19", x.comp.bounties.Count == 0, "a bounty was posted in history");
-            // Removal.
             Bounty again = BPost(x, w);
             float poorer = BTreasury(x.p);
             Bounties.Notify_PreparedForRemoval(x.comp);
@@ -1263,7 +1241,6 @@ namespace LivingWorld.Testing
                 bOpen = BPost(x, w1, 1250);
                 bOpen.heldTick = 4242;
                 bOpen.heldUntil = 8484;
-                // A held bounty with its letter; and a handed-over captive.
                 Bounty held = BPost(x, w2, 750);
                 BCapture(x, w2.pawn);
                 bHeld = held;
@@ -1294,7 +1271,7 @@ namespace LivingWorld.Testing
                 x.archive.Add(letter);
                 x.recordsBefore.AddRange(comp.prisoners.Where(r => r.pawn == w2.pawn));
                 x.figuresBefore.AddRange(comp.figures.Where(f => f.id == w1.id || f.id == w2.id || f.id == w3.id));
-                // The chronicle and the poster's treasury go back as they were (the save's own state check compares them): the deeds the entries gave the figures go too, and the bounties keep their rewards.
+                // The chronicle and the poster's treasury go back as they were (the save's own state check compares them).
                 foreach (Figure f in comp.figures.Where(f => f.id == w1.id || f.id == w2.id || f.id == w3.id))
                 {
                     f.deeds.Clear();
@@ -1312,7 +1289,7 @@ namespace LivingWorld.Testing
                 BSafe("b21", () => BClean(x, "b21"));
                 BSafe("b21", () =>
                 {
-                    // The held captive's record was set aside with the fixture's others: it goes back with them, and stays.
+                    // The held captive's record goes back with the fixture's others, and stays.
                     BRestoreWorld(x);
                 });
             }
@@ -1359,7 +1336,7 @@ namespace LivingWorld.Testing
             {
                 BSafe("b21", () =>
                 {
-                    // The poster's treasury was given back before the save (no refund now).
+                    // The poster's treasury was given back before the save: no refund now.
                     comp.bounties.RemoveAll(b => b.figureId == bFigureId || b.figureId == bHeldFigureId || b.figureId == bGoneFigureId);
                 });
                 BSafe("b21", () =>

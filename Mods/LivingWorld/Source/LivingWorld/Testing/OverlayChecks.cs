@@ -9,13 +9,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// The world overlay at the end of a run (normal and stress plans): the borders paint is the picture the borders layer always drew
-    /// (colours, band width and vertex counts read back from the meshes), the mode setting migrates (through a real settings file too) and
-    /// the all-off set switches both layers off, a mode change made outside a running game touches no layer, the button and its menu, the
-    /// marks layer exists (the war fronts: battle markers, the war pairs and bands, lines in segments within a budget, the hidden render guard), the trade routes (traffic counted and decayed with the economy gate, ribbons per pair, merchant lines), the heatmaps (palette per town, incremental redraw equal to a full one, hysteresis, what each
-    /// mode needs) and the legend. Each case restores what it touched and runs under <see cref="Guard"/>, so one failing never stops the others.
-    /// </summary>
+    /// <summary>World overlay cases: borders paint against the legacy picture, mode settings and their migration, the marks layer,
+    /// heatmaps, war fronts, trade routes, legend; every case runs under <see cref="Guard"/> and restores what it touched.</summary>
     public static class OverlayChecks
     {
         private const string Tag = "[LivingWorld:test] overlay: ";
@@ -68,19 +63,15 @@ namespace LivingWorld.Testing
 
         // ---- Borders paint ----
 
-        /// <summary>The colours the borders layer drew before painters existed, worked out here independently of <see cref="BordersPaint"/>.</summary>
+        /// <summary>The colours the borders layer drew before painters existed, worked out here independently of <see
+        /// cref="BordersPaint"/>.</summary>
         private static Color32 LegacyTint(Color c, float shade, float alpha) =>
             new Color32((byte)Mathf.RoundToInt(c.r * shade * 255f), (byte)Mathf.RoundToInt(c.g * shade * 255f), (byte)Mathf.RoundToInt(c.b * shade * 255f), (byte)Mathf.RoundToInt(alpha * 255f));
 
         private static bool Same(Color32 a, Color32 b) => a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 
-        /// <summary>
-        /// Every claimed tile of a faction-owned source is drawn with the legacy fill (18 %), edge (shade 0.85, 70 %) and band width 0.2 in its
-        /// faction's group, factionless land is not drawn, and the layer's vertex and triangle totals equal an independent count of the legacy
-        /// geometry: a fan per tile and one quad per neighbouring tile of another group. The meshes themselves are read back: every vertex of a
-        /// tile's fan carries the legacy fill, every vertex of its band quads the legacy edge colour, and the first band is 0.2 of the way to the
-        /// tile's centre (the lift removed), so a wrong band colour or width in what is emitted cannot pass.
-        /// </summary>
+        /// <summary>Every claimed tile of a faction-owned source is drawn as the legacy picture (fill 18 %, edge, band 0.2 of the way to
+        /// the centre) in its faction's group, verified by reading the emitted meshes back against an independent count.</summary>
         private static void BordersPaintIsLegacy(List<string> bad, LivingWorldComponent c)
         {
             try
@@ -89,7 +80,8 @@ namespace LivingWorld.Testing
             }
             finally
             {
-                Find.WorldGrid.Surface.GetLayer<WorldDrawLayer_LWBorders>()?.DropSpans(); // the recorded geometry is planet-sized: not kept after the case
+                Find.WorldGrid.Surface.GetLayer<WorldDrawLayer_LWBorders>()?.DropSpans(); // the recorded geometry is planet-sized: not kept
+                // after the case
             }
         }
 
@@ -181,7 +173,6 @@ namespace LivingWorld.Testing
                         $"colours and band width read back on {drawn - noSpan} tiles ({bandTiles} with bands), full regen {fullMs:F1} ms, {layer.RegionCount} regions");
         }
 
-        /// <summary>A vertex as the layer lifted it above the surface, back on the surface.</summary>
         private static Vector3 Unlift(Vector3 v, float lift) => v - v.normalized * lift;
 
         // ---- Settings ----
@@ -189,14 +180,12 @@ namespace LivingWorld.Testing
         private static void Settings(List<string> bad, LivingWorldComponent c)
         {
             const string g = "settings";
-            // The migration: a file without the mode (-1) follows the old checkbox, anything outside the enum is treated as missing, a valid mode wins.
             Expect(bad, g, LivingWorldSettings.MigrateOverlayMode(-1, true) == (int)WorldOverlayMode.Borders, "no mode and showBorders on does not migrate to Borders");
             Expect(bad, g, LivingWorldSettings.MigrateOverlayMode(-1, false) == (int)WorldOverlayMode.Off, "no mode and showBorders off does not migrate to Off");
             Expect(bad, g, LivingWorldSettings.MigrateOverlayMode(99, true) == (int)WorldOverlayMode.Borders, "an out-of-range mode (showBorders on) is not migrated");
             Expect(bad, g, LivingWorldSettings.MigrateOverlayMode(-7, false) == (int)WorldOverlayMode.Off, "a negative mode (showBorders off) is not migrated");
             Expect(bad, g, LivingWorldSettings.MigrateOverlayMode((int)WorldOverlayMode.Off, true) == (int)WorldOverlayMode.Off, "a saved Off was overridden by showBorders");
             Expect(bad, g, LivingWorldSettings.MigrateOverlayMode((int)WorldOverlayMode.Shortage, false) == (int)WorldOverlayMode.Shortage, "a saved valid mode was overridden by showBorders");
-            // The property clamps; a fresh settings object starts on Borders with no commodity.
             var scratch = new LivingWorldSettings();
             Expect(bad, g, scratch.overlayMode == WorldOverlayMode.Borders && scratch.overlayCommodity == "", "the defaults are not Borders and no commodity");
             scratch.overlayModeRaw = 99;
@@ -206,7 +195,6 @@ namespace LivingWorld.Testing
             scratch.overlayMode = WorldOverlayMode.WarFronts;
             Expect(bad, g, scratch.overlayModeRaw == (int)WorldOverlayMode.WarFronts, "the property does not write the raw value");
 
-            // A mode change outside a running game changes the settings object and nothing else; inside one it marks the tint layer and redraws it in full.
             LivingWorldSettings stored = LivingWorldMod.Stored;
             int storedRaw = stored.overlayModeRaw, calls = WorldOverlay.LayerCalls;
             CommodityDef commodity = Commodities.All.FirstOrDefault();
@@ -228,7 +216,6 @@ namespace LivingWorld.Testing
                 tint.RegenerateNow();
                 Expect(bad, g, tint.LastRegenFull, "the tint layer did not redraw in full after a mode change");
             }
-            // The shortage commodity: a defName that no longer exists means any.
             string savedCommodity = stored.overlayCommodity;
             try
             {
@@ -245,8 +232,8 @@ namespace LivingWorld.Testing
                 stored.overlayCommodity = savedCommodity;
             }
 
-            // The all-off set (a save prepared for removing the mod) has the mode off, written explicitly, and neither layer shows. The check must be
-            // able to fail: with the player's mode Borders and borders on, the tint mode is on until the save is prepared.
+            // All-off set (a save prepared for removing the mod): mode Off, both layers hidden; the first Expect makes sure the check can
+            // fail.
             bool prepared = c.preparedForRemoval, borders0 = stored.borders;
             WorldOverlayMode mode0 = stored.overlayMode;
             try
@@ -272,10 +259,8 @@ namespace LivingWorld.Testing
             SettingsFile(bad);
         }
 
-        /// <summary>
-        /// The settings through <c>ExposeData</c> and real files, as the game reads and writes mod settings: a file from before the overlay modes follows
-        /// the old checkbox, the mode is always written, and the old checkbox is kept in step (written only when false) for older builds.
-        /// </summary>
+        /// <summary>The settings through <c> ExposeData</c> and real files: a file from before the overlay modes follows the old
+        /// checkbox, the mode is always written, and the old checkbox is kept in step for older builds.</summary>
         internal static void SettingsFile(List<string> bad)
         {
             const string g = "settings file";
@@ -288,7 +273,6 @@ namespace LivingWorld.Testing
             Directory.CreateDirectory(dir);
             try
             {
-                // (body of the file, mode after loading, written back: the mode, the old checkbox)
                 RoundTrip(bad, g, dir, "old file, checkbox off", "<showBorders>False</showBorders>", WorldOverlayMode.Off, showBordersWritten: true);
                 RoundTrip(bad, g, dir, "old file, no checkbox", "", WorldOverlayMode.Borders, showBordersWritten: false);
                 RoundTrip(bad, g, dir, "mode wins over the checkbox", "<showBorders>False</showBorders><overlayMode>4</overlayMode>", WorldOverlayMode.Prosperity, showBordersWritten: false);
@@ -349,15 +333,10 @@ namespace LivingWorld.Testing
 
         // ---- Button ----
 
-        /// <summary>
-        /// With more than Off and Borders implemented, the button opens a menu of the implemented modes (every one of them, in the menu's order), shown
-        /// exactly when a mode other than Off can draw (and never in a prepared save). A mode that cannot draw is listed disabled.
-        /// </summary>
         private static void ButtonRule(List<string> bad, LivingWorldComponent c)
         {
             const string g = "button";
             IReadOnlyList<WorldOverlayMode> modes = WorldOverlay.ImplementedModes;
-            // The faiths mode comes before Movement, and only while the faith part is on (Ideology, not classic mode, the setting on).
             WorldOverlayMode[] expected = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage };
             if (Dlc.Faiths) expected = expected.Append(WorldOverlayMode.Faiths).ToArray();
             expected = expected.Append(WorldOverlayMode.Movement).ToArray();
@@ -404,7 +383,6 @@ namespace LivingWorld.Testing
 
         // ---- Marks layer ----
 
-        /// <summary>The marks layer is on the surface (the patch's second entry), is not visible in a mode without marks (Borders here), holds no geometry, and has its own material one queue step above the shared one.</summary>
         private static void MarksLayer(List<string> bad)
         {
             const string g = "marks layer";
@@ -418,7 +396,7 @@ namespace LivingWorld.Testing
             marks.RegenerateNow();
             Expect(bad, g, marks.SubMeshCount == 0, $"holds {marks.SubMeshCount} submeshes with nothing to draw");
             Expect(bad, g, marks.GeometryProblem() == null, $"geometry problem with nothing to draw: {marks.GeometryProblem()}");
-            marks.Render(); // hidden: returns at once, draws nothing, must not throw
+            marks.Render();
             Material mat = WorldDrawLayer_LWOverlayMarks.MarksMat, shared = WorldMaterials.VertexColorTransparent;
             Expect(bad, g, mat != null && !ReferenceEquals(mat, shared), "the marks material is the shared one, not a copy");
             Expect(bad, g, mat != null && mat.renderQueue == 3546, $"the marks material's render queue is {mat?.renderQueue}, not 3546");
@@ -428,7 +406,8 @@ namespace LivingWorld.Testing
             UnityEngine.Object.DestroyImmediate(mat);
             Material again = WorldDrawLayer_LWOverlayMarks.MarksMat;
             Expect(bad, g, again != null && !ReferenceEquals(again, mat) && again.renderQueue == 3546, "the marks material was not made again after it was destroyed");
-            // Submeshes built with the destroyed material would keep it (from the modes that draw markers on): the layer is built again with the new one.
+            // Submeshes built with the destroyed material would keep it (from the modes that draw markers on): the layer is built again
+            // with the new one.
             marks.SetDirty();
             marks.RegenerateNow();
             Expect(bad, g, marks.SubMeshCount == 0, $"holds {marks.SubMeshCount} submeshes with nothing to draw after the material was made again");
@@ -437,7 +416,8 @@ namespace LivingWorld.Testing
 
         // ---- Heat modes ----
 
-        /// <summary>Runs the body with the player's mode and shortage good set in memory (nothing is written), and puts them back, with the tint layer to be drawn afresh.</summary>
+        /// <summary>Runs the body with the player's mode and shortage good set in memory (nothing is written), and puts them back, with the
+        /// tint layer to be drawn afresh.</summary>
         private static void WithMode(WorldOverlayMode mode, CommodityDef commodity, Action body)
         {
             LivingWorldSettings stored = LivingWorldMod.Stored;
@@ -475,7 +455,8 @@ namespace LivingWorld.Testing
             return true;
         }
 
-        // The spec's palettes and alphas as literals, not read from the paint: a wrong colour or alpha there must fail the case. Fill alpha 0.32 (balanced 0.10) is 82 (26) of 255.
+        // The spec's palettes and alphas as literals, not read from the paint: a wrong colour or alpha there must fail the case. Fill alpha
+        // 0.32 (balanced 0.10) is 82 (26) of 255.
         private static readonly byte[][] ProsperityRgb =
         {
             new byte[] { 140, 25, 25 }, new byte[] { 215, 100, 40 }, new byte[] { 230, 205, 65 }, new byte[] { 140, 205, 65 }, new byte[] { 40, 180, 75 }, new byte[] { 175, 70, 205 },
@@ -488,11 +469,6 @@ namespace LivingWorld.Testing
 
         private const byte HeatFillAlpha = 82, BalancedFillAlpha = 26;
 
-        /// <summary>
-        /// Each heat mode, switched in memory: a full regeneration is sound and has vertices for claimed land, and every claimed tile is drawn
-        /// (or not) as the mode says: only simulated towns of a faction, in the palette colour of the band of the owner's value (a fresh start, so
-        /// no hysteresis), with the faction's own shade as the band along its border.
-        /// </summary>
         private static void HeatModes(List<string> bad, LivingWorldComponent c)
         {
             const string g = "heat";
@@ -555,11 +531,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// One town's prosperity goes from 0.1 to 0.95 and then into famine, and the day's notification is run each time: it counts the change, the layer
-        /// is dirty, and redrawing what it marked equals a full redraw (and, on a world with enough regions, rebuilds only some of them). A day with
-        /// no change dirties nothing.
-        /// </summary>
+        /// <summary>One town's prosperity steps and the day's notification: the change is counted, the layer is dirty, and an incremental
+        /// redraw equals a full one (rebuilding only some regions when there are enough).</summary>
         private static void HeatIncremental(List<string> bad, LivingWorldComponent c)
         {
             const string g = "heat incremental";
@@ -607,35 +580,28 @@ namespace LivingWorld.Testing
             });
         }
 
-        /// <summary>
-        /// The hysteresis: pure bands (prosperity at 0.2/0.4/0.6/0.8 with margin 0.02, famine exact and leaving it starts afresh, price factor at
-        /// 0.7/0.9/1.15/1.5/2.0 with margin 0.05, any good never blue), and through the real paint on one town, whose colour holds across an edge until the
-        /// value is past it by the margin.
-        /// </summary>
         private static void Hysteresis(List<string> bad, LivingWorldComponent c)
         {
             const string g = "hysteresis";
             const float h = 0.02f, ph = 0.05f;
             Expect(bad, g, Tuning.T.overlayHeatHysteresis == h && Tuning.T.overlayPriceHysteresis == ph, "the tuning margins are not 0.02 and 0.05");
-            // Fresh bands: an edge belongs to the band above it (prosperity below 0.2 is destitute, the price factor up to and including 0.7 is surplus).
+            // Fresh bands: an edge belongs to the band above it (prosperity below 0.2 is destitute, the price factor up to and including
+            // 0.7 is surplus).
             Expect(bad, g, ProsperityPaint.BucketOf(0.199f, 0, -1, h) == 0 && ProsperityPaint.BucketOf(0.2f, 0, -1, h) == 1 && ProsperityPaint.BucketOf(0.8f, 0, -1, h) == 4 && ProsperityPaint.BucketOf(0f, 0, -1, h) == 0 && ProsperityPaint.BucketOf(1f, 0, -1, h) == 4, "fresh prosperity bands are wrong");
             Expect(bad, g, ShortagePaint.BucketOf(0.7f, -1, ph) == 0 && ShortagePaint.BucketOf(0.71f, -1, ph) == 1 && ShortagePaint.BucketOf(0.9f, -1, ph) == 1 && ShortagePaint.BucketOf(0.91f, -1, ph) == 2
                                 && ShortagePaint.BucketOf(1.149f, -1, ph) == 2 && ShortagePaint.BucketOf(1.15f, -1, ph) == 3 && ShortagePaint.BucketOf(1.5f, -1, ph) == 4 && ShortagePaint.BucketOf(2.0f, -1, ph) == 5, "fresh price bands are wrong");
-            // Prosperity: 0.41 then 0.39 stays modest, 0.37 drops to poor; going up it takes 0.42.
             Expect(bad, g, ProsperityPaint.BucketOf(0.41f, 0, -1, h) == 2, "0.41 is not modest");
             Expect(bad, g, ProsperityPaint.BucketOf(0.39f, 0, 2, h) == 2, "0.39 did not keep modest");
             Expect(bad, g, ProsperityPaint.BucketOf(0.37f, 0, 2, h) == 1, "0.37 did not drop to poor");
             Expect(bad, g, ProsperityPaint.BucketOf(0.41f, 0, 1, h) == 1 && ProsperityPaint.BucketOf(0.43f, 0, 1, h) == 2, "poor does not hold until 0.42");
             Expect(bad, g, ProsperityPaint.BucketOf(0.95f, 0, 0, h) == 4 && ProsperityPaint.BucketOf(0.05f, 0, 4, h) == 0, "a big jump is not followed in one step");
-            // Famine is exact, and leaving it starts afresh.
             Expect(bad, g, ProsperityPaint.BucketOf(0.9f, 1, 4, h) == ProsperityPaint.Famine, "famine did not show at once");
             Expect(bad, g, ProsperityPaint.BucketOf(0.9f, 0, ProsperityPaint.Famine, h) == 4 && ProsperityPaint.BucketOf(0.41f, 0, ProsperityPaint.Famine, h) == 2, "leaving famine did not give the plain band of the value");
-            // Price factor: 0.92 balanced, 0.88 stays, 0.84 drops to plenty.
             Expect(bad, g, ShortagePaint.BucketOf(0.92f, -1, ph) == 2 && ShortagePaint.BucketOf(0.88f, 2, ph) == 2 && ShortagePaint.BucketOf(0.84f, 2, ph) == 1, "the price hysteresis at 0.9 is wrong");
             Expect(bad, g, ShortagePaint.BucketOf(1.17f, 2, ph) == 2 && ShortagePaint.BucketOf(1.21f, 2, ph) == 3 && ShortagePaint.BucketOf(1.12f, 3, ph) == 3 && ShortagePaint.BucketOf(1.09f, 3, ph) == 2, "the price hysteresis at 1.15 is wrong");
-            // Any good never shows the blue bands; one good can.
             Expect(bad, g, ShortagePaint.FirstBucket(any: true) == ShortagePaint.Balanced && ShortagePaint.FirstBucket(any: false) == 0, "any good does not start at balanced");
-            // And is the mean of the price factors of the consumed goods, weighted by each one's share of the town's consumption, floored at 1 (worked out here by shares).
+            // And is the mean of the price factors of the consumed goods, weighted by each one's share of the town's consumption, floored
+            // at 1 (worked out here by shares).
             foreach (CompSettlementLife life in c.activeSettlements.Where(s => s.Active).Take(200))
             {
                 float any = ShortagePaint.ValueOf(life, null);
@@ -652,7 +618,6 @@ namespace LivingWorld.Testing
                 if (Mathf.Abs(any - expected) > 0.001f || any > max + 0.001f) bad.Add($"overlay ({g}): the any-good value of {life.Settlement.LabelCap} is {any:F3}, the consumption-weighted mean {expected:F3} (highest good {max:F3})");
             }
 
-            // Through the paint on a real town.
             if (!Territory.Ready || WorldOverlay.Blocker(WorldOverlayMode.Prosperity) != OverlayBlock.None) return;
             CompSettlementLife town = c.activeSettlements.FirstOrDefault(s => s.Active && Territory.Current.indexByObject.ContainsKey(s.Settlement.ID));
             if (town == null) return;
@@ -685,7 +650,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>What each mode needs: the economy (and territory) for the heatmaps, nothing but the prepared-save rule for the rest; a mode that cannot draw falls back to the borders picture and no legend.</summary>
         private static void Needs(List<string> bad, LivingWorldComponent c)
         {
             const string g = "needs";
@@ -727,7 +691,6 @@ namespace LivingWorld.Testing
 
         // ---- Legend ----
 
-        /// <summary>The legend: shown for the heatmaps only, one swatch per band (any good leaves the blue ones out), a mode this build cannot draw reads as off, and the texts are made once.</summary>
         private static void Legend(List<string> bad)
         {
             const string g = "legend";
@@ -760,7 +723,6 @@ namespace LivingWorld.Testing
                 Expect(bad, g, key.CanTranslate(), $"the string {key} is missing");
         }
 
-        /// <summary>The legend's box is under the dev-mode toolbar (when it shows) and under the lowest colonist bar row with its names, and stays at the top with neither.</summary>
         private static void LegendPlacement(List<string> bad)
         {
             const string g = "legend";
@@ -768,7 +730,8 @@ namespace LivingWorld.Testing
             Expect(bad, g, plain > 0f && plain < 30f, $"the legend is at {plain} with nothing else at the top");
             float dev = OverlayLegend.TopFor(true, null, Vector2.zero, 1f);
             Expect(bad, g, dev >= 28f, $"the legend at {dev} overlaps the dev-mode toolbar (y 3 to 28)");
-            // A bar of two rows (portraits 48 high at scale 1, rows 70 apart): the box clears the second row, its portraits and its name labels.
+            // A bar of two rows (portraits 48 high at scale 1, rows 70 apart): the box clears the second row, its portraits and its name
+            // labels.
             var locs = new List<Vector2> { new Vector2(500f, 21f), new Vector2(580f, 21f), new Vector2(500f, 91f) };
             float bar = OverlayLegend.TopFor(true, locs, new Vector2(48f, 48f), 1f);
             Expect(bad, g, bar >= 91f + 48f + 18f, $"the legend at {bar} overlaps the colonist bar (lowest portraits end at {91f + 48f}, then the names)");
@@ -778,7 +741,8 @@ namespace LivingWorld.Testing
             Log.Message($"{Tag}legend box {live} (dev mode {Prefs.DevMode}), bar rows reach y {(Find.ColonistBar?.DrawLocs.Count > 0 ? Find.ColonistBar.DrawLocs.Max(v => v.y) + Find.ColonistBar.Size.y : 0f):F0}");
         }
 
-        /// <summary>The swatches are the colours the map shows (the wash over land): a lighter famine than destitute, and a faint balanced that is not the opaque grey.</summary>
+        /// <summary>The swatches are the colours the map shows (the wash over land): a lighter famine than destitute, and a faint balanced
+        /// that is not the opaque grey.</summary>
         private static void LegendSwatches(List<string> bad)
         {
             const string g = "legend";
@@ -792,7 +756,6 @@ namespace LivingWorld.Testing
 
         // ---- War fronts ----
 
-        /// <summary>The war pairs are the active war records, and nothing else (a pirate's standing hostility is not a front); a forced pair counts only while forced.</summary>
         private static void WarSet(List<string> bad, LivingWorldComponent c)
         {
             const string g = "war set";
@@ -810,7 +773,6 @@ namespace LivingWorld.Testing
             }
             Expect(bad, g, permanentEnemyWars == 0, $"{permanentEnemyWars} active wars have a permanent enemy (pirates) on a side: a standing hostility would be drawn as a front");
             Expect(bad, g, WorldOverlay.WarCount == pairs.Count, $"the war pair set has {WorldOverlay.WarCount} pairs, the active wars make {pairs.Count}");
-            // Every pair of factions: at war exactly when a war record says so (pirates against everyone are not fronts).
             List<Faction> factions = Find.FactionManager.AllFactionsListForReading;
             int checkedPairs = 0, pirateHostile = 0;
             for (int i = 0; i < factions.Count; i++)
@@ -847,7 +809,6 @@ namespace LivingWorld.Testing
             Log.Message($"{Tag}war set: {active} active wars ({pairs.Count} pairs), {checkedPairs} faction pairs checked, {pirateHostile} hostile pairs with a permanent enemy that are not fronts");
         }
 
-        /// <summary>The picture of the war fronts mode and its war edges (see the cases below).</summary>
         private static void WarFronts(List<string> bad, LivingWorldComponent c)
         {
             if (Find.WorldGrid.Surface.GetLayer<WorldDrawLayer_LWBorders>() == null)
@@ -865,12 +826,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// War fronts: every claimed tile is drawn in the faction colour at alpha 0.14 (the faction is a side in a war) or 0.05, with its own edge (shade 0.85, 0.3)
-        /// and width 0.2; the war edges the layer counts are twice the shared border of the war pairs (a band on each side of every tile edge, within 1 %); forcing a
-        /// pair with a shared border into the war set invalidates the layer, adds red bands (255,40,35, 0.45 wide) on both sides of it (twice its shared border, within 1 %),
-        /// and removing it brings the count back; a day's notification with the war set unchanged leaves the layer alone.
-        /// </summary>
+        /// <summary>War fronts paint claimed tiles in the faction colour (alpha 0.14 at war, 0.05 not) with war-edge bands counted
+        /// against the war pairs' shared border (within 1 %), including a pair forced into the war set and removed again.</summary>
         private static void WarFrontsBody(List<string> bad, LivingWorldComponent c)
         {
             const string g = "war fronts";
@@ -888,7 +845,6 @@ namespace LivingWorld.Testing
             layer.Invalidate();
             layer.RegenerateNow();
             if (layer.GeometryProblem() is string geo) bad.Add($"overlay ({g}): {geo}");
-            // The war pairs and sides, worked out here from the war records.
             var pairs = new HashSet<long>();
             var sides = new HashSet<int>();
             foreach (War w in c.wars)
@@ -916,14 +872,12 @@ namespace LivingWorld.Testing
             Expect(bad, g, wrong == 0, $"{wrong} claimed tiles are not drawn as the war picture (group, fill alpha 0.14 at war and 0.05 otherwise, edge shade 0.85 at 0.3, band width 0.2)");
             Expect(bad, g, drawn == 0 || layer.LastVerts > 0, "claimed land but no geometry");
 
-            // The war edges against an independent count of the shared border of the war pairs.
             int realBorder = 0;
             foreach (long key in pairs) realBorder += snap.sharedEdges.TryGetValue(key, out int n) ? n : 0;
             int baseEdges = layer.LastWarEdges;
             Expect(bad, g, WarEdgesMatch(baseEdges, realBorder), $"{baseEdges} war edges where the war pairs share {realBorder} tile edges (each has a band on each side: {2 * realBorder} within 1 %)");
             Log.Message($"{Tag}war fronts: {drawn} claimed tiles drawn ({atWar} of factions at war), {pairs.Count} real war pairs sharing {realBorder} tile edges, {baseEdges} war edges, {layer.LastVerts} vertices, full regen {layer.LastFullRegenMs:F1} ms");
 
-            // A forced pair with a shared border (not already at war).
             Faction fa = null, fb = null;
             int shared = 0;
             for (int i = 0; i < snap.factions.Count && fa == null; i++)
@@ -951,7 +905,6 @@ namespace LivingWorld.Testing
                 Expect(bad, g, WarEdgesMatch(delta, shared), $"the forced pair {fa.Name} / {fb.Name} (shared border {shared}) added {delta} war edges, expected {2 * shared} (within 1 %)");
                 if (layer.GeometryProblem() is string geo2) bad.Add($"overlay ({g}): {geo2}");
                 ReadBackFront(bad, g, layer, snap, fa, fb);
-                // A day's notification with nothing changed leaves the layer alone; the faction sides are at war, so their fills are now the 0.14 ones.
                 double notifyMs = NotifyDayQuietly(c);
                 Expect(bad, g, !layer.Dirty, "a notification with an unchanged war set dirtied the tint layer");
                 if (AutoTest.Plan == "stress") Expect(bad, g, notifyMs < 5d, $"the daily notification took {notifyMs:F2} ms (limit 5)");
@@ -968,10 +921,8 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan == "stress") Expect(bad, g, layer.LastFullRegenMs < StressFullRegenLimitMs, $"full regeneration took {layer.LastFullRegenMs:F0} ms (limit {StressFullRegenLimitMs:F0})");
         }
 
-        /// <summary>
-        /// The day's notification outside the sim's schedule, for a case that checks what it does to the layers. Its shadow count pass would add a sample to the
-        /// metrics line (<c>bucketChanges=</c>) that is no day of the sim's, so the counters of the last real day are put back. Returns the notification's cost (ms).
-        /// </summary>
+        /// <summary>The day's notification run outside the sim's schedule, putting back the counters its shadow count pass would sample;
+        /// returns its cost (ms).</summary>
         private static double NotifyDayQuietly(LivingWorldComponent c)
         {
             int changes = WorldOverlay.LastBucketChanges, sources = WorldOverlay.LastBucketSources, seeded = WorldOverlay.LastBucketSeeded;
@@ -990,10 +941,10 @@ namespace LivingWorld.Testing
             return cost;
         }
 
-        /// <summary>Adjacent tiles share both corners, so every shared tile edge of a war pair is a band on each side: twice <paramref name="sharedEdges"/>, within 1 % for edges the paint cannot see.</summary>
+        /// <summary>Adjacent tiles share both corners, so every shared tile edge of a war pair is a band on each side: twice <paramref
+        /// name="sharedEdges"/>, within 1 % for edges the paint cannot see.</summary>
         private static bool WarEdgesMatch(int warEdges, int sharedEdges) => Mathf.Abs(warEdges - 2 * sharedEdges) <= 0.01f * 2 * sharedEdges;
 
-        /// <summary>A tile of one side whose only band is against the other side: the band's vertices are the front colour and its width is 0.45 of the way to the centre.</summary>
         private static void ReadBackFront(List<string> bad, string g, WorldDrawLayer_LWBorders layer, TerritorySnapshot snap, Faction fa, Faction fb)
         {
             PlanetLayer surface = Find.WorldGrid.Surface;
@@ -1037,7 +988,8 @@ namespace LivingWorld.Testing
 
         private static readonly BattleKind[] AllKinds = { BattleKind.Repelled, BattleKind.Plundered, BattleKind.Captured, BattleKind.Razed };
 
-        /// <summary>The distinct tiles of the chronicle's battles in the window and the newest battle's kind on each, counted here without the layer's scan (every entry, not from the newest back).</summary>
+        /// <summary>The distinct tiles of the chronicle's battles in the window and the newest battle's kind on each, counted here without
+        /// the layer's scan (every entry, not from the newest back).</summary>
         private static Dictionary<int, BattleKind> ExpectedBattles(LivingWorldComponent c, PlanetLayer surface)
         {
             var result = new Dictionary<int, (int ticks, int id, BattleKind kind)>();
@@ -1057,11 +1009,6 @@ namespace LivingWorld.Testing
             return result.ToDictionary(kv => kv.Key, kv => kv.Value.kind);
         }
 
-        /// <summary>
-        /// The battle markers: one diamond (4 vertices) on each distinct tile of the chronicle's battles of the last 30 days, the newest battle's kind on a tile
-        /// (counted independently from every entry), none for entries outside the window; the marker's size, colour and fade; the content key changes with a new
-        /// battle and with the day; regenerating again keeps the submeshes; the day's notification marks the layer dirty when a battle came in.
-        /// </summary>
         private static void BattleMarkers(List<string> bad, LivingWorldComponent c)
         {
             const string g = "battle markers";
@@ -1072,10 +1019,10 @@ namespace LivingWorld.Testing
                 bad.Add("overlay (marks layer): missing from the surface layer (Patches/Borders.xml)");
                 return;
             }
-            // The pure parts: sizes, colours, fade.
             Expect(bad, g, WorldDrawLayer_LWOverlayMarks.MarkerSize(BattleKind.Repelled) == 1.1f && WorldDrawLayer_LWOverlayMarks.MarkerSize(BattleKind.Plundered) == 1.3f
                            && WorldDrawLayer_LWOverlayMarks.MarkerSize(BattleKind.Captured) == 1.5f && WorldDrawLayer_LWOverlayMarks.MarkerSize(BattleKind.Razed) == 1.5f, "the marker sizes are not 1.1 / 1.3 / 1.5 / 1.5 tiles");
-            // A halo: even the smallest marker reaches past the corners of the town icon the game draws above it (0.7 tile wide: 0.35 from the centre at a side, 0.495 at a corner).
+            // A halo: even the smallest marker reaches past the corners of the town icon the game draws above it (0.7 tile wide: 0.35 from
+            // the centre at a side, 0.495 at a corner).
             Expect(bad, g, WorldDrawLayer_LWOverlayMarks.MarkerSize(BattleKind.Repelled) / Mathf.Sqrt(2f) > 0.7f * 0.5f * Mathf.Sqrt(2f), "the smallest marker does not reach past the town icon");
             Expect(bad, g, WorldDrawLayer_LWOverlayMarks.MarkerAlpha(0, 100) == 0.95f && Mathf.Abs(WorldDrawLayer_LWOverlayMarks.MarkerAlpha(100, 100) - 0.35f) < 1e-5f
                            && Mathf.Abs(WorldDrawLayer_LWOverlayMarks.MarkerAlpha(50, 100) - 0.65f) < 1e-5f && Mathf.Abs(WorldDrawLayer_LWOverlayMarks.MarkerAlpha(500, 100) - 0.35f) < 1e-5f, "the marker alpha does not fall linearly from 0.95 to 0.35");
@@ -1115,7 +1062,6 @@ namespace LivingWorld.Testing
                 Expect(bad, g, !marks.ContentChanged(c), "the layer reports changed content straight after a regeneration");
                 if (AutoTest.Plan == "stress") Expect(bad, g, marks.LastRegenMs < 50d, $"the marks layer took {marks.LastRegenMs:F1} ms to regenerate (limit 50)");
 
-                // Synthetic battles (removed again): two on one tile of which the newer wins, and one on another tile (the window's cutoff is WindowCutoff's).
                 PlanetTile[] free = FreeTiles(surface, expected.Keys, 3);
                 if (free.Length < 3)
                 {
@@ -1144,7 +1090,6 @@ namespace LivingWorld.Testing
                         "the newer battle on a tile did not win, or the older one was drawn");
                     Expect(bad, g, marks.LastVerts == 4 * marks.Battles && marks.GeometryProblem() == null, $"geometry after synthetic battles: {marks.GeometryProblem()}");
                     Expect(bad, g, marks.Battles == ExpectedBattles(c, surface).Count, "the markers do not equal the independent count after synthetic battles");
-                    // The day's notification marks the layer dirty when a battle came in.
                     ChronicleEntry later = Make(LWChronicleDefOf.LW_SettlementPlundered, free[0], now);
                     c.chronicle.entries.Add(later);
                     added.Add(later);
@@ -1167,10 +1112,8 @@ namespace LivingWorld.Testing
             });
         }
 
-        /// <summary>
-        /// The window's cutoff, on logs made here (the real chronicle's old entries lie long before anything a test could add to it, so the scan never reaches them):
-        /// an entry one tick older than the window is ignored, one exactly at its start is not, and the scan stops at the first old entry from the newest.
-        /// </summary>
+        /// <summary>The window's cutoff on logs made here (the real chronicle's old entries lie too far back for the scan to reach): an
+        /// entry older than the window is ignored, one at its start is kept, and the scan stops at the first old entry.</summary>
         private static void WindowCutoff(List<string> bad, string g, PlanetLayer surface)
         {
             int now = SimClock.TicksAbs, cutoff = now - WorldDrawLayer_LWOverlayMarks.WindowTicks, serial = SyntheticIdBase;
@@ -1191,10 +1134,10 @@ namespace LivingWorld.Testing
             Expect(bad, g, Count() == 0 && Count(At(now, LWChronicleDefOf.LW_Unknown)) == 0, "an empty log or an entry that is no battle is counted");
         }
 
-        /// <summary>Ids of the entries made by tests start here, far above any the world has given out, so a test consumes none of the world's own.</summary>
+        /// <summary>Ids of the entries made by tests start here, far above any the world has given out, so a test consumes none of the
+        /// world's own.</summary>
         private const int SyntheticIdBase = 1_000_000_000;
 
-        /// <summary>Some surface tiles with no battle marker (searched from tile 0, spread out).</summary>
         private static PlanetTile[] FreeTiles(PlanetLayer surface, IEnumerable<int> used, int count)
         {
             var taken = new HashSet<int>(used);
@@ -1206,11 +1149,6 @@ namespace LivingWorld.Testing
 
         // ---- Lines ----
 
-        /// <summary>
-        /// The war band lines: an arc of about 20 tiles is split into ⌈20 / 3⌉ = 7 segments with every point lifted by 0.08 above the surface, the segments are at
-        /// most 3 tiles long, a short buffer caps the segments instead of overrunning, and the frame's segments over every party stay within the budget it is given
-        /// (and the tuning's 400).
-        /// </summary>
         private static void Lines(List<string> bad, LivingWorldComponent c)
         {
             const string g = "lines";
@@ -1224,7 +1162,6 @@ namespace LivingWorld.Testing
             const float lift = 0.08f, eps = 0.02f;
             float seg = Tuning.T.overlayLineSegmentTiles;
             Expect(bad, g, seg == 3f && Tuning.T.overlayLineMaxSegments == 400 && Tuning.T.overlayBattleDays == 30, "the tuning is not 3 tiles a segment, 400 segments a frame and 30 battle days");
-            // A tile and the tile about 20 tiles from it: walked outwards one neighbour at a time.
             PlanetTile a = PlanetTile.Invalid;
             foreach (CompSettlementLife life in c.activeSettlements)
                 if (life.Settlement.Tile.Valid && life.Settlement.Tile.Layer == surface)
@@ -1269,14 +1206,11 @@ namespace LivingWorld.Testing
             Expect(bad, g, minRadius >= surface.Radius + lift - eps, $"a point of the arc is at radius {minRadius:F3}, below the surface radius {surface.Radius:F1} plus the lift {lift}");
             Expect(bad, g, (buf[0] - (from + from.normalized * lift)).magnitude < 1e-3f && (buf[k] - (to + to.normalized * lift)).magnitude < 1e-3f, "the arc does not start and end at the lifted ends");
             Expect(bad, g, longest <= seg * Find.WorldGrid.AverageTileSize * 1.02f, $"the longest segment is {longest:F3} units, more than {seg} tiles ({seg * Find.WorldGrid.AverageTileSize:F3})");
-            // The segment is shorter when the buffer is: no overrun.
             var small = new Vector3[4];
             Expect(bad, g, WorldDrawLayer_LWOverlayMarks.BuildArc(from, to, lift, seg, small) == 3, "a four-point buffer does not give three segments");
-            // The same point at both ends: one segment, finite points.
             int same = WorldDrawLayer_LWOverlayMarks.BuildArc(from, from, lift, seg, buf);
             Expect(bad, g, same == 1 && float.IsFinite(buf[0].x) && float.IsFinite(buf[1].x), "an arc from a point to itself is not one finite segment");
 
-            // The frame: parties in order, within the budget.
             int budget = Tuning.T.overlayLineMaxSegments;
             int all = marks.DrawLines(false, budget);
             Expect(bad, g, all >= 0 && all <= budget, $"the war band lines have {all} segments, budget {budget}");
@@ -1321,7 +1255,8 @@ namespace LivingWorld.Testing
 
         // ---- Trade routes ----
 
-        /// <summary>Up to <paramref name="count"/> live simulated towns on the surface, the first one found and those nearest to it.</summary>
+        /// <summary>Up to <paramref name="count"/> live simulated towns on the surface, the first one found and those nearest to
+        /// it.</summary>
         private static List<CompSettlementLife> TradeTowns(LivingWorldComponent c, PlanetLayer surface, int count)
         {
             List<CompSettlementLife> all = c.activeSettlements.Where(s => s.Active && s.Settlement.Spawned && s.Settlement.Tile.Valid && s.Settlement.Tile.Layer == surface).ToList();
@@ -1330,11 +1265,6 @@ namespace LivingWorld.Testing
             return all.OrderBy(s => surface.ApproxDistanceInTiles(anchor, s.Settlement.Tile.tileId)).ThenBy(s => s.Settlement.ID).Take(count).ToList();
         }
 
-        /// <summary>
-        /// Traffic is counted and decays with the economy, roads or not: with roads switched off (in memory) and the economy on, a delivery raises the pair's traffic
-        /// by exactly its amount (a real <see cref="Trade.Deliver"/>, not only <see cref="Roads.NoteDelivery"/>) and one daily step decays it once (and builds, changes
-        /// and plans nothing); with the economy off nothing is counted and nothing decays, and a save prepared for removal counts nothing either. Everything is put back.
-        /// </summary>
         private static void TradeGate(List<string> bad, LivingWorldComponent c)
         {
             const string g = "trade gate";
@@ -1359,7 +1289,8 @@ namespace LivingWorld.Testing
             try
             {
                 st.traffic.Clear();
-                // The setting is read directly (Roads.Active), so no Roads.Notify_RoadsSettingChanged here: it would cancel the players' road jobs.
+                // The setting is read directly (Roads.Active), so no Roads.Notify_RoadsSettingChanged here: it would cancel the players'
+                // road jobs.
                 stored.roads = false;
                 stored.simulateEconomy = true;
                 Expect(bad, g, !Roads.Active, "Roads.Active with the setting off");
@@ -1391,10 +1322,10 @@ namespace LivingWorld.Testing
                 c.preparedForRemoval = prepared;
                 stored.roads = roads;
                 stored.simulateEconomy = economy;
-                buyer.stock[0] = stockBefore; // what the delivery did to the buyer
+                buyer.stock[0] = stockBefore;
                 buyer.recentTrade = tradeBefore;
                 if (buyer.importsDaily != null && buyer.importsDaily.Length > 0) buyer.importsDaily[0] = importBefore;
-                c.tradeLinks.Clear(); // the faction trade volume the delivery added
+                c.tradeLinks.Clear();
                 foreach ((PairValue link, float value) in linksBefore)
                 {
                     link.value = value;
@@ -1406,11 +1337,9 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The width band's rank terciles, and a ribbon along an arc: its vertices, colours and triangles, every point off the surface, the strip's width, every triangle facing outwards.</summary>
         private static void RibbonGeometry(List<string> bad, LivingWorldComponent c)
         {
             const string g = "trade ribbons";
-            // Bands: terciles of the ranking (the busiest third wide), whatever the traffic; a lone pair is wide.
             Expect(bad, g, WorldDrawLayer_LWOverlayMarks.WidthBand(0, 1) == 2 && WorldDrawLayer_LWOverlayMarks.WidthBand(0, 2) == 2 && WorldDrawLayer_LWOverlayMarks.WidthBand(1, 2) == 1, "a lone pair is not wide, or two pairs are not wide and middle");
             Expect(bad, g, Enumerable.Range(0, 3).Select(i => WorldDrawLayer_LWOverlayMarks.WidthBand(i, 3)).SequenceEqual(new[] { 2, 1, 0 }), "three pairs are not wide, middle and thin");
             var counts = new int[3];
@@ -1458,7 +1387,6 @@ namespace LivingWorld.Testing
                 if (Vector3.Dot(Vector3.Cross(vb - va, vc - va), (va + vb + vc).normalized) < 0f) backwards++;
             }
             Expect(bad, g, backwards == 0, $"{backwards} of the ribbon's {sm.tris.Count / 3} triangles face into the planet");
-            // The same ribbon the other way round faces outwards too.
             var back = new LayerSubMesh(null, null);
             var reversed = new Vector3[k + 1];
             for (int i = 0; i <= k; i++) reversed[i] = buf[k - i];
@@ -1475,11 +1403,6 @@ namespace LivingWorld.Testing
             Log.Message($"{Tag}ribbon geometry: arc of {tiles:F1} tiles in {k} segments, {sm.verts.Count} vertices, radius {minRadius:F2} up, width {2f * half:F3}");
         }
 
-        /// <summary>
-        /// The ribbons: on the run's real traffic the pairs drawn are exactly the busiest that qualify (counted here from the dictionary), at most the cap, both ends live and
-        /// simulated; with no traffic nothing is drawn and nothing fails; synthetic traffic (put back afterwards): the minimum, the cap, the order, a pair with a town
-        /// that is gone, the width bands, the content key (a new pair or a new ranking changes it, decay of every pair at once does not) and the day's notification (its cost too, on the real traffic).
-        /// </summary>
         private static void TradeRibbons(List<string> bad, LivingWorldComponent c)
         {
             const string g = "trade ribbons";
@@ -1506,7 +1429,6 @@ namespace LivingWorld.Testing
             {
                 try
                 {
-                    // The real traffic: counted again here from the dictionary, without the layer's selection.
                     int qualifying = 0;
                     foreach (KeyValuePair<long, float> kv in trafficBefore)
                     {
@@ -1522,19 +1444,16 @@ namespace LivingWorld.Testing
                     Expect(bad, g, marks.Pairs == 0 ? marks.SubMeshCount == 0 || marks.LastVerts == 0 : marks.LastVerts >= 4 * marks.Pairs && marks.LastVerts % 2 == 0, $"{marks.LastVerts} vertices for {marks.Pairs} ribbons");
                     if (AutoTest.Plan == "stress") Expect(bad, g, marks.LastRegenMs < 50d, $"the marks layer took {marks.LastRegenMs:F1} ms to regenerate the ribbons (limit 50)");
                     Log.Message($"{Tag}trade ribbons on the real traffic: {st.traffic.Count} pairs counted, {qualifying} qualify, {marks.Pairs} drawn (bands {string.Join("/", marks.WidthCounts)}), {marks.LastVerts} vertices, regen {marks.LastRegenMs:F2} ms");
-                    // The day's notification on the real traffic (one pick and a sort of every qualifying pair).
                     double notifyMs = NotifyDayQuietly(c);
                     if (AutoTest.Plan == "stress") Expect(bad, g, notifyMs < 5d, $"the daily notification in Trade routes took {notifyMs:F2} ms (limit 5)");
 
-                    // No traffic at all: nothing to draw, no error.
                     st.traffic.Clear();
                     marks.SetDirty();
                     marks.RegenerateNow();
                     Expect(bad, g, marks.Pairs == 0 && marks.LastVerts == 0 && marks.GeometryProblem() == null, $"{marks.Pairs} ribbons and {marks.LastVerts} vertices with no traffic ({marks.GeometryProblem()})");
-                    marks.Render(); // visible or not: no throw
+                    marks.Render();
                     int emptyKey = WorldDrawLayer_LWOverlayMarks.TradeKey(c, surface);
 
-                    // Synthetic traffic between the towns near one town.
                     List<CompSettlementLife> towns = TradeTowns(c, surface, 6);
                     if (towns.Count < 5)
                     {
@@ -1543,7 +1462,8 @@ namespace LivingWorld.Testing
                     }
                     long Key(int i, int j) => Roads.PairKey(towns[i].Settlement.ID, towns[j].Settlement.ID);
                     long gone = Roads.PairKey(towns[0].Settlement.ID, 2_000_000_000);
-                    // Busiest first: 0-1 (4000), 0-2 (900), 1-2 and 0-3 tied (300; the lower key first), 2-3 (49.9: under the minimum), 0-4 (5000 with a town that is gone).
+                    // Busiest first; 1-2 and 0-3 tie at 300 (the lower key first); 49.9 is under the minimum; 0-4 leads with a town that
+                    // is gone.
                     st.traffic[Key(0, 1)] = 4000f;
                     st.traffic[Key(0, 2)] = 900f;
                     st.traffic[Key(1, 2)] = 300f;
@@ -1579,7 +1499,6 @@ namespace LivingWorld.Testing
                     Expect(bad, g, WorldDrawLayer_LWOverlayMarks.TradeKey(c, surface) == key0 && !marks.ContentChanged(c), "decay of every pair at once (a day's decay) changed the content key");
                     st.traffic[Key(1, 3)] = 1000f;
                     Expect(bad, g, marks.ContentChanged(c), "a new pair did not change the content key");
-                    // The day's notification dirties the layer for a change, and not without one.
                     Expect(bad, g, !marks.Dirty, "the marks layer is dirty before the notification");
                     NotifyDayQuietly(c);
                     Expect(bad, g, marks.Dirty, "a day's notification with a new pair did not mark the marks layer dirty");
@@ -1587,13 +1506,12 @@ namespace LivingWorld.Testing
                     Expect(bad, g, marks.Pairs == 5, $"{marks.Pairs} ribbons after a fifth pair, expected 5");
                     NotifyDayQuietly(c);
                     Expect(bad, g, !marks.Dirty, "a notification with unchanged traffic marked the marks layer dirty");
-                    st.traffic[Key(1, 3)] = 400000f; // far busier than the rest and past the pair that led: the ranking changes, the others stay in three widths
+                    st.traffic[Key(1, 3)] = 400000f;
                     Expect(bad, g, marks.ContentChanged(c), "a change of the ranking did not change the content key");
                     marks.SetDirty();
                     marks.RegenerateNow();
                     Expect(bad, g, marks.WidthCounts[2] == 2 && marks.WidthCounts[1] == 2 && marks.WidthCounts[0] == 1, $"the bands after one far busier pair are {string.Join("/", marks.WidthCounts)}, expected 1/2/2: an outlier thins no one");
 
-                    // The cap: only the busiest pairs.
                     Tuning.T.overlayTradePairs = 2;
                     int capped = WorldDrawLayer_LWOverlayMarks.PickPairs(c, surface, picked);
                     Expect(bad, g, capped == 2 && picked[0].Key == Key(1, 3) && picked[1].Key == Key(0, 1), $"a cap of 2 picked {capped} pairs, not the two busiest");
@@ -1616,7 +1534,8 @@ namespace LivingWorld.Testing
         private static bool RibbonTown(int id, PlanetLayer surface) =>
             LivingWorldComponent.WorldObjectById(id) is Settlement s && s.Spawned && s.Tile.Valid && s.Tile.Layer == surface && s.GetComponent<CompSettlementLife>() is CompSettlementLife l && l.Active;
 
-        /// <summary>The war bands the line layer draws a line for (its WantsLine): outbound on the layer with a goal on it, bandit camp and clearing bands excluded (they march without a line on purpose).</summary>
+        /// <summary>The war bands the line layer draws a line for (its WantsLine): outbound on the layer with a goal on it, bandit camp and
+        /// clearing bands excluded (they march without a line on purpose).</summary>
         private static bool PublicLine(WorldParty p, PlanetLayer layer)
         {
             if (p.Destination is not Settlement { Spawned: true, Faction.Hidden: false } town
@@ -1633,7 +1552,8 @@ namespace LivingWorld.Testing
         private static int MarchingWarBands(PlanetLayer surface) =>
             WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_WarBand && !Camps.IsCamp(p) && !Camps.IsClearing(p) && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface && PublicLine(p, surface));
 
-        /// <summary>A camp band and a clearing band marching out of a town get no line and are not counted as marching war bands; the same band as an ordinary one is both (so the rule cannot pass vacuously).</summary>
+        /// <summary>A camp band and a clearing band marching out of a town get no line and are not counted as marching war bands; the same
+        /// band as an ordinary one is both (so the rule cannot pass vacuously).</summary>
         private static void CampBandLines(List<string> bad, LivingWorldComponent c, WorldDrawLayer_LWOverlayMarks marks, PlanetLayer surface, PlanetTile from, PlanetTile goal)
         {
             const string g = "camp band lines";
@@ -1678,7 +1598,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The merchant lines: only merchant parties on their way out, within the frame's budget, a budget of 0 giving none; war band lines are not counted among them.</summary>
+        /// <summary>The merchant lines: only merchant parties on their way out, within the frame's budget, a budget of 0 giving
+        /// none.</summary>
         private static void TradeLines(List<string> bad, LivingWorldComponent c)
         {
             const string g = "trade lines";
@@ -1700,7 +1621,8 @@ namespace LivingWorld.Testing
             Log.Message($"{Tag}trade lines: {merchants} merchants marching, {all} segments of {budget} (war bands {bands}, {wars} segments)");
         }
 
-        /// <summary>With the layer hidden (a mode without marks, or in War fronts another planet layer selected) Render draws nothing, not even a line, and does not throw.</summary>
+        /// <summary>With the layer hidden (a mode without marks, or in War fronts another planet layer selected) Render draws nothing, not
+        /// even a line, and does not throw.</summary>
         private static void RenderGuard(List<string> bad)
         {
             const string g = "render guard";
@@ -1713,8 +1635,8 @@ namespace LivingWorld.Testing
                 marks.Render();
             });
             Expect(bad, g, WorldDrawLayer_LWOverlayMarks.LineSegmentsDrawn == drawn, "a hidden marks layer drew line segments");
-            // War fronts with the layer hidden on purpose: another planet layer (orbit) selected. The marks layer is not drawn for a layer that is not the selected one.
-            // The map view is no such case: the layer reports itself visible there (only the renderer, which does not call it, is what hides it).
+            // War fronts with the layer hidden on purpose (another planet layer, orbit, selected): the marks layer is not drawn for a layer
+            // that is not the selected one. The map view is no such case: the layer reports itself visible (only the renderer hides it).
             PlanetLayer other = Find.WorldGrid.PlanetLayers.Values.FirstOrDefault(l => !l.IsRootSurface && l.TilesCount > 0);
             if (other == null)
             {
@@ -1749,7 +1671,8 @@ namespace LivingWorld.Testing
 
         private static readonly List<KeyValuePair<long, float>> metricPairs = new List<KeyValuePair<long, float>>();
 
-        /// <summary>The ribbons the trade routes mode would draw now (the pairs that qualify), whatever the mode and whether the layer has been regenerated.</summary>
+        /// <summary>The ribbons the trade routes mode would draw now (the pairs that qualify), whatever the mode and whether the layer has
+        /// been regenerated.</summary>
         private static int TradePairCount()
         {
             int n = WorldDrawLayer_LWOverlayMarks.PickPairs(LivingWorldComponent.Instance, Find.WorldGrid.Surface, metricPairs);
@@ -1757,11 +1680,8 @@ namespace LivingWorld.Testing
             return n;
         }
 
-        /// <summary>
-        /// One daily line: the mode, the tint layer's last full and incremental regeneration, how many towns changed prosperity band the last day (counted in any
-        /// mode during autotests) of how many were looked at, and in a heat mode how many regions the tint layer has marked. A pass that gave towns their first band
-        /// cannot tell changes: it says <c>seed</c> (all of them new) or lists the seeded towns apart, never a zero that is only the lack of a past.
-        /// </summary>
+        /// <summary>One daily metrics line; a pass that gave towns their first band says <c> seed</c> rather than a zero that is only the
+        /// lack of a past.</summary>
         internal static string Metrics()
         {
             if (LivingWorldComponent.Instance == null || !Territory.Ready) return null;

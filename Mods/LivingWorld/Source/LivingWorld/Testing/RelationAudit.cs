@@ -6,11 +6,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Before the halfway save: which pawn relations point at a pawn that will not be saved. Vanilla's save check warns "referenced but not deep-saved" and the load logs a lost
-    /// reference; heavy mod sets show a few of them. This names where each one comes from (the owner, the dangling pawn and who still holds it) so a fault of ours can be told from
-    /// another mod's. It never fails a run.
-    /// </summary>
+    /// <summary>Names where each relation pointing at a pawn that will not be saved comes from (vanilla only warns "referenced but not
+    /// deep-saved"); never fails a run.</summary>
     internal static class RelationAudit
     {
         private const int MaxLines = 10;
@@ -61,7 +58,8 @@ namespace LivingWorld.Testing
             foreach (string line in lines) Log.Message($"[LivingWorld:test] relation audit:   {line}");
         }
 
-        /// <summary>The pawn is discarded, destroyed without dying, or in no world list, on no map and in no holder: it will not be saved.</summary>
+        /// <summary>The pawn is discarded, destroyed without dying, or in no world list, on no map and in no holder: it will not be
+        /// saved.</summary>
         private static bool Dangling(Pawn other) =>
             other.Discarded || (other.Destroyed && !other.Dead) || !(Find.WorldPawns.Contains(other) || other.Spawned || other.ParentHolder != null);
 

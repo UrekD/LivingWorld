@@ -10,11 +10,8 @@ using Verse;
 
 namespace LivingWorld.Testing;
 
-// v0.5 relation markers: the style setting's additive key, its round-trip, the world button's cycle, the atlas the
-// draw pass reads and the truth rule behind a mark. Reflection only for the new members (relationMarksRaw,
-// relationMarksLastRaw, relationMarks, RelationMarkStyle, ToggleRelationMarks), as in MapDetailSelectorChecks: the
-// cases compile against a build without them and fail there, so the red run shows the missing feature, not a broken
-// test. The cases never touch the player's own settings: every load and save works on a separate instance.
+// Reflection only for the new members, so the file compiles without them and a red run shows the missing feature, not a broken test;
+// cases never touch the player's own settings: every load and save works on a separate instance.
 internal static class RelationMarksChecks
 {
     private const string Tag = "[LivingWorld:relationmarks] ";
@@ -27,11 +24,6 @@ internal static class RelationMarksChecks
     private static readonly MethodInfo Toggle = AccessTools.Method(typeof(LivingWorldSettings), "ToggleRelationMarks");
     private static readonly MethodInfo Cycle = AccessTools.Method(typeof(LivingWorldSettings), "CycleRelationMarks");
     private static readonly Type EnumType = typeof(LivingWorldSettings).Assembly.GetType("LivingWorld.RelationMarkStyle");
-    // v0.5 round 2 (review r2-opus N5/N6/N11/N12/N14): six more cases pin the persistence, the removal re-sync,
-    // the Repaint-only pass, the cached tooltip, the button gate and the settings row's memory. New members are
-    // resolved by reflection so the file compiles against a build without them (the stated rule above).
-    // v0.5 round 3 (r3-astra A7/A8): the click case's isolation (both memory fields and the settings file, its
-    // absence included) and the snapped rectangle being the one drawn, at a fractional UI scale.
     private const int Cases = 14;
 
     internal static void Register()
@@ -93,7 +85,6 @@ internal static class RelationMarksChecks
     private static int RawOf(LivingWorldSettings s) => (int)Raw.GetValue(s);
     private static int LastOf(LivingWorldSettings s) => Convert.ToInt32(Last.GetValue(s));
 
-    /// <summary>A file without the key (or with one outside the enum) loads as Badges, the default style; the rest still loads.</summary>
     private static void AbsentKey()
     {
         RequireMembers();
@@ -117,7 +108,6 @@ internal static class RelationMarksChecks
         Require(StyleOf(new LivingWorldSettings()) == 0, "a fresh settings object is not Badges");
     }
 
-    /// <summary>A saved value survives the Scribe round-trip, at every style, and the all-off set reads Off.</summary>
     private static void RoundTrip()
     {
         RequireMembers();
@@ -140,25 +130,21 @@ internal static class RelationMarksChecks
         }
     }
 
-    /// <summary>The world button cycles Off &lt;-&gt; the last style and the settings row walks the four in order; neither touches another setting.</summary>
     private static void ToggleCycle()
     {
         RequireMembers();
         var s = new LivingWorldSettings();
         Dictionary<string, object> before = Fields(s);
-        // Off is the starting point of the cycle's memory: from Badges the button goes Off and remembers Badges.
         Toggle.Invoke(s, null);
         Require(StyleOf(s) == 3, $"the first click left the style at {StyleOf(s)}, expected 3 (Off)");
         Require(LastOf(s) == 0, $"the first click remembered {LastOf(s)}, expected 0 (Badges)");
         Toggle.Invoke(s, null);
         Require(StyleOf(s) == 0, $"the second click left the style at {StyleOf(s)}, expected 0 (Badges)");
-        // A later style is remembered in its place.
         Raw.SetValue(s, 2); // Underlines
         Toggle.Invoke(s, null);
         Require(StyleOf(s) == 3 && LastOf(s) == 2, $"switching off from Underlines gave {StyleOf(s)}/{LastOf(s)}, expected 3/2");
         Toggle.Invoke(s, null);
         Require(StyleOf(s) == 2, $"cycling back gave {StyleOf(s)}, expected 2 (Underlines)");
-        // The settings row walks all four and returns to the start.
         var walk = new LivingWorldSettings();
         for (int i = 0; i < 4; i++)
         {
@@ -171,11 +157,9 @@ internal static class RelationMarksChecks
             $"the cycle touched: {string.Join(", ", changed)}");
     }
 
-    /// <summary>The atlas the draw pass reads: six cells, disjoint and inside the sheet, and style 02's enemy is style 01's.</summary>
     private static void AtlasCells()
     {
-        // Resolved by name so the case compiles against a build without the draw pass (the file's stated rule):
-        // on the round-1 base parent the type is missing and this case fails there, not at compile time.
+        // Resolved by name so the case compiles against a build without the draw pass and fails there, not at compile time.
         Type marks = typeof(LivingWorldMod).Assembly.GetType("LivingWorld.RelationMarks");
         Require(marks != null, "RelationMarks is missing (the draw pass is not implemented)");
         MethodInfo cells = AccessTools.Method(marks, "CellRect");
@@ -191,9 +175,7 @@ internal static class RelationMarksChecks
         for (int i = 0; i < 6; i++)
             for (int j = i + 1; j < 6; j++)
                 Require(!rects[i].Overlaps(rects[j]), $"cells {i} and {j} overlap");
-        // User decision 2026-12-19: Signs keeps its own friendly heart but reuses Badges' enemy warning triangle.
-        // v0.5 round 2: read the shipped table itself (private field) instead of guessing rect indices — the old
-        // guess compared Signs' enemy cell against Badges' friendly neighbour and never matched the table.
+        // Read the shipped table itself (private field) instead of guessing rect indices.
         var table = AccessTools.Field(marks, "Cells")?.GetValue(null) as System.Collections.IDictionary;
         Require(table != null, "RelationMarks.Cells is missing (the style table is not implemented)");
         ValueTuple<int, int> Pair(RelationMarkStyle style) => (ValueTuple<int, int>)table[style];
@@ -202,7 +184,6 @@ internal static class RelationMarksChecks
         Require(Pair(RelationMarkStyle.Underlines) == (4, 5), $"Underlines' cells are wrong ({Pair(RelationMarkStyle.Underlines)})");
     }
 
-    /// <summary>The truth rule: only the player and a known ally are friendly, only a known hostile is an enemy.</summary>
     private static void TruthRule()
     {
         MethodInfo of = AccessTools.Method(typeof(MovementOverlay), "RelationOf", new[] { typeof(Faction) });
@@ -220,16 +201,14 @@ internal static class RelationMarksChecks
             int want = kind == FactionRelationKind.Hostile ? Hostile : kind == FactionRelationKind.Ally ? Friendly : Unknown;
             Require(got == want, $"{f.Name}: relation read as {got}, expected {want} from {kind}");
         }
-        // A hidden owner is never marked, whatever its standing.
         var hidden = new Faction { hidden = true };
         Require(Convert.ToInt32(of.Invoke(null, new object[] { hidden })) == Unknown, "a hidden owner is marked");
     }
 
     private static Type ofReturnType(MethodInfo m) => m.ReturnType;
 
-    /// <summary>v0.5 round 2 gap 6: the world-map toggle button must be hooked into the world view's widget row.
-    /// The pixel proof is the lit background differing between the marks-on and marks-off tour shots; this case
-    /// pins the wiring so a dropped patch fails the suite instead of the screenshot.</summary>
+    /// <summary>Pins the toggle button's wiring into the world view's widget row, so a dropped patch fails the suite instead of the tour
+    /// shots.</summary>
     private static void ButtonHook()
     {
         var target = AccessTools.Method(typeof(PlaySettings), nameof(PlaySettings.DoPlaySettingsGlobalControls));
@@ -239,28 +218,25 @@ internal static class RelationMarksChecks
             "the world-map relation-marks button is not hooked into the world widget row");
     }
 
-    /// <summary>v0.5 round 2 N14: cycling a style to Off through the settings row remembers it, exactly like the
-    /// world button's toggle, so the button restores what the row last turned off; cycling on does not touch the memory.</summary>
     private static void CycleRemembers()
     {
         RequireMembers();
         var s = new LivingWorldSettings();
         Raw.SetValue(s, 2); // Underlines
         LastRaw.SetValue(s, 0);
-        Cycle.Invoke(s, null); // Underlines -> Off
+        Cycle.Invoke(s, null);
         Require(StyleOf(s) == 3, $"cycling on left the style at {StyleOf(s)}, expected 3 (Off)");
         Require(LastOf(s) == 2, $"cycling to Off forgot the style it left: last={LastOf(s)}, expected 2 (Underlines)");
-        Toggle.Invoke(s, null); // the world button restores what the row last turned off
+        Toggle.Invoke(s, null);
         Require(StyleOf(s) == 2, $"the button restored {StyleOf(s)}, expected 2 (Underlines)");
         Raw.SetValue(s, 0); // Badges
         LastRaw.SetValue(s, 2);
-        Cycle.Invoke(s, null); // Off -> Badges must not touch the memory
+        Cycle.Invoke(s, null);
         Require(StyleOf(s) == 1 && LastOf(s) == 2, $"cycling on changed the state: {StyleOf(s)}/{LastOf(s)}, expected 1/2 (Signs, Underlines remembered)");
     }
 
-    /// <summary>v0.5 round 2 N6: a stale removal boundary (what one "Prepare for removal" leaves behind) is consumed
-    /// the next time the style is read, like MovementOverlay.Reset re-syncs its copy — marks come back after the
-    /// preparation is reversed, on a reload, a new game or another save, instead of staying Off for the session.</summary>
+    /// <summary>A stale removal boundary (what one prepare-for-removal leaves behind) is consumed the next time the style is read, so
+    /// marks come back once the preparation is reversed.</summary>
     private static void RemovalResync()
     {
         RequireMembers();
@@ -280,11 +256,11 @@ internal static class RelationMarksChecks
             RelationMarkStyle effective = LivingWorldMod.Settings.relationMarks;
             Require(style == effective, $"after a stale boundary Style read {style}, expected {effective} (the live setting)");
         }
-        finally { stale.SetValue(null, before); } // leave no stale boundary for the next case (a fixed build consumed it anyway)
+        finally { stale.SetValue(null, before); } // leave no stale boundary for the next case
     }
 
-    /// <summary>v0.5 round 2 N11 (draw half): the pass is a postfix on every GUI event; only Repaint may run it.
-    /// A MouseMove event must leave the counters (which count frames) untouched and must not reach the drawing code.</summary>
+    /// <summary>The pass is a postfix on every GUI event; only Repaint may run it — a MouseMove must leave the frame counters
+    /// untouched.</summary>
     private static void RepaintOnly()
     {
         RequireMembers();
@@ -322,8 +298,8 @@ internal static class RelationMarksChecks
         }
     }
 
-    /// <summary>v0.5 round 2 N11 (tooltip half): the toggle tooltip is built once per (style, language) and reused;
-    /// the button rebuilds about three strings on every GUI event without it.</summary>
+    /// <summary>The toggle tooltip is built once per (style, language) and reused; the button rebuilds about three strings on every GUI
+    /// event without it.</summary>
     private static void TooltipCache()
     {
         RequireMembers();
@@ -337,8 +313,6 @@ internal static class RelationMarksChecks
         Require(!ReferenceEquals(off, a1) && !string.IsNullOrEmpty(off), "the tooltip does not vary with the style");
     }
 
-    /// <summary>v0.5 round 2 N12 (button half): the button shows and answers to RelationMarks.Style's gate — in a
-    /// prepared save it goes dark (Live false, Style Off) instead of lit and clickable.</summary>
     private static void ButtonGate()
     {
         RequireMembers();
@@ -357,11 +331,8 @@ internal static class RelationMarksChecks
         Require((bool)live.GetValue(null), "Live is false in a live, unprepared save");
     }
 
-    /// <summary>v0.5 round 2 N5: the button's own click path toggles the stored style and saves it at once through
-    /// WriteSettings (every other world-map control does); a prepared save neither toggles nor writes.
-    /// v0.5 round 3 (r3-astra A7): the case restores BOTH memory fields and the settings file itself (its bytes,
-    /// or its absence) — the old cleanup restored only the active style and rewrote the whole live object over the
-    /// file, persisting every other test setting and creating the file where none existed.</summary>
+    /// <summary>The click path toggles the stored style and saves it at once through WriteSettings (every other world-map control does);
+    /// a prepared save neither toggles nor writes.</summary>
     private static void ClickSaves()
     {
         RequireMembers();
@@ -380,7 +351,7 @@ internal static class RelationMarksChecks
         byte[] priorBytes = hadFile ? File.ReadAllBytes(file) : null;
         try
         {
-            stored.relationMarks = RelationMarkStyle.Badges; // a known starting point
+            stored.relationMarks = RelationMarkStyle.Badges;
             Require((bool)click.Invoke(null, null), "the click did nothing in a live, unprepared save");
             Require(stored.relationMarks == RelationMarkStyle.Off, $"the click left the style at {stored.relationMarks}, expected Off");
             Require(stored.relationMarksLast == RelationMarkStyle.Badges,
@@ -401,16 +372,12 @@ internal static class RelationMarksChecks
             stored.relationMarks = original;
             stored.relationMarksLast = originalLast;
             if (hadFile) File.WriteAllBytes(file, priorBytes);
-            else if (File.Exists(file)) File.Delete(file); // r3-astra A7: leave the file as the run found it, absence included
+            else if (File.Exists(file)) File.Delete(file); // leave the file as the run found it, absence included
         }
     }
 
-    /// <summary>v0.5 round 3 (r3-astra A7): the click case must leave the run exactly as it found it — both
-    /// memory fields AND the settings file (its bytes, or its absence). The old cleanup restored only the active
-    /// style and rewrote the whole live object over the file, so a Badges click overwrote the remembered style
-    /// and persisted every other test setting (creating the file where none existed). Drives the real ClickSaves
-    /// body over a distinguishable prior state, then checks the environment; the second phase proves the
-    /// file-absence variant.</summary>
+    /// <summary>Drives the real ClickSaves body over a distinguishable prior state: the click must leave both memory fields and the
+    /// settings file (its bytes, or its absence) as found.</summary>
     private static void ClickIsolates()
     {
         RequireMembers();
@@ -429,8 +396,6 @@ internal static class RelationMarksChecks
         byte[] priorBytes = hadFile ? File.ReadAllBytes(file) : null;
         try
         {
-            // A distinguishable prior state: a style the click will not leave behind and a memory the click
-            // overwrites with the style it turned off.
             stored.relationMarks = RelationMarkStyle.Signs;
             stored.relationMarksLast = RelationMarkStyle.Underlines;
             saves.Invoke(null, null);
@@ -441,7 +406,6 @@ internal static class RelationMarksChecks
             Require(File.Exists(file) == hadFile, $"the click case changed the settings file's presence (expected {(hadFile ? "present" : "absent")})");
             if (hadFile)
                 Require(File.ReadAllBytes(file).SequenceEqual(priorBytes), "the click case did not restore the settings file bytes");
-            // The absence variant: with no file to begin with, the click case must not leave one behind.
             if (hadFile) File.Delete(file);
             saves.Invoke(null, null);
             Require(stored.relationMarks == RelationMarkStyle.Signs && stored.relationMarksLast == RelationMarkStyle.Underlines,
@@ -457,10 +421,8 @@ internal static class RelationMarksChecks
         }
     }
 
-    /// <summary>v0.5 round 3 (r3-astra A8): pixel snapping must round the rectangle that is DRAWN, at a
-    /// fractional UI scale — the old Snapped rounded a throwaway copy for the overlap check alone (Rect is
-    /// passed by value), so the draw received the original fractional rectangle. Resolved by reflection like
-    /// the other new members: on a build without the fix this case fails, showing the missing feature.</summary>
+    /// <summary>Pixel snapping must round the rectangle that is drawn, at a fractional UI scale; resolved by reflection like the other
+    /// new members.</summary>
     private static void SnapFractional()
     {
         Type marks = typeof(LivingWorldMod).Assembly.GetType("LivingWorld.RelationMarks");

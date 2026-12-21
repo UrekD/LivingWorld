@@ -5,8 +5,8 @@ using RimWorld.Planet;
 namespace LivingWorld
 {
     /// <summary>
-    /// Soft integration with Vehicle Framework (smashphil.vehicleframework): a <c>VehicleCaravan</c> is a caravan that moves with a pather of its own, so the road
-    /// job (which drives the plain caravan's) is not offered to it. Detection by type name; no references.
+    /// A Vehicle Framework <c>VehicleCaravan</c> moves with a pather of its own, so the road job that drives the plain
+    /// caravan's is not offered to it. Detection by type name; no references.
     /// </summary>
     public static class VehiclesCompat
     {
@@ -16,13 +16,12 @@ namespace LivingWorld
         private static string missing;
         private static Type caravanType;
 
-        /// <summary>The mod is in the active list (case-insensitive).</summary>
         public static bool Expected => Verse.ModsConfig.IsActive(PackageId);
 
-        /// <summary>The mod is active and its caravan type resolved (cached).</summary>
+        /// <summary>Active and its caravan type resolved (cached).</summary>
         public static bool Active => active ??= Resolve();
 
-        /// <summary>The members that did not resolve (null when all did, or when the mod is not active).</summary>
+        /// <summary>The members that did not resolve; null when all did or the mod is not active.</summary>
         internal static string Missing
         {
             get

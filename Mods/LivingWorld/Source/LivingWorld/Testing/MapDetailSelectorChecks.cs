@@ -8,10 +8,8 @@ using Verse;
 
 namespace LivingWorld.Testing;
 
-// v0.4 4.2 S1: the map detail selector — its settings round-trip and its reset. Reflection only for the new members
-// (mapDetailRaw, mapDetail, MapDetailLevel, ResetMapDetail), as in SettingsChecks: the cases compile against a build
-// without them and fail there, so the red run shows the missing feature, not a broken test. The cases never touch the
-// player's own settings: every load and save works on a separate instance.
+// Reflection keeps the cases compiling against a build without the new members: they fail there instead of breaking.
+// Loads and saves work on separate instances; the player's own settings are never touched.
 internal static class MapDetailSelectorChecks
 {
     private const string Tag = "[LivingWorld:mapdetail] ";
@@ -67,7 +65,8 @@ internal static class MapDetailSelectorChecks
     private static int RawOf(LivingWorldSettings s) => (int)Raw.GetValue(s);
     private static int DetailOf(LivingWorldSettings s) => Convert.ToInt32(Detail.GetValue(s));
 
-    /// <summary>A file without the key (or with one outside the enum) loads as today's look, never a crash; the rest of the file still loads.</summary>
+    /// <summary>A file without the key (or with one outside the enum) loads as today's look, never a crash; the rest of the file still
+    /// loads.</summary>
     private static void AbsentKey()
     {
         RequireMembers();
@@ -107,7 +106,8 @@ internal static class MapDetailSelectorChecks
         }
     }
 
-    /// <summary>The reset puts the detail back to the default and touches no other setting (G1: appearance only, never the simulation).</summary>
+    /// <summary>The reset puts the detail back to the default and touches no other setting (appearance only, never the
+    /// simulation).</summary>
     private static void ResetOnly()
     {
         RequireMembers();

@@ -37,8 +37,8 @@ storyteller sends you comes from that world, and what you do feeds back into it.
 
 ## Screenshots
 
-These screenshots show Living World v0.3.0 in test worlds with Development mode off; the movement
-map was retaken for v0.3.1 and shows its party icons.
+These screenshots show Living World v0.5 in test worlds with Development mode off (the breakaway world
+icons and the bandit-camp setting are still from v0.3).
 Some events and offers were staged for the tour. Select an image to see it at full size.
 
 | | |
@@ -93,6 +93,16 @@ Some events and offers were staged for the tour. Select an image to see it at fu
 | A faction's card (staged example) | A war that says why (staged example) |
 | ![Order from town in a merchant's trade window](docs/screenshots/order-from-town.png) | ![Faction tech settings](docs/screenshots/settings-faction-tech.png) |
 | Ordering from a town during a trade visit | Freezing or resetting faction technology |
+| ![Your relation to a group, as a badge](docs/screenshots/relation-marks-badges.png) | ![The signs style](docs/screenshots/relation-marks-signs.png) |
+| Your relation to a group, as a badge | The signs style |
+| ![The underlines style](docs/screenshots/relation-marks-underlines.png) | ![Drag the legend by its title row](docs/screenshots/legend-move.png) |
+| The underlines style | Drag the legend by its title row |
+| ![Resize it from its corner grip](docs/screenshots/legend-move-resize.png) | ![Map detail beside the overlay modes, with a reset](docs/screenshots/map-detail-menu.png) |
+| Resize it from its corner grip | Map detail beside the overlay modes, with a reset |
+| ![Search filters the settings and explains unavailable rows](docs/screenshots/settings-search.png) | ![The events one war keeps](docs/screenshots/war-focus.png) |
+| Search filters the settings and explains unavailable rows | The events one war keeps |
+| ![Who maintains a selected road stretch](docs/screenshots/road-upkeep.png) | ![New icons on the town commands](docs/screenshots/town-command-icons.png) |
+| Who maintains a selected road stretch | New icons on the town commands |
 
 ## What it does
 

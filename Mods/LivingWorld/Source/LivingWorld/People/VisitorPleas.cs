@@ -80,7 +80,7 @@ namespace LivingWorld
             if (kind == PleaKind.Mercenary)
             {
                 // How long the fighter is away, as the dispatch would estimate the walk (AwayDays): there and back,
-                // the battle on arrival taking no day of its own. N9: three honest answers — unknown (no route),
+                // the battle on arrival taking no day of its own. Three honest answers — unknown (no route),
                 // under a day (a number exists, it is just below one) and whole days (one day stays singular).
                 letter.Text = MercenaryText(AwayDays(lord, ctx, asker),
                     f.NameColored.Named("FACTION"), (ctx.originName ?? "?").Named("HOME"),
@@ -111,7 +111,7 @@ namespace LivingWorld
         /// straight-line estimate a launched party starts from (<see cref="WorldParty.TicksToArrive"/> at launch speed).
         /// The fighter is away that long there and the same back (the battle on arrival taking no day of its own).
         /// -1 when no honest number can be made (the home town cannot be resolved or reached); 0 when the walk is
-        /// under a day — the number exists, it just rounds below one (N9); otherwise the whole days.</summary>
+        /// under a day — the number exists, it just rounds below one; otherwise the whole days.</summary>
         private static int AwayDays(Lord lord, IncidentContext ctx, Pawn asker)
         {
             if (asker?.MapHeld is not Map map || !map.Tile.Valid) return -1;
@@ -121,7 +121,7 @@ namespace LivingWorld
             return days >= 1 ? days : 0;
         }
 
-        /// <summary>N9: the mercenary letter's answer about the trip, from the away estimate alone: -1 unknown
+        /// <summary>The mercenary letter's answer about the trip, from the away estimate alone: -1 unknown
         /// (the NoRoute text), 0 under a day (the number exists, it is just below one), 1 singular ("~1 day",
         /// never "~1 days") and whole days plural (the round trip is twice the one-way walk).</summary>
         internal static string MercenaryText(int away, NamedArgument fac, NamedArgument home, NamedArgument silver, NamedArgument pa) =>

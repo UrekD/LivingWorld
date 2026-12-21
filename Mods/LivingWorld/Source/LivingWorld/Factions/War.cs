@@ -4,9 +4,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// A war between two NPC factions. The relation itself is vanilla goodwill (hostile at ≤ -75); this record keeps
-    /// what vanilla does not: when and why it started, battles, score, and how it ended. Reconciled daily against the
-    /// real relation (see <see cref="Diplomacy"/>).
+    /// A war between two NPC factions. The relation itself is vanilla goodwill; this record keeps what vanilla does not:
+    /// when and why it started, battles, score, and how it ended (reconciled daily against the real relation).
     /// </summary>
     public class War : IExposable
     {

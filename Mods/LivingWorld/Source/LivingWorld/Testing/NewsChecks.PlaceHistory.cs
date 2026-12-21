@@ -32,9 +32,8 @@ namespace LivingWorld.Testing
 
         internal static string PlaceRow(ChronicleEntry e) => "LW_PlacesEvent".Translate(e.DateString, e.text).Resolve();
 
-        /// <summary>A world shape this case needs and the run does not have: a LOUD SKIP, never a failure (v0.4 R3: the
-        /// missing shape was counted as a problem, so a world without it failed the suite). Every expectation below the
-        /// guard still judges the run whenever the shape is there, so the check stays required when it exists.</summary>
+        /// <summary>A world shape the case needs and the run does not have: a LOUD SKIP, never a failure (a missing shape is the world's
+        /// business, not the run's).</summary>
         private static void PlaceSkip(string reason)
         {
             Log.Message(Tag + "Places SKIP: " + reason);
@@ -168,8 +167,7 @@ namespace LivingWorld.Testing
 
                     if (other == null)
                     {
-                        // v0.4 N35: a missing second layer while Odyssey is active is a real layer regression - FAIL,
-                        // not a skip; without Odyssey the shape is genuinely absent and stays a loud skip.
+                        // A missing second layer while Odyssey is active is a real layer regression: FAIL, not a skip.
                         if (ModsConfig.OdysseyActive) Expect(false, "Places: no second planet layer although Odyssey is active");
                         else PlaceSkip("no second planet layer");
                     }

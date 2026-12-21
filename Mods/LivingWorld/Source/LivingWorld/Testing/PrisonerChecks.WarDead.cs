@@ -7,10 +7,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Return of the war dead (specs/war-dead.md): d1-d16 run after the bounty cases in the plan's setup, d16 across the halfway save. A fixture: faction F (simulated, hostile to the colony, two spawned towns T and
-    /// T2) and a town U of another faction. Every case starts and ends with what it made removed and what it changed (the fixture's snapshot) given back.
-    /// </summary>
+    /// <summary>Return of the war dead (specs/war-dead.md): faction F (simulated, hostile to the colony, two spawned
+    /// towns T and T2) and a town U of another faction; every case removes what it made and gives back what it changed.</summary>
     public static partial class PrisonerChecks
     {
         private const string DT = "[LivingWorld:test] wardead ";
@@ -86,7 +84,8 @@ namespace LivingWorld.Testing
 
         private static IEnumerable<FactionRelation> DRelations(DX x) => new[] { x.f.RelationWith(Faction.OfPlayer), Faction.OfPlayer.RelationWith(x.f) };
 
-        /// <summary>What the cases may change, as it is now (the world's own vendettas, captives and open requests are set aside while the cases run).</summary>
+        /// <summary>What the cases may change, as it is now (the world's own vendettas, captives and open requests are set aside while the
+        /// cases run).</summary>
         private static void DTake(DX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -124,7 +123,8 @@ namespace LivingWorld.Testing
             HQueue().RemoveAll(HTagged);
         }
 
-        /// <summary>The faction's stance towards the colony set directly (the maps' attack target caches are told, as <see cref="BStance"/> does).</summary>
+        /// <summary>The faction's stance towards the colony set directly (the maps' attack target caches are told, as <see cref="BStance"/>
+        /// does).</summary>
         private static void DStance(Faction fac, int goodwill, bool hostile) => BStance(fac, goodwill, hostile);
 
         /// <summary>The fixture's own setting of the scene, again after every clean-up.</summary>
@@ -161,7 +161,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Everything a case made is gone and everything it changed is as it was (the records of <see cref="DX.kept"/> stay).</summary>
+        /// <summary>Everything a case made is gone and everything it changed is as it was (the records of <see cref="DX.kept"/>
+        /// stay).</summary>
         private static void DClean(DX x, string id)
         {
             LivingWorldComponent comp = x.comp;
@@ -321,7 +322,8 @@ namespace LivingWorld.Testing
             return p;
         }
 
-        /// <summary>A figure as the world keeps one: a world pawn of the town's faction with a figure of the town, put on the colony's map (<paramref name="spawn"/>).</summary>
+        /// <summary>A figure as the world keeps one: a world pawn of the town's faction with a figure of the town, put on the colony's map
+        /// (<paramref name="spawn"/>).</summary>
         private static Figure DW(DX x, FigureRole role = FigureRole.Warlord, float age = -1f, bool spawn = true, Settlement town = null)
         {
             town ??= x.t;
@@ -362,7 +364,8 @@ namespace LivingWorld.Testing
 
         private static void DCarry(WarDeadRecord r, Caravan car) => DPut(WarDead.BodyOf(r), car);
 
-        /// <summary>A figure killed by a colonist at home with its request made and its body in a caravan standing at <paramref name="at"/>.</summary>
+        /// <summary>A figure killed by a colonist at home with its request made and its body in a caravan standing at <paramref
+        /// name="at"/>.</summary>
         private static (Figure w, WarDeadRecord r, Caravan car) DCarried(DX x, Settlement at, FigureRole role = FigureRole.Warlord, float age = -1f)
         {
             Pawn colonist = DColonist(x);
@@ -478,7 +481,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>d1: a request at the death.</summary>
+        /// <summary>A request at the death.</summary>
         private static void D1(DX x)
         {
             Pawn colonist = DColonist(x);
@@ -513,7 +516,7 @@ namespace LivingWorld.Testing
             DExpect("d1", WarDead.For(withOldDeed.pawn)?.vendettaCause == -1, "the request claimed an older vendetta from the figure's deeds");
         }
 
-        /// <summary>d2: who qualifies.</summary>
+        /// <summary>Who qualifies.</summary>
         private static void D2(DX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -586,7 +589,7 @@ namespace LivingWorld.Testing
             {
                 foreach (IntVec3 cell in m.AllCells) m.terrainGrid.SetTerrain(cell, TerrainDefOf.Soil);
             });
-            LongEventDrain.Drain("warddead"); // v0.4 s13 round2: the burst has no frames; pump what the map queued
+            LongEventDrain.Drain("warddead"); // the burst has no frames; pump what the map queued
             return map;
         }
 
@@ -702,7 +705,7 @@ namespace LivingWorld.Testing
             DExpect("d2", body.Destroyed && !x.comp.warDead.Contains(r), "the off-home handover did not consume its corpse and request");
         }
 
-        /// <summary>d3: the ask, once.</summary>
+        /// <summary>The ask, once.</summary>
         private static void D3(DX x)
         {
             Pawn colonist = DColonist(x);
@@ -740,7 +743,7 @@ namespace LivingWorld.Testing
                 "a truce clause for a faction at peace");
         }
 
-        /// <summary>d4: the command at a town.</summary>
+        /// <summary>The command at a town.</summary>
         private static void D4(DX x)
         {
             Pawn colonist = DColonist(x);
@@ -827,7 +830,7 @@ namespace LivingWorld.Testing
             car.pather.StopDead();
         }
 
-        /// <summary>d5: the return.</summary>
+        /// <summary>The return.</summary>
         private static void D5(DX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -985,7 +988,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>d6: the grudge floor.</summary>
+        /// <summary>The grudge floor.</summary>
         private static void D6(DX x)
         {
             (Figure w, WarDeadRecord r, Caravan car) = DCarried(x, x.t, FigureRole.Warlord);
@@ -1019,7 +1022,7 @@ namespace LivingWorld.Testing
             DExpect("d6", System.Math.Abs(DGrudge(x) - 20f) < 0.01f, $"a traveller killed by the colony eased the grudge: 20 -> {DGrudge(x)}");
         }
 
-        /// <summary>d7: the vendetta.</summary>
+        /// <summary>The vendetta.</summary>
         private static void D7(DX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -1080,7 +1083,7 @@ namespace LivingWorld.Testing
             DExpect("d7", !comp.revenge.Any(p => p.causeId == found.causeId && p.factionId == x.f.loadID), "the captive's vendetta stands after the return");
         }
 
-        /// <summary>d8: a feud laid down.</summary>
+        /// <summary>A feud laid down.</summary>
         private static void D8(DX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -1106,7 +1109,7 @@ namespace LivingWorld.Testing
             DExpect("d8", letters.Count == 1 && DText(letters[0]).Contains(DPlain("LW_WarDeadReturned_FeudEnded".Translate(a.name.Named("AVENGER"), w.name.Named("NAME"))).Trim()), "the letter has no clause for the feud ended");
         }
 
-        /// <summary>d9: a feud softened.</summary>
+        /// <summary>A feud softened.</summary>
         private static void D9(DX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -1129,7 +1132,7 @@ namespace LivingWorld.Testing
                 "the letter has no clause for the comrade's feud");
         }
 
-        /// <summary>d10: a rotting body counts.</summary>
+        /// <summary>A rotting body counts.</summary>
         private static void D10(DX x)
         {
             (Figure w, WarDeadRecord r, Caravan car) = DCarried(x, x.t, FigureRole.Traveller);
@@ -1144,7 +1147,7 @@ namespace LivingWorld.Testing
             DExpect("d10", WarDead.Return(r.id, car, x.t) && body.Destroyed, "a dried body was not returned");
         }
 
-        /// <summary>d11: lost on the way.</summary>
+        /// <summary>Lost on the way.</summary>
         private static void D11(DX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -1173,7 +1176,7 @@ namespace LivingWorld.Testing
             DExpect("d11", WarDead.BodyOf(r3) == null, "a body for a discarded pawn");
         }
 
-        /// <summary>d12: only the identified body counts.</summary>
+        /// <summary>Only the identified body counts.</summary>
         private static void D12(DX x)
         {
             Pawn colonist = DColonist(x);
@@ -1209,7 +1212,7 @@ namespace LivingWorld.Testing
                 "the old request accepted a replacement corpse before the daily sweep");
         }
 
-        /// <summary>d13: revived, gone, lapsed.</summary>
+        /// <summary>Revived, gone, lapsed.</summary>
         private static void D13(DX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -1253,7 +1256,7 @@ namespace LivingWorld.Testing
             DExpect("d13", WarDead.StatEnded == ended + 1 && BMsg(lapsed) == 1, "a lapsed request ended twice");
         }
 
-        /// <summary>d14: the way into enemy country.</summary>
+        /// <summary>The way into enemy country.</summary>
         private static void D14(DX x)
         {
             (Figure w, WarDeadRecord r, Caravan car) = DCarried(x, x.t2, FigureRole.Traveller);
@@ -1287,7 +1290,7 @@ namespace LivingWorld.Testing
             DExpect("d14", x.t.GetFloatMenuOptions(car).All(o => o.Label != truce), "an option for a faction not at war");
         }
 
-        /// <summary>d15: off, removal, legibility.</summary>
+        /// <summary>Off, removal, legibility.</summary>
         private static void D15(DX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -1379,7 +1382,7 @@ namespace LivingWorld.Testing
             DExpect("d15", !off.warDead, "a save prepared for removal runs with the part on");
         }
 
-        // ---- d16: across the save ----
+        // ---- across the save ----
 
         private sealed record DSaveRequest(int Id, int FigureId, int PawnId, int CorpseId, string Fields);
         private static DSaveRequest dSaved, dLegacyMap, dLegacyCaravan;

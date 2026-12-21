@@ -79,8 +79,8 @@ namespace LivingWorld
         public int lastBountyTick = FactionState.Never;
         /// <summary>Open requests for the body of a fallen figure (Story/WarDead.cs).</summary>
         public List<WarDeadRecord> warDead = new List<WarDeadRecord>();
-        /// <summary>Frontier expeditions in flight (Systems/Frontier.cs, F1): additive key, missing = inert. Lazily
-        /// allocated — a world that never enabled the feature keeps it null and writes no key (R1).</summary>
+        /// <summary>Frontier expeditions in flight (Systems/Frontier.cs): additive key, missing = inert. Lazily
+        /// allocated — a world that never enabled the feature keeps it null and writes no key.</summary>
         public List<FrontierExpedition> lw_frontierExpeditions;
         public int lastWarRequestTick = FactionState.Never, lastTributeTick = FactionState.Never, lastNeighbourVisitTick = FactionState.Never;
         /// <summary>"Prepare this save for removing the mod" was used: the simulation is off in this save.</summary>
@@ -105,9 +105,8 @@ namespace LivingWorld
         public int campClockStartTick = -1;
         public int lastDailyTick = -1;
         public bool historyDone;
-        /// <summary>A history of this game aborted half way (fix round 2 N2): the per-game marker of the session-wide
-        /// <see cref="WorldHistory.Failed"/> static, saved with the world so a loaded game keeps blocking its own partial
-        /// history and a fresh game never inherits an earlier game's abort.</summary>
+        /// <summary>A history of this game aborted half way: the per-game marker of the session-wide
+        /// <see cref="WorldHistory.Failed"/> static, saved so a loaded game keeps blocking its own partial history.</summary>
         public bool historyFailed;
 
         // Derived indexes (not saved).
@@ -203,8 +202,8 @@ namespace LivingWorld
         public override void FinalizeInit(bool fromLoad)
         {
             Instance = this;
-            // Fix round 2 N2: the abort marker is per game. Clear the session static on every game init (a new game and
-            // a load alike): after one abort, loading any other save must not inherit the blocked simulation.
+            // The abort marker is per game: clear the session static on every game init, so loading any other save
+            // after one abort does not inherit the blocked simulation.
             WorldHistory.ResetFailed();
             // FillComponents can add LW to a save that never scribed a component. Validate
             // its external references at the same point as a component loaded from XML.
@@ -256,12 +255,10 @@ namespace LivingWorld
                 Feuds.RebuildHunters(this); // not saved: avengers on a map with their nemesis hunt again after a load
             }
             if (!historyDone) StartHistory(ticks);
-            // The chunked history owns the world from here until it finishes: the rest of this tick (and every
-            // tick until the pump ends) must not touch it - the synchronous driver runs all of that AFTER the
-            // history, and any pre-day-0 change (e.g. the DailyStep below, whose lastDailyTick is still -1)
-            // would desync the two. SimClock.InHistory is false again by the time Generate returns.
+            // The chunked history owns the world until it finishes: nothing else may touch it this tick or any tick
+            // until the pump ends — a pre-day-0 change would desync it from the synchronous driver.
             if (SimClock.InHistory) return;
-            if (WorldHistory.Failed || historyFailed) return; // an aborted history left the world half generated: never simulate it (N2: the per-game marker survives a load, the static only guards the running game)
+            if (WorldHistory.Failed || historyFailed) return; // an aborted history left the world half generated: never simulate it (the per-game marker survives a load)
             Couriers.Tick(this);
             RoadContracts.TickCheck(this); // a link the player laid for an open road contract is judged at once
             if (ticks % 250 == 0) Tributaries.TickSafe(this); // yielded towns whose maps are gone, and the held ones' identity
@@ -290,9 +287,8 @@ namespace LivingWorld
             int years = WorldHistory.EffectiveHistoryYears(stored, dev);
             if (!dev && stored > years) LWLog.Message($"history limited to {years} years for this new world (developer mode reaches {WorldHistory.MaxYears}); the stored {stored} stays dormant");
             if (years <= 0 || ticks > GenDate.TicksPerDay || lastDailyTick >= 0) return;
-            // The shipped path advances the history between frames behind a progress window (WorldHistory.GenerateChunked);
-            // LW_CHUNK_PHASE=sync runs the old synchronous path for the equivalence checks (LW_CHUNK_PHASE=chunked is the default).
-            // The autotest runs take the shipped (chunked) path too: the harness never ticks while it runs (see AutoTest).
+            // LW_CHUNK_PHASE=sync runs the synchronous path for the equivalence checks (chunked is the default; the
+            // autotest harness never ticks while the chunked generator runs).
             if (Testing.HistoryChunkChecks.ForceSync) WorldHistory.Generate(this, years);
             else WorldHistory.GenerateChunked(this, years);
         }
@@ -456,14 +452,13 @@ namespace LivingWorld
             wars.RemoveAll(w => !w.Active && (long)now - w.endTicks > GenDate.TicksPerYear * 3);
         }
 
-        /// <summary>The faction's state if it has one; never creates (safe inside loops over factionStates). A faction instance that
-        /// merely shares the loadID (a detached copy of a registered faction) is not the registered faction: it gets null.</summary>
-        /// <summary>A faction instance that merely shares the loadID (a detached copy of a registered faction) is not the registered faction: it gets null. Empire Refactored's PColony faction is never LW's (R2).</summary>
+        /// <summary>The faction's state if it has one; never creates (safe inside loops over factionStates). A detached
+        /// copy sharing the loadID is not the registered faction: it gets null, and Empire Refactored's PColony never is.</summary>
         public FactionState ExistingStateFor(Faction f) => f != null && !EmpireCompat.IsForeignFaction(f) && stateById.TryGetValue(f.loadID, out FactionState fs) && ReferenceEquals(fs.faction, f) ? fs : null;
 
         public FactionState StateFor(Faction f)
         {
-            // A foreign faction never gets a state, and a row saved by an older build for one stays unreachable (R2).
+            // A foreign faction never gets a state, and a row saved by an older build for one stays unreachable.
             if (f == null || EmpireCompat.IsForeignFaction(f)) return null;
             if (stateById.TryGetValue(f.loadID, out FactionState fs)) return fs;
             // A load callback can run after LoadingVars but before FinalizeInit builds the index.
@@ -489,8 +484,8 @@ namespace LivingWorld
             return fs;
         }
 
-        // RebuildIndexes always made the last row spendable. Preserve that whole row, including
-        // its position among the survivors. No part of a reserve belongs to a particular copy.
+        // RebuildIndexes always made the last row spendable: preserve that whole row and its position among
+        // the survivors; no part of a reserve belongs to a particular copy.
         private void RepairFactionStates()
         {
             factionStates ??= new();
@@ -498,9 +493,7 @@ namespace LivingWorld
             displacedFactionStates.RemoveAll(x => x == null);
             pendingSplits ??= new();
             // Bind before judging, so a saved row's faction is known here as it is after the load. Empire
-            // Refactored's PColony rows are never LW's - a v0.4 save can hold a live one - and they leave the
-            // simulation indexes here: kept as history in the displaced list (saved under its own key), out of
-            // factionStates, stateById and every loop over either, so no daily step, lookup or war loop reaches them (R2).
+            // Refactored's PColony rows are never LW's and leave the simulation indexes here (kept as history only).
             ResolveFactionReferences();
             for (int i = factionStates.Count - 1; i >= 0; i--)
             {
@@ -554,9 +547,9 @@ namespace LivingWorld
                 return;
             }
             if (!CanAllocate) return;
-            // N6: an OFF load with no outstanding rows never enters the frontier code: the list is the only
+            // An OFF load with no outstanding rows never enters the frontier code: the list is the only
             // durable frontier state, and frontier parties live and die with their rows.
-            if (lw_frontierExpeditions != null) Frontier.ResolveOutstanding(this); // an OFF world loaded with outstanding expeditions resolves them now (R2)
+            if (lw_frontierExpeditions != null) Frontier.ResolveOutstanding(this); // an OFF world loaded with outstanding expeditions resolves them now
             Figures.RepairLoadedLinks(this);
             Roads.ReconcileClaims(roadState);
             Revenge.ReconcileTruces(this);
@@ -581,7 +574,7 @@ namespace LivingWorld
                 fs.settlements.Clear();
                 fs.strength = 0f;
                 fs.population = 0f;
-                // Belt: a foreign row that slipped past the load repair stays out of the lookup index (R2).
+                // Belt: a foreign row that slipped past the load repair stays out of the lookup index.
                 if (!EmpireCompat.IsForeignFaction(fs.faction)) stateById[fs.factionId] = fs;
             }
             livingStates.Clear();
@@ -630,8 +623,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// World object by id. The index is rebuilt when the world changes, when any object comes or goes (the count alone misses a
-        /// ruin replaced by a new settlement in the same tick, and history never advances the tick), or when a lookup misses.
+        /// World object by id. The index is rebuilt when the world changes, when any object comes or goes (the count alone
+        /// misses a ruin replaced in the same tick, and history never advances the tick), or when a lookup misses.
         /// </summary>
         public static WorldObject WorldObjectById(int id)
         {
@@ -668,9 +661,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref historyFailed, "historyFailed");
             Scribe_Collections.Look(ref factionStates, "factionStates", LookMode.Deep);
             Scribe_Collections.Look(ref displacedFactionStates, "lw_displacedFactionStates", LookMode.Deep);
-            // v0.2.0 also used schema 1. This list was added with shared claims and is
-            // always written, even empty. Preserve its absence across a prepared re-save
-            // until live reconciliation succeeds. Never suppress a queued decision.
+            // This list was added with shared claims and is always written, even empty; preserve its absence across
+            // a prepared re-save until live reconciliation succeeds. Never suppress a queued decision.
             if (Scribe.mode != LoadSaveMode.Saving || roadState?.migrateClaims != true || pendingSplits.Count != 0)
                 Scribe_Collections.Look(ref pendingSplits, "lw_pendingSplits", LookMode.Value);
             Scribe_Deep.Look(ref chronicle, "chronicle");
@@ -711,9 +703,8 @@ namespace LivingWorld
             Scribe_Collections.Look(ref bounties, "lw_bounties", LookMode.Deep);
             Scribe_Values.Look(ref lastBountyTick, "lw_lastBounty", FactionState.Never);
             Scribe_Collections.Look(ref warDead, "lw_warDead", LookMode.Deep);
-            // Saving a null list would write an empty element (R1): only the loaded/allocated list is ever saved.
-            // M1: a save made while the setting is off never carries the key at all — the OFF transition
-            // resolves the rows, and this guard covers any save made before that (while off: absent, not empty).
+            // Saving a null list would write an empty element: only the loaded/allocated list is ever saved. A save
+            // made while the setting is off never carries the key at all (while off: absent, not empty).
             bool frontierOn = LivingWorldMod.Settings?.frontierExpeditions ?? true;
             if ((lw_frontierExpeditions != null && frontierOn) || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_frontierExpeditions, "lw_frontierExpeditions", LookMode.Deep);
@@ -771,7 +762,7 @@ namespace LivingWorld
                 bounties ??= new List<Bounty>();
                 bounties.RemoveAll(b => b == null);
                 warDead ??= new List<WarDeadRecord>();
-                lw_frontierExpeditions?.RemoveAll(r => r == null); // no allocation: a missing key stays missing (R1)
+                lw_frontierExpeditions?.RemoveAll(r => r == null); // no allocation: a missing key stays missing
                 warDead.RemoveAll(r => r?.pawn == null);
                 tributeTruces ??= new Dictionary<int, int>();
                 feudEnded ??= new Dictionary<int, int>();

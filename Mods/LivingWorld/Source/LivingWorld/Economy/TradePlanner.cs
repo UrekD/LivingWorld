@@ -36,8 +36,8 @@ namespace LivingWorld
     }
 
     /// <summary>
-    /// The trade-route planner behind the Routes view of the Markets page. No save data, no world changes: it reads the
-    /// markets, never generates a town's stock, and works out the colony's travel times to the towns a path search at a time.
+    /// The trade-route planner behind the Routes view: no save data, no world changes — it reads the markets, never
+    /// generates a town's stock, and works out travel times a path search at a time.
     /// </summary>
     public static class TradePlanner
     {
@@ -139,9 +139,8 @@ namespace LivingWorld
 
         public static int PathsLastFrame, ColdReachLastFrame, StatRebuilds, StatSearches, StatColdReach, MaxPathsInFrame;
         /// <summary>
-        /// The cost of the last rebuild (taking the candidates), of working out the rows since (towns taken in, rows picked), the slowest single path
-        /// operation (a search, an estimate along a kept path or a reachability check) of the last frame and since the last rebuild, and the most rows work in one frame.
-        /// The counters above and these maxima start again at each rebuild, so the daily metric line is about one pass.
+        /// The cost of the last rebuild, of working out the rows since, the slowest single path operation of the last frame
+        /// and since the last rebuild, and the most rows work in one frame; the counters restart at each rebuild.
         /// </summary>
         public static double LastRebuildMs, LastRowsMs, PathMsMax, PathMsLastFrame, FrameLongestMs, LongestSearchMs, RowsMsMax;
 
@@ -354,8 +353,8 @@ namespace LivingWorld
         };
 
         /// <summary>
-        /// Why a town is not a candidate (null: it is): not on the map, not simulated (its market is then not the town's), someone's base is on its map,
-        /// the colony's own, a permanent enemy or hostile, no trader kind, nothing it will trade now (the check does not generate its stock), or on another layer than the colony.
+        /// Why a town is not a candidate (null: it is): not on the map, not simulated, someone's base on its map, the colony's
+        /// own, a permanent enemy or hostile, no trader kind, nothing it will trade now, or on another layer than the colony.
         /// </summary>
         internal static string CandidateFault(CompSettlementLife life, Map home) => Fault(life, home, null);
 
@@ -508,10 +507,9 @@ namespace LivingWorld
         internal static bool BuysAny(TraderKindDef kind, CommodityDef c) => InfoOf(kind).buyMask[c.index] != 0;
 
         /// <summary>
-        /// What selling a thing at one market (A) brings against what buying it at another (B) costs, by vanilla's rules (buy ×1.4, sell ×0.6, the trader's
-        /// price type for the buy, the thing's sell price factor, the difficulty's loss, the negotiator and the settlement's 2 %). Above 1 is a profit.
-        /// The price A pays is held to what A itself would sell the thing for, as the game holds it: first before the market's factors (vanilla), then after them
-        /// (the trade patch), so a fair, fame or a very good negotiator cannot lift the estimate past what the trade screen would pay.
+        /// What selling a thing at market A brings against buying it at B, by vanilla's rules (buy ×1.4, sell ×0.6, the trader's
+        /// price type, the sell price factor, the difficulty loss, the negotiator, the settlement 2 %); above 1 is a profit. A's
+        /// price is held to what A would sell for, before and after the market's factors, so no bonus overstates it.
         /// </summary>
         internal static float Estimate(float sellPriceFactor, float priceTypeBuyB, float buyFactorB, float sellFactorA, float negotiator, float loss, float priceTypeBuyA, float buyFactorA)
         {
@@ -565,8 +563,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The candidate rows of a town: where to sell each good there, and the trips with it as the selling town or the buying one, against the towns
-        /// taken before it (every pair is seen once, whatever order the towns come in: the pools are sorted whole).
+        /// The candidate rows of a town: where to sell each good there, and the trips with it as the selling or the buying town
+        /// against the towns taken before it (every pair is seen once, whatever order: the pools are sorted whole).
         /// </summary>
         private static void AddRows(Candidate t)
         {
@@ -721,8 +719,8 @@ namespace LivingWorld
         // ---- Paths ----
 
         /// <summary>
-        /// The times are kept for one departure bucket (six hours) and one road network. A new bucket drops the times but keeps the paths (the next steps only
-        /// work the estimate out along them again). A road network or CaravanOptions settings change discards both.
+        /// The times are kept for one departure bucket (six hours) and one road network: a new bucket drops the times but
+        /// keeps the paths; a road network or CaravanOptions settings change discards both.
         /// </summary>
         private static void ApplyStamp(bool discardPaths = false)
         {
@@ -740,12 +738,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Once per frame (repeated IMGUI events in a frame do nothing): decides who is within reach, nearest first (a few towns a frame), then asks for the
-        /// colony's travel time to the towns of the shown rows, followed by buyers whose rough time exceeds the cutoff with CaravanOptions active.
-        /// The leg between two towns is only ever approximate. An exact time comes from a path search or an estimate along a kept path.
-        /// Stops at <c>plannerPathsPerFrame</c> searches (a cold reachability check
-        /// counts as one) or <c>plannerPathMsPerFrame</c> milliseconds, whichever comes first. A single search cannot be divided and can run far past the time,
-        /// so a frame that did leaves the next ones without path work, in proportion, and the average stays within the time. New results re-sort the rows.
+        /// Once per frame: reachability nearest-first, then travel times for the shown rows (every leg approximate until a
+        /// search or a kept-path estimate); stops at the search/ms budgets — an over-budget frame skips the next path work.
         /// </summary>
         public static void StepPaths()
         {
@@ -838,8 +832,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The estimator's time for one trip, unless this pair has been tried for this departure bucket (unusable times keep the rough leg). A path found
-        /// before is estimated along again (no search, not counted as one); otherwise this is a path search.
+        /// The estimator's time for one trip, unless this pair was tried for this departure bucket; a path found before is
+        /// estimated along again (no search), otherwise this is a path search.
         /// </summary>
         private static bool Search(PlanetTile a, PlanetTile b)
         {
@@ -951,8 +945,8 @@ namespace LivingWorld
             && LivingWorldMod.Settings.marketPrices == builtPrices && caravanOptions == CaravanOptionsCompat.Read();
 
         /// <summary>
-        /// A shown row for the same good at another town that pays at least <see cref="LivingWorldTuningDef.marketBetterMargin"/> more than this market does (the highest factor, then
-        /// fewer ticks, then the town id), and whose town is still as the row was built. False unless the rows are fresh. At most <see cref="SellShown"/> rows: no allocation, no path work.
+        /// A shown row for the same good at another town that pays at least <see cref="LivingWorldTuningDef.marketBetterMargin"/> more
+        /// than this market (highest factor, then fewer ticks, then town id), whose town is still as the row was built.
         /// </summary>
         public static bool BetterMarket(CompSettlementLife here, CommodityDef c, out SellRow best)
         {

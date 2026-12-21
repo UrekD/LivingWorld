@@ -11,7 +11,8 @@ namespace LivingWorld.Testing
 {
     public static partial class UiTour
     {
-        // The bandit camp step: the camp a pirate band set up near the colony, a caravan of the colony beside it with the gizmo to attack it; gone again in the next step.
+        // The bandit camp step: the camp a pirate band set up near the colony, a caravan of the colony beside it with the gizmo to attack
+        // it; gone again in the next step.
         private static WorldParty campBand;
         private static Caravan campCaravan;
         private static ChronicleLog.State campChronicle;

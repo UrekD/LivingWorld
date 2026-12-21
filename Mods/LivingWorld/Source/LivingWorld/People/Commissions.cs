@@ -20,10 +20,10 @@ namespace LivingWorld
     /// (taken from the treasury) when the colony accepts, paid out on delivery, and given back to the treasury when the order
     /// ends any other way (<see cref="End"/>). The figure's saved <c>commissionPrice</c> is the record of the silver set aside:
     /// nothing else is saved for it.
-    /// A save made before this change has open orders that were never set aside. The save cannot tell them from new ones (no field
-    /// says which kind it is), so they are treated alike: delivered, they pay the colony the price without the faction ever having been
-    /// debited, and lapsed they credit the treasury with a price it never gave up. That is a one-time difference of at most the price of
-    /// each order open at the update, never silver created twice.
+    /// Saves from before commission reserves exist have open orders that were never set aside; the save cannot tell them from
+    /// new ones (no field says which kind it is), so they are treated alike: delivered, they pay the colony the price without the
+    /// faction ever having been debited, and lapsed they credit the treasury with a price it never gave up — a one-time difference
+    /// of at most the price of each order open at the update, never silver created twice.
     /// </summary>
     public static class Commissions
     {

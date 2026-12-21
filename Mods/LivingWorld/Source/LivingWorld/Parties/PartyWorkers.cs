@@ -149,10 +149,7 @@ namespace LivingWorld
                 {
                     LivingWorldComponent comp = LivingWorldComponent.Instance;
                     Settlement seller = p.OwnedOrigin;
-                    // v0.4 followups F: the arrival is recorded once per unload, mirroring the NoteDelivery guards at
-                    // delivery time. An instant send, an aborted load or the trip home never reaches here, and a robbery
-                    // on the way home cannot take the row back. v0.4 16: the endpoints are the very towns this unload names,
-                    // not merely ids that resolve.
+                    // The arrival is recorded once per unload, mirroring the NoteDelivery guards at delivery time. An instant send, an aborted load or the trip home never reaches here, and a robbery on the way home cannot take the row back. The endpoints are the very towns this unload names, not merely ids that resolve.
                     long histPair = 0;
                     bool counted = false;
                     for (int i = 0; i < p.cargo.Length; i++)

@@ -63,12 +63,10 @@ namespace LivingWorld
         internal static bool CanLaunchPeaceful(PartyKindDef kind) => CanMake(kind) && CanLaunchPeaceful();
 
         /// <summary>
-        /// Measurement (census C5b, R6/N7): peaceful budget CHECKS PASSED, counted where the predicate runs —
-        /// not launches: a gated caller rechecks (NpcVisits), and a camp probe (Camps) counts too. The predicate
-        /// itself is the invariant — it returns false at the ceiling — so an admission at or above the ceiling is
-        /// impossible by construction; the census reports these checks and total occupancy instead of counting
-        /// every party (political parties lawfully fill the map up to the npc cap, and are not peaceful-ceiling
-        /// breaches).
+        /// Measurement: peaceful budget CHECKS PASSED, counted where the predicate runs — not launches: a gated caller
+        /// rechecks, and a camp probe counts too. The predicate itself is the invariant — it returns false at the ceiling
+        /// — so an admission at or above the ceiling is impossible by construction; the census reports these checks and
+        /// total occupancy instead of counting every party.
         /// </summary>
         internal static int StatPeacefulChecks;
 

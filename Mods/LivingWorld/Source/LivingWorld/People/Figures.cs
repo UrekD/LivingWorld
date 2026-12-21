@@ -330,7 +330,7 @@ namespace LivingWorld
             return "LW_MerchantSuccession".Translate(pawn, former, town);
         }
 
-        // v0.5 tiny-raid census (LIVINGWORLD_WARLORD_CENSUS=1): count warlord crowns per arriving band and their size, to
+        // Tiny-raid census (LIVINGWORLD_WARLORD_CENSUS=1): count warlord crowns per arriving band and their size, to
         // measure the effect of crowning only real war parties. Measurement only, never saved.
         internal static int StatWarlordArrivals, StatWarlordCrowns;
         private static bool? warlordCensus;
@@ -352,9 +352,8 @@ namespace LivingWorld
             if (strongest == null) return;
             if (f == null)
             {
-                // v0.5 tiny-raid fix: only a real war party crowns a town's first warlord. A tiny early raid (too few
-                // fighters, too few raid points) arrives without crowning anyone, so a colony of small towns no longer
-                // mints a named warlord per raid. An existing warlord still leads and swaps as before.
+                // Only a real war party crowns a town's first warlord. A tiny early raid (too few fighters, too few raid points)
+                // arrives without crowning anyone, so a colony of small towns does not mint a named warlord per raid. An existing warlord still leads and swaps as before.
                 if (fighters < Tuning.T.warlordMinFighters || ctx.points < Tuning.T.warlordMinPoints)
                 {
                     if (WarlordCensus) { StatWarlordArrivals++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=False crowned=no"); }
@@ -658,8 +657,8 @@ namespace LivingWorld
         }
 
         /// <summary>A completed deal with a visiting merchant figure: remember the silver that settled and make the
-        /// negotiator a friend. Gated on the effective figures setting and on removal preparation (r1-astra R4): a
-        /// world with figures switched off, or a save prepared for removing the mod, writes nothing new.</summary>
+        /// negotiator a friend. Gated on the effective figures setting and on removal preparation: a world with figures
+        /// switched off, or a save prepared for removing the mod, writes nothing new.</summary>
         public static void Notify_Traded(Pawn trader, Pawn negotiator, float silver)
         {
             if (!LivingWorldMod.Settings.figures || LivingWorldMod.PreparingForRemoval) return;

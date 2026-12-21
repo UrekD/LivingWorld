@@ -28,10 +28,10 @@ namespace LivingWorld.Testing
             Chk(DuplicateInstall.CountCopies(new[] { null, "UREKD.LIVINGWORLD_STEAM" }) == 1, "a null entry or different case broke the count");
             Chk(DuplicateInstall.CountCopies(new[] { "urekd.livingworldx", "urekd.livingworld.steam" }) == 0, "a look-alike package id was counted");
 
-            string warning = DuplicateInstall.WarningText(new[] { "/fake/mods/livingworld", "/fake/steam/workshop/123" });
-            // The formatter capitalises sentences inside the substituted text, so compare case-insensitively.
-            Chk(warning.Contains("/fake/mods/livingworld", StringComparison.OrdinalIgnoreCase)
-                && warning.Contains("/fake/steam/workshop/123", StringComparison.OrdinalIgnoreCase), $"the warning does not name both folders (text: '{warning}')");
+            string warning = DuplicateInstall.WarningText(new[] { "/fake/mods/LivingWorld", "/Fake/Steam/Workshop/123" });
+            // The paths must keep their exact case: resolving text with them inside capitalises the first letter after ": ".
+            Chk(warning.Contains("/fake/mods/LivingWorld", StringComparison.Ordinal)
+                && warning.Contains("/Fake/Steam/Workshop/123", StringComparison.Ordinal), $"the warning does not name both folders with their exact case (text: '{warning}')");
             Chk(warning.Contains("installed twice"), "the warning does not say the mod is installed twice");
             // The mechanism guards of the run that showed a translated text without its argument: the raw value keeps
             // its placeholder, and the labelled argument resolves into it.

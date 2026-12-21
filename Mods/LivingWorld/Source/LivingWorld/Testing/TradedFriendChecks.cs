@@ -9,40 +9,19 @@ using Verse;
 
 namespace LivingWorld.Testing;
 
-/// <summary>
-/// Prototype check (roadmap QW4 follow-up: "should trading itself befriend?"): a completed trade with a
-/// merchant figure records the negotiator as a friend exactly once (<c>Figures.Notify_Traded</c>) and credits
-/// exactly the silver that settled. The fixture isolates itself (r1-astra R3/R4/R8): it generates its own
-/// trader-capable negotiator instead of borrowing the colony's, sells only stock it staged, restores the
-/// proceeds and proves the colony's own steel survived, and covers the capped payout (the trader pays less
-/// than the quote), the zero payout, the figures setting off and a save prepared for removal — none of which
-/// may write a credit or a friend. Red on cand/v05: the quote was remembered uncapped, no setting or removal
-/// gate existed, and the shared fixture sold the colony's whole eligible steel stock. Round 2 (r2-opus C3/C8):
-/// a gift is not a trade either - the gift-mode case proves neither the gifted silver nor the gift's negotiator
-/// is written - and the fixture sells only its staged stack (the row's colony things are reordered so vanilla
-/// takes the staged stack first), asserting the colony's steel after cleanup, when a staged remainder can no
-/// longer mask an overshoot. Round 3 (r3-astra A6): deals 5 and 6 run funded with the expected credit frozen
-/// beforehand and a fresh negotiator each, and require a positive settlement — deal 4 used to empty the purse,
-/// and a zero settlement bypasses the notification entirely, so the old pair passed even with BOTH Figures
-/// guards removed. Deal 5 blocks on the figures half of the gate and deal 6 on the active removal scope (the
-/// component field only reaches the guard through the effective settings - the figures half's channel), so each
-/// deal detects the removal of its own guard. It registers for the trading plans only: elsewhere its SKIPs
-/// failed unrelated runs.
-/// </summary>
+/// <summary>A completed trade with a merchant figure records the negotiator as a friend exactly once and credits exactly the settled
+/// silver; gifts, capped and zero payouts, figures off and a prepared-for-removal save write nothing.</summary>
 internal static class TradedFriendChecks
 {
     private const string Tag = "tradedfriend";
     private const int StagedPerDeal = 4;
-    // The gift stages more steel than a sale and buys its goodwill with real silver: the goodwill a gift
-    // buys shrinks with the faction's goodwill (GiftGoodwillFactorRelationsCurve), and TryExecute's gift
-    // branch reports actuallyTraded only when it buys some - the fixture needs that true for the C3 case
-    // to mean anything, so it picks a town below the curve's knee and stages enough value.
+    // The gift's goodwill shrinks with the faction's goodwill (GiftGoodwillFactorRelationsCurve) and TryExecute's gift
+    // branch reports actuallyTraded only when it buys some, so the fixture stages enough value below the curve's knee.
     private const int GiftStagedSteel = 64;
 
     internal static void Register()
     {
-        // r2-opus C8: the fixture mutates the world (goodwill, staged stock, silver), so it belongs to the
-        // plans that are about trading - not to every plan, where its SKIPs failed unrelated runs.
+        // The fixture mutates the world, so it belongs to the trading plans only.
         if (AutoTest.Plan is not ("roadtrade" or "traded-friend")) return;
         AutoTest.Checks.Add(Check);
     }
@@ -65,7 +44,7 @@ internal static class TradedFriendChecks
         Pawn merchant = null;
         Pawn carrier = null;
         Pawn giftCarrier = null;
-        Pawn blockedFigures = null; // r3-astra A6: a fresh negotiator per blocked case (deals 5 and 6)
+        Pawn blockedFigures = null; // a fresh negotiator per blocked case (deals 5 and 6)
         Pawn blockedRemoval = null;
         Figure figure = null;
         var spawned = new List<Thing>();
@@ -103,22 +82,15 @@ internal static class TradedFriendChecks
             // A trader with no silver at all: the deal still completes, but nothing is credited.
             SetMerchantSilver(merchant, 0);
             dealsDone += RunDeal(problems, merchant, figure, carrier, map, merchantCell, spawned, 4, ref expectedTotal, zero: true);
-            // r3-astra A6: deals 5 and 6 must be able to DETECT the removal of either Figures guard, so each runs
-            // funded (deal 4 emptied the purse; a zero settlement bypasses the notification entirely), with the
-            // expected credit frozen beforehand and a fresh negotiator of its own (a leaked write credits real
-            // silver and befriends a new id).
+            // Deals 5 and 6 must detect the removal of either Figures guard: funded, expected credit frozen, fresh negotiator each.
             SetMerchantSilver(merchant, 1000);
             blockedFigures = FreshNegotiator(problems, map, merchantCell, 5);
             // Figures switched off: the deal completes, the figure writes nothing.
             settings.figures = false;
             if (blockedFigures != null) dealsDone += RunDeal(problems, merchant, figure, blockedFigures, map, merchantCell, spawned, 5, ref expectedTotal, blocked: true);
             settings.figures = true;
-            // The save is prepared for removal: the figure writes nothing either. r3-astra A6: the guard's
-            // removal half is the ACTIVE SCOPE (LivingWorldMod.PreparingForRemoval) - the component field only
-            // reaches the guard through the effective settings (Off), which is the figures half's channel, so
-            // the old deal 6 retested the figures half and never the scope. Enter the exact state RemovalScope's
-            // ctor makes (the backing field of the property Notify_Traded reads), figures left on: removing the
-            // scope half of the gate leaks here and nowhere else.
+            // The guard's removal half is the active scope (LivingWorldMod.PreparingForRemoval), not the component
+            // field: set the backing field Notify_Traded reads directly, figures on, so removing the scope half leaks here.
             FieldInfo scopeField = AccessTools.Field(typeof(LivingWorldMod), "<PreparingForRemoval>k__BackingField");
             if (scopeField == null) problems.Add($"{Tag} SKIP deal 6: the removal scope field is missing (the gate changed shape)");
             else
@@ -137,12 +109,10 @@ internal static class TradedFriendChecks
                 $"the traded silver is the settled total ({figure.tradedSilver} vs {expectedTotal})");
             Expect(problems, figure.friends.Count(id => id == carrier.thingIDNumber) == 1,
                 "the single friend entry survived all six deals");
-            // The goods half of the isolation: every deal consumes only its staged stock, so the colony's
-            // total steel units (grid and stockpiles alike) are exactly what they were before.
+            // Every deal consumes only its staged stock: the colony's total steel units are exactly what they were.
             Expect(problems, ColonySteelUnits(map) == steelBefore,
                 $"six fixture sales left the colony's steel units untouched ({ColonySteelUnits(map)} vs {steelBefore})");
-            // r2-opus C3: a gift is not a trade. The same merchant, a fresh negotiator, gift mode: the gifted
-            // silver must stay out of tradedSilver and the gift's negotiator must not be befriended.
+            // A gift is not a trade: the gifted silver stays out of tradedSilver and the gift's negotiator is not befriended.
             RunGiftDeal(problems, merchant, figure, map, merchantCell, spawned, ref giftCarrier);
         }
         catch (System.Exception e)
@@ -161,19 +131,15 @@ internal static class TradedFriendChecks
             if (blockedFigures != null && blockedFigures.Spawned && !blockedFigures.Destroyed) blockedFigures.Destroy();
             if (blockedRemoval != null && blockedRemoval.Spawned && !blockedRemoval.Destroyed) blockedRemoval.Destroy();
             if (figure != null) { LivingWorldComponent.Instance.figures.Remove(figure); Figures.ResetCache(); }
-            // r2-opus C8: the steel assertion belongs AFTER cleanup - a sale that overshot its staged stock
-            // used to hide behind the still-staged remainder until this point destroyed it.
+            // After cleanup: a staged remainder could otherwise mask an overshoot.
             Expect(problems, ColonySteelUnits(map) == steelBefore,
                 $"after cleanup the colony's steel units are untouched ({ColonySteelUnits(map)} vs {steelBefore})");
         }
         return problems;
     }
 
-    // One completed sale of staged stock to the merchant figure. Adds the settled silver to expectedTotal when
-    // the deal completed; returns 1 when it ran, 0 when it could not (a loud SKIP above carries the reason).
-    // With <paramref name="blocked"/> (r3-astra A6) the deal must write NOTHING: the settled silver stays out
-    // of expectedTotal, the credit frozen at the deal's start must hold and the (fresh) negotiator must not
-    // appear in the friend list.
+    // One completed sale of staged stock; adds the settled silver to expectedTotal, returns 1 when it ran.
+    // With <paramref name="blocked"/> the deal must write nothing: no credit, no friend.
     private static int RunDeal(List<string> problems, Pawn merchant, Figure figure, Pawn negotiator, Map map,
         IntVec3 merchantCell, List<Thing> spawned, int which, ref float expectedTotal, bool capped = false, bool zero = false, bool blocked = false)
     {
@@ -194,14 +160,13 @@ internal static class TradedFriendChecks
         int held = row?.CountHeldBy(Transactor.Colony) ?? -1;
         if (row == null || held < StagedPerDeal || !row.thingsColony.Contains(steel))
         {
-            // Loud SKIP with the evidence: the staged steel never became a colony-side row entry.
             string rowState = row == null ? "missing" : $"held {held}, staged listed {row.thingsColony.Contains(steel)}";
             problems.Add($"{Tag} SKIP deal {which}: no colony-side steel row (row {rowState}; spawned={steel.Spawned} cell={cell} home={map.areaManager.Home[cell]} fogged={cell.Fogged(map)})");
             TradeSession.Close();
             return 0;
         }
-        // Only the staged stock is sold (r2-opus C8): TransferNoSplit takes the row's colony things in list
-        // order and the colony's own stacks come first, so the staged stack goes to the front of the row.
+        // TransferNoSplit takes the row's colony things in list order and the colony's own stacks come first, so the staged stack goes to
+        // the front.
         if (row.thingsColony.Remove(steel)) row.thingsColony.Insert(0, steel);
         row.AdjustTo(-StagedPerDeal);
         TradeSession.deal.UpdateCurrencyCount(); // what the dialog keeps current: the currency row must be set before the deal runs
@@ -221,9 +186,7 @@ internal static class TradedFriendChecks
         }
         if (blocked)
         {
-            // r3-astra A6: a positive settlement is required so the block is genuinely tested (a zero settlement
-            // bypasses the notification entirely), the frozen credit must hold and the fresh negotiator must not
-            // have been befriended. expectedTotal stays untouched: a blocked deal credits nothing.
+            // A positive settlement is required so the block is genuinely tested (a zero settlement bypasses the notification).
             Expect(problems, settled > 0f,
                 $"deal {which} (blocked) settled positive silver, so the guard is genuinely tested (quote {quoted}, settled {settled:+0.##;-0.##;0})");
             Expect(problems, figure.tradedSilver == frozenCredit,
@@ -238,8 +201,7 @@ internal static class TradedFriendChecks
         return 1;
     }
 
-    // The colony's silver after the deals minus what it was before: the fixture's proceeds, removed exactly.
-    // A gift deal hands real silver over (r2-opus C3), so a loss is restored by spawning the difference back.
+    // Removes the fixture's proceeds exactly; a gift hands real silver over, so a loss is spawned back.
     private static void RestoreProceeds(Map map, int silverBefore, List<string> problems)
     {
         try
@@ -265,10 +227,8 @@ internal static class TradedFriendChecks
         GenSpawn.Spawn(silver, cell, map);
     }
 
-    // One completed GIFT in gift mode (r2-opus C3): the colony hands over staged steel and some of its own
-    // silver. Vanilla keeps the currency row's count through the gift branch (GiveGift only resolves rows),
-    // so an unguarded postfix would credit the gifted silver as traded and befriend the gift's negotiator.
-    // Nothing may be written: neither tradedSilver nor friends move, however much goodwill the gift buys.
+    // Vanilla keeps the currency row's count through the gift branch (GiveGift only resolves rows), so an unguarded
+    // postfix would credit the gifted silver and befriend the negotiator; nothing may be written here.
     private static void RunGiftDeal(List<string> problems, Pawn merchant, Figure figure, Map map,
         IntVec3 merchantCell, List<Thing> spawned, ref Pawn giftCarrier)
     {
@@ -306,7 +266,7 @@ internal static class TradedFriendChecks
                 problems.Add($"{Tag} SKIP gift: the staged steel never became a colony-side row entry (held {held}, staged listed {row.thingsColony.Contains(steel)})");
                 return;
             }
-            // Same isolation as the sales (r2-opus C8): the gifted steel comes from the staged stack only.
+            // The gifted steel comes from the staged stack only.
             if (row.thingsColony.Remove(steel)) row.thingsColony.Insert(0, steel);
             // Gift mode flips the sign convention (PositiveCountDirection is Destination): a positive count
             // is the colony handing things over. The currency count survives TryExecute untouched.
@@ -333,9 +293,8 @@ internal static class TradedFriendChecks
         Faction.OfPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
         validatorPostGear: p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p)));
 
-    // A fresh negotiator for one blocked case (r3-astra A6): generated with the trading skill enabled and spawned
-    // near the merchant; null with a loud SKIP when it could not be made (the deal then does not run, and the
-    // six-deal count fails loudly). A never-spawned pawn needs no cleanup.
+    // A fresh negotiator for one blocked case; null with a loud SKIP when it could not be made.
+    // A never-spawned pawn needs no cleanup.
     private static Pawn FreshNegotiator(List<string> problems, Map map, IntVec3 merchantCell, int which)
     {
         Pawn p = GenerateCarrier();
@@ -355,8 +314,7 @@ internal static class TradedFriendChecks
         if (count > 0) AddToInventory(merchant, ThingDefOf.Silver, count);
     }
 
-    // The colony's steel as units across every stack the map knows (grid and stockpiles): a sale that
-    // overshot its staged stock would show here as lost units.
+    // Steel as units across every stack the map knows: an overshoot of the staged stock shows as lost units.
     private static int ColonySteelUnits(Map map) =>
         map.listerThings.AllThings.Where(t => t != null && t.def == ThingDefOf.Steel && t.Map == map && !t.Destroyed).Sum(t => t.stackCount);
 

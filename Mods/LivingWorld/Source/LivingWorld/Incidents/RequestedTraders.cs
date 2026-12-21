@@ -11,7 +11,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Request trader from a town (specs/aid.md, part B): the comms console's <i>Request trader</i> offers the ally's towns within reach, and
+    /// Request trader from a town: the comms console's <i>Request trader</i> offers the ally's towns within reach, and
     /// the caravan walks from the one picked, with that town's goods, instead of arriving at a set time. Vanilla's own cost stays (goodwill,
     /// cooldown); a caravan that cannot deliver hands its request back, once, as vanilla's own queued incident.
     /// </summary>

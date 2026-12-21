@@ -12,11 +12,8 @@ namespace LivingWorld.Testing
 {
     public static partial class UiTour
     {
-        // v0.5 relation markers: a focused smoke tour of the marks themselves. Each step stages one friendly group
-        // (the player's own merchant) and one hostile group (a war band of a faction hostile to the colony), sets the
-        // style and the camera, and lets the screenshot catch the painted world. The deep assertions (the setting's
-        // key, the cycle, the atlas cells and the truth rule) live in RelationMarksChecks; this step only proves the
-        // marks reach the screen at every zoom and in orbit, and that Off leaves ordinary group art.
+        // Focused smoke tour of the relation marks reaching the screen at every zoom and in orbit, and that Off leaves ordinary group art;
+        // the deep assertions live in RelationMarksChecks.
         private static WorldParty marksFriendly, marksEnemy;
         private static WorldObject marksOrbit;
         private static Fixture marksFixture;
@@ -72,14 +69,10 @@ namespace LivingWorld.Testing
             if (LivingWorldMod.Stored.relationMarks != style)
                 throw new InvalidOperationException($"relationmarks SKIP: {style} did not stick");
 
-            // Stage the two marked groups near a town the camera can frame, plus the unmarked control.
             marksFixture = new Fixture();
             var f = marksFixture;
-            // v0.5 round 2: the friendly group gets its own goal so its mark does not overlap the enemy group's at
-            // the shared town tile (the round-2 signs shot showed the two glyphs stacked on one icon).
             marksFriendly = f.Party(LWPartyDefOf.LW_Merchants, faction: Faction.OfPlayer, goal: f.Far);
-            // The launch tile is the shared town for every staged party; teleport the friendly group to Far so its
-            // mark stands alone on screen (the round-2 signs shot showed heart and triangle stacked on one icon).
+            // Teleport to Far so the friendly mark stands alone on screen, not stacked on the enemy group's.
             marksFriendly.Tile = f.Far.Tile;
             Faction hostile = Find.FactionManager.AllFactionsListForReading
                 .Where(x => x != null && !x.Hidden && x != Faction.OfPlayer && Faction.OfPlayer != null
@@ -98,8 +91,7 @@ namespace LivingWorld.Testing
                     .FirstOrDefault(l => l != null && l.Def.isSpace);
                 if (space == null) throw new InvalidOperationException("relationmarks-orbit SKIP: the world has no space layer");
                 PlanetLayer.Selected = space;
-                // v0.5 round 2: DESIGN never stamps surface groups through the globe, so the orbit shot stages a
-                // player-faction flight on the space layer — the friendly mark has to appear there instead.
+                // Surface groups are never stamped through the globe, so the orbit shot stages a player-faction flight on the space layer.
                 marksOrbit = f.Flight("TravellingTransporters", space);
                 Log.Message($"[LivingWorld:ui] relationmarks orbit ship={marksOrbit.ID} layer={space.Def.label}");
             }
@@ -107,20 +99,16 @@ namespace LivingWorld.Testing
 
             Find.WorldCameraDriver.ResetAltitude();
             Find.WorldCameraDriver.JumpTo((orbit ? marksOrbit : marksFriendly)?.DrawPos ?? Find.CurrentMap.Parent.DrawPos);
-            // Re-assert the layer after the jump: the round-2 orbit shot came back on the planet layer even though
-            // Selected was set to space before staging — whatever Reset/JumpTo does in between wins, so win after.
+            // Re-assert the layer after the jump: whatever Reset/JumpTo does in between restores the planet layer, so win after.
             if (orbit) PlanetLayer.Selected = space;
             if (close)
             {
-                // The closest zoom the driver allows: WorldCameraDriver.MinAltitude (lower values clamp back up on the
-                // next Update, which left the pre-zoom view in the round-2 shot). Set altitude and desired together so
-                // the first repaint — when the harness grabs the shot — is already zoomed: the expanding icon fades
-                // and the close quad takes over.
+                // The closest zoom the driver allows (lower values clamp back up on the next Update); set altitude and desired together so
+                // the first repaint is already zoomed.
                 float min = WorldCameraDriver.MinAltitude + 0.01f;
                 camera.altitude = min;
                 desired.SetValue(camera, min);
-                // Re-apply for the first frames: the round-2 close shot came back at the default altitude, so
-                // something between staging and the harness repaint restores it; the recursion wins the race.
+                // Re-apply for the first frames: something between staging and the harness repaint restores the default altitude.
                 int held = 0;
                 void Reapply() {
                     camera.altitude = min;

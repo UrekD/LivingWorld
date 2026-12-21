@@ -8,10 +8,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// A caravan standing at a town hands goods over: the one receipt and the one command shape shared by a commission delivered at the
-    /// merchant's town (People/Commissions.cs) and a vanilla special trade request filled (Incidents/TradeRequests.cs). What the town
-    /// receives is stock and recent trade, as a player sale leaves them; never the NPC import flow (unsaved) and never the trader's inventory
-    /// (the town consumes the goods). Not a sale: no deal, no aid credit, no arms credit.
+    /// A caravan at a town hands goods over: the receipt and command shape shared by a delivered commission and a filled trade
+    /// request. The town's stores gain stock and recent trade, never the unsaved NPC import flow; not a sale, no credits.
     /// </summary>
     public static class Handover
     {
@@ -81,9 +79,8 @@ namespace LivingWorld
             return units;
         }
 
-        /// <summary>A handover command shaped like vanilla's "fulfil trade request": its icon, a confirmation, one callback.
-        /// <paramref name="iconOverride"/> picks the caller's own glyph (SellNow, ReturnBody); without it the cached fulfilment
-        /// default stays, so a commercial delivery never grows a coffin (INVENTORY: KEEP).</summary>
+        /// <summary>A handover command shaped like vanilla's "fulfil trade request". <paramref name="iconOverride"/> picks the
+        /// caller's glyph; without it the cached default stays, so a commercial delivery never grows a coffin (INVENTORY: KEEP).</summary>
         public static Command_Action Command(string label, string desc, string confirmText, Action confirmed, string disabledReason, Texture2D iconOverride = null) =>
             Command<Command_Action>(label, desc, confirmText, confirmed, disabledReason, iconOverride);
 

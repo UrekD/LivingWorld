@@ -11,17 +11,7 @@ namespace LivingWorld.Testing
     {
         static partial void RegisterRoadUpkeepTour() => AddTraceStep("road-upkeep", RoadUpkeepStep);
 
-        /// <summary>
-        /// 5.4's tour step (review 12, F8): select one existing road stretch and see its upkeep facts in the Local traces
-        /// tab. The camera is waited for before anything is selected (the first world camera reset replaces the chosen
-        /// tile), the selection happens after the jump, the live pane and the selected tile are verified, and the target
-        /// pair is brought into view before the repaint is expected. The exact visible link block is verified against the
-        /// LIVE def (a stale written def may not reject the live row): the link line, and directly under it the upkeep
-        /// line when the stretch carries one. A stretch that carries a fact the link line does not (review 5.4 N3a) is
-        /// preferred, so the shot shows the second line; where the whole world has none, the step verifies the single
-        /// quiet line instead. Selection state and the visible rows are logged on failure, so a timeout names the tile
-        /// and the rows that were actually on the tab.
-        /// </summary>
+        /// <summary>Select an existing road stretch and verify its upkeep facts in the Local traces tab against the live def.</summary>
         private static void RoadUpkeepStep()
         {
             CleanUpInvite();
@@ -55,11 +45,11 @@ namespace LivingWorld.Testing
 
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             CameraJumper.TryShowWorld();
-            var (edge, tile, neighbor) = candidates[0].x; // the stretch nearest home that carries a fact: jumped to once the camera is up
+            var (edge, tile, neighbor) = candidates[0].x;
 
             void WaitCamera()
             {
-                // The first world camera reset selects the home tile (the movement tour's own witness): wait it out.
+                // The first world camera reset selects the home tile; wait it out before selecting.
                 if (!Find.WorldInterface.everReset || !Find.WorldCamera.gameObject.activeInHierarchy || LongEventHandler.AnyEventNowOrWaiting)
                 {
                     nextFrame = WaitCamera;
@@ -89,8 +79,7 @@ namespace LivingWorld.Testing
                     throw new InvalidOperationException($"road-upkeep FAIL: the selection did not stick on tile {tile} "
                         + $"(got tile {got.TileIndex}, layer matches={ReferenceEquals(got.Layer, surface)}, wanted tile {Roads.SurfaceId(surface, tile)} on the surface layer)");
                 }
-                // Review F8: the block is verified against the LIVE def of the visible link — the ledger's
-                // written def can be stale (a replacement), and checking a stale one rejects the live row.
+                // Verify against the LIVE def: the ledger's written def can be stale and would reject the live row.
                 RoadDef liveDef = default;
                 bool visibleLink = false;
                 foreach ((int n, RoadDef d) in WITab_LocalTraces.VisibleRoadLinks(selection))
@@ -111,8 +100,7 @@ namespace LivingWorld.Testing
                 comp.world.UI.inspectPane.OpenTabType = typeof(WITab_LocalTraces);
                 ExpectTraceRepaint(panel, rows =>
                 {
-                    // The exact visible link block (review F8): the link line, and directly under it the upkeep
-                    // line when the stretch carries one — an extra quiet row cannot stand in for the block.
+                    // The block is the link line with the upkeep line directly under it; an extra quiet row cannot stand in.
                     int at = -1;
                     for (int i = 0; i < rows.Count; i++) if (rows[i] == linkLine) { at = i; break; }
                     bool ok = at >= 0 && (expected == null || (at + 1 < rows.Count && rows[at + 1] == expected));

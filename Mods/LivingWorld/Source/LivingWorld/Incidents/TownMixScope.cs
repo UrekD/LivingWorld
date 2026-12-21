@@ -6,9 +6,8 @@ namespace LivingWorld
 {
     /// <summary>
     /// Whose people are being generated: the town a group of pawns comes from, so that a generation hook can give them the town's faiths (and, later, peoples)
-    /// instead of the faction's. A group on the colony's map is tied to its home town by <see cref="Bridge.Scope"/> (the origin of the deferred incident); a
-    /// town's own map is generated with <see cref="MapTown"/> set (<see cref="Patch_GenStep_Settlement_ScatterAt"/>). Neither is saved. Scaffolding shared by
-    /// the faith and the xenotype parts; it reads nothing of either.
+    /// instead of the faction's. A group on the colony's map is tied to its home town by <see cref="Bridge.Scope"/>; a town's own map is generated with
+    /// <see cref="MapTown"/> set. Neither is saved.
     /// </summary>
     internal static class TownMixScope
     {

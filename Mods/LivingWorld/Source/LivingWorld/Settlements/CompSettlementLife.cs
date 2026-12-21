@@ -42,7 +42,7 @@ namespace LivingWorld
         public float hunger;
         public bool famineAnnounced;
         /// <summary>
-        /// Quiet recoveries from famine (v0.4 4.4 A2): absolute sim ticks of the first zero of real famine announcements, the four newest,
+        /// Quiet recoveries from famine: absolute sim ticks of the first zero of real famine announcements, the four newest,
         /// unique and ascending. Recorded only for a standing active town in play; the announcement is consumed on the first zero, so a
         /// repeated zero, a loading, a seeding, a razing and a sale record nothing. Missing in old saves (coalesced on load).
         /// </summary>
@@ -269,11 +269,11 @@ namespace LivingWorld
                 sb.Append("\n").Append("LW_Inspect_Occupied".Translate(orig.Name));
             if (Tributaries.InspectLine(Settlement) is string held) sb.Append("\n").Append(held);
             int territory = Territory.TileCount(parent);
-            if (territory > 0) sb.Append("\n").Append("LW_Inspect_Territory".Translate(territory));
+            if (territory > 0) sb.Append("\n").Append(CountLabel.Of("LW_Inspect_Territory", territory));
             if (Roads.InspectLine(Settlement) is string road) sb.Append("\n").Append(road);
             if (Faiths.InspectLine(this) is string faith) sb.Append("\n").Append(faith);
             if (Peoples.InspectLine(this) is string people) sb.Append("\n").Append(people);
-            if (famineDays > 0) sb.Append("\n").Append("LW_Inspect_Famine".Translate(famineDays));
+            if (famineDays > 0) sb.Append("\n").Append(CountLabel.Of("LW_Inspect_Famine", famineDays));
             if (Scar() >= ScarVisible)
             {
                 int scarDays = FactionState.SinceDays(SimClock.Now, sackedTicks);
@@ -351,12 +351,12 @@ namespace LivingWorld
             Scribe_Values.Look(ref famineDays, "lw_famineDays");
             Scribe_Values.Look(ref hunger, "lw_hunger");
             Scribe_Values.Look(ref famineAnnounced, "lw_famineAnnounced");
-            // Recovery ticks (v0.4 4.4 A2): absent in old saves; coalesce and normalise on load (four newest unique, ascending).
+            // Recovery ticks: absent in old saves; coalesce and normalise on load (four newest unique, ascending).
             Scribe_Collections.Look(ref recoveryTicks, "lw_recoveryTicks", LookMode.Value);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 recoveryTicks ??= new List<int>();
-                // v0.4 14: against the loaded clock, before the cap - a tick the clock has not reached is not a fact yet and
+                // Against the loaded clock, before the cap - a tick the clock has not reached is not a fact yet and
                 // would be shown at once and crowd a real recovery out of the four the list keeps.
                 int now = SimClock.TicksAbs;
                 recoveryTicks.RemoveAll(t => t <= 0 || t > now);

@@ -6,9 +6,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Soft integration with Humanoid Alien Races (erdelf.humanoidalienraces): which weapons and xenotypes a race may use (<c>RaceRestrictionSettings</c>). Living
-    /// World picks raiders' upgraded weapons and town defenders' xenotypes from lists that do not know about those restrictions; both are asked here first.
-    /// Without the mod every answer is true.
+    /// Humanoid Alien Races restricts which weapons and xenotypes a race may use; Living World's raider-weapon and
+    /// town-xenotype picks do not know that, so both are asked here first (every answer true without the mod).
     /// </summary>
     public static class HarCompat
     {
@@ -20,13 +19,12 @@ namespace LivingWorld
         private static Func<XenotypeDef, ThingDef, bool> canUseXenotype;
         private static bool warned;
 
-        /// <summary>The mod is in the active list (case-insensitive).</summary>
         public static bool Expected => ModsConfig.IsActive(PackageId);
 
-        /// <summary>The mod is active and both restriction checks resolved (cached).</summary>
+        /// <summary>Active and both restriction checks resolved (cached).</summary>
         public static bool Active => active ??= Resolve();
 
-        /// <summary>The members that did not resolve (null when all did, or when the mod is not active).</summary>
+        /// <summary>The members that did not resolve; null when all did or the mod is not active.</summary>
         internal static string Missing
         {
             get
@@ -54,7 +52,7 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>The race may carry the weapon. True without HAR, and when HAR's check throws (one warning).</summary>
+        /// <summary>May carry the weapon; true without HAR or when its check throws (one warning).</summary>
         public static bool CanEquip(ThingDef weapon, ThingDef race)
         {
             if (!Active) return true;
@@ -69,7 +67,7 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The race may be of the xenotype. True without HAR, and when HAR's check throws (one warning).</summary>
+        /// <summary>May be of the xenotype; true without HAR or when its check throws (one warning).</summary>
         public static bool CanUseXenotype(XenotypeDef x, ThingDef race)
         {
             if (!Active) return true;

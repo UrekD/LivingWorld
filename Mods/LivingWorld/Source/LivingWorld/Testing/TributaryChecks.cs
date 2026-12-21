@@ -11,17 +11,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Plans "agency" and "agencycore" (3 days, a fresh game with a fixed seed; "agencycore" runs with Core only): holding conquered towns
-    /// (PLAN §4, step A3). The cases are destructive and run on distinct towns of the generated world, one batch of them every in-game
-    /// hour after the world's history is done. Nothing is restored for factions, ideologies or the world's history: the game is disposable
-    /// (only in-memory switches and counters are put back). Cases that decide how the hold is offered go through the real path (an
-    /// assault map made with <c>GetOrGenerateMap</c>, vanilla's own <c>AffectRelationsOnAttacked</c>, the real defeat check and the real map
-    /// removal); cases about the stages of the transfer yield the town without a map (<c>Yield(town, null)</c>) and set the snapshot by hand.
-    /// A record is saved and reloaded in each state, and the colony's removal-safe state is checked in memory. Tribute and loyalty (step A4) follow in
-    /// <c>TributeChecks.cs</c> (the same class), on one held town the cases share and a few that end in a revolt or a loss.
-    /// Every plan also gets the daily line and the check that nothing leaks when no town was ever held.
-    /// </summary>
+    /// <summary>Plans "agency" and "agencycore" (fresh game, fixed seed, 3 days): holding conquered towns, destructively, one batch per
+    /// in-game hour; stage cases yield without a map and set the snapshot by hand, everything else goes through the real path.</summary>
     public static partial class TributaryChecks
     {
         private const string Tag = "[LivingWorld:test] agency: ";
@@ -47,8 +38,7 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan == "agencyremoval") AutoTest.Checks.Add(RemovalSaves);
             if (AutoTest.Plan != "agency" && AutoTest.Plan != "agencycore") return;
             AutoTest.Hourly.Add(Step);
-            // First, whatever else is registered: it sets the held town up for the payment due after the load (the accrued days, the treasury and the stores),
-            // and WorldChecks' snapshot of the round trip must be taken after that, not before.
+            // First: the held town must be set up for the post-load payment before WorldChecks snapshots the round trip.
             AutoTest.BeforeSave.Insert(0, BeforeSave);
             AutoTest.AfterReload.Add(AfterReload);
             AutoTest.Checks.Add(Final);
@@ -67,7 +57,8 @@ namespace LivingWorld.Testing
             return $"tributaries live={yielded + held} yielded={yielded} held={held} ended={c.tributaries.Count - yielded - held} clients={c.clientFactionIds.Count} created={c.clientFactionsCreated} payments={c.tributaries.Sum(r => r.payments)} missed={c.tributaries.Sum(r => r.missed)} paid={c.tributaries.Sum(r => r.paidTotal):F0} convoys={convoys}";
         }
 
-        /// <summary>Without the colony ever holding a town, nothing of this step exists in the world (the rules about clients are no-ops).</summary>
+        /// <summary>Without the colony ever holding a town, nothing of this step exists in the world (the rules about clients are
+        /// no-ops).</summary>
         private static IEnumerable<string> NothingLeaks()
         {
             LivingWorldComponent c = Comp;
@@ -80,7 +71,8 @@ namespace LivingWorld.Testing
 
         // ---- The driver ------------------------------------------------------------------------------------
 
-        /// <summary>Hourly: the cases, a batch per hour (a long frame is a frame the watchdog sees; the game ticks between batches).</summary>
+        /// <summary>Hourly: the cases, a batch per hour (a long frame is a frame the watchdog sees; the game ticks between
+        /// batches).</summary>
         private static void Step()
         {
             LivingWorldComponent comp = Comp;
@@ -154,7 +146,7 @@ namespace LivingWorld.Testing
 
         private static void Enqueue()
         {
-            // The save in the middle must find these in their states: first.
+            // These must be queued first: the halfway save must find them in their states.
             Add("quest waits across the save", WaitingAcrossSave);
             Add("quest wait ends", QuestWaitEnds);
             Add("real path: outlanders", () => RealPath("OutlanderCivil"));
@@ -198,7 +190,7 @@ namespace LivingWorld.Testing
             Add("ideology: classic mode", IdeologyClassic);
             Add("ideology: reuse branch", IdeologyReuse);
             Add("migration", Migration);
-            // Tribute and loyalty: the shared held town first, the cases that end it after.
+            // The shared held town goes first; the cases that end it come after.
             Add("tribute: accrual", Accrual);
             Add("tribute: short", Short);
             Add("tribute: rate", RateCase);
@@ -226,7 +218,7 @@ namespace LivingWorld.Testing
             Add("revolt: breaks free", BreakFree);
             Add("revolt: liberation", Liberation);
             Add("revolt: hazard and warning", RevoltHazard);
-            // Its wars (A5).
+            // Wars.
             Add("wars: stand with", WarStandWith);
             Add("wars: stand aside", WarStandAside);
             Add("wars: answers count once", WarAnswersOnce);
@@ -272,7 +264,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>The town yielded without a map, its defeat settled by hand (the stages of the transfer are what is under test).</summary>
+        /// <summary>The town yielded without a map, its defeat settled by hand (the stages of the transfer are what is under
+        /// test).</summary>
         private static TributaryRecord Yielded(Settlement s, DefeatSnapshot snapshot = DefeatSnapshot.Defeated)
         {
             TributaryRecord r = Tributaries.Yield(s, null);
@@ -289,10 +282,12 @@ namespace LivingWorld.Testing
         /// <summary>The factions a won assault pleases the colony with: visible, not the old masters, hostile to them.</summary>
         private static int EnemiesOf(Faction old) => Find.FactionManager.AllFactions.Count(f => !f.Hidden && !f.IsPlayer && f != old && f.HostileTo(old));
 
-        /// <summary>Assault maps still standing: a case that ends early (a failed check, an exception) must not leave an NPC map in the world.</summary>
+        /// <summary>Assault maps still standing: a case that ends early (a failed check, an exception) must not leave an NPC map in the
+        /// world.</summary>
         private static readonly List<Assault> open = new List<Assault>();
 
-        /// <summary>The assault fixture (<see cref="Attack"/>, <see cref="Leave"/>) is internal: the UI tour and the campaign take towns through the same path.</summary>
+        /// <summary>The assault fixture (<see cref="Attack"/>, <see cref="Leave"/>) is internal: the UI tour and the campaign take towns
+        /// through the same path.</summary>
         internal sealed class Assault
         {
             public Settlement town;
@@ -300,13 +295,11 @@ namespace LivingWorld.Testing
             public Pawn colonist;
         }
 
-        /// <summary>
-        /// An assault as vanilla starts it: the town's map, the relations it spoils (and so the -80 cap of an attacked faction) and vanilla's
-        /// recalculation of goodwill situations; then the defenders are gone and one colonist stands on the map.
-        /// </summary>
+        /// <summary>An assault as vanilla starts it, then the defenders are gone and one colonist stands on the map.</summary>
         internal static Assault Attack(Settlement s)
         {
-            // KCSG's stale single layout would overrun a later settlement layout's rect (see TownMapChecks.ResetStaleKcsgLayout): each map starts from a cleared static.
+            // KCSG's stale single layout would overrun a later settlement layout's rect (see TownMapChecks.ResetStaleKcsgLayout): each map
+            // starts from a cleared static.
             TownMapChecks.ResetStaleKcsgLayout();
             Map map = GetOrGenerateMapUtility.GetOrGenerateMap(s.Tile, new IntVec3(150, 1, 150), null);
             TaggedString letter = "";
@@ -316,7 +309,8 @@ namespace LivingWorld.Testing
             {
                 bool leader = p == s.Faction.leader;
                 p.DeSpawn();
-                // A faction's leader is kept for good; discarding it would leave a saved leader reference null (vanilla logs an error every load).
+                // A faction's leader is kept for good; discarding it would leave a saved leader reference null (vanilla logs an error every
+                // load).
                 Find.WorldPawns.PassToWorld(p, leader ? PawnDiscardDecideMode.KeepForever : PawnDiscardDecideMode.Discard);
             }
             Pawn colonist = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
@@ -326,7 +320,8 @@ namespace LivingWorld.Testing
             return a;
         }
 
-        /// <summary>The colony's people walk out (they are not on the map when it goes: a map's removal makes its hostile faction's prisoners of them), then the map is removed as the game does it.</summary>
+        /// <summary>The colony's people walk out (they are not on the map when it goes: a map's removal makes its hostile faction's
+        /// prisoners of them), then the map is removed as the game does it.</summary>
         internal static void Leave(Assault a)
         {
             open.Remove(a);
@@ -355,7 +350,8 @@ namespace LivingWorld.Testing
         {
             PawnKindDef kind = f.def.basicMemberKind ?? f.RandomPawnKind();
             Pawn p = PawnGenerator.GeneratePawn(kind, f);
-            // Vanilla counts a pawn as a threat only if it can reach unfogged ground (a map's generator says so): a cell in the open, never inside a closed room.
+            // Vanilla counts a pawn as a threat only if it can reach unfogged ground (a map's generator says so): a cell in the open, never
+            // inside a closed room.
             IntVec3 cell;
             if (!CellFinder.TryFindRandomCellNear(a.map.Center, a.map, 25, c => OpenGround(c, a.map), out cell) && !CellFinder.TryFindRandomCell(a.map, c => OpenGround(c, a.map), out cell))
                 cell = CellFinder.RandomClosewalkCellNear(a.map.Center, a.map, 25);
@@ -389,10 +385,7 @@ namespace LivingWorld.Testing
 
         // ---- Cases: the real path -------------------------------------------------------------------------
 
-        /// <summary>
-        /// The whole path as a player takes it: attack, defenders gone, the hold dialog's own node (the option must not be disabled), yield (no ruin, no
-        /// deed yet, a second defeat check does nothing), the real map removal (the snapshot), then the transfer and everything it must leave behind.
-        /// </summary>
+        /// <summary>The whole path as a player takes it: attack, yield, the real map removal, then the transfer.</summary>
         private static void RealPath(string defName)
         {
             string c = "real path " + (defName ?? "any");
@@ -467,11 +460,8 @@ namespace LivingWorld.Testing
             Comp.clientFactionsCreated = created;
         }
 
-        /// <summary>
-        /// Two assaulted maps at once: the first is removed with its defenders beaten (held), the second is removed with a hostile pawn standing on
-        /// it (driven out, whatever the first one decided), a third has a threat that is gone just before it is removed (held). The third is left to the
-        /// world's own ticks: it must be held at the next hour.
-        /// </summary>
+        /// <summary>Two assaulted maps at once, plus a third whose threat is gone just before removal (held on the world's own
+        /// ticks).</summary>
         private static void TwoMaps()
         {
             const string c = "two maps";
@@ -503,7 +493,7 @@ namespace LivingWorld.Testing
             Expect(c, !Comp.tributaries.Contains(rb) && sb.Faction == oldB && !sb.Destroyed, "a town with its defenders standing was not left with its old masters");
             if (!threat.Destroyed) Find.WorldPawns.RemoveAndDiscardPawnViaGC(threat);
             Tributaries.Release(ra);
-            // The reverse: a threat that is gone before the removal.
+            // A threat that is gone before the removal.
             ac = Attack(sc);
             Defeat(c, sc, HoldChoice.Hold);
             TributaryRecord rc = Tributaries.RecordFor(sc.ID);
@@ -571,7 +561,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Who is offered the hold: a faction at peace with the colony, a town a quest refers to and a switched off setting get no offer.</summary>
+        /// <summary>Who is offered the hold: a faction at peace with the colony, a town a quest refers to and a switched off setting get no
+        /// offer.</summary>
         private static void OfferLimits()
         {
             const string c = "offer limits";
@@ -633,7 +624,8 @@ namespace LivingWorld.Testing
             waitingTownId = s.ID;
         }
 
-        /// <summary>A quest attached after the yield waits for the transfer; when it outlasts the wait, the town stays with its old masters.</summary>
+        /// <summary>A quest attached after the yield waits for the transfer; when it outlasts the wait, the town stays with its old
+        /// masters.</summary>
         private static void QuestWaitEnds()
         {
             const string c = "quest wait ends";
@@ -744,7 +736,8 @@ namespace LivingWorld.Testing
             Comp.clientFactionsCreated = x.created;
         }
 
-        /// <summary>The capture keeps failing while the old masters own the town: the record is refused, the client (made already) is defeated, nothing was credited.</summary>
+        /// <summary>The capture keeps failing while the old masters own the town: the record is refused, the client (made already) is
+        /// defeated, nothing was credited.</summary>
         private static void FailAbort()
         {
             const string c = "failure aborts before ownership";
@@ -774,7 +767,8 @@ namespace LivingWorld.Testing
             Expect(c, Find.FactionManager.AllFactionsListForReading.Count == x.factions && Comp.clientFactionsCreated == x.created, "a faction was made though the first stage never ran");
         }
 
-        /// <summary>A stage after the capture keeps failing once the client owns the town: the transaction is completed, the deed once.</summary>
+        /// <summary>A stage after the capture keeps failing once the client owns the town: the transaction is completed, the deed
+        /// once.</summary>
         private static void FailRollForward(string what, TransferStage stage)
         {
             string c = "failure rolls forward from the " + what;
@@ -790,11 +784,8 @@ namespace LivingWorld.Testing
 
         private static Faction ThirdOf(Case x) => Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => FactionState.IsSimulated(f) && f != x.old && !Tributaries.WasClient(f));
 
-        /// <summary>
-        /// A client was made (the transfer failed after that, once), then the town went to a third faction before the retry: the record must
-        /// end, and the faction made for it must not stay in the world, alive, owning nothing. Refused while the colony never had the town,
-        /// lost once it had.
-        /// </summary>
+        /// <summary>A client was made, the transfer failed once, then the town went to a third faction: the record must end and the
+        /// faction must not stay.</summary>
         private static void NoEmptyClient(string what, TransferStage? failAt, TributaryState expected)
         {
             string c = "no empty client, " + what;
@@ -828,10 +819,7 @@ namespace LivingWorld.Testing
             Comp.clientFactionsCreated = x.created;
         }
 
-        /// <summary>
-        /// Preparing the save for removing the mod while transfers are under way: one past the capture is completed (the client owns the town),
-        /// one whose client owns nothing is refused with its faction defeated, one with no client is dropped.
-        /// </summary>
+        /// <summary>Preparing the save for removing the mod while transfers are under way.</summary>
         private static void PrepareUnderWay()
         {
             const string c = "prepare with transfers under way";
@@ -861,10 +849,8 @@ namespace LivingWorld.Testing
             Expect(c, !Comp.tributaries.Contains(d.record) && d.town.Faction == d.old && Comp.clientFactionsCreated == d.created && Find.FactionManager.AllFactionsListForReading.Count == d.factions, "the record with no client was not dropped, or a faction was made for it");
         }
 
-        /// <summary>
-        /// The capture failed once; a quest then refers to the town: the retry waits (nothing changes hands), and goes on once the quest is over. A
-        /// quest that outlasts the wait ends the record as refused, with its client defeated.
-        /// </summary>
+        /// <summary>A quest referring to the town makes the retry wait; a quest that outlasts the wait ends the record as
+        /// refused.</summary>
         private static void RetryQuest()
         {
             const string c = "retry waits for a quest";
@@ -900,7 +886,8 @@ namespace LivingWorld.Testing
             Comp.clientFactionsCreated = y.created;
         }
 
-        /// <summary>A goodwill cap below zero (a modded situation, simulated): refused before ownership changes, the client made for it is defeated.</summary>
+        /// <summary>A goodwill cap below zero (a modded situation, simulated): refused before ownership changes, the client made for it is
+        /// defeated.</summary>
         private static void CapBelowZero()
         {
             const string c = "cap below zero";
@@ -918,10 +905,8 @@ namespace LivingWorld.Testing
 
         // ---- Cases: the rest ----------------------------------------------------------------------------------
 
-        /// <summary>
-        /// A revolted one-town client held again submits again: the same faction, no capture, nothing new on the budget, no grudge or revenge, and the
-        /// budget being spent does not stop the offer.
-        /// </summary>
+        /// <summary>A revolted one-town client held again submits again: same faction, nothing new on the budget, no grudge or
+        /// revenge.</summary>
         private static void Resubmission()
         {
             const string c = "resubmission";
@@ -967,7 +952,8 @@ namespace LivingWorld.Testing
             Comp.clientFactionsCreated = x.created;
         }
 
-        /// <summary>The cap of live records, the budget of client factions, and the town that submits again being exempt from the budget.</summary>
+        /// <summary>The cap of live records, the budget of client factions, and the town that submits again being exempt from the
+        /// budget.</summary>
         private static void CapAndBudget()
         {
             const string c = "cap and budget";
@@ -1045,7 +1031,8 @@ namespace LivingWorld.Testing
             Comp.clientFactionsCreated = x.created;
         }
 
-        /// <summary>Identity follows the world with the setting off (a town handed to a third faction is lost, quietly), and turning it on again leaves nothing stale.</summary>
+        /// <summary>Identity follows the world with the setting off (a town handed to a third faction is lost, quietly), and turning it on
+        /// again leaves nothing stale.</summary>
         private static void ReconcileOff()
         {
             const string c = "reconcile with the setting off";
@@ -1085,8 +1072,8 @@ namespace LivingWorld.Testing
             // Towns whose faction has others, so that the old masters live on (a rebellion hands a town back to them).
             Func<Settlement, bool> several = t => SettlementOps.SettlementCount(t.Faction) > 1 && !t.Faction.def.permanentEnemy;
             Case x = Start(c, several, pump: true);
-            // The case needs three factions that are neither client nor master. A world of few factions (a short history keeps the starting set) has no room for two masters: the second
-            // town is then the first one's master's too, so the other master stays among the three.
+            // The case needs three factions neither client nor master. A world of few factions (short history keeps the start set) has
+            // no room for two masters: the second town is then the first one's master's too, so the other master stays among the three.
             int ruling = Find.FactionManager.AllFactionsListForReading.Count(f => FactionState.IsSimulated(f) && Diplomacy.Diplomatic(f) && !Tributaries.WasClient(f) && Comp.StateFor(f)?.settlements.Count > 0);
             Case y = x == null ? null : ruling < 6 ? Start(c, t => several(t) && t.Faction == x.old, pump: true, quiet: true) : null;
             if (x != null && y == null) y = Start(c, several, pump: true);
@@ -1154,7 +1141,8 @@ namespace LivingWorld.Testing
                     PlayerDiplomacy.TestOutcome = outcome;
                 }
             }
-            // A client's army never takes or razes a town (forty battles at a strength nothing can resist); a non-client army at the same strength does (the control).
+            // A client's army never takes or razes a town (forty battles at a strength nothing can resist); a non-client army at the same
+            // strength does (the control).
             Settlement home = x.town;
             CompSettlementLife target = comp.activeSettlements.FirstOrDefault(t => t.Settlement.Faction != cx && t.Settlement.Faction != cy && t.Settlement.Faction != n && SettlementOps.SettlementCount(t.Settlement.Faction) > 1 && SettlementOps.CanFall(t.Settlement));
             if (target == null) Log.Message(Tag + "client rules: no town for the battles (skipped)");
@@ -1195,7 +1183,8 @@ namespace LivingWorld.Testing
             int all = comp.factionStates.Count(fs => fs.faction != null && !fs.faction.defeated && fs.settlements.Count > 0);
             int clients = comp.factionStates.Count(fs => fs.faction != null && !fs.faction.defeated && fs.settlements.Count > 0 && Tributaries.WasClient(fs.faction));
             Expect(c, alive == all - clients && clients >= 2, $"renewal counts {alive} peoples of {all} with {clients} made by the colony");
-            // A rebellion hands an occupied town back to its founders (here the old masters): not a held one. The control is a released town.
+            // A rebellion hands an occupied town back to its founders (here the old masters): not a held one. The control is a released
+            // town.
             Tributaries.Release(y.record);
             bool liberated = Rebels(y, comp), kept = !Rebels(x, comp);
             Expect(c, liberated, "a rebellion did not hand back an occupied town that is not held (the case cannot tell)");
@@ -1209,7 +1198,8 @@ namespace LivingWorld.Testing
             Comp.clientFactionsCreated = x.created;
         }
 
-        /// <summary>The town made occupied and restless, with only it in the daily rebellion step (the step stops at the first town it acts on): did it change hands?</summary>
+        /// <summary>The town made occupied and restless, with only it in the daily rebellion step (the step stops at the first town it acts
+        /// on): did it change hands?</summary>
         private static bool Rebels(Case k, LivingWorldComponent comp)
         {
             CompSettlementLife life = k.town.GetComponent<CompSettlementLife>();
@@ -1232,7 +1222,8 @@ namespace LivingWorld.Testing
             return k.town.Faction != owner;
         }
 
-        /// <summary>Only the colony's allies are exempt from a demand for tribute by the old rule: a neutral free town is exempt by being a client. The released town is the control.</summary>
+        /// <summary>Only the colony's allies are exempt from a demand for tribute by the old rule (a neutral free town is exempt by being a
+        /// client); the released town is the control.</summary>
         private static void TributeNeutral()
         {
             const string c = "tribute from a neutral client";
@@ -1294,7 +1285,8 @@ namespace LivingWorld.Testing
                 IdeoGenerationParms parms = Rebellion.IdeoParms(client.def);
                 parms.forcedMemes = new List<MemeDef> { missing };
                 Expect(c, !IdeoUtility.CanUseIdeo(client.def, faith, parms), "an ideo without the kind's forced meme was accepted");
-                // AdoptOldIdeo asks with the kind's own parms: with a forced meme the old faith lacks, the faith the client has stays; without it, the old one comes back.
+                // AdoptOldIdeo asks with the kind's own parms: with a forced meme the old faith lacks, the faith the client has stays;
+                // without it, the old one comes back.
                 Ideo other = Find.IdeoManager.IdeosListForReading.FirstOrDefault(i => i != faith);
                 if (other != null && IdeoUtility.CanUseIdeo(client.def, faith, Rebellion.IdeoParms(client.def)))
                 {
@@ -1317,7 +1309,8 @@ namespace LivingWorld.Testing
             Comp.clientFactionsCreated = x.created;
         }
 
-        /// <summary>The agency world: Ideology on and not classic mode (classic gives every faction the colony's ideo, so there is no faith to hand over). Anything the case then lacks is a problem, not a skip.</summary>
+        /// <summary>The agency world: Ideology on and not classic mode (classic gives every faction the colony's ideo — no faith to hand
+        /// over); anything the case then lacks is a problem, not a skip.</summary>
         private static bool AgencyFaith(string c)
         {
             if (!Faith(c)) return false;
@@ -1326,20 +1319,16 @@ namespace LivingWorld.Testing
             return false;
         }
 
-        /// <summary>
-        /// The errors vanilla logged for removing an ideo a faction still holds (<c>IdeoManager.Remove</c>). A count of the log's messages: the log drops the oldest past
-        /// a cap, so on a very long run the difference can read 0 for an error that was logged. The cases below also assert the manager's list and the faction's primary,
-        /// which do not depend on the log; those are the assertions that decide, this one only names the error.
-        /// </summary>
+        /// <summary>The errors vanilla logged for removing an ideo a faction still holds (<c>IdeoManager.Remove</c>); the log drops old
+        /// messages past a cap, so this only names the error, the cases' own assertions decide.</summary>
         private static int RemovedIdeoErrors() => Log.Messages.Where(m => m.type == LogMessageType.Error && m.text.Contains("which was removed")).Sum(m => m.repeats);
 
-        /// <summary>The seed the ideology cases make their ideos and factions under (the world's own random stream is left alone).</summary>
+        /// <summary>The seed the ideology cases make their ideos and factions under (the world's own random stream is left
+        /// alone).</summary>
         private const int IdeoCaseSeed = 0x1DE0C1A1;
 
-        /// <summary>
-        /// Every clause of <see cref="IdeoUtility.CanUseIdeo"/> the ideo fails for the kind (not just the first), and "solid" (first) when the ideo is solid, each with the def at fault
-        /// (a meme, a culture, a precept, a style; null for "solid"). An empty list (but for "solid") means the ideo is usable.
-        /// </summary>
+        /// <summary>Every clause of <see cref="IdeoUtility.CanUseIdeo"/> the ideo fails for the kind, each with the def at fault (null
+        /// for "solid"); empty but for "solid" means usable.</summary>
         internal static List<(string clause, Def def)> IdeoReject(FactionDef def, Ideo ideo, IdeoGenerationParms parms)
         {
             var list = new List<(string clause, Def def)>();
@@ -1371,10 +1360,8 @@ namespace LivingWorld.Testing
         /// <summary>The def comes from a mod that is not one of the game's own (a foreign def is not ours to fix).</summary>
         internal static bool ModContent(Def def) => def?.modContentPack != null && !def.modContentPack.IsOfficialMod;
 
-        /// <summary>
-        /// Whether a precondition that no usable ideo could be made is another mod's: every attempt failed, and every failing clause names a def of a mod that is not official ("solid",
-        /// a clause with an official def, or an attempt with no clause at all keeps the problem). <paramref name="tally"/> counts the clauses, each with its def and mod.
-        /// </summary>
+        /// <summary>Whether a precondition that no usable ideo could be made is another mod's: every attempt failed and every failing
+        /// clause names a non-official def.</summary>
         private static bool IdeoRejectForeign(List<List<(string clause, Def def)>> attempts, out string tally)
         {
             var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -1394,11 +1381,13 @@ namespace LivingWorld.Testing
             return foreign;
         }
 
-        /// <summary>The last <see cref="MadeIdeo"/> that made none: whether another mod's content is the only reason, and the tally of the reasons.</summary>
+        /// <summary>The last <see cref="MadeIdeo"/> that made none: whether another mod's content is the only reason, and the tally of the
+        /// reasons.</summary>
         private static bool madeForeign;
         private static string madeTally = "";
 
-        /// <summary>An ideo the kind can use (by the parms of <see cref="Rebellion.IdeoParms"/>), made but not registered; null when a few tries gave none (then <see cref="madeTally"/> says why).</summary>
+        /// <summary>An ideo the kind can use (by the parms of <see cref="Rebellion.IdeoParms"/>), made but not registered; null when a few
+        /// tries gave none (then <see cref="madeTally"/> says why).</summary>
         private static Ideo MadeIdeo(FactionDef def)
         {
             IdeoGenerationParms parms = Rebellion.IdeoParms(def);
@@ -1418,10 +1407,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>
-        /// The clauses of an ideo's rejection, on a stub ideo (two memes, no precepts; nothing of the world is read): a Core meme the kind does not allow is a clause with an official
-        /// def; a precept of a (stubbed) foreign mod is a foreign def; the two together are a two-entry list that is not foreign, and the foreign one alone is.
-        /// </summary>
+        /// <summary>The clauses of an ideo's rejection, on a stub ideo: a Core meme the kind does not allow gives an official-def clause;
+        /// a foreign mod's precept gives a foreign one.</summary>
         private static void IdeoRejectCase()
         {
             const string c = "ideology: reject clauses";
@@ -1436,13 +1423,13 @@ namespace LivingWorld.Testing
             var kind = new FactionDef { defName = "LW_TestKindForIdeoReject", techLevel = TechLevel.Industrial };
             IdeoGenerationParms parms = Rebellion.IdeoParms(kind);
             Expect(c, IdeoReject(kind, ideo, parms).Count == 0 && IdeoUtility.CanUseIdeo(kind, ideo, parms), "the test kind does not accept the stub ideo (the case cannot tell)");
-            // A Core meme the kind does not allow: that clause, once, with an official def.
+            // A Core meme the kind does not allow: that clause, once.
             MemeDef barred = memes[0];
             kind.allowedMemes = new List<MemeDef> { memes[1] };
             List<(string clause, Def def)> one = IdeoReject(kind, ideo, parms);
             Expect(c, one.Count == 1 && one[0].clause == "meme" && one[0].def == barred && !ModContent(barred), $"the barred meme gave {string.Join(", ", one.Select(e => e.clause + ":" + e.def?.defName))}, expected one 'meme' clause with the official {barred.defName}");
             Expect(c, !IdeoUtility.CanUseIdeo(kind, ideo, parms), "IdeoUtility.CanUseIdeo accepts an ideo the reject list refuses");
-            // A precept of a mod that is not official, which the kind's parms disallow: a second clause, from a foreign def.
+            // A disallowed precept of a mod that is not official: a second clause, from a foreign def.
             var pack = (ModContentPack)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ModContentPack));
             AccessTools.Field(typeof(ModContentPack), "packageIdInt")?.SetValue(pack, "lw.test.foreignmod");
             var foreignDef = new PreceptDef { defName = "LW_TestForeignPrecept", modContentPack = pack };
@@ -1460,7 +1447,8 @@ namespace LivingWorld.Testing
             Expect(c, !IdeoRejectForeign(new List<List<(string clause, Def def)>> { new List<(string clause, Def def)> { ("solid", null) } }, out _), "a solid ideo was taken for another mod's");
         }
 
-        /// <summary>A faction that was made for a case is taken out of the world (vanilla's own removal, which only a temporary faction gets); false when it is still there.</summary>
+        /// <summary>A faction that was made for a case is taken out of the world (vanilla's own removal, which only a temporary faction
+        /// gets); false when it is still there.</summary>
         private static bool RemoveFaction(Faction f)
         {
             if (f == null) return true;
@@ -1471,20 +1459,8 @@ namespace LivingWorld.Testing
             return !Find.FactionManager.AllFactionsListForReading.Contains(f);
         }
 
-        /// <summary>
-        /// The manager's private removal queue holds an old faith (as when the old faction's last holder went), and the client that takes it up pulls it off, so the
-        /// manager's next tick neither logs an error nor removes it; a faith the manager no longer has is not taken at all. The faith is made here (an ideo the
-        /// client's kind can use) and the old faction is made to hold it for the moment of the hand-over, so the case never depends on what the world holds.
-        /// Vanilla's tick removes EVERY queued ideo (<c>IdeoManager.IdeoManagerTick</c> does not look at who holds it again) and logs once per faction that still holds one,
-        /// and ticks the precepts of EVERY ideo it lists, so for the tick the queue and the manager's list are both held to the case's own faith (as
-        /// <see cref="IdeologyCreateClaims"/> holds the list to its own ideos) and put back as they were after; nothing the world holds is ticked or removed. The client's
-        /// leader is set aside for the case (<c>AdoptOldIdeo</c> would move the leader's ideo too, and vanilla's <c>SetIdeo</c> draws on the world's random stream, rolls
-        /// certainty, can divorce the leader and post a letter; <see cref="IdeologyNormal"/> covers the leader), so only the faction's primary is asserted here.
-        /// Without <see cref="Faiths.Claim"/> doing its work (a body that only returns true, the state before the fix): the unregistered faith is claimed and taken
-        /// ("an ideo the manager does not have was claimed", "the client took an ideo the manager does not have"); the registered faith stays queued ("still queued for removal"),
-        /// the tick removes it from under the client (the "which was removed" error and "the client's faith was removed from the manager"). A body that returns false
-        /// fails the first Expect of the queued part ("the client did not take up the old faith").
-        /// </summary>
+        /// <summary>An old faith queued for removal is pulled off the queue when the client takes it up; vanilla's tick removes every
+        /// queued ideo without re-checking holders, so queue and manager's list are held to the case's faith for the tick.</summary>
         private static void IdeologyQueued()
         {
             const string c = "ideology queued for removal";
@@ -1517,7 +1493,7 @@ namespace LivingWorld.Testing
             }
             if (missing != null)
             {
-                // Another mod's content that no ideo of this world can satisfy (VFE Tribals' rituals cap the tech level, say) is no fault of ours: the case is skipped, naming it.
+                // Foreign mod content that no ideo of this world can satisfy is not our fault: skip, naming it.
                 if (faith == null && madeForeign) Skip(c, madeTally);
                 else problems.Add($"{c}: precondition missing: {missing}");
                 if (client != null) Tributaries.Release(x.record);
@@ -1536,8 +1512,8 @@ namespace LivingWorld.Testing
             };
             try
             {
-                client.leader = null; // AdoptOldIdeo moves the leader's ideo only when there is a leader (see above)
-                // A faith the manager does not have (made, never registered): not claimed, not taken. It is a primary only for these two calls (nothing ticks in them).
+                client.leader = null; // AdoptOldIdeo moves the leader's ideo only when there is a leader
+                // A faith the manager does not have: not claimed, not taken.
                 x.old.ideos.SetPrimary(faith);
                 bool claimed = Faiths.Claim(faith);
                 Tributaries.AdoptOldIdeo(x.old, client);
@@ -1545,7 +1521,8 @@ namespace LivingWorld.Testing
                 reset();
                 Expect(c, !claimed, "an ideo the manager does not have was claimed");
                 Expect(c, took == mine, "the client took an ideo the manager does not have");
-                // Registered and queued for removal (the queue holds this faith and nothing else, so the tick below can only remove what the case made).
+                // Registered and queued for removal (the queue holds this faith alone, so the tick below can only remove what the case
+                // made).
                 manager.Add(faith);
                 queue.Clear();
                 queue.Add(faith);
@@ -1555,11 +1532,11 @@ namespace LivingWorld.Testing
                 Expect(c, client.ideos.PrimaryIdeo == faith, "the client did not take up the old faith");
                 Expect(c, !queue.Contains(faith), "the old faith is still queued for removal after a faction took it");
                 int errors = RemovedIdeoErrors();
-                // The manager lists the case's faith alone for its tick (the world's ideos are neither ticked nor removed; the holder scan of a removal is over the factions).
+                // The manager lists the case's faith alone for its tick.
                 list.Clear();
                 list.Add(faith);
                 bool kept = false;
-                Rand.PushState(IdeoCaseSeed); // the faith's precepts tick: not on the world's random stream
+                Rand.PushState(IdeoCaseSeed); // the faith's precepts tick must not draw on the world's random stream
                 try
                 {
                     manager.IdeoManagerTick();
@@ -1570,7 +1547,7 @@ namespace LivingWorld.Testing
                     kept = list.Contains(faith);
                     list.Clear();
                     list.AddRange(originalIdeos);
-                    if (kept) list.Add(faith); // out again below
+                    if (kept) list.Add(faith);
                 }
                 Expect(c, RemovedIdeoErrors() == errors, "the manager removed an ideo a faction holds (logged an error)");
                 Expect(c, kept, "the client's faith was removed from the manager");
@@ -1582,7 +1559,7 @@ namespace LivingWorld.Testing
                 reset();
                 queue.Clear();
                 queue.AddRange(originalQueue);
-                // Only the case's own faith is taken out again (nobody holds it any more).
+                // Only the case's own faith is taken out again.
                 if (list.Contains(faith)) manager.Remove(faith);
                 Expect(c, list.SequenceEqual(originalIdeos), "the manager's ideos are not what they were before the case");
                 Faiths.TestInvalidate();
@@ -1591,15 +1568,8 @@ namespace LivingWorld.Testing
             Comp.clientFactionsCreated = x.created;
         }
 
-        /// <summary>
-        /// A new faction (<see cref="Rebellion.CreateFaction"/>) that reuses a registered ideo while the manager has all of them queued for removal: the faith it got is off
-        /// the queue and survives the manager's tick. Vanilla's pick (<c>FactionIdeosTracker.ChooseOrGenerateIdeo</c>) reuses one of the manager's non-solid ideos the kind can use
-        /// once ten are about (or by chance) and does not look at the queue. To make that pick fall on the case's ideos alone, the manager's list is held to ten ideos the case made
-        /// for the duration of the call (the real list is put back after), and the queue to those ten: the tick then removes only what the case made (the nine unused), never
-        /// an ideo the colony or another faction holds. Without <see cref="Faiths.Claim"/> taking the faith off the queue (a no-op body): "the faith the new faction reuses is still
-        /// queued for removal" fires first, then the tick removes it from the new faction (the "which was removed" error: "the manager removed an ideo the new faction holds")
-        /// and "the new faction's faith was removed from the manager". The faction, its leader and the ten ideos are taken out again.
-        /// </summary>
+        /// <summary>A new faction reusing a registered ideo while all are queued for removal: its faith is off the queue and survives the
+        /// tick; the manager's list is held to ten ideos the case made, so the tick removes only those.</summary>
         private static void IdeologyCreateClaims()
         {
             const string c = "ideology new faction claims a reused faith";
@@ -1670,7 +1640,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Classic mode: the client shares the colony's ideo, which is still registered, and every colonist keeps theirs.</summary>
+        /// <summary>Classic mode: the client shares the colony's ideo, which is still registered, and every colonist keeps
+        /// theirs.</summary>
         private static void IdeologyClassic()
         {
             const string c = "ideology classic mode";
@@ -1725,7 +1696,8 @@ namespace LivingWorld.Testing
 
         // ---- Cases: saves ------------------------------------------------------------------------------------
 
-        /// <summary>A record written by hand: fields it lacks load as defaults (the fields of tribute and loyalty are read by the tribute migration check), and a state byte out of range reads as lost.</summary>
+        /// <summary>A record written by hand: fields it lacks load as defaults (the fields of tribute and loyalty are read by the tribute
+        /// migration check), and a state byte out of range reads as lost.</summary>
         private static void Migration()
         {
             const string c = "migration";
@@ -1827,10 +1799,8 @@ namespace LivingWorld.Testing
             roundTripChecked = true;
         }
 
-        // ---- Cases: its wars (A5) ---------------------------------------------------------------------------------
-        // The world is made to fit each case, never searched for one that does: a faction neutral to the colony at -70 (five short of hostile) or hostile to it, a foe of the
-        // town's client, room for a band, are set up directly (the relations are set both ways, told to vanilla the way it tells a change, with no letter, on factions that have nothing on the ground),
-        // and every relation a case touched, the garrisons and the colony's silver it set, and the wars it started, are put back or ended when the case is over. A fixture that cannot be made is a problem of the plan, not a skip.
+        // ---- Cases: its wars ---------------------------------------------------------------------------------
+        // World is made to fit each case, never searched for; all a case touched (relations, garrisons, silver, wars) is put back.
 
         private static List<ChoiceLetter_TributaryWar> WarLetters(TributaryRecord r) =>
             Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_TributaryWar>().Where(l => l.recordId == r.id).ToList();
@@ -1843,7 +1813,8 @@ namespace LivingWorld.Testing
         /// <summary>How many letters were ever sent for a war (the archive keeps every one of them, in the stack or not).</summary>
         private static int Told(int warId) => Find.Archive.ArchivablesListForReading.Count(a => a is ChoiceLetter_TributaryWar l && l.warId == warId);
 
-        /// <summary>What the game says on screen (a message the game already shows is not shown again, so a case clears them first).</summary>
+        /// <summary>What the game says on screen (a message the game already shows is not shown again, so a case clears them
+        /// first).</summary>
         private static bool Said(TaggedString text) => AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages").Any(m => m.text == text.Resolve().CapitalizeFirst());
 
         private static void Discard(ChoiceLetter_TributaryWar l)
@@ -1860,7 +1831,8 @@ namespace LivingWorld.Testing
             Find.LetterStack.RemoveLetter(l);
         }
 
-        /// <summary>The ids of the wars the cases started (the world's own wars, and the one the transfer opened, are not theirs to end).</summary>
+        /// <summary>The ids of the wars the cases started (the world's own wars, and the one the transfer opened, are not theirs to
+        /// end).</summary>
         private static readonly HashSet<int> warsStarted = new HashSet<int>();
 
         /// <summary>A war between two factions as the game starts one, kept for <see cref="Tidy"/>.</summary>
@@ -1871,7 +1843,8 @@ namespace LivingWorld.Testing
             return w;
         }
 
-        /// <summary>What a case of the wars leaves on a record: no open letter, no answer or war remembered, none of the wars the cases started still going.</summary>
+        /// <summary>What a case of the wars leaves on a record: no open letter, no answer or war remembered, none of the wars the cases
+        /// started still going.</summary>
         private static void Tidy(TributaryRecord r)
         {
             foreach (ChoiceLetter_TributaryWar l in WarLetters(r)) Discard(l);
@@ -1892,22 +1865,19 @@ namespace LivingWorld.Testing
 
         private static readonly List<Rel> relationsChanged = new List<Rel>();
 
-        /// <summary>The ids of every letter the game held (stack and archive) when the first relation of a set was changed: a letter that came after is the relation changes' own.</summary>
+        /// <summary>The ids of every letter the game held (stack and archive) when the first relation of a set was changed: a letter that
+        /// came after is the relation changes' own.</summary>
         private static HashSet<int> lettersBefore;
 
         private static Faction ById(int id) => Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => f.loadID == id);
 
-        /// <summary>
-        /// Whether the faction has anything on the ground that a change of its relations would reach: a pawn of it (or held by it) on any map, a lord of it, a site of it. A faction like
-        /// that is no fixture: vanilla moves its lords, jobs and attack targets when a relation changes, which putting the two fields back does not undo.
-        /// </summary>
+        /// <summary>Whether the faction has anything on the ground a relation change would reach; vanilla moves its lords, jobs and
+        /// attack targets, which putting the fields back does not undo.</summary>
         private static bool Present(Faction f) =>
             Find.Maps.Any(m => m.mapPawns.AllPawns.Any(p => p.Faction == f || p.HostFaction == f) || m.lordManager.lords.Any(l => l.faction == f)) || Find.WorldObjects.Sites.Any(s => s.Faction == f);
 
-        /// <summary>
-        /// A relation set the way vanilla's own change does it (both sides' goodwill and kind, then each side told of its kind changing, which updates the attack targets of every map and
-        /// moves the lords), with no letter: the colony is not told of a relation the fixtures changed.
-        /// </summary>
+        /// <summary>A relation set the way vanilla's own change does it (told to each side, no letter: the colony is not told of a
+        /// relation the fixtures changed).</summary>
         private static void SetRelation(Faction a, Faction b, FactionRelationKind kind, int goodwill)
         {
             FactionRelation ab = a.RelationWith(b), ba = b.RelationWith(a);
@@ -1918,7 +1888,8 @@ namespace LivingWorld.Testing
             if (wasB != kind) b.Notify_RelationKindChanged(a, wasB, canSendLetter: false, reason: null, GlobalTargetInfo.Invalid, out _);
         }
 
-        /// <summary>The relation of two factions set both ways through <see cref="SetRelation"/>; what it was is kept for <see cref="PutBack"/>.</summary>
+        /// <summary>The relation of two factions set both ways through <see cref="SetRelation"/>; what it was is kept for <see
+        /// cref="PutBack"/>.</summary>
         private static void Relate(Faction a, Faction b, FactionRelationKind kind, int goodwill)
         {
             FactionRelation ab = a.RelationWith(b);
@@ -1937,11 +1908,8 @@ namespace LivingWorld.Testing
             PutBackSilver();
         }
 
-        /// <summary>
-        /// The relations as they were (and the colony's goodwill and wars with them, whatever vanilla did to them since), the last change undone first and told the way vanilla tells a
-        /// change, down to <paramref name="keep"/> changes: what a part of a case set for itself. Letters the relation changes sent (the case's own answers can send them: a
-        /// faction turned hostile says so) are taken from the stack and the archive, and the attack targets of every map must agree with who is hostile to whom.
-        /// </summary>
+        /// <summary>The relations as they were, undone last change first, keeping <paramref name="keep"/> changes; letters the changes
+        /// sent are taken from the stack and the archive.</summary>
         private static void PutBackRelations(int keep)
         {
             var touched = new HashSet<int>();
@@ -1963,7 +1931,8 @@ namespace LivingWorld.Testing
             if (relationsChanged.Count == 0) lettersBefore = null;
         }
 
-        /// <summary>The letters about these factions that came after the relations were first changed (a letter of this mod's wars is the case's own to answer and tidy).</summary>
+        /// <summary>The letters about these factions that came after the relations were first changed (a letter of this mod's wars is the
+        /// case's own to answer and tidy).</summary>
         private static void RemoveRelationLetters(HashSet<int> factions)
         {
             if (lettersBefore == null) return;
@@ -1972,13 +1941,11 @@ namespace LivingWorld.Testing
             foreach (Letter l in Find.Archive.ArchivablesListForReading.OfType<Letter>().Where(Sent).ToList()) Find.Archive.Remove(l);
         }
 
-        /// <summary>The (faction, map) pairs the attack-target cache check judged, and those it skipped for want of a pawn of the faction (logged at the end of the run).</summary>
+        /// <summary>The (faction, map) pairs the attack-target cache check judged, and those it skipped for want of a pawn of the faction
+        /// (logged at the end of the run).</summary>
         private static int hostilityJudged, hostilitySkipped;
 
-        /// <summary>
-        /// After the relations are back: who is hostile to whom, and what the attack-target cache of every map holds, say the same for the pairs the fixtures change: a pawn of the colony
-        /// and a faction touched, in both directions (the colony's pawns in the faction's hostile targets, the faction's pawns in the colony's), on the maps that faction has pawns on.
-        /// </summary>
+        /// <summary>Whether hostility and the attack-target caches of every map agree for the pairs the fixtures touched.</summary>
         private static void CheckHostilityAgrees(HashSet<int> factions)
         {
             Faction player = Faction.OfPlayer;
@@ -1991,7 +1958,8 @@ namespace LivingWorld.Testing
                 if (f == player) continue;
                 foreach (Map map in Find.Maps)
                 {
-                    // Vanilla fills a target's hostile-to-faction sets over the factions that exist when it registers, so a faction made later is missing from older targets: only the fixtures' own pairs are judged.
+                    // Vanilla fills a target's hostile-to-faction sets at registration time, so a faction made later is missing from older
+                    // targets: only the fixtures' own pairs are judged.
                     if (!map.mapPawns.AllPawnsSpawned.Any(p => p.Faction == f))
                     {
                         hostilitySkipped++;
@@ -2045,7 +2013,8 @@ namespace LivingWorld.Testing
             silverSetAside.Clear();
         }
 
-        /// <summary>The factions a case may use as the colony's neutral or hostile one: not the town's client or old masters, never a client, with goodwill to play with, no quest binding it to the colony, nothing of it on the ground (no raid, visitors or traders, no site).</summary>
+        /// <summary>Factions a case may use as the colony's neutral or hostile: not a client, not the town's old masters, with goodwill to
+        /// play with, no quest binding it to the colony, nothing of it on the ground (no raid, visitors or traders, no site).</summary>
         private static IEnumerable<Faction> Candidates(TributaryRecord r, Faction old)
         {
             Faction player = Faction.OfPlayer, client = ClientOf(r);
@@ -2053,7 +2022,8 @@ namespace LivingWorld.Testing
                 && f != old && f != client && !Tributaries.WasClient(f) && !QuestUtility.IsGoodwillLockedByQuest(player, f) && !Present(f)).OrderBy(f => f.loadID);
         }
 
-        /// <summary>A faction the colony can be made the enemy of: neutral to the colony at -70 (five short of hostile). Null (and a problem): the world has none.</summary>
+        /// <summary>A faction the colony can be made the enemy of: neutral to the colony at -70 (five short of hostile); null (and a
+        /// problem) when the world has none.</summary>
         private static Faction Neutral(string c, TributaryRecord r, Faction old)
         {
             Faction player = Faction.OfPlayer, f = Candidates(r, old).FirstOrDefault();
@@ -2071,7 +2041,7 @@ namespace LivingWorld.Testing
             return f;
         }
 
-        /// <summary>A faction at odds with the colony: hostile to it, set so. Null (and a problem): the world has none.</summary>
+        /// <summary>A faction at odds with the colony: hostile to it, set so; null (and a problem) when the world has none.</summary>
         private static Faction Hostile(string c, TributaryRecord r, Faction old)
         {
             Faction player = Faction.OfPlayer, f = Candidates(r, old).FirstOrDefault();
@@ -2089,7 +2059,8 @@ namespace LivingWorld.Testing
             return f;
         }
 
-        /// <summary>A faction at war with the client that has a town able to send a band: the old masters when they have one (never <paramref name="not"/>), else another, made hostile to the client (nothing of it on the ground). False (and a problem): there is none.</summary>
+        /// <summary>A faction at war with the client that has a town able to send a band: the old masters when they have one (never
+        /// <paramref name="not"/>), else another made hostile to it (nothing of it on the ground); false (and a problem) if none.</summary>
         private static bool Foe(string c, TributaryRecord r, Settlement town, Faction old, out FactionState foe, out CompSettlementLife from, Faction not = null)
         {
             foe = null;
@@ -2109,7 +2080,8 @@ namespace LivingWorld.Testing
             return false;
         }
 
-        /// <summary>Room in the party budget for <paramref name="n"/> more war bands. The setting as it was is returned, to be put back.</summary>
+        /// <summary>Room in the party budget for <paramref name="n"/> more war bands; the setting as it was is returned, to be put
+        /// back.</summary>
         private static int MakeRoom(int n)
         {
             LivingWorldSettings stored = LivingWorldMod.Stored;
@@ -2118,7 +2090,8 @@ namespace LivingWorld.Testing
             return was;
         }
 
-        /// <summary>Set aside spendable silver and put the case's own stacks on empty ground. <see cref="PutBackSilver"/> restores the original stacks in place.</summary>
+        /// <summary>Set aside spendable silver and put the case's own stacks on empty ground; <see cref="PutBackSilver"/> restores the
+        /// original stacks in place.</summary>
         private static void SetColonySilver(Map colony, int amount)
         {
             PutBackSilver();
@@ -2162,7 +2135,8 @@ namespace LivingWorld.Testing
             return Military.LaunchBand(Comp, foe, from, target, strength).party;
         }
 
-        /// <summary>Both letter classes open on a held record, as the game could have them (a war with a neutral faction, a band marching on the town).</summary>
+        /// <summary>Both letter classes open on a held record, as the game could have them (a war with a neutral faction, a band marching
+        /// on the town).</summary>
         private sealed class OpenLetters
         {
             public ChoiceLetter_TributaryWar war;
@@ -2171,7 +2145,8 @@ namespace LivingWorld.Testing
             public WorldParty band;
         }
 
-        /// <summary>Both letters, open. Null (and a problem): the fixture could not be made. The relations it set are for <see cref="PutBack"/>.</summary>
+        /// <summary>Both letters, open; null (and a problem) when the fixture could not be made — the relations it set are for
+        /// <see cref="PutBack"/>.</summary>
         private static OpenLetters OpenBoth(string c, TributaryRecord r, Settlement town, Faction old)
         {
             Faction third = Neutral(c, r, old);
@@ -2200,7 +2175,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A war with a neutral faction answered by standing with the town: the enemy of the town turns on the colony, nothing is asked of it before, and the town is steadier.</summary>
+        /// <summary>A war with a neutral faction answered by standing with the town: the enemy of the town turns on the colony, nothing is
+        /// asked of it before, and the town is steadier.</summary>
         private static void WarStandWith()
         {
             const string c = "wars: stand with";
@@ -2233,7 +2209,8 @@ namespace LivingWorld.Testing
                 Expect(c, Chronicle(LWChronicleDefOf.LW_TributaryStoodWith) == stood + 1, "standing with the town was not chronicled exactly once");
                 Expect(c, Math.Abs(Tributaries.UnrestTerm(life) - (term + Tuning.T.tributaryProtectedTerm)) < 0.0001f, $"the unrest target moved by {Tributaries.UnrestTerm(life) - term:F3}, the protected term is {Tuning.T.tributaryProtectedTerm}");
                 Expect(c, l.answered && !InStack(l), "the letter was not answered and removed");
-                // The war is told once even when the letter is gone: a replay says nothing, sends nothing, records nothing more (the enemy is the colony's now: a replay without the memory would say so).
+                // The war is told once even when the letter is gone: a replay says nothing, sends nothing, records nothing more (the enemy
+                // is the colony's now: a replay without the memory would say so).
                 Messages.Clear();
                 Tributaries.Notify_WarStarted(Comp, war);
                 Expect(c, WarLetters(r).Count == 0 && Told(war.id) == 1 && !Said("LW_TributaryWar_Enemy".Translate(r.townName, third.Name)), "the hook called again after the letter was answered told of the war again");
@@ -2246,7 +2223,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Standing aside, by the click and by the letter leaving unanswered (which counts only while the war goes on): the town's people resent it, the enemy is left alone.</summary>
+        /// <summary>Standing aside, by the click and by the letter leaving unanswered (which counts only while the war goes on): the town's
+        /// people resent it, the enemy is left alone.</summary>
         private static void WarStandAside()
         {
             const string c = "wars: stand aside";
@@ -2292,10 +2270,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// An answer counts once: a second click on the same option, or the other option of a second dialog, does nothing; a letter that is answered or archived
-        /// offers only to be closed (an archived one never gets its actions back).
-        /// </summary>
+        /// <summary>An answer counts once; an answered or archived letter offers only Close.</summary>
         private static void WarAnswersOnce()
         {
             const string c = "wars: answers count once";
@@ -2320,14 +2295,14 @@ namespace LivingWorld.Testing
                 Expect(c, r.abandonedUntilTick == FactionState.Never && Chronicle(LWChronicleDefOf.LW_TributaryAbandoned) == aside, "the other option of a second dialog stood aside after the colony stood with the town");
                 List<DiaOption> reopened = l.Choices.ToList();
                 Expect(c, reopened.Count == 1 && l.ArchivedOnly, $"an answered letter offers {reopened.Count} options");
-                // Answered, still in the stack: only Close. (The enemy is hostile to the colony now: it is made neutral again for the next war, or the war would only be a message.)
+                // Answered, still in the stack: only Close. (The enemy is hostile to the colony now: made neutral again for the next war,
+                // or it would only be a message.)
                 Tidy(r);
                 Relate(player, third, FactionRelationKind.Neutral, -70);
                 ChoiceLetter_TributaryWar open = OpenWar(c, r, third, out _);
                 if (open == null) return;
                 open.MarkAnswered();
                 Expect(c, InStack(open) && open.Choices.Count() == 1, "a letter answered but still in the stack offers more than Close");
-                // Archived and never answered (a letter that was not in the stack): only Close, whatever the record says.
                 var archived = (ChoiceLetter_TributaryWar)LetterMaker.MakeLetter(LWLetterDefOf.LW_TributaryWar);
                 archived.recordId = r.id;
                 archived.enemyFactionId = third.loadID;
@@ -2345,7 +2320,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>An enemy a quest ties to the colony cannot be made its enemy: the option says why and is disabled; forced anyway, nothing is recorded; standing aside still works.</summary>
+        /// <summary>An enemy a quest ties to the colony cannot be made its enemy: the option says why and is disabled; forced anyway,
+        /// nothing is recorded; standing aside still works.</summary>
         private static void WarQuestLocked()
         {
             const string c = "wars: quest-locked enemy";
@@ -2394,7 +2370,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A click after the world moved on does nothing but say so: the war ended, the setting is off, the enemy is defeated, the town is no longer held.</summary>
+        /// <summary>A click after the world moved on does nothing but say so: the war ended, the setting is off, the enemy is defeated, the
+        /// town is no longer held.</summary>
         private static void WarNoLongerApplies()
         {
             const string c = "wars: no longer applies";
@@ -2416,7 +2393,6 @@ namespace LivingWorld.Testing
                     Expect(c, Chronicle(LWChronicleDefOf.LW_TributaryStoodWith) == stood && Chronicle(LWChronicleDefOf.LW_TributaryAbandoned) == aside, what + ": something was chronicled");
                     Expect(c, l.answered, what + ": the letter is still open");
                 }
-                // The war ended before the click (the dialog was open).
                 ChoiceLetter_TributaryWar l1 = OpenWar(c, r, third, out War war);
                 if (l1 == null) return;
                 List<DiaOption> options = l1.Choices.ToList();
@@ -2426,7 +2402,6 @@ namespace LivingWorld.Testing
                 Expect(c, Said("LW_Letter_NoLongerApplies".Translate()), "no word that the war was over");
                 Unchanged("a concluded war", l1);
                 Tidy(r);
-                // The setting is off at the click, and when the letter leaves.
                 ChoiceLetter_TributaryWar l2 = OpenWar(c, r, third, out _);
                 ChoiceLetter_TributaryWar l3 = OpenWar(c, r, third, out _);
                 if (l2 == null || l3 == null) return;
@@ -2438,7 +2413,6 @@ namespace LivingWorld.Testing
                 Unchanged("the setting off", l2);
                 Unchanged("the setting off (the letter left)", l3);
                 Tidy(r);
-                // The enemy was defeated before the click (the dialog was open), and before the letter left.
                 ChoiceLetter_TributaryWar l5 = OpenWar(c, r, third, out _);
                 ChoiceLetter_TributaryWar l6 = OpenWar(c, r, third, out _);
                 if (l5 == null || l6 == null) return;
@@ -2456,7 +2430,6 @@ namespace LivingWorld.Testing
                 Unchanged("an enemy that was defeated", l5);
                 Unchanged("an enemy that was defeated (the letter left)", l6);
                 Tidy(r);
-                // The enemy was defeated and is gone (the letter keeps its id, not the faction).
                 ChoiceLetter_TributaryWar l4 = OpenWar(c, r, third, out _);
                 if (l4 == null) return;
                 l4.enemyFactionId = -12345;
@@ -2470,7 +2443,6 @@ namespace LivingWorld.Testing
                 Tidy(x.record);
                 PutBack();
             }
-            // The town is not held any more.
             Case y = HeldTown(c + " (released)");
             if (y == null) return;
             try
@@ -2493,11 +2465,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// Letters answered after the world moved under them, before any reconcile (it runs every 250 ticks, and a capture does not touch the record): the town changed
-        /// hands, its client turned on the colony, its client was defeated. Both letters, every answer and a letter that leaves unanswered: "no longer applies", nothing
-        /// charged, recorded or granted.
-        /// </summary>
+        /// <summary>Letters answered after the world moved under them, before any reconcile (it runs every 250 ticks): "no longer
+        /// applies", nothing charged or recorded.</summary>
         private static void WarStaleClient()
         {
             const string c = "wars: stale client";
@@ -2531,7 +2500,6 @@ namespace LivingWorld.Testing
                     Faction enemy = Comp.FactionById(o.war.enemyFactionId);
                     ChoiceLetter_TributaryWar aside = OpenWar(what, r, enemy, out _), leaving = OpenWar(what, r, enemy, out _);
                     if (aside == null || leaving == null) return;
-                    // Every dialog is open before the world moves.
                     SetColonySilver(colony, o.threat.price + 100);
                     List<DiaOption> standWith = o.war.Choices.ToList(), standAside = aside.Choices.ToList(), pay = o.threat.Choices.ToList();
                     int stood = Chronicle(LWChronicleDefOf.LW_TributaryStoodWith), abandoned = Chronicle(LWChronicleDefOf.LW_TributaryAbandoned), silver = Demands.ColonySilver(colony), goodwill = player.GoodwillWith(enemy);
@@ -2541,7 +2509,6 @@ namespace LivingWorld.Testing
                         problems.Add($"{what}: paying before the world moved is disabled: {pay[0].disabledReason}");
                         return;
                     }
-                    // The world moves under the letters.
                     if (k == 0) x.town.SetFaction(x.old);
                     else if (k == 1) Relate(player, client, FactionRelationKind.Hostile, -80);
                     else client.defeated = true;
@@ -2560,7 +2527,6 @@ namespace LivingWorld.Testing
                     Expect(what, Chronicle(LWChronicleDefOf.LW_TributaryStoodWith) == stood && Chronicle(LWChronicleDefOf.LW_TributaryAbandoned) == abandoned, "an answer was chronicled");
                     Expect(what, Demands.ColonySilver(colony) == silver && Math.Abs(life.garrison - garrison) < 0.01f, $"defenders were paid for: {silver - Demands.ColonySilver(colony)} silver taken, the garrison moved by {life.garrison - garrison:F1}");
                     Expect(what, o.war.answered && aside.answered && o.threat.answered && !InStack(o.war) && !InStack(aside) && !InStack(o.threat), "a letter is still open after its answer");
-                    // A letter that leaves unanswered stands aside for no town that is not the colony's.
                     Find.LetterStack.RemoveLetter(leaving);
                     Expect(what, leaving.answered && r.abandonedUntilTick == FactionState.Never && Chronicle(LWChronicleDefOf.LW_TributaryAbandoned) == abandoned, "a letter that left unanswered stood aside for a town that is not the colony's");
                     Undo();
@@ -2573,9 +2539,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// Two free towns at war, or an enemy the colony has already (a permanent one included): a message, no letter, no terms; said once for a war, however often the hook is called.
-        /// </summary>
+        /// <summary>Two free towns at war, or an enemy the colony has already: a message, no letter, no terms; said once for a
+        /// war.</summary>
         private static void WarMessagesOnly()
         {
             const string c = "wars: messages only";
@@ -2599,7 +2564,6 @@ namespace LivingWorld.Testing
                     Expect(c, !Said("LW_TributaryWar_Both".Translate(r.townName, y.record.townName)), "a war between two free towns was said again when the hook was called again");
                     Diplomacy.EndWar(both, null);
                 }
-                // An enemy of the colony's already.
                 Faction hostile = Hostile(c, r, x.old);
                 if (hostile != null)
                 {
@@ -2637,11 +2601,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// A war band launched against a held town: a letter with the defenders it needs and their price, at most one for a town in five days; paying takes the colony's
-        /// silver and adds the defenders once; the letter lapses (no charge) when the band is gone, turned back or sent elsewhere, for paying and for leaving them alike; a
-        /// battle with no room for a band sends none. A band the colony hired never threatens its own free town.
-        /// </summary>
+        /// <summary>A war band against a held town sends a threat letter; paying takes silver and adds the defenders once, the letter
+        /// lapses when the band is gone.</summary>
         private static void WarThreat()
         {
             const string c = "wars: threat letter";
@@ -2683,7 +2644,6 @@ namespace LivingWorld.Testing
                 Expect(c, l.bandId == first.ID && Math.Abs(l.needed - needed) < 0.01f && l.price == price, $"the letter asks {l.needed:F1} defenders for {l.price} silver, expected {needed:F1} for {price}");
                 Expect(c, l.TimeoutActive && l.disappearAtTick - Find.TickManager.TicksGame >= 2500 && !l.CanDismissWithRightClick, "the letter does not last as long as the band's march (and an hour at least), or can be dismissed with a click");
                 HireAgainstFreeTown(c, x);
-                // One letter for a town in five days, whatever bands come.
                 r.lastThreatLetterTick = SimClock.Now - 5 * GenDate.TicksPerDay + 1;
                 bands.Add(March(foe, from, life, strength));
                 Expect(c, ThreatLetters(r).Count == 1, "a second band within five days sent a second letter");
@@ -2691,7 +2651,6 @@ namespace LivingWorld.Testing
                 bands.Add(March(foe, from, life, strength));
                 Expect(c, ThreatLetters(r).Count == 2, $"{ThreatLetters(r).Count} letters five days after the first");
                 foreach (ChoiceLetter_TributaryThreat extra in ThreatLetters(r).Where(k => k != l)) Discard(extra);
-                // The defenders asked of a town that needs few: never more than its faction would keep, never less than a token force if it keeps more.
                 life.population = 20f;
                 r.lastThreatLetterTick = FactionState.Never;
                 bands.Add(March(foe, from, life, strength));
@@ -2700,7 +2659,6 @@ namespace LivingWorld.Testing
                 Expect(c, tiny != null && tiny.needed <= small + 0.01f && tiny.needed >= Mathf.Min(100f, small) - 0.01f && tiny.price >= 50, $"a town with a target garrison of {small:F1} is asked {tiny?.needed:F1} defenders for {tiny?.price}");
                 Discard(tiny);
                 life.population = 300f;
-                // The silver: not at hand, then at hand.
                 SetColonySilver(colony, 0);
                 List<DiaOption> options = l.Choices.ToList();
                 Expect(c, options.Count == 3 && options[0].disabled && options[0].disabledReason == "LW_TributaryThreat_NoSilver".Translate(l.price).Resolve(), "paying for defenders with no silver at hand is not disabled for it");
@@ -2738,7 +2696,6 @@ namespace LivingWorld.Testing
                     Expect(c, paid.answered && Math.Abs(r.protectedUntilTick - (SimClock.Now + 30 * GenDate.TicksPerDay)) <= 1, $"paid defenders protect the town until {r.protectedUntilTick}, expected {SimClock.Now + 30 * GenDate.TicksPerDay}");
                     r.protectedUntilTick = FactionState.Never;
                 }
-                // The band is gone, turned back or sent elsewhere before the click: no charge, and a word that it no longer applies, whichever answer is clicked.
                 Settlement elsewhere = Find.WorldObjects.Settlements.FirstOrDefault(t => t != x.town && t.Faction != null && !t.Faction.IsPlayer);
                 string[] fates = { "destroyed", "turned back", "sent elsewhere" };
                 for (int i = 0; i < fates.Length; i++)
@@ -2769,7 +2726,6 @@ namespace LivingWorld.Testing
                         Expect(c, lapsing.answered && Said("LW_Letter_NoLongerApplies".Translate()), $"the letter for {what} is open, or gave no word");
                     }
                 }
-                // Leaving them to it while the letter holds: nothing changes, and it is no word of "no longer applies".
                 r.lastThreatLetterTick = FactionState.Never;
                 WorldParty kept = March(foe, from, life, strength);
                 bands.Add(kept);
@@ -2784,7 +2740,6 @@ namespace LivingWorld.Testing
                     left.Choices.ToList()[1].action();
                     Expect(c, left.answered && !InStack(left) && !Said("LW_Letter_NoLongerApplies".Translate()) && Demands.ColonySilver(colony) == stores && Math.Abs(life.garrison - garrison) < 0.01f && r.protectedUntilTick == FactionState.Never, "leaving them to it charged or changed something, or said that the letter no longer applied");
                 }
-                // The letter leaving unanswered: nothing changes either.
                 r.lastThreatLetterTick = FactionState.Never;
                 WorldParty last = March(foe, from, life, strength);
                 bands.Add(last);
@@ -2798,7 +2753,6 @@ namespace LivingWorld.Testing
                     Find.LetterStack.RemoveLetter(ignored);
                     Expect(c, ignored.answered && Demands.ColonySilver(colony) == stores && Math.Abs(life.garrison - garrison) < 0.01f && r.protectedUntilTick == FactionState.Never, "a threat letter that left unanswered charged or changed something");
                 }
-                // No room for a band: the battle is fought at once, no letter, and the town says how it came out.
                 stored.maxParties = WorldParty.All.Count;
                 r.lastThreatLetterTick = FactionState.Never;
                 int open = ThreatLetters(r).Count;
@@ -2819,10 +2773,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// Wave Q, t-matters: a held town the colony is paid by is an open matter (when it is due, no amount, nothing made to ask), the convoy on the road replaces the line, and
-        /// a suspended rate takes it away.
-        /// </summary>
+        /// <summary>Wave Q t-matters: a held town the colony is paid by is an open matter; a convoy on the road replaces the line, a
+        /// suspended rate takes it away.</summary>
         private static void TributeMatters()
         {
             const string c = "legibility t-matters";
@@ -2845,7 +2797,6 @@ namespace LivingWorld.Testing
                     Expect(c, Plain(m.what).Contains(Plain(x.town.Label)) && !Plain(m.what).Any(char.IsDigit) && !Plain(m.what).Contains("silver") && !Plain(m.due).Contains("silver"), $"the row reads '{m.what}' / '{m.due}': it names the town and no amount");
                 }
                 Expect(c, Comp.factionStates.Count == states, $"building the matters made {Comp.factionStates.Count - states} faction states");
-                // A convoy on the road, launched as the payment launches one: it is the line, and the click goes to it.
                 Map colony = ColonyOf(x);
                 convoy = WorldParty.Launch(LWPartyDefOf.LW_Tribute, ClientOf(r), x.town, colony.Parent);
                 convoy.silver = 100;
@@ -2857,7 +2808,6 @@ namespace LivingWorld.Testing
                     $"with a convoy on the road: {rows.Count} rows, '{(rows.Count > 0 ? rows[0].what : "-")}' due {(rows.Count > 0 ? rows[0].dueTick : -1)}; expected '{road}' at {now + convoy.TicksToArrive()} pointing at the convoy");
                 convoy.Destroy();
                 convoy = null;
-                // Nothing is demanded of a suspended town.
                 r.rate = TributeRate.Suspended;
                 Expect(c, Mine().Count == 0, "a suspended town is still an open matter");
             }
@@ -2871,9 +2821,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// t-goods (g10): the owed row says what was asked of the goods only while a request is pending; a town with no request, and a convoy on the road, read as before.
-        /// </summary>
+        /// <summary>t-goods (g10): the owed row says what was asked of the goods only while a request is pending; a town with no request,
+        /// and a convoy on the road, read as before.</summary>
         private static void TributeGoodsMatters()
         {
             const string c = "legibility t-goods";
@@ -2907,7 +2856,6 @@ namespace LivingWorld.Testing
                 Tributaries.AskGoods(r, GoodsAsk.Keep, null);
                 rows = Mine();
                 Expect(c, rows.Count == 1 && Plain(rows[0].due).Contains(kept), $"keep: '{(rows.Count > 0 ? rows[0].due : "-")}' lacks '{kept}'");
-                // A convoy on the road: the same row as before, request or not.
                 convoy = WorldParty.Launch(LWPartyDefOf.LW_Tribute, ClientOf(r), x.town, ColonyOf(x).Parent);
                 convoy.silver = 100;
                 convoy.strength = 20f;
@@ -2923,10 +2871,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// Wave Q, t-overdue (Decision 4): a camp before a held town whose map the colony's people hold, past its deadline, from a faction at peace with the colony: the colony
-        /// is told once (it storms the moment they leave), the open matters list it first and urgent, and it storms when the map is gone. Nothing of A5's letter is assumed.
-        /// </summary>
+        /// <summary>Wave Q t-overdue: a camp past its deadline before a held town at peace with the colony — told once, listed first and
+        /// urgent, and it storms when the map is gone.</summary>
         private static void OverdueBeforeHeld()
         {
             const string c = "legibility t-overdue";
@@ -2973,7 +2919,8 @@ namespace LivingWorld.Testing
                     return;
                 }
                 bands.Add(band);
-                foreach (ChoiceLetter_TributaryThreat l in ThreatLetters(r).Where(l => l.bandId == band.ID)) Discard(l); // the camp inherited from A3 has none
+                // the camp inherited from an earlier case has none
+                foreach (ChoiceLetter_TributaryThreat l in ThreatLetters(r).Where(l => l.bandId == band.ID)) Discard(l);
                 band.Tile = x.town.Tile;
                 bool gone = band.kind.Worker.ArrivedAtDestination(band);
                 Expect(c, !gone && band.Besieging, $"the band did not camp before the held town (gone {gone}, besieging {band.Besieging})");
@@ -2990,7 +2937,6 @@ namespace LivingWorld.Testing
                 Matter first = rows.FirstOrDefault();
                 Expect(c, first != null && first.kind == MatterKind.Siege && first.urgent && first.siege == SiegeState.Overdue && first.target.HasWorldObject && first.target.WorldObject == band,
                     $"the first open matter is '{first?.what}' ({first?.kind}, urgent {first?.urgent}, {first?.siege}), expected the overdue camp, urgent");
-                // The people leave: it storms.
                 Sieges.TestBusyTownId = -1;
                 Battle.TestNoFall = true;
                 int battles = HistoryTotals.Battles;
@@ -3018,12 +2964,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// A held town's march is A5's (specs/wars.md, t-siege): no march alert, though the town is a friend's within range and the band the colony's enemy, and the threat letter lasts
-        /// the siege window on top of the march. A band at peace with the colony is announced nowhere. The band camps before the walls (the held town gets the camp message) and the
-        /// letter still holds; its deadline follows the real storm, after a camp attack that held and while the town has a map, and paying for the defenders works during the siege.
-        /// With sieges off the letter lasts the march alone, as before.
-        /// </summary>
+        /// <summary>A held town's march gets no alert and its threat letter lasts the siege window on top of the march; with sieges off
+        /// the letter lasts the march alone.</summary>
         private static void WarThreatSiege()
         {
             const string c = "wars: threat letter lasts through the siege";
@@ -3068,7 +3010,7 @@ namespace LivingWorld.Testing
                 toKind = toColony.kind;
                 fromKind = fromColony.kind;
                 if (!enemy.HostileTo(player)) Colony(FactionRelationKind.Hostile, -80);
-                // Every other reason for a march alert holds: only the held-town exclusion keeps it A5's.
+                // Every other reason for a march alert holds: only the held-town exclusion keeps it quiet.
                 Map home = Neighbourhood.Home;
                 Expect(c, enemy.HostileTo(player), $"{enemy.Name} could not be made hostile to the colony");
                 Expect(c, !client.HostileTo(player) && client.PlayerGoodwill >= t.siegeAlertMinGoodwill, $"the client is {client.PlayerRelationKind} at goodwill {client.PlayerGoodwill}, below {t.siegeAlertMinGoodwill}: no alert would be held back");
@@ -3100,7 +3042,6 @@ namespace LivingWorld.Testing
                 Expect(c, window > 0, $"a town of {life.population:F0} people has no siege window");
                 Expect(c, l.TimeoutActive && Math.Abs(l.disappearAtTick - expected) <= 1, $"the letter times out at {l.disappearAtTick}, expected {expected} (the march and a window of {window})");
                 Expect(c, Sieges.StatAlerts == alerts && Sieges.AlertReason(x.town, enemy) == null, $"a march on a held town was announced besides A5's letter ({Sieges.StatAlerts - alerts} alerts, reason {Sieges.AlertReason(x.town, enemy)})");
-                // A band at peace with the colony: no alert for a followed town, no camp message for the held one.
                 followed = Find.WorldObjects.Settlements.Where(s => s != x.town && s.Faction != null && !s.Faction.IsPlayer && s.Faction != enemy && !s.Faction.HostileTo(player) && Tributaries.HeldFor(s) == null)
                     .OrderBy(s => s.ID).FirstOrDefault();
                 followedWas = followed != null && Follows.Is(FollowKind.Town, followed.ID);
@@ -3118,7 +3059,6 @@ namespace LivingWorld.Testing
                     Colony(FactionRelationKind.Hostile, -80);
                     Expect(c, reason == null && !camp, $"a band at peace with the colony is announced: alert {reason}, camp message {camp}");
                 }
-                // It camps: the held town gets the camp message, and the letter still holds and lasts until the storm at least.
                 int begun = Sieges.StatBegun, campMessages = Sieges.StatCampMessages;
                 first.Tile = x.town.Tile;
                 bool gone = first.kind.Worker.ArrivedAtDestination(first);
@@ -3127,7 +3067,6 @@ namespace LivingWorld.Testing
                 Expect(c, Sieges.StatCampMessages == campMessages + 1, $"{Sieges.StatCampMessages - campMessages} camp messages for the held town");
                 var holds = AccessTools.Method(typeof(Tributaries), "ThreatHolds");
                 Expect(c, (bool)holds.Invoke(null, new object[] { l, null, null }) && l.disappearAtTick >= first.siegeUntilTick, $"the letter no longer holds for the camped band, or times out at {l.disappearAtTick} before the storm at {first.siegeUntilTick}");
-                // A camp attack that held puts the storm off, and the letter's deadline with it (the letter as if close to its end).
                 int now = Find.TickManager.TicksGame;
                 l.disappearAtTick = now + 50;
                 first.siegeUntilTick = now + 100;
@@ -3136,7 +3075,6 @@ namespace LivingWorld.Testing
                 int resume = Mathf.Max(now + 100, now + Mathf.RoundToInt(t.siegeResumeHours * GenDate.TicksPerHour));
                 Expect(c, first.Besieging && !first.Destroyed && Sieges.StatHeld == held + 1 && first.siegeUntilTick == resume, $"a camp attack that held left the band besieging {first.Besieging} until {first.siegeUntilTick}, expected {resume}");
                 Expect(c, l.disappearAtTick == first.siegeUntilTick, $"after a camp attack that held the letter times out at {l.disappearAtTick}, the band storms at {first.siegeUntilTick}");
-                // The colony's fight with the camp is open past the letter's deadline and the storm tick: the letter lasts while the fight holds the siege, and is not answered by its timeout.
                 l.disappearAtTick = now + 50;
                 first.siegeUntilTick = now + 100;
                 first.siegeEngagedTick = now;
@@ -3158,14 +3096,12 @@ namespace LivingWorld.Testing
                     Comp.contexts.Remove(fight);
                     first.siegeEngagedTick = -1;
                 }
-                // The town has a map: the band waits past its storm tick, and the letter lasts while it waits.
                 l.disappearAtTick = now + 50;
                 Sieges.TestBusyTownId = x.town.ID;
                 int t1 = first.siegeUntilTick + 10;
                 Sieges.Step(first, t1);
                 Expect(c, first.Besieging && !first.Destroyed && first.phase == PartyPhase.Outbound, $"the band before a town with a map did not wait (besieging {first.Besieging}, phase {first.phase})");
                 Expect(c, l.disappearAtTick == t1 + GenDate.TicksPerHour, $"while the band waits the letter times out at {l.disappearAtTick}, expected {t1 + GenDate.TicksPerHour}");
-                // Paying for the defenders works during the siege.
                 SetColonySilver(colony, l.price + 100);
                 string why = Tributaries.CannotPayDefenders(l);
                 Expect(c, why == null, "paying for defenders during the siege is refused: " + why);
@@ -3175,7 +3111,6 @@ namespace LivingWorld.Testing
                 Expect(c, l.answered && stores - Demands.ColonySilver(colony) == l.price && Math.Abs(life.garrison - (garrison + l.needed)) < 0.01f,
                     $"paying during the siege took {stores - Demands.ColonySilver(colony)} silver of {l.price} and left the garrison at {life.garrison:F1}, expected {garrison + l.needed:F1}");
                 Sieges.TestBusyTownId = -1;
-                // Sieges off: the letter lasts the march alone, as before.
                 stored.sieges = false;
                 r.lastThreatLetterTick = FactionState.Never;
                 WorldParty second = March(foe, from, life, 400f);
@@ -3208,16 +3143,14 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// A band the colony hired never threatens its own free town: it is hired against an enemy of the colony, and a free town is never one. The hirer is made one the colony could hire
-        /// (hiring on, at peace with the colony, at war with the town's client, with a town of its own), so that the one reason left to refuse the offer is the town's client being no enemy of the colony's.
-        /// </summary>
+        /// <summary>A band the colony hired never threatens its own free town: a free town is never an enemy of the colony's, the one
+        /// reason an offer can be refused.</summary>
         private static void HireAgainstFreeTown(string c, Case x)
         {
             LivingWorldSettings stored = LivingWorldMod.Stored;
             bool setting = stored.hireWarBands;
             int kept = relationsChanged.Count;
-            // The invariant says something only with hiring on and a hirer who could hire; each way it says nothing is a problem and is logged as vacuous.
+            // Each way the invariant says nothing is a problem and is logged as vacuous.
             void Vacuous(string why) => Log.Message($"{Tag}hired-band invariant VACUOUS in '{c}': {why}");
             try
             {
@@ -3260,7 +3193,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A free town that is taken says nothing of a plunder, and no letter comes of the battle: the Lost letter of the reconcile is the one letter (and stays one).</summary>
+        /// <summary>A free town that is taken says nothing of a plunder, and no letter comes of the battle: the Lost letter of the
+        /// reconcile is the one letter (and stays one).</summary>
         private static void WarTaken()
         {
             const string c = "wars: attacked and taken";
@@ -3275,7 +3209,8 @@ namespace LivingWorld.Testing
                 int Lost() => Find.LetterStack.LettersListForReading.Count(k => k.Label.Resolve() == lost);
                 int OfWars() => Find.LetterStack.LettersListForReading.Count(k => k is ChoiceLetter_TributaryWar || k is ChoiceLetter_TributaryThreat);
                 int lostBefore = Lost(), warsBefore = OfWars();
-                // The old masters' army takes it back (reclaimed, theirs as founders); any other faction's conquers it (captured, still the client's origin).
+                // The old masters' army takes it back (reclaimed, founders); any other faction's conquers it (captured, origin stays the
+                // client's).
                 bool old = Claims.Active && foe.faction == x.old && Claims.ValidClaimant(Comp, x.old, ClientOf(r));
                 int OnTown(ChronicleEventDef d) => Comp.chronicle.entries.Count(e => e.def == d && e.worldObjectId == x.town.ID);
                 int reclaimedBefore = OnTown(LWChronicleDefOf.LW_SettlementReclaimed), capturedBefore = OnTown(LWChronicleDefOf.LW_SettlementCaptured), capturesBefore = HistoryTotals.Captures;
@@ -3317,7 +3252,8 @@ namespace LivingWorld.Testing
         private static bool takenBackQuestTagsWereNull;
         private static float takenBackGarrisonAtSave;
 
-        /// <summary>The old masters' army takes the held town back: reclaimed in the chronicle, theirs as founders (not occupied), no longer anyone's claim, and the A6 ledger reads a recapture, not a rising.</summary>
+        /// <summary>The old masters' army takes the held town back: reclaimed in the chronicle, theirs as founders (not occupied), no
+        /// longer anyone's claim, and the campaign ledger reads a recapture, not a rising.</summary>
         private static void WarTakenBack()
         {
             const string c = "wars: taken back by the old masters";
@@ -3384,10 +3320,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// A third party's army conquers a held town whose old masters have a claim on it: captured, not reclaimed, and the origin stays the client's (the claim is the old masters' to
-        /// press, not the conqueror's). The attacker is, by construction, neither the client nor the old masters.
-        /// </summary>
+        /// <summary>A third party's army conquers a held town whose old masters have a claim on it: captured, not reclaimed, and the
+        /// origin stays the client's.</summary>
         private static void WarTakenByThirdParty()
         {
             const string c = "wars: taken by a third party";
@@ -3444,7 +3378,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>After the reload: the town taken back is still its old masters', as founders, and the chronicle still says reclaimed (the A6 ledger would still read a recapture).</summary>
+        /// <summary>After the reload: the town taken back is still its old masters', as founders, and the chronicle still says
+        /// reclaimed.</summary>
         private static void TakenBackAfterReload()
         {
             if (takenBackTownId < 0) return;
@@ -3468,10 +3403,8 @@ namespace LivingWorld.Testing
             Log.Message($"{Tag}{c}: checked");
         }
 
-        /// <summary>
-        /// The hooks do nothing before the landing (history), with the setting off, and for a town that is not held: no letter, no message, nothing recorded; with them on,
-        /// the same calls do speak (the case is no empty check).
-        /// </summary>
+        /// <summary>The hooks do nothing in history, with the setting off and for a town that is not held; with them on, the same calls
+        /// do speak.</summary>
         private static void WarNoOps()
         {
             const string c = "wars: hooks are no-ops";
@@ -3497,7 +3430,6 @@ namespace LivingWorld.Testing
                     Expect(c, quiet, what + ": a letter was sent or something was recorded");
                     return quiet;
                 }
-                // A war of the free town with a neutral faction and with an enemy of the colony's: the first would be a letter, the second a message.
                 void Wars(string what)
                 {
                     Messages.Clear();
@@ -3515,7 +3447,6 @@ namespace LivingWorld.Testing
                 Wars("the setting off");
                 stored.tributaries = setting;
                 using (SimClock.History(-GenDate.TicksPerYear)) Wars("history");
-                // A band to march with, and a town of the foe's that is not held.
                 if (Foe(c, r, x.town, x.old, out FactionState foe, out CompSettlementLife from))
                 {
                     if (!PartyBudget.CanLaunchNpc()) problems.Add($"{c}: no room for a war band though the budget was raised (are the world parties off?)");
@@ -3528,13 +3459,11 @@ namespace LivingWorld.Testing
                         if (band == null) problems.Add($"{c}: no band was launched");
                         else
                         {
-                            // History: the clock runs in the past.
                             using (SimClock.History(-GenDate.TicksPerYear))
                             {
                                 Tributaries.Notify_Marching(band, life);
                                 Quiet("a band in history");
                             }
-                            // A town that is not held.
                             CompSettlementLife free = Comp.activeSettlements.FirstOrDefault(t => t.Settlement.Faction != client && t.Settlement.Faction != from.Settlement.Faction && Tributaries.HeldFor(t.Settlement) == null);
                             int all = Find.LetterStack.LettersListForReading.Count(k => k is ChoiceLetter_TributaryThreat);
                             if (free != null)
@@ -3542,7 +3471,6 @@ namespace LivingWorld.Testing
                                 Tributaries.Notify_Marching(band, free);
                                 Expect(c, Find.LetterStack.LettersListForReading.Count(k => k is ChoiceLetter_TributaryThreat) == all, "a band marching on a town that is not held sent a letter");
                             }
-                            // The outcome of a battle: nothing with the setting off or in history, and (the control) a message with both on.
                             var won = new BattleResult { attackerWon = true };
                             Faction attacker = foe.faction;
                             string plundered = "LW_TributaryAttacked_Plundered".Translate(r.townName, attacker.Name).Resolve();
@@ -3557,7 +3485,6 @@ namespace LivingWorld.Testing
                         }
                     }
                 }
-                // A war between two factions that are nobody's clients.
                 Faction a = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => FactionState.IsSimulated(f) && f != client && f != x.old && !Tributaries.WasClient(f) && f != third);
                 if (a != null)
                 {
@@ -3582,7 +3509,8 @@ namespace LivingWorld.Testing
         private static float boundaryNeeded;
         private static bool boundaryLettersChecked;
 
-        /// <summary>Just before the save: both letters open on the held town, to be answered after the load, and a letter answered already (it stays so).</summary>
+        /// <summary>Just before the save: both letters open on the held town, to be answered after the load, and a letter answered already
+        /// (it stays so).</summary>
         private static void PrepareBoundaryLetters(TributaryRecord r, Settlement s)
         {
             const string c = "wars: across the save";
@@ -3610,7 +3538,8 @@ namespace LivingWorld.Testing
             boundaryThreatEnds = o.threat.disappearAtTick;
         }
 
-        /// <summary>After the load: the letters have their ids, re-resolve and can be answered; the band is still on its way; the war is still told once.</summary>
+        /// <summary>After the load: the letters have their ids, re-resolve and can be answered; the band is still on its way; the war is
+        /// still told once.</summary>
         private static void CheckBoundaryLetters(LivingWorldComponent comp, TributaryRecord r)
         {
             const string c = "wars: across the save";
@@ -3654,7 +3583,8 @@ namespace LivingWorld.Testing
 
         private static void ThreatLetterLeaves(ChoiceLetter_TributaryThreat __instance) => answeredAtRemoval[__instance] = __instance.answered;
 
-        /// <summary>Patches the two letters' <c>Removed</c> to note whether each was answered when it left the stack. Null (and a problem in <paramref name="bad"/>): it could not be done.</summary>
+        /// <summary>Patches the two letters' <c>Removed</c> to note whether each was answered when it left the stack; null (and a problem
+        /// in <paramref name="bad"/>) when it could not be done.</summary>
         private static Harmony WatchRemoval(string c, List<string> bad)
         {
             answeredAtRemoval.Clear();
@@ -3673,7 +3603,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The preparation answers every open letter of the wars without firing its default, and takes it from the stack and the archive. Problems, by name (a fixture that could not be made is one).</summary>
+        /// <summary>The preparation answers every open letter of the wars without firing its default, and takes it from the stack and the
+        /// archive; problems by name (a fixture that could not be made is one).</summary>
         private static IEnumerable<string> PrepareWithLetters(string c, TributaryRecord held, Settlement town, Action prepare)
         {
             var bad = new List<string>();
@@ -3682,7 +3613,8 @@ namespace LivingWorld.Testing
             PutBack();
             if (o == null)
             {
-                // The fixture failed: that is the run's problem, not a skip (the preparation still happens, so that what follows has its save).
+                // The fixture failed: that is the run's problem, not a skip (the preparation still happens, so that what follows has its
+                // save).
                 bad.AddRange(problems.Skip(before));
                 problems.RemoveRange(before, problems.Count - before);
                 bad.Add($"{c}: no letters were open for the preparation to answer");
@@ -3690,7 +3622,8 @@ namespace LivingWorld.Testing
                 return bad;
             }
             int aside = Chronicle(LWChronicleDefOf.LW_TributaryAbandoned);
-            // What the letters said when they left the stack: a threat letter's own default is to be answered, so only the moment it leaves tells whether the preparation answered it first.
+            // What the letters said when they left the stack: a threat letter's own default is to be answered, so only the moment it leaves
+            // tells whether the preparation answered it first.
             Harmony watch = WatchRemoval(c, bad);
             try
             {
@@ -3714,11 +3647,8 @@ namespace LivingWorld.Testing
 
         // ---- Plan agencyremoval: the saves for tools/removal-check.sh ---------------------------------------------
 
-        /// <summary>
-        /// At the end of the run, the saves the removal check loads in a game without the mod: with nothing held (the baseline of load errors) and with a
-        /// town held through the real path, each prepared for removal and, as the "isolated fixture", not prepared (only the world parties gone, which
-        /// are expected not to load without the mod). A held town's save has a sidecar file naming the town and its client.
-        /// </summary>
+        /// <summary>End-of-run saves for tools/removal-check.sh (loaded without the mod): a nothing-held baseline and a held town, each
+        /// prepared for removal and, as "isolated fixture", not; a held town's save has a sidecar naming town and client.</summary>
         private static IEnumerable<string> RemovalSaves()
         {
             var bad = new List<string>();
@@ -3727,7 +3657,7 @@ namespace LivingWorld.Testing
                 LivingWorldComponent comp = Comp;
                 comp.RebuildIndexes(seedMissing: true);
                 foreach (WorldParty p in WorldParty.All.ToArray()) p.Destroy();
-                // v0.4 G2 (§11): the control pair carries no followup fixtures, naturally accumulated history included.
+                // The control pair carries no followup fixtures, naturally accumulated history included.
                 FollowupChecks.ClearFollowupData(comp);
                 GameDataSaveLoader.SaveGame("LW-baseline-raw");
                 LivingWorldMod.PrepareForRemoval();
@@ -3757,15 +3687,15 @@ namespace LivingWorld.Testing
                     return bad;
                 }
                 string info = $"settlement={s.ID}\nfaction={r.clientFactionId}\n";
-                info += XenoChecks.RemovalPawn(bad); // a retained pawn of a xenotype outside its faction's set, made through a town's scope (D4)
+                info += XenoChecks.RemovalPawn(bad); // a retained pawn of a xenotype outside its faction's set, made through a town's scope
                 foreach (WorldParty p in WorldParty.All.ToArray()) p.Destroy(); // none of the world's parties are in the unprepared fixture
-                // v0.4 G2 (§11): the followup fixtures ride this pair only, staged immediately before the raw save;
+                // The followup fixtures ride this pair only, staged immediately before the raw save;
                 // the preparation below must clear all four details before the prepared save is written.
                 FollowupChecks.SeedRemoval(comp);
                 GameDataSaveLoader.SaveGame("LW-removal-raw");
                 File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, "LW-removal-raw.info"), info);
-                // A tribute convoy on the road when the save is prepared: the preparation refuses while it is in transit (it has no verifiable receipt here),
-                // the convoy is delivered by its own worker once it arrives, and only then does the preparation go through and the save get written.
+                // The preparation refuses while a tribute convoy is in transit (no verifiable receipt here);
+                // the convoy is delivered by its own worker on arrival; only then can the preparation go through and the save be written.
                 Tributaries.TestRevolt = false;
                 for (int day = 0; day < Tuning.T.tributeIntervalDays; day++) Tributaries.DailyStep(comp, 1f, r);
                 Tributaries.TestRevolt = null;
@@ -3779,11 +3709,13 @@ namespace LivingWorld.Testing
                     Arrive(onRoad);
                     if (r.payments != 1 || Convoy(r) != null) bad.Add($"removal: the convoy did not deliver on arrival ({r.payments} payments, {WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Tribute && p.recordId == r.id)} convoys left)");
                 }
-                var purchases = PurchaseOrderChecks.RemovalFixture(bad); // a merchant's open order, its letters and a delivered stack (specs/orders.md, R)
+                var purchases = PurchaseOrderChecks.RemovalFixture(bad); // a merchant's open order, its letters and a delivered stack
+                // (specs/orders.md, R)
                 var invitation = BridgeChecks.InviteRemovalFixture(bad, s.Faction, out string inviteInfo);
                 // The arrivals cleanup removes map things and lords created after its snapshot. Take it after the saved invitation visit.
-                var arrivals = BridgeChecks.ArrivalRemovalFixture(bad); // a merchant party held at the colony's door, its letter in the stack and the archive (specs/arrivals.md, R)
-                bad.AddRange(PrepareWithLetters("removal", r, s, LivingWorldMod.PrepareForRemoval)); // both letters of a free town's war open
+                var arrivals = BridgeChecks.ArrivalRemovalFixture(bad); // a merchant party held at the colony's door, its letter in the
+                // stack and the archive (specs/arrivals.md, R)
+                bad.AddRange(PrepareWithLetters("removal", r, s, LivingWorldMod.PrepareForRemoval)); // free town's war: both letters open
                 bad.AddRange(purchases());
                 bad.AddRange(arrivals());
                 bad.AddRange(invitation());
@@ -3800,12 +3732,8 @@ namespace LivingWorld.Testing
             return bad;
         }
 
-        /// <summary>
-        /// The mod's own memories (every ThoughtDef of its pack) on a colonist, a second spawned pawn and a world pawn, an entry of the play log for each of its interactions, the last interaction of the two spawned pawns (a world pawn has
-        /// no interaction tracker) and an event of the mod in the history: saved as "LW-thoughts-raw", then, after the preparation, none is left
-        /// on any pawn that can be saved or in the play log, the mod's world talk has no weight for a pair of colonists any more (vanilla picks it at random for as long as the save is played) and the save "LW-thoughts" has none
-        /// (tools/removal-check.sh: it loads both without the mod, and only the first logs LW_ defs it could not load).
-        /// </summary>
+        /// <summary>The mod's own memories, play log entries, last interactions and a history event, saved as "LW-thoughts-raw", then
+        /// checked absent after the preparation in "LW-thoughts" (tools/removal-check.sh loads both without the mod).</summary>
         private static IEnumerable<string> RemovalThoughts()
         {
             var bad = new List<string>();
@@ -3834,11 +3762,13 @@ namespace LivingWorld.Testing
                 Traverse.Create(p.interactions).Field("lastInteractionDef").SetValue(ownTalk[0]);
                 if (Traverse.Create(p.interactions).Field("lastInteractionDef").GetValue<InteractionDef>() != ownTalk[0]) bad.Add($"removal thoughts: lastInteractionDef was not set on {p.LabelShort} (fixture)");
             }
-            // The mod's history events are positional in a save (DefMap), so no load error is expected from one; recorded so that the check shows it.
+            // The mod's history events are positional in a save (DefMap), so no load error is expected from one; recorded so that the check
+            // shows it.
             Faction other = Find.FactionManager.AllFactionsVisible.FirstOrDefault(f => !f.IsPlayer && !f.defeated && f.HasGoodwill && !f.def.permanentEnemy);
             if (other == null) bad.Add("removal thoughts: no faction to record a history event with (fixture)");
             else other.TryAffectGoodwillWith(Faction.OfPlayer, 1, false, false, LWHistoryDefOf.LW_SentAid);
-            // The world talk the vanilla social tick picks at random: some of it has weight before, none after (it does not look at the setting, so it checks the preparation itself).
+            // The world talk the vanilla social tick picks at random: some of it has weight before, none after (it does not look at the
+            // setting, so it checks the preparation itself).
             Dictionary<InteractionDef, float> weights = ownTalk.ToDictionary(d => d, d => d.Worker.RandomSelectionWeight(colonist, mate));
             if (!weights.Values.Any(w => w > 0f)) bad.Add("removal thoughts: no interaction of the mod has a weight before the preparation (fixture)");
             GameDataSaveLoader.SaveGame("LW-thoughts-raw");
@@ -3862,7 +3792,8 @@ namespace LivingWorld.Testing
             return bad;
         }
 
-        /// <summary>After the preparation, news from home (the one vanilla-driven path that gives a colonist a memory of the mod: the colony razes or takes a town) gives none.</summary>
+        /// <summary>After the preparation, news from home (the one vanilla-driven path that gives a colonist a memory of the mod: the
+        /// colony razes or takes a town) gives none.</summary>
         private static IEnumerable<string> RemovalGates(Pawn colonist)
         {
             var bad = new List<string>();
@@ -3886,7 +3817,8 @@ namespace LivingWorld.Testing
 
         // ---- The end ---------------------------------------------------------------------------------------------
 
-        /// <summary>Cases that must run to the end (not skip): a sparse world cannot pass with the destructive ones skipped. Ideology cases depend on the DLC and are left out.</summary>
+        /// <summary>Cases that must run to the end (not skip): a sparse world cannot pass with the destructive ones skipped; Ideology cases
+        /// depend on the DLC and are left out.</summary>
         private static readonly string[] CoreCases =
         {
             "quest waits across the save", "quest wait ends", "two maps", "failure: client stage once", "failure: after the client was made", "failure: capture stage once",
@@ -3922,16 +3854,14 @@ namespace LivingWorld.Testing
             return problems;
         }
 
-        /// <summary>
-        /// Preparing the save for removal drops what had yielded and switches the subsystem off; re-enabling reconciles first. Last, because it
-        /// takes every world party and the sim's setting with it.
-        /// </summary>
+        /// <summary>Preparing the save for removal drops what had yielded and switches the subsystem off; re-enabling reconciles first —
+        /// last, because it takes every world party and the sim's setting with it.</summary>
         private static void PrepareAndReEnable()
         {
             const string c = "prepare for removal";
             LivingWorldComponent comp = Comp;
-            // The held town is one that can reach the colony: a convoy walks only there (what the world did to the others by now is not this case's to depend on).
-            // It is picked first (PickTown goes by distance, so the nearest unused town is the likeliest to be reachable); the town that yields can be any other.
+            // A convoy walks only to a town that can reach the colony, so the held town must be one; it is picked first (PickTown goes by
+            // distance).
             Settlement t = PickTown(town => Tributaries.ColonyFor(town).reachable);
             Settlement s = t == null ? null : PickTown();
             if (s == null || t == null)
@@ -3947,11 +3877,9 @@ namespace LivingWorld.Testing
                 problems.Add($"{c}: precondition missing: no held town to prepare ({held.state})");
                 return;
             }
-            // Tribute on the road is delivered by the preparation, not lost with the parties. What a payment needs is given here, not found: the town as the
-            // other tribute cases have it (300 people, a rich client, nothing in the stores) pays in silver whatever raids, famine and wars it went through,
-            // and the party budget has the room for its convoy.
+            // Tribute on the road is delivered by the preparation, not lost with the parties: what a payment needs (300 people, a rich
+            // client, room in the party budget) is given here.
             Fund(new Case { name = c, town = t, old = Comp.FactionById(held.oldFactionId), record = held });
-            // The payment carries goods as well as silver: a surplus of food, as the other tribute cases give it.
             CompSettlementLife life = t.GetComponent<CompSettlementLife>();
             life.stock[LWDefOf.LW_Food.index] = 1.2f * life.TargetStock(LWDefOf.LW_Food) + 400f;
             int maxParties = MakeRoom(1);
@@ -3983,7 +3911,7 @@ namespace LivingWorld.Testing
             float silverOnTheRoad = convoy?.silver ?? 0f;
             if (onTheRoad)
             {
-                // A paid convoy in transit stops the preparation (it has no verifiable receipt here): the preparation refuses and the convoy stays whole...
+                // A paid convoy in transit stops the preparation: it refuses and the convoy stays whole...
                 LivingWorldMod.PrepareForRemoval();
                 Expect(c, !comp.preparedForRemoval, "the preparation prepared a save with a paid tribute convoy still on the road");
                 Expect(c, Convoy(held) == convoy && !convoy.Destroyed && held.payments == 0 && convoy.silver >= silverOnTheRoad - 0.01f,
@@ -3992,12 +3920,10 @@ namespace LivingWorld.Testing
                 Arrive(convoy);
                 Expect(c, held.payments == 1 && Convoy(held) == null, $"the convoy did not deliver on arrival ({held.payments} payments, {WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Tribute && p.recordId == held.id)} convoys left)");
             }
-            // Both letters of a free town's war are open: the preparation answers them without their defaults.
             foreach (string bad in PrepareWithLetters(c, held, t, LivingWorldMod.PrepareForRemoval)) problems.Add(bad);
             if (onTheRoad)
             {
                 Expect(c, held.payments == 1 && !WorldParty.All.Any(p => p.kind == LWPartyDefOf.LW_Tribute), $"tribute on the road was not delivered by the preparation ({held.payments} payments, {WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Tribute)} convoys left)");
-                // The goods the convoy carried arrived with its silver (the record counts silver and goods together).
                 Expect(c, held.paidTotal - paidBefore > silverOnTheRoad + 0.01f, $"the goods of the tribute on the road were not delivered by the preparation (paid {held.paidTotal - paidBefore:F1}, silver on the road {silverOnTheRoad:F1})");
             }
             Expect(c, !comp.tributaries.Contains(yielded) && comp.tributaries.Contains(held), "a yielded record survived the preparation, or a held one did not");

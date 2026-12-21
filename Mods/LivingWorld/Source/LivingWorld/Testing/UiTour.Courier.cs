@@ -36,9 +36,8 @@ namespace LivingWorld.Testing
         // a frozen control. Use an offscreen label so the measured view remains unobscured.
         private static void TimeCourierView(string view, Func<string> read, Func<string> hover, Action verify = null)
         {
-            // A software renderer can miss the repaint deadline on slow frames. Report
-            // those frames instead of failing the tour, exactly like the movement cost
-            // trace (CostTrace): timing is renderer-dependent, functional checks are not.
+            // A software renderer can miss the repaint deadline on slow frames; report those
+            // instead of failing, like CostTrace: timing is renderer-dependent, checks are not.
             string renderer = UnityEngine.SystemInfo.graphicsDeviceName ?? "";
             bool software = new[] { "llvmpipe", "lavapipe", "softpipe", "swiftshader" }
                 .Any(name => renderer.Contains(name, StringComparison.OrdinalIgnoreCase));
@@ -116,9 +115,8 @@ namespace LivingWorld.Testing
                 Array.Sort(elapsed);
                 Array.Sort(allocated);
                 Log.Message($"[LivingWorld:courier] repaint {view} n={count} ms={elapsed[100]:F6}/{elapsed[190]:F6}/{elapsed[^1]:F6} bytes={allocated[100]}/{allocated[190]}/{allocated[^1]} searches=0 draws=0");
-                // Count a breach as a tour error while still capturing the offending frame.
-                // Timing is renderer-dependent: hardware enforces it, software renderers
-                // only report. Bytes, searches and draws stay enforced everywhere.
+                // Timing is renderer-dependent (software only reports, hardware enforces);
+                // bytes, searches and draws stay enforced, and a breach counts as a tour error.
                 if (allocated[190] > 16384 || (!software && elapsed[190] > .5))
                     Log.Error("[LivingWorld:courier] repaint budget exceeded for " + view);
                 else if (software && elapsed[190] > .5)
@@ -130,11 +128,8 @@ namespace LivingWorld.Testing
             nextFrame = AwaitSamples;
         }
 
-        // A hire click launches synchronously, but an interrupted launch leaves the
-        // cancelled party tracked until the component's next reconcile pass untracks it,
-        // so For() alone cannot tell a live booking from a dead one. Wait a bounded
-        // window for a verifiable local booking, then fail loudly with the booking's
-        // true state instead of racing into the departure guard and misreporting it.
+        // An interrupted launch leaves the cancelled party tracked until the next reconcile,
+        // so wait a bounded window for a verifiable booking before failing with its true state.
         private const int LaunchWaitTicks = 60; // Under one in-game hour; the launch itself is synchronous.
 
         private static WorldParty AwaitLaunch(int recordId)
@@ -303,7 +298,7 @@ namespace LivingWorld.Testing
                     string header = "LW_Movement_Count".Translate("LW_Movement_Kind_Merchants".Translate().Resolve(), s.Count(MovementKind.Merchants)).Resolve();
                     if (i < 0 || s.Entries[i].Kind != MovementKind.Merchants || s.ShowDebug || !layer.PublicDrawn
                         || !s.Legend.VisibleRows.Contains(header)
-                        || layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == i && r.MarkerVertices > 0)) // v0.5: no public ring
+                        || layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == i && r.MarkerVertices > 0))
                         throw new InvalidOperationException("Missing courier on the public movement layer or legend, or a public ring survived the retirement");
                 });
                 return;

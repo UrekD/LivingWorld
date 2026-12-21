@@ -65,7 +65,10 @@ public static partial class UiTour
         private Rect rail, body, viewport;
         private Vector2 point;
         private bool synthetic, inside, numeric, warning, dormant, labelled, injected;
+        private Rect fieldRect;
+        private bool fieldSeen;
         private string edit;
+        private int hlProbes;
         private int stage, shown, cap, drags;
         private static void Check(bool ok, string detail)
         {
@@ -122,6 +125,8 @@ public static partial class UiTour
             a.body = inRect;
             a.viewport = new Rect(0, 0, inRect.width - 16, inRect.height - 40 - Window.CloseButSize.y);
             a.pastHistory = a.labelled = a.numeric = a.warning = a.dormant = false;
+            a.fieldSeen = false;
+            a.hlProbes = 0;
             a.rail = default;
         }
 
@@ -150,7 +155,13 @@ public static partial class UiTour
         private static void TextInput(Rect rect, ref string __result)
         {
             var a = active;
-            if (a?.inside != true || a.rail.width == 0 || a.pastHistory || a.numeric || !a.Visible(rect)) return;
+            if (a?.inside != true) return;
+            if (a.hlProbes++ < 3) Log.Message($"[LivingWorld:hl] TextInput#{a.hlProbes} rect={rect} edit={a.edit} rail={a.rail.width:0.#} numeric={a.numeric} past={a.pastHistory} vis={a.Visible(rect)} buf={a.Buffer}");
+            if (!a.fieldSeen) { a.fieldSeen = true; a.fieldRect = rect; }
+            // v0.5.1: the injection gate no longer consults pastHistory - Visible(rect) already proves the
+            // field is on-screen, and the scroll-position flag made injection order-dependent (runs 1, 22,
+            // 23: a preceding normal-shape window left the list scrolled so the flag gated '501' out).
+            if (a.rail.width == 0 || a.numeric || !a.Visible(rect)) return;
             a.numeric = true;
             if (a.edit == null) return;
             __result = a.edit;
@@ -217,14 +228,15 @@ public static partial class UiTour
         private void Advance()
         {
             bool dev = Prefs.DevMode;
-            // The numeric field's own presence is proved by the edit-injection stage below (its input only arrives through the field);
-            // requiring it in every shape window made a missed capture window fail the step.
+            // The numeric field's own presence is proved by the edit-injection stage below (its input only arrives through the field).
             Check(labelled && pastHistory && Visible(rail) && cap == (dev ? 550 : 100) && warning == dev,
                 $"{mode} stage={stage} label={labelled} end={pastHistory} slider={rail}/{cap} dev={dev} warning={warning} numeric={numeric}");
             Check(original.UnrelatedUnchanged(), "unrelated setting changed");
             if (edit != null)
             {
-                Check(injected && Buffer == edit && (edit == "" || Stored.historyYears.ToString() == edit), $"edit '{edit}' gave {Stored.historyYears} '{Buffer}'");
+                Check(injected && Buffer == edit && (edit == "" || Stored.historyYears.ToString() == edit),
+                    $"edit '{edit}' gave {Stored.historyYears} '{Buffer}' scroll={Fields.Field("settingsScroll").GetValue<Vector2>().y:0.#} " +
+                    $"seen={fieldSeen} field={fieldRect} vis={fieldSeen && Visible(fieldRect)} rail={rail.width:0.#} past={pastHistory} numeric={numeric}");
                 edit = null;
                 injected = false;
             }

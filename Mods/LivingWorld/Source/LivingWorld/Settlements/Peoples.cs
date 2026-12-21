@@ -10,7 +10,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// The peoples map (Biotech only, specs/dlc-d4-exec.md). Each simulated town keeps a mix of xenotypes (<see cref="CompSettlementLife.xenoKeys"/>: xenotype
+    /// The peoples map (Biotech only). Each simulated town keeps a mix of xenotypes (<see cref="CompSettlementLife.xenoKeys"/>: xenotype
     /// defNames, shares summing to 1). It starts as what vanilla would generate for the owner's faction (<see cref="FactionSeed"/>) blended with the
     /// neighbouring factions at the border; then the owner's seed pulls it, neighbouring towns of another majority seep in, trade carries a sample of the
     /// seller's people, a conqueror's majority settles, settlers bring their home town's mix. Groups generated for a town take their xenotypes from the mix
@@ -517,7 +517,7 @@ namespace LivingWorld
 
         // ---- Faction aggregates ----
 
-        /// <summary>The faction's mix: its active towns' mixes weighted by population, worked out once per simulated day from the mixes alone (UI, D5).</summary>
+        /// <summary>The faction's mix: its active towns' mixes weighted by population, worked out once per simulated day from the mixes alone.</summary>
         public static void EnsureAggregate(FactionState fs)
         {
             if (!Dlc.Xenotypes || fs == null) return;

@@ -7,15 +7,9 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// People generated for a town are the town's people (specs/dlc-d4-exec.md): a group a war band, a trade caravan or a visit brings from the town
-    /// (<see cref="Bridge.Scope"/>) and the defenders of the town's own map (<see cref="TownMixScope.MapTown"/>) take their xenotypes from the town's mix.
-    /// Vanilla builds a dictionary of xenotype weights per call (<c>PawnGenerator.XenotypesAvailableFor</c>: the faction's set, the ideo's memes, the kind's own
-    /// set, a baseliner remainder), then weighs the options of a group maker by it and picks a pawn's xenotype from it. This postfix rewrites that dictionary in
-    /// place for a town in scope: the same total (a group maker mixing kinds keeps each kind's weight against the others), the split between peoples the town's.
-    /// Only human kinds that take the faction's xenotypes and have no set of their own are rewritten; the peoples that are no combatant are left out; a
-    /// mix with no usable people leaves vanilla's dictionary. The cost anchor keeps vanilla's cheapest combatant available (at a thousandth) when the mix has
-    /// none as cheap, so the minimum points of a group, which the raid clamp and the town maps work out without the town, never exceed what generation can
-    /// make (an empty group maker list is a vanilla error). It reads the town's existing mix and never seeds one. Biotech only (the patch does not exist without it).
+    /// People generated for a town are the town's people: a group brought from the town (<see cref="Bridge.Scope"/>) and the defenders of the town's own map
+    /// (<see cref="TownMixScope.MapTown"/>) take their xenotypes from the town's mix. This postfix rewrites vanilla's per-call xenotype weight dictionary in
+    /// place, keeping its total and cheapest-combatant anchor; Biotech only.
     /// </summary>
     [HarmonyPatch(typeof(PawnGenerator), nameof(PawnGenerator.XenotypesAvailableFor))]
     public static class Patch_PawnGenerator_XenotypesAvailableFor

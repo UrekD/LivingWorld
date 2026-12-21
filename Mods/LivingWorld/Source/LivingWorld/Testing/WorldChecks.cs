@@ -11,14 +11,14 @@ namespace LivingWorld.Testing
     public static class WorldChecks
     {
         private static string snapshot;
-        // v0.4 s13 round2 diagnosis: per-settlement garrison and per-party state at the save, diffed at the reload
-        // (test-only instrumentation for the HugsLib round-trip investigation). Round3: the baseline is taken in
-        // BeforeSaveSerialize - after every fixture's own pre-save staging - so staging is not flagged as a round-trip loss.
+        // Test-only round-trip instrumentation: the baseline is taken in BeforeSaveSerialize, after every fixture's own pre-save staging,
+        // so staging is not flagged as a loss.
         private static readonly Dictionary<int, float> garrisonAtSave = new Dictionary<int, float>();
         private static readonly Dictionary<int, string> partiesAtSave = new Dictionary<int, string>();
         private static readonly List<string> problems = new List<string>();
         private static double worstDailyMs;
         private static int slowDays;
+        private static int countedDailyTick = -1;
         private static readonly List<double> historyDaysMs = new List<double>();
 
         public static void Register()
@@ -93,17 +93,16 @@ namespace LivingWorld.Testing
                 RegisterHistoryAbortScenario();
             else
             {
-                // Fix round 2 N2: the aborted-history marker must be per game, not a session static: inject the leak
-                // before the halfway save; the loaded game must have cleared it and kept simulating.
+                // The aborted-history marker must be per game, not a session static: inject the leak before the halfway save; the loaded
+                // game must have cleared it.
                 AutoTest.BeforeSave.Add(InjectHistoryFailedLeak);
                 AutoTest.AfterReload.Add(HistoryLeakAfterReload);
                 AutoTest.Checks.Add(HistoryLeakRunChecks);
             }
         }
 
-        // ---- Fix round 3 N2/N24 (LIVINGWORLD_HISTORY_ABORT=1): a real thrown landing must mark the run failed on the
-        // component (not only the static flag) and survive the save and reload. The world is deliberately left without
-        // a landed history; the run ends as soon as the post-reload no-simulation proof is in (days >= 3). ----
+        // ---- LIVINGWORLD_HISTORY_ABORT=1: a real thrown landing must mark the run failed on the component (not only the static flag) and
+        // survive the save and reload. ----
         private static bool abortReloaded;
         private static int abortTicksAtReload = -1, abortDailyAtReload = -2;
 
@@ -116,8 +115,8 @@ namespace LivingWorld.Testing
             AutoTest.Hourly.Add(AbortNoSimProof);
         }
 
-        // v0.4 N34: every abort-assertion failure latches AutoTest.AbortAssertionsPassed, the flag Complete gates on.
-        // An unchanged daily tick alone must never force a pass over a recorded abort failure (including a leaked static).
+        // Every abort-assertion failure latches AutoTest.AbortAssertionsPassed, the flag Complete gates on; an unchanged daily tick alone
+        // must never force a pass over a recorded abort failure.
         private static void FailAbort(string problem)
         {
             AutoTest.AbortAssertionsPassed = false;
@@ -156,8 +155,7 @@ namespace LivingWorld.Testing
             if (daily != abortDailyAtReload)
                 FailAbort($"N24: the reloaded game simulated behind the abort marker (lastDailyTick {abortDailyAtReload} -> {daily})");
             else if (!AutoTest.AbortAssertionsPassed)
-                // v0.4 N34: the daily tick held, but an earlier abort assertion already failed. Never force a pass here;
-                // the recorded problem fails the run through the ordinary end-of-run checks.
+                // The daily tick held, but an earlier abort assertion already failed: never force a pass here.
                 Log.Message("[LivingWorld:test] N24 no-sim proof: the daily tick held but an abort assertion already failed; not completing as a pass, the run fails on the recorded problem");
             else
                 AutoTest.Complete($"N24 ok: the thrown landing marked the component and the marker survived the save and reload ({ticks - abortTicksAtReload} ticks, lastDailyTick {daily} unchanged)");
@@ -181,9 +179,8 @@ namespace LivingWorld.Testing
         {
             if (!historyLeakInjected) return;
             historyLeakReloaded = true;
-            // The ticks the loaded game had when the reload finished: the run check below only judges the daily tick
-            // when the game actually ticked on after the reload (a run whose budget a refused startup pause consumed
-            // during the history ends at once after the reload, with no simulation window to observe).
+            // The ticks the loaded game had when the reload finished: the daily-tick check below only judges when the game actually ticked
+            // on after the reload (a refused startup pause can end the run at once after the reload, with no window to observe).
             historyLeakTicksAtReload = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
             bool leaked = (bool)typeof(WorldHistory).GetProperty("Failed", BindingFlags.Public | BindingFlags.Static).GetValue(null, null);
             if (leaked) problems.Add("N2: WorldHistory.Failed leaked into the loaded game (FinalizeInit did not clear the static)");
@@ -199,9 +196,8 @@ namespace LivingWorld.Testing
             int ticksNow = Find.TickManager != null ? Find.TickManager.TicksGame : -1;
             if (historyLeakTicksAtReload >= 0 && ticksNow - historyLeakTicksAtReload < GenDate.TicksPerDay)
             {
-                // Less than a day of ticks happened after the reload: the run ended (e.g. a refused startup pause let
-                // the world burn the day budget during the history), so lastDailyTick could not move yet. There is no
-                // full day to judge; the cleared marker above is the proof this run can give.
+                // Less than a day of ticks happened after the reload: the run ended (a refused startup pause can burn the day budget,
+                // the world ticks during the history), so lastDailyTick could not move; the cleared marker above is this run's proof.
                 Log.Message($"[LivingWorld:test] N2: no full post-reload day to judge (ticks {historyLeakTicksAtReload} -> {ticksNow}, need {GenDate.TicksPerDay}); the cleared marker is the proof of this run");
                 yield break;
             }
@@ -258,12 +254,14 @@ namespace LivingWorld.Testing
             }
             // The DLC parts' own state, only while one is on (a run without any carries the line it always had).
             string dlc = (Dlc.Faiths ? $" faiths={FaithChecks.StateHash()}" : "") + (Dlc.Xenotypes ? $" xeno={Peoples.StateHash(c):x}" : "");
-            // Held towns: the count and each record's state in order, the factions made for them and the budget spent; each one's rate, payments made and days into the period.
+            // Held towns: the count and each record's state in order, the factions made for them and the budget spent; each one's rate,
+            // payments made and days into the period.
             string held = $"{c.tributaries.Count}:{string.Join(",", c.tributaries.Select(r => (int)r.state))}:{c.clientFactionIds.Count}:{c.clientFactionsCreated}:{string.Join(",", c.tributaries.Select(r => (int)r.rate))}:{c.tributaries.Sum(r => r.payments)}:{string.Join(",", c.tributaries.Select(r => r.accrualDays.ToString("F1")))}";
             return $"settlements={init} pop={pop:F1} garrison={gar:F1} stock={stock:F1} factions={c.factionStates.Count} traits={traits} treasury={treasury:F1} chronicle={c.chronicle.Count} scars={scars} scarSum={scarSum:F4} scarTicks={scarTicks} tributaries={held}{dlc}";
         }
 
-        /// <summary>The daily DLC line: the cost of the DLC parts in the last daily step and what they hold. Null (no line at all) while no DLC part is on.</summary>
+        /// <summary>The daily DLC line: the cost of the DLC parts in the last daily step and what they hold; null (no line at all) while no
+        /// DLC part is on.</summary>
         internal static string DlcMetrics()
         {
             if (!Dlc.Any) return null;
@@ -283,10 +281,8 @@ namespace LivingWorld.Testing
             return $"dlc ms={c.lastDlcMs:F2}{faiths}{peoples}";
         }
 
-        /// <summary>
-        /// The history lines of the DLC parts that are on, after the totals line (none while no part is on, so the golden files of runs without a DLC
-        /// are unchanged): the faith map's spread and the uprisings split by whether faith could be behind them.
-        /// </summary>
+        /// <summary>The history lines of the DLC parts that are on, after the totals line (none while no part is on, so the golden files
+        /// of runs without a DLC are unchanged).</summary>
         public static void LogDlc(LivingWorldComponent c)
         {
             if (Dlc.Xenotypes) Log.Message(PeoplesLine(c, ""));
@@ -294,17 +290,15 @@ namespace LivingWorld.Testing
             {
                 Log.Message(FaithCountsLine(c, ""));
                 Faiths.FaithCounts n = Faiths.Counts(c);
-                // Watch items: the towns that feel a faith unrest term (risen towns of another faith among them), and the size of the per-step gains (none, <.002, <.005, <.01, <.02, <.03, more).
+                // Watch items: the towns that feel a faith unrest term (risen towns of another faith among them), and the size of the
+                // per-step gains (none, <.002, <.005, <.01, <.02, <.03, more).
                 Log.Message($"[LivingWorld:history] dlc faiths unrestTowns={n.unrestTowns} meanUnrestTerm={(n.unrestTowns == 0 ? 0f : n.unrestSum / n.unrestTowns):F3} " +
                             $"stepsByDiffuseGain={Faiths.GainHistogram(Faiths.StatGainDiffuse)} stepsByTradeGain={Faiths.GainHistogram(Faiths.StatGainTrade)}");
             }
         }
 
-        /// <summary>
-        /// The faith counts line (<paramref name="at"/> empty: the final one; "year=N " the yearly ones, so the trend can be read). Spread is what the Balance
-        /// table judges; inherited is a handover's old faith (conquest, liberation, rising), which only the owner's pull wears down. The drift means are over
-        /// the world's different-faith pairs: the raw term (re-centred to −0.1 by <see cref="Faiths.PairDrift"/>) and the final drift.
-        /// </summary>
+        /// <summary>Faith counts line (<paramref name="at"/> empty: final; "year=N " the yearly ones), spread is what Balance judges,
+        /// inherited is a handover's old faith worn down only by the owner's pull, and drift means over different-faith pairs.</summary>
         private static string FaithCountsLine(LivingWorldComponent c, string at)
         {
             Faiths.FaithCounts n = Faiths.Counts(c);
@@ -315,10 +309,8 @@ namespace LivingWorld.Testing
                    $"driftPairs={driftPairs} meanRawDrift={meanRaw:F4} meanPairDrift={meanFinal:F4}";
         }
 
-        /// <summary>
-        /// The peoples line (<paramref name="at"/> empty: the final one; "year=N " the yearly ones). Under its own tag, never under the history tag the golden
-        /// comparison reads. Reads only (it may compute faction seeds, which is arithmetic inside a pushed random state).
-        /// </summary>
+        /// <summary>The peoples line (<paramref name="at"/> empty: the final one; "year=N " the yearly ones), under its own tag the
+        /// golden comparison never reads; reads only — computing faction seeds is arithmetic inside a pushed random state.</summary>
         private static string PeoplesLine(LivingWorldComponent c, string at)
         {
             Peoples.PeopleCounts n = Peoples.Counts(c);
@@ -330,7 +322,8 @@ namespace LivingWorld.Testing
         /// <summary>Yearly line during history generation (long-run balance).</summary>
         public static void LogYear(int year)
         {
-            // A history of centuries logs far more than the game's 1000 messages: the count starts over each year, or the result line would be dropped.
+            // A history of centuries logs far more than the game's 1000 messages: the count starts over each year, or the result line would
+            // be dropped.
             if (AutoTest.Plan is "history-long" or "history-start") Log.ResetMessageCount();
             historyDaysMs.Add(LivingWorldComponent.Instance.lastDailyMs);
             LivingWorldComponent c = LivingWorldComponent.Instance;
@@ -396,7 +389,6 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:history] year={year} {Metrics()} factionsAlive={alive} activeWars={wars} ruins={Find.WorldObjects.DestroyedSettlements.Count} " +
                         $"pairs hostile/neutral/ally={hostile}/{neutral}/{ally} avgGoodwill={(pairs == 0 ? 0 : gw / pairs):F0} parties={WorldParty.All.Count} " +
                         $"settled={Expansion.StatSettled} settleRejected={Expansion.StatSettleRejected} {Territory.Summary()} {Roads.Summary()}");
-            // The politics balance line (own tag, so it stays out of the goldens): declared wars and formed alliances so far (Chronicle), the pairs at year end.
             // Both war-start defs count, so the metric does not drop when a start names no declarer (the field stays `wars=`).
             Log.Message($"[LivingWorld:politics] year={year} wars={c.chronicle.entries.Count(e => e.defName is "LW_WarDeclared" or "LW_WarBegan")} alliances={c.chronicle.entries.Count(e => e.defName == "LW_AllianceFormed")} " +
                         $"hostile={hostile} ally={ally} pairs={pairs} avgGoodwill={(pairs == 0 ? 0f : gw / pairs):F1} alive={alive}");
@@ -405,7 +397,8 @@ namespace LivingWorld.Testing
             if (!Tuning.Inert && (year % 10 == 9 || year == 0)) Log.Message(DeepYearLine(c, year));
         }
 
-        /// <summary>Some living faction could lose its last town now by the per-kind rule (the long history's precondition for expecting a fall).</summary>
+        /// <summary>Some living faction could lose its last town now by the per-kind rule (the long history's precondition for expecting a
+        /// fall).</summary>
         private static bool FallEligible(LivingWorldComponent c)
         {
             foreach (FactionState fs in c.livingStates)
@@ -413,7 +406,6 @@ namespace LivingWorld.Testing
             return false;
         }
 
-        /// <summary>Deep history's balance line (not in the inert run): falls, ruler deaths, the biggest faction's share of towns, tech changes, eras, legends.</summary>
         internal static string DeepYearLine(LivingWorldComponent c, int year)
         {
             int towns = c.activeSettlements.Count, top = 0, living = 0, bonus = 0, dark = 0;
@@ -435,10 +427,8 @@ namespace LivingWorld.Testing
                    $"legends={c.legends.Count} era={c.eraBand} floorRefused={WorldHistory.StatFloorRefused}";
         }
 
-        /// <summary>
-        /// The final history line: the counts the balance targets of the DLC steps compare against the golden files (specs/dlc.md, D0). Printed
-        /// last of the history lines; later steps append their own lines, this one stays as it is.
-        /// </summary>
+        /// <summary>The final history line: the counts the balance targets of the DLC steps compare against the golden files; printed
+        /// last, later steps append their own lines.</summary>
         public static void LogTotals(LivingWorldComponent c)
         {
             Log.Message($"[LivingWorld:history] totals rebellions={c.rebellions} liberations={HistoryTotals.Liberations} liberationsOccupied={HistoryTotals.LiberationsOccupied} " +
@@ -449,11 +439,21 @@ namespace LivingWorld.Testing
             LegendChecks.Landed();
         }
 
+        // lastDailyMs is runtime-only (a reload zeroes it) and a day boundary can fall before the step that
+        // completes it, so a sample counts only a step whose lastDailyTick has moved since the previous one.
+        private static void NoteDailyStep(LivingWorldComponent c)
+        {
+            if (c == null || c.lastDailyTick == countedDailyTick || c.lastDailyMs <= 0) return;
+            countedDailyTick = c.lastDailyTick;
+            if (GenDate.DaysPassed <= 1) return; // the first day's step is the cold start, not a measured day
+            if (c.lastDailyMs > worstDailyMs) worstDailyMs = c.lastDailyMs;
+            if (c.lastDailyMs > 40) slowDays++;
+        }
+
         private static string Metrics()
         {
             LivingWorldComponent c = LivingWorldComponent.Instance;
-            if (c.lastDailyMs > worstDailyMs && GenDate.DaysPassed > 1) worstDailyMs = c.lastDailyMs;
-            if (c.lastDailyMs > 40 && GenDate.DaysPassed > 1) slowDays++;
+            NoteDailyStep(c);
             float pop = 0f, pros = 0f;
             int famine = 0, n = c.activeSettlements.Count;
             var tiers = new Dictionary<string, int>();
@@ -470,7 +470,8 @@ namespace LivingWorld.Testing
             return $"world settlements={n} pop={pop:F0} prosperity={(n == 0 ? 0 : pros / n):F2} famine={famine} {string.Join(" ", t)} chronicle={c.chronicle.Count} dailyMs={c.lastDailyMs:F2}";
         }
 
-        /// <summary>The territory snapshot's cost (rebuild ms, the overlay's diff included) and the border layer's regenerations: last, full, incremental, regions touched.</summary>
+        /// <summary>The territory snapshot's cost (rebuild ms, the overlay's diff included) and the border layer's regenerations: last,
+        /// full, incremental, regions touched.</summary>
         private static string TerritoryMetrics()
         {
             if (!Territory.Ready) return null;
@@ -480,10 +481,6 @@ namespace LivingWorld.Testing
                                                                     $"syncMs={layer.LastSyncMs:F2} submeshes={layer.SubMeshCount} drawn={layer.DrawnSubMeshCount}");
         }
 
-        /// <summary>
-        /// Territory against a freshly committed snapshot (the daily one can be a day old): own tiles, no dead owners, counts,
-        /// exact once-only edge counts, surface-only queries, independence of source order, a forced capture, and the layer.
-        /// </summary>
         private static IEnumerable<string> TerritoryProblems()
         {
             var bad = new List<string>();
@@ -520,7 +517,6 @@ namespace LivingWorld.Testing
             if (dead > 0) bad.Add($"territory: {dead} tiles owned by a destroyed source");
             if (sum != snap.claimedCount) bad.Add($"territory: counts sum to {sum}, {snap.claimedCount} tiles claimed");
             BorderProblems(bad, snap, "fresh");
-            // Layer-local tile ids: the same number on another layer, past the end and the invalid tile own nothing.
             if (snap.claimedCount > 0)
             {
                 int id = snap.Claimed[0];
@@ -530,7 +526,6 @@ namespace LivingWorld.Testing
             }
             if (Territory.OwnerOf(new PlanetTile(surface.TilesCount, surface)) != null || Territory.OwnerOf(PlanetTile.Invalid) != null || Territory.FactionOf(new PlanetTile(-5, surface)) != null)
                 bad.Add("territory: out-of-bounds tile has an owner");
-            // The result must not depend on the order sources are listed in.
             var byTile = new Dictionary<int, int>();
             foreach (int t in snap.Claimed) byTile[t] = snap.sources[snap.SourceIndexAt(t)].objectId;
             int claimedBefore = snap.claimedCount;
@@ -553,7 +548,6 @@ namespace LivingWorld.Testing
                 if (layer.Dirty) bad.Add("territory: a rebuild that changed nothing marked the layer dirty");
             }
             int baseVerts = layer?.LastVerts ?? 0, baseTris = layer?.LastTris ?? 0;
-            // A forced capture (no economy side effects): the tile's faction flips, the pair counts follow, the revision moves; then undone.
             if (!FindCapture(out Settlement victim, out Faction taker)) Log.Message("[LivingWorld:test] territory: no settlement to capture in the test");
             else
             {
@@ -583,7 +577,6 @@ namespace LivingWorld.Testing
                 }
                 if (Territory.FactionOf(victim.Tile) != owner || Territory.Revision <= rev) bad.Add("territory: undoing the capture did not restore the tile's faction");
             }
-            // The overlay: a full regeneration repeated keeps no extra meshes.
             if (layer != null)
             {
                 layer.Invalidate();
@@ -606,11 +599,8 @@ namespace LivingWorld.Testing
             return bad;
         }
 
-        /// <summary>
-        /// The layer has just been told about a new picture: regenerating what it marked (incrementally) must give the vertex and triangle
-        /// totals that a full regeneration of the same picture gives. Logs both costs and the regions touched. Returns whether the first
-        /// regeneration was a full one, and how many regions it rebuilt.
-        /// </summary>
+        /// <summary>An incremental redraw of what the layer marked must give the same vertex and triangle totals as a full regeneration;
+        /// returns whether the first regeneration was full and how many regions it rebuilt.</summary>
         internal static (bool full, int regions) IncrementalMatchesFull(List<string> bad, WorldDrawLayer_LWBorders layer, string what)
         {
             layer.RegenerateNow();
@@ -628,7 +618,8 @@ namespace LivingWorld.Testing
             return (full, regions);
         }
 
-        /// <summary>A simulated settlement that owns its tile, and another simulated faction to take it (a forced capture needs a second faction).</summary>
+        /// <summary>A simulated settlement that owns its tile, and another simulated faction to take it (a forced capture needs a second
+        /// faction).</summary>
         internal static bool FindCapture(out Settlement victim, out Faction taker)
         {
             victim = null;
@@ -654,7 +645,6 @@ namespace LivingWorld.Testing
             return borderBuf.Count;
         }
 
-        /// <summary>SharedBorder is symmetric, zero against itself, and equals an independent count of tile edges (each once).</summary>
         internal static void BorderProblems(List<string> bad, TerritorySnapshot snap, string when)
         {
             PlanetLayer surface = snap.surface;
@@ -697,7 +687,6 @@ namespace LivingWorld.Testing
             foreach (string p in problems) yield return p;
             LivingWorldComponent c = LivingWorldComponent.Instance;
             if (c.lastDailyTick < 0 && System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") != "1") yield return "daily step never ran";
-            // Every ruler has a temperament and a goal; log what they want.
             if (System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") != "1")
             {
                 var goals = new Dictionary<RulerGoalKind, int>();
@@ -741,6 +730,7 @@ namespace LivingWorld.Testing
             foreach (FactionState fs in c.factionStates)
                 if (float.IsNaN(fs.treasury) || fs.treasury < 0f) yield return $"faction {fs.Name} treasury {fs.treasury}";
             if (AutoTest.Plan == "stress") Log.Message($"[LivingWorld:test] stress: settlements {c.activeSettlements.Count}, sampled history day ms {string.Join(", ", historyDaysMs.ConvertAll(x => x.ToString("F1")))}");
+            NoteDailyStep(c); // the run's last step completes after the final day boundary
             // One slow day can be the machine (parallel test games, a GC pause); two are the code.
             if (slowDays >= 2) yield return $"daily step over budget on {slowDays} days (worst {worstDailyMs:F1} ms, budget 40)";
             Log.Message($"[LivingWorld:test] worst daily step {worstDailyMs:F2} ms");

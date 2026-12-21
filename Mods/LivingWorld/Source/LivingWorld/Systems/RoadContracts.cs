@@ -168,7 +168,7 @@ namespace LivingWorld
         // ---- Candidates ----
 
         /// <summary>
-        /// A busy pair near the colony that the NPC planner will not build now, and that is not joined by road yet (see the spec's R1; the tests run in
+        /// A busy pair near the colony that the NPC planner will not build now, and that is not joined by road yet (the tests run in
         /// the same order). Reads only: no writes, no random numbers. <paramref name="block"/> is why the planner would not build it, set only when this is true.
         /// </summary>
         internal static bool IsCandidate(LivingWorldComponent comp, RoadState st, long pair, Map home, float range, int now, out ContractBlock block)

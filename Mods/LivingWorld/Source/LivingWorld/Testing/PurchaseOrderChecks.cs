@@ -12,12 +12,8 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Plan "commissions", purchase orders (specs/orders.md): O1-O15 and the removal fixture R. A merchant of a town can be asked for a bundle out of the town's spare
-    /// stores; the goods are set aside in the town's stock, paid for on a later visit, and every other end gives them back. Each case starts with an empty order
-    /// list and puts back what it changed (markets, treasuries, relations, owners, settings, letters, messages, its figures and things). A case counts when it
-    /// reached its checks or skipped on a precondition its row names; any other shortfall is a problem ("fixture").
-    /// </summary>
+    /// <summary>Purchase orders: a merchant is asked for a bundle from the town's spare stores, the goods set aside and paid on a later
+    /// visit; each case restores what it changed.</summary>
     public static class PurchaseOrderChecks
     {
         internal const int CasesTotal = 15;
@@ -31,7 +27,8 @@ namespace LivingWorld.Testing
         private static readonly List<Figure> made = new List<Figure>();
         private static readonly List<Pawn> placedPawns = new List<Pawn>();
         private static readonly HashSet<int> usedTowns = new HashSet<int>(), relaxed = new HashSet<int>(), snapped = new HashSet<int>();
-        // The subcases a case reached (its required ones are named in Run) and the named skips it took; the preference entries Dispatch replaced.
+        // The subcases a case reached (its required ones are named in Run) and the named skips it took; the preference entries Dispatch
+        // replaced.
         private static readonly HashSet<string> ran = new HashSet<string>(), skipped = new HashSet<string>();
         private static readonly Dictionary<int, int?> preferredWas = new Dictionary<int, int?>();
 
@@ -68,7 +65,6 @@ namespace LivingWorld.Testing
 
         private static bool Near(float a, float b, float eps = 1e-3f) => Mathf.Abs(a - b) <= eps;
 
-        // ---- Fixtures ----------------------------------------------------------------------------------------------------
 
         private sealed class Fix
         {
@@ -83,7 +79,8 @@ namespace LivingWorld.Testing
 
         private static float Stock(Fix t, CommodityDef c) => t.life.stock[c.index];
 
-        /// <summary>A town with no merchant yet (so the case never touches a real one), reachable from the colony, whose people can make the commodity; relaxed and its market noted for putting back.</summary>
+        /// <summary>A town with no merchant yet (so the case never touches a real one), reachable from the colony, whose people can make
+        /// the commodity; relaxed and its market noted for putting back.</summary>
         private static Fix PickTown(CommodityDef need = null, Func<Fix, bool> filter = null, bool restore = true)
         {
             var open = new HashSet<int>(Comp.figures.Where(f => f.commissionDef != null).Select(f => f.factionId));
@@ -186,7 +183,8 @@ namespace LivingWorld.Testing
             return o;
         }
 
-        /// <summary>Colony silver on the map is exactly <paramref name="n"/>: the stacks lying there are forbidden for the case and a stack of n is added.</summary>
+        /// <summary>Colony silver on the map is exactly <paramref name="n"/>: the stacks lying there are forbidden for the case and a stack
+        /// of n is added.</summary>
         private static void Silver(Map m, int n)
         {
             var forbidden = new List<Thing>();
@@ -233,7 +231,8 @@ namespace LivingWorld.Testing
             foreach (object m in before) live.Add(m);
         }
 
-        /// <summary>The archive as it was: the case's letters out (the letter stack archives each letter it receives), whatever they culled back in. The snapshot goes back as it is (<c>Archive.Add</c> would cull again).</summary>
+        /// <summary>The archive as it was — the case's letters out (the stack archives each letter it receives), whatever was culled back
+        /// in — put back as it is (Archive.Add would cull again).</summary>
         private static void RestoreArchive(List<IArchivable> before)
         {
             var kept = new HashSet<IArchivable>(before);
@@ -257,7 +256,8 @@ namespace LivingWorld.Testing
             Find.WindowStack.TryRemove(d, doCloseSound: false);
         }
 
-        /// <summary>The menu option for the commodity, its action run and the confirmation it opened returned (null when there is none).</summary>
+        /// <summary>The menu option for the commodity, its action run and the confirmation it opened returned (null when there is
+        /// none).</summary>
         private static Dialog_MessageBox OpenDialog(Figure f, Fix t, CommodityDef c, out PurchaseQuote q, out FloatMenuOption option)
         {
             q = PurchaseOrders.Quote(t.life, c, t.Tech);
@@ -284,7 +284,8 @@ namespace LivingWorld.Testing
         /// <summary>A required subcase got as far as its assertions.</summary>
         private static void Ran(string sub) => ran.Add(sub);
 
-        /// <summary>A skip the spec names ("O9b: no site"): it covers the subcase it opens with and the ones whose names continue it.</summary>
+        /// <summary>A skip the spec names ("O9b: no site"): it covers the subcase it opens with and the ones whose names continue
+        /// it.</summary>
         private static void Skip(string why)
         {
             reached = true;
@@ -292,7 +293,8 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:test] purchases: SKIP {why}");
         }
 
-        /// <summary>One case: an empty order list, everything it touched put back. It counts when it reached its checks and every subcase in <paramref name="subcases"/> ran or took a named skip.</summary>
+        /// <summary>One case: an empty order list, everything it touched put back; it counts when it reached its checks and every subcase
+        /// in <paramref name="subcases"/> ran or took a named skip.</summary>
         private static void Case(string name, Action body, params string[] subcases)
         {
             List<PurchaseOrder> savedOrders = Comp.purchaseOrders;
@@ -374,7 +376,6 @@ namespace LivingWorld.Testing
             snapped.Clear();
         }
 
-        // ---- The run -----------------------------------------------------------------------------------------------------
 
         private static bool Prepared()
         {
@@ -422,7 +423,6 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:test] purchases: cases={casesDone}/{CasesTotal}, {problems.Count} problems");
         }
 
-        // ---- O1 quote ----------------------------------------------------------------------------------------------------
 
         private static string Text(string key, params NamedArgument[] args) => key.Translate(args).Resolve();
 
@@ -438,7 +438,6 @@ namespace LivingWorld.Testing
             CompSettlementLife life = t.life;
             string home = t.Town.Label;
             life.stock[components.index] = 1e6f;
-            // (a) components at Industrial.
             PurchaseQuote q = PurchaseOrders.Quote(life, components, TechLevel.Industrial);
             Expect(q.Ok && q.thing == ThingDefOf.ComponentIndustrial && q.count == 5, $"O1a: components at Industrial: {(q.Ok ? $"{q.count} {q.thing?.defName}" : q.refusal)}");
             float units = Handover.Units(ThingDefOf.ComponentIndustrial, 5, out _);
@@ -452,28 +451,24 @@ namespace LivingWorld.Testing
             made.Destroy();
             float low = 1.25f * 5 * v * factor;
             Expect(q.price >= low - 0.01f && q.price < low + 5.01f, $"O1a: price {q.price} is not within [{low:F2}, {low + 5.01f:F2}) of a Normal trader's price with the premium");
-            // (b) the premise and the production gate.
             Expect(ThingDefOf.ComponentIndustrial.techLevel == TechLevel.Undefined, $"O1b: ComponentIndustrial has tech level {ThingDefOf.ComponentIndustrial.techLevel} (the spec's premise: none)");
             PurchaseQuote neolithic = PurchaseOrders.Quote(life, components, TechLevel.Neolithic);
             string cannot = Text("LW_Purchase_CannotMake", components.label.Named("THING"), home.Named("HOME"));
             Expect(!neolithic.Ok && neolithic.refusal == cannot, $"O1b: components at Neolithic: {(neolithic.Ok ? "orderable" : neolithic.refusal)}");
             PurchaseQuote medieval = PurchaseOrders.Quote(life, components, TechLevel.Medieval);
             Expect(medieval.Ok && medieval.thing == ThingDefOf.ComponentIndustrial && medieval.count == 5, $"O1b: components at Medieval: {(medieval.Ok ? $"{medieval.count} {medieval.thing?.defName}" : medieval.refusal)}");
-            // (c) medicine and cloth.
             life.stock[medicine.index] = 1e6f;
             life.stock[textiles.index] = 1e6f;
             PurchaseQuote herbal = PurchaseOrders.Quote(life, medicine, TechLevel.Medieval), industrial = PurchaseOrders.Quote(life, medicine, TechLevel.Industrial), cloth = PurchaseOrders.Quote(life, textiles, TechLevel.Neolithic);
             Expect(herbal.Ok && herbal.thing == ThingDefOf.MedicineHerbal && herbal.count == 10, $"O1c: medicine at Medieval: {(herbal.Ok ? $"{herbal.count} {herbal.thing?.defName}" : herbal.refusal)}");
             Expect(industrial.Ok && industrial.thing == ThingDefOf.MedicineIndustrial && industrial.count == 6, $"O1c: medicine at Industrial: {(industrial.Ok ? $"{industrial.count} {industrial.thing?.defName}" : industrial.refusal)}");
             Expect(cloth.Ok && cloth.thing == ThingDefOf.Cloth && cloth.count == 40, $"O1c: textiles at Neolithic: {(cloth.Ok ? $"{cloth.count} {cloth.thing?.defName}" : cloth.refusal)}");
-            // (d) the reserve.
             float reserve = Reserve * life.TargetStock(components);
             life.stock[components.index] = reserve + units - 0.01f;
             PurchaseQuote short1 = PurchaseOrders.Quote(life, components, TechLevel.Industrial);
             Expect(!short1.Ok && short1.refusal == Text("LW_Purchase_NoSurplus", ThingDefOf.ComponentIndustrial.label.Named("THING"), home.Named("HOME")), $"O1d: a hundredth short of the reserve: {(short1.Ok ? "orderable" : short1.refusal)}");
             life.stock[components.index] = reserve + units + 0.01f;
             Expect(PurchaseOrders.Quote(life, components, TechLevel.Industrial).Ok, "O1d: a hundredth over the reserve is not orderable");
-            // (e) G: quoting and the menu change nothing and draw nothing.
             Figure f = Merchant("O1", t);
             if (f != null)
             {
@@ -487,7 +482,6 @@ namespace LivingWorld.Testing
                 Expect(life.stock.SequenceEqual(stock) && life.fame == fame && Comp.factionStates.Count == states, "O1e: quoting or the menu changed stock, fame or the factions' states");
                 Expect(RandState().Equals(rand), "O1e: quoting or the menu drew a random number");
             }
-            // (f) G: the targets are not built yet.
             float[] consumption = life.consumptionPerCapita;
             life.consumptionPerCapita = null;
             life.stock[components.index] = 1e6f;
@@ -496,7 +490,6 @@ namespace LivingWorld.Testing
             Expect(!notReady.Ok && notReady.refusal == Text("LW_Purchase_NotReady", home.Named("HOME")), $"O1f: with no consumption profile: {(notReady.Ok ? "orderable" : notReady.refusal)}");
         }
 
-        // ---- O2 gizmo ----------------------------------------------------------------------------------------------------
 
         private static List<Command_Action> OrderCommands(Pawn p)
         {
@@ -525,7 +518,6 @@ namespace LivingWorld.Testing
             List<Command_Action> cmds = OrderCommands(m.pawn);
             Expect(cmds.Count == 1 && !cmds[0].Disabled, $"O2a: {cmds.Count} order commands on a merchant on the map ({(cmds.Count == 1 ? cmds[0].disabledReason : "")})");
             Expect(cmds.Count == 1 && !cmds[0].groupable, "O2a: the command can be grouped");
-            // (b) G: nobody else gets one, nor when the setting is off.
             Pawn colonist = map.mapPawns.FreeColonistsSpawned.FirstOrDefault();
             Expect(colonist != null && OrderCommands(colonist).Count == 0, "O2b: a free colonist has an order command");
             Pawn stranger = PawnGenerator.GeneratePawn(t.Faction.RandomPawnKind(), t.Faction);
@@ -546,7 +538,6 @@ namespace LivingWorld.Testing
             Expect(OrderCommands(m.pawn).Count == 0, "O2b: the order command is shown with the figures setting off");
             Expect(PurchaseOrders.MenuOptions(m, map).Count == 0, "O2b: the menu has options with the figures setting off");
             LivingWorldMod.Stored.figures = true;
-            // (c) an open order disables it and names the goods.
             PurchaseOrder o = Placed("O2", t, m, textiles);
             if (o != null)
             {
@@ -554,7 +545,6 @@ namespace LivingWorld.Testing
                 cmds = OrderCommands(m.pawn);
                 Expect(cmds.Count == 1 && cmds[0].Disabled && cmds[0].disabledReason != null && cmds[0].disabledReason.Contains(o.thing.label), $"O2c: with an order open the command is {(cmds.Count == 1 ? (cmds[0].Disabled ? "disabled: " + cmds[0].disabledReason : "enabled") : "missing")}");
             }
-            // (d) at MaxOpen the next merchant cannot order.
             var others = new List<Figure>();
             for (int i = 0; i < MaxOpen - 1 && o != null; i++)
             {
@@ -591,7 +581,6 @@ namespace LivingWorld.Testing
                 $"O2d: a fourth merchant's command is {(cmds.Count == 1 ? (cmds[0].Disabled ? "disabled: " + cmds[0].disabledReason : "enabled") : "missing")} with {Comp.purchaseOrders.Count} orders open");
         }
 
-        // ---- O3, O4 -------------------------------------------------------------------------------------------------------
 
         private static void PlaceThroughMenu()
         {
@@ -637,7 +626,6 @@ namespace LivingWorld.Testing
             }
             Reached();
             OnMap(m);
-            // (a) the surplus is gone before the confirmation.
             Surplus(t, components);
             Dialog_MessageBox d = OpenDialog(m, t, components, out PurchaseQuote q, out _);
             if (d == null)
@@ -650,7 +638,6 @@ namespace LivingWorld.Testing
             ClearMessages();
             Confirm(d);
             Expect(Comp.purchaseOrders.Count == 0 && Stock(t, components) == stock && MessageCount() == 1, $"O4a: a confirmation at the reserve left {Comp.purchaseOrders.Count} orders, stock {Stock(t, components) - stock:+0.####;-0.####;0}, {MessageCount()} messages");
-            // (b) the price moved (fame), still orderable: stale.
             Surplus(t, components);
             t.life.fame = 0f;
             d = OpenDialog(m, t, components, out q, out _);
@@ -667,7 +654,6 @@ namespace LivingWorld.Testing
             Confirm(d);
             Expect(Comp.purchaseOrders.Count == 0 && Stock(t, components) == stock && MessageCount() == 1, $"O4b: a confirmation at another price left {Comp.purchaseOrders.Count} orders, stock {Stock(t, components) - stock:+0.####;-0.####;0}, {MessageCount()} messages");
             t.life.fame = 0f;
-            // (c) the merchant became a prisoner, was recruited, retired.
             foreach (string how in new[] { "prisoner", "recruited", "retired" })
             {
                 Fix u = PickTown(components);
@@ -704,7 +690,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- O5, O6, O7 ---------------------------------------------------------------------------------------------------
 
         private static void Delivery()
         {
@@ -745,11 +730,9 @@ namespace LivingWorld.Testing
             List<ChronicleEntry> delivered = Comp.chronicle.entries.Where(e => e.defName == "LW_PurchaseDelivered").ToList();
             Expect(delivered.Count == entries + 1 && delivered.Last().text.Contains(t.Town.Label), $"O5: {delivered.Count - entries} new delivered entries, the last '{delivered.LastOrDefault()?.text}'");
             Expect(PurchaseOrders.StatDelivered >= 1, "O5: the delivery was not counted");
-            // (b) the same letter again.
             int silver = Demands.ColonySilver(map);
             Expect(PurchaseOrders.Accept(letter), "O5b: the answered letter was not accepted a second time");
             Expect(Demands.ColonySilver(map) == silver && ThingsOf(def).Except(before).Count() == 1 && Near(Stock(t, components), afterPlacing, 1e-4f) && Near(t.fs.treasury, treasury + price, 1e-2f), "O5b: the second answer moved goods, silver, stock or the treasury");
-            // (c) no room: nothing moves, the order and the letter stay; with room it pays.
             Surplus(t, components);
             PurchaseQuote q = PurchaseOrders.Quote(t.life, components, t.Tech);
             PurchaseOrder o2 = q.Ok ? PurchaseOrders.Place(m.id, components, q.price, map) : null;
@@ -792,7 +775,6 @@ namespace LivingWorld.Testing
                 if (letter == null) Fixture("O6", "no order or letter");
                 return letter == null ? null : o;
             }
-            // (a) one silver short.
             PurchaseOrder a = Open(out ChoiceLetter_Purchase la);
             if (a == null) return;
             Silver(map, a.price - 1);
@@ -800,12 +782,10 @@ namespace LivingWorld.Testing
             int stacks = ThingsOf(a.thing).Count;
             Expect(!PurchaseOrders.Accept(la), "O6a: the order was paid with one silver short");
             Expect(Demands.ColonySilver(map) == a.price - 1 && t.fs.treasury == treasury && Stock(t, components) == stock && ThingsOf(a.thing).Count == stacks && PurchaseOrders.ById(a.id) != null, "O6a: the refused payment moved something or lost the order");
-            // (b) the merchant is gone from the map.
             Silver(map, a.price + 7);
             Leave(m);
             Expect(PurchaseOrders.Accept(la), "O6b: a letter for a merchant who left was kept");
             Expect(Demands.ColonySilver(map) == a.price + 7 && ThingsOf(a.thing).Count == stacks && PurchaseOrders.ById(a.id) != null && t.fs.treasury == treasury, "O6b: the answer with the merchant gone moved something or ended the order");
-            // (c) G: the setting off.
             OnMap(m);
             float fame = t.life.fame;
             LivingWorldMod.Stored.purchaseOrders = false;
@@ -845,7 +825,6 @@ namespace LivingWorld.Testing
             PurchaseOrders.End(a, PurchaseEnd.Declined);
             PurchaseOrders.Decline(la);
             Expect(Stock(t, components) == stock && t.life.fame == fame, $"O7a: ending or declining again moved stock {Stock(t, components) - stock:+0.####;-0.####;0} or fame {t.life.fame - fame:+0.####;-0.####;0}");
-            // (b) the old letter against a newer order of the same merchant and goods.
             Surplus(t, components);
             PurchaseQuote q = PurchaseOrders.Quote(t.life, components, t.Tech);
             PurchaseOrder b = q.Ok ? PurchaseOrders.Place(m.id, components, q.price, map) : null;
@@ -864,9 +843,9 @@ namespace LivingWorld.Testing
                 $"O7b: the old letter touched the newer order (silver {Demands.ColonySilver(map) - b.price - 7:+0;-0;0}, fame {t.life.fame - fame:+0.##;-0.##;0}, open {PurchaseOrders.ById(b.id) != null})");
         }
 
-        // ---- O8 the merchant's fate -----------------------------------------------------------------------------------------
 
-        /// <summary>A fresh merchant with an order (back in the world unless <paramref name="spawned"/>): the town, the merchant, the order and the stock before placing.</summary>
+        /// <summary>A fresh merchant with an order (back in the world unless <paramref name="spawned"/>): the town, the merchant, the order
+        /// and the stock before placing.</summary>
         private static bool Fresh(string c, bool spawned, out Fix t, out Figure m, out PurchaseOrder o, out float before, CommodityDef commodity = null)
         {
             commodity ??= textiles;
@@ -891,10 +870,8 @@ namespace LivingWorld.Testing
             if (!Fresh("O8", false, out Fix t, out Figure m, out PurchaseOrder o, out float before)) return;
             Reached();
             Ran("O8a");
-            // (a) death.
             m.pawn.Kill(null);
             Expect(PurchaseOrders.ById(o.id) == null && Near(Stock(t, textiles), before, 1e-4f), $"O8a: after the merchant's death the order is {(PurchaseOrders.ById(o.id) == null ? "ended" : "open")}, stock {Stock(t, textiles) - before:+0.####;-0.####;0} from the start");
-            // (b) prisoner, then freed.
             if (Fresh("O8b", true, out t, out m, out o, out before))
             {
                 Ran("O8b");
@@ -904,7 +881,6 @@ namespace LivingWorld.Testing
                 m.pawn.guest.SetGuestStatus(null);
                 Expect(m.status == FigureStatus.Active && Comp.purchaseOrders.Count == 0 && Stock(t, textiles) == stock, $"O8b: freed, the merchant is {m.status}, {Comp.purchaseOrders.Count} orders, stock {Stock(t, textiles) - stock:+0.####;-0.####;0}");
             }
-            // (c) retirement.
             if (Fresh("O8c", false, out t, out m, out o, out before))
             {
                 Figure heir = Careers.Retire(Comp, m);
@@ -917,7 +893,6 @@ namespace LivingWorld.Testing
                     Expect(PurchaseOrders.ForFigure(heir.id) == null, "O8c: the heir inherited the order");
                 }
             }
-            // (d) real pruning: the merchant is the figure the full list forgets.
             if (Fresh("O8d", false, out t, out m, out o, out before))
             {
                 Ran("O8d");
@@ -940,7 +915,6 @@ namespace LivingWorld.Testing
                 }
                 Expect(PurchaseOrders.ById(o.id) == null && Near(Stock(t, textiles), before, 1e-4f), $"O8d: after pruning the order is {(PurchaseOrders.ById(o.id) == null ? "ended" : "open")}, stock {Stock(t, textiles) - before:+0.####;-0.####;0} from the start");
             }
-            // (e) an older merchant of the town freed: the newer one's order is off.
             Fix te = PickTown(textiles);
             if (te == null) Fixture("O8e", "no further town (without a merchant yet) whose people can make textiles");
             Figure older = te == null ? null : Merchant("O8e", te);
@@ -970,7 +944,6 @@ namespace LivingWorld.Testing
                     }
                 }
             }
-            // (f) moved to another faction.
             if (Fresh("O8f", false, out t, out m, out o, out before))
             {
                 Faction other = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x != t.Faction && !x.IsPlayer && !x.defeated && x.def.humanlikeFaction);
@@ -990,7 +963,6 @@ namespace LivingWorld.Testing
                     }
                 }
             }
-            // (g) the figure is gone from the list.
             if (Fresh("O8g", false, out t, out m, out o, out before))
             {
                 Ran("O8g");
@@ -1007,13 +979,11 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- O9 validation --------------------------------------------------------------------------------------------------
 
         private static void Validation()
         {
             if (!Fresh("O9", false, out Fix t, out Figure m, out PurchaseOrder o, out float before)) return;
             Reached();
-            // (d) expiry, (e) a valid order survives.
             Ran("O9e");
             Ran("O9d");
             PurchaseOrders.DailyCheck(Comp);
@@ -1022,7 +992,7 @@ namespace LivingWorld.Testing
             ClearMessages();
             PurchaseOrders.DailyCheck(Comp);
             Expect(PurchaseOrders.ById(o.id) == null && Near(Stock(t, textiles), before, 1e-4f) && MessageCount() == 1, $"O9d: an expired order is {(PurchaseOrders.ById(o.id) == null ? "ended" : "open")}, stock {Stock(t, textiles) - before:+0.####;-0.####;0}, {MessageCount()} messages");
-            // (a) the town changed hands for real: to a faction other than its own (picked after the town, so it can never be the owner already).
+            // The town changes hands to a faction other than its own (picked after the town, so it can never be the owner already).
             Fix tc = PickTown(textiles, x => SettlementOps.CapitalOf(x.Faction) != x.Town && x.Faction != t.Faction);
             Figure mc = tc == null ? null : Merchant("O9a", tc);
             Faction other = tc == null ? null : Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x != tc.Faction && !x.IsPlayer && !x.defeated && x.def.humanlikeFaction && !x.def.permanentEnemy);
@@ -1048,7 +1018,6 @@ namespace LivingWorld.Testing
                     {
                         tc.Town.SetFaction(owner);
                     }
-                    // (a2) taken and given back with no check between: accepted.
                     Surplus(tc, textiles);
                     PurchaseOrder oc2 = Placed("O9a2", tc, mc, textiles);
                     if (oc2 != null)
@@ -1064,7 +1033,6 @@ namespace LivingWorld.Testing
                     }
                 }
             }
-            // (b) destroyed and founded again on the same tile.
             Fix tb = PickTown(textiles);
             if (tb == null) Fixture("O9b", "no town");
             else if (!Expansion.TryFindSite(tb.Faction, tb.Town.Tile, out PlanetTile site)) Skip("O9b: no site");
@@ -1111,7 +1079,6 @@ namespace LivingWorld.Testing
                     if (d != null && !d.Destroyed) d.Destroy();
                 }
             }
-            // (c) hostile.
             Fix th = PickTown(textiles, x => x.Faction != t.Faction);
             if (th == null) Fixture("O9c", "no further town of another faction than the first case's");
             Figure mh = th == null ? null : Merchant("O9c", th);
@@ -1140,7 +1107,6 @@ namespace LivingWorld.Testing
                     }
                 }
             }
-            // (f) defs that did not load.
             if (Fresh("O9f", false, out t, out m, out o, out before))
             {
                 Ran("O9f");
@@ -1157,7 +1123,6 @@ namespace LivingWorld.Testing
                 PurchaseOrders.DailyCheck(Comp);
                 Expect(PurchaseOrders.ById(o.id) == null && Stock(t, textiles) == after && AutoTest.ErrorCount == errors, $"O9f: an order with no commodity is {(PurchaseOrders.ById(o.id) == null ? "ended" : "open")}, stock {Stock(t, textiles) - after:+0.####;-0.####;0}, errors {AutoTest.ErrorCount - errors}");
             }
-            // (h) an expired order's letter, paid: the order lapses and nothing moves.
             if (Fresh("O9h", false, out t, out m, out o, out before))
             {
                 ChoiceLetter_Purchase letter = Visit(m, t, o);
@@ -1174,7 +1139,6 @@ namespace LivingWorld.Testing
                         $"O9h: paying an expired order: answered {answered}, order {(PurchaseOrders.ById(o.id) == null ? "ended" : "open")}, silver {Demands.ColonySilver(map) - o.price - 7:+0;-0;0}, stock {Stock(t, textiles) - before:+0.####;-0.####;0}, treasury {t.fs.treasury - treasury:+0.##;-0.##;0}, stacks {ThingsOf(o.thing).Count - stacks:+0;-0;0}");
                 }
             }
-            // (g) a missing list.
             Ran("O9g");
             List<PurchaseOrder> list = Comp.purchaseOrders;
             Comp.purchaseOrders = null;
@@ -1194,7 +1158,6 @@ namespace LivingWorld.Testing
             return sum;
         }
 
-        // ---- O10 routing, O11 the real arrival --------------------------------------------------------------------------------
 
         private sealed class Route
         {
@@ -1202,7 +1165,8 @@ namespace LivingWorld.Testing
             public int seed;
         }
 
-        /// <summary>A town of a faction that can send caravans, outside the five nearest or one the draw does not pick under a seed; null with the reason.</summary>
+        /// <summary>A town of a faction that can send caravans, outside the five nearest or one the draw does not pick under a seed; null
+        /// with the reason.</summary>
         private static Route FindRoute(out string skip)
         {
             skip = null;
@@ -1268,11 +1232,9 @@ namespace LivingWorld.Testing
             PurchaseOrder o = Placed("O10", t, m, textiles);
             if (o == null) return;
             Leave(m);
-            // (a) the ordering town is the origin.
             int routed = PurchaseOrders.StatRouted;
             Settlement origin = PurchaseOrders.OriginFor(t.Faction, map);
             Expect(origin == t.Town && PurchaseOrders.StatRouted == routed + 1, $"O10a: the origin for the faction is {origin?.Label ?? "none"} (routed +{PurchaseOrders.StatRouted - routed})");
-            // (b) G: nothing, or another town's, in the other cases.
             OnMap(m);
             Expect(PurchaseOrders.OriginFor(t.Faction, map) == null, "O10b: a merchant on the map still routes a caravan");
             Leave(m);
@@ -1283,7 +1245,6 @@ namespace LivingWorld.Testing
             LivingWorldMod.Stored.purchaseOrders = true;
             Comp.purchaseOrders.Clear();
             Expect(PurchaseOrders.OriginFor(t.Faction, map) == null, "O10b: with no order a caravan is routed");
-            // (c) through the real dispatch.
             Route r = FindRoute(out string skip);
             if (r == null)
             {
@@ -1356,7 +1317,6 @@ namespace LivingWorld.Testing
             {
                 CleanArrival(party, m, lord);
             }
-            // (b) G: a merchant who is not on the map (a shuttle passenger) gets no letter.
             Fix t2 = PickTown(textiles);
             if (t2 == null) Fixture("O11b", "no further town (without a merchant yet) whose people can make textiles");
             Figure m2 = t2 == null ? null : Merchant("O11b", t2);
@@ -1370,7 +1330,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- O15 the vanilla caravan ------------------------------------------------------------------------------------------
 
         private static void VanillaArrival()
         {
@@ -1389,11 +1348,13 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A caravan trader kind of the faction that needs no permit and no ideology (vanilla draws one by commonality and fails when none is left).</summary>
+        /// <summary>A caravan trader kind of the faction that needs no permit and no ideology (vanilla draws one by commonality and fails
+        /// when none is left).</summary>
         private static TraderKindDef Kind(Faction f) =>
             f.def.caravanTraderKinds.FirstOrDefault(k => k.permitRequiredForTrading == null && k.category != "Slaver" && (k.faction == null || k.faction == f.def) && k.CalculatedCommonality > 0f);
 
-        /// <summary>No party can be made (<paramref name="noRoom"/>), so the faction's TraderCaravanArrival arrives the vanilla way, from a town that is not the nearest: it still brings the ordering town's merchant, once.</summary>
+        /// <summary>No party can be made (<paramref name="noRoom"/>), so the faction's TraderCaravanArrival arrives the vanilla way, from a
+        /// town that is not the nearest: it still brings the ordering town's merchant, once.</summary>
         private static void VanillaArrivalOnce(string sub, Action noRoom)
         {
             Fix t = PickTown(textiles, x => Kind(x.Faction) != null && Bridge.NearestSettlement(x.Faction, map.Tile) != x.Town);
@@ -1412,8 +1373,8 @@ namespace LivingWorld.Testing
             Ran(sub);
             Faction f = t.Faction;
             (int parties, int merchants) = (WorldParty.All.Count, Bridge.StatMerchants);
-            // A free pawn of the faction that was already in the world: the vanilla worker may reuse such a pawn (it lists reused pawns among the ones it spawned), and the cleanup below must leave it alone.
-            // Generated new (never a reused free pawn of the world, and with no relations to anyone), so the fixture owns it and may destroy it at the end.
+            // A free pawn of the faction already in the world: the vanilla worker may reuse it (it lists reused pawns among spawned ones);
+            // cleanup leaves it alone. Generated new (never reused, no relations), so the fixture owns it and may destroy it at the end.
             Pawn bystander = PawnGenerator.GeneratePawn(new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
             if (!Find.WorldPawns.Contains(bystander)) Find.WorldPawns.PassToWorld(bystander);
             var worldBefore = new HashSet<Pawn>(Find.WorldPawns.AllPawnsAliveOrDead) { m.pawn };
@@ -1450,10 +1411,12 @@ namespace LivingWorld.Testing
             }
             finally
             {
-                // The vanilla worker itself may take a pre-existing pawn out of the world (not the cleanup's doing): only a pawn the cleanup lost is a failure.
+                // The vanilla worker itself may take a pre-existing pawn out of the world (not the cleanup's doing): only a pawn the
+                // cleanup lost is a failure.
                 HashSet<Pawn> goneBefore = aliveBefore.Where(Gone).ToHashSet();
                 foreach (Lord l in made) CleanArrival(null, m, l, worldBefore);
-                // Only what the arrival made goes: a pawn that was in the world before it (reused by the worker) is put back, not destroyed.
+                // Only what the arrival made goes: a pawn that was in the world before it (reused by the worker) is put back, not
+                // destroyed.
                 foreach (Pawn p in parms.storeGeneratedNeutralPawns.Concat(Find.WorldPawns.AllPawnsAliveOrDead).Distinct().ToList())
                     Discard(p, worldBefore);
                 Comp.contexts.RemoveAll(c => !contextsBefore.Contains(c));
@@ -1463,7 +1426,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Destroys <paramref name="p"/> unless it existed before (<paramref name="before"/>); a pre-existing pawn is sent back to the world pawns.</summary>
+        /// <summary>Destroys <paramref name="p"/> unless it existed before (<paramref name="before"/>); a pre-existing pawn is sent back to
+        /// the world pawns.</summary>
         private static void Discard(Pawn p, HashSet<Pawn> before)
         {
             if (p.Destroyed || p.Discarded) return;
@@ -1495,7 +1459,6 @@ namespace LivingWorld.Testing
             if (lord != null) Comp.contexts.RemoveAll(c => c.lordId == lord.loadID);
         }
 
-        // ---- O13, O14 ---------------------------------------------------------------------------------------------------------
 
         private static void OffAndRemoval()
         {
@@ -1512,14 +1475,12 @@ namespace LivingWorld.Testing
             PurchaseOrder o = Placed("O13", t, m, textiles);
             if (o == null) return;
             Ran("O13a");
-            // (a) the setting off.
             LivingWorldMod.Stored.purchaseOrders = false;
             PurchaseOrders.Notify_MerchantOnMap(m, t.Town, map);
             Expect(PurchaseLetters(o.id).Count == 0, "O13a: a merchant on the map sent a letter with the setting off");
             PurchaseOrders.DailyCheck(Comp);
             Expect(PurchaseOrders.ById(o.id) == null && Near(Stock(t, textiles), before, 1e-4f), $"O13a: the daily check with the setting off left the order {(PurchaseOrders.ById(o.id) == null ? "ended" : "open")}, stock {Stock(t, textiles) - before:+0.####;-0.####;0}");
             LivingWorldMod.Stored.purchaseOrders = true;
-            // (b) preparing for removal.
             Fix u = PickTown(textiles);
             if (u == null) Fixture("O13b", "no further town (without a merchant yet) whose people can make textiles");
             Figure n = u == null ? null : Merchant("O13b", u);
@@ -1570,7 +1531,6 @@ namespace LivingWorld.Testing
             Expect(pane != null && pane.Contains(line), $"O14: the merchant's inspect pane lacks '{line}'");
             string townLine = Text("LW_Inspect_TownPurchase", m.name.Named("NAME"), o.count.Named("COUNT"), o.thing.label.Named("THING"));
             Expect((t.life.CompInspectStringExtra() ?? "").Contains(townLine), $"O14: the town's inspect string lacks '{townLine}'");
-            // Off, and after the end: none.
             LivingWorldMod.Stored.purchaseOrders = false;
             Expect(!OpenMatters.Build(now).Any(x => x.kind == MatterKind.Purchase) && !(PawnInspect.ExtraLines(m.pawn) ?? "").Contains(line) && !(t.life.CompInspectStringExtra() ?? "").Contains(townLine), "O14: the setting off still shows the order");
             LivingWorldMod.Stored.purchaseOrders = true;
@@ -1578,7 +1538,6 @@ namespace LivingWorld.Testing
             Expect(!OpenMatters.Build(now).Any(x => x.kind == MatterKind.Purchase) && !(PawnInspect.ExtraLines(m.pawn) ?? "").Contains(line) && !(t.life.CompInspectStringExtra() ?? "").Contains(townLine), "O14: an ended order is still shown");
         }
 
-        // ---- O12 across the save -----------------------------------------------------------------------------------------------
 
         private struct Saved
         {
@@ -1587,7 +1546,8 @@ namespace LivingWorld.Testing
             public float units;
         }
 
-        /// <summary>A town of fixture O12 by id (the objects do not outlive the reload): what the fixture's surplus added to its textile stock, what its order holds, the stock when saved.</summary>
+        /// <summary>A town of fixture O12 by id (the objects do not outlive the reload): what the fixture's surplus added to its textile
+        /// stock, what its order holds, the stock when saved.</summary>
         private sealed class AcrossTown
         {
             public int id;
@@ -1652,7 +1612,8 @@ namespace LivingWorld.Testing
             (float wasX, float wasY) = (Stock(tx, textiles), Stock(ty, textiles));
             Surplus(tx, textiles);
             Surplus(ty, textiles);
-            // Neither town is snapshotted (it is saved with the fixture's stock), so what the surplus added is kept for taking out again after the reload.
+            // Neither town is snapshotted (it is saved with the fixture's stock), so what the surplus added is kept for taking out again
+            // after the reload.
             acrossTowns.Add(new AcrossTown { id = tx.Town.ID, surplus = wasX - Stock(tx, textiles) });
             acrossTowns.Add(new AcrossTown { id = ty.Town.ID, surplus = wasY - Stock(ty, textiles) });
             PurchaseOrder ox = Placed("O12", tx, fx, textiles), oy = Placed("O12", ty, fy, textiles);
@@ -1690,11 +1651,8 @@ namespace LivingWorld.Testing
 
         private static void RestoreSetting() => LivingWorldMod.Stored.purchaseOrders = settingWas;
 
-        /// <summary>
-        /// Everything fixture O12 left (also after a setup that stopped half way, and after the reload): the open orders ended (their units go back), the purchase letters out,
-        /// the merchants' figures forgotten and their pawns back in the world whether or not this run spawned them, what was delivered removed, the textile stock of
-        /// both towns without what the surplus added, the setting as it was.
-        /// </summary>
+        /// <summary>Everything fixture O12 left, also after a half-way setup and the reload: orders ended, letters out, figures
+        /// forgotten, pawns back, surplus taken out, setting as it was.</summary>
         private static void Unwind(HashSet<Thing> thingsBefore)
         {
             LivingWorldComponent comp = Comp;
@@ -1730,10 +1688,8 @@ namespace LivingWorld.Testing
             Expect(pawns.All(p => !p.Spawned), "O12: a fixture pawn is still on the map after the cleanup");
         }
 
-        /// <summary>
-        /// The surplus fixture O12 added to each town's textile stock comes out again. <paramref name="check"/>: the stock first matches what was saved plus the units its order took,
-        /// and afterwards is that less the surplus (floored at nothing, as the stock is), so the towns are where the fixture found them apart from the days that passed.
-        /// </summary>
+        /// <summary>The surplus the fixture added to each town's textile stock comes out again; the stock ends where the fixture found it
+        /// apart from the days that passed.</summary>
         private static void TakeSurplusOut(bool check)
         {
             foreach (AcrossTown a in acrossTowns)
@@ -1820,12 +1776,9 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- R: the removal fixture -------------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// Before the real preparation for removal: a delivered stack on the map, a merchant standing there with an open order, a live delivery letter and an archived
-        /// one. The returned check runs after it: the town has its units back once, no record and no purchase letter is left, the order command is gone, the stack stays.
-        /// </summary>
+        /// <summary>Before the real removal prep: a delivered stack, a merchant with an open order, a live and an archived letter; the
+        /// returned check runs after the prep.</summary>
         public static Func<IEnumerable<string>> RemovalFixture(List<string> bad)
         {
             var none = new List<string>();

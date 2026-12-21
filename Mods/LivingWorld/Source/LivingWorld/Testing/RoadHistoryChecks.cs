@@ -12,13 +12,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// v0.4 followups F (specs/v04-plan.md §7): the dated road history. F01 drives the recording rules through real
-    /// deliveries (instant and moving, a capture in transit, robbery on both legs, a history generation and the roads
-    /// switch); F02 drives the storage side (admission, window, caps, lost endpoints, the save round trip and saturation);
-    /// Organic reads the evidence the run itself produced. Like the other plans it builds its own fixture and gives back
-    /// everything it changed.
-    /// </summary>
+    /// <summary>The dated road history: F01 drives the recording rules through real deliveries, F02 the storage side, Organic reads the
+    /// evidence the run itself produced.</summary>
     internal static class RoadHistoryChecks
     {
         private const string T = "[LivingWorld:test] roadshist ";
@@ -27,9 +22,8 @@ namespace LivingWorld.Testing
         private static int cases;
         private static bool ran;
 
-        // v0.4 R1: the organic evidence the run itself produced, read while the run is live. The end-of-run checks may
-        // discard it on purpose (LivingWorldMod.PrepareForRemoval clears the dated history with its index, and the window
-        // prunes), so the last daily reading is the record Organic judges when the live state no longer carries rows.
+        // End-of-run checks may discard the history on purpose (PrepareForRemoval, the window), so the last daily reading is the record
+        // Organic judges.
         private static int seenRows, seenArrivals;
         private static double seenUnits;
         private static bool seenAny;
@@ -49,9 +43,8 @@ namespace LivingWorld.Testing
 
         private static void Expect(List<string> bad, string id, bool ok, string message)
         {
-            // v0.4 review 26: persist immediately — a late SKIP can no longer lose the failures collected before it.
-            // Both sinks are needed only for the Case path: the shared problems list is the record for the Case runner
-            // (which ignores the returned list) and Finish. The Organic Checks consumer writes to its returned list alone (v0.4 N14).
+            // Both sinks: the shared list is the record for the Case runner and Finish; the Organic consumer reads the returned list
+            // alone.
             if (!ok) { problems.Add($"{id}: {message}"); bad.Add($"{id}: {message}"); }
         }
 
@@ -92,8 +85,6 @@ namespace LivingWorld.Testing
         {
             return problems;
         }
-
-        // ---- The fixture (the FollowupChecks pattern) -------------------------------------------------------------
 
         private static List<PlanetTile> Pool(int count)
         {
@@ -164,8 +155,6 @@ namespace LivingWorld.Testing
             st.RebuildHistoryIndex();
         }
 
-        // ---- The runner ----------------------------------------------------------------------------------------------
-
         private static void Run()
         {
             ran = true;
@@ -202,7 +191,6 @@ namespace LivingWorld.Testing
             Log.Message($"{T}cases done: {cases}, skipped: {casesSkipped}, failed: {casesFailed}, problems: {problems.Count}");
         }
 
-        // v0.4 review 26: per-case witnesses before the aggregate report.
         private static int casesSkipped, casesFailed;
 
         private static void Case(string id, Func<List<string>> body)
@@ -262,8 +250,6 @@ namespace LivingWorld.Testing
 
         private static readonly FieldInfo MessagesField = AccessTools.Field(typeof(Messages), "liveMessages");
 
-        // ---- F01: the recording rules ------------------------------------------------------------------------------
-
         private static List<string> F01()
         {
             var bad = new List<string>();
@@ -274,11 +260,8 @@ namespace LivingWorld.Testing
             s.worldParties = true;
             s.banditCamps = false;
 
-            // Fixture precondition (v0.4 round 2, lane F): the buyer must be at peace with the seller. A hostile buyer
-            // turns every moving merchant back at its tile (PartyWorker_Merchants.ArrivedAtDestination unloads only a
-            // non-hostile destination), so no moving delivery would ever be recorded. When the world's first two
-            // simulated factions are at war, the case trades with the first simulated faction at peace with facA
-            // instead; the suite's facA/facB pair is left untouched.
+            // The buyer must be at peace with the seller: a hostile buyer turns every moving merchant back
+            // (ArrivedAtDestination unloads only a non-hostile destination), so no moving delivery would record.
             Faction buyer = facB;
             if (facA.HostileTo(facB))
             {
@@ -308,7 +291,6 @@ namespace LivingWorld.Testing
             long pair = Roads.PairKey(a.Settlement.ID, b.Settlement.ID);
             int today = RoadHistory.DayOf(SimClock.TicksAbs);
 
-            // Snapshots of everything the case touches.
             List<RoadDay> rowsBefore = CopyRows(st);
             int versionBefore = st.historyVersion;
             float trafficBefore = st.traffic.TryGetValue(pair, out float t0) ? t0 : 0f;
@@ -331,7 +313,6 @@ namespace LivingWorld.Testing
 
             try
             {
-                // 1) An instant delivery (the peaceful ceiling sits below the live count) records the raw units, no arrival.
                 s.maxParties = 0; // the ceiling is at or below zero: Send delivers at once whatever the live count
                 a.stock[good.index] += 50f;
                 RoadDay before = Row();
@@ -346,7 +327,6 @@ namespace LivingWorld.Testing
                 Expect(bad, "F01", Math.Abs((st.traffic.TryGetValue(pair, out float t1) ? t1 : 0f) - (trafficBefore + 7f)) < 1e-3f, "the instant delivery changed the traffic");
                 StockBack();
 
-                // 2) A moving delivery adds its units to the same row and exactly one arrival for the whole unload.
                 s.maxParties = WorldParty.All.Count + 30; // the ceiling is above the live count: Send launches
                 a.stock[good.index] += 50f;
                 RoadDay preMoving = Row();
@@ -368,9 +348,8 @@ namespace LivingWorld.Testing
                 Expect(bad, "F01", moving != null && moving.arrivals == preArrivals + 1, $"the unload recorded {moving?.arrivals.ToString() ?? "none"} arrivals, not {preArrivals} + 1");
                 p.Destroy();
 
-                // 3) A seller lost in transit (v0.4 review 22): the merchant leaves under the prior owner and the town is
-                //    captured before it unloads, so the party has no owned origin any more. The delivery still reaches the
-                //    buyer's stock, but the pair gains no units and no arrival for it, and the earlier observations stay.
+                // A seller lost in transit: the merchant leaves under the prior owner and the town is captured before
+                // it unloads, so the pair gains no units and no arrival for it, though the goods reach the buyer.
                 FactionState fsB = comp.StateFor(buyer);
                 float techProgress = fsB.techProgress;
                 int techBonus = fsB.techBonus, goalProgress = fsB.goalProgress;
@@ -391,9 +370,7 @@ namespace LivingWorld.Testing
                 int capBeforeArrivals = capBefore != null ? capBefore.arrivals : -1;
                 if (!March(p3, b.Settlement.Tile)) throw new Skip("the merchant lost in transit could not march to the buyer");
                 today = RoadHistory.DayOf(SimClock.TicksAbs); // the march may have crossed midnight
-                // No "Returning" here: a merchant whose origin changed hands has no home to turn back to (ReturnTown is its
-                // owned origin), so it disbands at the buyer after unloading. What matters is that it unloaded and that the
-                // pair heard nothing about it.
+                // No "Returning": a merchant whose origin changed hands has no home to turn back to, so it disbands at the buyer.
                 Expect(bad, "F01", p3.OwnedOrigin == null, "the merchant still owns an origin after the capture");
                 Expect(bad, "F01", p3.cargo.All(c => c <= 0f), "the merchant lost in transit still carries cargo");
                 RoadDay capAfter = Row();
@@ -403,7 +380,6 @@ namespace LivingWorld.Testing
                 Expect(bad, "F01", Math.Abs(b.stock[good.index] - (stockB[good.index] + 7f + 5f)) < 1e-3f, "the delivery of the lost seller did not reach the buyer's stock");
                 if (!p3.Destroyed) p3.Destroy();
 
-                // A send from the captured town: same pair (ids preserved), counted once, no second attribution.
                 s.maxParties = WorldParty.All.Count + 8; // pinned: the send delivers at once regardless of the live count
                 a.stock[good.index] += 50f;
                 RoadDay capSendBefore = Row();
@@ -414,7 +390,6 @@ namespace LivingWorld.Testing
                 Expect(bad, "F01", capSendAfter != null && capSendBefore != null
                     && Math.Abs(capSendAfter.units - (capSendUnits + 4d)) < 1e-4 && capSendAfter.arrivals == capSendArrivals,
                     "the captured-town send did not count once against the unchanged pair");
-                // Give the capture back.
                 a.Settlement.SetFaction(facA);
                 lifeA.unrest = unrest;
                 lifeA.prosperity = prosperity;
@@ -428,8 +403,7 @@ namespace LivingWorld.Testing
                 foreach (CompSettlementLife life in fsB.settlements) SettlementEconomy.RecomputeProfile(life);
                 StockBack();
 
-                // 4) Robbery cannot undo a delivery: an outbound band disbands the party, a returning one walks on.
-                //    p4 marches while the camps are still off (the setting gates TryAmbush); then the camp sets up.
+                // p4 marches while the camps are still off (the setting gates TryAmbush); then the camp sets up.
                 WorldParty p4 = Merchants(a.Settlement, b.Settlement, facA);
                 p4.cargo[good.index] = 7f;
                 if (!March(p4, b.Settlement.Tile)) throw new Skip("the merchant could not march to the buyer");
@@ -483,7 +457,6 @@ namespace LivingWorld.Testing
                 camp.Destroy();
                 s.banditCamps = false;
 
-                // 5) A history generation records nothing.
                 s.maxParties = 0; // pinned: the instant path reaches the guard directly
                 RoadDay histBefore = Row();
                 double histUnits = histBefore != null ? histBefore.units : double.NaN;
@@ -499,7 +472,6 @@ namespace LivingWorld.Testing
                     "a history generation recorded a delivery");
                 StockBack();
 
-                // 6) The roads switch stays out of the history.
                 s.roads = false;
                 s.maxParties = 0; // pinned: the send delivers at once whatever the live count
                 a.stock[good.index] += 50f;
@@ -513,7 +485,6 @@ namespace LivingWorld.Testing
                 s.roads = true;
                 StockBack();
 
-                // Planning stays untouched: no route or backoff was claimed by the recording.
                 Expect(bad, "F01", st.routes.Count == routesBefore, $"the recording claimed {st.routes.Count - routesBefore} route(s)");
                 Expect(bad, "F01", st.backoff.Count == backoffBefore, $"the recording claimed {st.backoff.Count - backoffBefore} backoff(s)");
             }
@@ -532,8 +503,6 @@ namespace LivingWorld.Testing
             return bad;
         }
 
-        // ---- F02: the storage side -----------------------------------------------------------------------------------
-
         private static List<string> F02()
         {
             var bad = new List<string>();
@@ -541,8 +510,8 @@ namespace LivingWorld.Testing
             if (tiles.Count < 4) throw new Skip("not four passable tiles within the camp radius");
             RoadState st = Roads.State;
             if (st == null) throw new Skip("no road state");
-            // v0.4 X: the reader is display-gated (off by default); this case reads Lines, so it turns the display on.
-            // v0.4 N36: the assignment sits inside the try below, so a staging throw leaves the switch at its found value.
+            // The reader is display-gated (off by default): this case turns the display on.
+            // The assignment sits inside the try, so a staging throw leaves the switch at its found value.
             LivingWorldSettings s = LivingWorldMod.Settings;
             bool wasShowRoad = s.showRoadHistory;
             CompSettlementLife a = Town(tiles[0], facA, "Hist store A");
@@ -558,7 +527,6 @@ namespace LivingWorld.Testing
             try
             {
                 s.showRoadHistory = true;
-                // L1: the three most recent retained pair-days, ties by pair, zero arrivals included with the hint.
                 SetRows(st, new List<RoadDay>
                 {
                     new RoadDay { pair = pairAB, day = today, units = 5, arrivals = 0 },
@@ -579,18 +547,15 @@ namespace LivingWorld.Testing
                     Expect(bad, "L1", lines[hintIdx - 1].Contains(b.Settlement.Label), $"the hint does not follow the zero-arrival row: {lines[hintIdx - 1]}");
                     Expect(bad, "L1", lines[3].Contains(c.Settlement.Label) && lines[3].Contains(yestDate), $"the third row is not yesterday's pair-day with C: {lines[3]}");
                 }
-                // From the buyer's side the same rows are shown (either endpoint).
                 List<string> fromB = RoadHistory.Lines(st, b.Settlement, ticks).ToList();
                 Expect(bad, "L1", fromB.Count == 2, $"Lines from B returned {fromB.Count} rows, expected 2");
 
-                // L1b (fix round 2, N6): an arrival-only row (zero units, which NormalizeHistory keeps) reads "0 stock
-                // units", never "0.0000 stock units".
+                // An arrival-only row (zero units, which NormalizeHistory keeps) reads "0 stock units", never "0.0000 stock units".
                 SetRows(st, new List<RoadDay> { new RoadDay { pair = pairAB, day = today, units = 0, arrivals = 1 } });
                 lines = RoadHistory.Lines(st, a.Settlement, ticks).ToList();
                 Expect(bad, "L1b", lines.Count == 1 && lines[0].Contains("— 0 stock units") && !lines[0].Contains("0.0000"),
                     $"the arrival-only row does not read plain zero: [{string.Join(" | ", lines)}]");
 
-                // L2: the window is today plus the six days before it.
                 SetRows(st, new List<RoadDay>
                 {
                     new RoadDay { pair = pairAB, day = today - 6, units = 4, arrivals = 1 },
@@ -599,7 +564,6 @@ namespace LivingWorld.Testing
                 lines = RoadHistory.Lines(st, a.Settlement, ticks).ToList();
                 Expect(bad, "L2", lines.Count == 1 && lines[0].Contains(b.Settlement.Label), $"the window edge is wrong: {lines.Count} row(s)");
 
-                // L3: a lost endpoint is skipped; a resettled town on the same tile does not carry the row over.
                 CompSettlementLife r1 = Town(tiles[3], facA, "Hist lost R1");
                 SetRows(st, new List<RoadDay> { new RoadDay { pair = Roads.PairKey(a.Settlement.ID, r1.Settlement.ID), day = today, units = 6, arrivals = 0 } });
                 lines = RoadHistory.Lines(st, a.Settlement, ticks).ToList();
@@ -618,7 +582,6 @@ namespace LivingWorld.Testing
                 Expect(bad, "L3", lines.Count == 0, $"a resettled town carried the lost row over: {lines.Count}");
                 if (r2.Spawned) r2.Destroy();
 
-                // L4: the roads switch does not change what Lines shows.
                 SetRows(st, new List<RoadDay> { new RoadDay { pair = pairAB, day = today, units = 5, arrivals = 1 } });
                 int withRoads = RoadHistory.Lines(st, a.Settlement, ticks).Count();
                 LivingWorldMod.Settings.roads = false;
@@ -626,8 +589,6 @@ namespace LivingWorld.Testing
                 LivingWorldMod.Settings.roads = true;
                 Expect(bad, "L4", withRoads == withoutRoads && withRoads == 1, $"the roads switch changed Lines ({withRoads} vs {withoutRoads})");
 
-                // L5: admission - the day admits 128 pairs, admitted pairs continue, a later pair is dropped whole,
-                // and a write prunes the window.
                 SetRows(st, new List<RoadDay> { new RoadDay { pair = pairAB, day = today, units = 5, arrivals = 0 } });
                 for (int i = 0; i < RoadHistory.PairsPerDay - 1; i++)
                     AddRow(st, Roads.PairKey(a.Settlement.ID, 900000 + i), today, 1, 0);
@@ -643,7 +604,6 @@ namespace LivingWorld.Testing
                 RoadHistory.Note(st, pairAC, (today - 6) * GenDate.TicksPerDay + 10, 1d, 1);
                 Expect(bad, "L5", RowAt(st, pairAC, today - 6) != null, "the window edge was pruned");
 
-                // L6: the save round trip - a populated bounded xml loads sorted, capped and indexed; an old save loads empty.
                 string dir = Path.Combine(Path.GetTempPath(), "lw-roadhistory-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(dir);
                 var sb = new StringBuilder();
@@ -654,13 +614,17 @@ namespace LivingWorld.Testing
                         order.Add((today - 6 + d, 700000L + d * 128 + i, 1 + (d * 128 + i) % 9, (d + i) % 3));
                 foreach ((int day, long pair, double units, int arrivals) row in order.Shuffle())
                     sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>{row.pair}</pair><day>{row.day}</day><units>{row.units.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}</units><arrivals>{row.arrivals}</arrivals></li>");
-                // Four pairs past the cap, a duplicate pair-day and three invalid rows, all shuffled in.
                 sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>700900</pair><day>{today}</day><units>5</units><arrivals>1</arrivals></li>");
-                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>700895</pair><day>{today}</day><units>7</units><arrivals>2</arrivals></li>"); // duplicate of the last valid pair-day
-                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>700999</pair><day>{today + 1}</day><units>5</units><arrivals>1</arrivals></li>"); // future
-                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>700998</pair><day>-1</day><units>5</units><arrivals>1</arrivals></li>"); // invalid day
-                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>-1</pair><day>{today}</day><units>5</units><arrivals>1</arrivals></li>"); // invalid pair
-                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>700997</pair><day>{today - 3}</day><units>0</units><arrivals>0</arrivals></li>"); // zero units and arrivals
+                // duplicate of the last valid pair-day
+                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>700895</pair><day>{today}</day><units>7</units><arrivals>2</arrivals></li>");
+                // future
+                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>700999</pair><day>{today + 1}</day><units>5</units><arrivals>1</arrivals></li>");
+                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>700998</pair><day>-1</day><units>5</units><arrivals>1</arrivals></li>");
+                // invalid day
+                // invalid pair
+                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>-1</pair><day>{today}</day><units>5</units><arrivals>1</arrivals></li>");
+                // zero units and arrivals
+                sb.Append($"<li Class=\"LivingWorld.RoadDay\"><pair>700997</pair><day>{today - 3}</day><units>0</units><arrivals>0</arrivals></li>");
                 sb.Append("</lw_roadHistory>");
                 RoadState loaded = LoadNode<RoadState>(dir, sb.ToString());
                 Expect(bad, "L6", loaded != null && loaded.history != null, "the history did not load");
@@ -685,7 +649,6 @@ namespace LivingWorld.Testing
                     int dup = loaded.history.Count(d => d.pair == 700895 && d.day == today);
                     Expect(bad, "L6", dup == 1, $"the duplicate pair-day loaded {dup} times");
                 }
-                // The same file with the roads switch off loads the same sequence.
                 LivingWorldMod.Settings.roads = false;
                 RoadState loadedOff = LoadNode<RoadState>(dir, sb.ToString());
                 LivingWorldMod.Settings.roads = true;
@@ -702,7 +665,6 @@ namespace LivingWorld.Testing
                 RoadState old = LoadNode<RoadState>(dir, "<unusedNote>5</unusedNote>");
                 Expect(bad, "L6", old != null && old.history != null && old.history.Count == 0 && (old.historyIndex?.Count ?? -1) == 0, "an old save did not load an empty history");
 
-                // L7: saturation and the Note guards.
                 RoadState st2 = new RoadState();
                 RoadHistory.Note(st2, pairAB, ticks, double.MaxValue, 1);
                 RoadHistory.Note(st2, pairAB, ticks, double.MaxValue, 2);
@@ -716,19 +678,16 @@ namespace LivingWorld.Testing
                 RoadHistory.Note(st2, pairAB, ticks + 2 * GenDate.TicksPerDay, 5d, 1);
                 Expect(bad, "L7", st2.history.Count == 1, $"a future delivery was recorded ({st2.history.Count} rows)");
 
-                // L8: recording never claims a route.
                 Expect(bad, "L8", st.routes.Count == routesBefore, $"the storage cases claimed {st.routes.Count - routesBefore} route(s)");
             }
             finally
             {
                 SetRows(st, rowsBefore);
                 LivingWorldMod.Settings.roads = true;
-                LivingWorldMod.Settings.showRoadHistory = wasShowRoad; // v0.4 X
+                LivingWorldMod.Settings.showRoadHistory = wasShowRoad;
             }
             return bad;
         }
-
-        // ---- Organic: the evidence the run itself produced ------------------------------------------------------------
 
         private static List<string> Organic()
         {
@@ -742,8 +701,6 @@ namespace LivingWorld.Testing
             int rows = st.history.Count(d => d != null);
             double units = st.history.Where(d => d != null).Sum(d => d.units);
             int arrivals = st.history.Where(d => d != null).Sum(d => d.arrivals);
-            // v0.4 R1: judge the evidence the run produced. The live state is the record while it carries rows; once a
-            // check has discarded them on purpose (a prepared removal, the window) the last daily reading is the record.
             if (rows <= 0 && seenAny)
             {
                 Log.Message($"{T}organic: the live history is empty at the end of the run (rows {rows}, units {units:F0}, "
@@ -754,14 +711,12 @@ namespace LivingWorld.Testing
                 arrivals = seenArrivals;
             }
             Log.Message($"{T}organic: rows={rows} units={units:F0} arrivals={arrivals}");
-            // v0.4 N14: write to the returned list only — AutoTest.Evaluate consumes it and Finish would report the shared problems again.
+            // Write to the returned list only: Finish would report the shared problems again.
             if (rows <= 0) bad.Add("organic: the run left no road-history rows");
             if (units <= 0) bad.Add("organic: the run left no positive attributed volume");
             if (arrivals < 1) bad.Add("organic: the run left no actual arrival on a pair-day");
             return bad;
         }
-
-        // ---- Helpers -------------------------------------------------------------------------------------------------
 
         /// <summary>A scribe node read from a hand-written file (the RoadChecks R-T10 pattern).</summary>
         private static T LoadNode<T>(string dir, string body) where T : class, IExposable

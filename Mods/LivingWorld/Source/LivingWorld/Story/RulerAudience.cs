@@ -62,7 +62,7 @@ namespace LivingWorld
 
         public static int GiftSilver(FactionState fs) => fs.treasury < 100f ? 0 : Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.05f, 100f, 600f) / 10f) * 10;
 
-        /// <summary>Sends the audience letter for a ruler who just arrived with a visit.</summary>
+        /// <summary>Sends the audience letter for an arriving ruler; a gift visit the treasury cannot pay gets a courtesy note.</summary>
         public static void Open(Pawn ruler, Faction f, Settlement home)
         {
             TestLastSkip = null;
@@ -70,7 +70,12 @@ namespace LivingWorld
             FactionState fs = comp.StateFor(f);
             if (fs == null) { TestLastSkip = "no faction state"; return; }
             AudienceProposal proposal = ProposalFor(comp, fs, out Faction enemy, out Settlement target);
-            if (proposal == AudienceProposal.Gift && GiftSilver(fs) == 0) { TestLastSkip = SkipGiftEmptyTreasury; return; }
+            if (proposal == AudienceProposal.Gift && GiftSilver(fs) == 0)
+            {
+                TestLastSkip = SkipGiftEmptyTreasury;
+                PoorVisitNote(ruler, f, home);
+                return;
+            }
             var letter = (ChoiceLetter_RulerAudience)LetterMaker.MakeLetter(LWLetterDefOf.LW_RulerAudience);
             letter.Label = "LW_RulerVisitsLabel".Translate(f.LeaderTitle.CapitalizeFirst(), f.Name);
             string intro = "LW_RulerVisitsText".Translate(ruler.Named("PAWN"), f.LeaderTitle.Named("TITLE"), f.NameColored.Named("FACTION"), home.Label.Named("HOME"));
@@ -93,6 +98,18 @@ namespace LivingWorld
             letter.StartTimeout(GenDate.TicksPerDay * 2);
             Find.LetterStack.ReceiveLetter(letter);
             // Hosting a ruler is an occasion for the colonists.
+            if (ruler.MapHeld is Map map)
+                foreach (Pawn c in map.mapPawns.FreeColonistsSpawned) c.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_HostedRuler);
+        }
+
+        /// <summary>A gift visit whose treasury cannot pay still gets a word: a note without a decision.</summary>
+        private static void PoorVisitNote(Pawn ruler, Faction f, Settlement home)
+        {
+            var letter = LetterMaker.MakeLetter("LW_RulerVisitsLabel".Translate(f.LeaderTitle.CapitalizeFirst(), f.Name),
+                "LW_RulerVisitsPoorText".Translate(ruler.Named("PAWN"), f.LeaderTitle.Named("TITLE"), f.NameColored.Named("FACTION"), home.Label.Named("HOME")),
+                LetterDefOf.PositiveEvent, f);
+            letter.lookTargets = ruler;
+            Find.LetterStack.ReceiveLetter(letter);
             if (ruler.MapHeld is Map map)
                 foreach (Pawn c in map.mapPawns.FreeColonistsSpawned) c.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_HostedRuler);
         }
@@ -219,9 +236,9 @@ namespace LivingWorld
         }
 
         public static int StatAccepted;
-        /// <summary>Tests: why the last Open call sent no letter (null = it sent one). Plain memory: no save data, no RNG.</summary>
+        /// <summary>Tests: why the last Open sent no audience letter (null = it sent one); a poor visit keeps it with its note.</summary>
         public static string TestLastSkip;
-        /// <summary>The documented no-letter skip: a gift visit whose treasury cannot pay (GiftSilver == 0).</summary>
+        /// <summary>The documented skip: a gift visit whose treasury cannot pay (GiftSilver == 0); the courtesy note still goes.</summary>
         public const string SkipGiftEmptyTreasury = "gift, empty treasury";
     }
 

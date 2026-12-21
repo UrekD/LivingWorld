@@ -10,11 +10,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Tribute and loyalty (PLAN §4, step A4), the cases of the "agency" and "agencycore" plans that follow <see cref="TributaryChecks"/>' own: a town is held through the
-    /// transfer (a yielded town, no map), then given a known state, and the day of tribute is driven by hand (<c>DailyStep(comp, pace, record)</c>, so a town another
-    /// case left held is not billed under it). Everything a case spoils (the town, its client's treasury, the colony's stores) is disposable; the in-memory switches are put back.
-    /// </summary>
+    /// <summary>Tribute and loyalty cases: a town is held through the transfer, given a known state, and the tribute day is driven by
+    /// hand; everything a case spoils is disposable.</summary>
     public static partial class TributaryChecks
     {
         private const float One = 1f;
@@ -24,9 +21,9 @@ namespace LivingWorld.Testing
         // Medicine was asked for the payment due after the load.
         private static bool boundaryGoods;
 
-        // ---- Helpers ---------------------------------------------------------------------------------------
 
-        /// <summary>The held town most cases share (one town for all of them: the world has few): the case that needs it first makes it, the others find it held.</summary>
+        /// <summary>The held town most cases share (one town for all of them: the world has few): the case that needs it first makes it,
+        /// the others find it held.</summary>
         private static Case fixture;
 
         private static Case Fixture(string c)
@@ -74,7 +71,7 @@ namespace LivingWorld.Testing
             Blank(x.record);
         }
 
-        /// <summary>A case of the shared town is over: nothing of it stays on the road. The town stays held for the next.</summary>
+        /// <summary>A case of the shared town is over: nothing of it stays on the road; the town stays held for the next.</summary>
         private static void Clean(Case x)
         {
             foreach (WorldParty p in WorldParty.All.Where(p => p.kind == LWPartyDefOf.LW_Tribute && p.recordId == x.record.id).ToList()) p.Destroy();
@@ -144,9 +141,9 @@ namespace LivingWorld.Testing
             return p;
         }
 
-        // ---- Accrual, payment ------------------------------------------------------------------------------
 
-        /// <summary>15 daily steps: accrued is the sum of the daily dues and the client's treasury is down by as much; the payment falls due on the last, in tens, the rest stays.</summary>
+        /// <summary>15 daily steps: accrued is the sum of the daily dues and the client's treasury is down by as much; the payment falls
+        /// due on the last, in tens, the rest stays.</summary>
         private static void Accrual()
         {
             const string c = "tribute: accrual";
@@ -183,7 +180,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A treasury at the reserve cannot pay: it is left alone, what was due is arrears, and the payment is short (a message, a count, no debt carried over).</summary>
+        /// <summary>A treasury at the reserve cannot pay: it is left alone, what was due is arrears, and the payment is short (a message, a
+        /// count, no debt carried over).</summary>
         private static void Short()
         {
             const string c = "tribute: short";
@@ -222,11 +220,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// The rate can be changed once in a stretch of days, so the unrest cannot be steered by switching at the right moment. A rate set ahead of time is what
-        /// accrues: suspended for 14 days takes nothing and moves no due date; one day at the heavy rate is one day of its share; switching every day gives the
-        /// sum of the daily shares; pace 2 doubles a day.
-        /// </summary>
+        /// <summary>The rate can be changed once per stretch of days, so unrest cannot be steered by switching at the right moment; a
+        /// rate set ahead of time is what accrues.</summary>
         private static void RateCase()
         {
             const string c = "tribute: rate";
@@ -238,7 +233,6 @@ namespace LivingWorld.Testing
                 CompSettlementLife life = Life(x);
                 FactionState fs = StateOf(x);
                 int interval = Tuning.T.tributeIntervalDays;
-                // The lock.
                 Tributaries.SetRate(r, TributeRate.Heavy);
                 Expect(c, r.rate == TributeRate.Heavy && r.lastRateTick == SimClock.Now && r.rateDays == 0f, "the first change of the rate did not go through");
                 Expect(c, Tributaries.CannotSetRate(r) != null, "the rate can be changed again at once");
@@ -250,7 +244,8 @@ namespace LivingWorld.Testing
                 Expect(c, Tributaries.CannotSetRate(r) == null, "the rate cannot be changed when the stretch is over");
                 Tributaries.SetRate(r, TributeRate.Suspended);
                 Expect(c, r.rate == TributeRate.Suspended, "the rate could not be changed when the stretch was over");
-                // The stretch is in simulated days (real days times the pace, as unrest moves): at pace 0.5 it is 30 real days, at pace 2 it is 7.5.
+                // The stretch is in simulated days (real days times the pace, as unrest moves): at pace 0.5 it is 30 real days, at pace 2
+                // it is 7.5.
                 Blank(r);
                 Tributaries.SetRate(r, TributeRate.Heavy);
                 Days(x, interval, pace: 0.5f);
@@ -270,7 +265,6 @@ namespace LivingWorld.Testing
                 Tributaries.TestNoParty = false;
                 Expect(c, r.payments == 1 && r.accrualDays == 0f, $"a payment 0.0005 of a day short did not fall due ({r.payments} payments, {r.accrualDays} days)");
                 Clean(x);
-                // Suspended for 14 days, then one day at the heavy rate.
                 Blank(r);
                 r.rate = TributeRate.Suspended;
                 float treasury = fs.treasury;
@@ -290,7 +284,6 @@ namespace LivingWorld.Testing
                     Days(x, 1);
                 }
                 Expect(c, Math.Abs(r.accruedSilver - expected) <= 1f && Math.Abs(r.shareDays - shares) < 0.001f, $"switching every day accrued {r.accruedSilver:F2} with shares {r.shareDays:F2}, expected {expected:F2} and {shares:F2}");
-                // Pace 2.
                 Blank(r);
                 r.rate = TributeRate.Normal;
                 Days(x, 1, pace: 2f);
@@ -302,12 +295,9 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- Goods ----------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// Goods come only from a surplus above 1.2 times the target stock: none below or at it, some above (never negative, never more than the cap, never
-        /// more than the surplus); a non-convertible specialty is passed over; a value below one item stays in the stores; a payment debits exactly what it carries.
-        /// </summary>
+        /// <summary>Goods come only from a surplus above 1.2 times the target stock: never negative, never more than the cap or the
+        /// surplus; a payment debits exactly what it carries.</summary>
         private static void Goods()
         {
             const string c = "tribute: goods";
@@ -332,7 +322,6 @@ namespace LivingWorld.Testing
                         Expect(c, plan.Any && Math.Abs(plan.madeValue / food.silverPerUnit - units) < 0.001f && plan.madeValue <= surplus * 0.5f * food.silverPerUnit + 0.01f, "the units are not the value of the things planned");
                     }
                 }
-                // The cap: a huge surplus is worth at most the cap.
                 life.stock[food.index] = limit + 100000f;
                 Expect(c, Tributaries.PickGoods(life, 0.8f, tech, out _, out TributeGoods.GoodsPlan big, out float bigUnits) && big.madeValue <= Tuning.T.tributeGoodsMaxValue + 0.01f && bigUnits <= Tuning.T.tributeGoodsMaxValue / food.silverPerUnit + 0.001f, "the goods of a payment are worth more than the cap");
                 // A specialty that cannot be made into things is passed over for the next candidate.
@@ -381,9 +370,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- Goods requests ------------------------------------------------------------------------------------
-        // Setup S (specs/tribute-goods.md): the town's specialty is food with a large surplus, so the automatic pick is always food (a request that is ignored shows);
-        // medicine has a surplus sized from the plan the client's tech makes, for at least three items at the normal share.
+        // Setup S (specs/tribute-goods.md): food has a large surplus, so the automatic pick is always food; medicine's is sized for at
+        // least three items at the normal share.
 
         private sealed class GoodsFixture
         {
@@ -413,7 +401,8 @@ namespace LivingWorld.Testing
             return f;
         }
 
-        /// <summary>A new payment period from a clean record, for the next sub-case of a case: nothing on the road, the town and its client as <see cref="Fund"/> leaves them.</summary>
+        /// <summary>A new payment period from a clean record, for the next sub-case of a case: nothing on the road, the town and its client
+        /// as <see cref="Fund"/> leaves them.</summary>
         private static void FreshPeriod(Case x)
         {
             Clean(x);
@@ -424,7 +413,8 @@ namespace LivingWorld.Testing
 
         private static bool NoGoods(float[] cargo) => Commodities.All.All(d => cargo[d.index] <= 0.0001f);
 
-        /// <summary>g1: an asked commodity is the only goods, at the reserve, the share and the whole items the plan makes; the request is spent.</summary>
+        /// <summary>An asked commodity is the only goods, at the reserve, the share and the whole items the plan makes; the request is
+        /// spent.</summary>
         private static void GoodsAsked()
         {
             const string c = "tribute goods g1 (asked)";
@@ -456,7 +446,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>g2: an asked commodity with nothing to spare sends silver only (no fallback), says why, and spends the request.</summary>
+        /// <summary>An asked commodity with nothing to spare sends silver only (no fallback), says why, and spends the request.</summary>
         private static void GoodsAskedShort()
         {
             const string c = "tribute goods g2 (none to spare)";
@@ -487,7 +477,6 @@ namespace LivingWorld.Testing
                     Expect(c, Tributaries.StatAskShort == short0 + 1, $"surplus {over}: {Tributaries.StatAskShort - short0} short payments counted, expected 1");
                     Expect(c, r.goodsRequest == null, $"surplus {over}: the request is still '{r.goodsRequest}'");
                 }
-                // A cap below one item: nothing it can make.
                 FreshPeriod(x);
                 GoodsFixture g = GoodsS(c, x);
                 if (g == null) return;
@@ -503,7 +492,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>g3: an asked commodity is worth at most the cap.</summary>
+        /// <summary>An asked commodity is worth at most the cap.</summary>
         private static void GoodsAskedCap()
         {
             const string c = "tribute goods g3 (the cap)";
@@ -529,7 +518,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>g4: keep sends no goods and touches no stock.</summary>
+        /// <summary>Keep sends no goods and touches no stock.</summary>
         private static void GoodsKept()
         {
             const string c = "tribute goods g4 (keep)";
@@ -557,7 +546,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>g5 (guard, green before the change): the silver of a period is the same whatever was asked of the goods, on the same day.</summary>
+        /// <summary>The silver of a period is the same whatever was asked of the goods, on the same day.</summary>
         private static void GoodsSilverSame()
         {
             const string c = "tribute goods g5 (silver unchanged)";
@@ -598,7 +587,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>g6: a request holds for one payment (it cannot be changed or withdrawn), whatever that payment carried; a released town forgets it.</summary>
+        /// <summary>A request holds for one payment (it cannot be changed or withdrawn), whatever that payment carried; a released town
+        /// forgets it.</summary>
         private static void GoodsLock()
         {
             const string c = "tribute goods g6 (lock, one payment)";
@@ -616,7 +606,6 @@ namespace LivingWorld.Testing
                 Expect(c, r.goodsRequest == f.med.defName, $"the request is '{r.goodsRequest}' after a second ask while the first held");
                 Days(x, Tuning.T.tributeIntervalDays);
                 Expect(c, r.goodsRequest == null && Tributaries.CannotAskGoods(r, x.town) == null, $"after the payment the request is '{r.goodsRequest}', blocked: {Tributaries.CannotAskGoods(r, x.town)}");
-                // A short ask is spent too.
                 FreshPeriod(x);
                 f = GoodsS(c, x, 0f);
                 if (f == null) return;
@@ -624,8 +613,8 @@ namespace LivingWorld.Testing
                 Expect(c, r.goodsRequest == f.med.defName, "the short ask was not taken");
                 Days(x, Tuning.T.tributeIntervalDays);
                 Expect(c, r.goodsRequest == null, $"a short ask is still '{r.goodsRequest}' after its payment");
-                // The save prepared for removal clears every request. Its hook also ends yielded towns (the halfway save needs them), so they sit out of the list for the call;
-                // with a choice pending (it clears those too) the hook is not run.
+                // The removal-prep hook also ends yielded towns, so they sit out of the list for the call; with a choice pending the hook
+                // is not run.
                 FreshPeriod(x);
                 Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
                 bool choices = ((HashSet<int>)AccessTools.Field(typeof(Tributaries), "pendingChoice").GetValue(null)).Count > 0 || ((HashSet<int>)AccessTools.Field(typeof(Tributaries), "razeChosen").GetValue(null)).Count > 0;
@@ -653,7 +642,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>g7: the preview is the payment: the same commodity, item and count the convoy then carries, and the lines say it (or why not).</summary>
+        /// <summary>The preview is the payment: the same commodity, item and count the convoy then carries, and the lines say it (or why
+        /// not).</summary>
         private static void GoodsPreview()
         {
             const string c = "tribute goods g7 (preview is the payment)";
@@ -681,7 +671,6 @@ namespace LivingWorld.Testing
                 }
                 TributeGoods.GoodsPlan carried = TributeGoods.Plan(f.med, convoy.cargo[f.med.index] * f.med.silverPerUnit, (TechLevel)convoy.mission);
                 Expect(c, p.plan.Any && carried.def == p.plan.def && carried.count == p.plan.count, $"the preview said {item}, the convoy carries {carried.count} {carried.def?.label}");
-                // None to spare: why, with the numbers.
                 FreshPeriod(x);
                 f = GoodsS(c, x, 0f);
                 if (f == null) return;
@@ -700,7 +689,8 @@ namespace LivingWorld.Testing
 
         private static readonly System.Reflection.MethodInfo RandStateGetter = AccessTools.PropertyGetter(typeof(Rand), "StateCompressed");
 
-        /// <summary>g8: the previews only read: no number drawn, no faction state made, with a request pending and with the client's state missing.</summary>
+        /// <summary>The previews only read: no number drawn, no faction state made, with a request pending and with the client's state
+        /// missing.</summary>
         private static void GoodsReadsOnly()
         {
             const string c = "tribute goods g8 (preview reads only)";
@@ -754,7 +744,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>g9: what was dispatched stays what it was: a request made or changed after the payment, or stores emptied, change nothing in the delivery.</summary>
+        /// <summary>What was dispatched stays what it was: a request made or changed after the payment, or stores emptied, change nothing
+        /// in the delivery.</summary>
         private static void GoodsCargoFixed()
         {
             const string c = "tribute goods g9 (cargo fixed)";
@@ -802,9 +793,9 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- Delivery ---------------------------------------------------------------------------------------
 
-        /// <summary>A convoy reaches the colony: the colony's silver and goods are up by what it carried, the record counts it once.</summary>
+        /// <summary>A convoy reaches the colony: the colony's silver and goods are up by what it carried, the record counts it
+        /// once.</summary>
         private static void Delivery()
         {
             const string c = "tribute: delivery";
@@ -849,7 +840,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>With no room for another party the payment comes by drop pods at once, through the same settlement (the same counters); what cannot be placed comes by pod too.</summary>
+        /// <summary>With no room for another party the payment comes by drop pods at once, through the same settlement (the same counters);
+        /// what cannot be placed comes by pod too.</summary>
         private static void PodsCase()
         {
             const string c = "tribute: pods";
@@ -872,7 +864,6 @@ namespace LivingWorld.Testing
                 Expect(c, Pods(colony) > pods, "no drop pod came");
                 Expect(c, Count(colony, ThingDefOf.Silver) == silver, "silver was put down at once beside the pods");
                 stored.maxParties = maxParties;
-                // A convoy that arrives where nothing can be placed.
                 Blank(r);
                 WorldParty p = MakeConvoy(c, x, goods: true);
                 if (p == null) return;
@@ -893,7 +884,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The colony the convoy walked to is gone: another colony (none here, so by pod), or the way home with the payment owed again; a town with no colony to pay owes and accrues nothing.</summary>
+        /// <summary>The colony the convoy walked to is gone: another colony (none here, so by pod), or the way home with the payment owed
+        /// again; a town with no colony to pay owes and accrues nothing.</summary>
         private static void ColonyGone()
         {
             const string c = "tribute: colony gone";
@@ -924,7 +916,6 @@ namespace LivingWorld.Testing
                 Expect(c, Math.Abs(r.accruedSilver - accrued - silver) <= 0.01f && Math.Abs(life.stock[LWDefOf.LW_Food.index] - stock - units) <= 0.01f, "what the convoy carried was not owed again when it came home");
                 Expect(c, r.payments == 0 && r.paidTotal == 0f, "a convoy that turned back counted as a payment");
                 q.Destroy();
-                // A town with no colony to pay accrues nothing, and its due dates stand still.
                 Blank(r);
                 Tributaries.TestNoColony = true;
                 Days(x, 10);
@@ -940,7 +931,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The subsystem off for 10 days: no accrual and the due dates stand still; on again, it goes on from where it was.</summary>
+        /// <summary>The subsystem off for 10 days: no accrual and the due dates stand still; on again, it goes on from where it
+        /// was.</summary>
         private static void SwitchedOff()
         {
             const string c = "tribute: setting off";
@@ -1105,11 +1097,11 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>What a convoy on the road does when the record changes: delivered after a release, recalled after a revolt or when the town is lost (at home, the silver goes to whoever rules the town).</summary>
+        /// <summary>What a convoy on the road does when the record changes: delivered after a release, recalled after a revolt or when the
+        /// town is lost (at home, the silver goes to whoever rules the town).</summary>
         private static void ConvoyPolicy()
         {
             const string c = "tribute: convoys when the town changes";
-            // Released: delivered, and the counters update on the released record.
             Case x = HeldTown(c + " (release)");
             Expect(c, x != null, "no held town for the release settlement check");
             if (x != null)
@@ -1125,7 +1117,8 @@ namespace LivingWorld.Testing
                     {
                         Map colony = ColonyOf(x);
                         int silver = Count(colony, ThingDefOf.Silver), carried = Mathf.RoundToInt(p.silver);
-                        // Five days of tribute taken since the payment: released with the town, it is sent as a last payment and the rest goes back to the client.
+                        // Five days of tribute taken since the payment: released with the town, it is sent as a last payment and the rest
+                        // goes back to the client.
                         Days(x, 5);
                         float accrued = x.record.accruedSilver, treasury = fs.treasury, sent = Mathf.FloorToInt(accrued / 10f) * 10;
                         float onRoad = WorldParty.All.Where(q => q.kind == LWPartyDefOf.LW_Tribute && q.recordId == x.record.id).Sum(q => q.silver);
@@ -1150,7 +1143,6 @@ namespace LivingWorld.Testing
                 {
                     Finish(x);
                 }
-            // Revolted: recalled, and the silver goes to its owner at home.
             x = HeldTown(c + " (revolt)");
             if (x != null)
                 try
@@ -1183,7 +1175,6 @@ namespace LivingWorld.Testing
                     Tributaries.TestRevolt = Tributaries.TestLiberate = null;
                     Finish(x);
                 }
-            // Lost to another faction: recalled, and the silver goes to the new owner.
             x = HeldTown(c + " (lost)");
             if (x != null)
                 try
@@ -1213,13 +1204,9 @@ namespace LivingWorld.Testing
                 }
         }
 
-        // ---- Accounting ------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// Where the silver and goods of tribute go at the edges: a convoy carries the tech its goods were planned with and is worth its goods at their price,
-        /// one on its way home goes back to the town's holder when the save is prepared for removal, the estimate of the next payment stops at what the treasury
-        /// holds above the reserve, nothing is demanded with the economy off, and a released town with no colony to pay gives the accrued silver back.
-        /// </summary>
+        /// <summary>Edge accounting: a convoy is worth its goods at their price, one going home returns to the town's holder at removal
+        /// prep, and a released town with no colony gives the accrued silver back.</summary>
         private static void Accounting()
         {
             const string c = "tribute: accounting";
@@ -1246,7 +1233,6 @@ namespace LivingWorld.Testing
                     Expect(c, Math.Abs(r.accruedSilver - accrued - silver) <= 0.01f && Math.Abs(life.stock[LWDefOf.LW_Food.index] - stock - units) <= 0.01f && p.silver == 0f, "a convoy on its way home was destroyed with its silver and goods when the save was prepared for removal");
                     p.Destroy();
                 }
-                // The estimate of the next payment: nothing more comes from a treasury at its reserve.
                 Blank(r);
                 fs.treasury = Tuning.T.tributeTreasuryReserve;
                 Expect(c, Tributaries.EstimateNextPayment(r, out _, out _) == 0, "the estimate counts silver a treasury at its reserve cannot pay");
@@ -1262,7 +1248,6 @@ namespace LivingWorld.Testing
                 stored.simulateEconomy = economy;
                 Clean(x);
             }
-            // Released with no colony to pay: what accrued goes back to the client.
             Case y = HeldTown(c + " (release, no colony)");
             if (y == null) return;
             try
@@ -1270,7 +1255,8 @@ namespace LivingWorld.Testing
                 Days(y, 5);
                 FactionState fy = StateOf(y);
                 float accrued = y.record.accruedSilver, treasury = fy.treasury;
-                Tributaries.AskGoods(y.record, GoodsAsk.Commodity, LWDefOf.LW_Medicine); // a request on a town that is let go goes with it (g6)
+                Tributaries.AskGoods(y.record, GoodsAsk.Commodity, LWDefOf.LW_Medicine); // a request on a town that is let go goes with it
+                // (g6)
                 Tributaries.TestNoColony = true;
                 Tributaries.Release(y.record);
                 Tributaries.TestNoColony = false;
@@ -1284,9 +1270,9 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- Loyalty ---------------------------------------------------------------------------------------
 
-        /// <summary>The unrest term exactly per rate and modifier (defenders paid for, neglect, a road, nothing demanded), and the garrison funding factor exactly per rate.</summary>
+        /// <summary>The unrest term exactly per rate and modifier (defenders paid for, neglect, a road, nothing demanded), and the garrison
+        /// funding factor exactly per rate.</summary>
         private static void Loyalty()
         {
             const string c = "loyalty: terms";
@@ -1320,7 +1306,6 @@ namespace LivingWorld.Testing
                 Tributaries.TestNoColony = true;
                 Expect(c, Math.Abs(Tributaries.UnrestTerm(life) - t.tributeUnrest[(int)TributeRate.Suspended]) < 0.0001f && Math.Abs(Tributaries.GarrisonFunding(life) - t.tributeGarrisonFunding[(int)TributeRate.Suspended]) < 0.0001f, "a rate with no colony to pay counts at its own value");
                 Tributaries.TestNoColony = false;
-                // Any other town: nothing.
                 CompSettlementLife other = Comp.activeSettlements.FirstOrDefault(s => s != life && Tributaries.HeldFor(s.Settlement) == null);
                 if (other != null) Expect(c, Tributaries.UnrestTerm(other) == 0f && Tributaries.GarrisonFunding(other) == 1f, "a town that is not held has a tributary term");
             }
@@ -1331,10 +1316,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// The real daily step of a held town, 120 days in a fed town with no trade (the stores are refilled before each day), against the closed form of the
-        /// balance table at peace and at war: the unrest and the prosperity it settles at, within 0.03.
-        /// </summary>
+        /// <summary>The real daily step of a held town against the closed form of the balance table at peace and at war: the settled
+        /// unrest and prosperity, within 0.03.</summary>
         private static void EngineAgainstTable()
         {
             List<string> faithKeys = null;
@@ -1351,7 +1334,7 @@ namespace LivingWorld.Testing
                 fs.treasury = 100000f;
                 Map colony = ColonyOf(x);
                 bool road = Roads.Connected(colony, x.town);
-                // The balance table is the tribute's alone: the town follows its owner's faith whole while it runs (no faith unrest term, D1).
+                // The balance table is the tribute's alone: the town follows its owner's faith whole while it runs (no faith unrest term).
                 (faithKeys, faithShares) = (life.faithKeys, life.faithShares);
                 Ideo own = Faiths.OwnerFaith(life);
                 if (own != null)
@@ -1388,7 +1371,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- Revolt ----------------------------------------------------------------------------------------
 
         private static Quest LockPair(Faction a, Faction b)
         {
@@ -1401,7 +1383,8 @@ namespace LivingWorld.Testing
             return q;
         }
 
-        /// <summary>The gates of a revolt: a town with a map or a live quest does not rise (no roll), and a pair vanilla keeps from turning hostile (a quest lock) does not break.</summary>
+        /// <summary>The gates of a revolt: a town with a map or a live quest does not rise (no roll), and a pair vanilla keeps from turning
+        /// hostile (a quest lock) does not break.</summary>
         private static void RevoltGates()
         {
             const string c = "revolt: gates";
@@ -1417,13 +1400,11 @@ namespace LivingWorld.Testing
                 void Rise() => Tributaries.DailyStep(Comp, One, r);
                 Tributaries.TestRevolt = true;
                 Tributaries.TestLiberate = false;
-                // A live quest.
                 x.town.questTags ??= new List<string>();
                 x.town.questTags.Add("lwtest");
                 Rise();
                 Expect(c, r.state == TributaryState.Held && !client.HostileTo(player), "a town with a quest tag rose");
                 x.town.questTags.Remove("lwtest");
-                // A map.
                 map = GetOrGenerateMapUtility.GetOrGenerateMap(x.town.Tile, new IntVec3(150, 1, 150), null);
                 Rise();
                 Expect(c, r.state == TributaryState.Held && !client.HostileTo(player), "a town with a map rose");
@@ -1434,7 +1415,6 @@ namespace LivingWorld.Testing
                     problems.Add($"{c}: the town is {r.state} after a map, the quest-locked case cannot go on");
                     return;
                 }
-                // A pair vanilla keeps as it is.
                 int letters = Find.LetterStack.LettersListForReading.Count;
                 try
                 {
@@ -1462,7 +1442,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A town that breaks free: hostile to the colony, a letter and a chronicle entry (each once), the client's grudge, the record revolted; with conquest off it still breaks free (it changes no owner).</summary>
+        /// <summary>A town that breaks free: hostile to the colony, a letter and a chronicle entry (each once), the client's grudge, the
+        /// record revolted; with conquest off it still breaks free (it changes no owner).</summary>
         private static void BreakFree()
         {
             const string c = "revolt: breaks free";
@@ -1487,7 +1468,6 @@ namespace LivingWorld.Testing
                 Expect(c, Find.LetterStack.LettersListForReading.Count == letters + 1, $"{Find.LetterStack.LettersListForReading.Count - letters} letters for the revolt");
                 Expect(c, Diplomacy.GrudgeAgainst(Comp.StateFor(client), player) >= 29f, "the client holds no grudge against the colony");
                 Expect(c, !Tributaries.IsClient(client) && Tributaries.WasClient(client), "a revolted client is still a client or no longer a former one");
-                // Once it is over it is over.
                 Tributaries.TestRevolt = true;
                 Tributaries.DailyStep(Comp, One, r);
                 Tributaries.TestRevolt = null;
@@ -1501,7 +1481,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The old masters take the town back: founders own it and are not its occupiers, the client lost its only town and is defeated, the record is lost.</summary>
+        /// <summary>The old masters take the town back: founders own it and are not its occupiers, the client lost its only town and is
+        /// defeated, the record is lost.</summary>
         private static void Liberation()
         {
             const string c = "revolt: liberation";
@@ -1536,7 +1517,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The roll itself: no hazard below the line, a hazard above it (a thousand days of a very restless town do rise), and a warning at most every ten days.</summary>
+        /// <summary>The roll itself: no hazard below the line, a hazard above it (a thousand days of a very restless town do rise), and a
+        /// warning at most every ten days.</summary>
         private static void RevoltHazard()
         {
             const string c = "revolt: hazard and warning";
@@ -1547,7 +1529,6 @@ namespace LivingWorld.Testing
                 TributaryRecord r = x.record;
                 CompSettlementLife life = Life(x);
                 r.rate = TributeRate.Suspended; // no payments in these days: only the people's patience is tried
-                // Below the line: never, however many days.
                 life.unrest = Tuning.T.tributaryRevoltUnrest - 0.01f;
                 for (int i = 0; i < 300 && r.state == TributaryState.Held; i++)
                 {
@@ -1555,7 +1536,6 @@ namespace LivingWorld.Testing
                     Days(x, 1, revolt: true);
                 }
                 Expect(c, r.state == TributaryState.Held, "a town below the revolt line rose");
-                // The warning, at most once in ten days.
                 life.unrest = Tuning.T.tributaryWarnUnrest + 0.02f;
                 r.lastWarningTick = FactionState.Never;
                 Days(x, 1);
@@ -1591,7 +1571,6 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- Gifts -----------------------------------------------------------------------------------------
 
         /// <summary>
         /// Why the kind a town would become as a client cannot answer a call for aid on <paramref name="map"/>: vanilla turns the "request military aid"
@@ -1664,7 +1643,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>A gift: silver from the colony's stores into the client's treasury, the town calmer by min(0.2, N / (10 pop)), once in ten days; refused with no silver or no colony.</summary>
+        /// <summary>A gift: silver from the colony's stores into the client's treasury, the town calmer by min(0.2, N / (10 pop)), once in
+        /// ten days; refused with no silver or no colony.</summary>
         private static void Gift()
         {
             const string c = "tribute: gift";
@@ -1704,9 +1684,9 @@ namespace LivingWorld.Testing
             }
         }
 
-        // ---- A payment due across the save ----------------------------------------------------------------
 
-        /// <summary>A held town is left in the world for the halfway save (prepared just before it, see <see cref="PrepareBoundary"/>): its payment falls due on the first day after the load.</summary>
+        /// <summary>A held town is left in the world for the halfway save (prepared just before it, see <see cref="PrepareBoundary"/>): its
+        /// payment falls due on the first day after the load.</summary>
         private static void BoundaryTown()
         {
             const string c = "tribute: due across the save";
@@ -1716,7 +1696,8 @@ namespace LivingWorld.Testing
             boundaryTownId = x.town.ID;
         }
 
-        /// <summary>Just before the save: the record stands one day short of a payment, with a treasury that can pay and goods in the stores.</summary>
+        /// <summary>Just before the save: the record stands one day short of a payment, with a treasury that can pay and goods in the
+        /// stores.</summary>
         private static void PrepareBoundary()
         {
             Expect("round trip", Comp.tributaries.Any(r => r.payments > 0 && r.lastPaymentTick >= 0 && r.missed > 0 && r.lastShortTick >= 0),
@@ -1754,7 +1735,8 @@ namespace LivingWorld.Testing
             boundarySignature = Sign();
         }
 
-        /// <summary>After the load: the record is as it was, the payment is made exactly once on the day it falls due, and not again the day after.</summary>
+        /// <summary>After the load: the record is as it was, the payment is made exactly once on the day it falls due, and not again the
+        /// day after.</summary>
         private static void CheckBoundary(LivingWorldComponent c)
         {
             if (boundaryRecordId < 0 || boundarySignature == null) return;
@@ -1793,13 +1775,14 @@ namespace LivingWorld.Testing
             foreach (WorldParty p in WorldParty.All.Where(p => p.kind == LWPartyDefOf.LW_Tribute && p.recordId == r.id).ToList()) p.Destroy();
         }
 
-        // ---- A4 additions to earlier checks ---------------------------------------------------------------
 
-        /// <summary>The record's tribute state, for the round trip of the save (floats to the cent: the save writes seven digits).</summary>
+        /// <summary>The record's tribute state, for the round trip of the save (floats to the cent: the save writes seven
+        /// digits).</summary>
         private static string TributeSign(TributaryRecord r) =>
             $"{(int)r.rate}:{r.accruedSilver:F1}:{r.arrears:F1}:{r.shareDays:F1}:{r.accrualDays:F1}:{r.payments}:{r.missed}:{r.paidTotal:F1}:{r.lastPaymentTick}:{r.lastShortTick}:{r.convoyPartyId}:{r.lastRateTick}:{r.rateDays:F1}:{r.lastGiftTick}:{r.lastWarningTick}:{r.protectedUntilTick}:{r.abandonedUntilTick}:{r.lastThreatLetterTick}:{string.Join("/", r.toldWars ?? new List<int>())}:{r.goodsRequest}";
 
-        /// <summary>Hand-built XML of a record: A4's fields load, the ones it lacks load as defaults, and a rate byte out of range reads as the normal rate.</summary>
+        /// <summary>Hand-built XML of a record: the new fields load, the ones it lacks load as defaults, and a rate byte out of range
+        /// reads as the normal rate.</summary>
         private static void TributeMigration(string dir)
         {
             const string c = "migration (tribute)";
@@ -1813,7 +1796,8 @@ namespace LivingWorld.Testing
             Expect(c, b != null && b.rate == TributeRate.Normal, "a rate byte out of range did not load as the normal rate");
             TributaryRecord d = Load(dir, "<tr_id>11</tr_id><tr_state>1</tr_state>");
             Expect(c, d != null && d.rate == TributeRate.Normal && d.accruedSilver == 0f && d.payments == 0 && d.rateDays == TributaryRecord.RateOpen, "a record from before tribute did not load with the normal rate, nothing owed and a rate that can be changed");
-            // The goods request: a requestable commodity or keep is kept; an unknown defName, one that makes no goods, or none at all reads as automatic.
+            // The goods request: a requestable commodity or keep is kept; an unknown defName, one that makes no goods, or none at all reads
+            // as automatic.
             TributaryRecord med = Load(dir, "<tr_id>13</tr_id><tr_state>1</tr_state><tr_goods>LW_Medicine</tr_goods>");
             Expect(c, med != null && med.goodsRequest == "LW_Medicine", $"a request for medicine loaded as '{med?.goodsRequest}'");
             TributaryRecord keep = Load(dir, "<tr_id>14</tr_id><tr_state>1</tr_state><tr_goods>*keep</tr_goods>");

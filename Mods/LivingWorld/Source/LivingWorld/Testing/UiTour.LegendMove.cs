@@ -13,10 +13,8 @@ namespace LivingWorld.Testing;
 
 public static partial class UiTour
 {
-    // v0.5 (user request 12-19): the world-map overlay legends are movable (the movement legend also resizable),
-    // with the placement remembered in the mod settings. These steps prove it from real input: a drag on the
-    // legend's handle moves the panel, the world view never receives the event, and the placement survives a
-    // settings round-trip with a reset button back to today's placement.
+    // The movable/resizable legend steps: real drags move the panel, the world never sees the event, and the placement survives a settings
+    // round-trip.
     static partial void AddLegendMoveSteps(List<(string, Action)> steps);
 
     static partial void AddLegendMoveSteps(List<(string, Action)> steps)
@@ -33,27 +31,16 @@ public static partial class UiTour
         AddTraceStep("legend-move-buttons", LegendMoveButtons);
     }
 
-    // ---- N1/N5 injection helpers ----
-
-    // The capture tracks the physical button (Input.GetMouseButton — the Linux host re-emits a held drag
-    // as mouseDown, and a lost MouseUp must end the gesture), so an injected gesture must also queue the
-    // physical press/release, the way the host's regular input pass does (UiTour.WarFocus clicks do the
-    // same). QueueMouseButton only acts when the state differs, so a release after a failed gesture is a
-    // harmless no-op; it always runs in a finally so a thrown assertion cannot leak a held button.
-    // A3: a player releases PHYSICALLY BEFORE the host delivers MouseUp (the 1.7 host runs the Layout pass,
-    // then the MouseUp pass, on the release frame — ImguiDispatch.RunInputPass), so every injected gesture
-    // queues the physical release before its MouseUp; the capture must still own that MouseUp instead of
-    // dropping it in lost-release cleanup. A genuinely lost release (no MouseUp ever arrives) is simulated
-    // by InputSystem.BeginFrame() — the frame boundary that clears the "released this frame" flag the host
-    // itself reads (Input.GetMouseButtonUp) to decide whether a MouseUp pass runs at all.
+    // Injected gestures queue the physical press/release like the host's input pass: the capture tracks the physical
+    // button (a lost MouseUp must end the gesture), and the player releases before the host's MouseUp pass.
     private static void QueueMousePress(Vector2 guiPoint) =>
         UnityEngine.InputSystem.InputSystem.QueueMouseButton(0, true, GUIUtility.GUIToScreenPoint(guiPoint));
 
     private static void QueueMouseRelease(Vector2 guiPoint) =>
         UnityEngine.InputSystem.InputSystem.QueueMouseButton(0, false, GUIUtility.GUIToScreenPoint(guiPoint));
 
-    // N5: count WriteSettings calls — a finished gesture must save the placement at once, like
-    // WorldOverlay.SetMode (RimWorld otherwise writes mod settings only when the settings dialog closes).
+    // Counts WriteSettings calls: a finished gesture saves the placement at once (RimWorld otherwise writes mod settings only when the
+    // settings dialog closes).
     private static int legendWrites;
 
     private static void CountLegendWrites() => legendWrites++;
@@ -70,8 +57,7 @@ public static partial class UiTour
 
     private static string lastBlocked;
 
-    /// <summary>The world view is up and settled enough for the legend's input gate (ViewActive) to pass;
-    /// names the condition that still blocks, so a stuck wait is visible in the log.</summary>
+    /// <summary>True when the world view is settled enough for the legend's input gate, naming what still blocks.</summary>
     private static bool LegendReady(System.Action step)
     {
         // Nudge the world view up first: the gate below asks whether it came up (TryShowWorld is idempotent).
@@ -101,8 +87,8 @@ public static partial class UiTour
         return false;
     }
 
-    /// <summary>LegendReady plus a stability streak: the gate must hold on consecutive frames, so a transient
-    /// long event (a camera transition finishing) cannot reset an in-flight gesture between the injected events.</summary>
+    /// <summary>LegendReady plus a stability streak: the gate must hold on consecutive frames so a transient event cannot reset an
+    /// in-flight gesture.</summary>
     private static int legendReadyStreak;
 
     private static bool LegendStable(Action step)
@@ -118,8 +104,7 @@ public static partial class UiTour
         Find.WindowStack.TryRemove(typeof(FloatMenu), doCloseSound: false);
         Find.WorldSelector.ClearSelection();
         Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
-        // Only bring the view up when it is not up: TryShowWorld schedules a camera transition (a long event),
-        // and a transition in flight would reset the legend's gate mid-drag.
+        // TryShowWorld schedules a camera transition that would reset the legend's gate mid-drag; only call it when the view is down.
         if (!WorldRendererUtility.WorldSelected) CameraJumper.TryShowWorld();
         if (PlanetLayer.Selected == null) PlanetLayer.Selected = Find.WorldGrid.Surface;
         WorldOverlay.SetMode(mode, null);
@@ -129,8 +114,8 @@ public static partial class UiTour
     private static void LegendRepaint() =>
         InputAt(new Vector2(UI.screenWidth / 2f, UI.screenHeight / 2f), EventType.Repaint, used: false);
 
-    /// <summary>Samples the movement snapshot for the current gate now (the layer's Render does this per frame;
-    /// the step cannot wait for one), so the legend composes rows and paints its panel.</summary>
+    /// <summary>Samples the movement snapshot now (the step cannot wait for the layer's per-frame Render) so the legend composes and
+    /// paints.</summary>
     private static void LegendSample()
     {
         var snapshot = WorldDrawLayer_LWMovement.ForCurrentWorld()?.Snapshot;
@@ -160,9 +145,8 @@ public static partial class UiTour
                     $"dx={LivingWorldMod.Stored.legendDX} panel={(legend != null ? legend.Panel.position.ToString() : "null")}");
     }
 
-    /// <summary>Drives one world-GUI event of a legend gesture and reports whether anything consumed it,
-    /// without the low-priority follow-up (the click-through probe only needs the postfix chain's verdict).
-    /// A3: the button is injected as given — the per-button check needs a real button-1 event.</summary>
+    /// <summary>Drives one world-GUI event and reports whether the postfix chain consumed it, without the low-priority
+    /// follow-up.</summary>
     private static bool LegendEventUsed(Vector2 point, EventType type, int button = 0)
     {
         var backend = UnityStubs.Gui.GuiBackend.Current;
@@ -184,10 +168,8 @@ public static partial class UiTour
         }
     }
 
-    /// <summary>Drives a world-GUI event the click-through way (N14): the legend postfix must ignore it —
-    /// the event stays unconsumed through WorldInterfaceOnGUI — and the world's own low-priority input then
-    /// handles it, the v0.4 semantics the swatch box owes a click outside its title row. Returns the world's
-    /// verdict (whether the low-priority input consumed it).</summary>
+    /// <summary>Drives an event the click-through way: the legend postfix must ignore it and the world's low-priority input handles it;
+    /// returns the world's verdict.</summary>
     private static bool LegendClickThrough(Vector2 point, EventType type)
     {
         var backend = UnityStubs.Gui.GuiBackend.Current;
@@ -275,21 +257,17 @@ public static partial class UiTour
                 Require(legend.GestureActive, $"MouseDown on the handle did not begin a gesture (gate={LegendGateDump()})");
                 InputAt(handle + delta);                     // MouseDrag
                 LegendProbe("drag");
-                // N1: a repaint DURING the held press must not be consumed and the legend must keep
-                // painting — the capture used to Use() every event of the press (Repaint carries
-                // button == 0), blanking the HUD and hiding the dragged legend for the whole press.
+                // A repaint during the held press must not be consumed (Repaint carries button == 0).
                 InputAt(handle + delta, EventType.Repaint, used: false);
                 Require(legend.PaintedFrame == Time.frameCount,
                     $"the legend stopped painting during the held press (N1) ({LegendGateDump()})");
                 Require(legend.GestureActive, "the held press ended the gesture before the release (N1)");
-                // A3: keyboard events are never part of a pointer capture — the host leaves KeyDown/KeyUp at
-                // button zero, so a left-button capture used to swallow both (probe 3 returned Used). They
-                // must pass through untouched, and the gesture must survive them.
+                // Keyboard events are never part of a pointer capture (the host leaves KeyDown/KeyUp at button zero); they must pass
+                // through and the gesture survive.
                 InputAt(handle + delta, EventType.KeyDown, used: false);
                 InputAt(handle + delta, EventType.KeyUp, used: false);
                 Require(legend.GestureActive, "a keyboard event ended the gesture (A3)");
-                // A3: release physically like a player — the physical release is queued BEFORE the host
-                // delivers MouseUp; the capture must still own that MouseUp.
+                // Release physically like a player: the physical release is queued before the host delivers MouseUp.
                 QueueMouseRelease(handle + delta);
                 InputAt(handle + delta, EventType.MouseUp);  // MouseUp
             }
@@ -298,17 +276,13 @@ public static partial class UiTour
             Require(!legend.GestureActive, "the gesture did not end on the release");
             Require(legendWrites > saves,
                 $"the finished drag did not save the placement at once (N5: WriteSettings on gesture end)");
-            // N1 (lost release): a release whose MouseUp never arrives (alt-tab mid-drag) must not leave the
-            // panel glued to the cursor — the physical-button sampling ends the capture on the next event,
-            // and a Repaint neither follows the cursor nor is consumed. Red on cand/v05: the capture tracked
-            // events only, so the gesture survived and the next Repaint followed the cursor.
+            // Lost release (MouseUp never arrives, e.g. alt-tab): the capture must end on the next event; a Repaint neither follows the
+            // cursor nor is consumed.
             QueueMousePress(handle);
             LegendEventUsed(handle, EventType.MouseDown);
             LegendEventUsed(handle + delta, EventType.MouseDrag);
             QueueMouseRelease(handle + delta); // released with no MouseUp injected
-            // A3: simulate the next frame — the host clears the "released this frame" flag (BeginFrame) when
-            // no MouseUp pass ran; only then may the lost-release cleanup end the capture. While the host
-            // still owes the button's MouseUp pass, the cleanup must wait for the event.
+            // BeginFrame clears the "released this frame" flag only when no MouseUp pass ran; the lost-release cleanup must wait for it.
             UnityEngine.InputSystem.InputSystem.BeginFrame();
             LegendRepaint();
             Require(!legend.GestureActive, "a lost release left the gesture running (N1)");
@@ -355,7 +329,7 @@ public static partial class UiTour
         {
             InputAt(handle);
             InputAt(handle + delta);
-            QueueMouseRelease(handle + delta); // A3: physical release before the host delivers MouseUp
+            QueueMouseRelease(handle + delta); // physical release before the host delivers MouseUp
             InputAt(handle + delta, EventType.MouseUp);
         }
         finally { QueueMouseRelease(handle + delta); }
@@ -373,7 +347,6 @@ public static partial class UiTour
             $"the box drag was not remembered: {settings.boxDX},{settings.boxDY}");
         Log.Message($"[LivingWorld:legend] box drag: {box.position} -> {OverlayLegend.DrawnRect().position} (delta {delta}), world untouched");
     }
-    // ---- placement save/restore for the fixtures ----
 
     private static (float, float, int, int, float, float) LegendPlacementOf(LivingWorldSettings s) =>
         (s.legendDX, s.legendDY, s.legendW, s.legendH, s.boxDX, s.boxDY);
@@ -383,7 +356,6 @@ public static partial class UiTour
         (s.legendDX, s.legendDY, s.legendW, s.legendH, s.boxDX, s.boxDY) = p;
     }
 
-    // ---- resize ----
 
     private static void LegendMoveResize()
     {
@@ -400,7 +372,6 @@ public static partial class UiTour
         Require(legend != null && legend.Panel.width > 0f, $"the movement legend did not paint ({LegendGateDump()})");
         Vector2 auto = legend.Panel.size;
         Require(auto.x <= LegendMaxW() + 1f && auto.y >= LegendMinH() - 1f, $"auto size outside the bounds: {auto}");
-        // Grow from the corner grip.
         Vector2 grip = legend.ResizeGrip.center;
         Rect panelStart = legend.Panel;
         QueueMousePress(grip);
@@ -408,7 +379,7 @@ public static partial class UiTour
         {
             InputAt(grip);
             InputAt(grip + new Vector2(80f, 60f));
-            QueueMouseRelease(grip + new Vector2(80f, 60f)); // A3: physical release before MouseUp
+            QueueMouseRelease(grip + new Vector2(80f, 60f)); // physical release before MouseUp
             InputAt(grip + new Vector2(80f, 60f), EventType.MouseUp);
         }
         finally { QueueMouseRelease(grip + new Vector2(80f, 60f)); }
@@ -419,34 +390,30 @@ public static partial class UiTour
             $"resize grow: {legend.Panel.size} expected ~({wantW}, {wantH}) from {auto}");
         Require(settings.legendW == Mathf.RoundToInt(wantW) && settings.legendH == Mathf.RoundToInt(wantH),
             $"the resize was not remembered: {settings.legendW}x{settings.legendH}");
-        // N7: the grip is the dragged corner — the panel must grow toward the cursor: the dragged (right)
-        // edge follows the grip and the opposite (left) edge stays anchored.
+        // The panel grows toward the cursor: the dragged edge follows the grip, the opposite edge stays anchored.
         Require(Mathf.Abs((legend.ResizeGrip.center.x - grip.x) - 80f) < 2f,
             $"the resize grip did not follow the cursor (N7): x {grip.x} -> {legend.ResizeGrip.center.x}, expected +80");
         Require(Mathf.Abs(legend.Panel.x - panelStart.x) < 2f,
             $"resize moved the anchored edge instead of the dragged corner (N7): x {panelStart.x} -> {legend.Panel.x}");
         Log.Message($"[LivingWorld:legend] resize grow: {auto} -> {legend.Panel.size}, the grip followed the cursor");
-        // Shrink past both bounds: the panel clamps at the smallest sensible size.
         grip = legend.ResizeGrip.center;
         QueueMousePress(grip);
         try
         {
             InputAt(grip);
             InputAt(grip + new Vector2(-2000f, -2000f));
-            QueueMouseRelease(grip + new Vector2(-2000f, -2000f)); // A3: physical release before MouseUp
+            QueueMouseRelease(grip + new Vector2(-2000f, -2000f)); // physical release before MouseUp
             InputAt(grip + new Vector2(-2000f, -2000f), EventType.MouseUp);
         }
         finally { QueueMouseRelease(grip + new Vector2(-2000f, -2000f)); }
         LegendRepaint();
         Require(Mathf.Abs(legend.Panel.width - LegendMinW) < 1f && Mathf.Abs(legend.Panel.height - LegendMinH()) < 1f,
             $"resize shrink did not clamp: {legend.Panel.size}");
-        // Scrolling still works inside the shortened panel.
         InputAt(legend.Panel.center, EventType.ScrollWheel, 5);
         Require(legend.Offset >= 0 && legend.Offset <= legend.Limit, $"scroll left the range: {legend.Offset}/{legend.Limit}");
         Log.Message($"[LivingWorld:legend] resize shrink: clamped at {legend.Panel.size}, limit={legend.Limit} offset={legend.Offset} rows={legend.VisibleRows.Count}");
     }
 
-    // ---- clamping across resolution changes ----
 
     private static void LegendMoveClamp()
     {
@@ -476,20 +443,19 @@ public static partial class UiTour
         {
             InputAt(handle);
             InputAt(handle + new Vector2(-2000f, 120f));
-            QueueMouseRelease(handle + new Vector2(-2000f, 120f)); // A3: physical release before MouseUp
+            QueueMouseRelease(handle + new Vector2(-2000f, 120f)); // physical release before MouseUp
             InputAt(handle + new Vector2(-2000f, 120f), EventType.MouseUp);
         }
         finally { QueueMouseRelease(handle + new Vector2(-2000f, 120f)); }
         LegendRepaint();
         Require(settings.legendDX == -2000f, $"the past-edge offset was not saved: {settings.legendDX}");
         Require(OnScreen(legend.Panel), $"the panel left the screen: {legend.Panel}");
-        // A smaller resolution: still on-screen.
         UI.screenWidth = 640;
         UI.screenHeight = 480;
         LegendRepaint();
         Require(OnScreen(legend.Panel), $"off-screen after the shrink: {legend.Panel} at 640x480");
         Log.Message($"[LivingWorld:legend] clamp 640x480: {legend.Panel}");
-        // A larger resolution: with the placement reset, the saved-offset-free panel rides the default anchor again.
+        // With the placement reset, the panel rides the default anchor again.
         settings.ResetLegendPlacement();
         LegendRepaint();
         handle = new Vector2(legend.Panel.x + legend.Panel.width * 0.5f, legend.Panel.y + 8f);
@@ -498,7 +464,7 @@ public static partial class UiTour
         {
             InputAt(handle);
             InputAt(handle + new Vector2(-150f, 90f));
-            QueueMouseRelease(handle + new Vector2(-150f, 90f)); // A3: physical release before MouseUp
+            QueueMouseRelease(handle + new Vector2(-150f, 90f)); // physical release before MouseUp
             InputAt(handle + new Vector2(-150f, 90f), EventType.MouseUp);
         }
         finally { QueueMouseRelease(handle + new Vector2(-150f, 90f)); }
@@ -514,7 +480,6 @@ public static partial class UiTour
         Log.Message($"[LivingWorld:legend] clamp 2560x1080: {legend.Panel} expected {expected} (the offset rides the anchor)");
     }
 
-    // ---- settings round-trip + the reset button ----
 
     private static void LegendMoveReset()
     {
@@ -527,10 +492,8 @@ public static partial class UiTour
         Directory.CreateDirectory(dir);
         try
         {
-            // (a) An old settings file without the keys reads today's placement (the defaults).
             settings.ResetLegendPlacement();
-            // Scribe skips values equal to their default: seed every key non-default so all are really written,
-            // then strip them to simulate a pre-v0.5 file.
+            // Scribe skips values equal to their default: seed every key non-default so all are really written, then strip them.
             settings.legendDX = -77f;
             settings.legendDY = 33f;
             settings.legendW = 410;
@@ -554,7 +517,6 @@ public static partial class UiTour
                 && old.simulateEconomy == settings.simulateEconomy,
                 $"an old settings file did not read the defaults: {old?.legendDX}/{old?.legendW}/{old?.simulateEconomy}");
             Log.Message("[LivingWorld:legend] old-file round-trip: keys absent -> defaults, other settings intact");
-            // (b) A moved placement round-trips through Scribe.
             settings.legendDX = -123.5f;
             settings.legendDY = 45.25f;
             settings.legendW = 400;
@@ -573,7 +535,6 @@ public static partial class UiTour
         {
             try { Directory.Delete(dir, recursive: true); } catch (Exception e) { Log.Warning($"[LivingWorld:legend] temp cleanup failed: {e.Message}"); }
         }
-        // (c) The reset button in the settings dialog: offered while a legend was moved, clicking it restores today's.
         var mod = LoadedModManager.GetMod<LivingWorldMod>();
         var dialog = new Dialog_ModSettings(mod);
         dialog.windowRect = new Rect(100f, 40f, 900f, 660f);
@@ -607,11 +568,9 @@ public static partial class UiTour
         }
     }
 
-    // ---- N12: the mark style is part of the staleness key ----
 
-    /// <summary>The legend's Friendly/Enemy/Unknown key rows recompose when the mark style toggles while
-    /// nothing else moves (a paused game) — the style is part of the composition's staleness key. The panel
-    /// is stretched to the screen height so the composed-last key rows are never clipped out of view.</summary>
+    /// <summary>The key rows recompose when the mark style toggles in a paused game — the style is part of the staleness key; the panel
+    /// is stretched so no row is clipped.</summary>
     private static void LegendMoveStyle()
     {
         if (!LegendStable(LegendMoveStyle)) return;
@@ -645,11 +604,9 @@ public static partial class UiTour
         finally { settings.relationMarks = marks; }
     }
 
-    // ---- N14: the swatch box captures only its title row ----
 
-    /// <summary>The swatch box (war fronts mode) captures only its title row: a press on the rest of the box
-    /// is click-through to the world view, as in v0.4 — the box must not move and no offset may be saved.
-    /// The title row still drags (the control half).</summary>
+    /// <summary>The swatch box captures only its title row; a press elsewhere is click-through to the world and must not move the
+    /// box.</summary>
     private static void LegendMoveBoxClick()
     {
         if (!LegendStable(LegendMoveBoxClick)) return;
@@ -668,9 +625,7 @@ public static partial class UiTour
         Require(OnScreen(box), $"the swatch box starts off-screen: {box}");
         var selector = Find.WorldSelector;
         object selected = selector.SingleSelectedObject;
-        // (a) click-through: a press+drag on the swatch rows (below the title row) must leave the box and
-        // its offsets alone, and reach the world view — the v0.4 semantics. Red on cand/v05: the whole box
-        // captured the press, so the legend consumed it, the box moved and an offset was saved.
+        // A press+drag on the swatch rows must leave the box alone and reach the world view.
         Vector2 swatch = new(box.x + box.width * 0.5f, box.yMax - 8f);
         Vector2 delta = new(-40f, 30f);
         QueueMousePress(swatch);
@@ -689,14 +644,14 @@ public static partial class UiTour
         LegendRepaint();
         Require((OverlayLegend.DrawnRect().position - box.position).magnitude < 0.01f,
             $"the swatch box moved on a click outside its title row (N14): {box.position} -> {OverlayLegend.DrawnRect().position}");
-        // (b) the control half: the title row still captures and drags the box.
+        // The title row still captures and drags the box.
         Vector2 handle = new(box.x + box.width * 0.5f, box.y + 8f);
         QueueMousePress(handle);
         try
         {
             InputAt(handle);
             InputAt(handle + new Vector2(60f, 40f));
-            QueueMouseRelease(handle + new Vector2(60f, 40f)); // A3: physical release before MouseUp
+            QueueMouseRelease(handle + new Vector2(60f, 40f)); // physical release before MouseUp
             InputAt(handle + new Vector2(60f, 40f), EventType.MouseUp);
         }
         finally { QueueMouseRelease(handle + new Vector2(60f, 40f)); }
@@ -709,7 +664,6 @@ public static partial class UiTour
         Log.Message($"[LivingWorld:legend] box click: the swatch row is click-through, the title row drags (N14)");
     }
 
-    // ---- N5: the placement saves at once on gesture end ----
 
     /// <summary>A finished drag saves the placement at once (WriteSettings on the gesture's release), like
     /// WorldOverlay.SetMode — RimWorld otherwise writes mod settings only when the settings dialog closes.</summary>
@@ -739,7 +693,7 @@ public static partial class UiTour
                 InputAt(handle);
                 Require(legend.GestureActive, $"MouseDown on the handle did not begin a gesture (gate={LegendGateDump()})");
                 InputAt(handle + delta);
-                QueueMouseRelease(handle + delta); // A3: physical release before MouseUp
+                QueueMouseRelease(handle + delta); // physical release before MouseUp
                 InputAt(handle + delta, EventType.MouseUp);
             }
             finally { QueueMouseRelease(handle + delta); }
@@ -751,11 +705,8 @@ public static partial class UiTour
         finally { hooks.UnpatchAll(hooks.Id); }
     }
 
-    // ---- A3: WriteSettings only when the placement actually changed ----
 
-    /// <summary>A3: a stationary press writes nothing — a zero-delta gesture on the title row and a plain
-    /// panel click (which captures the button without starting a gesture) must not write settings. Red on
-    /// cand/v05: every gesture end wrote unconditionally, so both wrote.</summary>
+    /// <summary>A stationary press writes nothing: a zero-delta gesture and a plain panel click must not write settings.</summary>
     private static void LegendMoveStationary()
     {
         if (!LegendStable(LegendMoveStationary)) return;
@@ -774,8 +725,6 @@ public static partial class UiTour
         {
             int before = legendWrites;
             // A zero-delta gesture on the title row: the placement never moved, so nothing may be written.
-            // (The physical-release-before-MouseUp ordering is proven by the drag/resize steps; here the
-            // event-driven release keeps this check independent of the ordering fix.)
             Vector2 still = new(legend.Panel.x + legend.Panel.width * 0.5f, legend.Panel.y + 8f);
             QueueMousePress(still);
             try
@@ -788,8 +737,7 @@ public static partial class UiTour
             Require(!legend.GestureActive, "the stationary gesture did not end");
             Require(legendWrites == before,
                 $"a stationary gesture wrote settings (A3: write only changed placements; writes {before} -> {legendWrites})");
-            // A plain panel click below the last row: the button is captured without a gesture, and its
-            // release must not write either.
+            // A plain panel click below the last row: the button is captured without a gesture, and its release must not write either.
             Vector2 pad = new(legend.Panel.center.x, legend.Panel.yMax - 8f); // inside the panel, below the last row: no hit
             QueueMousePress(pad);
             try
@@ -805,11 +753,8 @@ public static partial class UiTour
         finally { hooks.UnpatchAll(hooks.Id); }
     }
 
-    // ---- A3: each captured button is tracked independently ----
 
-    /// <summary>A3: a right press and release over the panel must not end the left drag gesture — the capture
-    /// tracks each button independently, and only the gesture's own button's release ends it. Red on cand/v05:
-    /// any captured button's MouseUp cleared the gesture, so the right release killed the left drag.</summary>
+    /// <summary>The capture tracks each button independently: a right press and release must not end the left drag.</summary>
     private static void LegendMoveButtons()
     {
         if (!LegendStable(LegendMoveButtons)) return;
@@ -839,8 +784,7 @@ public static partial class UiTour
             InputAt(handle);
             Require(legend.GestureActive, $"MouseDown on the handle did not begin a gesture ({LegendGateDump()})");
             InputAt(handle + delta);
-            // The right events go through the postfix chain only (LegendEventUsed): the world's low-priority
-            // input must not see a right press mid-drag (it would rotate the camera).
+            // The world's low-priority input must not see a right press mid-drag (it would rotate the camera).
             Require(LegendEventUsed(inside, EventType.MouseDown, button: 1), "the right press was not captured by the panel");
             Require(legend.GestureActive, "the right press ended the left gesture");
             Require(LegendEventUsed(inside, EventType.MouseUp, button: 1), "the right release was not captured by the panel");
@@ -870,8 +814,8 @@ public static partial class UiTour
         }
     }
 
-    /// <summary>Drives the settings dialog synchronously (the pattern MapDetailSelectorChecks uses): the host
-    /// rewrites the event position for scroll views, so the physical pointer is set like InputAt does.</summary>
+    /// <summary>Drives the settings dialog synchronously; the host rewrites the event position for scroll views, so the physical pointer
+    /// is set as InputAt does.</summary>
     private static void LegendDialogDraw(Dialog_ModSettings dialog, EventType type, Vector2 point)
     {
         var savedEvent = Event.current;

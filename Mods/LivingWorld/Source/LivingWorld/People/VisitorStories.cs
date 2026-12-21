@@ -176,20 +176,19 @@ namespace LivingWorld
             return visitor.Faction?.leader == visitor && LivingWorldComponent.Instance.ExistingStateFor(visitor.Faction) is FactionState fs && fs.rulerFriends.Contains(colonist.thingIDNumber);
         }
 
-        // ---- v0.4 4.7 E1: a visitor recalls, on inspection only, a body the colony returned to their town -----------------
+        // ---- A visitor recalls, on inspection only, a body the colony returned to their town -----------------
 
         /// <summary>
         /// The one line a visitor whose group is a registered visit (an exact vanilla or supported Hospitality visit lord,
-        /// exactly one current context for its lord ID, one supported claim on its party) carries while it stands on the
-        /// map: the dated account of a credited return to its town, if such an account was entered into the chronicle no
-        /// later than its group's arrival and no more than 30 days ago. Inspection only — no interaction, thought, reward
-        /// or roll; the account is the saved chronicle text, never re-derived; a cached hit or miss per weak visitor pawn is
-        /// rechecked against expiry, ownership and account presence on every read.
+        /// exactly one current context for its lord ID, one supported claim on its party) carries while it stands on the map:
+        /// the dated account of a credited return to its town, if such an account was entered into the chronicle no later than
+        /// its group's arrival and no more than 30 days ago. Inspection only; the account is the saved chronicle text, never
+        /// re-derived; a cached hit or miss per weak visitor pawn is rechecked against expiry, ownership and account presence.
         /// </summary>
         internal static string ReturnMention(LivingWorldComponent comp, Pawn visitor, int nowAbs)
         {
             if (comp == null || visitor == null || LivingWorldMod.PreparingForRemoval || comp.preparedForRemoval || !WarDead.Active
-                || !LivingWorldMod.Settings.showVisitorRecalls) return null; // v0.4 X: display gate; the credits keep being recorded either way
+                || !LivingWorldMod.Settings.showVisitorRecalls) return null; // display gate; the credits keep being recorded either way
             if (visitor.Dead || !visitor.Spawned || visitor.RaceProps?.Humanlike != true || visitor.Faction == null || visitor.Faction.IsPlayer) return null;
             Map map = visitor.Map;
             if (map == null || !map.IsPlayerHome) return null;
@@ -229,13 +228,13 @@ namespace LivingWorld
             }
 
             string visitorName = visitor.Name.ToString();
-            string language = LanguageDatabase.activeLanguage?.folderName; // v0.4 10: the language identifier, not the instance
+            string language = LanguageDatabase.activeLanguage?.folderName; // the language identifier, not the instance
             if (returnMentions.TryGetValue(visitor, out ReturnMentionEntry entry) && entry.comp == comp && entry.log == comp.chronicle
                 && entry.revision == comp.chronicle.Revision && entry.arrivalAbs == arrivalAbs
-                && entry.name == visitorName && entry.language == language) // v0.4 10: a rename or a language switch must not serve stale text
+                && entry.name == visitorName && entry.language == language) // a rename or a language switch must not serve stale text
             {
                 if (entry.mention == null) return null; // a miss stays a miss until the log, the arrival, the name or the language moves
-                ChronicleEntry e = comp.chronicle.Get(entry.entryId); // v0.4 10: indexed lookup, not a log scan; the credited account must still be present...
+                ChronicleEntry e = comp.chronicle.Get(entry.entryId); // indexed lookup, not a log scan; the credited account must still be present...
                 if (e != null && entry.entryId == e.id && nowAbs - e.ticksAbs >= 0 && nowAbs - e.ticksAbs < GenDate.TicksPerDay * 30)
                     return entry.mention; // ...and within the window
             }

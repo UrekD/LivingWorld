@@ -9,10 +9,8 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Hostages (specs/hostages.md): h1-h24 run last in the plan's setup, h25 across the halfway save. Every case starts and ends with a clean
-    /// fixture: faction F with two reachable towns (K the nearest, L another), no record, revenge entry or queued revenge of F, F hostile.
-    /// </summary>
+    /// <summary>Hostages (specs/hostages.md): h1-h24 last in the plan's setup, h25 across the halfway save; every case starts and ends
+    /// with a clean fixture (faction F, two reachable towns, F hostile).</summary>
     public static partial class PrisonerChecks
     {
         private const string HT = "[LivingWorld:test] hostages ";
@@ -45,24 +43,20 @@ namespace LivingWorld.Testing
             public List<Figure> figuresBefore;
             public HashSet<Pawn> retainedBefore;
             public List<Grievance> grievances;
-            // What the world had before the fixture: set aside while the cases run, put back (and checked) after the last one.
             public List<PrisonerRecord> recordsBefore;
             public List<PendingRevenge> revengeBefore;
             public List<QueuedIncident> queuedBefore;
             public ChronicleLog.State chronicleBefore;
             public readonly List<HObject> objects = new List<HObject>();
             public Dictionary<string, string> digest;
-            // Vendettas the fixture itself plants before it takes the digest (a world that has some), taken out again after the check.
+            // Vendettas the fixture itself plants before it takes the digest, taken out again after the check.
             public readonly List<PendingRevenge> seedEntries = new List<PendingRevenge>();
             public readonly List<QueuedIncident> seedIncidents = new List<QueuedIncident>();
             public readonly List<WorldParty> seedBands = new List<WorldParty>();
-            // An incident of the world's own (not the fixture's seed): it sits in the queue after the seeded raid, and must outlive the seeds' removal.
             public QueuedIncident worldIncident;
             public Dictionary<string, string> bareDigest;
             public HashSet<WorldParty> partiesBefore;
-            // The settings and test hooks the cases switch.
             public bool setting, offerNow, always, prepared, warBands;
-            // The raid history a real raid worker writes: the faction of the map's last raid (weights the next raid's pick) and when each incident last fired (the stats record is taken as an object).
             public Faction lastRaid, worldLastRaid;
             public Dictionary<IncidentDef, int> lastFires;
             public System.Func<Pawn, List<Pawn>> breakout;
@@ -70,7 +64,8 @@ namespace LivingWorld.Testing
             public SimClock.State clock;
         }
 
-        /// <summary>An object of the world whose value fields (numbers, enums, strings, pawn and def references, int lists) a case may change: taken before, put back after.</summary>
+        /// <summary>An object of the world whose value fields (numbers, enums, strings, pawn and def references, int lists) a case may
+        /// change: taken before, put back after.</summary>
         private sealed class HObject
         {
             public string label;
@@ -92,14 +87,16 @@ namespace LivingWorld.Testing
 
         private static int HQueuedRevenge(Faction fac) => HQueue().Count(q => HTagged(q) && q.FiringIncident.parms.faction == fac);
 
-        /// <summary>One faction's vendettas, pending and queued (mid-case: the fixture owns all of them, but a case may keep other factions' apart).</summary>
+        /// <summary>One faction's vendettas, pending and queued (mid-case: the fixture owns all of them, but a case may keep other
+        /// factions' apart).</summary>
         private static void HPurgeRevenge(LivingWorldComponent comp, Faction fac)
         {
             comp.revenge.RemoveAll(r => r.factionId == fac.loadID);
             HQueue().RemoveAll(q => HTagged(q) && q.FiringIncident.parms.faction == fac);
         }
 
-        /// <summary>Every vendetta there is: the world's own are set aside while the fixture runs (<see cref="HFixture"/>), so what is left is a case's.</summary>
+        /// <summary>Every vendetta there is: the world's own are set aside while the fixture runs (<see cref="HFixture"/>), so what is left
+        /// is a case's.</summary>
         private static void HPurgeAllRevenge(LivingWorldComponent comp)
         {
             comp.revenge.Clear();
@@ -135,7 +132,8 @@ namespace LivingWorld.Testing
 
         private static void HTake(HX x, string label, object target) => x.objects.Add(new HObject { label = label, target = target, fields = HValueFields(target) });
 
-        /// <summary>Every object taken goes back to its value, the stance towards the colony with it (the maps' attack target caches are told when hostility differs).</summary>
+        /// <summary>Every object taken goes back to its value, the stance towards the colony with it (the maps' attack target caches are
+        /// told when hostility differs).</summary>
         private static void HPutObjects(HX x)
         {
             bool was = x.f.HostileTo(Faction.OfPlayer);
@@ -144,7 +142,6 @@ namespace LivingWorld.Testing
                     kv.Key.SetValue(o.target, kv.Value is List<int> l ? new List<int>(l) : kv.Value);
             x.fs.grievances.Clear();
             x.fs.grievances.AddRange(x.grievances);
-            // What a vanilla raid writes besides the stats record: whom the last raid came from, when each incident last fired.
             x.map.StoryState.lastRaidFaction = x.lastRaid;
             x.map.StoryState.lastFireTicks.Clear();
             foreach (KeyValuePair<IncidentDef, int> kv in x.lastFires) x.map.StoryState.lastFireTicks[kv.Key] = kv.Value;
@@ -160,19 +157,18 @@ namespace LivingWorld.Testing
             LivingWorldComponent comp = x.comp;
             var d = new Dictionary<string, string>();
             foreach (HObject o in x.objects) d[o.label] = HDescribe(HValueFields(o.target));
-            // Read straight from the world, not through what was taken: an object the fixture forgot to take shows here.
             FactionRelation toF = x.f.RelationWith(Faction.OfPlayer), fromF = Faction.OfPlayer.RelationWith(x.f);
             d["stance"] = $"{toF.kind}/{toF.baseGoodwill} {fromF.kind}/{fromF.baseGoodwill} hostile {x.f.HostileTo(Faction.OfPlayer)}";
             d["faction"] = $"weariness {x.fs.warWeariness}, treasury {x.fs.treasury}";
             d["grudges"] = string.Join(",", x.fs.grievances.Select(g => $"{g.otherFactionId}:{g.amount}:{g.reason}"));
-            // Every faction's towns: a lord of another faction removed at clean-up bills its own origin.
             d["towns"] = string.Join(";", comp.factionStates.SelectMany(fs => fs.settlements).Select(s => $"{s.Settlement.ID}:{s.garrison}:{s.initialized}:{s.fame}:{s.captiveNews}:{s.captiveNewsTick}"));
             d["figures"] = string.Join(";", x.figuresBefore.Select(f => $"{f.id}:{f.status}:{f.visits}:{f.kills}"));
             d["grievances"] = HIds(x.fs.grievances);
             d["records"] = HIds(comp.prisoners) + " | " + string.Join(" ; ", comp.prisoners.Select(r => HDescribe(HValueFields(r))));
             d["revenge"] = HIds(comp.revenge) + " | " + string.Join(" ; ", comp.revenge.Select(r => HDescribe(HValueFields(r))));
             d["queued"] = HIds(HQueue().Where(HTagged));
-            d["incidents"] = HIds(HQueue().OrderBy(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode)); // all of them (the world's own too), by identity: restoring appends, so the order is not the queue's
+            d["incidents"] = HIds(HQueue().OrderBy(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode)); // all of them (the world's
+            // own too), by identity: restoring appends, so the order is not the queue's
             d["parties"] = string.Join(";", WorldParty.All.OrderBy(p => p.ID).Select(p => $"{p.ID}:{p.Faction?.loadID}:{p.strength}:{p.strengthPaid}:{p.phase}:{p.deferredDef?.defName}:{p.deferredParms?.questTag}:{p.deferredParms?.points}"));
             ChronicleLog c = comp.chronicle;
             d["chronicle"] = $"{c.Count} entries (last {c.entries.LastOrDefault()?.id}), minor {c.MinorCount}, major {c.MajorCount}, digest {c.PendingDigest.Count}, follow {c.FollowCandidates.Count}";
@@ -187,7 +183,8 @@ namespace LivingWorld.Testing
             return d;
         }
 
-        /// <summary>After the last case, and again after the seeds are out: the world is what the fixture found (state, lists, clock, switches), by <see cref="HDigest"/>.</summary>
+        /// <summary>After the last case, and again after the seeds are out: the world is what the fixture found (state, lists, clock,
+        /// switches), by <see cref="HDigest"/>.</summary>
         private static void HVerifyRestored(HX x, Dictionary<string, string> expected, string when)
         {
             Dictionary<string, string> now = HDigest(x);
@@ -197,10 +194,8 @@ namespace LivingWorld.Testing
 
         // ---- Fixture ----
 
-        /// <summary>
-        /// Faction F with two reachable towns. What the world holds that a case could disturb is set aside (every prisoner record, every vendetta pending or queued,
-        /// the chronicle's state) or taken to be put back (<see cref="HObject"/>), so the daily checks and purges of the cases reach only what they made.
-        /// </summary>
+        /// <summary>Faction F with two reachable towns; what a case could disturb is set aside or taken (<see cref="HObject"/>), so the
+        /// cases reach only what they made.</summary>
         private static HX HFixture(LivingWorldComponent comp, Map map, Faction preferred)
         {
             IEnumerable<Faction> candidates = (preferred != null ? new[] { preferred } : new Faction[0])
@@ -234,7 +229,6 @@ namespace LivingWorld.Testing
                 HTake(x, "stats record", Find.StoryWatcher.statsRecord); // numRaidsEnemy, numThreatBigs: a vanilla raid counts itself
                 x.grievances = fs.grievances.ToList();
                 for (int i = 0; i < x.grievances.Count; i++) HTake(x, "grievance " + i, x.grievances[i]);
-                // Every faction's towns, not F's alone: a lord of another faction removed at clean-up bills its own origin.
                 foreach (CompSettlementLife s in comp.factionStates.SelectMany(other => other.settlements)) HTake(x, "town " + s.Settlement.ID, s);
                 foreach (Figure fig in x.figuresBefore) HTake(x, "figure " + fig.id, fig);
                 x.worldIncident = HPlantWorldIncident(x);
@@ -256,7 +250,8 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        /// <summary>An incident of the world's, due long after anything the fixture queues (the queue is sorted by fire tick): the seeded raid is queued before it.</summary>
+        /// <summary>An incident of the world's, due long after anything the fixture queues (the queue is sorted by fire tick): the seeded
+        /// raid is queued before it.</summary>
         private static QueuedIncident HPlantWorldIncident(HX x)
         {
             return HQueueNew(() => Find.Storyteller.incidentQueue.Add(IncidentDefOf.RaidEnemy, HNow + GenDate.TicksPerDay * 5, StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, x.map)));
@@ -270,7 +265,8 @@ namespace LivingWorld.Testing
             return HQueue().Single(q => !before.Contains(q));
         }
 
-        /// <summary>A world with vendettas of its own (one of F's queued with the storyteller and a war band of F's on the road for it, one of another faction's pending and due): the fixture sets them aside like any other.</summary>
+        /// <summary>A world with vendettas of its own (one of F's queued with the storyteller and a war band of F's on the road for it, one
+        /// of another faction's pending and due): the fixture sets them aside like any other.</summary>
         private static void HSeed(HX x)
         {
             PendingRevenge entry = null;
@@ -285,7 +281,6 @@ namespace LivingWorld.Testing
             band.deferredDef = IncidentDefOf.RaidEnemy;
             band.deferredParms = parms;
             x.seedBands.Add(band);
-            // The last raid came from some other faction (not F, whose raids the real worker sets it to, and not what the world had): putting it back is then seen.
             x.worldLastRaid = x.map.StoryState.lastRaidFaction;
             x.map.StoryState.lastRaidFaction = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(y => y != x.f && y != x.worldLastRaid && !y.IsPlayer && y.def.humanlikeFaction) ?? x.worldLastRaid;
             Faction g = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(y => y != x.f && !y.IsPlayer && !y.defeated && FactionState.IsSimulated(y) && x.comp.StateFor(y)?.settlements.Count > 0);
@@ -305,7 +300,8 @@ namespace LivingWorld.Testing
             x.map.StoryState.lastRaidFaction = x.worldLastRaid;
         }
 
-        /// <summary>The fixture's own check: everything it takes or sets aside is changed here, as a case could, so the restore has something to give back whatever the cases did.</summary>
+        /// <summary>The fixture's own check: everything it takes or sets aside is changed here, as a case could, so the restore has
+        /// something to give back whatever the cases did.</summary>
         private static void HPerturb(HX x)
         {
             LivingWorldComponent comp = x.comp;
@@ -347,17 +343,18 @@ namespace LivingWorld.Testing
             LivingWorldMod.Settings.raidsAsWarBands = !x.warBands;
         }
 
-        /// <summary>Everything a case made is gone, F hostile (<paramref name="last"/>: not even that), what the fixture took put back.</summary>
+        /// <summary>Everything a case made is gone, F hostile (<paramref name="last"/>: not even that), what the fixture took put
+        /// back.</summary>
         private static void HClean(HX x, bool last = false)
         {
             LivingWorldComponent comp = x.comp;
-            // The world's own bands (the seed's among them) stay: only what the cases made goes.
             foreach (WorldParty b in x.bands.Concat(WorldParty.All.Where(p => !x.partiesBefore.Contains(p) && p.deferredParms != null && p.Faction == x.f && p.deferredParms.questTag == Revenge.QuestTag)).ToList())
                 if (!b.Destroyed) b.Disband();
             x.bands.Clear();
             foreach (Lord lord in x.lords)
             {
-                // A raid lord of a known town swaps one of its pawns for the town's warlord (Figures): the world's pawn goes back to the world, as it was kept.
+                // A raid lord of a known town swaps one of its pawns for the town's warlord (Figures): the world's pawn goes back to the
+                // world, as it was kept.
                 foreach (Pawn member in lord.ownedPawns.ToList())
                 {
                     if (x.pawns.Contains(member)) continue;
@@ -371,7 +368,7 @@ namespace LivingWorld.Testing
             x.lords.Clear();
             foreach (Caravan c in x.caravans) RoadChecks.DisposeCaravan(c);
             x.caravans.Clear();
-            comp.prisoners.Clear(); // the world's own records are set aside: what is here is a case's
+            comp.prisoners.Clear(); 
             foreach (Pawn p in x.pawns) HDropPawn(p);
             x.pawns.Clear();
             foreach (Figure fig in x.figures) comp.figures.Remove(fig);
@@ -387,7 +384,8 @@ namespace LivingWorld.Testing
             Figures.ResetCache();
         }
 
-        /// <summary>The fixture's last step: the world's own records, vendettas (pending and queued) and chronicle state are given back.</summary>
+        /// <summary>The fixture's last step: the world's own records, vendettas (pending and queued) and chronicle state are given
+        /// back.</summary>
         private static void HRestoreWorld(HX x)
         {
             x.comp.prisoners.Clear();
@@ -427,7 +425,8 @@ namespace LivingWorld.Testing
             }
             if (Find.WorldPawns.Contains(p))
             {
-                // As the world's own pass does: out of the world's lists (also the forced keep) and discarded, not destroyed and left in them.
+                // As the world's own pass does: out of the world's lists (also the forced keep) and discarded, not destroyed and left in
+                // them.
                 Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
                 return;
             }
@@ -470,14 +469,16 @@ namespace LivingWorld.Testing
 
         private static void HLeader(HX x, Pawn p) => x.f.leader = p;
 
-        /// <summary>A pawn set free or sold is off the map at once: a hostile faction's pawn left standing among the colonists makes them start to flee, and vanilla logs it when it finds no threat.</summary>
+        /// <summary>A pawn set free or sold is off the map at once: a hostile faction's pawn left standing among the colonists makes them
+        /// start to flee, and vanilla logs it when it finds no threat.</summary>
         private static void HAway(Pawn p, bool keepForever = true)
         {
             if (p.Spawned) p.DeSpawn();
             if (!p.Destroyed && !Find.WorldPawns.Contains(p)) Find.WorldPawns.PassToWorld(p, keepForever ? PawnDiscardDecideMode.KeepForever : PawnDiscardDecideMode.Decide);
         }
 
-        /// <summary>The faction's stance towards the colony set directly (hostile: goodwill -100, else 0), without vanilla's notification: every lord on the map restarts its jobs on a relation change, and vanilla's error for ten restarts in one tick would fail the run. Only the maps' attack target caches are told (vanilla logs an error for a colonist whose cache and relation disagree).</summary>
+        /// <summary>Stance towards the colony set directly (hostile: goodwill -100, else 0) without vanilla's notification: lords restart
+        /// jobs on a relation change, ten per tick fail the run; attack target caches are told (vanilla errors on disagreement).</summary>
         private static void HStance(Faction f, bool hostile)
         {
             bool was = f.HostileTo(Faction.OfPlayer);
@@ -499,7 +500,8 @@ namespace LivingWorld.Testing
             return c;
         }
 
-        /// <summary>Runs <paramref name="body"/> with the game clock moved on (a young game cannot be back-dated: a tick below zero is a sentinel), then puts it back.</summary>
+        /// <summary>Runs <paramref name="body"/> with the game clock moved on (a young game cannot be back-dated: a tick below zero is a
+        /// sentinel), then puts it back.</summary>
         private static void HAdvance(int ticks, System.Action body)
         {
             int was = Find.TickManager.TicksGame;
@@ -521,7 +523,8 @@ namespace LivingWorld.Testing
             return list;
         }
 
-        /// <summary>A raid of the faction in the storyteller's queue, tagged as a vendetta's, with no entry of Revenge's behind it.</summary>
+        /// <summary>A raid of the faction in the storyteller's queue, tagged as a vendetta's, with no entry of Revenge's behind
+        /// it.</summary>
         private static void HQueueIncident(HX x, Faction fac)
         {
             IncidentParms parms = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, x.map);
@@ -549,7 +552,8 @@ namespace LivingWorld.Testing
             for (int i = 0; i < 2; i++)
             {
                 Pawn p = HFresh(x, fac);
-                // At the map's edge, away from the colonists: a colonist who sees raiders starts to flee, and vanilla logs it when it finds no threat.
+                // At the map's edge, away from the colonists: a colonist who sees raiders starts to flee, and vanilla logs it when it finds
+                // no threat.
                 if (!CellFinder.TryFindRandomEdgeCellWith(c => c.Standable(map) && !c.Fogged(map), map, CellFinder.EdgeRoadChance_Ignore, out IntVec3 cell)) cell = map.Center;
                 GenSpawn.Spawn(p, cell, map);
                 pawns.Add(p);
@@ -884,7 +888,6 @@ namespace LivingWorld.Testing
                 Figure lead = Figures.FindFor(d.band.originId, FigureRole.Warlord);
                 bool dread = lead != null && lead.Available && lead.Renowned;
                 Log.Message($"{HT}h8: plain revenge from {d.band.originName}, points 500 -> {d.parms.points:F0} (renowned source warlord {dread})");
-                // A revenge raid's own bonus (Revenge.PointsFactor) is already in a queued raid's points: a dread warlord adds only the difference (see the renowned source below).
                 HExpect("h8", Mathf.Abs(d.parms.points - 500f) < 1f || dread && Mathf.Abs(d.parms.points - 500f * Careers.DreadWarlordPoints / Revenge.PointsFactor) < 1f, $"points {d.parms.points}");
             }
             HExpect("h8", !x.comp.revenge.Contains(plain), "the queued entry is still there after the dispatch");
@@ -893,7 +896,6 @@ namespace LivingWorld.Testing
             HCapture(x, w.pawn);
             foreach (CompSettlementLife s in x.fs.settlements) s.garrison = 1000f;
 
-            // The hostage's own rescue at K.
             HQueueRevenge(x, x.f, x.k, w.pawn.thingIDNumber, -1);
             d = Dispatch(null);
             if (!d.sent || d.band == null) problems.Add("h8: no war band set out for the rescue");
@@ -909,34 +911,30 @@ namespace LivingWorld.Testing
             x.bands.Clear();
             foreach (CompSettlementLife s in x.fs.settlements) s.garrison = 1000f;
 
-            // Again: nothing queued for K now, a plain revenge is diverted.
             HQueueRevenge(x, x.f, x.k, -1, -1);
             d = Dispatch(null);
             HExpect("h8", d.sent && d.band != null && d.band.originId != x.k.ID, "a later plain revenge came from K");
             foreach (WorldParty b in x.bands.ToList()) b.Disband();
             x.bands.Clear();
 
-            // A feud's return at K.
             HQueueRevenge(x, x.f, x.k, -1, 5);
             d = Dispatch(null);
             HExpect("h8", d.sent && d.band != null && d.band.originId == x.k.ID, "a feud's return did not come from K");
             foreach (WorldParty b in x.bands.ToList()) b.Disband();
             x.bands.Clear();
 
-            // No other town: K sends it.
             foreach (CompSettlementLife s in x.fs.settlements)
                 if (s != x.kl) s.initialized = false;
             HQueueRevenge(x, x.f, x.k, -1, -1);
             d = Dispatch(null);
             HExpect("h8", d.sent && d.band != null && d.band.originId == x.k.ID, "with no other town a revenge did not come from K");
 
-            // A renowned source (a dread warlord at its head) draws more to the band, once: a revenge raid's own bonus is not stacked on it.
             HClean(x);
             Figure lead2 = HWarlord(x, x.l);
             lead2.visits = Careers.DreadRaids;
             foreach (CompSettlementLife s in x.fs.settlements) s.garrison = 1000f;
             x.comp.figures.Remove(lead2);
-            x.comp.figures.Insert(0, lead2); // L may have a warlord of the world's own: this one is the town's for the dispatch
+            x.comp.figures.Insert(0, lead2); // L may have a warlord of the world's own: this one must be the town's for the dispatch
             Figures.ResetCache();
             Bridge.PreferredSource[x.f.loadID] = x.l.ID;
             d = Dispatch(null);
@@ -951,7 +949,6 @@ namespace LivingWorld.Testing
             HExpect("h8", Mathf.Abs(d.parms.points - 500f * Careers.DreadWarlordPoints) < 1f, $"a renowned source's raid: points {d.parms.points}, expected {500f * Careers.DreadWarlordPoints}");
             Bridge.PreferredSource.Remove(x.f.loadID);
 
-            // A dispatch that fails (no town can send it): the raid stays in the queue and keeps its entry, so release, peace and the setting still find it.
             HClean(x);
             w = HWarlord(x, x.k);
             HCapture(x, w.pawn);
@@ -970,7 +967,6 @@ namespace LivingWorld.Testing
             HAway(w.pawn);
             Prisoners.DailyCheck(x.comp);
             HExpect("h8", !x.comp.revenge.Contains(failed) && HQueuedRevenge(x.f) == 0, $"a released hostage's failed rescue stays ({(x.comp.revenge.Contains(failed) ? "entry" : "no entry")}, {HQueuedRevenge(x.f)} queued)");
-            // The storyteller's worker after the failed dispatch: vanilla runs the raid itself, and the entry is spent with it.
             LivingWorldMod.Settings.raidsAsWarBands = true;
             PendingRevenge again = HQueueRevenge(x, x.f, x.k, -1, -1);
             again.homeId = -1;
@@ -980,14 +976,12 @@ namespace LivingWorld.Testing
             HExpect("h8", !x.comp.revenge.Contains(again), "the entry of a raid vanilla ran after a failed dispatch stays");
             HClean(x);
 
-            // War bands off: the worker hands every raid to vanilla at once, a vendetta's too.
             LivingWorldMod.Settings.raidsAsWarBands = false;
             PendingRevenge offEntry = HQueueRevenge(x, x.f, x.k, -1, -1);
             HExpect("h8", HRunRaid(x, HRaidParms(x)), "with war bands off the worker did not run the raid");
             HExpect("h8", !x.comp.revenge.Contains(offEntry), "with war bands off the entry of a raid vanilla ran stays");
             HClean(x);
 
-            // A vendetta of a faction at peace: vanilla puts another faction in its place (or finds none): the entry is spent when, and only when, a raid ran.
             LivingWorldMod.Settings.raidsAsWarBands = false;
             HStance(x.f, false);
             PendingRevenge asked = HQueueRevenge(x, x.f, x.k, -1, -1);
@@ -995,14 +989,13 @@ namespace LivingWorld.Testing
             HExpect("h8", x.comp.revenge.Contains(asked) == !ranAtPeace, $"a vendetta of a faction at peace: raid ran {ranAtPeace}, entry {(x.comp.revenge.Contains(asked) ? "kept" : "spent")}");
             HClean(x);
 
-            // A vendetta's queued raid that vanilla fails (a faction at peace is replaced, then nowhere to arrive): the storyteller tries the same parms again. Run on the queued incident's own parms, with another faction's vendetta queued too.
             LivingWorldMod.Settings.raidsAsWarBands = false;
             HStance(x.f, false);
             Faction other = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(y => y != x.f && !y.IsPlayer && !y.defeated && FactionState.IsSimulated(y) && x.comp.StateFor(y)?.settlements.Count > 0);
             PendingRevenge otherEntry = other == null ? null : HQueueRevenge(x, other, x.comp.StateFor(other).settlements[0].Settlement, -1, -1);
             PendingRevenge retried = null;
             QueuedIncident retriedIncident = HQueueNew(() => retried = HQueueRevenge(x, x.f, x.k, -1, -1));
-            // The strategy is left for the attempt to resolve (as the storyteller queues it): a retry must not keep one picked for another faction.
+            // A retry must not keep a strategy picked for another faction: leave it for the attempt to resolve.
             IncidentParms queuedParms = HArrivable(retriedIncident, pinStrategy: false);
             float queuedPoints = queuedParms.points;
             bool failedOnce = true;
@@ -1017,7 +1010,6 @@ namespace LivingWorld.Testing
             HExpect("h8", otherEntry == null || x.comp.revenge.Contains(otherEntry), "the retry of a failed vendetta spent another faction's entry");
             HClean(x);
 
-            // The same failed attempt, then the hostage is released: the queued raid of the rescue goes with it.
             LivingWorldMod.Settings.raidsAsWarBands = false;
             Figure held = HWarlord(x, x.k);
             HCapture(x, held.pawn);
@@ -1032,17 +1024,16 @@ namespace LivingWorld.Testing
             Prisoners.DailyCheck(x.comp);
             HExpect("h8", !x.comp.revenge.Contains(rescue) && !HQueue().Contains(rescueIncident), $"a released hostage's rescue stays after a failed attempt ({(x.comp.revenge.Contains(rescue) ? "entry" : "no entry")}, {(HQueue().Contains(rescueIncident) ? "raid queued, naming " + (rescueParms.faction?.Name ?? "no faction") : "raid gone")})");
 
-            // The war band's own arrival is not the storyteller's raid: the entry of the next vendetta is not its to spend.
             LivingWorldMod.Settings.raidsAsWarBands = true;
             PendingRevenge next = HQueueRevenge(x, x.f, x.k, -1, -1);
             HExpect("h8", HRunRaid(x, HRaidParms(x), now: true), "the war band's arrival did not run the raid");
             HExpect("h8", x.comp.revenge.Contains(next), "the war band's arrival spent the entry of a vendetta queued meanwhile");
-            // A plain storyteller raid (no vendetta's tag) leaves a vendetta's entry alone.
             HExpect("h8", HRunRaid(x, HRaidParms(x, revenge: false)), "the worker did not run a plain raid");
             HExpect("h8", x.comp.revenge.Contains(next), "a plain raid spent a vendetta's entry");
         }
 
-        /// <summary>The queued incident's own parms, with the arrival and strategy a raid would have resolved (so a rigged arrival fails the same way every time).</summary>
+        /// <summary>The queued incident's own parms, with the arrival and strategy a raid would have resolved (so a rigged arrival fails
+        /// the same way every time).</summary>
         private static IncidentParms HArrivable(QueuedIncident q, bool pinStrategy = true)
         {
             IncidentParms parms = q.FiringIncident.parms;
@@ -1051,7 +1042,8 @@ namespace LivingWorld.Testing
             return parms;
         }
 
-        /// <summary>While <paramref name="body"/> runs, no raid arriving on foot finds a place to arrive (vanilla's own failure: the worker has resolved the raid's faction by then).</summary>
+        /// <summary>While <paramref name="body"/> runs, no raid arriving on foot finds a place to arrive (vanilla's own failure: the worker
+        /// has resolved the raid's faction by then).</summary>
         private static void HFailingArrival(System.Action body)
         {
             var harmony = new Harmony(LivingWorldStartup.HarmonyId + ".hostagesrig");
@@ -1086,7 +1078,8 @@ namespace LivingWorld.Testing
 
         private static readonly System.Reflection.MethodInfo HWorkerMethod = AccessTools.Method(typeof(IncidentWorker_RaidEnemy_LW), "TryExecuteWorker", new[] { typeof(IncidentParms) });
 
-        /// <summary>The raid worker as the storyteller runs it (its TryExecuteWorker; <paramref name="now"/>: as the war band's arrival does). The lords and war bands it makes are the case's to clean up.</summary>
+        /// <summary>The raid worker as the storyteller runs it (its TryExecuteWorker; <paramref name="now"/>: as the war band's arrival
+        /// does); the lords and war bands it makes are the case's to clean up.</summary>
         private static bool HRunRaid(HX x, IncidentParms parms, bool now = false)
         {
             if (IncidentDefOf.RaidEnemy.Worker is not IncidentWorker_RaidEnemy_LW worker) throw new HSkip("RaidEnemy's worker is not the mod's");
@@ -1145,13 +1138,11 @@ namespace LivingWorld.Testing
             int third = offers.Count > 2 ? offers[2].amount : 0;
             int expected = HOracle(x, w.pawn, 1.5f, x.fs.treasury);
             HExpect("h9", offers.Count == 3 && third == expected, $"third offer {third}, expected {expected} (the treasury cap)");
-            // At peace: no renewed offer.
             HStance(x.f, false);
             r.lw_nextOffer = now;
             Prisoners.DailyCheck(x.comp);
             HExpect("h9", HOffers(w.pawn).Count == 3, "an offer was renewed at peace");
             HStance(x.f, true);
-            // A plain prisoner is offered for once.
             Pawn n = HFresh(x);
             HCapture(x, n);
             Prisoners.TestOfferNow = true;
@@ -1179,7 +1170,6 @@ namespace LivingWorld.Testing
             string AcceptLabel(int amount) => "LW_RansomAccept".Translate(amount).Resolve();
             if (PlayerDiplomacy.PeaceCapped(x.f)) throw new HSkip("peace is capped for this faction");
 
-            // No silver, peace only.
             x.fs.treasury = 0f;
             Prisoners.TestOfferNow = true;
             Prisoners.DailyCheck(x.comp);
@@ -1208,7 +1198,6 @@ namespace LivingWorld.Testing
             }
             string peaceLabel = "LW_HostagePeaceAccept".Translate(r.name).Resolve();
 
-            // Captured: another captivity.
             int amount = offer.amount, captured = offer.captured;
             offer.captured = r.capturedTick + 1;
             List<DiaOption> other = offer.Choices.ToList();
@@ -1217,7 +1206,6 @@ namespace LivingWorld.Testing
             HExpect("h10", oAccept != null && oAccept.disabled && oPeace != null && oPeace.disabled, "a letter of another captivity is not disabled");
             offer.captured = captured;
 
-            // A hostage on the road cannot be handed over.
             int before = x.comp.prisoners.Count;
             Caravan car = HCaravan(x, w.pawn);
             List<DiaOption> away = offer.Choices.ToList();
@@ -1265,7 +1253,6 @@ namespace LivingWorld.Testing
                 HExpect("h10", once == silver + 100 && Demands.ColonySilver(x.map) == once, $"silver {silver} -> {once} -> {Demands.ColonySilver(x.map)} for two acceptances of 100");
             }
 
-            // A hostage's town in other hands: no garrison credit.
             HClean(x);
             Figure w3 = HWarlord(x, x.k);
             HStrip(w3.pawn);
@@ -1315,7 +1302,7 @@ namespace LivingWorld.Testing
             HExpect("h11", x.comp.revenge.All(e => e.factionId != x.f.loadID) && HQueuedRevenge(x.f) == 0, $"a vendetta of the faction survived ({x.comp.revenge.Count(e => e.factionId == x.f.loadID)} entries, {HQueuedRevenge(x.f)} queued)");
             if (other != null) HExpect("h11", x.comp.revenge.Contains(other) && HQueuedRevenge(g) == gQueued + 1, "another faction's vendetta was purged");
             HExpect("h11", Mathf.Abs(x.kl.garrison - garrison - 10f) < 0.01f, $"garrison {garrison} -> {x.kl.garrison}, expected +10");
-            // A raid whose entry is gone (a failed dispatch is tried again later) is called off by peace too; another faction's stays.
+            // A raid whose entry is gone is called off by peace too; another faction's stays.
             HQueueIncident(x, x.f);
             if (g != null) HQueueIncident(x, g);
             int gOrphans = g == null ? 0 : HQueuedRevenge(g);
@@ -1352,7 +1339,7 @@ namespace LivingWorld.Testing
                 problems.Add("h13: no record");
                 return;
             }
-            // The game is young: the clock is moved on (not lw_since back) past the rescue time, for the daily checks only.
+            // The game is young: the clock is moved on (not lw_since back) past the rescue time.
             List<PendingRevenge> e = null;
             HAdvance(GenDate.TicksPerDay * (days + 1), () =>
             {
@@ -1363,7 +1350,6 @@ namespace LivingWorld.Testing
             HExpect("h13", r.lw_rescues == 0, $"lw_rescues {r.lw_rescues} before the rescue is queued");
             HAdvance(GenDate.TicksPerDay * (days + 1), () => Prisoners.DailyCheck(x.comp));
             HExpect("h13", HRescues(x, w2.pawn).Count == 1, "a second rescue was scheduled");
-            // An old capture with a fresh clock: nothing.
             HClean(x);
             Figure w3 = HWarlord(x, x.k);
             HCapture(x, w3.pawn);
@@ -1462,12 +1448,10 @@ namespace LivingWorld.Testing
             HExpect("h16", Hostages.StatBreakouts == breakouts + 1, "no breakout message");
             HRaidLord(x, x.f, x.map);
             HExpect("h16", calls == 1, "a second raid lord started another breakout");
-            // Due again: the hostage on the road, the lord at home.
             r.lw_rescueDue = HNow;
             HCaravan(x, w3.pawn);
             HRaidLord(x, x.f, x.map);
             HExpect("h16", calls == 1 && r.lw_rescueDue >= 0, $"a breakout with the hostage away (calls {calls}, due {r.lw_rescueDue})");
-            // Nobody escapes: no message.
             HClean(x);
             Figure w4 = HWarlord(x, x.k);
             HCapture(x, w4.pawn);
@@ -1478,7 +1462,7 @@ namespace LivingWorld.Testing
             if (r4 != null) r4.lw_rescueDue = HNow;
             HRaidLord(x, x.f, x.map);
             HExpect("h16", calls == 1 && Hostages.StatBreakouts == breakouts, $"nobody escaped: calls {calls}, breakouts {Hostages.StatBreakouts - breakouts}");
-            // Another hostile faction's raid: no breakout. Its lord's removal at clean-up must not bill its origin town (an initialized one, with a garrison to lose).
+            // Another hostile faction's raid: no breakout. Its lord's removal at clean-up must not bill its origin town.
             Faction g = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(y => y != x.f && !y.IsPlayer && FactionState.IsSimulated(y) && y.HostileTo(Faction.OfPlayer) && x.comp.StateFor(y)?.settlements.Count > 0);
             if (g != null && r4 != null)
             {
@@ -1498,20 +1482,19 @@ namespace LivingWorld.Testing
                 HClean(x);
                 foreach ((CompSettlementLife life, float garrison, bool init) in gTowns)
                     HExpect("h16", life.garrison == garrison && life.initialized == init, $"clean-up changed another faction's town {life.Settlement.Label}: garrison {life.garrison} (was {garrison}), initialized {life.initialized} (was {init})");
-                // The case goes on with a fresh hostage.
                 Figure w6 = HWarlord(x, x.k);
                 HCapture(x, w6.pawn);
                 r4 = Prisoners.RecordOf(w6.pawn);
             }
             else Log.Message($"{HT}h16: another hostile faction: SKIP (none)");
-            // A lapsed due is cleared.
             if (r4 != null)
             {
                 r4.lw_rescueDue = HNow;
                 HAdvance(GenDate.TicksPerDay * 10, () => Prisoners.DailyCheck(x.comp));
                 HExpect("h16", r4.lw_rescueDue == -1, $"a lapsed due stays ({r4.lw_rescueDue})");
             }
-            // The breakout is not the arriving band's: vanilla makes its lords inside the call, while the band's incident scope is set, and they get no raid context.
+            // The breakout is not the arriving band's: vanilla makes its lords inside the call, while the band's incident scope is set, and
+            // they get no raid context.
             HClean(x);
             Figure w5 = HWarlord(x, x.k);
             HCapture(x, w5.pawn);
@@ -1570,7 +1553,6 @@ namespace LivingWorld.Testing
             w.pawn.ExitMap(false, Rot4.North);
             HEscapeAsserts(x, "h17", w.pawn, w, escaped, released, grudge);
             HExpect("h17", HRescues(x, w.pawn).Count == 0 && HQueuedRevenge(x.f) == 0, $"an escaped hostage's rescues stay at once ({HRescues(x, w.pawn).Count} entries, {HQueuedRevenge(x.f)} queued)");
-            // A ruler.
             Pawn ruler = HFresh(x);
             HLeader(x, ruler);
             HCapture(x, ruler);
@@ -1597,7 +1579,6 @@ namespace LivingWorld.Testing
             Prisoners.DailyCheck(x.comp);
             HExpect("h18", HChronicle(x.comp, "LW_PrisonerReleased") == released && Mathf.Abs(Diplomacy.GrudgeAgainst(x.fs, Faction.OfPlayer) - grudge) < 0.01f, "a redressed escapee was credited as a release");
             HClean(x);
-            // A ruler in a caravan.
             Pawn ruler = HFresh(x);
             HLeader(x, ruler);
             HCapture(x, ruler);
@@ -1642,7 +1623,8 @@ namespace LivingWorld.Testing
             HCapture(x, b.pawn);
             b.pawn.guest.SetGuestStatus(null);
             b.pawn.SetFaction(null);
-            // The check runs before the world takes the pawn: handing a factionless humanlike to the world gives them a random faction (vanilla's Notify_PassedToWorld), which would make this a release or a loss.
+            // The check runs before the world takes the pawn: handing a factionless humanlike to the world gives them a random faction
+            // (vanilla's Notify_PassedToWorld), which would make this a release or a loss.
             HExpect("h19", b.pawn.Faction == null && !b.pawn.IsPrisonerOfColony && !PawnUtility.IsKidnappedPawn(b.pawn), $"precondition: the pawn to be found sold is of {b.pawn.Faction?.Name ?? "no faction"}, prisoner {b.pawn.IsPrisonerOfColony}, kidnapped {PawnUtility.IsKidnappedPawn(b.pawn)}");
             Prisoners.DailyCheck(x.comp);
             HAway(b.pawn);
@@ -1650,7 +1632,6 @@ namespace LivingWorld.Testing
             HExpect("h19", HChronicle(x.comp, "LW_HostageSold") == sold + 2, $"no chronicle line for the sale the daily check found ({HChronicle(x.comp, "LW_HostageSold") - sold} of 2)");
             HExpect("h19", Mathf.Abs(Diplomacy.GrudgeAgainst(x.fs, Faction.OfPlayer) - grudge - 50f) < 0.5f, $"grudge {grudge} -> {Diplomacy.GrudgeAgainst(x.fs, Faction.OfPlayer)}, expected +50 for the two sales");
             HExpect("h19", HChronicle(x.comp, "LW_PrisonerReleased") == released && Prisoners.RecordOf(b.pawn) == null, "a prisoner found sold was credited as a release");
-            // Kidnapped by another faction.
             Figure c = HWarlord(x, x.l);
             HCapture(x, c.pawn);
             Pawn kidnapper = HFresh(x, third);
@@ -1695,7 +1676,6 @@ namespace LivingWorld.Testing
             HExpect("h21", rev != null && entry != null && rev.homeId == x.k.ID && rev.causeId == entry.id, $"revenge for the dead hostage: {(rev == null ? "none" : $"home {rev.homeId} cause {rev.causeId} (entry {entry?.id})")}");
             HExpect("h21", w.status == FigureStatus.Dead, $"the dead hostage's figure is {w.status}");
             HClean(x);
-            // Released, then dead: not a death in captivity.
             Pawn ruler = HFresh(x);
             HLeader(x, ruler);
             Pawn parent = HFresh(x, gender: Gender.Male);
@@ -1708,7 +1688,6 @@ namespace LivingWorld.Testing
             Prisoners.DailyCheck(x.comp);
             HExpect("h21", x.comp.revenge.All(e => e.factionId != x.f.loadID), "a hostage released and then killed brought a revenge");
             HClean(x);
-            // Not the counting one.
             Pawn ruler2 = HFresh(x);
             HLeader(x, ruler2);
             HCapture(x, ruler2);
@@ -1777,7 +1756,6 @@ namespace LivingWorld.Testing
                 x.comp.figures.AddRange(savedFigures);
                 Figures.ResetCache();
             }
-            // Matters.
             List<Matter> rows = OpenMatters.Build(HNow).Where(m => m.kind == MatterKind.Hostage).ToList();
             bool works = Hostages.ShieldWorks(x.f);
             string name = Prisoners.RecordOf(w.pawn)?.name ?? "?";
@@ -1789,7 +1767,6 @@ namespace LivingWorld.Testing
             string held = "LW_Matter_HostageHeld".Translate(name.Named("NAME"), x.k.Label.Named("HOME")).Resolve();
             HExpect("h22", !Hostages.ShieldWorks(x.f) && rows.Count == 1 && rows[0].what == held, $"matters with no other town: {rows.Count} rows, first '{rows.FirstOrDefault()?.what}'");
             foreach ((CompSettlementLife life, float garrison, bool init) in x.towns) life.initialized = init;
-            // The setting off.
             x.kl.garrison = 1e6f;
             LivingWorldMod.Stored.hostages = false;
             HExpect("h22", Hostages.ShieldedHome(x.f) == -1, "with the setting off the town is shielded");
@@ -1799,7 +1776,6 @@ namespace LivingWorld.Testing
             LivingWorldMod.Stored.hostages = true;
             var off = (LivingWorldSettings)AccessTools.Field(typeof(LivingWorldMod), "Off").GetValue(null);
             HExpect("h22", off != null && !off.hostages, "the all-off settings keep the hostages setting on");
-            // Released: no row.
             w.pawn.guest.SetGuestStatus(null);
             HAway(w.pawn);
             Prisoners.DailyCheck(x.comp);

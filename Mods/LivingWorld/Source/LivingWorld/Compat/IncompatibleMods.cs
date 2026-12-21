@@ -8,9 +8,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// Mods Living World does not work with (specs/compat-wave-d.md, decision 6): a second world simulation (Rim War, The News: World Affairs, RimPacts), or one that blocks war bands (World Domination Experimental),
-    /// and any other mod's replacement of the three incident workers we swap. Nothing is switched off: the settings window shows each line in red, and one letter says so each time
-    /// the game starts. Nothing is saved (the letter stays in the save's archive, which is harmless).
+    /// Mods that run a second world simulation, block war bands, or replace the three incident workers we swap; nothing is
+    /// switched off — the settings window shows each conflict in red and one letter per game start says so.
     /// </summary>
     public static class IncompatibleMods
     {
@@ -28,10 +27,10 @@ namespace LivingWorld
             new Conflict { key = "rimpacts", name = "RimPacts", reasonKey = "LW_Conflict_RimPacts", packageIds = new[] { "wowgag.rimpacts" } },
         };
 
-        /// <summary>Test hooks: keys of <see cref="Known"/> that count as active, and worker types that count as integrated (not foreign).</summary>
+        /// <summary>Test hooks: <see cref="Known"/> keys that count as active; worker types that count as integrated.</summary>
         internal static readonly HashSet<string> TestActive = new HashSet<string>();
         internal static readonly HashSet<Type> TestIntegrated = new HashSet<Type>();
-        /// <summary>Whether this application session sent its letter (not saved: a new start sends one again).</summary>
+        /// <summary>This session sent the conflict letter; not saved, so a new start sends one again.</summary>
         internal static bool LetterSent;
 
         private static List<string> lines;
@@ -39,7 +38,6 @@ namespace LivingWorld
         public static IEnumerable<string> ActiveKeys() =>
             Known.Where(c => TestActive.Contains(c.key) || c.packageIds.Any(id => ModLister.GetActiveModWithIdentifier(id, ignorePostfix: true) != null)).Select(c => c.key);
 
-        /// <summary>The incidents whose worker we swap, with the worker vanilla gives them and ours.</summary>
         private static IEnumerable<(IncidentDef def, Type vanilla, Type ours)> Swapped()
         {
             yield return (IncidentDefOf.RaidEnemy, typeof(IncidentWorker_RaidEnemy), typeof(IncidentWorker_RaidEnemy_LW));
@@ -47,7 +45,7 @@ namespace LivingWorld
             yield return (IncidentDefOf.VisitorGroup, typeof(IncidentWorker_VisitorGroup), typeof(IncidentWorker_VisitorGroup_LW));
         }
 
-        /// <summary>The worker type another mod put on one of the three incidents, or null: the type is not vanilla's exact one, not ours and not one we work through (Hospitality's visitors travel).</summary>
+        /// <summary>Another mod's worker on one of the three incidents, or null for vanilla's, ours, test-integrated or Hospitality's (its visitors travel).</summary>
         internal static Type ForeignWorker(IncidentDef def)
         {
             Type t = def?.workerClass;
@@ -68,7 +66,7 @@ namespace LivingWorld
             return pack?.Name ?? t.Assembly.GetName().Name;
         }
 
-        /// <summary>The red lines of the settings window and the letter: each active conflict's reason, then each foreign worker. Cached until <see cref="Invalidate"/>.</summary>
+        /// <summary>The red lines of the settings window and the letter; cached until <see cref="Invalidate"/>.</summary>
         public static List<string> Lines()
         {
             if (lines != null) return lines;
@@ -84,7 +82,7 @@ namespace LivingWorld
 
         internal static void Invalidate() => lines = null;
 
-        /// <summary>The game is ready: one letter per application session when anything conflicts. Returns the letter, or null when none was due.</summary>
+        /// <summary>One conflict letter per application session; null when none was due.</summary>
         internal static Letter Notify_GameReady()
         {
             List<string> now = Lines();

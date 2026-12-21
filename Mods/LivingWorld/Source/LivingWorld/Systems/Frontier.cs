@@ -6,7 +6,7 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>Where a frontier expedition stands (specs/frontier-expeditions.md D2/D9). Additive: a missing value reads as <see cref="ScoutOut"/>.</summary>
+    /// <summary>Where a frontier expedition stands. Additive: a missing value reads as <see cref="ScoutOut"/>.</summary>
     public enum FrontierStatus : byte
     {
         ScoutOut = 0,
@@ -16,7 +16,7 @@ namespace LivingWorld
     }
 
     /// <summary>
-    /// One frontier attempt (D9): an additive save record on <see cref="LivingWorldComponent"/>, missing = inert, no RNG on load.
+    /// One frontier attempt: an additive save record on <see cref="LivingWorldComponent"/>, missing = inert, no RNG on load.
     /// The party link (<see cref="partyId"/>) is transient: it is rebound by id after a reload and purged when the party is gone.
     /// </summary>
     public class FrontierExpedition : IExposable
@@ -27,7 +27,7 @@ namespace LivingWorld
         public PlanetTile site = PlanetTile.Invalid;
         public int reportTicks = -1;
         public byte status;
-        /// <summary>The loss deadline (D5, 2x ETA + 10 days): unused until the losses slice (F3); kept so the key set never changes again.</summary>
+        /// <summary>The loss deadline (2x ETA + 10 days): unused until the losses slice; kept so the key set never changes again.</summary>
         public int deadlineTicks = -1;
 
         public void ExposeData()
@@ -49,36 +49,36 @@ namespace LivingWorld
     }
 
     /// <summary>
-    /// Frontier expeditions (F1, specs/frontier-expeditions.md D1-D3/D8/D9): a scout party and then a settler column on the
+    /// Frontier expeditions: a scout party and then a settler column on the
     /// existing <c>LW_Settlers</c> kind (mission bytes only), a far-band biome-scored deterministic site choice, and the
     /// party budgets. Setting <c>frontierExpeditions</c> default off: with it off there are zero draws, zero launches and
-    /// nothing written beyond today's; in history generation nothing here runs at all (D1).
+    /// nothing written beyond today's; in history generation nothing here runs at all.
     /// </summary>
     public static class Frontier
     {
-        // ---- constants (D3/D8; the flood cap and the chance floor come from the census, never reseeded) -------------
+        // ---- constants (the flood cap and the chance floor come from the census, never reseeded) -------------
 
-        /// <summary>The fixed band (D3): 30-80 tiles from the sender town.</summary>
+        /// <summary>The fixed band: 30-80 tiles from the sender town.</summary>
         public const int MinTiles = 30;
         public const int MaxTiles = 80;
-        /// <summary>Neighbour steps the site search floods (D8 cap; census C5a measured stepsNeeded=128 on the widest world).</summary>
+        /// <summary>Neighbour steps the site search floods (cap; measured stepsNeeded=128 on the widest world).</summary>
         public const int FloodSteps = 128;
-        /// <summary>Concurrent frontier parties worldwide (D8: scouts + columns together).</summary>
+        /// <summary>Concurrent frontier parties worldwide (scouts + columns together).</summary>
         public const int MaxParties = 4;
         /// <summary>
         /// The daily attempt chance per eligible faction: 0.006 gives at least two founded columns per 120 days on the
         /// census seeds (floors 0.0045 and 0.0057). Never reseeded to pass a test.
         /// </summary>
         public const float ChancePerDay = 0.006f;
-        /// <summary>A scout is two people (D2): no cost beyond the trip; they come home with the same two.</summary>
+        /// <summary>A scout is two people: no cost beyond the trip; they come home with the same two.</summary>
         public const float ScoutPopulation = 2f;
 
-        /// <summary>The <see cref="WorldParty.mission"/> bytes of the two frontier missions on <c>LW_Settlers</c> (D2).</summary>
+        /// <summary>The <see cref="WorldParty.mission"/> bytes of the two frontier missions on <c>LW_Settlers</c>.</summary>
         public const byte ScoutMission = 1;
         public const byte ColumnMission = 2;
 
         /// <summary>
-        /// Test seam (plan "frontier"): fires the daily attempt without the roll (no RNG drawn), so a case is deterministic.
+        /// Test seam: fires the daily attempt without the roll (no RNG drawn), so a case is deterministic.
         /// False: the ordinary roll.
         /// </summary>
         internal static bool ForceAttempt;
@@ -100,12 +100,12 @@ namespace LivingWorld
 
         internal static float Chance => ChanceOverride >= 0f ? ChanceOverride : ChancePerDay;
 
-        /// <summary>D1: the feature plays only in live time and only with the setting on.</summary>
+        /// <summary>the feature plays only in live time and only with the setting on.</summary>
         internal static bool Enabled => LivingWorldMod.Settings.frontierExpeditions && !SimClock.InHistory;
 
         // ---- the daily attempt (Expansion.DailyStep, after the ordinary 2% roll) ------------------------------------
 
-        /// <summary>One faction's frontier attempt: the separate daily roll (D8), the sender, the far-band site and the scout launch.</summary>
+        /// <summary>One faction's frontier attempt: the separate daily roll, the sender, the far-band site and the scout launch.</summary>
         internal static void Attempt(LivingWorldComponent comp, FactionState fs, SplitDisposition policy, float pace)
         {
             if (!Enabled || comp == null || fs?.faction == null) return;
@@ -142,7 +142,7 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The frontier's own daily pass (R5): every eligible faction in loadID order, after the ordinary roll's loop.
+        /// The frontier's own daily pass: every eligible faction in loadID order, after the ordinary roll's loop.
         /// A failed ordinary search or roll no longer skips a faction's frontier attempt, and the order does not
         /// inherit the saved list order. Attempt re-checks every eligibility rule fresh.
         /// </summary>
@@ -172,7 +172,7 @@ namespace LivingWorld
         internal static void StepColumns(LivingWorldComponent comp)
         {
             if (comp == null) return;
-            if (!Enabled) { ResolveOutstanding(comp); return; } // off: outstanding records end here too (R2), nothing launches
+            if (!Enabled) { ResolveOutstanding(comp); return; } // off: outstanding records end here too, nothing launches
             if (comp.lw_frontierExpeditions == null) return;
             List<FrontierExpedition> snapshot = new List<FrontierExpedition>(comp.lw_frontierExpeditions);
             foreach (FrontierExpedition r in snapshot)
@@ -182,7 +182,7 @@ namespace LivingWorld
                 {
                     case FrontierStatus.ScoutOut:
                     case FrontierStatus.ColumnOut:
-                        // The party is gone without finishing (defeated mid-trip, disbanded): the attempt ends. Loss logging is F3.
+                        // The party is gone without finishing (defeated mid-trip, disbanded): the attempt ends..
                         if (LivingWorldComponent.WorldObjectById(r.partyId) is not WorldParty p || p.Destroyed)
                             comp.lw_frontierExpeditions.Remove(r);
                         break;
@@ -198,7 +198,7 @@ namespace LivingWorld
 
         private static void TryLaunchColumn(LivingWorldComponent comp, FrontierExpedition r)
         {
-            // A good report whose site did not survive the save is incomplete (R4): end it without charging or launching.
+            // A good report whose site did not survive the save is incomplete: end it without charging or launching.
             if (!r.site.Valid)
             {
                 comp.lw_frontierExpeditions.Remove(r);
@@ -212,19 +212,19 @@ namespace LivingWorld
                 return;
             }
             if (fs.settlements.Count >= Expansion.Cap(comp, fs) || PartyBudget.CountOf(LWPartyDefOf.LW_Settlers, f) > 0 || CountLive() >= MaxParties) return;
-            // Timing note (R12): a scout still out — including one Returning home with its report — counts as the
+            // Timing note: a scout still out — including one Returning home with its report — counts as the
             // faction's live settler party, so a good report waits for the scout to reach home before the column
-            // launches. That is the D2 one-party rule, not a stall.
+            // launches. That is the one-party rule, not a stall.
             Settlement town = LivingWorldComponent.WorldObjectById(r.senderTownId) as Settlement;
             CompSettlementLife life = town?.GetComponent<CompSettlementLife>();
             if (town == null || life == null || !Rebellion.OwnedTown(life, f)
                 || !(life.population > life.populationCapacity * 0.45f && life.prosperity > 0.38f && life.famineDays == 0))
             {
-                comp.lw_frontierExpeditions.Remove(r); // the sender degraded: the attempt ends (loss logging is F3)
+                comp.lw_frontierExpeditions.Remove(r); // the sender degraded: the attempt ends
                 return;
             }
             if (fs.treasury < 500f || !PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Settlers)) return; // cannot pay or launch yet: retry a later day
-            // N1/D7: recheck the reported site before charging or launching: a report can wait days (a returning
+            // recheck the reported site before charging or launching: a report can wait days (a returning
             // scout holds the slot, a treasury shortfall), and in that time a town can land on the tile or the
             // colony can reach it. Closed -> the attempt ends, nothing charged.
             if (!SiteStillOpen(f, r.site, town.Tile))
@@ -245,20 +245,20 @@ namespace LivingWorld
             Note($"column launch faction={f.Name} sender={town.Label} site={r.site.tileId} people={people:0}");
         }
 
-        // ---- the settler worker's frontier missions (R2's documented off rule) ------------------------------------------
+        // ---- the settler worker's frontier missions (the documented off rule) ------------------------------------------
 
         /// <summary>
         /// The scout reached the pre-chosen site: evaluate it, store the report, turn back. False: the party is not done
         /// (it goes home). With the setting off (or a world that never enabled it) the scout turns back through the
-        /// existing settler path and reports nothing; the record ends then and there (R2). A record that does not
-        /// belong to this party (faction mismatch) is corrupt and is rejected the same way (R4).
+        /// existing settler path and reports nothing; the record ends then and there. A record that does not
+        /// belong to this party (faction mismatch) is corrupt and is rejected the same way.
         /// </summary>
         internal static bool OnScoutArrived(WorldParty p)
         {
             FrontierExpedition r = FindRecord(p);
             if (r != null && (r.factionId != p.Faction?.loadID || !SenderMatches(r, p)))
             {
-                RemoveRecord(r); // corrupt or mis-addressed (M3): never acts for another faction's or town's scout
+                RemoveRecord(r); // corrupt or mis-addressed: never acts for another faction's or town's scout
                 r = null;
             }
             if (!Enabled)
@@ -280,7 +280,7 @@ namespace LivingWorld
                 return false;
             }
             PlanetTile senderTile = SenderTile(r, p);
-            // The scout reports on what it stands on: the recorded site must be the tile it actually reached (R4).
+            // The scout reports on what it stands on: the recorded site must be the tile it actually reached.
             bool legal = r.site.Valid && p.Tile == r.site && SiteStillOpen(f, r.site, senderTile);
             if (!legal && p.Tile != r.site) RemoveRecord(r); // arrived off-site: the mission is unverified, it ends
             else
@@ -297,8 +297,8 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// A column reached its destination: may it found under the ordinary mechanics? Only on its own verified record
-        /// (R2/R4): the setting off ends the record now and turns the column back through the existing settler path
+        /// A column reached its destination: may it found under the ordinary mechanics? Only on its own verified record:
+        /// the setting off ends the record now and turns the column back through the existing settler path
         /// (no founding, no settlement); a corrupt, missing or changed record likewise turns it back. True: the column
         /// stands on its own recorded site and settles.
         /// </summary>
@@ -307,7 +307,7 @@ namespace LivingWorld
             FrontierExpedition r = FindRecord(p);
             if (r != null && (r.factionId != p.Faction?.loadID || !SenderMatches(r, p)))
             {
-                RemoveRecord(r); // corrupt or mis-addressed (M3): never acts for another faction's or town's column
+                RemoveRecord(r); // corrupt or mis-addressed: never acts for another faction's or town's column
                 r = null;
             }
             if (!Enabled)
@@ -326,7 +326,7 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// M3: the record's sender must be the party's real, owned origin town — a missing sender (-1) never
+        /// the record's sender must be the party's real, owned origin town — a missing sender (-1) never
         /// matches a missing origin (-1): both must exist and be the same town. A mismatched row is discarded
         /// before the turn back, so it can never report for, charge or settle another town.
         /// </summary>
@@ -345,7 +345,7 @@ namespace LivingWorld
         }
 
         /// <summary>A frontier party reached its home town: settle the expedition record. A good report survives
-        /// for the column only while the feature is enabled; an off world drops every row now (N2).</summary>
+        /// for the column only while the feature is enabled; an off world drops every row now.</summary>
         internal static void OnPartyHome(WorldParty p)
         {
             FrontierExpedition r = FindRecord(p);
@@ -359,7 +359,7 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The documented off rule (R2/R3): with the setting off — or a world that never enabled it, or a save being
+        /// The documented off rule: with the setting off — or a world that never enabled it, or a save being
         /// prepared for removing the mod — outstanding frontier parties turn back through the existing settler paths
         /// (no founding, no report; their people come home by the ordinary ArrivedHome refund) and every record ends
         /// now. The list is released while off, so the save keeps no key and re-enabling never revives anything.
@@ -372,26 +372,26 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// M1: the live settings-transition hook (the mod-settings dialog). The OFF transition resolves
+        /// the live settings-transition hook (the mod-settings dialog). The OFF transition resolves
         /// outstanding expeditions right now, so an immediate save carries no key and re-enabling before any
         /// daily step cannot revive a pre-OFF report; the cleanup never depends on the economy switch. While
         /// ON the rows are live and nothing resolves.
         /// </summary>
         internal static void Notify_SettingChanged(LivingWorldComponent comp)
         {
-            // M1: the OFF transition resolves now — an immediate save carries no key, re-enabling before any
+            // the OFF transition resolves now — an immediate save carries no key, re-enabling before any
             // daily step cannot revive a pre-OFF report, and the cleanup never waits for the economy switch.
             if (LivingWorldMod.Settings.frontierExpeditions) return; // ON: the rows are live, nothing to resolve
             ResolveOutstanding(comp);
         }
 
         /// <summary>
-        /// Removal preparation (R3/N4/N8/M2): the frontier obligations end here, before the generic party sweep.
+        /// Removal preparation: the frontier obligations end here, before the generic party sweep.
         /// The sweep destroys every party right after, so ArrivedHome never refunds them: every prepaid frontier
         /// party — outbound or already turned back (a returning scout, a rejected or OFF-recalled column) — is
         /// credited to its origin now, and the credit consumes the party's population, so an interrupted
-        /// preparation whose survivors reach home later can never refund a second time (M2). The record list is
-        /// released whatever the setting, so a prepared save keeps no key (N8).
+        /// preparation whose survivors reach home later can never refund a second time. The record list is
+        /// released whatever the setting, so a prepared save keeps no key.
         /// </summary>
         internal static void Notify_PreparedForRemoval(LivingWorldComponent comp)
         {
@@ -401,10 +401,10 @@ namespace LivingWorld
                     && !p.Destroyed && p.OwnedOrigin?.GetComponent<CompSettlementLife>() is { } life && life.initialized)
                 {
                     life.population += p.population;
-                    p.population = 0f; // M2: consumed — ArrivedHome of a survivor then refunds zero, never twice
+                    p.population = 0f; // consumed — ArrivedHome of a survivor then refunds zero, never twice
                 }
             ResolveCore(comp);
-            comp.lw_frontierExpeditions = null; // N8: no key in a prepared save, whatever the setting
+            comp.lw_frontierExpeditions = null; // no key in a prepared save, whatever the setting
         }
 
         private static void ResolveCore(LivingWorldComponent comp)
@@ -415,7 +415,7 @@ namespace LivingWorld
             if (comp.lw_frontierExpeditions != null)
             {
                 comp.lw_frontierExpeditions.Clear();
-                if (!Enabled) comp.lw_frontierExpeditions = null; // absent = inert both ways (R1)
+                if (!Enabled) comp.lw_frontierExpeditions = null; // absent = inert both ways
             }
         }
 
@@ -425,7 +425,7 @@ namespace LivingWorld
             return town != null ? town.Tile : p.Tile;
         }
 
-        /// <summary>The decision checks of the site search, at report time (D2: the scout evaluates what it was sent to see).</summary>
+        /// <summary>The decision checks of the site search, at report time (the scout evaluates what it was sent to see).</summary>
         private static bool SiteStillOpen(Faction f, PlanetTile t, PlanetTile sender)
         {
             if (!Territory.CanFound(f, t)) return Bad("canFound");
@@ -488,16 +488,16 @@ namespace LivingWorld
             return null;
         }
 
-        // ---- the site choice (D3) -----------------------------------------------------------------------------------
+        // ---- the site choice -----------------------------------------------------------------------------------
 
-        // Lazy (R1): the search buffers are allocated on the first search, never by a world that never enabled the feature.
+        // Lazy: the search buffers are allocated on the first search, never by a world that never enabled the feature.
         private static List<PlanetTile> floodBuf;
         private static List<PlanetTile> bandBuf;
         private static Dictionary<int, DestroyedSettlement> ruinBuf;
         private static List<int> passing;
 
         /// <summary>
-        /// The D3 search: flood <see cref="FloodSteps"/> steps from the sender, keep the <see cref="MinTiles"/>-<see cref="MaxTiles"/>
+        /// The search: flood <see cref="FloodSteps"/> steps from the sender, keep the <see cref="MinTiles"/>-<see cref="MaxTiles"/>
         /// band, shortlist the best 64 in the TryFindAutonomousSite shape (vacant, distance, tile id — nearer first), run the decision
         /// checks, then pick among the passers by the deterministic biome score (ruins first, then score, tile id). No RNG.
         /// </summary>
@@ -525,7 +525,7 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The decision checks and the D3 pick over a prepared band (N5: extracted so a test can feed a custom band):
+        /// The decision checks and the pick over a prepared band (extracted so a test can feed a custom band):
         /// shortlist, the decision checks, then the biome-score pick. No RNG.
         /// </summary>
         internal static bool ChooseFromBand(FactionState fs, PlanetTile near, PlanetLayer surface, List<PlanetTile> band, Dictionary<int, DestroyedSettlement> ruins, out PlanetTile site)
@@ -547,7 +547,7 @@ namespace LivingWorld
                     || !Find.WorldReachability.CanReach(near, t)) continue;
                 passing.Add(id);
             }
-            // D3: among the passers the richest similar-ish land wins; ruins first, the tile id breaks ties.
+            // among the passers the richest similar-ish land wins; ruins first, the tile id breaks ties.
             int best = -1;
             float bestScore = 0f;
             bool bestRuin = false;
@@ -567,7 +567,7 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The shortlist fill (N5/D3): the band is split into equal distance rings; each ring contributes its best
+        /// The shortlist fill: the band is split into equal distance rings; each ring contributes its best
         /// tiles by the TryFindAutonomousSite key (ruin first, nearer first, tile id last) up to its quota, so the
         /// shortlist spans the whole band instead of collapsing onto the nearest tiles. The leftover capacity goes
         /// to the outermost rings. Deterministic: no RNG, total keys.
@@ -603,7 +603,7 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// D3's pick among the passers (R12, extracted so a test can oppose the rankings): ruins first; then the
+        /// the pick among the passers (extracted so a test can oppose the rankings): ruins first; then the
         /// richer similar-ish land wins; the tile id breaks an exact-score tie.
         /// </summary>
         internal static bool BetterCandidate(bool ruinA, float scoreA, int idA, bool ruinB, float scoreB, int idB)
@@ -614,9 +614,9 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// The deterministic D3 score: how much the candidate is like the sender's land (temperature and rain), times
+        /// The deterministic score: how much the candidate is like the sender's land (temperature and rain), times
         /// how rich it is. The richness signal is the biome's settlementSelectionWeight — vanilla's own suitability
-        /// weight for new settlements, the approved proxy for D3's "growth or fertility" (R12: world tiles carry no
+        /// weight for new settlements, the proxy for the "growth or fertility" (world tiles carry no
         /// fertility figure; this is the closest deterministic measure the world layer offers).
         /// </summary>
         private static float BiomeScore(PlanetTile t, PlanetTile sender, PlanetLayer surface)

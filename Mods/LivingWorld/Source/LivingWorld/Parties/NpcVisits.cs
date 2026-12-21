@@ -25,7 +25,7 @@ namespace LivingWorld
     }
 
     /// <summary>
-    /// Travellers and pilgrims between friendly towns (specs/traffic.md §2b): small <c>LW_Visitors</c> parties flagged <see cref="WorldParty.lw_npcVisit"/> that walk to a
+    /// Travellers and pilgrims between friendly towns: small <c>LW_Visitors</c> parties flagged <see cref="WorldParty.lw_npcVisit"/> that walk to a
     /// town of a friendly faction, nudge the goodwill between the two factions a little, carry a little faith, and walk home. Live only: nothing here runs in history.
     /// </summary>
     public static class NpcVisits

@@ -7,15 +7,12 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// The Legends page's world view on the tour (specs/legends-page.md §5): peoples, ages with major only, a link to a faction's card, and the "now" panel. The fixture is an
-    /// injected list (the world's own records are never touched; the end of the tour checks that) and, for the last step, a seeded town and grievance put back afterwards.
-    /// </summary>
+    /// <summary>The Legends page's world view on the tour (specs/legends-page.md §5): the fixture is an injected list, never the world's
+    /// own records, and seeded state is undone afterwards.</summary>
     public static partial class UiTour
     {
         private const string LegendsStep = "chronicle-legends-world", LegendsAgesStep = LegendsStep + "-ages", LegendsLinkStep = LegendsStep + "-link", LegendsNowStep = LegendsStep + "-now", LegendsDetailStep = LegendsStep + "-detail";
 
-        // What the steps share: the live peoples the fixture names, the injected records, and what puts the seeded state back.
         private static List<Faction> legendsPeoples;
         private static List<LegendRecord> legendsRecords;
         private static readonly List<Action> legendsUndo = new List<Action>();
@@ -40,10 +37,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>
-        /// LIVINGWORLD_TOUR_LEGENDS_ONLY=1: the tour is the map step and these four (the full tour is an hour on a loaded box, and a step before them that times out hides them).
-        /// Runs after every other tour's Build postfix, so the ranges they moved are the ones trimmed.
-        /// </summary>
+        /// <summary>LIVINGWORLD_TOUR_LEGENDS_ONLY=1: the tour is the map step and these four (the full tour is an hour on a busy box, and a
+        /// step before them that times out hides them); runs after every tour's Build postfix, so moved ranges stay trimmed.</summary>
         [HarmonyPatch(typeof(UiTour), nameof(Build))]
         private static class LegendsOnlyTour
         {
@@ -60,7 +55,8 @@ namespace LivingWorld.Testing
 
         private static int legendsRepaints;
 
-        /// <summary>True from the second matching repaint on: the first can still be on its way to the screen when the shot is taken, the second is after a frame that showed it whole.</summary>
+        /// <summary>True from the second matching repaint on: the first can still be on its way to the screen when the shot is taken, the
+        /// second is after a frame that showed it whole.</summary>
         private static bool SecondRepaint() => ++legendsRepaints >= 2;
 
         private static (MainTabWindow_Chronicle window, Page_Legends page) LegendsPage()
@@ -70,7 +66,8 @@ namespace LivingWorld.Testing
             return (window, pages.OfType<Page_Legends>().Single());
         }
 
-        /// <summary>About fourteen records over three hundred years on real peoples (so links draw) and two fallen ones (so they do not).</summary>
+        /// <summary>About fourteen records over three hundred years on real peoples (so links draw) and two fallen ones (so they do
+        /// not).</summary>
         private static List<LegendRecord> LegendsFixture(List<Faction> p, int now)
         {
             const int goneA = 900001, goneB = 900002;
@@ -214,7 +211,8 @@ namespace LivingWorld.Testing
             fs.grievances.RemoveAll(g => g.otherFactionId == player.loadID);
             Diplomacy.AddGrudge(fs, player, 60f, "raided a caravan");
             fs.grievances.First(g => g.otherFactionId == player.loadID).sinceTicks = SimClock.Now - 2 * GenDate.TicksPerYear;
-            // A ruin record (no destroyed settlement stands at the tile: the page offers no map jump), at the town's tile for a measured distance.
+            // A ruin record (no destroyed settlement stands at the tile: the page offers no map jump), at the town's tile for a measured
+            // distance.
             legendsRecords = new List<LegendRecord>(legendsRecords)
             {
                 new LegendRecord { id = 16, year = LegendRecords.YearNow() - 5, kind = LegendKind.Ruin, factionA = orig.loadID, factionB = legendsPeoples[2].loadID, nameA = orig.Name,
@@ -251,9 +249,8 @@ namespace LivingWorld.Testing
             ExpectTraceRepaint(page, shown =>
             {
                 bool match = shown.Contains("mode:Timeline") && shown.Any(t => t.Contains(detail)) && SecondRepaint();
-                // Close only once the matching repaint has been seen: closing it in this same call would mean the
-                // awaited repaint can never contain the detail (the step then times out). With the close here, the
-                // next step - and the end-of-tour check - still sees the untouched browse.
+                // Close only once the matching repaint has been seen, or the awaited repaint can never contain the detail;
+                // with the close here the next step and the end-of-tour check still see the untouched browse.
                 if (match && !closed) { closed = true; page.View.ToggleDetail(dynasty.id); }
                 return match;
             });

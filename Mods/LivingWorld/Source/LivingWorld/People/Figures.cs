@@ -349,16 +349,17 @@ namespace LivingWorld
                     fighters++;
                     if (strongest == null || p.kindDef.combatPower > strongest.kindDef.combatPower) strongest = p;
                 }
-            if (strongest == null) return;
+            // Only a real war party gets a figure: a band below the bar neither crowns a first warlord nor brings the town's own.
+            // Raids the bridge did not send carry no points (0): there the fighters alone decide whether an existing warlord comes.
+            bool pointsShort = ctx.points < Tuning.T.warlordMinPoints && (f == null || ctx.points > 0f);
+            if (strongest == null || fighters < Tuning.T.warlordMinFighters || pointsShort)
+            {
+                if (rider != null) Riders.Release(rider); // the band never got led: the rider goes home as he was
+                if (WarlordCensus) { StatWarlordArrivals++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord={f != null} crowned=no"); }
+                return;
+            }
             if (f == null)
             {
-                // Only a real war party crowns a town's first warlord. A tiny early raid (too few fighters, too few raid points)
-                // arrives without crowning anyone, so a colony of small towns does not mint a named warlord per raid. An existing warlord still leads and swaps as before.
-                if (fighters < Tuning.T.warlordMinFighters || ctx.points < Tuning.T.warlordMinPoints)
-                {
-                    if (WarlordCensus) { StatWarlordArrivals++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=False crowned=no"); }
-                    return;
-                }
                 f = Register(strongest, FigureRole.Warlord, home);
                 if (WarlordCensus) { StatWarlordArrivals++; if (f != null) StatWarlordCrowns++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=False crowned={(f != null ? "yes" : "no")}"); }
                 if (f != null) f.visits = 1;

@@ -16,7 +16,8 @@ namespace LivingWorld
         internal static string CauseText(War war) => (string.IsNullOrWhiteSpace(war.cause)
             ? "LW_WarCause_Unknown".Translate().Resolve() : war.cause).CapitalizeFirst();
 
-        /// <summary>The war's row tooltip: the two peoples, the cause, when it started (declared only when the chronicle records a declaration of this very pair), the declaration as the chronicle told it, each side's grudge now.</summary>
+        /// <summary>The war's row tooltip: the two peoples, the cause, when it started, the declaration as the chronicle told
+        /// it, and each side's grudge now.</summary>
         internal static string WarTip(LivingWorldComponent comp, War w)
         {
             var lines = new List<string>
@@ -25,9 +26,8 @@ namespace LivingWorld
                 "LW_WarTip_Cause".Translate(CauseText(w)).Resolve(),
             };
             bool joined = FactionProfile.IsJoinWar(comp, w);
-            // A joined war carries the declaration of the war it joined: that text is about another pair. A start under
-            // another pair's declaration is this war's own ambiguity: "Started", never that pair's quote. A neutral
-            // start (LW_WarBegan, no declarer named) is this war's own record and is quoted as such.
+            // A joined war carries the declaration of the war it joined, which is about another pair: a start under another
+            // pair's declaration is this war's own ambiguity, and a neutral start is quoted as this war's own record.
             ChronicleEntry declared = !joined && w.chronicleId >= 0
                 ? comp.chronicle?.entries?.Find(e => e != null && e.id == w.chronicleId
                     && e.defName is "LW_WarDeclared" or "LW_WarBegan" && !string.IsNullOrWhiteSpace(e.text) && w.Between(e.factionA, e.factionB))

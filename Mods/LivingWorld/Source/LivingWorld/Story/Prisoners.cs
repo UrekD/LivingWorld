@@ -19,7 +19,8 @@ namespace LivingWorld
         public int capturedTick;
         public bool offered;
         public bool diedCaptive;
-        /// <summary>Hostages (Story/Hostages.cs): what the prisoner is to their people (snapshotted at capture); when the next renewed offer is due (-1: none); offers made; rescue bands sent; since when this record counts as the faction's hostage (-1: it does not); when the current rescue was queued (-1: none).</summary>
+        /// <summary>Hostages (Story/Hostages.cs): the prisoner's standing with their people (snapshotted at capture), the next
+        /// renewed offer due, offers made, rescue bands sent, the hostage-since tick and the queued rescue (-1: none).</summary>
         public HostageKind lw_kind;
         public int lw_nextOffer = -1, lw_offers, lw_rescues, lw_since = -1, lw_rescueDue = -1;
 
@@ -45,11 +46,8 @@ namespace LivingWorld
     /// <summary>What a town last heard about its people held by the colony (visitors bring it up).</summary>
     public enum CaptiveNews : byte { None, Released, Ransomed, Executed }
 
-    /// <summary>
-    /// Prisoners and the reckoning: a captured raider or visitor belongs to a real town. Their faction offers a ransom
-    /// (silver from its treasury) after a few days; releasing them is remembered kindly at home, a prisoner who dies in the
-    /// colony's hands (execution, neglect) brings a grudge and a bad name there. Visitors from that town talk about it.
-    /// </summary>
+    /// <summary>Prisoners and the reckoning: a captured raider or visitor belongs to a real town whose faction offers a
+    /// ransom after a few days; release is remembered kindly, a death in colony hands brings a grudge.</summary>
     public static class Prisoners
     {
         public const int OfferAfterDays = 3;
@@ -67,8 +65,8 @@ namespace LivingWorld
         /// <summary>A pawn of a simulated faction became the colony's prisoner.</summary>
         public static void Notify_Captured(Pawn p) => Notify_Captured(p, CaptureOrigin(p));
 
-        // Vanilla detaches the lord during SetGuestStatus. Keep the recorded provenance even
-        // when there is no longer a live settlement from which to derive effects.
+        // Vanilla detaches the lord during SetGuestStatus; keep the recorded provenance even when no live settlement
+        // remains from which to derive effects.
         internal static (Faction faction, int id, string label) CaptureOrigin(Pawn p)
         {
             Faction faction = p?.Faction;
@@ -149,7 +147,7 @@ namespace LivingWorld
                     if (due && Commissions.IssuerTown(r.homeId, f) != null) OfferRansom(comp, r, f);
                     continue;
                 }
-                // No longer a prisoner and alive: taken, sold, joined the colony (their roots take over), or set free.
+                // Not a prisoner and alive: taken, sold, joined the colony (their roots take over), or set free.
                 HostageEnd end = PawnUtility.IsKidnappedPawn(p) ? HostageEnd.Lost
                     : p.Faction == f ? HostageEnd.Released
                     : p.Faction == Faction.OfPlayer ? (p.IsSlave ? HostageEnd.Enslaved : HostageEnd.Joined)
@@ -212,7 +210,8 @@ namespace LivingWorld
             Find.LetterStack.ReceiveLetter(letter);
         }
 
-        /// <summary>Ransom accepted: silver to the colony, the prisoner goes home (to their town's garrison). Only for a prisoner of the captivity the letter is about, spawned in the colony's cells at home.</summary>
+        /// <summary>Ransom accepted: silver to the colony and the prisoner goes home to their town's garrison; only for a
+        /// prisoner of the letter's captivity, spawned in the colony's cells at home.</summary>
         public static void AcceptRansom(Pawn prisoner, int amount, int captured = -1) =>
             TryAcceptRansom(prisoner, amount, captured);
 
@@ -242,7 +241,8 @@ namespace LivingWorld
             return OfferResult.Done;
         }
 
-        /// <summary>The prisoner goes home: out of the cells, into the world's hands; a garrison of their town (if it is still their faction's) gains ten.</summary>
+        /// <summary>The prisoner goes home: out of the cells, into the world's hands; their town's garrison (if still
+        /// their faction's) gains ten.</summary>
         internal static void ReturnHome(LivingWorldComponent comp, PrisonerRecord r, Faction f)
         {
             Pawn p = r.pawn;
@@ -252,7 +252,7 @@ namespace LivingWorld
             if (Commissions.IssuerTown(r.homeId, f)?.GetComponent<CompSettlementLife>() is CompSettlementLife home) home.garrison += 10f;
         }
 
-        /// <summary>The record is over (the prisoner died, left, was sold, went home...): what hostages make of it, then it is removed.</summary>
+        /// <summary>The record is over (the prisoner died, left, was sold or went home): what hostages make of it, then removal.</summary>
         internal static void Drop(LivingWorldComponent comp, PrisonerRecord r, Faction f, HostageEnd end, ChronicleEntry entry = null)
         {
             try
@@ -267,7 +267,8 @@ namespace LivingWorld
             comp.prisoners.Remove(r);
         }
 
-        /// <summary>A prisoner who left the map unreleased and is now in the world's hands, not in a caravan, a pod, a kidnapper's or a quest's keeping.</summary>
+        /// <summary>A prisoner who left the map unreleased and is now in the world's hands, not in a caravan, a pod, a
+        /// kidnapper's or a quest's keeping.</summary>
         internal static bool EscapedNow(Pawn p) =>
             p != null && p.IsPrisonerOfColony && p.IsWorldPawn() && p.MapHeld == null && !p.IsCaravanMember() && !PawnUtility.IsTravelingInTransportPodWorldObject(p)
             && !PawnUtility.IsKidnappedPawn(p) && !p.teleporting && !p.IsBorrowedByAnyFaction() && !Find.QuestManager.IsReservedByAnyQuest(p);
@@ -324,13 +325,14 @@ namespace LivingWorld
                 Faction.OfPlayer.Name.Named("COLONY"), silver.Named("SILVER")).Resolve(), Faction.OfPlayer, f, Commissions.IssuerTown(r.homeId, f));
     }
 
-    /// <summary>Pay the ransom (the prisoner goes home), take peace for their return (a hostage's people at war with the colony), or keep them.</summary>
+    /// <summary>Pay the ransom (they go home), accept peace for their return (a hostage's people at war), or keep them.</summary>
     public class ChoiceLetter_Ransom : ChoiceLetter
     {
         public Pawn prisoner;
         /// <summary>0: they cannot pay (only peace is on offer).</summary>
         public int amount;
-        /// <summary>Peace for their return is on offer too; the captivity (the record's capturedTick) this offer is for (-1: an older letter, not checked).</summary>
+        /// <summary>Peace for their return is on offer too; the captivity this offer is for (the record's capturedTick;
+        /// -1: an older letter, not checked).</summary>
         public bool peace;
         public int captured = -1;
 
@@ -379,7 +381,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>Why peace for this hostage cannot be taken now (null: it can): off, another of their people counts more, or the faction cannot make peace.</summary>
+        /// <summary>Why peace for this hostage cannot be taken now (null: it can): off, another of their people counts
+        /// more, or the faction cannot make peace.</summary>
         private string PeaceDisabledReason()
         {
             Faction f = relatedFaction;
@@ -423,7 +426,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>A prisoner who walks off the map unreleased goes to the world still the colony's prisoner (vanilla clears that only in a later redress): they escaped, and nobody released them.</summary>
+    /// <summary>A prisoner who walks off the map unreleased goes to the world still the colony's prisoner (vanilla clears
+    /// that only in a later redress): they escaped, and nobody released them.</summary>
     [HarmonyPatch(typeof(Pawn), nameof(Pawn.ExitMap))]
     public static class Patch_Pawn_ExitMap_Prisoners
     {
@@ -454,7 +458,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>The colony sells a prisoner: their record ends here, before vanilla's guest-status clearing (a sold hostage is no release, and their figure is gone).</summary>
+    /// <summary>The colony sells a prisoner: their record ends here, before vanilla's guest-status clearing (a sold
+    /// hostage is no release, and their figure is gone).</summary>
     [HarmonyPatch(typeof(Pawn), nameof(Pawn.PreTraded))]
     public static class Patch_Pawn_PreTraded_Prisoners
     {

@@ -8,20 +8,21 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>What an open matter is about (the tie-break after the sort tick, in this order). Never saved.</summary>
+    /// <summary>What an open matter is about (the tie-break after the sort tick, in this order); never saved.</summary>
     public enum MatterKind : byte { Siege, Commission, Aid, Road, WarRequest, Hire, Envoy, Feud, Tribute, Purchase, Hostage, Arrival, Abroad, Bounty, WarDead, Invite, BanditCamp }
 
     internal readonly record struct TradeMatterKey(int TownId, CommodityDef Commodity);
 
-    /// <summary>One line of the Region page's open matters: resolved text, the tick it is sorted by, and where a click goes. Never saved.</summary>
+    /// <summary>One line of the Region page's open matters: resolved text, the sort tick and where a click goes; never saved.</summary>
     public sealed class Matter
     {
         public MatterKind kind;
-        /// <summary>Tie-breakers after the sort tick and the kind (a war request: target, asker, list index; else the id and zeros).</summary>
+        /// <summary>Tie-breakers after the sort tick and the kind (a war request: target, asker, list index; else id and zeros).</summary>
         public int sortId, sortId2, sortId3;
         /// <summary>Siege rows only.</summary>
         public SiegeState siege;
-        /// <summary>The first line, and the second (null: none; for a siege the state in words and the caravan clause), resolved when the list was built.</summary>
+        /// <summary>The first line, and the second (null: none; for a siege the state in words and the caravan clause),
+        /// resolved when the list was built.</summary>
         public string what, due;
         /// <summary>The sort tick (absolute game ticks); -1: none (sorts last).</summary>
         public int dueTick = -1;
@@ -33,13 +34,12 @@ namespace LivingWorld
         public GlobalTargetInfo target;
     }
 
-    /// <summary>
-    /// Everything the colony has on its plate, derived from the authoritative records each time it is asked: nothing is stored, nothing is written, nothing dismisses a
-    /// matter (specs/legibility.md, Q1). Reads only: no state is made, no number drawn, no id taken.
-    /// </summary>
+    /// <summary>Everything the colony has on its plate, derived from the authoritative records each time it is asked:
+    /// nothing is stored or written, no state made, no number drawn, no id taken, and nothing dismisses a matter.</summary>
     public static class OpenMatters
     {
-        /// <summary>The matters at tick <paramref name="now"/>, soonest first (no sort tick last); empty for a game prepared for removal. A new list each call; the page caps it.</summary>
+        /// <summary>The matters at tick <paramref name="now"/>, soonest first (no sort tick last); empty for a game prepared
+        /// for removal; a new list each call, capped by the page.</summary>
         public static List<Matter> Build(int now)
         {
             var list = new List<Matter>();
@@ -158,7 +158,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>A bandit camp near a colony or a followed town: when it was seen camping and about how many (no route, no tile). Reads only.</summary>
+        /// <summary>A bandit camp near a colony or a followed town: when it was seen camping and about how many (no route,
+        /// no tile); reads only.</summary>
         private static void AddCamps(List<Matter> list, int now)
         {
             if (!Camps.Enabled) return;
@@ -170,7 +171,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The caravan clause of a siege row: null with no home to send one from; a verdict while marching or camped, none while waiting.</summary>
+        /// <summary>The caravan clause of a siege row: null with no home to send one from; a verdict while marching or
+        /// camped, none while waiting.</summary>
         private static string CaravanLine(Settlement town, SiegeState state, int stormIn, out bool late)
         {
             late = false;
@@ -346,7 +348,8 @@ namespace LivingWorld
 
         // ---- Arrivals waiting outside the colony ----------------------------------------------------------------------
 
-        /// <summary>A merchant or visitor party held at the colony's door by enemies of theirs on the map (Incidents/ArrivalHolds.cs), until its wait runs out.</summary>
+        /// <summary>A merchant or visitor party held at the colony's door by enemies of theirs on the map
+        /// (Incidents/ArrivalHolds.cs), until its wait runs out.</summary>
         private static void AddArrivals(List<Matter> list, int now)
         {
             if (!ArrivalHolds.Active) return;
@@ -399,7 +402,8 @@ namespace LivingWorld
 
         // ---- Hostages ----------------------------------------------------------------------------------------------
 
-        /// <summary>The hostage that counts for each faction: their town's war bands go elsewhere (when another town can send them), and when their people may come for them.</summary>
+        /// <summary>The hostage that counts for each faction: their town's war bands go elsewhere (when another town can
+        /// send them), and when their people may come for them.</summary>
         private static void AddHostages(List<Matter> list, LivingWorldComponent comp, int now)
         {
             foreach (PrisonerRecord r in Hostages.Counting())

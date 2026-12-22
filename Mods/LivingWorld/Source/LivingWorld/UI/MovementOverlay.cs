@@ -28,9 +28,8 @@ internal enum MovementDetail : byte
     Suppressed = 32, Unlocated = 64, Intent = 128
 }
 
-/// <summary>v0.4 M3 A7: the player's relation to the owning faction, decided per sample from faction kind alone.
-/// Unknown (neutral, hidden, missing or an external fog provider we cannot read) degrades to no extra mark;
-/// NPC-vs-NPC war is never reported here, so a hostile merchant keeps its role and pouch (A1/M1).</summary>
+/// <summary>The player's relation to the owning faction, decided per sample from faction kind alone; unknown
+/// relations degrade to no extra mark, and NPC-vs-NPC war is never reported here.</summary>
 internal enum MovementRelation : byte { Unknown, Friendly, Hostile }
 
 internal readonly record struct MovementEntry(MovementKind Kind, MovementStatus Status, MovementDetail Detail,
@@ -40,14 +39,14 @@ internal readonly record struct MovementEntry(MovementKind Kind, MovementStatus 
 internal readonly record struct MovementClick(object Epoch, long Revision, bool Debug, int Index);
 internal readonly record struct MovementGate(PlanetLayer Layer, bool Active, bool DrawObjects, bool Debug, MapDetailLevel Detail);
 
-/// <summary>Derived on the main thread. A slot in a painted list is meaningful only for that generation of that list.</summary>
+/// <summary>Derived on the main thread: a slot in a painted list is meaningful only for that generation of that list.</summary>
 internal sealed class MovementOverlay
 {
     private readonly record struct Binding(WorldObject Group, int Id, Faction Owner, int OwnerId,
         WorldObject Goal, int GoalId, Faction GoalOwner, int GoalOwnerId, PlanetTile GoalTile,
         object Record, MovementStatus Status, int Tick, PartyKindDef Kind, byte Mission, PartyPhase Phase);
 
-    // v0.4 4.6 C1: the brief emphasis binds one live instance, its id, world, layer, owner, role and expiry at click time.
+    // The brief emphasis binds one live instance, its id, world, layer, owner, role and expiry at click time.
     private readonly record struct EmphBinding(WorldParty Party, int Id, World World, PlanetLayer Layer, Faction Owner, bool Role, double Expires);
 
     // Keep the permutation in holder order. Moving positions don't require re-sorting the displayed list.
@@ -150,7 +149,7 @@ internal sealed class MovementOverlay
     private readonly Dictionary<int, WorldObject> objects = new();
     private readonly Dictionary<int, Faction> factions = new();
     private readonly HashSet<PlanetTile> caravanTiles = new();
-    // Fix 06/G2: the public goals of the latest sample that sit inside the colony's neighbourhood radius.
+    // The public goals of the latest sample that sit inside the colony's neighbourhood radius.
     private readonly HashSet<PlanetTile> nearTiles = new();
     private Dictionary<object, (Settlement Town, Faction Faction)> sources = new(ReferenceEqualityComparer.Instance);
     private Dictionary<object, (Settlement Town, Faction Faction)> nextSources = new(ReferenceEqualityComparer.Instance);
@@ -160,15 +159,14 @@ internal sealed class MovementOverlay
     private int removal = LivingWorldMod.RemovalRevision;
     private double nextSample;
     private MovementGate sampled;
-    // v0.4 4.6 C1: emphasis state — nothing persisted, cleared on invalidation, missing marker, role end, replacement,
-    // selection/layer loss, hidden objects, mode exit, removal, load or reset.
+    // Emphasis state: nothing persisted, cleared whenever the binding stops pointing at the live party.
     private EmphBinding? emph;
-    // Fix round 2 N5: the home tile the near set was built for, and the candidate set of the sample being committed.
+    // The home tile the near set was built for, and the candidate set of the sample being committed.
     private PlanetTile nearHome = PlanetTile.Invalid;
     private readonly HashSet<PlanetTile> nearCandidate = new();
     private int painted = -1;
-    // v0.5 5.3 R5: the player's ordinary selection, resolved afresh from the world selector each refresh;
-    // connector dimming follows it, never the brief emphasis. Invalidated on retarget and selection loss.
+    // The player's ordinary selection, resolved afresh from the world selector each refresh; connector dimming
+    // follows it, never the brief emphasis.
     private int selected = -1;
     internal readonly MovementLegend Legend = new();
     internal IReadOnlyList<MovementEntry> Entries => normal.Rows;
@@ -182,9 +180,8 @@ internal sealed class MovementOverlay
     internal int IndexOf(WorldObject group, bool debug) =>
         (debug ? diagnostics : normal).Indices.TryGetValue(group, out int i) ? i : -1;
 
-    /// <summary>v0.5 ring-smooth: the group's position right now — the very value its icon draws at this frame
-    /// (WorldParty interpolation, caravan tweener, flight slerp) — resolved without sampling. False when the row
-    /// has no live holder (a pending record) or the holder left the layer.</summary>
+    /// <summary>The group's position right now — the very value its icon draws at this frame — resolved without
+    /// sampling; false when the row has no live holder or the holder left the layer.</summary>
     internal bool TryLivePosition(int index, bool debug, PlanetLayer layer, out Vector3 position)
     {
         position = Vector3.zero;
@@ -195,22 +192,17 @@ internal sealed class MovementOverlay
     internal static bool Stopped(MovementStatus s) => s is MovementStatus.Idle or MovementStatus.Paused
         or MovementStatus.Besieging or MovementStatus.Camped or MovementStatus.Holding or MovementStatus.Staying or MovementStatus.AtCaravan;
 
-    /// <summary>What the world layer actually draws for a status (fix 21): a stopped party a square, an airborne one a
-    /// diamond, a returning leg a pennant, anything else a circle — the debug pass draws squares except diamonds. The
-    /// geometry key compares this instead of stopped-versus-moving, so a phase flip between two moving statuses
-    /// (outbound ↔ returning) repaints the pennant instead of keeping the old ring.</summary>
+    /// <summary>What the world layer draws for a status: a stopped party a square, an airborne one a diamond, a
+    /// returning leg a pennant, anything else a circle.</summary>
     internal static byte Shape(MovementStatus s, bool debug) => debug ? (byte)(s == MovementStatus.Airborne ? 2 : 1)
         : s == MovementStatus.Airborne ? (byte)2 : Stopped(s) ? (byte)1 : s == MovementStatus.Returning ? (byte)3 : (byte)0;
 
-    /// <summary>Fix 06/G2: colony focus keeps a row's extra connector mark only for a public obligation (a visible
-    /// stop: siege, camp, hold, stay, at caravan) or a public goal near the colony home. The sample, the IDs and the
-    /// totals are the same under every choice — this filters marks, never membership.</summary>
+    /// <summary>Colony focus keeps a row's extra connector mark only for a public obligation (a visible stop) or a
+    /// public goal near the colony home; this filters marks, never membership.</summary>
     internal bool ColonyKeepsExtra(in MovementEntry row) => Stopped(row.Status) || nearTiles.Contains(row.Destination);
 
-    /// <summary>Fix round 2 N5: the public goals of the committed sample that sit inside the colony's neighbourhood
-    /// radius (the Neighbourhood idiom NewsRelevance uses; public obligations need no proximity). Built from
-    /// <see cref="Pass.Rows"/> after the commit, so the first sample after a Reset is never empty; a change of the set
-    /// or of the home tile marks the geometry for a rebuild.</summary>
+    /// <summary>The public goals of the committed sample that sit inside the colony's neighbourhood radius, built
+    /// from <see cref="Pass.Rows"/> after the commit; a change of the set marks the geometry for a rebuild.</summary>
     private void RebuildNearTiles(ref bool geometry)
     {
         PlanetTile home = Neighbourhood.Home?.Tile ?? PlanetTile.Invalid;
@@ -228,16 +220,15 @@ internal sealed class MovementOverlay
         nearHome = home;
     }
 
-    // v0.4 4.6 C1: brief siege emphasis after a Region jump — emphasis only; no sim mutation, no persistence.
-    /// <summary>The emphasis lasts 4 real seconds from the click — honest while paused (the click path passes Time.realtimeSinceStartupAsDouble).</summary>
+    /// <summary>The emphasis lasts 4 real seconds from the click — honest while paused (the click path uses real time).</summary>
     internal const double HighlightSeconds = 4;
-    /// <summary>The public row the current sample paints emphasised; −1 when none. Resolved afresh — never a saved ordinal.</summary>
+    /// <summary>The emphasised public row of the current sample (−1 when none), resolved afresh.</summary>
     internal int PaintedIndex => painted;
-    /// <summary>The public row the player has selected; −1 when nothing selectable is selected (R5).</summary>
+    /// <summary>The public row the player has selected; −1 when nothing selectable is selected.</summary>
     internal int SelectedIndex => selected;
 
-    /// <summary>Arms the brief emphasis on one live instance (null clears). Binds instance, id, world, layer, owner, role and
-    /// expiry (click + <see cref="HighlightSeconds"/> real seconds) at the call; the old focus clears at once.</summary>
+    /// <summary>Arms the brief emphasis on one live instance (null clears), binding instance, id, world, layer,
+    /// owner, role and expiry at the call; the old focus clears at once.</summary>
     internal void Highlight(WorldParty party, double now)
     {
         emph = party == null ? null : new EmphBinding(party, party.ID, Find.World, PlanetLayer.Selected, party.Faction,
@@ -252,8 +243,8 @@ internal sealed class MovementOverlay
         return painted;
     }
 
-    /// <summary>v0.4 4.6 C1 click recheck: the exact live registered party a Siege matter row points at, or null. Mirrors the
-    /// current AddSieges predicates (ShowMarch, no contract, live state) and rejects stale, camp and clearing targets.</summary>
+    /// <summary>The exact live registered party a Siege matter row points at, or null; mirrors the AddSieges
+    /// predicates and rejects stale, camp and clearing targets.</summary>
     internal static WorldParty SiegeRowCurrent(Matter m, int now)
     {
         if (m.kind != MatterKind.Siege || m.target.WorldObject is not WorldParty band) return null;
@@ -269,10 +260,8 @@ internal sealed class MovementOverlay
         party != null && party.ID == id && party.Spawned && !party.Destroyed && now < deadline
         && Find.WorldSelector != null && Find.WorldSelector.IsSelected(party);
 
-    /// <summary>After every Refresh: validates the binding against the current sample (no TryResolve, IndexWorld, matters
-    /// rebuild or goal comparison on this path; a changed goal refreshes at normal cadence) and invalidates geometry when
-    /// the effective emphasis changes or expires, including between samples. The ordinary selection (R5) is resolved on the
-    /// same path; either change invalidates once.</summary>
+    /// <summary>After every Refresh: validates the binding against the current sample and invalidates geometry when
+    /// the effective emphasis changes or expires; the ordinary selection resolves on the same path.</summary>
     private void UpdateEmphasis(in MovementGate gate, double now)
     {
         int next = -1;
@@ -280,9 +269,8 @@ internal sealed class MovementOverlay
         if (emph is { } e)
         {
             var p = e.Party;
-            // v0.4 N25: while the focus is pending - no active sample to resolve against (e.g. right after a Reset,
-            // which empties the objects index) - it is judged by live holder membership and expiry only; the sampled
-            // identity and row checks (objects index, position, IndexOf) are deferred to the first active sample.
+            // While the focus is pending — no active sample to resolve against — it is judged by live holder
+            // membership and expiry only; identity and row checks wait for the first active sample.
             bool stale = now >= e.Expires || gate.Layer != e.Layer || !gate.DrawObjects || e.World != Find.World
                 || p is null || p.Destroyed || !p.Spawned || p.Faction != e.Owner || Camps.IsCamp(p) || Camps.IsClearing(p)
                 || Find.WorldSelector?.IsSelected(p) != true || !OpenMatters.ShowMarch(p) || p.MovementCleanupPending;
@@ -301,9 +289,8 @@ internal sealed class MovementOverlay
             emph = null;
             if (painted != -1) { painted = -1; GeometryRevision++; }
         }
-        // Fix 20: an inactive gate carries no sample to resolve against — keep the pending focus instead of
-        // discarding it against the empty sample; the expiry and identity checks above still drop it.
-        // v0.5 5.3 R5: the ordinary selection (connector dimming) resolves on the same beat; either change invalidates once.
+        // An inactive gate carries no sample to resolve against, so the pending focus is kept. The ordinary
+        // selection resolves on the same beat, and either change invalidates once.
         else if (gate.Active && (next != painted || nextSelected != selected))
         {
             painted = next;
@@ -327,8 +314,8 @@ internal sealed class MovementOverlay
         _ => new(242, 242, 242, 255)
     };
 
-    /// <summary>v0.4 M3 A7: player relation from faction kind only — one lookup per owner per sample, no world scan,
-    /// no fog visibility call. Anything we cannot establish degrades to Unknown (no extra mark).</summary>
+    /// <summary>Player relation from faction kind only — one lookup per owner per sample; anything we cannot
+    /// establish degrades to Unknown (no extra mark).</summary>
     internal static MovementRelation RelationOf(Faction owner)
     {
         if (owner == null || owner.Hidden || Faction.OfPlayer == null) return MovementRelation.Unknown;
@@ -482,7 +469,7 @@ internal sealed class MovementOverlay
         Array.Clear(counts);
         IconFactor = 1;
         IndexWorld();
-        PruneFlightAnchors(); // C7: dead flights leave the anchor cache at the next sample, not at a Reset
+        PruneFlightAnchors(); // dead flights leave the anchor cache at the next sample, not at a Reset
         foreach (var o in Find.WorldObjects.AllWorldObjects)
         {
             if (o is not (WorldParty or Caravan or TravellingTransporters or Gravship) || objects.GetValueOrDefault(o.ID) != o
@@ -492,8 +479,8 @@ internal sealed class MovementOverlay
             if (!located && !includeDebug) continue;
             if (located) IconFactor = Math.Max(IconFactor, o.def.expandingIconDrawSize);
             Describe(o, layer, located, pos, out var row, out var link, out var extra);
-            // One public sample (fix 06/G2): every located group enters the sample and the counts under every
-            // map-detail choice — colony focus limits only the extra connector mark, at draw time.
+            // One public sample: every located group enters the sample and the counts under every map-detail
+            // choice; colony focus limits only the extra connector mark, at draw time.
             if (located && drawWorldObjects)
             {
                 normal.Add(row, link);
@@ -522,9 +509,8 @@ internal sealed class MovementOverlay
             foreach (var r in component.refugees)
                 if (r != null) Pending(r, MovementKind.PendingRefugees, MovementStatus.QuestCheck, -1, -1, r.fireTicks, layer, r.fromName);
         }
-        // Fix round 2 N5: the near set is built from the rows this sample commits (after Commit), so the first sample
-        // after a Reset or a mode switch sees them; a change of the set or of the home tile is a geometry change (the
-        // connector key does not otherwise cover it, and paused positions never rebuild the geometry on their own).
+        // The near set is built from the rows this sample commits, so the first sample after a Reset or a mode
+        // switch sees them; a change of the set or of the home tile is a geometry change.
         (sources, nextSources) = (nextSources, sources);
         nextSources.Clear();
         normal.Commit(ref changed, ref geometry, false);
@@ -633,25 +619,18 @@ internal sealed class MovementOverlay
         link = new(o, o.ID, owner, owner?.loadID ?? -1, goal, goalId, goal?.Faction, goal?.Faction?.loadID ?? -1, target,
             null, status, -1, party?.kind, party?.mission ?? 0, party?.phase ?? default);
         PlanetTile anchor = located ? o.Tile : PlanetTile.Invalid;
-        // N13: a flight's marker interpolates away from its launch tile while the object still reports it; the
-        // row anchors at the tile under its PUBLIC position, so grouping, counting and the cycle agree on where
-        // the flight visibly is (a launch group can never count a distant flight as "on this tile").
+        // A flight's marker interpolates away from its launch tile while the object still reports it; the row
+        // anchors at the tile under its public position, so grouping, counting and the cycle agree.
         if (anchor.Valid && o is TravellingTransporters or Gravship) anchor = NearestTile(layer, position, o);
         row = new(kind, status, 0, anchor, destination, position, -1, null, RelationOf(owner));
     }
 
-    // v0.5 review R7: the tile under a flight's public position (vanilla exposes no position→tile). The old code
-    // scanned every tile centre of the layer per located flight per sample — and again per cycle candidate. The
-    // climb now walks the layer's hex neighbours from the flight's last resolved tile (temporal coherence), so a
-    // sample costs the neighbourhood, not the planet; the cached anchor also keeps LiveTile's recheck consistent
-    // with the row's anchor. The full bounded scan remains the fallback when no seed resolves, the neighbour list
-    // is empty, or the climb hits its step cap.
+    // The tile under a flight's public position: the climb walks the layer's hex neighbours from the flight's
+    // last resolved tile, with the full bounded scan as the fallback when no seed resolves.
     private const int NearestClimbSteps = 96;
     private readonly Dictionary<WorldObject, PlanetTile> flightAnchors = new(ReferenceEqualityComparer.Instance);
-    // v0.5 review C7: the cache must not outlive its flights. Reset runs only on a removal revision, a component
-    // change or the overlay being disabled, so a long session of pod launches would otherwise keep every WorldObject
-    // ever sampled — landed and destroyed ones included, with their emptied containers — alive here. Each collect
-    // prunes the keys that are Destroyed or no longer Spawned, the way RebuildTileGroups prunes stale tiles.
+    // The cache must not outlive its flights: each collect prunes the keys that are Destroyed or unspawned, the
+    // way RebuildTileGroups prunes stale tiles.
     private readonly List<WorldObject> prunedAnchors = new();
 
     private void PruneFlightAnchors()
@@ -788,11 +767,11 @@ internal sealed class MovementOverlay
 
     internal MovementClick ClickAt(bool debug, int index) => new(epoch, Revision, debug, index);
 
-    // v0.5 5.3 A6: one grouping pass per sample over the public rows — a tile dictionary rebuilt while the pass
-    // commits, indices into Entries in paint order. No quadratic screen solver, no second tracker.
+    // One grouping pass per sample over the public rows — a tile dictionary rebuilt while the pass commits,
+    // indices into Entries in paint order.
     private readonly Dictionary<PlanetTile, List<int>> tileGroups = new();
-    // N8: keys are pruned per sample — a tile nobody anchors at any more leaves the dictionary, so a long session
-    // neither walks nor keeps every tile ever occupied. The scratch lists are reused fields: no allocation.
+    // Keys are pruned per sample — a tile nobody anchors at any more leaves the dictionary; the scratch lists
+    // are reused fields, so nothing allocates.
     private readonly List<PlanetTile> knownTiles = new();
     private readonly HashSet<PlanetTile> touchedTiles = new();
 
@@ -805,8 +784,8 @@ internal sealed class MovementOverlay
 
     private void RebuildTileGroups()
     {
-        // R11: reuse the tile lists — an unchanged sample clears and refills the same buffers (no allocation);
-        // only a tile never seen before allocates. N8: keys left empty by the sample are removed again.
+        // The tile lists are reused — a sample that changed nothing clears and refills the same buffers; only a
+        // tile never seen before allocates, and keys left empty are removed again.
         knownTiles.Clear();
         touchedTiles.Clear();
         foreach (var pair in tileGroups)
@@ -826,8 +805,8 @@ internal sealed class MovementOverlay
             if (!touchedTiles.Contains(knownTiles[i])) tileGroups.Remove(knownTiles[i]);
     }
 
-    // v0.5 5.3 A9: cycle to the next public group on the same tile. The click re-checks epoch + Revision + gate
-    // exactly like TryResolve, and the next group must resolve live before its click is handed back.
+    // Cycle to the next public group on the same tile. The click re-checks epoch + Revision + gate exactly like
+    // TryResolve, and the next group must resolve live before its click is handed back.
     internal bool TryCycle(in MovementClick click, out MovementClick next)
     {
         next = default;
@@ -843,13 +822,11 @@ internal sealed class MovementOverlay
         if (!anchor.Valid || !tileGroups.TryGetValue(anchor, out var list) || list.Count < 2) return false;
         int at = list.IndexOf(click.Index);
         if (at < 0) return false;
-        // R6: both live anchors must still be the sampled tile — a group that crossed tiles since the sample is
-        // no longer in this group, on either end of the cycle. N13: a flight's live anchor is the tile under its
-        // public position, matching the anchor its row was composed with.
+        // Both live anchors must still be the sampled tile — a group that crossed tiles since the sample is out
+        // of this group; a flight's live anchor is the tile under its public position.
         if (LiveTile(normal.Links[click.Index].Group, gate.Layer) != anchor) return false;
-        // N1: every row kind the legend counts cycles alike (caravans, flights, parties); a candidate that no
-        // longer resolves or left the tile since the sample is skipped, up to the whole group — one dead row
-        // never stalls the cycle.
+        // Every row kind the legend counts cycles alike; a candidate that stopped resolving or left the tile
+        // since the sample is skipped, up to the whole group — one dead row never stalls the cycle.
         for (int step = 1; step < list.Count; step++)
         {
             var candidate = ClickAt(false, list[(at + step) % list.Count]);
@@ -869,11 +846,8 @@ internal sealed class MovementOverlay
                 : group.Tile
             : PlanetTile.Invalid;
 
-    /// <summary>R1/N1/N11: the group the player's cycle control moves to from the PAINTED row — any row kind the
-    /// legend counts (a caravan, a flight, a party alike) — or null. N11: the caller passes the painted hit
-    /// handle (epoch, revision and index exactly as painted); the live single selection must still be that row's
-    /// group and the painted anchor must still be the group's live tile, so a refresh between paint and input
-    /// can never silently cycle a different selection or revision.</summary>
+    /// <summary>The group the cycle control moves to from the painted row — any row kind the legend counts — or
+    /// null; the caller's painted handle must still match the live selection and anchor.</summary>
     internal WorldObject CyclePainted(in MovementClick painted) =>
         CyclePainted(painted, ReadGate(PlanetLayer.Selected, WorldDrawLayer_LWMovement.ViewActive));
 

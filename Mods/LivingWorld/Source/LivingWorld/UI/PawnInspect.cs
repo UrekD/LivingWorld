@@ -9,11 +9,8 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// What the world knows about a visitor, in their inspect pane: the town they came from (and what is going on
-    /// there, and the colony's name there); for a recurring figure their history with the colony (visits, trade,
-    /// colonists they know, an open order); for a ruler their temperament and aim.
-    /// </summary>
+    /// <summary>What the world knows about a visitor in their inspect pane: the town they came from and the colony's name
+    /// there; for recurring figures their history with the colony; for rulers their temperament and aim.</summary>
     public static class PawnInspect
     {
         public static string ExtraLines(Pawn p)
@@ -30,7 +27,7 @@ namespace LivingWorld
                 if (story != null) sb.Append(" · ").Append(story);
                 if (Fame.ShortLine(life) is string fame) sb.Append(" · ").Append(fame);
             }
-            // v0.4 4.7 E1: the one line a visitor carries of a body the colony returned to their town (inspection only).
+            // The one line a visitor carries of a body the colony returned to their town (inspection only).
             if (VisitorStories.ReturnMention(comp, p, SimClock.TicksAbs) is string mention) sb.AppendLine().Append(mention);
             if (Figures.Of(p) is Figure f)
             {

@@ -6,13 +6,15 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>Where a bounty stands: on offer, the target held in the colony's cells (the colony may hand them over), earned and waiting to be paid. Saved by name; append only.</summary>
+    /// <summary>Where a bounty stands: on offer, the target held in the colony's cells, earned and waiting to be paid;
+    /// saved by name, append only.</summary>
     public enum BountyPhase : byte { Open, Held, Due }
 
-    /// <summary>How a bounty ended. Never saved.</summary>
+    /// <summary>How a bounty ended; never saved.</summary>
     public enum BountyEnd : byte { Paid, HandedOver, Declined, Expired, PosterPeace, PosterHostile, PosterGone, TargetPeace, FellElsewhere, Retired, TargetGone, Off, Removal, LetGo }
 
-    /// <summary>A price on a named warlord: who pays, for whom, how much, until when. The silver is set aside from the poster's treasury (escrow) at posting and comes back on every end that does not pay.</summary>
+    /// <summary>A price on a named warlord: who pays, for whom, how much, until when; the silver is set aside from the
+    /// poster's treasury (escrow) at posting and returns on every end that does not pay.</summary>
     public class Bounty : IExposable
     {
         public int id, figureId = -1, factionId = -1, homeId = -1, posterId = -1, reward, postedTick, deadlineTick, heldTick = -1, heldUntil = -1;
@@ -40,10 +42,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// Bounties on named people (specs/bounties.md): a faction at war with the warlord's faction puts a price on a warlord near the colony. Kill them (a death on the colony's account) or take them alive and
-    /// hand them over, and the poster pays, by drop pod. Play only: every entry returns in history, with the setting off or for a save prepared for removal.
-    /// </summary>
+    /// <summary>A faction at war with a warlord's faction puts a price on a warlord near the colony: kill them or hand
+    /// them over alive and the poster pays by drop pod; play only, every entry returns in history.</summary>
     public static class Bounties
     {
         public static int StatPosted, StatPaid, StatHandedOver, StatEnded;
@@ -84,7 +84,8 @@ namespace LivingWorld
         private static bool Near(Map home, Settlement town, float radius) =>
             town.Tile.Valid && town.Tile.Layer == home.Tile.Layer && Find.WorldGrid.ApproxDistanceInTiles(home.Tile, town.Tile) <= radius;
 
-        /// <summary>Ranked (target, poster, reward) triples: renowned warlords first, then the more seen and the more killed, then the lower id; for each, the posters by goodwill, then loadID. Pure.</summary>
+        /// <summary>Ranked (target, poster, reward) triples: renowned warlords first, then the more seen and the more killed,
+        /// then the lower id; for each, the posters by goodwill, then loadID; pure.</summary>
         public static List<(Figure target, Faction poster, int reward)> Candidates(LivingWorldComponent comp, Map home)
         {
             var result = new List<(Figure, Faction, int)>();
@@ -142,7 +143,8 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>The silver: the colony's threat points scaled (more for a dread warlord), between the floor and the ceiling, at most a share of the poster's treasury, in fifties; 0 below the floor.</summary>
+        /// <summary>The silver: the colony's threat points scaled (more for a dread warlord), between the floor and the
+        /// ceiling, at most a share of the poster's treasury, in fifties; 0 below the floor.</summary>
         public static int Reward(Figure f, Faction poster, Map home)
         {
             float points = StorytellerUtility.DefaultThreatPointsNow(home) * T.bountyThreatFactor * (f.Renowned ? Careers.DreadWarlordPoints : 1f);
@@ -154,10 +156,12 @@ namespace LivingWorld
 
         // ---- Validity ----------------------------------------------------------------------------------------------
 
-        /// <summary>Why the bounty no longer holds (the first reason), or null. Pure. An earned bounty (<see cref="BountyPhase.Due"/>) is never in question.</summary>
+        /// <summary>Why the bounty does not hold (the first reason), or null; pure, and an earned bounty
+        /// (<see cref="BountyPhase.Due"/>) is never in question.</summary>
         public static BountyEnd? Validate(Bounty b) => Check(b, dying: false);
 
-        /// <summary>As <see cref="Validate"/>; <paramref name="dying"/>: the target's death is the event being judged, so their status says nothing.</summary>
+        /// <summary>As <see cref="Validate"/>; <paramref name="dying"/>: the death is the event being judged, so their
+        /// status says nothing.</summary>
         private static BountyEnd? Check(Bounty b, bool dying)
         {
             if (b.phase == BountyPhase.Due) return null;
@@ -308,7 +312,7 @@ namespace LivingWorld
 
         // ---- The target dies, is taken, is let go ------------------------------------------------------------------
 
-        /// <summary>A figure died: they no longer ride; a bounty on them is earned when the colony did it and it still holds.</summary>
+        /// <summary>A figure died: a bounty on them is earned when the colony did it and it still holds.</summary>
         internal static void Notify_TargetDied(Figure f, bool byPlayer)
         {
             try
@@ -354,7 +358,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The bounty is held for this captivity (a new letter; an older captivity's is removed), unless it no longer holds. A bounty already held keeps its phase meanwhile: it never expires.</summary>
+        /// <summary>The bounty is held for this captivity (a new letter; an older captivity's is removed) while it still
+        /// holds; a bounty already held keeps its phase and never expires.</summary>
         private static void Hold(Bounty b, PrisonerRecord r)
         {
             RemoveLetters(b);
@@ -486,7 +491,7 @@ namespace LivingWorld
             catch (System.Exception e)
             {
                 LWLog.ErrorOnce("bounty hand-over: " + e, 0x4c570b26);
-                // Due is set before the captive goes (decision 9); a throw that left them in the cells must not pay.
+                // Due is set before the captive goes; a throw that left them in the cells must not pay.
                 if (b.phase == BountyPhase.Due && comp.bounties.Contains(b) && l.prisoner != null && Prisoners.RecordOf(l.prisoner) != null) b.phase = BountyPhase.Held;
             }
         }
@@ -503,7 +508,8 @@ namespace LivingWorld
         private static string Text(ChronicleEventDef def, Bounty b) =>
             def.text.Formatted(b.name.Named("NAME"), b.roleLabel.Named("ROLE"), b.posterName.Named("POSTER"), Faction.OfPlayer.Name.Named("COLONY"), b.reward.Named("SILVER")).Resolve();
 
-        /// <summary>Pays an earned bounty: the record is removed first (one payment), the silver drops at the colony by pod. No home map: it stays due and is tried daily.</summary>
+        /// <summary>Pays an earned bounty: the record is removed first (one payment), the silver drops at the colony by
+        /// pod; with no home map it stays due and is tried daily.</summary>
         internal static bool TryPay(Bounty b, bool handedOver = false)
         {
             LivingWorldComponent comp = Comp;
@@ -543,7 +549,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The bounty ends without a payment: the poster's silver comes back (if it still has a state), our letter goes, and a message says why (not for Off and Removal).</summary>
+        /// <summary>The bounty ends without a payment: the poster's silver comes back (if it still has a state), our letter
+        /// goes, and a message says why (not for Off and Removal).</summary>
         internal static void End(Bounty b, BountyEnd why)
         {
             LivingWorldComponent comp = Comp;
@@ -625,7 +632,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>Hand the captive over to the poster for the silver, or keep them. Silence is no answer: the offer lapses with its time.</summary>
+    /// <summary>Hand the captive over to the poster for the silver, or keep them; silence is no answer, the offer
+    /// lapses with its time.</summary>
     public class ChoiceLetter_BountyHandOver : ChoiceLetter
     {
         public int bountyId = -1, heldTick = -1;

@@ -11,15 +11,8 @@ namespace LivingWorld
     /// <summary>The kinds of battle the war fronts picture marks, from the chronicle's entries about attacks on towns.</summary>
     internal enum BattleKind : byte { Repelled, Plundered, Captured, Razed }
 
-    /// <summary>
-    /// The overlay's second layer: small geometry that is not territory (markers, ribbons) and lines, for the modes that have any. It
-    /// draws above the territory tint and below the game's own world lines, on a material of its own (two layers on the same material
-    /// and queue have no defined order). In the war fronts mode it marks the battles of the last <see cref="LivingWorldTuningDef.overlayBattleDays"/> days
-    /// (a diamond halo around the town's icon, by kind, fading with age; the newest battle of a tile wins) and, every frame, draws a line from each marching war band
-    /// to its target, as lifted great-circle segments within a budget per frame. In the trade routes mode it draws a ribbon along the great circle between each
-    /// of the busiest pairs of trading towns (<see cref="RoadState.traffic"/>: goods delivered, decaying; wider for more traffic) and, the same way, a line from each
-    /// marching merchant party to its destination.
-    /// </summary>
+    /// <summary>The overlay's second layer: small non-territory geometry (markers, ribbons) and lines, drawn above the
+    /// territory tint and below the game's own world lines.</summary>
     public class WorldDrawLayer_LWOverlayMarks : WorldDrawLayer
     {
         private const int MarksRenderQueue = 3546, LineRenderQueue = 3590;
@@ -48,18 +41,18 @@ namespace LivingWorld
         private static readonly List<ChronicleEntry> scanned = new List<ChronicleEntry>();
         private static readonly HashSet<int> scannedTiles = new HashSet<int>();
 
-        /// <summary>A copy of the game's vertex colour material one queue step above it (created on first use, on the main thread).</summary>
+        /// <summary>A copy of the game's vertex colour material one queue step above it (created on first use, main thread).</summary>
         internal static Material MarksMat
         {
             get
             {
-                // Not ??=, which tests for a real null only: a destroyed Material is a "fake null" that only Unity's == sees, and would be reused.
+                // Not ??=, which tests for a real null only: a destroyed Material is a Unity "fake null" that == would miss.
                 if (marksMat == null) marksMat = new Material(WorldMaterials.VertexColorTransparent) { renderQueue = MarksRenderQueue };
                 return marksMat;
             }
         }
 
-        /// <summary>The material of a war band's line: the game's world line texture and shader, in red, at the queue of the game's own world lines.</summary>
+        /// <summary>The material of a war band's line: the game's world line texture and shader, in red.</summary>
         private static Material WarLineMat
         {
             get
@@ -88,7 +81,8 @@ namespace LivingWorld
 
         public int SubMeshCount => subMeshes.Count;
 
-        /// <summary>Markers drawn by the last regeneration (distinct tiles), how many of each kind, and the segments of the last frame's lines (or of the last count).</summary>
+        /// <summary>Markers drawn by the last regeneration (distinct tiles), how many of each kind, and the segments of
+        /// the last frame's lines (or of the last count).</summary>
         public int Battles, LastLineSegments;
         internal readonly int[] KindCounts = new int[4];
         /// <summary>Trade ribbons drawn by the last regeneration, and how many of them in each width band.</summary>
@@ -103,7 +97,8 @@ namespace LivingWorld
         private int builtKey;
         private bool built;
 
-        /// <summary>For the autotest: geometry that would not be drawn (built but never finalized), a submesh on another material than the marks one, or totals that disagree; null when all is well.</summary>
+        /// <summary>For the autotest: geometry that would not be drawn, a submesh on another material than the marks
+        /// one, or totals that disagree; null when all is well.</summary>
         public string GeometryProblem()
         {
             int verts = 0, unfinalized = 0, wrongMaterial = 0;
@@ -136,10 +131,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>
-        /// The marker's width in tiles: a halo around the town icon (the game draws it 0.7 tile wide above this layer), smaller for a repulsed attack, larger for
-        /// a town lost. The diamond's tips reach 0.78 to 1.06 tiles from the centre, clear of the icon's square (0.35 tile out, 0.5 at the corners).
-        /// </summary>
+        /// <summary>The marker's width in tiles: a halo around the town icon, smaller for a repulsed attack, larger for a
+        /// town lost; the diamond's tips stay clear of the icon's square.</summary>
         internal static float MarkerSize(BattleKind kind)
         {
             switch (kind)
@@ -150,7 +143,7 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The marker's colour (alpha 1): amber, orange, crimson (not the red of a front, which the captured towns usually lie on), near-black.</summary>
+        /// <summary>The marker's colour (alpha 1): amber, orange, crimson (not the red of fronts), near-black.</summary>
         internal static Color32 MarkerColour(BattleKind kind)
         {
             switch (kind)
@@ -168,10 +161,8 @@ namespace LivingWorld
 
         internal static int WindowTicks => Mathf.Max(1, Tuning.T.overlayBattleDays) * GenDate.TicksPerDay;
 
-        /// <summary>
-        /// Walks the chronicle from the newest entry back until one is older than the window, over the entries that are battles on a tile of
-        /// <paramref name="layer"/>: how many there are and the newest one's id. The distinct tiles' newest entries go to <paramref name="into"/> when given.
-        /// </summary>
+        /// <summary>Walks the chronicle back until one entry is older than the window, counting battles on a tile of
+        /// <paramref name="layer"/> and giving the distinct tiles' newest entries to <paramref name="into"/>.</summary>
         internal static void ScanBattles(ChronicleLog log, PlanetLayer layer, int nowAbs, List<ChronicleEntry> into, out int newestId, out int count)
         {
             newestId = -1;
@@ -191,10 +182,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>
-        /// What the picture depends on. Trade routes: the pairs drawn and the width band of each. Otherwise (the battle markers): the newest battle in the window,
-        /// how many there are, and (while markers fade) the sim day.
-        /// </summary>
+        /// <summary>What the picture depends on: the pairs drawn and their width bands in trade routes mode, the newest
+        /// battle and its count otherwise.</summary>
         internal static int ContentKey(LivingWorldComponent comp, PlanetLayer layer, int day)
         {
             if (WorldOverlay.Mode == WorldOverlayMode.Trade) return TradeKey(comp, layer);
@@ -204,7 +193,8 @@ namespace LivingWorld
 
         private static int Today => SimClock.Now / GenDate.TicksPerDay;
 
-        /// <summary>The marks' content as of now differs from what was last built (a new battle, an old one out of the window, a new day: the markers fade).</summary>
+        /// <summary>The marks' content as of now differs from what was last built (a new battle, an old one out of the
+        /// window, a new day).</summary>
         internal bool ContentChanged(LivingWorldComponent comp) => !built || ContentKey(comp, planetLayer, Today) != builtKey;
 
         // ---- Trade ribbons ----
@@ -220,11 +210,8 @@ namespace LivingWorld
             return life != null && life.Active;
         }
 
-        /// <summary>
-        /// The pairs of towns that get a ribbon, busiest first (the pair key breaks ties, so the order never depends on dictionary order): at most
-        /// <see cref="LivingWorldTuningDef.overlayTradePairs"/> pairs, each with at least <see cref="LivingWorldTuningDef.overlayTradeMinTraffic"/> traffic
-        /// and both towns live, simulated and on <paramref name="layer"/>. Returns how many went into <paramref name="into"/> (cleared first).
-        /// </summary>
+        /// <summary>The pairs of towns that get a ribbon, busiest first, each with enough traffic and both towns live,
+        /// simulated and on <paramref name="layer"/>; returns how many went into <paramref name="into"/>.</summary>
         internal static int PickPairs(LivingWorldComponent comp, PlanetLayer layer, List<KeyValuePair<long, float>> into)
         {
             into.Clear();
@@ -245,14 +232,11 @@ namespace LivingWorld
             return into.Count;
         }
 
-        /// <summary>
-        /// The ribbon's width band (0 thin, 1 middle, 2 wide) of the pair at <paramref name="rank"/> (0 the busiest) of <paramref name="count"/> pairs drawn: terciles of the
-        /// ranking, the busiest third wide, so there are always three widths however far one pair outdoes the rest, and a lone pair is wide. Traffic decays by one factor for
-        /// every pair, so the ranking (and the bands) change only when a pair comes, goes or overtakes another.
-        /// </summary>
+        /// <summary>The ribbon's width band (0 thin, 1 middle, 2 wide) of the pair at <paramref name="rank"/> of
+        /// <paramref name="count"/> drawn: terciles of the ranking, so a lone pair is wide.</summary>
         internal static int WidthBand(int rank, int count) => rank * 3 < count ? 2 : rank * 3 < 2 * count ? 1 : 0;
 
-        /// <summary>A hash of the first <paramref name="count"/> pairs of <paramref name="pairs"/> (busiest first) and their width bands.</summary>
+        /// <summary>A hash of the first <paramref name="count"/> pairs of <paramref name="pairs"/> and their width bands.</summary>
         internal static int TradeKeyOf(List<KeyValuePair<long, float>> pairs, int count)
         {
             var h = new System.HashCode();
@@ -269,7 +253,7 @@ namespace LivingWorld
         internal static int TradeKey(LivingWorldComponent comp, PlanetLayer layer) =>
             TradeKeyOf(keyPairs, PickPairs(comp, layer, keyPairs));
 
-        /// <summary>Builds the ribbons from one pick, which also gives the content key the layer is built for (the pick is not run a second time for it).</summary>
+        /// <summary>Builds the ribbons from one pick, which also gives the content key the layer is built for.</summary>
         private void BuildTrade(LivingWorldComponent comp)
         {
             int n = PickPairs(comp, planetLayer, drawnPairs);
@@ -280,7 +264,9 @@ namespace LivingWorld
             for (int i = 0; i < n; i++)
             {
                 Roads.SplitKey(drawnPairs[i].Key, out int ida, out int idb);
-                if (!(LivingWorldComponent.WorldObjectById(ida) is Settlement a) || !(LivingWorldComponent.WorldObjectById(idb) is Settlement b)) continue; // picked a moment ago: both are there
+                // Picked a moment ago: both are there.
+                if (!(LivingWorldComponent.WorldObjectById(ida) is Settlement a)
+                    || !(LivingWorldComponent.WorldObjectById(idb) is Settlement b)) continue;
                 int band = WidthBand(i, n);
                 int k = BuildArc(planetLayer.GetTileCenter(a.Tile), planetLayer.GetTileCenter(b.Tile), TradeLift, TradeSegmentTiles, arcBuffer);
                 PrintRibbon(GetSubMesh(mat), arcBuffer, k, RibbonHalfWidthTiles[band] * tile, TradeColour);
@@ -291,10 +277,8 @@ namespace LivingWorld
             FinalizeSubMeshes();
         }
 
-        /// <summary>
-        /// A strip of quads along the points 0..<paramref name="segments"/> of <paramref name="pts"/> (already lifted off the surface): two vertices at each point, a
-        /// <paramref name="halfWidth"/> to each side along the planet's surface, every one in <paramref name="colour"/>, wound to face outwards.
-        /// </summary>
+        /// <summary>A strip of quads along points 0..<paramref name="segments"/> of <paramref name="pts"/>, two vertices
+        /// at each point, every one in <paramref name="colour"/>, wound to face outwards.</summary>
         internal static void PrintRibbon(LayerSubMesh sm, Vector3[] pts, int segments, float halfWidth, Color32 colour)
         {
             int first = sm.verts.Count;
@@ -308,7 +292,8 @@ namespace LivingWorld
                 sm.colors.Add(colour);
                 sm.colors.Add(colour);
             }
-            // The strip's sides run the same way all along it: one test of the first quad decides the winding for all (a triangle faces the viewer when its cross product points at them).
+            // The strip's sides run the same way all along it: one test of the first quad decides the winding for
+            // all (a triangle faces the viewer when its cross product points at them).
             bool outwards = Vector3.Dot(Vector3.Cross(sm.verts[first + 1] - sm.verts[first], sm.verts[first + 3] - sm.verts[first]), pts[0].normalized + pts[segments].normalized) >= 0f;
             for (int i = 0; i < segments; i++)
             {
@@ -403,12 +388,8 @@ namespace LivingWorld
 
         // ---- Lines ----
 
-        /// <summary>
-        /// The great circle from <paramref name="from"/> to <paramref name="to"/> as points in <paramref name="buf"/>, split into segments of about
-        /// <paramref name="segTiles"/> tiles (as many as the buffer holds, at most), every point lifted off the surface by <paramref name="lift"/> along its
-        /// normal as the game does its own world lines (a long straight chord would sink into the planet). The radius is interpolated between the ends.
-        /// Returns the number of segments (at least 1, the points are 0..segments); the arc's length in tiles is that of the surface layer's tiles.
-        /// </summary>
+        /// <summary>The great circle between two points as lifted segments in <paramref name="buf"/>, split to about
+        /// <paramref name="segTiles"/> tiles; returns the number of segments.</summary>
         internal static int BuildArc(Vector3 from, Vector3 to, float lift, float segTiles, Vector3[] buf)
         {
             Vector3 a = from.normalized, b = to.normalized;
@@ -417,9 +398,8 @@ namespace LivingWorld
             int k = Mathf.Max(1, Mathf.CeilToInt(tiles / Mathf.Max(0.1f, segTiles)));
             k = Mathf.Min(k, buf.Length - 1);
             float ra = from.magnitude, rb = to.magnitude;
-            // Opposite (or nearly opposite) ends: the great circle is undefined, and the slerp's sine is so small that float noise in a + b throws the middle of the
-            // arc through the centre. Go by a fixed way point instead, a direction perpendicular to a (through the up axis, or any perpendicular at the poles): two quarter
-            // turns, both well conditioned, deterministic, and the arc ends exactly at b.
+            // Opposite ends make the great circle undefined and the slerp noisy; go by a set way point
+            // perpendicular to a instead, so two well-conditioned quarter turns end exactly at b.
             bool opposite = angle > 1f && Mathf.PI - angle < 0.02f;
             Vector3 way = opposite ? Vector3.Cross(a, Mathf.Abs(a.y) < 0.9f ? Vector3.up : Vector3.right).normalized : default;
             for (int i = 0; i <= k; i++)
@@ -437,11 +417,12 @@ namespace LivingWorld
         private static Vector3 Slerp(Vector3 a, Vector3 b, float t) =>
             Slerp(a, b, t, Mathf.Acos(Mathf.Clamp(Vector3.Dot(a, b), -1f, 1f)));
 
-        /// <summary>The unit direction a fraction <paramref name="t"/> of the way from <paramref name="a"/> to <paramref name="b"/> (unit vectors <paramref name="angle"/> apart, not near 0 or pi) on their great circle.</summary>
+        /// <summary>The unit direction a fraction <paramref name="t"/> of the way from <paramref name="a"/> to
+        /// <paramref name="b"/> on their great circle.</summary>
         private static Vector3 Slerp(Vector3 a, Vector3 b, float t, float angle) =>
             ((a * Mathf.Sin((1f - t) * angle) + b * Mathf.Sin(t * angle)) / Mathf.Sin(angle)).normalized;
 
-        /// <summary>A party of the kind on its way to a target the line is drawn to: outbound, spawned on this layer, with a goal on this layer.</summary>
+        /// <summary>A party of the kind on its way to a target: outbound, spawned, with a goal on this layer.</summary>
         private bool WantsLine(WorldParty p, PartyKindDef kind, out Vector3 from, out Vector3 to)
         {
             from = to = default;
@@ -453,14 +434,12 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>
-        /// The lines of this frame (the war bands', or the merchants' in the trade routes mode): each line is cut into segments (<see cref="BuildArc"/>) and the lines are taken in the parties' order until the
-        /// budget of <paramref name="budget"/> segments is spent (a line that does not fit whole is not drawn, nor is any after it). Returns the segments
-        /// (drawn, or only counted when <paramref name="draw"/> is false: the tests count without a frame).
-        /// </summary>
+        /// <summary>This frame's lines, cut into segments and taken in the parties' order until the budget of
+        /// <paramref name="budget"/> segments is spent; returns the segments, drawn or only counted.</summary>
         internal int DrawLines(bool draw, int budget) => DrawLines(draw, budget, LWPartyDefOf.LW_WarBand);
 
-        /// <summary>The lines of the parties of one kind (war bands: red, merchants: gold and thinner), the same segments, lift and budget.</summary>
+        /// <summary>The lines of the parties of one kind (war bands: red, merchants: gold and thinner), the same
+        /// segments, lift and budget.</summary>
         internal int DrawLines(bool draw, int budget, PartyKindDef kind)
         {
             int used = 0;
@@ -484,7 +463,8 @@ namespace LivingWorld
             return used;
         }
 
-        /// <summary>Called by the world renderer every frame, so it returns before doing anything when hidden, and nothing escapes it (it would be logged every frame).</summary>
+        /// <summary>Called by the world renderer every frame, so it returns before doing anything when hidden, and
+        /// nothing escapes it.</summary>
         public override void Render()
         {
             if (!Visible) return;

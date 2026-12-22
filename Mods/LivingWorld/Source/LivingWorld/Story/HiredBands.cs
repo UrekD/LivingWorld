@@ -6,14 +6,11 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>Where a hire stands. Saved as a byte: append only. Out of range on load reads as <see cref="Void"/>.</summary>
+    /// <summary>Where a hire stands; saved as a byte, append only, and out of range on load reads as <see cref="Void"/>.</summary>
     public enum HirePhase : byte { EnvoyOut, Marching, Done, CalledOff, Refused, Moot, Void }
 
-    /// <summary>
-    /// The colony's deal with a faction to send a town's war band against a town of a common enemy: who, which towns, what was quoted and what the
-    /// faction took, and how it ended. Refers to everything by id (names snapshotted). It holds one of the contract slots while it is
-    /// <see cref="Active"/>: from the moment the envoy is sent until the band has fought or been called off.
-    /// </summary>
+    /// <summary>The colony's deal with a faction to send a town's war band against a town of a common enemy: the towns, the
+    /// quote, what the faction took, how it ended (all by id, names snapshotted), and the slot held while <see cref="Active"/>.</summary>
     public class HireContract : IExposable
     {
         public const int Schema = 1;
@@ -33,7 +30,8 @@ namespace LivingWorld
         /// <summary>Each runs at most once: the refund, and the band's result.</summary>
         public bool refunded, completed;
         public int createdTick, endedTick = -1;
-        /// <summary>How it ended, as a stable token: the result ("Razed"), or the <c>LW_Hire_Why_*</c> / <c>LW_Hire_Void_*</c> key of why it stopped. Translated when shown, never stored translated.</summary>
+        /// <summary>How it ended as a stable token: the result ("Razed") or the <c>LW_Hire_Why_*</c> / <c>LW_Hire_Void_*</c> key
+        /// of why it stopped; translated when shown, never stored translated.</summary>
         public string outcome;
 
         public bool Active => phase == HirePhase.EnvoyOut || phase == HirePhase.Marching;
@@ -67,24 +65,21 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>What the colony could hire a faction to do: its band from one town against one town of a common enemy, at a price.</summary>
+    /// <summary>What the colony could hire a faction to do: its band from one town against a town of a common enemy, at a price.</summary>
     public struct HireOffer
     {
         public Faction hirer, enemy;
         public Settlement source, target;
-        /// <summary>The strength quoted (half the source's garrison), the odds it beats the target's defence (0..1), and the chance the hirer agrees.</summary>
+        /// <summary>The strength quoted (half the source's garrison), the odds it beats the target's defence (0..1), and the
+        /// chance the hirer agrees.</summary>
         public float strength, odds, acceptChance;
         public int price, etaTicks;
         /// <summary>Why this cannot be sent now (null: it can).</summary>
         public string cannot;
     }
 
-    /// <summary>
-    /// Hiring a war band. The colony pays a faction that is not its enemy, and is already at war with the target's faction, to send one of its towns'
-    /// bands against a town of that enemy. An envoy carries the silver to the source town; the answer (and the price kept) is decided there, and the
-    /// band marches as an ordinary war band of the hirer, with the contract on it. It is paid for the attempt: the fee is refunded by half, once, only
-    /// when the band is called off before it fights. A contract ends in exactly one place (<see cref="Complete"/>, <see cref="CallOff"/>, or a void).
-    /// </summary>
+    /// <summary>The colony pays a faction at war with the target's faction to send one of its towns' bands against that enemy:
+    /// an envoy carries the silver, the answer decided at the source town; half the fee returns if called off before the fight.</summary>
     public static class HiredBands
     {
         /// <summary>Contracts to keep for the history, at most, and for how long.</summary>
@@ -103,7 +98,8 @@ namespace LivingWorld
 
         public static bool Enabled => WhyOff() == null;
 
-        /// <summary>Which switch keeps the colony from hiring, in words (null: none). The option needs diplomacy, parties and warfare as well.</summary>
+        /// <summary>Which switch keeps the colony from hiring, in words (null: none); the option needs diplomacy, parties and
+        /// warfare as well.</summary>
         public static string WhyOff()
         {
             LivingWorldSettings s = LivingWorldMod.Settings;
@@ -178,10 +174,8 @@ namespace LivingWorld
 
         // ---- Offers ----------------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// What the colony could hire this faction to do, one offer per enemy of the colony that the faction also fights, computed when a dialog opens
-        /// (never per frame). With a <paramref name="fixedTarget"/>: exactly one offer, against that town, with the reason when it cannot be made.
-        /// </summary>
+        /// <summary>What the colony could hire this faction to do, one offer per shared enemy, computed when a dialog opens (never
+        /// per frame); with a <paramref name="fixedTarget"/>: one offer against that town, with the reason if it cannot be made.</summary>
         public static List<HireOffer> Offers(Faction hirer, Settlement fixedTarget = null) => Offers(hirer, fixedTarget, null, null, null);
 
         internal static List<HireOffer> Offers(Faction hirer, int goodwill, Map home, string blocker) => Offers(hirer, null, goodwill, home, blocker);
@@ -209,7 +203,8 @@ namespace LivingWorld
             return list;
         }
 
-        /// <summary>The offers made against one town by every faction that is not the colony's enemy and fights that town's faction (with their reasons).</summary>
+        /// <summary>The offers made against one town by every faction that is not the colony's enemy and fights that town's
+        /// faction (with their reasons).</summary>
         internal static List<HireOffer> OffersAgainst(Settlement target)
         {
             var list = new List<HireOffer>();
@@ -301,7 +296,8 @@ namespace LivingWorld
             return best;
         }
 
-        /// <summary>The hirer's town with the most men that has 120 to send, within range of the target, and that the envoy and the band can reach.</summary>
+        /// <summary>The hirer's town with the most men that has 120 to send, within range of the target, and that the envoy
+        /// and the band can reach.</summary>
         private static CompSettlementLife BestSource(LivingWorldComponent comp, Faction hirer, CompSettlementLife target, Map home, Settlement only, bool preview)
         {
             FactionState hs = comp.StateFor(hirer);
@@ -321,7 +317,7 @@ namespace LivingWorld
             return best;
         }
 
-        /// <summary>The temper of the hirer's treasury and mood: tired, friendless factions charge more; allies and merchants less.</summary>
+        /// <summary>The hirer's treasury and mood: tired, friendless factions charge more, allies and merchants less.</summary>
         private static int Price(FactionState hs, Faction hirer, float strength)
         {
             float trade = hs?.TraitFactor(t => t.tradeVolume) ?? 1f;
@@ -338,7 +334,8 @@ namespace LivingWorld
             return Mathf.Clamp(0.75f + 0.2f * (trade - 1f) - 0.3f * hs.warWeariness + (hirer.PlayerRelationKind == FactionRelationKind.Ally ? 0.1f : 0f) - grudge / 150f, 0.2f, 0.95f);
         }
 
-        /// <summary>The chance a band of this strength beats the town's defence: the terms of <see cref="Battle.Resolve"/> before its dice.</summary>
+        /// <summary>The chance a band of this strength beats the town's defence: the terms of <see cref="Battle.Resolve"/>
+        /// before its dice.</summary>
         public static float Odds(Faction hirer, Faction enemy, CompSettlementLife target, float strength)
         {
             FactionState hs = LivingWorldComponent.Instance.StateFor(hirer);
@@ -356,10 +353,8 @@ namespace LivingWorld
 
         // ---- Sending -----------------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// The colony pays: the offer is checked again, the contract takes its slot, and an envoy sets out with the silver. Null: nothing was
-        /// sent (the offer no longer holds, the silver is short, the envoy could not leave) and no slot is held.
-        /// </summary>
+        /// <summary>The colony pays: the offer is checked again, the contract takes its slot, and an envoy sets out with the
+        /// silver; null: nothing was sent (the offer does not hold, the silver is short, the envoy could not leave).</summary>
         public static HireContract Send(HireOffer o)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -407,7 +402,7 @@ namespace LivingWorld
 
         // ---- The answer ----------------------------------------------------------------------------------------------
 
-        /// <summary>Why the contract no longer holds, as a <c>LW_Hire_Why_*</c> key (null: it does), checked when the envoy arrives.</summary>
+        /// <summary>Why the contract does not hold (a <c>LW_Hire_Why_*</c> key; null: it does), checked when the envoy arrives.</summary>
         private static string Invalid(HireContract c, Faction hirer, Faction enemy, CompSettlementLife source, CompSettlementLife target)
         {
             if (!Enabled) return "LW_Hire_Why_Disabled";
@@ -424,10 +419,8 @@ namespace LivingWorld
         /// <summary>A reason, in words, with the contract's names ({0} hirer, {1} enemy, {2} target, {3} source).</summary>
         internal static string Why(HireContract c, string key) => key.Translate(c.hirerName, c.enemyName, c.targetName, c.sourceName).Resolve();
 
-        /// <summary>
-        /// The envoy reached the source town. The contract is checked again (moot: the silver walks home), the hirer says yes or no (no: the silver
-        /// walks home), or takes the fee and sends the band. The caller turns the envoy back; what stays on it is what the hirer did not take.
-        /// </summary>
+        /// <summary>The envoy reached the source town: the contract is checked again (moot: the silver walks home), the hirer
+        /// says yes or no, or takes the fee and sends the band; the caller turns the envoy back with what the hirer did not take.</summary>
         internal static void Answer(LivingWorldComponent comp, WorldParty envoy, Faction hirer, FactionState fs)
         {
             HireContract c = ById(comp, envoy.recordId);
@@ -458,7 +451,7 @@ namespace LivingWorld
                 End(c, HirePhase.Moot, "LW_Hire_Why_SourceShort");
                 return;
             }
-            // The hirer may have less to spare than it quoted: it sends what it can, takes a share of the fee to match, and the rest goes home.
+            // The hirer may have less to spare than it quoted: it sends what it can, takes a share of the fee, and the rest goes home.
             float sent = Mathf.Min(c.quotedStrength, 0.6f * from.garrison);
             c.sentStrength = sent;
             c.netFee = Mathf.Clamp(Mathf.RoundToInt(c.quotedPrice * sent / c.quotedStrength), 0, c.quotedPrice);
@@ -483,10 +476,8 @@ namespace LivingWorld
 
         // ---- Arrival, call-off, result ---------------------------------------------------------------------------------
 
-        /// <summary>
-        /// The band reached its target. True: it fights (as the hired band; or, if the hirer turned on the colony meanwhile, the contract is void and the
-        /// band goes on as the hirer's own). False: called off, with the reason (a key), and whether half the fee comes back.
-        /// </summary>
+        /// <summary>The band reached its target: true, it fights (as the hired band, or as the hirer's own if the contract is void);
+        /// false, it is called off, with the reason (a key) and whether half the fee comes back.</summary>
         internal static bool OnArrival(WorldParty band, HireContract c, out string callOffReasonKey, out bool refund)
         {
             callOffReasonKey = null;
@@ -511,10 +502,8 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>
-        /// The band is called off outside its arrival (the target is gone, the way is lost): a hirer that has turned on the colony pays no refund (the
-        /// contract is void and the band is its own again), any other is called off with half the fee back.
-        /// </summary>
+        /// <summary>The band is called off outside its arrival (the target is gone, the way is lost): a hirer that turned on the
+        /// colony pays no refund, any other is called off with half the fee back.</summary>
         internal static void CallOffOrVoid(WorldParty band, HireContract c, string whyKey)
         {
             if (c == null || c.phase != HirePhase.Marching) return;
@@ -523,7 +512,8 @@ namespace LivingWorld
             else CallOff(c, whyKey, refund: true);
         }
 
-        /// <summary>The band turns back without fighting: the contract ends (once), half the net fee comes back (once, if asked), the colony is told.</summary>
+        /// <summary>The band turns back without fighting: the contract ends (once), half the net fee comes back (once, if
+        /// asked), the colony is told.</summary>
         internal static void CallOff(HireContract c, string reasonKey, bool refund)
         {
             if (c == null || c.phase != HirePhase.Marching) return;
@@ -538,11 +528,8 @@ namespace LivingWorld
             Letter("LW_Hire_CalledOffLabel".Translate(c.targetName), text, LetterDefOf.NeutralEvent, Look(LivingWorldComponent.WorldObjectById(c.targetId)), hirer);
         }
 
-        /// <summary>
-        /// Half the net fee, once: out of the hirer's treasury (down to nothing: the colony always gets the whole refund) and dropped by pod at the
-        /// colony nearest the source (the target, if the source is gone). With both towns gone, or no colony on the surface, it is forfeited (the hirer
-        /// keeps it), with a letter. Returns the silver sent.
-        /// </summary>
+        /// <summary>Half the net fee, once: out of the hirer's treasury (the colony always gets the whole refund) and dropped by
+        /// pod at the colony nearest the source; with both towns gone or no colony on the surface it is forfeited, with a letter.</summary>
         private static int Refund(LivingWorldComponent comp, HireContract c, Faction hirer)
         {
             if (c.refunded) return 0;
@@ -564,7 +551,8 @@ namespace LivingWorld
             return amount;
         }
 
-        /// <summary>Silver by drop pod at the colony's trade drop spot, sent by the faction (a stack over its limit is split by the game on landing).</summary>
+        /// <summary>Silver by drop pod at the colony's trade drop spot, sent by the faction (a stack over its limit is split
+        /// by the game on landing).</summary>
         internal static void DropSilverByPod(Map map, int amount, Faction from)
         {
             Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
@@ -581,7 +569,8 @@ namespace LivingWorld
                 Look(LivingWorldComponent.WorldObjectById(c.targetId)), LivingWorldComponent.Instance.FactionById(c.hirerId));
         }
 
-        /// <summary>The band has fought (a party on arrival, or at once with no room for one): what it did is told and remembered, exactly once. <paramref name="back"/>: silver the envoy brings home because the hirer sent a smaller band (told with the result when there was no letter of the yes).</summary>
+        /// <summary>The band has fought (a party on arrival, or at once with no room for one): what it did is told and
+        /// remembered exactly once; <paramref name="back"/> is silver the envoy brings home for a smaller band than quoted.</summary>
         internal static void Complete(HireContract c, Settlement target, BattleResult r, int back = 0)
         {
             if (c == null || c.completed || c.phase != HirePhase.Marching) return;
@@ -606,11 +595,8 @@ namespace LivingWorld
 
         // ---- The parties' end ----------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// A party was removed from the world. Its contract does not stay open: the envoy that never answered (destroyed) voids it, the envoy that
-        /// came home without an answer (turned back early) makes it moot; the band that was destroyed marching voids it. An envoy coming home after
-        /// a yes leaves the marching contract alone (matched by phase).
-        /// </summary>
+        /// <summary>A party was removed from the world and its contract does not stay open: a destroyed envoy that never answered voids it,
+        /// an early-turned-back envoy makes it moot, a destroyed marching band voids it, and a post-yes envoy leaves it alone.</summary>
         internal static void Notify_PartyRemoved(WorldParty p)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -632,7 +618,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The colony is told that a hire ended before its envoy could be answered (the envoy turned back, or never reached the town).</summary>
+        /// <summary>The colony is told that a hire ended before its envoy could be answered (the envoy turned back, or never
+        /// reached the town).</summary>
         private static void MootEarly(LivingWorldComponent comp, HireContract c, string whyKey)
         {
             if (comp.preparedForRemoval || Current.ProgramState != ProgramState.Playing) return;
@@ -641,7 +628,8 @@ namespace LivingWorld
                 LetterDefOf.NeutralEvent, Look(SettlementById(c.sourceId)), hirer);
         }
 
-        /// <summary>The envoy turned back before anyone answered (the faction or its source town was lost): the hire is moot, and its slot is free while the envoy walks home.</summary>
+        /// <summary>The envoy turned back before anyone answered (the faction or its source town was lost): the hire is moot,
+        /// and its slot is free while the envoy walks home.</summary>
         internal static void Notify_EnvoyTurnedBack(WorldParty envoy, bool factionGone = true)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -698,10 +686,8 @@ namespace LivingWorld
 
         // ---- The gizmo ---------------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// "Hire a war band" on a town hostile to the colony: a menu of what each faction at war with the town's people would do, then a confirmation.
-        /// Cheap to build every frame (no offers are computed until it is clicked).
-        /// </summary>
+        /// <summary>"Hire a war band" on a town hostile to the colony: a menu of what each faction at war with the town's people
+        /// would do, then a confirmation, cheap to build every frame since no offer is computed until it is clicked.</summary>
         internal static IEnumerable<Gizmo> Gizmos(CompSettlementLife life)
         {
             Settlement s = life.Settlement;

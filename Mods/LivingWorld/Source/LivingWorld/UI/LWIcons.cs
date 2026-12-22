@@ -4,13 +4,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// The v3 icon set (one entry per approved candidate in .work/icons-v3/INVENTORY.md): commands, the overlay menu's leading glyphs, the
-    /// movement legend's flight and caravan headers, and the queued feature icons. Every load is lazy and cached; a missing or failed
-    /// texture resolves to <see cref="BaseContent.BadTex"/> instead of throwing, so a site never crashes a gizmo row - the Testing check
-    /// IconsV3Checks is what fails when an icon that exists is not resolved here. Feature icons are exposed but wired nowhere yet: their
-    /// features land in other lanes (intended sites are listed per property below).
-    /// </summary>
+    /// <summary>The icon set: commands, overlay menu glyphs, movement legend headers and queued feature icons; every load is
+    /// lazy and cached, and a missing texture resolves to <see cref="BaseContent.BadTex"/> instead of throwing.</summary>
     internal static class LWIcons
     {
         private static readonly Dictionary<string, Texture2D> Cache = new Dictionary<string, Texture2D>();
@@ -32,6 +27,7 @@ namespace LivingWorld
         }
 
         // ---- Commands (Textures/LivingWorld/Commands/) ----
+
         /// <summary>Story/Abroad.cs gizmo (send an envoy abroad: teach, learn, peace).</summary>
         internal static Texture2D SendAbroad => Get("LivingWorld/Commands/SendAbroad");
         /// <summary>Story/HiredBands.cs gizmo (pay a faction to attack a town).</summary>
@@ -71,7 +67,7 @@ namespace LivingWorld
         internal static Texture2D Shortage => Get("LivingWorld/Overlay/Shortage");
         internal static Texture2D Faiths => Get("LivingWorld/Overlay/Faiths");
         internal static Texture2D Movement => Get("LivingWorld/Overlay/Movement");
-        /// <summary>The eighth row reuses the installed v2 borders glyph (UI/WorldOverlay.cs mode picker).</summary>
+        /// <summary>The eighth row reuses the installed borders glyph (UI/WorldOverlay.cs mode picker).</summary>
         internal static Texture2D Borders => Get("LivingWorld/UI/Borders");
 
         // ---- Movement legend headers (Textures/LivingWorld/Legend/) ----
@@ -84,6 +80,7 @@ namespace LivingWorld
         internal static Texture2D OtherFlight => Get("LivingWorld/Legend/OtherFlight");
 
         // ---- Queued feature icons (Textures/LivingWorld/Features/): installed and exposed, wired nowhere yet ----
+
         /// <summary>Intended: the overlay menu's map-detail parent entry (UI/WorldOverlay.cs, map-detail lane).</summary>
         internal static Texture2D MapDetail => Get("LivingWorld/Features/MapDetail");
         /// <summary>Intended: a draggable legend header handle (UI/OverlayLegend.cs, move/resize-legend lane).</summary>
@@ -106,7 +103,7 @@ namespace LivingWorld
         internal static Texture2D Patrol => Get("LivingWorld/Features/Patrol");
         /// <summary>Intended: beside rebuilding deliveries (spec-tributary-stewardship, Settlements/CompSettlementLife.cs area).</summary>
         internal static Texture2D Rebuild => Get("LivingWorld/Features/Rebuild");
-        /// <summary>Intended: the town healer's paid treatment (proto/inn-healer, Settlements/TownHealer.cs via Economy/Handover.cs).</summary>
+        /// <summary>Intended: the town healer's paid treatment (Settlements/TownHealer.cs via Economy/Handover.cs).</summary>
         internal static Texture2D Healer => Get("LivingWorld/Features/Healer");
     }
 }

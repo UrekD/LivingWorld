@@ -8,12 +8,8 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// Mercenary contracts: visitors from a town at war ask to hire one of the colony's fighters. If the colony agrees,
-    /// the colonist travels with a party of the colony to that town (held in it like a caravan member), fights for a few
-    /// days, and walks back in from the map's edge: usually with pay and plunder, sometimes wounded, rarely not at all.
-    /// The town remembers the help.
-    /// </summary>
+    /// <summary>Mercenary contracts: a town at war hires one of the colony's fighters, who travels with a colony party,
+    /// fights a few days and walks home, usually paid and loaded with plunder.</summary>
     public static class Mercenaries
     {
         public static int StatContracts, StatFights;
@@ -27,7 +23,8 @@ namespace LivingWorld
         public static bool CanTravel(Pawn p) => p != null && p.Spawned && !p.Dead && !p.Downed && !p.Drafted && !p.InMentalState && p.GetLord() == null
             && p.Faction == Faction.OfPlayer && !p.IsQuestLodger() && !p.IsBorrowedByAnyFaction() && p.health.summaryHealth.SummaryHealthPercent > 0.9f;
 
-        /// <summary>0 unhurt (or paid), 1 wounded, 2 killed: <see cref="TestOutcome"/>, else two draws, the second only when the first said no.</summary>
+        /// <summary>0 unhurt (or paid), 1 wounded, 2 killed: <see cref="TestOutcome"/> if set, else two draws,
+        /// the second only when the first said no.</summary>
         internal static int Roll(float unhurt = 0.7f, float woundedShare = 0.83f) => TestOutcome >= 0 ? TestOutcome : Rand.Value < unhurt ? 0 : Rand.Value < woundedShare ? 1 : 2;
 
         /// <summary>The colony's best fighter who can be spared (see CanGo; never the last colonist).</summary>

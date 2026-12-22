@@ -14,7 +14,8 @@ namespace LivingWorld
         public abstract void Draw(Rect rect);
         /// <summary>The page is shown (the window opens on it, or a page switch lands on it).</summary>
         public virtual void OnOpen() { }
-        /// <summary>The window opens, on this page or not: a page that keeps state across page switches clears it here (after <see cref="OnOpen"/> of the page shown).</summary>
+        /// <summary>The window opens, on this page or not: a page that keeps state across page switches clears it
+        /// here (after <see cref="OnOpen"/> of the page shown).</summary>
         public virtual void OnWindowOpen() { }
 
         internal static IEnumerable<CompSettlementLife> LiveSettlements()
@@ -37,7 +38,7 @@ namespace LivingWorld
 
         internal bool IsShowing(ChroniclePage page) => ReferenceEquals(pages[current], page);
 
-        /// <summary>v0.4 4.6 C1: the Chronicle tab a jump originated from, for the Region page's matter rows; null when it is not open.</summary>
+        /// <summary>The Chronicle tab a jump originated from, for the Region page's matter rows; null when it is not open.</summary>
         internal static MainTabWindow_Chronicle CaptureSourceTab() => Find.WindowStack?.WindowOfType<MainTabWindow_Chronicle>();
 
         /// <summary>Closes the captured tab only while that same Chronicle is still open; never closes another tab.</summary>
@@ -170,7 +171,8 @@ namespace LivingWorld
             Widgets.EndScrollView();
         }
 
-        /// <summary>One row of the feed (also the Region page's): date, text, a bar for major or your own events, a click jumps to where it happened.</summary>
+        /// <summary>One row of the feed (also the Region page's): date, text, a bar for major or your own events, a click jumps
+        /// to where it happened.</summary>
         internal static void DrawEntry(Rect row, ChronicleEntry e, int i, bool fullText = false, GlobalTargetInfo? jumpTarget = null)
         {
             if (i % 2 == 0) Widgets.DrawLightHighlight(row);
@@ -216,7 +218,8 @@ namespace LivingWorld
         private Vector2 scroll;
         private readonly List<Faction> bordering = new List<Faction>();
 
-        /// <summary>The loadID of a faction whose card the next draw scrolls into view (set by a link from the Legends page, cleared by the draw).</summary>
+        /// <summary>The loadID of a faction whose card the next draw scrolls into view (set by a link from the Legends page,
+        /// cleared by the draw).</summary>
         internal static int pendingFocus = -1;
         /// <summary>The faction the last focus put in view (the tour reads it).</summary>
         internal int focusedFaction = -1;
@@ -240,10 +243,8 @@ namespace LivingWorld
             return news.GetValueOrDefault(faction.loadID) ?? FactionNews.Quiet;
         }
 
-        /// <summary>
-        /// The right-hand column of a row: the relations text above, the buttons on the strip under it (Diplomacy at the right end, the Profile button left of it; alone, Profile takes
-        /// Diplomacy's place). The strip is kept while either button shows.
-        /// </summary>
+        /// <summary>The right-hand column of a row: the relations text above and the buttons on a strip under it (Diplomacy at
+        /// the right end, Profile left of it); the strip is kept while either button shows.</summary>
         internal static void StripRects(Rect inner, float rx, float detailsBottom, bool diplomacy, bool profile, out Rect relations, out Rect diplomacyRect, out Rect profileRect)
         {
             relations = new Rect(rx, inner.y, inner.xMax - rx, detailsBottom - inner.y - (diplomacy || profile ? 28f : 0f));
@@ -440,7 +441,7 @@ namespace LivingWorld
                     TooltipHandler.TipRegion(label, SplitTooltip(fs));
                     if (legacy != null)
                     {
-                        // The breakaway's earliest recorded settlement wraps beside the disposition (a retained example, never a live split).
+                        // The breakaway's earliest recorded settlement wraps beside the disposition (a retained example, not a live split).
                         var legacyLabel = new Rect(inner.x, detailsBottom + splitHeight, inner.width, legacyHeight);
                         Widgets.Label(legacyLabel, legacy);
                         TooltipHandler.TipRegion(legacyLabel, legacy);

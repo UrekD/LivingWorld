@@ -374,6 +374,8 @@ public static partial class UiTour
         long hiddenSamples = 0;
         MovementClick stale = default;
         int previousFrame = -1;
+        int orbitFrameProbe = 0, orbitGateProbe = 0, orbitHeaderTries = 0;
+        bool orbitSampleBound = false;
         int initialErrors = AutoTest.ErrorCount;
         int expectedTick = Find.TickManager.TicksGame;
         endMovementFrame = () =>
@@ -387,6 +389,8 @@ public static partial class UiTour
                 return;
             }
             int initialPhase = phase;
+            if (name == "orbit" && waitingForRepaint && ++orbitFrameProbe % 20 == 1)
+                Log.Message($"[LivingWorld:movement] orbit frame={previousFrame} paintedFrame={s.Legend.PaintedFrame} rev={s.Legend.PaintedRevision}/{s.Revision} viewActive={WorldDrawLayer_LWMovement.ViewActive} layer={PlanetLayer.Selected?.Def.defName} visible={PlanetLayer.Selected?.Visible}");
             // Dispatch test input after the real world GUI and window stack finish painting.
             if (s.Legend.PaintedFrame == Time.frameCount)
             {
@@ -438,6 +442,13 @@ public static partial class UiTour
             last = Time.frameCount;
             long publicDelta = layer.PublicSubmissions - ordinary, debugDelta = layer.DebugSubmissions - diagnostics;
             (ordinary, diagnostics) = (layer.PublicSubmissions, layer.DebugSubmissions);
+            if (name == "orbit" && waitingForRepaint && ++orbitGateProbe % 20 == 1)
+            {
+                var probeGate = s.ReadGate(PlanetLayer.Selected, true);
+                Vector2 probeUi = GenWorldUI.WorldToUIPosition(focus.DrawPos);
+                float probeOff = (probeUi - new Vector2(UI.screenWidth, UI.screenHeight) / 2).magnitude;
+                Log.Message($"[LivingWorld:movement] orbit gates frame={last} rows={rows.Count} gateActive={probeGate.Active} current={s.Current(probeGate)} centredOff={probeOff:0.#} trans={ExpandableWorldObjectsUtility.TransitionPct(focus):0.##} focusIdx={s.IndexOf(focus, false)} expanded={LegendExpanded(layer)?.ToString() ?? "null"} pubDrawn={layer.PublicDrawn} pubDelta={publicDelta} pubSub={layer.PublicSubmissions}");
+            }
             if (rows.Count == 0 || s.Legend.PaintedFrame != last) return;
             var gate = s.ReadGate(PlanetLayer.Selected, true);
             Require(s.Current(gate) && s.Legend.PaintedRevision == s.Revision && rows.Contains(WorldOverlay.ModeLabel(Mode).CapitalizeFirst()),
@@ -448,7 +459,9 @@ public static partial class UiTour
             if (letter != null)
                 Require(Find.LetterStack.LettersListForReading.Contains(letter) && alert.Active && Find.Alerts.AlertsHeight > 0
                     && !Find.WorldRoutePlanner.Active && panel.xMax <= UI.screenWidth - Alert.Width, "panel covers or activated world controls");
-            if (name != "debug" && (s.IndexOf(focus, false) < 0 || !layer.PublicDrawn || rows.Count == 0)) return;
+            // The orbit layer draws no public geometry by design (the orbit case requires the subject's public
+            // ring absent), so the "public pass drawn" precondition exempts the orbit step only.
+            if (name != "debug" && (s.IndexOf(focus, false) < 0 || (name != "orbit" && !layer.PublicDrawn) || rows.Count == 0)) return;
             if (name != "debug" && name != "300" && s.ShowDebug) throw new InvalidOperationException("unexpected debug output");
             switch (name)
             {
@@ -519,15 +532,46 @@ public static partial class UiTour
                     var status = name == "orbit" ? MovementStatus.Airborne : savedStatus;
                     int index = s.IndexOf(focus, false);
                     var entry = s.Entries[index];
-                    Require(!s.ShowDebug && debugDelta == 0 && entry.Position == focus.DrawPos && entry.Anchor == focus.Tile
+                    if (name == "orbit")
+                    {
+                        // Judge the orbital subject only from a fresh sample: the painted snapshot must postdate
+                        // the first paint that already bound the entry to the flight's interpolated position.
+                        bool matched = entry.Position == focus.DrawPos;
+                        if (!orbitSampleBound || !matched) { orbitSampleBound = matched; return; }
+                    }
+                    // A flight row anchors at the tile under its interpolated position, which can differ from the
+                    // reported tile; a WorldParty row anchors at its reported tile.
+                    Require(!s.ShowDebug && debugDelta == 0 && entry.Position == focus.DrawPos
+                        && (name == "orbit"
+                            ? entry.Anchor.Valid && entry.Anchor.Layer == PlanetLayer.Selected
+                                && (uint)entry.Anchor.tileId < PlanetLayer.Selected.TilesCount
+                            : entry.Anchor == focus.Tile)
                         && entry.Kind == kind && entry.Status == status
                         && !layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == index && r.MarkerVertices > 0) // no public ring
-                        && s.Entries.All(e => e.Anchor.Layer == PlanetLayer.Selected), "wrong saved or orbital subject");
+                        && s.Entries.All(e => e.Anchor.Layer == PlanetLayer.Selected),
+                        $"wrong saved or orbital subject dbg={s.ShowDebug} dd={debugDelta} pos={entry.Position == focus.DrawPos} anch={entry.Anchor} tile={focus.Tile} kind={entry.Kind == kind} stat={entry.Status == status} ring={layer.Geometry.Ranges.Any(r => !r.Debug && r.Row == index && r.MarkerVertices > 0)} layAll={s.Entries.All(e => e.Anchor.Layer == PlanetLayer.Selected)}");
                     if (name == "orbit")
                         Require(f.Groups.Where(o => o != flight).All(o => s.IndexOf(o, false) < 0), "Surface group on Orbit");
                     if (phase == 0)
                     {
-                        InputAt(s.Legend.Header(kind).center);
+                        var header = s.Legend.Header(kind);
+                        if (name == "orbit")
+                        {
+                            // The header is pressable only inside the painted hit window; scroll it into view and
+                            // keep pressing through the production handler until the group expands.
+                            if (header.width <= 0)
+                            {
+                                Require(++orbitHeaderTries <= 40, $"group header never pressable; kind={kind} rows={rows.Count} offset={LegendOffset(layer)} limit={s.Legend.Limit}");
+                                InputAt(s.Legend.Panel.center, EventType.ScrollWheel, 3);
+                                return;
+                            }
+                            LegendPress(layer, header.center);
+                            Require(LegendExpanded(layer) == kind, $"header press did not expand {kind}; expanded={LegendExpanded(layer)} rows={rows.Count}");
+                        }
+                        else
+                        {
+                            InputAt(header.center);
+                        }
                         phase++;
                         return;
                     }

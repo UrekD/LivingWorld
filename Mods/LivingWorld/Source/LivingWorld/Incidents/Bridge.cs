@@ -187,7 +187,9 @@ namespace LivingWorld
             Revenge.Forget(q);
             // A dread warlord at its head draws more to the band.
             Figure warlord = LivingWorldMod.Settings.figures && Figures.FindFor(source.ID, FigureRole.Warlord) is Figure w && w.Available && w.factionId == parms.faction.loadID && !Riders.RidesElsewhere(w, -1) ? w : null;
-            if (warlord != null && Riders.Active) p.lw_figureId = warlord.id;
+            // The fighter count is only known on arrival: at dispatch the points bar decides who rides and who is named.
+            bool rides = warlord != null && parms.points >= Tuning.T.warlordMinPoints;
+            if (rides && Riders.Active) p.lw_figureId = warlord.id;
             if (warlord != null && warlord.Renowned)
             {
                 // Not on top of a revenge raid's own bonus (the larger one counts), and never past vanilla's threat cap.
@@ -205,7 +207,7 @@ namespace LivingWorld
             if (raiders != null && raiders.goal == RulerGoalKind.Avenge && raiders.goalTargetId == Faction.OfPlayer.loadID && parms.faction.leader != null)
                 text += "\n\n" + "LW_WarBandRulerVengeance".Translate(parms.faction.leader.Name.ToStringFull.Named("NAME"));
             // A known warlord at its head: say so now, not with a second letter when they arrive.
-            if (warlord != null)
+            if (rides)
                 text += "\n\n" + (warlord.FeudOpen
                     ? "LW_WarBandAvenger".Translate(warlord.pawn.Named("PAWN"), (warlord.avenges ?? "?").Named("FALLEN"), warlord.nemesisName.Named("SLAYER"), source.Label.Named("HOME"))
                     : "LW_WarBandLedBy".Translate(warlord.pawn.Named("PAWN"), source.Label.Named("HOME"), (warlord.visits + 1).Named("VISITS")));

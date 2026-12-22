@@ -6,20 +6,20 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// How much a chronicle entry matters to the colony: its importance, scaled down with the distance from the colony (a town two towns
-    /// over outranks a far empire's skirmishes) and up when it touches the colony or something followed. No RNG, no effect on the
-    /// simulation: the digest and the Region page sort by it.
-    /// </summary>
+    /// <summary>How much a chronicle entry matters to the colony: its importance scaled down with distance and up when it
+    /// touches the colony or something followed; no RNG and no effect on the simulation.</summary>
     public static class NewsRelevance
     {
-        /// <summary>What a score needs, read once per digest or page rebuild (one pass over the settlements, the tributaries, the colonists' roots and the figures).</summary>
+        /// <summary>What a score needs, read once per digest or page rebuild (one pass over the settlements, the
+        /// tributaries, the colonists' roots and the figures).</summary>
         public sealed class Context
         {
             internal PlanetTile home = PlanetTile.Invalid;
-            /// <summary>Tiles that count as near: the same stretch as <see cref="Neighbourhood.Radius"/>, worked out here so a page never touches that class's cache.</summary>
+            /// <summary>Tiles that count as near: the same stretch as <see cref="Neighbourhood.Radius"/>, worked out here
+            /// so a page never touches that class's cache.</summary>
             internal float radius;
-            /// <summary>Faction loadID → tiles to its nearest town (infinite: only on another layer). The colony's own faction is left out.</summary>
+            /// <summary>Faction loadID → tiles to its nearest town (infinite: only on another layer); the colony's own
+            /// faction is left out.</summary>
             internal readonly Dictionary<int, float> factionDistance = new Dictionary<int, float>();
             internal readonly HashSet<int> touchTowns = new HashSet<int>();
             internal readonly HashSet<int> touchFactions = new HashSet<int>();
@@ -90,7 +90,8 @@ namespace LivingWorld
             return weight * (c.HasHome ? Proximity(e, c) : 1f) * (Touches(e, c) ? Tuning.T.newsTouchFactor : 1f);
         }
 
-        /// <summary>It involves the colony, or a town, faction or person that matters to it (tributaries, the colonists' home towns, allies and nearby enemies, those met, those followed).</summary>
+        /// <summary>It involves the colony, or a town, faction or person that matters to it (tributaries, the colonists'
+        /// home towns, allies and nearby enemies, those met, those followed).</summary>
         public static bool Touches(ChronicleEntry e, Context c)
         {
             if (e.involvesPlayer || c.touchTowns.Contains(e.worldObjectId) || c.touchFactions.Contains(e.factionA) || c.touchFactions.Contains(e.factionB)) return true;
@@ -100,7 +101,8 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>1 within the near range, falling in a line to the far floor at three times the range, the floor beyond; the unknown share for an entry with neither a place nor a faction with a town.</summary>
+        /// <summary>1 within the near range, falling in a line to the far floor at three times the range, the floor
+        /// beyond; the unknown share for an entry with neither a place nor a faction with a town.</summary>
         private static float Proximity(ChronicleEntry e, Context c)
         {
             float d = float.PositiveInfinity;

@@ -10,10 +10,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// One recorded world event. Text is resolved when recorded (names snapshotted), so entries survive the factions,
-    /// settlements and people they mention. Actor ids are kept for filtering and jumping.
-    /// </summary>
+    /// <summary>One recorded world event: text resolved when recorded (names snapshotted), so entries survive the factions,
+    /// settlements and people they mention; actor ids serve filtering and jumping.</summary>
     public class ChronicleEntry : IExposable
     {
         public int id;
@@ -29,7 +27,8 @@ namespace LivingWorld
         public int worldObjectId = -1;
         public PlanetTile tile = PlanetTile.Invalid;
         public bool involvesPlayer;
-        /// <summary>The settlement's name when this was recorded (null for anything else): ruins and razed towns are nameless once gone (Legends export).</summary>
+        /// <summary>The settlement's name when this was recorded (null for anything else): ruins and razed towns are nameless
+        /// once gone (Legends export).</summary>
         public string placeName;
         /// <summary>Figure ids mentioned (empty for most entries).</summary>
         public List<int> figures;
@@ -86,11 +85,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// The world's history: every event, newest last. Minor entries are capped, and so are notable and major ones together (pruning keeps
-    /// what other records point at, what the colony is in, and what is young or not yet delivered).
-    /// Decides how each event reaches the player (own letter, digest ordered by relevance, a letter of its own for followed news, or only the chronicle tab).
-    /// </summary>
+    /// <summary>The world's history: every event, newest last; minor entries and the notable-and-major pair are each capped,
+    /// and it decides how each event reaches the player (letter, digest, follow letter or chronicle tab only).</summary>
     public class ChronicleLog : IExposable
     {
         private const int PlunderContextTicks = 30 * GenDate.TicksPerDay;
@@ -100,17 +96,18 @@ namespace LivingWorld
         private List<int> pendingDigest = new List<int>();
         // Exact town ID → last visible raid and the absolute tick at which the digest reported it.
         private Dictionary<int, PlunderReport> plunderReports = new Dictionary<int, PlunderReport>();
-        /// <summary>Saved: silent entries (notable or major, not the colony's own) since the last FollowTick. They are in no digest queue, but a followed target's news still gets its letter.</summary>
+        /// <summary>Saved: silent entries (notable or major, not the colony's own) since the last FollowTick; in no digest
+        /// queue, but a followed target's news still gets its letter.</summary>
         private List<int> followCandidates = new List<int>();
         private int lastDigestTick = -1;
         private int minorCount;
         /// <summary>Notable and major entries (the ones maxMajorEntries caps).</summary>
         internal int MajorCount;
-        /// <summary>Follow letters: entries up to this id were looked at (FollowTick), and how many letters went out on game day followDay.</summary>
+        /// <summary>Follow letters: entries up to this id were looked at (FollowTick), and letters sent on game day followDay.</summary>
         internal int followScannedId, followDay = -1, followLettersToday;
-        /// <summary>Counts every change of the entries (record, prune, rollback): pages rebuild when it moves. Not saved.</summary>
+        /// <summary>Counts every change of the entries (record, prune, rollback): pages rebuild when it moves; not saved.</summary>
         internal int Revision;
-        /// <summary>Not saved: a prune that left its class over the cap (protected entries) waits until the class passes this count.</summary>
+        /// <summary>Not saved: a prune that left its class over the cap (protected ones) waits until the class passes the count.</summary>
         internal int minorRetryAbove, majorRetryAbove;
         private bool forceDigest;
         /// <summary>Tests: prunes run so far (a prune builds the protected set).</summary>
@@ -124,21 +121,19 @@ namespace LivingWorld
         /// <summary>Minor entries (the ones maxMinorEntries caps).</summary>
         internal int MinorCount => minorCount;
 
-        /// <summary>The v0.3.1 signature, restored exactly (fix round 2, 30): a previously compiled caller binds this
-        /// method by its nine-parameter form. Nine arguments and no defaults: a nine-argument call prefers this candidate
-        /// (C# overload resolution never reaches for optional arguments when an exact candidate exists).</summary>
+        /// <summary>The nine-parameter form compiled callers bind: nine arguments and no defaults, because a nine-argument call
+        /// prefers this candidate (overload resolution never reaches for optional arguments when an exact one exists).</summary>
         public ChronicleEntry Record(ChronicleEventDef def, string text, Faction a, Faction b, WorldObject wo,
             PlanetTile? tile, bool involvesPlayer, bool silent, int causeId) =>
             Record(true, def, text, a, b, wo, tile, involvesPlayer, silent, causeId, null);
 
-        /// <summary>The v0.4 form: the dated input (<c>ticksAbs</c>) rides an optional parameter, so calls shorter than
-        /// nine arguments and calls naming <c>ticksAbs</c> bind here, while the restored v0.3.1 method above keeps the
-        /// exact signature old binaries reference.</summary>
+        /// <summary>The dated form: the input (<c>ticksAbs</c>) rides an optional parameter, so calls shorter than nine arguments
+        /// and calls naming <c>ticksAbs</c> bind here while the method above keeps the exact signature old binaries reference.</summary>
         public ChronicleEntry Record(ChronicleEventDef def, string text, Faction a = null, Faction b = null, WorldObject wo = null,
             PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1, int? ticksAbs = null) =>
             Record(true, def, text, a, b, wo, tile, involvesPlayer, silent, causeId, ticksAbs);
 
-        /// <summary>Records optional news. Returns null when no ID can be issued.</summary>
+        /// <summary>Records optional news and returns null when no ID can be issued.</summary>
         internal ChronicleEntry RecordIfAvailable(ChronicleEventDef def, string text, Faction a = null, Faction b = null, WorldObject wo = null,
             PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1) =>
             Record(false, def, text, a, b, wo, tile, involvesPlayer, silent, causeId, null);
@@ -184,13 +179,15 @@ namespace LivingWorld
             if (!history)
             {
                 if (!silent) Announce(e);
-                else if (def.importance >= ChronicleImportance.Notable && !e.involvesPlayer) followCandidates.Add(e.id); // no letter about the colony's own deeds
+                // No follow letter for the colony's own deeds.
+                else if (def.importance >= ChronicleImportance.Notable && !e.involvesPlayer) followCandidates.Add(e.id);
             }
             if (Testing.AutoTest.Active && (!SimClock.InHistory || def.importance >= ChronicleImportance.Notable)) Log.Message($"[LivingWorld:chronicle] {def.defName}: {text}");
             return e;
         }
 
-        /// <summary>The entry gets a letter of its own: the policy sends this importance (or its player involvement) as a letter, and its def has a letter.</summary>
+        /// <summary>The entry gets a letter of its own: the policy sends this importance (or its player involvement) as a
+        /// letter, and its def has a letter.</summary>
         private static bool GetsOwnLetter(ChronicleEntry e, LetterPolicy policy)
         {
             bool ownLetter = policy == LetterPolicy.All
@@ -211,12 +208,8 @@ namespace LivingWorld
             if (e.def.importance >= ChronicleImportance.Notable) pendingDigest.Add(e.id);
         }
 
-        /// <summary>
-        /// Hourly: entries recorded since the last look that concern something the player follows get a letter of their own and leave the digest
-        /// (at most followLettersPerDay a game day; the rest stay in the digest). Two kinds of entry qualify: the ones Announce queued for the digest
-        /// (no letter of their own), and the silent notable or major ones (<see cref="followCandidates"/>: a faction's succession, a ruler's vow, a
-        /// retirement) that no queue holds, except the colony's own. Not at Record: the figures an entry mentions are added after it returns.
-        /// </summary>
+        /// <summary>Hourly: entries since the last look that concern something followed get a letter of their own and leave the
+        /// digest (at most followLettersPerDay a game day); the colony's own entries never qualify.</summary>
         public void FollowTick()
         {
             if (entries.Count == 0)
@@ -252,7 +245,7 @@ namespace LivingWorld
                     followDay = today;
                     followLettersToday = 0;
                 }
-                if (followLettersToday >= Tuning.T.followLettersPerDay) continue; // the digest has it (a silent entry has no other place: the chronicle tab)
+                if (followLettersToday >= Tuning.T.followLettersPerDay) continue; // the digest has it (a silent entry: the chronicle tab)
                 followLettersToday++;
                 if (queued >= 0) pendingDigest.RemoveAt(queued);
                 Find.LetterStack.ReceiveLetter("LW_FollowLetterLabel".Translate(key.label), e.text, e.def.letterDef ?? LetterDefOf.NeutralEvent, new LookTargets(e.Target));
@@ -439,10 +432,8 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>
-        /// Ids other records point at: the figures' deeds, the digest queue, the wars', tributaries' and pending revenges' own entries. A prune never
-        /// takes them (the entries of the colony's own deeds and the ones not yet delivered or too young are kept by <see cref="Prune"/> itself).
-        /// </summary>
+        /// <summary>Ids other records point at: the figures' deeds, the digest queue, the wars', tributaries' and pending
+        /// revenges' own entries; a prune never takes them (the rest are kept by <see cref="Prune"/> itself).</summary>
         internal HashSet<int> ProtectedIds()
         {
             var ids = new HashSet<int>(pendingDigest);
@@ -458,13 +449,8 @@ namespace LivingWorld
             return ids;
         }
 
-        /// <summary>
-        /// One class of entries is over its cap: drops the oldest unprotected ones down to three quarters of it (at least one). Protected: what
-        /// <see cref="ProtectedIds"/> holds, entries not yet looked at by FollowTick, entries younger than newsProtectDays, and the colony's own
-        /// of either class (<see cref="Legends.Renown"/> counts them all). Notable entries go before major ones. The cap is soft: when protection
-        /// leaves the class over it, the next prune waits until the class passes what protection holds plus the cap (protection that has since aged out
-        /// can let the class grow to about twice the cap before the next prune).
-        /// </summary>
+        /// <summary>One class of entries is over its cap: drops the oldest unprotected ones (<see cref="ProtectedIds"/>, unseen by
+        /// FollowTick, younger than newsProtectDays, the colony's own; notable before major) down to three quarters of it.</summary>
         private void Prune(bool minor)
         {
             PruneRuns++;
@@ -506,7 +492,8 @@ namespace LivingWorld
                 else MajorCount++;
         }
 
-        /// <summary>Takes back every entry recorded after <paramref name="lastId"/> (tests that make the world write history it must not keep): the entries, their digest lines and the counts. A prune cannot be taken back: see <see cref="Snapshot"/>.</summary>
+        /// <summary>Takes back every entry recorded after <paramref name="lastId"/> (tests that write history the world must not
+        /// keep): the entries, their digest lines and the counts; a prune cannot be taken back, see <see cref="Snapshot"/>.</summary>
         internal void RollbackAfter(int lastId)
         {
             entries.RemoveAll(e => e.id > lastId);
@@ -592,7 +579,8 @@ namespace LivingWorld
             if (Scribe.mode == LoadSaveMode.PostLoadInit) AfterLoad();
         }
 
-        /// <summary>What a loaded log needs: no gaps in the lists, no digest line or follow candidate for an entry that is gone, nothing looked at for follow letters in a save from before them (everything in it is old news: no flood of letters).</summary>
+        /// <summary>What a loaded log needs: no gaps in the lists, no digest line or follow candidate for an entry that is gone,
+        /// nothing looked at for follow letters in a save from before them (all old news: no flood of letters).</summary>
         internal void AfterLoad()
         {
             entries ??= new List<ChronicleEntry>();
@@ -609,12 +597,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// The v0.4 dated-record input (an explicit <c>ticksAbs</c>) as a standalone helper. The public instance
-    /// <see cref="ChronicleLog.Record"/> carries both the restored nine-argument v0.3.1 signature (no defaults) and the
-    /// ten-argument optional form; a nine-argument call binds the former, so callers staging a dated entry explicitly
-    /// (history replay, test fixtures) may use either.
-    /// </summary>
+    /// <summary>The dated-record input (an explicit <c>ticksAbs</c>) as a standalone helper; <see cref="ChronicleLog.Record"/>
+    /// carries a nine-argument form without defaults and a ten-argument optional form, and a nine-argument call binds the former.</summary>
     public static class ChronicleLogRecords
     {
         public static ChronicleEntry Record(ChronicleLog log, ChronicleEventDef def, string text, Faction a = null, Faction b = null, WorldObject wo = null,

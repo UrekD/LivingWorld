@@ -5,6 +5,30 @@ versions follow [SemVer](https://semver.org/) (minor = feature release, patch = 
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-22
+
+### Fixed
+- Warlords lead only real war bands: a band needs at least five fighters and 500 raid points, both to make its leader a
+  warlord and for a town's existing warlord to ride along. Smaller bands set out and arrive without one.
+- The movement legend wraps its long rows instead of cutting them off at the default width.
+
+### Added
+- A player guide in the repository (docs/guide): wars, rulers, trade, groups on the move, history and settings.
+
+### Known issues in 0.5.2
+- Small raids still march across the world map as war bands, now without a warlord. They get their own look in a later update.
+- A booked courier trip can be cancelled at the moment the merchant group leaves; on some PCs this happens often. Nothing is
+  lost (no fee is charged and the body can be booked again), and the cause is being worked on.
+- On modlists with many factions, the log can show a harmless vanilla error ("Could not get a unique fixed deity name") when
+  Living World creates a client or rebel faction.
+
+### Planned for 0.6
+- 0.6.0, clearer screens: the faction card, town tab, legends, news and map legend get easier to read and to click through,
+  settings open menus, a glossary explains the numbers, and a new world starts with a short welcome letter.
+- After that, balance: wars, raids, letters and news, and small raids shown as raiding parties.
+
+Plans can change; this list says what is being worked on, not a promise.
+
 ## [0.5.1] - 2026-12-21
 
 ### Fixed

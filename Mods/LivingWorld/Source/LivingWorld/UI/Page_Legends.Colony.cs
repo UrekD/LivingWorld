@@ -6,7 +6,7 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>The colony view of the Legends page: its renown's people and their deeds, and the places where recent deeds happened.</summary>
+    /// <summary>The colony view of the Legends page: its renown's people and their deeds, and the places of recent deeds.</summary>
     public partial class Page_Legends
     {
         private Vector2 scroll;

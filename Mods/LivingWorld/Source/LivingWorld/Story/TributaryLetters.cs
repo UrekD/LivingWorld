@@ -4,14 +4,13 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// A held town's client went to war with a faction that is no enemy of the colony: stand with the town (the enemy becomes the colony's enemy too) or
-    /// stand aside. Keeps ids only, so it survives a save and re-checks everything on each click (see <see cref="Tributaries.StandWith"/>); unanswered, the colony stands aside.
-    /// </summary>
+    /// <summary>A held town's client went to war with a faction that is no enemy of the colony: stand with the town (the
+    /// enemy becomes the colony's enemy too) or stand aside; ids only, re-checked on each click, unanswered it stands aside.</summary>
     public class ChoiceLetter_TributaryWar : ChoiceLetter
     {
         public int recordId = -1, warId = -1, enemyFactionId = -1;
-        /// <summary>Answered, or lapsed: nothing more is done for this letter (a letter that times out or is dismissed unanswered stands aside, once).</summary>
+        /// <summary>Answered or lapsed: nothing more is done for this letter (a letter that times out or is dismissed
+        /// unanswered stands aside, once).</summary>
         public bool answered;
 
         public override bool CanDismissWithRightClick => false;
@@ -57,7 +56,8 @@ namespace LivingWorld
             Tributaries.WarLetterUnanswered(this);
         }
 
-        /// <summary>The letter is answered without its default (the save is being prepared for removal, say): nothing fires when it leaves the stack.</summary>
+        /// <summary>The letter is answered without its default (the save is being prepared for removal, say): nothing
+        /// fires when it leaves the stack.</summary>
         public void MarkAnswered() => answered = true;
 
         public override void ExposeData()
@@ -70,10 +70,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// A war band is marching on a held town: pay for defenders (silver from the colony's stores buys garrison and steadies the town's people), or leave
-    /// them to it. Keeps ids only and re-checks on each click; unanswered, the town is left alone and nothing changes.
-    /// </summary>
+    /// <summary>A war band is marching on a held town: pay for defenders (silver from the colony's stores buys garrison
+    /// and steadies the town's people) or leave them to it; ids only, re-checked on click, unanswered nothing changes.</summary>
     public class ChoiceLetter_TributaryThreat : ChoiceLetter
     {
         public int recordId = -1, bandId = -1, price;

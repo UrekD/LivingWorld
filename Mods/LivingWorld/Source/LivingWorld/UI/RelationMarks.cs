@@ -8,17 +8,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// One upright relation mark per marked world group, drawn
-    /// in a single repaint pass between the expanding icons and the selection UI.
-    ///
-    /// Meaning (truth rule): friendly = the player's faction or a known ally, enemy = a known hostile owner. Neutral,
-    /// unknown, hidden or missing owners get no mark. Nothing is inferred from swords, a siege, cargo, orders or a
-    /// private destination, and the relation is resolved afresh on every repaint (<see cref="MovementOverlay.RelationOf"/>).
-    ///
-    /// One atlas, one material, one screen-space mesh per repaint. The pass is independent of the movement overlay
-    /// mode: it runs whenever the style is not Off, on any layer, overlay on or off.
-    /// </summary>
+    /// <summary>One upright relation mark per marked world group, drawn in a single repaint pass between the expanding icons and the
+    /// selection UI: friendly is the player's faction or an ally, enemy a known hostile owner, and nothing else is inferred.</summary>
     internal static class RelationMarks
     {
         /// <summary>The base size of an expanded icon in UI points (vanilla's WorldObjectIconSize).</summary>
@@ -27,10 +18,9 @@ namespace LivingWorld
         // Placement in UI points, relative to the visible icon.
         internal const float BadgeInset = 2f;      // 01: 2 in from both lower-right edges
         internal const float SignAbove = 7f;       // 02: centred 7 above the top
-        internal const float UnderlineBelow = 5f;  // 03: centred 5 below the bottom
+        internal const float UnderlineBelow = 5f;  // centred 5 below the bottom
 
-        // The atlas cell geometry produced by .work/scripts/make-relation-marks-atlas.py:
-        // 1024x256, one row of six 160 px cells holding 128 px art.
+        // The atlas cell geometry: 1024x256, one row of six 160 px cells holding 128 px art.
         private const float AtlasWidth = 1024f, AtlasHeight = 256f, Cell = 160f, Art = 128f;
 
         /// <summary>The sprite pair for a style, as atlas cell indices (0-based, left to right).</summary>
@@ -57,10 +47,8 @@ namespace LivingWorld
             return new Rect(x / AtlasWidth, 1f - (y + Art) / AtlasHeight, Art / AtlasWidth, Art / AtlasHeight);
         }
 
-        /// <summary>True when the marks can show at all: a live component in the current world that is not prepared
-        /// for removal, with the removal boundary consumed. This is the gate <see cref="Style"/> applies before it
-        /// reads the setting; the world button follows it, so the button goes dark where Style is forced Off
-        /// (review N12).</summary>
+        /// <summary>True when the marks can show at all: a live component in the current world that is not prepared for removal,
+        /// with the removal boundary consumed; <see cref="Style"/> and the world button follow this gate.</summary>
         internal static bool Live
         {
             get
@@ -74,10 +62,8 @@ namespace LivingWorld
         /// <summary>The style in effect, or Off when the mod is prepared for removal or no world component is live.</summary>
         internal static RelationMarkStyle Style => Live ? LivingWorldMod.Settings.relationMarks : RelationMarkStyle.Off;
 
-        /// <summary>Consume an old removal boundary the way <see cref="MovementOverlay.Reset"/> re-syncs its copy:
-        /// the revision alone gates nothing (the component gate in <see cref="Live"/> is the truth), so marks come
-        /// back after a prepare-for-removal is reversed, on a reload, a new game or another save, instead of staying
-        /// Off for the rest of the session (review N6).</summary>
+        /// <summary>Consume an old removal boundary the way <see cref="MovementOverlay.Reset"/> re-syncs its copy, so marks come
+        /// back after a prepare-for-removal is reversed, on a reload, a new game or another save.</summary>
         private static void SyncRemoval()
         {
             removal = LivingWorldMod.RemovalRevision;
@@ -94,10 +80,8 @@ namespace LivingWorld
 
         // ---------------------------------------------------------------- drawing
 
-        /// <summary>
-        /// The one repaint pass: a postfix on the expanding-icon draw, so the marks land between the icons and the
-        /// selection UI (WorldInterface.cs:91-95). It never mutates the sim and never reads a cached relation.
-        /// </summary>
+        /// <summary>The one repaint pass: a postfix on the expanding-icon draw, so the marks land between the icons and the
+        /// selection UI; it never mutates the sim and never reads a cached relation.</summary>
         [HarmonyPatch(typeof(ExpandableWorldObjectsUtility), nameof(ExpandableWorldObjectsUtility.ExpandableWorldObjectsOnGUI))]
         private static class Patch_ExpandableWorldObjectsOnGUI
         {
@@ -107,8 +91,8 @@ namespace LivingWorld
         private static void Draw()
         {
             if (!UnityData.IsInMainThread || Current.ProgramState != ProgramState.Playing) return;
-            // Review N11: the pass is a postfix on every GUI event; only Repaint may draw, so the ScreenRect and
-            // RelationOf scan runs once per frame and the perf counters count frames, not events.
+            // The pass is a postfix on every GUI event; only Repaint may draw, so the ScreenRect and RelationOf scans run
+            // once per frame and the perf counters count frames, not events.
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
             if (removal != LivingWorldMod.RemovalRevision) SyncRemoval();
             RelationMarkStyle style = Style;
@@ -134,7 +118,7 @@ namespace LivingWorld
                 if (rect.width <= 0f || rect.height <= 0f) continue;
                 rect = Placed(rect, style, relation);
                 if (!TrySnap(rect, out Rect snapped)) continue;
-                DrawMark(tex, cells, relation, snapped); // r3-astra A8: the SNAPPED rect is the one drawn
+                DrawMark(tex, cells, relation, snapped); // the SNAPPED rect is the one drawn
                 drawn++;
             }
             Marks = drawn;
@@ -142,12 +126,8 @@ namespace LivingWorld
             Builds++;
         }
 
-        /// <summary>
-        /// The icon's own screen rect, blended from the projected close-zoom quad to the expanded rect through the
-        /// fade. Expanded and orbit use the real <see cref="ExpandableWorldObjectsUtility.ExpandedIconScreenRect"/>
-        /// (size modifiers included); the close surface pass projects the visible 0.7-tile quad around the
-        /// interpolated DrawPos. Space has no close quad, so orbit stays on the expanded rect alone.
-        /// </summary>
+        /// <summary>The icon's own screen rect, blended from the projected close-zoom quad to the expanded rect through the
+        /// fade; orbit uses the real expanded rect alone, since space has no close quad.</summary>
         private static Rect ScreenRect(WorldObject o, float transition, float tilePixels)
         {
             Rect expanded = ExpandableWorldObjectsUtility.ExpandedIconScreenRect(o);
@@ -186,9 +166,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>Snap to physical pixels once and require the mark to be on screen; the snapped rect is the
-        /// one handed to the draw (r3-astra A8: the old version rounded a by-value copy for the overlap check
-        /// alone, so GUI.DrawTexture received the original fractional rectangle).</summary>
+        /// <summary>Snap to physical pixels once and require the mark to be on screen; the snapped rect is the one handed to the
+        /// draw.</summary>
         internal static bool TrySnap(Rect rect, out Rect snapped)
         {
             float scale = Mathf.Max(0.01f, Prefs.UIScale);
@@ -200,10 +179,8 @@ namespace LivingWorld
             return new Rect(0f, 0f, UI.screenWidth, UI.screenHeight).Overlaps(snapped);
         }
 
-        /// <summary>
-        /// One quad from the shared atlas, selected by UV. Every mark uses this one texture and the GUI's one
-        /// material, so Unity's IMGUI batcher merges the pass into a single draw call.
-        /// </summary>
+        /// <summary>One quad from the shared atlas, selected by UV: every mark uses this one texture and the GUI's one material,
+        /// so Unity's IMGUI batcher merges the pass into a single draw call.</summary>
         private static void DrawMark(Texture2D tex, (int Friendly, int Enemy) cells, MovementRelation relation, Rect rect)
         {
             Rect uv = CellRect(relation == MovementRelation.Friendly ? cells.Friendly : cells.Enemy);

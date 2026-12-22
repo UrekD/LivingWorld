@@ -12,7 +12,7 @@ internal readonly record struct MovementScale(int Bucket, float UnitsPerUiPoint,
 internal readonly record struct MovementBatch(bool Debug, int FirstVertex, int FirstIndex, int Vertices, int Indices);
 internal readonly record struct MovementRange(bool Debug, int Row, int Batch, int FirstVertex, int MarkerVertices, int DashCount, int DotVertices);
 
-/// <summary>World-space buffers. Each range stays in one batch and its indices are local to that mesh.</summary>
+/// <summary>World-space buffers: each range stays in one batch and its indices are local to that mesh.</summary>
 internal sealed class MovementGeometry
 {
     internal readonly List<Vector3> Vertices = new();
@@ -30,8 +30,8 @@ internal sealed class MovementGeometry
     private float radius, tile, unit;
     private Vector3 origin;
     private static readonly Color32 Outline = new(25, 28, 36, 245), DebugColour = new(255, 117, 230, 255);
-    // v0.4 M3 A7/D2: outline geometry per player relation and live siege — equal kind fill, distinct rim.
-    // Unknown relation keeps Outline, so an unreadable fog provider degrades to today's look (no extra mark).
+    // Outline geometry per player relation and live siege — equal kind fill, distinct rim; an unknown relation
+    // keeps the outline.
     internal static readonly Color32 HostileRim = new(172, 38, 32, 255),
         FriendlyRim = new(38, 132, 66, 255), SiegeRim = new(120, 26, 24, 255);
     private static readonly Vector2[] circle = Circle();
@@ -76,12 +76,12 @@ internal sealed class MovementGeometry
         origin = current.Layer.Origin;
         radius = current.Layer.Radius + .22f;
         first = firstIndex = 0;
-        // v0.4 4.6 C1: the current public index goes into the public pass only (−1 for the debug pass).
+        // The current public index goes into the public pass only (−1 for the debug pass).
         if (current.DrawObjects) BuildPass(snapshot.Entries, snapshot, false, snapshot.PaintedIndex, snapshot.SelectedIndex);
         PublicBatches = Batches.Count;
         if (current.Debug) BuildPass(snapshot.DebugEntries, snapshot, true, -1, -1);
-        // R10: every ring starts life at the sampled position it was just built with; the sync compares against
-        // this list from then on (one entry per range, in range order — sync never changes the ranges).
+        // Every ring starts life at the sampled position it was just built with; the sync compares against this
+        // list from then on (one entry per range, in range order — sync never changes the ranges).
         syncLast.Clear();
         foreach (var r in Ranges)
             syncLast.Add(r.MarkerVertices == 0 ? Vector3.zero
@@ -92,20 +92,14 @@ internal sealed class MovementGeometry
         return true;
     }
 
-    // v0.5 ring-smooth (user-reported jitter): between samples the icons keep moving (their per-frame DrawPos),
-    // while the 10 Hz sample left the rings stepping behind. This repositions every ring whose holder moved since
-    // the sample — from the very position the icon draws at — by rewriting the ring band in place. Triangles,
-    // colours, dashes and the mesh layout are untouched: a moved ring costs vertices, never a rebuild, and the
-    // submission count stays one draw call per batch. The connector dashes refresh with the next sample (the
-    // path, not the ring, decides their geometry).
+    // Repositions every ring whose holder moved since the sample by rewriting the ring band in place; triangles,
+    // colours, dashes and the mesh layout stay untouched, so a moved ring costs vertices, never a rebuild.
     private readonly List<int> syncDirty = new();
     internal IReadOnlyList<int> SyncDirty => syncDirty;
     // Squared distance below which a ring already sits where the sample put it (float noise, not motion).
     private const float SyncMoved = 1e-12f;
-    // v0.5 review R10: the position each ring band was LAST WRITTEN at — the sampled position after a build, the
-    // live position after a sync write. The sync compares against this, not the sampled row position: a ring
-    // that leaves the sampled position and returns to it before the next sample is rewritten back, never left
-    // stranded at the intermediate position. Refilled on every build, cleared on invalidate.
+    // The position each ring band was last written at — the sampled position after a build, the live position after
+    // a sync write; refilled on every build, cleared on invalidate.
     private readonly List<Vector3> syncLast = new();
 
     internal bool SyncPositions(MovementOverlay snapshot, in MovementGate current)
@@ -139,12 +133,8 @@ internal sealed class MovementGeometry
 
     private void BuildPass(IReadOnlyList<MovementEntry> rows, MovementOverlay snapshot, bool debug, int emphasised, int dimmed)
     {
-        // G9: the Quiet preset limits the extra connector lines; labels and totals stay.
-        // Fix 06/G2: colony focus keeps one public sample — it limits only the extra connector mark, kept for a
-        // public obligation or a public goal near the colony home (MovementOverlay.ColonyKeepsExtra).
-        // v0.5 relation markers: the public rings/squares/pennants/flight diamonds/siege rims retire for normal
-        // play — RelationMarks draws the marks instead. Rings stay in the dev-mode diagnostics pass and on the
-        // single emphasised row (v0.4 4.6 C1), so the Region-row jump emphasis stays visible.
+        // The Quiet preset limits the extra connector lines; labels and totals stay. Rings stay in the dev-mode
+        // diagnostics pass and on the single emphasised row, so the Region-row jump emphasis stays visible.
         bool quiet = !debug && gate.Detail == MapDetailLevel.Quiet;
         bool colony = !debug && gate.Detail == MapDetailLevel.ColonyFocused;
         for (int i = 0; i < rows.Count; i++)
@@ -159,9 +149,8 @@ internal sealed class MovementGeometry
             int start = Vertices.Count;
             var colour = debug ? DebugColour : MovementOverlay.Colour(row.Kind);
             var normal = (row.Position - origin).normalized;
-            // v0.5 5.3 A8/R5: with an ordinary selection bound, the other connectors dim; the selected row keeps
-            // its colour. Invalidation rides GeometryRevision (retarget and selection loss); 4.6 emphasis stays ring-only.
-            // The per-frame position sync rewrites rings only, so a dimmed connector keeps its colour between rebuilds.
+            // With an ordinary selection bound, the other connectors dim and the selected row keeps its colour; the
+            // per-frame position sync rewrites rings only, so a dimmed connector keeps its colour between rebuilds.
             var lineColour = !debug && dimmed >= 0 && i != dimmed
                 ? new Color32((byte)(colour.r * 0.45f), (byte)(colour.g * 0.45f), (byte)(colour.b * 0.45f), colour.a)
                 : colour;
@@ -203,14 +192,12 @@ internal sealed class MovementGeometry
         Triangles.Add(a); Triangles.Add(c); Triangles.Add(d);
     }
 
-    // v0.5 ring-smooth: the ring band and its connector are written at absolute vertex indices by one shared
-    // writer each — the build and the per-frame position sync call the same math, so a moved ring lands exactly
-    // where the icon is drawn. Triangles stay batch-local and are emitted by the build only (the sync never
-    // changes topology).
+    // The ring band and its connector are written at absolute vertex indices by one shared writer each — the build
+    // and the position sync call the same math, so a moved ring lands exactly where the icon is drawn.
     private static int RingSides(MovementEntry row, bool debug)
     {
         bool square = MovementOverlay.Stopped(row.Status) || debug;
-        // v0.4 B6: a static pennant (triangle) tells a returning leg from an outbound one; never a private home.
+        // A static pennant (triangle) tells a returning leg from an outbound one; never a private home.
         return square || row.Status == MovementStatus.Airborne ? 4
             : !debug && row.Status == MovementStatus.Returning ? 3 : 12;
     }
@@ -220,7 +207,7 @@ internal sealed class MovementGeometry
         int n = RingSides(row, debug);
         bool square = MovementOverlay.Stopped(row.Status) || debug;
         float inner = Math.Min(Math.Max(.55f * tile, (21.214f * scale.IconFactor + 3f) * unit),
-            Math.Max((21.214f * scale.IconFactor + 3f) * unit, 33f * unit)); // A2: cap the visual radius near the icon footprint; far zoom unchanged, hit areas untouched.
+            Math.Max((21.214f * scale.IconFactor + 3f) * unit, 33f * unit)); // caps the visual radius near the icon footprint
         float corner = n == 4 ? 1.414214f : 1.03528f;
         var rim = debug ? Outline : RimOf(row);
         var center = origin + normal * radius;
@@ -237,7 +224,7 @@ internal sealed class MovementGeometry
             Colours[k] = rim;
             Vertices[k + 1] = p + delta;
             Colours[k + 1] = colour;
-            // v0.4 4.6 C1: the brief emphasis widens only the kind-colour band (outer offsets 3.5/4.5 → 6/7); shape, counts and connectors stay.
+            // The brief emphasis widens only the kind-colour band (outer offsets 3.5/4.5 → 6/7); shape and connectors stay.
             Vertices[k + 2] = p + (emphasised ? 6f : 3.5f) * delta;
             Colours[k + 2] = colour;
             Vertices[k + 3] = p + (emphasised ? 7f : 4.5f) * delta;
@@ -254,7 +241,7 @@ internal sealed class MovementGeometry
         }
     }
 
-    // v0.4 M3: the siege rim marks a live siege (D2); relation rims mark the player's stance (A7).
+    // The siege rim marks a live siege; relation rims mark the player's stance.
     private static Color32 RimOf(MovementEntry row) =>
         row.Status == MovementStatus.Besieging ? SiegeRim :
         row.Relation switch
@@ -418,9 +405,8 @@ public sealed class WorldDrawLayer_LWMovement : WorldDrawLayer
             var gate = Snapshot.ReadGate(PlanetLayer.Selected, ViewActive && planetLayer == Find.WorldGrid.Surface);
             Snapshot.Refresh(gate, Time.realtimeSinceStartupAsDouble);
             if (!Snapshot.Current(gate)) return;
-            // v0.5 ring-smooth: the sync runs after every build decision — a rebuild on a cached frame (a zoom
-            // bucket flip) still carries the stale sample position, so the rings are repositioned from the live
-            // icon positions before the one upload of this frame.
+            // The sync runs after every build decision — a rebuild on a cached frame still carries the stale sample
+            // position, so the rings are repositioned from the live icon positions before this frame's one upload.
             bool rebuilt = Geometry.BuildIfChanged(Snapshot, gate, Scale(gate.Layer));
             bool synced = Geometry.SyncPositions(Snapshot, gate);
             if (rebuilt) Upload(null);
@@ -457,8 +443,7 @@ public sealed class WorldDrawLayer_LWMovement : WorldDrawLayer
             if (pass[i].finalized) pass[i].Clear(MeshParts.All);
     }
 
-    // v0.5 ring-smooth: `only` limits the upload to the batches the per-frame position sync touched (null: all —
-    // the build path). Unchanged batches keep their meshes through the exact-content comparison below.
+    // `only` limits the upload to the batches the position sync touched (null: all); the rest keep their meshes.
     private void Upload(IReadOnlyList<int> only)
     {
         Resize(ordinary, Geometry.PublicBatches);

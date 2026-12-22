@@ -9,28 +9,26 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>Saved as a byte: append only. Out of range on load reads as <see cref="Lost"/>.</summary>
+    /// <summary>Saved as a byte, append only; out of range on load reads as <see cref="Lost"/>.</summary>
     public enum TributaryState : byte { Yielded, Held, Released, Revolted, Lost, Refused }
 
-    /// <summary>
-    /// The last stage of a transfer that finished (saved with the record). Ownership changes before any reward or history is
-    /// written, so everything irreversible comes after <see cref="Captured"/> and is rolled forward when it keeps failing.
-    /// </summary>
+    /// <summary>The last stage of a transfer that finished (saved with the record); ownership changes before any reward or history
+    /// is written, so everything irreversible comes after <see cref="Captured"/> and is rolled forward when it keeps failing.</summary>
     public enum TransferStage : byte { None, ClientReady, Captured, DeedDone, War, Committed }
 
-    /// <summary>Whether the assault's defenders were beaten when the town's map was removed (decided at teardown, never sampled earlier).</summary>
+    /// <summary>Whether the assault's defenders were beaten when the town's map was removed (decided at teardown, never
+    /// sampled earlier).</summary>
     public enum DefeatSnapshot : byte { Pending, Defeated, NotDefeated }
 
     /// <summary>The two options of the hold dialog, in the order of the node's options (tests pick one by this).</summary>
     public enum HoldChoice : byte { Hold, Raze }
 
-    /// <summary>How much of a held town's income the colony takes. Saved as a byte (append only); the tuning lists are indexed by it.</summary>
+    /// <summary>How much of a held town's income the colony takes, saved as a byte (append only); the tuning lists are indexed
+    /// by it.</summary>
     public enum TributeRate : byte { Suspended, Light, Normal, Heavy }
 
-    /// <summary>
-    /// A conquered town the colony chose to hold: yielded (the colony's people are still on its map), then held as the free town of a
-    /// client faction made for it, or ended (released, revolted, lost) and kept for the factions page. Refers to everything by id.
-    /// </summary>
+    /// <summary>A conquered town the colony chose to hold: yielded (the colony's people are still on its map), then held as the
+    /// free town of a client faction made for it, or ended and kept for the factions page; everything is referred to by id.</summary>
     public class TributaryRecord : IExposable
     {
         public const int Schema = 1;
@@ -55,30 +53,39 @@ namespace LivingWorld
         public int reconquestWarId = -1, chronicleId = -1;
         /// <summary>Which parts of the deed already ran (bit per part): each runs at most once, whatever fails around it.</summary>
         public int deedParts;
-        /// <summary>What the deed did to the colony's relations (for the Held letter): kept in memory only, a letter after a reload goes without it.</summary>
+        /// <summary>What the deed did to the colony's relations (for the Held letter): kept in memory only, a letter after a
+        /// reload goes without it.</summary>
         internal string dealings;
         // Tribute and loyalty (held towns).
         public TributeRate rate = TributeRate.Normal;
-        /// <summary>Taken from the client's treasury since the last payment (daily, from that day's income and rate), and what it could not pay of what was due.</summary>
+        /// <summary>Taken from the client's treasury since the last payment (daily, from that day's income and rate), and what
+        /// it could not pay of what was due.</summary>
         public float accruedSilver, arrears;
-        /// <summary>Sum of the daily shares and the days of tribute since the last payment (a payment falls due after the tuned number of days).</summary>
+        /// <summary>Sum of the daily shares and the days of tribute since the last payment (a payment falls due after the tuned
+        /// number of days).</summary>
         public float shareDays, accrualDays;
-        /// <summary>The convoy sent last (a tribute party id); payments made, payments that fell short, and the worth (silver and goods) delivered.</summary>
+        /// <summary>The convoy sent last (a tribute party id); payments made, payments that fell short, and the worth (silver and
+        /// goods) delivered.</summary>
         public int convoyPartyId = -1, payments, missed;
         public float paidTotal;
         public int lastPaymentTick = FactionState.Never, lastShortTick = FactionState.Never;
         public int lastWarningTick = FactionState.Never, lastGiftTick = FactionState.Never, lastRateTick = FactionState.Never;
-        /// <summary>Simulated days (real days times the pace, as unrest moves) since the rate was last changed; a record that never changed it stands at <see cref="RateOpen"/>, so its first change is free.</summary>
+        /// <summary>Simulated days (real days times the pace, as unrest moves) since the rate was last changed; a record that
+        /// never changed it stands at <see cref="RateOpen"/>, so its first change is free.</summary>
         public float rateDays = RateOpen;
         public const float RateOpen = 100000f;
-        /// <summary>Until when its defenders were paid for, or it was left to its fate (read by the unrest target; the wars of a held town set them).</summary>
+        /// <summary>Until when its defenders were paid for, or it was left to its fate (read by the unrest target; the wars of a
+        /// held town set them).</summary>
         public int protectedUntilTick = FactionState.Never, abandonedUntilTick = FactionState.Never;
-        /// <summary>When a letter last told the colony of a war band marching on this town (one in a few days for each town, whatever bands come).</summary>
+        /// <summary>When a letter last told the colony of a war band marching on this town (one in a few days for each town,
+        /// whatever bands come).</summary>
         public int lastThreatLetterTick = FactionState.Never;
-        /// <summary>The wars (ids) the colony was told of for this town, by letter or message: a war is told once, whoever calls the hook again, across a load and after the letter has left the stack.</summary>
+        /// <summary>The wars (ids) the colony was told of for this town, by letter or message: a war is told once, whoever calls
+        /// the hook again, across a load and after the letter has left the stack.</summary>
         public List<int> toldWars = new List<int>();
         public const string KeepGoods = "*keep";
-        /// <summary>null: automatic; <see cref="KeepGoods"/>; else a requestable CommodityDef's defName. For the next payment only (Pay clears it). Saved "tr_goods".</summary>
+        /// <summary>null: automatic; <see cref="KeepGoods"/>; else a requestable CommodityDef's defName, for the next payment only
+        /// (Pay clears it), saved "tr_goods".</summary>
         public string goodsRequest;
 
         public bool Live => state == TributaryState.Yielded || state == TributaryState.Held;
@@ -144,17 +151,18 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>What the colony asked of a held town's next payment: its own choice, no goods, or one commodity. Never saved.</summary>
+    /// <summary>What the colony asked of a held town's next payment: its own choice, no goods, or one commodity; never saved.</summary>
     public enum GoodsAsk : byte { Auto, Keep, Commodity }
 
-    /// <summary>Why an asked commodity sends no goods. Never saved.</summary>
+    /// <summary>Why an asked commodity sends no goods; never saved.</summary>
     public enum GoodsShort : byte { None, NoSurplus, TooLittle, NotMade }
 
     /// <summary>The goods of a payment (or of its preview): the one selection the payment and the lines the colony reads share.</summary>
     public struct GoodsPick
     {
         public GoodsAsk ask;
-        /// <summary>The asked commodity (Commodity, also when short), or the automatic choice; null for Keep and for none. Test <see cref="Any"/>, not this.</summary>
+        /// <summary>The asked commodity (Commodity, also when short), or the automatic choice, null for Keep and for none; test
+        /// <see cref="Any"/>, not this.</summary>
         public CommodityDef commodity;
         public TributeGoods.GoodsPlan plan;
         /// <summary>Commodity units debited and carried.</summary>
@@ -167,11 +175,8 @@ namespace LivingWorld
         public bool Any => plan.Any && units > 0f;
     }
 
-    /// <summary>
-    /// Holding a conquered town: when the colony's assault leaves a town undefended, vanilla would destroy it; the player may hold it
-    /// instead. The town then becomes the free town of a faction made for it (the client), allied to the colony, at war with its old
-    /// masters. The faction changes only after the assault's map is gone, in a staged, retryable transfer (see <see cref="Transfer"/>).
-    /// </summary>
+    /// <summary>Holding a conquered town: an undefended town vanilla would destroy becomes the free town of a client faction made
+    /// for it, allied to the colony and at war with its old masters; the change waits until the assault's map is gone.</summary>
     public static class Tributaries
     {
         /// <summary>Failures of one stage after which a record is aborted (before ownership changed) or rolled forward (after).</summary>
@@ -195,15 +200,17 @@ namespace LivingWorld
         internal static int? TestCapOverride;
         /// <summary>Why the hold node could not be used by a test (the option was disabled, or missing).</summary>
         internal static readonly List<string> TestProblems = new List<string>();
-        /// <summary>Requested +20 goodwill changes with enemies of a town's old masters, over the game's life (the deed must run once).</summary>
+        /// <summary>Requested +20 goodwill with enemies of a town's old masters over the game's life (the deed runs once).</summary>
         internal static int StatEnemyBonus;
         /// <summary>Payments whose asked commodity was short (reset in <see cref="ResetStatics"/>).</summary>
         internal static int StatAskShort;
         /// <summary>Memes the client's kind must have, as a modded kind could demand (the old faith is checked against them).</summary>
         internal static List<MemeDef> TestForcedMemes;
-        /// <summary>Forces the roll of a revolt (true: the town rises, false: it never does), and the choice between going back to its old masters and breaking free.</summary>
+        /// <summary>Forces the roll of a revolt (true: the town rises, false: it never does), and the choice between going back to
+        /// its old masters and breaking free.</summary>
         internal static bool? TestRevolt, TestLiberate;
-        /// <summary>The colony is not there for the tribute (no colony to pay), and no convoy can be made (a full map of parties), and no thing can be placed near the drop spot.</summary>
+        /// <summary>The colony is not there for the tribute (no colony to pay), no convoy can be made (a full map of parties), and
+        /// no thing can be placed near the drop spot.</summary>
         internal static bool TestNoColony, TestNoParty, TestPlaceFails;
 
         public static bool Enabled => LivingWorldMod.Settings.tributaries;
@@ -305,10 +312,8 @@ namespace LivingWorld
 
         // ---- Client kind ---------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// The kind of faction a conquered town becomes: its own if that kind can be a client, else the closest one that can (nearest in
-        /// technology, same category, most common). Null if there is none.
-        /// </summary>
+        /// <summary>The kind of faction a conquered town becomes: its own if that kind can be a client, else the closest one that
+        /// can (nearest in technology, same category, most common), null if there is none.</summary>
         public static FactionDef ClientDefFor(FactionDef conquered)
         {
             if (conquered == null) return null;
@@ -340,10 +345,8 @@ namespace LivingWorld
 
         // ---- Colony --------------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// The colony a town deals with: among the player's homes on the planet's surface, the ones it can reach first, then the nearest
-        /// (ties by map id). Map null: there is none.
-        /// </summary>
+        /// <summary>The colony a town deals with: among the player's homes on the planet's surface, the ones it can reach first,
+        /// then the nearest (ties by map id); map null: there is none.</summary>
         public static (Map map, bool reachable) ColonyFor(Settlement town)
         {
             Map best = null;
@@ -369,7 +372,7 @@ namespace LivingWorld
 
         // ---- The offer -----------------------------------------------------------------------------------------
 
-        /// <summary>Holding is offered for this undefended town: on, a simulated faction's town the colony is fighting, no quest around it.</summary>
+        /// <summary>Holding is offered for this undefended town: on, a simulated town the colony fights, no quest around it.</summary>
         public static bool Offerable(Settlement s)
         {
             if (!Enabled || s == null || s.Faction == null || s.Faction.IsPlayer || !FactionState.IsSimulated(s.Faction)) return false;
@@ -413,10 +416,8 @@ namespace LivingWorld
             return node;
         }
 
-        /// <summary>
-        /// Called before vanilla decides whether the town of an assault is defeated. False: skip vanilla's destruction (the offer is open, or the
-        /// town yielded and its map still stands).
-        /// </summary>
+        /// <summary>Called before vanilla decides whether the town of an assault is defeated; false skips vanilla's destruction
+        /// (the offer is open, or the town yielded and its map still stands).</summary>
         internal static bool BeforeDefeatCheck(Settlement s)
         {
             if (!AnyNpcSettlementMap() || !s.HasMap) return true;
@@ -449,7 +450,7 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>The same node a player gets, answered by the test: a disabled option is a failure of the case, not a shortcut.</summary>
+        /// <summary>The same node a player gets, answered by the test: a disabled option is a case failure, not a shortcut.</summary>
         private static bool RunTestChoice(Settlement s, DiaNode node, HoldChoice choice)
         {
             DiaOption option = (int)choice < node.options.Count ? node.options[(int)choice] : null;
@@ -489,10 +490,8 @@ namespace LivingWorld
 
         // ---- Yield and the snapshot ----------------------------------------------------------------------------
 
-        /// <summary>
-        /// The colony holds the town: a record is made and the town stays its old masters' until the colony's people leave its map. Vanilla's
-        /// deed (goodwill with the old masters' enemies, the tale, the ideology memory) is not replayed here: it runs once, at the transfer.
-        /// </summary>
+        /// <summary>The colony holds the town: a record is made and the town stays its old masters' until the colony's people leave
+        /// its map; vanilla's deed runs once, at the transfer, and is not replayed here.</summary>
         internal static TributaryRecord Yield(Settlement s, Map map)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -516,7 +515,7 @@ namespace LivingWorld
             return r;
         }
 
-        /// <summary>The town's map is about to be removed: judge now whether its defenders were beaten (the pawns still stand on it).</summary>
+        /// <summary>The town's map is about to be removed: judge now whether its defenders were beaten (the pawns still stand).</summary>
         internal static void Notify_MapAboutToBeRemoved(Settlement s)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -532,7 +531,8 @@ namespace LivingWorld
 
         // ---- Tick, reconcile -----------------------------------------------------------------------------------
 
-        /// <summary>The identity and transfer steps never take the world's tick down with them: an exception is logged once and the day goes on.</summary>
+        /// <summary>The identity and transfer steps never take the world's tick down with them: an exception is logged once and
+        /// the day goes on.</summary>
         public static void TickSafe(LivingWorldComponent comp)
         {
             try
@@ -557,7 +557,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>Every 250 ticks: identity first, then the yielded towns whose maps are gone. A test passes the one record it is driving, so a town another case left waiting is not transferred under it.</summary>
+        /// <summary>Every 250 ticks: identity first, then the yielded towns whose maps are gone; a test passes the one record it
+        /// drives, so a town another case left waiting is not transferred under it.</summary>
         public static void Tick(LivingWorldComponent comp, TributaryRecord only = null)
         {
             if (comp.tributaries.Count == 0) return;
@@ -607,10 +608,8 @@ namespace LivingWorld
             Transfer(comp, r, s);
         }
 
-        /// <summary>
-        /// Identity, whatever the setting says: records follow the world. A held town whose client is gone or defeated, or that another
-        /// faction owns now, is lost; one whose client turned hostile to the colony has revolted. Yielded towns that changed hands are dropped.
-        /// </summary>
+        /// <summary>Identity, whatever the setting says: records follow the world; a held town whose client is gone or defeated, or
+        /// that another faction owns, is lost, one whose client turned hostile revolted, and changed-hands yields are dropped.</summary>
         public static void Reconcile(LivingWorldComponent comp)
         {
             if (comp.tributaries.Count == 0) return;
@@ -663,11 +662,8 @@ namespace LivingWorld
             LWLog.Message($"tributary: record {r.id} for {r.townName} dropped: {why}");
         }
 
-        /// <summary>
-        /// A yielded record that cannot go on as it is. A record that made no faction is simply dropped. One whose client owns the town already
-        /// (or is past the capture) is completed, or ended as lost when the town has left it since. One whose client was made but never got
-        /// the town is aborted: the client is defeated if it owns nothing, and the record is kept as refused.
-        /// </summary>
+        /// <summary>A yielded record that cannot go on as it is: one that made no faction is dropped, one whose client owns the town
+        /// is completed or ended as lost, and one whose client never got it is aborted.</summary>
         private static void EndYielded(LivingWorldComponent comp, TributaryRecord r, Settlement s, string why)
         {
             Faction client = r.clientFactionId >= 0 ? comp.FactionById(r.clientFactionId) : null;
@@ -706,10 +702,8 @@ namespace LivingWorld
             for (int i = 0; i < ended - max; i++) comp.tributaries.Remove(old[i]);
         }
 
-        /// <summary>
-        /// The save is prepared for removing the mod: towns that had yielded stay their old masters' (vanilla destroys them at its next check),
-        /// unless a client already owns one (completed), or a client was made for one (its faction is defeated, the record is refused).
-        /// </summary>
+        /// <summary>The save is prepared for removing the mod: towns that had yielded stay their old masters' (vanilla destroys them
+        /// at its next check), unless a client owns one or was made for one.</summary>
         internal static void Notify_PreparedForRemoval(LivingWorldComponent comp)
         {
             foreach (TributaryRecord r in comp.tributaries.ToArray())
@@ -728,12 +722,8 @@ namespace LivingWorld
 
         private enum Gate : byte { Go, Wait, Drop }
 
-        /// <summary>
-        /// Yielded to held, as a staged transaction: the client is made and saved first, then ownership changes, then everything the colony is
-        /// credited with (the deed, the reconquest war), then the record commits. Each stage checks its own result first, so a retry skips
-        /// what is done. A stage that keeps failing aborts the record while the old masters still own the town, and rolls forward once the
-        /// client does.
-        /// </summary>
+        /// <summary>Yielded to held, as a staged transaction: the client is made and saved, then ownership changes, then the
+        /// record commits; each stage checks its own result, and a stage that keeps failing aborts or rolls forward.</summary>
         internal static void Transfer(LivingWorldComponent comp, TributaryRecord r, Settlement s)
         {
             try
@@ -755,10 +745,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>
-        /// No mutation: is the town still takeable, and does the budget still hold (a resubmission that no longer is one falls back to a new
-        /// faction)? Asked again before every attempt until the client owns the town: a map or a quest that came meanwhile makes it wait.
-        /// </summary>
+        /// <summary>Revalidated without mutation before every attempt: the town must still be takeable and within budget, and a
+        /// resubmission for a town that is not the sole town of a living ex-client falls back to a new faction.</summary>
         private static Gate Prevalidate(LivingWorldComponent comp, TributaryRecord r, Settlement s)
         {
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
@@ -780,7 +768,7 @@ namespace LivingWorld
             if (r.stage < TransferStage.ClientReady && !StageClient(comp, r, s, old)) return;
             Faction client = comp.FactionById(r.clientFactionId);
             if (client == null) throw new InvalidOperationException("the client faction is missing");
-            // The last look before ownership changes: a map or a quest that came since the gate holds the capture back (the next tick asks again).
+            // The look before ownership changes: a map or a quest since the gate holds the capture back (the next tick asks again).
             if (!forward && r.stage < TransferStage.Captured && !ClientOwns(r, s) && (s.HasMap || SettlementOps.QuestRelated(s))) return;
             Step(forward, TransferStage.Captured, r, () => StageCapture(comp, r, s, client));
             Step(forward, TransferStage.DeedDone, r, () => StageDeed(comp, r, s, old, client));
@@ -856,7 +844,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The transfer ends before ownership changed: a client this record made and that owns no town is defeated (it stays in the registry), and the record is refused.</summary>
+        /// <summary>The transfer ends before ownership changed: a client this record made and that owns no town is defeated (it stays
+        /// in the registry), and the record is refused.</summary>
         private static void Abort(LivingWorldComponent comp, TributaryRecord r, string why)
         {
             Faction client = r.clientFactionId >= 0 ? comp.FactionById(r.clientFactionId) : null;
@@ -879,10 +868,8 @@ namespace LivingWorld
 
         // ---- Stage 1: the client -------------------------------------------------------------------------------
 
-        /// <summary>
-        /// Makes (or finds) the client, saves its id before anything else, then sets it up in sub-steps that check their own result.
-        /// False: the transfer ended here (the client's goodwill with the colony is capped below zero, or vanilla refuses to make it friendly).
-        /// </summary>
+        /// <summary>Makes (or finds) the client, saves its id before anything else, then sets it up in sub-steps that check their
+        /// own result; false ends the transfer here.</summary>
         private static bool StageClient(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction old)
         {
             if (old == null) throw new InvalidOperationException("the old faction is gone");
@@ -918,10 +905,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>
-        /// A new faction of the kind, on the registry and the budget the moment it exists (it can never be removed again, so an untracked one
-        /// would stay in the world). Should making it throw after it was added, the stray is found and taken in.
-        /// </summary>
+        /// <summary>A new faction of the kind, on the registry and the budget the moment it exists (it can never be removed again,
+        /// so an untracked one would stay in the world); a stray made after the add is found and taken in.</summary>
         private static Faction MakeClient(LivingWorldComponent comp, TributaryRecord r, FactionDef def)
         {
             int highest = 0;
@@ -955,7 +940,8 @@ namespace LivingWorld
                 if (client.Name != name) client.Name = name;
                 AdoptOldIdeo(old, client);
             }
-            // A faction that submits again keeps its state and its ruler; a new one starts with 300, also when a daily step made its state meanwhile.
+            // A faction that submits again keeps its state and its ruler; a new one starts with 300, also when a daily step made
+            // its state meanwhile.
             FactionState fs = comp.StateFor(client);
             if (fs != null && !r.resubmit)
             {
@@ -965,11 +951,8 @@ namespace LivingWorld
             r.clientFactionName = client.Name;
         }
 
-        /// <summary>
-        /// With Ideology and not in classic mode, the free town keeps the faith of the people it was made of: the old faction's primary ideo, when
-        /// the client's kind can use it. Only the pointer moves; no ideo is ever removed, and the one the client was made with stays registered.
-        /// An old faith the manager already dropped is not taken; one it queued for removal (the old faction's last holder just went) is taken off the queue.
-        /// </summary>
+        /// <summary>With Ideology and not in classic mode, the free town keeps the old faction's primary ideo when the client's kind
+        /// can use it; only the pointer moves, and a queued-for-removal faith is taken off the queue.</summary>
         internal static void AdoptOldIdeo(Faction old, Faction client)
         {
             if (!ModsConfig.IdeologyActive || Find.IdeoManager.classicMode) return;
@@ -982,10 +965,8 @@ namespace LivingWorld
             client.leader?.ideo?.SetIdeo(ideo);
         }
 
-        /// <summary>
-        /// Goodwill, all of it requested (vanilla refuses what it must): neutral with everyone else, friendly to the colony as far as the cap allows,
-        /// hostile to the old masters last (that is what tells a retry the relations are done).
-        /// </summary>
+        /// <summary>Goodwill, all of it requested (vanilla refuses what it must): neutral with everyone else, friendly to the colony
+        /// as far as the cap allows, hostile to the old masters last.</summary>
         private static void SetRelations(TributaryRecord r, Faction old, Faction client, int cap)
         {
             Faction player = Faction.OfPlayer;
@@ -1005,7 +986,8 @@ namespace LivingWorld
             if (!r.resubmit && !client.HostileTo(old)) client.TryAffectGoodwillWith(old, client.GoodwillToMakeHostile(old), canSendMessage: false, canSendHostilityLetter: false);
         }
 
-        /// <summary>The colony cannot have this town as a friend: no ownership changes. A client made for it is defeated (as Renewal does with one that finds no land); a town that would submit again just stays as it is.</summary>
+        /// <summary>The colony cannot have this town as a friend: no ownership changes; a client made for it is defeated (as Renewal
+        /// does with one that finds no land), and a town that would submit again stays as it is.</summary>
         private static bool Refuse(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction client, string why)
         {
             if (r.resubmit)
@@ -1024,7 +1006,8 @@ namespace LivingWorld
 
         // ---- Stages 2 to 5 -------------------------------------------------------------------------------------
 
-        /// <summary>Ownership changes (a town that submits again already belongs to its faction): the people are calm and half a garrison stands.</summary>
+        /// <summary>Ownership changes (a town that submits again already belongs to its faction): the people are calm and half a
+        /// garrison stands.</summary>
         internal static void StageCapture(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction client)
         {
             if (!r.resubmit && s.Faction != client)
@@ -1051,7 +1034,7 @@ namespace LivingWorld
                         LWLog.Error($"tributary: checking the old masters of {r.townName} for defeat: {e}");
                     }
                 }
-                Faiths.Notify_Rebelled(faithLife); // its people keep their faith: a majority against the client is not news (nor a conquest's doing)
+                Faiths.Notify_Rebelled(faithLife); // its people keep their faith: a majority against the client is not news of a conquest
             }
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
             if (life != null && life.initialized)
@@ -1064,7 +1047,8 @@ namespace LivingWorld
             comp.RebuildIndexes(seedMissing: false);
         }
 
-        /// <summary>What vanilla's defeat does, once the town is ours to keep: the ideology memory, +20 with the old masters' enemies, the tale, then the chronicle and the old masters' grudge.</summary>
+        /// <summary>What vanilla's defeat does, once the town is ours to keep: the ideology memory, +20 with the old masters'
+        /// enemies, the tale, then the chronicle and the old masters' grudge.</summary>
         private static void StageDeed(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction old, Faction client)
         {
             if (Part(r, PartRaided))
@@ -1113,7 +1097,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>The old masters want the town back: a war between them and the client, unless they are gone or at peace with it (or one is already on record).</summary>
+        /// <summary>The old masters want the town back: a war between them and the client, unless they are gone or at peace with it
+        /// (or one is already on record).</summary>
         private static void StageWar(LivingWorldComponent comp, TributaryRecord r, Faction old, Faction client)
         {
             if (!comp.CanAllocate || r.resubmit || old == null || old.defeated || !old.HostileTo(client)) return;
@@ -1160,10 +1145,8 @@ namespace LivingWorld
 
         // ---- Silver taken and not yet paid ---------------------------------------------------------------------
 
-        /// <summary>
-        /// The colony lets a town go with silver taken from its client and not yet sent: it goes out as a last payment (the debt arose while the town was
-        /// held, as for a convoy already on the road), and what makes no ten, or cannot be sent, goes back to the client.
-        /// </summary>
+        /// <summary>The colony lets a town go with silver taken from its client and not yet sent: it goes out as a last payment,
+        /// and what makes no ten, or cannot be sent, goes back to the client.</summary>
         private static void PayAccruedOnRelease(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction client)
         {
             CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
@@ -1177,11 +1160,8 @@ namespace LivingWorld
             ReturnAccrued(comp, r, s);
         }
 
-        /// <summary>
-        /// A record leaves Held with silver in <see cref="TributaryRecord.accruedSilver"/>, taken from its client's treasury and not paid: it goes to the town's
-        /// owner now (the client after a revolt or a release, the new master when the town was lost, as a convoy that turns back does), or is logged lost when
-        /// the town has no owner with a treasury. Nothing stays on an ended record, and what was owed is forgotten.
-        /// </summary>
+        /// <summary>A record leaves Held with silver taken from its client's treasury and not paid: it goes to the town's owner now,
+        /// or is logged lost when the town has no owner with a treasury; nothing stays on an ended record.</summary>
         private static void ReturnAccrued(LivingWorldComponent comp, TributaryRecord r, Settlement s)
         {
             float amount = r.accruedSilver;
@@ -1219,10 +1199,8 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>
-        /// Tribute is demanded of a held town: gameplay on, the economy simulated (with it off the client earns nothing and unrest never moves, so tribute
-        /// would only drain it), the town takes part in the simulation, a rate is set and there is a colony to pay. While it is not, nothing accrues, the due dates stand still and the unrest term is the suspended one.
-        /// </summary>
+        /// <summary>Tribute is demanded of a held town while gameplay and the simulated economy run, the town takes part, a rate is
+        /// set and a colony pays; otherwise nothing accrues and the unrest term is suspended.</summary>
         public static bool Demanded(TributaryRecord r, Settlement town, out Map colony)
         {
             colony = null;
@@ -1235,7 +1213,8 @@ namespace LivingWorld
 
         public static bool Demanded(TributaryRecord r, Settlement town) => Demanded(r, town, out _);
 
-        /// <summary>The held town's term of the unrest target: its rate (suspended when nothing is demanded), defenders paid for, neglect, a road to the colony. Zero for any other town, and with gameplay off.</summary>
+        /// <summary>The held town's term of the unrest target: its rate (suspended when nothing is demanded), defenders paid for,
+        /// neglect and a road to the colony; zero for any other town, and with gameplay off.</summary>
         public static float UnrestTerm(CompSettlementLife s)
         {
             if (!Enabled) return 0f;
@@ -1252,7 +1231,8 @@ namespace LivingWorld
             return term;
         }
 
-        /// <summary>The share of its target garrison a held town's faction pays for (a heavy hand costs defenders); 1 for any other town, and with gameplay off.</summary>
+        /// <summary>The share of its target garrison a held town's faction pays for (a heavy hand costs defenders); 1 for any other
+        /// town, and with gameplay off.</summary>
         public static float GarrisonFunding(CompSettlementLife s)
         {
             if (!Enabled) return 1f;
@@ -1263,10 +1243,8 @@ namespace LivingWorld
 
         // -- Rate and gifts --
 
-        /// <summary>
-        /// Why the rate cannot be changed now (null: it can): at most one change in each stretch of simulated days between payments. The days are the
-        /// ones unrest and payments move in (real days times the pace), so a slow pace does not shorten the lock.
-        /// </summary>
+        /// <summary>Why the rate cannot be changed now (null: it can): at most one change in each stretch of simulated days between
+        /// payments, counted as unrest and payments move, so a slow pace does not shorten the lock.</summary>
         public static string CannotSetRate(TributaryRecord r)
         {
             float left = Tuning.T.tributeIntervalDays - r.rateDays;
@@ -1327,10 +1305,12 @@ namespace LivingWorld
 
         // -- Goods requests --
 
-        /// <summary>A commodity the colony may ask a town for: the filter the automatic pick applies (it can be made into things and has a price).</summary>
+        /// <summary>A commodity the colony may ask a town for: the filter the automatic pick applies (it can be made into things
+        /// and has a price).</summary>
         public static bool Requestable(CommodityDef c) => c != null && !c.commissionGoods.NullOrEmpty() && c.silverPerUnit > 0f;
 
-        /// <summary>What the record asks of its next payment: automatic unless a held town has a request that still names a requestable commodity (or keep).</summary>
+        /// <summary>What the record asks of its next payment: automatic unless a held town has a request that still names a
+        /// requestable commodity (or keep).</summary>
         public static GoodsAsk AskOf(TributaryRecord r, out CommodityDef asked)
         {
             asked = null;
@@ -1342,10 +1322,8 @@ namespace LivingWorld
             return GoodsAsk.Commodity;
         }
 
-        /// <summary>
-        /// The goods of a payment (or of its preview) for what was asked: the automatic pick, none (keep), or the one asked commodity at the same reserve, share, cap
-        /// and tech, with no fallback to another commodity. A short ask keeps its commodity and says why it sends nothing.
-        /// </summary>
+        /// <summary>The goods of a payment (or of its preview) for what was asked: the automatic pick, none (keep), or the asked
+        /// commodity at the same reserve, share, cap and tech, with no fallback; a short ask says why it sends nothing.</summary>
         internal static GoodsPick PickGoods(CompSettlementLife life, float avgShare, TechLevel tech, GoodsAsk ask, CommodityDef asked)
         {
             if (ask == GoodsAsk.Keep) return new GoodsPick { ask = GoodsAsk.Keep };
@@ -1409,7 +1387,8 @@ namespace LivingWorld
             return pick;
         }
 
-        /// <summary>Why the colony cannot ask this town for goods now (null: it can). A request holds until the payment it was made for.</summary>
+        /// <summary>Why the colony cannot ask this town for goods now (null: it can); a request holds until the payment it was made
+        /// for.</summary>
         public static string CannotAskGoods(TributaryRecord r, Settlement s)
         {
             CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
@@ -1420,7 +1399,8 @@ namespace LivingWorld
             return r.goodsRequest != null ? "LW_Tributary_GoodsLocked".Translate(CountLabel.Days(DaysToPayment(r))).Resolve() : null;
         }
 
-        /// <summary>Asks for one commodity (or none) in the next payment. Refused, with a message and no write, while the town cannot be asked.</summary>
+        /// <summary>Asks for one commodity (or none) in the next payment; refused, with a message and no write, while the town
+        /// cannot be asked.</summary>
         public static void AskGoods(TributaryRecord r, GoodsAsk ask, CommodityDef c)
         {
             var s = r == null ? null : LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement;
@@ -1433,7 +1413,8 @@ namespace LivingWorld
             r.goodsRequest = ask == GoodsAsk.Keep ? TributaryRecord.KeepGoods : c.defName;
         }
 
-        /// <summary>The choices of the Goods button: its own choice (the one now), keep, then every requestable commodity with what it would send.</summary>
+        /// <summary>The choices of the Goods button: its own choice (the one now), keep, then every requestable commodity with what
+        /// it would send.</summary>
         internal static List<FloatMenuOption> GoodsOptions(TributaryRecord r)
         {
             var options = new List<FloatMenuOption>
@@ -1469,10 +1450,8 @@ namespace LivingWorld
             return ask == GoodsAsk.Keep ? "LW_Tributary_GoodsKeep".Translate().Resolve() : ask == GoodsAsk.Commodity ? asked.label : "LW_Tributary_GoodsAuto".Translate().Resolve();
         }
 
-        /// <summary>
-        /// What the tab says of the next payment's goods. Tribute demanded: the next payment (silver and the items), what was asked of the goods, and why an asked
-        /// commodity would send none. Otherwise only the ask, when one is pending.
-        /// </summary>
+        /// <summary>What the tab says of the next payment's goods: with tribute demanded, the payment (silver and the items), the
+        /// ask and why an asked commodity would send none; otherwise only the ask, when one is pending.</summary>
         internal static List<string> GoodsLines(TributaryRecord r, Settlement s)
         {
             var lines = new List<string>();
@@ -1499,7 +1478,8 @@ namespace LivingWorld
         private static string AskLine(GoodsAsk ask, CommodityDef asked) =>
             ask == GoodsAsk.Keep ? "LW_Tab_Tribute_GoodsKept".Translate().Resolve() : ask == GoodsAsk.Commodity ? "LW_Tab_Tribute_GoodsAsked".Translate(asked.label).Resolve() : "LW_Tab_Tribute_GoodsAuto".Translate().Resolve();
 
-        /// <summary>The clause an owed row of the open matters carries while a request is pending (null: none, nothing is read but the record and the stores).</summary>
+        /// <summary>The clause an owed row of the open matters carries while a request is pending (null: none, nothing is read but
+        /// the record and the stores).</summary>
         internal static string GoodsClause(TributaryRecord r)
         {
             GoodsAsk ask = AskOf(r, out CommodityDef asked);
@@ -1523,10 +1503,11 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>One day of tribute for every held town: accrual, a payment when it falls due, the warning, the roll for a revolt. Gameplay only: with the setting off nothing happens.</summary>
+        /// <summary>One day of tribute for every held town: accrual, a payment when it falls due, the warning and the roll for a
+        /// revolt; gameplay only, with the setting off nothing happens.</summary>
         public static void DailyStep(LivingWorldComponent comp) => DailyStep(comp, LivingWorldMod.Settings.pace);
 
-        /// <summary>A test passes the one record it is driving, so a town another case left held does not pay, warn or rise under it.</summary>
+        /// <summary>A test passes the one record it drives, so a town another case left held does not pay, warn or rise under it.</summary>
         internal static void DailyStep(LivingWorldComponent comp, float pace, TributaryRecord only = null)
         {
             if (!Enabled || comp.tributaries.Count == 0) return;
@@ -1564,7 +1545,8 @@ namespace LivingWorld
             Revolt(comp, r, s, life, client, pace);
         }
 
-        /// <summary>The day's tribute: its share of the day's income (the income the faction's own books use), taken from the client's treasury above the reserve.</summary>
+        /// <summary>The day's tribute: its share of the day's income (the income the faction's own books use), taken from the
+        /// client's treasury above the reserve.</summary>
         private static void Accrue(TributaryRecord r, CompSettlementLife life, FactionState fs, float pace)
         {
             LivingWorldTuningDef t = Tuning.T;
@@ -1588,7 +1570,8 @@ namespace LivingWorld
             return pick.Any;
         }
 
-        /// <summary>A payment falls due: the silver in tens, the goods out of the town's stock, a message when it fell short, then on its way.</summary>
+        /// <summary>A payment falls due: the silver in tens, the goods out of the town's stock, a message when it fell short, then
+        /// on its way.</summary>
         private static void Pay(LivingWorldComponent comp, TributaryRecord r, Settlement town, CompSettlementLife life, Faction client)
         {
             float avgShare = r.accrualDays > 0f ? r.shareDays / r.accrualDays : 0f;
@@ -1616,7 +1599,8 @@ namespace LivingWorld
             Dispatch(r, town, life, client, silver, anyGoods ? pick.commodity : null, pick.units, tech);
         }
 
-        /// <summary>The payment goes to the nearest colony: by a convoy when it can be reached on the map and there is room for one, else at once by drop pods.</summary>
+        /// <summary>The payment goes to the nearest colony: by a convoy when it can be reached on the map and there is room for
+        /// one, else at once by drop pods.</summary>
         private static void Dispatch(TributaryRecord r, Settlement town, CompSettlementLife life, Faction client, int silver, CommodityDef goods, float units, TechLevel tech)
         {
             (Map map, bool reachable) = ColonyFor(town);
@@ -1644,11 +1628,8 @@ namespace LivingWorld
             SettlePayment(r, town, client, silver, cargo, map, viaPods: true, tech);
         }
 
-        /// <summary>
-        /// A payment reaches the colony, from a convoy or from the pods that stand in for it: the silver and the goods made from the commodity units, put
-        /// down near the colony's drop spot (what cannot be placed comes by pod), and counted on the record. The goods are made with the tech level they were
-        /// planned with at dispatch, so what the town was debited is what arrives.
-        /// </summary>
+        /// <summary>A payment reaches the colony, from a convoy or from the pods that stand in for it: the silver and the goods made
+        /// from the commodity units, put down near the drop spot and counted on the record.</summary>
         internal static void SettlePayment(TributaryRecord r, Settlement town, Faction client, int silver, float[] cargoUnits, Map map, bool viaPods, TechLevel? plannedTech = null)
         {
             if (map == null) return;
@@ -1719,7 +1700,8 @@ namespace LivingWorld
             Messages.Message("LW_Tribute_Arrived".Translate(town?.Label ?? r?.townName ?? "?", what), placed.Count > 0 ? new LookTargets(placed) : new LookTargets(map.Parent), MessageTypeDefOf.PositiveEvent, historical: false);
         }
 
-        /// <summary>A rough look at the next payment: what has accrued plus the days left at today's rate, and the goods the surplus would give (units of the commodity). For the lines the colony reads.</summary>
+        /// <summary>A rough look at the next payment: what has accrued plus the days left at today's rate, and the goods the
+        /// surplus would give, for the lines the colony reads.</summary>
         public static int EstimateNextPayment(TributaryRecord r, out CommodityDef goods, out float units)
         {
             int silver = EstimateNextPayment(r, out GoodsPick pick);
@@ -1735,10 +1717,8 @@ namespace LivingWorld
             return EstimateNextPayment(r, ask, asked, out goods);
         }
 
-        /// <summary>
-        /// The one preview: the next payment's silver, and the goods <see cref="PickGoods(CompSettlementLife, float, TechLevel, GoodsAsk, CommodityDef)"/> would pick today for the ask given.
-        /// Reads only: a client with no state yet gives 0 and no goods (nothing here makes a state or draws a number).
-        /// </summary>
+        /// <summary>The one preview: the next payment's silver and the goods the pick would choose today for the ask given; reads
+        /// only, and a client with no state yet gives 0 and no goods.</summary>
         internal static int EstimateNextPayment(TributaryRecord r, GoodsAsk ask, CommodityDef asked, out GoodsPick goods)
         {
             goods = default;
@@ -1762,7 +1742,8 @@ namespace LivingWorld
             return Mathf.FloorToInt(silver / 10f) * 10;
         }
 
-        /// <summary>Days until the next payment at the current pace (counted in days of tribute, so a day it is not demanded does not count).</summary>
+        /// <summary>Days until the next payment at the current pace (counted in days of tribute, so a day it is not demanded does
+        /// not count).</summary>
         public static int DaysToPayment(TributaryRecord r) =>
             Mathf.Max(0, Mathf.CeilToInt((Tuning.T.tributeIntervalDays - r.accrualDays) / Mathf.Max(0.05f, LivingWorldMod.Settings.pace)));
 
@@ -1775,10 +1756,8 @@ namespace LivingWorld
             Messages.Message("LW_Tributary_Restless".Translate(r.townName, life.unrest.ToStringPercent()), new GlobalTargetInfo(s), MessageTypeDefOf.NegativeEvent, historical: false);
         }
 
-        /// <summary>
-        /// The people rise: a daily chance that grows with their unrest above the line. Only a town its client owns and nothing ties down can rise (no roll
-        /// otherwise). Its old masters take it back, if they live and fight the client and conquest is allowed; else it breaks free of the colony.
-        /// </summary>
+        /// <summary>The people rise on a daily chance that grows with their unrest above the line; only a town its client owns and
+        /// nothing ties down can rise, its old masters taking it back if they can, else it breaks free.</summary>
         private static void Revolt(LivingWorldComponent comp, TributaryRecord r, Settlement s, CompSettlementLife life, Faction client, float pace)
         {
             LivingWorldTuningDef t = Tuning.T;
@@ -1791,7 +1770,8 @@ namespace LivingWorld
             else BreakFree(comp, r, s, client);
         }
 
-        /// <summary>The founders have the town back (and are not its occupiers): its client loses its only town and is defeated, and the record is lost.</summary>
+        /// <summary>The founders have the town back (and are not its occupiers): its client loses its only town and is defeated,
+        /// and the record is lost.</summary>
         private static void Liberated(LivingWorldComponent comp, TributaryRecord r, Settlement s, CompSettlementLife life, Faction client, Faction old)
         {
             life.originalFactionId = old.loadID;
@@ -1799,7 +1779,8 @@ namespace LivingWorld
             End(comp, r, TributaryState.Lost, s);
         }
 
-        /// <summary>The town turns on the colony: the client is hostile to it, which the vanilla letter says; a quest lock that forbids it means no revolt today.</summary>
+        /// <summary>The town turns on the colony: the client is hostile to it, which the vanilla letter says; a quest lock that
+        /// forbids it means no revolt today.</summary>
         private static void BreakFree(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction client)
         {
             Faction player = Faction.OfPlayer;
@@ -1836,7 +1817,8 @@ namespace LivingWorld
             p.TurnBack();
         }
 
-        /// <summary>The save is being prepared for removal: tribute on the road is set down at the colony first (it was already paid), then the parties go.</summary>
+        /// <summary>The save is being prepared for removal: tribute on the road is set down at the colony first (it was already
+        /// paid), then the parties go.</summary>
         internal static void Notify_PartiesLeaving()
         {
             foreach (WorldParty p in WorldParty.All.ToArray())
@@ -1859,7 +1841,8 @@ namespace LivingWorld
 
         // ---- Its wars ------------------------------------------------------------------------------------------
 
-        /// <summary>How long standing with a town (or leaving it to its fate) steadies (or sours) its people, and how long paid-for defenders do.</summary>
+        /// <summary>How long standing with a town (or leaving it to its fate) steadies (or sours) its people, and how long
+        /// paid-for defenders do.</summary>
         private const int StandDays = 60, DefendDays = 30, WarLetterDays = 3, ThreatGapDays = 5, ThreatMinTicks = 2500;
 
         internal static int StoodAsideTick(TributaryRecord r) => r.abandonedUntilTick >= 0
@@ -1880,11 +1863,8 @@ namespace LivingWorld
 
         private static Settlement TownOf(TributaryRecord r) => LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement;
 
-        /// <summary>
-        /// The record as the world is now, not as it was last reconciled (that runs every 250 ticks, and a capture or a quest does not touch records): held,
-        /// its client alive and no enemy of the colony, and the town still the client's. The conditions <see cref="Reconcile"/> ends a record on; every
-        /// letter and answer of the wars asks it, so none acts for a town that is already lost or revolted.
-        /// </summary>
+        /// <summary>The record as the world is now, not as it was last reconciled: held, its client alive and no enemy of the
+        /// colony, and the town still the client's; every letter and answer of the wars asks it.</summary>
         private static bool LiveHeld(TributaryRecord r, out Faction client, out Settlement town)
         {
             client = null;
@@ -1896,7 +1876,8 @@ namespace LivingWorld
             return LiveClientOwns(client, town);
         }
 
-        /// <summary>The colony is told of this war for this town: true the first time (it is remembered, saved), false for every call after.</summary>
+        /// <summary>The colony is told of this war for this town: true the first time (it is remembered, saved), false for every
+        /// call after.</summary>
         private static bool Tell(TributaryRecord r, War w)
         {
             r.toldWars ??= new List<int>();
@@ -1907,11 +1888,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>
-        /// A war began (every caller of <c>StartWar</c>) and a held town's client is on one side. The war a transfer opens against the old masters
-        /// never gets here as a letter: the record is not held until the transfer commits. Two free towns at war, or an enemy of the colony's
-        /// already, only get a message; any other enemy is a letter, and nothing changes until the colony answers it.
-        /// </summary>
+        /// <summary>A war began and a held town's client is on one side: two free towns at war, or an enemy of the colony's already,
+        /// only get a message; any other enemy is a letter, answered before anything changes.</summary>
         public static void Notify_WarStarted(LivingWorldComponent comp, War w)
         {
             if (!Enabled || SimClock.InHistory || comp == null || w == null || comp.tributaries.Count == 0) return;
@@ -1960,10 +1938,8 @@ namespace LivingWorld
             Find.LetterStack.ReceiveLetter(letter);
         }
 
-        /// <summary>
-        /// The war letter still holds: not answered, the subsystem on, the town still held by the colony (see <see cref="LiveHeld"/>: its client alive, no
-        /// enemy of the colony, the town still its own), the war still going and its enemy alive. False: nothing may be changed on its account.
-        /// </summary>
+        /// <summary>The war letter still holds: not answered, the subsystem on, the town still held (see <see cref="LiveHeld"/>),
+        /// the war still going and its enemy alive; false means nothing may be changed on its account.</summary>
         private static bool WarStands(ChoiceLetter_TributaryWar l, out TributaryRecord r, out Faction enemy)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -1985,7 +1961,8 @@ namespace LivingWorld
         /// <summary>A letter whose conditions are gone: said once, and nothing is changed for it.</summary>
         private static void Lapse() => Messages.Message("LW_Letter_NoLongerApplies".Translate(), MessageTypeDefOf.RejectInput, historical: false);
 
-        /// <summary>The colony stands with the town: the enemy becomes its enemy too (asked of vanilla, and verified), and only then are the town's people steadier.</summary>
+        /// <summary>The colony stands with the town: the enemy becomes its enemy too (asked of vanilla, and verified), and only
+        /// then are the town's people steadier.</summary>
         internal static void StandWith(ChoiceLetter_TributaryWar l)
         {
             if (l.answered) return;
@@ -2023,7 +2000,8 @@ namespace LivingWorld
             Abandon(r, enemy);
         }
 
-        /// <summary>The letter left the stack unanswered (it timed out, or was dismissed): the colony stands aside, if the war letter still holds.</summary>
+        /// <summary>The letter left the stack unanswered (it timed out, or was dismissed): the colony stands aside, if the war
+        /// letter still holds.</summary>
         internal static void WarLetterUnanswered(ChoiceLetter_TributaryWar l)
         {
             if (l.answered) return;
@@ -2049,11 +2027,8 @@ namespace LivingWorld
             Messages.Message("LW_TributaryWar_Aside".Translate(r.townName, enemy.Name), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent, historical: false);
         }
 
-        /// <summary>
-        /// A war band was launched against a town (a battle with no room for a band is fought at once and never gets here). When the town is held and
-        /// the band's faction fights its client, the colony gets a letter, at most one for a town in a few days: how many defenders the town needs, and
-        /// what they cost.
-        /// </summary>
+        /// <summary>A war band was launched against a town: when the town is held and the band's faction fights its client, the
+        /// colony gets a letter, at most one in a few days, saying how many defenders the town needs and what they cost.</summary>
         public static void Notify_Marching(WorldParty band, CompSettlementLife target)
         {
             if (!Enabled || SimClock.InHistory || band == null || target == null || band.Destroyed) return;
@@ -2097,10 +2072,8 @@ namespace LivingWorld
             band.DiscloseMarch(town);
         }
 
-        /// <summary>
-        /// The threat letter still holds: not answered, the subsystem on, the town held (see <see cref="LiveHeld"/>), and the band on its way to that town and still its
-        /// client's enemy. False: nothing may be changed on its account.
-        /// </summary>
+        /// <summary>The threat letter still holds: not answered, the subsystem on, the town held (see <see cref="LiveHeld"/>) and
+        /// the band on its way; false means nothing may be changed on its account.</summary>
         private static bool ThreatHolds(ChoiceLetter_TributaryThreat l, out TributaryRecord r, out Settlement town)
         {
             r = RecordById(l.recordId);
@@ -2110,7 +2083,7 @@ namespace LivingWorld
             return band != null && band.kind == LWPartyDefOf.LW_WarBand && band.phase == PartyPhase.Outbound && band.destinationId == town.ID && band.Faction != null && band.Faction.HostileTo(client);
         }
 
-        /// <summary>The threat letter holds and there is a colony to pay from. False: nothing may be charged on its account.</summary>
+        /// <summary>The threat letter holds and there is a colony to pay from; false, nothing may be charged on its account.</summary>
         private static bool ThreatStands(ChoiceLetter_TributaryThreat l, out TributaryRecord r, out Settlement town, out Map colony)
         {
             colony = null;
@@ -2128,7 +2101,8 @@ namespace LivingWorld
             return Demands.ColonySilver(colony) < l.price ? "LW_TributaryThreat_NoSilver".Translate(l.price).Resolve() : null;
         }
 
-        /// <summary>The colony leaves them to it: nothing changes; a letter that no longer holds (the band is gone or elsewhere, the town is not the colony's) says so, as any answer does.</summary>
+        /// <summary>The colony leaves them to it: nothing changes; a letter whose conditions are gone says so, as any answer
+        /// does.</summary>
         internal static void LeaveThem(ChoiceLetter_TributaryThreat l)
         {
             if (l.answered) return;
@@ -2137,7 +2111,7 @@ namespace LivingWorld
             if (!holds) Lapse();
         }
 
-        /// <summary>The colony pays: its silver goes, the town's garrison grows by the defenders, and its people are steadier for a while.</summary>
+        /// <summary>The colony pays: its silver goes, the town's garrison grows, and its people steady for a while.</summary>
         internal static void PayDefenders(ChoiceLetter_TributaryThreat l)
         {
             if (l.answered) return;
@@ -2155,7 +2129,8 @@ namespace LivingWorld
             Messages.Message("LW_TributaryThreat_Paid".Translate(l.price, Mathf.RoundToInt(l.needed), r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.PositiveEvent, historical: false);
         }
 
-        /// <summary>The battle of a band that was launched or fought at once: a held town that held out, or was plundered, says so (one that fell is Reconcile's, with its own letter).</summary>
+        /// <summary>The battle of a band that was launched or fought at once: a held town that held out, or was plundered, says so
+        /// (one that fell is Reconcile's, with its own letter).</summary>
         public static void Notify_Attacked(CompSettlementLife target, Faction attacker, BattleResult r)
         {
             if (!Enabled || SimClock.InHistory || target == null || attacker == null || r.captured || r.razed) return;
@@ -2200,7 +2175,8 @@ namespace LivingWorld
             return ended == null ? null : "LW_Faction_FormerClient".Translate().Resolve();
         }
 
-        /// <summary>A letter while the subsystem is on; a message when it is off (the colony's choice already made still plays out quietly).</summary>
+        /// <summary>A letter while the subsystem is on; a message when it is off (the colony's choice already made still plays out
+        /// quietly).</summary>
         private static void Notify(TaggedString label, TaggedString text, LetterDef def, WorldObject target)
         {
             GlobalTargetInfo look = target != null && !target.Destroyed ? new GlobalTargetInfo(target) : GlobalTargetInfo.Invalid;
@@ -2259,7 +2235,8 @@ namespace LivingWorld
             };
         }
 
-        /// <summary>The four rates, each with what it takes and what it costs in the people's patience and the town's defenders.</summary>
+        /// <summary>The four rates, each with what it takes and what it costs in the people's patience and the town's
+    /// defenders.</summary>
         private static List<FloatMenuOption> RateOptions(TributaryRecord r)
         {
             LivingWorldTuningDef t = Tuning.T;
@@ -2275,7 +2252,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>Hook: a town's map is about to be removed: the colony's assault on a yielded town is judged now (the pawns are still on the map).</summary>
+    /// <summary>Hook: a town's map is about to be removed: the colony's assault on a yielded town is judged now (the pawns are
+    /// still on the map).</summary>
     [HarmonyPatch(typeof(MapParent), nameof(MapParent.Notify_MyMapAboutToBeRemoved))]
     public static class Patch_MapParent_Notify_MyMapAboutToBeRemoved_Tributaries
     {
@@ -2293,10 +2271,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// A tribute convoy: the client's payment walking from its town to the colony. At the colony it is set down; with the colony gone it looks for
-    /// another, and when none can be reached it is paid by pod or turns back (see <see cref="Tributaries"/>).
-    /// </summary>
+    /// <summary>A tribute convoy: the client's payment walking from its town to the colony; at the colony it is set down, with the
+    /// colony gone it looks for another, and when none can be reached it is paid by pod or turns back.</summary>
     public class PartyWorker_Tribute : PartyWorker
     {
         public override bool ArrivedAtDestination(WorldParty p)
@@ -2322,7 +2298,7 @@ namespace LivingWorld
             if (Retarget(p)) p.Disband();
         }
 
-        /// <summary>Another colony to go to, else pods, else back home. True: the payment was made (nothing left to carry).</summary>
+        /// <summary>Another colony to go to, else pods, else back home; true means the payment was made (nothing left to carry).</summary>
         private static bool Retarget(WorldParty p)
         {
             Settlement origin = p.Origin;
@@ -2346,7 +2322,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>The payment goes to the colony the party was heading for (any colony when that one is gone): at once, as the save is prepared for removal.</summary>
+        /// <summary>The payment goes to the colony the party was heading for (any colony when that one is gone): at once, as the
+        /// save is prepared for removal.</summary>
         internal static void Deliver(WorldParty p, bool viaPods)
         {
             Settlement origin = p.Origin;
@@ -2367,7 +2344,8 @@ namespace LivingWorld
             System.Array.Clear(p.cargo, 0, p.cargo.Length);
         }
 
-        /// <summary>Turned back (the colony is gone, or the town is no friend of it any more): what it carries is owed again if the town still is its client's, else it goes to whoever owns the town.</summary>
+        /// <summary>Turned back (the colony is gone, or the town is no friend of it any more): what it carries is owed again if the
+        /// town still is its client's, else it goes to whoever owns the town.</summary>
         public override void ArrivedHome(WorldParty p)
         {
             Settlement home = p.Origin;
@@ -2385,7 +2363,7 @@ namespace LivingWorld
             for (int i = 0; i < p.cargo.Length && i < life.stock.Length; i++) life.stock[i] += p.cargo[i];
         }
 
-        /// <summary>The way home is gone (the town vanished, or no path leads to it): what it carried is lost, and the log says so.</summary>
+        /// <summary>The way home is gone (the town vanished, or no path leads to it): what it carried is lost; the log says so.</summary>
         public override void ReturnFailed(WorldParty p) =>
             LWLog.Message($"tribute of {p.originName} lost: it could not get home ({Mathf.RoundToInt(p.CargoValue)} in value)");
 

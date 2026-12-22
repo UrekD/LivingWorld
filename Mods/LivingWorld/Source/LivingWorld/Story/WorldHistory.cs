@@ -5,29 +5,32 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// Before the landing, the world lives through some years in fast mode (no parties on the map, no letters, every
-    /// expedition resolved at once), so a new game starts with wars, ruins, new towns and a chronicle reaching back.
-    /// </summary>
+    /// <summary>Before the landing, the world lives through some years in fast mode (no parties on the map, no letters, every
+    /// expedition resolved at once), so a new game starts with a chronicle reaching back into wars, ruins and new towns.</summary>
     public static class WorldHistory
     {
-        /// <summary>The longest history there is: the int tick clock holds it (the oldest stamp at 550 years is about -2.0e9) and nothing longer is generated. Ordinary (non-developer) worlds stop at <see cref="NormalHistoryYears"/>.</summary>
+        /// <summary>The longest history there is: the int tick clock holds it (the oldest stamp at 550 years is about -2.0e9),
+        /// and ordinary worlds stop at <see cref="NormalHistoryYears"/>.</summary>
         public const int MaxYears = 550;
 
-        /// <summary>The most history an ordinary world runs; developer mode (and the history / history-long test plans) reaches <see cref="MaxYears"/>.</summary>
+        /// <summary>The most history an ordinary world runs; developer mode (and the history / history-long test plans) reaches
+        /// <see cref="MaxYears"/>.</summary>
         internal const int NormalHistoryYears = 100;
 
-        /// <summary>The running history's length in years (-1: none runs), the day it is on, and how many factions lived when it began (-1: not counted yet).</summary>
+        /// <summary>The running history's length in years (-1: none runs), the day it is on, and how many factions lived when
+        /// it began (-1: not counted yet).</summary>
         private static int runYears = -1, runDay, initialLiving = -1;
-        /// <summary>Queries of <see cref="SettlementOps.CanFall"/> the floor of living factions refused in the last history (a query count for the report, not a count of prevented falls: those are decided in Military).</summary>
+        /// <summary>Queries of <see cref="SettlementOps.CanFall"/> the floor of living factions refused in the last history
+        /// (a query count for the report; prevented falls are decided in Military).</summary>
         internal static int StatFloorRefused;
 
-        /// <summary>Days with no last-town fall at the start of a history of this many years: all of a short one (under <c>fallGraceFullYears</c>, the starting factions live to the landing), then a third
-        /// of the history, at least <c>fallGraceMinYears</c> and at most <c>fallGraceMaxYears</c> years (and never more than the history itself).</summary>
+        /// <summary>Days with no last-town fall at the start of a history of this many years: all of a short one (under
+        /// <c>fallGraceFullYears</c>), then a third of the history, within <c>fallGraceMinYears</c> and <c>fallGraceMaxYears</c>.</summary>
         internal static int GraceDays(int years) =>
             (years < Tuning.T.fallGraceFullYears ? years : System.Math.Min(years, System.Math.Max(Tuning.T.fallGraceMinYears, System.Math.Min(Tuning.T.fallGraceMaxYears, years / 3)))) * GenDate.DaysPerYear;
 
-        /// <summary>In history, no faction loses its last town yet: the grace of the running history (and any history that <see cref="Generate"/> does not run, a test's scope, has no end of it).</summary>
+        /// <summary>In history, no faction loses its last town yet: the grace of the running history (history that
+        /// <see cref="Generate"/> does not run has no end).</summary>
         internal static bool InGrace => runYears < 0 || runDay < GraceDays(runYears);
 
         private static int Living(LivingWorldComponent comp)
@@ -38,7 +41,8 @@ namespace LivingWorld
             return n;
         }
 
-        /// <summary>The living factions are at the floor (the larger of <c>minLivingFactions</c> and <c>minLivingShare</c> of those at the start): another fall is refused.</summary>
+        /// <summary>The living factions are at the floor (the larger of <c>minLivingFactions</c> and <c>minLivingShare</c> of
+        /// those at the start): another fall is refused.</summary>
         internal static bool AtFloor()
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -67,7 +71,7 @@ namespace LivingWorld
         /// <summary>The years the last <see cref="Generate"/> ran (after the clamp), for the checks.</summary>
         internal static int LastYearsUsed = -1;
 
-        /// <summary>A length in years limited to [0, <see cref="MaxYears"/>]; a longer request is logged as an error, never cut silently.</summary>
+        /// <summary>A length in years limited to [0, <see cref="MaxYears"/>]; a longer request is logged, never cut silently.</summary>
         public static int ClampYears(int years)
         {
             if (years > MaxYears)
@@ -78,7 +82,8 @@ namespace LivingWorld
             return years < 0 ? 0 : years;
         }
 
-        /// <summary>The years a new world actually runs: hard-clamped to [0, <see cref="MaxYears"/>], then capped at <see cref="NormalHistoryYears"/> unless developer mode is on (a stored 101–<see cref="MaxYears"/> stays dormant for ordinary play). Pure: logs nothing.</summary>
+        /// <summary>The years a new world actually runs: hard-clamped to [0, <see cref="MaxYears"/>], then capped at
+        /// <see cref="NormalHistoryYears"/> unless developer mode is on (stored larger values stay dormant); pure, logs nothing.</summary>
         internal static int EffectiveHistoryYears(int requested, bool devMode)
         {
             int years = System.Math.Clamp(requested, 0, MaxYears);
@@ -124,33 +129,28 @@ namespace LivingWorld
         private static bool runPaused;
         private static Window runWindow;
 
-        /// <summary>The pump of the running history, bound to the game it was armed for (null when no history runs).
-        /// Only this instance steps: a stray one (Game.FillComponents reflects over every GameComponent subclass for
-        /// every game) and any pump of an earlier game are inert.</summary>
+        /// <summary>The pump of the running history, bound to the game it was armed for (null when no history runs);
+        /// only this instance steps, and stray or earlier-game pumps are inert.</summary>
         private static HistoryPump runPump;
 
-        /// <summary>The game the running history was started for (null when none runs). Fix round 3 05: a game replaced
-        /// mid-pump leaves its run's statics behind - the former pump can never finish and a new Begin would refuse -
-        /// so the abandoned run is reset when the ownership changes.</summary>
+        /// <summary>The game the running history was started for (null when none runs); a game replaced mid-pump leaves its
+        /// run's statics behind, so the abandoned run is reset when the ownership changes.</summary>
         private static Game runGame;
 
-        /// <summary>True when the running history aborted half way: the world is partially generated and its live hooks
-        /// must not run on it (LivingWorldComponent.WorldComponentTick checks this). The per-game copy of it is
-        /// <see cref="LivingWorldComponent.historyFailed"/>; <see cref="ResetFailed"/> clears this on every game init.</summary>
+        /// <summary>True when the running history aborted half way: the world is partially generated and its live hooks must not
+        /// run on it; the per-game copy is <see cref="LivingWorldComponent.historyFailed"/>, cleared on every game init.</summary>
         public static bool Failed { get; private set; }
 
-        /// <summary>Clears the session-wide abort marker (LivingWorldComponent.FinalizeInit calls it for every game):
-        /// one game's aborted history must never block another game's simulation (fix round 2 N2).</summary>
+        /// <summary>Clears the session-wide abort marker (LivingWorldComponent.FinalizeInit calls it for every game): one
+        /// game's aborted history must never block another game's simulation.</summary>
         internal static void ResetFailed() => Failed = false;
 
-        /// <summary>Test-only fault (fix round 3 N24): when set, the landing (<see cref="Tail"/>) throws it before
-        /// touching the world - a real thrown landing through the real abort path. Tests set and clear it; every
-        /// normal run leaves it null.</summary>
+        /// <summary>Test-only fault: when set, the landing (<see cref="Tail"/>) throws it before touching the world, a real
+        /// thrown landing through the real abort path; tests set and clear it, normal runs leave it null.</summary>
         internal static Exception LandingFault;
 
-        /// <summary>One unit of work with the caller's rand state pushed before it and restored after it in a finally.
-        /// A slice never spans a frame, so Root.Update's Rand.EnsureStateStackEmpty never sees our frame, and an
-        /// unrelated draw between two slices consumes the caller's stream instead of the history's (review 03).</summary>
+        /// <summary>One unit of work with the caller's rand state pushed before it and restored after it in a finally; a slice
+        /// never spans a frame, so unrelated draws between slices consume the caller's stream instead of the history's.</summary>
         private static void Slice(Action body)
         {
             Rand.PushState();
@@ -164,15 +164,14 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>Everything both drivers do before the first day: the clamp, the safety guard, the seed push, the counters.
-        /// false when the history is skipped unsafe (the guard path, unchanged from the synchronous driver).</summary>
+        /// <summary>Everything both drivers do before the first day: the clamp, the safety guard, the seed push, the counters;
+        /// false when the history is skipped unsafe (the guard path, as in the synchronous driver).</summary>
         private static bool Begin(LivingWorldComponent comp, int years)
         {
             if (runYears >= 0)
             {
-                // One history at a time: a second Begin over the live run's state would silently rewrite it (review 05).
-                // Fix round 3 05: except when the run's game was replaced mid-pump - the abandoned run is reset and
-                // the new game's history starts over it instead of being refused.
+                // One history at a time: a second Begin over the live run's state would silently rewrite it, unless a new
+                // game replaces the run mid-pump - the abandoned run is reset and its history starts over.
                 if (runGame != null && !ReferenceEquals(runGame, Current.Game))
                     ResetAbandoned();
                 else
@@ -196,7 +195,7 @@ namespace LivingWorld
             if (runObserve) Testing.HistoryLimitChecks.ObserveBoundary(comp, years, false);
             runSw = Stopwatch.StartNew();
             Failed = false;
-            comp.historyFailed = false; // a new history supersedes this game's earlier abort marker (N2)
+            comp.historyFailed = false; // a new history supersedes this game's earlier abort marker
             runScope = null;
             runYears = years;
             runGame = Current.Game; // Begin runs inside the starting game's own tick (StartHistory)
@@ -205,20 +204,17 @@ namespace LivingWorld
             runDaysTotal = days;
             runNextD = days;
             runCompleted = false;
-            initialLiving = Living(comp); // the floor counts from the world as history begins (0: not built yet, counted at the first query)
+            initialLiving = Living(comp); // the floor counts from the world as history begins (0: not built yet)
             if (initialLiving == 0) initialLiving = -1;
             StatFloorRefused = 0;
             return true;
         }
 
-        /// <summary>One day of the history: the loop body of both drivers, unchanged in content and order.</summary>
+        /// <summary>One day of the history: the loop body of both drivers, the same in content and order.</summary>
         private static void SimulateHistoryDay(int d)
         {
-            // Re-establish the history's rand point before every day. Between chunked chunks the rest of the
-            // game (menu/UI/other components) draws from the same static stream, which would shift every
-            // subsequent draw away from the synchronous sequence; (seed, iterations) fully determines the
-            // stream (Verse.Rand increments iterations per draw), so restoring both replays it exactly.
-            // In the synchronous path these are the values the day already has, so both drivers stay identical.
+            // Re-establish the history's rand point before every day: between chunks other systems draw from the same static
+            // stream, and (seed, iterations) fully determines it, so restoring both replays it exactly.
             InstallRandPosition();
             runDay = runDaysTotal - d;
             runScope.SetOffset(checked((int)(-(long)d * GenDate.TicksPerDay)));
@@ -240,13 +236,12 @@ namespace LivingWorld
             runYears = -1;
             runGame = null;
             // The landing, still in history's stream: what history decided about the rulers is written into the pawns.
-            // The slice puts the caller's rand state back afterwards, so Tail runs outside the history's stream as before.
+            // The slice puts the caller's rand state back afterwards, so Tail runs outside the history's stream.
             if (runCompleted) Slice(() => { InstallRandPosition(); Rulers.SettleHistory(runComp); });
         }
 
-        // The history's own stream position, carried between slices (Verse.Rand's seed/iterations; field names verified
-        // against the 1.7 decompile). The caller's state is never held here: Slice pushes and pops it around each slice,
-        // so nothing of the run is installed across a frame (Root.Update drains the state stack every frame).
+        // The history's own stream position, carried between slices (Verse.Rand's seed/iterations); the caller's state is
+        // never held here, so nothing of the run is installed across a frame.
         private static uint runHistorySeed;
         private static uint runRandIterations; // the stream position after the last completed day
         private static System.Reflection.FieldInfo randSeedField;
@@ -280,8 +275,8 @@ namespace LivingWorld
 
         private static void Tail(LivingWorldComponent comp)
         {
-            // Fix round 3 N24 (test-only fault): when set, the landing throws it before touching the world - a real
-            // exception through the real abort path, not the static flag. Unset in every normal run; tests clear it.
+            // Test-only fault: when set, the landing throws it before touching the world, a real exception through the real
+            // abort path; unset in every normal run, and tests clear it.
             if (LandingFault != null) throw LandingFault;
             int years = LastYearsUsed;
             comp.historyDone = true;
@@ -289,9 +284,8 @@ namespace LivingWorld
             WorldOverlay.InvalidateAll();
             Roads.Notify_HistoryEnded(); // the roads layer is redrawn once, not for every road history laid
             ChronicleEventDef def = LWChronicleDefOf.LW_StoryBegins;
-            // The chunked pump leaves the live clock behind (the engine refused to pause it at world start, so Find.TickManager
-            // crept while the days pumped), and Tail runs after the history scope is gone. Stamp the landing entry at the tick
-            // history was generated from - the frozen base - so it is identical on both paths and across runs.
+            // The chunked pump leaves the live clock behind and Tail runs after the history scope is gone: stamp the landing
+            // entry at the tick history was generated from, the frozen base, identical on both paths and across runs.
             comp.chronicle.Record(def, def.text.Formatted(years.Named("YEARS")).Resolve(), silent: true, ticksAbs: SimClock.FrozenTicksAbs);
             if (runObserve) Testing.HistoryLimitChecks.ObserveBoundary(comp, years, true);
             LWLog.Message($"history: {years} years in {runSw.ElapsedMilliseconds} ms, {comp.chronicle.Count} chronicle entries");
@@ -321,9 +315,8 @@ namespace LivingWorld
             }
             try
             {
-                // Fix round 3 N32: mirrors FinishChunked - the settlement and the landing share one try, so a throw
-                // from either is routed through Abort (a landing that throws is an aborted history on the component
-                // too, not only on the static flag - the per-game marker survives the save and the reload, N24/N2).
+                // Mirrors FinishChunked: the settlement and the landing share one try, so a throw from either is routed
+                // through Abort, marking the component as well as the static flag.
                 End();
                 if (!Failed) Tail(comp);
             }
@@ -333,13 +326,12 @@ namespace LivingWorld
             }
             finally
             {
-                runComp = null; // released only once the landing succeeded or the abort marked it (N24/N32)
+                runComp = null; // The component is released only after a successful landing or an abort marker.
             }
         }
 
-        /// <summary>The initialization slice, shared by both drivers: the history's stream, the id alignment and the
-        /// day=start checksum all happen inside one pushed rand state, so the first [LivingWorld:det] line sees the same
-        /// stream position and the same stack depth as every day line (the frozen goldens record stack=1).</summary>
+        /// <summary>The initialization slice, shared by both drivers: the history's stream, the id alignment and the day=start
+        /// checksum all happen inside one pushed rand state, so every day line sees the same stream position.</summary>
         private static void Initialize()
         {
             SeedRandFromHistory();
@@ -349,21 +341,17 @@ namespace LivingWorld
         }
 
         /// <summary>The shipped path: the same days in the same order as <see cref="Generate"/>, advanced between frames by
-        /// <see cref="HistoryPump"/> (at most ~100 ms of simulation per frame) behind a progress window. The game is paused
-        /// while it runs, like the old long event froze it; the clock is restored when the history ends.</summary>
+        /// <see cref="HistoryPump"/> behind a progress window; the game is paused while it runs and the clock restored after.</summary>
         public static void GenerateChunked(LivingWorldComponent comp, int years)
         {
-            // One pump bound to this exact game: Game.FillComponents has already reflected one into every game, so the
-            // run arms that instance instead of adding a second one (two pumps sharing the statics was review finding 05).
+            // One pump bound to this exact game: Game.FillComponents has already reflected one into every game, so the run
+            // arms that instance instead of adding a second one.
             HistoryPump pump = Current.Game?.GetComponent<HistoryPump>();
             if (pump == null) { Generate(comp, years); return; } // no pump to arm: the synchronous path
             if (!Begin(comp, years)) return;
             LastWasChunked = true;
-            // Fix round 3 04: the hold is established before the first slice, in both modes. The engine pause is tried
-            // first; where it is refused (the world-start fade) the progress window's forcePause is the engine's own
-            // hold on the clock (WindowStack.WindowsForcePause -> TickManager.ForcePaused) and is added even under
-            // autotest, so no frame can tick the world between the arm and the first day. The autotest harness fails
-            // on any TicksGame change while the history runs (AutoTest.ChunkBeat), so an unheld clock cannot pass.
+            // The hold is established before the first slice in both modes: the engine pause first, and where it is refused
+            // the progress window's forcePause holds the clock, even under autotest.
             runPrevSpeed = Find.TickManager.CurTimeSpeed;
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             runPaused = Find.TickManager.CurTimeSpeed == TimeSpeed.Paused; // the engine may refuse the pause at world start
@@ -387,8 +375,8 @@ namespace LivingWorld
             pump.Arm(Current.Game);
             if (!runPaused)
             {
-                // Fix round 2 04: the hold is verified, not assumed. A refused startup pause must be held by the
-                // window's forcePause; with neither, the frames tick the world on and the autotest harness fails loudly.
+                // The hold is verified, not assumed: a refused startup pause must be held by the window's forcePause, and
+                // with neither the autotest harness fails loudly on ticking frames.
                 bool held = Find.TickManager != null && Find.TickManager.Paused;
                 if (runWindow != null && !held)
                     LWLog.Error("[LivingWorld:history-chunk] the progress window's forcePause is NOT holding the clock; the history runs unpaused");
@@ -401,13 +389,13 @@ namespace LivingWorld
             LWLog.Message($"[LivingWorld:history-chunk] {years} years ({runDaysTotal} days), chunked at ~{HistoryPump.ChunkMs} ms/frame, paused={runPaused}");
         }
 
-        /// <summary>One failed history: logged once, the clock/window/scope/rand state put back, and the half-generated
-        /// world marked so its live hooks never run (WorldHistory.Failed). Tail is not run: a partial history is not landed.</summary>
+        /// <summary>Logs the failure once, puts the clock, window, scope and rand state back, and marks the half-generated
+        /// world so its live hooks never run; Tail is not run.</summary>
         private static void Abort(Exception e, string where)
         {
             if (Failed) return; // once per run
             Failed = true;
-            if (runComp != null) runComp.historyFailed = true; // per game: the marker survives a load (N2)
+            if (runComp != null) runComp.historyFailed = true; // per game: the marker survives a load
             LWLog.Error($"[LivingWorld:history] ABORT ({where}): {e.GetBaseException().Message}; the world is left without a history and will not simulate");
             try
             {
@@ -424,10 +412,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>Discards a history whose game was replaced mid-run (fix round 3 05): the abandoned run's statics
-        /// are put back so the new game's Begin can start. The old game's clock, window and scope died with the game,
-        /// so nothing of theirs is restored here; the session clock scope is disposed (an abandoned run must not
-        /// leave the world in the past).</summary>
+        /// <summary>Discards a history whose game is replaced mid-run: the abandoned run's statics are put back so the new
+        /// game's Begin can start; the old game's clock and scope died with it, and the session scope is disposed.</summary>
         private static void ResetAbandoned()
         {
             LWLog.Message($"[LivingWorld:history] the {runYears}-year history of a replaced game was abandoned; its state is reset");
@@ -453,7 +439,7 @@ namespace LivingWorld
             runWindow = null;
         }
 
-        /// <summary>The chunked history is finished (the pump ran its last day): settle, restore the clock, close the window, run the tail.</summary>
+        /// <summary>The chunked history is finished: settle, restore the clock, close the window, run the tail.</summary>
         private static void FinishChunked()
         {
             int frames = runPump.Frames;
@@ -463,8 +449,8 @@ namespace LivingWorld
             {
                 End();
                 if (Failed) return;
-                // Fix round 3 N24: the component stays available until the landing succeeded; a throwing landing is
-                // routed through Abort below, which marks the component (the marker survives save and reload).
+                // The component stays available until the landing succeeded; a throwing landing is routed through Abort
+                // below, which marks the component (the marker survives save and reload).
                 Tail(runComp);
                 LWLog.Message($"[LivingWorld:history-chunk] done: {frames} frames, {runSw.ElapsedMilliseconds} ms");
             }
@@ -479,11 +465,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>Advances the chunked history between frames: whole days only, at most ~ChunkMs of simulation per frame,
-        /// so starting a world never blocks the main thread for longer. The instance is the one Game.FillComponents already
-        /// put in this game; it steps only while it is the armed pump of the running history, so a stray instance and any
-        /// pump of another game are inert. It is never removed from the components list (that list is being walked by
-        /// GameComponentUtility while this runs).</summary>
+        /// <summary>Advances the chunked history between frames: whole days only, at most ~ChunkMs of simulation per frame, so
+        /// starting a world never blocks; only the armed pump of the running history steps, and it is never removed.</summary>
         public sealed class HistoryPump : GameComponent
         {
             /// <summary>Game.FillComponents reflects over every GameComponent subclass and instantiates it with the game at
@@ -502,8 +485,8 @@ namespace LivingWorld
 
             public override void GameComponentUpdate()
             {
-                // Fix round 3 05: a history whose game was replaced mid-pump leaves its statics behind (the old pump
-                // never runs again); the first pump of the new game discards it, so Begin is never refused over it.
+                // A history whose game is replaced mid-pump leaves its statics behind (the old pump never runs again); the
+                // first pump of the new game discards it, so Begin is never refused over it.
                 if (runYears >= 0 && runGame != null && !ReferenceEquals(runGame, Current.Game))
                 {
                     ResetAbandoned();
@@ -517,8 +500,7 @@ namespace LivingWorld
                 try
                 {
                     // One slice per frame: the caller's rand state is pushed for the batch and restored in the finally, so
-                    // nothing of the history's stream is installed between frames and a draw from elsewhere cannot consume
-                    // (or be rewound by) a history value.
+                    // nothing of the history's stream is installed between frames.
                     Slice(() =>
                     {
                         while (runNextD > 0)

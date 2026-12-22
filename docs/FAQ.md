@@ -21,7 +21,8 @@ landed skips prehistory, and the world starts recording from then on.
 ### Where are the settings?
 
 **Mods → Mod settings → Living World** (also reachable from the pause menu). Toggles sort A–Z by translated name
-within each group, and each has a tooltip explaining it. Rulers, basic prisoner tracking, demands and aid have no
+within each group, and each has a tooltip explaining it. A **Search settings** box at the top filters the rows as
+you type; *clear* removes the filter. Rulers, basic prisoner tracking, demands and aid have no
 individual switch.
 
 ### What if I have both the Workshop version and a local copy?
@@ -104,8 +105,8 @@ Path searches run against a time budget, so no single routing check can stall th
 
 ### How do I report lag?
 
-Turn on **Performance log** in the mod settings. It writes one line per in-game day to
-`<save data folder>/LivingWorld/perf-<date>.csv`: real seconds per day, average tick and frame cost, and time spent
+Turn on **Performance log** in the mod settings. It writes one line per in-game day to a CSV file in your
+save-data folder: real seconds per day, average tick and frame cost, and time spent
 in Living World, all map components, Spaceports and Hospitality. Send that file with your report; the log costs
 almost nothing and stays on until you switch it off and restart.
 
@@ -135,6 +136,8 @@ One line each, in the order the settings window shows them. The in-game tooltips
   (ages already learned stay in effect).
 - **Friends inside the walls** — captives you freed who live in a hostile town weaken its defence when you attack
   it; colonists with family or roots there take an attack on it hard.
+- **Frontier expeditions** — prosperous factions scout far land and send settler columns to found towns 30–80 tiles
+  away (experimental, off by default).
 - **Hire war bands** — pay a faction already at war with one of your enemies to send a war band against one of
   their towns.
 - **Hostages** — a warlord, ruler or ruler's kin in your cells keeps their town's war bands away; their people
@@ -177,7 +180,7 @@ One line each, in the order the settings window shows them. The in-game tooltips
 **News**:
 
 - **World news letters** — off (chronicle only), digest, or every notable event.
-- **Digest every N days** — how often the digest letter arrives (1–15, default 5).
+- **How often the digest arrives** — every 1–15 days; the default is 5.
 - **World map overlay** — off, faction territory, war fronts, trade routes, prosperity, shortage (all goods or one
   commodity), faiths *(Ideology)*, or *groups on the move*.
 - **Map detail** — how much extra the world map draws: current (every mark, the default and what the reset
@@ -257,6 +260,22 @@ What befalls the town befalls them: if it is razed, the parent may die there —
 or flee to another town of their people. Colonists also remember their home town on their own: a razed, conquered
 or plundered home shakes them, and helping one makes them glad.
 
+### Does my ideoligion spread to other towns?
+
+Not from your colony, for now. "Faith" in Living World means an Ideology ideoligion: every town has its own mix, and it
+moves through the town's rulers, its neighbours, trade between towns, pilgrims, settlers and conquest. Your colony is
+not part of that, so your trade, gifts, guests and the towns you hold do not carry your ideoligion anywhere. If another
+faction already follows the same ideoligion as you, it spreads through that faction's towns as usual.
+
+### Does converting a prisoner before releasing them do anything?
+
+It changes that person, not their town. As in the base game they keep the ideoligion you gave them after they leave.
+Living World remembers a released captive as one of their town's people (*Notable people* on): they may come back with a
+later visit from that town, still following it, with a small gift. Releasing them also earns you a better name at home
+and eases their faction's grudge, converted or not. The town's mix of faiths does not change.
+
+Letting converted people carry your ideoligion home is on the [wishlist](ROADMAP.md).
+
 ### What do the world map icons mean?
 
 Party icons draw on the world map whenever parties exist, even with the overlay off, and the *Groups on the move*
@@ -294,11 +313,11 @@ their rings.
 
 Yes. Drag any overlay legend by its title row; the movement legend also resizes from its bottom-right corner grip.
 The placement is remembered in the mod settings and clamped to the screen; **Reset legend position** in the
-settings (Presentation column) puts every legend back.
+settings (*News* column) puts every legend back.
 
 ### Can I make the world map draw less?
 
-Yes: **Map detail** in the mod settings (Presentation column, under the world-map overlay row), and since v0.5
+Yes: **Map detail** in the mod settings (*News* column, under the world-map overlay row), and since v0.5
 also in the world-map overlay menu beside the overlay modes, with a reset. **Current** (default, what the reset
 restores) draws every dashed destination line; **Quiet** drops the destination lines, keeping the labels, totals
 and relation marks; **Colony-focused** keeps destination lines only for groups that have stopped or head somewhere

@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
@@ -29,6 +31,7 @@ public static partial class UiTour
         AddTraceStep("legend-move-save", LegendMoveSave);
         AddTraceStep("legend-move-stationary", LegendMoveStationary);
         AddTraceStep("legend-move-buttons", LegendMoveButtons);
+        AddTraceStep("legend-move-window", LegendMoveWindow);
     }
 
     // Injected gestures queue the physical press/release like the host's input pass: the capture tracks the physical
@@ -216,6 +219,21 @@ public static partial class UiTour
         Require(legend.PaintedFrame == Time.frameCount, $"the movement legend did not repaint this frame ({LegendGateDump()})");
         Require(OnScreen(legend.Panel), $"default panel off-screen: {legend.Panel}");
         Require(!settings.LegendMoved, "the default step found a moved placement");
+        Require(legend.RowFits.Count > 0, $"the default legend painted no item rows ({LegendGateDump()})");
+        var cut = legend.RowFits.Where(f => f.Height > f.Room + 0.5f).ToList();
+        Require(cut.Count == 0, "a movement legend row is clipped (text taller than its row): " +
+            string.Join(" | ", cut.Select(f => $"\"{f.Text}\" {f.Height:F0} > {f.Room:F0}")));
+        var font = Text.Font;
+        try
+        {
+            Text.Font = GameFont.Tiny;
+            var wide = legend.RowFits.SelectMany(f => f.Text.StripTags().Split(' ')
+                    .Where(w => w.Length > 0 && Text.CalcSize(w).x > f.Width + 0.5f)).ToList();
+            Require(wide.Count == 0, "a movement legend row's text is wider than its row: " + string.Join(" | ", wide));
+        }
+        finally { Text.Font = font; }
+        Log.Message($"[LivingWorld:legend] rows-fit: {legend.RowFits.Count} rows, " +
+            $"tightest slack {legend.RowFits.Min(f => f.Room - f.Height):F0}px, no word wider than its row");
         Log.Message($"[LivingWorld:legend] default: panel={legend.Panel} box={OverlayLegend.BoxRect()} " +
                     $"screen={UI.screenWidth}x{UI.screenHeight} entries={WorldDrawLayer_LWMovement.ForCurrentWorld().Snapshot.Entries.Count}");
     }
@@ -407,8 +425,13 @@ public static partial class UiTour
         }
         finally { QueueMouseRelease(grip + new Vector2(-2000f, -2000f)); }
         LegendRepaint();
-        Require(Mathf.Abs(legend.Panel.width - LegendMinW) < 1f && Mathf.Abs(legend.Panel.height - LegendMinH()) < 1f,
-            $"resize shrink did not clamp: {legend.Panel.size}");
+        Require(Mathf.Abs(legend.Panel.width - LegendMinW) < 1f && settings.legendH == Mathf.CeilToInt(LegendMinH()),
+            $"resize shrink did not clamp: {legend.Panel.size} saved {settings.legendH}");
+        Require(legend.Panel.height >= LegendMinH() - 1f, $"the panel shrank below the minimum: {legend.Panel.height}");
+        var minCut = legend.RowFits.Where(f => f.Height > f.Room + 0.5f).ToList();
+        Require(legend.RowFits.Count > 0 && minCut.Count == 0,
+            "a wrapped row is clipped at the minimum size: " +
+            string.Join(" | ", minCut.Select(f => $"\"{f.Text}\" {f.Height:F0} > {f.Room:F0}")));
         InputAt(legend.Panel.center, EventType.ScrollWheel, 5);
         Require(legend.Offset >= 0 && legend.Offset <= legend.Limit, $"scroll left the range: {legend.Offset}/{legend.Limit}");
         Log.Message($"[LivingWorld:legend] resize shrink: clamped at {legend.Panel.size}, limit={legend.Limit} offset={legend.Offset} rows={legend.VisibleRows.Count}");
@@ -473,7 +496,7 @@ public static partial class UiTour
         LegendRepaint();
         var bar = Find.ColonistBar;
         float top = OverlayLegend.TopFor(Prefs.DevMode, bar?.DrawLocs, bar?.Size ?? Vector2.zero, bar?.Scale ?? 1f);
-        float autoW = Mathf.Min(350f, UI.screenWidth * .5f - LegendRight() - 48f);
+        float autoW = legend.DefaultWidth(LegendRight());
         Vector2 expected = new(UI.screenWidth - autoW - LegendRight() - 150f, top + 90f);
         Require(OnScreen(legend.Panel) && (legend.Panel.position - expected).magnitude < 1.5f,
             $"at 2560x1080: {legend.Panel.position} expected ~{expected}");
@@ -800,6 +823,63 @@ public static partial class UiTour
         Require(!selector.dragBox.active && selector.SingleSelectedObject == selected && driver.sphereRotation == rotation
             && driver.altitude == altitude, "the world view received the two-button gesture");
         Log.Message("[LivingWorld:legend] buttons: the right press/release left the left gesture alive (A3)");
+    }
+
+    /// <summary>Synthetic rows through the paint window, no world fixture needed: the scroll range reaches the
+    /// last row when equal short rows only partially fit, a shrink-while-scrolled clamps before the walk, and collapse/expand repaint through the same window.</summary>
+    private static void LegendMoveWindow()
+    {
+        var type = typeof(MovementLegend);
+        var seam = AccessTools.Method(type, "PaintWindow", new[] { typeof(float) });
+        Require(seam != null, "the legend paint-window seam is missing");
+        var itemType = type.GetNestedType("Item", BindingFlags.NonPublic);
+        Require(itemType != null, "the legend row type is missing");
+        var legend = new MovementLegend();
+        var items = (IList)AccessTools.Field(type, "items").GetValue(legend);
+        var heights = (IList)AccessTools.Field(type, "rowHeights").GetValue(legend);
+        var setOffset = AccessTools.PropertySetter(type, "Offset");
+        void Rows(params float[] rowHeights)
+        {
+            items.Clear();
+            heights.Clear();
+            foreach (float h in rowHeights) { heights.Add(h); items.Add(Activator.CreateInstance(itemType)); }
+            setOffset.Invoke(legend, new object[] { 0 });
+        }
+        // Three 23px rows in a 50px window: two rows paint at offset 0, and the maximum offset must paint the last row.
+        Rows(23f, 23f, 23f);
+        var at0 = ((int, float))seam.Invoke(legend, new object[] { 50f });
+        Require(at0 == (2, 46f) && legend.Limit == 1,
+            $"legend-window: the last row must stay reachable (visible={at0.Item1}, painted={at0.Item2}, limit={legend.Limit})");
+        setOffset.Invoke(legend, new object[] { legend.Limit });
+        var atEnd = ((int, float))seam.Invoke(legend, new object[] { 50f });
+        Require(atEnd == (2, 46f),
+            $"legend-window: the maximum offset must paint the last row (visible={atEnd.Item1}, painted={atEnd.Item2})");
+        // Shrink-while-scrolled: rows [46,23] in a 23px window with the old offset 1 clamp before the walk, so the
+        // painted row and the panel fit read the same offset.
+        Rows(46f, 23f);
+        setOffset.Invoke(legend, new object[] { 1 });
+        var shrunk = ((int, float))seam.Invoke(legend, new object[] { 23f });
+        Require(shrunk == (1, 23f) && legend.Offset == 1 && legend.Limit == 1,
+            $"legend-window: shrink-while-scrolled must paint the clamped window (offset={legend.Offset}, limit={legend.Limit})");
+        // A list that fits paints whole and keeps offset 0.
+        Rows(23f, 23f, 23f);
+        var fitting = ((int, float))seam.Invoke(legend, new object[] { 100f });
+        Require(fitting == (3, 69f) && legend.Offset == 0 && legend.Limit == 0,
+            $"legend-window: a fitting list must paint whole without scrolling (visible={fitting.Item1}, limit={legend.Limit})");
+        // Collapse and expand ride the same pixel walk: the collapsed window paints nothing while the limit
+        // stays live, and expanding repaints the rows from the clamped offset.
+        Rows(23f, 23f, 23f);
+        var collapsedField = AccessTools.Field(type, "collapsed");
+        Require(collapsedField != null, "the legend collapse field is missing");
+        collapsedField.SetValue(legend, true);
+        var shut = ((int, float))seam.Invoke(legend, new object[] { 50f });
+        Require(shut == (0, 0f) && legend.Limit == 1,
+            $"legend-window: a collapsed window must paint nothing (visible={shut.Item1}, painted={shut.Item2}, limit={legend.Limit})");
+        collapsedField.SetValue(legend, false);
+        var opened = ((int, float))seam.Invoke(legend, new object[] { 50f });
+        Require(opened == (2, 46f) && legend.Offset == 0,
+            $"legend-window: expanding must repaint the rows (visible={opened.Item1}, painted={opened.Item2}, offset={legend.Offset})");
+        Log.Message("[LivingWorld:legend] window: the last row stays reachable, a shrink-while-scrolled repaint stays consistent, collapse and expand paint through the same window");
     }
 
     private static readonly List<string> legendResetSeen = new();

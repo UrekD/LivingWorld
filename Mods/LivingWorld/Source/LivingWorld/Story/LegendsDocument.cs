@@ -5,14 +5,15 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>A link to another part of the page: <c>anchor</c> is a fixed id (never game text), <c>label</c> the game text shown.</summary>
+    /// <summary>A link to another part of the page: <c>anchor</c> is a constant id (never game text),
+    /// <c>label</c> the game text shown.</summary>
     public class LegendLink
     {
         public string label;
         public string anchor;
     }
 
-    /// <summary>A bullet of the legends, with optional sub-bullets. <c>weight</c> is the chronicle importance (0 minor, 1 notable, 2 major).</summary>
+    /// <summary>A legend bullet and its sub-bullets; <c>weight</c> is the chronicle importance (0 minor, 1 notable, 2 major).</summary>
     public class LegendItem
     {
         public string text;
@@ -56,10 +57,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// The legends as plain data: every string is game text, in the order it will be read. The two renderers are the only places that
-    /// turn it into a file, and the HTML one escapes every string it writes. Both write straight into a <see cref="TextWriter"/>.
-    /// </summary>
+    /// <summary>The legends as plain data: every string is game text, in the order it will be read; the two renderers are
+    /// the only places that turn it into a file, the HTML one escaping every string it writes.</summary>
     public class LegendDocument
     {
         public string title;
@@ -138,7 +137,8 @@ namespace LivingWorld
             return w.ToString();
         }
 
-        /// <summary>One self-contained page: inline style, no scripts, no links out (only to its own anchors). Every game string goes through <see cref="E"/>; attribute values are fixed ids and ints.</summary>
+        /// <summary>One self-contained page: inline style, no scripts, no links out except to its own anchors; every game string
+        /// goes through <see cref="E"/>, attribute values are constant ids and ints.</summary>
         public void ToHtml(TextWriter w)
         {
             var ids = new HashSet<string>();
@@ -245,7 +245,7 @@ namespace LivingWorld
             w.Write('"');
         }
 
-        /// <summary>A row of links to anchors that exist on this page (a link to nothing is left out); false when none was written.</summary>
+        /// <summary>A row of links to anchors on this page (links to nothing are left out); false when none was written.</summary>
         private bool WriteLinks(TextWriter w, List<LegendLink> links, HashSet<string> ids, string open, string close)
         {
             bool any = false;

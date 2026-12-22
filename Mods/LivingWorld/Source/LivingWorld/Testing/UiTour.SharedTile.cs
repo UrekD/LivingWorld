@@ -139,7 +139,10 @@ namespace LivingWorld.Testing
                         var row = legend.CycleRow();
                         Require(row.width > 0, "sharedtile: cycle row not painted");
                         Log.Message($"[LivingWorld:ui] sharedtile: cycle click 1 at {row.center} sel={(Find.WorldSelector?.SingleSelectedObject)?.GetType().Name ?? "null"} idx={s.SelectedIndex}");
+                        // The legend captures a pressed button until its release: a press without MouseUp
+                        // swallows every later press (HandleCapture), so each cycle click is completed.
                         InputAt(row.center);
+                        InputAt(row.center, EventType.MouseUp);
                         phase = 3;
                         break;
                     case 3: // the exact next group: the other merchant.
@@ -156,6 +159,7 @@ namespace LivingWorld.Testing
                         Require(row2.width > 0, "sharedtile: cycle row not painted");
                         Log.Message($"[LivingWorld:ui] sharedtile: cycle click 2 at {row2.center} idx={s.SelectedIndex}");
                         InputAt(row2.center);
+                        InputAt(row2.center, EventType.MouseUp);
                         phase = 5;
                         break;
                     case 5: // the caravan is selected through a real click — cycling works across row kinds.
@@ -169,6 +173,7 @@ namespace LivingWorld.Testing
                         var row3 = legend.CycleRow();
                         Require(row3.width > 0, "sharedtile: cycle row not painted");
                         InputAt(row3.center);
+                        InputAt(row3.center, EventType.MouseUp);
                         phase = 6;
                         break;
                     case 6: // the exact wrap: the selection is the first merchant again.

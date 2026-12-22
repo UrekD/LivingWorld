@@ -6,18 +6,15 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// The colony acts on the world: an envoy walks from the colony to a faction's nearest town carrying an offer of
-    /// peace (with a gift), a call to arms against a common enemy, or a demand for tribute. The answer is decided on
-    /// arrival from the faction's state (weariness, grudges, strength, temperament) and the envoy walks back.
-    /// </summary>
+    /// <summary>The colony acts on the world: an envoy walks to a faction's nearest town with an offer of peace (with a
+    /// gift), a call to arms or a tribute demand; the answer is decided on arrival and the envoy walks back.</summary>
     public static partial class PlayerDiplomacy
     {
         public const int CooldownTicks = GenDate.TicksPerDay * 15;
         /// <summary>After a tribute was paid, the next demand to the same faction waits this long.</summary>
         public const int TributeCooldownTicks = GenDate.TicksPerDay * 30;
         public static int StatAnswers;
-        /// <summary>Tests: the answers to envoys that asked for peace (the walking envoy is counted apart from the hires' envoys that answer meanwhile).</summary>
+        /// <summary>Tests: the answers to peace envoys (the walking envoy counts apart from hires' envoys answering meanwhile).</summary>
         public static int StatPeaceAnswers;
         /// <summary>Tests: force every answer to yes or no.</summary>
         public static bool? TestOutcome;
@@ -67,8 +64,8 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>The colony's envoy dealing with this faction (going there or coming back), if any. A mercenary on contract
-        /// is not an envoy, nor is a colonist abroad: neither keeps the colony from sending one.</summary>
+        /// <summary>The colony's envoy dealing with this faction (going there or coming back), if any; a mercenary on
+        /// contract and a colonist abroad are not envoys and do not block a new one.</summary>
         public static WorldParty EnvoyTo(Faction f)
         {
             foreach (WorldParty p in WorldParty.All)
@@ -120,10 +117,8 @@ namespace LivingWorld
             return best;
         }
 
-        /// <summary>
-        /// What the colony could field, as other factions see it: its fighters' combat power (colonists, mechs), not the
-        /// storyteller's threat points (those grow with difficulty settings, which would make bullying cheaper).
-        /// </summary>
+        /// <summary>What the colony could field as other factions see it: its fighters' combat power (colonists, mechs),
+        /// not the storyteller's threat points, which grow with difficulty settings and would make bullying cheaper.</summary>
         internal static float ColonyPoints() => ColonyPoints(Neighbourhood.Home);
 
         private static float ColonyPoints(Map home)
@@ -225,7 +220,7 @@ namespace LivingWorld
             return p;
         }
 
-        /// <summary>The envoy reached the faction's town: they answer. The envoy then walks home (or not).</summary>
+        /// <summary>The envoy reached the faction's town: they answer, and the envoy walks home (or not).</summary>
         public static void Answer(WorldParty p)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -264,7 +259,8 @@ namespace LivingWorld
             if (!p.Destroyed) p.TurnBack();
         }
 
-        /// <summary>Goodwill raised to peace, the gift (if any) into the treasury, their vendettas against the colony called off (pending and queued), grievances and war weariness eased. False: something vanilla holds fast keeps them hostile (nothing else changed).</summary>
+        /// <summary>Goodwill raised to peace, the gift (if any) into the treasury, their vendettas called off, grievances and
+        /// war weariness eased; false when something vanilla holds fast keeps them hostile.</summary>
         internal static bool MakePeace(LivingWorldComponent comp, Faction f, FactionState fs, int gift)
         {
             f.TryAffectGoodwillWith(Faction.OfPlayer, 5 - f.PlayerGoodwill, canSendMessage: false, canSendHostilityLetter: false, reason: LWHistoryDefOf.LW_MadePeace);
@@ -374,7 +370,7 @@ namespace LivingWorld
                 target?.Settlement.Label);
         }
 
-        /// <summary>A blood price for the faction's open feuds: taken, the avengers renounce their oaths; spurned, the silver comes home.</summary>
+        /// <summary>A blood price for the faction's feuds: taken, the avengers renounce oaths; spurned, the silver comes home.</summary>
         private static void AnswerWeregild(LivingWorldComponent comp, WorldParty p, Faction f, FactionState fs)
         {
             int gift = Mathf.RoundToInt(p.silver);

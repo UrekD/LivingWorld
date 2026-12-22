@@ -38,10 +38,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// The colony-facing story loop: towns near you that starve or run short (war, famine) send a messenger asking for
-    /// help; relief earns goodwill, fame and a reward, and is remembered in the chronicle.
-    /// </summary>
+    /// <summary>The colony-facing story loop: towns near the colony that starve or run short send a messenger asking
+    /// for help; relief earns goodwill, fame and a reward and is remembered in the chronicle.</summary>
     public static partial class AidRequests
     {
         public const float MaxRange = 15f;

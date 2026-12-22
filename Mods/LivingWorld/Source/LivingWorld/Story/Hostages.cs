@@ -7,30 +7,30 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
-    /// <summary>What a prisoner's people value in them: the highest kind held in the colony's cells is the one that counts. Saved by name; append only; the order is the rank.</summary>
+    /// <summary>What a prisoner's people value in them: the highest kind held in the colony's cells is the one that counts;
+    /// saved by name, append only, the order is the rank.</summary>
     public enum HostageKind : byte { Unknown, None, Warlord, RulerKin, Ruler }
 
-    /// <summary>How a prisoner's record ended. Never saved.</summary>
+    /// <summary>How a prisoner's record ended; never saved.</summary>
     public enum HostageEnd : byte { Died, Escaped, Joined, Enslaved, Released, Ransomed, Peace, Sold, Lost, HandedOver }
 
-    /// <summary>
-    /// Hostages (specs/hostages.md): a warlord, a ruler or a ruler's close kin in the colony's cells keeps their town's war bands away (they come from the
-    /// faction's other towns), renews the ransom offer a little higher each time, brings "peace for their return" with it, and in time their town sends a
-    /// rescue band whose arrival may spark a prison break. One hostage per faction counts. Play only: every entry returns in history.
-    /// </summary>
+    /// <summary>A warlord, a ruler or their close kin in the colony's cells keeps their town's war bands away, renews the ransom
+    /// offer higher each time, brings peace for their return, and in time the town sends a rescue band; one counts per faction.</summary>
     public static class Hostages
     {
         /// <summary>The setting is on and the world is played (not prepared for removal, not in history).</summary>
         public static bool Active => LivingWorldMod.Settings.hostages && EntryAllowed;
 
-        /// <summary>The mod runs in this world and the clock is not in history: what the escape and sale patches need whatever the setting says.</summary>
+        /// <summary>The mod runs in this world and the clock is not in history: what the escape and sale patches need
+        /// whatever the setting says.</summary>
         internal static bool EntryAllowed => LivingWorldComponent.Instance is { preparedForRemoval: false, CanAllocate: true } && !LivingWorldMod.PreparingForRemoval && !SimClock.InHistory;
 
         private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
 
         // ---- Kinds, custody, who counts ----
 
-        /// <summary>What the prisoner is to their people (pure): the faction's ruler, a close relative of the ruler, a warlord of the town they came with.</summary>
+        /// <summary>What the prisoner is to their people (pure): the faction's ruler, a close relative of the ruler, a warlord
+        /// of the town they came with.</summary>
         public static HostageKind Classify(Pawn p, Faction f, Settlement home)
         {
             if (p == null || f == null) return HostageKind.None;
@@ -47,7 +47,8 @@ namespace LivingWorld
 
         private static bool Counts(HostageKind k) => k >= HostageKind.Warlord;
 
-        /// <summary>Alive, the colony's prisoner, and somewhere: on a map, in a caravan or in a pod (not <c>WorldPawns.GetSituation</c>, which says FactionLeader for a ruler).</summary>
+        /// <summary>Alive, the colony's prisoner, and somewhere: on a map, in a caravan or in a pod (not
+        /// <c>WorldPawns.GetSituation</c>, which says FactionLeader for a ruler).</summary>
         public static bool InCustody(PrisonerRecord r)
         {
             Pawn p = r?.pawn;
@@ -65,7 +66,8 @@ namespace LivingWorld
             return a.pawn.thingIDNumber < b.pawn.thingIDNumber;
         }
 
-        /// <summary>The first of the faction's records in custody (<paramref name="assume"/> counted as in custody) that is not None or Unknown.</summary>
+        /// <summary>The first of the faction's records in custody (<paramref name="assume"/> counted as in custody) that is
+        /// not None or Unknown.</summary>
         private static PrisonerRecord Best(LivingWorldComponent comp, Faction f, PrisonerRecord assume)
         {
             PrisonerRecord best = null;
@@ -107,7 +109,8 @@ namespace LivingWorld
 
         // ---- The shield ----
 
-        /// <summary>The town whose war bands are kept away: the counting hostage's own, while they are in the cells at home and the town is still the faction's; -1 otherwise.</summary>
+        /// <summary>The town whose war bands are kept away: the counting hostage's own, while they are in the cells at home
+        /// and the town is still the faction's; -1 otherwise.</summary>
         public static int ShieldedHome(Faction f)
         {
             PrisonerRecord c = CountingFor(f);
@@ -115,7 +118,8 @@ namespace LivingWorld
             return LivingWorldComponent.WorldObjectById(c.homeId) is Settlement s && s.Faction == f ? c.homeId : -1;
         }
 
-        /// <summary>Another active town of the faction can send the band (read-only, no random numbers): what the Region page and the offer may promise.</summary>
+        /// <summary>Another active town of the faction can send the band (read-only, no random numbers): what the Region page
+        /// and the offer may promise.</summary>
         public static bool ShieldWorks(Faction f)
         {
             int shield = ShieldedHome(f);
@@ -130,7 +134,8 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>The faction's queued revenge prefers <paramref name="pref"/>, but that is the shielded town: it comes from another. Not the hostage's own rescue, not a feud's return, never the test's preferred source (<paramref name="queued"/> null).</summary>
+        /// <summary>The faction's queued revenge prefers <paramref name="pref"/>, but that is the shielded town, so it comes from
+        /// another; not the hostage's own rescue, not a feud's return, never the test's preferred source.</summary>
         public static bool Diverts(Faction f, Settlement pref, PendingRevenge queued)
         {
             if (queued == null || pref == null || IsRescueFor(queued) || queued.figureId >= 0) return false;
@@ -158,7 +163,8 @@ namespace LivingWorld
 
         // ---- The offer ----
 
-        /// <summary>What a renewed offer asks relative to the first: 1 + growth per offer already made, capped; 1 unless this is the counting hostage.</summary>
+        /// <summary>What a renewed offer asks relative to the first: 1 + growth per offer already made, capped; 1 unless this
+        /// is the counting hostage.</summary>
         public static float RansomFactor(PrisonerRecord r)
         {
             Faction f = Comp?.FactionById(r.factionId);
@@ -167,7 +173,8 @@ namespace LivingWorld
             return Mathf.Min(t.hostageRansomMaxFactor, 1f + t.hostageRansomGrowth * r.lw_offers);
         }
 
-        /// <summary>The first offer after three days (as every prisoner's); later ones every <c>hostageOfferDays</c>, only while they are at war with the colony (no farming at peace).</summary>
+        /// <summary>The first offer after three days (as every prisoner's); later ones every <c>hostageOfferDays</c>, only while
+        /// they are at war with the colony (no farming at peace).</summary>
         internal static bool OfferDue(PrisonerRecord r, Faction f, int now)
         {
             Pawn p = r.pawn;
@@ -190,7 +197,8 @@ namespace LivingWorld
             return f != null && CountingFor(f) == r ? "LW_HostageTaken" : null;
         }
 
-        /// <summary>Why the prisoner cannot be handed over now (a keyed reason), or null: the letter's captivity, the colony's prisoner, in the cells at home, not carried, in a casket, a caravan or a pod.</summary>
+        /// <summary>Why the prisoner cannot be handed over now (a keyed reason), or null: the letter's captivity, the colony's
+        /// prisoner, in the cells at home, not carried, in a casket, a caravan or a pod.</summary>
         public static string ReturnBlocked(Pawn prisoner, int captured)
         {
             PrisonerRecord r = prisoner == null ? null : Prisoners.RecordOf(prisoner);
@@ -219,7 +227,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>Peace for the return of the counting hostage: goodwill to peace, every vendetta of the faction against the colony called off, the hostage goes home. Does nothing when any condition has lapsed.</summary>
+        /// <summary>Peace for the return of the counting hostage: goodwill to peace, every vendetta of the faction against the
+        /// colony called off and the hostage goes home; does nothing when any condition has lapsed.</summary>
         public static void AcceptPeace(Pawn prisoner, int captured)
         {
             LivingWorldComponent comp = Comp;
@@ -240,7 +249,8 @@ namespace LivingWorld
 
         // ---- Rescue ----
 
-        /// <summary>When the next rescue band is due: the clock runs from when this hostage began to count, one rescue after another; -1: none (all sent, or not counting).</summary>
+        /// <summary>When the next rescue band is due: the clock runs from when this hostage began to count, one rescue after
+        /// another; -1: none (all sent, or not counting).</summary>
         public static int NextRescueTick(PrisonerRecord r)
         {
             LivingWorldTuningDef t = Tuning.T;
@@ -257,7 +267,8 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>At fire time: 1 the hostage is counting and at home (fire on their map), 0 counting but away (try again in three days), -1 call it off.</summary>
+        /// <summary>At fire time: 1 the hostage is counting and at home (fire on their map), 0 counting but away (try again in
+        /// three days), -1 call it off.</summary>
         internal static int RescueCheck(PendingRevenge q, out Map map)
         {
             map = null;
@@ -280,7 +291,8 @@ namespace LivingWorld
             StatRescues++;
         }
 
-        /// <summary>A raid lord of the faction came to the hostage's map while a rescue is due: the first one consumes the due and may start a prison break.</summary>
+        /// <summary>A raid lord of the faction came to the hostage's map while a rescue is due: the first one consumes the due
+        /// and may start a prison break.</summary>
         internal static void Notify_RaidLordMade(Lord lord, Map map)
         {
             try
@@ -292,7 +304,7 @@ namespace LivingWorld
                 if (!p.Spawned || p.Map != map || !PrisonBreakUtility.CanParticipateInPrisonBreak(p)) return;
                 r.lw_rescueDue = -1;
                 if (!TestBreakoutAlways && !Rand.Chance(Tuning.T.hostageBreakoutChance)) return;
-                // Vanilla's prison-break lords are made here, inside the raid's own lord: they are not the arriving war band's (its scope is set aside).
+                // Vanilla's prison-break lords are made inside the raid's own lord, not the arriving war band's (its scope is set aside).
                 IncidentContext scope = Bridge.Scope;
                 Bridge.Scope = null;
                 List<Pawn> escaped;
@@ -323,7 +335,8 @@ namespace LivingWorld
 
         // ---- Daily ----
 
-        /// <summary>After the prisoners' own day: classify (older saves), start and stop the clocks, schedule rescues, call off the ones whose hostage no longer counts.</summary>
+        /// <summary>After the prisoners' own day: classify (older saves), start and stop the clocks, schedule rescues, call off
+        /// the ones whose hostage stops counting.</summary>
         internal static void DailyCheck(LivingWorldComponent comp)
         {
             if (!EntryAllowed) return;
@@ -343,14 +356,15 @@ namespace LivingWorld
                 if (f != null && CountingFor(f) == r)
                 {
                     if (r.lw_since < 0) r.lw_since = now;
-                    if (r.offered && r.lw_nextOffer < 0) r.lw_nextOffer = now + t.hostageOfferDays * GenDate.TicksPerDay; // an older save: no burst of offers
+                    // An older save: no burst of offers.
+                    if (r.offered && r.lw_nextOffer < 0) r.lw_nextOffer = now + t.hostageOfferDays * GenDate.TicksPerDay;
                     if (r.lw_rescueDue >= 0 && now - r.lw_rescueDue > lapse) r.lw_rescueDue = -1; // the band was intercepted, or never sent
                     continue;
                 }
                 r.lw_rescueDue = -1;
                 if (setting) r.lw_since = -1;
             }
-            // A rescue whose hostage no longer counts (released, outranked, the setting off) is called off, pending or queued.
+            // A rescue whose hostage stops counting (released, outranked, the setting off) is called off, pending or queued.
             var calledOff = new List<int>();
             foreach (PendingRevenge e in comp.revenge)
             {
@@ -374,7 +388,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>A record ended (before it is removed): every rescue of the hostage is called off; a dead captive's figure is dead and a sold or taken one is gone; the counting hostage's end is a story.</summary>
+        /// <summary>A record ended (before it is removed): every rescue of the hostage is called off; a dead captive's figure is
+        /// dead and a sold or taken one is gone; the counting hostage's end is a story.</summary>
         internal static void Notify_Ended(LivingWorldComponent comp, PrisonerRecord r, Faction f, HostageEnd end, ChronicleEntry entry)
         {
             Pawn p = r.pawn;

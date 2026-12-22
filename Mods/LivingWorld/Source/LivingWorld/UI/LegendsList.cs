@@ -6,10 +6,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// The scrolling list of <see cref="LegendRow"/>s: a row's height measured once per (record, text) and width bucket, so a new filter only sums what it already knows;
-    /// only the rows in view drawn, the scroll area sized to the true height. Clicks come back as a result (the page acts after the scroll view ends, as the colony view does for its Show-town buttons).
-    /// </summary>
+    /// <summary>The scrolling list of <see cref="LegendRow"/>s: a row's height measured once per record and width bucket, only
+    /// the rows in view drawn, and clicks come back as a result the page acts on after the scroll view ends.</summary>
     internal sealed class LegendsList
     {
         internal struct Result
@@ -37,10 +35,8 @@ namespace LivingWorld
         /// <summary>How many row heights were measured with the font (a re-select of rows already measured must not raise it).</summary>
         internal int Measured { get; private set; }
 
-        /// <summary>
-        /// The ruin to jump to for a Ruin record: only while a destroyed settlement still stands on its tile and belongs to the record's people (a razed town's ruin takes
-        /// the loser's faction; a tile id alone says nothing: it can be resettled and razed again).
-        /// </summary>
+        /// <summary>The ruin to jump to for a Ruin record: only while a destroyed settlement still stands on its tile and belongs
+        /// to the record's people (a razed town's ruin takes the loser's faction).</summary>
         internal static DestroyedSettlement RuinAt(LegendRecord r) =>
             r != null && r.kind == LegendKind.Ruin && r.tile >= 0 && Find.WorldObjects?.DestroyedSettlementAt(new PlanetTile(r.tile)) is { Spawned: true } ruin
             && r.factionA >= 0 && ruin.Faction?.loadID == r.factionA ? ruin : null;

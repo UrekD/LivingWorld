@@ -30,10 +30,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// The world asks things of the colony: allies at war want an enemy settlement destroyed (silver and friendship),
-    /// strong hostile neighbours demand tribute (pay for a truce or risk a reprisal).
-    /// </summary>
+    /// <summary>The world asks things of the colony: allies at war want an enemy settlement destroyed (silver and
+    /// friendship), and strong hostile neighbours demand tribute (pay for a truce or risk a reprisal).</summary>
     public static class Demands
     {
         public const float Range = 20f;

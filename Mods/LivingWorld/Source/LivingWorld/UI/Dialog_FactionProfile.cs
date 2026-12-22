@@ -6,7 +6,8 @@ using Verse;
 
 namespace LivingWorld;
 
-/// <summary>A faction's card (<see cref="FactionProfile"/>): what the world has on record of it, each fact with its date. Reads only; it closes when its world or the faction is gone.</summary>
+/// <summary>A faction's card (<see cref="FactionProfile"/>): what the world has on record of it, each fact with its date;
+/// reads only, and it closes when its world or the faction is gone.</summary>
 public class Dialog_FactionProfile : Window
 {
     private readonly Faction faction;
@@ -40,7 +41,7 @@ public class Dialog_FactionProfile : Window
         soundAppear = soundClose = null;
     }
 
-    /// <summary>Opens the card of a faction that is in the world and alive (one card at a time per faction); false when it is not.</summary>
+    /// <summary>Opens the card of a faction in the world and alive (one card at a time per faction); false when it is not.</summary>
     internal static bool Open(Faction faction)
     {
         if (!FactionNews.IsLive(LivingWorldComponent.Instance, faction) || Find.WindowStack == null) return false;
@@ -69,9 +70,8 @@ public class Dialog_FactionProfile : Window
             return;
         }
         LivingWorldComponent comp = LivingWorldComponent.Instance;
-        // The derived layer is cached on the log; the live layer moves with the game's ticks. A paused dialog
-        // still repaints on same-tick changes, so the painting pass reads fresh -- and only that pass: the layout,
-        // input and mouseover passes of the same frame reuse the model the last repaint built.
+        // The derived layer is cached on the log and the live layer moves with the game's ticks: a paused dialog
+        // still repaints on same-tick changes, so only the painting pass reads fresh.
         if (profile == null || Event.current.type == EventType.Repaint) profile = FactionProfile.Build(comp, faction);
         Text.Font = GameFont.Medium;
         Widgets.Label(new Rect(inRect.x, inRect.y, inRect.width - 30f, 32f), "LW_Profile_Title".Translate(faction.Name));

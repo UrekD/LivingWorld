@@ -23,7 +23,7 @@ namespace LivingWorld
             {
                 RoadEdge edge = ledger.Edge(Roads.EdgeKey(selection.TileIndex, neighbor));
                 rows.Add("LW_Traces_RoadLink".Translate(def.LabelCap, neighbor, RoadSupport(ledger, edge, def)));
-                string upkeep = RoadUpkeepLine(selection.Component, selection.TileIndex, neighbor); // 5.4 R1: the upkeep facts of this stretch, read fresh from live state (review 01: no cache to go stale)
+                string upkeep = RoadUpkeepLine(selection.Component, selection.TileIndex, neighbor); // upkeep facts of this stretch
                 if (upkeep != null) rows.Add(upkeep);
             }
         }

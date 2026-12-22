@@ -4,10 +4,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// What a settlement thinks of the colony, from how its visitors and merchants were treated (goodwill gained or
-    /// lost during a visit). Fame gives better prices there and is talked about in the chronicle.
-    /// </summary>
+    /// <summary>What a settlement thinks of the colony, from how its visitors and merchants were treated (goodwill gained
+    /// or lost during a visit); fame gives better prices there and is talked about in the chronicle.</summary>
     public static class Fame
     {
         public static void Notify_VisitEnded(IncidentContext ctx, CompSettlementLife home, int goodwillDelta)
@@ -35,13 +33,16 @@ namespace LivingWorld
 
         private static string Percent(CompSettlementLife life) => PricePercent(life).ToStringPercent("0.#");
 
-        /// <summary>The town may send visitors to the colony (the daily check's own tests; <see cref="Neighbours.Eligible(CompSettlementLife, Map)"/>). Costly: callers that draw every frame keep the answer.</summary>
+        /// <summary>The town may send visitors to the colony (the daily check's own tests;
+        /// <see cref="Neighbours.Eligible(CompSettlementLife, Map)"/>); costly, so per-frame callers keep the answer.</summary>
         internal static bool MayVisit(CompSettlementLife life) => Neighbourhood.Home is { } home && Neighbours.Eligible(life, home);
 
-        /// <summary>The town tab's line: the name, the price effect (with market prices on) and, for a good name, the visits (null when fame is too small to mention).</summary>
+        /// <summary>The town tab's line: the name, the price effect (market prices on) and, for a good name, the visits
+        /// (null when fame is too small to mention).</summary>
         public static string Line(CompSettlementLife life) => Line(life, null);
 
-        /// <summary>As <see cref="Line(CompSettlementLife)"/>, with <paramref name="mayVisit"/> the answer of <see cref="MayVisit"/> when the caller has it (null: ask).</summary>
+        /// <summary>As <see cref="Line(CompSettlementLife)"/>, with <paramref name="mayVisit"/> the answer of
+        /// <see cref="MayVisit"/> when the caller has it (null: ask).</summary>
         internal static string Line(CompSettlementLife life, bool? mayVisit)
         {
             if (!Shown(life)) return null;
@@ -61,7 +62,8 @@ namespace LivingWorld
             return text;
         }
 
-        /// <summary>The price tooltip's line: whether the name there makes this price better or worse for the player, and by how much (null when fame is too small to mention).</summary>
+        /// <summary>The price tooltip's line: whether the name there makes this price better or worse for the player and
+        /// by how much (null when fame is too small to mention).</summary>
         public static string PriceLine(CompSettlementLife life, bool playerBuys)
         {
             if (!Shown(life)) return null;

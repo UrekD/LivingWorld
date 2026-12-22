@@ -8,13 +8,14 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>The battle at a town while a guard (the call home) was there; recorded by the battle, acted on at the guard's next step. Saved by name, append only.</summary>
+    /// <summary>The battle at a town while a call-home guard was there; saved by name, append only.</summary>
     public enum AbroadBattle : byte { None, Held, Fell }
 
-    /// <summary>What a trip to a town would be. Never saved.</summary>
+    /// <summary>What a trip to a town would be; never saved.</summary>
     public enum AbroadKind : byte { None, Teach, Learn }
 
-    /// <summary>What the colony may do at a town now: the kind of trip, or why none (<see cref="cannot"/>); the age gap and, for learning, the skill. Read-only.</summary>
+    /// <summary>What the colony may do at a town now: the trip kind or why none (<see cref="cannot"/>), the age gap and,
+    /// for learning, the skill; read-only.</summary>
     public struct AbroadOffer
     {
         public AbroadKind kind;
@@ -23,15 +24,12 @@ namespace LivingWorld
         public SkillDef skill;
     }
 
-    /// <summary>
-    /// Colonists abroad (specs/abroad.md): a colonist walks to a friendly town with a party of the colony, held in it like a caravan member, and stays there to teach
-    /// (the town's know-how rises) or to learn (skill experience); or, when a war band marches on or camps before the town they come from, goes home to defend it.
-    /// All state lives on the party: the party exists exactly while the trip is on, returning included.
-    /// </summary>
+    /// <summary>A colonist walks to a friendly town with a colony party to teach or learn, or defends their home town when war comes;
+    /// the party holds all the trip's state and exists exactly while the trip is on.</summary>
     public static class Abroad
     {
         public static int StatTrips, StatTaught, StatLearned, StatThreatsRooted, StatCalls, StatCallsTooFarMarch, StatCallsTooFarCamp, StatGuardBattles;
-        /// <summary>Tests: the colony's tech level, the call home always in time, nobody to spare.</summary>
+        /// <summary>Test hooks: the colony's tech level, the call home always in time, nobody to spare.</summary>
         internal static TechLevel? TestColonyTech;
         internal static bool TestAlwaysInTime, TestNoSpare;
 
@@ -43,7 +41,8 @@ namespace LivingWorld
 
         // ---- Switches ----------------------------------------------------------------------------------------------
 
-        /// <summary>The component lives, the save is not prepared for removing the mod, and the world is played (not its history).</summary>
+        /// <summary>The component lives, the save is not prepared for removing the mod, and the world is played (not its
+        /// history).</summary>
         internal static bool EntryAllowed
         {
             get
@@ -66,7 +65,8 @@ namespace LivingWorld
 
         // ---- Tech --------------------------------------------------------------------------------------------------
 
-        /// <summary>What the colony knows: its kind's level, or the highest level (Neolithic and up) of which at least half the research projects are finished. Once per tick.</summary>
+        /// <summary>What the colony knows: its kind's level, or the highest (Neolithic and up) of which at least half the research
+        /// projects are finished; computed once per tick.</summary>
         public static TechLevel ColonyTech()
         {
             if (TestColonyTech is TechLevel forced) return forced;
@@ -91,7 +91,8 @@ namespace LivingWorld
 
         // ---- Who can go, and where ---------------------------------------------------------------------------------
 
-        /// <summary>Whoever can walk away for days (<see cref="Mercenaries.CanTravel"/>, or <see cref="Mercenaries.CanGo"/> to fight), a free grown colonist, neither pregnant nor ill, on a home of the colony.</summary>
+        /// <summary>Whoever can travel for days (<see cref="Mercenaries.CanTravel"/>) or fight (<see cref="Mercenaries.CanGo"/>):
+        /// a free grown colonist, neither pregnant nor ill, on a home of the colony.</summary>
         public static bool CanSend(Pawn p, bool fight)
         {
             if (p == null || !(fight ? Mercenaries.CanGo(p) : Mercenaries.CanTravel(p)) || !p.IsFreeNonSlaveColonist || !p.DevelopmentalStage.Adult()) return false;
@@ -158,7 +159,8 @@ namespace LivingWorld
         /// <summary>What a trip abroad does to the town's know-how at most: share of an age per level and per age of gap, capped.</summary>
         public static float TeachAmount(Pawn p, int gap) => Mathf.Min(T.abroadTeachMax, T.abroadTeachPerLevel * TeachLevel(p) * Mathf.Min(gap, 2));
 
-        /// <summary>Experience of a stay of <paramref name="days"/> (the flat bonus for a full one), with the learning stats in; the skill's passion is applied by the skill itself.</summary>
+        /// <summary>Experience of a stay of <paramref name="days"/> (a full stay adds the flat bonus), with the learning stats in;
+        /// the skill itself applies its passion.</summary>
         public static float LearnXp(Pawn p, SkillDef skill, int gap, float days, bool full)
         {
             float xp = T.abroadLearnXpPerDay * days * (1f + 0.25f * (Mathf.Min(gap, 3) - 1)) + (full ? T.abroadLearnXpFlat : 0f);
@@ -171,7 +173,7 @@ namespace LivingWorld
 
         private static AbroadOffer Cannot(TaggedString why) => new AbroadOffer { cannot = why.Resolve() };
 
-        /// <summary>The colony's trip to this town now, or why there is none. Read-only.</summary>
+        /// <summary>The colony's trip to this town now, or why there is none; read-only.</summary>
         public static AbroadOffer Offer(Settlement town)
         {
             if (!EntryAllowed) return Cannot("LW_Abroad_Off".Translate());
@@ -261,7 +263,7 @@ namespace LivingWorld
 
         // ---- The stay ----------------------------------------------------------------------------------------------
 
-        /// <summary>The party stands at its goal tile (called every interval): it stays, and never ends the trip itself (always false).</summary>
+        /// <summary>The party stands at its goal tile (called every interval): it stays and never ends the trip (always false).</summary>
         internal static bool Arrived(WorldParty p)
         {
             try
@@ -271,12 +273,13 @@ namespace LivingWorld
             catch (Exception e)
             {
                 LWLog.ErrorOnce("abroad stay: " + e, 0x4c570b10);
-                if (!p.Destroyed && p.phase == PartyPhase.Outbound) p.TurnBack(); // a party already walking home is not turned back again (that would end it where it stands)
+                if (!p.Destroyed && p.phase == PartyPhase.Outbound) p.TurnBack(); // TurnBack again would end the trip where it stands
             }
             return false;
         }
 
-        /// <summary>The goal is gone (on the way, or after a load): a recorded battle has its outcome, a stay is cut short, else the trip turns back.</summary>
+        /// <summary>The goal is gone (on the way, or after a load): a recorded battle has its outcome, a stay is cut short,
+        /// else the trip turns back.</summary>
         internal static void DestinationLost(WorldParty p)
         {
             try
@@ -299,7 +302,7 @@ namespace LivingWorld
 
         private static string TownLabel(WorldParty p, Pawn guest) => p.Destination?.Label ?? (guest != null ? Roots.Of(guest)?.settlementName : null) ?? "?";
 
-        /// <summary>The town the party is at, if it is still a town of the faction the trip was for that the colony is on good terms with.</summary>
+        /// <summary>The town the party is at, if it still belongs to the trip's faction and the colony is on good terms with it.</summary>
         private static Settlement ValidTown(WorldParty p)
         {
             if (p.Destination is not Settlement town || !town.Spawned) return null;
@@ -345,7 +348,8 @@ namespace LivingWorld
             p.TurnBack();
         }
 
-        /// <summary>The stay ends early (the town is gone or turned on the colony): a student keeps the days they studied, a teacher taught nothing.</summary>
+        /// <summary>The stay ends early (the town is gone or turned on the colony): a student keeps the days studied,
+        /// a teacher taught nothing.</summary>
         private static void CutShort(WorldParty p, Pawn guest, int now)
         {
             if (guest != null)
@@ -453,7 +457,8 @@ namespace LivingWorld
 
         private static int Best(Pawn p) => Mathf.Max(Level(p, SkillDefOf.Shooting), Level(p, SkillDefOf.Melee));
 
-        /// <summary>When the war band is camped before the town: how long until it storms; else how long until it arrives, and then the window.</summary>
+        /// <summary>When the war band is camped before the town: how long until it storms; else how long until it arrives
+        /// and then the window.</summary>
         internal static int StormIn(WorldParty band, CompSettlementLife town) =>
             band.Besieging ? band.siegeUntilTick - Now : band.TicksToArrive() + Sieges.WindowTicks(band, town);
 
@@ -479,7 +484,8 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>A war band marches on or camps before a town of a faction that is on good terms with the colony: its colonist who grew up there may ask to go and defend it. No random numbers.</summary>
+        /// <summary>A war band marches on or camps before a town of a faction on good terms with the colony: a colonist who grew
+        /// up there may ask to defend it; no random numbers are drawn.</summary>
         internal static void Notify_Threat(WorldParty band, CompSettlementLife town)
         {
             if (!Active || band == null || town == null || band.Destroyed) return;
@@ -549,7 +555,8 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>The threat or the town is no longer there to defend: the band gone, no longer on its way to the town, or the town gone or in the hands or bad graces of someone else.</summary>
+        /// <summary>The town changed hands or turned hostile, or the band is gone or marching elsewhere: nothing is left to
+        /// defend.</summary>
         internal static bool Moot(ChoiceLetter_CallHome l)
         {
             if (LivingWorldComponent.WorldObjectById(l.townId) is not Settlement town || !town.Spawned) return true;
@@ -582,7 +589,8 @@ namespace LivingWorld
             l.answered = Send(l.pawn, (Settlement)LivingWorldComponent.WorldObjectById(l.townId), EnvoyMission.PlayerHomeguard, BandOf(l)) != null;
         }
 
-        /// <summary>Keep them here; also what silence is (<paramref name="silent"/>: the letter timed out or was dismissed). They resent it only when they could have gone.</summary>
+        /// <summary>Keep them here, and what silence means (<paramref name="silent"/>: the letter timed out or was dismissed);
+        /// they resent it only when they could have gone.</summary>
         internal static void Refuse(ChoiceLetter_CallHome l, bool silent)
         {
             if (l.answered) return;
@@ -593,7 +601,8 @@ namespace LivingWorld
             if (silent) Messages.Message("LW_CallHome_Silence".Translate(p.Named("PAWN"), (l.townName ?? "?").Named("TOWN")), p, MessageTypeDefOf.NegativeEvent, historical: false);
         }
 
-        /// <summary>Letters whose colonist is gone or whose call is moot are removed (silently); a timed-out letter is removed, which refuses it.</summary>
+        /// <summary>Letters whose colonist is gone or whose call is moot are removed silently; a timed-out letter is removed,
+        /// which refuses it.</summary>
         internal static void HourlyTick(LivingWorldComponent comp)
         {
             foreach (Letter letter in Find.LetterStack.LettersListForReading.ToArray())
@@ -638,7 +647,8 @@ namespace LivingWorld
             return any ? 1f + Mathf.Min(T.callHomeFactorCap, sum) : 1f;
         }
 
-        /// <summary>A battle at the town: its guards there are told how it went (the next step of each acts on it). Nothing else is written, no number drawn.</summary>
+        /// <summary>A battle at the town: its guards there are told how it went (each acts on it at the next step); nothing
+        /// else is written and no number is drawn.</summary>
         internal static void Notify_Battle(int townId, bool attackerWon)
         {
             try
@@ -693,7 +703,7 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The town held or fell while they were there: the reward, the roll for their fate, one letter; then they walk home.</summary>
+        /// <summary>The town held or fell while they were there: reward, the fate roll and one letter, then the walk home.</summary>
         private static void GuardOutcome(WorldParty p)
         {
             Pawn guest = Guest(p);
@@ -742,7 +752,8 @@ namespace LivingWorld
 
         // ---- Removal -----------------------------------------------------------------------------------------------
 
-        /// <summary>The mod is being removed from the save: open calls are answered (no resentment), and colonists away with a party (a trip or a mercenary contract) walk back into the colony.</summary>
+        /// <summary>The mod is being removed from the save: open calls are answered without resentment, and colonists away with
+        /// a party (a trip or a mercenary contract) walk back into the colony.</summary>
         internal static void Notify_PreparedForRemoval(LivingWorldComponent comp)
         {
             foreach (Letter l in Find.LetterStack.LettersListForReading)
@@ -766,7 +777,8 @@ namespace LivingWorld
 
         // ---- The Region page ---------------------------------------------------------------------------------------
 
-        /// <summary>One line of the Region page's open matters for a trip, and when the colonist is back at work (an estimate while they are away).</summary>
+        /// <summary>One line of the Region page's open matters for a trip, and when the colonist is back at work (an estimate
+        /// while they are away).</summary>
         internal static string MatterText(WorldParty p, int now, out string due, out int dueTick)
         {
             Pawn guest = p.Passengers.FirstOrDefault();
@@ -822,7 +834,8 @@ namespace LivingWorld
                         yield return p;
         }
 
-        /// <summary>The ticks a walk of the colony's envoy party from the colonist's map to the town takes, as the party itself would estimate it (the offer dialogs and the hire plea use it before launch; a launched party's own <see cref="WorldParty.TicksToArrive"/> starts from the same number).</summary>
+        /// <summary>The walking ticks of the colony's envoy party from the colonist's map to the town, as the party would estimate it;
+        /// offer dialogs and the hire plea use it before launch; a launched party's TicksToArrive starts from the same number.</summary>
         internal static int PartyEta(Pawn p, Settlement town) =>
             Mathf.RoundToInt(Find.WorldGrid.ApproxDistanceInTiles(p.MapHeld.Tile, town.Tile) * LWPartyDefOf.LW_Envoy.ticksPerTile * 1.3f);
 
@@ -888,10 +901,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// A colonist's home town is attacked: let them go and defend it (a party carries them there; the town's defence is stronger while they are there), keep them here, or
-    /// postpone. Silence is refusal: a letter that times out or is dismissed unanswered refuses (the colonist resents it only if they could have gone).
-    /// </summary>
+    /// <summary>A colonist's home town is attacked: let them go and defend it (a party carries them there and the town's
+    /// defence is stronger while they are there), keep them, or postpone; silence refuses.</summary>
     public class ChoiceLetter_CallHome : ChoiceLetter
     {
         public Pawn pawn;

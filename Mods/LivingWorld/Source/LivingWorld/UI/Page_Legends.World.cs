@@ -23,7 +23,8 @@ namespace LivingWorld
         private static readonly LegendChip[] chipOrder = { LegendChip.Eras, LegendChip.Peoples, LegendChip.Wars, LegendChip.Places, LegendChip.Rulers };
 
         private Vector2 worldScroll;
-        /// <summary>The component the state above was last reset for: another save's component starts over (its faction ids are not this one's).</summary>
+        /// <summary>The component the state above was last reset for: another save's component starts over (its faction ids are
+        /// not this one's).</summary>
         private object shownFor;
         private LegendView view;
         private readonly LegendsList list = new LegendsList();
@@ -48,7 +49,8 @@ namespace LivingWorld
             view?.ForgetLive();
         }
 
-        /// <summary>Starts over when the component is not the one the state belongs to (another save: its faction ids are not this one's); true when it did.</summary>
+        /// <summary>Starts over when the component is not the one the state belongs to (another save: its faction ids are not
+        /// this one's); true when it did.</summary>
         internal bool ResetFor(object comp)
         {
             if (ReferenceEquals(comp, shownFor)) return false;
@@ -57,14 +59,15 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>The chips filter the Timeline only: the other modes already pick their kinds, and a chip left set must not empty them.</summary>
+        /// <summary>Chips filter the Timeline only: other modes pick their own kinds, and a chip left set must not empty them.</summary>
         internal LegendFilter CurrentFilter() =>
             new LegendFilter(mode == LegendMode.Timeline ? chips : LegendChip.None, factionFilter, years?.min ?? int.MinValue, years?.max ?? int.MaxValue, majorOnly);
 
         private static bool LiveFaction(int id) =>
             LivingWorldComponent.Instance is { } comp && FactionNews.IsLive(comp, comp.FactionById(id));
 
-        /// <summary>The panel's lines, rebuilt when the records, the chronicle revision or the colony's grievances change (their changes are not chronicle revisions).</summary>
+        /// <summary>The panel's lines, rebuilt when the records, the chronicle revision or the colony's grievances change (their
+        /// changes are not chronicle revisions).</summary>
         private void RefreshNow(LivingWorldComponent comp, IReadOnlyList<LegendRecord> source, int stamp)
         {
             var (grudges, amount) = LegendNow.GrudgeStamp(comp);
@@ -127,7 +130,8 @@ namespace LivingWorld
             var (minYear, maxYear) = view.YearBounds;
             if (minYear < maxYear)
             {
-                // Vanilla divides by max - min, and new records can widen the range under a chosen one: clamp it, and no range at all is the whole range.
+                // Vanilla divides by max - min, and new records can widen the range under a chosen one: clamp it, and no range
+                // at all is the whole range.
                 IntRange range = years ?? new IntRange(minYear, maxYear);
                 range = new IntRange(Mathf.Clamp(range.min, minYear, maxYear), Mathf.Clamp(range.max, minYear, maxYear));
                 var rangeRect = new Rect(x, y - 2f, 200f, 31f);
@@ -216,7 +220,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>Jumps to a ruin on the world map (the camera's world transition plays a sound that can advance the simulation RNG, so inside a block).</summary>
+        /// <summary>Jumps to a ruin on the world map (the camera's world transition plays a sound that can advance the
+        /// simulation RNG, so inside a block).</summary>
         internal static bool ShowRuin(DestroyedSettlement ruin)
         {
             if (ruin?.Spawned != true || Find.UIRoot is not UIRoot_Play { mainButtonsRoot.tabs: { } tabs }) return false;

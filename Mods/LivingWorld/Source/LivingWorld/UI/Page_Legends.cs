@@ -8,18 +8,18 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// The Legends page: a switch between the colony's legend (renown and deeds, the default) and the world's (<see cref="LegendView"/>: peoples, wars, places and ages).
-    /// Buttons export the whole world's legends to a file and open the folder.
-    /// </summary>
+    /// <summary>The Legends page: a switch between the colony's legend (renown and deeds, the default) and the world's
+    /// (<see cref="LegendView"/>); buttons export the legends to a file and open the folder.</summary>
     public partial class Page_Legends : ChroniclePage
     {
         public override string Label => "LW_Tab_Legends".Translate();
 
-        /// <summary>A page switch lands on the colony's list at the top; the switch, mode and filters stay, so a faction link and the way back keep the browse.</summary>
+        /// <summary>A page switch lands on the colony's list at the top; the switch, mode and filters stay, so a faction link
+        /// and the way back keep the browse.</summary>
         public override void OnOpen() => scroll = Vector2.zero;
 
-        /// <summary>The window opens: the switch, mode and filters are not saved, so they start over (and again for another save, see <see cref="Draw"/>).</summary>
+        /// <summary>The window opens: the switch, mode and filters are not saved, so they start over (and again for another
+        /// save, see <see cref="Draw"/>).</summary>
         public override void OnWindowOpen() => ResetWorld();
 
         public override void Draw(Rect rect)
@@ -91,10 +91,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>
-        /// Writes the legends (page and text) behind a "writing" screen, since a long chronicle takes a moment, and says where they went;
-        /// a failure is a message, not an exception in the window.
-        /// </summary>
+        /// <summary>Writes the legends (page and text) behind a "writing" screen, since a long chronicle takes a moment, and
+        /// says where they went; a failure is a message, not an exception.</summary>
         private static void Export()
         {
             LongEventHandler.QueueLongEvent(DoExport, "LW_Export_Writing", doAsynchronously: false, exceptionHandler: null);

@@ -8,13 +8,11 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
-    /// <summary>How a request for a fallen figure's body ended. Never saved.</summary>
+    /// <summary>How a request for a fallen figure's body ended; never saved.</summary>
     public enum WarDeadEnd : byte { Returned, Lost, Revived, TownGone, Lapsed, Off, Removal }
 
-    /// <summary>
-    /// A request: the people of a fallen figure ask for the body. The dead pawn is the identity (a reference, never a copy: a corpse holds its pawn by reference and the world keeps the pawn);
-    /// everything else is a snapshot for texts after the figure or the town is gone.
-    /// </summary>
+    /// <summary>A request: the people of a fallen figure ask for the body; the dead pawn is the identity, held by reference
+    /// (never a copy), and everything else is a snapshot for texts after the figure or the town is gone.</summary>
     public class WarDeadRecord : IExposable
     {
         public int id = -1, figureId = -1, factionId = -1, homeId = -1, diedTick, deadlineTick, vendettaCause = -1;
@@ -23,7 +21,8 @@ namespace LivingWorld
         /// <summary>The figure's dead pawn, by reference (null if it was discarded at a save).</summary>
         public Pawn pawn;
         public string name, roleLabel, homeName, factionName;
-        /// <summary>Asked: the letter was sent. Captive: died in the colony's cells. ByColony: the colony's doing (its blow, its home, its keeping). Eases: returning the body eases the grudge the death gave.</summary>
+        /// <summary>Asked: the letter was sent; Captive: died in the colony's cells; ByColony: the colony's doing (its blow, its
+        /// home, its keeping); Eases: returning the body eases the grudge the death gave.</summary>
         public bool asked, captive, byColony, eases;
         internal bool captiveCauseVerified;
 
@@ -65,16 +64,15 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// Return of the war dead (specs/war-dead.md): when a figure of another faction dies and leaves a body, their people ask for it; a caravan that carries it to their town is thanked in memory, a vendetta not yet
-    /// ridden is called off and a feud sworn for the dead may be laid down. Play only: every entry returns in history, with the setting off or for a save prepared for removal. Nothing here draws a random number.
-    /// </summary>
+    /// <summary>When a figure of another faction dies and leaves a body, their people ask for it: a caravan carrying it home is
+    /// thanked in memory, an unridden vendetta called off and a feud laid down; nothing here draws a random number.</summary>
     public static class WarDead
     {
         internal static int StatRecorded, StatAsked, StatReturned, StatEnded;
         /// <summary>Tests: what the last return did to a feud.</summary>
         internal static FeudRest LastFeudRest;
-        /// <summary>Tests: the checks (and the UI tour) arm the part; other plans' figure kills make no requests, so plan life can measure the natural ones.</summary>
+        /// <summary>Tests: the checks (and the UI tour) arm the part; other plans' figure kills make no requests, so plan life
+        /// can measure the natural ones.</summary>
         internal static bool Armed;
 
         private static readonly HashSet<Corpse> returningCorpses = new HashSet<Corpse>();
@@ -101,7 +99,8 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>The one body: the corpse of the record's pawn while the pawn is dead and the corpse stands, in any rot stage, wherever it is held. Never another corpse.</summary>
+        /// <summary>The one body: the corpse of the record's pawn while the pawn is dead and the corpse stands, in any rot
+        /// stage and wherever held; never another corpse.</summary>
         public static Corpse BodyOf(WarDeadRecord r)
         {
             Pawn p = r?.pawn;
@@ -133,7 +132,8 @@ namespace LivingWorld
 
         private static string HomeLabel(WarDeadRecord r) => Destination(r)?.Label ?? r.homeName ?? "?";
 
-        /// <summary>The town takes this body: a spawned town of the faction that asks, the home town or, when the home is gone or no longer theirs, any town of theirs.</summary>
+        /// <summary>The town takes this body: a spawned town of the faction that asks, the home town or, when the home is gone
+        /// or held by another, any town of theirs.</summary>
         public static bool AcceptsAt(WarDeadRecord r, Settlement town)
         {
             return r != null && TownOf(r, town) && (town.ID == r.homeId || StandingHome(r) == null);
@@ -166,7 +166,7 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>Why the request ends now (the first reason), or null. Pure.</summary>
+        /// <summary>Why the request ends now (the first reason), or null; pure.</summary>
         public static WarDeadEnd? Validate(WarDeadRecord r)
         {
             if (r.pawn is { Discarded: false } pawn && (!pawn.Dead || r.corpseId >= 0 && pawn.Corpse is Corpse c && c.thingIDNumber != r.corpseId))
@@ -186,7 +186,7 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>The map is a settlement of that faction: the body is on its own ground already. Pure.</summary>
+        /// <summary>The map is a settlement of that faction: the body is on its own ground already; pure.</summary>
         public static bool OnOwnGround(MapParent parent, int factionId) =>
             parent is Settlement s && s.Faction != null && s.Faction.loadID == factionId;
 
@@ -202,8 +202,8 @@ namespace LivingWorld
             if (dinfo?.Instigator is Pawn { MentalState.sourceFaction: Faction source } && source == player) return true;
             if (attacker?.HostileTo(p.Faction) == true || attacker?.HostileTo(player) == true) return false;
             if (map == null || p.Faction?.HostileTo(player) != true) return false;
-            // Bleeding can kill without an instigator. Away from home, treat an enemy's ambiguous death as the colony's
-            // while its people, mechs, or an allied force helping it are still in the encounter.
+            // Bleeding can kill without an instigator, so away from home the colony is credited with an enemy's ambiguous
+            // death while its people, mechs, or an allied force helping it are still in the encounter.
             foreach (Pawn pawn in map.mapPawns.SpawnedPawnsInFaction(player))
                 if (!pawn.IsPrisoner) return true;
             foreach (Lord lord in map.lordManager.lords)
@@ -331,7 +331,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>For a hostile people's town: "bring them home under a flag of truce" sends the caravan there; the command is on the tile.</summary>
+        /// <summary>For a hostile people's town: "bring them home under a flag of truce" sends the caravan there; the command
+        /// is on the tile.</summary>
         public static IEnumerable<FloatMenuOption> FloatMenuOptions(CompSettlementLife life, Caravan caravan)
         {
             if (!Active || life?.parent is not Settlement town || !CanRouteTo(town, caravan)) yield break;
@@ -366,9 +367,7 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>
-        /// Revalidate the handover, reserve it by removing the record, and commit when the corpse is consumed.
-        /// </summary>
+        /// <summary>Revalidate the handover, reserve it by removing the record, and commit when the corpse is consumed.</summary>
         public static bool Return(int recordId, Caravan caravan, Settlement town)
         {
             if (!Active) return Refused("LW_WarDead_Unavailable".Translate().Resolve());
@@ -495,7 +494,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>Takes up to the tuned relief off the faction's grievances against the colony, in list order, keeping each reason; one left below 1 goes, as decay would take it. Never below zero.</summary>
+        /// <summary>Takes up to the tuned relief off the faction's grievances against the colony, in list order, keeping each
+        /// reason; one left below 1 goes, as decay would take it, and never below zero.</summary>
         private static void EaseGrudge(LivingWorldComponent comp, Faction f)
         {
             FactionState fs = comp.ExistingStateFor(f);
@@ -514,7 +514,8 @@ namespace LivingWorld
 
         // ---- Ends ----------------------------------------------------------------------------------------------------------
 
-        /// <summary>The request ends without a return: it goes, and a message says why when it was asked (not for Off, Removal and Revived). No end costs anything.</summary>
+        /// <summary>The request ends without a return: it goes, and a message says why when it was asked (not for Off, Removal
+        /// and Revived); no end costs anything.</summary>
         internal static void End(WarDeadRecord r, WarDeadEnd why)
         {
             LivingWorldComponent comp = Comp;

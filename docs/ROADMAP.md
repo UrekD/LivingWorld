@@ -4,9 +4,14 @@ This is where Living World is heading. It is a plan, not a promise: every featur
 that it actually happens often enough to matter and that it does not slow the game down or break saves. Features that
 fail that check are cut or shrunk rather than shipped half-working. Order and contents can change.
 
-Last updated: v0.5 (2026-12-20).
+Last updated: v0.5.2 (2026-12-22).
 
 ## Shipped
+
+### v0.5.1 and v0.5.2 · Fixes
+
+- Inviting guests works again with Hospitality 1.1.8 and newer; warlords lead only real war bands; the map legend wraps
+  its long rows; a player guide.
 
 ### v0.5 · Follow a dispute from the map to its history
 
@@ -36,17 +41,16 @@ Last updated: v0.5 (2026-12-20).
 
 ## Next releases
 
-### v0.5.1 · Hospitality compatibility
+### v0.6.0 · Clearer screens
 
-- The visitor-invitation adapter works again with Hospitality 1.1.8 and newer (v0.5 detects the changed internals
-  and switches the adapter off with a warning). The fix recognises the newer builds per feature instead of
-  disabling everything.
+The faction card, town tab, Legends, news and map legend become easier to read and to click through; settings open menus
+instead of cycling; a glossary explains the numbers; a new world starts with a short welcome letter.
 
-### v0.6 · User experience, balance and enjoyment
+### After that · Balance and enjoyment
 
-No big new features. Candidates: a readability and pacing pass over the marks, legend and settings; balance of
-wars, raids and the economy; restoring the follow-its-trip stage line for groups sharing a tile (waiting on its
-review findings); linking the anniversary recap back to the places it mentions.
+A pass over wars, raids and the economy, fewer and better letters and news items, and small raids shown as raiding
+parties instead of war bands. Also being looked at: the follow-its-trip stage line for groups sharing a tile, and linking
+the anniversary recap back to the places it mentions.
 
 ## Later
 
@@ -71,6 +75,8 @@ review findings); linking the anniversary recap back to the places it mentions.
 
 - **Caravan robbery.** Bandits who rob merchant caravans on the road, with diplomatic consequences; first checked
   against how often caravans and bandits actually meet.
+- **Your ideoligion spreads.** A prisoner or guest you convert and send home could win some of their town over; later
+  perhaps your caravans and the towns you hold too. The goodwill effects have to be worked out first.
 - **More map ideas** on readability, travel, war, towns, markets, roads, seasons, performance and space travel; each one
   is checked against the code and the evidence before it is scheduled.
 

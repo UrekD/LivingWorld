@@ -8,20 +8,18 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// How the territory tint layer looks in a mode: per source whether its land is drawn and in which fill and edge colours, and
-    /// what the band along a border looks like against a given neighbour. Pure presentation: nothing here is read by the sim.
-    /// </summary>
+    /// <summary>How the territory tint layer looks in a mode: per source whether its land is drawn, in which colours, and
+    /// what the band along a border looks like; pure presentation.</summary>
     internal interface ITerritoryPaint
     {
-        /// <summary>False: the source's land is not drawn in this mode. <paramref name="group"/> decides where edge bands appear (where the neighbour's group differs).</summary>
+        /// <summary>False: the source's land is not drawn in this mode; <paramref name="group"/> decides where edge bands appear.</summary>
         bool Paint(int sourceIndex, in TerritorySource src, out int group, out Color32 fill, out Color32 edge, out float edgeWidth);
 
         /// <summary>The band between a tile and a neighbour of another group: by default the tile's own edge colour and width.</summary>
         Color32 EdgeBetween(int group, Color32 ownEdge, float ownWidth, int neighbourGroup, out float width);
     }
 
-    /// <summary>The territory picture as it has always been: the faction colour as a translucent fill, a stronger band along each border.</summary>
+    /// <summary>The territory picture: the faction colour as a translucent fill, a stronger band along each border.</summary>
     internal sealed class BordersPaint : ITerritoryPaint
     {
         public static readonly BordersPaint Instance = new BordersPaint();
@@ -47,18 +45,15 @@ namespace LivingWorld
             new Color32((byte)Mathf.RoundToInt(c.r * shade * 255f), (byte)Mathf.RoundToInt(c.g * shade * 255f), (byte)Mathf.RoundToInt(c.b * shade * 255f), (byte)Mathf.RoundToInt(alpha * 255f));
     }
 
-    /// <summary>
-    /// War fronts: the faction colours dimmed (a little less so for a faction that is at war), and a red band, a little wider, along every border
-    /// between two factions that are at war with each other (<see cref="WorldOverlay.AtWar"/>: real <see cref="War"/> records only, a pirate's standing
-    /// hostility is not a front). Settlements of every faction are drawn, the colonies and sites faint like the rest.
-    /// </summary>
+    /// <summary>War fronts: the faction colours dimmed, and a red band along every border between two factions at war
+    /// with each other; settlements of every faction are drawn.</summary>
     internal sealed class WarPaint : ITerritoryPaint
     {
         public static readonly WarPaint Instance = new WarPaint();
 
         public const float FillAtWarAlpha = 0.14f, FillAlpha = 0.05f, EdgeAlpha = 0.3f, EdgeShade = 0.85f, EdgeWidth = 0.2f, FrontWidth = 0.45f;
 
-        /// <summary>The band along a front: a bright red (255,40,35), opaque, 0.45 of the way to each tile's centre so it reads at the playing zoom.</summary>
+        /// <summary>The band along a front: a bright red, opaque, 0.45 of the way to each tile's centre.</summary>
         public static readonly Color32 FrontColour = new Color32(255, 40, 35, 255);
 
         public bool Paint(int sourceIndex, in TerritorySource src, out int group, out Color32 fill, out Color32 edge, out float edgeWidth)
@@ -73,7 +68,8 @@ namespace LivingWorld
         public Color32 EdgeBetween(int group, Color32 ownEdge, float ownWidth, int neighbourGroup, out float width) =>
             EdgeBetween(group, ownEdge, ownWidth, neighbourGroup, out width, out _);
 
-        /// <summary>The band, and whether it is a front (the two groups are at war): what the layer counts, from the one lookup that decides the band.</summary>
+        /// <summary>The band, and whether it is a front (the two groups are at war): what the layer counts, from the one
+        /// lookup that decides the band.</summary>
         public Color32 EdgeBetween(int group, Color32 ownEdge, float ownWidth, int neighbourGroup, out float width, out bool front)
         {
             front = WorldOverlay.AtWar(group, neighbourGroup);
@@ -87,12 +83,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// A heatmap: each simulated town's land in the colour of one band of a value (prosperity, a price factor), the faction colour only in the
-    /// band along its border. Player colonies, sites and settlements outside the simulation are not drawn. A town's band comes from the value with
-    /// hysteresis: the band it showed last is kept until the value is past the band's edge by the mode's margin, so a town sitting at an edge does
-    /// not flicker or dirty its region every day. The last band of each town is kept in a table that is not saved.
-    /// </summary>
+    /// <summary>A heatmap: each simulated town's land in the colour of one band of a value, with hysteresis so a town
+    /// at a band edge does not flicker; colonies and sites outside the simulation are not drawn.</summary>
     internal abstract class HeatPaint : ITerritoryPaint
     {
         public const float FillAlpha = 0.32f, EdgeAlpha = 0.35f, EdgeShade = 0.85f, EdgeWidth = 0.2f;
@@ -111,7 +103,8 @@ namespace LivingWorld
         /// <summary>The town's band; <paramref name="previous"/> is the band it showed before, -1 for none (a fresh start).</summary>
         protected abstract int Compute(CompSettlementLife life, int previous);
 
-        /// <summary>The town's band for the value, from the band it had (-1: none, so the plain band of the value). Moves up when the value is at least the margin above an edge, down when at least the margin below one.</summary>
+        /// <summary>The town's band for the value, from the band it had (-1: none); moves up when the value is at least
+        /// the margin above an edge, down when at least the margin below one.</summary>
         internal static int Hysteresis(float value, float[] edges, int current, float margin)
         {
             int n = edges.Length, c = current;
@@ -146,10 +139,8 @@ namespace LivingWorld
         {
         }
 
-        /// <summary>
-        /// The town's band now, remembered with hysteresis (a change from the one before, or a first band, is counted for the redraw). A negative band
-        /// means the mode has nothing to show for the town: it is forgotten and the negative value returned.
-        /// </summary>
+        /// <summary>The town's band now, remembered with hysteresis; a negative band means the mode has nothing to show
+        /// for the town, and the value is forgotten.</summary>
         protected int Remember(int objectId, CompSettlementLife life)
         {
             bool had = buckets.TryGetValue(objectId, out int previous);
@@ -192,18 +183,20 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>Prosperity in the five bands of the inspect labels (edges 0.2/0.4/0.6/0.8), and famine as a band of its own (exact: a town in famine is always in it).</summary>
+    /// <summary>Prosperity in the five bands of the inspect labels (edges 0.2/0.4/0.6/0.8), and famine as a band of
+    /// its own.</summary>
     internal sealed class ProsperityPaint : HeatPaint
     {
         public const int Famine = 5;
 
         public static readonly float[] Edges = { 0.2f, 0.4f, 0.6f, 0.8f };
 
-        /// <summary>Destitute, poor, modest, prosperous, thriving, famine (opaque here; the fill is drawn at <see cref="HeatPaint.FillAlpha"/>).</summary>
+        /// <summary>Destitute, poor, modest, prosperous, thriving, famine (opaque here; the fill is drawn at
+        /// <see cref="HeatPaint.FillAlpha"/>).</summary>
         public static readonly Color32[] Palette =
         {
             new Color32(140, 25, 25, 255), new Color32(215, 100, 40, 255), new Color32(230, 205, 65, 255),
-            new Color32(140, 205, 65, 255), new Color32(40, 180, 75, 255), new Color32(175, 70, 205, 255), // famine: a light violet, apart from the dark red of destitute
+            new Color32(140, 205, 65, 255), new Color32(40, 180, 75, 255), new Color32(175, 70, 205, 255), // famine: violet
         };
 
         private static readonly string[] LabelKeys =
@@ -231,12 +224,8 @@ namespace LivingWorld
             BucketOf(life.prosperity, life.famineDays, previous, Tuning.T.overlayHeatHysteresis);
     }
 
-    /// <summary>
-    /// The faiths overlay (Ideology): each simulated town's land in the colour of the faith most of its people follow (<see cref="Faiths"/>), the faith's
-    /// load id as the group, so a band runs along the line where two faiths meet. The shown faith changes only when another leads it by
-    /// <c>overlayFaithHysteresis</c>; the last one of each town is kept in the heat table (world object id → ideo id, not saved). The land of colonies,
-    /// of towns without a mix and of other settlements is drawn faint in its faction's colour; quest sites tint nothing.
-    /// </summary>
+    /// <summary>The faiths overlay (Ideology): each simulated town's land in the colour of the faith most of its people
+    /// follow, with a band along the line where two faiths meet.</summary>
     internal sealed class FaithPaint : HeatPaint
     {
         public static readonly FaithPaint Instance = new FaithPaint(WorldOverlay.HeatBuckets);
@@ -245,7 +234,7 @@ namespace LivingWorld
         public const int NotShown = -1, MaxLegendFaiths = 8;
         private const int FaintGroupBase = 0x40000000;
 
-        /// <summary>How many times a shown faith has changed (or been shown first) since the world began: the legend is made again when it moves.</summary>
+        /// <summary>How many times a shown faith has changed since the world began: the legend is made again when it moves.</summary>
         public static int Changes;
 
         private static readonly Dictionary<int, int> countScratch = new Dictionary<int, int>();
@@ -266,7 +255,8 @@ namespace LivingWorld
 
         private static Color32 EdgeFor(Ideo ideo) => BordersPaint.Tint(ideo?.Color ?? Color.gray, FaithEdgeShade, StrongEdgeAlpha);
 
-        /// <summary>The faith the town's land shows now, as an ideo id (<see cref="NotShown"/>: none): the largest, unless the one shown before (<paramref name="previous"/>) is within the margin of it.</summary>
+        /// <summary>The faith the town's land shows now, as an ideo id (NotShown: none): the largest, unless the one shown
+        /// before is within the margin of it.</summary>
         internal static int ChooseShown(CompSettlementLife life, int previous, float margin)
         {
             if (!Faiths.Dominant(life, out Ideo dominant, out float share)) return NotShown;
@@ -318,7 +308,7 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>The faiths shown, most towns first (ties: the lower id), at most <paramref name="max"/>, with their town counts.</summary>
+        /// <summary>The faiths shown, most towns first, at most <paramref name="max"/>, with their town counts.</summary>
         internal void Top(int max, List<KeyValuePair<int, int>> into)
         {
             into.Clear();
@@ -339,12 +329,13 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>The price factor of one good (or, for any good, the consumption-weighted mean over the goods the town consumes, at least 1) from surplus blue to desperate red.</summary>
+    /// <summary>The price factor of one good (or, for any good, the consumption-weighted mean over the goods the town
+    /// consumes) from surplus blue to desperate red.</summary>
     internal sealed class ShortagePaint : HeatPaint
     {
         public const int Balanced = 2;
 
-        /// <summary>Surplus up to 0.7, plenty up to 0.9, balanced below 1.15, short below 1.5, scarce below 2.0, desperate from there.</summary>
+        /// <summary>Surplus to 0.7, plenty to 0.9, balanced below 1.15, short below 1.5, scarce below 2.0, desperate from there.</summary>
         public static readonly float[] Edges = { System.MathF.BitIncrement(0.7f), System.MathF.BitIncrement(0.9f), 1.15f, 1.5f, 2.0f };
 
         /// <summary>Surplus, plenty, balanced (faint), short, scarce, desperate.</summary>
@@ -382,13 +373,12 @@ namespace LivingWorld
 
         public override string NameOf(int bucket) => LabelKeys[bucket].Translate();
 
-        /// <summary>The first band the mode can show: any good never shows the blue ones (a town short of nothing is balanced, however well stocked).</summary>
+        /// <summary>The first band the mode can show: any good never shows the blue ones (a town short of nothing is
+        /// balanced).</summary>
         internal static int FirstBucket(bool any) => any ? Balanced : 0;
 
-        /// <summary>
-        /// The price factor of the good for the town; for any good the mean of the price factors of the goods it consumes, each weighted by its share
-        /// of the town's consumption (in silver of value), never below 1. One scarce good among many shows up in proportion to how much the town needs it.
-        /// </summary>
+        /// <summary>The price factor of the good for the town; for any good the mean of the price factors of the goods it
+        /// consumes, weighted by their share of the town's consumption.</summary>
         internal static float ValueOf(CompSettlementLife life, CommodityDef commodity)
         {
             if (commodity != null) return life.PriceFactor(commodity);
@@ -409,39 +399,33 @@ namespace LivingWorld
             Mathf.Max(FirstBucket(commodity == null), BucketOf(ValueOf(life, commodity), previous, Tuning.T.overlayPriceHysteresis));
     }
 
-    /// <summary>
-    /// The world map overlay's state: which mode is showing (a global presentation setting, <see cref="LivingWorldSettings.overlayMode"/>),
-    /// what each mode needs, and how a change reaches the two draw layers (the territory tint and the marks). Main thread only.
-    /// Modes become usable by joining <see cref="ImplementedModes"/>.
-    /// </summary>
+    /// <summary>The world map overlay's state: which mode is showing, what each mode needs, and how a change reaches
+    /// the two draw layers; main thread only.</summary>
     public static class WorldOverlay
     {
         // In the order of the menu: the modes every game has, and those with the faiths mode (Ideology: see Dlc.Faiths).
         private static readonly WorldOverlayMode[] baseModes = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage, WorldOverlayMode.Movement };
         private static readonly WorldOverlayMode[] modesWithFaiths = { WorldOverlayMode.Off, WorldOverlayMode.Borders, WorldOverlayMode.WarFronts, WorldOverlayMode.Trade, WorldOverlayMode.Prosperity, WorldOverlayMode.Shortage, WorldOverlayMode.Faiths, WorldOverlayMode.Movement };
 
-        /// <summary>How many draw layers the last mode change or invalidation marked (tests: a change made outside a running game marks none).</summary>
+        /// <summary>How many draw layers the last mode change or invalidation marked.</summary>
         internal static int LayerCalls;
 
-        /// <summary>The band each town's land showed last in the heat modes (by world object id), kept for the hysteresis. Not saved; dropped with a mode change and a new world.</summary>
+        /// <summary>The band each town's land showed last in the heat modes, kept for hysteresis; not saved.</summary>
         internal static readonly Dictionary<int, int> HeatBuckets = new Dictionary<int, int>();
 
-        // The same for the prosperity bands while another mode is showing: autotests watch how many towns change band in a day.
+        // The same for the prosperity bands while another mode is showing: autotests watch towns change band in a day.
         private static readonly Dictionary<int, int> shadowBuckets = new Dictionary<int, int>();
         private static ProsperityPaint shadowPaint;
 
-        /// <summary>
-        /// The last pass that counted (<see cref="Notify_DayDone"/>): towns that changed band, how many towns it looked at, how many of those had no band
-        /// yet (a seeding pass: they cannot have changed, so they are not in the changes) and the regions the tint layer has marked for redrawing (-1: not a
-        /// heat mode) of how many it has. The cost of the daily notification (metrics).
-        /// </summary>
+        /// <summary>The last counting pass: towns that changed band, towns looked at, seeded towns, and regions
+        /// marked for redrawing; the cost of the daily notification (metrics).</summary>
         internal static int LastBucketChanges, LastBucketSources, LastBucketSeeded, LastRegionsMarked, LastRegionCount;
         internal static bool LastRegionsFull;
         internal static double LastNotifyMs;
         private static int bucketChanges, bucketSeeded;
 
-        // The fronts: the factions' pairs at war (Diplomacy.Key), and the factions in any of them. Worked out from the wars at the end of each simulated day (and
-        // when first needed), so a change is noticed and the picture redrawn; two sets that are swapped so a day's check allocates nothing. Not saved.
+        // The fronts: the factions' pairs at war, and the factions in any of them. Worked out at the end of each
+        // simulated day; two sets are swapped so a day's check allocates nothing.
         private static HashSet<long> warPairs = new HashSet<long>(), nextPairs = new HashSet<long>();
         private static HashSet<int> warFactions = new HashSet<int>(), nextFactions = new HashSet<int>();
         private static readonly HashSet<long> forcedPairs = new HashSet<long>();
@@ -477,7 +461,7 @@ namespace LivingWorld
 
         internal static bool IsImplemented(WorldOverlayMode mode) => System.Array.IndexOf(Modes, mode) >= 0;
 
-        /// <summary>How many pairs of factions are at war now (real wars; autotests may add pairs, see <see cref="ForceWarPairForTest"/>).</summary>
+        /// <summary>How many pairs of factions are at war now (real wars; autotests may add pairs).</summary>
         internal static int WarCount
         {
             get
@@ -487,7 +471,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The two factions (by load id) are at war: an active <see cref="War"/> between them. A pirate's standing hostility is not.</summary>
+        /// <summary>The two factions (by load id) are at war: an active <see cref="War"/> between them; a pirate's
+        /// standing hostility is not.</summary>
         internal static bool AtWar(int factionA, int factionB)
         {
             if (factionA == factionB) return false;
@@ -502,7 +487,8 @@ namespace LivingWorld
             return warFactions.Contains(factionId);
         }
 
-        /// <summary>Autotests: counts the pair as at war (or not) without touching diplomacy, and redraws the tint layer when the war picture is the mode showing.</summary>
+        /// <summary>Autotests: counts the pair as at war (or not) without touching diplomacy, and redraws the tint layer
+        /// when the war picture is the mode showing.</summary>
         internal static void ForceWarPairForTest(int a, int b, bool on)
         {
             long key = Diplomacy.Key(a, b);
@@ -515,7 +501,7 @@ namespace LivingWorld
             if (!warSetValid) RefreshWarSet(LivingWorldComponent.Instance);
         }
 
-        /// <summary>Works out the war pairs from the wars (O(wars)); true when they differ from the last time (or there was none).</summary>
+        /// <summary>Works out the war pairs from the wars; true when they differ from the last time.</summary>
         private static bool RefreshWarSet(LivingWorldComponent comp)
         {
             nextPairs.Clear();
@@ -537,7 +523,7 @@ namespace LivingWorld
             bool changed = !warSetValid || !nextPairs.SetEquals(warPairs);
             (warPairs, nextPairs) = (nextPairs, warPairs);
             (warFactions, nextFactions) = (nextFactions, warFactions);
-            warSetValid = comp != null && Scribe.mode == LoadSaveMode.Inactive; // not while a save is being read: the wars are not all there yet
+            warSetValid = comp != null && Scribe.mode == LoadSaveMode.Inactive; // not while a save is being read
             if (changed) LastWarSetChanges++;
             return changed;
         }
@@ -570,7 +556,7 @@ namespace LivingWorld
         /// <summary>A heatmap is showing: the tint layer draws a value of each town.</summary>
         internal static bool HeatMode => IsHeat(Mode) && TintMode;
 
-        /// <summary>The button is shown (in the world view, in a running game): the component exists and a mode other than Off can draw.</summary>
+        /// <summary>The button is shown in a running game: the component exists and a mode other than Off can draw.</summary>
         public static bool ButtonVisible
         {
             get
@@ -590,10 +576,8 @@ namespace LivingWorld
             labelLanguage = LanguageDatabase.activeLanguage;
         }
 
-        /// <summary>
-        /// The mode's name ("shortage of food"); a mode this build cannot draw reads as off. Cached: the legend and the button ask on every
-        /// OnGUI event.
-        /// </summary>
+        /// <summary>The mode's name ("shortage of food"); a mode this build cannot draw reads as off, and the result is
+        /// cached because the legend and the button ask on every OnGUI event.</summary>
         public static string ModeLabel(WorldOverlayMode mode, CommodityDef commodity = null)
         {
             if (!IsImplemented(mode)) mode = WorldOverlayMode.Off;
@@ -666,10 +650,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>
-        /// Chooses the mode (button, settings window, tour): writes the player's settings, and redraws when a game is running. Safe at
-        /// the main menu, where there is no world and only the settings change.
-        /// </summary>
+        /// <summary>Chooses the mode (button, settings window, tour): writes the player's settings, and redraws if the game is
+        /// running; safe at the main menu, where only the settings change.</summary>
         public static void SetMode(WorldOverlayMode mode, CommodityDef commodity = null)
         {
             LivingWorldSettings stored = LivingWorldMod.Stored;
@@ -678,10 +660,8 @@ namespace LivingWorld
             LoadedModManager.GetMod<LivingWorldMod>().WriteSettings();
         }
 
-        /// <summary>
-        /// The part of <see cref="SetMode"/> that tests can run on a scratch settings object: layers are only touched while playing. The shortage
-        /// good is set with the shortage mode only (null: any); another mode keeps it, so Shortage of steel, Off, Shortage still means steel.
-        /// </summary>
+        /// <summary>The part of <see cref="SetMode"/> that tests can run on a scratch settings object: layers are only touched
+        /// while playing, and the shortage good is set with the shortage mode only.</summary>
         internal static void ApplyMode(LivingWorldSettings s, WorldOverlayMode mode, CommodityDef commodity, bool playing)
         {
             if (playing && s.overlayMode != mode && (s.overlayMode == WorldOverlayMode.Movement || mode == WorldOverlayMode.Movement))
@@ -692,10 +672,11 @@ namespace LivingWorld
             if (playing) TouchLayers();
         }
 
-        /// <summary>The war pairs are worked out again when next asked (the world has just been loaded: whatever was worked out during the load is not to be trusted).</summary>
+        /// <summary>The war pairs are worked out again when next asked (the world has just been loaded, and what the
+        /// load worked out is not to be trusted).</summary>
         internal static void ForgetWarSet() => warSetValid = false;
 
-        /// <summary>Everything is drawn afresh when next visible (a new picture of the whole world: the end of history, a setting the modes depend on).</summary>
+        /// <summary>Everything is drawn afresh when next visible (a new picture of the whole world).</summary>
         public static void InvalidateAll()
         {
             HeatBuckets.Clear();
@@ -703,13 +684,8 @@ namespace LivingWorld
             TouchLayers();
         }
 
-        /// <summary>
-        /// The end of each simulated day outside history, after the sim. The war pairs are worked out again: if they changed while the war picture shows, the
-        /// tint layer is redrawn in full (a pair's band colour depends on its neighbours). In a heatmap: the towns' bands are worked out again, and if any town
-        /// changed band the tint layer is told about the picture (it marks the regions of the tiles that look different, and redraws them when next visible).
-        /// While another mode shows, autotests still count how many towns would change prosperity band, as the numbers behind the hysteresis. In a mode
-        /// with markers the marks layer is redrawn when what it shows (or the day, as markers fade) changed.
-        /// </summary>
+        /// <summary>The end of each simulated day, after the sim: the war pairs are worked out again, and in a heatmap each
+        /// town's band is worked out again, the tint layer told about visible changes.</summary>
         public static void Notify_DayDone(LivingWorldComponent comp)
         {
             LastBucketChanges = LastBucketSources = LastBucketSeeded = 0;
@@ -748,7 +724,8 @@ namespace LivingWorld
             if (Find.World?.grid?.Surface?.GetLayer<WorldDrawLayer_LWOverlayMarks>() is WorldDrawLayer_LWOverlayMarks marks && marks.ContentChanged(comp)) marks.SetDirty();
         }
 
-        /// <summary>One paint pass over the sources of the picture, counting the towns that changed band, the ones that got a band for the first time and those drawn.</summary>
+        /// <summary>One paint pass over the sources of the picture, counting the towns that changed band, the ones that
+        /// got a band for the first time and those drawn.</summary>
         private static void CountPass(TerritorySnapshot snap, bool heat)
         {
             ITerritoryPaint paint = heat ? Paint : (shadowPaint ??= new ProsperityPaint(shadowBuckets));
@@ -762,10 +739,8 @@ namespace LivingWorld
             LastBucketSources = drawn;
         }
 
-        /// <summary>
-        /// Autotests: gives the prosperity bands that are watched while another mode shows a first value (after the world is loaded and the picture built), so
-        /// the first day is a real sample of how many towns change band and not a seeding pass. Counts nothing.
-        /// </summary>
+        /// <summary>Autotests: gives the prosperity bands that are watched while another mode shows a first value, so the
+        /// first day is a real sample; counts nothing.</summary>
         internal static void SeedShadow()
         {
             if (!Testing.AutoTest.Active) return;
@@ -776,7 +751,7 @@ namespace LivingWorld
             LastRegionsMarked = -1;
         }
 
-        /// <summary>Forgets the towns that no longer hold land (razed, gone).</summary>
+        /// <summary>Forgets the towns that have stopped holding land (razed, gone).</summary>
         private static void Prune(Dictionary<int, int> table, TerritorySnapshot snap)
         {
             var gone = new List<int>();
@@ -814,7 +789,7 @@ namespace LivingWorld
             FaithPaint.Changes = 0;
         }
 
-        /// <summary>One line of a menu: its text, what it does (null: disabled), whether it is the current choice, and its leading glyph.</summary>
+        /// <summary>One line of a menu: its text, what it does (null: disabled), whether it is current, and its glyph.</summary>
         internal readonly struct MenuEntry
         {
             public readonly string label;
@@ -833,7 +808,8 @@ namespace LivingWorld
             public bool Disabled => action == null;
         }
 
-        /// <summary>The menu the settings window's overlay row opens: every implemented mode, the current one ticked, one that cannot draw disabled with its reason. Shortage opens a second menu for the good; Map detail has its own row beside it there, and the world view's button adds it through <see cref="WorldMapMenuOptions"/>.</summary>
+        /// <summary>The menu the settings window's overlay row opens: every implemented mode, the current one ticked, ones
+        /// that cannot draw disabled with their reason.</summary>
         internal static List<MenuEntry> MenuEntries()
         {
             var list = new List<MenuEntry>();
@@ -852,8 +828,8 @@ namespace LivingWorld
             return list;
         }
 
-        /// <summary>The v3 leading glyph of a first-level row; the borders row reuses the installed v2 art. Null for any mode
-        /// without a candidate (the row then keeps its plain layout).</summary>
+        /// <summary>The leading glyph of a first-level row; the borders row reuses the installed art, and modes without a
+        /// candidate get null.</summary>
         private static Texture2D MenuGlyph(WorldOverlayMode mode) => mode switch
         {
             WorldOverlayMode.Off => LWIcons.Off,
@@ -883,7 +859,8 @@ namespace LivingWorld
             return list;
         }
 
-        /// <summary>The second menu Map detail opens: the three detail choices in their append-only order, the current one ticked, then the reset — only while another choice shows, as the settings row shows its reset button.</summary>
+        /// <summary>The second menu Map detail opens: the three detail choices in their append-only order, the current one
+        /// ticked, then the reset.</summary>
         internal static List<MenuEntry> MapDetailMenuEntries()
         {
             var list = new List<MenuEntry>();
@@ -905,8 +882,8 @@ namespace LivingWorld
 
         internal static List<FloatMenuOption> MapDetailMenuOptions() => ToOptions(MapDetailMenuEntries());
 
-        /// <summary>The world view's button menu (v0.5 candidate: the user looked for Map detail on the world map and did not find it):
-        /// the mode menu plus the Map detail entry, which opens the choices and the reset. The settings window keeps its own row.</summary>
+        /// <summary>The world view's button menu: the mode menu plus the Map detail entry, which opens the choices and the
+        /// reset.</summary>
         internal static List<FloatMenuOption> WorldMapMenuOptions()
         {
             var options = MenuOptions();
@@ -922,9 +899,8 @@ namespace LivingWorld
             SetMode(WorldOverlayMode.Shortage, good);
         }
 
-        /// <summary>The world-map counterpart of the settings row's map detail control: the same stored field, saved at once
-        /// (the row's dialog saves on close; SetMode saves here, and so do these). Display only: the movement layer reads
-        /// the choice through its gate on the next frame, and nothing else watches it.</summary>
+        /// <summary>The world-map counterpart of the settings row's map detail control: the same stored field, saved at
+        /// once; display only, read through the movement layer's gate.</summary>
         private static void ChooseMapDetail(MapDetailLevel level)
         {
             LivingWorldSettings stored = LivingWorldMod.Stored;
@@ -941,7 +917,7 @@ namespace LivingWorld
             LoadedModManager.GetMod<LivingWorldMod>().WriteSettings();
         }
 
-        /// <summary>The entries as menu options, the current one with a check mark at its right end (a drawn box, not a glyph the fonts may lack), greyed when the entry cannot be used.</summary>
+        /// <summary>The entries as menu options, the current one with a drawn check mark, greyed when the entry cannot be used.</summary>
         private static List<FloatMenuOption> ToOptions(List<MenuEntry> entries)
         {
             var list = new List<FloatMenuOption>(entries.Count);

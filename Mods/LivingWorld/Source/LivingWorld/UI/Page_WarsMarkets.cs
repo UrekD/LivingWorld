@@ -31,8 +31,8 @@ namespace LivingWorld
             Text.Font = GameFont.Small;
             bool wordWrap = Text.WordWrap;
             Text.WordWrap = true;
-            // The focus button sits beside the names when the row has room; a narrow row moves it to the metadata
-            // line and gives the metadata the room back (WF-R6: Focus stays reachable on narrow rows).
+            // The focus button sits beside the names when the row has room; a narrow row moves it to the metadata line and
+            // gives the metadata the room back.
             bool wide = innerWidth > 878f;
             float metaWidth = wide ? innerWidth : innerWidth - 102f;
             var rows = active.Concat(ended).Select(w =>
@@ -50,8 +50,8 @@ namespace LivingWorld
                 return (war: w, metadata, metadataHeight, ending, endingHeight, height);
             }).ToArray();
             float height = 32f + (ended.Count > 0 ? 38f : 0f) + rows.Sum(r => r.height);
-            // The focus of one war sits under the rows (v0.5 5.2): it is drawn inside the body, never below the
-            // list's floor, and scrolls inside itself when the retained history is longer than the room it gets (WF-R6).
+            // The focus of one war sits under the rows: it is drawn inside the body, never below the list's floor, and scrolls
+            // inside itself when the retained history is longer than the room it gets.
             var focused = FocusOf(comp);
             var focusLines = focused == null ? null : FocusLines(comp, focused);
             float panelHeight = 0f;
@@ -88,7 +88,7 @@ namespace LivingWorld
                 }
                 var (war, metadata, metadataHeight, ending, endingHeight, rowHeight) = rows[i];
                 var rowRect = new Rect(0f, y, width, rowHeight - 4f);
-                // Only a card the viewport shows whole is traced: a half-shown card can clip its focus button (WF-R12).
+                // Only a card the viewport shows whole is traced: a half-shown card can clip its focus button.
                 bool visRow = rowRect.y >= viewport.y && rowRect.yMax <= viewport.yMax && rowRect.xMax <= viewport.xMax;
                 DrawWar(comp, war, rowRect, wide, painted != null && visRow);
                 GUI.color = new Color(0.75f, 0.75f, 0.75f);
@@ -136,16 +136,15 @@ namespace LivingWorld
             Widgets.Label(new Rect(inner.x + 262f, inner.y, 30f, 22f), "vs");
             Name(new Rect(inner.x + 292f, inner.y, 260f, 22f), b, w.nameB);
             // The focus button: what the world retains of this war — beside the names when there is room, on the
-            // metadata line when the row is narrow (WF-R6).
+            // metadata line when the row is narrow.
             var focusAt = wide ? new Rect(inner.x + 556f, inner.y, 96f, 22f)
                 : new Rect(inner.xMax - 96f, inner.y + MetadataTop + 1f, 96f, 20f);
             var bar = new Rect(inner.xMax - 220f, inner.y + 8f, 220f, 18f);
             if (Widgets.ButtonText(focusAt, "LW_WarFocus_Button".Translate())) ToggleFocus(w);
-            // The tip belongs to the hover, registered whether or not the button is clicked (WF-R12).
+            // The tip belongs to the hover, registered whether or not the button is clicked.
             TooltipHandler.TipRegion(focusAt, "LW_WarFocus_ButtonTip".Translate());
-            // Only the tour's expected repaints record the button's screen point, and only a painted button the scroll
-            // viewport actually shows (WF-R12). A traced card refuses to paint a button that leaves it: the narrow
-            // layout is proved by that refusal, not by a measurement taken somewhere else (N5).
+            // Only the tour's expected repaints record the button's screen point, and only a painted button the scroll viewport
+            // shows; a traced card refuses a button that leaves it, proving the narrow layout by that refusal.
             if (trace)
             {
                 if (!row.Contains(focusAt.min) || !row.Contains(focusAt.max))
@@ -157,18 +156,15 @@ namespace LivingWorld
             Widgets.DrawBoxSolid(bar.LeftPart(share), (a?.Color ?? Color.gray) * 0.8f);
             Widgets.DrawBoxSolid(bar.RightPart(1f - share), (b?.Color ?? Color.gray) * 0.8f);
             TooltipHandler.TipRegion(bar, "LW_Wars_ScoreTip".Translate(w.nameA, w.nameB, Mathf.RoundToInt(w.score)));
-            // The rest of the card says why and since when (worked out only while the pointer is over it; the bar and
-            // the focus button keep their own tips, so the row tip stops before the nearer of the two — on a wide row
-            // the button sits left of the bar, and a tip that covered it would show both at once, WF-R12).
+            // The rest of the card says why and since when, worked out only while the pointer is over it; the row tip stops
+            // before the nearer of the bar's and the focus button's own tips.
             float tipRight = Mathf.Min(bar.xMin, focusAt.xMin);
             TooltipHandler.TipRegion(new Rect(row.x, row.y, tipRight - row.x - 6f, row.height), () => WarTip(comp, w), unchecked(w.id * 7919 + 0x1ACE));
         }
     }
 
-    /// <summary>
-    /// Markets near the colony: what each settlement pays for each commodity (the Prices view), and where goods fetch the most and which trips
-    /// are worth making (the Routes view, <see cref="TradePlanner"/>).
-    /// </summary>
+    /// <summary>Markets near the colony: what each settlement pays for each commodity (the Prices view), and where goods fetch
+    /// the most and which trips are worth making (the Routes view).</summary>
     public class Page_Markets : ChroniclePage
     {
         internal enum MarketsView : byte { Prices, Routes }
@@ -397,7 +393,7 @@ namespace LivingWorld
             return row.yMax;
         }
 
-        /// <summary>Rows cut to the width they were drawn at (cutting measures the text once for each letter taken off, so the answers are kept).</summary>
+        /// <summary>Rows cut to the width they were drawn at (cutting measures text once per letter removed, answers kept).</summary>
         private static readonly Dictionary<string, string> truncated = new Dictionary<string, string>();
         private static float truncatedFor = -1f;
 

@@ -646,14 +646,14 @@ namespace LivingWorld.Testing
             return list;
         }
 
-        private static IncidentContext BContext(BX x, int partyId, int figureId) => new IncidentContext
+        private static IncidentContext BContext(BX x, int partyId, int figureId, float points = 0f) => new IncidentContext
         {
-            kind = ContextKind.Raid, originId = x.t.ID, originName = x.t.Label, factionId = x.f.loadID, partyId = partyId, lw_figureId = figureId, createdTicks = BNow, mapLabel = x.map.Parent?.Label,
+            kind = ContextKind.Raid, originId = x.t.ID, originName = x.t.Label, factionId = x.f.loadID, partyId = partyId, lw_figureId = figureId, points = points, createdTicks = BNow, mapLabel = x.map.Parent?.Label,
         };
 
         private static Lord BEncounterLord(BX x, IncidentContext ctx)
         {
-            Lord lord = Interception.MakeEncounterLord(x.f, x.map, BEnemies(x, 3), ctx);
+            Lord lord = Interception.MakeEncounterLord(x.f, x.map, BEnemies(x, Tuning.T.warlordMinFighters), ctx);
             x.lords.Add(lord);
             return lord;
         }
@@ -666,7 +666,7 @@ namespace LivingWorld.Testing
             int swapped = Riders.StatSwapped;
             Bounty posted = BPost(x, w);
             Messages.Clear();
-            Lord lord = BEncounterLord(x, BContext(x, riderless.ID, w.id));
+            Lord lord = BEncounterLord(x, BContext(x, riderless.ID, w.id, Tuning.T.warlordMinPoints));
             BExpect("b5", w.pawn.Spawned && w.pawn.GetLord() == lord, "the rider is not in the lord on the map");
             BExpect("b5", Riders.StatSwapped == swapped + 1, $"StatSwapped {swapped} -> {Riders.StatSwapped}");
             // the message shows the name without its colour

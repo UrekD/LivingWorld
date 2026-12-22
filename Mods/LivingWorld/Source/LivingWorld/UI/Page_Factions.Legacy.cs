@@ -5,12 +5,8 @@ using Verse;
 
 namespace LivingWorld;
 
-/// <summary>
-/// The breakaway legacy on the Factions card (specs/v04-plan.md §5): a split child's retained disposition paired with the earliest recorded new town.
-/// A retained example only — never a live split or a full lineage; the lookup stops 360 world-days after the child's birth even with zero matches.
-/// One lookup per page: the world, the log (reference and Revision) and the legend list (reference, count, nextLegendId) key the cache; any move rebuilds
-/// every assigned child together, never per row. Live membership is revalidated on display, so the cache holds one result per assigned child.
-/// </summary>
+/// <summary>The breakaway legacy on the Factions card: a split child's retained disposition paired with the earliest recorded new town,
+/// a retained example only; the lookup stops 360 world-days after the child's birth and one build serves the whole page.</summary>
 public partial class Page_Factions
 {
     private const int LegacyDaysPerYear = GenDate.TicksPerYear / GenDate.TicksPerDay;
@@ -48,11 +44,8 @@ public partial class Page_Factions
         return legacyLines.GetValueOrDefault(fs.faction.loadID);
     }
 
-    /// <summary>
-    /// Builds every assigned child's example together: one pass over the log for the birth clocks (earliest retained LW_Rebellion/LW_FactionRestored by
-    /// (ticksAbs, id)), one over the legend list for the Rise boundaries of children the log never saw, one more for the retained completions. A chronicle
-    /// id never meets a legend id; the two logs only ever set each child's own clock.
-    /// </summary>
+    /// <summary>Builds every assigned child's example together: one pass over the log for the birth clocks, one over the legend
+    /// list for the Rise boundaries, and one more for the retained completions.</summary>
     private void LegacyBuild(LivingWorldComponent comp)
     {
         var birth = new Dictionary<int, (int tick, int id)>();

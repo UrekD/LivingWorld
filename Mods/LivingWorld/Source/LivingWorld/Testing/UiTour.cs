@@ -29,6 +29,16 @@ namespace LivingWorld.Testing
         private static readonly List<(string name, System.Action action)> steps = new List<(string, System.Action)>();
         private static int firstTraceStep, endTraceStep;
         private static bool waitingForRepaint, finished;
+        // Repaint-gate telemetry: an OnGUI Repaint is dispatched only inside FrameRenderer.CaptureFrame, which
+        // EngineApplication.RunLoop skips while the window presents no framebuffer (ProbeWindowPresentation).
+        private static long stepRepaints;
+        private static float stepArmedAt = -1f;
+        private static int frameAtArm = -1;
+        private static int lastOnGuiFrame = -1;
+        private static readonly float RepaintStallCeiling = float.TryParse(
+            System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_REPAINT_STALL_CEILING"),
+            out float stallCeiling) && stallCeiling > 0f ? stallCeiling : 600f;
+        private static bool windowProbeReported;
         private static object expectedTracePanel;
         private static System.Func<IReadOnlyList<string>, bool> expectedTraceRows;
         private static System.Action traceCleanup;
@@ -171,8 +181,48 @@ namespace LivingWorld.Testing
 
         private static void LegacyRepaint()
         {
-            if (waitingForRepaint && !IsTraceStep && nextFrame == null && Event.current?.type == EventType.Repaint)
+            if (Event.current?.type != EventType.Repaint) return;
+            stepRepaints++;
+            lastOnGuiFrame = Time.frameCount;
+            if (waitingForRepaint && !IsTraceStep && nextFrame == null)
                 MarkReady();
+        }
+
+        /// <summary>(hold, diagnosis): hold is true only when the host positively reports a minimized framebuffer.</summary>
+        private static (bool hold, string diagnosis) ProbeWindowPresentation()
+        {
+            try
+            {
+                var app = AccessTools.TypeByName("Waylith.EngineApplication")?.GetProperty("Instance")?.GetValue(null);
+                var context = app?.GetType().GetProperty("RenderContext")?.GetValue(app);
+                if (context == null) return (false, ""); // headless or off-host: no presentation state to diagnose
+                bool minimized = (bool)context.GetType().GetMethod("IsFramebufferMinimized", System.Type.EmptyTypes)?.Invoke(context, null);
+                return minimized
+                    ? (true, "host presents no framebuffer (RenderContext.IsFramebufferMinimized; RunLoop skips CaptureFrame)")
+                    : (false, "");
+            }
+            catch (System.Exception e)
+            {
+                if (!windowProbeReported)
+                {
+                    windowProbeReported = true;
+                    Log.Warning($"[LivingWorld:ui] repaint gate window probe failed: {e}");
+                }
+                return (false, ""); // probe error: fail at RepaintTimeout
+            }
+        }
+
+        /// <summary>True only when the host reports a minimized framebuffer and nothing has painted since the step armed.</summary>
+        internal static bool HoldsRepaintGate(bool notPresenting, long repaints) => notPresenting && repaints == 0;
+
+        private static bool repaintGateTested;
+
+        // The hold decision is pure so its cases run without a window; a regression fails the tour at once.
+        private static void RepaintGateTest()
+        {
+            MovementChecks.Require(HoldsRepaintGate(true, 0), "a starved minimized step must hold");
+            MovementChecks.Require(!HoldsRepaintGate(true, 1), "a minimized step with flowing repaints and an unmet predicate must fail, not hold");
+            MovementChecks.Require(!HoldsRepaintGate(false, 0), "a presenting step must never hold");
         }
 
         private static void MarkReady()
@@ -196,6 +246,7 @@ namespace LivingWorld.Testing
             if (finished) return;
             try
             {
+                if (!repaintGateTested) { repaintGateTested = true; RepaintGateTest(); }
                 if (digestTourGame != null && !InDigestTourGame)
                     throw new System.InvalidOperationException("The tour left the game holding the plunder fixture");
                 if (steps.Count == 0)
@@ -234,6 +285,7 @@ namespace LivingWorld.Testing
                     Log.Message("[LivingWorld:ui] manifest " + string.Join(" ", steps.Select((s, i) => $"{i}:{s.name}")));
                     DeclareSettles();
                     Log.Message(PacingLine());
+                    Log.Message($"[LivingWorld:ui] repaint gate: framebuffer probe {(AccessTools.TypeByName("Waylith.EngineApplication") == null ? "unavailable (not the Waylith host)" : "available")}, stall ceiling {RepaintStallCeiling:0.#} s");
                     if (ShotDir != null) System.IO.Directory.CreateDirectory(ShotDirFull);
                     if (GenCommandLine.TryGetCommandLineArg("livingworld-tour-register", out _))
                     {
@@ -258,8 +310,21 @@ namespace LivingWorld.Testing
                 if (ShotDir != null) PaceUpdate();
                 if (Time.realtimeSinceStartup < nextAt) return;
                 if (waitingForRepaint)
+                {
+                    (bool notPresenting, string windowDiag) = ProbeWindowPresentation();
+                    // Hold only while the host reports a minimized framebuffer and nothing has painted since arming;
+                    // flowing repaints with an unmet predicate are a real failure and time out instead.
+                    if (HoldsRepaintGate(notPresenting, stepRepaints) && Time.realtimeSinceStartup - stepArmedAt < RepaintStallCeiling)
+                    {
+                        Log.Message($"[LivingWorld:ui] {steps[step].name}: holding - {windowDiag}; held {Time.realtimeSinceStartup - stepArmedAt:0.#} s of {RepaintStallCeiling:0.#} s, frame {frameAtArm}->{Time.frameCount}");
+                        nextAt = Time.realtimeSinceStartup + RepaintTimeout;
+                        return;
+                    }
                     throw new System.TimeoutException($"No expected repaint for {steps[step].name}" +
-                        (string.IsNullOrEmpty(tourPendingReason) ? "" : $" - pending: {tourPendingReason}"));
+                        (string.IsNullOrEmpty(tourPendingReason) ? "" : $" - pending: {tourPendingReason}") +
+                        (string.IsNullOrEmpty(windowDiag) ? "" : $" - {windowDiag}") +
+                        $" - frame {frameAtArm}->{Time.frameCount}, repaints={stepRepaints}, lastRepaintFrame={lastOnGuiFrame}");
+                }
 
                 if (step + 1 == steps.Count)
                 {
@@ -277,6 +342,10 @@ namespace LivingWorld.Testing
                 CloseDiagnosticWindows();
                 waitingForRepaint = true;
                 nextAt = Time.realtimeSinceStartup + Mathf.Max(RepaintTimeout, tourRepaintGrace);
+                stepRepaints = 0;
+                stepArmedAt = Time.realtimeSinceStartup;
+                frameAtArm = Time.frameCount;
+                lastOnGuiFrame = -1;
                 Log.Message($"[LivingWorld:ui] step {step} {steps[step].name}");
             }
             catch (System.Exception e)

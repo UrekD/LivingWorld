@@ -896,6 +896,7 @@ namespace LivingWorld.Testing
             if (Fresh("O8d", false, out t, out m, out o, out before))
             {
                 Ran("O8d");
+                // The crowd replaces the roster: only fixture figures are prunable, never a figure of the world.
                 List<Figure> saved = Comp.figures;
                 var crowd = new List<Figure> { m };
                 while (crowd.Count < Figures.MaxFigures) crowd.Add(new Figure { id = Comp.NextId(), role = FigureRole.Traveller, status = FigureStatus.Active, name = "filler", visits = 100 });
@@ -905,8 +906,11 @@ namespace LivingWorld.Testing
                 {
                     Pawn extra = PawnGenerator.GeneratePawn(t.Faction.RandomPawnKind(), t.Faction);
                     Find.WorldPawns.PassToWorld(extra);
+                    var roster = new List<Figure>(crowd);
                     Figure added = Figures.Register(extra, FigureRole.Traveller, t.Town);
-                    Expect(added != null && !crowd.Contains(m), $"O8d: the list did not forget the merchant (registered {added != null})");
+                    var lost = roster.Where(f => !crowd.Contains(f)).ToList();
+                    Expect(added != null && lost.Count == 1 && ReferenceEquals(lost[0], m),
+                        $"O8d: pruning forgot {(lost.Count == 1 ? lost[0].name : lost.Count + " figures")} instead of the merchant (registered {added != null})");
                 }
                 finally
                 {
@@ -917,31 +921,62 @@ namespace LivingWorld.Testing
             }
             Fix te = PickTown(textiles);
             if (te == null) Fixture("O8e", "no further town (without a merchant yet) whose people can make textiles");
-            Figure older = te == null ? null : Merchant("O8e", te);
-            if (older != null)
+            if (te != null)
             {
-                OnMap(older);
-                older.pawn.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
-                Pawn pb = PawnGenerator.GeneratePawn(te.Faction.RandomPawnKind(), te.Faction);
-                Find.WorldPawns.PassToWorld(pb);
-                Figure newer = Figures.Register(pb, FigureRole.Merchant, te.Town);
-                if (newer == null) Fixture("O8e", "no second merchant");
-                else
+                // The crowd replaces the roster: both registrations prune the crowd, never a figure of the world.
+                List<Figure> savedRoster = Comp.figures;
+                var crowd = new List<Figure>();
+                while (crowd.Count < Figures.MaxFigures) crowd.Add(new Figure { id = Comp.NextId(), role = FigureRole.Traveller, status = FigureStatus.Active, name = "filler", visits = 100 });
+                Comp.figures = crowd;
+                Figures.ResetCache();
+                try
                 {
-                    made.Add(newer);
-                    Surplus(te, textiles);
-                    float start = Stock(te, textiles);
-                    PurchaseOrder ob = Placed("O8e", te, newer, textiles);
-                    if (ob != null)
+                    Figure older = Merchant("O8e", te);
+                    if (older != null)
                     {
-                        Ran("O8e");
-                        Leave(newer);
-                        Expect(PurchaseOrders.OriginFor(te.Faction, map) == te.Town, "O8e: with the older merchant a prisoner the newer one's order does not route its caravan");
-                        older.pawn.guest.SetGuestStatus(null);
-                        Expect(PurchaseOrders.OriginFor(te.Faction, map) == null, "O8e: with the older merchant free again the newer one's order still routes a caravan");
-                        PurchaseOrders.DailyCheck(Comp);
-                        Expect(PurchaseOrders.ById(ob.id) == null && Near(Stock(te, textiles), start, 1e-4f), $"O8e: the daily check left the newer merchant's order {(PurchaseOrders.ById(ob.id) == null ? "ended" : "open")}, stock {Stock(te, textiles) - start:+0.####;-0.####;0}");
+                        OnMap(older);
+                        older.pawn.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
+                        Pawn pb = PawnGenerator.GeneratePawn(te.Faction.RandomPawnKind(), te.Faction);
+                        Find.WorldPawns.PassToWorld(pb);
+                        // Registering into a full roster prunes it: the elder stays the town's merchant until the newer one is in.
+                        Figures.PruneProtectId = older.id;
+                        Figure newer;
+                        try { newer = Figures.Register(pb, FigureRole.Merchant, te.Town); }
+                        finally { Figures.PruneProtectId = -1; }
+                        if (newer == null) Fixture("O8e", "no second merchant");
+                        else
+                        {
+                            made.Add(newer);
+                            Surplus(te, textiles);
+                            float start = Stock(te, textiles);
+                            PurchaseOrder ob = Placed("O8e", te, newer, textiles);
+                            if (ob != null)
+                            {
+                                Ran("O8e");
+                                Leave(newer);
+                                // Park the other orders out of the live list instead of replacing it: DailyCheck ends ob
+                                // on the world's list, so the leftover check inspects the list that actually held ob.
+                                List<PurchaseOrder> liveOrders = Comp.purchaseOrders;
+                                var parked = liveOrders.Where(x => x != ob).ToList();
+                                foreach (PurchaseOrder x in parked) liveOrders.Remove(x);
+                                try
+                                {
+                                    Expect(PurchaseOrders.OriginFor(te.Faction, map) == te.Town, "O8e: with the older merchant a prisoner the newer one's order does not route its caravan");
+                                    older.pawn.guest.SetGuestStatus(null);
+                                    Expect(PurchaseOrders.OriginFor(te.Faction, map) == null, "O8e: with the older merchant free again the newer one's order still routes a caravan");
+                                    PurchaseOrders.DailyCheck(Comp);
+                                    Expect(PurchaseOrders.ById(ob.id) == null && Near(Stock(te, textiles), start, 1e-4f), $"O8e: the daily check left the newer merchant's order {(PurchaseOrders.ById(ob.id) == null ? "ended" : "open")}, stock {Stock(te, textiles) - start:+0.####;-0.####;0}");
+                                }
+                                finally { foreach (PurchaseOrder x in parked) liveOrders.Add(x); }
+                                Expect(PurchaseOrders.ById(ob.id) == null, "O8e: the ended order is reintroduced into the world's list");
+                            }
+                        }
                     }
+                }
+                finally
+                {
+                    Comp.figures = savedRoster;
+                    Figures.ResetCache();
                 }
             }
             if (Fresh("O8f", false, out t, out m, out o, out before))

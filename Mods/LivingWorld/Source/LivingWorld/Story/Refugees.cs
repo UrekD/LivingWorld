@@ -20,10 +20,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// Disasters near the colony send refugees its way: vanilla's lodger quest (Royalty, "Hospitality_Refugee"),
-    /// told as people fleeing a real town.
-    /// </summary>
+    /// <summary>Disasters near the colony send refugees its way: vanilla's lodger quest (Royalty,
+    /// "Hospitality_Refugee"), told as people fleeing a real town.</summary>
     public static class Refugees
     {
         public const float MaxRange = 18f;

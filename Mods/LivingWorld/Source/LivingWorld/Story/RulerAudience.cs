@@ -8,11 +8,8 @@ namespace LivingWorld
 {
     public enum AudienceProposal : byte { Gift, TradePact, MarchWithUs, SettleNearby }
 
-    /// <summary>
-    /// A ruler who visits comes with a proposal shaped by their goal: a trade pact (prosper), a call to march against
-    /// their enemy (conquer/avenge), leave to found a town near the colony (expand), or just a gift and friendship (hold).
-    /// Accepting is rewarded; declining costs goodwill, and the letter says how much.
-    /// </summary>
+    /// <summary>A visiting ruler's proposal follows their goal: a trade pact (prosper), a call to march against their
+    /// enemy (conquer/avenge), founding a town (expand) or a gift (hold); accepting is rewarded, declining costs goodwill.</summary>
     public static class RulerAudience
     {
         public const int DeclineGoodwill = -6;
@@ -114,10 +111,8 @@ namespace LivingWorld
                 foreach (Pawn c in map.mapPawns.FreeColonistsSpawned) c.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_HostedRuler);
         }
 
-        /// <summary>
-        /// Who in the colony cares: a colonist whose home town is the target of "march with us" objects; one whose home
-        /// belongs to a faction proposing a trade pact supports it.
-        /// </summary>
+        /// <summary>Who in the colony cares: a colonist whose home town is the target of "march with us" objects;
+        /// one whose home belongs to a trading faction supports it.</summary>
         private static string Voices(Faction f, AudienceProposal proposal, Faction enemy, Settlement target, Map map, out List<int> objectors, out List<int> supporters)
         {
             objectors = new List<int>();

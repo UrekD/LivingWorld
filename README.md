@@ -38,7 +38,7 @@ storyteller sends you comes from that world, and what you do feeds back into it.
 ## Screenshots
 
 These screenshots show Living World v0.5 in test worlds with Development mode off (the breakaway world
-icons and the bandit-camp setting are still from v0.3).
+icons are still from v0.3).
 Some events and offers were staged for the tour. Select an image to see it at full size.
 
 | | |

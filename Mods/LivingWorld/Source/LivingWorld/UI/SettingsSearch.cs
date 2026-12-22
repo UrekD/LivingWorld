@@ -6,30 +6,18 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// v0.5 5.5 (roadmap G10/G11/I13): the settings-window search, the inactive reasons and the integration note.
-    /// Display only: nothing here changes a setting, a simulation read or a save. The label index is cached by
-    /// language (every row carries its binding); the gates are the existing capability checks (<see cref="Dlc"/>,
-    /// the prerequisite settings), never reflection polling; the note reuses the cached conflict lines, so its
-    /// presence alone proves no conflict.
-    ///
-    /// Fix F2: every displayed artifact is cached per search revision + language, so a clean redraw allocates
-    /// nothing: the rows, their live formatted labels and the match set are built in one pass per (query, language,
-    /// live-values) revision; the integration note is keyed by language + the cached adapter states; the reason and
-    /// stored-choice lines are keyed by the gate fingerprint + language. The draw loop consumes these caches — no
-    /// capturing lookups run per row per draw.
-    /// </summary>
+    /// <summary>The settings-window search, the inactive reasons and the integration note: display only, with every
+    /// displayed artifact cached per search revision and language so a clean redraw allocates nothing.</summary>
     internal static class SettingsSearch
     {
         internal const int GateNone = 0, GateDlc = 1, GatePrerequisite = 2, GateSuperseded = 3;
 
-        /// <summary>One indexed row: the keyed label as the window shows it, search aliases, the setting member it
-        /// binds and (fix R5) the live formatted label the window draws now for a key whose text carries a value —
-        /// evaluated once per search revision into the snapshot, never per match.</summary>
+        /// <summary>One indexed row: the keyed label as the window shows it, search aliases, the setting member it binds and
+        /// the live formatted label, evaluated once per search revision into the snapshot.</summary>
         internal sealed record Row(string Key, string Binding, string Label, string[] Aliases, Func<string> Live = null);
 
-        /// <summary>The inventory: every searchable control of the window. The bandit-camp frequency is not a row of its
-        /// own (it draws inside the Bandit camps row) but keeps a gate entry below.</summary>
+        /// <summary>The inventory: every searchable control of the window; the bandit-camp frequency is not a row of its own
+        /// (it draws inside the Bandit camps row) but keeps a gate entry below.</summary>
         private static readonly (string Key, string Binding, string[] Aliases)[] Inventory =
         {
             ("LW_Settings_Economy", "simulateEconomy", new[] { "settlements", "food", "goods", "production" }),
@@ -43,9 +31,8 @@ namespace LivingWorld
             ("LW_Settings_BanditCamps", "banditCamps", new[] { "bandits", "pirates", "camps", "frequency" }),
             ("LW_Settings_ReclaimWars", "reclaimWars", new[] { "claims", "reclaim", "taken towns" }),
             ("LW_Settings_Expansion", "allowExpansion", new[] { "settlers", "founding", "new towns" }),
-            // Fix R5 (v0.5 review round 1): the four visible settings the index missed — drawn rows whose keys were
-            // never indexed, so they vanished under search even on an exact label match (the settings-search tour
-            // now compares the drawn controls against these keys).
+            // The four visible settings the index missed: drawn rows whose keys were never indexed vanished under search
+            // even on an exact label match; the tour compares the drawn controls against these keys.
             ("LW_Settings_Frontier", "frontierExpeditions", new[] { "expeditions", "scouts", "exploration" }),
             ("LW_Settings_FactionsLearn", "factionsLearn", new[] { "knowledge", "ages", "tech", "learn" }),
             ("LW_Settings_Parties", "worldParties", new[] { "world map", "travel", "visible" }),
@@ -78,7 +65,7 @@ namespace LivingWorld
             ("LW_Settings_DigestDays", "digestDays", new[] { "digest", "days", "summary" }),
             ("LW_Settings_ShowBorders", "overlayMode", new[] { "overlay", "heatmap", "war fronts" }),
             ("LW_Settings_MapDetail", "mapDetail", new[] { "detail", "marks", "clutter", "quiet" }),
-            // v0.5 merge (coordinator): the relation-marks row and the legend reset row are drawn under search too.
+            // The relation-marks row and the legend reset row are drawn under search too.
             ("LW_Settings_RelationMarks", "relationMarks", new[] { "relation", "friendly", "enemy", "badges", "signs", "underlines", "marks" }),
             ("LW_Settings_LegendReset", "legendDX", new[] { "legend", "position", "reset", "move" }),
             ("LW_Settings_HistoryYears", "historyYears", new[] { "history", "years", "legends", "records" }),
@@ -89,9 +76,8 @@ namespace LivingWorld
             ("LW_Settings_MerchantHours", "merchantMaxHours", new[] { "merchant", "travel time" }),
         };
 
-        // ---- Fix F2: the caches. A search revision is (query, language, live values); the gate side is keyed by the
-        // settings fields the gates read; the note by the language + the cached adapter states. All comparisons are
-        // exact (record structs, string equality, reference equality on the language identities) — no hashing.
+        // ---- The caches: a search revision is (query, language, live values); the gate side is keyed by the settings
+        // fields the gates read, the note by language and cached adapter states; all comparisons are exact.
 
         /// <summary>The live values the formatted labels and the DLC suffixes read; any change is a new revision.</summary>
         private readonly record struct LiveState(int DigestDays, int MaxParties, int PartyCount, float BanditFrequency,
@@ -174,7 +160,7 @@ namespace LivingWorld
             foreach (var (key, binding, aliases) in Inventory)
             {
                 string label = key.Translate().Resolve();
-                // The DLC rows carry the same "needs" suffix the window's grey row shows (specs/dlc.md gate).
+                // The DLC rows carry the same "needs" suffix the window's grey row shows.
                 if (key == "LW_Settings_Faiths" && !ModsConfig.IdeologyActive) label += Suffix("Ideology");
                 if (key == "LW_Settings_Xenotypes" && !ModsConfig.BiotechActive) label += Suffix("Biotech");
                 rows.Add(new Row(key, binding, label, aliases, LiveLabel(key)));
@@ -191,9 +177,8 @@ namespace LivingWorld
             return cachedRows = rows;
         }
 
-        /// <summary>Fix R5: the live, formatted label the window draws now for a row whose key text carries a value
-        /// (the digest days, the live party cap, the bandit-camp child, the formatted controls). Changing values stay
-        /// out of the language cache: the resolver runs once per search revision into the snapshot.</summary>
+        /// <summary>The live, formatted label the window draws for a row whose key text carries a value; changing values
+        /// stay out of the language cache, resolved once per search revision into the snapshot.</summary>
         private static Func<string> LiveLabel(string key) => key switch
         {
             "LW_Settings_DigestDays" => () => "LW_Settings_DigestDays".Translate(LivingWorldMod.Stored.digestDays),
@@ -211,8 +196,8 @@ namespace LivingWorld
 
         private static string Suffix(string dlc) => " (" + "LW_Settings_NeedsDlc".Translate(dlc).Resolve() + ")";
 
-        /// <summary>Fix F2: the one freshness gate for the whole match side. A clean redraw (same trimmed query,
-        /// language and live values) hits the snapshot and allocates nothing; anything else costs one rebuild pass.</summary>
+        /// <summary>The one freshness gate for the whole match side: a clean redraw (same trimmed query, language and live
+        /// values) hits the snapshot and allocates nothing; anything else costs one rebuild pass.</summary>
         private static void Refresh(string query)
         {
             query = query?.Trim();
@@ -246,10 +231,8 @@ namespace LivingWorld
             };
         }
 
-        /// <summary>Fix F4: a row matches on one of its aliases, on its live formatted text, or on its cached label
-        /// when that label carries no '{' placeholder — the '{0}' template of a formatted row is never matched against
-        /// (a search for "0" must not hit "Digest every {0} days"); a placeholder-free label (the separate camp
-        /// parent) stays matchable.</summary>
+        /// <summary>A row matches on one of its aliases, on its live formatted text, or on its cached label when that label
+        /// carries no '{' placeholder; a formatted row's '{0}' template is never matched against.</summary>
         private static bool MatchesRow(Row row, string liveText, string query)
         {
             if (query == null) return true;
@@ -275,9 +258,8 @@ namespace LivingWorld
 
         internal static string LabelOf(string key) => Find(key)?.Label;
 
-        /// <summary>The row matches when the trimmed query is empty (shown), a substring of one of the row's aliases,
-        /// of its live formatted text, or of its cached label when that label carries no '{' placeholder (fix F4).
-        /// The answer comes from the cached single match pass (fix F2).</summary>
+        /// <summary>The row matches when the trimmed query is empty, a substring of one of its aliases, of its live
+        /// formatted text, or of a placeholder-free cached label; the answer comes from the cached match pass.</summary>
         internal static bool Matches(string key, string query)
         {
             query = query?.Trim();
@@ -295,8 +277,8 @@ namespace LivingWorld
             return snapshot.Count;
         }
 
-        /// <summary>Fix F2: the keys matching the current query, from the cached single match pass — the draw loop
-        /// indexes this set instead of re-running a capturing lookup per row.</summary>
+        /// <summary>The keys matching the current query, from the cached single match pass; the draw loop indexes this set
+        /// instead of re-running a capturing lookup per row.</summary>
         internal static HashSet<string> MatchedKeys(string query)
         {
             Refresh(query);
@@ -309,9 +291,8 @@ namespace LivingWorld
         internal static (bool ideology, bool biotech, bool classic) WindowFlags() =>
             (ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
 
-        /// <summary>Which gate closes a stored option right now (one of the <c>Gate*</c> constants); 0 for an open one.
-        /// The DLC gates are <see cref="Dlc"/>'s own conditions; the prerequisite gates are the settings the subsystems
-        /// themselves check; the superseded ones are values another setting makes inert.</summary>
+        /// <summary>Which gate closes a stored option right now (one of the <c>Gate*</c> constants), 0 for an open one: the
+        /// DLC gates are <see cref="Dlc"/>'s conditions, the prerequisites the subsystems' own checks.</summary>
         internal static int Gate(string key, LivingWorldSettings s, bool ideology, bool biotech, bool classic) => key switch
         {
             "LW_Settings_Faiths" => !ideology || classic ? GateDlc : GateNone,
@@ -320,17 +301,15 @@ namespace LivingWorld
             "LW_Settings_RoadContracts" => s.roads && s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_DigestDays" => s.letterPolicy == LetterPolicy.Digest ? GateNone : GateSuperseded,
             "LW_Settings_BanditCampFrequency" => s.banditCamps ? GateNone : GateSuperseded,
-            // Fix R6: the prerequisites the subsystems themselves check (TradeRequests, PurchaseOrders, Riders/Bounties, WarDead).
+            // The prerequisites the subsystems themselves check (TradeRequests, PurchaseOrders, Riders/Bounties, WarDead).
             "LW_Settings_QuestsReadWorld" => s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_PurchaseOrders" => s.figures && s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_Bounties" => s.figures ? GateNone : GatePrerequisite,
             "LW_Settings_WarDead" => s.figures ? GateNone : GatePrerequisite,
-            // Fix N2: Abroad is inert unless PlayerDiplomacy.Enabled (Story/Abroad.cs:56), which needs diplomacy and world parties.
+            // Abroad is inert unless PlayerDiplomacy.Enabled (Story/Abroad.cs:56), which needs diplomacy and world parties.
             "LW_Settings_Abroad" => s.simulateDiplomacy && s.worldParties ? GateNone : GatePrerequisite,
-            // Fix F3: the dependent settings explain their dependency, recorded facts only — NPC visits launch through
-            // NpcVisits.GatesOpen (economy + the peaceful budget, which needs world parties; Parties/NpcVisits.cs:63-71,
-            // Parties/PartyBudget.cs:65-68), walking raids and requested caravans through Bridge.PartiesAllowed
-            // (Incidents/Bridge.cs:145-157, Incidents/RequestedTraders.cs:174), which needs world parties.
+            // The dependent settings explain their dependency from recorded facts: NPC visits launch through
+            // NpcVisits.GatesOpen, walking raids and requested caravans through Bridge.PartiesAllowed.
             "LW_Settings_NpcVisitors" => s.simulateEconomy && s.worldParties ? GateNone : GatePrerequisite,
             "LW_Settings_WarBands" => s.worldParties ? GateNone : GatePrerequisite,
             "LW_Settings_RequestedCaravansWalk" => s.worldParties ? GateNone : GatePrerequisite,
@@ -360,14 +339,14 @@ namespace LivingWorld
                     return Needs("LW_Settings_Figures");
                 case "LW_Settings_Abroad":
                     return Needs("LW_Settings_Diplomacy", "LW_Settings_Parties");
-                // Fix F3: the dependency the launches themselves check, named rows only.
+                // The dependency the launches themselves check, named rows only.
                 case "LW_Settings_NpcVisitors":
                     return Needs("LW_Settings_Economy", "LW_Settings_Parties");
                 case "LW_Settings_WarBands":
                 case "LW_Settings_RequestedCaravansWalk":
                     return Needs("LW_Settings_Parties");
                 case "LW_Settings_DigestDays":
-                    // Fix R6: show the actual policy — the digest queue is cleared under both non-digest policies.
+                    // Show the actual policy: the digest queue is cleared under both non-digest policies.
                     return Label("LW_Settings_Letters") + ": " + Label("LW_LetterPolicy_" + s.letterPolicy);
                 case "LW_Settings_BanditCampFrequency":
                     return Label("LW_Settings_BanditCamps") + ": " + Label("LW_Settings_Off");
@@ -385,8 +364,8 @@ namespace LivingWorld
 
         private static string Label(string key) => key.Translate().Resolve();
 
-        /// <summary>Fix F2: the reason and stored-choice lines for every gated key, built once per gate fingerprint +
-        /// language and reused by the draw loop (a clean redraw allocates nothing here).</summary>
+        /// <summary>The reason and stored-choice lines for every gated key, built once per gate fingerprint + language and
+        /// reused by the draw loop; a clean redraw allocates nothing here.</summary>
         private static ReasonCache EnsureReasons(LivingWorldSettings s, bool ideology, bool biotech, bool classic)
         {
             GateState state = GateNow(s, ideology, biotech, classic);
@@ -435,8 +414,8 @@ namespace LivingWorld
             return text == null ? null : text.Translate(argument).Resolve();
         }
 
-        /// <summary>What the player stored behind a closed gate (a bool row's choice, on or off — fix N4: the grey
-        /// row hides its checkbox entirely, so an OFF choice must show too); null for a non-bool row or an open gate.</summary>
+        /// <summary>What the player stored behind a closed gate (a bool row's choice, on or off; the grey row hides its
+        /// checkbox, so an OFF choice must show too); null for a non-bool row or an open gate.</summary>
         internal static string StoredChoice(string key, LivingWorldSettings s, bool ideology, bool biotech, bool classic)
         {
             ReasonCache cache = EnsureReasons(s, ideology, biotech, classic);
@@ -459,7 +438,7 @@ namespace LivingWorld
                 "LW_Settings_Bounties" => s.bounties,
                 "LW_Settings_WarDead" => s.warDead,
                 "LW_Settings_Abroad" => s.abroad,
-                // Fix F3: the dependent bool rows show their stored choice behind the closed gate like the others.
+                // The dependent bool rows show their stored choice behind the closed gate like the others.
                 "LW_Settings_NpcVisitors" => s.npcVisitors,
                 "LW_Settings_WarBands" => s.raidsAsWarBands,
                 "LW_Settings_RequestedCaravansWalk" => s.requestedCaravansWalk,
@@ -470,20 +449,16 @@ namespace LivingWorld
                 : null;
         }
 
-        /// <summary>The calm summary line: shown only when the cached conflict lines are empty (I13: presence alone
-        /// proves no conflict; a failed or present conflict check shows nothing rather than a promise). Fix N1: null
-        /// conflict lines mean the check threw, so the note stays silent. Fix R7/N5/F5: the conflict wording stays
-        /// scoped to the checks, and known adapter outcomes (cached results only, no discovery) join the line — the
-        /// complete displayed note is one string, multiline when adapter lines join; an absent or unchecked adapter
-        /// stays silent.</summary>
+        /// <summary>The calm summary line, shown only when the cached conflict lines are empty (presence alone proves no
+        /// conflict) and joined with any known adapter outcomes; null lines or an absent adapter stay silent.</summary>
         internal static string IntegrationNote(List<string> conflicts)
         {
             if (conflicts == null || conflicts.Count > 0) return null;
             return IntegrationNoteCore();
         }
 
-        /// <summary>Fix F2/F5: the note for an empty conflict check, cached by language + the cached adapter states
-        /// (the resolving getters are never read, only the cached backing fields).</summary>
+        /// <summary>The note for an empty conflict check, cached by language + the cached adapter states (the resolving
+        /// getters are never read, only the cached backing fields).</summary>
         private static string IntegrationNoteCore()
         {
             var ce = CeCompat.CachedReadiness;
@@ -503,10 +478,8 @@ namespace LivingWorld
             return integrationNote;
         }
 
-        /// <summary>Fix R7/N5: the adapter limitations already known from cached resolutions — null when none. One
-        /// line per (note key, expected, cached active?) triple whose adapter is expected and resolved NOT active; an
-        /// absent adapter, an unchecked part or a ready one adds nothing, and nothing here resolves a member (the
-        /// resolving getters are never read, only the cached backing fields).</summary>
+        /// <summary>The adapter limitations already known from cached resolutions, null when none: one line per expected
+        /// adapter resolved not active; nothing here resolves a member.</summary>
         internal static string AdapterLines(params (string NoteKey, bool Expected, bool? Active)[] adapters)
         {
             var lines = new List<string>();

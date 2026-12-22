@@ -13,9 +13,8 @@ namespace LivingWorld
     [HarmonyPatch(typeof(Corpse),nameof(Corpse.GetGizmos))]
     internal static class CourierOffers
     {
-        // A selected corpse is queried on every repaint. Keep only the last
-        // pair of commands, keyed by IDs. Check availability on each read and
-        // resolve the actual body and current visit again on click.
+        // A selected corpse is queried on every repaint: keep only the last pair of commands, keyed by IDs,
+        // check availability on each read, and resolve the body and current visit again on click.
         private static (LoadedLanguage language, int record, int corpse, int parent) last;
         private static Command_Action[] actions;
         internal static void Reset() => actions = null;

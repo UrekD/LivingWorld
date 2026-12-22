@@ -9,21 +9,19 @@ namespace LivingWorld
     /// <summary>What a followed key points at: a faction (its load id), a town (its world object id) or a figure (its figure id).</summary>
     public enum FollowKind : byte { Faction, Town, Figure }
 
-    /// <summary>A faction, town or person the player follows. The label is kept from when it was followed: the Region page shows a target that is gone.</summary>
+    /// <summary>A faction, town or person the player follows; the label is kept from when it was followed, so the Region
+    /// page shows a target that is gone.</summary>
     public class FollowKey : IExposable
     {
         public FollowKind kind;
         public int id;
         public string label;
 
-        /// <summary>
-        /// The robbery memory of a followed town (v0.4 4.4 D): one world day and the robberies of that day, ascending by day,
-        /// at most seven pairs (today and the six previous days). Written only by <see cref="Follows.NoteRobbery"/>; unfollowing
-        /// deletes the key and with it the memory.
-        /// </summary>
+        /// <summary>The robbery memory of a followed town: one world day and the robberies of that day, ascending by day, at
+        /// most seven pairs; written only by <see cref="NoteRobbery"/>, and unfollowing deletes the key with the memory.</summary>
         internal List<int> robberyDays = new List<int>(), robberyCounts = new List<int>();
 
-        /// <summary>Moves with every change of the robbery memory (the Region page rebuilds its cached line when it moves). Not saved.</summary>
+        /// <summary>Moves with every change of the robbery memory (the Region page rebuilds its cached line then); not saved.</summary>
         [Unsaved]
         internal int robberyVersion;
 
@@ -45,9 +43,8 @@ namespace LivingWorld
                     robberyDays.Clear(); // a pair list that lost its counts: discard both rather than show a wrong total
                     robberyCounts.Clear();
                 }
-                // v0.4 14: the loaded clock is not final while the vars load, so the pairs are judged against it once more in
-                // PostLoadInit (which Scribe runs for every deep-loaded exposable) and before the cap. A save that carries a
-                // pair ahead of the clock or long past the window would otherwise crowd real history out of the seven kept.
+                // The loaded clock is not final while the vars load: pairs are judged against it once more in PostLoadInit
+                // (Scribe runs it for every deep-loaded exposable), since a stale pair would crowd real history out.
                 NormalizeRobberies(int.MinValue);
             }
             else if (Scribe.mode == LoadSaveMode.PostLoadInit)
@@ -56,13 +53,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>
-        /// Drops invalid pairs, merges repeated days by summing (saturated), sorts ascending and keeps the newest seven pairs.
-        /// <paramref name="today"/> (int.MinValue: no clock to judge against) also drops the pairs outside today and the six
-        /// days before it, the window a read shows (v0.4 14). Without a clock (the vars-loading pass) the cap is skipped too:
-        /// pairs ahead of the clock carry the largest days and would survive the cap and evict legitimate ones before the
-        /// PostLoadInit pass can filter them against the loaded clock.
-        /// </summary>
+        /// <summary>Drops invalid pairs, merges repeated days (summing, saturated), sorts ascending, keeps the newest seven and
+        /// drops pairs outside <paramref name="today"/>'s window; no clock skips the cap, as ahead-of-clock pairs would evict.</summary>
         private void NormalizeRobberies(int today)
         {
             var days = new List<int>();
@@ -95,10 +87,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// The player's follow list (saved on the component): news that matches it gets a letter of its own (ChronicleLog.FollowTick) and a row
-    /// on the Region page. Matching is by ids alone, so a followed town's razing or a followed person's death is delivered too.
-    /// </summary>
+    /// <summary>The player's follow list (saved on the component): matching news gets a letter of its own and a Region-page row;
+    /// matching is by ids alone, so a followed town's razing or person's death is delivered too.</summary>
     public static class Follows
     {
         /// <summary>Counts every change of the list (the Region page rebuilds when it moves).</summary>
@@ -115,7 +105,7 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>Follows it, or stops following it. False: refused (the list is full).</summary>
+        /// <summary>Follows it, or stops following it; false: refused (the list is full).</summary>
         public static bool Toggle(FollowKind k, int id, string label)
         {
             FollowKey existing = Lookup(k, id);
@@ -133,12 +123,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>
-        /// A robbery near the colony took a traveller from <paramref name="victim"/>'s town (v0.4 4.4 D): merged into that town's
-        /// robbery memory by world day (counts saturate), today and the six previous days kept, the oldest pair evicted on write.
-        /// Only the exact live origin, still owned by the victim's faction and followed as a town then reaches here; escapes,
-        /// turned settlers and distant losses never do.
-        /// </summary>
+        /// <summary>A robbery near the colony took a traveller from <paramref name="victim"/>'s town: merged into that town's
+        /// memory by world day (counts saturate, oldest pair evicted); only the live origin still owned and followed reaches.</summary>
         internal static void NoteRobbery(WorldParty victim, int ticksAbs)
         {
             Settlement origin = victim?.OwnedOrigin;
@@ -148,7 +134,7 @@ namespace LivingWorld
             key.robberyDays ??= new List<int>();
             key.robberyCounts ??= new List<int>();
             int day = ticksAbs / GenDate.TicksPerDay;
-            // v0.4 14: a write prunes what a read would hide (expired pairs, and any pair ahead of the clock) first, so a sparse
+            // A write prunes what a read would hide (expired pairs, and any pair ahead of the clock) first, so a sparse
             // stale bucket cannot sit in the memory and evict real history on the next write.
             for (int i = key.robberyDays.Count - 1; i >= 0; i--)
                 if (key.robberyDays[i] < day - 6 || key.robberyDays[i] > day)
@@ -179,13 +165,11 @@ namespace LivingWorld
             key.robberyVersion++;
         }
 
-        /// <summary>
-        /// The robbery line of a followed town at <paramref name="ticksAbs"/> (null: nothing within today and the six previous
-        /// days): the count over the visible days and the latest visible day's date. No coordinates, camp, victim id or route.
-        /// </summary>
+        /// <summary>The robbery line of a followed town at <paramref name="ticksAbs"/> (null: nothing within today and the six
+        /// previous days): the count over the visible days and the latest visible day, no coordinates, camp, victim id or route.</summary>
         internal static string RobberyLine(FollowKey key, int ticksAbs)
         {
-            if (!LivingWorldMod.Settings.showRobberyReports) return null; // v0.4 X: display gate; the memory keeps being recorded either way
+            if (!LivingWorldMod.Settings.showRobberyReports) return null; // display gate; the memory keeps being recorded either way
             if (key?.robberyDays == null || key.robberyCounts == null) return null;
             int today = ticksAbs / GenDate.TicksPerDay;
             long total = 0;
@@ -204,10 +188,11 @@ namespace LivingWorld
             return def.Translate(key.label.Named("TOWN"), shown.Named("COUNT"), GenDate.DateFullStringAt(mid, Vector2.zero).Named("DATE")).Resolve();
         }
 
-        /// <summary>Does this entry concern something followed (its factions, its town, a person it mentions)? <paramref name="key"/> is the most specific key that does (a person, then a town, then a faction).</summary>
+        /// <summary>Whether this entry concerns something followed (its factions, its town, a person it mentions);
+        /// <paramref name="key"/> is the most specific key that does (a person, then a town, then a faction).</summary>
         public static bool Matches(ChronicleEntry e, out FollowKey key)
         {
-            // The most specific key names the letter: a person before a town before a faction (a followed town razed by a followed faction is the town's news).
+            // The most specific key names the letter: a person before a town before a faction (a razed followed town is the town's news).
             key = null;
             foreach (FollowKey f in List)
                 if (Matches(e, f) && (key == null || Specificity(f.kind) > Specificity(key.kind))) key = f;
@@ -239,7 +224,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>Where a click on the key goes when no news does: the town; a person's pawn if on a map, else their home; a faction's town nearest the colony.</summary>
+        /// <summary>Where a click on the key goes when no news does: the town; a person's pawn if on a map, else their home;
+        /// a faction's town nearest the colony.</summary>
         public static GlobalTargetInfo FallbackTarget(FollowKey f)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;

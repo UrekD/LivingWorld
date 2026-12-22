@@ -11,13 +11,14 @@ namespace LivingWorld
     [Flags]
     public enum LegendChip : byte { None = 0, Eras = 1, Peoples = 2, Wars = 4, Places = 8, Rulers = 16 }
 
-    /// <summary>What the legends list shows: kind chips (none = all), one faction (-1 = any; named as A or B), a year range, major records only.</summary>
+    /// <summary>What the legends list shows: kind chips (none = all), one faction (-1 = any; named as A or B), a year range,
+    /// major records only.</summary>
     public readonly record struct LegendFilter(LegendChip Chips, int Faction, int YearMin, int YearMax, bool Major)
     {
         public static readonly LegendFilter None = new(LegendChip.None, -1, int.MinValue, int.MaxValue, false);
     }
 
-    /// <summary>One row of the legends list: a header (a people, with how many entries it holds) or an entry (a record and its text).</summary>
+    /// <summary>One row of the legends list: a header (a people and its entry count) or an entry (a record and its text).</summary>
     public sealed class LegendRow
     {
         public bool IsHeader;
@@ -27,7 +28,8 @@ namespace LivingWorld
         public LegendRecord record;
         public string text;
         public int indent;
-        /// <summary>The faction the row is about (factionA of the record, -1: none; a Peoples header carries its people, its rows none); whether it is a live link is asked of <see cref="LegendView.LinkFor"/>.</summary>
+        /// <summary>The faction the row is about (factionA of the record, -1: none; Peoples headers carry the people, their rows
+        /// none); whether it is a live link is asked of <see cref="LegendView.LinkFor"/>.</summary>
         public int faction = -1;
         /// <summary>The name a header's link button shows.</summary>
         public string linkName;
@@ -41,10 +43,8 @@ namespace LivingWorld
             new LegendRow { record = record, text = text, indent = indent, faction = faction };
     }
 
-    /// <summary>
-    /// The world's legends as a read-only list (spec legends-page.md): modes, chips, filters, the text of every record cached per record id until the source
-    /// list changes (a different list, a new record, a cull), so filters and modes only re-select. Reads draw no RNG and change nothing in the game.
-    /// </summary>
+    /// <summary>The world's legends as a read-only list: modes, chips and filters, with each record's text cached per id until
+    /// the source list changes; reads draw no random numbers and change nothing.</summary>
     public sealed class LegendView
     {
         public const int MajorWeight = 50;
@@ -82,7 +82,8 @@ namespace LivingWorld
             _ => false,
         };
 
-        /// <summary>The chips a kind answers to (Founding, Relic and an unknown kind: none, so a chip hides them; Timeline without a chip shows them).</summary>
+        /// <summary>The chips a kind answers to (Founding, Relic and an unknown kind: none, so a chip hides them; Timeline shows
+        /// without a chip).</summary>
         public static LegendChip ChipsOf(LegendKind kind) => kind switch
         {
             LegendKind.Era or LegendKind.DarkAge or LegendKind.Collapse => LegendChip.Eras,
@@ -109,7 +110,8 @@ namespace LivingWorld
 
         private static int Newer(LegendRecord a, LegendRecord b) => Older(b, a);
 
-        /// <summary>The first and one past the last row to draw for the scroll position (offsets: the top of each row, then the total height). A binary search, no allocation.</summary>
+        /// <summary>The first and one past the last row to draw for the scroll position (offsets: the top of each row, then total
+        /// height); a binary search, no allocation.</summary>
         public static (int first, int last) VisibleRange(float[] offsets, float scrollY, float viewH)
         {
             int n = offsets == null ? 0 : offsets.Length - 1;
@@ -130,11 +132,8 @@ namespace LivingWorld
             return (lo, Math.Max(lo, a));
         }
 
-        /// <summary>
-        /// Takes the list to show; true when it differs from the last one (another list, a new or culled record), which drops the rows. The cached texts stay while it is the
-        /// same list (a record's text never changes under its id; a record replaced under a duplicate id re-renders on its own reference); a new record renders alone.
-        /// Open details are kept while their record stands in the list and dropped when it is gone.
-        /// </summary>
+        /// <summary>Takes the list to show; true when it differs from the last one, drops the rows but keeps cached texts while
+        /// the same list stands, and keeps open details while their record stands.</summary>
         public bool Sync(IReadOnlyList<LegendRecord> list, int stamp)
         {
             list ??= Array.Empty<LegendRecord>();
@@ -148,8 +147,7 @@ namespace LivingWorld
             else if (detailId >= 0)
             {
                 // Lost evidence, read off the new list before any cached index is used: the open record is gone from the list,
-                // its id is shared by two records (neither claims the open one), a restored Rise's cause id is duplicated (the
-                // cause is no longer a single record), or it no longer carries a detail.
+                // its id is shared by two records, a restored Rise's cause id is duplicated, or it carries no detail.
                 derived = null;
                 LegendRecord open = null;
                 bool shared = false;
@@ -202,7 +200,8 @@ namespace LivingWorld
             return live;
         }
 
-        /// <summary>The text of a record (<see cref="LegendRecords.Render"/>), made once per record until the list changes; a cache hit answers only for the very record that made it.</summary>
+        /// <summary>The text of a record (<see cref="LegendRecords.Render"/>), made once per record until the list changes; a
+        /// cache hit answers only for the very record that made it.</summary>
         public string TextOf(LegendRecord r)
         {
             if (texts.TryGetValue(r.id, out (LegendRecord rec, string text) cached) && ReferenceEquals(cached.rec, r)) return cached.text;
@@ -224,10 +223,12 @@ namespace LivingWorld
             public int minYear, maxYear;
             public bool hasEra;
             public readonly Dictionary<int, int> houseUntil = new Dictionary<int, int>(), eraNext = new Dictionary<int, int>();
-            /// <summary>Every record by id, indexed before any filter; an id held by more than one record maps to null (ambiguous, never matched).</summary>
+            /// <summary>Every record by id, indexed before any filter; an id held by more than one record maps to null (ambiguous,
+            /// never matched).</summary>
             public readonly Dictionary<int, LegendRecord> byId = new Dictionary<int, LegendRecord>();
             public readonly Dictionary<int, People> people = new Dictionary<int, People>();
-            /// <summary>The text of a record with its suffix (a house's span), made once per record while the source stands; keyed by the record, so a removed duplicate cannot supply it.</summary>
+            /// <summary>The text of a record with its suffix (a house's span), made once per record while the source stands; keyed
+            /// by the record, so a removed duplicate cannot supply it.</summary>
             public readonly Dictionary<LegendRecord, string> suffixed = new Dictionary<LegendRecord, string>();
             public List<(int id, string name, bool live)> factions = new List<(int, string, bool)>();
         }
@@ -290,7 +291,8 @@ namespace LivingWorld
             return derived = d;
         }
 
-        /// <summary>The rows of a mode under a filter. The same list (reference) comes back while mode, filter, collapse and source are unchanged.</summary>
+        /// <summary>The rows of a mode under a filter; the same list (reference) comes back while mode, filter, collapse and
+        /// source hold.</summary>
         public IReadOnlyList<LegendRow> Build(LegendMode mode, LegendFilter filter)
         {
             var key = (mode, filter, collapseVersion, version, detailVersion);
@@ -332,10 +334,8 @@ namespace LivingWorld
             return text;
         }
 
-        /// <summary>
-        /// The expanded detail a record carries (null: none): a restored Rise's dated fall — matched by its cause id alone, never by place, name, year or chronicle id —
-        /// or a new house's outgoing and incoming rulers. Reads only; the open one is appended after the house span.
-        /// </summary>
+        /// <summary>The expanded detail a record carries (null: none): a restored Rise's dated fall, matched by its cause id
+        /// alone, or a new house's outgoing and incoming rulers; reads only.</summary>
         internal string DetailFor(LegendRecord r) => r == null ? null : DetailFor(r, Derive());
 
         private string DetailFor(LegendRecord r, Derived d)
@@ -381,7 +381,7 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>Expands or collapses a record's detail (the list row's button); the open id clears on a world change or lost evidence.</summary>
+        /// <summary>Expands or collapses a record's detail (row button); the open id clears on a world change or lost evidence.</summary>
         public void ToggleDetail(int recordId)
         {
             detailId = detailId == recordId ? -1 : recordId;
@@ -438,7 +438,7 @@ namespace LivingWorld
             eras.Sort(Older);
             darks.Sort(Older);
             int next = 0;
-            // A dark age before the first era shown, or with no era at all, stands on its own; the others sit beneath the era they began in.
+            // A dark age before the first era shown, or none, stands on its own; the others sit beneath their starting era.
             void Dark(LegendRecord r, int indent)
             {
                 if (!d.suffixed.TryGetValue(r, out string text)) d.suffixed[r] = text = DarkAgeText(r);
@@ -471,7 +471,8 @@ namespace LivingWorld
     /// <summary>A town the colony could name: held by someone other than the people who first held it, since a year.</summary>
     public readonly record struct NowHolding(string Town, string FirstHeld, int FirstHeldId, string Owner, int SinceYear, float Distance);
 
-    /// <summary>A grievance a living faction holds against the colony (the Factions page's own gate applies): when it was first held and the latest reason.</summary>
+    /// <summary>A grievance a living faction holds against the colony (the Factions page's own gate applies): when it was first
+    /// held and the latest reason.</summary>
     public readonly record struct NowGrudge(int FactionId, string Faction, float Amount, int SinceYear, string Reason);
 
     /// <summary>What the "now" panel reads from the game state; tests build it from fixtures.</summary>
@@ -486,10 +487,8 @@ namespace LivingWorld
         public Func<LegendRecord, float> siteDistance = _ => -1f;
     }
 
-    /// <summary>
-    /// "What this means for you now": at most six lines, each a recorded fact with its year (or a state fact with the year it began). Nothing about routes,
-    /// eligibility, claims or outcomes. Built from state and records, so it can show with no legend records.
-    /// </summary>
+    /// <summary>"What this means for you now": at most six lines, each a recorded fact with its year, built from state and records;
+    /// nothing about routes, eligibility, claims or outcomes, and it can show with no legend records.</summary>
     public static class LegendNow
     {
         public const int MaxLines = 6;
@@ -567,7 +566,8 @@ namespace LivingWorld
         /// <summary>A fall's cause, from the record's own <see cref="LegendRecords.RenderDetail"/>.</summary>
         public static string FallCause(LegendRecord fall) => LegendRecords.RenderDetail(fall, Name(fall.nameA), Name(fall.nameB));
 
-        /// <summary>The panel's inputs from the live game: occupied towns, grievances the living factions hold against the colony, and a measure from the colony's map.</summary>
+        /// <summary>The panel's inputs from the live game: occupied towns, grievances the living factions hold against the colony,
+        /// and a measure from the colony's map.</summary>
         public static NowInput Gather(LivingWorldComponent comp, IReadOnlyList<LegendRecord> records)
         {
             var input = new NowInput();
@@ -606,7 +606,8 @@ namespace LivingWorld
             return input;
         }
 
-        /// <summary>What the panel's lines depend on besides the records: how many grievances live factions hold against the colony and their sum (a change in either is not a chronicle revision).</summary>
+        /// <summary>What the panel's lines depend on besides the records: how many grievances live factions hold against the colony
+        /// and their sum (a change in either is not a chronicle revision).</summary>
         public static (int count, float sum) GrudgeStamp(LivingWorldComponent comp)
         {
             int count = 0;

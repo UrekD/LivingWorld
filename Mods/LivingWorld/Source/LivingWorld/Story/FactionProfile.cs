@@ -9,7 +9,8 @@ namespace LivingWorld;
 
 internal enum ProfileSource : byte { Chronicle, Legend, War, Live }
 
-/// <summary>One line of a faction's card: where it comes from and when (year/day are the absolute in-game year and day of the year, 0 for lines without a date).</summary>
+/// <summary>One line of a faction's card: where it comes from and when (year/day are the absolute in-game year and day
+/// of the year, 0 for lines without a date).</summary>
 internal sealed class ProfileLine
 {
     internal int year, day;
@@ -19,11 +20,8 @@ internal sealed class ProfileLine
     public override string ToString() => text;
 }
 
-/// <summary>
-/// What the world has on record of a faction (specs/faction-card.md): where it came from, who ruled it, who it fights, and what it holds now. Only recorded facts, each with its
-/// date; "not recorded" otherwise. Read-only: no Rand, no ids, nothing in the component changes. Two layers: the derived one (chronicle and legends) is cached on the log and
-/// the legend list; the live one (wars, grievances, towns) is read at every build, since a battle or a grudge moves no revision.
-/// </summary>
+/// <summary>What the world has on record of a faction: only recorded facts, each dated, "not recorded" otherwise; read-only
+/// (no Rand, no ids), with a cached derived layer and a live layer read at every build since battles move no revision.</summary>
 internal sealed class FactionProfile
 {
     internal ProfileLine Origin;
@@ -124,7 +122,8 @@ internal sealed class FactionProfile
         return cache[faction.loadID] = BuildDerived(comp, faction);
     }
 
-    /// <summary>The war records the War legends are matched against, with the calendar year and window state each ends in (the clock moving can change either without a revision bump).</summary>
+    /// <summary>The war records the War legends are matched against, with the calendar year and window state each ends in
+    /// (the clock moving can change either without a revision bump).</summary>
     private static int WarSignature(LivingWorldComponent comp)
     {
         var h = new HashCode();
@@ -177,10 +176,8 @@ internal sealed class FactionProfile
         _ => false,
     };
 
-    /// <summary>
-    /// The chronicle entries and legend records that tell of the faction, ordered by time. A legend that the chronicle still tells of (same faction, kind and year and day, a ruin
-    /// also the same town) collapses to the chronicle row, one entry covering one record; a War legend whose war record is still kept (same two peoples, same year it ended) is dropped.
-    /// </summary>
+    /// <summary>The chronicle entries and legend records that tell of the faction, ordered by time; a legend the chronicle still tells of
+    /// (same faction, kind, year, day, a ruin also the town) collapses to its row; a kept War legend is dropped.</summary>
     private static List<Src> Sources(LivingWorldComponent comp, Faction faction)
     {
         int fid = faction.loadID;
@@ -291,7 +288,8 @@ internal sealed class FactionProfile
         return d;
     }
 
-    /// <summary>The origins the chronicle and the legends tell of, in the order they win; a client's is read live (its record and its id are not in either).</summary>
+    /// <summary>The origins the chronicle and the legends tell of, in the order they win; a client's is read live (its record
+    /// and its id are not in either).</summary>
     private static ProfileLine[] OriginsOf(LivingWorldComponent comp, List<Src> sources)
     {
         Src Of(Kind kind) => sources.Find(s => s.kind == kind && s.entry != null);
@@ -324,32 +322,28 @@ internal sealed class FactionProfile
 
     private static bool InWindow(War w) => w.Active || SimClock.Now - w.endTicks <= GenDate.TicksPerYear * 3;
 
-    /// <summary>The retained join entry of the war (the exact pair and the declaration it shares), when the chronicle still tells of one.</summary>
+    /// <summary>The war's retained join entry (the exact pair and the declaration it shares), when the chronicle tells of one.</summary>
     internal static ChronicleEntry FindJoinEntry(LivingWorldComponent comp, War w) =>
         w != null && w.chronicleId >= 0
             ? comp.chronicle?.entries?.Find(e => e != null && e.defName == "LW_JoinedWar" && e.causeId == w.chronicleId && w.Between(e.factionA, e.factionB))
             : null;
 
-    /// <summary>The war was joined as an ally of another: the retained join entry names it, or — with the entry pruned —
-    /// a main war of a distinct pair from the same start involving the aggressor precedes it. One predicate for the card
-    /// and the tooltip; a reversed-pair rematch after peace shares neither a distinct pair nor a start, so it is never
-    /// read as a join.</summary>
+    /// <summary>The war was joined as an ally of another: the retained join entry names the main war, or with it pruned a
+    /// distinct-pair main war from the same start precedes it; a reversed-pair rematch shares neither and is no join.</summary>
     internal static bool IsJoinWar(LivingWorldComponent comp, War w, ChronicleEntry join) =>
         w != null && w.chronicleId >= 0 && (join != null || PrecedingMainWar(comp, w) != null);
 
     internal static bool IsJoinWar(LivingWorldComponent comp, War w) => IsJoinWar(comp, w, FindJoinEntry(comp, w));
 
-    /// <summary>The main war this one joined, with the join entry pruned: the same declaration, an earlier record, a
-    /// distinct pair from the same start sharing one faction — the aggressor both wars name. A rematch shares its pair,
-    /// another cause's war shares neither, so neither can pass for a join.</summary>
+    /// <summary>The main war this one joined, with the join entry pruned: the same declaration, an earlier record, a distinct
+    /// pair from the same start sharing one faction; a rematch shares its pair and another cause's war shares neither.</summary>
     private static War PrecedingMainWar(LivingWorldComponent comp, War w) =>
         comp.wars?.Find(o => o != null && o != w && o.chronicleId == w.chronicleId && o.id < w.id && o.startTicks == w.startTicks
             && !w.Between(o.factionA, o.factionB)
             && (o.factionA == w.factionA || o.factionA == w.factionB || o.factionB == w.factionA || o.factionB == w.factionB));
 
-    /// <summary>The subject is the side an ally joined against (never the joiner): the retained join entry names the pair, and
-    /// with the entry pruned the war record itself does — a join war is recorded as <c>StartWar(ally, aggressor)</c>, so the
-    /// subject on side B is the one joined against. Nothing else is read: no entry and side A is the joiner's own card.</summary>
+    /// <summary>The subject is the side an ally joined against (never the joiner): the join entry names the pair, and with it
+    /// pruned the war record does (a join is StartWar(ally, aggressor), so side B is the one joined against).</summary>
     internal static bool JoinedAgainst(ChronicleEntry join, War w, int fid) =>
         join != null ? join.factionA != fid && join.factionB == fid : w != null && w.factionB == fid;
 
@@ -395,9 +389,8 @@ internal sealed class FactionProfile
             }
             ChronicleEntry join = JoinOf(w, joins);
             if (IsJoinWar(comp, w, join))
-                // The attacked side's card reads a join the other way: an ally joined the war against it. The retained
-                // entry says which side is which; with the entry pruned the war's own order does (a join is recorded as
-                // StartWar(ally, aggressor), so the subject on side B is the one the ally joined against).
+                // The attacked side's card reads a join the other way: an ally joined the war against it; the retained entry
+                // says which side is which, and with it pruned the war's own order does (a join is StartWar(ally, aggressor)).
                 parts.Add(JoinedAgainst(join, w, fid) ? "LW_Profile_War_JoinedAgainst".Translate().Resolve() : "LW_Profile_War_Joined".Translate().Resolve());
             Wars.Add(Line("LW_Profile_War".Translate(other, string.Join(" · ", parts)).Resolve(), ProfileSource.War));
         }

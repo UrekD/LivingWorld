@@ -11,14 +11,12 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// Dwarf Fortress "legends mode" for the world: the factions, wars, settlements, figures, the colony's deeds and the whole
-    /// chronicle, written to one self-contained web page and a plain-text twin in the save-data folder (LivingWorld/Legends).
-    /// The text is gathered into a <see cref="LegendDocument"/>; only its renderers write files, and the HTML one escapes everything.
-    /// </summary>
+    /// <summary>Dwarf Fortress "legends mode" for the world: factions, wars, settlements, figures, the colony's deeds and the
+    /// chronicle, written to a web page and a plain-text twin in the save-data folder; only the renderers write files.</summary>
     public static class LegendsExport
     {
-        /// <summary>A sim-clock stamp as absolute ticks: the sim clock runs in the past during history, so shift by the difference to the absolute one (no sign guard: history stamps are negative).</summary>
+        /// <summary>A sim-clock stamp as absolute ticks: the sim clock runs in the past during history, so shift by the difference
+        /// to the absolute one (no sign guard: history stamps are negative).</summary>
         internal static long SimToAbs(int simTicks) => (long)simTicks + SimClock.TicksAbs - SimClock.Now;
 
         public class Result
@@ -34,7 +32,8 @@ namespace LivingWorld
         /// <summary>Counters tried before giving up (one export a day, a few a day at most).</summary>
         private const int MaxCounter = 1000;
 
-        /// <summary>The Windows set on every platform, so a file copied from Linux or macOS keeps a name Windows accepts (control characters are added in <see cref="FileStem(string)"/>).</summary>
+        /// <summary>The Windows set on every platform, so a file copied from Linux or macOS keeps a name Windows accepts
+        /// (control characters are added in <see cref="FileStem(string)"/>).</summary>
         private const string InvalidNameChars = "<>:\"/\\|?*";
 
         private static readonly Regex NameMarker = new Regex("\\([\\*/][^)]*\\)");
@@ -43,13 +42,15 @@ namespace LivingWorld
 
         public static string FolderPath => Path.Combine(GenFilePaths.SaveDataFolderPath, "LivingWorld", "Legends");
 
-        /// <summary>Game text as one plain line: the colour tags letters add around names are dropped (nothing else is touched), line breaks become spaces.</summary>
+        /// <summary>Game text as one plain line: the colour tags letters add around names are dropped (nothing else is
+        /// touched), line breaks become spaces.</summary>
         public static string Plain(string s) => s == null ? "" : ColorTag.Replace(s, "").Replace("\r", "").Replace('\n', ' ').Trim();
 
         /// <summary>The world's name and today's date, the name both files share before an optional counter.</summary>
         public static string BaseName() => FileStem() + "_" + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-        /// <summary>Writes both files into <paramref name="folder"/> (default: <see cref="FolderPath"/>), never over an existing file: a counter is added to the name. A failure leaves no half-written file behind.</summary>
+        /// <summary>Writes both files into <paramref name="folder"/> (default: <see cref="FolderPath"/>), never over an existing
+        /// file (a counter joins the name); a failure leaves no half-written file behind.</summary>
         public static Result Export(string folder = null)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -87,10 +88,8 @@ namespace LivingWorld
             throw new IOException("no free file name in " + folder);
         }
 
-        /// <summary>
-        /// False only when creating the file failed because it exists (CreateNew never overwrites; it appeared meanwhile). A failure while
-        /// writing is not "exists": the half-written file this call made is deleted and the error thrown.
-        /// </summary>
+        /// <summary>False only when creating the file failed because it exists (CreateNew never overwrites); a failure while
+        /// writing deletes the half-written file and throws the error.</summary>
         private static bool TryCreate(string path, Action<TextWriter> write, Encoding encoding)
         {
             FileStream stream;
@@ -131,10 +130,8 @@ namespace LivingWorld
         /// <summary>The current world's name as a file name.</summary>
         public static string FileStem() => FileStem(Find.World?.info?.name);
 
-        /// <summary>
-        /// A world name as a file name part: no path or control characters and no spaces (the same set on every platform), no leading dot,
-        /// at most <see cref="MaxStem"/> UTF-16 units (never cut inside a surrogate pair), not a Windows device name, never empty.
-        /// </summary>
+        /// <summary>A world name as a file name part: no path or control characters and no spaces (the same set on every platform),
+        /// no leading dot, at most <see cref="MaxStem"/> UTF-16 units, not a Windows device name, never empty.</summary>
         public static string FileStem(string worldName)
         {
             var sb = new StringBuilder();
@@ -162,7 +159,8 @@ namespace LivingWorld
             return stem.Length == 0 ? "World" : stem;
         }
 
-        /// <summary>CON, PRN, AUX, NUL, COM0-9 and LPT0-9 (also with the superscript digits) before the first dot: on Windows the device, whatever the extension.</summary>
+        /// <summary>CON, PRN, AUX, NUL, COM0-9 and LPT0-9 before the first dot (also with the superscript digits): on Windows the
+        /// device, whatever the extension.</summary>
         private static bool IsDeviceName(string stem)
         {
             int dot = stem.IndexOf('.');
@@ -182,13 +180,15 @@ namespace LivingWorld
             return (d >= '0' && d <= '9') || d == '\u00B9' || d == '\u00B2' || d == '\u00B3';
         }
 
-        /// <summary>Whether the game can open a folder in the system's file browser here: vanilla (Dialog_Options, Page_ModsConfig) does it only on Windows.</summary>
+        /// <summary>Whether the game can open a folder in the system's file browser here: vanilla (Dialog_Options,
+        /// Page_ModsConfig) does it only on Windows.</summary>
         public static bool CanOpenFolder => Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
 
         /// <summary>The folder's full path, what vanilla shows on the other platforms (Dialog_MessageBox).</summary>
         public static string FullFolderPath => Path.GetFullPath(FolderPath);
 
-        /// <summary>Windows only (see <see cref="CanOpenFolder"/>), as vanilla: the path itself goes to OpenURL. Elsewhere the page shows <see cref="FullFolderPath"/>.</summary>
+        /// <summary>Windows only (see <see cref="CanOpenFolder"/>), as vanilla: the path itself goes to OpenURL; elsewhere the
+        /// page shows <see cref="FullFolderPath"/>.</summary>
         public static void OpenFolder()
         {
             Directory.CreateDirectory(FolderPath);
@@ -209,7 +209,7 @@ namespace LivingWorld
             public string anchor;
             /// <summary>The simulated settlement standing here, if any.</summary>
             public CompSettlementLife live;
-            /// <summary>A settlement that stands here but is not simulated (the player's, one not yet seeded, one the simulation skips).</summary>
+            /// <summary>A settlement that stands here but is not simulated (the player's, not yet seeded, or skipped).</summary>
             public Settlement other;
             public readonly List<ChronicleEntry> history = new List<ChronicleEntry>();
         }
@@ -242,10 +242,12 @@ namespace LivingWorld
                 longLat = Neighbourhood.Home is Map home ? Find.WorldGrid.LongLatOf(home.Tile) : Vector2.zero;
             }
 
-            /// <summary>Game text as plain text: colour tags and (*Name) markers are gone. Keyed lines are not resolved (vanilla caches every resolved string for good), their tags are only stripped.</summary>
+            /// <summary>Game text as plain text: colour tags and (*Name) markers are gone; keyed lines are not resolved (vanilla
+            /// caches every resolved string for good), their tags are only stripped.</summary>
             private static string Q(string s) => Plain(s);
 
-            /// <summary>A keyed line: the implicit TaggedString-to-string conversion would strip every &lt;...&gt; from it, the markup in game names and entries that the page must escape instead. Only the (*Name) markers go (and nothing is cached, as Resolve does).</summary>
+            /// <summary>A keyed line: the implicit TaggedString-to-string conversion would strip every &lt;...&gt; from it (the markup
+            /// the page must escape instead); only the (*Name) markers go, and nothing is cached.</summary>
             private static string Q(TaggedString s) => Plain(NameMarker.Replace(s.RawText ?? "", ""));
 
             private static string Count(string key, int count) => Q((count == 1 ? key + "_One" : key).Translate(count));
@@ -271,7 +273,8 @@ namespace LivingWorld
 
             private string DateAbs(long abs) => Q(GenDate.DateFullStringAt(abs, longLat));
 
-            /// <summary>A sim-clock time (wars, scars) as a date: the sim clock runs in the past during history, so shift by the difference to the absolute one.</summary>
+            /// <summary>A sim-clock time (wars, scars) as a date: the sim clock runs in the past during history, so shift by the
+            /// difference to the absolute one.</summary>
             private string DateSim(int simTicks) => DateAbs(SimToAbs(simTicks));
 
             private string Date(ChronicleEntry e)
@@ -292,7 +295,7 @@ namespace LivingWorld
 
             private LegendLink FactionLink(int id) => comp.FactionById(id) is Faction f ? new LegendLink { label = Q(f.Name), anchor = FactionAnchor(f.loadID) } : null;
 
-            /// <summary>The chronicle by the faction it is about (factionA), in order: indexed once instead of scanned for every faction.</summary>
+            /// <summary>The chronicle by its faction (factionA), in order: indexed once instead of scanned per faction.</summary>
             private List<ChronicleEntry> About(int loadId)
             {
                 if (byFaction == null)
@@ -449,10 +452,8 @@ namespace LivingWorld
 
             private string PlaceTitle(Place p) => p.name ?? Q("LW_Export_UnnamedPlace".Translate(p.tile.tileId));
 
-            /// <summary>
-            /// Every place with a settlement now or with settlement history (ruins keep the name the chronicle snapshotted), by tile, made once per
-            /// build. A place is a ruin only when no settlement stands there: one the simulation does not run (the player's, a new one) is not.
-            /// </summary>
+            /// <summary>Every place with a settlement now or with settlement history (ruins keep the name the chronicle snapshotted),
+            /// by tile, made once per build; a ruin is one where no settlement stands.</summary>
             private Dictionary<PlanetTile, Place> Places()
             {
                 if (places != null) return places;
@@ -485,7 +486,7 @@ namespace LivingWorld
                 return places;
             }
 
-            /// <summary>"Founded by X" from the chronicle (a ruin settled again: "Resettled by X"); null when it names nobody still known.</summary>
+            /// <summary>"Founded by X" from the chronicle (a ruin resettled: "Resettled by X"); null when it names nobody known.</summary>
             private string FoundedLine(Place p, out int factionId)
             {
                 factionId = -1;
@@ -652,7 +653,8 @@ namespace LivingWorld
                     if (!years.TryGetValue(year, out List<ChronicleEntry> list)) years[year] = list = new List<ChronicleEntry>();
                     list.Add(e);
                 }
-                // The milestones the chronicle's pruning never takes (fallen peoples, ruins, eras, collapses, risings), by year, before the year-by-year entries.
+                // The milestones the chronicle's pruning never takes (fallen peoples, ruins, eras, collapses, risings), by year,
+                // before the year-by-year entries.
                 if (comp.legends.Count > 0)
                 {
                     var records = new List<LegendRecord>(comp.legends);

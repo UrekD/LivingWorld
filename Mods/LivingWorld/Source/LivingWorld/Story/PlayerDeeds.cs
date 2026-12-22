@@ -8,10 +8,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// What the colony does to the world is remembered: destroying a settlement (vanilla assault) is chronicled, grieved
-    /// by colonists from there and avenged by its faction. Visitors bring news of their region.
-    /// </summary>
+    /// <summary>What the colony does to the world is remembered: destroying a settlement (vanilla assault) is chronicled,
+    /// grieved by colonists from there and avenged by its faction, and visitors bring news of their region.</summary>
     public static class PlayerDeeds
     {
         public static void Notify_SettlementDestroyedByPlayer(Settlement s, Faction victim, string name, PlanetTile tile)
@@ -47,11 +45,8 @@ namespace LivingWorld
             if (avenger != null && avenger != s) Revenge.Schedule(victim, avenger.ID, e.id);
         }
 
-        /// <summary>
-        /// The colony kept a town it took (it is a free town now): chronicled, felt by colonists from there, counted for an ally's war request, and
-        /// resented by the old masters, who send someone to take it back. A town that submits again is none of that (its people are not enemies of
-        /// the colony any more), and a faction left with no other town has nobody to avenge it.
-        /// </summary>
+        /// <summary>The colony kept a town it took (now free): chronicled, felt by colonists from there, counted for an ally's war
+        /// request, resented by the old masters unless it submits again; a faction with no other town has nobody to avenge it.</summary>
         public static ChronicleEntry Notify_SettlementTakenByPlayer(Settlement s, Faction old, string name, PlanetTile tile, bool resubmit)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -70,10 +65,8 @@ namespace LivingWorld
             return e;
         }
 
-        /// <summary>
-        /// The colony broke a bandit camp (Parties/Camps.cs): chronicled (it involves the player) and a deed for each of the people who fought. The loot lay on the map, the survivors went home;
-        /// a leader the band carried goes through the figure paths unchanged (Notify_LordRemoved's rider rules), nothing is posted or paid for them.
-        /// </summary>
+        /// <summary>The colony broke a bandit camp (Parties/Camps.cs): chronicled and a deed for each fighter; the loot lies
+        /// on the map, survivors go home, and a carried leader goes through the figure paths like any other.</summary>
         public static void Notify_BanditCampBroken(WorldParty band, string place, IEnumerable<Pawn> colonists)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;

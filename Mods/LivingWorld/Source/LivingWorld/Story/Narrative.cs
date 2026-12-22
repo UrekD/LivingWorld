@@ -28,9 +28,8 @@ namespace LivingWorld
             }
             if (s.famineDays == 0 && s.famineAnnounced)
         {
-            // The first zero of a real famine (v0.4 4.4 A2): consume the announcement (the prehistory reset stays) and, only for a
-            // standing active town in play, record a quiet recovery in its history. A repeated zero, a loading, a seeding, a razing
-            // and a sale record nothing; no letter, message, follow quota, digest entry or aid attribution.
+            // Only the first zero of a real famine consumes the announcement and, for a standing active town in play, records
+            // a quiet recovery; repeated zeros, loads, seeds, razes and sales record nothing and send nothing.
             s.famineAnnounced = false;
             if (!SimClock.InHistory && s.Active)
             {
@@ -66,7 +65,7 @@ namespace LivingWorld
                 Log.Record(nh, nh.text.Formatted(fs.house.Named("HOUSE"), f.Name.Named("FACTION"), leader.Name.ToStringFull.Named("NAME"), fs.pendingOldHouse.Named("OLD"),
                     fs.pendingOldGenerations.Named("GENERATIONS")).Resolve(), f);
                 LegendRecords.AddRulers(comp, LegendKind.Dynasty, f, detail: fs.house, nameB: fs.pendingOldHouse, outgoingRuler: fs.pendingOutgoing, incomingRuler: fs.pendingIncoming);
-                fs.pendingOutgoing = fs.pendingIncoming = null; // the episode is consumed, even when the record came back null (inert, no ids)
+                fs.pendingOutgoing = fs.pendingIncoming = null; // episode consumed even when the record came back null (inert, no ids)
             }
             if (succession)
             {

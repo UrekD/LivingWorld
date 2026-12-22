@@ -5,10 +5,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// The goods in a tribute payment: a town's surplus of a commodity made into things. The plan is fixed by the commodity, the payer's technology and
-    /// the value (the same thing, its default stuff, normal quality), so what is debited from the town's stock is exactly what arrives.
-    /// </summary>
+    /// <summary>The goods in a tribute payment: a town's surplus of a commodity made into things; the plan is set by the
+    /// commodity, the payer's technology and the value, so what is debited from the town's stock is exactly what arrives.</summary>
     public static class TributeGoods
     {
         public struct GoodsPlan
@@ -22,10 +20,8 @@ namespace LivingWorld
             public bool Any => def != null && count > 0;
         }
 
-        /// <summary>
-        /// The things worth at most <paramref name="value"/> silver of a commodity: of its commission goods the most advanced one the payer's technology
-        /// can make (the first listed on a tie), else the least advanced. Nothing when the value does not reach one item (or the commodity has no goods).
-        /// </summary>
+        /// <summary>The things worth at most <paramref name="value"/> silver of a commodity: the most advanced commission
+        /// good the payer's technology can make (the first listed on a tie), else the least advanced; empty if none fits.</summary>
         public static GoodsPlan Plan(CommodityDef c, float value, TechLevel tech)
         {
             var none = new GoodsPlan();

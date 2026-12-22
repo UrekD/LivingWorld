@@ -4,12 +4,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// The chunked world history's progress overlay: drawn by the mod (not the long-event spinner), covering the screen and
-    /// absorbing input while the history runs. The year counter and the bar read the loop state WorldHistory exposes
-    /// (ProgressDays/ProgressTotalDays, the same runDay/runYears the day loop advances); the title is the LW_HistoryProgress
-    /// keyed string. Closed by WorldHistory when the history ends.
-    /// </summary>
+    /// <summary>The chunked world history's progress overlay: drawn by the mod, covering the screen and absorbing input
+    /// while the history runs; the year counter and the bar read the loop state WorldHistory exposes.</summary>
     public class HistoryProgressWindow : Window
     {
         public HistoryProgressWindow()
@@ -21,7 +17,7 @@ namespace LivingWorld
             closeOnAccept = false;
             closeOnCancel = false;
             forcePause = true; // the engine's own hold on the clock: WindowStack.WindowsForcePause -> TickManager.ForcePaused,
-            // which holds even where the CurTimeSpeed setter is refused at world start (review 04)
+            // which holds even where the CurTimeSpeed setter is refused at world start
         }
 
         protected override void SetInitialSizeAndPosition()

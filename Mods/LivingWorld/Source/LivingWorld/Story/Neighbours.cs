@@ -5,10 +5,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// Friendly towns near a colony with a good name send more merchants and visitors: fame and friendship mean
-    /// traffic. The arrival runs the normal incident (so it travels as a world party) from the town that wants to come.
-    /// </summary>
+    /// <summary>Friendly towns near a colony with a good name send more merchants and visitors: fame and friendship mean
+    /// traffic, and an arrival runs the normal incident from the town that wants to come.</summary>
     public static class Neighbours
     {
         public const float Range = 20f;
@@ -52,8 +50,7 @@ namespace LivingWorld
                 bestScore = Mathf.Max(bestScore, score);
             }
             // About one extra arrival every eight weeks from a neutral neighbour, every three to four weeks from friends,
-            // every week and a half or two where the colony is famous (the 6-day gap included);
-            // a colony renowned across the world draws them more often.
+            // every week and a half or two where the colony is famous (the 6-day gap included); a renowned colony draws them more often.
             float renown = Legends.RenownFactor(comp);
             if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "life")
             {
@@ -107,10 +104,8 @@ namespace LivingWorld
             return result;
         }
 
-        /// <summary>
-        /// This town may send visitors or merchants to the colony: its faction is no enemy, its goodwill is not negative, it can send anyone (answers cached in <paramref name="able"/> by faction
-        /// when given) and it lies within <paramref name="range"/>. The daily check's own tests, in its order. Live only, no random numbers.
-        /// </summary>
+        /// <summary>This town may send visitors or merchants: no enemy faction, goodwill not negative, anyone sendable (cached in
+        /// <paramref name="able"/> when given) and within <paramref name="range"/>; the daily check's tests, in order, no RNG.</summary>
         internal static bool Eligible(CompSettlementLife s, Map home, float range, System.Collections.Generic.Dictionary<int, bool> able = null)
         {
             Faction f = s.Settlement.Faction;
@@ -122,10 +117,8 @@ namespace LivingWorld
             return Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile) <= range;
         }
 
-        /// <summary>
-        /// <see cref="Eligible(CompSettlementLife, Map, float, System.Collections.Generic.Dictionary{int, bool})"/> with the daily check's range for this colony, for the UI: the
-        /// range is read without refreshing <see cref="Neighbourhood"/>'s cache, which only the simulation may write.
-        /// </summary>
+        /// <summary><see cref="Eligible(CompSettlementLife, Map, float, System.Collections.Generic.Dictionary{int, bool})"/> with the daily
+        /// check's range for the UI; read without refreshing <see cref="Neighbourhood"/>'s cache (simulation-only).</summary>
         internal static bool Eligible(CompSettlementLife s, Map home) => Eligible(s, home, Neighbourhood.RadiusNoStore(home.Tile, Range));
 
         /// <summary>The faction has a trader caravan it may send here (vanilla's own check: trader kinds, permits, ideology).</summary>

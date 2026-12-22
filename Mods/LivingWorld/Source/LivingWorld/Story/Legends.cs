@@ -23,10 +23,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>
-    /// The colony's legend: deeds of its people (a warlord slain, a fight abroad, a captive freed) and its renown,
-    /// counted from the chronicle's entries about the colony.
-    /// </summary>
+    /// <summary>The colony's legend: deeds of its people (a warlord slain, a fight abroad, a captive freed) and its
+    /// renown, counted from the chronicle's entries about the colony.</summary>
     public static class Legends
     {
         public const int MaxDeeds = 200;

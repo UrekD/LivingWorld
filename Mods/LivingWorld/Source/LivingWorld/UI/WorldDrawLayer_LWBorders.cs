@@ -7,33 +7,16 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// The territory tint overlay: each claimed tile tinted in its faction's colour, with a stronger band along every edge where
-    /// the neighbouring tile belongs to someone else (or no one). What a source's land looks like (fill, edge, band width, and
-    /// the group that decides where bands appear) comes from the active <see cref="ITerritoryPaint"/>: the faction colour picture of
-    /// <see cref="BordersPaint"/> for the borders mode, one colour per band of a town's value in the heat modes. Vertex colours on the game's shared transparent material.
-    /// The surface is cut into fixed regions of <see cref="TilesPerRegion"/> tile ids, each with its own submeshes (more than
-    /// one only if a region would pass the 40000 vertex limit); the meshes are created once and reused. The layer keeps what
-    /// each tile looks like (group, fill, edge and band width: the owning object does not matter for drawing) for the picture it was last
-    /// told about. A new picture is diffed against that in <see cref="Notify_Published"/>: the regions of the tiles that look
-    /// different, and of their neighbours (the edge bands depend on them), are marked, and only those are rebuilt when the layer
-    /// is next drawn. The layer is marked dirty only when something visible changed, not on every revision. Everything is
-    /// rebuilt when the layer is first drawn, after <see cref="Invalidate"/> (the mode changed, the picture was dropped) and
-    /// when more than half of the regions are marked. Allocates nothing from Unity until it is first drawn. Like the
-    /// pollution layer, the vertices sit a little above the terrain (no z-fighting), the edge bands a little above the fill.
-    /// Factionless sources are not drawn.
-    /// </summary>
+    /// <summary>The territory tint overlay: each claimed tile tinted in its faction's colour, with a stronger band along every
+    /// edge where the neighbour belongs to someone else; regions are rebuilt only when their look changes.</summary>
     public class WorldDrawLayer_LWBorders : WorldDrawLayer
     {
         private const float CornerEpsilonSq = 1e-6f;
         internal const float FillLift = 0.025f, EdgeLift = 0.03f;
         private const int MaxVerticesPerSubMesh = 40000;
 
-        /// <summary>
-        /// Tile ids per region. A tile takes at most its corners plus four vertices for each side (30 for a hexagon), so a full
-        /// region can need two submeshes (61,440 vertices at worst); SubMeshWithRoom reserves a whole tile before emitting it and
-        /// keeps every submesh under MaxVerticesPerSubMesh. Fewer ids mean cheaper rebuilds, more mean fewer meshes to draw.
-        /// </summary>
+        /// <summary>Tile ids per region: a tile takes at most its corners plus four vertices for each side, so a full region can
+        /// need two submeshes; fewer ids mean cheaper rebuilds, more mean fewer meshes to draw.</summary>
         public const int TilesPerRegion = 2048;
 
         public override bool Visible =>
@@ -49,13 +32,15 @@ namespace LivingWorld
         /// <summary>The last full regeneration and the last incremental one, in ms, and how many of each there were.</summary>
         public double LastFullRegenMs, LastIncrementalRegenMs;
         public int FullRegens, IncrementalRegens;
-        /// <summary>Whether the last regeneration rebuilt everything, how many regions it rebuilt, and the cost of the last diff in <see cref="Notify_Published"/>.</summary>
+        /// <summary>Whether the last regeneration rebuilt everything, how many regions it rebuilt, and the cost of the last
+        /// diff in <see cref="Notify_Published"/>.</summary>
         public bool LastRegenFull;
         public int LastRegionsRebuilt;
         public double LastSyncMs;
         /// <summary>Vertices and triangles in all regions as of the last regeneration.</summary>
         public int LastVerts, LastTris;
-        /// <summary>Edge bands drawn along a front (a border between two factions at war), as of the last regeneration: the sum over the regions. Each tile edge on a front has a band on each side.</summary>
+        /// <summary>Edge bands drawn along fronts (borders between two factions at war) as of the last regeneration, summed
+        /// across regions; each tile edge on a front has a band on each side.</summary>
         public int LastWarEdges;
         public int SubMeshCount => subMeshes.Count;
 
@@ -74,7 +59,8 @@ namespace LivingWorld
         }
         public int RegionCount => regionCount;
 
-        /// <summary>For the metrics: how many regions are marked for rebuilding (more than half of them means a full redraw), and whether the next regeneration rebuilds everything.</summary>
+        /// <summary>For metrics: how many regions are marked for rebuilding (more than half means a full redraw), and whether
+        /// the next regeneration rebuilds everything.</summary>
         internal int DirtyRegions => dirtyRegions;
 
         internal bool NeedsFull => needFull || dirtyRegions * 2 > regionCount;
@@ -93,15 +79,16 @@ namespace LivingWorld
 
         // Created with the first regeneration.
         private int regionCount;
-        private int[] known; // per tile: visual id (see VisualId) as of the last picture the layer was told about, 0 for not drawn
-        private readonly List<int> knownTiles = new List<int>(); // the tiles whose known id is not 0, so the next diff can find those that stop being drawn
+        private int[] known; // per tile: the visual id as of the last picture, 0 for not drawn
+        private readonly List<int> knownTiles = new List<int>(); // tiles with a known id, so the next diff finds those that stop drawing
         private List<LayerSubMesh>[] regionMeshes;
         private int[] regionVerts, regionTris, regionWarEdges;
         private bool[] regionDirty;
         private int dirtyRegions;
         private bool needFull = true;
         private int syncedRevision = -1;
-        // The distinct (group, fill, edge, band width) looks of the picture, numbered from 1 (0: not drawn); a full rebuild starts the table over.
+        // The distinct (group, fill, edge, band width) looks of the picture, numbered from 1 (0: not drawn); a full rebuild
+        // starts the table over.
         private readonly Dictionary<(int group, int fill, int edge, int width), int> visualIds = new Dictionary<(int, int, int, int), int>();
         private readonly List<int> groupById = new List<int>();
         private readonly List<Color32> fillById = new List<Color32>(), edgeById = new List<Color32>();
@@ -118,10 +105,8 @@ namespace LivingWorld
             SetDirty();
         }
 
-        /// <summary>
-        /// A new picture was published: marks the regions that look different from the previous one (and with them the layer, at the
-        /// caller's hands) and returns whether anything visible changed. Before the first full draw there is nothing to compare with.
-        /// </summary>
+        /// <summary>A new picture was published: marks the regions that look different from the previous one and returns whether
+        /// anything visible changed; before the first full draw there is nothing to compare with.</summary>
         internal bool Notify_Published(TerritorySnapshot snap)
         {
             if (needFull || known == null) return true;
@@ -269,11 +254,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>
-        /// What a tile looks like: its group, its fill and edge colours as drawn (8 bits a channel including alpha, so heat modes that only
-        /// change the alpha are told apart) and its band width in hundredths. Edge bands also depend on the neighbours' groups, which the
-        /// marking of the neighbours' regions covers.
-        /// </summary>
+        /// <summary>What a tile looks like: its group, its fill and edge colours as drawn (8 bits a channel, so alpha-only heat
+        /// modes are told apart) and its band width in hundredths.</summary>
         private int VisualId(int group, Color32 fill, Color32 edge, float edgeWidth)
         {
             var key = (group, Pack(fill), Pack(edge), Mathf.RoundToInt(edgeWidth * 100f));
@@ -289,7 +271,8 @@ namespace LivingWorld
 
         private static int Pack(Color32 c) => c.r | c.g << 8 | c.b << 16 | c.a << 24;
 
-        /// <summary>For the autotest: how the tile looks as of the last picture the layer was told about (false: not drawn, or no picture yet).</summary>
+        /// <summary>For the autotest: how the tile looks as of the last picture the layer was told about (false: not drawn, or
+        /// no picture yet).</summary>
         internal bool TryGetVisual(int tile, out int group, out Color32 fill, out Color32 edge, out float edgeWidth)
         {
             int id = known != null && (uint)tile < (uint)known.Length ? known[tile] : 0;
@@ -307,11 +290,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>
-        /// For the autotest: while set, each rebuild records where in its submesh every tile's geometry starts and how many vertices it has
-        /// (the fan, then four per edge band), so the colours and band width actually written can be read back. Set it before the regeneration,
-        /// and call <see cref="DropSpans"/> when done with them.
-        /// </summary>
+        /// <summary>For the autotest: while set, each rebuild records where every tile's geometry starts in its submesh, so the
+        /// colours and band width actually written can be read back; set before the regeneration.</summary>
         internal bool RecordSpans;
         private LayerSubMesh[] spanMesh;
         private int[] spanFirst, spanCount;
@@ -325,7 +305,8 @@ namespace LivingWorld
             spanCount = null;
         }
 
-        /// <summary>For the autotest, with <see cref="RecordSpans"/>: the tile's geometry as built (false: it was not drawn in the last recording).</summary>
+        /// <summary>For the autotest, with <see cref="RecordSpans"/>: the tile's geometry as built (false: it was not drawn in
+        /// the last recording).</summary>
         internal bool TryGetSpan(int tile, out LayerSubMesh mesh, out int first, out int count)
         {
             mesh = spanMesh != null && (uint)tile < (uint)spanMesh.Length ? spanMesh[tile] : null;
@@ -350,7 +331,7 @@ namespace LivingWorld
             dirtyRegions++;
         }
 
-        /// <summary>The region's geometry from the known tile looks: its submeshes are cleared and refilled, extra ones left empty and undrawn.</summary>
+        /// <summary>Region geometry from the known tile looks: submeshes cleared and refilled, extras left empty and undrawn.</summary>
         private void RebuildRegion(int region)
         {
             List<LayerSubMesh> meshes = regionMeshes[region];
@@ -464,7 +445,8 @@ namespace LivingWorld
             buildMesh = null;
         }
 
-        /// <summary>The region's current submesh if it has room for that many more vertices, else its next one (created only when the region has used up the ones it has).</summary>
+        /// <summary>The region's current submesh if it has room for that many more vertices, else its next one (created only when
+        /// the region has used up the ones it has).</summary>
         private LayerSubMesh SubMeshWithRoom(int vertices)
         {
             if (buildMesh != null && buildMesh.verts.Count + vertices <= MaxVerticesPerSubMesh) return buildMesh;

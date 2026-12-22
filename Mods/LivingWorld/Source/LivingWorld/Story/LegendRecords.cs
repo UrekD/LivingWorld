@@ -7,10 +7,8 @@ namespace LivingWorld
 {
     public enum LegendKind : byte { Era, DarkAge, War, Dynasty, Rise, Fall, Ruin, Collapse, Founding, Relic }
 
-    /// <summary>
-    /// A milestone of the world's history, kept after the chronicle prunes its entries: typed fields only (names are snapshots, the year is the absolute
-    /// in-game year, never a tick), text is made when it is shown (<see cref="LegendRecords.Render"/>). <c>detail</c> is a short code, not prose.
-    /// </summary>
+    /// <summary>A milestone of the world's history, kept after the chronicle prunes its entries: typed fields only (names are
+    /// snapshots, the year is the absolute in-game year, never a tick), text made when shown; <c>detail</c> is a short code.</summary>
     public class LegendRecord : IExposable
     {
         public int id;
@@ -20,7 +18,8 @@ namespace LivingWorld
         public int factionA = -1, factionB = -1;
         public int tile = -1;
         public string nameA, nameB, place, detail;
-        /// <summary>The outgoing and incoming rulers of a new house (name snapshots; null: none known). Only the dynasty detail shows them.</summary>
+        /// <summary>The outgoing and incoming rulers of a new house (name snapshots; null: none known); only the dynasty
+        /// detail shows them.</summary>
         public string outgoingRuler, incomingRuler;
         /// <summary>The <see cref="LegendRecord.id"/> of the record that led to this one (-1: none).</summary>
         public int causeId = -1;
@@ -46,13 +45,16 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>Deep history's counters (only count: no RNG, nothing reads them to decide): the balance lines and the long plan's checks. A new world starts them over.</summary>
+    /// <summary>Deep history's counters (only count: no RNG, nothing reads them to decide): the balance lines and the long
+    /// plan's checks; a new world starts them over.</summary>
     public static class DeepTotals
     {
-        /// <summary>Rulers who died of age (a ruler deposed with a fallen capital is not counted), rulers whose age was written at the landing, collapses, tech losses and gains, gains that won back an age the faction had lost, restored peoples, era changes.</summary>
+        /// <summary>Rulers who died of age (a deposed ruler with a fallen capital is not counted), rulers whose age was written at
+        /// the landing, collapses, tech losses and gains, ages won back, restored peoples, era changes.</summary>
         public static int RulerDeaths, RulersAged, Collapses, TechLosses, TechGains, TechRegains, Restored, EraChanges;
 
-        /// <summary>Tech losses and regains in each century of the running history (index = year / 100, the last bucket holds the rest); the long plan asserts per century.</summary>
+        /// <summary>Tech losses and regains per century of the running history (index = year / 100, the last bucket holds
+        /// the rest); the long plan asserts per century.</summary>
         public static readonly int[] CenturyLosses = new int[6], CenturyRegains = new int[6];
 
         /// <summary>Ages each faction (by id) lost in history and has not won back yet.</summary>
@@ -86,7 +88,7 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>The legend records: added next to the chronicle entries of milestones, culled by weight, shown by <see cref="Render"/>.</summary>
+    /// <summary>The legend records: added beside the chronicle's milestones, culled by weight, shown by <see cref="Render"/>.</summary>
     public static class LegendRecords
     {
         public static int WeightOf(LegendKind kind) => kind switch
@@ -104,13 +106,13 @@ namespace LivingWorld
 
         public static int YearNow() => GenDate.Year(SimClock.TicksAbs, 0f);
 
-        /// <summary>Adds a record dated now (null when the legend records are off: the inert test run). Draws no RNG. The public CLR signature is
-        /// v0.3.1's: previously compiled callers bind it; the ruling-house pair rides the AddRulers helper below.</summary>
+        /// <summary>Adds a record dated now (null when the legend records are off: the inert test run); draws no RNG, and the
+        /// public signature stays as compiled callers bind it, the ruling-house pair riding the AddRulers helper.</summary>
         public static LegendRecord Add(LivingWorldComponent comp, LegendKind kind, Faction a = null, Faction b = null, int tile = -1, string place = null,
             string detail = null, int causeId = -1, int weight = -1, string nameA = null, string nameB = null) =>
             AddRulers(comp, kind, a, b, tile, place, detail, causeId, weight, nameA, nameB, null, null);
 
-        /// <summary>Add carries the v0.3.1 signature; the v0.4 inputs (a Dynasty record's outgoing and incoming rulers) ride here.</summary>
+        /// <summary>Add keeps the signature compiled callers bind; a Dynasty record's outgoing and incoming rulers ride here.</summary>
         public static LegendRecord AddRulers(LivingWorldComponent comp, LegendKind kind, Faction a = null, Faction b = null, int tile = -1, string place = null,
             string detail = null, int causeId = -1, int weight = -1, string nameA = null, string nameB = null, string outgoingRuler = null, string incomingRuler = null)
         {
@@ -139,10 +141,8 @@ namespace LivingWorld
             return r;
         }
 
-        /// <summary>
-        /// Brings the list down to 95% of the cap: records no other record names first, then the lowest weight, then the oldest, ties by id (a record that
-        /// a living record names stays while there is anything else to drop).
-        /// </summary>
+        /// <summary>Brings the list down to 95% of the cap: records no other record names first, then the lowest weight, then
+        /// the oldest, ties by id (a record a living record names stays while anything else can be dropped).</summary>
         internal static void Cull(List<LegendRecord> legends, int cap)
         {
             int target = Math.Max(1, cap - cap / 20);
@@ -173,7 +173,8 @@ namespace LivingWorld
             return -1;
         }
 
-        /// <summary>A ruler name for a snapshot: blank and the "?" placeholder trim to null; at most 128 UTF-16 units, never cutting a surrogate pair.</summary>
+        /// <summary>A ruler name for a snapshot: blank and the "?" placeholder trim to null; at most 128 UTF-16 units,
+        /// never cutting a surrogate pair.</summary>
         internal static string SnapName(string name)
         {
             if (string.IsNullOrWhiteSpace(name) || name == "?") return null;

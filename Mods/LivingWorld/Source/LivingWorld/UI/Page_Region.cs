@@ -8,13 +8,14 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>The pin that follows or unfollows a faction, a town or a person (vanilla's own pin textures: filled when followed).</summary>
+    /// <summary>The pin that follows or unfollows a faction, a town or a person (filled when followed).</summary>
     internal static class FollowButton
     {
         private static readonly Color Off = new Color(0.6f, 0.6f, 0.6f, 0.8f);
         private static Texture2D pin, outline;
 
-        /// <summary>Draws the pin in <paramref name="r"/> (draw it before the row's own invisible button, so its click comes first). True when it was clicked and the list changed.</summary>
+        /// <summary>Draws the pin in <paramref name="r"/>, before the row's own button so its click comes first; true when
+        /// it was clicked and the list changed.</summary>
         internal static bool Draw(Rect r, FollowKind kind, int id, string label, bool doMouseoverSound = true)
         {
             bool on = Follows.Is(kind, id);
@@ -36,11 +37,8 @@ namespace LivingWorld
             internal bool exists;
         }
 
-        /// <summary>
-        /// A followed town's quiet recovery from famine (v0.4 4.4 A2): its resolved row text, its wrapped height at the row's
-        /// width (minus the label column, plus padding), and whether it hangs under the town's row (newer than its newest news)
-        /// or stands alone. Rebuilt every draw; the text and height are cached per row (see <see cref="RecoveryKey"/>).
-        /// </summary>
+        /// <summary>A followed town's quiet recovery from famine: its resolved row text, its wrapped height, and whether
+        /// it hangs under the town's row or stands alone; cached per row (see <see cref="RecoveryKey"/>).</summary>
         private sealed class RecoveryView
         {
             internal FollowRow row;
@@ -49,11 +47,8 @@ namespace LivingWorld
             internal bool attached;
         }
 
-        /// <summary>
-        /// What a cached recovery row was built from: the row instance, the follow list's revision, the world day, the town's
-        /// identity and liveness, the saved label, the newest entry, the newest recovery tick, the robbery memory's version
-        /// (v0.4 4.4 D), the width, the font and the language. Any change rebuilds the text and the height.
-        /// </summary>
+        /// <summary>What a cached recovery row was built from: the row instance, the follow list's revision, the world day,
+        /// the town, its label and entries, the robbery memory's version, the width, font and language.</summary>
         private struct RecoveryKey : IEquatable<RecoveryKey>
         {
             internal FollowRow row;
@@ -88,7 +83,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>A followed town's robbery line (v0.4 4.4 D): its resolved text and its wrapped height at the row's width, attached under the town's row while the memory lives.</summary>
+        /// <summary>A followed town's robbery line: its resolved text and its wrapped height at the row's width, attached
+        /// under the town's row while the memory lives.</summary>
         private sealed class RobberyView
         {
             internal FollowRow row;
@@ -96,11 +92,8 @@ namespace LivingWorld
             internal float height;
         }
 
-        /// <summary>
-        /// What a cached robbery line was built from (v0.4 4.4 D): the row instance, the follow list's revision, the robbery
-        /// memory's version, the world day, the town's identity, the saved label, the width, the font, the language and the
-        /// v0.4 X display switch. Any change rebuilds the text and the height.
-        /// </summary>
+        /// <summary>What a cached robbery line was built from: the row instance, the follow list's revision, the robbery
+        /// memory's version, the world day, the town, its label, the width, font, language and display switch.</summary>
         private struct RobberyKey : IEquatable<RobberyKey>
         {
             internal FollowRow row;
@@ -149,7 +142,8 @@ namespace LivingWorld
         private int builtRevision = -1, builtFollowRevision = -1, builtDay = -1;
         private float builtAt;
         private const float HeaderHeight = 30f, HintHeight = 26f;
-        /// <summary>The open matters (capped at <see cref="LivingWorldTuningDef.regionMattersMax"/>), how many more there were, and how often they were built.</summary>
+        /// <summary>The open matters (capped at <see cref="LivingWorldTuningDef.regionMattersMax"/>), how many more there
+        /// were, and how often they were built.</summary>
         internal readonly List<Matter> matters = new List<Matter>();
         internal int mattersMore, mattersBuilds;
         private List<Matter> matterUnits = new List<Matter>();
@@ -160,7 +154,7 @@ namespace LivingWorld
         private bool aidPricing, figuresEnabled;
         private readonly List<RecoveryView> recoveries = new List<RecoveryView>();
         private readonly Dictionary<RecoveryKey, (string text, float height)> recoveryCache = new Dictionary<RecoveryKey, (string, float)>();
-        // The robbery lines of the followed towns (v0.4 4.4 D): one wrapped cached line per matching live town, no separate target.
+        // The robbery lines of the followed towns: one wrapped cached line per matching live town, no separate target.
         private readonly List<RobberyView> robberies = new List<RobberyView>();
         private readonly Dictionary<RobberyKey, (string text, float height)> robberyCache = new Dictionary<RobberyKey, (string, float)>();
         private readonly List<(int id, int town, float left, int deadline, CommodityDef good)> aidRows = new();
@@ -254,8 +248,8 @@ namespace LivingWorld
             bool wrap = Text.WordWrap;
             Text.WordWrap = true;
             Text.Font = GameFont.Small;
-            BuildRecoveries(width); // every draw, even when the log has not moved (v0.4 4.4 A2)
-            BuildRobberies(width); // and the robbery lines of the followed towns (v0.4 4.4 D)
+            BuildRecoveries(width); // every draw, even when the log has not moved
+            BuildRobberies(width); // and the robbery lines of the followed towns
             float followHeight = 0f;
             foreach (FollowRow r in followRows) followHeight += FollowRowHeight(r, width);
             float height = HeaderHeight * 3 + MattersHeight(width)
@@ -290,15 +284,15 @@ namespace LivingWorld
             {
                 FollowRow r = followRows[i];
                 float h = FollowRowHeight(r, width);
-                // v0.4 19: the base row keeps its own rectangle - its highlight, tooltip and jump - and the summaries under it
-                // are drawn outside it, so a click on a robbery or a recovery no longer jumps to the row's news target.
+                // The base row keeps its own rectangle — its highlight, tooltip and jump — and the summaries under it
+                // are drawn outside it, so their clicks do not jump to the row's news target.
                 DrawFollowed(new Rect(0f, y, view.width, 44f), r, i, HasAttachedSummary(r));
                 float ry = y + 44f;
                 if (RobberyOf(r) is { } robbery)
                 {
                     var robberyRect = new Rect(240f, ry, view.width - 250f, robbery.height);
                     Widgets.Label(robberyRect, robbery.text);
-                    // v0.4 G lane C (specs/followups.md §G3): the scoped tour observer sees every painted followup row.
+                    // The scoped tour observer sees every painted followup row.
                     if (Testing.UiTour.WatchingFollowups(this))
                         Testing.UiTour.ObserveFollowup(this, "robbery", r.key.id, robbery.text, robberyRect, rect, ref scroll);
                     ry += robbery.height;
@@ -312,11 +306,8 @@ namespace LivingWorld
                 }
                 y += h;
             }
-            // v0.4 19: a recovery older than the town's newest news is not shown at all - it stands under neither the news nor
-            // the followed section (specs/followups.md §A2: alone or newer than the news).
-            // The player's word wrap comes back before the near rows: the anniversary and followed sections above (robbery and
-            // attached recovery included) draw under the same forced wrap their labels were measured at
-            // (review 57af43c5092c F2; specs/followups.md §A2).
+            // A recovery older than the town's newest news is not shown; word wrap returns before the near rows, as the
+            // sections above drew under the same forced wrap their labels were measured at.
             Text.WordWrap = wrap;
             Header(ref y, view.width, "LW_Region_Near".Translate(Tuning.T.regionNearDays));
             if (near.Count == 0) Hint(ref y, view.width, "LW_Region_NearNone".Translate());
@@ -328,7 +319,8 @@ namespace LivingWorld
             Widgets.EndScrollView();
         }
 
-        /// <summary>What <see cref="Draw"/> does before it draws: rebuilds what the log, the follow list, the day or the hour have made stale (the lists and the matters each on their own stamps).</summary>
+        /// <summary>What <see cref="Draw"/> does before it draws: rebuilds what the log, the follow list, the day or the
+        /// hour have made stale.</summary>
         internal void Refresh(ChronicleLog log, int now, float realNow, int? ticksAbs = null)
         {
             PlanetTile home = Neighbourhood.Home?.Tile ?? PlanetTile.Invalid;
@@ -454,25 +446,24 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>v0.4 N31: the row-click body, extracted verbatim from <see cref="DrawMatter"/>'s invisible button so the
-        /// regression checks and the tour drive the real handler instead of replaying it. No behaviour change.</summary>
+        /// <summary>The row-click body, extracted from <see cref="DrawMatter"/>'s invisible button, so checks and the tour
+        /// drive the real handler.</summary>
         internal void ClickMatterTarget(Matter m, int now)
         {
-            // v0.4 4.6 C1: a Movement siege row briefly emphasises the live band it jumps to; unrelated rows jump as before.
+            // A Movement siege row briefly emphasises the live band it jumps to; unrelated rows jump plainly.
             var jumpBand = MovementOverlay.SiegeRowCurrent(m, now);
-            // v0.4 20: the deadline starts at the click, before the jump, not after it.
+            // The deadline starts at the click, before the jump.
             double real = Time.realtimeSinceStartupAsDouble;
             var snapshot = WorldDrawLayer_LWMovement.ForCurrentWorld()?.Snapshot;
-            // v0.4 20 (round 3): a siege row whose band is no longer a current siege row is stale - jumping to it
-            // would select a band that is not sieging, so the click is refused before anything moves; the refusal
-            // clears an old focus like every other click that does not arm a fresh one.
+            // A siege row whose band is not a current siege row is stale — jumping to it would select a band that is
+            // not sieging, so the click is refused and any old focus clears.
             if (m.kind == MatterKind.Siege && m.target.WorldObject is WorldParty && jumpBand == null)
             {
                 snapshot?.Highlight(null, real);
                 return;
             }
-            // v0.4 20 (round 3): the source tab is escaped only where the emphasis is actually drawn (the
-            // Movement overlay on); outside it a siege click is a plain jump and keeps the page it came from.
+            // The source tab is escaped only where the emphasis is drawn (the Movement overlay on); outside it a siege
+            // click is a plain jump.
             var source = jumpBand != null && WorldOverlay.MovementMode ? MainTabWindow_Chronicle.CaptureSourceTab() : null;
             CameraJumper.TryJumpAndSelect(m.target);
             if (jumpBand != null)
@@ -480,17 +471,14 @@ namespace LivingWorld
                 if (MovementOverlay.ArmSelected(jumpBand, jumpBand.ID, real, real + MovementOverlay.HighlightSeconds)
                     && MovementOverlay.SiegeRowCurrent(m, now) == jumpBand)
                     snapshot?.Highlight(jumpBand, real);
-                else snapshot?.Highlight(null, real); // v0.4 20 (round 3): a failed arm clears the old focus
+                else snapshot?.Highlight(null, real); // a failed arm clears the old focus
                 if (source != null) MainTabWindow_Chronicle.EscapeSourceTab(source);
             }
-            else snapshot?.Highlight(null, real); // v0.4 20 (round 3): an unrelated row clears the old focus too
+            else snapshot?.Highlight(null, real); // an unrelated row clears the old focus too
         }
 
-        /// <summary>
-        /// True when a robbery line or an attached quiet recovery hangs under the row (v0.4 4.4 A2/D). The quiet "no news yet"
-        /// label is suppressed whenever one of them exists (specs/v04-plan.md §4: "Suppress LW_Region_FollowedQuiet when either
-        /// summary exists"; specs/followups.md §A2): a followed town can carry a summary without a chronicle entry of its own.
-        /// </summary>
+        /// <summary>True when a robbery line or an attached quiet recovery hangs under the row; the quiet "no news yet"
+        /// label is suppressed whenever one of them exists.</summary>
         internal bool HasAttachedSummary(FollowRow r) => RobberyOf(r) != null || RecoveryOf(r) is { attached: true };
 
         private static void DrawFollowed(Rect row, FollowRow r, int i, bool summary)
@@ -533,11 +521,8 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>
-        /// Rebuilds the open matters when asked to (<paramref name="force"/>: the log or the follow list is another one), after the page was opened, or when the game hour or the
-        /// chronicle's <paramref name="revision"/> (a delivery, a completed request, a siege's outcome) is not the one they were built at and half a second has passed since the last
-        /// build (real time, as for the other lists). True when it rebuilt. The only matters call in <see cref="Refresh"/>.
-        /// </summary>
+        /// <summary>Rebuilds the open matters when asked to, after the page was opened, or when the hour or the
+        /// chronicle's revision changed and half a second passed; true when it rebuilt.</summary>
         internal bool RefreshMatters(int now, float realNow, bool force, int revision)
         {
             int hour = now / GenDate.TicksPerHour;
@@ -565,12 +550,8 @@ namespace LivingWorld
             mattersMore = matterUnits.Count - end;
         }
 
-        /// <summary>
-        /// The followed town of a row (null: not a town, gone, or no longer taking part in the simulation), and its quiet
-        /// recovery rows for this draw (v0.4 4.4 A2): one per followed live town with recoveries, attached under the town's row
-        /// when newer than its newest news (v0.4 19: an older one is not shown at all). The text and the measured height come
-        /// from the cache and one view per follow is reused rather than reallocated every draw (v0.4 18).
-        /// </summary>
+        /// <summary>The followed town of a row (null: not a town, gone, or out of the simulation), and its quiet recovery
+        /// rows for this draw, one per followed live town with recoveries.</summary>
         internal void BuildRecoveries(float width)
         {
             int index = 0;
@@ -621,13 +602,8 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>
-        /// The robbery line of each followed live town whose memory still reaches today and the six previous days (v0.4 4.4 D):
-        /// one wrapped cached line per town, attached under the town's row. Rebuilt every draw like the recoveries; razing or
-        /// capture ends it (the town is no longer live), unfollowing deletes the memory itself. v0.4 18: the cache is keyed on
-        /// the same absolute day the line expires on and is asked before anything is formatted, and one view per follow is
-        /// reused instead of a new one every draw.
-        /// </summary>
+        /// <summary>The robbery line of each followed live town whose memory still reaches today: one wrapped cached line
+        /// per town, attached under the town's row.</summary>
         internal void BuildRobberies(float width)
         {
             int index = 0;
@@ -646,7 +622,7 @@ namespace LivingWorld
                     width = width,
                     font = Text.Font,
                     language = LanguageDatabase.activeLanguage,
-                    display = LivingWorldMod.Settings.showRobberyReports, // v0.4 X: a switch of the display invalidates the cached line
+                    display = LivingWorldMod.Settings.showRobberyReports, // display switch invalidates the cached line
                 };
                 if (!robberyCache.TryGetValue(key, out (string text, float height) cached))
                 {
@@ -665,11 +641,8 @@ namespace LivingWorld
             if (robberies.Count > index) robberies.RemoveRange(index, robberies.Count - index);
         }
 
-        /// <summary>
-        /// The wrapped height of a followed-section label at <paramref name="width"/> (v0.4 4.4 A2/D): word wrap is forced on
-        /// for the measure and the player's setting restored after, so the cached height always matches the wrap state the
-        /// draw pass draws under (specs/followups.md §A2: local word wrap, restoring the setting; review 57af43c5092c F2).
-        /// </summary>
+        /// <summary>The wrapped height of a followed-section label at <paramref name="width"/>: word wrap is forced on for
+        /// the measure and the player's setting restored after.</summary>
         private static float WrappedLabelHeight(string text, float width)
         {
             bool wrap = Text.WordWrap;
@@ -685,11 +658,8 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>
-        /// The height of a followed row (v0.4 4.4 A2, D): the 46-point base, plus the robbery line and the wrapped quiet recovery
-        /// attached under it when one is newer than the row's newest news. Shared by the summing and the drawing pass, so the two
-        /// always agree.
-        /// </summary>
+        /// <summary>The height of a followed row: the 46-point base, plus the robbery line and the wrapped quiet recovery
+        /// attached under it; shared by the summing and the drawing pass.</summary>
         internal float FollowRowHeight(FollowRow r, float width)
         {
             float height = 46f;
@@ -704,9 +674,8 @@ namespace LivingWorld
             return LivingWorldComponent.WorldObjectById(r.key.id) as Settlement is { } st && st.GetComponent<CompSettlementLife>() is { Active: true } comp ? comp : null;
         }
 
-        /// <summary>
-        /// Rebuilds both lists: no drawing, no path search; one pass back over the last days of the chronicle and one over what is new for the followed keys.
-        /// </summary>
+        /// <summary>Rebuilds both lists: no drawing, no path search; one pass back over the last days of the chronicle
+        /// and one over what is new for the followed keys.</summary>
         internal void Rebuild(ChronicleLog log, NewsRelevance.Context context = null)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -733,10 +702,8 @@ namespace LivingWorld
             builtAt = Time.realtimeSinceStartup;
         }
 
-        /// <summary>
-        /// The newest matching entry of every followed key (an old one counts: a followed town's last news may be months old). A full pass when the
-        /// list of keys changed, the chronicle is another one or was cut back, or a newest entry was pruned; else only the entries since the last pass.
-        /// </summary>
+        /// <summary>The newest matching entry of every followed key (an old one counts); a full pass when the key list,
+        /// the chronicle or the newest entries changed, else only the entries since the last pass.</summary>
         private void UpdateNewest(ChronicleLog log, List<FollowKey> followed)
         {
             List<ChronicleEntry> entries = log.entries;
@@ -762,7 +729,7 @@ namespace LivingWorld
             while (start > 0 && entries[start - 1].id > scannedId) start--;
             for (int i = start; i < entries.Count; i++)
                 foreach (FollowKey k in followed)
-                    if (Follows.Matches(entries[i], k)) newestId[(k.kind, k.id)] = entries[i].id; // oldest first: the newest is the last to match
+                    if (Follows.Matches(entries[i], k)) newestId[(k.kind, k.id)] = entries[i].id; // oldest first, newest last
             scannedId = lastId;
         }
     }

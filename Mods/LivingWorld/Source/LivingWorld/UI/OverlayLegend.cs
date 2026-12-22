@@ -513,6 +513,10 @@ namespace LivingWorld
         /// <summary>The rows scrolled out of view above the window (tests).</summary>
         internal int Limit => limit;
         internal readonly List<string> VisibleRows = new();
+        /// <summary>Every composed row's wrapped text height against its row and its room width (tests: no row clipped).</summary>
+        internal readonly List<(string Text, float Height, float Room, float Width)> RowFits = new();
+        private readonly List<float> rowHeights = new();
+        private float measuredWidth = -1f;
 
         internal Rect Header(MovementKind kind)
         {
@@ -586,6 +590,7 @@ namespace LivingWorld
             headers.Clear();
             labels.Clear();
             details.Clear();
+            measuredWidth = -1f;
             revision = -1;
         }
 
@@ -614,6 +619,7 @@ namespace LivingWorld
         private void Compose(MovementOverlay snapshot)
         {
             items.Clear();
+            measuredWidth = -1f;
             revision = snapshot.Revision;
             selection = snapshot.SelectedIndex;
             anchoredTile = PlanetTile.Invalid;
@@ -832,6 +838,36 @@ namespace LivingWorld
 
         private static float MaxWidth() => Mathf.Max(MinWidth, UI.screenWidth - (Alert.Width + 12f) - 24f);
 
+        /// <summary>The default panel width: the screen-share cap, half the screen less the alerts column and a margin.</summary>
+        internal float DefaultWidth(float right) =>
+            Mathf.Min(MaxWidth(), Mathf.Min(350f, UI.screenWidth * .5f - right - 48f));
+
+        /// <summary>The painted height of every composed row at a panel width: one line unless the text wraps taller.</summary>
+        private void MeasureRows(float width)
+        {
+            if (measuredWidth == width && rowHeights.Count == items.Count) return;
+            var font = Text.Font;
+            var wrap = Text.WordWrap;
+            try
+            {
+                Text.Font = GameFont.Tiny;
+                Text.WordWrap = true; // CalcHeight honours the current flag; the rows paint wrapped
+                rowHeights.Clear();
+                RowFits.Clear();
+                foreach (var item in items)
+                {
+                    float inset = item.Header || item.Jump || item.Icon ? 26 : 5;
+                    float room = width - 20f - inset - 14f;
+                    float height = Text.CalcHeight(item.Text, room);
+                    float rowH = Mathf.Max(Line, Mathf.Ceil(height));
+                    rowHeights.Add(rowH);
+                    RowFits.Add((item.Text, height, rowH, room));
+                }
+            }
+            finally { (Text.Font, Text.WordWrap) = (font, wrap); }
+            measuredWidth = width;
+        }
+
         /// <summary>The smallest sensible panel: the fixed rows (title, hint, the dev toggle), the collapse row and one item row.</summary>
         private float MinHeight() => ((dev ? 3 : 2) + 2) * Line + 16f;
 
@@ -898,19 +934,24 @@ namespace LivingWorld
             // postfix. Keep the entire conditions/letters/alerts column clear.
             const float right = Alert.Width + 12f, bottom = 164f, padding = 16f;
             LivingWorldSettings s = LivingWorldMod.Stored;
-            // v0.5: a player-set height replaces the reserved column's fit; the collapse rule below is unchanged.
+            // A player-set height replaces the reserved column's fit; the collapse rule below is unchanged.
             int userH = s.legendH > 0 ? Mathf.Clamp(s.legendH, Mathf.CeilToInt(MinHeight()), UI.screenHeight) : 0;
-            int space = userH > 0
-                ? Mathf.Max(1, Mathf.FloorToInt((userH - padding) / Line) - (dev ? 3 : 2))
-                : Mathf.Max(1, Mathf.FloorToInt((UI.screenHeight - top - bottom - padding) / Line) - (dev ? 3 : 2));
-            // A13 + fix 31: the collapse is offered only while composed rows measurably exceed the reserved column,
-            // and a collapse that no longer clips clears itself — the expand control can never vanish with zero rows.
-            int visible = Layout(items.Count, space);
-            limit = Mathf.Max(0, items.Count - visible);
-            Offset = Mathf.Clamp(Offset, 0, limit);
-            float width = s.legendW > 0 ? Mathf.Clamp(s.legendW, MinWidth, MaxWidth())
-                : Mathf.Min(350f, UI.screenWidth * .5f - right - 48f);
-            float height = userH > 0 ? userH : (visible + (dev ? 3 : 2) + (collapseButton ? 1 : 0)) * Line + padding;
+            float width = s.legendW > 0 ? Mathf.Clamp(s.legendW, MinWidth, MaxWidth()) : DefaultWidth(right);
+            // ClampToScreen narrows the panel below the screen width; measure the rows under that painted width.
+            MeasureRows(Mathf.Min(width, UI.screenWidth));
+            float availH = (userH > 0 ? userH : UI.screenHeight - top - bottom) - padding;
+            int fixedRows = dev ? 3 : 2;
+            float totalH = 0f;
+            foreach (float h in rowHeights) totalH += h;
+            // The collapse is offered only while the composed rows measurably exceed the reserved column, and a
+            // collapse that no longer clips clears itself.
+            collapseButton = totalH > availH - fixedRows * Line;
+            if (!collapseButton) collapsed = false;
+            float budget = availH - (fixedRows + (collapseButton ? 1 : 0)) * Line;
+            (int visible, float paintedH) = PaintWindow(budget);
+            float fit = (fixedRows + (collapseButton ? 1 : 0)) * Line + paintedH + padding;
+            // A saved height cannot clip the painted rows: one that alone exceeds the budget grows the panel past it.
+            float height = userH > 0 ? Mathf.Max(userH, fit) : fit;
             // v0.5: the saved offset moves the panel off its default anchor, clamped to the screen every frame.
             Panel = OverlayLegend.ClampToScreen(new Rect(UI.screenWidth - width - right + s.legendDX, top + s.legendDY, width, height));
             DragHandle = new Rect(Panel.x, Panel.y, Panel.width, Line);
@@ -921,15 +962,37 @@ namespace LivingWorld
             PaintWidgets(snapshot, visible, false);
         }
 
-        /// <summary>The collapse decision of Draw, extracted so the shrink-to-fit rule is testable (fix 31): offer
-        /// the button only while composed rows exceed the reserved column; clear a collapse that no longer clips, so
-        /// the expand control cannot disappear while visible rows remain zero.</summary>
+        /// <summary>The count-based collapse seam pinned by the in-game legend-shrink case; Draw's pixel walk
+        /// owns the live collapse decision.</summary>
         internal int Layout(int itemCount, int space)
         {
             collapseButton = itemCount > space;
             if (!collapseButton) collapsed = false;
             int rowSpace = collapseButton ? space - 1 : space;
             return collapsed ? 0 : Mathf.Min(itemCount, rowSpace);
+        }
+
+        /// <summary>The pixel walk: rows painted from Offset within budget; only an overflowing list scrolls, and
+        /// the largest offset keeps every row from it to the end inside the budget.</summary>
+        internal (int Visible, float PaintedH) PaintWindow(float budget)
+        {
+            int visible = 0;
+            float paintedH = 0f;
+            // Offset clamps before the walk, so the painted rows, the panel fit and the scrollbar read one window.
+            int last = items.Count;
+            float tail = 0f;
+            while (last > 0 && tail + rowHeights[last - 1] <= budget) { tail += rowHeights[--last]; }
+            limit = items.Count > 0 ? Mathf.Min(last, items.Count - 1) : 0;
+            Offset = Mathf.Clamp(Offset, 0, limit);
+            if (!collapsed)
+                for (int i = Offset; i < items.Count && paintedH + rowHeights[i] <= budget; i++)
+                {
+                    paintedH += rowHeights[i];
+                    visible++;
+                }
+            // One row shows even when it alone exceeds the budget, rather than an empty panel with only the collapse row.
+            if (!collapsed && visible == 0 && items.Count > 0) { visible = 1; paintedH = rowHeights[Offset]; }
+            return (visible, paintedH);
         }
 
         // The performance tour repeats the same widget calls with the already composed rows.
@@ -989,9 +1052,12 @@ namespace LivingWorld
                     rect.y += Line;
                 }
                 float start = rect.y;
-                for (int i = Offset; i < Offset + visible; i++, rect.y += Line)
+                Text.WordWrap = true; // only the item rows wrap; the fixed rows above stay single-line
+                for (int i = Offset; i < Offset + visible; i++)
                 {
                     var item = items[i];
+                    float rowH = rowHeights[i];
+                    rect.height = rowH;
                     if (!repeat)
                     {
                         tooltips.Add(!item.Jump ? null : !item.Debug ? jump :
@@ -1013,16 +1079,22 @@ namespace LivingWorld
                     }
                     GUI.color = item.Debug ? new Color(1f, .76f, .94f) : Color.white;
                     float inset = item.Header || item.Jump || item.Icon ? 26 : 5;
-                    Widgets.Label(new Rect(rect.x + inset, rect.y, rect.width - inset - 14, Line), item.Text);
+                    float room = rect.width - inset - 14;
+                    Widgets.Label(new Rect(rect.x + inset, rect.y, room, rowH), item.Text);
                     if (item.Header || item.Jump || item.Cycle)
-                        Widgets.Label(new Rect(rect.xMax - 14, rect.y, 14, Line), item.Header ? expanded == item.Kind ? "−" : "+" : "›");
+                        Widgets.Label(new Rect(rect.xMax - 14, rect.y, 14, rowH), item.Header ? expanded == item.Kind ? "−" : "+" : "›");
                     if (item.Jump && hover) TooltipHandler.TipRegion(rect, tooltips[i - Offset]);
                     GUI.color = Color.white;
+                    rect.y += rowH;
                 }
                 if (limit > 0)
                 {
-                    float ratio = visible * Line / items.Count;
-                    Widgets.DrawBoxSolid(new Rect(Panel.xMax - 6, start + Offset * ratio, 3, visible * ratio), Color.gray);
+                    float totalH = 0f, offsetPx = 0f, visH = 0f;
+                    for (int i = 0; i < items.Count; i++) totalH += rowHeights[i];
+                    for (int i = 0; i < Offset; i++) offsetPx += rowHeights[i];
+                    for (int i = Offset; i < Offset + visible; i++) visH += rowHeights[i];
+                    float scale = totalH > 0f ? (Panel.yMax - start - GripSize) / totalH : 0f;
+                    Widgets.DrawBoxSolid(new Rect(Panel.xMax - 6, start + offsetPx * scale, 3, visH * scale), Color.gray);
                 }
                 // v0.5: the affordances — a corner bracket to resize and dots beside the title to move.
                 var grip = new Color(1f, 1f, 1f, .4f);

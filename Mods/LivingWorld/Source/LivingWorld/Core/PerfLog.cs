@@ -204,6 +204,13 @@ namespace LivingWorld
             lock (registrationLock) WriteDay(comp);
         }
 
+        /// <summary>Drains the counters once at shutdown: the windowed tour holds the clock, so no day ever arrives and
+        /// the day line would never be written; this writes the same line the next day would have.</summary>
+        public static void DumpFinal()
+        {
+            lock (registrationLock) WriteDay(null);
+        }
+
         private static void WriteDay(LivingWorldComponent comp)
         {
             if (!Enabled) return;
@@ -242,7 +249,7 @@ namespace LivingWorld
                     line.Append(System.DateTime.Now.ToString("HH:mm:ss")).Append(',').Append(tick).Append(',').Append(GenDate.DaysPassed).Append(',')
                         .Append(Find.TickManager.CurTimeSpeed).Append(',').Append(lastTick < 0 ? "" : realSeconds.ToString("F1")).Append(',')
                         .Append(avgTick).Append(',').Append(avgFrame).Append(',')
-                        .Append(comp.lastDailyMs.ToString("F1")).Append(',').Append(WorldParty.All.Count).Append(',').Append(Find.Maps.Count).Append(',').Append(pawns)
+                        .Append(comp == null ? "0.0" : comp.lastDailyMs.ToString("F1")).Append(',').Append(WorldParty.All.Count).Append(',').Append(Find.Maps.Count).Append(',').Append(pawns)
                         .Append(totals).Append('\n');
                     File.AppendAllText(filePath, line.ToString());
                 }

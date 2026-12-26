@@ -1617,7 +1617,7 @@ namespace LivingWorld.Testing
                 string[] rows = File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>();
                 WChk(name, rows.Any(r => r.Contains("LivingWorld.Bridge.ExecuteDeferred(LivingWorld.WorldParty,LivingWorld.ContextKind,RimWorld.IncidentWorker,LivingWorld.DeferredOutcome&,System.Boolean&)")
                     && r.Contains("\"deferred\"") && r.Contains("prepared|installed")), "the exact five-parameter deferred body was not bound");
-                WChk(name, rows.Any(r => r.Contains("world-draw") && r.Contains("prepared|installed")), "the installer missed the render boundary");
+                WChk(name, rows.Any(r => r.Contains("world-draw") && r.Contains("prepared|installed")), "the recorder could not hook WorldRenderer.DrawWorldLayers: " + (string.Join(" | ", rows.Where(r => r.Contains("world-draw")).Take(3)) is { Length: > 0 } told ? told : "no row names it") + ". If only the L40 (an older game) says so and the PC passes, the host cannot wrap that method: judge it on the PC. If the PC says so too, the method has another name or arguments now: RuntimeCompatProbe.cs, Phase(typeof(WorldRenderer), ...)");
                 foreach (string boundary in new[] { "live-daily-call", "save-serializer", "save-body", "save-call" })
                     WChk(name, rows.Any(r => r.Contains("\"" + boundary + "\"") && r.Contains("\"installed\"")),
                         "the installer missed the " + boundary + " boundary");

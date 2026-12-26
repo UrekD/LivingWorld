@@ -30,12 +30,12 @@ namespace LivingWorld
 
         public bool Active => !ended;
 
-        internal string DurationText(int throughTick)
+        internal string DurationText(int throughTick, bool shortForm = true)
         {
             long ticks = (long)throughTick - startTicks;
             return ticks > int.MaxValue
                 ? "LW_Wars_LongDuration".Translate(ticks / GenDate.TicksPerYear).Resolve()
-                : ((int)ticks).ToStringTicksToPeriod(allowSeconds: false, shortForm: true);
+                : ((int)ticks).ToStringTicksToPeriod(allowSeconds: false, shortForm: shortForm);
         }
 
         public bool Involves(int factionId) => factionA == factionId || factionB == factionId;

@@ -81,10 +81,11 @@ namespace LivingWorld
 
         /// <summary>
         /// Only ordinary faction kinds split or arrive anew: humanlike, visible, settling the planet's surface, no fixed name,
-        /// no royal titles (the Empire). Not "required at game start": that excluded every outlander faction.
+        /// no royal titles (the Empire), not everyone's enemy (pirates: a split starts a war, and theirs could never end).
+        /// Not "required at game start": that excluded every outlander faction.
         /// </summary>
         public static bool CanSplit(FactionDef def) =>
-            def.humanlikeFaction && !def.isPlayer && !def.hidden && def.fixedName == null && def.settlementGenerationWeight > 0f && !def.HasRoyalTitles
+            def.humanlikeFaction && !def.isPlayer && !def.hidden && (!def.permanentEnemy || Tuning.Inert) && def.fixedName == null && def.settlementGenerationWeight > 0f && !def.HasRoyalTitles
             && (def.layerWhitelist.NullOrEmpty() || def.layerWhitelist.Contains(PlanetLayerDefOf.Surface)) && (def.layerBlacklist == null || !def.layerBlacklist.Contains(PlanetLayerDefOf.Surface));
 
         /// <summary>A town breaks away under a rival claimant (contested succession); the war carries the given cause. A deposed
@@ -100,7 +101,9 @@ namespace LivingWorld
         {
             Faction f;
             using (FactionNaming.Scope(def))
+            using (HistoryPeople.WorldsFaithsOnly())
                 f = FactionGenerator.NewGeneratedFaction(Find.WorldGrid.Surface, new FactionGeneratorParms(def, IdeoParms(def), hidden: true));
+            HistoryPeople.Notify_RulerMade(f);
             FactionNaming.EnsureUnique(f);
             // A hidden faction reuses a registered ideo (vanilla's pick does not look at the removal queue): the one it got is held now.
             Faiths.Claim(f.ideos?.PrimaryIdeo);
@@ -167,7 +170,19 @@ namespace LivingWorld
             LegendRecords.Add(comp, LegendKind.Rise, rebels, fallen ?? parent, town.Tile.tileId, townName, fallen != null ? "restored" : "split", causeId: fallen != null ? LegendRecords.FallOf(comp, fallen.loadID) : -1);
             War w = Diplomacy.StartWar(comp, rebels, parent, cause ?? "LW_WarCause_Rebellion".Translate().Resolve(), ancient: false, announce: false);
             w.chronicleId = e.id;
+            if (!Tuning.Inert) InheritWars(comp, rebels, parent);
             LWLog.Message($"rebellion: {townName} of {parent.Name} became {rebels.Name}");
+        }
+
+        /// <summary>The enemies the rebels took over are at war with them from the first day, with the reason told (the daily reconciliation would not know it).</summary>
+        private static void InheritWars(LivingWorldComponent comp, Faction rebels, Faction parent)
+        {
+            foreach (FactionState fs in comp.livingStates)
+            {
+                Faction other = fs.faction;
+                if (other == rebels || other == parent || !Diplomacy.Diplomatic(other) || !rebels.HostileTo(other) || !parent.HostileTo(other)) continue;
+                Diplomacy.StartWar(comp, other, rebels, "LW_WarCause_Inherited".Translate(parent.Name).Resolve(), ancient: false, announce: true, neutral: true);
+            }
         }
     }
 }

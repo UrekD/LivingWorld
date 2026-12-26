@@ -17,7 +17,7 @@ namespace LivingWorld.Testing
         private static int cases, skipped, fixtures;
         private static Dictionary<int, List<string>> beforeSave;
         private static readonly HashSet<string> completed = new();
-        private static readonly string[] FixtureNames = { "Origins", "Leaders", "Enemies", "WarList", "LegendRows", "Purity", "CauseRegression", "UiFlow" };
+        private static readonly string[] FixtureNames = { "Origins", "Leaders", "Enemies", "WarList", "LegendRows", "KnownPeople", "Purity", "CauseRegression", "UiFlow" };
         private static bool reloadCompared;
         private const int Id0 = 20000;
         /// <summary>Fewer cases than this means a fixture was skipped or a case did not run.</summary>
@@ -98,6 +98,7 @@ namespace LivingWorld.Testing
             var live = Live(comp);
             if (!Precondition(live.Count >= 3, $"the world has {live.Count} live factions, the fixtures need 3")) return;
             var saved = (comp.chronicle, comp.wars, comp.legends, comp.nextLegendId, comp.tributaries, comp.clientFactionIds);
+            var savedFigures = comp.figures;
             var fs = comp.ExistingStateFor(live[0]);
             var savedGrievances = fs?.grievances.ToList();
             try
@@ -105,7 +106,7 @@ namespace LivingWorld.Testing
                 RealWorld(comp, live);
                 Faction s = live[0], b = live[1], c = live[2];
                 foreach (Action<LivingWorldComponent, Faction, Faction, Faction> fixture in new Action<LivingWorldComponent, Faction, Faction, Faction>[]
-                    { Origins, Leaders, Enemies, WarList, LegendRows, Purity, CauseRegression, UiFlow })
+                    { Origins, Leaders, Enemies, WarList, LegendRows, KnownPeople, Purity, CauseRegression, UiFlow })
                 {
                     fixtures++;
                     comp.chronicle = new ChronicleLog();
@@ -113,6 +114,7 @@ namespace LivingWorld.Testing
                     comp.legends = new List<LegendRecord>();
                     comp.tributaries = new List<TributaryRecord>();
                     comp.clientFactionIds = new List<int>();
+                    comp.figures = new List<Figure>();
                     fs?.grievances.Clear();
                     try
                     {
@@ -128,6 +130,7 @@ namespace LivingWorld.Testing
             finally
             {
                 (comp.chronicle, comp.wars, comp.legends, comp.nextLegendId, comp.tributaries, comp.clientFactionIds) = saved;
+                comp.figures = savedFigures;
                 if (fs != null)
                 {
                     fs.grievances.Clear();
@@ -375,7 +378,7 @@ namespace LivingWorld.Testing
         {
             const int declB = Id0 + 100, declC = Id0 + 101;
             string window = "active, or ended within three years";
-            Expect(Card(comp, s).Enemy == "No wars on record", "no war records did not give 'No wars on record'");
+            Expect(Card(comp, s).Enemy?.text == "No wars on record", "no war records did not give 'No wars on record'");
 
             // B: two wars (3 + 0 battles), two towns (one captured, one reclaimed, both of the war's cause). C: one war, 5 battles, one razed town. B wins on towns, not on battles.
             comp.wars.AddRange(new[]
@@ -385,7 +388,7 @@ namespace LivingWorld.Testing
             Log_(comp.chronicle,
                 E(1, "LW_SettlementCaptured", b, s, "B captured Ashford from S.", 20, declB), E(2, "LW_SettlementReclaimed", b, s, "B reclaimed Dunmoor from S.", 19, declB),
                 E(3, "LW_SettlementRazed", c, s, "C razed Pell.", 18, declC));
-            string text = Card(comp, s).Enemy;
+            string text = Card(comp, s).Enemy?.text;
             Expect(text.Contains(b.Name) && text.Contains("fought 3 battles in 2 wars and lost 2 towns"), $"enemy line reads '{text}'");
             Expect(text.Contains(window), "the enemy line does not state its window");
             Expect(!text.Contains("Grudge") && !text.Contains("grudge"), "a grudge appeared with no live grievance");
@@ -394,10 +397,10 @@ namespace LivingWorld.Testing
 
             // Razed counts for C: with towns equal, the battles decide.
             Log_(comp.chronicle, E(4, "LW_SettlementRazed", c, s, "C razed Quay.", 17, declC));
-            text = Card(comp, s).Enemy;
+            text = Card(comp, s).Enemy?.text;
             Expect(text.Contains(c.Name) && text.Contains("fought 5 battles in 1 war and lost 2 towns"), $"B and C tied on towns (2 each), C has more battles, but the enemy line reads '{text}'");
             Log_(comp.chronicle, E(5, "LW_SettlementRazed", c, s, "C razed Ford.", 16, declC));
-            text = Card(comp, s).Enemy;
+            text = Card(comp, s).Enemy?.text;
             Expect(text.Contains(c.Name) && text.Contains("fought 5 battles in 1 war and lost 3 towns"), $"three razed towns of C did not make it the enemy: '{text}'");
 
             // A war-less capture (cause -1) and a war with no declaration (-1, an ancient feud) must not match each other.
@@ -405,7 +408,7 @@ namespace LivingWorld.Testing
             comp.wars.Clear();
             comp.wars.Add(WarOf(4, s, b, -1, battles: 1, ancient: true));
             Log_(comp.chronicle, E(6, "LW_SettlementCaptured", c, s, "C captured Ashford (no war on record).", 20, -1));
-            text = Card(comp, s).Enemy;
+            text = Card(comp, s).Enemy?.text;
             Expect(text.Contains(b.Name) && text.Contains("fought 1 battle in 1 war and lost 0 towns"), $"a causeless capture was counted for a war without a declaration: '{text}'");
             Expect(Card(comp, s).Towns?.Contains("1 town") == true, "the causeless capture is missing from the towns-on-record measure");
 
@@ -414,7 +417,7 @@ namespace LivingWorld.Testing
             comp.wars.Clear();
             comp.wars.AddRange(new[] { WarOf(5, b, s, declB, battles: 2), WarOf(6, c, s, declB, battles: 0, cause: "An alliance with B") });
             Log_(comp.chronicle, E(7, "LW_SettlementCaptured", b, s, "B captured Ashford from S.", 20, declB));
-            text = Card(comp, s).Enemy;
+            text = Card(comp, s).Enemy?.text;
             Expect(text.Contains(b.Name) && text.Contains("lost 1 town."), $"a join war doubled the count of a town: '{text}'");
             Expect(FactionProfile.IsJoinWar(comp, comp.wars[1]) && !FactionProfile.IsJoinWar(comp, comp.wars[0]), "the join war is not told from the main war");
 
@@ -425,7 +428,7 @@ namespace LivingWorld.Testing
                 comp.wars.Clear();
                 var pair = new[] { WarOf(7, s, c, -1, battles: 2), WarOf(8, s, b, -1, battles: 2) };
                 foreach (int i in order) comp.wars.Add(pair[i]);
-                Expect(Card(comp, s).Enemy.Contains("enemy: " + (b.loadID < c.loadID ? b : c).Name), $"the tie-break is not the lowest id (order {order[0]}{order[1]}): '{Card(comp, s).Enemy}'");
+                Expect(Card(comp, s).Enemy?.text.Contains("enemy: " + (b.loadID < c.loadID ? b : c).Name) == true, $"the tie-break is not the lowest id (order {order[0]}{order[1]}): '{Card(comp, s).Enemy?.text}'");
             }
 
             // A loss against an opponent whose war the card omits does not make a foremost enemy, whatever the shared declaration.
@@ -433,19 +436,19 @@ namespace LivingWorld.Testing
             comp.wars.Clear();
             comp.wars.AddRange(new[] { WarOf(20, s, b, declB, battles: 1, ended: true, endedDaysAgo: 400, startedDaysAgo: 460), WarOf(21, s, c, declB, battles: 2) });
             Log_(comp.chronicle, E(20, "LW_SettlementCaptured", b, s, "B captured Ashford from S.", 20, declB));
-            text = Card(comp, s).Enemy;
+            text = Card(comp, s).Enemy?.text;
             Expect(text.Contains(c.Name) && text.Contains("lost 0 towns"), $"a retained loss against a pruned opponent made an enemy of its side: '{text}'");
             // An unrelated rematch does not lend its presence to the pruned pair's declaration either.
             comp.wars.Clear();
             comp.wars.AddRange(new[] { WarOf(22, s, b, declB + 50, battles: 1), WarOf(23, s, c, declB, battles: 2) });
             Log_(comp.chronicle, E(21, "LW_SettlementCaptured", b, s, "B captured Ashford from S.", 20, declB));
-            text = Card(comp, s).Enemy;
+            text = Card(comp, s).Enemy?.text;
             Expect(text.Contains("lost 0 towns"), $"a rematch made the pruned pair's loss count: '{text}'");
             // A same-pair capture without a declaration counts for no war.
             comp.wars.Clear();
             comp.wars.AddRange(new[] { WarOf(24, s, b, -1, battles: 1, ancient: true), WarOf(25, s, c, declC, battles: 1) });
             Log_(comp.chronicle, E(22, "LW_SettlementCaptured", b, s, "B captured Ashford in the old feud.", 20, -1));
-            text = Card(comp, s).Enemy;
+            text = Card(comp, s).Enemy?.text;
             Expect(text.Contains("lost 0 towns"), $"a causeless same-pair capture was counted: '{text}'");
 
             // "Now" only for a grudge of 5 or more, with its reason.
@@ -455,9 +458,9 @@ namespace LivingWorld.Testing
             comp.wars.Add(WarOf(9, s, b, -1, battles: 1));
             var grievance = new Grievance { otherFactionId = b.loadID, amount = 4.9f, reason = "plundered Oakhold", sinceTicks = SimClock.Now };
             fs.grievances.Add(grievance);
-            Expect(!Card(comp, s).Enemy.Contains("Oakhold"), "a grudge below 5 was shown");
+            Expect(Card(comp, s).Enemy?.text.Contains("Oakhold") != true, "a grudge below 5 was shown");
             grievance.amount = 5f;
-            Expect(Card(comp, s).Enemy.EndsWith("Now it holds a grudge against " + b.Name + " (plundered Oakhold)."), $"a grudge of 5 reads '{Card(comp, s).Enemy}'");
+            Expect(Card(comp, s).Enemy?.text.EndsWith("Now it holds a grudge against " + b.Name + " (plundered Oakhold).") == true, $"a grudge of 5 reads '{Card(comp, s).Enemy?.text}'");
             fs.grievances.Clear();
         }
 
@@ -662,7 +665,7 @@ namespace LivingWorld.Testing
             Expect(Card(comp, s).Towns == "LW_Profile_TownsLost".Translate("0 towns", "2 towns").Resolve(), $"two ruins read '{Card(comp, s).Towns}'");
             Log_(comp.chronicle, E(1, "LW_SettlementRazed", b, s, "B razed Ashford.", 30, place: "Ashford"));
             Expect(Card(comp, s).Towns == "LW_Profile_TownsLost".Translate("1 town", "1 town").Resolve(), $"a ruin the chronicle also tells of was counted twice: '{Card(comp, s).Towns}'");
-            Expect(Card(comp, s).Enemy == "LW_Profile_NoWars".Translate().Resolve(), "ruins made an enemy");
+            Expect(Card(comp, s).Enemy?.text == "LW_Profile_NoWars".Translate().Resolve(), "ruins made an enemy");
             Expect(Card(comp, s).Legends.Count == 0, "a ruin is a legend row of its own");
 
             // A fall is shown.
@@ -672,6 +675,81 @@ namespace LivingWorld.Testing
             AddLegend(comp, Legend(5, LegendKind.Era, y, d, s));
             AddLegend(comp, Legend(6, LegendKind.Collapse, y, d, s));
             Expect(Card(comp, s).Legends.Count == 1, "a legend of a kind the card does not read was shown");
+        }
+
+        private static void KnownPeople(LivingWorldComponent comp, Faction s, Faction b, Faction c)
+        {
+            Expect(Card(comp, s).People.Count == 0, "an empty figure list gave known people");
+            Pawn rulerPawn = s.leader;
+            if (!Precondition(rulerPawn != null && rulerPawn.Faction == s && !rulerPawn.Dead && !rulerPawn.Destroyed, "the subject faction has no living ruler pawn")) return;
+            // Alive needs a live pawn; a generated one is kept off the random state by its own generation.
+            var live = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, s, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            if (!Precondition(live != null && !live.Dead && !live.Destroyed, "the generated pawn is not alive")) return;
+            Figure Made(string name, int id, FigureRole role, int lastVisit = -1, int visits = 0, bool renowned = false,
+                FigureStatus status = FigureStatus.Active, Pawn pawn = null)
+            {
+                var f = new Figure { id = id, name = name, role = role, factionId = s.loadID, status = status,
+                    homeName = "Hollowfall", lastColonyVisitAbs = lastVisit, visits = visits, pawn = pawn };
+                comp.figures.Add(f);
+                return f;
+            }
+            var roster = comp.figures;
+            var unchanged = WarHistoryChecks.CaptureReadState(comp);
+            int revision = comp.chronicle.Revision;
+            try
+            {
+                comp.figures = new List<Figure>();
+                // The ruler is never listed again, whoever holds the pawn; a foreigner and the gone are not the faction's.
+                Made(rulerPawn.Name.ToStringFull, Id0 + 900, FigureRole.Traveller, pawn: rulerPawn);
+                var foreign = Made("Someone Else", Id0 + 901, FigureRole.Merchant, 100); foreign.factionId = b.loadID;
+                Made("Gone Away", Id0 + 902, FigureRole.Traveller, 60, status: FigureStatus.Gone);
+                Expect(Card(comp, s).People.Count == 0, "the ruler, a foreigner or the gone were listed");
+
+                // Colony visitors first (most recently first), then the renowned; at most six plus a count line.
+                Made("Old Trader", Id0 + 910, FigureRole.Merchant, At(99f), visits: 1, pawn: live);
+                var newTrader = Made("New Trader", Id0 + 911, FigureRole.Merchant, At(99.5f), visits: 3, pawn: live);
+                var famous = Made("Famous One", Id0 + 912, FigureRole.Warlord, -1, renowned: true, pawn: live);
+                Made("Plain Guy", Id0 + 913, FigureRole.Traveller, -1, pawn: live);
+                var p = Card(comp, s);
+                var names = p.People.Select(l => l.targetName).ToList();
+                Expect(names.SequenceEqual(new[] { "New Trader", "Old Trader", "Famous One", "Plain Guy" }),
+                    $"known people are out of order: {string.Join(" | ", names)}");
+                Expect(p.People.All(l => l.target == ProfileTargetKind.Person) && p.People.All(l => l.source == ProfileSource.Live),
+                    "a known-people line lost its link target or source");
+                Expect(p.People.Select(l => l.targetId).SequenceEqual(new[] { Id0 + 911, Id0 + 910, Id0 + 912, Id0 + 913 }),
+                    "a known-people line points at another figure");
+                string visit = ", " + "LW_Profile_Known_Visit".Translate(FactionProfile.DateAt(At(99.5f))).Resolve();
+                Expect(p.People[0].text == "LW_Profile_Known".Translate("New Trader", newTrader.RoleLabel.CapitalizeFirst(), visit).Resolve(),
+                    $"a visited figure reads '{p.People[0].text}'");
+                Expect(p.People[2].text == "LW_Profile_Known".Translate("Famous One", famous.RoleLabel.CapitalizeFirst(), "").Resolve(),
+                    $"an unvisited figure reads '{p.People[2].text}'");
+                Expect(p.Rendered().Contains(p.People[0].text) && Dialog_FactionProfile.Sections(p).Any(x => x.head == "LW_Profile_Head_KnownPeople".Translate().Resolve()),
+                    "the known-people section is missing from the card");
+
+                // Six at most, then "and {0} more"; a single person reads as one and says nothing more.
+                for (int i = 0; i < 8; i++) Made("Person " + i, Id0 + 920 + i, FigureRole.Traveller, At(i), visits: 1, pawn: live);
+                p = Card(comp, s);
+                Expect(p.People.Count == 7 && p.People.Take(6).All(l => l.target == ProfileTargetKind.Person),
+                    $"more than six known people were listed ({p.People.Count} lines)");
+                Expect(p.People[6].text == "LW_Profile_Known_More".Translate(6).Resolve() && p.People[6].target == ProfileTargetKind.None,
+                    $"the more line reads '{(p.People.Count > 6 ? p.People[6].text : "")}'");
+                comp.figures.Clear();
+                Made("Only One", Id0 + 930, FigureRole.Merchant, At(1), pawn: live);
+                p = Card(comp, s);
+                Expect(p.People.Count == 1 && !p.Rendered().Contains("more"), $"one known person reads '{string.Join(" | ", p.People.Select(l => l.text))}'");
+
+                // The card closes the section when the figures go.
+                comp.figures.Clear();
+                Expect(Card(comp, s).People.Count == 0 && !Dialog_FactionProfile.Sections(Card(comp, s)).Any(x => x.head == "LW_Profile_Head_KnownPeople".Translate().Resolve()),
+                    "the known-people section stayed with nobody left");
+            }
+            finally
+            {
+                comp.figures = roster;
+                Expect(comp.figures.Count == roster.Count, "the figure roster was not restored");
+            }
+            Expect(unchanged(), "reading the known people changed live state");
+            Expect(comp.chronicle.Revision == revision, "reading the known people moved the chronicle revision");
         }
 
         private static void Purity(LivingWorldComponent comp, Faction s, Faction b, Faction c)
@@ -703,9 +781,9 @@ namespace LivingWorld.Testing
             var fs = comp.ExistingStateFor(s);
             if (fs != null)
             {
-                string enemyBefore = Card(comp, s).Enemy;
+                string enemyBefore = Card(comp, s).Enemy?.text;
                 fs.grievances.Add(new Grievance { otherFactionId = b.loadID, amount = 9f, reason = "plundered Oakhold", sinceTicks = SimClock.Now });
-                Expect(Card(comp, s).Enemy != enemyBefore && Card(comp, s).Enemy.Contains("Oakhold"), "a grievance did not show on the next read");
+                Expect(Card(comp, s).Enemy?.text != enemyBefore && Card(comp, s).Enemy?.text.Contains("Oakhold") == true, "a grievance did not show on the next read");
                 fs.grievances.Clear();
             }
             Expect(FactionProfile.DerivedBuilds == builds, "the live layer rebuilt the derived one");
@@ -879,12 +957,12 @@ namespace LivingWorld.Testing
             var factionsPage = pages?.OfType<Page_Factions>().FirstOrDefault();
             var warsPage = pages?.OfType<Page_Wars>().FirstOrDefault();
             if (!Precondition(tab != null && factionsPage != null && warsPage != null, "the chronicle tab has no Factions or Wars page")) return;
-            var rowBody = new Rect(0f, 0f, 930f, 620f);
+            var allCards = new Rect(0f, 0f, 930f, 100000f); // the page draws only the cards in view
             comp.wars.Add(WarOf(60, s, b, -1, battles: 1));
             string profileLabel = "LW_Profile_Button".Translate().Resolve();
             using (var spy = new UiTour.ProfileGuiSpy())
             {
-                spy.Render(() => factionsPage.Draw(rowBody));
+                spy.Render(() => factionsPage.Draw(allCards));
                 Rect? profRect = spy.ButtonAfter(profileLabel, s.Name);
                 if (!Precondition(profRect != null, "the Factions row drew no Profile button for the subject")) return;
                 // The relation text and the DLC rows still lay out around the buttons: no multi-line row text overlaps a button.
@@ -901,7 +979,7 @@ namespace LivingWorld.Testing
                     if (Dlc.Xenotypes && Peoples.FactionLine(fs) is string peoples)
                         Expect(spy.Events.Any(e => e.kind == "label" && e.text == peoples), "the peoples row is missing from the Factions page");
                 }
-                spy.ClickAt(profRect.Value, () => factionsPage.Draw(rowBody));
+                spy.ClickAt(profRect.Value, () => factionsPage.Draw(allCards));
                 var opened = Find.WindowStack.Windows.OfType<Dialog_FactionProfile>().ToList();
                 Expect(opened.Count == 1, $"{opened.Count} cards opened by the row's Profile button");
                 // The opened card is the subject's: defeating the faction closes the open card on the next repaint.
@@ -916,7 +994,7 @@ namespace LivingWorld.Testing
                 try
                 {
                     LivingWorldMod.Settings.simulateDiplomacy = false;
-                    spy.Render(() => factionsPage.Draw(rowBody));
+                    spy.Render(() => factionsPage.Draw(allCards));
                     string dipLabel = "LW_Dipl_Button".Translate().Resolve();
                     Expect(spy.Events.All(e => e.kind != "button" || e.text != dipLabel), "the Diplomacy button showed with the diplomacy off");
                     Expect(spy.ButtonAfter(profileLabel, s.Name) != null, "the Profile button vanished with the diplomacy off");

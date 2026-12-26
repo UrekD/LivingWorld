@@ -65,8 +65,7 @@ namespace LivingWorld
             return e;
         }
 
-        /// <summary>The colony broke a bandit camp (Parties/Camps.cs): chronicled and a deed for each fighter; the loot lies
-        /// on the map, survivors go home, and a carried leader goes through the figure paths like any other.</summary>
+        /// <summary>The colony broke a bandit camp (Parties/Camps.cs): chronicled, and one deed naming the fighters.</summary>
         public static void Notify_BanditCampBroken(WorldParty band, string place, IEnumerable<Pawn> colonists)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -76,7 +75,7 @@ namespace LivingWorld
                 Faction.OfPlayer, band.Faction, tile: band.Tile, involvesPlayer: true, silent: true);
             if (colonists == null) return;
             string text = "LW_Camp_Deed".Translate(place.Named("PLACE")).Resolve();
-            foreach (Pawn p in colonists) Legends.Add(p, text);
+            Legends.AddEvent(colonists, text);
         }
 
         /// <summary>A group from a settlement arrived: they tell what happened lately around their home.</summary>
@@ -98,7 +97,7 @@ namespace LivingWorld
             }
             if (news.Count == 0) return;
             // One line: the message stack does not make room for multi-line messages.
-            Messages.Message("LW_NewsFromVisitors".Translate(home.Label).Resolve() + " " + news[0], home, MessageTypeDefOf.NeutralEvent);
+            MessageLines.Send("LW_NewsFromVisitors".Translate(home.Label).Resolve() + " " + news[0], home, MessageTypeDefOf.NeutralEvent);
         }
     }
 

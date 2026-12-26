@@ -360,7 +360,7 @@ namespace LivingWorld.Testing
             Job job = visitor.CurJob;
             Thing target = visitor.mindState.enemyTarget;
             Faction enemy = Find.FactionManager.AllFactionsListForReading.First(f => !f.IsPlayer && f.HostileTo(visitor.Faction));
-            Pawn threat = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, enemy);
+            Pawn threat = TestPeople.New(PawnKindDefOf.Colonist, enemy);
             try
             {
                 Map map = visitor.Map;

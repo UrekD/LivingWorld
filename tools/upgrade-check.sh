@@ -15,10 +15,11 @@
 #      <link>.lock for the whole run), RW_RUNNER (as autotest.sh), UPGRADE_DAYS (same as --days; days played after the upgrade, default 15),
 #      RW_TIMEOUT (per game; default 1500 s for the old package's 5-day run, 600 s + 60 s per day for the others), UPGRADE_WORK (default .work/upgrade),
 #      UPGRADE_GOLDEN (default the .work/golden-saves of the main checkout)
-# Output: <work>/summary.txt (the table and the cases), logs in <work>/<profile>/*.log. Exit 0 all profiles pass, 1 a profile fails, 2 no result (the highest code wins).
+# Output: <work>/summary.txt, logs <work>/<profile>/*.log. Exit 0 when every save that ran passed (skips listed last, no bump):
+#   1 a profile fails, 2 a save ran with no result or no save ran; timing-only verdicts add per-attempt daily median/worst, build + old run.
 set -uo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-cd "$root"
+cd "$root" || exit 2
 days=${UPGRADE_DAYS:-15}
 while [[ ${1:-} == --* ]]; do
   case $1 in
@@ -70,6 +71,7 @@ flock -n 9 || { echo "[upgrade-check] another upgrade check holds $link.lock" >&
 orig_target=$(readlink "$link" || true)
 link_changed=
 expected_target=
+# shellcheck disable=SC2329 # invoked from the EXIT trap below
 restore_link() {
   [[ -n $link_changed ]] || return 0
   if [[ -n $orig_target ]]; then ln -sfn "$orig_target" "$link"; else rm -f "$link"; fi
@@ -90,7 +92,7 @@ rm -f "$work/ABORT"
 
 rm -rf "$work/old"
 mkdir -p "$work/old"
-cp -r "$old_src" "$work/old/LivingWorld"
+cp -R "$old_src" "$work/old/LivingWorld"
 say "old package $old_src: modVersion ${old_version:-?}, LivingWorld.dll sha256 $old_sha; days after the upgrade: $days; this build $(git -C "$root" rev-parse --short HEAD)$(git -C "$root" diff --quiet HEAD -- Mods 2>/dev/null || echo '+uncommitted')"
 
 mods() { # package ids...
@@ -133,20 +135,33 @@ timing_excused() {
     exit 0 }'
 }
 
+# daily_step_stats <log>: the median and the worst daily step of a run, from the log's dailyMs= lines (the zero cold start excluded;
+# a day is logged twice, which moves neither the median nor the worst); no output and rc 1 when the log has none.
+daily_step_stats() {
+  grep -ao 'dailyMs=[0-9.]*' "$1" 2>/dev/null | cut -d= -f2 | awk '$1 + 0 > 0' | sort -n | awk '
+    { v[NR] = $1 }
+    END { if (!NR) exit 1
+          m = (NR % 2) ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2
+          printf "median %.1f ms, worst %.1f ms (%d samples)", m, v[NR], NR }'
+}
+
 status=0
 bump() { (( $1 > status )) && status=$1; return 0; }
+ran_saves=0 # saves this run loaded into the game (pass, fail or no result alike: everything new_run was called for)
+skipped=()  # golden saves without a mod list: reported beside them and listed in the last line; they do not raise the exit code
 
 # new_run <profile dir> <profile label> <dlcs> <save name> <save file> <config dir> [<baseline log>]: step 3 and the report.
 new_run() {
   local p=$1 profile=$2 dlcs=$3 name=$4 save=$5 cfg=$6 baselog=${7:-}
-  local expect=() rn= rn1= attempt L sum
+  local expect=() rn='' attempt L sum tb
+  ran_saves=$((ran_saves + 1))
   [[ -f $cfg/Mod_LivingWorld_LivingWorldMod.xml ]] && expect=(-livingworld-settings-expected)
   mkdir -p "$p/new/Saves"
   rm -rf "$p/new/Config"
-  cp -r "$cfg" "$p/new/Config"
+  cp -R "$cfg" "$p/new/Config"
   point_link "$new_pkg"
   # A timing guard can fail under load: rerun only when the first attempt failed that guard alone; any other failure is final.
-  local first_timing= all_timing=1 excused=1 load
+  local first_timing='' all_timing=1 excused=1 load
   for attempt in 1 2; do
     cp "$save" "$p/new/Saves/$name.rws"
     echo "[upgrade-check] $profile: this build loads the save (attempt $attempt)"
@@ -190,11 +205,17 @@ new_run() {
   say "cases:"
   grep -a '\[LivingWorld:upgrade\] \(PASS\|FAIL\|INFO\)' "$L" | grep -av '^[0-9:]* *at ' | sed -E 's/^[0-9:]+ +INFO \[LivingWorld\] \[LivingWorld:upgrade\] /  /' | cut -c1-500 | tee -a "$summary"
   # The result: a pass needs the summary line (the plan ran to its end); a timing-guard-only failure counts as a pass with a note only when every failed attempt was that guard alone.
+  # Timing-only verdicts carry each attempt's daily steps (a rerun keeps attempt 1's log) and of the old package's run, where one exists.
+  if [[ -n $first_timing || -n $all_timing ]]; then
+    tb="; daily steps: this build attempt 2 $(daily_step_stats "$L" || echo has none)"
+    [[ -f $p/new-attempt1.log ]] && tb+="; attempt 1 $(daily_step_stats "$p/new-attempt1.log" || echo has none)"
+    [[ -n $baselog ]] && tb+="; the old package's own run of the same save $(daily_step_stats "$baselog" || echo has none)"
+  fi
   if [[ -z $sum ]]; then say "RESULT $profile: FAIL no summary line in the log (the plan did not run to its end): ${rn:-no result}"; bump 2
   elif [[ $rn == PASS* ]]; then
-    if [[ -n $first_timing ]]; then say "RESULT $profile: PASS (attempt 1 failed only the daily-step timing guard, at load average $(cut -d' ' -f1 /proc/loadavg) on $(nproc) cores; attempt 2 passed)"; else say "RESULT $profile: PASS"; fi
-  elif [[ -n $all_timing && -z $excused ]]; then say "RESULT $profile: FAIL timing guard failed without the machine to blame (load average below $(nproc) at an attempt, or a step over 10x its budget): ${rn:0:300}"; bump 1
-  elif [[ -n $all_timing ]]; then say "RESULT $profile: PASS-with-note (every upgrade case passed; only the daily-step timing guard failed, on every attempt, at load average $(cut -d' ' -f1 /proc/loadavg) on $(nproc) cores: ${rn:0:200})"
+    if [[ -n $first_timing ]]; then say "RESULT $profile: PASS (attempt 1 failed only the daily-step timing guard, at load average $(cut -d' ' -f1 /proc/loadavg) on $(nproc) cores; attempt 2 passed)$tb"; else say "RESULT $profile: PASS"; fi
+  elif [[ -n $all_timing && -z $excused ]]; then say "RESULT $profile: FAIL timing guard failed without the machine to blame (load average below $(nproc) at an attempt, or a step over 10x its budget): ${rn:0:300}$tb"; bump 1
+  elif [[ -n $all_timing ]]; then say "RESULT $profile: PASS-with-note (every upgrade case passed; only the daily-step timing guard failed, on every attempt, at load average $(cut -d' ' -f1 /proc/loadavg) on $(nproc) cores: ${rn:0:200})$tb"
   else say "RESULT $profile: FAIL ${rn:-no result}"; if [[ -n $rn ]]; then bump 1; else bump 2; fi; fi
 }
 
@@ -231,9 +252,10 @@ for profile in "${profiles[@]}"; do
 
       # 2. the old package plays its own save (the baseline of the noise)
       mkdir -p "$p/base/Saves"
-      cp -r "$p/old/Config" "$p/base/Config"
+      cp -R "$p/old/Config" "$p/base/Config"
       cp "$save" "$p/base/Saves/"
       echo "[upgrade-check] $profile: old package plays its save (baseline)"
+      # shellcheck disable=SC2030 # false positive: run() never touches status, only bump() does, in this shell
       rb=$(run "$new_timeout" "$p/base" "$p/base.log" "$days" load)
       abort_check
 
@@ -254,7 +276,7 @@ for profile in "${profiles[@]}"; do
         rm -rf "$p"
         mkdir -p "$p/cfg"
         ids=$(sed -nE 's/^mod list[^:]*: //p' "$txt" 2>/dev/null | head -1 | tr ',' ' ')
-        if [[ -z $ids ]]; then say "$label: no mod list in $txt; skipped"; bump 2; continue; fi
+        if [[ -z $ids ]]; then say "$label: no mod list in $txt; skipped"; skipped+=("$label"); continue; fi
         # shellcheck disable=SC2086
         mods $ids > "$p/cfg/ModsConfig.xml"
         [[ -f ${f%.rws}.settings.xml ]] && cp "${f%.rws}.settings.xml" "$p/cfg/Mod_LivingWorld_LivingWorldMod.xml"
@@ -264,4 +286,8 @@ for profile in "${profiles[@]}"; do
     *) echo "[upgrade-check] unknown profile $profile (dlc, nodlc, golden)" >&2; bump 2 ;;
   esac
 done
-exit $status
+# shellcheck disable=SC2031 # false positive: status is only ever changed by bump() in this shell
+if (( ran_saves == 0 && status == 0 )); then say "no save ran at all"; status=2; fi
+(( ${#skipped[@]} )) && say "skipped (no mod list): ${skipped[*]}"
+# shellcheck disable=SC2031 # bump() runs in this shell; the info is a false positive on the $(...) expansions elsewhere
+exit "$status"

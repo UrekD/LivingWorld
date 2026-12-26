@@ -18,3 +18,4 @@ The v0.5.0 fixture adds the keys v0.5.0 introduced: `relationMarks`/`relationMar
 a moved movement legend (`legendDX`/`legendDY`) and Frontier expeditions switched on; `boxDX`/`boxDY`/`legendW`/`legendH` stay default.
 
 The v0.5.1 fixture has the same keys as v0.5.0 (v0.5.1 added no setting).
+The v0.5.2 fixture has the same keys too (v0.5.2 added no setting).

@@ -2,7 +2,7 @@
 # Regression suite: runs the autotest plans in parallel on the native Linux build (no Wine lock) and prints one
 # PASS/FAIL line per plan. Core plans need only Harmony + the game; the compat plans run when their save-data
 # folders exist (.work/savedata-hosp with Hospitality enabled, .work/savedata-sp with Hospitality + Spaceports,
-# .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, history-nodlc, faiths-nodlc) are skipped without
+# .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, history-nodlc, history-prelanding-nodlc, faiths-nodlc) are skipped without
 # .work/savedata-nodlc (tools/make-savedata.sh --all); the Ideology-only runs (faiths-ideo, faiths-classic) without .work/savedata-ideo.
 # The compat wave C block runs the heavy mod set from RW_HEAVY_DIR (default ~/rw-heavy), when it links this checkout; the compat wave D block runs the waved mod
 # set (Combat Extended, Trader Ships, Faction Control, Empire Refactored, Rim War, World Tech Level, DPA and RimHUD) from RW_WAVED_DIR (default ~/rw-waved), likewise.
@@ -41,7 +41,9 @@ mkdir -p .work/run
 # Logs of plans this script no longer runs (or of manual runs) must not show as stale results.
 rm -f .work/run/reg-*.log .work/run/reg-*.out
 run history 1 history .work/savedata
+run history-twice 1 history-twice .work/savedata
 run history-limit 1 history-limit .work/savedata
+run history-prelanding 1 history-prelanding .work/savedata
 for mode in off on zero; do LIVINGWORLD_HL_CASE=$mode run history-start-$mode 1 history-start .work/savedata; done
 RW_WINDOWED=1 run auditfix 2 auditfix .work/savedata
 LIVINGWORLD_PERFLOG=file run normal 5 normal .work/savedata
@@ -88,6 +90,7 @@ run markettraces-lifecycle 1 markettraces-lifecycle .work/savedata
 run normal-nodlc 5 normal .work/savedata-nodlc
 run normal-bio 5 normal .work/savedata-bio
 run history-nodlc 1 history .work/savedata-nodlc
+run history-prelanding-nodlc 1 history-prelanding .work/savedata-nodlc # without Ideology the starting colonists exist before the history
 # Faiths (Ideology, D1): all DLCs, Ideology alone, none (the part must show as inert), the setting off, and classic mode.
 run faiths-all 4 faiths .work/savedata
 run faiths-ideo 4 faiths .work/savedata-ideo

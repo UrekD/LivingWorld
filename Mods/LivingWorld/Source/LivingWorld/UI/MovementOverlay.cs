@@ -10,7 +10,7 @@ namespace LivingWorld;
 
 internal enum MovementKind : byte
 {
-    PlayerCaravan, NpcCaravan, Merchants, WarBand, Siege, Bandits, Visitors, Travellers, Envoy,
+    PlayerCaravan, NpcCaravan, Merchants, WarBand, RaidingParty, Raiders, Siege, Bandits, Visitors, Travellers, Envoy,
     Settlers, Tribute, Pods, ImperialShuttle, PassengerShuttle, Gravship, OtherFlight, OtherParty,
     PendingRevenge, PendingInvitation, PendingRefugees
 }
@@ -305,6 +305,7 @@ internal sealed class MovementOverlay
         MovementKind.NpcCaravan => new(200, 224, 255, 255),
         MovementKind.Merchants => new(255, 213, 82, 255),
         MovementKind.WarBand or MovementKind.Siege => new(255, 99, 82, 255),
+        MovementKind.RaidingParty or MovementKind.Raiders => new(255, 150, 120, 255),
         MovementKind.Bandits => new(255, 152, 74, 255),
         MovementKind.Visitors or MovementKind.Travellers => new(143, 239, 124, 255),
         MovementKind.Envoy => new(202, 158, 255, 255),
@@ -529,6 +530,8 @@ internal sealed class MovementOverlay
         if (k == null) return MovementKind.OtherParty;
         if (k == LWPartyDefOf.LW_Merchants) return MovementKind.Merchants;
         if (k == LWPartyDefOf.LW_WarBand) return Camps.IsCamp(p) ? MovementKind.Bandits : MovementKind.WarBand;
+        if (k == LWPartyDefOf.LW_RaidingParty) return MovementKind.RaidingParty;
+        if (k == LWPartyDefOf.LW_Raiders) return MovementKind.Raiders;
         if (k == LWPartyDefOf.LW_Visitors || k == LWPartyDefOf.LW_KinCollection) return MovementKind.Visitors;
         if (k == LWPartyDefOf.LW_Envoy) return MovementKind.Envoy;
         if (k == LWPartyDefOf.LW_Settlers) return MovementKind.Settlers;

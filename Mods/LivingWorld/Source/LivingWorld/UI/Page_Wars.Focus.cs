@@ -81,6 +81,14 @@ namespace LivingWorld
         {
             var result = new List<FocusLine>();
             void Add(string text, int chronicleId = -1, int townId = -1, PlanetTile tile = default) => result.Add(new FocusLine(text, chronicleId, townId, tile));
+            void AddArmsChain(ArmsChain chain)
+            {
+                ChronicleEntry deal = chain.deal;
+                Add("LW_WarFocus_ArmsDeal".Translate(deal.placeName, deal.DateString).Resolve(), deal.id);
+                if (chain.held > 0) Add(CountLabel.Of("LW_WarFocus_ArmsHeld", chain.held));
+                if (chain.plundered > 0) Add(CountLabel.Of("LW_WarFocus_ArmsPlundered", chain.plundered));
+                if (chain.captured > 0) Add(CountLabel.Of("LW_WarFocus_ArmsCaptured", chain.captured));
+            }
             // The ending is read first: the account shown as the ending is not repeated as a timeline row.
             int endedAccount = -1;
             if (w.ended) endedAccount = ReadEnding(w).account?.id ?? -1;
@@ -91,9 +99,17 @@ namespace LivingWorld
             }
             else
             {
+                var arms = new Dictionary<int, ArmsChain>();
+                foreach (ArmsChain chain in focus.ArmsChains) arms[chain.deal.id] = chain;
                 foreach (FocusEvent e in focus.Timeline)
                 {
                     if (e.chronicleId == endedAccount) continue;
+                    // A deal that is not exact, or fits several wars, keeps its plain row below.
+                    if (arms.TryGetValue(e.chronicleId, out ArmsChain chain))
+                    {
+                        AddArmsChain(chain);
+                        continue;
+                    }
                     string date = comp.chronicle?.Get(e.chronicleId) is { } entry ? entry.DateString : string.Empty;
                     Add("LW_WarFocus_Event".Translate(date, e.text).Resolve(), e.chronicleId);
                 }

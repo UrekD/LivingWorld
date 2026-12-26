@@ -39,13 +39,14 @@ public static partial class UiTour
         var life = AgencyChecks.TradeMemoryFixture.FindTown() ?? throw new InvalidOperationException("No town for the town-memory tour");
         var town = life.Settlement;
         var tab = TownMarketAdviceChecks.Tab;
-        var saved = (comp.chronicle, life.LastTrade, ticks.CurTimeSpeed, tab.TradeTourScroll);
+        var saved = (comp.chronicle, life.LastTrade, ticks.CurTimeSpeed, tab.TradeTourScroll, tab.marketGroupOpen);
         HoldTraceFixture(() =>
         {
             Find.World.UI.inspectPane.OpenTabType = null;
             Find.WorldSelector.ClearSelection();
-            (comp.chronicle, life.LastTrade, ticks.CurTimeSpeed, tab.TradeTourScroll) = saved;
+            (comp.chronicle, life.LastTrade, ticks.CurTimeSpeed, tab.TradeTourScroll, tab.marketGroupOpen) = saved;
         });
+        tab.marketGroupOpen = true; // the town-memory row sits inside the Market group
         ticks.CurTimeSpeed = TimeSpeed.Paused;
         using (var fixture = new AgencyChecks.TradeMemoryFixture(life, isolateHistory: true))
         {

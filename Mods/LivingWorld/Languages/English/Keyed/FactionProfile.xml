@@ -9,6 +9,7 @@
   <LW_Profile_Head_Enemy>Enemies</LW_Profile_Head_Enemy>
   <LW_Profile_Head_Present>Now</LW_Profile_Head_Present>
   <LW_Profile_Head_Wars>Wars on record (active, or ended within three years)</LW_Profile_Head_Wars>
+  <LW_Profile_Head_KnownPeople>Known people</LW_Profile_Head_KnownPeople>
   <LW_Profile_Head_Legends>In the legends</LW_Profile_Head_Legends>
   <LW_Profile_Dated>{0}: {1}</LW_Profile_Dated>
   <LW_Profile_OriginNone>Origin not recorded</LW_Profile_OriginNone>
@@ -32,7 +33,14 @@
   <LW_Profile_Count_Towns>{0} towns</LW_Profile_Count_Towns>
   <LW_Profile_Count_Towns_One>{0} town</LW_Profile_Count_Towns_One>
   <LW_Profile_Largest>Largest town: {0} ({1})</LW_Profile_Largest>
+  <LW_Profile_Known>{0}, {1}{2}</LW_Profile_Known>
+  <LW_Profile_Known_Visit>last came to your colony on {0}</LW_Profile_Known_Visit>
+  <LW_Profile_Known_More>and {0} more</LW_Profile_Known_More>
   <LW_Profile_War>Against {0}: {1}</LW_Profile_War>
+  <LW_Profile_LinkFaction>Open {0} on the Factions page</LW_Profile_LinkFaction>
+  <LW_Profile_LinkTown>Show {0} on the world map</LW_Profile_LinkTown>
+  <LW_Profile_LinkWar>Open this war</LW_Profile_LinkWar>
+  <LW_Profile_LinkPerson>Show {0} on the People page</LW_Profile_LinkPerson>
   <LW_Profile_War_Before>before the record</LW_Profile_War_Before>
   <LW_Profile_War_Since>since {0}</LW_Profile_War_Since>
   <LW_Profile_War_Span>from {0} to {1}</LW_Profile_War_Span>

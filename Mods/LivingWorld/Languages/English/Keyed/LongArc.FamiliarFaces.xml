@@ -3,4 +3,7 @@
   <LW_People_FirstVisit>First visit: {0}</LW_People_FirstVisit>
   <LW_People_LastVisit>Last visit: {0}</LW_People_LastVisit>
   <LW_People_VisitWithAge>{0} · Age {1}</LW_People_VisitWithAge>
+  <LW_People_JumpPerson>Click to find this person.</LW_People_JumpPerson>
+  <LW_People_JumpHome>Click to go to their home town.</LW_People_JumpHome>
+  <LW_People_JumpGroup>Click to go to their travelling group.</LW_People_JumpGroup>
 </LanguageData>

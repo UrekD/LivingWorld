@@ -317,12 +317,13 @@ namespace LivingWorld.Testing
 
         // ---- x1 to x5: the conflict notice ----
 
-        /// <summary>Runs the body with the notice's state saved (test conflicts, integrated types, the session's flag) and puts it back, with the cached lines dropped.</summary>
+        /// <summary>Runs the body with the notice's state saved (test conflicts, integrated types, the save's
+        /// acknowledgment) and puts it back, with the cached lines dropped.</summary>
         private static void DwWithNotice(Action body)
         {
             List<string> active = IncompatibleMods.TestActive.ToList();
             List<Type> integrated = IncompatibleMods.TestIntegrated.ToList();
-            bool sent = IncompatibleMods.LetterSent;
+            string ack = LivingWorldComponent.Instance?.conflictAck;
             try
             {
                 body();
@@ -333,7 +334,7 @@ namespace LivingWorld.Testing
                 foreach (string k in active) IncompatibleMods.TestActive.Add(k);
                 IncompatibleMods.TestIntegrated.Clear();
                 foreach (Type t in integrated) IncompatibleMods.TestIntegrated.Add(t);
-                IncompatibleMods.LetterSent = sent;
+                if (LivingWorldComponent.Instance != null) LivingWorldComponent.Instance.conflictAck = ack;
                 IncompatibleMods.Invalidate();
             }
         }
@@ -363,7 +364,7 @@ namespace LivingWorld.Testing
                 {
                     IncompatibleMods.TestActive.Clear();
                     IncompatibleMods.TestActive.Add("wdx");
-                    IncompatibleMods.LetterSent = false;
+                    if (LivingWorldComponent.Instance != null) LivingWorldComponent.Instance.conflictAck = null;
                     IncompatibleMods.Invalidate();
                     string line = "LW_Conflict_WorldDomination".Translate().Resolve();
                     WChk("x1", IncompatibleMods.Lines().Contains(line), $"with World Domination made up active the lines are [{string.Join(" | ", IncompatibleMods.Lines())}], expected '{line}' among them");

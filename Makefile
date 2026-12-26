@@ -18,13 +18,18 @@ MOD_NAME  := LivingWorld
 MOD_TITLE := Living World
 export DIST_DIR STEAMCMD STEAM_USER CHANGENOTE MOD_NAME MOD_TITLE
 
-.PHONY: build lint test link dist publish publish-dry release clean
+.PHONY: build lint lint-fast test link dist publish publish-dry release clean
 
 build:
 	dotnet build $(MOD_PROJ) -c Release
 
+# Mistakes that happened once, found in the text of the mod: no build needed. Every finding says how to repair it.
+lint-fast:
+	@if command -v python3 > /dev/null; then python3 tools/lint-mod.py --selftest && python3 tools/lint-mod.py; \
+	else echo "lint-fast skipped: no python3 here. Run python3 tools/lint-mod.py where there is one, before you build."; fi
+
 # Offline def check: every XML field and def reference against the game's real types (no game run needed).
-lint: build
+lint: lint-fast build
 	dotnet build tools/deflint -c Release -v quiet -nologo
 	dotnet .work/deflint/deflint.dll $(RIMWORLD_DIR) $(MOD_DIR)
 

@@ -9,13 +9,24 @@ namespace LivingWorld;
 
 internal enum ProfileSource : byte { Chronicle, Legend, War, Live }
 
+/// <summary>What a card line links to when drawn: a faction (its loadID: opens the Factions page on it), a settlement
+/// (its world id: jumps the map camera to it), a war (opens the Wars page) or a known person (opens the People page on
+/// them). None: the line is plain text.</summary>
+internal enum ProfileTargetKind : byte { None, Faction, Settlement, War, Person }
+
 /// <summary>One line of a faction's card: where it comes from and when (year/day are the absolute in-game year and day
-/// of the year, 0 for lines without a date).</summary>
+/// of the year, 0 for lines without a date), and what it links to (None: plain text).</summary>
 internal sealed class ProfileLine
 {
     internal int year, day;
     internal string text;
     internal ProfileSource source;
+    internal ProfileTargetKind target;
+    internal int targetId = -1;
+    /// <summary>The named entity a target points at, as drawn (null: none); the card colours its span in the line.</summary>
+    internal string targetName;
+    /// <summary>The character span of <see cref="targetName"/> in <see cref="text"/> (0,0 when not locatable).</summary>
+    internal int nameStart, nameEnd;
 
     public override string ToString() => text;
 }
@@ -26,8 +37,9 @@ internal sealed class FactionProfile
 {
     internal ProfileLine Origin;
     internal readonly List<ProfileLine> Leaders = new();
-    /// <summary>The foremost enemy over the wars on record (null: no war on record).</summary>
-    internal string Enemy;
+    /// <summary>The foremost enemy over the wars on record, as a line of its own (null: no war on record); the line's
+    /// target is the enemy faction's loadID.</summary>
+    internal ProfileLine Enemy;
     /// <summary>The towns lost in the chronicle and ruined in the legends (null: none), a measure of its own.</summary>
     internal string Towns;
     /// <summary>The ruler, the towns and the strength, read now.</summary>
@@ -35,6 +47,9 @@ internal sealed class FactionProfile
     internal readonly List<ProfileLine> Wars = new();
     /// <summary>Legend rows no chronicle entry or war record covers (wars that ended, a fall).</summary>
     internal readonly List<ProfileLine> Legends = new();
+    /// <summary>The living known people of the faction (the ruler excluded), the most important first; empty when the
+    /// faction has none on record.</summary>
+    internal readonly List<ProfileLine> People = new();
 
     private enum Kind : byte { Rebellion, Arrival, Restored, Rise, LeaderChanged, NewHouse, Dynasty, RulerFell, RulerDied, TownLost, Razed, Fall, Ruin, War }
 
@@ -69,7 +84,50 @@ internal sealed class FactionProfile
 
     internal static string DateAt(long ticks) => GenDate.DateFullStringAt(ticks + ((long)SimClock.TicksAbs - SimClock.Now), Vector2.zero);
 
-    private static ProfileLine Line(string text, ProfileSource source, int year = 0, int day = 0) => new() { text = text, source = source, year = year, day = day };
+    private static ProfileLine Line(string text, ProfileSource source, int year = 0, int day = 0,
+        ProfileTargetKind target = ProfileTargetKind.None, int targetId = -1) => new() { text = text, source = source, year = year, day = day, target = target, targetId = targetId };
+
+    /// <summary>The other faction a legend record names, besides the card's own, as a link target; plain when it names none.</summary>
+    private static (ProfileTargetKind kind, int id) LegendTarget(LegendRecord r, int subjectId)
+    {
+        int other = r == null ? -1 : r.factionA >= 0 && r.factionA != subjectId ? r.factionA : r.factionB != subjectId ? r.factionB : -1;
+        return other >= 0 ? (ProfileTargetKind.Faction, other) : (ProfileTargetKind.None, -1);
+    }
+
+    /// <summary>Records the drawn name of a target and its span in the line text (the whole line when the name is not
+    /// locatable, so a link is never colourless).</summary>
+    private static void Name(ProfileLine line, string name)
+    {
+        line.targetName = name;
+        int at = line.text != null && name != null ? line.text.IndexOf(name, StringComparison.Ordinal) : -1;
+        if (at < 0) { line.nameStart = 0; line.nameEnd = line.text?.Length ?? 0; }
+        else { line.nameStart = at; line.nameEnd = at + name.Length; }
+    }
+
+    /// <summary>The wars the Wars page lists (active plus the fifteen most recent ended), cached across builds: a fold
+    /// of every war's id, state and end date rebuilds it only when those change.</summary>
+    private static LivingWorldComponent listedComp;
+    private static HashSet<int> listedIds;
+    private static long listedSig;
+
+    private static HashSet<int> Listed(LivingWorldComponent comp)
+    {
+        long sig = 7;
+        foreach (War w in comp.wars)
+        {
+            sig = unchecked(sig * 31 + (w == null ? 0 : w.id));
+            sig = unchecked(sig * 31 + (w != null && w.Active ? 1 : 0));
+            sig = unchecked(sig * 31 + (w == null ? 0 : w.endTicks));
+        }
+        if (ReferenceEquals(listedComp, comp) && listedIds != null && listedSig == sig) return listedIds;
+        var ids = new HashSet<int>();
+        foreach (War w in comp.wars)
+            if (w != null && w.Active) ids.Add(w.id);
+        foreach (War w in comp.wars.Where(w => w != null && w.ended).OrderByDescending(w => w.endTicks).Take(15))
+            ids.Add(w.id);
+        (listedComp, listedIds, listedSig) = (comp, ids, sig);
+        return listedIds;
+    }
 
     internal static FactionProfile Build(LivingWorldComponent comp, Faction faction)
     {
@@ -81,8 +139,37 @@ internal sealed class FactionProfile
         profile.Origin = d.origins[0] ?? d.origins[1] ?? ClientOrigin(comp, faction) ?? d.origins[2] ?? d.origins[3] ?? Line("LW_Profile_OriginNone".Translate().Resolve(), ProfileSource.Live);
         profile.Leaders.AddRange(d.leaders);
         profile.AddWars(comp, faction, d);
+        profile.AddPeople(comp, faction);
         profile.AddNow(comp, faction);
         return profile;
+    }
+
+    /// <summary>The living named people of the faction (not the ruler again), the ones the colony has met first, then
+    /// renown; every line reads records only.</summary>
+    private void AddPeople(LivingWorldComponent comp, Faction faction)
+    {
+        int fid = faction.loadID;
+        Pawn ruler = faction.leader;
+        var mine = new List<Figure>();
+        foreach (Figure f in comp.figures)
+            if (f != null && f.factionId == fid && f.Alive && f.pawn != ruler)
+                mine.Add(f);
+        if (mine.Count == 0) return;
+        // Those who came to the colony first, then the renowned, then the rest: within a group, most visited and
+        // recorded first.
+        mine.SortBy(f => f.lastColonyVisitAbs > 0 ? 0 : f.Renowned ? 1 : 2, f => -f.visits, f => f.id);
+        foreach (Figure f in mine.Take(6))
+        {
+            string role = f.RoleLabel.CapitalizeFirst();
+            string visit = f.lastColonyVisitAbs > 0 && f.lastColonyVisitAbs <= SimClock.TicksAbs
+                ? ", " + "LW_Profile_Known_Visit".Translate(DateAt(f.lastColonyVisitAbs)).Resolve()
+                : "";
+            var line = Line("LW_Profile_Known".Translate(f.name, role, visit).Resolve(), ProfileSource.Live,
+                target: ProfileTargetKind.Person, targetId: f.id);
+            Name(line, f.name);
+            People.Add(line);
+        }
+        if (mine.Count > 6) People.Add(Plain("LW_Profile_Known_More".Translate(mine.Count - 6).Resolve()));
     }
 
     /// <summary>Every line of the card as text, in the order it is shown (the dialog draws these; the tests compare them).</summary>
@@ -90,10 +177,11 @@ internal sealed class FactionProfile
     {
         var lines = new List<string> { Origin?.text };
         lines.AddRange(Leaders.Select(l => l.text));
-        lines.Add(Enemy);
+        lines.Add(Enemy?.text);
         lines.Add(Towns);
         lines.AddRange(Present.Select(l => l.text));
         lines.AddRange(Wars.Select(l => l.text));
+        lines.AddRange(People.Select(l => l.text));
         lines.AddRange(Legends.Select(l => l.text));
         return lines.Where(l => l != null).ToList();
     }
@@ -276,7 +364,12 @@ internal sealed class FactionProfile
         }
         // A house change whose succession entry the pruning took is still a recorded fact.
         foreach (Src s in sources.Where(s => s.kind is Kind.NewHouse or Kind.Dynasty && !used.Contains(s)))
-            rows.Add((s, Line(s.legend != null ? s.text : Dated(s.entry), s.legend != null ? ProfileSource.Legend : ProfileSource.Chronicle, s.year, s.day)));
+        {
+            var t = LegendTarget(s.legend, faction.loadID);
+            var line = Line(s.legend != null ? s.text : Dated(s.entry), s.legend != null ? ProfileSource.Legend : ProfileSource.Chronicle, s.year, s.day, target: t.kind, targetId: t.id);
+            if (line.target != ProfileTargetKind.None) Name(line, comp.FactionById(t.id)?.Name ?? "LW_Profile_Unknown".Translate().Resolve());
+            rows.Add((s, line));
+        }
         // The sources are in time order and the sort is stable.
         d.leaders.AddRange(rows.OrderBy(r => r.src.year).ThenBy(r => r.src.day).ThenBy(r => r.src.tick).ThenBy(r => r.src.id).Select(r => r.line));
         foreach (Src s in sources)
@@ -294,13 +387,24 @@ internal sealed class FactionProfile
     {
         Src Of(Kind kind) => sources.Find(s => s.kind == kind && s.entry != null);
         string Unknown() => "LW_Profile_Unknown".Translate().Resolve();
+        (ProfileTargetKind kind, int id) Other(int fid) => fid >= 0 ? (ProfileTargetKind.Faction, fid) : (ProfileTargetKind.None, -1);
         ProfileLine split = null, arrival = null, restored = null, rise = null;
         if (Of(Kind.Rebellion) is Src r)
-            split = Line("LW_Profile_OriginSplit".Translate(comp.FactionById(r.entry.factionB)?.Name ?? Unknown(), r.entry.DateString, r.entry.text).Resolve(), ProfileSource.Chronicle, r.year, r.day);
+        {
+            var t = Other(r.entry.factionB);
+            string otherName = comp.FactionById(r.entry.factionB)?.Name ?? Unknown();
+            split = Line("LW_Profile_OriginSplit".Translate(otherName, r.entry.DateString, r.entry.text).Resolve(), ProfileSource.Chronicle, r.year, r.day, target: t.kind, targetId: t.id);
+            if (split.target != ProfileTargetKind.None) Name(split, otherName);
+        }
         if (Of(Kind.Arrival) is Src a)
             arrival = Line("LW_Profile_OriginArrival".Translate(a.entry.DateString, a.entry.text).Resolve(), ProfileSource.Chronicle, a.year, a.day);
         if (Of(Kind.Restored) is Src o)
-            restored = Line("LW_Profile_OriginRestored".Translate(comp.FactionById(o.entry.factionB)?.Name ?? Unknown(), o.entry.DateString, o.entry.text).Resolve(), ProfileSource.Chronicle, o.year, o.day);
+        {
+            var t = Other(o.entry.factionB);
+            string otherName = comp.FactionById(o.entry.factionB)?.Name ?? Unknown();
+            restored = Line("LW_Profile_OriginRestored".Translate(otherName, o.entry.DateString, o.entry.text).Resolve(), ProfileSource.Chronicle, o.year, o.day, target: t.kind, targetId: t.id);
+            if (restored.target != ProfileTargetKind.None) Name(restored, otherName);
+        }
         if (sources.Find(s => s.kind == Kind.Rise) is Src l) rise = Line(l.text, ProfileSource.Legend, l.year, l.day);
         return new[] { split, arrival, restored, rise };
     }
@@ -319,6 +423,9 @@ internal sealed class FactionProfile
     }
 
     // ---- live layer ----
+
+    /// <summary>One card line of plain text (no link).</summary>
+    private static ProfileLine Plain(string text) => new() { text = text, source = ProfileSource.Live };
 
     private static bool InWindow(War w) => w.Active || SimClock.Now - w.endTicks <= GenDate.TicksPerYear * 3;
 
@@ -375,6 +482,8 @@ internal sealed class FactionProfile
         var mine = comp.wars.Where(w => w != null && w.Involves(fid) && InWindow(w)).OrderBy(w => w.Active ? 0 : 1).ThenByDescending(w => w.Active ? w.startTicks : w.endTicks).ThenBy(w => w.id).ToList();
         string NameOf(int id, string snapshot) => comp.FactionById(id)?.Name ?? snapshot ?? "LW_Profile_Unknown".Translate().Resolve();
         var joins = JoinIndex(comp);
+        HashSet<int> listedWars = Listed(comp);
+        var titles = WarTitles.Shown(comp); // earned war names: the same pass the Wars page leads its rows with
         foreach (War w in mine)
         {
             string other = w.factionA == fid ? NameOf(w.factionB, w.nameB) : NameOf(w.factionA, w.nameA);
@@ -392,7 +501,13 @@ internal sealed class FactionProfile
                 // The attacked side's card reads a join the other way: an ally joined the war against it; the retained entry
                 // says which side is which, and with it pruned the war's own order does (a join is StartWar(ally, aggressor)).
                 parts.Add(JoinedAgainst(join, w, fid) ? "LW_Profile_War_JoinedAgainst".Translate().Resolve() : "LW_Profile_War_Joined".Translate().Resolve());
-            Wars.Add(Line("LW_Profile_War".Translate(other, string.Join(" · ", parts)).Resolve(), ProfileSource.War));
+            // The link opens the Wars page on this war; a war the page no longer lists stays plain text.
+            string text = "LW_Profile_War".Translate(other, string.Join(" · ", parts)).Resolve();
+            if (titles.TryGetValue(w, out string title)) text = title + " · " + text;
+            var warLine = Line(text, ProfileSource.War,
+                target: listedWars.Contains(w.id) ? ProfileTargetKind.War : ProfileTargetKind.None, targetId: w.id);
+            Name(warLine, other);
+            Wars.Add(warLine);
         }
 
         // Per opponent: wars and battles over the records in the window, towns lost by the chronicle entries of exactly
@@ -412,24 +527,32 @@ internal sealed class FactionProfile
                 var t = tally.GetValueOrDefault(e.factionA);
                 tally[e.factionA] = (t.wars, t.battles, t.towns + 1);
             }
-        if (tally.Count == 0) Enemy = null;
-        else
+        if (tally.Count > 0)
         {
             int best = tally.OrderByDescending(p => p.Value.towns).ThenByDescending(p => p.Value.battles).ThenByDescending(p => p.Value.wars).ThenBy(p => p.Key).First().Key;
             var (wars, battles, towns) = tally[best];
             string name = NameOf(best, null);
-            Enemy = "LW_Profile_Enemy".Translate(name, CountLabel.Of("LW_Wars_Battles", battles), CountLabel.Of("LW_Profile_Count_Wars", wars),
+            string text = "LW_Profile_Enemy".Translate(name, CountLabel.Of("LW_Wars_Battles", battles), CountLabel.Of("LW_Profile_Count_Wars", wars),
                 CountLabel.Of("LW_Profile_Count_Towns", towns)).Resolve();
             Grievance g = fs?.grievances.Find(x => x.otherFactionId == best);
-            if (g != null && g.amount >= 5f && !g.reason.NullOrEmpty()) Enemy += " " + "LW_Profile_EnemyNow".Translate(name, g.reason).Resolve();
+            if (g != null && g.amount >= 5f && !g.reason.NullOrEmpty()) text += " " + "LW_Profile_EnemyNow".Translate(name, g.reason).Resolve();
+            // The line carries the enemy faction as its link target: the card's enemies section draws it as a link.
+            Enemy = Line(text, ProfileSource.War, target: ProfileTargetKind.Faction, targetId: best);
+            Name(Enemy, name);
         }
-        if (mine.Count == 0) Enemy = "LW_Profile_NoWars".Translate().Resolve();
+        if (mine.Count == 0) Enemy = Line("LW_Profile_NoWars".Translate().Resolve(), ProfileSource.Live);
 
         if (d.townsLost + d.townsRuined > 0)
             Towns = "LW_Profile_TownsLost".Translate(CountLabel.Of("LW_Profile_Count_Towns", d.townsLost), CountLabel.Of("LW_Profile_Count_Towns", d.townsRuined)).Resolve();
         // Legend rows nothing else tells of: a war whose record is gone, a fall.
         foreach (Src s in d.sources)
-            if (s.kind is Kind.Fall or Kind.War) Legends.Add(Line(s.text, ProfileSource.Legend, s.year, s.day));
+            if (s.kind is Kind.Fall or Kind.War)
+            {
+                var t = LegendTarget(s.legend, fid);
+                var line = Line(s.text, ProfileSource.Legend, s.year, s.day, target: t.kind, targetId: t.id);
+                if (line.target != ProfileTargetKind.None) Name(line, comp.FactionById(line.targetId)?.Name ?? "LW_Profile_Unknown".Translate().Resolve());
+                Legends.Add(line);
+            }
     }
 
     private void AddNow(LivingWorldComponent comp, Faction faction)
@@ -450,6 +573,12 @@ internal sealed class FactionProfile
         Present.Add(Line("LW_Faction_Settlements".Translate(CountLabel.Of("LW_Count_Settlements", towns), CountLabel.Of("LW_Count_People", Mathf.RoundToInt(population))).Resolve(), ProfileSource.Live));
         Present.Add(Line("LW_Faction_Strength".Translate(Mathf.RoundToInt(garrison)).Resolve(), ProfileSource.Live));
         if (largest != null)
-            Present.Add(Line("LW_Profile_Largest".Translate(largest.Settlement.Label, CountLabel.Of("LW_Count_People", Mathf.RoundToInt(largest.population))).Resolve(), ProfileSource.Live));
+        {
+            // The link jumps the map camera to the town itself.
+            var line = Line("LW_Profile_Largest".Translate(largest.Settlement.Label, CountLabel.Of("LW_Count_People", Mathf.RoundToInt(largest.population))).Resolve(),
+                ProfileSource.Live, target: ProfileTargetKind.Settlement, targetId: largest.Settlement.ID);
+            Name(line, largest.Settlement.Label);
+            Present.Add(line);
+        }
     }
 }

@@ -224,7 +224,7 @@ namespace LivingWorld
                 Pawn child = SpawnedChild(expected.childId, out _);
                 string why = failure == InviteFailure.None ? "" : Copy("LW_Invite_Fail_" + failure, expected, figure, child, town);
                 GlobalTargetInfo target = town != null ? new GlobalTargetInfo(town) : child != null ? new GlobalTargetInfo(child) : GlobalTargetInfo.Invalid;
-                Messages.Message(Copy("LW_Invite_End_" + end, expected, figure, child, town, reason: why), target, MessageTypeDefOf.NeutralEvent);
+                MessageLines.Send(Copy("LW_Invite_End_" + end, expected, figure, child, town, reason: why), target, MessageTypeDefOf.NeutralEvent);
             });
             return true;
         }
@@ -426,7 +426,7 @@ namespace LivingWorld
                     GlobalTargetInfo target = figure?.pawn is { Spawned: true } pawn ? new GlobalTargetInfo(pawn)
                         : (town ?? (figure == null ? null : LiveTown(figure.homeId)))?.Settlement is Settlement home
                             ? new GlobalTargetInfo(home) : GlobalTargetInfo.Invalid;
-                    Present(() => Messages.Message(reason, target, MessageTypeDefOf.RejectInput, historical: false));
+                    Present(() => MessageLines.Send(reason, target, MessageTypeDefOf.RejectInput, historical: false));
                 }
                 return false;
             }
@@ -440,7 +440,7 @@ namespace LivingWorld
             };
             LivingWorldComponent.Instance.invitation = inv;
             StatInvited++;
-            Present(() => Messages.Message(Copy("LW_Invite_Sent", inv, figure, child, settlement, map), settlement, MessageTypeDefOf.NeutralEvent));
+            Present(() => MessageLines.Send(Copy("LW_Invite_Sent", inv, figure, child, settlement, map), settlement, MessageTypeDefOf.NeutralEvent));
             return true;
         }
 
@@ -682,7 +682,7 @@ namespace LivingWorld
             Invitation inv = launch.booking;
             WorldParty p = launch.stage;
             GlobalTargetInfo target = p is { Spawned: true, Destroyed: false } ? new GlobalTargetInfo(p) : GlobalTargetInfo.Invalid;
-            Messages.Message(Copy("LW_Invite_Coming", inv, LiveFigure(inv.figureId), SpawnedChild(inv.childId, out _), LiveTown(inv.townId)?.Settlement),
+            MessageLines.Send(Copy("LW_Invite_Coming", inv, LiveFigure(inv.figureId), SpawnedChild(inv.childId, out _), LiveTown(inv.townId)?.Settlement),
                 target, MessageTypeDefOf.NeutralEvent);
         }
 

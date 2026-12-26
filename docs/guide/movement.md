@@ -27,15 +27,19 @@ Two things before you look at the map:
 - **Relation marks** sit beside every group whose owner you can place: a friendly mark for your colony or a known
   ally, an enemy mark for a known hostile. Neutral, unknown and hidden owners get no mark, and nothing is read from
   swords, a siege or cargo. The marks come in three looks — badges, signs, underlines — plus off, chosen in the mod
-  settings under *Group relation marks*; the small button beside the overlay picker on the world map switches them
-  on and off with one click and remembers the last look. The marks show with the overlay on or off, and the list's
-  key explains them.
+  settings under *Group relation marks* (the row opens a menu of the styles, the current one ticked); the small
+  button beside the overlay picker on the world map switches them on and off with one click and remembers the last
+  look. The marks show with the overlay on or off, and the list's key explains them. With the overlay off (or
+  showing borders) and at least one marked group on screen, a one-line strip near the top of the screen names the
+  friendly and enemy marks in the chosen style; hovering it says that a group without a mark is neutral or unknown,
+  and its × hides the strip for the session.
 - **A dashed line** runs from the group along the curve of the globe to a destination the game is willing to show,
   with a dot at the far end.
 - **A ring** stays only on the one group a Region-row jump emphasises, and in the development-mode diagnostics.
 
-The icon inside the group is the group's own: a sack for merchants and tribute, crossed swords for war bands and
-camps, three figures for visitors and travellers, a flag for envoys, a tent for settlers. It is tinted with the
+The icon inside the group is the group's own: a sack for merchants, a chest for tribute, crossed swords for war bands
+(dimmed for raiding parties), a masked bandit for camps, three figures for visitors and travellers, a flag for envoys,
+a tent for settlers. It is tinted with the
 faction's colour, and a bandit camp's icon is shifted toward orange. Each kind keeps its colour in the list, as the
 swatch beside its header.
 
@@ -50,8 +54,9 @@ along the bottom. Its title is the mode's name, and beneath it reads "Dashes sho
 - When the group you selected shares its tile with others, the top of the list shows the count — for example
   "3 groups on this tile" — with a **Cycle to the next group on this tile** row under it. Clicking the row moves
   the selection to the next group on that tile, and the count follows it.
-- Below the kinds, a short key explains the map's marks: orders, relations, trade ribbons, old battles, scars and
-  the rest.
+- The list starts folded: the kind headers and group rows stay visible, along with the friendly and enemy mark rows
+  when relation marks are on. A **key** button on the title row reveals the rest of the key — what the group orders,
+  the trade ribbon, the role labels and the other marks mean.
 - The scroll wheel scrolls the list, and a grey bar on the right edge shows where you are in it.
 - Clicks land on the list only where nothing else covers it: over an open window, the click goes to the window.
 
@@ -82,6 +87,8 @@ The kinds appear as headers in the list, each with its own colour.
 | Other caravans | pale blue | Caravans belonging to another faction. |
 | Merchants | gold | Traders on the road between towns. |
 | War bands | red | Armed bands out on campaign. |
+| Raiding parties | salmon | A raid below the war band's bar — under 3 fighters or 300 raid points — marching on your colony. The war band's crossed swords, dimmed. |
+| Raiders | salmon | Survivors of a raid on your colony on their way home, whatever the raid marched as. The war band's crossed swords. |
 | Sieges | red | A band that has reached a town and is besieging it. |
 | Bandits | orange | War bands camping as bandits. |
 | Visitors | green | Groups visiting another town, and funeral parties carrying kin home. |
@@ -116,8 +123,7 @@ how long the trip will take. A camped band instead says what your colony saw, wh
   again.
 - **A kind can change under a group.** A war band that sets up camp moves from *War bands* to *Bandits*, and its
   entry turns orange.
-- **Icons are shared.** Tribute convoys use the merchants' sack, so tell them apart by their list colour; visitors and
-  travellers share a colour, so read the word in the list.
+- **Colours are shared.** Visitors and travellers share a colour, so read the word in the list.
 - **Nothing to see?** You may be on the other layer, or simply between journeys. Towns send groups out on their own
   schedule, and an empty list is normal for a while.
 - **Turn it off** from the same menu when you do not need it; the list disappears at once, but the relation marks

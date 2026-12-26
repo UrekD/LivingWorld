@@ -35,6 +35,9 @@ namespace LivingWorld
     public static class Demands
     {
         public const float Range = 20f;
+        /// <summary>Tests: range override for march and war-request town searches (null: normal).</summary>
+        internal static float? TestRange;
+        internal static float RangeFor(PlanetTile tile) => TestRange ?? Neighbourhood.Radius(tile, Range);
         private const int TributeDeadlineDays = 2;
 
         public static void DailyCheck(LivingWorldComponent comp)
@@ -45,14 +48,14 @@ namespace LivingWorld
                 // The town is gone or has changed hands (perhaps to the asker itself): the request lapses, no blame.
                 if (r.done || (LivingWorldComponent.WorldObjectById(r.targetId) is Settlement t && t.Faction != null && (r.enemyId < 0 || t.Faction.loadID == r.enemyId))) continue;
                 r.done = true;
-                if (comp.FactionById(r.askerId) is Faction a) Messages.Message("LW_WarRequestMoot".Translate(a.Name, r.targetName), MessageTypeDefOf.NeutralEvent);
+                if (comp.FactionById(r.askerId) is Faction a) MessageLines.Send("LW_WarRequestMoot".Translate(a.Name, r.targetName), MessageTypeDefOf.NeutralEvent);
             }
             foreach (WarRequest r in comp.warRequests)
                 if (!r.done && now > r.deadlineTicks && comp.FactionById(r.askerId) is Faction asker && !asker.defeated)
                 {
                     // The ally notices the colony did nothing.
                     asker.TryAffectGoodwillWith(Faction.OfPlayer, -5, canSendMessage: false, canSendHostilityLetter: true, reason: LWHistoryDefOf.LW_IgnoredOurCall);
-                    Messages.Message("LW_WarRequestExpired".Translate(asker.Name, r.targetName), MessageTypeDefOf.NegativeEvent);
+                    MessageLines.Send("LW_WarRequestExpired".Translate(asker.Name, r.targetName), MessageTypeDefOf.NegativeEvent);
                 }
             comp.warRequests.RemoveAll(r => r.done || now > r.deadlineTicks);
             Map home = Neighbourhood.Home;
@@ -80,7 +83,7 @@ namespace LivingWorld
                 if (asker == null || asker.HostileTo(Faction.OfPlayer)) continue;
                 Faction enemy = asker == a ? b : a;
                 Settlement target = null;
-                float best = Neighbourhood.Radius(home.Tile, Range);
+                float best = RangeFor(home.Tile);
                 foreach (Settlement s in Find.WorldObjects.Settlements)
                 {
                     if (s.Faction != enemy || !SettlementOps.CanFall(s) || Requested(comp, s.ID)) continue;
@@ -125,7 +128,7 @@ namespace LivingWorld
                 asker.TryAffectGoodwillWith(Faction.OfPlayer, 25, reason: LWHistoryDefOf.LW_FoughtOurEnemies);
                 Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
                 silver.stackCount = r.reward;
-                DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(home), home, new List<Thing> { silver }, forbid: false, faction: asker);
+                Commissions.DropPay(new List<Thing> { silver }, DropCellFinder.TradeDropSpot(home), home, asker);
                 ChronicleEventDef def = LWChronicleDefOf.LW_WarRequestDone;
                 comp.chronicle.Record(def, def.text.Formatted(r.targetName.Named("TARGET"), asker.Name.Named("ASKER"), r.reward.Named("REWARD")).Resolve(), Faction.OfPlayer, asker);
             }
@@ -287,12 +290,12 @@ namespace LivingWorld
                             if (current == null || current != home || current.Disposed)
                             {
                                 answered = true;
-                                VisitorPleas.Resolve(this, OfferResult.Moot);
+                                VisitorPleas.Resolve(this, OfferResult.Moot, () => "LW_Moot_Colony".Translate().Resolve());
                                 return;
                             }
                             if (Demands.ColonySilver(current) < amount)
                             {
-                                Messages.Message("LW_TributeNoSilver".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                                MessageLines.Send("LW_TributeNoSilver".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                                 return;
                             }
                             Demands.TakeColonySilver(current, amount);
@@ -342,6 +345,7 @@ namespace LivingWorld
         public static LetterDef LW_TributaryThreat;
         public static LetterDef LW_CallHome;
         public static LetterDef LW_BountyHandOver;
+        public static LetterDef LW_FirstRun;
 
         static LWLetterDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWLetterDefOf));
     }

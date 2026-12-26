@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
@@ -17,6 +18,8 @@ namespace LivingWorld.Testing
         internal static readonly float SettleSeconds = EnvFloat("LIVINGWORLD_TOUR_SETTLE_SECONDS", 1f, min: 0f);
         // When set, the tour shoots each step itself into this directory (NNN-<name>.png).
         private static readonly string ShotDir = EmptyToNull(System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_SHOT_DIR"));
+        // True when the game shoots each step itself (a step then leaves the pacing to end it, never holds past it).
+        internal static bool SelfShotMode => ShotDir != null;
         private static readonly string ShotDirFull = ShotDir == null ? null : Path.GetFullPath(ShotDir);
         // Optional shot variant: encode the settled frame to PNG immediately on the same tick instead of waiting for
         // ScreenCapture.CaptureScreenshot's deferred write.
@@ -35,6 +38,7 @@ namespace LivingWorld.Testing
         private enum Pace { Idle, Settling, Shooting }
 
         private static Pace pace;
+        private static float shotAskedAt;
         private static float readyAt, viewMovedAt;
         private static int viewMoves;
         private static bool haveView;
@@ -42,6 +46,27 @@ namespace LivingWorld.Testing
         private static float prevMapSize;
         private static string shotFile;
         private static readonly Dictionary<string, float> minSettle = new Dictionary<string, float>();
+        private static int parkedStep = -1;
+        private static int parkFrame = -1;
+        private static Vector2 parkPoint;
+        private static bool haveParkPoint;
+        // Steps that ask for a tooltip on screen and move the pointer themselves; their shot may carry one.
+        private static readonly HashSet<string> asksTooltip = new HashSet<string>
+        {
+            "diplomacy-tooltip", "diplomacy-strength", "relations-tooltip",
+            "town-tab-tips", "radio-tip", "distance-tip", "audit-roads", "overlay-ux",
+        };
+        // Steps whose fixture draws its own tooltip region off screen for timing (courier-*), never for the shot.
+        private const string CourierPrefix = "courier-";
+        // Hover, press, drag and legend fixtures (plus courier-*) keep the pointer where they put it.
+        private static bool KeepsMouse(string name) =>
+            name.Contains("hover", System.StringComparison.Ordinal)
+            || name.Contains("press", System.StringComparison.Ordinal)
+            || name.Contains("drag", System.StringComparison.Ordinal)
+            || name.Contains("legend", System.StringComparison.Ordinal)
+            || name.StartsWith(CourierPrefix, System.StringComparison.Ordinal);
+
+        private static bool ShouldParkMouse(string name) => !asksTooltip.Contains(name) && !KeepsMouse(name);
 
         private static float EnvFloat(string name, float fallback, float min) =>
             float.TryParse(System.Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float value) && value >= min ? value : fallback;
@@ -64,7 +89,7 @@ namespace LivingWorld.Testing
                 "world-settlement", "world-settlement-peoples", "world-friends-inside", "arms-tab", "world-borders",
                 "world-overlay-prosperity", "world-overlay-shortage", "world-overlay-war", "world-overlay-trade",
                 "world-overlay-faiths", "world-road-gizmo", "world-road-built", "world-road-contract",
-                "tributary-tab", "tribute-goods", "town-market-advice",
+                "tributary-tab", "tribute-goods", "town-market-advice", "movement-smallraid", "movement-map-key-open",
             })
                 DeclareSettle(name, WorldJumpSettle);
         }
@@ -123,6 +148,8 @@ namespace LivingWorld.Testing
                     return;
                 }
                 if (now - viewMovedAt < NeededSettle(name)) return;
+                // A parked shot must not carry a resting tooltip; the error names the step and tooltip text.
+                if (ShouldParkMouse(name)) ReportStrayTooltips(name);
                 shotFile = Path.Combine(ShotDirFull, $"{step:D3}-{name}.png");
                 Log.Message($"[LivingWorld:ui] capture {step} {name} {shotFile} settled {now - viewMovedAt:0.##} s of {NeededSettle(name):0.##} s needed, view moved {viewMoves}x since ready, {(int)((now - readyAt) * 1000f)} ms{(TextureCapture ? " [texture]" : "")}");
                 if (TextureCapture)
@@ -133,6 +160,7 @@ namespace LivingWorld.Testing
                     return;
                 }
                 ScreenCapture.CaptureScreenshot(shotFile);
+                shotAskedAt = now;
                 pace = Pace.Shooting;
                 return;
             }
@@ -143,6 +171,77 @@ namespace LivingWorld.Testing
                 pace = Pace.Idle;
                 nextAt = now; // advance on this tick
             }
+            else if (now > shotAskedAt + 10f)
+            {
+                // The engine lost one of 171 requests on a real PC while the game went on.
+                Log.Message($"[LivingWorld:ui] capture {step} {name} asked again");
+                ScreenCapture.CaptureScreenshot(shotFile);
+                shotAskedAt = now;
+            }
+        }
+
+        /// <summary>Park ordinary shots, then wait for a repaint that drew with the queued pointer.</summary>
+        private static bool ParkIfOptedIn()
+        {
+            if (!ShouldParkMouse(steps[step].name)) return false;
+            if (parkedStep == step && lastOnGuiFrame > parkFrame) return false;
+            if (parkedStep != step)
+            {
+                ParkMouseForShot();
+                parkedStep = step;
+                parkFrame = Time.frameCount;
+            }
+            waitingForRepaint = true;
+            nextAt = Time.realtimeSinceStartup + Mathf.Max(RepaintTimeout, tourRepaintGrace);
+            return true;
+        }
+
+        /// <summary>Park the resting pointer on empty map so the shot cannot catch a tab tooltip. Queue the move through the
+        /// input system (the draw rebuilds the backend mouse from Input.mousePosition); fail loudly if it does not take.</summary>
+        private static void ParkMouseForShot()
+        {
+            // The queued move and Input.mousePosition share the bottom-up screen space, the GUI point does not.
+            Vector2 gui = GUIUtility.GUIToScreenPoint(FreeMapPoint());
+            Vector2 park = new Vector2(gui.x, Screen.height - gui.y);
+            UnityEngine.InputSystem.InputSystem.QueueMouseMove(park);
+            parkPoint = park;
+            haveParkPoint = true;
+            Vector3 got = Input.mousePosition;
+            if (Mathf.Abs(got.x - park.x) > 1f || Mathf.Abs(got.y - park.y) > 1f)
+                throw new System.InvalidOperationException($"mouse park did not take: queued {park}, Input.mousePosition reads {got}");
+            Log.Message($"[LivingWorld:ui] mouse park {step} {steps[step].name}: pointer {park}");
+        }
+
+        // Choose the first upper-map candidate with no window or expanded icon, clear of the lower button bar.
+        private static Vector2 FreeMapPoint()
+        {
+            var blocked = new List<string>();
+            foreach (var point in new[] { new Vector2(UI.screenWidth * 0.5f, UI.screenHeight * 0.3f),
+                new Vector2(UI.screenWidth * 0.08f, UI.screenHeight * 0.55f), new Vector2(UI.screenWidth * 0.82f, UI.screenHeight * 0.3f) })
+            {
+                if (point.y >= UI.screenHeight * 0.75f)
+                {
+                    blocked.Add("button bar");
+                    continue;
+                }
+                if (Find.WindowStack.GetWindowAt(point) is { } window)
+                {
+                    blocked.Add($"window {window.GetType().Name}");
+                    continue;
+                }
+                var over = Find.WorldObjects?.AllWorldObjects?.FirstOrDefault(o => ExpandableWorldObjectsUtility.IsExpanded(o)
+                    && ExpandableWorldObjectsUtility.ExpandedIconScreenRect(o).ExpandedBy(35f).Contains(point));
+                if (over != null)
+                {
+                    blocked.Add($"expanded icon of {over.Label}");
+                    continue;
+                }
+                return point;
+            }
+            // Windows cover the map: the outer margin of the one on top holds no control, so nothing there has a tooltip.
+            if (Find.WindowStack.GetWindowAt(new Vector2(UI.screenWidth * 0.5f, UI.screenHeight * 0.3f)) is { } top)
+                return new Vector2(Mathf.Max(top.windowRect.xMin, 0f) + 3f, Mathf.Clamp(top.windowRect.center.y, 3f, UI.screenHeight * 0.7f));
+            throw new System.InvalidOperationException($"step {step} {steps[step].name}: no empty map point to park the pointer on, all candidates blocked ({string.Join("; ", blocked)})");
         }
 
         /// <summary>Texture-capture variant: grab the settled frame and encode it on the same tick; a step that yields no PNG fails

@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SettingsBlock><ModSettings Class="LivingWorld.LivingWorldSettings"><npcVisitors>False</npcVisitors><historyYears>30</historyYears><maxParties>120</maxParties><worldTraffic>Bustling</worldTraffic><banditCampFrequency>1</banditCampFrequency><overlayMode>1</overlayMode><mapDetail>1</mapDetail><showRoadHistory>True</showRoadHistory><relationMarks>1</relationMarks><relationMarksLast>1</relationMarksLast><legendDX>40.5</legendDX><legendDY>-30</legendDY><frontierExpeditions>True</frontierExpeditions></ModSettings></SettingsBlock>

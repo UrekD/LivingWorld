@@ -587,6 +587,10 @@ namespace LivingWorld.Testing
             void Setup(float weariA, float weariH)
             {
                 KEndNewWars();
+                // The re-declare window would swallow the declaration under test: age the case's own fresh ends out of it.
+                foreach (War w in hComp.wars)
+                    if (!w.Active && w.Between(kA.loadID, kH.loadID))
+                        w.endTicks = (int)(SimClock.Now - (long)(Tuning.T.warRedeclareDays + 1) * GenDate.TicksPerDay);
                 ksA.warWeariness = weariA;
                 ksH.warWeariness = weariH;
                 PutPair(kA, kH, -50, FactionRelationKind.Neutral);

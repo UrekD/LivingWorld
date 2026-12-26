@@ -136,7 +136,7 @@ namespace LivingWorld.Testing
             Check(C.rebellions == __state + 1 && id != parent.loadID && born.Add(id), "birth identity");
             string branch = fallen != null ? "restored" : claimantHouse != null ? "house" : cause == null ? "unrest"
                 : cause == "LW_WarCause_OldWays".Translate().Resolve() ? "oldways" : "succession";
-            Report($"{Phase} birth={id} branch={branch} tick={SimClock.Now} event={C.wars.Last().chronicleId}");
+            Report($"{Phase} birth={id} branch={branch} tick={SimClock.Now} event={C.wars.Last(w => w.Between(id, parent.loadID)).chronicleId}");
         }
         private static void Liberated() { if (observing) { liberations++; Report(Phase + " liberation"); } }
         private static void Renewed(Faction __result) { if (observing && __result != null) { arrivals++; Report($"{Phase} renewal={__result.loadID}"); } }
@@ -340,6 +340,8 @@ namespace LivingWorld.Testing
         }
         private static readonly Color[] swatches = { new Color32(232,102,63,255), new Color32(74,157,244,255), new Color32(38,213,68,255),
             new Color32(239,185,59,255), new Color32(182,107,223,255), new Color32(104,213,225,255) };
+        private static readonly Color[] spares = { new Color32(83,69,153,255), new Color32(131,153,23,255), new Color32(138,255,115,255),
+            new Color32(191,29,137,255), new Color32(110,38,255,255), new Color32(255,115,162,255), new Color32(92,153,112,255), new Color32(255,255,115,255) };
         private static int Rgb(Color32 c) => (c.r << 16) | (c.g << 8) | c.b;
         private static float Gap(Color a, Color b) => Rgb(a) == Rgb(b) ? 0 : new Vector3(a.r-b.r, a.g-b.g, a.b-b.b).sqrMagnitude;
         private static Color Expected(Faction child, Faction parent, Faction fallen, IEnumerable<Faction> references,
@@ -347,9 +349,13 @@ namespace LivingWorld.Testing
         {
             tint ??= f => f.Color;
             var others = references.Where(f => f != child && f != parent && f != fallen && !f.Hidden && !f.IsPlayer && !f.defeated).ToList();
-            return Enumerable.Range(0, 6).Select(i => swatches[(i + Mixed(child.loadID) % 6) % 6])
+            float Nearest(Color c) => others.Select(f => Gap(c, tint(f))).DefaultIfEmpty(float.MaxValue).Min();
+            List<Color> Fit(Color[] from) => Enumerable.Range(0, from.Length).Select(i => from[(i + Mixed(child.loadID) % from.Length) % from.Length])
                 .Where(c => Gap(c, tint(parent)) > .1225f && (fallen == null || Gap(c, tint(fallen)) > .1225f))
-                .OrderByDescending(c => others.Select(f => Gap(c, tint(f))).DefaultIfEmpty(0).Min()).First();
+                .OrderByDescending(Nearest).ToList();
+            var fit = Fit(swatches);
+            if (Nearest(fit[0]) <= .2f * .2f) fit.AddRange(Fit(spares));
+            return fit.OrderByDescending(Nearest).First();
         }
 
         private static FactionState Birth(FactionState realm, string branch, Faction founders = null)
@@ -505,7 +511,8 @@ namespace LivingWorld.Testing
         {
             using var history = SimClock.History(-1);
             var realm = Realm(6);
-            Require(swatches.Count(c => Gap(c, realm.faction.Color) > .1225f && !Find.FactionManager.AllFactionsVisible.Any(f => Rgb(f.Color) == Rgb(c))) >= 2, "SKIP palette");
+            Require(swatches.Concat(spares).Count(c => Gap(c, realm.faction.Color) > .1225f
+                && !Find.FactionManager.AllFactionsVisible.Any(f => !f.defeated && Rgb(f.Color) == Rgb(c))) >= 2, "SKIP palette");
             first = Remember(Birth(realm, "S1a"));
             var town = C.StateFor(C.FactionById(first.Id)).settlements.Single().Settlement;
             (firstTownId, firstTownTile) = (town.ID, town.Tile);
@@ -1155,6 +1162,7 @@ namespace LivingWorld.Testing
 
         private static void Loss()
         {
+            Require(first != null && second != null, "birth setup incomplete");
             var fs = C.StateFor(C.FactionById(first.Id));
             var birth = fs.settlements.Single(x => x.Settlement.ID == firstTownId);
             Require(birth.Settlement.Tile == firstTownTile, "S7 original town moved");
@@ -1244,6 +1252,7 @@ namespace LivingWorld.Testing
                     if (!exhaust) foreach (var x in refs) x.defeated = true;
                     chosen = (Color)color.Invoke(null, new object[] { arrived, f, null });
                     Check(Rgb(chosen) == Rgb(Expected(arrived, f, null, refs)), "S1 palette exhaustion=" + exhaust);
+                    Check(!exhaust || refs.All(x => Rgb(x.Color) != Rgb(chosen)), "S1 a used colour was given again");
                     foreach (var x in refs) x.defeated = false;
                 }
             }

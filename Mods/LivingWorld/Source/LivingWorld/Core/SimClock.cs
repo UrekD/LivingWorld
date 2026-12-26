@@ -1,4 +1,5 @@
 using System;
+using RimWorld;
 using Verse;
 
 namespace LivingWorld
@@ -18,7 +19,25 @@ namespace LivingWorld
         internal static int FrozenTicksAbs { get; private set; }
 
         public static int Now => (InHistory ? FrozenTicks : Find.TickManager.TicksGame) + Offset;
-        public static int TicksAbs => (InHistory ? FrozenTicksAbs : GenTicks.TicksAbs) + Offset;
+        public static int TicksAbs => (InHistory ? FrozenTicksAbs : LiveTicksAbs) + Offset;
+
+        /// <summary>The clock of a world whose history runs before the landing: day 0 of the year, hour 6 (null: the game's own).
+        /// The game's clock follows the tile picked on the site page there, first a random one; the past must not.</summary>
+        internal const int LandingBaseTicksAbs = 6 * GenDate.TicksPerHour;
+
+        internal static int? LandingBase { get; private set; }
+
+        private static int LiveTicksAbs => LandingBase ?? GenTicks.TicksAbs;
+
+        /// <summary>Holds the absolute clock at <see cref="LandingBaseTicksAbs"/> until the landing (<see cref="LeaveLandingBase"/>).</summary>
+        internal static void HoldLandingBase() => LandingBase = LandingBaseTicksAbs;
+
+        /// <summary>The landing's clock is known: the game's own again; a history that still runs goes on from the moved base.</summary>
+        internal static void LeaveLandingBase(int shift)
+        {
+            LandingBase = null;
+            if (InHistory) FrozenTicksAbs += shift;
+        }
 
         /// <summary>The clock's whole state, for a harness that sets it in one method and puts it back in another.</summary>
         public readonly record struct State(bool InHistory, int Offset);
@@ -30,7 +49,7 @@ namespace LivingWorld
             if (state.InHistory && !InHistory)
             {
                 FrozenTicks = Find.TickManager.TicksGame;
-                FrozenTicksAbs = GenTicks.TicksAbs;
+                FrozenTicksAbs = LiveTicksAbs;
             }
             InHistory = state.InHistory;
             Offset = state.Offset;
@@ -40,7 +59,11 @@ namespace LivingWorld
         public static HistoryScope History(int offset) => new HistoryScope(offset);
 
         /// <summary>Back to the live clock (a new component, a loaded game: nothing of an earlier scope may leak).</summary>
-        public static void Reset() => Restore(default);
+        public static void Reset()
+        {
+            Restore(default);
+            LandingBase = null;
+        }
     }
 
     /// <summary>A stretch of history: <see cref="SimClock.InHistory"/> is true and the offset is the scope's until disposal.</summary>

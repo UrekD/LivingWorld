@@ -182,6 +182,18 @@ namespace LivingWorld
 
         // ---- Posting -----------------------------------------------------------------------------------------------
 
+        /// <summary>The riding clause for a carried figure: the marching kind's line, neutral when the kind is unresolved.</summary>
+        internal static string RideKey(PartyKindDef kind) =>
+            kind != null && kind == LWPartyDefOf.LW_RaidingParty ? "LW_Audit_RidingRaidingParty"
+            : kind != null && kind == LWPartyDefOf.LW_WarBand ? "LW_Audit_Riding"
+            : "LW_Audit_RidingUnknown";
+
+        /// <summary>The open-matters riding clause, by the same rule.</summary>
+        internal static string BountyRidesKey(PartyKindDef kind) =>
+            kind != null && kind == LWPartyDefOf.LW_RaidingParty ? "LW_Audit_BountyRidesRaidingParty"
+            : kind != null && kind == LWPartyDefOf.LW_WarBand ? "LW_Audit_BountyRides"
+            : "LW_Audit_BountyRidesUnknown";
+
         /// <summary>Sets the poster's silver aside, records the bounty and tells the colony.</summary>
         public static Bounty Post(Figure f, Faction poster, int reward)
         {
@@ -202,7 +214,7 @@ namespace LivingWorld
             NamedArgument pawn = f.pawn.Named("PAWN");
             TaggedString text = "LW_BountyText".Translate(poster.NameColored.Named("POSTER"), reward.Named("SILVER"), f.name.Named("NAME"), (band == null ? b.roleLabel : "LW_Audit_Warlord".Translate().Resolve()).Named("ROLE"));
             text += band != null
-                ? "LW_Audit_Riding".Translate(pawn)
+                ? RideKey(band.kind).Translate(pawn)
                 : "LW_BountyAtHome".Translate(pawn, (f.homeName ?? "?").Named("HOME"));
             text += "LW_BountyHow".Translate(pawn, T.bountyDays.Named("DAYS"));
             LookTargets look = band != null ? WorldParty.VisibleOnLayer(band) ? new LookTargets(band) : LookTargets.Invalid
@@ -406,7 +418,7 @@ namespace LivingWorld
                         b.phase = BountyPhase.Open;
                         b.heldTick = b.heldUntil = -1;
                         if (Validate(b) is BountyEnd why) End(b, why);
-                        else Messages.Message("LW_BountyStands".Translate(b.name.Named("NAME"), b.posterName.Named("POSTER")), MessageTypeDefOf.NeutralEvent);
+                        else MessageLines.Send("LW_BountyStands".Translate(b.name.Named("NAME"), b.posterName.Named("POSTER")), MessageTypeDefOf.NeutralEvent);
                         break;
                     case HostageEnd.Ransomed:
                     case HostageEnd.Released:
@@ -434,17 +446,19 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>The target of a bounty stands on a map in a group: say so.</summary>
-        internal static void Notify_TargetOnMap(Figure f, Map map)
+        /// <summary>The target of a bounty stands on a map in a group: say so. True when the colony was told.</summary>
+        internal static bool Notify_TargetOnMap(Figure f, Map map)
         {
             try
             {
-                if (!Active || f?.pawn == null || For(f) is not Bounty b || b.phase != BountyPhase.Open) return;
-                Messages.Message("LW_BountyTargetHere".Translate(f.pawn.Named("PAWN"), b.posterName.Named("POSTER"), b.reward.Named("SILVER")), f.pawn, MessageTypeDefOf.NeutralEvent);
+                if (!Active || f?.pawn == null || For(f) is not Bounty b || b.phase != BountyPhase.Open) return false;
+                MessageLines.Send("LW_BountyTargetHere".Translate(f.pawn.Named("PAWN"), b.posterName.Named("POSTER"), b.reward.Named("SILVER")), f.pawn, MessageTypeDefOf.NeutralEvent);
+                return true;
             }
             catch (System.Exception e)
             {
                 LWLog.ErrorOnce("bounty target here: " + e, 0x4c570b25);
+                return false;
             }
         }
 
@@ -485,7 +499,7 @@ namespace LivingWorld
                 Find.WorldPawns.PassToWorld(p, PawnDiscardDecideMode.Discard);
                 ChronicleEventDef def = LWChronicleDefOf.LW_BountyHandedOver;
                 comp.chronicle.RecordIfAvailable(def, Text(def, b), Faction.OfPlayer, comp.FactionById(b.posterId), LivingWorldComponent.WorldObjectById(b.homeId), silent: true);
-                Messages.Message("LW_BountyHandedOverMsg".Translate(b.posterName.Named("POSTER"), p.Named("PAWN")), MessageTypeDefOf.PositiveEvent);
+                MessageLines.Send("LW_BountyHandedOverMsg".Translate(b.posterName.Named("POSTER"), p.Named("PAWN")), MessageTypeDefOf.PositiveEvent);
                 TryPay(b, handedOver: true);
             }
             catch (System.Exception e)
@@ -521,7 +535,7 @@ namespace LivingWorld
                 Map home = Home;
                 if (home == null)
                 {
-                    if (first) Messages.Message("LW_BountyOwed".Translate(b.posterName.Named("POSTER"), b.reward.Named("SILVER"), b.name.Named("NAME")), MessageTypeDefOf.NeutralEvent);
+                    if (first) MessageLines.Send("LW_BountyOwed".Translate(b.posterName.Named("POSTER"), b.reward.Named("SILVER"), b.name.Named("NAME")), MessageTypeDefOf.NeutralEvent);
                     return false;
                 }
                 comp.bounties.Remove(b);
@@ -530,7 +544,7 @@ namespace LivingWorld
                 Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
                 silver.stackCount = b.reward;
                 LastPayment = new List<Thing> { silver };
-                DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(home), home, LastPayment, forbid: false, faction: poster);
+                Commissions.DropPay(LastPayment, DropCellFinder.TradeDropSpot(home), home, poster);
                 if (poster != null && !poster.defeated) poster.TryAffectGoodwillWith(Faction.OfPlayer, T.bountyGoodwill, canSendMessage: false, reason: LWHistoryDefOf.LW_FoughtOurEnemies);
                 if (handedOver)
                 {
@@ -564,8 +578,8 @@ namespace LivingWorld
             if (why == BountyEnd.Off || why == BountyEnd.Removal) return;
             Settlement town = LivingWorldComponent.WorldObjectById(b.homeId) as Settlement;
             string text = ("LW_BountyEnd_" + why).Translate(b.name.Named("NAME"), b.posterName.Named("POSTER"), (comp.FactionById(b.factionId)?.Name ?? "?").Named("FACTION")).Resolve();
-            if (town != null) Messages.Message(text, new LookTargets(town), MessageTypeDefOf.NeutralEvent);
-            else Messages.Message(text, MessageTypeDefOf.NeutralEvent);
+            if (town != null) MessageLines.Send(text, new LookTargets(town), MessageTypeDefOf.NeutralEvent);
+            else MessageLines.Send(text, MessageTypeDefOf.NeutralEvent);
         }
 
         /// <summary>Takes our hand-over letter for this bounty off the stack.</summary>
@@ -602,7 +616,7 @@ namespace LivingWorld
                     case BountyPhase.Open:
                         WorldParty band = f == null ? null : Riders.PartyOf(f);
                         m.what = "LW_Matter_Bounty".Translate(poster, silver, name, (band == null ? b.roleLabel : "LW_Audit_Warlord".Translate().Resolve()).Named("ROLE")).Resolve();
-                        if (band != null) m.what += "LW_Audit_BountyRides".Translate().Resolve();
+                        if (band != null) m.what += BountyRidesKey(band.kind).Translate().Resolve();
                         m.dueTick = b.deadlineTick;
                         m.due = "LW_Matter_Left".Translate(Left(b.deadlineTick - now)).Resolve();
                         m.target = band != null ? WorldParty.VisibleOnLayer(band) ? new GlobalTargetInfo(band) : GlobalTargetInfo.Invalid : f?.pawn != null && f.pawn.Spawned ? new GlobalTargetInfo(f.pawn) : home;

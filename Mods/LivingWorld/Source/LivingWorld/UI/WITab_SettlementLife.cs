@@ -18,6 +18,20 @@ namespace LivingWorld
         private int visitsTownId = -1, visitsHour = -1;
         private bool visitsVerdict;
         internal int visitsChecks;
+        // The body's two groups start folded; the pinned summary carries the at-a-glance numbers.
+        // Internal: a tour step or check that traces a row inside a group opens it first instead of bending the tab.
+        internal bool marketGroupOpen, historyGroupOpen;
+
+        // The garrison summary line is cached by its inputs and language: the siege and aid flags fold into the row
+        // without rebuilding a string on every repaint.
+        private string garrisonSummary;
+        private int garrisonSummaryGarrison = -1;
+        private float garrisonSummaryUnrest = -1f;
+        private int garrisonSummaryFlags = -1;
+        private LoadedLanguage garrisonSummaryLanguage;
+        // The glossary tips on the raw numbers (unrest in the summary line, the ×factor in the market), per language.
+        private LoadedLanguage glossTipLanguage;
+        private string glossTipUnrest, glossTipPriceFactor;
 
         // The rendered road-history lines, cached by state, mutation version, day and selection, plus what the cached text was
         // painted from, so a razing, rename, inactive endpoint or language change rebuilds it.
@@ -58,127 +72,172 @@ namespace LivingWorld
             if (s == null) return;
             Rect outer = new Rect(0f, 0f, size.x, size.y).ContractedBy(10f);
             outer.yMin += 14f;
-            var view = new Rect(0f, 0f, outer.width - 16f, lastHeight);
-            Widgets.BeginScrollView(outer, ref scroll, view);
-            float y = 0f;
             Settlement st = s.Settlement;
+            float headW = outer.width - 16f;
+            string siege = Sieges.TownLine(s);
+            AidRequest aid = AidRequests.ActiveFor(st.ID);
+            if (!ReferenceEquals(glossTipLanguage, LanguageDatabase.activeLanguage))
+            {
+                glossTipLanguage = LanguageDatabase.activeLanguage;
+                glossTipUnrest = "LW_Glossary_Tip_Unrest".Translate().Resolve();
+                glossTipPriceFactor = "LW_Glossary_Tip_PriceFactor".Translate().Resolve();
+            }
+            float y = 0f;
             Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(0f, y, view.width - 32f, 30f), st.LabelCap);
-            FollowButton.Draw(new Rect(view.width - 28f, y + 3f, 24f, 24f), FollowKind.Town, st.ID, st.LabelCap);
+            Widgets.Label(new Rect(outer.x, outer.y + y, headW - 32f, 30f), st.LabelCap);
+            FollowButton.Draw(new Rect(outer.x + headW - 28f, outer.y + y + 3f, 24f, 24f), FollowKind.Town, st.ID, st.LabelCap);
             y += 30f;
             Text.Font = GameFont.Small;
-            Line(ref y, view.width, "LW_Inspect_Settlement".Translate(s.Tier.LabelCap, Mathf.RoundToInt(s.population), CompSettlementLife.ProsperityLabel(s.prosperity)));
-            Line(ref y, view.width, "LW_Tab_Garrison".Translate(Mathf.RoundToInt(s.garrison), s.unrest.ToStringPercent()));
-            int territory = Territory.TileCount(st);
-            if (territory > 0) Line(ref y, view.width, CountLabel.Of("LW_Inspect_Territory", territory));
-            if (Roads.InspectLine(st) is string road) Line(ref y, view.width, road);
-            DrawRoadHistory(st, view.width, outer, ref y);
-            if (s.specialty != null) Line(ref y, view.width, "LW_Tab_KnownFor".Translate(s.specialty.specialtyLabel));
-            if (s.growthState != GrowthState.Unknown) Line(ref y, view.width, ("LW_Tab_Growth_" + s.growthState).Translate()); // known after the first day
+            SummaryLine(ref y, outer, headW, "LW_Inspect_Settlement".Translate(s.Tier.LabelCap, Mathf.RoundToInt(s.population), CompSettlementLife.ProsperityLabel(s.prosperity)));
             float season = s.SeasonFactor(LWDefOf.LW_Food, s.TwelfthNow);
             float eat = s.DailyConsumption(LWDefOf.LW_Food);
             int reserve = eat <= 0f ? 0 : Mathf.RoundToInt(s.Stock(LWDefOf.LW_Food) / eat);
             if (Mathf.Abs(season - 1f) >= 0.15f)
-                Line(ref y, view.width, (season > 1f ? "LW_Tab_Harvest" : "LW_Tab_LeanSeason").Translate(season.ToString("F2"), CountLabel.Days(reserve)));
-            else Line(ref y, view.width, "LW_Tab_FoodReserve".Translate(CountLabel.Days(reserve)));
-            if (s.HoldsFairs) Line(ref y, view.width, "LW_Tab_YearlyFair".Translate(s.FairTwelfth.GetQuadrum().Label()));
-            if (Fame.Line(s, s.fame > 0f && LivingWorldMod.Settings.worldParties ? MayVisitThisHour(s, Find.TickManager.TicksGame) : null) is string fame) Line(ref y, view.width, fame);
-            if (ArmsTrade.TabLine(s) is string arms) Line(ref y, view.width, arms);
-            if (Sieges.TownLine(s) is string siege) Line(ref y, view.width, siege);
-            AidRequest aid = AidRequests.ActiveFor(st.ID);
-            if (aid != null) Line(ref y, view.width, "LW_Inspect_Aid".Translate(aid.commodity.label, Mathf.RoundToInt(aid.wanted - aid.delivered), (aid.deadlineTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
-            if (RoadContracts.TabLine(st) is string rc) Line(ref y, view.width, rc);
-            if (Tributaries.HeldFor(st) is TributaryRecord held) TributaryBlock(ref y, view.width, held, st);
-            y += 8f;
-            DrawFaiths(s, view.width, ref y);
-            DrawPeoples(s, view.width, ref y);
+                SummaryLine(ref y, outer, headW, (season > 1f ? "LW_Tab_Harvest" : "LW_Tab_LeanSeason").Translate(season.ToString("F2"), CountLabel.Days(reserve)));
+            else SummaryLine(ref y, outer, headW, "LW_Tab_FoodReserve".Translate(CountLabel.Days(reserve)));
+            int garrisonNow = Mathf.RoundToInt(s.garrison);
+            int summaryFlags = (siege != null ? 1 : 0) | (aid != null ? 2 : 0);
+            if (garrisonSummary == null || garrisonSummaryGarrison != garrisonNow || garrisonSummaryUnrest != s.unrest
+                || garrisonSummaryFlags != summaryFlags || !ReferenceEquals(garrisonSummaryLanguage, LanguageDatabase.activeLanguage))
+            {
+                string garrison = summaryFlags switch
+                {
+                    1 => "LW_Tab_Garrison_Siege".Translate(garrisonNow.Named("GARRISON"), s.unrest.ToStringPercent().Named("UNREST"),
+                        "LW_Tab_Summary_Siege".Translate().Resolve().Named("SIEGE")),
+                    2 => "LW_Tab_Garrison_Aid".Translate(garrisonNow.Named("GARRISON"), s.unrest.ToStringPercent().Named("UNREST"),
+                        "LW_Tab_Summary_Aid".Translate().Resolve().Named("AID")),
+                    3 => "LW_Tab_Garrison_SiegeAid".Translate(garrisonNow.Named("GARRISON"), s.unrest.ToStringPercent().Named("UNREST"),
+                        "LW_Tab_Summary_Siege".Translate().Resolve().Named("SIEGE"), "LW_Tab_Summary_Aid".Translate().Resolve().Named("AID")),
+                    _ => "LW_Tab_Garrison".Translate(garrisonNow, s.unrest.ToStringPercent()),
+                };
+                garrisonSummary = garrison;
+                garrisonSummaryGarrison = garrisonNow;
+                garrisonSummaryUnrest = s.unrest;
+                garrisonSummaryFlags = summaryFlags;
+                garrisonSummaryLanguage = LanguageDatabase.activeLanguage;
+            }
+            float summaryY = y;
+            SummaryLine(ref y, outer, headW, garrisonSummary);
+            TooltipHandler.TipRegion(new Rect(outer.x, outer.y + summaryY, headW, y - summaryY), glossTipUnrest);
+            var view = new Rect(0f, 0f, headW, lastHeight);
+            Widgets.BeginScrollView(new Rect(outer.x, outer.y + y, outer.width, Mathf.Max(0f, outer.height - y)), ref scroll, view);
+            y = 0f;
             // Market: stock against what the town wants, and the price it pays.
             bool traceRepaint = Testing.UiTour.ExpectsTraceRepaint(this);
             // The followup steps trace their own rows; bypass trade tracing and auto-scroll.
             if (Testing.UiTour.WatchingFollowups(this)) traceRepaint = false;
             bool marketRepaint = traceRepaint && Testing.UiTour.IsMarketAdviceStep;
             bool memoryRepaint = traceRepaint && Testing.UiTour.IsTownMemoryStep;
-            float marketTop = y;
-            Text.Font = GameFont.Tiny;
-            GUI.color = Color.gray;
-            Widgets.Label(new Rect(0f, y, view.width, 18f), "LW_Tab_MarketHeader".Translate());
-            if (!LivingWorldMod.Settings.marketPrices)
-            {
-                y += 18f;
-                Widgets.Label(new Rect(0f, y, view.width, 18f), "LW_Audit_OffPrices".Translate());
-            }
-            GUI.color = Color.white;
-            y += 18f;
             List<string> visibleTradeRows = traceRepaint && !marketRepaint ? new List<string>() : null;
             float tradeTop = y, tradeBottom = y;
             (int? entryId, string row) memory = default;
-            if (TraceContext.Live != null && s.LastTrade != null)
+            // A town the colony holds: its tribute controls stay in sight, never inside a fold.
+            if (Tributaries.HeldFor(st) is TributaryRecord held) TributaryBlock(ref y, view.width, held, st);
+            if (DrawGroupToggle(ref y, view.width, "LW_Tab_MarketGroup", "LW_Tab_MarketGroupHint", marketGroupOpen, marketToggleText)) marketGroupOpen = !marketGroupOpen;
+            if (marketGroupOpen)
             {
-                Text.Font = GameFont.Small;
-                foreach (string row in SettlementTradeMemory.Lines(s))
-                {
-                    float top = y;
-                    Line(ref y, view.width, row);
-                    if (top >= scroll.y && y <= scroll.y + outer.height) visibleTradeRows?.Add(row);
-                }
-                tradeBottom = y;
-                memory = ReadTownMemory(s);
-                if (memory.row != null)
-                {
-                    float top = y;
-                    Line(ref y, view.width, memory.row);
-                    if (memoryRepaint && top >= scroll.y && y <= scroll.y + outer.height) visibleTradeRows?.Add(memory.row);
-                }
-                if (memoryRepaint) tradeBottom = y;
+                float marketTop = y;
+                if (s.specialty != null) Line(ref y, view.width, "LW_Tab_KnownFor".Translate(s.specialty.specialtyLabel));
+                if (s.HoldsFairs) Line(ref y, view.width, "LW_Tab_YearlyFair".Translate(s.FairTwelfth.GetQuadrum().Label()));
+                if (ArmsTrade.TabLine(s) is string arms) Line(ref y, view.width, arms);
+                if (aid != null) Line(ref y, view.width, "LW_Inspect_Aid".Translate(aid.commodity.label, Mathf.RoundToInt(aid.wanted - aid.delivered), (aid.deadlineTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
+                if (RoadContracts.TabLine(st) is string rc) Line(ref y, view.width, rc);
                 Text.Font = GameFont.Tiny;
-                y += 4f;
-            }
-            DrawMarketAdvice(s, view.width, ref y);
-            foreach (CommodityDef c in Commodities.All)
-            {
-                float target = s.TargetStock(c);
-                float fill = target <= 0f ? 1f : Mathf.Clamp01(s.Stock(c) / (target * 2f));
-                float f = s.PriceFactor(c);
-                Widgets.Label(new Rect(0f, y, 110f, 18f), c.LabelCap);
-                var bar = new Rect(115f, y + 3f, 200f, 12f);
-                Widgets.DrawBoxSolid(bar, new Color(0.15f, 0.15f, 0.15f));
-                Widgets.DrawBoxSolid(bar.LeftPart(fill), c.color * 0.8f);
-                Widgets.DrawBoxSolid(new Rect(bar.x + bar.width * 0.5f, bar.y - 2f, 1f, bar.height + 4f), Color.white * 0.6f); // target
-                GUI.color = f > 1.15f ? new Color(1f, 0.5f, 0.4f) : f < 0.87f ? new Color(0.5f, 1f, 0.5f) : Color.white;
-                Widgets.Label(new Rect(325f, y, 80f, 18f), "×" + f.ToString("F2"));
+                GUI.color = Color.gray;
+                Widgets.Label(new Rect(0f, y, view.width, 18f), "LW_Tab_MarketHeader".Translate());
+                if (!LivingWorldMod.Settings.marketPrices)
+                {
+                    y += 18f;
+                    Widgets.Label(new Rect(0f, y, view.width, 18f), "LW_Audit_OffPrices".Translate());
+                }
                 GUI.color = Color.white;
                 y += 18f;
+                if (TraceContext.Live != null && s.LastTrade != null)
+                {
+                    Text.Font = GameFont.Small;
+                    foreach (string row in SettlementTradeMemory.Lines(s))
+                    {
+                        float top = y;
+                        Line(ref y, view.width, row);
+                        if (top >= scroll.y && y <= scroll.y + outer.height) visibleTradeRows?.Add(row);
+                    }
+                    tradeBottom = y;
+                    memory = ReadTownMemory(s);
+                    if (memory.row != null)
+                    {
+                        float top = y;
+                        Line(ref y, view.width, memory.row);
+                        if (memoryRepaint && top >= scroll.y && y <= scroll.y + outer.height) visibleTradeRows?.Add(memory.row);
+                    }
+                    if (memoryRepaint) tradeBottom = y;
+                    Text.Font = GameFont.Tiny;
+                    y += 4f;
+                }
+                DrawMarketAdvice(s, view.width, ref y);
+                foreach (CommodityDef c in Commodities.All)
+                {
+                    float target = s.TargetStock(c);
+                    float fill = target <= 0f ? 1f : Mathf.Clamp01(s.Stock(c) / (target * 2f));
+                    float f = s.PriceFactor(c);
+                    Widgets.Label(new Rect(0f, y, 110f, 18f), c.LabelCap);
+                    var bar = new Rect(115f, y + 3f, 200f, 12f);
+                    Widgets.DrawBoxSolid(bar, new Color(0.15f, 0.15f, 0.15f));
+                    Widgets.DrawBoxSolid(bar.LeftPart(fill), c.color * 0.8f);
+                    Widgets.DrawBoxSolid(new Rect(bar.x + bar.width * 0.5f, bar.y - 2f, 1f, bar.height + 4f), Color.white * 0.6f); // target
+                    GUI.color = f > 1.15f ? new Color(1f, 0.5f, 0.4f) : f < 0.87f ? new Color(0.5f, 1f, 0.5f) : Color.white;
+                    var factor = new Rect(325f, y, 80f, 18f);
+                    Widgets.Label(factor, "×" + f.ToString("F2"));
+                    TooltipHandler.TipRegion(factor, glossTipPriceFactor);
+                    GUI.color = Color.white;
+                    y += 18f;
+                }
+                if (marketRepaint) (tradeTop, tradeBottom) = (marketTop, y);
             }
-            if (marketRepaint) (tradeTop, tradeBottom) = (marketTop, y);
             Text.Font = GameFont.Small;
             y += 8f;
-            // Notable people from here.
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
-            foreach (Figure fig in comp.figures)
+            if (DrawGroupToggle(ref y, view.width, "LW_Tab_PeopleGroup", "LW_Tab_PeopleGroupHint", historyGroupOpen, historyToggleText)) historyGroupOpen = !historyGroupOpen;
+            if (historyGroupOpen)
             {
-                if (fig.homeId != st.ID) continue;
-                Line(ref y, view.width, $"{fig.name}, {fig.RoleLabel} ({("LW_People_Status_" + fig.status).Translate()})");
-                if (fig.FeudOpen && fig.Alive)
+                int territory = Territory.TileCount(st);
+                if (territory > 0) Line(ref y, view.width, CountLabel.Of("LW_Inspect_Territory", territory));
+                if (Roads.InspectLine(st) is string road) Line(ref y, view.width, road);
+                DrawRoadHistory(st, view.width, outer, ref y);
+                if (s.growthState != GrowthState.Unknown) Line(ref y, view.width, ("LW_Tab_Growth_" + s.growthState).Translate()); // known after the first day
+                if (Fame.Line(s, s.fame > 0f && LivingWorldMod.Settings.worldParties ? MayVisitThisHour(s, Find.TickManager.TicksGame) : null) is string fame) Line(ref y, view.width, fame);
+                if (siege != null) Line(ref y, view.width, siege);
+                y += 8f;
+                DrawFaiths(s, view.width, ref y);
+                DrawPeoples(s, view.width, ref y);
+                // Notable people from here.
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                foreach (Figure fig in comp.figures)
                 {
-                    GUI.color = ColorLibrary.RedReadable;
-                    Line(ref y, view.width, "   " + "LW_Inspect_Sworn".Translate(fig.nemesisName, fig.avenges ?? "?"));
-                    GUI.color = Color.white;
+                    if (fig.homeId != st.ID) continue;
+                    Line(ref y, view.width, "LW_Inspect_Person".Translate(
+                        fig.name.Named("NAME"), fig.RoleLabel.Named("ROLE"),
+                        ("LW_People_Status_" + fig.status).Translate().Resolve().Named("STATUS")));
+                    if (fig.FeudOpen && fig.Alive)
+                    {
+                        GUI.color = ColorLibrary.RedReadable;
+                        Line(ref y, view.width, "   " + "LW_Inspect_Sworn".Translate(fig.nemesisName, fig.avenges ?? "?"));
+                        GUI.color = Color.white;
+                    }
                 }
+                y += 4f;
+                // Recent history of the town: chronicle entries and quiet recoveries from famine, newest first.
+                Text.Font = GameFont.Tiny;
+                foreach (string text in HistoryRowsFor(s, memory.entryId))
+                {
+                    float h = Text.CalcHeight(text, view.width);
+                    var rowRect = new Rect(0f, y, view.width, h);
+                    Widgets.Label(rowRect, text);
+                    // The scoped tour observer sees every painted history row.
+                    if (Testing.UiTour.WatchingFollowups(this))
+                        Testing.UiTour.ObserveFollowup(this, "recovery", s.Settlement.ID, text, rowRect, outer, ref scroll);
+                    y += h + 2f;
+                }
+                Text.Font = GameFont.Small;
             }
-            y += 4f;
-            // Recent history of the town: chronicle entries and quiet recoveries from famine, newest first.
-            Text.Font = GameFont.Tiny;
-            foreach (string text in HistoryRowsFor(s, memory.entryId))
-            {
-                float h = Text.CalcHeight(text, view.width);
-                var rowRect = new Rect(0f, y, view.width, h);
-                Widgets.Label(rowRect, text);
-                // The scoped tour observer sees every painted history row.
-                if (Testing.UiTour.WatchingFollowups(this))
-                    Testing.UiTour.ObserveFollowup(this, "recovery", s.Settlement.ID, text, rowRect, outer, ref scroll);
-                y += h + 2f;
-            }
-            Text.Font = GameFont.Small;
             lastHeight = y + 10f;
             Widgets.EndScrollView();
             if (traceRepaint)
@@ -436,6 +495,52 @@ namespace LivingWorld
             float h = Text.CalcHeight(text, width);
             Widgets.Label(new Rect(0f, y, width, h), text);
             y += h;
+        }
+
+        /// <summary>A line of the pinned summary header, above the scroll view in tab coordinates.</summary>
+        private static void SummaryLine(ref float y, Rect outer, float width, string text)
+        {
+            float h = Text.CalcHeight(text, width);
+            Widgets.Label(new Rect(outer.x, outer.y + y, width, h), text);
+            y += h;
+        }
+
+        /// <summary>The cached row text of one group toggle, rebuilt when its key, open state or language changes.</summary>
+        private sealed class GroupToggleText
+        {
+            internal string key;
+            internal bool open;
+            internal LoadedLanguage language;
+            internal string text;
+        }
+
+
+        private readonly GroupToggleText marketToggleText = new();
+        private readonly GroupToggleText historyToggleText = new();
+
+        /// <summary>A group's toggle row: the label with a + or - prefix, and when folded a few words on what is inside. The
+        /// text keeps the normal colour, the row lights up under the mouse and its whole width folds on click.</summary>
+        private static bool DrawGroupToggle(ref float y, float width, string labelKey, string hintKey, bool open, GroupToggleText cache)
+        {
+            if (cache.text == null || cache.key != labelKey || cache.open != open
+                || !ReferenceEquals(cache.language, LanguageDatabase.activeLanguage))
+            {
+                cache.key = labelKey;
+                cache.open = open;
+                cache.language = LanguageDatabase.activeLanguage;
+                string label = labelKey.Translate().Resolve();
+                cache.text = open ? "- " + label : "+ " + "LW_Tab_GroupFolded".Translate(label, hintKey.Translate().Resolve()).Resolve();
+            }
+            var rect = new Rect(0f, y, width, 20f);
+            Text.Font = GameFont.Small;
+            Text.Anchor = TextAnchor.MiddleLeft;
+            if (Mouse.IsOver(rect)) Widgets.DrawHighlight(rect);
+            Widgets.Label(rect, cache.text);
+            Text.Anchor = TextAnchor.UpperLeft;
+            TooltipHandler.TipRegion(rect, "LW_Tab_GroupTip".Translate().Resolve());
+            bool clicked = Widgets.ButtonInvisible(rect, doMouseoverSound: false);
+            y += 20f;
+            return clicked;
         }
     }
 }

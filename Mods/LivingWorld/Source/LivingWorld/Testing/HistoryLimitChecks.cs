@@ -8,15 +8,18 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>
-    /// Plan "history-limit": a history of any length up to <see cref="WorldHistory.MaxYears"/> (550 y) is safe or refused loudly. <c>Since</c> never
-    /// wraps; the cooldown gates of rebellion, renewal and the sack scar read a <see cref="FactionState.Never"/> stamp at every depth from -100 to -550 y
-    /// and open exactly at the dynamic gap (HL1/HL3); the length is clamped with one error per oversize call (HL1); the
-    /// sentinel round-trips through the real serializer (HL6a). HL2 checks clock bounds and HL4 covers long elapsed times.
-    /// </summary>
+    /// <summary>Plan "history-limit": every history length up to <see cref="WorldHistory.MaxYears"/> is safe or refused
+    /// loudly; the date arithmetic never wraps and the gates open exactly at the dynamic gap.</summary>
     internal static partial class HistoryLimitChecks
     {
         private static readonly List<string> problems = new List<string>();
+        private static readonly System.Action[] Cases =
+        {
+            Since, NextGateClean, Scopes, Clamp, Gates, Sentinel, FitsHistoryGuard, StaleRefusalMarker, Eta, ElapsedReaders, SyncOffGate, ChunkedOffGate,
+            DowngradePersists, PanelHold, LightReplayExact, FullReplayEveryEvent, ReplayFaultCleanup, ReplayMissingPicture, ReplayRefusedPublish,
+            WindowSetupAborts, ReplayPlans, ReplayPictureAfterEvent, ReplayMarksChanges, LandingBaseClock, LandingMovesDates, LandingMovesWars,
+            ClassicModeForgetsFaiths, LostFaithsForgotten, ThrownStartHandsBack, SkipKeepsFrames,
+        };
 
         internal static void Register()
         {
@@ -28,7 +31,264 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan != "history-limit") return;
             HookSteps(new Harmony("urekd.livingworld.test.refusal"));
             AutoTest.OnBegin.Add(Run);
-            AutoTest.Checks.Add(() => completed == 7 ? problems : problems.Append($"HL cases completed {completed}/7"));
+            AutoTest.Checks.Add(() => completed == Cases.Length ? problems : problems.Append($"HL cases completed {completed}/{Cases.Length}"));
+        }
+
+        // The synchronous Off path: hook ownership is established before the driver starts; a real synchronous
+        // generation must consult the gate on every notify, allow none, and leave the regen counters untouched.
+        private static void SyncOffGate()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "HL9: no component"); return; }
+            WorldDrawLayer_LWBorders layer = Find.World?.grid?.Surface?.GetLayer<WorldDrawLayer_LWBorders>();
+            if (layer == null) { Expect(false, "HL9: no borders layer"); return; }
+            int lapse = LivingWorldMod.Settings.historyTimeLapseRaw;
+            int rebuilds = Territory.Rebuilds;
+            try
+            {
+                LivingWorldMod.Settings.historyTimeLapse = HistoryTimeLapseMode.Off;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                ExpectRegenAttempts(layer, () => WorldHistory.Generate(comp, 1), rebuilds);
+                comp.lastDailyTick = Find.TickManager.TicksAbs; // the world's own history start sees the past as already generated
+            }
+            finally
+            {
+                LivingWorldMod.Settings.historyTimeLapseRaw = lapse;
+                LandingHistory.ClearHook();
+            }
+        }
+
+        // The chunked Off proof: the pump is driven by hand to the end (the harness never ticks a running history),
+        // and the layer counters must not move around the run's two regen attempts.
+        private static void ChunkedOffGate()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "HL10: no component"); return; }
+            WorldDrawLayer_LWBorders layer = Find.World?.grid?.Surface?.GetLayer<WorldDrawLayer_LWBorders>();
+            WorldHistory.HistoryPump pump = Current.Game?.GetComponent<WorldHistory.HistoryPump>();
+            if (layer == null || pump == null) { Expect(false, "HL10: no borders layer or pump"); return; }
+            int lapse = LivingWorldMod.Settings.historyTimeLapseRaw;
+            int rebuilds = Territory.Rebuilds;
+            try
+            {
+                LivingWorldMod.Settings.historyTimeLapse = HistoryTimeLapseMode.Off;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                ExpectRegenAttempts(layer, () =>
+                {
+                    Expect(WorldHistory.GenerateChunked(comp, 1), "HL10: the chunked Off run did not start");
+                    int guard = 0;
+                    while (WorldHistory.Running && guard++ < 50000) pump.GameComponentUpdate();
+                    Expect(!WorldHistory.Running, "HL10: the chunked Off run never finished");
+                }, rebuilds);
+                comp.lastDailyTick = Find.TickManager.TicksAbs;
+            }
+            finally
+            {
+                LivingWorldMod.Settings.historyTimeLapseRaw = lapse;
+                LandingHistory.ClearHook();
+            }
+        }
+
+        /// <summary>Runs a real regen attempt before and after <paramref name="run"/>: the counters move by that attempt
+        /// alone, the gate is consulted but allows nothing, and the territory picture rebuilds during the run.</summary>
+        private static void ExpectRegenAttempts(WorldDrawLayer_LWBorders layer, System.Action run, int rebuildsBefore)
+        {
+            int regens0 = layer.Regens, full0 = layer.FullRegens, incr0 = layer.IncrementalRegens;
+            foreach (object _ in layer.Regenerate()) { } // a real regeneration attempt: the counters must move for it alone
+            int afterAttempt = layer.Regens;
+            Expect(afterAttempt == regens0 + 1 && layer.FullRegens == full0 + 1 && layer.IncrementalRegens == incr0,
+                $"HL9/10: the test's own regen attempt did not move the counters ({regens0}/{full0}/{incr0} -> {layer.Regens}/{layer.FullRegens}/{layer.IncrementalRegens})");
+            run();
+            Expect(layer.Regens == afterAttempt && layer.FullRegens == full0 + 1 && layer.IncrementalRegens == incr0,
+                $"HL9/10: the Off run moved the layer counters ({afterAttempt}/{full0 + 1}/{incr0} -> {layer.Regens}/{layer.FullRegens}/{layer.IncrementalRegens})");
+            Expect(HistoryTimeLapse.StatDecisions > 0, "HL9/10: the Off run never consulted the gate (the hook was not owned during generation)");
+            Expect(HistoryTimeLapse.StatAllowed == 0, $"HL9/10: Off allowed {HistoryTimeLapse.StatAllowed} layer notifies during the run");
+            Expect(Territory.Rebuilds > rebuildsBefore, "HL9/10: the territory picture never rebuilt during the run");
+            Expect(!LandingHistory.Hooked, "HL9/10: the hook outlived the run");
+        }
+
+        // The Full-to-Light self-throttle persists for the whole run: with every redraw over budget, exactly one
+        // downgrade fires and the effective mode reads Light afterwards, not the stored Full.
+        private static void DowngradePersists()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "HL11: no component"); return; }
+            WorldDrawLayer_LWBorders layer = Find.World?.grid?.Surface?.GetLayer<WorldDrawLayer_LWBorders>();
+            if (layer == null) { Expect(false, "HL11: no borders layer"); return; }
+            int lapse = LivingWorldMod.Settings.historyTimeLapseRaw;
+            double lastRegen = layer.LastRegenMs;
+            try
+            {
+                LivingWorldMod.Settings.historyTimeLapse = HistoryTimeLapseMode.Full;
+                layer.LastRegenMs = HistoryTimeLapse.RedrawEveryMs + 1;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                WorldHistory.Generate(comp, 1);
+                Expect(HistoryTimeLapse.StatDecisions >= 2, $"HL11: only {HistoryTimeLapse.StatDecisions} gate decisions, too few to prove persistence across calls");
+                Expect(HistoryTimeLapse.StatDowngrades == 1, $"HL11: the self-throttle fired {HistoryTimeLapse.StatDowngrades} times, expected exactly 1");
+                Expect(HistoryTimeLapse.RunMode == HistoryTimeLapseMode.Light, $"HL11: the run's mode reads {HistoryTimeLapse.RunMode} after the run, expected Light");
+                Expect(WorldHistory.LastReplayMode == HistoryTimeLapseMode.Light, $"HL11: the replay would start in {WorldHistory.LastReplayMode}, expected Light (the downgraded mode)");
+            }
+            finally
+            {
+                LivingWorldMod.Settings.historyTimeLapseRaw = lapse;
+                layer.LastRegenMs = lastRegen;
+                LandingHistory.ClearHook();
+            }
+        }
+
+        // The lapse panel's own hold, independent of the harness: ChunkBeat's pause enforcement off, TestPause off
+        // and the startup pause refused, the clock must not move once from the run's first frame while days advance.
+        private static void PanelHold()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "the panel-hold case: no component"); return; }
+            WorldHistory.HistoryPump pump = Current.Game?.GetComponent<WorldHistory.HistoryPump>();
+            if (pump == null) { Expect(false, "the panel-hold case: no pump"); return; }
+            int lapse = LivingWorldMod.Settings.historyTimeLapseRaw;
+            string envBefore = System.Environment.GetEnvironmentVariable("LW_PROGRESS_WINDOW_IN_AUTOTEST");
+            bool enforceBefore = AutoTest.ChunkBeatNoPauseEnforce;
+            try
+            {
+                LivingWorldMod.Settings.historyTimeLapse = HistoryTimeLapseMode.Light;
+                LandingHistory.SuppressOpaqueWindow = true;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                System.Environment.SetEnvironmentVariable("LW_PROGRESS_WINDOW_IN_AUTOTEST", "1");
+                WorldHistory.TestPause = false;
+                AutoTest.ChunkBeatNoPauseEnforce = true;
+                Expect(WorldHistory.GenerateChunked(comp, 1), "the panel-hold run did not start");
+                Expect(Find.WindowStack.WindowOfType<HistoryLapsePanel>() != null, "the panel-hold run left no lapse panel open");
+                Find.TickManager.CurTimeSpeed = TimeSpeed.Normal; // refuse the startup pause: only the panel may hold the clock
+                Expect(Find.TickManager.CurTimeSpeed != TimeSpeed.Paused, "the startup pause could not be refused (the player does not have control?)");
+                Expect(Find.TickManager.Paused, "the lapse panel does not hold the clock on a refused startup pause");
+                int baseTicks = Find.TickManager.TicksGame; // the run's first frame
+                bool moved = false;
+                int guard = 0;
+                while (WorldHistory.Running && guard++ < 50000)
+                {
+                    pump.GameComponentUpdate();
+                    if (!WorldHistory.Running) break;
+                    Find.TickManager.TickManagerUpdate();
+                    if (Find.TickManager.TicksGame != baseTicks) { moved = true; break; }
+                }
+                Expect(!moved, $"TicksGame moved {baseTicks} -> {Find.TickManager.TicksGame} while the lapse panel held it (no independent hold)");
+                Expect(!WorldHistory.Running, "the panel-held run never finished");
+            }
+            finally
+            {
+                int drain = 0;
+                while (WorldHistory.Running && drain++ < 50000) pump.GameComponentUpdate();
+                WorldHistory.ReplayStop();
+                LivingWorldMod.Settings.historyTimeLapseRaw = lapse;
+                LandingHistory.SuppressOpaqueWindow = false;
+                LandingHistory.ClearHook();
+                AutoTest.ChunkBeatNoPauseEnforce = enforceBefore;
+                if (envBefore != null) System.Environment.SetEnvironmentVariable("LW_PROGRESS_WINDOW_IN_AUTOTEST", envBefore);
+                else System.Environment.SetEnvironmentVariable("LW_PROGRESS_WINDOW_IN_AUTOTEST", null);
+            }
+        }
+
+        // Light replays exactly the key events: every Notable-or-higher chronicle entry (the opening is Major)
+        // and nothing below it, each carrying its picture.
+        private static void LightReplayExact()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "the light-replay case: no component"); return; }
+            int lapse = LivingWorldMod.Settings.historyTimeLapseRaw;
+            int pruneBefore = comp.chronicle.PruneRuns;
+            var seen = comp.chronicle.entries.Select(e => e.id).ToHashSet();
+            try
+            {
+                LivingWorldMod.Settings.historyTimeLapse = HistoryTimeLapseMode.Light;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                WorldHistory.Generate(comp, 1);
+                Expect(comp.chronicle.PruneRuns == pruneBefore, "the light case pruned the chronicle, so its counts no longer hold");
+                var key = comp.chronicle.entries.Where(e => !seen.Contains(e.id) && e.def.importance >= ChronicleImportance.Notable).ToList();
+                Expect(WorldHistory.ReplayEvents.All(e => e.def.importance >= ChronicleImportance.Notable), "the light replay recorded a below-key event");
+                Expect(WorldHistory.ReplayEvents.Select(e => e.id).SequenceEqual(key.Select(e => e.id)),
+                    $"the light replay is not exactly the {key.Count} key events (recorded {WorldHistory.ReplayEvents.Count})");
+                for (int i = 0; i < WorldHistory.ReplayEvents.Count; i++)
+                    Expect(WorldHistory.ReplayPictureOf(i) >= 0, $"the light replay's event {i} carries no picture");
+            }
+            finally
+            {
+                LivingWorldMod.Settings.historyTimeLapseRaw = lapse;
+                LandingHistory.ClearHook();
+            }
+        }
+
+        // Full records and picture-checks every chronicle event including the opening, publishes each on the map,
+        // and a refused publish ends the replay.
+        private static void FullReplayEveryEvent()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "the full-replay case: no component"); return; }
+            int lapse = LivingWorldMod.Settings.historyTimeLapseRaw;
+            int pruneBefore = comp.chronicle.PruneRuns;
+            int errors = AutoTest.ErrorCount, first = AutoTest.FirstErrors.Count;
+            var seen = comp.chronicle.entries.Select(e => e.id).ToHashSet();
+            int publishesBefore = Territory.ReplayPublishes;
+            try
+            {
+                LivingWorldMod.Settings.historyTimeLapse = HistoryTimeLapseMode.Full;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                Expect(WorldHistory.Generate(comp, 1), "the full run did not start");
+                Expect(comp.chronicle.PruneRuns == pruneBefore, "the full case pruned the chronicle, so its counts no longer hold");
+                var every = comp.chronicle.entries.Where(e => !seen.Contains(e.id)).ToList();
+                Expect(every.Any(e => e.defName == "LW_StoryBegins"), "the full run's chronicle holds no opening event");
+                Expect(WorldHistory.ReplayEvents.Select(e => e.id).SequenceEqual(every.Select(e => e.id)),
+                    $"the full replay is not every chronicle event including the opening (replayed {WorldHistory.ReplayEvents.Count} of {every.Count})");
+                int events = WorldHistory.ReplayEvents.Count;
+                for (int i = 0; i < events; i++)
+                    Expect(WorldHistory.ReplayPictureOf(i) >= 0, $"the full replay's event {i} carries no picture");
+                Expect(PreLandingChain.FoundingsShown(out string foundWhy), "the full replay: " + foundWhy);
+                Expect(events == 0 || WorldHistory.ReplayYearOf(WorldHistory.ReplayEvents[events - 1]) == 1, "the opening of a one-year history is not in its year 1");
+                TerritorySource[] finalSources = WorldHistory.ReplayFinalPicture; // forgotten when the replay ends
+                // the opening publishes inside Generate: the map must already show event 0's picture
+                string stepWhy = null;
+                int steps = 0;
+                if (events == 0) stepWhy = "the replay recorded no events";
+                else if (!PreLandingChain.SamePicture(WorldHistory.ReplayPicture(WorldHistory.ReplayPictureOf(0)), Territory.Current?.sources, out string openWhy))
+                    stepWhy = "the opening does not show event 0's picture (" + openWhy + ")";
+                else
+                {
+                    while (WorldHistory.ReplayPlaying && steps < events)
+                    {
+                        try { WorldHistory.ReplayStep(); }
+                        catch (System.Exception e) { stepWhy = "stepping threw: " + e.GetBaseException().Message; break; }
+                        steps++;
+                        int cur = WorldHistory.ReplayCursor; // -1 once the last event stopped it
+                        if (cur >= 0 && !PreLandingChain.SamePicture(WorldHistory.ReplayPicture(WorldHistory.ReplayPictureOf(cur)), Territory.Current?.sources, out string curWhy))
+                        { stepWhy = $"step {steps} does not show event {cur}'s picture ({curWhy})"; break; }
+                    }
+                }
+                Expect(steps == events && stepWhy == null, $"the full replay did not play every event onto the map ({steps} of {events}" + (stepWhy == null ? ")" : ": " + stepWhy + ")"));
+                Expect(Territory.ReplayPublishes - publishesBefore == events, $"the full replay published {Territory.ReplayPublishes - publishesBefore} pictures for {events} events");
+                Expect(WorldHistory.ReplayPublishFails == 0 && !WorldHistory.ReplayFailed, "the full replay had a false publish");
+                if (events > 0 && stepWhy == null)
+                    Expect(PreLandingChain.SamePicture(finalSources, Territory.Current?.sources, out string finalWhy), "the replay stop did not restore the final picture (" + finalWhy + ")");
+                // A refused publish ends the replay and not the landing: a second pass with the fault on.
+                int errors2 = AutoTest.ErrorCount, first2 = AutoTest.FirstErrors.Count;
+                Territory.ReplayPublishFault = true;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                WorldHistory.Generate(comp, 1);
+                Expect(WorldHistory.ReplayFailed && WorldHistory.Landed, "a refused publish did not end the full replay alone");
+                Expect(!WorldHistory.ReplayPlaying && WorldHistory.ReplayPanel == null && !WorldHistory.ReplayPublished, "the failed full replay left state behind");
+                RemoveExpectedError(errors2, first2, "[LivingWorld:history-chunk] replay failed");
+            }
+            finally
+            {
+                LivingWorldMod.Settings.historyTimeLapseRaw = lapse;
+                Territory.ReplayPublishFault = false;
+                LandingHistory.ClearHook();
+            }
+            Expect(AutoTest.ErrorCount == errors, "the full-replay case logged an unexpected extra error");
         }
 
         private static void Expect(bool ok, string message)
@@ -39,13 +299,160 @@ namespace LivingWorld.Testing
         private static int completed;
         private static void Run()
         {
-            foreach (System.Action check in new System.Action[] { Since, Scopes, Clamp, Gates, Sentinel, FitsHistoryGuard, ElapsedReaders })
+            foreach (System.Action check in Cases)
             {
                 int before = problems.Count;
                 try { check(); completed++; }
                 catch (System.Exception ex) { problems.Add($"{check.Method.Name}: {ex}"); }
                 Log.Message($"[LivingWorld:test] HL {check.Method.Name} issues={problems.Count - before}");
             }
+            WorldHistory.ReplayStop(); // the colony goes on with the live map
+        }
+
+        // The replay fault scenario: a throw from a replay publish ends the replay alone, leaves no replay state behind and lets
+        // the player land; with one publish allowed first, the end restores the final picture.
+        private static void ReplayFaultCleanup()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "the replay fault case: no component"); return; }
+            int lapse = LivingWorldMod.Settings.historyTimeLapseRaw;
+            int errors = AutoTest.ErrorCount, first = AutoTest.FirstErrors.Count;
+            try
+            {
+                LivingWorldMod.Settings.historyTimeLapse = HistoryTimeLapseMode.Light;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                WorldHistory.ReplayFault = new System.InvalidOperationException("the test replay publish throws");
+                WorldHistory.ReplayFaultAfterPublishes = 0;
+                WorldHistory.Generate(comp, 2);
+                Expect(WorldHistory.ReplayFaultsFired == 1, $"the replay fault fired {WorldHistory.ReplayFaultsFired} times, expected exactly 1 (the first recorded event carried no picture?)");
+                Expect(WorldHistory.ReplayFailed, "the replay throw did not mark the replay as failed");
+                Expect(!WorldHistory.Failed && !comp.historyFailed && WorldHistory.Landed, "the replay throw failed the finished history");
+                Expect(!WorldHistory.ReplayPlaying && WorldHistory.ReplayPanel == null && !WorldHistory.ReplayPublished, "the failed replay left state behind");
+                CheckNextGate(false, "after a replay that threw");
+                RemoveExpectedError(errors, first, "[LivingWorld:history-chunk] replay failed");
+                // Second pass: one publish succeeds, the next throws; the end clears the published state and restores.
+                errors = AutoTest.ErrorCount;
+                first = AutoTest.FirstErrors.Count;
+                WorldHistory.ReplayFaultAfterPublishes = 1;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                int publishes = Territory.ReplayPublishes;
+                WorldHistory.Generate(comp, 2);
+                Expect(WorldHistory.ReplayPlaying && Territory.ReplayPublishes > publishes, "the second replay did not start with a publish");
+                TerritorySource[] finalSources = WorldHistory.ReplayFinalPicture;
+                WorldHistory.ReplayStep(); // a panel draws on behind it: the fault must not reach the caller
+                Expect(WorldHistory.ReplayFaultsFired == 1 && WorldHistory.ReplayFailed, "the replay step did not fail over the injected fault");
+                Expect(!WorldHistory.ReplayPlaying && !WorldHistory.ReplayPublished, "the failed step did not clear the published replay state");
+                Expect(PreLandingChain.SamePicture(finalSources, Territory.Current?.sources, out string why), "the failed step did not restore the final picture (" + why + ")");
+            }
+            finally
+            {
+                LivingWorldMod.Settings.historyTimeLapseRaw = lapse;
+                WorldHistory.ReplayFault = null;
+                WorldHistory.ReplayFaultAfterPublishes = 0;
+                LandingHistory.ClearHook();
+            }
+            RemoveExpectedError(errors, first, "[LivingWorld:history-chunk] replay failed");
+            Expect(AutoTest.ErrorCount == errors, "the replay fault case logged an unexpected extra error");
+        }
+
+        // A recorded event without a picture: the replay fails at its first event, the history lands all the same.
+        private static void ReplayMissingPicture()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "the missing-picture case: no component"); return; }
+            int lapse = LivingWorldMod.Settings.historyTimeLapseRaw;
+            int errors = AutoTest.ErrorCount, first = AutoTest.FirstErrors.Count;
+            try
+            {
+                LivingWorldMod.Settings.historyTimeLapse = HistoryTimeLapseMode.Light;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                WorldHistory.TestRecordWithoutPicture = true;
+                WorldHistory.Generate(comp, 2);
+                Expect(WorldHistory.ReplayRecorded > 0, "the missing-picture case recorded no events (the fixture proves nothing)");
+                Expect(WorldHistory.ReplayFailed, "the replay did not fail over a missing picture");
+                Expect(WorldHistory.Landed && !comp.historyFailed, "a missing picture failed the finished history");
+                Expect(!WorldHistory.ReplayPlaying && WorldHistory.ReplayPanel == null, "the failed replay left state behind");
+                CheckNextGate(false, "after the missing-picture replay failure");
+            }
+            finally
+            {
+                LivingWorldMod.Settings.historyTimeLapseRaw = lapse;
+                WorldHistory.TestRecordWithoutPicture = false;
+                LandingHistory.ClearHook();
+            }
+            RemoveExpectedError(errors, first, "[LivingWorld:history-chunk] replay failed");
+            Expect(AutoTest.ErrorCount == errors, "the missing-picture case logged an unexpected extra error");
+        }
+
+        // A refused publish: the replay fails at its first publish, the history lands all the same.
+        private static void ReplayRefusedPublish()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "the refused-publish case: no component"); return; }
+            int lapse = LivingWorldMod.Settings.historyTimeLapseRaw;
+            int errors = AutoTest.ErrorCount, first = AutoTest.FirstErrors.Count;
+            int publishes = Territory.ReplayPublishes;
+            try
+            {
+                LivingWorldMod.Settings.historyTimeLapse = HistoryTimeLapseMode.Light;
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                Territory.ReplayPublishFault = true;
+                WorldHistory.Generate(comp, 2);
+                Expect(WorldHistory.ReplayRecorded > 0, "the refused-publish case recorded no events (the fixture proves nothing)");
+                Expect(Territory.ReplayPublishes == publishes, "the refused publish still published a picture");
+                Expect(WorldHistory.ReplayPublishFails > 0 && WorldHistory.ReplayFailed, "the replay did not fail over a refused publish");
+                Expect(WorldHistory.Landed && !comp.historyFailed, "a refused publish failed the finished history");
+                Expect(!WorldHistory.ReplayPlaying && WorldHistory.ReplayPanel == null, "the failed replay left state behind");
+                CheckNextGate(false, "after the refused-publish replay failure");
+            }
+            finally
+            {
+                LivingWorldMod.Settings.historyTimeLapseRaw = lapse;
+                Territory.ReplayPublishFault = false;
+                LandingHistory.ClearHook();
+            }
+            RemoveExpectedError(errors, first, "[LivingWorld:history-chunk] replay failed");
+            Expect(AutoTest.ErrorCount == errors, "the refused-publish case logged an unexpected extra error");
+        }
+
+        // The chunked hold setup is transactional: a failure after Begin aborts the run, and Next asks before it lands over it.
+        private static void WindowSetupAborts()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "the window-fault case: no component"); return; }
+            if (Current.Game?.GetComponent<WorldHistory.HistoryPump>() == null) { Expect(false, "the window-fault case: no pump"); return; }
+            TimeSpeed speedBefore = Find.TickManager.CurTimeSpeed;
+            int errors = AutoTest.ErrorCount, first = AutoTest.FirstErrors.Count;
+            try
+            {
+                LandingHistory.TestEstablishHook(comp);
+                HistoryTimeLapse.ResetRunState();
+                WorldHistory.WindowSetupFault = new System.InvalidOperationException("the test window construction throws");
+                Expect(WorldHistory.GenerateChunked(comp, 1), "the window fault did not report the run as handled");
+                Expect(WorldHistory.Failed && comp.historyFailed, "the window fault did not abort the run");
+                Expect(!WorldHistory.Running, "the aborted setup left a history running (Next stays locked)");
+                Expect(!WorldHistory.Landed, "the aborted setup still reports a landing");
+                Expect(Find.TickManager.CurTimeSpeed == speedBefore, "the aborted setup left the clock paused");
+                Expect(Find.WindowStack.WindowOfType<HistoryProgressWindow>() == null && Find.WindowStack.WindowOfType<HistoryLapsePanel>() == null, "the aborted setup left a hold window open");
+                CheckNextGate(true, "after the aborted window setup");
+                LandingHistory.LandAnyway = comp; // what the dialog's Land button sets
+                CheckNextGate(false, "after the player chose to land without a history");
+            }
+            finally
+            {
+                WorldHistory.WindowSetupFault = null;
+                LandingHistory.LandAnyway = null;
+                LandingHistory.ClearHook();
+            }
+            RemoveExpectedError(errors, first, "[LivingWorld:history] ABORT");
+            Expect(AutoTest.ErrorCount == errors, "the window-fault case logged an unexpected extra error");
+            // The plan's own history must still read complete afterwards: clear the case's abort markers.
+            comp.historyFailed = false;
+            WorldHistory.ResetFailed();
         }
 
         private static void Since()
@@ -303,6 +710,100 @@ namespace LivingWorld.Testing
                 t.newsProtectDays = protection;
                 comp.historyDone = done;
                 WorldHistory.LastYearsUsed = used;
+            }
+        }
+
+        // Both Next paths gate on the page's CanDoNext, whose postfix is the prelanding guard; a bare page exercises
+        // the real method (dev mode auto-selects a tile), so a refusal is attributable to the run's own markers.
+        private static void CheckNextGate(bool expectRefused, string when)
+        {
+            var page = new Page_SelectStartingSite();
+            bool can;
+            try { can = Traverse.Create(page).Method("CanDoNext").GetValue<bool>(); }
+            catch (System.Exception e) { Expect(false, $"the site-page Next probe threw {when}: {e.GetBaseException().Message}"); return; }
+            Expect(can != expectRefused, $"the site-page Next gate {(expectRefused ? "allowed" : "refused")} landing {when}");
+            if (!expectRefused) return;
+            var before = Find.GameInitData?.startingTile;
+            page.OnAcceptKeyPressed(); // the accept-key path: behind a refused gate it must not reach DoNext
+            var after = Find.GameInitData?.startingTile;
+            Expect(System.Nullable.Equals(before, after), $"the accept key landed the player {when}");
+            if (!WorldHistory.Failed && !(LivingWorldComponent.Instance?.historyFailed ?? false)) return;
+            // Two refusals, one dialog: Next says why and offers the ways on.
+            int dialogs = 0;
+            while (Find.WindowStack.WindowOfType<Dialog_HistoryFailed>() is { } dialog && dialogs++ < 5) Find.WindowStack.TryRemove(dialog, doCloseSound: false);
+            Expect(dialogs == 1, $"the refused Next opened {dialogs} dialogs over the failed history {when}, expected 1");
+        }
+
+        // The clean control for the gate: with no run marker set the site page accepts, so refusals elsewhere come
+        // from the guard's markers alone.
+        private static void NextGateClean()
+        {
+            CheckNextGate(false, "with clean run markers");
+        }
+
+        // StartHistory clears the unsafe-refusal marker on entry: one attempt's refusal cannot suppress the next start.
+        private static void StaleRefusalMarker()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null) { Expect(false, "the stale-marker case: no component"); return; }
+            var t = Tuning.T;
+            int protection = t.newsProtectDays;
+            int years = LivingWorldMod.Settings.historyYears;
+            bool done = comp.historyDone;
+            int errors = AutoTest.ErrorCount, first = AutoTest.FirstErrors.Count;
+            try
+            {
+                t.newsProtectDays = int.MaxValue;
+                comp.historyDone = false;
+                Expect(!WorldHistory.Generate(comp, 1), "the stale-marker case did not force a refusal");
+                Expect(WorldHistory.BeginRefusedUnsafe && comp.historyDone, "the refusal did not set the unsafe marker");
+                comp.historyDone = false;
+                LivingWorldMod.Settings.historyYears = 0;
+                comp.StartHistoryForLanding();
+                Expect(!WorldHistory.BeginRefusedUnsafe, "the early-return start kept the earlier game's unsafe marker");
+                Expect(comp.historyDone, "the zero-year start did not mark the game done");
+            }
+            finally
+            {
+                t.newsProtectDays = protection;
+                LivingWorldMod.Settings.historyYears = years;
+                comp.historyDone = done;
+            }
+            RemoveExpectedError(errors, first, "Skipped unsafe 1-year history ");
+        }
+
+        // The ETA arithmetic: the rough estimate must not truncate a sub-1 ms/day rate to zero, and the completed-day
+        // count it reads is the run's own (first, middle and last day).
+        private static void Eta()
+        {
+            // 90 ms over 100 days = 0.9 ms/day; integer division would truncate the rate to 0.
+            Expect(WorldHistory.RoughEstimateMs(90, 100, 365) == 328, "HL8 rough estimate truncated the sub-millisecond rate");
+            Expect(WorldHistory.RoughEstimateMs(1000, 100, 200) == 2000, "HL8 rough estimate is wrong");
+            Expect(WorldHistory.RoughEstimateMs(0, 100, 200) == 0 && WorldHistory.RoughEstimateMs(500, 0, 200) == 0, "HL8 rough estimate is not zero at the bounds");
+            Expect(WorldHistory.WindowEstimateMs(4500, 100) == 10000, "HL8 window estimate is wrong");
+            Expect(WorldHistory.WindowEstimateMs(0, 100) == 0, "HL8 window estimate is not zero");
+            Expect(WorldHistory.EstimateRemainingMs(out _) == 0, "HL8 estimated time left with no history running");
+            // One completed-day definition everywhere: after k completed days the run reads k (runDay is k-1 then,
+            // -1 before the first day), and the ETA's done/left split uses that same count.
+            System.Reflection.FieldInfo runDayField = AccessTools.Field(typeof(WorldHistory), "runDay");
+            System.Reflection.FieldInfo runYearsField = AccessTools.Field(typeof(WorldHistory), "runYears");
+            int yearsSaved = (int)runYearsField.GetValue(null), daySaved = (int)runDayField.GetValue(null);
+            try
+            {
+                runYearsField.SetValue(null, 2);
+                int total = WorldHistory.ProgressTotalDays;
+                foreach (int k in new[] { 0, 1, total / 2, total - 1, total })
+                {
+                    runDayField.SetValue(null, k == 0 ? -1 : k - 1);
+                    Expect(WorldHistory.ProgressDays == k, $"the progress reads {WorldHistory.ProgressDays} completed days, expected {k}");
+                    Expect(WorldHistory.ProgressTotalDays - WorldHistory.ProgressDays == total - k, $"the days left read wrong at {k} completed days");
+                    Expect(WorldHistory.RoughEstimateMs(900, WorldHistory.ProgressDays, total - k) == WorldHistory.RoughEstimateMs(900, k, total - k), "the ETA does not read the same completed-day count");
+                }
+            }
+            finally
+            {
+                runYearsField.SetValue(null, yearsSaved);
+                runDayField.SetValue(null, daySaved);
             }
         }
 

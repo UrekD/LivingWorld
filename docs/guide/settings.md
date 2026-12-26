@@ -8,11 +8,15 @@ A **Search settings** box at the top filters the window as you type: matching ro
 removes the filter, and the window says so when nothing matches. A row whose prerequisite is off says why under it,
 and what you stored behind a closed gate shows too. The settings are saved with the mod and shared by all your
 saves — the one exception is *Prepare this save for removing the mod*, which belongs to a single save. Most changes
-take effect straight away and are safe mid-game; the few that are not say so below. One setting (*History before
-landing*) only changes what a **new** world starts with.
+take effect straight away and are safe mid-game; the few that are not say so below. The pre-landing history settings
+below only change what a **new** world starts with.
+
+Under the search box, a **Glossary** button opens a window explaining the mod's numbers and terms — renown,
+goodwill, unrest, price factor, prosperity and strength — in plain words.
 
 If a mod Living World cannot work with is active, its name appears in red at the top of the window (and a letter
-says so each time the game starts). Nothing is switched off for you.
+names them; the letter arrives once per list of conflicting mods and comes again if the list changes).
+Nothing is switched off for you.
 
 ## World simulation
 
@@ -60,8 +64,9 @@ default). Turning one off stops that part of the simulation; the rest carries on
 - **Parties on the world map** — The merchants, war bands, settlers, envoys and similar groups the mod sends out
   travel visibly across the world map. Off: those groups stop travelling and the storyteller's raids arrive the
   vanilla way; caravans you control still travel the map as usual.
-- **Raids come from real settlements** — When the storyteller sends a raid, a war band sets out from a hostile
-  settlement and travels to your colony. You get a warning and can meet it on the way. Off: vanilla raids.
+- **Raids come from real settlements** — When the storyteller sends a raid, a war band — or, when the raid is small,
+  a raiding party — sets out from a hostile settlement and travels to your colony. You get a warning and can meet it
+  on the way. Off: vanilla raids.
 - **Military aid from real towns** — An ally answers a call for military aid (and sends its own reinforcements)
   from one of its towns near you, with at most a share of that town's garrison and never its last defenders (the
   tip shows the share and the reach). The town is weaker until its fighters return, and those who fall do not.
@@ -124,7 +129,7 @@ Settings that need an official expansion (DLC). Without the DLC the row is greye
 
 How much of the world's news reaches you, and what the world map shows.
 
-- **World news letters** — A button that cycles through three modes; the current one is on the button:
+- **World news letters** — A button that opens a menu of the three modes; the current one is ticked:
   - **off (chronicle only)** — no letters; the news is still recorded in the Chronicle.
   - **digest** — one combined letter every few days (see below), most relevant news first. News about things you
     follow arrives as its own letter sooner, a few per day at most.
@@ -134,16 +139,18 @@ How much of the world's news reaches you, and what the world map shows.
 - **World map overlay** — A button showing the current overlay; it opens a menu of the modes (one at a time):
   off, faction territory and borders, war fronts and recent battles, trade routes and merchants, prosperity of
   each town's land, overall shortage of goods (which then offers all goods by consumption, or one good), faith of
-  each town's land (with Ideology), and groups on the move. Modes that another setting blocks say so in the menu
-  (for example the borders overlay needs *Territory and borders*, the trade and prosperity ones need the economy
-  simulation). The same menu is on the world map's button row — the button is lit while any overlay is on.
-- **Map detail** (button; a *Reset map detail* button appears while another look shows) — How much extra the world
+  each town's land (with Ideology), and groups on the move. Modes that another setting blocks say why when you hover
+  their menu row (for example the borders overlay needs *Territory and borders*, the trade and prosperity ones need
+  the economy simulation). The same menu is on the world map's button row — the button is lit while any overlay is on
+  and shows the icon of the mode that is on.
+- **Map detail** (button opening a menu of the three looks, the current one ticked; a *Reset map detail* button
+  appears while another look shows) — How much extra the world
   map draws: a dashed line from each moving group to its public destination. *Current* draws that line for every
   group with a known public destination — flights and groups without one get no line; *quiet* draws none of them;
   *colony-focused* keeps only the groups that have stopped or head somewhere near your colonies. Display only — it
   never changes news, counts or the simulation. The world map's overlay button carries the same three looks and the
   reset in its menu.
-- **Group relation marks** (button cycling badges → signs → underlines → off) — Which pair of marks the world map
+- **Group relation marks** (button opening a menu of the four styles, the current one ticked) — Which pair of marks the world map
   puts on a group: a mark means the group belongs to you or a known ally (friendly), or to a known hostile (enemy);
   neutral, unknown and hidden owners get no mark. The small button beside the overlay picker on the world map
   switches between off and the last look. Display only.
@@ -154,16 +161,26 @@ How much of the world's news reaches you, and what the world map shows.
 
 How big, fast and populated the world is.
 
-- **History before landing** (slider, 0–100 years, default 2) — When a new game starts, the world lives through
+- **History before landing** (slider, 0–100 years, default 30) — When a new game starts, the world lives through
   this many years first, so it already has wars, ruins and legends. Over the years rulers die, peoples fall and
   rise, and ages come and go. Large worlds and long histories take longer to generate. 0 skips it. Only new
   games are affected; existing saves keep the world they have.
+- **Generate the history while choosing the landing site** (default on) — The site is chosen knowing the wars, ruins,
+  borders, roads and rulers. Off: the history runs after the colony lands.
+- **History time-lapse** (off, light or full; default light; only with *Generate the history while
+  choosing the landing site*) — The borders change on the map while the history generates, then the recorded events
+  replay on it. Light keeps the key events; full replays every one and falls back to light when the
+  map redraws slowly. Off shows a progress window only.
+- **Years between redraws (Light)** (1–50, default 5) — For the light time-lapse. A short history redraws more often, at
+  least about eight times.
+- **Show the estimated time remaining** (default on) — The time left, next to the progress bar while the history
+  generates.
 - **Parties on the map at most** (slider 0–300; above 60 it moves in steps of 5) — The cap on world-map parties.
   While playing, the label also shows how many are on the map now. A few slots are kept for parties heading to
   your colony, so busy NPC traffic cannot fill the map. A typed exact value is offered below the slider; above
   300 it is experimental and untested and may cost performance. At 0 nothing launches and raids arrive the
   vanilla way.
-- **World traffic** — A button cycling quiet / normal / busy / bustling (default busy): how often towns send
+- **World traffic** — A button opening a menu of the four levels (default busy), the current one ticked: how often towns send
   traders and travellers to one another. War bands, envoys and settlers are not changed, and history generation
   is not affected. Busier levels put more on the map — raise the cap below if you do.
 - **Towns send travellers to each other** — Friendly towns send small groups of travellers and pilgrims to one
@@ -189,7 +206,7 @@ them runs whether the switch is on or off, so turning one on shows what was gath
 
 ## Diagnostics
 
-For reporting problems to the mod author. Neither costs anything noticeable in play.
+For reporting problems to the mod author. Neither costs anything noticeable in play. In the window these two rows sit with the three switches above, in one alphabetically sorted group under *Experimental*.
 
 - **Performance log** — Writes one line per in-game day to a CSV file in the save-data folder: how long the day
   took in real seconds, the average cost of a tick and a frame, and
@@ -230,6 +247,6 @@ Buttons at the bottom of the window, shown while a game is running.
 - An empty world map? Raise *Parties on the map at most* and *World traffic*. A laggy world? Lower *World pace*,
   the cap, or the traffic level.
 - Overlays need the matching simulation switched on; the menu tells you which when it is blocked.
-- *History before landing* is the one setting that only changes a new world — existing saves keep their world.
+- The pre-landing history settings only change a new world's history; existing saves keep their world.
 
 See also: the [FAQ](../FAQ.md) for questions players have asked.

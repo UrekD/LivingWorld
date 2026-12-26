@@ -411,10 +411,13 @@ namespace LivingWorld.Testing
             return fig;
         }
 
-        private static WorldParty BBand(BX x, Settlement from, Settlement to, bool rider)
+        private static WorldParty BBand(BX x, Settlement from, Settlement to, bool rider, float? strength = null)
         {
             CompSettlementLife source = from.GetComponent<CompSettlementLife>(), target = to.GetComponent<CompSettlementLife>();
-            BandLaunch launch = Military.LaunchBand(x.comp, x.comp.StateFor(from.Faction), source, target, 100f, withRider: rider);
+            // A warlord rides only a band at the points bar.
+            float sent = strength ?? (rider ? Mathf.Max(100f, Tuning.T.warlordMinPoints) : 100f);
+            source.garrison += sent;
+            BandLaunch launch = Military.LaunchBand(x.comp, x.comp.StateFor(from.Faction), source, target, sent, withRider: rider);
             if (launch.party == null) throw new BSkip("no room for a party on the world map");
             x.bands.Add(launch.party);
             return launch.party;
@@ -515,6 +518,7 @@ namespace LivingWorld.Testing
                 BCase(x, "b18", () => B18(x));
                 BCase(x, "b19", () => B19(x));
                 BCase(x, "b20", () => B20(x));
+                BCase(x, "b22", () => B22(x));
             }
             finally
             {
@@ -525,7 +529,7 @@ namespace LivingWorld.Testing
             BExpect("bounties", comp.bounties.Count == 0, $"{comp.bounties.Count} bounties left");
             BExpect("bounties", x.ridersBefore.All(r => r.party.Destroyed || r.party.lw_figureId == r.figureId), "a band of the world's carries another rider than before the cases");
             Log.Message($"{BT}the world's own riders kept through the cases: {x.ridersBefore.Count(r => !r.party.Destroyed && r.figureId >= 0)}");
-            Log.Message($"{BT}cases={bCases}/21 (b21 counts after the reload)");
+            Log.Message($"{BT}cases={bCases}/22 (b21 counts after the reload)");
         }
 
         /// <summary>b1: a rider at launch.</summary>
@@ -557,15 +561,26 @@ namespace LivingWorld.Testing
             WorldParty hired = BBand(x, x.t, x.u, false);
             BExpect("b2", hired.lw_figureId == -1, $"a band launched without a rider has one ({hired.lw_figureId})");
             // Another faction's band from a conquered town (T): nobody rides.
-            WorldParty foreign = Military.LaunchBand(x.comp, x.ps, x.tl, x.ul, 100f, withRider: true).party;
+            float bar = Mathf.Max(100f, Tuning.T.warlordMinPoints);
+            if (Tuning.T.warlordMinPoints > 100f)
+            {
+                WorldParty weak = BBand(x, x.t, x.u, true, 100f);
+                BExpect("b2", weak.lw_figureId == -1 && !Riders.Riding(w), $"a band below the warlord bar carries the warlord ({weak.lw_figureId})");
+                weak.lw_figureId = w.id; // as 0.5.2 and 0.6.0-rc saves have it
+                Riders.Reconcile(x.comp);
+                BExpect("b2", weak.lw_figureId == -1, "a saved rider of a band below the bar was not freed");
+            }
+            x.tl.garrison += bar;
+            x.ul.garrison += bar;
+            WorldParty foreign = Military.LaunchBand(x.comp, x.ps, x.tl, x.ul, bar, withRider: true).party;
             if (foreign != null) x.bands.Add(foreign);
             BExpect("b2", foreign == null && !Riders.Riding(w), $"a band of another faction from T took T's warlord ({foreign?.lw_figureId})");
             // A conquered town keeps its id: P's town U with F's old warlord of it.
             Figure old = BW(x, x.u, of: x.f);
-            WorldParty conquered = Military.LaunchBand(x.comp, x.ps, x.ul, x.tl, 100f, withRider: true).party;
+            WorldParty conquered = Military.LaunchBand(x.comp, x.ps, x.ul, x.tl, bar, withRider: true).party;
             if (conquered != null) x.bands.Add(conquered);
             BExpect("b2", conquered != null && conquered.lw_figureId == -1, $"the old owner's warlord rides with the new owner's band ({conquered?.lw_figureId}, {old.id})");
-            WorldParty bare = BBand(x, x.t, x.u, false);
+            WorldParty bare = BBand(x, x.t, x.u, false, bar);
             LivingWorldMod.Stored.bounties = false;
             ulong rand = ARand();
             bool assigned = Riders.Assign(bare, x.t);
@@ -1198,6 +1213,35 @@ namespace LivingWorld.Testing
             BExpect("b20", rows.Count == 1 && rows[0].target.Thing == w.pawn && rows[0].what.Contains(b.reward.ToString()) && rows[0].dueTick == b.heldUntil, $"the held row: {rows.Count} rows, {(rows.Count == 1 ? $"target {rows[0].target}, text '{rows[0].what}', due {rows[0].dueTick}/{b.heldUntil}" : "")}");
         }
 
+        /// <summary>b22: a bounty paid where forbidden silver lies is sent by pod to a cell clear of it, not onto the stack.</summary>
+        private static void B22(BX x)
+        {
+            Figure w = BW(x, x.t);
+            Bounty b = BPost(x, w, 100);
+            IntVec3 spot = DropCellFinder.TradeDropSpot(x.map);
+            if (!spot.InBounds(x.map)) throw new BSkip("no trade drop spot on the map");
+            Thing locked = ThingMaker.MakeThing(ThingDefOf.Silver);
+            locked.stackCount = 50;
+            GenSpawn.Spawn(locked, spot, x.map);
+            locked.SetForbidden(true, warnOnFail: false);
+            var rig = new Harmony(LivingWorldStartup.HarmonyId + ".b22");
+            b22Center = IntVec3.Invalid;
+            try
+            {
+                rig.Patch(AccessTools.Method(typeof(DropPodUtility), nameof(DropPodUtility.DropThingsNear),
+                    new[] { typeof(IntVec3), typeof(Map), typeof(IEnumerable<Thing>), typeof(int), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(Faction) }),
+                    prefix: new HarmonyMethod(typeof(PrisonerChecks), nameof(B22Center)));
+                BSpawn(x, w.pawn);
+                BKill(w.pawn, BColonist(x));
+            }
+            finally { rig.UnpatchAll(rig.Id); }
+            BExpect("b22", b22Center.IsValid && !b22Center.InHorDistOf(spot, 8f), $"the pay was sent to {b22Center}, near the forbidden stack at {spot}");
+            if (!locked.Destroyed) locked.Destroy();
+        }
+
+        private static IntVec3 b22Center;
+        private static void B22Center(IntVec3 dropCenter) => b22Center = dropCenter;
+
         // ---- b21: across the save ----
 
         private static int bBandId = -1, bFigureId = -1, bHeldFigureId = -1, bGoneFigureId = -1, bFactionId = -1, bPosterId = -1, bLetterBounty = -1, bTown = -1;
@@ -1357,8 +1401,8 @@ namespace LivingWorld.Testing
                 });
                 bFactionId = -1;
             }
-            Log.Message($"{BT}cases={bCases}/21");
-            if (bRan && bCases != 21) problems.Add($"bounties cases={bCases}/21");
+            Log.Message($"{BT}cases={bCases}/22");
+            if (bRan && bCases != 22) problems.Add($"bounties cases={bCases}/22");
         }
     }
 }

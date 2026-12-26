@@ -396,6 +396,7 @@ public static partial class UiTour
         try
         {
             InputAt(grip);
+            Require(legend.GestureActive, $"the grip press did not begin a resize (gate={LegendGateDump()})");
             InputAt(grip + new Vector2(80f, 60f));
             QueueMouseRelease(grip + new Vector2(80f, 60f)); // physical release before MouseUp
             InputAt(grip + new Vector2(80f, 60f), EventType.MouseUp);
@@ -419,6 +420,7 @@ public static partial class UiTour
         try
         {
             InputAt(grip);
+            Require(legend.GestureActive, $"the grip press did not begin a resize (gate={LegendGateDump()})");
             InputAt(grip + new Vector2(-2000f, -2000f));
             QueueMouseRelease(grip + new Vector2(-2000f, -2000f)); // physical release before MouseUp
             InputAt(grip + new Vector2(-2000f, -2000f), EventType.MouseUp);

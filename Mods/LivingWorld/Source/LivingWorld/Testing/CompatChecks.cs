@@ -185,19 +185,19 @@ namespace LivingWorld.Testing
                     Log.Message($"[LivingWorld:test] demands: prepared for removal off={off}, re-enabled={back}");
                     if (!off || !back) problems.Add("prepare for removal: per-save switch broken");
                 });
-                // A war band already marching when tribute is paid turns back on arrival.
+                // A raid party already marching when tribute is paid turns back on arrival.
                 bool bandChecked = false;
                 AutoTest.Hourly.Add(() =>
                 {
                     if (bandChecked) return;
-                    WorldParty band = WorldParty.All.FirstOrDefault(p => p.kind == LWPartyDefOf.LW_WarBand && p.deferredParms != null && p.Faction != null);
+                    WorldParty band = WorldParty.All.FirstOrDefault(p => RaidBands.Is(p.kind) && p.deferredParms != null && p.Faction != null);
                     if (band == null) return;
                     bandChecked = true;
                     LivingWorldComponent comp = LivingWorldComponent.Instance;
                     comp.SetTributeTruce(band.Faction, Find.TickManager.TicksGame + GenDate.TicksPerDay * 10);
                     bool done = band.kind.Worker.ArrivedAtDestination(band);
-                    Log.Message($"[LivingWorld:test] demands: war band of {band.Faction.Name} under truce: raided={done} returning={band.phase == PartyPhase.Returning}");
-                    if (done || band.deferredParms != null) problems.Add("tribute truce: a marching war band still raided");
+                    Log.Message($"[LivingWorld:test] demands: raid party of {band.Faction.Name} under truce: raided={done} returning={band.phase == PartyPhase.Returning}");
+                    if (done || band.deferredParms != null) problems.Add("tribute truce: a marching raid party still raided");
                     comp.SetTributeTruce(band.Faction, -1);
                 });
                 AutoTest.Checks.Add(() => problems);
@@ -346,13 +346,13 @@ namespace LivingWorld.Testing
                 TerritoryCase(comp);
                 Territory.Rebuild(comp);
             });
-            // Case 5: the first storyteller raid of the run (BridgeChecks fires it) still sends its war band at the colony with an
+            // Case 5: the first storyteller raid of the run (BridgeChecks fires it) still sends its band at the colony with an
             // outpost in the world; the outpost holds no map and is not a target.
             AutoTest.Hourly.Add(() =>
             {
                 Map home = Find.AnyPlayerHomeMap;
                 if (outpostsSkipped || bandSeen || home == null) return;
-                if (WorldParty.All.Any(p => p.kind == LWPartyDefOf.LW_WarBand && p.Destination != null && p.Destination.Tile == home.Tile)) bandSeen = true;
+                if (WorldParty.All.Any(p => RaidBands.Is(p.kind) && p.Destination != null && p.Destination.Tile == home.Tile)) bandSeen = true;
             });
             AutoTest.BeforeSave.Add(() =>
             {
@@ -380,8 +380,8 @@ namespace LivingWorld.Testing
             {
                 if (outpostsSkipped) return Enumerable.Empty<string>();
                 var bad = new List<string>();
-                if (!bandSeen) bad.Add("no war band set out for the colony");
-                if (Bridge.StatWarBands <= warBandsBefore) bad.Add("the storyteller raid dispatched no war band");
+                if (!bandSeen) bad.Add("no raid party set out for the colony");
+                if (Bridge.StatWarBands <= warBandsBefore) bad.Add("the storyteller raid dispatched no raid party");
                 foreach (WorldObject o in OutpostsCompat.Outposts())
                     if (o is MapParent mp && mp.HasMap) bad.Add($"outpost {o.ID} generated a map");
                 FinishCase(bad, "raid sanity");
@@ -416,7 +416,7 @@ namespace LivingWorld.Testing
             if (withPawn)
             {
                 // An empty outpost abandons itself on its first tick; the occupant is added through VOE's own AddPawn.
-                Pawn pawn = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
+                Pawn pawn = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
                 if (!(bool)AccessTools.Method(OutpostsCompat.OutpostType, "AddPawn").Invoke(o, new object[] { pawn })) bad.Add("VOE refused the outpost's occupant");
             }
             return o;

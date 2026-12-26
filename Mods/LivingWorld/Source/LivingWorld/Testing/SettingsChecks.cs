@@ -69,6 +69,7 @@ internal static class SettingsChecks
             if (Frequency == null) Record("Missing banditCampFrequency, exercising legacy 1x at every requested value");
             Case("settings-config", Config);
             Case("history-years", HistoryYears);
+            Case("history-before-landing", HistoryBeforeLanding);
             Case("settings-camp-rate", () => WithWorld(Rate));
             Case("settings-camp-caps", () => WithWorld(Caps));
             Case("settings-camp-lifecycle", () => WithWorld(Lifecycle));
@@ -83,7 +84,7 @@ internal static class SettingsChecks
         RequireRoundTrip(() => CheckClean("before save"), CheckSave);
         AutoTest.Checks.Add(() =>
         {
-            foreach (string name in new[] { "history-years", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle", "settings-search", "settings-inactive", "settings-integration", "settings-search-alloc", "follow-census" })
+            foreach (string name in new[] { "history-years", "history-before-landing", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle", "settings-search", "settings-inactive", "settings-integration", "settings-search-alloc", "follow-census" })
                 Expect(completed.Contains(name), "missing " + name);
             if (cost) Expect(completed.Contains("settings-camp-caps-cost"), "missing settings-camp-caps-cost");
             return Results();
@@ -540,12 +541,12 @@ internal static class SettingsChecks
                 string field = raw.HasValue ? $"<historyYears>{raw}</historyYears>" : "";
                 File.WriteAllText(path, $"<SettingsBlock><ModSettings Class=\"LivingWorld.LivingWorldSettings\">{field}</ModSettings></SettingsBlock>");
                 var s = Read(path);
-                int stored = Math.Clamp(raw ?? 2, 0, 550);
+                int stored = Math.Clamp(raw ?? LivingWorldSettings.DefaultHistoryYears, 0, 550);
                 Expect(s.historyYears == stored, $"read {raw} as {s.historyYears}");
                 foreach (bool dev in new[] { false, true })
                 {
                     int shown = Math.Min(stored, dev ? 550 : 100);
-                    Expect(WorldHistory.EffectiveHistoryYears(raw ?? 2, dev) == shown, $"effective {raw} dev={dev}");
+                    Expect(WorldHistory.EffectiveHistoryYears(raw ?? LivingWorldSettings.DefaultHistoryYears, dev) == shown, $"effective {raw} dev={dev}");
                     Expect(LivingWorldMod.HistoryAfterSlider(stored, shown, dev) == stored, $"idle {raw} dev={dev}");
                 }
                 Scribe.saver.InitSaving(path, "SettingsBlock");
@@ -557,6 +558,43 @@ internal static class SettingsChecks
                 LivingWorldMod.HistoryAfterSlider(501, 550, true) == 550 &&
                 LivingWorldMod.HistoryAfterSlider(50, 550, false) == 100, "slider edits");
             Expect(RandomState() == before, "history settings changed RNG");
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>The additive settings keys: defaults, raw-int saving, and round trip.</summary>
+    private static void HistoryBeforeLanding()
+    {
+        var before = RandomState();
+        string path = Path.GetTempFileName();
+        try
+        {
+            LivingWorldSettings From(string fields)
+            {
+                File.WriteAllText(path, $"<SettingsBlock><ModSettings Class=\"LivingWorld.LivingWorldSettings\">{fields}</ModSettings></SettingsBlock>");
+                return Read(path);
+            }
+            var missing = From("");
+            Expect(missing.historyBeforeLanding && missing.historyTimeLapse == HistoryTimeLapseMode.Light && missing.historyEta && missing.historyTimeLapseYears == 5, "pre-landing keys do not default");
+            foreach ((int? raw, HistoryTimeLapseMode expected) in new (int?, HistoryTimeLapseMode)[] { (null, HistoryTimeLapseMode.Light), (-1, HistoryTimeLapseMode.Off), (0, HistoryTimeLapseMode.Off), (1, HistoryTimeLapseMode.Light), (2, HistoryTimeLapseMode.Full), (9, HistoryTimeLapseMode.Full) })
+            {
+                string field = raw.HasValue ? $"<historyTimeLapse>{raw}</historyTimeLapse>" : "";
+                var s = From(field);
+                Expect(s.historyTimeLapse == expected, $"time-lapse {raw} read as {s.historyTimeLapse}");
+            }
+            foreach ((int? raw, int expected) in new (int?, int)[] { (null, 5), (-3, 1), (0, 1), (7, 7), (50, 50), (999, 50) })
+            {
+                string field = raw.HasValue ? $"<historyTimeLapseYears>{raw}</historyTimeLapseYears>" : "";
+                Expect(From(field).historyTimeLapseYears == expected, $"time-lapse years {raw} read as {From(field).historyTimeLapseYears}");
+            }
+            var picked = From("<historyBeforeLanding>False</historyBeforeLanding><historyTimeLapse>2</historyTimeLapse><historyEta>False</historyEta><historyTimeLapseYears>9</historyTimeLapseYears>");
+            Expect(!picked.historyBeforeLanding && picked.historyTimeLapse == HistoryTimeLapseMode.Full && !picked.historyEta && picked.historyTimeLapseYears == 9, "pre-landing picks not read");
+            Scribe.saver.InitSaving(path, "SettingsBlock");
+            try { Scribe_Deep.Look(ref picked, "ModSettings"); }
+            finally { Scribe.saver.FinalizeSaving(); }
+            var reloaded = Read(path);
+            Expect(!reloaded.historyBeforeLanding && reloaded.historyTimeLapse == HistoryTimeLapseMode.Full && !reloaded.historyEta && reloaded.historyTimeLapseYears == 9, "pre-landing picks lost on round trip");
+            Expect(RandomState() == before, "pre-landing settings changed RNG");
         }
         finally { File.Delete(path); }
     }

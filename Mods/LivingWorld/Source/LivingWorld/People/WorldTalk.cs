@@ -62,9 +62,8 @@ namespace LivingWorld
                         if (f.FeudOpen && f.Alive && f.nemesis.Faction == Faction.OfPlayer) return true;
                     return false;
                 case TalkTopic.Deeds:
-                    foreach (Deed d in comp.deeds)
-                        if (d.pawn == initiator) return true;
-                    return false;
+                    // What the initiator took part in: their own deeds and the colony's shared ones that name them.
+                    return Legends.Of(comp, initiator).Count > 0;
                 default:
                     int now = SimClock.TicksAbs;
                     for (int i = comp.chronicle.entries.Count - 1; i >= 0; i--)

@@ -161,7 +161,7 @@ namespace LivingWorld
             void SendAlert(TaggedString body, MessageTypeDef type)
             {
                 var message = new Message(body, type, new LookTargets(band));
-                Messages.Message(message, historical: false);
+                MessageLines.Send(message, historical: inTime); // kept in the history only while the colony could still act on it
                 if (Messages.IsLive(message)) band.DiscloseMarch(town);
             }
         }
@@ -256,7 +256,7 @@ namespace LivingWorld
                     TaggedString camp = "LW_SiegeCamp".Translate(band.Faction.Name.Named("FACTION"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), town.Label.Named("TOWN"),
                         window.ToStringTicksToPeriod().Named("ETA"));
                     camp += CaravanClause(CaravanEta.FromHome(town.Tile), window);
-                    Messages.Message(camp, new LookTargets(band), MessageTypeDefOf.ThreatSmall, historical: false);
+                    MessageLines.Send(camp, new LookTargets(band), MessageTypeDefOf.ThreatSmall, historical: false);
                 }
             }
             return true;
@@ -345,7 +345,7 @@ namespace LivingWorld
                 {
                     ClearSiege(band);
                     StatAbandoned++;
-                    if (CampRelevant(ts, band)) Messages.Message("LW_Siege_GaveUp".Translate(band.Faction.Name, ts.Label), new LookTargets(ts), MessageTypeDefOf.NeutralEvent, historical: false);
+                    if (CampRelevant(ts, band)) MessageLines.Send("LW_Siege_GaveUp".Translate(band.Faction.Name, ts.Label), new LookTargets(ts), MessageTypeDefOf.NeutralEvent);
                     band.TurnBack();
                 }
                 else
@@ -375,7 +375,7 @@ namespace LivingWorld
                 StatePhrase(band, now).Named("STATE")).Resolve();
             LastNoticeText = text;
             StatOverdueNotices++;
-            Messages.Message(text, new LookTargets(band), MessageTypeDefOf.ThreatSmall, historical: false);
+            MessageLines.Send(text, new LookTargets(band), MessageTypeDefOf.ThreatSmall);
         }
 
         private static bool HasReliefContext(LivingWorldComponent comp, WorldParty band)
@@ -535,12 +535,12 @@ namespace LivingWorld
             string why = CannotRelieve(caravan, band);
             if (why != null)
             {
-                Messages.Message(why, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(why, MessageTypeDefOf.RejectInput, historical: false);
                 return false;
             }
             if (Interception.Encounter(band, caravan, relieved: town)) return true;
             if (Testing.AutoTest.Active) LWLog.Message($"[siege] relief of {band.Label}: no group could be made to meet the caravan");
-            Messages.Message("LW_Siege_NoBattle".Translate(town.Label), MessageTypeDefOf.RejectInput, historical: false);
+            MessageLines.Send("LW_Siege_NoBattle".Translate(town.Label), MessageTypeDefOf.RejectInput, historical: false);
             return false;
         }
 
@@ -622,8 +622,8 @@ namespace LivingWorld
                 SyncThreatLetters(band, band.siegeUntilTick);
                 StatHeld++;
                 if (town != null && CampRelevant(town, band))
-                    Messages.Message("LW_Siege_Holds".Translate(band.Faction.Name, town.Label, Mathf.RoundToInt(remaining), Mathf.RoundToInt(before),
-                        Mathf.Max(0, band.siegeUntilTick - now).ToStringTicksToPeriod()), new LookTargets(town), MessageTypeDefOf.NeutralEvent, historical: false);
+                    MessageLines.Send("LW_Siege_Holds".Translate(band.Faction.Name, town.Label, Mathf.RoundToInt(remaining), Mathf.RoundToInt(before),
+                        Mathf.Max(0, band.siegeUntilTick - now).ToStringTicksToPeriod()), new LookTargets(town), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             StatBroken++;
@@ -644,7 +644,7 @@ namespace LivingWorld
                 && defender.loadID == band.siegeFactionId;
             if (!creditable)
             {
-                Messages.Message("LW_Siege_BrokenQuiet".Translate(attackerName, townLabel), town != null ? new LookTargets(town) : LookTargets.Invalid, MessageTypeDefOf.NeutralEvent, historical: false);
+                MessageLines.Send("LW_Siege_BrokenQuiet".Translate(attackerName, townLabel), town != null ? new LookTargets(town) : LookTargets.Invalid, MessageTypeDefOf.NeutralEvent);
                 return;
             }
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -654,7 +654,7 @@ namespace LivingWorld
             if (c.count >= t.siegeCreditsPerWar)
             {
                 StatNoCredit++;
-                Messages.Message("LW_Siege_BrokenNoCredit".Translate(attackerName, townLabel, defender.Name), new LookTargets(town), MessageTypeDefOf.NeutralEvent, historical: false);
+                MessageLines.Send("LW_Siege_BrokenNoCredit".Translate(attackerName, townLabel, defender.Name), new LookTargets(town), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             c.count++;
@@ -667,7 +667,7 @@ namespace LivingWorld
             comp.chronicle.Record(def, def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), townLabel.Named("SETTLEMENT"), attackerName.Named("ATTACKER"), defender.Name.Named("DEFENDER")).Resolve(),
                 Faction.OfPlayer, attacker, town, involvesPlayer: true, silent: true, causeId: war?.chronicleId ?? -1);
             if (colonists != null)
-                foreach (Pawn p in colonists) Legends.Add(p, "LW_Deed_BrokeSiege".Translate(townLabel).Resolve());
+                Legends.AddEvent(colonists, "LW_Deed_BrokeSiege".Translate(townLabel).Resolve());
             Find.LetterStack.ReceiveLetter("LW_SiegeBroken_Label".Translate(townLabel.Named("TOWN")),
                 "LW_SiegeBroken_Text".Translate(attackerName.Named("ATTACKER"), townLabel.Named("TOWN"), Mathf.RoundToInt(remaining).Named("REMAINING"), Mathf.RoundToInt(before).Named("BEFORE"),
                     defender.Name.Named("DEFENDER")), LetterDefOf.PositiveEvent, new LookTargets(town), defender);

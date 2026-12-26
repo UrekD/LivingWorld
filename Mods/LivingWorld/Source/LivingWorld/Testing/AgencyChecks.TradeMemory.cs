@@ -366,9 +366,12 @@ namespace LivingWorld.Testing
             IntVec3 cell = GenRadial.RadialCellsAround(negotiator.Position, 30f, true).FirstOrDefault(c => c.InBounds(map) && c.Standable(map)
                 && !c.Fogged(map) && existingGoods.All(t => t.Position.DistanceToSquared(c) > 169), IntVec3.Invalid);
             if (!cell.IsValid) throw new InvalidOperationException("SKIP no trader position without colony goods near the delivery");
+            // The deal only offers silver the trader can reach (Pawn_TraderTracker.ReachableForTrade): a cell
+            // behind a wall is not eligible.
             IntVec3[] tiles = GenRadial.RadialCellsAround(cell, 5, true)
-                .Where(c => c.InBounds(map) && c.Standable(map) && !c.Fogged(map) && c.GetFirstItem(map) == null).Take(2).ToArray();
-            if (tiles.Length != 2) throw new InvalidOperationException("SKIP pawn trade needs two clear payment cells");
+                .Where(c => c.InBounds(map) && c.Standable(map) && !c.Fogged(map) && c.GetFirstItem(map) == null
+                    && map.reachability.CanReach(cell, c, Verse.AI.PathEndMode.Touch, TraverseMode.PassDoors, Danger.Some)).Take(2).ToArray();
+            if (tiles.Length != 2) throw new InvalidOperationException("SKIP pawn trade needs two clear reachable payment cells");
             bool[] home = tiles.Select(c => map.areaManager.Home[c]).ToArray();
             Pawn trader = PawnGenerator.GeneratePawn(new PawnGenerationRequest(faction.RandomPawnKind(), faction, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
             Thing good = null;
@@ -391,12 +394,22 @@ namespace LivingWorld.Testing
                     map.areaManager.Home[tiles[i]] = true;
                 }
                 Thing silver = payments[1];
+                CommodityDef bought = Commodities.Of(fixture.BuyDef);
+                // The receipt lists the deal's stock move, and a purchase out of an empty market has none to list.
+                if (origin.stock[bought.index] < 1f) origin.stock[bought.index] = 10f;
                 bool Exchange(string name, string merchant = null) => fixture.Run(name,
-                    d => d.Exchanged && good.Spawned && silver.stackCount < 500 && payments[0].stackCount == 500
-                        && origin.LastTrade == before && origin.recentTrade > volume
-                        && (merchant == null ? MarketReceipts().Length == 0 : MarketReceipts().SingleOrDefault()?.text.Resolve()
-                            .StartsWith($"{origin.Settlement.Label} · {merchant}\n", StringComparison.Ordinal) == true)
-                        && Find.TaleManager.AllTalesListForReading.Any(t => t.def == TaleDefOf.TradedWith && t.Concerns(trader)),
+                    d =>
+                    {
+                        bool ReceiptOk() => merchant == null
+                            ? MarketReceipts().Length == 0
+                            : MarketReceipts() is [var r] && r.text.Resolve().StartsWith($"{origin.Settlement.Label} · {merchant}\n", StringComparison.Ordinal);
+                        bool tale = Find.TaleManager.AllTalesListForReading.Any(t => t.def == TaleDefOf.TradedWith && t.Concerns(trader));
+                        bool ok = d.Exchanged && good.Spawned && silver.stackCount < 500 && payments[0].stackCount == 500
+                            && origin.LastTrade == before && origin.recentTrade > volume && ReceiptOk() && tale;
+                        // A failed exchange names the clause that broke, receipts included, so a world-dependent miss stays diagnosable.
+                        if (!ok) Log.Message($"[LivingWorld:trade] {name} witness failed: exchanged={d.Exchanged} goodSpawned={good.Spawned} silver={silver.stackCount} untouched={payments[0].stackCount} lastTradeUnchanged={origin.LastTrade == before} tradedMore={origin.recentTrade > volume} receipts=[{string.Join(" | ", MarketReceipts().Select(r => r?.text.Resolve()?.Replace('\n', '/') ?? "?"))}] market={origin.stock[bought.index]:G4} tale={tale}");
+                        return ok;
+                    },
                     d =>
                     {
                         var cash = d.Deal.CurrencyTradeable.thingsColony;
@@ -432,6 +445,8 @@ namespace LivingWorld.Testing
                     good = fixture.Add(pack.inventory.innerContainer, fixture.BuyDef, 2);
                     world.contexts.Add(context);
                     world.figures.Add(figure);
+                    if (ReceiptBlocker(map, origin, trader, negotiator, lord, context, figure) is { } why)
+                        throw new InvalidOperationException($"SKIP pawn trade receipt: {why}");
                     Exchange("Bridge-bound pawn trade names its exact active merchant", figure.name);
                 }
                 finally
@@ -455,6 +470,32 @@ namespace LivingWorld.Testing
                     if (payment is { Destroyed: false }) payment.Destroy();
                 DiscardTradePawn(trader);
             }
+        }
+
+        /// <summary>The link that stops a pawn trade's market receipt from publishing: the receipt only appears while the
+        /// merchant's group still is the arrival it came from, so a world without that group cannot stage the witness.</summary>
+        private static string ReceiptBlocker(Map map, CompSettlementLife origin, Pawn trader, Pawn negotiator, Lord lord,
+            IncidentContext context, Figure figure)
+        {
+            if (map is not { IsPlayerHome: true }) return "the home map is not the player home";
+            PlanetLayer layer = Territory.LayerOf(origin.Settlement.Tile);
+            if (layer is not { IsRootSurface: true } || Territory.LayerOf(map.Tile) != layer)
+                return "the market tile is not on the same root layer as the home map";
+            if (trader is not { Spawned: true } || trader.Map != map || trader.Faction != origin.Settlement.Faction)
+                return "the merchant is not spawned on the home map for the market's faction";
+            if (negotiator is not { Spawned: true } || negotiator.Map != map || negotiator.Faction != Faction.OfPlayer)
+                return "the negotiator is not spawned on the home map for the player";
+            if (lord.faction != trader.Faction || trader.GetLord() != lord || !lord.ownedPawns.Contains(trader)
+                || !map.lordManager.lords.Contains(lord))
+                return "the merchant's lord does not own it on this map";
+            if (Bridge.ContextOf(lord) != context || context.kind != ContextKind.Trade || context.lordId != lord.loadID
+                || context.originId != origin.Settlement.ID || context.factionId != origin.Settlement.Faction.loadID)
+                return "no arrival context names this merchant's lord and town";
+            if (figure is not { Alive: true, role: FigureRole.Merchant } || figure.pawn != trader
+                || figure.factionId != origin.Settlement.Faction.loadID || figure.homeId != origin.Settlement.ID
+                || figure.name.NullOrEmpty() || Figures.Of(trader) != figure)
+                return "the merchant figure is not the live merchant of this town";
+            return MarketTrade.OriginOf(trader) == origin ? null : "the merchant has no inferred home market";
         }
 
         private static void DiscardTradePawn(Pawn pawn)

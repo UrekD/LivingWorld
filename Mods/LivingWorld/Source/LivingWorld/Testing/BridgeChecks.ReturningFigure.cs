@@ -123,7 +123,8 @@ namespace LivingWorld.Testing
         public static void Postfix(FigureRole role, Figure __result) => BridgeChecks.NotifyFigureRegistered(__result, role);
     }
 
-    /// <summary>Skips AddHediff for the designated figure when a DamageInfo is present, so raid injuries cannot kill it; keyed on thingIDNumber, which survives the reload.</summary>
+    /// <summary>Skips AddHediff for the designated figure, and for the normal plan's tracked raiders, when a DamageInfo is present,
+    /// so raid injuries cannot kill them before they withdraw; keyed on thingIDNumber, which survives the reload.</summary>
     [HarmonyPatch(typeof(Pawn_HealthTracker), nameof(Pawn_HealthTracker.AddHediff), new[] { typeof(Hediff), typeof(BodyPartRecord), typeof(DamageInfo?), typeof(DamageWorker.DamageResult) })]
     public static class Patch_PawnHealthTracker_ShieldReturnFigure
     {
@@ -131,8 +132,10 @@ namespace LivingWorld.Testing
 
         public static bool Prefix(Pawn_HealthTracker __instance, DamageInfo? dinfo)
         {
-            int id = BridgeChecks.ProtectedPawnId;
-            return id <= 0 || PawnField.GetValue(__instance) is not Pawn p || p.thingIDNumber != id || !dinfo.HasValue;
+            if (!dinfo.HasValue || PawnField.GetValue(__instance) is not Pawn p) return true;
+            int id = p.thingIDNumber;
+            bool designated = BridgeChecks.ProtectedPawnId > 0 && id == BridgeChecks.ProtectedPawnId;
+            return !(designated || BridgeChecks.IsNormalRaidRaider(id));
         }
     }
 }

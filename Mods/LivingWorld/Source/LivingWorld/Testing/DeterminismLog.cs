@@ -35,23 +35,65 @@ namespace LivingWorld.Testing
         private static readonly FieldInfo randIterations = typeof(Rand).GetField("iterations", BindingFlags.NonPublic | BindingFlags.Static);
         private static readonly FieldInfo randStack = typeof(Rand).GetField("stateStack", BindingFlags.NonPublic | BindingFlags.Static);
 
-        /// <summary>
-        /// Tests (not the inert run): the game's thing id counter is brought up to the next thousand before history starts. The ids handed out before the landing differ a little from
-        /// run to run (14 apart in two runs of one seed), and a pawn's hash is its id: the generator's pick among the world pawns (redress, relatives) follows their hash order, so a
-        /// long history, with a ruler generated every few years, took other turns in each run. Aligned, two runs of a seed agree.
-        /// </summary>
-        public static void AlignThingIds()
-        {
-            if (!AutoTest.Active || Tuning.Inert || Find.UniqueIDsManager == null) return;
-            FieldInfo field = typeof(UniqueIDsManager).GetField("nextThingID", BindingFlags.NonPublic | BindingFlags.Instance);
-            if (field?.GetValue(Find.UniqueIDsManager) is int next) field.SetValue(Find.UniqueIDsManager, (next / 1000 + 1) * 1000);
-        }
-
         /// <summary>A line naming a step and the stream's draws so far (tests: where two runs of one seed part).</summary>
         public static void Note(string step)
         {
             if (!Enabled || Tuning.Inert || !SimClock.InHistory) return;
             Log.Message($"[LivingWorld:det] note {step} iter={randIterations?.GetValue(null) ?? "?"}");
+        }
+
+        /// <summary>With LIVINGWORLD_DETERMINISM=1: a trace line at every stage of a person's generation, and what the apparel is chosen by.</summary>
+        internal static void Hook(HarmonyLib.Harmony harmony)
+        {
+            if (!Enabled) return;
+            var stage = new HarmonyLib.HarmonyMethod(typeof(DeterminismLog), nameof(Stage));
+            foreach (string name in new[] { "GenerateTraits", "GenerateBodyType", "GenerateGenes", "GenerateSkills", "GenerateInitialHediffs", "GenerateGearFor" })
+                harmony.Patch(HarmonyLib.AccessTools.Method(typeof(PawnGenerator), name), stage);
+            harmony.Patch(HarmonyLib.AccessTools.Method(typeof(PawnStyleItemChooser), nameof(PawnStyleItemChooser.RandomHairFor)), stage);
+            harmony.Patch(HarmonyLib.AccessTools.Method(typeof(PawnInventoryGenerator), nameof(PawnInventoryGenerator.GenerateInventoryFor)), stage);
+            harmony.Patch(HarmonyLib.AccessTools.Method(typeof(PawnWeaponGenerator), nameof(PawnWeaponGenerator.TryGenerateWeaponFor)), stage);
+            foreach (string name in new[] { "AddRequiredScars", "AddBlindness" }) harmony.Patch(HarmonyLib.AccessTools.Method(typeof(PawnGenerator), name), stage);
+            harmony.Patch(HarmonyLib.AccessTools.Method(typeof(PawnTechHediffsGenerator), nameof(PawnTechHediffsGenerator.GenerateTechHediffsFor)), stage);
+            harmony.Patch(HarmonyLib.AccessTools.Method(typeof(PawnAddictionHediffsGenerator), nameof(PawnAddictionHediffsGenerator.GenerateAddictionsAndTolerancesFor)), stage);
+            harmony.Patch(HarmonyLib.AccessTools.Method(typeof(AgeInjuryUtility), nameof(AgeInjuryUtility.GenerateRandomOldAgeInjuries)), new HarmonyLib.HarmonyMethod(typeof(DeterminismLog), nameof(OldAge)));
+            harmony.Patch(HarmonyLib.AccessTools.Method(typeof(HediffMaker), nameof(HediffMaker.MakeHediff)), postfix: new HarmonyLib.HarmonyMethod(typeof(DeterminismLog), nameof(Condition)));
+            harmony.Patch(HarmonyLib.AccessTools.Method(typeof(PawnApparelGenerator), "ApparelWarmthNeededNow"), postfix: new HarmonyLib.HarmonyMethod(typeof(DeterminismLog), nameof(Warmth)));
+            harmony.Patch(HarmonyLib.AccessTools.Method(typeof(PawnApparelGenerator), "GenerateWorkingPossibleApparelSetFor"), new HarmonyLib.HarmonyMethod(typeof(DeterminismLog), nameof(ApparelSet)));
+        }
+
+        private static void Stage(MethodBase __originalMethod) => Trace(__originalMethod.Name);
+
+        private static void OldAge(Pawn pawn) =>
+            Trace($"old age {pawn.ageTracker.AgeBiologicalYearsFloat:R} {pawn.gender} {pawn.genes?.Xenotype?.defName} genes={pawn.genes?.GenesListForReading.Count ?? 0} cancer={pawn.GetStatValue(StatDefOf.CancerRate):R} traits={string.Join(",", pawn.story?.traits?.allTraits.ConvertAll(t => t.def.defName + t.Degree) ?? new System.Collections.Generic.List<string>())} hediffs={pawn.health.hediffSet.hediffs.Count}");
+
+        private static void Condition(Hediff __result) => Trace($"condition {__result?.def.defName} {__result?.Part?.def.defName}");
+
+        private static void Warmth(PawnGenerationRequest request, float mapTemperature, object __result) =>
+            Trace($"warmth {__result} at {mapTemperature:R} request tile {request.Tile} home {Find.AnyPlayerHomeMap?.Tile.ToString() ?? "none"} abs {GenTicks.TicksAbs}");
+
+        private static void ApparelSet(Pawn pawn, float money, System.Collections.Generic.List<ThingStuffPair> apparelCandidates)
+        {
+            uint pairs = Fnv, prices = Fnv;
+            foreach (ThingStuffPair p in apparelCandidates)
+            {
+                pairs = Mix(Mix(pairs, p.thing.shortHash), p.stuff?.shortHash ?? 0);
+                prices = Mix(Mix(prices, p.Price), p.Commonality);
+            }
+            Trace($"apparel money={money:R} candidates={apparelCandidates.Count} pairs={pairs:x8} prices={prices:x8} ideo={pawn.Ideo?.id ?? -1}");
+        }
+
+        /// <summary>A step of a person's generation, in history or while a world is created: the draws so far, and who the game sees (tests: where two runs of one seed part).</summary>
+        internal static void Trace(string step, System.Collections.Generic.List<Pawn> seen = null)
+        {
+            if (!Enabled || Tuning.Inert || (!SimClock.InHistory && Current.CreatingWorld == null)) return;
+            string who = "";
+            if (seen != null)
+            {
+                uint ids = Fnv;
+                foreach (Pawn p in seen) ids = Mix(ids, p.thingIDNumber);
+                who = $" seen={seen.Count} ids={ids:x8}" + (seen.Count <= 12 ? " " + string.Join(",", seen.ConvertAll(p => p.thingIDNumber + ":" + p.def.defName)) : "");
+            }
+            Log.Message($"[LivingWorld:dettrace] {step} iter={randIterations?.GetValue(null) ?? "?"} seed={randSeed?.GetValue(null) ?? "?"}{who}");
         }
 
         /// <param name="day">The history day just simulated (0 is the first), or -1 for the state before the first.</param>

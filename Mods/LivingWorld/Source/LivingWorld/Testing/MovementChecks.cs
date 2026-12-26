@@ -215,9 +215,19 @@ internal static class MovementChecks
             return p;
         }
 
+        /// <summary>A group alone on its tile, a neighbour of the origin nobody stands on: a world need not have one.</summary>
+        internal void LoneParty()
+        {
+            var near = new List<PlanetTile>();
+            Find.WorldGrid.GetTileNeighbors(A.Tile, near);
+            int free = near.FindIndex(t => !Find.WorldObjects.AnyWorldObjectAt(t));
+            Require(free >= 0, "no neighbour tile of the origin is free for a lone group");
+            Party(LWPartyDefOf.LW_Merchants, goal: Far, tile: near[free]);
+        }
+
         internal Caravan Caravan(Faction faction, PlanetTile? tile = null)
         {
-            var pawn = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, faction);
+            var pawn = TestPeople.New(PawnKindDefOf.Colonist, faction);
             pawns.Add(pawn);
             var c = CaravanMaker.MakeCaravan(new[] { pawn }, faction, tile ?? A.Tile, true);
             Groups.Add(c);
@@ -1185,6 +1195,7 @@ internal static class MovementChecks
         using var f = new Fixture();
         var a = f.Party(LWPartyDefOf.LW_Merchants);
         var b = f.Party(LWPartyDefOf.LW_Merchants, goal: f.Far);
+        f.LoneParty();
         var check = new Sample(Surface);
         check.Read();
         Require(check.S.CountAt(f.A.Tile) >= 2, "GT2 fixture lost its shared tile");
@@ -1383,6 +1394,7 @@ internal static class MovementChecks
     {
         using var f = new Fixture();
         var crowd = Enumerable.Range(0, 40).Select(_ => f.Party(LWPartyDefOf.LW_Merchants, goal: f.Far)).ToArray();
+        f.LoneParty();
         var check = new Sample(Surface);
         check.Read();
         int size = check.S.CountAt(f.A.Tile);

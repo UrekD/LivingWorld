@@ -1,8 +1,8 @@
 # Wars, sieges and raids
 
 Factions in a Living World game do not sit still: they ally, hold grudges and march war bands against each other's
-towns. You can watch it, be drawn into it, or steer it. Everything here is governed by a setting in the mod settings
-(listed at the end), and you can leave war entirely alone if you like.
+towns. You can watch it, be drawn into it, or steer it. Most of what you can steer here is governed by a setting in
+the mod settings (listed at the end), and you can leave war entirely alone if you like.
 
 ## How wars start
 
@@ -10,13 +10,18 @@ Factions keep track of one another. They form alliances and hold grudges — ove
 or destroyed, tribute demanded, one of their people handed over — and old feuds resurface. When relations sour to
 open hostility, war begins, and the cause is recorded for you to read: an old feud, hunger for land, a border
 dispute, a rebellion, tensions that boiled over, an alliance with a third faction, a call to arms, a contested
-succession, a House claim against a usurping House, or a faction splitting off to keep the old ways.
+succession, a House claim against a usurping House, a faction splitting off to keep the old ways, or a quarrel that a
+breakaway took over from its former rulers. Peoples hostile to everyone, such as pirates, fight without a war of their own:
+they raid all the time, they never make peace, and none of their towns breaks away.
 
 Factions also go to war to take back towns they founded that now belong to someone else — including a free town
 you hold (see *Taking and holding towns* below).
 
-Wars end when the two sides make peace, when relations mend enough that the fighting simply stops, or when one
-side is destroyed outright.
+Wars end when the two sides make peace, when relations mend enough that the fighting simply stops, when one
+side is destroyed outright, or — when no battle was ever fought — after 30 days of quiet, after which the same pair
+waits 15 days before declaring war on each other again. (Some wars never end this
+way: those of your colony or its present and former clients, wars you called for or have a paid band or an open bounty in, wars joined for an ally or fought to
+take back a town, a pair still besieging or marching, and peoples who never make peace. None of this happens while *Faction diplomacy* is off.)
 
 ## Where you see them
 
@@ -28,7 +33,7 @@ side is destroyed outright.
   for an ended war, its ending. A dated line jumps to its place; a town that is gone reads as a historical location.
 - **World map overlay**: the overlay button in the world view's button row has a *war fronts and recent battles*
   mode. It keeps the faction colours faint, draws a red band along every border between two factions at war, marks
-  recent battles (repelled, plundered, captured, razed) and draws marching war bands as lines.
+  recent battles (repelled, plundered, captured, razed) and draws war bands and raiding parties with a known target as lines.
 - **Letters and alerts**: a band marching on a town near you, a camp before a town's walls, war requests, tribute
   demands and bounties all reach you by letter or message.
 - **Region page → Open matters**: sieges and marches near you, each with a note on whether a caravan from your
@@ -37,6 +42,16 @@ side is destroyed outright.
 The Factions page of the Chronicle also shows, per faction, how war-weary it is and any grudge it holds against
 you — both matter when you deal with them.
 
+## War names
+
+Some wars earn a name on the **Wars** page, on a faction's card, and in the legends export. A recorded town-changing
+event in the war gives **The War for … (year)**; if no town is recorded, an ended war that lasted at least three
+years gives **The … Years' War (year)**. The year is the year the war began.
+
+When different wars would share a milestone, the title adds the two sides. If the same pair and milestone would still
+match, that war stays without a name, like short wars in which no town changed hands. Names come from the Chronicle, so
+one can change when its oldest entries are dropped.
+
 ## Battles between towns
 
 Towns with fighters to spare send war bands against enemy towns. Battles are settled by the band's strength
@@ -44,7 +59,8 @@ against the town's garrison and its fortifications, and by luck. A band can be b
 take it and hold it, or raze it. A faction that loses its towns can be destroyed outright, and the war ends with it.
 
 War bands travel the world map as visible parties (with *Parties on the world map* on), labelled with the
-faction whose band it is, and "(returning)" on the way home. Only a few bands per faction are out at any one time.
+faction whose band it is, and "(returning)" on the way home. A faction only sends bands it can spare from its towns'
+fighters, and a faction with three war bands out starts no further attack of its own. The world also caps how many parties are out.
 
 ## Bandit camps
 
@@ -86,16 +102,18 @@ Setting: **Sieges and relief**.
 ## Raids on your colony
 
 With *Raids come from real settlements* on, a raid the storyteller sends does not simply appear at your border:
-a war band sets out from a real hostile settlement and marches toward you. A scouts' letter tells you who, from
-where, about how strong, and when to expect them. You can prepare, or meet them on the way.
+a war band — or, when the raid is small, a raiding party — sets out from a real hostile settlement and marches
+toward you. A scouts' letter tells you who, from where, about how strong, and when to expect them. You can prepare,
+or meet them on the way.
 
-A caravan of yours that runs into the band on the world map fights it there — "War band met on the road". A raid
-stopped this way never reaches the colony.
+A caravan of yours that runs into the band on the world map fights it there — "War band met on the road", or
+"Raiding party met on the road" for a small raid. A raid stopped this way never reaches the colony.
 
 A warlord of that town may lead the band in person; the letter says so, and warns that killing or capturing them
 will be felt back home. If a faction's ruler has sworn revenge on your colony, the letter says that too.
 
-If the band is beaten, turned back, or reaches a colony that does not attack, messages say so. The fighters who
+If the band is turned back or held back, a message says so; a band beaten at the colony ends there and its survivors
+go home. The fighters who
 do reach your colony are tied to their home settlement and go home afterwards.
 
 ## Revenge
@@ -107,8 +125,10 @@ relations. A revenge raid announces itself: the aggrieved faction wants revenge,
 fallen. A faction whose ruler holds a grudge may swear revenge on your colony in the ruler's own name.
 
 Individuals remember too. A warlord whose kin you have killed can ride out as an avenger in person — you are
-warned that they have sworn to kill a particular colonist, and the band shows who leads it. Blood feuds sworn
-against your colonists can be ended with a blood price offered through the diplomacy dialog.
+warned that they have sworn to kill a particular colonist, and the band shows who leads it. A warlord never rides with
+a handful: while raids on your colony are still small, an avenger waits. Blood feuds sworn
+against your colonists can be ended with a blood price offered through the diplomacy dialog. At most two avengers
+hunt any one colonist at a time.
 
 Holding a warlord, ruler or close kin of a faction in your cells keeps their town's war bands away from you (their
 raids come from other towns instead). While they hold a hostage, their people renew the ransom offer, offer peace

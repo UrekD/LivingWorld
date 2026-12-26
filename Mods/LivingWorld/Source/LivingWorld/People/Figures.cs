@@ -183,11 +183,20 @@ namespace LivingWorld
             return FindFor(homeId, role, null);
         }
 
-        private static Figure FindFor(int homeId, FigureRole role, int? factionId)
+        internal static Figure FindFor(int homeId, FigureRole role, int? factionId)
         {
             foreach (Figure f in List)
                 if (f.homeId == homeId && f.role == role && (factionId == null || f.factionId == factionId) && f.Alive) return f;
             return null;
+        }
+
+        /// <summary>Who leads the raids of the town's present owner: a sworn avenger free to ride comes before the town's own warlord,
+        /// and one left from another owner does not count.</summary>
+        internal static Figure RaidLeader(int homeId, int factionId)
+        {
+            foreach (Figure f in List)
+                if (f.homeId == homeId && f.role == FigureRole.Warlord && f.factionId == factionId && f.FeudOpen && f.Available && !Riders.Riding(f)) return f;
+            return FindFor(homeId, FigureRole.Warlord, factionId);
         }
 
         /// <summary>For the world pawn GC: pawns the simulation still needs.</summary>
@@ -304,7 +313,7 @@ namespace LivingWorld
             f.visits++;
             RecordColonyVisit(f, lord);
             Careers.Notify_Led(f);
-            Messages.Message(succession ?? "LW_MerchantReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.PositiveEvent);
+            MessageLines.Send(succession ?? "LW_MerchantReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.PositiveEvent);
             Commissions.Notify_MerchantOnMap(f, home, lord.Map);
             PurchaseOrders.Notify_MerchantOnMap(f, home, lord.Map);
         }
@@ -339,19 +348,24 @@ namespace LivingWorld
         private static void WarbandArrived(Lord lord, Settlement home, IncidentContext ctx)
         {
             Figure rider = Riders.RiderOf(ctx);
-            Figure f = rider ?? FindFor(home.ID, FigureRole.Warlord);
+            Figure f = rider ?? RaidLeader(home.ID, lord.faction?.loadID ?? -1);
             if (rider == null && f != null && Riders.Active && (ctx.partyId >= 0 || Riders.RidesElsewhere(f, -1))) return; // a warlord on the road with a band is that band's: nobody else's swap
-            Pawn strongest = null;
+            // The raid letter already said that the faction's own leader is with the raiders: they stay and fight, and the place is another
+            // raider's. Only a band without anyone else gives up its leader.
+            Pawn strongest = null, leader = null;
             int fighters = 0;
             foreach (Pawn p in lord.ownedPawns)
                 if (p.RaceProps.Humanlike)
                 {
                     fighters++;
-                    if (strongest == null || p.kindDef.combatPower > strongest.kindDef.combatPower) strongest = p;
+                    if (p.Faction?.leader == p) leader = p;
+                    else if (strongest == null || p.kindDef.combatPower > strongest.kindDef.combatPower) strongest = p;
                 }
+            strongest ??= leader;
             // Only a real war party gets a figure: a band below the bar neither crowns a first warlord nor brings the town's own.
-            // Raids the bridge did not send carry no points (0): there the fighters alone decide whether an existing warlord comes.
-            bool pointsShort = ctx.points < Tuning.T.warlordMinPoints && (f == null || ctx.points > 0f);
+            // A raid the bridge did not send has no points (0): it crowns nobody new, and brings the town's own only when its people are worth as much.
+            float points = ctx.points == 0f && f != null ? Bridge.GroupPower(lord, ctx) : ctx.points;
+            bool pointsShort = points < Tuning.T.warlordMinPoints;
             if (strongest == null || fighters < Tuning.T.warlordMinFighters || pointsShort)
             {
                 if (rider != null) Riders.Release(rider); // the band never got led: the rider goes home as he was
@@ -360,6 +374,7 @@ namespace LivingWorld
             }
             if (f == null)
             {
+                if (home.Faction != lord.faction) return; // the town fell while its band was on the road: it is not theirs to lead
                 f = Register(strongest, FigureRole.Warlord, home);
                 if (WarlordCensus) { StatWarlordArrivals++; if (f != null) StatWarlordCrowns++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=False crowned={(f != null ? "yes" : "no")}"); }
                 if (f != null) f.visits = 1;
@@ -370,10 +385,10 @@ namespace LivingWorld
             f.visits++;
             Careers.Notify_Led(f);
             if (rider != null) Riders.StatSwapped++;
-            Bounties.Notify_TargetOnMap(f, lord.Map);
-            Feuds.Notify_AvengerArrived(f, lord);
-            // The war band letter already named them: a message is enough next to the raid letter.
-            Messages.Message("LW_WarlordReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.ThreatSmall);
+            bool told = Bounties.Notify_TargetOnMap(f, lord.Map);
+            told |= Feuds.Notify_AvengerArrived(f, lord);
+            // The war band letter already named them: a message is enough next to the raid letter, and none after the bounty's or the avenger's own.
+            if (!told) MessageLines.Send("LW_WarlordReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.ThreatSmall);
         }
 
         /// <summary>
@@ -428,9 +443,10 @@ namespace LivingWorld
             Figure f = Register(p, FigureRole.Freed, home);
             if (f == null) return null;
             f.visits = 1;
-            if (map != null && p.relations != null)
-                foreach (Pawn c in map.mapPawns.FreeColonists)
-                    if (p.relations.OpinionOf(c) >= 10) Befriend(f, c);
+            if (p.relations == null) return f;
+            // A freed prisoner has usually left the map by now, and vanilla counts no liking between enemies: their own thoughts still tell.
+            foreach (Pawn c in new List<Pawn>(map != null ? map.mapPawns.FreeColonists : PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists))
+                if (Mathf.Max(p.relations.OpinionOf(c), p.needs?.mood?.thoughts.TotalOpinionOffset(c) ?? 0) >= 10) Befriend(f, c);
             return f;
         }
 
@@ -475,7 +491,7 @@ namespace LivingWorld
             if (!f.Available || !Swap(lord, guest, f.pawn, asTrader: false)) return;
             f.visits++;
             RecordColonyVisit(f, lord);
-            Messages.Message("LW_TravellerReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.PositiveEvent);
+            MessageLines.Send("LW_TravellerReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.PositiveEvent);
         }
 
         // The stamp witnesses this pawn at the colony. The group's town attribution is independent.
@@ -503,6 +519,8 @@ namespace LivingWorld
                 map.reservationManager.ReleaseAllClaimedBy(generated);
             }
             if (Find.WorldPawns.Contains(figure)) Find.WorldPawns.RemovePawn(figure);
+            // Vanilla may have made them the small trader of an earlier visit, and that mark goes home with them.
+            if (!asTrader) figure.mindState.wantsToTradeWithColony = false;
             GenSpawn.Spawn(figure, cell, map);
             figure.jobs?.StopAll();
             figure.jobs?.ClearQueuedJobs();
@@ -547,8 +565,9 @@ namespace LivingWorld
                 }
             lord.RemovePawn(generated);
             lord.numPawnsEverGained--; // AddPawn counted the figure; the generated pawn it replaced must not count too (flee threshold)
-            // A placeholder the generator made is destroyed; a pawn someone knows (a figure, a former colonist) goes back to the world.
-            if (ShouldKeep(generated) || Of(generated) != null || PawnUtility.EverBeenColonistOrTameAnimal(generated))
+            // A placeholder the generator made is destroyed; a pawn someone knows (a figure, a former colonist) goes back to the world. So does
+            // the faction's leader, whom vanilla may draw for any pawn of a leader kind.
+            if (generated.Faction?.leader == generated || ShouldKeep(generated) || Of(generated) != null || PawnUtility.EverBeenColonistOrTameAnimal(generated))
             {
                 generated.DeSpawn();
                 if (!Find.WorldPawns.Contains(generated)) Find.WorldPawns.PassToWorld(generated);
@@ -592,13 +611,16 @@ namespace LivingWorld
                 bool byPlayer = dinfo?.Instigator?.Faction == Faction.OfPlayer || (p.MapHeld != null && p.MapHeld.IsPlayerHome) || slayer != null;
                 ChronicleEventDef def = f.role == FigureRole.Warlord ? LWChronicleDefOf.LW_WarlordFell : LWChronicleDefOf.LW_FigureDied;
                 string where = p.MapHeld?.Parent?.Label ?? "LW_Figure_FarAway".Translate().Resolve();
+                bool warlordByPlayer = f.role == FigureRole.Warlord && byPlayer;
+                // The fall is recorded before the feud it causes, so the chronicle keeps cause ahead of effect; a warlord
+                // the colony slew holds its letter back until the feud outcome is known (one letter per feud).
                 ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(f.name.Named("NAME"), f.RoleLabel.Named("ROLE"), where.Named("PLACE"),
-                    (faction?.Name ?? "?").Named("FACTION")).Resolve(), faction, byPlayer ? Faction.OfPlayer : null, home);
+                    (faction?.Name ?? "?").Named("FACTION")).Resolve(), faction, byPlayer ? Faction.OfPlayer : null, home, silent: warlordByPlayer);
                 AddDeed(f, e);
                 Bounties.Notify_TargetDied(f, byPlayer);
                 if (slayer != null)
                     Legends.Add(slayer, "LW_Deed_SlewFigure".Translate(f.name, f.RoleLabel).Resolve());
-                if (f.role == FigureRole.Warlord && byPlayer)
+                if (warlordByPlayer)
                 {
                     // The home town is weakened and its people swear revenge.
                     if (home?.GetComponent<CompSettlementLife>() is { initialized: true } life)
@@ -606,8 +628,8 @@ namespace LivingWorld
                     FactionState fs = comp.StateFor(faction);
                     Diplomacy.AddGrudge(fs, Faction.OfPlayer, 25f, "LW_Grudge_KilledWarlord".Translate(f.name).Resolve());
                     deathGrudge = fs != null;
-                    // The feud first: slaying a sworn avenger closes it and calls off its return raid, which would block this one.
-                    Feuds.Notify_WarlordSlain(comp, f, slayer, home);
+                    // Slaying a sworn avenger closes it and calls off its return raid, which would block this one.
+                    if (Feuds.Notify_WarlordSlain(comp, f, slayer, home) == FeudOutcome.None) comp.chronicle.Announce(e);
                     if (faction is { defeated: false } && Revenge.Schedule(faction, home?.ID ?? -1, e.id)) vendettaCause = e.id;
                 }
                 else if (f.FeudOpen) Feuds.Close(comp, f, null); // an avenger dead by other hands: the oath dies with them
@@ -649,12 +671,13 @@ namespace LivingWorld
             Commissions.End(f); // they cannot deliver now (joined the colony or in its cells)
             PurchaseOrders.Notify_FigureFate(f);
             LivingWorldComponent comp = LivingWorldComponent.Instance;
+            bool feudJoin = f.FeudOpen;
             ChronicleEventDef def = f.status == FigureStatus.Joined ? LWChronicleDefOf.LW_FigureJoined : LWChronicleDefOf.LW_FigureCaptured;
             ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(f.name.Named("NAME"), f.RoleLabel.Named("ROLE")).Resolve(),
-                comp.FactionById(f.factionId), Faction.OfPlayer);
+                comp.FactionById(f.factionId), Faction.OfPlayer, silent: feudJoin);
             AddDeed(f, e);
             // The sworn avenger in the colony's hands: the feud is broken.
-            if (f.FeudOpen) Feuds.Close(comp, f, LWChronicleDefOf.LW_FeudBroken);
+            if (feudJoin) Feuds.Close(comp, f, LWChronicleDefOf.LW_FeudBroken);
         }
 
         /// <summary>A completed deal with a visiting merchant figure: remember the silver that settled and make the
@@ -682,6 +705,7 @@ namespace LivingWorld
     {
         public static void Postfix(Pawn pawn, ref string __result)
         {
+            if (HookGuard.Asked(typeof(Patch_WorldPawnGC_GetCriticalPawnReason))) return;
             if (__result == null && Figures.ShouldKeep(pawn)) __result = "LivingWorldFigure";
         }
     }
@@ -692,6 +716,7 @@ namespace LivingWorld
     {
         public static void Postfix(Pawn pawn, ref bool __result)
         {
+            if (HookGuard.Asked(typeof(Patch_PawnGenerator_IsValidCandidateToRedress_Figures))) return;
             if (__result && LivingWorldComponent.Instance != null && Figures.ShouldKeep(pawn)) __result = false;
         }
     }

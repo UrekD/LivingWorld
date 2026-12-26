@@ -65,11 +65,50 @@ namespace LivingWorld
                 home = LivingWorldComponent.WorldObjectById(ctx.originId) as Settlement;
             if (home == null && refugee.pawn == p) home = refugee.town;
             if (oldFaction.defeated || comp.FactionById(oldFaction.loadID) != oldFaction) return;
-            if (home == null && ctx == null && p.MapHeld != null) home = Bridge.NearestSettlement(oldFaction, p.MapHeld.Tile);
+            // A captive comes from the town the colony was told of when they were taken, not from the nearest one.
+            if (home == null && ctx == null && Prisoners.RecordOf(p) is PrisonerRecord held && held.factionId == oldFaction.loadID)
+                home = LivingWorldComponent.WorldObjectById(held.homeId) as Settlement;
+            else if (home == null && ctx == null && p.MapHeld != null) home = Bridge.NearestSettlement(oldFaction, p.MapHeld.Tile);
             if (home == null || Commissions.IssuerTown(home.ID, oldFaction) != home) return;
             comp.roots.Add(new PawnRoot { pawn = p, settlementId = home.ID, settlementName = home.Label, factionId = oldFaction.loadID });
             Kin.CreateFor(p, home); // maybe a parent stays behind there
         }
+
+        /// <summary>The colonists of the colony who came from <paramref name="settlementId"/>: up to two of them by name (null:
+        /// none; in the order their roots were made) and the count of the rest.</summary>
+        public static List<string> HomesOf(int settlementId, out int rest)
+        {
+            rest = 0;
+            List<string> named = null; // rows ask on every GUI event: nothing is made for the many towns nobody comes from
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (settlementId < 0 || comp == null) return null;
+            const int max = 2;
+            foreach (PawnRoot r in comp.roots)
+            {
+                Pawn p = r.pawn;
+                if (r.settlementId != settlementId || p == null || p.Dead || p.Faction != Faction.OfPlayer) continue;
+                named ??= new List<string>();
+                if (named.Count < max) named.Add(p.LabelShort);
+                else rest++;
+            }
+            return named;
+        }
+
+        /// <summary>"(home of Ann and Bob)" for a town a colonist came from, null for any other: at most two names, then "and N
+        /// more". Only a living member of the colony counts.</summary>
+        public static string Ending(ChronicleEntry e)
+        {
+            if (e == null || e.worldObjectId < 0) return null;
+            List<string> names = HomesOf(e.worldObjectId, out int rest);
+            if (names == null) return null;
+            string list = names.ToCommaList(useAnd: rest == 0);
+            return rest == 0 ? "LW_NewsHomeOf".Translate(list).Resolve() : "LW_NewsHomeOfMore".Translate(list, rest).Resolve();
+        }
+
+        /// <summary>The text of an entry as the player reads it: its recorded text and, when a colonist of the colony came from
+        /// the town it is about, the home ending.</summary>
+        internal static string Display(ChronicleEntry e) =>
+            Ending(e) is string home ? e.text + " " + home : e?.text;
 
         /// <summary>Something happened to a settlement: tell the colonists who came from there.</summary>
         public static void Notify(Settlement s, HomeNews news)
@@ -89,7 +128,7 @@ namespace LivingWorld
                 Pawn p = r.pawn;
                 if (r.settlementId != s.ID || p == null || p.Dead || p.Faction != Faction.OfPlayer || p.needs?.mood == null) continue;
                 p.needs.mood.thoughts.memories.TryGainMemory(def);
-                Messages.Message(("LW_HomeNews_" + news).Translate(p.Named("PAWN"), r.settlementName.Named("HOME")), p, news == HomeNews.Helped ? MessageTypeDefOf.PositiveEvent : MessageTypeDefOf.NegativeEvent);
+                MessageLines.Send(("LW_HomeNews_" + news).Translate(p.Named("PAWN"), r.settlementName.Named("HOME")), p, news == HomeNews.Helped ? MessageTypeDefOf.PositiveEvent : MessageTypeDefOf.NegativeEvent);
             }
         }
     }

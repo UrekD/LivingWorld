@@ -207,13 +207,14 @@ internal static partial class UpgradeChecks
     }
 
     /// <summary>The field a settings key names: the field's own name, except keys saved under another name (overlayMode,
-    /// mapDetail, relationMarks, relationMarksLast).</summary>
+    /// mapDetail, relationMarks, relationMarksLast, historyTimeLapse).</summary>
     private static FieldInfo SettingsField(string key) => typeof(LivingWorldSettings).GetField(key switch
     {
         "overlayMode" => nameof(LivingWorldSettings.overlayModeRaw),
         "mapDetail" => nameof(LivingWorldSettings.mapDetailRaw),
         "relationMarks" => nameof(LivingWorldSettings.relationMarksRaw),
         "relationMarksLast" => nameof(LivingWorldSettings.relationMarksLastRaw),
+        "historyTimeLapse" => nameof(LivingWorldSettings.historyTimeLapseRaw),
         _ => key,
     }, BindingFlags.Public | BindingFlags.Instance);
 
@@ -261,7 +262,7 @@ internal static partial class UpgradeChecks
         // Keys not in the file are this build's defaults, whatever they are (new keys such as worldTraffic, banditCamps, npcVisitors
         // included). The overlay and the presentation keys the game keeps in step are left out.
         LivingWorldSettings fresh = new();
-        var skip = new HashSet<string> { nameof(LivingWorldSettings.showBorders), nameof(LivingWorldSettings.overlayModeRaw), nameof(LivingWorldSettings.overlayCommodity) };
+        var skip = new HashSet<string> { nameof(LivingWorldSettings.showBorders), nameof(LivingWorldSettings.overlayModeRaw), nameof(LivingWorldSettings.overlayCommodity), nameof(LivingWorldSettings.historyTimeLapseRaw) };
         int defaults = 0;
         foreach (FieldInfo f in typeof(LivingWorldSettings).GetFields(BindingFlags.Public | BindingFlags.Instance))
         {

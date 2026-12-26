@@ -51,6 +51,8 @@ namespace LivingWorld
     public static class Prisoners
     {
         public const int OfferAfterDays = 3;
+        /// <summary>How long a ransom letter waits for its answer.</summary>
+        public const int OfferDays = 3;
         public static int StatOffers;
         /// <summary>Tests: offer at once instead of after a few days.</summary>
         public static bool TestOfferNow;
@@ -98,9 +100,9 @@ namespace LivingWorld
             if (key != null)
             {
                 r.lw_since = r.capturedTick;
-                Messages.Message(key.Translate(p.Named("PAWN"), Hostages.KindLabel(r).Named("KIND"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
+                MessageLines.Send(key.Translate(p.Named("PAWN"), Hostages.KindLabel(r).Named("KIND"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
             }
-            else Messages.Message("LW_PrisonerFrom".Translate(p.Named("PAWN"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
+            else MessageLines.Send("LW_PrisonerFrom".Translate(p.Named("PAWN"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
             Bounties.Notify_Captured(r);
         }
 
@@ -192,7 +194,12 @@ namespace LivingWorld
                 TaggedString text = amount > 0 ? "LW_HostageOfferText".Translate(home, faction, pawn, kind, amount.Named("AMOUNT")) : "LW_HostageOfferNoSilver".Translate(home, faction, pawn, kind);
                 if (peace) text += "LW_HostageOfferPeace".Translate(faction, pawn);
                 if (Hostages.ShieldWorks(f)) text += "LW_HostageOfferShield".Translate(home, pawn);
-                if (Hostages.NextRescueTick(r) >= 0 && f.HostileTo(Faction.OfPlayer)) text += "LW_HostageOfferRescue".Translate(home, pawn);
+                if (Hostages.NextRescueTick(r) is int rescue and >= 0 && f.HostileTo(Faction.OfPlayer))
+                {
+                    int left = rescue - Find.TickManager.TicksGame;
+                    text += left > 0 ? "LW_HostageOfferRescue".Translate(faction, pawn, left.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"))
+                        : "LW_HostageOfferRescueSoon".Translate(faction, pawn);
+                }
                 letter.Text = text;
             }
             else
@@ -200,13 +207,15 @@ namespace LivingWorld
                 letter.Label = "LW_RansomLabel".Translate(r.name);
                 letter.Text = "LW_RansomText".Translate(f.NameColored.Named("FACTION"), r.homeName.Named("HOME"), r.pawn.Named("PAWN"), amount.Named("AMOUNT"));
             }
+            // Only someone whose kind never counts is asked for just once; a warlord or a ruler's kin may come to count later, and is asked for again.
+            letter.Text += (r.lw_kind == HostageKind.None ? "LW_RansomAskedOnce" : "LW_RansomWaits").Translate(OfferDays.Named("DAYS"));
             letter.lookTargets = r.pawn;
             letter.relatedFaction = f;
             letter.prisoner = r.pawn;
             letter.amount = amount;
             letter.peace = peace;
             letter.captured = r.capturedTick;
-            letter.StartTimeout(GenDate.TicksPerDay * 3);
+            letter.StartTimeout(GenDate.TicksPerDay * OfferDays);
             Find.LetterStack.ReceiveLetter(letter);
         }
 
@@ -229,7 +238,7 @@ namespace LivingWorld
             if (prisoner.Map.Disposed || !Find.Maps.Contains(prisoner.Map)) return OfferResult.Moot;
             if (!Commissions.PaySilver(prisoner.Map, amount))
             {
-                Messages.Message("LW_Audit_Room".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send("LW_Audit_Room".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                 return OfferResult.Retry;
             }
             fs.treasury -= amount;
@@ -239,6 +248,15 @@ namespace LivingWorld
             Record(comp, LWChronicleDefOf.LW_PrisonerRansomed, r, f, amount);
             Drop(comp, r, f, HostageEnd.Ransomed);
             return OfferResult.Done;
+        }
+
+        /// <summary>Why a ransom can no longer be taken; asked after <see cref="TryAcceptRansom"/>, which changed nothing then.</summary>
+        internal static string MootReason(Pawn prisoner, int captured)
+        {
+            string key = RecordOf(prisoner) is not PrisonerRecord r || Hostages.ReturnBlocked(prisoner, captured) != null ? "LW_Moot_Prisoner"
+                : Commissions.IssuerTown(r.homeId, LivingWorldComponent.Instance.FactionById(r.factionId)) == null ? "LW_Moot_Town"
+                : "LW_Moot_Silver";
+            return key.Translate().Resolve();
         }
 
         /// <summary>The prisoner goes home: out of the cells, into the world's hands; their town's garrison (if still
@@ -289,6 +307,19 @@ namespace LivingWorld
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             PrisonerRecord r = RecordOf(p);
             if (r != null) Drop(comp, r, comp.FactionById(r.factionId), HostageEnd.Sold);
+        }
+
+        /// <summary>The colony handed the prisoner to their own people: set free, and one of theirs again (vanilla's trade leaves them
+        /// without a faction, its drop pod gift leaves them the colony's prisoner).</summary>
+        internal static void Notify_GivenBack(PrisonerRecord r)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Pawn p = r.pawn;
+            if (p == null || p.Dead || !comp.prisoners.Contains(r) || comp.FactionById(r.factionId) is not Faction f) return;
+            if (p.IsPrisonerOfColony) p.guest.SetGuestStatus(null);
+            if (p.Faction != f) p.SetFaction(f);
+            Released(comp, r, f);
+            Drop(comp, r, f, HostageEnd.Released);
         }
 
         private static ChronicleEntry DiedInCaptivity(LivingWorldComponent comp, PrisonerRecord r, Faction f)
@@ -353,7 +384,7 @@ namespace LivingWorld
                         action = () =>
                         {
                             if (ArchivedOnly || TimeoutPassed) return;
-                            VisitorPleas.Resolve(this, Prisoners.TryAcceptRansom(prisoner, amount, captured));
+                            VisitorPleas.Resolve(this, Prisoners.TryAcceptRansom(prisoner, amount, captured), () => Prisoners.MootReason(prisoner, captured));
                         },
                         resolveTree = true,
                     };
@@ -459,21 +490,73 @@ namespace LivingWorld
     }
 
     /// <summary>The colony sells a prisoner: their record ends here, before vanilla's guest-status clearing (a sold
-    /// hostage is no release, and their figure is gone).</summary>
+    /// hostage is no release, and their figure is gone). Vanilla gives a caravan's gifts the same way: a prisoner handed to their own
+    /// people is no sale to slavers for vanilla either (GuestUtility.IsSellingToSlavery), and goes free.</summary>
     [HarmonyPatch(typeof(Pawn), nameof(Pawn.PreTraded))]
     public static class Patch_Pawn_PreTraded_Prisoners
     {
-        public static void Prefix(Pawn __instance, TradeAction action)
+        public static void Prefix(Pawn __instance, TradeAction action, ITrader trader, out PrisonerRecord __state)
         {
+            __state = null;
             if (action != TradeAction.PlayerSells || !Hostages.EntryAllowed) return;
             try
             {
-                Prisoners.Notify_Sold(__instance);
+                if (trader?.Faction is Faction to && __instance.Faction == to && Prisoners.RecordOf(__instance) is PrisonerRecord r && r.factionId == to.loadID) __state = r;
+                else Prisoners.Notify_Sold(__instance);
             }
             catch (System.Exception e)
             {
                 LWLog.Error("prisoner sold: " + e);
             }
+        }
+
+        public static void Postfix(PrisonerRecord __state)
+        {
+            if (__state == null) return;
+            try
+            {
+                Prisoners.Notify_GivenBack(__state);
+            }
+            catch (System.Exception e)
+            {
+                LWLog.Error("prisoner given back: " + e);
+            }
+        }
+    }
+
+    /// <summary>A gift by drop pod: the prisoners in it who belong to the town's people go free.</summary>
+    [HarmonyPatch(typeof(FactionGiftUtility), nameof(FactionGiftUtility.GiveGift), typeof(List<ActiveTransporterInfo>), typeof(Settlement))]
+    public static class Patch_FactionGiftUtility_GiveGift_Prisoners
+    {
+        public static void Prefix(List<ActiveTransporterInfo> pods, Settlement giveTo, out List<PrisonerRecord> __state)
+        {
+            __state = null;
+            try
+            {
+                if (!Hostages.EntryAllowed || pods == null || giveTo?.Faction is not Faction to) return;
+                foreach (ActiveTransporterInfo pod in pods)
+                    for (int i = 0; i < pod.innerContainer.Count; i++)
+                        if (pod.innerContainer[i] is Pawn p && p.Faction == to && p.IsPrisonerOfColony && Prisoners.RecordOf(p) is PrisonerRecord r && r.factionId == to.loadID)
+                            (__state ??= new List<PrisonerRecord>()).Add(r);
+            }
+            catch (System.Exception e)
+            {
+                LWLog.Error("prisoner gift: " + e);
+            }
+        }
+
+        public static void Postfix(List<PrisonerRecord> __state)
+        {
+            if (__state == null) return;
+            foreach (PrisonerRecord r in __state)
+                try
+                {
+                    Prisoners.Notify_GivenBack(r);
+                }
+                catch (System.Exception e)
+                {
+                    LWLog.Error("prisoner given back: " + e);
+                }
         }
     }
 }

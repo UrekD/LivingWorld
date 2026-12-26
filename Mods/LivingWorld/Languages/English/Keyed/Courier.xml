@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
-  <LW_Courier_Ask>\n\nSelect the unburied, unforbidden body at home. Ask kin at peace, or ask a visiting trader for a price. Look for Request trader at the comms console. Normal requirements and costs apply.</LW_Courier_Ask>
+  <LW_Courier_Ask>\n\nYou need not carry it yourself. While the body lies unburied and not forbidden at your colony, select it to ask the family to fetch it (free, if you are at peace), or to pay a visiting trader to take it. If you do nothing, nobody will blame you.</LW_Courier_Ask>
   <LW_Courier_Hire>Hire courier</LW_Courier_Hire>
   <LW_Courier_HireDesc>Ask a visiting trader from another faction for a price. Moving or forbidding the body before pickup cancels collection.</LW_Courier_HireDesc>
   <LW_Courier_Kin>Ask kin to collect</LW_Courier_Kin>
@@ -12,9 +12,9 @@
   <LW_Courier_Confirm>Book for {FEE} silver</LW_Courier_Confirm>
   <LW_Courier_Risk>Bandit camps may turn them back or take the body. They may arrive late.</LW_Courier_Risk>
   <LW_Courier_RiskNoCamps>Delays may make them arrive late.</LW_Courier_RiskNoCamps>
-  <LW_Courier_Credit>Where goodwill or home-town fame applies, bringing the body yourself earns the most. Kin earn 70% of that credit for you and a hired courier earns 40%. Late returns earn no credit.</LW_Courier_Credit>
-  <LW_Courier_NoGoodwill>No goodwill applies to this return.</LW_Courier_NoGoodwill>
-  <LW_Courier_NoFame>This town is not their original home, so no home-town fame applies.</LW_Courier_NoFame>
+  <LW_Courier_Credit>Bringing the body yourself earns the most goodwill, and the best name in their home town, where either applies. If the family fetches it, you get 70% of that; with a hired courier, 40%. If it arrives too late, you get neither.</LW_Courier_Credit>
+  <LW_Courier_NoGoodwill>You gain no goodwill for this return.</LW_Courier_NoGoodwill>
+  <LW_Courier_NoFame>This town is not where the dead came from, so your name there stays as it is.</LW_Courier_NoFame>
   <LW_Courier_KinQuote>Ask two people from {TOWN} to fetch {NAME} for free? They estimate {OUT} days here and {BACK} days back. {LEFT} left. Fighting or delays may stop them.</LW_Courier_KinQuote>
   <LW_Courier_KinConfirm>Ask for collection</LW_Courier_KinConfirm>
   <LW_Courier_Loose>Leave the body in the open on a home map with a surface exit.</LW_Courier_Loose>
@@ -62,13 +62,13 @@
   <LW_Courier_LostLabel>{NAME} lost on the road</LW_Courier_LostLabel>
   <LW_Courier_LostText>{CARRIER} did not deliver {NAME} to {TOWN}. {CAUSE}</LW_Courier_LostText>
   <LW_Courier_Robbery>Bandits took the body.</LW_Courier_Robbery>
-  <LW_Courier_Missing>The party lost custody of the body.</LW_Courier_Missing>
+  <LW_Courier_Missing>The body was lost on the road.</LW_Courier_Missing>
   <LW_Courier_Stranded>The party could not return to the colony.</LW_Courier_Stranded>
   <LW_Courier_Late>The deadline passed before arrival.</LW_Courier_Late>
   <LW_Courier_Relations>Peace ended during the journey.</LW_Courier_Relations>
   <LW_Courier_Closed>The request closed during the journey.</LW_Courier_Closed>
-  <LW_Courier_NoCreditLabel>{NAME} returned without credit</LW_Courier_NoCreditLabel>
-  <LW_Courier_NoCreditText>{CARRIER} brought {NAME} to {TOWN}. {CAUSE} The colony received no credit.</LW_Courier_NoCreditText>
+  <LW_Courier_NoCreditLabel>{NAME} is home, without thanks</LW_Courier_NoCreditLabel>
+  <LW_Courier_NoCreditText>{CARRIER} brought {NAME} to {TOWN}. {CAUSE} You gain no goodwill for it.</LW_Courier_NoCreditText>
   <LW_Courier_PaidReturn>{CARRIER} brought {NAME} from {COLONY} to {TOWN}. {FACTION} received the body for burial.</LW_Courier_PaidReturn>
   <LW_Courier_KinReturn>Two people of {CARRIER} brought {NAME} home from {COLONY} to {TOWN} for burial.</LW_Courier_KinReturn>
   <LW_Courier_PaidChronicle>{COLONY} hired {CARRIER} to bring {NAME} back to {TOWN} for burial.</LW_Courier_PaidChronicle>
@@ -79,7 +79,7 @@
   <LW_Courier_Rerouting>{CARRIER} — waiting for a new route with {NAME}.</LW_Courier_Rerouting>
   <LW_Courier_ReturnLoss>{CARRIER} lost {NAME} on the way back to {MAP}. The collection was booked for {TOWN}. {CAUSE}</LW_Courier_ReturnLoss>
   <LW_Courier_Paid>Paid {FEE} silver.</LW_Courier_Paid>
-  <LW_Courier_Retained>Payment retained was {FEE} silver.</LW_Courier_Retained>
+  <LW_Courier_Retained>The {FEE} silver you paid does not come back.</LW_Courier_Retained>
   <LW_Courier_GroupChanged>The collection group changed before departure.</LW_Courier_GroupChanged>
   <LW_Courier_Timeout>The group ran out of time to gather.</LW_Courier_Timeout>
   <LW_Courier_AwaitHome>The party is holding {NAME} after the colony closed. Prepare for removal can place the body at another home.</LW_Courier_AwaitHome>

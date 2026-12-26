@@ -142,14 +142,14 @@ namespace LivingWorld
                 List<Thing> meals = ColonyMeals(map);
                 if (meals.Sum(t => t.stackCount) < Meals)
                 {
-                    Messages.Message("LW_Audit_Meals".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    MessageLines.Send("LW_Audit_Meals".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                     return OfferResult.Retry;
                 }
                 var fs = LivingWorldComponent.Instance.ExistingStateFor(l.faction);
                 if (fs == null || l.silver <= 0 || !(fs.treasury >= l.silver)) return OfferResult.Moot;
                 if (!Commissions.PaySilver(map, l.silver))
                 {
-                    Messages.Message("LW_Audit_Room".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    MessageLines.Send("LW_Audit_Room".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                     return OfferResult.Retry;
                 }
                 fs.treasury -= l.silver;
@@ -179,15 +179,26 @@ namespace LivingWorld
             Legends.Add(p, "LW_Deed_Refuge".Translate(town.Label).Resolve());
             home.fame = Mathf.Clamp(home.fame + 0.15f, -1f, 1f);
             l.faction.TryAffectGoodwillWith(Faction.OfPlayer, 5, canSendMessage: false);
-            Messages.Message("LW_Plea_RefugeJoined".Translate(p.Named("PAWN")), p, MessageTypeDefOf.PositiveEvent);
+            MessageLines.Send("LW_Plea_RefugeJoined".Translate(p.Named("PAWN")), p, MessageTypeDefOf.PositiveEvent);
             return OfferResult.Done;
         }
 
-        internal static void Resolve(ChoiceLetter letter, OfferResult result)
+        /// <summary>Why a plea can no longer be granted; asked after <see cref="TryAccept"/>, which changed nothing then. Null: no reason to name.</summary>
+        internal static string MootReason(ChoiceLetter_VisitorPlea l)
+        {
+            if (l.map is not { Disposed: false } map || !Find.Maps.Contains(map) || !map.IsPlayerHome) return "LW_Moot_Colony".Translate().Resolve();
+            if (Commissions.IssuerTown(l.homeId, l.faction) == null) return "LW_Moot_Town".Translate().Resolve();
+            if (l.kind == PleaKind.BuyFood) return "LW_Moot_Silver".Translate().Resolve();
+            if (l.kind == PleaKind.Mercenary && l.faction.HostileTo(Faction.OfPlayer)) return "LW_Moot_Hostile".Translate(l.faction.Name.Named("FACTION")).Resolve();
+            return "LW_Moot_Asker".Translate((l.asker?.LabelShort ?? "?").Named("NAME")).Resolve();
+        }
+
+        internal static void Resolve(ChoiceLetter letter, OfferResult result, System.Func<string> why = null)
         {
             if (result == OfferResult.Retry) return;
             if (result == OfferResult.Moot)
-                Messages.Message("LW_Audit_Moot".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(why?.Invoke() is string reason ? "LW_Moot_Because".Translate(reason.Named("REASON")) : "LW_Audit_Moot".Translate(),
+                    MessageTypeDefOf.RejectInput, historical: false);
             Find.LetterStack.RemoveLetter(letter);
         }
     }
@@ -217,7 +228,7 @@ namespace LivingWorld
                     action = () =>
                     {
                         if (ArchivedOnly || TimeoutPassed) return;
-                        VisitorPleas.Resolve(this, VisitorPleas.TryAccept(this));
+                        VisitorPleas.Resolve(this, VisitorPleas.TryAccept(this), () => VisitorPleas.MootReason(this));
                     },
                     resolveTree = true,
                 };

@@ -469,6 +469,16 @@ namespace LivingWorld
             return false;
         }
 
+        /// <summary>The silver a trader of the kind brings on average, by its stock generators; 0 when none of them makes silver.</summary>
+        internal static float UsualSilver(TraderKindDef kind)
+        {
+            float silver = 0f;
+            foreach (StockGenerator g in kind.stockGenerators)
+                if (g is StockGenerator_SingleDef && g.HandlesThingDef(ThingDefOf.Silver))
+                    silver += (g.customCountRanges?.Find(c => c.thingDef == ThingDefOf.Silver)?.countRange ?? g.countRange).Average;
+            return silver;
+        }
+
         private static KindInfo InfoOf(TraderKindDef kind)
         {
             if (kinds.TryGetValue(kind, out KindInfo info)) return info;

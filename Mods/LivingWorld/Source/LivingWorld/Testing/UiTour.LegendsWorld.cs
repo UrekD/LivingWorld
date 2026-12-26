@@ -11,7 +11,7 @@ namespace LivingWorld.Testing
     /// own records, and seeded state is undone afterwards.</summary>
     public static partial class UiTour
     {
-        private const string LegendsStep = "chronicle-legends-world", LegendsAgesStep = LegendsStep + "-ages", LegendsLinkStep = LegendsStep + "-link", LegendsNowStep = LegendsStep + "-now", LegendsDetailStep = LegendsStep + "-detail";
+        private const string LegendsStep = "chronicle-legends-world", LegendsAgesStep = LegendsStep + "-ages", LegendsLinkStep = LegendsStep + "-link", LegendsNowStep = LegendsStep + "-now", LegendsDetailStep = LegendsStep + "-detail", LegendsFiltersStep = LegendsStep + "-filters", LegendsFiltersOpenStep = LegendsStep + "-filters-open", LegendsClampedStep = LegendsStep + "-filters-clamped";
 
         private static List<Faction> legendsPeoples;
         private static List<LegendRecord> legendsRecords;
@@ -34,6 +34,9 @@ namespace LivingWorld.Testing
                 steps.Insert(endTraceStep++, (LegendsLinkStep, ClickLegendsLink));
                 steps.Insert(endTraceStep++, (LegendsNowStep, ShowLegendsNow));
                 steps.Insert(endTraceStep++, (LegendsDetailStep, ShowLegendsDetail));
+                steps.Insert(endTraceStep++, (LegendsFiltersStep, ShowLegendsFilters));
+                steps.Insert(endTraceStep++, (LegendsFiltersOpenStep, ShowLegendsFiltersOpen));
+                steps.Insert(endTraceStep++, (LegendsClampedStep, ShowLegendsFiltersClamped));
             }
         }
 
@@ -254,6 +257,69 @@ namespace LivingWorld.Testing
                 if (match && !closed) { closed = true; page.View.ToggleDetail(dynasty.id); }
                 return match;
             });
+        }
+
+        /// <summary>The world view with both filter rows shut (how the page opens): the disclosure carries the count, the rows still
+        /// draw, and the rows that name a living people carry their link as an icon.</summary>
+        private static void ShowLegendsFilters()
+        {
+            legendsRepaints = 0;
+            // The dispatch into this step released the fixture: the chronicle tab is escaped and the page is back on its own view.
+            var (window, page) = LegendsPage();
+            Find.MainTabsRoot.SetCurrentTab(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle"), playSound: false);
+            window.SelectPage<Page_Legends>();
+            Page_Legends.pane = Page_Legends.LegendsPane.World;
+            Page_Legends.mode = LegendMode.Timeline;
+            Page_Legends.chips = LegendChip.None;
+            Page_Legends.filtersOpen = false;
+            Page_Legends.injected = legendsRecords;
+            var expected = new LegendView(id => legendsPeoples.Any(f => f.loadID == id));
+            expected.Sync(legendsRecords, 0);
+            var rows = expected.Build(LegendMode.Timeline, LegendFilter.None);
+            ExpectTraceRepaint(page, shown => shown.Contains("mode:Timeline") && shown.Contains("filters:shut:0") && shown.Contains(rows[0].text)
+                && shown.FirstOrDefault(r => r.StartsWith("links:")) is { } links && int.Parse(links.Substring(6)) > 0 && SecondRepaint());
+        }
+
+        /// <summary>The same view with the disclosure opened: the chips row is back and still filters, so the list holds only the
+        /// records the chip admits and the disclosure counts the one filter that is on.</summary>
+        private static void ShowLegendsFiltersOpen()
+        {
+            legendsRepaints = 0;
+            var (window, page) = LegendsPage();
+            if (!window.IsShowing(page) || Page_Legends.injected != legendsRecords) throw new InvalidOperationException("Legends tour: the world view is gone");
+            Page_Legends.filtersOpen = true;
+            Page_Legends.chips = LegendChip.Wars;
+            var expected = new LegendView(id => legendsPeoples.Any(f => f.loadID == id));
+            expected.Sync(legendsRecords, 0);
+            var rows = expected.Build(LegendMode.Timeline, LegendFilter.None with { Chips = LegendChip.Wars });
+            if (rows.Count == 0) throw new InvalidOperationException("Legends tour SKIP: the fixture holds no war record");
+            ExpectTraceRepaint(page, shown => shown.Contains("mode:Timeline") && shown.Contains("filters:open:1")
+                && shown.Contains("drawn:" + rows.Count) && shown.Contains(rows[0].text) && SecondRepaint());
+        }
+
+        /// <summary>A year range whose records the source no longer holds, with the disclosure shut: the page pulls the range back
+        /// inside the years the records do hold, so the list does not empty on a range no record falls in any more.</summary>
+        private static void ShowLegendsFiltersClamped()
+        {
+            legendsRepaints = 0;
+            var (window, page) = LegendsPage();
+            if (!window.IsShowing(page) || Page_Legends.injected != legendsRecords) throw new InvalidOperationException("Legends tour: the world view is gone");
+            Page_Legends.mode = LegendMode.Timeline;
+            Page_Legends.chips = LegendChip.None;
+            Page_Legends.filtersOpen = false;
+            // A range over the two oldest records of the fixture, then a source without them: the clamp must pull it back inside.
+            int oldest = legendsRecords.Min(r => r.year);
+            Page_Legends.years = new IntRange(oldest, oldest + 10);
+            var trimmed = legendsRecords.Where(r => r.year > oldest + 10).ToList();
+            if (trimmed.Count == 0) throw new InvalidOperationException("Legends tour SKIP: the fixture holds one year only");
+            Page_Legends.injected = trimmed;
+            var expected = new LegendView(id => legendsPeoples.Any(f => f.loadID == id));
+            expected.Sync(trimmed, 0);
+            var (min, _) = expected.YearBounds;
+            var rows = expected.Build(LegendMode.Timeline, LegendFilter.None with { YearMin = min, YearMax = min });
+            if (rows.Count == 0) throw new InvalidOperationException("Legends tour SKIP: nothing stands at the year the clamp pulls to");
+            ExpectTraceRepaint(page, shown => shown.Contains("mode:Timeline") && shown.Contains("filters:shut:1") && !shown.Contains("empty")
+                && shown.Contains(rows[0].text) && SecondRepaint());
         }
     }
 }

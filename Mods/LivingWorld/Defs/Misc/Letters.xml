@@ -60,4 +60,9 @@
     <letterClass>LivingWorld.ChoiceLetter_BountyHandOver</letterClass>
     <color>(190, 150, 90)</color>
   </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_FirstRun</defName>
+    <letterClass>LivingWorld.ChoiceLetter_FirstRun</letterClass>
+    <color>(120, 170, 120)</color>
+  </LetterDef>
 </Defs>

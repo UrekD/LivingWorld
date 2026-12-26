@@ -359,7 +359,10 @@ namespace LivingWorld.Testing
                 menu = WorldOverlay.MenuEntries();
                 Expect(bad, g, menu.Count == modes.Count && !menu[0].Disabled && !menu[1].Disabled && !menu[2].Disabled && menu[3].Disabled && menu[4].Disabled && menu[5].Disabled,
                     "with the economy off Off, Borders and War fronts must be enabled and Trade routes, Prosperity and Shortage disabled");
-                Expect(bad, g, menu.Count > 4 && menu[3].label.Contains(WorldOverlay.CannotUse(WorldOverlayMode.Trade) ?? "?") && menu[4].label.Contains(WorldOverlay.CannotUse(WorldOverlayMode.Prosperity) ?? "?"), "a disabled entry does not give its reason");
+                string tradeWhy = WorldOverlay.CannotUse(WorldOverlayMode.Trade), prosperityWhy = WorldOverlay.CannotUse(WorldOverlayMode.Prosperity);
+                Expect(bad, g, menu.Count > 4 && menu[3].tooltip == tradeWhy && menu[4].tooltip == prosperityWhy
+                    && !menu[3].label.Contains(tradeWhy) && !menu[4].label.Contains(prosperityWhy),
+                    "a disabled entry does not give its exact reason on the tooltip and not in its label");
                 stored.simulateEconomy = true;
                 stored.borders = false;
                 Expect(bad, g, !Territory.Active && WorldOverlay.ButtonVisible, "the button is hidden with borders off, although War fronts (markers and lines) can still be drawn");
@@ -1550,7 +1553,7 @@ namespace LivingWorld.Testing
         }
 
         private static int MarchingWarBands(PlanetLayer surface) =>
-            WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_WarBand && !Camps.IsCamp(p) && !Camps.IsClearing(p) && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface && PublicLine(p, surface));
+            WorldParty.All.Count(p => RaidBands.Is(p.kind) && !Camps.IsCamp(p) && !Camps.IsClearing(p) && p.phase == PartyPhase.Outbound && p.Spawned && p.Tile.Valid && p.Tile.Layer == surface && p.GoalTile.Valid && p.GoalTile.Layer == surface && PublicLine(p, surface));
 
         /// <summary>A camp band and a clearing band marching out of a town get no line and are not counted as marching war bands; the same
         /// band as an ordinary one is both (so the rule cannot pass vacuously).</summary>

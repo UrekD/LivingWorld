@@ -21,7 +21,7 @@ namespace LivingWorld.Testing
     internal static class CampChecks
     {
         private const string T = "[LivingWorld:test] camps ";
-        private const int Expected = 12;
+        private const int Expected = 13;
         private static readonly List<string> problems = new List<string>();
         private static int cases;
         private static bool ran;
@@ -432,7 +432,8 @@ namespace LivingWorld.Testing
             Case(x, "c9", () => C9(x));
             Case(x, "c10", () => C10(x));
             Case(x, "c12", () => C12(x));
-            Log.Message($"{T}cases={cases}/{Expected} (c11 is the last check, c7 counts across the reload, c12 is traffic placement and the purse)");
+            Case(x, "c13", () => C13(x));
+            Log.Message($"{T}cases={cases}/{Expected} (c11 is the last check, c7 counts across the reload, c12 is traffic placement and the purse, c13 one deed per event)");
         }
 
         /// <summary>c1: spawn, pity, the first days, the caps, the budget, and what refuses a tile.</summary>
@@ -1019,7 +1020,7 @@ namespace LivingWorld.Testing
             try
             {
                 if (!Riders.Active) throw new Skip("warlord: notable people are off in this game");
-                camp = Camp(x, x.cross, 100f);
+                camp = Camp(x, x.cross, Tuning.T.warlordMinPoints);
                 bool assigned = Riders.Assign(camp, x.pirateTown.Settlement);
                 Expect("c5", assigned && camp.lw_figureId == figure.id && Riders.PartyOf(figure) == camp, $"the warlord does not ride with the camp (assigned {assigned}, figure {camp.lw_figureId}/{figure.id})");
                 string inspect = camp.GetInspectString();
@@ -1035,6 +1036,227 @@ namespace LivingWorld.Testing
                 Find.WorldPawns.RemovePawn(leader);
                 leader.Discard(silentlyRemoveReferences: true);
             }
+        }
+
+        /// <summary>c13: one colony deed per camp break, naming every colonist who took part and listed in each one's record.</summary>
+        private static void C13(X x)
+        {
+            LivingWorldComponent comp = x.comp;
+            var talkDeeds = AccessTools.Method(typeof(InteractionWorker_WorldTalk), "Relevant");
+            void BreakWith(int n)
+            {
+                WorldParty band = Camp(x, x.cross, 100f);
+                var colonists = new List<Pawn>();
+                for (int i = 0; i < n; i++)
+                {
+                    Pawn p = RoadChecks.TempColonist();
+                    x.pawns.Add(p);
+                    colonists.Add(p);
+                }
+                int before = comp.deeds.Count;
+                PlayerDeeds.Notify_BanditCampBroken(band, "a quiet place", colonists);
+                int made = comp.deeds.Count - before;
+                Expect("c13", made == 1, $"a camp broken with {n} colonists made {made} deeds, expected 1");
+                Deed d = comp.deeds.LastOrDefault();
+                if (d == null) return;
+                Expect("c13", d.pawn == null && d.name == Legends.ColonyDeedName,
+                    $"the deed for a {n}-colonist break hangs on {d.pawn?.LabelShort ?? "no pawn"} (name {d.name}), expected a colony deed");
+                foreach (Pawn p in colonists)
+                {
+                    Expect("c13", d.text.Contains(p.Name?.ToStringShort ?? p.LabelShort), $"the deed for a {n}-colonist break does not name {p.LabelShort}: \"{d.text}\"");
+                    Expect("c13", Legends.Of(comp, p).Contains(d), $"the deed for a {n}-colonist break is missing from {p.LabelShort}'s record");
+                    // The shared deed must not cost the participants the old Deeds interaction: relevance is participant-aware.
+                    Expect("c13", (bool)talkDeeds.Invoke(null, new object[] { comp, TalkTopic.Deeds, p }),
+                        $"{p.LabelShort} lost the Deeds talk after taking part in the {n}-colonist camp break");
+                }
+                // The guard against an always-relevant check: a colonist with no deed of their own gets no topic.
+                Pawn outsider = RoadChecks.TempColonist();
+                x.pawns.Add(outsider);
+                if (outsider != null && Legends.Of(comp, outsider).Count == 0)
+                    Expect("c13", !(bool)talkDeeds.Invoke(null, new object[] { comp, TalkTopic.Deeds, outsider }),
+                        $"{outsider.LabelShort} has no deed of their own but can still talk about the Deeds topic");
+            }
+            BreakWith(2);
+            BreakWith(4);
+            C13SavedName(x);
+            C13DiscardedRow(x);
+            C13NameMatch(x);
+        }
+
+        /// <summary>c13 continued: after a save/load, a discarded participant keeps the shared deed under the saved name.</summary>
+        private static void C13SavedName(X x)
+        {
+            if (Scribe.mode != LoadSaveMode.Inactive)
+            {
+                SkipNote($"{T}c13: NOT TESTED (saved-name lookup: a Scribe session is open)");
+                return;
+            }
+            LivingWorldComponent comp = x.comp;
+            Pawn a = RoadChecks.TempColonist(), b = RoadChecks.TempColonist();
+            if (a == null || b == null)
+            {
+                SkipNote($"{T}c13: NOT TESTED (saved-name lookup: no temp colonist)");
+                return;
+            }
+            x.pawns.Add(a);
+            x.pawns.Add(b);
+            string aName = a.Name?.ToStringShort ?? a.LabelShort, bName = b.Name?.ToStringShort ?? b.LabelShort;
+            Legends.Add(a, "a solo feat before the camp");
+            Deed solo = comp.deeds.LastOrDefault();
+            WorldParty band = Camp(x, x.cross, 100f);
+            int before = comp.deeds.Count;
+            PlayerDeeds.Notify_BanditCampBroken(band, "a quiet place", new List<Pawn> { a, b });
+            Deed shared = comp.deeds.Count == before + 1 ? comp.deeds[before] : null;
+            if (shared == null || solo == null)
+            {
+                Expect("c13", false, $"the saved-name break made {comp.deeds.Count - before} deeds, expected the solo deed plus one shared deed");
+                return;
+            }
+            if (!Forget(a)) return;
+            string dir = Path.Combine(Path.GetTempPath(), "lw-c13-" + Guid.NewGuid().ToString("N"));
+            List<Deed> real = comp.deeds;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string file = Path.Combine(dir, "deeds.xml");
+                var written = new List<Deed> { solo, shared };
+                Scribe.saver.InitSaving(file, "Block");
+                try { Scribe_Collections.Look(ref written, "deeds", LookMode.Deep); }
+                finally { Scribe.saver.FinalizeSaving(); }
+                List<Deed> loaded = null;
+                Scribe.loader.InitLoading(file);
+                foreach (Pawn known in shared.people)
+                    if (known is { Discarded: false }) RegisterLoaded(known); // the file holds deeds only: the living must be found by their reference
+                try { Scribe_Collections.Look(ref loaded, "deeds", LookMode.Deep); }
+                finally { Scribe.loader.FinalizeLoading(); }
+                Expect("c13", loaded != null && loaded.Count == 2, $"the deed round-trip read back {loaded?.Count ?? 0} deeds, expected 2");
+                if (loaded == null || loaded.Count != 2) return;
+                comp.deeds = loaded;
+                Expect("c13", Legends.Of(comp, null, aName).Any(d => d.name == Legends.ColonyDeedName && d.text == shared.text),
+                    $"the pawnless record of the discarded {a.LabelShort} loses the shared deed");
+                Expect("c13", Legends.Of(comp, null, bName).Any(d => d.name == Legends.ColonyDeedName && d.text == shared.text),
+                    $"the pawnless record of {b.LabelShort} loses the shared deed");
+                Expect("c13", Legends.Of(comp, null, aName).Any(d => d.text == solo.text),
+                    $"the discarded {a.LabelShort} loses their own saved deed from the pawnless record");
+            }
+            finally
+            {
+                comp.deeds = real;
+                try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+            }
+        }
+
+        /// <summary>Takes a temp colonist out of the game for good: only a destroyed pawn the world no longer keeps can be discarded.</summary>
+        private static bool Forget(Pawn p)
+        {
+            if (!p.Destroyed) p.Destroy();
+            if (Find.WorldPawns.Contains(p)) Find.WorldPawns.RemovePawn(p);
+            p.Discard(silentlyRemoveReferences: true);
+            Expect("c13", p.Discarded, $"the fixture could not discard {p.LabelShort}");
+            return p.Discarded;
+        }
+
+        /// <summary>c13 continued: the page's rows keep a discarded participant who has no deed of their own.</summary>
+        private static void C13DiscardedRow(X x)
+        {
+            if (Scribe.mode != LoadSaveMode.Inactive)
+            {
+                SkipNote($"{T}c13: NOT TESTED (page rows: a Scribe session is open)");
+                return;
+            }
+            LivingWorldComponent comp = x.comp;
+            Pawn gone = RoadChecks.TempColonist(), live = RoadChecks.TempColonist();
+            if (gone == null || live == null)
+            {
+                SkipNote($"{T}c13: NOT TESTED (page rows: no temp colonist)");
+                return;
+            }
+            x.pawns.Add(gone);
+            x.pawns.Add(live);
+            string goneName = gone.Name?.ToStringShort ?? gone.LabelShort;
+            WorldParty band = Camp(x, x.cross, 100f);
+            int before = comp.deeds.Count;
+            PlayerDeeds.Notify_BanditCampBroken(band, "a quiet place", new List<Pawn> { gone, live });
+            Deed shared = comp.deeds.Count == before + 1 ? comp.deeds[before] : null;
+            if (shared == null)
+            {
+                Expect("c13", false, $"the page-row break made {comp.deeds.Count - before} deeds, expected 1 shared deed");
+                return;
+            }
+            if (!Forget(gone)) return;
+            string dir = Path.Combine(Path.GetTempPath(), "lw-c13-" + Guid.NewGuid().ToString("N"));
+            List<Deed> real = comp.deeds;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string file = Path.Combine(dir, "deeds.xml");
+                var written = new List<Deed> { shared };
+                Scribe.saver.InitSaving(file, "Block");
+                try { Scribe_Collections.Look(ref written, "deeds", LookMode.Deep); }
+                finally { Scribe.saver.FinalizeSaving(); }
+                List<Deed> loaded = null;
+                Scribe.loader.InitLoading(file);
+                foreach (Pawn known in shared.people)
+                    if (known is { Discarded: false }) RegisterLoaded(known); // the file holds deeds only: the living must be found by their reference
+                try { Scribe_Collections.Look(ref loaded, "deeds", LookMode.Deep); }
+                finally { Scribe.loader.FinalizeLoading(); }
+                Expect("c13", loaded != null && loaded.Count == 1, $"the deed round-trip read back {loaded?.Count ?? 0} deeds, expected 1");
+                if (loaded == null || loaded.Count != 1) return;
+                comp.deeds = loaded;
+                var page = new Page_Legends();
+                AccessTools.Method(typeof(Page_Legends), "Rebuild").Invoke(page, new object[] { comp, new List<Pawn> { live } });
+                var rows = (List<(Pawn pawn, string name, List<Deed> deeds)>)AccessTools.Field(typeof(Page_Legends), "rows").GetValue(page);
+                Expect("c13", rows.Any(r => r.pawn == null && r.name == goneName && r.deeds.Any(d => d.text == shared.text)),
+                    $"after discard/save/load the page's rows lose {gone.LabelShort}, named by a shared deed with none of their own");
+                Expect("c13", rows.Count(r => r.pawn == live) == 1 && !rows.Any(r => r.pawn == null && r.name == (live.Name?.ToStringShort ?? live.LabelShort)),
+                    $"a living participant of a shared deed gets more than one row");
+            }
+            finally
+            {
+                comp.deeds = real;
+                try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+            }
+        }
+
+        private static void RegisterLoaded(Pawn p) =>
+            ((LoadedObjectDirectory)AccessTools.Field(typeof(CrossRefHandler), "loadedObjectDirectory").GetValue(Scribe.loader.crossRefs)).RegisterLoaded(p);
+
+        /// <summary>c13 continued: a shared deed belongs to its participants, whatever they are called then or later.</summary>
+        private static void C13NameMatch(X x)
+        {
+            LivingWorldComponent comp = x.comp;
+            Pawn twinA = RoadChecks.TempColonist(), twinB = RoadChecks.TempColonist();
+            Pawn odd = RoadChecks.TempColonist(), clean = RoadChecks.TempColonist(), renamed = RoadChecks.TempColonist();
+            if (twinA == null || twinB == null || odd == null || clean == null || renamed == null)
+            {
+                SkipNote($"{T}c13: NOT TESTED (name match: no temp colonist)");
+                return;
+            }
+            x.pawns.AddRange(new[] { twinA, twinB, odd, clean, renamed });
+            twinA.Name = twinB.Name = new NameSingle("Twin");
+            odd.Name = new NameSingle("Odd, Name");
+            clean.Name = new NameSingle("Clean Name"); // a generated name can be that of somebody dead in an earlier deed
+            renamed.Name = new NameSingle("Before Rename");
+            WorldParty band = Camp(x, x.cross, 100f);
+            int before = comp.deeds.Count;
+            PlayerDeeds.Notify_BanditCampBroken(band, "a quiet place", new List<Pawn> { twinA, twinB, odd, clean, renamed });
+            Deed d = comp.deeds.Count == before + 1 ? comp.deeds[before] : null;
+            if (d == null)
+            {
+                Expect("c13", false, $"the name-match break made {comp.deeds.Count - before} deeds, expected 1");
+                return;
+            }
+            Expect("c13", Legends.Of(comp, twinA).Contains(d) && Legends.Of(comp, twinB).Contains(d), "duplicate short names: a twin lost the shared deed");
+            Expect("c13", d.text.Contains("Odd, Name"), $"the deed truncated a participant name holding a comma: \"{d.text}\"");
+            Expect("c13", Legends.Of(comp, clean).Contains(d), "a comma inside one participant's name strays the clean participant's record");
+            Expect("c13", Legends.Of(comp, odd).Contains(d), "a participant whose name holds a comma lost the shared deed");
+            renamed.Name = new NameSingle("After Rename");
+            Expect("c13", Legends.Of(comp, renamed).Contains(d), "a participant renamed after the deed lost it");
+            // None of them is on a home map's roster, as on the way back from the camp: they are alive all the same.
+            var away = Page_Legends.BuildRows(comp, new List<Pawn>());
+            Expect("c13", !away.Any(r => r.pawn == null && r.name != Legends.ColonyDeedName && d.names.Contains(r.name)), $"a living participant away from home has a row of the dead: {string.Join(", ", away.Where(r => r.pawn == null).Select(r => r.name))}");
+            Expect("c13", d.people.All(q => away.Count(r => r.pawn == q) == 1), "a living participant away from home has no row, or two");
+            Expect("c13", Legends.Of(comp, clean).Contains(d), "renaming one participant strays another's record");
         }
 
         /// <summary>c6: faults, each with the proof that it fired.</summary>

@@ -25,6 +25,17 @@ namespace LivingWorld
         public int causeId = -1;
         public int weight;
 
+        /// <summary>Dates the record at this tick (longitude zero, as the whole record).</summary>
+        internal void SetDate(long abs)
+        {
+            year = GenDate.Year(abs, 0f);
+            day = (byte)Math.Max(0, Math.Min(255, GenDate.DayOfYear(abs, 0f)));
+        }
+
+        /// <summary>Moves a date a history wrote on its daily step: every day of it begins at <paramref name="dayTick"/> ticks into the day.</summary>
+        internal void MoveDate(int dayTick, int shift) =>
+            SetDate((year - 5500L) * GenDate.TicksPerYear + (long)day * GenDate.TicksPerDay + dayTick + shift);
+
         public void ExposeData()
         {
             Scribe_Values.Look(ref id, "id");
@@ -117,12 +128,9 @@ namespace LivingWorld
             string detail = null, int causeId = -1, int weight = -1, string nameA = null, string nameB = null, string outgoingRuler = null, string incomingRuler = null)
         {
             if (comp == null || Tuning.Inert) return null;
-            int abs = SimClock.TicksAbs;
             var r = new LegendRecord
             {
                 id = comp.nextLegendId++,
-                year = GenDate.Year(abs, 0f),
-                day = (byte)Math.Max(0, Math.Min(255, GenDate.DayOfYear(abs, 0f))),
                 kind = kind,
                 factionA = a?.loadID ?? -1,
                 factionB = b?.loadID ?? -1,
@@ -136,6 +144,7 @@ namespace LivingWorld
                 incomingRuler = incomingRuler,
                 weight = weight >= 0 ? weight : WeightOf(kind),
             };
+            r.SetDate(SimClock.TicksAbs);
             comp.legends.Add(r);
             if (comp.legends.Count > Tuning.T.maxLegendRecords) Cull(comp.legends, Tuning.T.maxLegendRecords);
             return r;

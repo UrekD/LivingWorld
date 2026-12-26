@@ -160,10 +160,12 @@ namespace LivingWorld.Testing
         /// not.</summary>
         private static void KcsgCase(List<string> bad, string name, Func<string> body)
         {
+            AutoTest.Heartbeat("kcsg " + name);
             int before = bad.Count;
             string skip = null;
             (int total, int rooms) mark = UpstreamMark();
             Guard(bad, "kcsg " + name, () => skip = body());
+            AutoTest.Heartbeat("kcsg " + name);
             if (ReplaceStep.Leaked()) KcsgFail(bad, name, "the replaced-step patch was left on vanilla's town step (it is removed now)");
             UpstreamCheck(bad, "kcsg " + name, mark);
             if (skip != null && bad.Count == before) kcsgSkips++;

@@ -32,11 +32,48 @@ namespace LivingWorld.Testing
 
         internal static string PlaceRow(ChronicleEntry e) => "LW_PlacesEvent".Translate(e.DateString, e.text).Resolve();
 
+        private static int placeSkips;
+
         /// <summary>A world shape the case needs and the run does not have: a LOUD SKIP, never a failure (a missing shape is the world's
-        /// business, not the run's).</summary>
+        /// business, not the run's). Each line says how many there were.</summary>
         private static void PlaceSkip(string reason)
         {
-            Log.Message(Tag + "Places SKIP: " + reason);
+            placeSkips++;
+            Log.Message(Tag + $"Places SKIP {placeSkips}: " + reason);
+        }
+
+        /// <summary>A town on a road-free tile whose index the second layer has too: that layer is small, and the world's own towns seldom stand on
+        /// so low an index. Null when no such tile can hold a town. <see cref="RemovePlaceTown"/> takes it down.</summary>
+        private static CompSettlementLife MakePlaceTown(PlanetLayer surface, PlanetLayer other, Faction owner)
+        {
+            int count = Math.Min(surface.TilesCount, other?.TilesCount ?? surface.TilesCount);
+            for (int id = 0; id < count; id++)
+            {
+                var tile = new PlanetTile(id, surface);
+                if (Find.WorldGrid[tile] is not SurfaceTile ground || (ground.Roads?.Count ?? 0) > 0
+                    || Find.WorldObjects.AnyWorldObjectAt(tile) || !TileFinder.IsValidTileForNewSettlement(tile)) continue;
+                var st = (Settlement)WorldObjectMaker.MakeWorldObject(tile.LayerDef.SettlementWorldObjectDef);
+                st.Tile = tile;
+                st.SetFaction(owner);
+                st.Name = "Places town";
+                CompSettlementLife life = st.GetComponent<CompSettlementLife>();
+                if (life == null) return null;
+                Find.WorldObjects.Add(st);
+                Rand.PushState(0x504C4143); // "PLAC"
+                try { SettlementEconomy.Seed(life); }
+                finally { Rand.PopState(); }
+                Comp.activeSettlements.Add(life);
+                Comp.StateFor(owner).settlements.Add(life);
+                return life;
+            }
+            return null;
+        }
+
+        private static void RemovePlaceTown(CompSettlementLife life)
+        {
+            Comp.activeSettlements.Remove(life);
+            Comp.StateFor(life.Settlement.Faction).settlements.Remove(life);
+            if (life.Settlement.Spawned) life.Settlement.Destroy();
         }
 
         private static void CheckSiteLifecycle(PlanetTile site, int oldId, Settlement origin, ChronicleEntry razed)
@@ -116,10 +153,17 @@ namespace LivingWorld.Testing
             PlanetLayer other = Find.WorldGrid.PlanetLayers.Values.FirstOrDefault(layer => layer != surface && layer.TilesCount > 0);
             Settlement town = towns.FirstOrDefault(s => Find.WorldGrid[s.Tile] is SurfaceTile tile && (tile.Roads?.Count ?? 0) == 0
                 && (other == null || s.Tile.tileId < other.TilesCount));
+            CompSettlementLife made = null;
             if (town == null)
             {
-                PlaceSkip("a road-free town with a matching second-layer index is required when that layer exists");
-                return;
+                made = MakePlaceTown(surface, other, towns.First(s => Comp.StateFor(s.Faction) != null).Faction);
+                if (made == null)
+                {
+                    PlaceSkip("no road-free tile with a matching second-layer index can hold a town");
+                    return;
+                }
+                town = made.Settlement;
+                Log.Message(Tag + $"Places: no town of the world fits, one made on {town.Tile}");
             }
             Settlement wrong = towns.First(s => s != town);
             PlanetTile site = town.Tile;
@@ -203,7 +247,11 @@ namespace LivingWorld.Testing
                     if (OutpostsCompat.Active) CheckOutpostPane(town, isolated);
                 });
             }
-            finally { Comp.chronicle = original; }
+            finally
+            {
+                try { if (made != null) RemovePlaceTown(made); }
+                finally { Comp.chronicle = original; }
+            }
         }
 
         private static void CheckOutpostPane(Settlement town, ChronicleLog log)

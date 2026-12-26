@@ -29,7 +29,7 @@ namespace LivingWorld.Testing
 
         private static LivingWorldComponent AidComp => LivingWorldComponent.Instance;
 
-        private static int AidExpected => AutoTest.Plan == "normal" ? 20 : 2;
+        private static int AidExpected => AutoTest.Plan == "normal" ? 21 : 3;
 
         private static void AidOk(bool ok, string what)
         {
@@ -82,6 +82,7 @@ namespace LivingWorld.Testing
                     AidCase(map, "a10", () => A10Prepared(map), departedPawns: true);
                 }
                 TraderCases(map);
+                AidCase(map, "safeticks", () => SafeTicksHourly(map));
             }
             finally
             {
@@ -107,6 +108,107 @@ namespace LivingWorld.Testing
                 aidNow.Add("threw " + e);
             }
             AidFinish(map, name, mark);
+        }
+
+        /// <summary>A part of the day that throws: the parts after it run, one error; in the generated history it stops the run.</summary>
+        private static void SafeTicksDaily()
+        {
+            int errors = AutoTest.ErrorCount, first = AutoTest.FirstErrors.Count;
+            var ran = new List<string>();
+            void Fault() => throw new InvalidOperationException("daily-step fixture fault");
+            LivingWorldComponent.RunStep("safeticks before", () => ran.Add("before"), history: false, day: -7);
+            LivingWorldComponent.RunStep("safeticks fault", Fault, history: false, day: -7);
+            LivingWorldComponent.RunStep("safeticks after", () => ran.Add("after"), history: false, day: -7);
+            int logged = TakeBackErrors(errors, first);
+            AidOk(ran.Count == 2 && logged == 1, $"safeticks: {string.Join(",", ran)} ran around a failing part of the day and {logged} errors were logged, expected before,after and 1");
+            bool stopped = false;
+            try { LivingWorldComponent.RunStep("safeticks history", Fault, history: true, day: -7); }
+            catch (InvalidOperationException) { stopped = true; }
+            AidOk(stopped, "safeticks: a failing part of the generated history did not stop it");
+        }
+
+        private static int TakeBackErrors(int errors, int first)
+        {
+            int logged = AutoTest.ErrorCount - errors;
+            while (AutoTest.FirstErrors.Count > first) AutoTest.FirstErrors.RemoveAt(AutoTest.FirstErrors.Count - 1);
+            AutoTest.ErrorCount = errors;
+            return logged;
+        }
+
+        // ---- One group whose arrival throws (the safeticks plan) ----
+
+        private static void SafeTicksHourly(Map map)
+        {
+            var factions = new List<Faction>();
+            foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
+                if (FactionState.IsSimulated(f)) factions.Add(f);
+            BridgeStats stats = BridgeStats.Take();
+            Isolation isolation = Isolation.Take(map, factions);
+            try
+            {
+                SafeTicksArrival();
+                SafeTicksDaily();
+            }
+            finally
+            {
+                string touched = isolation.Restore();
+                if (touched != null) aidProblems.Add("safeticks isolation: " + touched);
+                CloseCounters(stats, aidProblems, "safeticks");
+            }
+        }
+
+        /// <summary>A merchant group whose unload throws once: one error and no exception out of its tick, it waits, then goes home without selling the load twice; the next group sells as ever.</summary>
+        private static void SafeTicksArrival()
+        {
+            FactionState fs = LivingWorldComponent.Instance.factionStates.FirstOrDefault(x => x.faction is { defeated: false, IsPlayer: false } && x.settlements.Count(t => t.Active) >= 2);
+            if (fs == null) { aidNow.Add("safeticks: no people with two towns"); return; }
+            List<CompSettlementLife> towns = fs.settlements.Where(t => t.Active).Take(2).ToList();
+            CompSettlementLife seller = towns[0], buyer = towns[1];
+            int good = Commodities.All[0].index, parties = WorldParty.All.Count;
+            float stock = buyer.stock[good], trade = buyer.recentTrade;
+            float[] imports = (float[])buyer.importsDaily?.Clone();
+            LivingWorldSettings settings = LivingWorldMod.Stored;
+            var switches = (settings.simulateEconomy, settings.faiths, settings.xenotypes);
+            (settings.simulateEconomy, settings.faiths, settings.xenotypes) = (false, false, false); // no trace of this sale in road history, faiths or peoples
+            WorldParty Send(float amount)
+            {
+                WorldParty group = WorldParty.Launch(LWPartyDefOf.LW_Merchants, fs.faction, seller.Settlement, buyer.Settlement);
+                group.cargo[good] = amount;
+                group.Tile = buyer.Settlement.Tile;
+                group.ResumeCrossing();
+                return group;
+            }
+            WorldParty p = null, q = null;
+            int errors = AutoTest.ErrorCount, first = AutoTest.FirstErrors.Count;
+            try
+            {
+                PartyWorker_Merchants.TestUnloadThrows = true;
+                p = Send(10f);
+                p.StepForTest();
+                int logged = TakeBackErrors(errors, first);
+                AidOk(!PartyWorker_Merchants.TestUnloadThrows && logged == 1, $"safeticks: the unload fault fired={!PartyWorker_Merchants.TestUnloadThrows}, {logged} errors, expected 1");
+                AidOk(!p.Destroyed && p.phase == PartyPhase.Outbound && p.cargo.All(x => x <= 0f), "safeticks: the failing group did not stay and wait with its load taken");
+                p.StepForTest();
+                AidOk(p.phase == PartyPhase.Outbound, "safeticks: the failing group did not wait before its next try");
+                p.RetryNowForTest();
+                p.StepForTest();
+                AidOk(p.phase == PartyPhase.Returning && Mathf.Abs(buyer.stock[good] - stock) <= 0.01f,
+                    $"safeticks: after the second try the group is {p.phase}, the buyer has {buyer.stock[good]} and had {stock}");
+                q = Send(4f);
+                q.StepForTest();
+                AidOk(AutoTest.ErrorCount == errors && q.phase == PartyPhase.Returning && Mathf.Abs(buyer.stock[good] - stock - 4f) <= 0.01f,
+                    $"safeticks: the next group is {q.phase}, the buyer has {buyer.stock[good]}, expected {stock} + 4");
+            }
+            finally
+            {
+                PartyWorker_Merchants.TestUnloadThrows = false;
+                TakeBackErrors(errors, first);
+                (settings.simulateEconomy, settings.faiths, settings.xenotypes) = switches;
+                (buyer.stock[good], buyer.recentTrade, buyer.importsDaily) = (stock, trade, imports);
+                if (p is { Destroyed: false }) p.Disband();
+                if (q is { Destroyed: false }) q.Disband();
+            }
+            AidOk(WorldParty.All.Count == parties, $"safeticks: {WorldParty.All.Count - parties} groups are left after the case");
         }
 
         private static void AidFinish(Map map, string name, AidMark mark)
@@ -161,6 +263,7 @@ namespace LivingWorld.Testing
         internal sealed class AidMark
         {
             private readonly HashSet<int> things = new HashSet<int>(), lords = new HashSet<int>(), contexts = new HashSet<int>(), parties = new HashSet<int>();
+            private readonly HashSet<int> fixturePawns = new HashSet<int>();
             private HashSet<Pawn> worldPawns;
             private List<Verse.Battle> battles;
 
@@ -177,6 +280,13 @@ namespace LivingWorld.Testing
                     m.battles = Find.BattleLog.Battles.ToList();
                 }
                 return m;
+            }
+
+            /// <summary>Pawn ids this case put on the map: what it destroys or sends off ends up in the world roster,
+            /// which outlives the case and the reload.</summary>
+            public void TrackPawns(IEnumerable<int> ids)
+            {
+                foreach (int id in ids) fixturePawns.Add(id);
             }
 
             /// <summary>Contexts first (so removing the lords writes nothing), then pawns, corpses, pods and skyfallers, lords, parties.</summary>
@@ -196,6 +306,8 @@ namespace LivingWorld.Testing
                     if (!lords.Contains(l.loadID) && map.lordManager.lords.Contains(l)) map.lordManager.RemoveLord(l);
                 foreach (WorldParty p in WorldParty.All.ToList())
                     if (!parties.Contains(p.ID)) p.Disband();
+                foreach (Pawn p in Find.WorldPawns.AllPawnsAliveOrDead.Where(p => fixturePawns.Contains(p.thingIDNumber)).ToArray())
+                    Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
                 if (worldPawns == null) return;
 
                 foreach (Pawn p in Find.WorldPawns.AllPawnsAliveOrDead.Where(p => !worldPawns.Contains(p)).ToArray())
@@ -232,6 +344,9 @@ namespace LivingWorld.Testing
             private readonly bool aidSetting, partiesSetting, caravansSetting;
             private readonly int deeds, aidTick, traderTick;
             private int factionId, tempNegotiatorId = -1;
+
+            /// <summary>The spawned colonist's id when the colony had no negotiator of its own; -1 otherwise.</summary>
+            internal int TempNegotiatorId => tempNegotiatorId;
 
             private AidRig()
             {
@@ -280,16 +395,25 @@ namespace LivingWorld.Testing
             {
                 for (int i = 0; i < 8; i++)
                 {
-                    Pawn p = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
+                    Pawn p = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
                     if (p.skills == null || p.skills.GetSkill(SkillDefOf.Social).TotallyDisabled)
                     {
-                        p.Destroy();
+                        DiscardGeneratedPawn(p);
                         continue;
                     }
                     GenSpawn.Spawn(p, CellFinder.RandomClosewalkCellNear(map.Center, map, 12), map);
                     return p;
                 }
                 return null;
+            }
+
+            /// <summary>Destroy a generated temporary and drop it from the world roster, so a rejected or abandoned
+            /// one cannot ride the halfway save into later cases.</summary>
+            internal static void DiscardGeneratedPawn(Pawn p)
+            {
+                if (p == null || p.Destroyed) return;
+                p.Destroy();
+                Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
             }
 
             /// <summary>Why the last <see cref="Make"/> found nobody, for the failure line.</summary>
@@ -348,7 +472,7 @@ namespace LivingWorld.Testing
                     return rig;
                 }
                 WhyNot = $"{Find.FactionManager.AllFactionsListForReading.Count(x => Usable(x, map, tribe) && (!traders || SendsCaravans(x)))} usable factions ({string.Join("; ", tried)})";
-                if (temp != null && !temp.Destroyed) temp.Destroy();
+                DiscardGeneratedPawn(temp);
                 return null;
             }
 
@@ -522,7 +646,7 @@ namespace LivingWorld.Testing
                 {
                     foreach (Map m in Find.Maps)
                         foreach (Pawn p in m.mapPawns.AllPawnsSpawned.ToList())
-                            if (p.thingIDNumber == tempNegotiatorId && !p.Destroyed) p.Destroy();
+                            if (p.thingIDNumber == tempNegotiatorId && !p.Destroyed) DiscardGeneratedPawn(p);
                     tempNegotiatorId = -1;
                 }
             }
@@ -761,7 +885,7 @@ namespace LivingWorld.Testing
                 return;
             }
             r.SetRelation(r.A, x, 0, FactionRelationKind.Neutral);
-            Pawn threat = PawnGenerator.GeneratePawn(x.def.basicMemberKind ?? x.RandomPawnKind(), x);
+            Pawn threat = TestPeople.New(x.def.basicMemberKind ?? x.RandomPawnKind(), x);
             IntVec3 cell;
             if (!CellFinder.TryFindRandomCellNear(map.Center, map, 25, c => c.Standable(map) && !c.Roofed(map) && !c.Fogged(map), out cell)) cell = CellFinder.RandomClosewalkCellNear(map.Center, map, 25);
             GenSpawn.Spawn(threat, cell, map);
@@ -1533,9 +1657,170 @@ namespace LivingWorld.Testing
             public List<string> problems;
             public int lordId, ctxId, callerId, t1Id, exited;
             public float strengthPaid, generatedPower, exitedPower, garrison;
+            public HashSet<int> fixturePawns, rosterBefore;
         }
 
         private static AidAcross aidAcross;
+        private static int aidStageMode;
+        private static Lord aidStagedLord;
+        private static int aidFixtureLordId = -1;
+        private static readonly List<int> aidStagedPawns = new List<int>();
+
+        /// <summary>The bridge's visit counters: staging's visit lord is counted by the bridge and later cases read these
+        /// counters as the run's own, so the fixture takes them before the stage and puts them back on every exit.</summary>
+        private readonly struct AidVisitStatics
+        {
+            public readonly int lords, visitors, arrivals, returns;
+
+            private AidVisitStatics(int lords, int visitors, int arrivals, int returns)
+            {
+                this.lords = lords;
+                this.visitors = visitors;
+                this.arrivals = arrivals;
+                this.returns = returns;
+            }
+
+            public static AidVisitStatics Take() =>
+                new AidVisitStatics(Bridge.StatVisitLords, Bridge.StatVisitors, Bridge.StatVisitsArrived, Bridge.StatReturns);
+
+            public void Restore()
+            {
+                Bridge.StatVisitLords = lords;
+                Bridge.StatVisitors = visitors;
+                Bridge.StatVisitsArrived = arrivals;
+                Bridge.StatReturns = returns;
+            }
+        }
+
+        /// <summary>Test-only stage of the usual blocker (LIVINGWORLD_AID_A9_STAGE=1 a visitor the case clears, =2 one it must leave):
+        /// a visit lord of a faction made hostile to the ally, with a town on the layer so the visit is attributed a context.</summary>
+        private static bool AidStageHostileVisitor(Map map, AidRig r)
+        {
+            string stage = Environment.GetEnvironmentVariable("LIVINGWORLD_AID_A9_STAGE");
+            aidStageMode = stage == "1" ? 1 : stage == "2" ? 2 : 0;
+            aidStagedLord = null;
+            aidStagedPawns.Clear();
+            aidFixtureLordId = -1;
+            if (aidStageMode == 0) return true;
+            Faction x = Find.FactionManager.AllFactionsListForReading
+                .Where(f => f != r.A && f != Faction.OfPlayer && f != Faction.OfEmpire && !f.defeated && !f.Hidden && !f.def.permanentEnemy
+                    && FactionState.IsSimulated(f) && f.def.humanlikeFaction && !f.HostileTo(Faction.OfPlayer)
+                    && Find.WorldObjects.Settlements.Any(s => s != null && s.Faction == f && Territory.LayerOf(s.Tile) == Territory.LayerOf(map.Tile)))
+                .OrderBy(f => f.loadID)
+                .FirstOrDefault();
+            if (x == null)
+            {
+                AidSkip("no faction to stage the hostile visitor with");
+                return false;
+            }
+            r.SetRelation(x, r.A, -80, FactionRelationKind.Hostile);
+            bool figures = LivingWorldMod.Settings.figures, fresh = Patch_PawnGenerator_FreshUnrelated.On;
+            LivingWorldMod.Settings.figures = false;
+            if (!fresh) Patch_PawnGenerator_FreshUnrelated.Enable();
+            try
+            {
+                Pawn pawn = TestPeople.New(x.RandomPawnKind(), x);
+                GenSpawn.Spawn(pawn, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+                Lord lord;
+                if (aidStageMode == 1)
+                {
+                    Pawn leaver = TestPeople.New(x.RandomPawnKind(), x);
+                    GenSpawn.Spawn(leaver, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+                    lord = LordMaker.MakeNewLord(x, new LordJob_VisitColony(x, map.Center, 60000), map, new List<Pawn> { pawn, leaver });
+                    leaver.ExitMap(false, Rot4.Invalid); // a gone visitor gives the settle path work, so a surviving context leaks visibly
+                    aidStagedPawns.Add(leaver.thingIDNumber);
+                    aidFixtureLordId = lord.loadID;
+                }
+                else
+                {
+                    lord = LordMaker.MakeNewLord(x, new LordJob_VisitColony(x, map.Center, 60000), map, new List<Pawn> { pawn });
+                }
+                aidStagedPawns.Add(pawn.thingIDNumber);
+                aidStagedLord = lord;
+                return true;
+            }
+            catch (Exception e)
+            {
+                AidSkip("staging the hostile visitor threw " + e.Message);
+                return false;
+            }
+            finally
+            {
+                LivingWorldMod.Settings.figures = figures;
+                if (!fresh) Patch_PawnGenerator_FreshUnrelated.Disable();
+            }
+        }
+
+        /// <summary>The lords that disable the ally's option (AnyBlockingHostileLord): the case's staged lord goes contexts-first
+        /// so the hook writes nothing; a lord that is not the fixture refuses the clear untouched. False when a blocker is left.</summary>
+        private static bool AidClearHostileLords(Map map, Faction ally)
+        {
+            Faction colony = map.ParentFaction ?? Faction.OfPlayer;
+            try
+            {
+                List<Lord> blocking = new List<Lord>();
+                foreach (Lord l in map.lordManager.lords.ToList())
+                {
+                    if (l.faction == null || l.faction == ally || l.faction == colony || !l.AnyActivePawn) continue;
+                    LordJob job = l.LordJob;
+                    if (job != null && (!job.CanBlockHostileVisitors || job is LordJob_VoluntarilyJoinable)) continue;
+                    if (!l.faction.HostileTo(ally) || l.faction.HostileTo(colony)) continue;
+                    blocking.Add(l);
+                }
+                // Destroying a pre-existing lord's pawns would lose them from the world for good; the case skips those instead of mutating.
+                if (blocking.Any(l => l.loadID != aidFixtureLordId)) return false;
+                int contexts = AidComp.contexts.Count, parties = WorldParty.All.Count, chronicle = AidComp.chronicle.Revision;
+                List<(CompSettlementLife life, float fame, float garrison)> towns =
+                    AidComp.activeSettlements.Where(s => s != null).Select(s => (s, s.fame, s.garrison)).ToList();
+                // Contexts first, as AidMark.Cleanup does: Notify_LordRemoved then finds no context and settles nothing.
+                HashSet<int> lordIds = blocking.Select(l => l.loadID).ToHashSet();
+                List<IncidentContext> dropped = AidComp.contexts.Where(c => lordIds.Contains(c.lordId)).ToList();
+                foreach (IncidentContext c in dropped) AidComp.contexts.Remove(c);
+                foreach (Lord l in blocking)
+                {
+                    foreach (Pawn p in l.ownedPawns.ToList())
+                        if (!p.Destroyed) p.Destroy();
+                    if (map.lordManager.lords.Contains(l)) map.lordManager.RemoveLord(l);
+                }
+                AidOk(AidComp.contexts.Count == contexts - dropped.Count,
+                    $"clearing the hostile visitors left {AidComp.contexts.Count} contexts, expected {contexts - dropped.Count}");
+                AidOk(WorldParty.All.Count == parties, $"clearing the hostile visitors changed the party count: {parties} -> {WorldParty.All.Count}");
+                AidOk(AidComp.chronicle.Revision == chronicle, "clearing the hostile visitors wrote to the chronicle");
+                foreach ((CompSettlementLife life, float fame, float garrison) in towns)
+                    AidOk(Near(life.fame, fame) && Near(life.garrison, garrison),
+                        $"clearing the hostile visitors changed {life.Settlement.Label}: fame {fame} -> {life.fame}, garrison {garrison} -> {life.garrison}");
+            }
+            catch (Exception e)
+            {
+                LWLog.Message($"[aid] clearing the hostile visitors threw {e.Message}");
+                return false;
+            }
+            return !NeutralGroupIncidentUtility.AnyBlockingHostileLord(map, ally);
+        }
+
+        /// <summary>Stage 2's proof that a refused clear changed nothing: the lord, its people, its context and the
+        /// pawn roster are all still there.</summary>
+        private static void AidStageRefusalHeld(Map map, HashSet<int> rosterBefore)
+        {
+            Lord l = aidStagedLord;
+            AidOk(l != null && map.lordManager.lords.Contains(l), "the refused clear removed the staged lord");
+            AidOk(l != null && l.ownedPawns.All(p => !p.Destroyed && p.Spawned), "the refused clear removed the staged lord's pawns");
+            AidOk(l != null && AidComp.contexts.Any(c => c.lordId == l.loadID), "the refused clear dropped the staged lord's context");
+            var now = new HashSet<int>(Find.WorldPawns.AllPawnsAliveOrDead.Select(p => p.thingIDNumber));
+            AidOk(now.SetEquals(rosterBefore), $"the refused clear changed the world pawn roster ({rosterBefore.Count} -> {now.Count})");
+        }
+
+        /// <summary>Regression for the rig's temporaries: a generated pawn the helpers destroy must leave the world
+        /// roster untouched, or a rejected temporary rides the halfway save into later cases.</summary>
+        private static void AidRejectedPawnRegression()
+        {
+            var before = new HashSet<int>(Find.WorldPawns.AllPawnsAliveOrDead.Select(p => p.thingIDNumber));
+            // Without relatives: those are new world pawns of their own.
+            Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            AidRig.DiscardGeneratedPawn(p);
+            var after = new HashSet<int>(Find.WorldPawns.AllPawnsAliveOrDead.Select(p => p.thingIDNumber));
+            AidOk(after.SetEquals(before), $"the rejected temporary changed the world roster (+{after.Except(before).Count()}, -{before.Except(after).Count()})");
+        }
 
         private static void AidBeforeSave()
         {
@@ -1545,17 +1830,33 @@ namespace LivingWorld.Testing
             aidNow = new List<string>();
             aidSkipNow = null;
             BridgeStats stats = BridgeStats.Take(); // the call and the exit below count; neither is the world's
+            AidVisitStatics visitStatics = AidVisitStatics.Take();
+            var rosterBefore = new HashSet<int>(Find.WorldPawns.AllPawnsAliveOrDead.Select(p => p.thingIDNumber));
             AidMark mark = AidMark.Take(map);
             AidRig r = null;
             try
             {
+                AidRejectedPawnRegression();
                 r = AidRig.Make(map);
                 if (r == null)
                 {
                     aidNow.Add("a9: no ally with two towns in reach: " + AidRig.WhyNot);
                     return;
                 }
+                if (r.TempNegotiatorId >= 0) mark.TrackPawns(new[] { r.TempNegotiatorId });
                 r.Garrisons(400f, 0f);
+                if (!AidStageHostileVisitor(map, r)) return;
+                mark.TrackPawns(aidStagedPawns);
+                // A halfway world can still carry a raid or visitor lord that disables the option (vanilla's AnyBlockingHostileLord);
+                // the case clears only the lord it marks as its fixture and refuses when any other lord blocks.
+                var rosterPreClear = new HashSet<int>(Find.WorldPawns.AllPawnsAliveOrDead.Select(p => p.thingIDNumber));
+                if (NeutralGroupIncidentUtility.AnyBlockingHostileLord(map, r.A) && !AidClearHostileLords(map, r.A))
+                {
+                    if (aidStageMode == 2) AidStageRefusalHeld(map, rosterPreClear);
+                    AidSkip("a hostile lord that is not the case's fixture is on the map; the case leaves it alone");
+                    return;
+                }
+                visitStatics.Restore();
                 Patch_PawnGenerator_FreshUnrelated.Enable();
                 AidCall c;
                 try
@@ -1569,10 +1870,12 @@ namespace LivingWorld.Testing
                 if (c == null) return;
                 if (c.pawns.Count < 2) aidNow.Add($"only {c.pawns.Count} pawns came");
                 else c.pawns[0].ExitMap(false, Rot4.Invalid);
+                mark.TrackPawns(c.pawns.Select(p => p.thingIDNumber));
                 aidAcross = new AidAcross
                 {
                     rig = r, mark = mark, problems = aidNow, lordId = c.lord.loadID, ctxId = c.ctx.id, callerId = c.ctx.callerId, t1Id = r.T1.Settlement.ID, exited = c.ctx.pawnsExited,
                     strengthPaid = c.ctx.strengthPaid, generatedPower = c.ctx.generatedPower, exitedPower = c.ctx.exitedPower, garrison = r.T1.garrison,
+                    fixturePawns = aidStagedPawns.Concat(c.pawns.Select(p => p.thingIDNumber)).Concat(r.TempNegotiatorId >= 0 ? new[] { r.TempNegotiatorId } : Enumerable.Empty<int>()).ToHashSet(), rosterBefore = rosterBefore,
                 };
             }
             catch (Exception e)
@@ -1595,8 +1898,9 @@ namespace LivingWorld.Testing
                 }
                 finally
                 {
+                    visitStatics.Restore(); // the returns above skip the checkpoint; every exit puts the counters back
                     CloseCounters(stats, aidNow, "a9 before the save");
-                    if (aidAcross == null) AidDone("a9", aidNow, null);
+                    if (aidAcross == null) AidDone("a9", aidNow, aidSkipNow);
                 }
             }
         }
@@ -1609,6 +1913,7 @@ namespace LivingWorld.Testing
             aidNow = a.problems; // what failed before the save is still a failure
             aidSkipNow = null;
             BridgeStats stats = BridgeStats.Take(); // the exits below make a return band; the cleanup takes it away, not its count
+            AidVisitStatics visitStatics = AidVisitStatics.Take();
             Map map = Find.AnyPlayerHomeMap;
             int chronicleMark = AidComp.NextId();
             try
@@ -1644,13 +1949,29 @@ namespace LivingWorld.Testing
                 a.mark.Cleanup(map);
                 AidComp.chronicle.RollbackAfter(chronicleMark); // the entry the group's exits wrote is not the world's
                 a.rig.Dispose();
+                AidRosterHeld(a);
             }
             catch (Exception e)
             {
                 aidNow.Add("cleanup threw " + e.Message);
             }
+            visitStatics.Restore();
             CloseCounters(stats, aidNow, "a9 after the reload");
             AidDone("a9", aidNow, null);
+        }
+
+        /// <summary>After the reload the roster must hold every pawn the world had before the case and none of the
+        /// ones the case spawned.</summary>
+        private static void AidRosterHeld(AidAcross a)
+        {
+            var roster = Find.WorldPawns.AllPawnsAliveOrDead;
+            var rosterIds = roster.Select(p => p.thingIDNumber).ToHashSet();
+            var kept = a.fixturePawns.Intersect(rosterIds).ToList();
+            AidOk(kept.Count == 0, $"the world roster kept fixture pawns: {string.Join(", ", kept)}");
+            var lost = a.rosterBefore.Except(rosterIds).ToList();
+            AidOk(lost.Count == 0, $"the world roster lost pre-existing pawns: {string.Join(", ", lost)}");
+            var extra = rosterIds.Except(a.rosterBefore).Except(a.fixturePawns).ToList();
+            AidOk(extra.Count == 0, $"the world roster kept an untracked pawn: {string.Join(", ", extra)}");
         }
 
         // ---- a10 a world prepared for removal ----

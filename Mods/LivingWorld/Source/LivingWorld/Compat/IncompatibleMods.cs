@@ -7,10 +7,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    /// <summary>
-    /// Mods that run a second world simulation, block war bands, or replace the three incident workers we swap; nothing is
-    /// switched off — the settings window shows each conflict in red and one letter per game start says so.
-    /// </summary>
+    /// <summary>Mods that clash with ours: a second world simulation, blocked war bands, or a replaced incident worker.
+    /// Nothing is switched off; the settings window lists each conflict and one letter per acknowledged set warns.</summary>
     public static class IncompatibleMods
     {
         internal sealed class Conflict
@@ -30,8 +28,6 @@ namespace LivingWorld
         /// <summary>Test hooks: <see cref="Known"/> keys that count as active; worker types that count as integrated.</summary>
         internal static readonly HashSet<string> TestActive = new HashSet<string>();
         internal static readonly HashSet<Type> TestIntegrated = new HashSet<Type>();
-        /// <summary>This session sent the conflict letter; not saved, so a new start sends one again.</summary>
-        internal static bool LetterSent;
 
         private static List<string> lines;
 
@@ -82,14 +78,36 @@ namespace LivingWorld
 
         internal static void Invalidate() => lines = null;
 
-        /// <summary>One conflict letter per application session; null when none was due.</summary>
+        /// <summary>The conflict set as one stable string: sorted tokens (every active key and foreign worker), joined.
+        /// Never a hash: string.GetHashCode differs per process.</summary>
+        internal static string ConflictSet()
+        {
+            var tokens = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (string key in ActiveKeys()) tokens.Add("pkg:" + key);
+            foreach ((IncidentDef def, _, _) in Swapped())
+                if (ForeignWorker(def) is Type foreign)
+                    tokens.Add("wk:" + def.defName + ":" + foreign.FullName + ":" + OwnerOf(foreign));
+            return string.Join("|", tokens);
+        }
+
+        /// <summary>One letter per acknowledged conflict set; drops the cached lines first, so two saves in one
+        /// session never share them. Null when the set was already acknowledged.</summary>
         internal static Letter Notify_GameReady()
         {
+            Invalidate();
             List<string> now = Lines();
-            if (now.Count == 0 || LetterSent) return null;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (now.Count == 0)
+            {
+                // Nothing left to acknowledge: a kept set would silence the same conflicts if they return.
+                if (comp != null) comp.conflictAck = null;
+                return null;
+            }
+            string set = ConflictSet();
+            if (comp != null && comp.conflictAck == set) return null;
             Letter letter = LetterMaker.MakeLetter("LW_Conflict_LetterLabel".Translate(), "LW_Conflict_LetterText".Translate(string.Join("\n", now.Select(l => "- " + l)).Named("LIST")), LetterDefOf.NegativeEvent);
             Find.LetterStack.ReceiveLetter(letter);
-            LetterSent = true;
+            if (comp != null) comp.conflictAck = set;
             return letter;
         }
     }

@@ -38,6 +38,11 @@ namespace LivingWorld.Testing
         private static readonly float RepaintStallCeiling = float.TryParse(
             System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_REPAINT_STALL_CEILING"),
             out float stallCeiling) && stallCeiling > 0f ? stallCeiling : 600f;
+        // Measurement runs on deep-history worlds: the sim tail (courier and follow-up steps) is pathologically slow there,
+        // so LIVINGWORLD_TOUR_STOP_AFTER ends the tour after this step index; FinishTour still runs, dumping the perf
+        // counters and reporting like any completed tour.
+        private static readonly int StopAfterStep = int.TryParse(
+            System.Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_STOP_AFTER"), out int stopAfter) ? stopAfter : -1;
         private static bool windowProbeReported;
         private static object expectedTracePanel;
         private static System.Func<IReadOnlyList<string>, bool> expectedTraceRows;
@@ -90,9 +95,9 @@ namespace LivingWorld.Testing
         private static Pawn hostagePawn;
         private static Figure hostageFigure;
         private static ChoiceLetter_Ransom hostageLetter;
-        // The settings and conflict-letter steps' made-up conflict: its letter, and whether the session had sent one before.
+        // The conflict-letter step's made-up conflict: its letter, and the acknowledgment it stashes and restores.
         private static Letter conflictLetter;
-        private static bool conflictLetterWas;
+        private static string conflictLetterWas;
         private static (FactionState fs, float treasury)? hostageTreasury;
         // The arrival-hold step's prompt and what puts its party, lord and relations back.
         private static ChoiceLetter_ArrivalHold arrivalLetter;
@@ -111,6 +116,8 @@ namespace LivingWorld.Testing
         static partial void RegisterSuccessionTour();
         static partial void RegisterRoadLinksTour();
         static partial void RegisterRoadUpkeepTour();
+        static partial void RegisterTownTabTour();
+        static partial void RegisterCaravanPackingAdviceTour();
         static partial void AddMovementSteps(List<(string, System.Action)> steps);
         static partial void AddSharedTileSteps(List<(string, System.Action)> steps);
         static partial void AddMapMarksSteps(List<(string, System.Action)> steps);
@@ -119,8 +126,12 @@ namespace LivingWorld.Testing
         static partial void AddFactionNewsTour();
         static partial void AddSettingsTourSteps();
         static partial void AddHistoryLimitsTourSteps();
+        static partial void AddLandingHistoryTourSteps();
         static partial void AddCourierSteps(List<(string, System.Action)> steps);
         static partial void AddFollowupsTour();
+        static partial void AddGlossaryTourSteps();
+        static partial void AddUxSmallFixesTour();
+        static partial void AddFirstRunSteps(List<(string, System.Action)> steps);
         static partial void CleanUpCourier();
 
         private static void AddTraceStep(string name, System.Action setup) => steps.Add((name, setup));
@@ -184,7 +195,8 @@ namespace LivingWorld.Testing
             if (Event.current?.type != EventType.Repaint) return;
             stepRepaints++;
             lastOnGuiFrame = Time.frameCount;
-            if (waitingForRepaint && !IsTraceStep && nextFrame == null)
+            // Parked trace steps also finish from this postfix after their pointer frame has drawn.
+            if (waitingForRepaint && nextFrame == null && (!IsTraceStep || parkedStep == step))
                 MarkReady();
         }
 
@@ -227,6 +239,7 @@ namespace LivingWorld.Testing
 
         private static void MarkReady()
         {
+            if (ParkIfOptedIn()) return;
             waitingForRepaint = false;
             nextAt = Time.realtimeSinceStartup + StepSeconds;
             Log.Message($"[LivingWorld:ui] ready {step} {steps[step].name}");
@@ -278,6 +291,14 @@ namespace LivingWorld.Testing
                         steps.RemoveRange(0, index);
                         int keptFirst = System.Math.Max(0, firstTraceStep - index);
                         (firstTraceStep, endTraceStep) = (keptFirst, System.Math.Max(keptFirst, endTraceStep - index));
+                        // The trimmed prelanding tour ends at its landing: declare only the steps it runs.
+                        if (steps.Count > 0 && steps[0].name == "prelanding-chain")
+                        {
+                            int land = steps.FindIndex(s => s.name == "prelanding-land");
+                            if (land < 0) throw new System.InvalidOperationException("The prelanding tour lost its landing step");
+                            steps.RemoveRange(land + 1, steps.Count - land - 1);
+                            endTraceStep = System.Math.Min(endTraceStep, steps.Count);
+                        }
                     }
                     if (steps.Any(s => s.action == null || !System.Text.RegularExpressions.Regex.IsMatch(s.name ?? "", @"\A[a-z0-9-]+\z"))
                         || steps.Select(s => s.name).Distinct().Count() != steps.Count)
@@ -326,11 +347,14 @@ namespace LivingWorld.Testing
                         $" - frame {frameAtArm}->{Time.frameCount}, repaints={stepRepaints}, lastRepaintFrame={lastOnGuiFrame}");
                 }
 
-                if (step + 1 == steps.Count)
+                if (step + 1 == steps.Count || (StopAfterStep >= 0 && step >= StopAfterStep))
                 {
                     FinishTour();
                     return;
                 }
+                // Drain the counters after every step: a tour that dies mid-run (Xvfb, watchdog) still
+                // leaves its per-step totals in the CSV instead of nothing.
+                PerfLog.DumpFinal();
                 step++;
                 ReleaseTraceFixture(steps[step].name);
                 expectedTracePanel = null;
@@ -338,6 +362,8 @@ namespace LivingWorld.Testing
                 tourRepaintGrace = 0f;
                 tourPendingReason = null;
                 traceVerifiedRequired = traceVerified = false;
+                // Before the action: when it throws, the last step in the log is the one that failed.
+                Log.Message($"[LivingWorld:ui] step {step} {steps[step].name}");
                 steps[step].action();
                 CloseDiagnosticWindows();
                 waitingForRepaint = true;
@@ -346,7 +372,6 @@ namespace LivingWorld.Testing
                 stepArmedAt = Time.realtimeSinceStartup;
                 frameAtArm = Time.frameCount;
                 lastOnGuiFrame = -1;
-                Log.Message($"[LivingWorld:ui] step {step} {steps[step].name}");
             }
             catch (System.Exception e)
             {
@@ -384,7 +409,9 @@ namespace LivingWorld.Testing
                 CleanUpBounty();
                 CleanUpWarDead();
                 CleanUpInvite();
+                CleanUpRepelledFixture();
             }
+            PerfLog.DumpFinal();
             if (!failed) Log.Message("[LivingWorld:ui] done");
             Log.Message($"[LivingWorld:test] {(!failed && AutoTest.ErrorCount == 0 ? "PASS" : "FAIL")} plan=uitour errors={AutoTest.ErrorCount} {string.Join(" | ", AutoTest.FirstErrors)}");
             Root.Shutdown();
@@ -394,18 +421,84 @@ namespace LivingWorld.Testing
 
         private static bool SkipMessageDrawing() => false;
 
+        /// <summary>The resting tooltips a shot may carry: the tour's own awaited tip, or the courier step's own region.</summary>
+        private static bool TourOwnsTooltip(TipSignal tip)
+        {
+            if ((tooltipTip != null && tip.text == tooltipTip)
+                || (tooltipContains != null && tip.text != null && tip.text.Contains(tooltipContains))) return true;
+            return courierTooltip != null && step >= 0 && step < steps.Count
+                && steps[step].name.StartsWith("courier-", System.StringComparison.Ordinal) && tip.text == courierTooltip;
+        }
+
+        // A false result skips registration for the real mouse outside window drawing; requested tour tips still run.
+        private static bool SkipRestingMouseTooltip(TipSignal tip)
+        {
+            if (Event.current.type != EventType.Repaint || Find.WindowStack.currentlyDrawnWindow != null) return true;
+            return TourOwnsTooltip(tip);
+        }
+
+        private static readonly System.Reflection.FieldInfo TooltipActiveTips =
+            AccessTools.Field(typeof(TooltipHandler), "activeTips");
+
+        /// <summary>A shot of a step that asks for no tooltip must carry none: a resting tip of the real mouse (the Architect
+        /// button's, say) is logged naming the tip text and the step, so the picture gets checked.</summary>
+        private static void ReportStrayTooltips(string name)
+        {
+            if (parkedStep == step && haveParkPoint)
+            {
+                Vector3 mouse = Input.mousePosition;
+                if (Mathf.Abs(mouse.x - parkPoint.x) > 1f || Mathf.Abs(mouse.y - parkPoint.y) > 1f)
+                {
+                    Log.Warning($"[LivingWorld:ui] stray-tooltip check for step {step} {name} skipped: "
+                        + $"user mouse moved from parked {parkPoint} to {mouse}");
+                    return;
+                }
+            }
+            Dictionary<int, ActiveTip> activeTips;
+            try
+            {
+                activeTips = (Dictionary<int, ActiveTip>)TooltipActiveTips.GetValue(null);
+            }
+            catch (System.Exception e)
+            {
+                Log.Warning($"[LivingWorld:ui] stray-tooltip check for step {step} {name} could not read the tooltip table: {e.Message}");
+                return;
+            }
+            if (activeTips == null) return;
+            var firstLines = new List<string>();
+            foreach (ActiveTip tip in activeTips.Values)
+            {
+                string text;
+                try
+                {
+                    text = tip.signal.textGetter != null ? tip.signal.textGetter() : tip.signal.text;
+                }
+                catch (System.Exception e)
+                {
+                    text = "(unreadable: " + e.Message + ")";
+                }
+                if (text.NullOrEmpty() || TourOwnsTooltip(new TipSignal(text))) continue;
+                string line = text.Split('\n')[0];
+                firstLines.Add(line.Length > 80 ? line.Substring(0, 80) + "..." : line);
+            }
+            if (firstLines.Count == 0) return;
+            Log.Error($"[LivingWorld] ui tour: step {step} {name} carries a resting tooltip while it asks for none: '{string.Join(" | ", firstLines.Distinct())}'");
+        }
+
         private static void SuppressTourOverlays()
         {
             // Messages can arrive after the step marker, while uitour.sh waits for the window to draw.
             var harmony = new Harmony("urekd.livingworld.test.uitour");
             var drawMessages = AccessTools.Method(typeof(Messages), nameof(Messages.MessagesDoGUI));
             var drawUi = AccessTools.Method(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI));
+            var tipRegion = AccessTools.Method(typeof(TooltipHandler), nameof(TooltipHandler.TipRegion), new[] { typeof(Rect), typeof(TipSignal) });
             bool wasAutoOpen = LogCanAutoOpen;
             // Both normal completion and an autotest abort call Root.Shutdown().
             Application.quitting += RestoreOverlays;
             LogCanAutoOpen = false;
             harmony.Patch(drawMessages, prefix: new HarmonyMethod(typeof(UiTour), nameof(SkipMessageDrawing)));
             harmony.Patch(drawUi, postfix: new HarmonyMethod(typeof(UiTour), nameof(LegacyRepaint)));
+            harmony.Patch(tipRegion, prefix: new HarmonyMethod(typeof(UiTour), nameof(SkipRestingMouseTooltip)));
             void RestoreOverlays()
             {
                 Application.quitting -= RestoreOverlays;
@@ -415,6 +508,7 @@ namespace LivingWorld.Testing
                     LogCanAutoOpen = wasAutoOpen;
                     harmony.Unpatch(drawMessages, HarmonyPatchType.Prefix, harmony.Id);
                     harmony.Unpatch(drawUi, HarmonyPatchType.Postfix, harmony.Id);
+                    harmony.Unpatch(tipRegion, HarmonyPatchType.Prefix, harmony.Id);
                 }
             }
         }
@@ -434,27 +528,51 @@ namespace LivingWorld.Testing
         }
 
         private static bool seededEnvoy, seededFeud;
+        private static int mattersBuildsBefore;
+        private static float mattersOpenedAt;
+        private static (int hour, int revision) mattersClockBefore;
 
-        /// <summary>Logs the Region page's open matters rows and how many times they were built (the first draw builds them, later draws
-        /// only when the hour changed; a seeded envoy or feud must have a row).</summary>
+        private static (int hour, int revision) MattersClock => (Find.TickManager.TicksGame / GenDate.TicksPerHour, LivingWorldComponent.Instance.chronicle?.Revision ?? -1);
+
+        private static Page_Region RegionPage() =>
+            Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() is { } w ? Traverse.Create(w).Field("pages").GetValue<List<ChroniclePage>>()?.OfType<Page_Region>().FirstOrDefault() : null;
+
+        /// <summary>Called when a step has just opened the Region page: the tab's badge builds the same rows while any other page shows,
+        /// so only the builds from here on are the page's.</summary>
+        private static void NoteMattersOpened()
+        {
+            mattersBuildsBefore = RegionPage()?.mattersBuilds ?? 0;
+            mattersOpenedAt = Time.realtimeSinceStartup;
+            mattersClockBefore = MattersClock;
+        }
+
+        /// <summary>Logs the Region page's open matters rows and how many times they were built since the page was opened (the badge and
+        /// the first draw build them, later draws only when the hour or the chronicle changed; a seeded envoy or feud must have a row).</summary>
         private static void LogOpenMatters()
         {
-            Page_Region page = Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() is { } w ? Traverse.Create(w).Field("pages").GetValue<List<ChroniclePage>>()?.OfType<Page_Region>().FirstOrDefault() : null;
+            Page_Region page = RegionPage();
             if (page == null)
             {
                 Log.Error("[LivingWorld:ui] open matters: the Region page was not found");
                 return;
             }
             string kinds = string.Join(", ", page.matters.Select(m => m.kind).GroupBy(k => k).Select(g => $"{g.Key} {g.Count()}"));
-            Log.Message($"[LivingWorld:ui] open matters: {page.matters.Count} ({(kinds.Length == 0 ? "none" : kinds)}) builds {page.mattersBuilds}; seeded: envoy {seededEnvoy}, feud {seededFeud}");
+            Log.Message($"[LivingWorld:ui] open matters: {page.matters.Count} ({(kinds.Length == 0 ? "none" : kinds)}) builds {page.mattersBuilds - mattersBuildsBefore} since the page opened, {mattersBuildsBefore} before; seeded: envoy {seededEnvoy}, feud {seededFeud}");
             if ((seededEnvoy || seededFeud) && page.matters.Count == 0) Log.Error("[LivingWorld:ui] open matters: an envoy or a feud was seeded but the page lists nothing");
             if (page.matters.Count < mattersSeeded) Log.Error($"[LivingWorld:ui] open matters: {mattersSeeded} records were made up for the page but it lists {page.matters.Count} rows");
-            if (page.mattersBuilds < 1 || page.mattersBuilds > 2) Log.Error($"[LivingWorld:ui] open matters: {page.mattersBuilds} builds over the frames the page was open, expected 1 or 2");
+            int builds = page.mattersBuilds - mattersBuildsBefore;
+            float shown = Time.realtimeSinceStartup - mattersOpenedAt;
+            int most = MattersClock == mattersClockBefore ? 2 : 2 + Mathf.CeilToInt(shown / Page_Region.RebuildSeconds);
+            if (builds < 1 || builds > most)
+                Log.Error($"[LivingWorld:ui] open matters: {builds} builds in the {shown:0.0} s the page was open, expected 1 to {most}; " +
+                    $"game hour and chronicle revision {mattersClockBefore} then, {MattersClock} now, {mattersBuildsBefore} builds before it opened");
         }
 
         private static void Build()
         {
             MainButtonDef chronicle = DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle");
+            // The first-run steps run first, on the untouched new world.
+            AddFirstRunSteps(steps);
             steps.Add(("map", () =>
             {
                 Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
@@ -494,6 +612,7 @@ namespace LivingWorld.Testing
                     Page_Markets.View = Page_Markets.MarketsView.Prices;
                     Find.MainTabsRoot.SetCurrentTab(chronicle, playSound: false);
                     Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>()?.SelectPage(index);
+                    if (pages[index] == "region") NoteMattersOpened();
                 }));
                 if (pages[i] != "markets") continue;
                 steps.Add(("markets-routes", () =>
@@ -601,7 +720,7 @@ namespace LivingWorld.Testing
                 CameraJumper.TryHideWorld();
                 // A made-up conflict (Rim War) for this step and the next: the red line atop the settings and the letter (put back by
                 // CleanUpConflict at the step after).
-                conflictLetterWas = IncompatibleMods.LetterSent;
+                conflictLetterWas = LivingWorldComponent.Instance?.conflictAck;
                 IncompatibleMods.TestActive.Add("rimwar");
                 IncompatibleMods.Invalidate();
                 Mod mod = LoadedModManager.GetMod<LivingWorldMod>();
@@ -610,7 +729,7 @@ namespace LivingWorld.Testing
             steps.Add(("conflict-letter", () =>
             {
                 Find.WindowStack.TryRemove(typeof(Dialog_ModSettings), doCloseSound: false);
-                IncompatibleMods.LetterSent = false;
+                if (LivingWorldComponent.Instance != null) LivingWorldComponent.Instance.conflictAck = null;
                 conflictLetter = IncompatibleMods.Notify_GameReady();
                 Log.Message($"[LivingWorld:ui] conflict letter: {(conflictLetter == null ? "missing" : $"'{conflictLetter.Label.Resolve()}'")}, lines: {string.Join(" | ", IncompatibleMods.Lines())}");
                 (conflictLetter as ChoiceLetter)?.OpenLetter();
@@ -741,6 +860,12 @@ namespace LivingWorld.Testing
             AddMapDetailMenuSteps(steps);
             AddIconsV3Steps(steps);
             AddLegendMoveSteps(steps);
+            AddOverlayMenuSteps(steps); // last, so -livingworld-tour-from=overlay-ux-button-borders keeps only these steps
+            RegisterTownTabTour();
+            RegisterCaravanPackingAdviceTour();
+            AddGlossaryTourSteps();
+            AddUxSmallFixesTour();
+            AddLandingHistoryTourSteps();
         }
 
         private static void IntroduceVisitorTour()
@@ -798,11 +923,12 @@ namespace LivingWorld.Testing
         {
             var life = TownMarketAdviceChecks.Pick();
             var tab = TownMarketAdviceChecks.Tab;
-            var old = (life.consumptionPerCapita, life.fame, life.fairUntilTicks, tab.TradeTourScroll);
-            HoldTraceFixture(() => (life.consumptionPerCapita, life.fame, life.fairUntilTicks, tab.TradeTourScroll) = old);
+            var old = (life.consumptionPerCapita, life.fame, life.fairUntilTicks, tab.TradeTourScroll, tab.marketGroupOpen);
+            HoldTraceFixture(() => (life.consumptionPerCapita, life.fame, life.fairUntilTicks, tab.TradeTourScroll, tab.marketGroupOpen) = old);
             bool quiet = System.Environment.GetEnvironmentVariable("LIVINGWORLD_UI_TOUR_MARKET_QUIET") == "1";
             if (quiet) (life.consumptionPerCapita, life.fame, life.fairUntilTicks) = (null, 0, -1);
             var expected = quiet ? new[] { TownMarketAdviceChecks.Quiet } : TownMarketAdviceChecks.Expected(life);
+            tab.marketGroupOpen = true; // the advice rows sit inside the Market group a player unfolds
             CloseDialogs();
             ExpectTraceRepaint(tab, rows => Find.WorldSelector.SingleSelectedObject == life.Settlement
                 && rows?.Where(TownMarketAdviceChecks.IsAdvice).SequenceEqual(expected) == true);
@@ -1477,8 +1603,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Every dialog and float menu the order steps open goes (a letter's dialog subclasses Dialog_NodeTree, comms dialogs too:
-        /// TryRemove(typeof) would miss them), and the made-up Rim War, its letter, stack, archive and sent flag as they were.</summary>
+        /// <summary>Every dialog and float menu the order steps open goes (letter dialogs subclass Dialog_NodeTree, so
+        /// TryRemove(typeof) would miss them), and the made-up Rim War, its letter and the save's acknowledgment go back.</summary>
         private static void CleanUpConflict()
         {
             if (!IncompatibleMods.TestActive.Remove("rimwar")) return;
@@ -1490,7 +1616,7 @@ namespace LivingWorld.Testing
                 Find.Archive.Remove(conflictLetter);
                 conflictLetter = null;
             }
-            IncompatibleMods.LetterSent = conflictLetterWas;
+            if (LivingWorldComponent.Instance != null) LivingWorldComponent.Instance.conflictAck = conflictLetterWas;
             IncompatibleMods.Invalidate();
         }
 
@@ -1701,7 +1827,7 @@ namespace LivingWorld.Testing
                     visit.End();
                     continue;
                 }
-                Pawn p = PawnGenerator.GeneratePawn(fs.faction.RandomPawnKind(), fs.faction);
+                Pawn p = TestPeople.New(fs.faction.RandomPawnKind(), fs.faction);
                 Find.WorldPawns.PassToWorld(p);
                 visit.figure = p.Faction == fs.faction ? Figures.Register(p, FigureRole.Merchant, life.Settlement) : null;
                 if (visit.figure == null)
@@ -2372,8 +2498,8 @@ namespace LivingWorld.Testing
                 return;
             }
             bountyFigure.visits = Careers.DreadRaids;
-            tl.garrison = System.Math.Max(tl.garrison, 400f);
-            bountyBand = Military.LaunchBand(comp, comp.StateFor(f), tl, ul, 120f, withRider: true).party;
+            tl.garrison = System.Math.Max(tl.garrison, 400f + Tuning.T.warlordMinPoints);
+            bountyBand = Military.LaunchBand(comp, comp.StateFor(f), tl, ul, Mathf.Max(120f, Tuning.T.warlordMinPoints), withRider: true).party;
             if (bountyBand == null || !Riders.Riding(bountyFigure))
             {
                 Log.Error($"[LivingWorld] ui tour: bounty letter: no band with the warlord as its rider (band {bountyBand != null})");
@@ -2732,6 +2858,7 @@ namespace LivingWorld.Testing
             Messages.Clear();
             Find.MainTabsRoot.SetCurrentTab(chronicle, playSound: false);
             Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>()?.SelectPage(1);
+            NoteMattersOpened();
             Log.Message($"[LivingWorld:ui] open matters: made up {mattersSeeded} (an aid request, a war request, a commission), road contract open {RoadContracts.OpenContract() != null}, hostage held {hostagePawn != null}");
         }
 

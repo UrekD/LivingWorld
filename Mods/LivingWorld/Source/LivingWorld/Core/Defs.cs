@@ -467,6 +467,10 @@ namespace LivingWorld
         public float reclaimWarFactor = 1.2f;
         public float reclaimTargetFactor = 2f;
         public float reclaimGoalWeight = 0.5f;
+        /// <summary>War endings (Factions/Diplomacy.cs): a war with no battle at all ends in peace after this many days
+        /// (0 = off); the same pair cannot begin a new announced war within this many days of one ending (0 = off).</summary>
+        public int warStalemateDays = 30;
+        public int warRedeclareDays = 15;
         /// <summary>Ruler death: the yearly chance at age 55 and at age 80 (Gompertz between and beyond; none below <c>rulerDeathMinAge</c>); 0 = rulers do not die of age. Fall rule: a history of fewer years than <c>fallGraceFullYears</c> has no last-town fall at all, a longer one has none in its first <c>max(fallGraceMinYears, min(fallGraceMaxYears, years / 3))</c> years; history never leaves fewer living factions than the larger of <c>minLivingFactions</c> and this share of those it started with.</summary>
         public float rulerDeathAt55 = 0.01f;
         public float rulerDeathAt80 = 0.12f;
@@ -525,6 +529,10 @@ namespace LivingWorld
         /// (spotted dispatches reach only ~300; the raid-beacon threat floor is 500); smaller bands arrive without one.</summary>
         public int warlordMinFighters = 5;
         public float warlordMinPoints = 500f;
+        /// <summary>Fewer raid points than this march as a raiding party; 0 or less disables it.</summary>
+        public float smallRaidMaxPoints = 300f;
+        /// <summary>Fewer (estimated) fighters than this march as a raiding party; 0 or less disables it.</summary>
+        public int smallRaidMaxFighters = 3;
         /// <summary>Trade requests that read the world (Incidents/TradeRequests.cs): a town counts as short of a commodity from this price factor; a short town weighs 1 + this x (its worst price factor above that) in the town pick; filling a request raises the colony's fame in the town by questFame.</summary>
         public float questShortAt = 1.15f;
         public float questTownWeight = 10f;
@@ -619,6 +627,8 @@ namespace LivingWorld
         public static ChronicleEventDef LW_Famine;
         public static ChronicleEventDef LW_LeaderChanged;
         public static ChronicleEventDef LW_WarBandMarches;
+        /// <summary>The march of a raid below the war-band bar.</summary>
+        public static ChronicleEventDef LW_RaidingPartyMarches;
         public static ChronicleEventDef LW_RaidEnded;
         public static ChronicleEventDef LW_WarDeclared;
         public static ChronicleEventDef LW_WarBegan;
@@ -649,6 +659,9 @@ namespace LivingWorld
         public static ChronicleEventDef LW_GuestsPraised;
         public static ChronicleEventDef LW_GuestsComplained;
         public static ChronicleEventDef LW_WarBandIntercepted;
+        public static ChronicleEventDef LW_RaidingPartyIntercepted;
+        /// <summary>An intercepted party whose marching kind could not be resolved.</summary>
+        public static ChronicleEventDef LW_ArmedPartyIntercepted;
         public static ChronicleEventDef LW_AidDelivered;
         public static ChronicleEventDef LW_Plague;
         public static ChronicleEventDef LW_Blight;

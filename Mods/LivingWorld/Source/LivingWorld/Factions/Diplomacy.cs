@@ -76,6 +76,7 @@ namespace LivingWorld
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
             Reconcile(comp);
+            StalematePeace(comp);
             if (LivingWorldMod.Settings.simulateDiplomacy)
             {
                 Claims.Rebuild(comp);
@@ -98,7 +99,21 @@ namespace LivingWorld
             {
                 if (!w.Active) continue;
                 Faction a = comp.FactionById(w.factionA), b = comp.FactionById(w.factionB);
-                if (a == null || b == null || a.defeated || b.defeated) EndWar(w, null);
+                if (a == null || b == null || a.defeated || b.defeated)
+                {
+                    Faction lost = a != null && a.defeated ? a : b != null && b.defeated ? b : a == null ? a : b;
+                    string lostName = lost != null ? lost.Name.ToString() : "?";
+                    // The reason is a live-era record only; the other eras stay silent.
+                    string reason = SimClock.InHistory || Tuning.Inert ? null : "LW_WarEnd_Destroyed".Translate(lostName).Resolve();
+                    EndWar(w, reason);
+                }
+                else if (!Tuning.Inert && (a.def.permanentEnemy || b.def.permanentEnemy))
+                {
+                    // Everyone's enemy fights no war of its own. The record closes without a peace, an entry or a legend: the raids go on.
+                    if (ColonyDeal(comp, w)) continue;
+                    w.endTicks = SimClock.Now;
+                    w.ended = true;
+                }
                 else if (!a.HostileTo(b)) EndWar(w, "LW_WarEnd_Relations".Translate().Resolve());
             }
             foreach (FactionState x in comp.livingStates)
@@ -110,10 +125,87 @@ namespace LivingWorld
                     if (ActiveWar(comp, x.faction, y.faction) != null) continue;
                     // First reconcile: old feuds from world generation. Later: hostility from outside (quests, other mods).
                     bool ancient = !comp.warsSeeded;
+                    if (!ancient && RecentlyEndedBetween(comp, x.faction.loadID, y.faction.loadID)) continue;
                     StartWar(comp, x.faction, y.faction, ancient ? "LW_WarCause_Ancient".Translate().Resolve() : "LW_WarCause_Unknown".Translate().Resolve(), ancient, announce: !ancient, neutral: true);
                 }
             }
             comp.warsSeeded = true;
+        }
+
+        /// <summary>A war that never fought ends in peace after <c>warStalemateDays</c> bloodless days, oldest first.</summary>
+        internal static void StalematePeace(LivingWorldComponent comp)
+        {
+            if (SimClock.InHistory || Tuning.Inert || Tuning.T == null || !LivingWorldMod.Settings.simulateDiplomacy) return;
+            int days = Tuning.T.warStalemateDays;
+            if (days <= 0) return;
+            List<War> stale = new List<War>();
+            foreach (War w in comp.wars)
+            {
+                if (!w.Active || w.battles != 0) continue;
+                if ((long)SimClock.Now - w.startTicks < (long)days * GenDate.TicksPerDay) continue;
+                Faction a = comp.FactionById(w.factionA), b = comp.FactionById(w.factionB);
+                if (a == null || b == null || a.IsPlayer || b.IsPlayer) continue;
+                if (Tributaries.IsClient(a) || Tributaries.IsClient(b) || Tributaries.WasClient(a) || Tributaries.WasClient(b)) continue;
+                if (IsJoinWar(w) || IsReconquestWar(comp, w)) continue;
+                if (CauseIs(w, "LW_WarCause_PlayerCall")) continue; // a war the player called stays the player's
+                // The colony has a paid band or an open bounty on this pair: its deal is not cut short.
+                if (ColonyDeal(comp, w)) continue;
+                if (Besieged(a) || Besieged(b) || MarchingAt(a, b)) continue;
+                if (!CanMakePeace(a, b)) continue; // a pair that cannot be peaced must not block the wars behind it
+                stale.Add(w);
+            }
+            stale.Sort((x, y) => x.startTicks != y.startTicks ? x.startTicks.CompareTo(y.startTicks) : x.id.CompareTo(y.id));
+            // A pick MakePeace cannot complete (a refused goodwill flip) must not consume the day: go to the next oldest.
+            foreach (War w in stale)
+            {
+                if (!comp.HasIds(1)) break; // MakePeace records the peace; without an ID it throws after ending the war
+                MakePeace(comp, comp.FactionById(w.factionA), comp.FactionById(w.factionB), w);
+                if (!w.Active) return;
+            }
+        }
+
+        /// <summary>The colony has a paid band or an open bounty that rests on this war.</summary>
+        private static bool ColonyDeal(LivingWorldComponent comp, War w) =>
+            comp.hires.Exists(c => c.Active && w.Between(c.hirerId, c.enemyId)) || comp.bounties.Exists(b => w.Between(b.posterId, b.factionId));
+
+        /// <summary>The pair's goodwill can be moved to peace at all: vanilla's own rule allows the change in both directions.</summary>
+        private static bool CanMakePeace(Faction a, Faction b) =>
+            Diplomatic(a) && Diplomatic(b) && !a.def.PermanentlyHostileTo(b.def) && !b.def.PermanentlyHostileTo(a.def);
+
+        /// <summary>A band of the pair is already marching at the other side's town: the war is being fought, like a siege.</summary>
+        private static bool MarchingAt(Faction a, Faction b)
+        {
+            foreach (WorldParty p in WorldParty.All)
+            {
+                if (p.kind != LWPartyDefOf.LW_WarBand || p.phase != PartyPhase.Outbound || p.Destroyed || p.Faction == null) continue;
+                if (p.Destination is not Settlement town) continue;
+                if ((p.Faction == a && town.Faction == b) || (p.Faction == b && town.Faction == a)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Whether the war is an ally joining a declaration against its target: alliance wars stay out of the sweep.</summary>
+        private static bool IsJoinWar(War w) => CauseIs(w, "LW_WarCause_Alliance");
+
+        /// <summary>Whether the war is a tributary reconquest, by its cause or by the record that points at it.</summary>
+        private static bool IsReconquestWar(LivingWorldComponent comp, War w)
+        {
+            if (CauseIs(w, "LW_WarCause_Reconquest")) return true;
+            foreach (TributaryRecord r in comp.tributaries)
+                if (r.reconquestWarId == w.id) return true;
+            return false;
+        }
+
+        /// <summary>Whether the war's cause is this key's label with its subject filled in (fixed template sides identify it).</summary>
+        private static bool CauseIs(War w, string key) =>
+            w != null && !w.cause.NullOrEmpty() && FitsTemplate(w.cause, key.Translate("\u0001").Resolve());
+
+        /// <summary>A band camps before one of the faction's towns: the war is being fought, however quietly.</summary>
+        private static bool Besieged(Faction f)
+        {
+            foreach (WorldParty p in WorldParty.All)
+                if (p.Besieging && p.siegeFactionId == f.loadID) return true;
+            return false;
         }
 
         /// <summary>
@@ -163,7 +255,7 @@ namespace LivingWorld
                     ChronicleEventDef ad = LWChronicleDefOf.LW_AllianceFormed;
                     comp.chronicle.Record(ad, ad.text.Formatted(a.Name.Named("A"), b.Name.Named("B")).Resolve(), a, b);
                 }
-                else if (after == FactionRelationKind.Hostile && war == null)
+                else if (after == FactionRelationKind.Hostile && war == null && !RecentlyEndedBetween(comp, a.loadID, b.loadID))
                     war = StartWar(comp, a, b, "LW_WarCause_Escalation".Translate().Resolve(), ancient: false, announce: true, neutral: true);
             }
             if (!LivingWorldMod.Settings.simulateDiplomacy) return;
@@ -335,12 +427,23 @@ namespace LivingWorld
         /// <summary>Tests: the drift carried for the pair (0 when none).</summary>
         internal static float CarryOf(Faction a, Faction b) => driftCarry.TryGetValue(Key(a.loadID, b.loadID), out float carry) ? carry : 0f;
 
+        /// <summary>A war of this pair ended inside <c>warRedeclareDays</c>: the pair may not declare war again yet.</summary>
+        private static bool RecentlyEndedBetween(LivingWorldComponent comp, int a, int b)
+        {
+            if (SimClock.InHistory || Tuning.Inert || Tuning.T == null || Tuning.T.warRedeclareDays <= 0) return false;
+            long limit = (long)Tuning.T.warRedeclareDays * GenDate.TicksPerDay;
+            foreach (War w in comp.wars)
+                if (!w.Active && w.Between(a, b) && (long)SimClock.Now - w.endTicks < limit) return true;
+            return false;
+        }
+
         internal static void ConsiderWar(LivingWorldComponent comp, FactionState x, FactionState y, float pace)
         {
             FactionState agg = AggressorOf(comp, x, y, pace);
             if (agg == null) return; // two free towns of the colony's
             FactionState def = agg == x ? y : x;
             if (WarsOf(comp, agg.faction) >= 2) return;
+            if (RecentlyEndedBetween(comp, agg.faction.loadID, def.faction.loadID)) return;
             if (!Rand.Chance(WarChance(agg, def, pace))) return;
             string cause = CauseFor(comp, agg, def, out bool reclaim);
             War w = DeclareWar(comp, agg.faction, def.faction, cause);
@@ -425,9 +528,14 @@ namespace LivingWorld
             if (reason.NullOrEmpty() || template.NullOrEmpty()) return false;
             // The translated first-person declaration is rejected first: it can open with the plunder's own words.
             if (!declared.NullOrEmpty() && reason.StartsWith(declared, System.StringComparison.Ordinal)) return false;
+            return FitsTemplate(reason, template);
+        }
+
+        /// <summary>Whether <paramref name="reason"/> fits the template's fixed sides around its \u0001 subject slot.</summary>
+        private static bool FitsTemplate(string reason, string template)
+        {
             int at = template.IndexOf("\u0001", System.StringComparison.Ordinal);
             if (at < 0) return false;
-            // Both fixed sides of the town placeholder must match; with neither side fixed, every reason would match.
             string prefix = template.Substring(0, at), suffix = template.Substring(at + 1);
             if (prefix.Length == 0 && suffix.Length == 0) return false;
             bool head = prefix.Length == 0 || reason.Length > prefix.Length && reason.StartsWith(prefix, System.StringComparison.Ordinal);
@@ -498,7 +606,7 @@ namespace LivingWorld
             float lopsided = Mathf.Clamp01(Mathf.Abs(war.score) / 2000f);
             float chance = (0.01f + 0.04f * tired + 0.03f * lopsided) * pace;
             if (x.GoalAgainst(y.faction) || y.GoalAgainst(x.faction)) chance *= 0.4f; // a sworn war is not ended lightly
-            if (!Rand.Chance(chance)) return;
+            if (!Rand.Chance(chance) || !CanMakePeace(x.faction, y.faction)) return; // no envoy walks for a peace the game never allows
             // The side that is losing (or more tired) asks.
             FactionState asker = war.ScoreFor(x.factionId) < 0f || (war.score == 0f && x.warWeariness > y.warWeariness) ? x : y;
             FactionState other = asker == x ? y : x;
@@ -506,9 +614,12 @@ namespace LivingWorld
         }
 
         /// <summary>Peace between the pair: back to neutral, the loser pays, the record closes.</summary>
-        public static void MakePeace(LivingWorldComponent comp, Faction asker, Faction other)
+        public static void MakePeace(LivingWorldComponent comp, Faction asker, Faction other) =>
+            MakePeace(comp, asker, other, ActiveWar(comp, asker, other));
+
+        /// <summary>Peace closing the given record: the sweep passes its pick, so a duplicate of the pair cannot end instead.</summary>
+        internal static void MakePeace(LivingWorldComponent comp, Faction asker, Faction other, War war, bool byEnvoy = false)
         {
-            War war = ActiveWar(comp, asker, other);
             int gw = asker.GoodwillWith(other);
             asker.TryAffectGoodwillWith(other, 5 - gw, canSendMessage: false, canSendHostilityLetter: false);
             if (asker.HostileTo(other)) return;
@@ -525,8 +636,9 @@ namespace LivingWorld
             if (so != null) so.warWeariness *= 0.5f;
             if (war != null) EndWar(war, null);
             ChronicleEventDef def = LWChronicleDefOf.LW_PeaceMade;
-            comp.chronicle.Record(def, def.text.Formatted(asker.Name.Named("A"), other.Name.Named("B"), terms.Named("TERMS")).Resolve(), asker, other,
-                causeId: war?.chronicleId ?? -1);
+            string account = def.text.Formatted(asker.Name.Named("A"), other.Name.Named("B"), terms.Named("TERMS")).Resolve()
+                + (war != null ? ClosingSentence(comp, war, byEnvoy ? asker : null, other) : "");
+            comp.chronicle.Record(def, account, asker, other, causeId: war?.chronicleId ?? -1);
         }
 
         public static void MakeAlliance(LivingWorldComponent comp, Faction a, Faction b)
@@ -549,6 +661,10 @@ namespace LivingWorld
             return n;
         }
 
+        /// <summary>Whether the end writes its chronicle entry: ancient wars record in the live era only.</summary>
+        internal static bool WritesWarEnd(War w, string reason, bool inHistory, bool inert) =>
+            reason != null && !(w.ancient && (inHistory || inert));
+
         public static void EndWar(War w, string reason)
         {
             if (!w.Active) return;
@@ -564,10 +680,24 @@ namespace LivingWorld
                     LegendRecords.Add(comp, LegendKind.War, comp.FactionById(w.factionA), comp.FactionById(w.factionB), detail: towns > 0 ? "towns:" + towns : "years:" + years,
                         nameA: w.nameA, nameB: w.nameB);
             }
-            if (reason == null || w.ancient) return;
+            if (!WritesWarEnd(w, reason, SimClock.InHistory, Tuning.Inert)) return;
             ChronicleEventDef def = LWChronicleDefOf.LW_WarEnded;
-            comp.chronicle.RecordIfAvailable(def, def.text.Formatted(w.nameA.Named("A"), w.nameB.Named("B"), reason.Named("REASON")).Resolve(),
+            string ending = def.text.Formatted(w.nameA.Named("A"), w.nameB.Named("B"), reason.Named("REASON")).Resolve()
+                + (reason == null ? "" : ClosingSentence(comp, w));
+            comp.chronicle.RecordIfAvailable(def, ending,
                 comp.FactionById(w.factionA), comp.FactionById(w.factionB), causeId: w.chronicleId);
+        }
+
+        /// <summary>One more sentence for an end entry: the towns taken or razed and the war's length, else whose envoy brought the peace. Empty when neither is recorded.</summary>
+        private static string ClosingSentence(LivingWorldComponent comp, War w, Faction envoyOf = null, Faction other = null)
+        {
+            if (comp == null || Tuning.Inert || w.ancient) return "";
+            var towns = new List<string>();
+            foreach (string t in WarTitles.RecordedTowns(comp, w))
+                if (!t.NullOrEmpty() && !towns.Contains(t)) towns.Add(t);
+            if (towns.Count > 3) return "LW_WarEnd_Sentence_TookMany".Translate(towns.Count, w.DurationText(w.endTicks, shortForm: false)).Resolve();
+            if (towns.Count > 0) return "LW_WarEnd_Sentence_Took".Translate(towns.ToCommaList(useAnd: true), w.DurationText(w.endTicks, shortForm: false)).Resolve();
+            return envoyOf == null ? "" : "LW_WarEnd_Sentence_Envoys".Translate(envoyOf.Name, other.Name).Resolve();
         }
     }
 }

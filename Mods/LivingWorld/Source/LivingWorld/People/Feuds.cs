@@ -13,6 +13,10 @@ namespace LivingWorld
     /// <summary>What bringing a fallen warlord's body home did to a blood feud sworn for them. Never saved.</summary>
     public enum FeudRest : byte { None, Ended, Softened }
 
+    /// <summary>What a warlord's death at the colony's hands did to the feuds: an oath sworn for them, an oath closed by
+    /// their death, or neither. Never saved.</summary>
+    public enum FeudOutcome : byte { None, Swore, Ended }
+
     /// <summary>
     /// Blood feuds: a colonist who slays a warlord (or downs one who then dies of it) makes a sworn enemy. The warlord's
     /// child (or, for a young warlord, a comrade-in-arms) takes up the war bands of that town, sworn to kill the slayer:
@@ -23,7 +27,7 @@ namespace LivingWorld
     public static class Feuds
     {
         public static int StatSworn, StatAvenged, StatEnded;
-        public const int CooldownDays = 60, ReturnDays = 25, MaxReturns = 2;
+        public const int CooldownDays = 60, ReturnDays = 25, MaxReturns = 2, MaxAvengersPerNemesis = 2;
         /// <summary>Avengers on a map with their nemesis: they choose the nemesis as their target (UpdateEnemyTarget postfix).</summary>
         public static readonly Dictionary<Pawn, Pawn> Hunters = new Dictionary<Pawn, Pawn>();
 
@@ -36,25 +40,27 @@ namespace LivingWorld
 
         private static bool IsColonist(Pawn p) => p.Faction == Faction.OfPlayer && p.RaceProps.Humanlike;
 
-        /// <summary>A warlord died at the colony's hands (Figures.Notify_Died): an avenger falls, or a feud begins.</summary>
-        public static void Notify_WarlordSlain(LivingWorldComponent comp, Figure fallen, Pawn slayer, Settlement home)
+        /// <summary>A warlord died at the colony's hands (Figures.Notify_Died): an avenger falls, a feud begins, or neither.</summary>
+        public static FeudOutcome Notify_WarlordSlain(LivingWorldComponent comp, Figure fallen, Pawn slayer, Settlement home)
         {
-            if (!Revenge.Live) return;
+            if (!Revenge.Live) return FeudOutcome.None;
             if (fallen.FeudOpen)
             {
                 Close(comp, fallen, LWChronicleDefOf.LW_FeudEnded, slayer);
-                return;
+                return FeudOutcome.Ended;
             }
-            if (!LivingWorldMod.Settings.figures || slayer == null) return;
+            if (!LivingWorldMod.Settings.figures || slayer == null) return FeudOutcome.None;
             // The warlord's own people swear it (their town may have fallen to someone else meanwhile: then another of theirs).
             Faction f = comp.FactionById(fallen.factionId);
-            if (f == null || f.IsPlayer || f.defeated || !f.def.humanlikeFaction) return;
+            if (f == null || f.IsPlayer || f.defeated || !f.def.humanlikeFaction) return FeudOutcome.None;
             if (home == null || !home.Spawned || home.Faction != f) home = NearestTownWithoutFeudCooldown(comp, f, home?.Tile ?? Neighbourhood.Home?.Tile ?? PlanetTile.Invalid);
-            if (home == null || !home.Spawned || home.Faction != f || RecentlyEnded(comp, home.ID)) return;
+            if (home == null || !home.Spawned || home.Faction != f || RecentlyEnded(comp, home.ID)) return FeudOutcome.None;
+            // A third oath on one colonist is noise: refused while this many already hunt them.
+            if (comp.figures.Count(a => a.FeudOpen && a.Alive && a.nemesis == slayer) >= MaxAvengersPerNemesis) return FeudOutcome.None;
             Pawn heir = MakeHeir(fallen, f, out bool child);
-            if (heir == null) return;
+            if (heir == null) return FeudOutcome.None;
             Figure avenger = Figures.Register(heir, FigureRole.Warlord, home);
-            if (avenger == null) return;
+            if (avenger == null) return FeudOutcome.None;
             avenger.nemesis = slayer;
             avenger.nemesisName = slayer.Name?.ToStringShort ?? slayer.LabelShort;
             avenger.avenges = fallen.name;
@@ -65,6 +71,7 @@ namespace LivingWorld
             ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(avenger.name.Named("NAME"), (child ? "LW_Feud_Child" : "LW_Feud_Comrade").Translate().Named("REL"),
                 fallen.name.Named("FALLEN"), avenger.nemesisName.Named("SLAYER"), home.Label.Named("HOME")).Resolve(), f, Faction.OfPlayer, home);
             Figures.AddDeed(avenger, e);
+            return FeudOutcome.Swore;
         }
 
         /// <summary>The faction's nearest town to the tile that has not just ended a feud with the colony.</summary>
@@ -153,20 +160,22 @@ namespace LivingWorld
                 StatAvenged++;
                 ChronicleEventDef def = LWChronicleDefOf.LW_FeudAvenged;
                 bool byHand = killer == f.pawn;
+                // The killer's marching kind is not recorded at death: the wording never claims a band the evidence lacks.
                 ChronicleEntry e = comp.chronicle.Record(def, def.text.Formatted(f.name.Named("NAME"), (f.avenges ?? "?").Named("FALLEN"), f.nemesisName.Named("SLAYER"),
-                    (byHand ? "LW_Feud_ByHand" : "LW_Feud_ByBand").Translate(f.pawn.Named("PAWN")).Named("HOW")).Resolve(), comp.FactionById(f.factionId), Faction.OfPlayer,
+                    (byHand ? "LW_Feud_ByHand" : "LW_Feud_ByFaction").Translate(f.pawn.Named("PAWN")).Named("HOW")).Resolve(), comp.FactionById(f.factionId), Faction.OfPlayer,
                     LivingWorldComponent.WorldObjectById(f.homeId));
                 Figures.AddDeed(f, e);
                 Close(comp, f, null);
             }
         }
 
-        /// <summary>The avenger leads a war band onto the colony's map: they hunt the slayer there.</summary>
-        public static void Notify_AvengerArrived(Figure f, Lord lord)
+        /// <summary>The avenger leads a war band onto the colony's map: they hunt the slayer there. True when the colony was told.</summary>
+        public static bool Notify_AvengerArrived(Figure f, Lord lord)
         {
-            if (!Revenge.Live || !ValidOath(LivingWorldComponent.Instance, f) || f.nemesis.MapHeld != lord.Map) return;
+            if (!Revenge.Live || !ValidOath(LivingWorldComponent.Instance, f) || f.nemesis.MapHeld != lord.Map) return false;
             Hunters[f.pawn] = f.nemesis;
-            Messages.Message("LW_FeudArrived".Translate(f.pawn.Named("PAWN"), f.nemesisName.Named("SLAYER")), new LookTargets(f.pawn, f.nemesis), MessageTypeDefOf.ThreatBig);
+            MessageLines.Send("LW_FeudArrived".Translate(f.pawn.Named("PAWN"), f.nemesisName.Named("SLAYER")), new LookTargets(f.pawn, f.nemesis), MessageTypeDefOf.ThreatBig);
+            return true;
         }
 
         internal static bool ValidOath(LivingWorldComponent comp, Figure f) =>
@@ -232,7 +241,7 @@ namespace LivingWorld
             return names;
         }
 
-        /// <summary>Daily: feuds whose slayer is gone lapse; an open feud brings the avenger back now and then.</summary>
+        /// <summary>Daily: feuds whose slayer is gone lapse; an open feud brings the avenger back now and then, once the raid would be big enough to lead.</summary>
         public static void DailyCheck(LivingWorldComponent comp)
         {
             int now = Find.TickManager.TicksGame;
@@ -244,7 +253,10 @@ namespace LivingWorld
                 Faction fac = comp.FactionById(f.factionId);
                 if (f.feudReturns >= MaxReturns || now - f.swornTick < GenDate.TicksPerDay * ReturnDays * (f.feudReturns + 1)) continue;
                 if (!fac.HostileTo(Faction.OfPlayer)) continue;
-                if (Revenge.Schedule(fac, f.homeId, f.deeds.Count > 0 ? f.deeds[0] : -1, f.id)) f.feudReturns++;
+                if (!Revenge.WarlordSized(fac)) continue; // a warlord does not ride with a handful: they wait
+                if (!Revenge.Schedule(fac, f.homeId, f.deeds.Count > 0 ? f.deeds[0] : -1, f.id)) continue;
+                f.swornTick = now - GenDate.TicksPerDay * ReturnDays * (f.feudReturns + 1); // after a long wait the next return still keeps its distance
+                f.feudReturns++;
             }
         }
 
@@ -276,7 +288,8 @@ namespace LivingWorld
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Pawn by = dinfo?.Instigator as Pawn;
             if (Figures.Of(p) is Figure f) f.downedBy = by != null && IsColonist(by) ? by : null; // this incapacitation's, not an old one's
-            if (p.Faction != Faction.OfPlayer || by?.Faction == null) return;
+            // Pawns generated with the world can be downed by an old injury before the player faction exists.
+            if (Faction.OfPlayerSilentFail is not { } player || p.Faction != player || by?.Faction == null) return;
             foreach (Figure a in comp.figures)
                 if (a.nemesis == p && a.FeudOpen && by.Faction.loadID == a.factionId) a.nemesisDownedTick = Find.TickManager.TicksGame;
         }
@@ -286,7 +299,7 @@ namespace LivingWorld
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (Figures.Of(p) is Figure f) f.downedBy = null;
-            if (p.Faction != Faction.OfPlayer) return;
+            if (Faction.OfPlayerSilentFail is not { } player || p.Faction != player) return;
             foreach (Figure a in comp.figures)
                 if (a.nemesis == p) a.nemesisDownedTick = -1;
         }

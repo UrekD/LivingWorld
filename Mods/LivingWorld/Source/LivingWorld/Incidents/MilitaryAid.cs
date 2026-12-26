@@ -647,7 +647,7 @@ namespace LivingWorld
             if (plan.state == AidState.NotApplicable) return true;
             if (plan.state == AidState.Refused)
             {
-                Messages.Message(plan.reason, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(plan.reason, MessageTypeDefOf.RejectInput, historical: false);
                 MilitaryAid.LastRefusal = plan.reason;
                 MilitaryAid.StatRefused++;
                 return false;

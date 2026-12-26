@@ -119,6 +119,55 @@ namespace LivingWorld
             Patch_PawnGenerator_TownFaith.Applied = 0;
         }
 
+        /// <summary>The past holds faiths and none of them exists any more: the classic mode was chosen on the ideoligion page and left again,
+        /// and the game made new ideoligions for every faction.</summary>
+        internal static bool AllGone(LivingWorldComponent comp)
+        {
+            resolveDay = int.MinValue; // the day's table still has the deleted ones
+            bool any = false;
+            foreach (Settlement town in Find.WorldObjects.Settlements)
+                if (Lives(town.GetComponent<CompSettlementLife>()?.faithKeys, ref any)) return false;
+            foreach (FactionState fs in comp.factionStates)
+                if (Lives(fs.faithKeys, ref any)) return false;
+            return any;
+        }
+
+        private static bool Lives(List<string> keys, ref bool any)
+        {
+            if (keys == null) return false;
+            any |= keys.Count > 0;
+            return keys.Exists(key => IsResolved(key));
+        }
+
+        /// <summary>The player chose the classic mode after a history had run on the site page: the game gave every faction one
+        /// ideoligion and deleted the others (<see cref="AllGone"/>: also when the mode was left again), so the towns' mixes, the factions'
+        /// marks and the tales of those faiths go, as if the faith part had never run.</summary>
+        internal static void ForgetHistory(LivingWorldComponent comp)
+        {
+            foreach (Settlement town in Find.WorldObjects.Settlements)
+            {
+                CompSettlementLife s = town.GetComponent<CompSettlementLife>();
+                if (s == null) continue;
+                s.faithKeys = null;
+                s.faithShares = null;
+                s.faithMajority = null;
+                s.faithTradeUsed = 0f;
+            }
+            foreach (FactionState fs in comp.factionStates)
+            {
+                fs.faithKeys = null;
+                fs.faithShares = null;
+                fs.addedMinors.Clear();
+                fs.minorDropStreak.Clear();
+                fs.colonyHeldMinors.Clear();
+            }
+            var tales = new List<int>();
+            foreach (ChronicleEntry e in comp.chronicle.entries)
+                if (e.def == LWChronicleDefOf.LW_FaithTookRoot || e.def == LWChronicleDefOf.LW_FaithTolerated) tales.Add(e.id);
+            comp.chronicle.RemoveEntries(tales);
+            ResetStatics(); // the caches hold deleted ideoligions
+        }
+
         private static void ClearCaches()
         {
             diversityLevel.Clear();
@@ -205,7 +254,7 @@ namespace LivingWorld
         }
 
         /// <summary>The colony holds the faith (as its primary or one of its minors): vanilla's goodwill situations read it, so an NPC faction never takes it up.</summary>
-        public static bool PlayerHolds(Ideo ideo) => ideo != null && (Faction.OfPlayerSilentFail?.ideos is { } tracker && tracker.Has(ideo) || TestPlayerHolds?.Invoke(ideo) == true);
+        public static bool PlayerHolds(Ideo ideo) => ideo != null && !HistoryPeople.InDay /* the past does not know the colony */ && (Faction.OfPlayerSilentFail?.ideos is { } tracker && tracker.Has(ideo) || TestPlayerHolds?.Invoke(ideo) == true);
 
         /// <summary>Tests only: faiths the colony holds besides the ones it really does (no colonists needed). Null in play, and restored by the test that sets it.</summary>
         internal static Func<Ideo, bool> TestPlayerHolds;

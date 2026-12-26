@@ -170,6 +170,7 @@ namespace LivingWorld
             e.id = owner.NextId();
             entries.Add(e);
             Revision++;
+            if (history) WorldHistory.ReplayRecord(e);
             if (history) followScannedId = e.id; // the past is never scanned for follow letters
             if (def.importance == ChronicleImportance.Minor)
             {
@@ -196,13 +197,13 @@ namespace LivingWorld
             return ownLetter && e.def.letterDef != null;
         }
 
-        private void Announce(ChronicleEntry e)
+        internal void Announce(ChronicleEntry e)
         {
             LetterPolicy policy = LivingWorldMod.Settings.letterPolicy;
             if (policy == LetterPolicy.Off) return;
             if (GetsOwnLetter(e, policy))
             {
-                Find.LetterStack.ReceiveLetter(e.def.LabelCap, e.text, e.def.letterDef, new LookTargets(e.Target));
+                Find.LetterStack.ReceiveLetter(e.def.LabelCap, Roots.Display(e), e.def.letterDef, new LookTargets(e.Target));
                 return;
             }
             if (e.def.importance >= ChronicleImportance.Notable) pendingDigest.Add(e.id);
@@ -248,7 +249,7 @@ namespace LivingWorld
                 if (followLettersToday >= Tuning.T.followLettersPerDay) continue; // the digest has it (a silent entry: the chronicle tab)
                 followLettersToday++;
                 if (queued >= 0) pendingDigest.RemoveAt(queued);
-                Find.LetterStack.ReceiveLetter("LW_FollowLetterLabel".Translate(key.label), e.text, e.def.letterDef ?? LetterDefOf.NeutralEvent, new LookTargets(e.Target));
+                Find.LetterStack.ReceiveLetter("LW_FollowLetterLabel".Translate(key.label), Roots.Display(e), e.def.letterDef ?? LetterDefOf.NeutralEvent, new LookTargets(e.Target));
             }
             followCandidates.Clear();
         }
@@ -302,7 +303,7 @@ namespace LivingWorld
             for (int i = 0; i < rows.Count && i < max; i++)
             {
                 var (latest, plunders) = rows[i];
-                string line = latest.text;
+                string line = Roots.Display(latest);
                 if (latest.def == LWChronicleDefOf.LW_SettlementPlundered && latest.worldObjectId >= 0)
                 {
                     visiblePlunders.Add(latest);
@@ -343,7 +344,7 @@ namespace LivingWorld
                 return plunders == null ? latest.text : RepeatedPlunderText(latest, plunders);
 
             fresh = true;
-            string line = "LW_DigestFreshRaid".Translate(latest.DateString.Named("DATE"), latest.text.Named("REPORT")).Resolve();
+            string line = "LW_DigestFreshRaid".Translate(latest.DateString.Named("DATE"), Roots.Display(latest).Named("REPORT")).Resolve();
             if (plunders != null) line += "\n" + RepeatedPlunderText(latest, plunders, withFreshReport: true);
             return line + "\n" + "LW_DigestPreviouslyReported".Translate(previous.DateStringAt(report.issuedAbs)).Resolve();
         }
@@ -407,7 +408,7 @@ namespace LivingWorld
                     summary = "LW_DigestPlunders".Translate(town, number, date).Resolve();
             }
 
-            return reports.Count == 0 ? summary : summary + "\n" + string.Join("\n", reports.Select(e => e.text));
+            return reports.Count == 0 ? summary : summary + "\n" + string.Join("\n", reports.Select(Roots.Display));
         }
 
         private static string PlunderFrequency(int count) => count switch
@@ -499,6 +500,26 @@ namespace LivingWorld
             entries.RemoveAll(e => e.id > lastId);
             pendingDigest.RemoveAll(id => id > lastId);
             followCandidates.RemoveAll(id => id > lastId);
+            PrunePlunderReports();
+            Recount();
+            Revision++;
+        }
+
+        /// <summary>Moves every date by this many ticks (<see cref="LandingSettle"/>: the past goes to the landing's clock).</summary>
+        internal void MoveDates(int shift)
+        {
+            foreach (ChronicleEntry e in entries) e.ticksAbs += shift;
+            Revision++;
+        }
+
+        /// <summary>Takes back exactly these entries and nothing else; entries recorded after them stay.</summary>
+        internal void RemoveEntries(List<int> ids)
+        {
+            if (ids == null || ids.Count == 0) return;
+            var gone = new HashSet<int>(ids);
+            entries.RemoveAll(e => gone.Contains(e.id));
+            pendingDigest.RemoveAll(gone.Contains);
+            followCandidates.RemoveAll(gone.Contains);
             PrunePlunderReports();
             Recount();
             Revision++;

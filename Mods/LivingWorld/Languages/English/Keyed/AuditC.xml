@@ -2,5 +2,16 @@
 <LanguageData>
   <LW_Audit_Meals>Ten available meals are required.</LW_Audit_Meals>
   <LW_Audit_Room>Make room for the silver and try again.</LW_Audit_Room>
-  <LW_Audit_Moot>This offer has lapsed.</LW_Audit_Moot>
+  <LW_Audit_Moot>This no longer stands.</LW_Audit_Moot>
+  <LW_Moot_Because>This no longer stands: {REASON}.</LW_Moot_Because>
+  <LW_Moot_Colony>the colony it was meant for is no longer there</LW_Moot_Colony>
+  <LW_Moot_Town>the town behind it is gone or has changed hands</LW_Moot_Town>
+  <LW_Moot_Silver>they no longer have the silver</LW_Moot_Silver>
+  <LW_Moot_Hostile>{FACTION} have become your enemies</LW_Moot_Hostile>
+  <LW_Moot_Asker>{NAME} is no longer there to take it up</LW_Moot_Asker>
+  <LW_Moot_Target>the town you were to destroy is gone or has changed hands</LW_Moot_Target>
+  <LW_Moot_Requested>you have already been asked to destroy this town</LW_Moot_Requested>
+  <LW_Moot_Site>they can found no town near your colony now</LW_Moot_Site>
+  <LW_Moot_Prisoner>the prisoner is no longer yours to give</LW_Moot_Prisoner>
+  <LW_WorldPausedLabel>Living World has paused</LW_WorldPausedLabel>
 </LanguageData>

@@ -150,7 +150,7 @@ namespace LivingWorld
                 f.homeId = refuge?.ID ?? -1;
                 if (refuge == null) continue;
                 f.homeName = refuge.Label;
-                if (child != null) Messages.Message("LW_KinFled".Translate(f.pawn.Named("PARENT"), child.Named("CHILD"), s.Label.Named("HOME"), refuge.Label.Named("REFUGE")), child, MessageTypeDefOf.NeutralEvent);
+                if (child != null) MessageLines.Send("LW_KinFled".Translate(f.pawn.Named("PARENT"), child.Named("CHILD"), s.Label.Named("HOME"), refuge.Label.Named("REFUGE")), child, MessageTypeDefOf.NeutralEvent);
             }
         }
     }

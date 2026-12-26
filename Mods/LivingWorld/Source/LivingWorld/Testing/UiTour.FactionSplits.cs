@@ -28,6 +28,9 @@ public static partial class UiTour
     private static int splitCandidate, splitAltitude;
     private static bool splitSearchDone;
     private static float splitBestGap = float.MaxValue;
+    // Repaints and time a pair has been out of sight or not standing still, for the search and its log line.
+    private static int splitUnseen, splitUnsettled;
+    private static float splitUnseenSince;
 
     private static object SplitRng() => AccessTools.Method(typeof(SplitChecks), "RandomState").Invoke(null, null);
     private static void BeforeSplitRows(out object __state) => __state = ExpectsTraceRepaint(splitPanel) ? SplitRng() : null;
@@ -46,6 +49,7 @@ public static partial class UiTour
         var comp = LivingWorldComponent.Instance;
         var speed = Find.TickManager.CurTimeSpeed;
         var icons = Find.PlaySettings.showBasesExpandingIcons;
+        var importantIcons = Find.PlaySettings.showImportantExpandingIcons;
         var camera = Find.WorldCameraDriver;
         var rotation = camera.sphereRotation;
         var height = camera.altitude;
@@ -74,6 +78,7 @@ public static partial class UiTour
             page.focusedFaction = oldFocus;
             Page_Factions.pendingFocus = pending;
             Find.PlaySettings.showBasesExpandingIcons = icons;
+            Find.PlaySettings.showImportantExpandingIcons = importantIcons;
             camera.sphereRotation = rotation;
             camera.altitude = height;
             desired.SetValue(zoom);
@@ -119,11 +124,13 @@ public static partial class UiTour
         splitCandidate = splitAltitude = 0;
         splitSearchDone = false;
         splitBestGap = float.MaxValue;
+        splitUnseen = splitUnsettled = 0;
         if (splitParent.ExpandingIconColor == splitChild.ExpandingIconColor) throw new InvalidOperationException("same icon tint");
         if (world)
         {
             splitPanel = splitChild;
             Find.PlaySettings.showBasesExpandingIcons = true;
+            Find.PlaySettings.showImportantExpandingIcons = true;
             Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
             CameraJumper.TryShowWorld();
             Find.WorldSelector.ClearSelection();
@@ -188,27 +195,43 @@ public static partial class UiTour
     private static void SplitIconsPainted()
     {
         if (!ExpectsTraceRepaint(splitPanel) || !DebugViewSettings.drawWorldObjects || splitSearchDone) return;
-        bool Visible(Settlement town, out Rect box)
+        string Hidden(Settlement town, out Rect box)
         {
             box = ExpandableWorldObjectsUtility.ExpandedIconScreenRect(town);
-            return ExpandableWorldObjectsUtility.IsExpanded(town) && !town.HiddenBehindTerrainNow()
-                && box.xMin > 0 && box.yMin > 0 && box.xMax < UI.screenWidth && box.yMax < UI.screenHeight - 60;
+            if (!ExpandableWorldObjectsUtility.IsExpanded(town)) return $"{town.Label} has no expanded icon (altitude {Find.WorldCameraDriver.altitude:F0}, zoom {Find.WorldCameraDriver.CurrentZoom})";
+            if (town.HiddenBehindTerrainNow()) return $"{town.Label} is behind the planet";
+            return box.xMin > 0 && box.yMin > 0 && box.xMax < UI.screenWidth && box.yMax < UI.screenHeight - 60 ? null : $"{town.Label} is off the screen at {box}";
         }
         string force = Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_FORCE_ICON_OVERLAP");
-        if (!Visible(splitParent, out var a) || !Visible(splitChild, out var b)) { lastIcons = default; return; }
+        string hidden = Hidden(splitParent, out var a);
+        string childHidden = Hidden(splitChild, out var b);
+        hidden ??= childHidden;
+        if (hidden != null)
+        {
+            lastIcons = default;
+            if (splitUnseen++ == 0) splitUnseenSince = Time.realtimeSinceStartup;
+            // The icons fade in after a jump; a pair still out of sight after that never comes by waiting.
+            if (splitUnseen >= 30 && Time.realtimeSinceStartup - splitUnseenSince > 4f) SplitIconsSearchAdvance(hidden);
+            return;
+        }
+        splitUnseen = 0;
         // Negative gap = the two icon boxes overlap on both axes, exactly what Rect.Overlaps reports.
         float gap = Mathf.Max(a.xMin - b.xMax, b.xMin - a.xMax, a.yMin - b.yMax, b.yMin - a.yMax);
         splitBestGap = Mathf.Min(splitBestGap, gap);
         // Test-only knobs: =2 counts every pair as overlapping (proves the bound fails loudly); =1 counts only the
-        // first configuration (the search must climb out of one overlap), so the forced overlap needs no world surgery.
+        // first configuration (the search climbs out of one overlap), so the forced overlap needs no world surgery.
         if (gap < 0 || force == "2" || (force == "1" && splitCandidate == 0 && splitAltitude == 0))
         {
             SplitIconsSearchAdvance(gap < 0 ? $"icons overlap by {-gap:F0}px" : "forced overlap (test knob)");
             return;
         }
-        if (lastIcons.parent == a && lastIcons.child == b)
+        // The camera re-derives its rotation every frame, so a still picture moves by fractions of a pixel: never compare exactly.
+        bool Still(Rect was, Rect now) => was.width > 0f && (was.center - now.center).sqrMagnitude < 1f;
+        if (!Still(lastIcons.parent, a) || !Still(lastIcons.child, b)) splitUnsettled++;
+        else
         {
             splitSearchDone = true;
+            Log.Message($"[LivingWorld:splits] icons apart by {gap:F0}px, moved {(lastIcons.parent.center - a.center).magnitude:G3}px in the last frame, unsettled frames {splitUnsettled}, parent {splitParent.Label}, altitude {SplitAltitudes[splitAltitude]:F0}");
             TraceRepaint(splitPanel, new[] { splitParent.Label, splitChild.Label });
         }
         lastIcons = (a, b);
@@ -223,12 +246,16 @@ public static partial class UiTour
         else if (splitAltitude < SplitAltitudes.Length - 1) { splitAltitude++; splitCandidate = 0; }
         else
         {
+            // No configuration separates the pair at any legal altitude: the step fails loudly through the outer repaint
+            // timeout, which names this pending reason instead of masking it with a generic repaint complaint.
             splitSearchDone = true;
             DeclareTourStepGrace(RepaintTimeout,
                 $"split-world-icons: no separated parent/child icons (parents {string.Join(", ", splitCandidates.Select(t => t.Label))}; altitudes {string.Join("/", SplitAltitudes.Select(a => a.ToString("F0")))}; best gap {(splitBestGap == float.MaxValue ? float.NaN : splitBestGap):F0}px; last {why})");
             nextAt = Time.realtimeSinceStartup; // the outer repaint timeout names the pending reason on the next tick
             return;
         }
+        splitUnseen = splitUnsettled = 0;
+        nextAt = Time.realtimeSinceStartup + RepaintTimeout; // each pair gets its time: the search is finite
         splitParent = splitCandidates[splitCandidate];
         var camera = Find.WorldCameraDriver;
         var desired = Traverse.Create(camera).Field("desiredAltitude");

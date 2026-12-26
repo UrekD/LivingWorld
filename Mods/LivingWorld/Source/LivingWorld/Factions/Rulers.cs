@@ -38,7 +38,7 @@ namespace LivingWorld
                 fs.houseGenerations++;
                 return;
             }
-            if (own != null && !knownBefore && Renameable(leader) && Rand.Chance(0.65f))
+            if (own != null && !knownBefore && Renameable(leader, SimClock.InHistory && !Tuning.Inert) && Rand.Chance(0.65f))
             {
                 // A nickname that was the old surname follows the new one; a distinct nickname stays.
                 string nick = nt.Nick == nt.Last ? fs.house : nt.Nick == nt.First ? null : nt.Nick;
@@ -72,7 +72,10 @@ namespace LivingWorld
         }
 
         /// <summary>A ruler history or age may kill: a world pawn living quietly off-map that nobody at the colony knows (no kin or figure among them, no quest, not held, not in a caravan).</summary>
-        internal static bool Mortal(Pawn p) => p != null && !p.Dead && Renameable(p) && !p.IsPrisonerOfColony && !p.IsCaravanMember();
+        internal static bool Mortal(Pawn p) => Mortal(p, SimClock.InHistory && !Tuning.Inert);
+
+        /// <param name="history">Judged for the history before the landing, where kin who only stand on the map do not count (see <see cref="Knows"/>).</param>
+        internal static bool Mortal(Pawn p, bool history) => p != null && !p.Dead && Renameable(p, history) && !p.IsPrisonerOfColony && !p.IsCaravanMember();
 
         /// <summary>The yearly chance of dying at this age in years: none below <c>rulerDeathMinAge</c>, then Gompertz through the chance at 55 and at 80 (0 there = rulers do not die of age).</summary>
         internal static float DeathHazard(float years)
@@ -130,6 +133,7 @@ namespace LivingWorld
             if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"die {f.loadID} killed");
             Find.WorldPawns.ForcefullyKeptPawns.Remove(leader);
             f.TryGenerateNewLeader();
+            HistoryPeople.Notify_RulerMade(f);
             if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"die {f.loadID} heir {f.leader?.Name?.ToStringFull} pool {Find.WorldPawns.AllPawnsAlive.Count}");
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerDied;
             comp.chronicle.Record(def, def.text.Formatted(name.Named("NAME"), title.Named("TITLE"), f.Name.Named("FACTION"), years.Named("AGE"),
@@ -151,7 +155,7 @@ namespace LivingWorld
             {
                 Pawn leader = fs.faction?.leader;
                 if (leader == null || leader.Dead || fs.rulerAgeDays < 0 || fs.rulerAgeAnchorTick == FactionState.Never) continue;
-                if (fs.faction.defeated || !Mortal(leader))
+                if (fs.faction.defeated || !Mortal(leader, history: true)) // the clock is live again, the question is history's
                 {
                     fs.rulerAgeDays = -1; // the pawn's own age stays: read again from it when it is next needed
                     fs.rulerAgeAnchorTick = FactionState.Never;
@@ -173,7 +177,7 @@ namespace LivingWorld
         }
 
         /// <summary>A world pawn nobody at the colony knows: not on a map, in no quest, with no family among the colony's people or known figures.</summary>
-        private static bool Renameable(Pawn p)
+        private static bool Renameable(Pawn p, bool history)
         {
             if (p.Spawned || !Find.WorldPawns.Contains(p) || Figures.Of(p) != null || Find.QuestManager.IsReservedByAnyQuest(p)
                 || PawnUtility.EverBeenColonistOrTameAnimal(p) || PawnUtility.EverBeenQuestLodger(p)) return false;
@@ -181,13 +185,19 @@ namespace LivingWorld
             {
                 // Partners too (FamilyByBlood leaves out a colonist's spouse or lover).
                 foreach (DirectPawnRelation r in p.relations.DirectRelations)
-                    if (r.otherPawn != null && (r.otherPawn.IsColonist || r.otherPawn.IsPrisonerOfColony || r.otherPawn.Spawned || Figures.Of(r.otherPawn) != null)) return false;
+                    if (r.otherPawn != null && Knows(r.otherPawn, history)) return false;
                 foreach (Pawn kin in p.relations.FamilyByBlood)
                     // Not everSeenByPlayer: vanilla sets it on every faction leader, and heirs are often kin of former ones.
-                    if (kin != null && (kin.IsColonist || kin.IsPrisonerOfColony || kin.Spawned || Figures.Of(kin) != null)) return false;
+                    if (kin != null && Knows(kin, history)) return false;
             }
             return true;
         }
+
+        /// <summary>
+        /// This relative ties a ruler to the colony: a colonist, a prisoner, a known figure, and in play anyone on a map. Not in history: who stands on the map before the landing
+        /// (an ancient in a casket, a wanderer) differs from run to run of one seed, and would decide which rulers may die.
+        /// </summary>
+        private static bool Knows(Pawn kin, bool history) => kin.IsColonist || kin.IsPrisonerOfColony || (kin.Spawned && !history) || Figures.Of(kin) != null;
 
         /// <summary>", of House Vane (3rd of the line)"; the founder is "founder of House Vane".</summary>
         public static string HouseLabel(FactionState fs) => fs.house == null ? ""
@@ -224,6 +234,53 @@ namespace LivingWorld
             fs.lastLeaderName = f.leader.Name?.ToStringFull;
             Succeed(fs, f.leader, succession: false);
             Notify_Leader(comp, fs, f.leader, succession: false);
+        }
+
+        /// <summary>
+        /// After a load: a faction whose ruler is gone from the save (their pawn was destroyed, so the reference was saved as none) gets one
+        /// through vanilla's pick. Nothing happened in the world: no letter, no succession, no new house to tell. Only a faction that had a
+        /// ruler here: one that never had may be another mod's, without a leader on purpose.
+        /// </summary>
+        internal static void RepairMissingLeaders(LivingWorldComponent comp)
+        {
+            if (!LivingWorldStartup.SimulationReady || SimClock.InHistory || !comp.historyDone || comp.historyFailed) return;
+            for (int i = 0; i < comp.factionStates.Count; i++) // by index: making a pawn may add a state
+            {
+                FactionState fs = comp.factionStates[i];
+                Faction f = fs?.faction;
+                if (f == null || f.leader != null || f.defeated || fs.rulerThingId < 0 || !FactionState.IsSimulated(f)) continue;
+                string house = fs.house;
+                fs.house = null; // keeps Patch_Faction_TryGenerateNewLeader_Houses out: it would make this a succession
+                // Seeded: the same save gives the same leader, and the load leaves the shared stream where it was.
+                Rand.PushState(Gen.HashCombineInt(f.loadID * 7919 + f.randomKey, Gen.HashCombineInt(fs.rulerThingId, Find.TickManager.TicksGame)));
+                try
+                {
+                    f.TryGenerateNewLeader();
+                }
+                catch (System.Exception e)
+                {
+                    LWLog.Warning($"no new leader for {f.Name}: {e}");
+                }
+                finally
+                {
+                    Rand.PopState();
+                }
+                if (f.leader == null)
+                {
+                    fs.house = house;
+                    LWLog.Message($"{f.Name} has no leader in this save, and none could be made");
+                    continue;
+                }
+                // The daily check takes the newcomer for a ruler seen for the first time: a temperament and a goal, no succession entry.
+                fs.lastLeaderThingId = f.leader.thingIDNumber;
+                fs.lastLeaderName = f.leader.Name?.ToStringFull;
+                fs.pendingNewHouse = false;
+                fs.pendingOldHouse = null;
+                fs.pendingOldGenerations = 0;
+                fs.pendingOutgoing = fs.pendingIncoming = null;
+                Succeed(fs, f.leader, succession: false);
+                LWLog.Message($"{f.Name} had no leader in this save: {fs.lastLeaderName ?? f.leader.LabelShort} leads it now");
+            }
         }
 
         private static bool InvolvesPlayer(FactionState fs) => fs.goalTargetId == Faction.OfPlayer.loadID;

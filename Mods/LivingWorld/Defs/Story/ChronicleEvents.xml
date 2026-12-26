@@ -39,6 +39,14 @@
     <importance>Notable</importance>
     <text>A war band of {FACTION} marched out of {ORIGIN} against {COLONY}.</text>
   </LivingWorld.ChronicleEventDef>
+  <!-- The march of a raid below the war-band bar (truth rule: it is not a war band). -->
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_RaidingPartyMarches</defName>
+    <label>raiding party marches</label>
+    <category>War</category>
+    <importance>Notable</importance>
+    <text>A raiding party of {FACTION} set out from {ORIGIN} against {COLONY}.</text>
+  </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_RaidEnded</defName>
     <label>raid ended</label>
@@ -194,6 +202,20 @@
     <category>Player</category>
     <importance>Notable</importance>
     <text>{CARAVAN} met a war band of {FACTION} from {ORIGIN} on the road.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_RaidingPartyIntercepted</defName>
+    <label>raiding party intercepted</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{CARAVAN} met a raiding party of {FACTION} from {ORIGIN} on the road.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ArmedPartyIntercepted</defName>
+    <label>armed party intercepted</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{CARAVAN} met an armed party of {FACTION} from {ORIGIN} on the road.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_AidDelivered</defName>
@@ -409,10 +431,10 @@
 
   <LivingWorld.ChronicleEventDef>
     <defName>LW_CommissionDelivered</defName>
-    <label>commission delivered</label>
+    <label>order delivered</label>
     <category>Player</category>
     <importance>Minor</importance>
-    <text>{COLONY} delivered {COUNT} {THING} that {NAME} had ordered for {HOME}.</text>
+    <text>{COLONY} delivered {COUNT} {THING} to {HOME}, as agreed with {NAME}.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -654,14 +676,13 @@
     <category>People</category>
     <importance>Notable</importance>
     <letterDef>ThreatSmall</letterDef>
-    <text>{NAME}, {REL} of {FALLEN}, has sworn to kill {SLAYER} and now leads the war bands of {HOME}.</text>
+    <text>{SLAYER} killed {FALLEN}. {NAME}, {REL} of the fallen, has sworn to kill {SLAYER} and now leads the war bands of {HOME}. {NAME} may come with a raid. The feud ends if {NAME} dies or is captured.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_FeudAvenged</defName>
     <label>blood feud avenged</label>
     <category>People</category>
     <importance>Major</importance>
-    <letterDef>NegativeEvent</letterDef>
     <text>{NAME} has avenged {FALLEN}: {SLAYER} is dead, {HOW}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
@@ -669,7 +690,6 @@
     <label>blood feud ended</label>
     <category>People</category>
     <importance>Notable</importance>
-    <letterDef>PositiveEvent</letterDef>
     <text>{SLAYER} slew {NAME}, who had sworn to avenge {FALLEN}. The blood feud with {HOME} is over.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
@@ -677,7 +697,6 @@
     <label>blood feud broken</label>
     <category>People</category>
     <importance>Notable</importance>
-    <letterDef>PositiveEvent</letterDef>
     <text>{NAME}, sworn to avenge {FALLEN}, is in the hands of {COLONY}. The blood feud with {HOME} is over.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>

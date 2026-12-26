@@ -18,28 +18,26 @@ Fortress. Factions, settlements and people keep living, trading, fighting and ch
 storyteller sends you comes from that world, and what you do feeds back into it. Requires
 [Harmony](https://github.com/pardeike/HarmonyRimWorld).
 
-## What's new in v0.5.0
+## What's new in 0.8
 
-- Factions and wars got deeper: a faction's card (*Profile*) shows its origin, rulers, foremost enemy and largest
-  town; *Focus* on a Wars row steps through one war's events in order; and wars say why (a grudge carries the
-  town it plundered).
-- Groups on the move: relation marks beside the group (three switchable styles) replace the coloured ring outline
-  and follow it smoothly; groups sharing a tile are counted and can be cycled one by one; legends move and resize;
-  *Map detail* is reachable from the world-map overlay menu.
-- Frontier expeditions (experimental, **off by default**): prosperous factions scout far land and send settler
-  columns to found towns.
-- A selected road stretch shows who still maintains it; the mod settings are searchable, and a row explains when
-  a feature is unavailable.
-- Fixed: tiny early raids no longer crown warlords (a band needs 3+ fighters and enough raid points); fighter
-  requests say how many days the colonist will be away; Living World active twice is caught with a warning;
-  Empire Refactored colonies are left alone. Trades with visiting merchants build friendships.
-- 41 new icons for town commands, the overlay menu and the movement legend.
+Everything since 0.5.2. Saves from 0.5 load as they are. The full list is in the [changelog](CHANGELOG.md).
+
+- **A world with a past.** A new world lives through 30 years before you land (it was two), and you watch its
+  borders move on the world map while you choose a landing site.
+- **Wars are remembered.** A war can earn a name, the news of its end says which towns fell, and the Region page opens
+  with the state of the world.
+- **People you know.** A faction's card lists the merchants, warlords and travellers you know from it, and news
+  about a town names the colonists who come from there.
+- **Deals and packing.** Offer goods to a named merchant at a fixed price. The Form Caravan window counts the
+  goods you have that the chosen town pays well for.
+- **Clearer map and pages.** Small raids march as raiding parties. News has three counted filters, a town's tab
+  folds, settings open menus, and a **Glossary** button explains the mod's numbers.
 
 ## Screenshots
 
 These screenshots show Living World v0.5 in test worlds with Development mode off (the breakaway world
-icons are still from v0.3).
-Some events and offers were staged for the tour. Select an image to see it at full size.
+icons are still from v0.3). Pages that 0.8 changed (news filters, the Region page, a town's tab, the legends
+filters) look different now. Some events and offers were staged for the tour. Select an image for full size.
 
 | | |
 |---|---|
@@ -69,8 +67,8 @@ Some events and offers were staged for the tour. Select an image to see it at fu
 | Reserving a merchant's goods | Ransom or peace for a warlord |
 | ![Handing over a commission](docs/screenshots/commission-handover.png) | ![Merchants held outside](docs/screenshots/arrival-hold.png) |
 | Delivering to the merchant's town | An arrival held outside the colony |
-| ![Offer letter with Sell them now](docs/screenshots/commission-sell-now-letter.png) | ![Sell the order on the merchant](docs/screenshots/commission-sell-now-merchant.png) |
-| Selling an order's goods on the spot | The merchant's Sell the order command |
+| ![Offer letter with Sell them now](docs/screenshots/commission-sell-now-letter.png) | ![Sell the agreed goods to the merchant](docs/screenshots/commission-sell-now-merchant.png) |
+| Selling an order's goods on the spot | The merchant's command to sell the agreed goods |
 | ![Sending a colonist abroad](docs/screenshots/abroad-menu.png) | ![Called home](docs/screenshots/call-home.png) |
 | A teaching trip | A colonist's home calls for help |
 | ![A price on a warlord](docs/screenshots/bounty-letter.png) | ![Asking a held town for goods](docs/screenshots/tribute-goods.png) |
@@ -131,6 +129,8 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   grow closer, wars are declared for reasons, allies join in, envoys carry peace offers and alliances.
 - **Wars:** war bands march on enemy settlements and plunder, conquer or (rarely) raze them. Factions can be wiped
   out. Occupied towns resent their masters and may rise up. Big factions can split, and rebels found a new faction.
+  A war in which a town changed hands, or that lasted three years or more, gets a name. The news of its end says
+  which towns fell and how long it lasted. A war that never fought a battle ends in peace after 30 days.
 - **Fight in their wars.** With *Sieges and relief* on, a hostile band marching on a nonhostile town can trigger
   an alert. Follow a town or faction to hear about it at any distance. A followed town also remembers robberies
   near your colony over the last seven days (experimental, off by default — *Robbery reports on followed towns*
@@ -160,19 +160,17 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   **Expansionist** factions look farther afield and **Migrants** try to move outward from their birthplace.
   Without a known birthplace they look outward from the sending town. These tendencies are easiest to see in
   generated history and long games. Older breakaways can gain a disposition from surviving birth records.
-  Their colour changes only if it closely resembles a known former ruler's. In six unattended 60-day games,
-  no breakaway formed or sent settlers. In one 300-year generated history, 78 breakaways formed and together
-  founded 454 settlements.
-- **History before you land.** A new world can live through 0 to 100 years before landing (default 2).
-  Developer mode lets you enter up to 550 years. Generation can take several minutes.
-  Generating 100 years takes about a minute, longer on large worlds. Adding Living World to a save where
-  you've already landed skips prehistory, even on day one.
-  Rulers age and die and heirs succeed them. The yearly chance of death starts at 45 and rises with age.
-  Prehistory spares rulers with ties to your colonists or a quest.
-  Each faction kind can require zero, one or several survivors.
-  Permanent enemies are protected. Former clients are exempt from the minimum for their kind. During prehistory,
-  a grace period and a world minimum also protect last towns. A fallen people may return if a town rises against
-  its conquerors.
+  Their colour changes only if it closely resembles a known former ruler's.
+- **History before you land.** A new world lives through 0 to 100 years before landing (default 30), so it
+  starts with ruins, named wars, fallen peoples and rulers in the second generation. The same seed with the same
+  settings gives the same history. It is generated while you choose the landing site: the borders change on the
+  world map, then a time-lapse replays the recorded events until you press **Skip**. A hundred years take about
+  a minute, longer on large worlds; developer mode allows up to 550. Adding Living World to a save where you've
+  already landed skips prehistory, even on day one.
+  Rulers age and die and heirs succeed them; the yearly chance of death starts at 45 and rises with age.
+  Prehistory spares rulers with ties to your colonists or a quest. Each faction kind can require zero, one or
+  several survivors, permanent enemies are protected, and a grace period and a world minimum protect last towns
+  during prehistory. A fallen people may return if a town rises against its conquerors.
 - A faction that loses much of its land in a few years or its capital in a famine can collapse and learn slowly
   for a generation. Years of poverty wear away its learning. Overextension raises unrest, and a dominant faction
   can lose goodwill with others. Alliances still depend on diplomacy. The world has dark and golden ages.
@@ -202,14 +200,13 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   Colonists with family or roots in a town your colony attacks take it badly.
 
 **You can see it happen**
-- The [settings window](#settings) lists feature toggles alphabetically within each group, using
-  the names in your language.
 - Parties travel on the world map: merchants carrying goods between towns, war bands, envoys, settlers, travellers.
   Select a party to see its public destination, estimated travel time and cargo summary when available.
   Settler sites and camp missions stay private.
 - A **masked face** marks bandits on the road and in camp. Crossed swords mark other war bands, including
-  those sent to clear a camp. Tribute convoys carry a strongbox icon. A heart on a coffin marks kin collecting
-  a body, and a coffin with motion lines marks a hired courier.
+  those sent to clear a camp. The same swords, dimmed, mark a raiding party: a raid under 3 fighters or 300 raid
+  points, with its own letter and legend row. Tribute convoys carry a strongbox, kin collecting a body a heart on
+  a coffin, and a hired courier a coffin with motion lines.
 - **World traffic** defaults to **Busy**, including in older configurations without this setting. Quiet, Normal,
   Busy and Bustling scale peaceful launches by 0.5×, 1×, 2× and 3×. The factor multiplies merchant chances
   and scales the number of tries for traveller visits. Busy and Bustling also extend merchant reach by six
@@ -225,14 +222,15 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   automated coverage. Path searches have a time budget. Travel limits cover planned movement. Merchants may
   stop for eight hours each time they meet one of your caravans.
 - The **Chronicle** tab (book button) has the following pages:
-  - *News:* the world's history, with dates, filters and jump-to.
-  - *Region:* open matters by due time, with grouped actions kept together, then the landing anniversary recap
-    and followed or nearby news. The recap can be empty if no entries survive for the last completed year.
+  - *News:* the world's history, with dates, jump-to and three counted filters: Everything, Notable and
+    Involving you.
+  - *Region:* first the state of the world (hungry towns, the longest war by its name, peoples in a dark age),
+    then open matters by due time, the landing anniversary recap and followed or nearby news.
   - *Factions:* traits, leader, strength, treasury, enemies and the latest notable news. *Profile* (also in the header of *Diplomacy* and on a war's
-    names) opens the faction's card: its origin, its rulers, its foremost enemy and its wars, each fact with its date, and "not recorded" where the
-    chronicle has lost it. Wars on record are the active ones and those that ended within three years; the card says so.
-  - *Wars:* causes, battles and who's winning. A previous war can show its ending or just its end date.
-    Without a prior record, that line is omitted. Hover a war for its cause, its declaration date and what each side now holds against the other;
+    names) opens the faction's card: its origin, its rulers, its foremost enemy, its wars and the people you know from it, each fact with its date,
+    and "not recorded" where the chronicle has lost it. Its lines link the factions, towns and wars they name. Wars on record are the active ones
+    and those that ended within three years.
+  - *Wars:* names, causes, battles and who's winning. A previous war can show its ending or just its end date. Hover a war for its cause, its declaration date and what each side now holds against the other;
     a grudge war says why ("an old grudge against X (most recently, they plundered Y)").
   - *Settlements:* sortable table.
   - *Markets* shows local stock pressure. *Routes* estimates relative prices, profit and travel time from
@@ -249,20 +247,19 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   - **Movement** (*Groups on the move*) marks visible caravans, parties and flights. Dashes connect groups
     to known destinations. The legend counts groups by type. Open a type to jump to a group. In Development mode,
     the legend offers a separate *[DEBUG] Show internal movement* layer for intentions and pending records.
-    The ring outline shows your relation to the group's faction (green friendly, red hostile), a live siege keeps
-    its own rim, and a returning group flies a small pennant. A hostile merchant keeps its merchant icon; the ring
-    carries the hostility. The legend's key explains the symbols: stop marks by group kind, outbound and inbound
-    order, the trade ribbon and the old-battle mark. *Map detail* in the mod settings trims extra marks
-    or keeps only the marks around your colonies; the legend folds away when the list would not fit.
+    Relation marks show your relation to the group's faction (a friendly mark for you or a known ally, an enemy
+    mark for a known hostile; neutral, unknown and hidden owners get no mark), in three switchable styles; a
+    returning group flies a small pennant. The legend starts folded: the kind list stays visible, and a key button
+    on its title row shows the rest. [*Map detail*](#settings) trims extra marks.
   - *Borders* shows faction territory.
   - *War fronts* shows wartime borders, battles from the last 30 days and disclosed war band targets.
   - *Trade* shows busy trade links and merchants on the road.
   - *Prosperity* shades each town's land from destitute to thriving and marks famine.
   - *Shortage* covers all goods or one commodity.
   - With Ideology, *Faith of each town's land* shows local faiths.
-- World news comes as a periodic digest. It groups plunders of the same town, names the attackers and can mark
-  a fresh raid when a recent digest covered that town. Fresh raid rows can link to the dated report for a named
-  town while the Chronicle keeps it.
+- World news comes as a periodic digest. It groups plunders of the same town, names the attackers and marks a
+  new raid on a town it covered before; a raid row can link to the dated report while the Chronicle keeps it.
+  When a caravan comes home after five days or more, messages tell of up to two important events it missed.
 
 **The storyteller's events come from the world**
 - An ordinary walk-in raid may set out from a reachable hostile town when there's room. You receive its origin
@@ -274,20 +271,22 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   trips estimated at six hours or more.
 - **Military aid.** An ally can answer a call for help or send reinforcements from a nearby town. It sends
   at most three quarters of its garrison and keeps a reserve. Its strength recovers as survivors return.
-  Nearby tribal allies can come on foot. A held town's levy raises its unrest.
+  Nearby tribal allies can come on foot. Calling up fighters from a free town you hold raises its unrest.
 - **Request trader** can offer a choice of town. If the walking dispatch falls through, the request can
   return to the storyteller's queue.
 - **Recurring people.** A merchant you met may come back with another caravan from the same town.
   A warlord can lead another raid in person. Their death can weaken the town and provoke revenge.
 - **Markets.** With *Dynamic market prices* on, silver prices for goods the market tracks reflect local supply,
   fame and fairs. Honor is unaffected. The tooltip explains the adjustments. A town's *Living world* tab can
-  suggest what to bring or buy when prices stand out. A *Market receipt* after a qualifying trade shows up to
+  suggest what to bring or buy when prices stand out. In the Form Caravan window, once a town is the destination,
+  a line counts the goods you have that it pays well for; hover it for the goods. A *Market receipt* after a qualifying trade shows up to
   two stock changes, any aid progress and a button to show the market.
 - **Town memory:** the *Living world* tab remembers the last verified caravan exchange at the town. It can show
   changes in ownership or sack damage since the exchange and the latest surviving record of a later local change.
 - **Arms to the front.** Completed sales and gifts to a town at war can strengthen its defence by up to 20%.
   Supply at least 50 silver in weighted goods in one deal. Weapons count fully and medicine counts half.
-  The buyer's enemies who are still on speaking terms with you may take offence. The tooltip warns of the risk.
+  The buyer's enemies who are still on speaking terms with you may take offence; the tooltip warns of the risk.
+  The war then shows what became of the town you armed.
 - **Aid requests.** A town may ask for goods worth a stated market value by a local deadline.
   With *Dynamic market prices* on, completed sales and goodwill-earning gifts count through the deadline
   while the original faction still holds the town and remains nonhostile. Meeting the target earns fame.
@@ -376,7 +375,10 @@ Some events and offers were staged for the tour. Select an image to see it at fu
 - **Orders from merchants:** *Order from town…* by the trade search box lets you reserve surplus cloth, components
   or medicine from an eligible visiting merchant's town. The quote is fixed at a premium over the town benchmark.
   Pay if the merchant returns and you accept delivery. Orders lapse after 60 days (*Orders from visiting merchants*).
-- **Handovers at a town:** use *Hand over the order* when your caravan brings a valid order's goods to an eligible town.
+- **Offering goods to a merchant:** select a visiting merchant with a name and choose *Offer goods* to agree a fixed
+  price, set by the town's market, for goods your colony will make. The merchant buys them on a later visit, or your
+  caravan brings them to the town. One open deal per merchant; missing it costs a little standing in the town.
+- **Handovers at a town:** use *Hand over the goods* when your caravan brings the agreed goods to an eligible town.
   *Trade requests read the world* favours towns and goods with shortages. With it on, filling a qualifying vanilla
   request raises fame and restocks goods the town tracks.
 - **Visitors ask for help.** Visitors from a starving town may offer a fixed sum for ten meals. If fewer remain
@@ -390,12 +392,13 @@ Some events and offers were staged for the tour. Select an image to see it at fu
 - **Your deeds are remembered:** destroy a settlement and it goes into the chronicle. Its colonists grieve, and its
   faction swears revenge. Visitors bring news from their region.
 - **Blood feuds:** kill a warlord and their child (or a sworn comrade) may swear to kill the colonist who did it. The
-  avenger takes over that town's war bands, comes for the slayer, and returns while the feud stays open. Kill or
-  capture them to end it, or send an envoy with a blood price. The hunted colonist feels it until it's over.
+  avenger takes over that town's war bands and comes for the slayer once they can bring a proper war band, up to twice. Kill or
+  capture them to end it, or send an envoy with a blood price. The hunted colonist feels it until it's over, and
+  at most two avengers hunt any one colonist.
 - **Careers:** a merchant who keeps coming becomes a merchant prince with a heavier purse, and a warlord who keeps
   raiding becomes a dread warlord with bigger war bands. Old ones retire, and their grown child takes over.
-- **Ruling houses:** each faction is ruled by a house. Usually an heir carries the name on ("of House Vane, 3rd of the
-  line"). Sometimes a rival house seizes the rule, and a big faction may split over it, with the deposed house leading
+- **Ruling houses:** each faction is ruled by a house. Usually an heir carries the name on ("of House Vane (3rd of
+  the line)"). Sometimes a rival house seizes the rule, and a big faction may split over it, with the deposed house leading
   the breakaway.
 - **Rulers can fall:** when a faction's capital is taken, its ruler may die there, and a successor takes over.
 - **Legends:** the Chronicle's *Legends* page shows your colony's renown and each colonist's deeds (a warlord slain,
@@ -403,8 +406,8 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   towns on the world map, where *Records* shows the dated deed. *Export legends* writes the world's history to
   `<save data folder>/LivingWorld/Legends/` as a web page and a plain-text file: factions, wars, settlements,
   figures, your deeds and the chronicle year by year.
-- Each settlement has a *Living world* inspect tab on the world map: people, market, notable people and history.
-  The history quietly records recoveries from announced famines (the four newest dates per town).
+- Each settlement has a *Living world* inspect tab on the world map: three summary lines, then a *Market* and a
+  *History & people* group you open as needed. The history quietly records recoveries from announced famines (the four newest dates per town).
   The three newest dated road rows show stock units delivered between the town and the town at the other end of
   a road pair, counted apart from merchant arrivals observed there (experimental, off by default — *Dated road
   history rows* in the settings). Some deliveries happen without a travelling
@@ -423,8 +426,8 @@ Some events and offers were staged for the tour. Select an image to see it at fu
   may rise, going back to its old masters or breaking free. *Release town* lets it go on good terms. The town's *Goods*
   button asks it for one kind of goods in its next payment (or lets it keep them all); it sends only what it can spare,
   and silver only when it has none.
-- **Stewardship:** open *Stewardship* on a live town with a valid tenure on record to see payments, shortfalls and
-  recent care or unrest. Current holdings show the levy. Ended tenures show their outcome and date.
+- **Free town record:** open *Free town record* on a live town with a valid tenure on record to see payments, shortfalls
+  and recent care or unrest. Towns you still hold show the tribute you set. Ended tenures show their outcome and date.
 - **Hire a war band:** pay a faction that is not hostile to you, and is already at war with one of your enemies, to
   send a war band against one of that enemy's towns. Use *Hire a war band* on the town, or the Diplomacy dialog. An
   envoy carries the silver; the price follows the band's strength, and you see the odds and the ETA first. If they
@@ -434,35 +437,32 @@ Some events and offers were staged for the tour. Select an image to see it at fu
 
 ## Settings
 
-Open **Mod settings → Living World**. Look for each toggle under its group, sorted A–Z by translated name.
-Settings cover trade, diplomacy, parties, learning and camps. Rulers, basic prisoner tracking, demands and aid
-have no individual switch.
+Open **Mod settings → Living World**. Look for each toggle under its group, sorted A–Z by translated name, or
+search. The **Glossary** button explains the numbers and terms. Settings cover trade, diplomacy, parties, learning
+and camps. Rulers, basic prisoner tracking, demands and aid have no individual switch.
 
 - **Movement.** Choose *News → World map overlay → Groups on the move* or use the world map's overlay menu.
-  Look for the mask in the legend to find bandits. Party icons remain on the map when the overlay is off.
-  The Development mode layer starts off and clears when you leave Movement or reload.
+  Party icons remain on the map when the overlay is off. The Development mode layer starts off and clears when
+  you leave Movement or reload.
 - **Arrivals wait out a quarrel.** Turn this off to let arriving groups enter without waiting for their enemies to leave.
 - **Bandit camps.** The *Bandit camp frequency* slider runs from 0× to 3× in 0.25× steps. The default 1×
   allows two bands near colonies and six worldwide. The first overdue nearby camp can use a slot beyond the peaceful traffic limit, up to the overall party cap.
   At 0× new launches stop and existing bands continue. Uncheck *Bandit camps* to send them home.
   Storyteller raids keep their own schedule.
-- **Following towns.** Follow a town to see robberies near your colony reported while
-  followed in the last seven days. With Movement selected, jumping from Region to a siege briefly highlights the
-  visible band on the map.
+- **Following towns.** Follow a town to see robberies near your colony reported while followed in the last
+  seven days. With Movement selected, a jump from Region to a siege briefly highlights the band on the map.
 - **Experimental.** *Robbery reports on followed towns*, *Dated road history rows* and *Visitor recollections*
   are experimental and off by default. The data behind them keeps recording while hidden, so turning one on shows
   the history gathered so far.
 - **Breakaways.** *Conquest and razing* governs new uprisings. Independent expansion requires
   *Settlement economies* and *New settlements*. Held clients cannot send settlers. *Territory and borders*
   restricts sites. Turning these settings off leaves existing colours and dispositions in place.
-- **Legends.** Switch between *The colony* and *The world* on **Chronicle → Legends**. The page has no separate
-  toggle. *History before landing* sets how many years a new world simulates before you arrive.
-  Choose 0 to skip history. Developer mode adds an exact entry field and raises the limit from 100 to 550.
-  With developer mode off, a higher saved value stays stored and new worlds use 100 years. Moving the slider
-  replaces the saved value. Existing colonies keep their past.
-- **Map detail.** Choose what extra the world map draws: today's marks (*current*, the default and what the reset
-  restores), fewer extra marks (*quiet*), or only the marks around your colonies (*colony-focused*). Display
-  only — it never changes news, counts or the simulation.
+- **Legends and history.** **Chronicle → Legends** has no toggle of its own. *History before landing* sets the
+  years a new world simulates (0 skips it), and *History time-lapse* is Light, Full or Off.
+  Developer mode adds an exact entry field and raises the limit from 100 to 550; with it off, a higher saved
+  value stays stored and new worlds use 100 years. Existing colonies keep their past.
+- **Map detail.** What extra the world map draws: *current* (the default), fewer marks (*quiet*) or only the
+  marks around your colonies (*colony-focused*). Display only: it never changes news, counts or the simulation.
 - **Markets.** *Dynamic market prices* also scales some traders' stock and is required for new aid requests.
 - **Technology.** Turn off *Factions learn new ages* to freeze progress. *Reset faction tech levels* returns
   each faction to its kind's age in the current save and leaves the checkbox unchanged.
@@ -473,8 +473,8 @@ Enable *Notable people*, *Return the war dead* and *Parties on the world map*. S
 at your surface home. Kin travel for free at peace. A trader from a third faction must visit in person and be
 at peace with both sides. The usual goodwill cost, cooldown and restrictions apply when requesting a trader by radio.
 
-Booking ends the trade visit. Leave the body in place and keep silver available until loading. Losing a group
-member before loading cancels pickup. Payment is due at loading and is nonrefundable. Bandit camps may turn
+Booking ends the trade visit. Leave the body in place and keep silver available until loading. The booking
+holds if the group fights or loses a member and the others can still carry the body. Payment is due at loading and is nonrefundable. Bandit camps may turn
 traders back or take the body. If you abandon the colony during pickup, the party keeps the body.
 
 ### Upgrading or removing the mod
@@ -499,9 +499,10 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
 ## Compatibility
 
 - **Hospitality (Continued)** (`Orion.Hospitality`): guests come from real towns as world parties. How they were
-  treated feeds into your fame there. Builds 1.1.8 and newer change internals Living World patches; Living World
-  detects the change, disables its guest adapter and logs a warning, and family invitations to those guests are
-  unavailable until the fix ships.
+  treated feeds into your fame there. Builds 1.1.8 and newer change internals Living World patches. Since 0.5.1
+  Living World adapts: the guest adapter hooks Hospitality's rewritten members and re-checks after every rebuild.
+  Only a member it cannot recognise, or a missing or lost hook, disables the adapter with a warning; family
+  invitations to those guests are unavailable.
 - **Rimsential Spaceports (Continued)** (`zal.spaceports`). At a spaceport, some spacefaring groups may arrive
   by shuttle depending on how Spaceports handles the visit. Upstream Spaceports has no 1.7 build yet.
   `tools/compat/build-spaceports-1.7.sh` builds one from its source.
@@ -530,7 +531,7 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
   sends no war band and is not picked for raids.
 - **World Tech Level:** factions don't learn past the world's level; raiders' gear, new peoples, town xenotypes, tribute, orders and
   commissions stay within it.
-- **Rim War, World Domination Experimental, The News: World Affairs, RimPacts:** not compatible; Living World says so each time the game starts, and in its settings.
+- **Rim War, World Domination Experimental, The News: World Affairs, RimPacts:** not compatible; Living World names them in a letter, once per list of conflicting mods, and in its settings.
 - **Trader Ships, Faction Control, Empire Refactored:** each smoke-tested alone with the pinned builds, no errors from Living World; ship
   trades, faction counts and Empire colonies are not exercised.
 - **November compatibility smoke:** the first six pairings introduced no new runtime errors. Five of six later
@@ -544,6 +545,8 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
 - Odyssey: only surface settlements take part. Colonies off the surface get vanilla arrivals.
 
 ## Building
+
+Modders can adjust the numeric simulation settings through XML defs. [Modding tuning](docs/modding-tuning.md) lists the shipped defaults, player-visible effects and a short patch-file example.
 
 The build compiles against the game's own DLLs, so you need a RimWorld 1.7 Windows install. The Makefile and the
 csproj look for `Assembly-CSharp.dll` in the repo folder or any folder above it, and in a `RimWorld/` subfolder of each
@@ -607,7 +610,9 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `normal` | storyteller raid, trade caravan and visitors as world parties, market probe, recurring figures, roads (caravan-built and NPC), world overlays, trade-route planner, save/load |
 | `history` | 10 years of pre-landing history with yearly balance lines |
 | `history-long` | 300 years of pre-landing history: falls, ruler deaths, collapses, tech loss and regain, the biggest faction's share, legends that outlive the chronicle's pruning, no dead ruler in office (`LIVINGWORLD_SEED`, `LIVINGWORLD_HISTORY_YEARS`) |
-| `history-limit` | 550-year limit, clock bounds, real save keys, cooldowns, elapsed-time readers and history scope |
+| `history-twice` | two worlds from one seed in one process, each with 50 years of history, the second with other thing ids and other people before its history (a stranger of each ruler's people, a child of each ruler on the map): both histories must make rulers and end with the same chronicle and the same world, and each hook that keeps the map out of history is then asked on its own. `tools/history-golden.sh determinism "" "" history-twice` compares two processes as well |
+| `history-limit` | 550-year limit, clock bounds, real save keys, cooldowns, elapsed-time readers and history scope; the replay and its faults, the site page's Next, and what the landing settles (dates, wars, classic mode, faiths the game has deleted) |
+| `history-prelanding` | the real new-game pages: a history on the site page, Back and the same seed again, Back from the middle of that history, and a last one that must be the first one's twin (chronicle, world, ids) with another provisional tile and starting colonists before it; then every step of the replay against its picture, the landing, and its dates. Run it once without Ideology too: the game then makes the colonists with the world |
 | `history-start` | fresh worlds with `LIVINGWORLD_HL_CASE=off`, `on` or `zero` use 100, 501 or 0 years through reload. Pass `-livingworld-loadsave=name` for a paused save comparison and first-tick replay check |
 | `settings` | History lengths and bandit camp rates through settings save and reload, camp launch limits and lifecycle |
 | `deephistory` | the cases of the long history on a landed world: the chance of death, the per-kind fall rule and the client exception, ruler death in history and in play with no leaderless or dead-led faction, a forced collapse, eras, ages at the landing, legend text and culling, save/load of the new fields |

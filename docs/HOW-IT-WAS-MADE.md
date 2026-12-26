@@ -1,8 +1,9 @@
 # How Living World was made and tested
 
-Living World is a **proof of concept and a work in progress**. AI coding agents wrote it over about three days in
-October 2026 (16–18), directed by one person. This page says who did what, how it was checked, and what was not
-checked.
+Living World is a **proof of concept and a work in progress**. AI coding agents wrote the first version over about
+three days in October 2026 (16–18), directed by one person, and have gone on working on it the same way since. By
+the texts for 0.8 (26 December 2026) the repository's history holds about 2,570 commits, made on 38 days. This
+page says who did what, how it was checked, and what was not checked.
 
 ## Who did what
 
@@ -20,7 +21,7 @@ human review.
 | Design and development | Design, implementation, bug fixes, test harness, test runs and documentation |
 | Research | Other world-simulation mods, Hospitality, Spaceports and the 1.7 game API, using isolated Git worktrees |
 | Independent reviews | The design and each batch of features |
-| Icons | `tools/gen-art-v2.py` (v0.3.0 redraw, built on the helpers of `tools/gen-art.py`) draws bold-outlined greyscale PNGs that the game tints with the faction colour |
+| Icons | `tools/gen-art-v2.py` (v0.3.0 redraw, built on the helpers of `tools/gen-art.py`) draws bold-outlined greyscale PNGs that the game tints with the faction colour; `tools/gen-art-v3.py` drew the 41 command, menu and legend icons of v0.5.0 with the same renderer |
 
 The game's code was decompiled locally with ILSpy so the agents could read vanilla methods. The decompiled code was
 used only as reference and is not in this repository.
@@ -88,6 +89,21 @@ Longer runs:
   the 25 s of tick time per in-game day.
 
 All three passed with 0 errors when first published (2026-10-20). They were not rerun for later updates.
+
+Since v0.3.1 (versions and dates are in the [changelog](../CHANGELOG.md): 0.4.0 on 2026-12-19, 0.5.0 to 0.5.2 on
+2026-12-20 to 22, then 0.8):
+
+- **Old saves.** `tools/upgrade-check.sh` loads a save that an earlier release made, and long-played saves, and
+  plays on in the new build.
+- **Feature checks for v0.4.0.** Its new readers came with their own case plans, and the map detail choices were
+  checked to change the display only.
+- **The same seed, the same history (0.8).** Two worlds from one seed must end with the same chronicle and the same
+  world, also on the real new-game pages after going back and generating again (plans `history-twice` and
+  `history-prelanding`).
+- **Text lint (0.8).** `tools/lint-mod.py` reads the mod's source and texts for mistakes that happened once
+  before, without a build or a game.
+
+This page has no release-gate numbers for versions after v0.3.1.
 
 **UI tour** (`tools/uitour.sh`): a windowed run under Xvfb with software Vulkan that opens every Chronicle page,
 plus featured dialogs, letters and inspect tabs. It supplies most README screenshots. The anniversary recap

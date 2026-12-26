@@ -27,9 +27,13 @@ namespace LivingWorld.Testing
         private static bool normalRaidTracking;
         private static readonly HashSet<int> activeNormalRaidBands = new HashSet<int>();
         private static readonly Dictionary<int, NormalRaidCheck> normalRaidChecks = new Dictionary<int, NormalRaidCheck>();
+        // thingIDNumbers of the raiders the tracked bands brought; AddHediff skips them so injuries cannot end the raid before it withdraws.
+        private static readonly HashSet<int> normalRaidRaiders = new HashSet<int>();
         private static bool fired, probed, roadTraded, neighboured;
         private static readonly HashSet<int> refired = new HashSet<int>();
         private static bool colonyWiped;
+        private static bool stagedRaids;
+        private static float peakThreat;
         private static string neighbourResult;
         private static bool rulerVisitAsked, merchantKilled, audienceTested, returnVisitAttempted;
         private static readonly List<int> poorVisitIds = new List<int>();
@@ -46,12 +50,12 @@ namespace LivingWorld.Testing
         private static bool normalRaidOutboundSaved;
         private static readonly List<string> probeProblems = new List<string>();
         private static int probeTradeables, probeHours;
-        private static bool probeHadNegotiator, probeSawTrader;
+        private static bool probeHadHome, probeSawTrader;
         private static bool retryTested;
         private static readonly List<string> retryProblems = new List<string>();
         private static PawnsArrivalModeDef noSpotMode;
 
-        private sealed record NormalRaidCheck(int OriginId, int FactionId)
+        private sealed record NormalRaidCheck(int OriginId, int FactionId, string OutboundKind)
         {
             public readonly Dictionary<int, NormalRaidLordCheck> Lords = new Dictionary<int, NormalRaidLordCheck>();
         }
@@ -59,6 +63,7 @@ namespace LivingWorld.Testing
         private sealed record NormalRaidLordCheck(int ContextId)
         {
             public readonly List<PawnLostCondition> Losses = new List<PawnLostCondition>();
+            public readonly List<string> Lost = new List<string>();
             public (int PartyId, int Pawns)? Return;
         }
 
@@ -137,6 +142,8 @@ namespace LivingWorld.Testing
             }
             ArrivalRegister();
             InviteRegister();
+            OrphanSweepChecks.Register();
+            HookGuardChecks.Register();
             AutoTest.DailyMetrics.Add(() =>
                 $"bridge visitLords={Bridge.StatVisitLords} warBands={Bridge.StatWarBands} merchants={Bridge.StatMerchants} visitors={Bridge.StatVisitors} raidsArrived={Bridge.StatRaidsArrived} tradesArrived={Bridge.StatTradesArrived} visitsArrived={Bridge.StatVisitsArrived} returns={Bridge.StatReturns} parties={WorldParty.All.Count} contexts={LivingWorldComponent.Instance.contexts.Count}");
             AutoTest.Checks.Add(Checks);
@@ -175,6 +182,7 @@ namespace LivingWorld.Testing
         private static void Hourly()
         {
             if (Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_GameEnded>().Any()) colonyWiped = true;
+            if (AutoTest.Plan == "normal") KeepColony(Find.AnyPlayerHomeMap);
             AidHourly();
             ReturningFigureHourly();
             if (AutoTest.Plan == "roadtrade" && roadCaravan != null && !roadTraded) TryRoadTrade();
@@ -272,16 +280,51 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:test] fired visitor group ({IncidentDefOf.VisitorGroup.workerClass.FullName}, hospitality={HospitalityCompat.Active}): {vok}, visitors {Bridge.StatVisitors}");
         }
 
+        /// <summary>Keeps the unattended colony from bleeding to death, but not while raiders stand on its map:
+        /// a raid too big for it must still show.</summary>
+        private static void KeepColony(Map home)
+        {
+            if (home == null) return;
+            SampleThreat(home);
+            int raiders = home.mapPawns.AllPawnsSpawned.Count(p => p.Faction != null && p.HostileTo(Faction.OfPlayer) && !p.Downed && !p.IsPrisoner);
+            if (raiders == 0) AutoTest.TendColonists(home);
+            else if (home.mapPawns.FreeColonistsSpawned.Any(p => p.health.HasHediffsNeedingTend()))
+                Log.Message($"[LivingWorld:test] colony: wounded are not tended while {raiders} raiders are on the map");
+        }
+
+        // Vanilla's points for this colony carry a random factor: keep the highest seen, without moving the run's own random numbers.
+        private static void SampleThreat(Map home)
+        {
+            Rand.PushState(Find.TickManager.TicksGame);
+            try { peakThreat = Math.Max(peakThreat, StorytellerUtility.DefaultThreatPointsNow(home)); }
+            finally { Rand.PopState(); }
+        }
+
+        /// <summary>A raid the plan did not stage has vanilla's size for this colony: a dread warlord's bonus and half again
+        /// of slack, or the faction's smallest group.</summary>
+        private static void CheckRaidSize(IncidentParms parms)
+        {
+            if (parms.target is not Map { IsPlayerHome: true } home || parms.raidStrategy == null || parms.faction?.HostileTo(Faction.OfPlayer) != true) return;
+            SampleThreat(home);
+            bool staged = stagedRaids || Bridge.Scope is { kind: ContextKind.Raid } scope && activeNormalRaidBands.Contains(scope.partyId);
+            float smallest = parms.raidStrategy.Worker.MinimumPoints(parms.faction, parms.pawnGroupKind ?? PawnGroupKindDefOf.Combat) * 1.06f;
+            float limit = Math.Max(peakThreat * Careers.DreadWarlordPoints * 1.5f, smallest);
+            string size = $"raid of {parms.points:F0} points by {parms.faction.Name}, vanilla's highest for this colony {peakThreat:F0}, limit {limit:F0}";
+            Log.Message($"[LivingWorld:test] {size}, staged={staged}");
+            if (!staged && parms.points > limit) probeProblems.Add("too big a raid for the colony: " + size);
+        }
+
         /// <summary>Check the caravan's market when its home is still linked, and neutral prices otherwise.</summary>
         private static IEnumerable<string> MarketProbe()
         {
-            Pawn negotiator = Find.AnyPlayerHomeMap?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p));
-            if (negotiator == null) yield break; // nobody able to trade (downed, killed): try again next hour
-            probeHadNegotiator = true;
+            Map home = Find.AnyPlayerHomeMap;
+            if (home == null) yield break;
+            probeHadHome = true;
+            Pawn negotiator = null;
             var problems = new List<string>();
             int factored = 0, checkedCount = 0, unlinkedCount = 0;
             // A trade caravan on the colony map (settlement trade needs a player caravan).
-            foreach (Pawn trader in negotiator.Map.mapPawns.AllPawnsSpawned.ToList())
+            foreach (Pawn trader in home.mapPawns.AllPawnsSpawned.ToList())
             {
                 if (trader.trader?.traderKind == null || trader.Faction == null || trader.Faction.HostileTo(Faction.OfPlayer) || !trader.CanTradeNow) continue;
                 Lord lord = trader.GetLord();
@@ -301,6 +344,7 @@ namespace LivingWorld.Testing
                     || !WorldParty.Owned(LivingWorldComponent.WorldObjectById(context.originId) as Settlement, trader.Faction));
                 if (unlinked && origin != null) problems.Add($"market probe redirected unlinked {context.originName} to {origin.Settlement.Label}");
                 string s = origin?.Settlement.Label ?? "(no origin)";
+                negotiator ??= AgencyChecks.Negotiator(home); // only now: the probe looks every hour
                 TradeSession.SetupWith(trader, negotiator, giftMode: false);
                 try
                 {
@@ -487,11 +531,11 @@ namespace LivingWorld.Testing
             {
                 WorldParty band = WorldParty.All.FirstOrDefault(p => p.phase == PartyPhase.Outbound && ReferenceEquals(p.deferredParms, raid));
                 if (!executed || band == null)
-                    probeProblems.Add("normal fixture raid did not dispatch an outbound war band");
+                    probeProblems.Add("normal fixture raid did not dispatch an outbound raid party");
                 else
                 {
                     activeNormalRaidBands.Add(band.ID);
-                    normalRaidChecks.Add(band.ID, new NormalRaidCheck(band.originId, faction.loadID));
+                    normalRaidChecks.Add(band.ID, new NormalRaidCheck(band.originId, faction.loadID, band.kind?.defName));
                     if (!normalRaidOutboundSaved) CheckOutboundRaidSave(band.ID);
                 }
             }
@@ -504,7 +548,8 @@ namespace LivingWorld.Testing
             string save = File.ReadAllText(GenFilePaths.FilePathForSavedGame(NormalRaidOutboundSave));
             XElement band = XDocument.Parse(save).Descendants("li").FirstOrDefault(node =>
                 (string)node.Attribute("Class") == typeof(WorldParty).FullName && (int?)node.Element("ID") == partyId);
-            if (band == null || (string)band.Element("kind") != LWPartyDefOf.LW_WarBand.defName ||
+            string savedKind = band == null ? null : (string)band.Element("kind");
+            if (band == null || (savedKind != LWPartyDefOf.LW_WarBand.defName && savedKind != LWPartyDefOf.LW_RaidingParty?.defName) ||
                 ((string)band.Element("phase") ?? nameof(PartyPhase.Outbound)) != nameof(PartyPhase.Outbound) ||
                 (string)band.Element("deferredDef") != IncidentDefOf.RaidEnemy.defName ||
                 band.Element("deferredParms")?.HasElements != true)
@@ -533,14 +578,19 @@ namespace LivingWorld.Testing
             normalRaidTracking = false;
             Bridge.ObserveVisitReturn -= ObserveNormalRaidReturn;
             activeNormalRaidBands.Clear();
+            normalRaidRaiders.Clear();
             if (!finished) return;
             normalRaidHooks.UnpatchAll(normalRaidHooks.Id);
             normalRaidHooks = null;
             normalRaidChecks.Clear();
         }
 
+        /// <summary>True while the normal plan tracks a raid whose band brought this pawn, so its injuries are shielded.</summary>
+        internal static bool IsNormalRaidRaider(int thingIDNumber) => normalRaidTracking && normalRaidRaiders.Contains(thingIDNumber);
+
         private static void BeforeNormalRaidLords(IncidentParms parms, out HashSet<Lord> __state)
         {
+            CheckRaidSize(parms);
             __state = Bridge.Scope is { kind: ContextKind.Raid } scope && activeNormalRaidBands.Contains(scope.partyId)
                 ? new HashSet<Lord>(((Map)parms.target).lordManager.lords)
                 : null;
@@ -563,6 +613,7 @@ namespace LivingWorld.Testing
                 if (!pawns.Any(pawn => pawn.lord == lord))
                     Log.Message($"[LivingWorld:test] normal raid band {scope.partyId} lord {lord.loadID}: found by map lord tracking after the generated raiders were replaced");
                 check.Lords.Add(lord.loadID, new NormalRaidLordCheck(ctx.id));
+                foreach (Pawn pawn in lord.ownedPawns) if (pawn != null) normalRaidRaiders.Add(pawn.thingIDNumber);
                 if (!TryRaidTimeout(lord))
                 {
                     probeProblems.Add($"normal raid band {scope.partyId} lord {lord.loadID} did not take its assault timeout transition");
@@ -647,6 +698,8 @@ namespace LivingWorld.Testing
             {
                 if (!raid.Lords.TryGetValue(__instance.loadID, out NormalRaidLordCheck lord)) continue;
                 lord.Losses.Add(cond);
+                if (cond != PawnLostCondition.ExitedMap)
+                    lord.Lost.Add($"{pawn.LabelShort} ({pawn.def.defName}, {cond})");
                 return;
             }
         }
@@ -660,8 +713,14 @@ namespace LivingWorld.Testing
                 probeProblems.Add($"normal raid band {ctx.partyId} lord {ctx.lordId} reported a return party that was not registered in the world");
                 return;
             }
+            string expectedReturn = LWPartyDefOf.LW_Raiders?.defName;
+            if (party.kind?.defName != expectedReturn)
+            {
+                probeProblems.Add($"normal raid band {ctx.partyId} lord {ctx.lordId} returned as {party.kind?.defName ?? "none"}, expected {expectedReturn ?? "none"}: every raid return goes home as the neutral kind (marched as {check.OutboundKind ?? "none"})");
+                return;
+            }
             if (ctx.kind != ContextKind.Raid || ctx.pawnsExited <= 0 || lord.Return.HasValue ||
-                party.kind != LWPartyDefOf.LW_WarBand || party.phase != PartyPhase.Returning ||
+                party.phase != PartyPhase.Returning ||
                 party.originId != check.OriginId || party.Faction?.loadID != check.FactionId || party.strength != ctx.exitedPower)
             {
                 probeProblems.Add($"normal raid band {ctx.partyId} lord {ctx.lordId} had an invalid or duplicate return");
@@ -673,10 +732,17 @@ namespace LivingWorld.Testing
         private static IEnumerable<string> NormalRaidReturnProblems()
         {
             bool sawReturn = false;
+            // A band the game found no fighters or no way in for goes home without a raid, and says so: no fault, but only as many bands as were counted.
+            int heldBack = Bridge.StatRaidNoWayIn + Bridge.StatRaidNoPawns + Bridge.StatWarBandsTurnedBack, excused = 0;
             foreach ((int partyId, NormalRaidCheck raid) in normalRaidChecks)
             {
-                if (raid.Lords.Count == 0)
-                    yield return $"normal raid band {partyId} never arrived with a retreating raid lord";
+                if (raid.Lords.Count == 0 && excused < heldBack)
+                {
+                    excused++;
+                    Log.Message($"[LivingWorld:test] normal raid band {partyId} SKIP: went home without a raid (no way in {Bridge.StatRaidNoWayIn}, no pawns {Bridge.StatRaidNoPawns}, turned back {Bridge.StatWarBandsTurnedBack})");
+                }
+                else if (raid.Lords.Count == 0)
+                    yield return $"normal raid band {partyId} never arrived with a retreating raid lord, and no band was counted as held back or turned back";
 
                 foreach ((int lordId, NormalRaidLordCheck observed) in raid.Lords)
                 {
@@ -690,7 +756,7 @@ namespace LivingWorld.Testing
                         else
                         {
                             sawReturn = true;
-                            Log.Message($"[LivingWorld:test] {label} PASS: {exited} exited and launched returning war band {returning.PartyId} to settlement {raid.OriginId}");
+                            Log.Message($"[LivingWorld:test] {label} PASS: {exited} exited and launched returning party {returning.PartyId} ({raid.OutboundKind}) to settlement {raid.OriginId}");
                         }
                     }
                     else if (live != null)
@@ -710,12 +776,14 @@ namespace LivingWorld.Testing
                         yield return $"{label} ended without a recorded return or any observed pawn losses";
                     else
                     {
-                        string losses = string.Join(", ", observed.Losses.GroupBy(cond => cond).Select(group => $"{group.Key}={group.Count()}"));
+                        string losses = observed.Lost.Count > 0
+                            ? string.Join(", ", observed.Lost)
+                            : string.Join(", ", observed.Losses.GroupBy(cond => cond).Select(group => $"{group.Key}={group.Count()}"));
                         Log.Message($"[LivingWorld:test] {label} SKIP: lord ended without a surviving pawn exit ({losses})");
                     }
                 }
             }
-            if (!sawReturn) yield return "normal raid return SKIP: no fixture lord provided exit and return evidence";
+            if (!sawReturn && (normalRaidChecks.Count == 0 || excused < normalRaidChecks.Count)) yield return "normal raid return SKIP: no fixture lord provided exit and return evidence";
         }
 
         /// <summary>Check pawn substitution directly and through a pair of ordinary visitor incidents.</summary>
@@ -879,7 +947,8 @@ namespace LivingWorld.Testing
                 Lord second = Visit(2, secondRoster);
                 if (second == null) return;
                 if (figure.visits != 2 || traveller.Map != map || !second.ownedPawns.Contains(traveller)
-                    || !secondRoster.Any(p => p.RaceProps.Humanlike && !second.ownedPawns.Contains(p)))
+                    // The generated visitor they replaced is gone from the lord; the store shows them, or the guest in their slot.
+                    || !secondRoster.Any(p => p.RaceProps.Humanlike && !second.ownedPawns.Contains(p)) && !secondRoster.Contains(traveller))
                 {
                     Report("FAIL", "the second group did not bring back the first guest in place of a generated visitor");
                     return;
@@ -1075,21 +1144,21 @@ namespace LivingWorld.Testing
                 if (!CellFinder.TryFindRandomCell(map, c => c.Standable(map)
                     && !map.mapPawns.AllPawnsSpawned.Any(p => p.Position.InHorDistOf(c, 12f)), out IntVec3 cell))
                     return "SKIP: no standable cell outside witness range";
-                Pawn generated = PawnGenerator.GeneratePawn(f.RandomPawnKind(), f);
+                Pawn generated = TestPeople.New(f.RandomPawnKind(), f);
                 GenSpawn.Spawn(generated, cell, map);
                 if (mounts)
                 {
                     mountedFixture.Add(generated);
                     return CheckMountedVisit(map, f, cell, generated, mountedFixture);
                 }
-                Pawn chicken = PawnGenerator.GeneratePawn(chickenKind, f);
+                Pawn chicken = TestPeople.New(chickenKind, f);
                 GenSpawn.Spawn(chicken, cell, map);
                 Lord lord = LordMaker.MakeNewLord(f, new LordJob_VisitColony(f, cell), map, new List<Pawn> { generated, chicken });
                 if (generated.roping == null || chicken.roping == null) return "SKIP: visitor or chicken lacks a rope tracker";
                 generated.roping.RopePawn(chicken);
                 if (chicken.roping.RopedByPawn != generated || !generated.roping.Ropees.Contains(chicken))
                     return "SKIP: the fixture could not rope the chicken to the visitor";
-                Pawn figure = PawnGenerator.GeneratePawn(f.RandomPawnKind(), f);
+                Pawn figure = TestPeople.New(f.RandomPawnKind(), f);
                 // Death can drop gear into existing stacks and mark them forbidden.
                 figure.inventory?.DestroyAll();
                 figure.equipment?.DestroyAllEquipment();
@@ -1166,7 +1235,7 @@ namespace LivingWorld.Testing
             void Mount(Pawn rider, Pawn animal) => goMount.Invoke(null, new object[] { rider, animal, instant, null, null });
             Pawn NewPawn(PawnKindDef kind, bool spawn)
             {
-                Pawn pawn = PawnGenerator.GeneratePawn(kind, faction);
+                Pawn pawn = TestPeople.New(kind, faction);
                 fixture.Add(pawn);
                 if (spawn) GenSpawn.Spawn(pawn, cell, map);
                 else Find.WorldPawns.PassToWorld(pawn);
@@ -1568,7 +1637,7 @@ namespace LivingWorld.Testing
             if (sourceId.HasValue) Bridge.PreferredSource[enemy.loadID] = sourceId.Value;
             bool dispatched = Bridge.TryDispatchRaid(IncidentDefOf.RaidEnemy, raid);
             Bridge.PreferredSource.Remove(enemy.loadID);
-            WorldParty band = dispatched ? WorldParty.All.FirstOrDefault(x => x.kind == LWPartyDefOf.LW_WarBand && x.deferredParms == raid) : null;
+            WorldParty band = dispatched ? WorldParty.All.FirstOrDefault(x => RaidBands.Is(x.kind) && x.deferredParms == raid) : null;
             if (band != null) testBands.Add(band);
             return band;
         }
@@ -1647,6 +1716,7 @@ namespace LivingWorld.Testing
             Bridge.TestFailNextRaid = false;
             BridgeStats stats = BridgeStats.Take();
             Isolation isolation = Isolation.Take(map, enemies);
+            stagedRaids = true;
             try
             {
                 Case(map, "seeded regression", () => SeededRegression(map, enemies));
@@ -1665,6 +1735,7 @@ namespace LivingWorld.Testing
             }
             finally
             {
+                stagedRaids = false;
                 Bridge.TestRaidFaults.Clear();
                 // A raid that came without the generation patch seeing a request means the patch never applied, and the check below proves nothing.
                 int seen = Patch_PawnGenerator_FreshUnrelated.Seen;
@@ -2018,7 +2089,7 @@ namespace LivingWorld.Testing
         /// <summary>intercept: a colonist caravan waits a few tiles ahead on the war band's route.</summary>
         private static void PlaceCaravanOnRoute(Map map)
         {
-            WorldParty band = WorldParty.All.FirstOrDefault(x => x.kind == LWPartyDefOf.LW_WarBand && x.deferredParms != null);
+            WorldParty band = WorldParty.All.FirstOrDefault(x => RaidBands.Is(x.kind) && x.deferredParms != null);
             Pawn colonist = map.mapPawns.FreeColonistsSpawned.FirstOrDefault(x => !x.Downed);
             if (band == null || colonist == null)
             {
@@ -2142,6 +2213,9 @@ namespace LivingWorld.Testing
             }
             else if (AutoTest.Plan == "normal")
                 yield return commissionTaken ? "commission: the merchant for the accepted order is missing" : "commission SKIP: no merchant order to accept";
+            // A ruler can come in the last tick of the run, after the last look at the letters.
+            if (AutoTest.Plan == "normal" && !audienceTested && Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_RulerAudience>().FirstOrDefault() is ChoiceLetter_RulerAudience lastAudience)
+                AudienceTest(lastAudience);
             if (audienceResult == "FAILED") yield return "ruler audience: accepting the proposal had no effect";
             // The audience letter is only checked in plan normal. A gift visit whose treasury cannot pay its gift skips
             // the letter on purpose (RulerAudience.Open): that documented skip passes as INFO with its reason, any other
@@ -2177,9 +2251,9 @@ namespace LivingWorld.Testing
             if (Bridge.StatTradesArrived > 0 && probeTradeables == 0 && AutoTest.Plan != "spaceports")
             {
                 // A caravan killed or gone before it could trade (the world decides) is no market bug.
-                if (probeHadNegotiator && probeSawTrader) yield return "market probe found no tradeables";
-                else if (probeHadNegotiator) Log.Message("[LivingWorld:test] market probe SKIP no silver trade group could trade on the map within a day");
-                else Log.Message("[LivingWorld:test] market probe skipped: no colonist able to trade");
+                if (probeSawTrader) yield return "market probe found no tradeables";
+                else if (probeHadHome) Log.Message("[LivingWorld:test] market probe SKIP no silver trade group could trade on the map within a day");
+                else Log.Message("[LivingWorld:test] market probe SKIP no colony map");
             }
             if (!Bridge.RaidWorkerSwapped) yield return "raid worker not swapped";
             foreach (string p in AidChecks()) yield return p;

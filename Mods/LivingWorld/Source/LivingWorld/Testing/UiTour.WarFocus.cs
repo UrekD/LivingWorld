@@ -26,7 +26,8 @@ namespace LivingWorld.Testing
             [HarmonyPostfix, HarmonyPatch(typeof(UiTour), nameof(Build))]
             private static void Register(bool __runOriginal)
             {
-                if (!__runOriginal || steps.Count == 0 || steps[0].name != "map"
+                // The first-run steps can lead the list; the map step is found by name.
+                if (!__runOriginal || steps.FindIndex(s => s.name == "map") < 0
                     || firstTraceStep >= endTraceStep || endTraceStep > steps.Count) return;
                 steps.Insert(endTraceStep++, ("war-focus", ShowWarFocus));
                 steps.Insert(endTraceStep++, ("war-focus-ended", ShowWarFocusEnded));

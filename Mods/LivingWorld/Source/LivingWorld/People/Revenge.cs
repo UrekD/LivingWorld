@@ -41,6 +41,8 @@ namespace LivingWorld
     public static class Revenge
     {
         public const string QuestTag = "LW_Revenge";
+        /// <summary>The tag of a marching raid that is a feud's return: the avenger's figure id follows. Vanilla saves it with the raid; it is taken off before the raid runs.</summary>
+        private const string ReturnTag = QuestTag + ":";
         internal const int MinDelayDays = 5;
         private const int MinGapTicks = GenDate.TicksPerDay * 8;
         public const int MaxPending = 2;
@@ -128,6 +130,9 @@ namespace LivingWorld
                 // One vendetta per faction at a time (Schedule), so the faction's queued LW_Revenge raid is this one.
                 queue.RemoveAll(q => Tagged(q) && q.FiringIncident.parms.faction?.loadID == r.factionId);
             }
+            // A band already on the road marches on, but it has no return to give back any more.
+            foreach (WorldParty p in WorldParty.All)
+                if (p.deferredParms?.questTag == ReturnTag + avenger.id) p.deferredParms.questTag = QuestTag;
         }
 
         private static readonly System.Reflection.FieldInfo QueueField = HarmonyLib.AccessTools.Field(typeof(IncidentQueue), "queuedIncidents");
@@ -175,7 +180,13 @@ namespace LivingWorld
         /// <summary>Peace: every vendetta of the faction against the colony is called off, pending or queued (a queued raid whose entry is gone too: a failed dispatch is tried again later).</summary>
         public static void CancelAllFor(LivingWorldComponent comp, Faction f)
         {
-            comp.revenge.RemoveAll(r => r.factionId == f.loadID);
+            for (int i = comp.revenge.Count - 1; i >= 0; i--)
+            {
+                PendingRevenge r = comp.revenge[i];
+                if (r.factionId != f.loadID) continue;
+                comp.revenge.RemoveAt(i);
+                ReturnUnspent(r.figureId); // the oath outlives the peace
+            }
             RemoveQueuedRaid(f.loadID);
         }
 
@@ -208,11 +219,68 @@ namespace LivingWorld
             return q;
         }
 
-        /// <summary>Vanilla ran a storyteller raid itself (no war band took it): a vendetta's entry is spent with it.</summary>
+        /// <summary>Vanilla ran a storyteller raid itself (no war band took it): a vendetta's entry is spent with it, a feud's return only if it brought the avenger.</summary>
         public static void Notify_RaidFiredByVanilla(IncidentParms parms, Faction asked)
         {
-            if (parms.questTag == QuestTag && asked != null) TakeQueued(asked);
+            if (parms.questTag == QuestTag && asked != null && TakeQueued(asked) is PendingRevenge r) SettleReturn(r.figureId, parms.target as Map);
         }
+
+        /// <summary>The queued vendetta's band set out. A feud's return is marked on its raid until it is settled (<see cref="TakeReturn"/>); one that left without the avenger is given back at once.</summary>
+        internal static void Notify_BandLeft(PendingRevenge q, IncidentParms parms, bool avengerAboard)
+        {
+            if (q == null || q.figureId < 0 || !LivingWorldMod.Settings.figures) return;
+            if (avengerAboard) parms.questTag = ReturnTag + q.figureId;
+            else ReturnUnspent(q.figureId);
+        }
+
+        /// <summary>Whose return this raid is (figure id), or -1. The mark comes off, so a return is settled once.</summary>
+        internal static int TakeReturn(IncidentParms parms)
+        {
+            if (parms?.questTag == null || !parms.questTag.StartsWith(ReturnTag, System.StringComparison.Ordinal)) return -1;
+            string id = parms.questTag.Substring(ReturnTag.Length);
+            parms.questTag = QuestTag;
+            return int.TryParse(id, out int figureId) ? figureId : -1;
+        }
+
+        /// <summary>A feud's return is over: spent if the avenger stands on the raid's map, else given back (too few fighters, no raid, called off: map null). With notable people off nobody ever leads, so
+        /// the return counts as it is.</summary>
+        internal static void SettleReturn(int figureId, Map map)
+        {
+            if (figureId < 0 || !LivingWorldMod.Settings.figures) return;
+            if (Figures.ById(figureId)?.pawn is { Spawned: true } pawn && pawn.Map == map) return;
+            ReturnUnspent(figureId);
+        }
+
+        /// <summary>Tests: the points a vendetta's raid gets, instead of the colony's.</summary>
+        internal static float? TestPoints;
+
+        private static float RaidPoints(Map map, Faction f) => TestPoints
+            ?? System.Math.Max(StorytellerUtility.DefaultThreatPointsNow(map) * PointsFactor, f.def.MinPointsToGeneratePawnGroup(PawnGroupKindDefOf.Combat));
+
+        /// <summary>A feud's return that did not set out is not spent.</summary>
+        private static void GiveBack(PendingRevenge r)
+        {
+            if (r.figureId >= 0 && Figures.ById(r.figureId) is { FeudOpen: true, feudReturns: > 0 } avenger) avenger.feudReturns--;
+        }
+
+        /// <summary>As <see cref="GiveBack"/>, for a return that was already with the storyteller or on the road: the next one is <see cref="Feuds.ReturnDays"/> days from now, so raids do not follow each other. An avenger
+        /// who cannot come at all spends it: a feud must not send raids for ever that the player can never end.</summary>
+        private static void ReturnUnspent(int figureId)
+        {
+            if (figureId < 0 || Figures.ById(figureId) is not { FeudOpen: true, feudReturns: > 0 } avenger || !CanCome(avenger)) return;
+            avenger.feudReturns--;
+            avenger.swornTick = Find.TickManager.TicksGame - GenDate.TicksPerDay * Feuds.ReturnDays * avenger.feudReturns;
+        }
+
+        /// <summary>Whether the avenger could lead a band here: bands march, and their own town stands and has a way to the colony (as <see cref="Bridge.TryDispatchRaid"/> asks).</summary>
+        private static bool CanCome(Figure avenger) =>
+            LivingWorldMod.Settings.raidsAsWarBands && LivingWorldMod.Settings.worldParties
+            && LivingWorldComponent.WorldObjectById(avenger.homeId) is Settlement home && home.Faction?.loadID == avenger.factionId
+            && home.GetComponent<CompSettlementLife>()?.Active == true
+            && (Neighbourhood.Home is not Map map || Find.WorldReachability.CanReach(home.Tile, map.Tile));
+
+        /// <summary>A raid on the colony would now be big enough for a warlord to lead it.</summary>
+        internal static bool WarlordSized(Faction f) => Neighbourhood.Home is Map map && RaidPoints(map, f) >= Tuning.T.warlordMinPoints;
 
         public static void DailyCheck(LivingWorldComponent comp)
         {
@@ -225,7 +293,11 @@ namespace LivingWorld
                 if (r.queued)
                 {
                     // The queued raid never came (retry window passed): forget it.
-                    if (now - r.fireTicks > GenDate.TicksPerDay * 2) comp.revenge.RemoveAt(i);
+                    if (now - r.fireTicks > GenDate.TicksPerDay * 2)
+                    {
+                        comp.revenge.RemoveAt(i);
+                        ReturnUnspent(r.figureId);
+                    }
                     continue;
                 }
                 if (now < r.fireTicks || IncidentWorkers.Read(IncidentDefOf.RaidEnemy) == null) continue;
@@ -247,7 +319,18 @@ namespace LivingWorld
                     }
                     map = hostageMap;
                 }
-                if (f == null || f.defeated || map == null || !f.HostileTo(Faction.OfPlayer)) continue;
+                if (f == null || f.defeated || map == null || !f.HostileTo(Faction.OfPlayer))
+                {
+                    GiveBack(r);
+                    continue;
+                }
+                float points = RaidPoints(map, f);
+                // An avenger leads no small raid: the return is given back and waits for a proper war band.
+                if (r.figureId >= 0 && points < Tuning.T.warlordMinPoints)
+                {
+                    GiveBack(r);
+                    continue;
+                }
                 // Not on the heels of another big threat.
                 if (now - map.StoryState.LastThreatBigTick < MinGapTicks)
                 {
@@ -257,7 +340,7 @@ namespace LivingWorld
                 }
                 IncidentParms parms = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
                 parms.faction = f;
-                parms.points = System.Math.Max(parms.points * PointsFactor, f.def.MinPointsToGeneratePawnGroup(PawnGroupKindDefOf.Combat));
+                parms.points = points;
                 parms.questTag = QuestTag;
                 r.queued = true;
                 r.fireTicks = now;

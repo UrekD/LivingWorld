@@ -578,26 +578,31 @@ internal static class MapMarksChecks
         });
     }
 
-    /// <summary>The composed item count of a sampled overlay's legend (Language + Compose, as ComposeRows does).</summary>
-    private static int ComposedItemCount(MovementOverlay S)
+    /// <summary>Compose a fresh overlay's legend and read its rows' texts (Language + Compose, as ComposeRows does).</summary>
+    private static (IList Items, Func<int, string> Text) ComposedRows(MovementOverlay S)
     {
         var type = typeof(MovementLegend);
         var legend = S.Legend;
         AccessTools.Method(type, "Language")?.Invoke(legend, null);
         AccessTools.Method(type, "Compose").Invoke(legend, new object[] { S });
-        return ((IList)AccessTools.Field(type, "items").GetValue(legend)).Count;
+        var field = AccessTools.Field(type, "items");
+        var list = (IList)field.GetValue(legend);
+        var text = AccessTools.Property(field.FieldType.GetGenericArguments()[0], "Text");
+        return (list, i => (string)text.GetValue(list[i]));
     }
 
-    /// <summary>The legend stays readable at 1280x720 under every choice, mirroring the production Draw layout math.</summary>
+    /// <summary>The legend stays readable at 1280x720 under every choice: the painted two-tier window keeps the group
+    /// list and both marks collapsed, and the open key still fits the column.</summary>
     private static void LegendFits()
     {
         var settings = LivingWorldMod.Stored;
-        var screen = (UI.screenWidth, UI.screenHeight);
+        var screen = (UI.screenWidth, UI.screenHeight, settings.relationMarks);
         try
         {
             WithRig((s, f) =>
             {
                 StageView(f);
+                settings.relationMarks = RelationMarkStyle.Badges;
                 var S = new MovementOverlay();
                 var surface = Find.WorldGrid.Surface;
                 double time = 100;
@@ -605,27 +610,56 @@ internal static class MapMarksChecks
                 UI.screenHeight = 720;
                 var bar = Find.ColonistBar;
                 float top = OverlayLegend.TopFor(Prefs.DevMode, bar?.DrawLocs, bar?.Size ?? Vector2.zero, bar?.Scale ?? 1f);
+                string friendly = (Prefix + "_MarkFriendly").Translate().Resolve();
+                string enemy = (Prefix + "_MarkEnemy").Translate().Resolve();
                 foreach (var level in new[] { MapDetailLevel.Current, MapDetailLevel.Quiet, MapDetailLevel.ColonyFocused })
                 {
                     s.mapDetail = level;
                     var gate = S.ReadGate(surface, true);
                     S.Refresh(gate, ++time);
                     S.Refresh(gate, time + .01);
-                    int items = ComposedItemCount(S);
-                    int space = Mathf.Max(1, Mathf.FloorToInt((UI.screenHeight - top - 164f - 16f) / 23f) - (Prefs.DevMode ? 3 : 2));
-                    bool collapse = items > space;
-                    int visible = Mathf.Min(items, collapse ? space - 1 : space);
+                    var legend = S.Legend;
+                    var type = typeof(MovementLegend);
+                    var (rows, text) = ComposedRows(S);
+                    int items = rows.Count;
+                    int keyStart = Enumerable.Range(0, items).FirstOrDefault(i => text(i) == (Prefix + "_GOrders").Translate().Resolve(), -1);
+                    int markA = Enumerable.Range(0, items).FirstOrDefault(i => text(i) == friendly, -1);
+                    int markB = Enumerable.Range(0, items).FirstOrDefault(i => text(i) == enemy, -1);
+                    Require(markA > keyStart && markB > markA, $"legend-fits {level}: the composed legend must carry both mark rows after the key head");
+                    Require(items >= Rows.Length && keyStart > 0,
+                        $"legend-fits {level}: the composed legend must explain the key after the group rows ({items} rows, key at {keyStart})");
+                    float availH = UI.screenHeight - top - 164f - 16f;
+                    int fixedRows = Prefs.DevMode ? 3 : 2;
                     float width = Mathf.Min(350f, UI.screenWidth * .5f - Alert.Width - 12f - 48f);
-                    float height = (visible + (Prefs.DevMode ? 3 : 2) + (collapse ? 1 : 0)) * 23f + 16f;
-                    Require(items >= Rows.Length, $"legend-fits {level}: the composed legend must still explain the key ({items} < {Rows.Length})");
-                    Require(collapse, $"legend-fits {level}: at 1280x720 the full key must offer the collapse (items={items} space={space})");
-                    Require(top + height <= UI.screenHeight, $"legend-fits {level}: the panel must stay readable on a 720 screen (top={top:F0} height={height:F0})");
-                    Require(width > 100f && UI.screenWidth - width - Alert.Width - 12f >= 0, $"legend-fits {level}: the panel must fit horizontally (width={width:F0})");
-                    Log.Message($"{Tag}legend-fits {level}: items={items} space={space} collapse={collapse} panel={top:F0}+{height:F0}<={UI.screenHeight}");
+                    Require(width > 100f && UI.screenWidth - width - Alert.Width - 12f >= 0,
+                        $"legend-fits {level}: the panel must fit horizontally (width={width:F0})");
+                    AccessTools.Method(type, "MeasureRows").Invoke(legend, new object[] { width });
+                    var heights = (IList)AccessTools.Field(type, "rowHeights").GetValue(legend);
+                    // Draw's own math: the collapse row when the painted rows overflow, then the pixel walk.
+                    float Painted(bool open)
+                    {
+                        AccessTools.Field(type, "keyExpanded").SetValue(legend, open);
+                        float totalH = 0f;
+                        for (int v = 0; v < legend.VisualCount; v++) totalH += (float)heights[legend.ItemAt(v)];
+                        bool collapse = totalH > availH - fixedRows * 23f;
+                        var (visible, paintedH) = legend.PaintWindow(availH - (fixedRows + (collapse ? 1 : 0)) * 23f);
+                        Require(visible > 0, $"legend-fits {level}: the {(open ? "open" : "collapsed")} key must paint a row");
+                        return (fixedRows + (collapse ? 1 : 0)) * 23f + paintedH + 16f;
+                    }
+                    float collapsed = Painted(false);
+                    var painted = Enumerable.Range(0, legend.VisualCount).Select(v => legend.ItemAt(v)).ToArray();
+                    Require(painted.SequenceEqual(Enumerable.Range(0, keyStart).Concat(new[] { markA, markB })),
+                        $"legend-fits {level}: collapsed must paint the {keyStart} ordinary rows plus both marks (painted {painted.Length} of {items})");
+                    Require(top + collapsed <= UI.screenHeight,
+                        $"legend-fits {level}: the collapsed panel must stay readable on a 720 screen (top={top:F0} height={collapsed:F0})");
+                    float open = Painted(true);
+                    Require(legend.VisualCount == items && open > collapsed && top + open <= UI.screenHeight,
+                        $"legend-fits {level}: the open key must add rows and still fit (open={open:F0} collapsed={collapsed:F0} height limit {UI.screenHeight - top:F0})");
+                    Log.Message($"{Tag}legend-fits {level}: items={items} keyAt={keyStart} collapsed={painted.Length} rows {collapsed:F0}px, open {items} rows {open:F0}px, top+height<={UI.screenHeight}");
                 }
             });
         }
-        finally { (UI.screenWidth, UI.screenHeight) = screen; }
+        finally { (UI.screenWidth, UI.screenHeight, settings.relationMarks) = screen; }
     }
 
     /// <summary>With 300 parties staged, sampling, building and draw calls stay within the gate budgets.</summary>

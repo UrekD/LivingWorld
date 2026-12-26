@@ -130,7 +130,7 @@ namespace LivingWorld
                 if (f.lastTraderRequestTick == p.departedTicks) f.lastTraderRequestTick = Find.TickManager.TicksGame - 240000;
                 p.deferredParms = null;
                 player.Notify_GoodwillSituationsChanged(f, false, null, null);
-                Messages.Message("LW_RequestTrader_Settled".Translate(f.Name), MessageTypeDefOf.NeutralEvent);
+                MessageLines.Send("LW_RequestTrader_Settled".Translate(f.Name), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             // What the failed attempt resolved is not the request's: vanilla finds a fresh entry cell.
@@ -149,7 +149,7 @@ namespace LivingWorld
                 (scopeFactionId, scopeTownId) = (faction, town);
             }
             StatRerouted++;
-            Messages.Message("LW_RequestTrader_Rerouted".Translate((p?.originName ?? "?").Named("TOWN"), map.Parent.Label.Named("COLONY"), f.Name.Named("FACTION")), MessageTypeDefOf.NeutralEvent);
+            MessageLines.Send("LW_RequestTrader_Rerouted".Translate((p?.originName ?? "?").Named("TOWN"), map.Parent.Label.Named("COLONY"), f.Name.Named("FACTION")), MessageTypeDefOf.NeutralEvent);
         }
 
         /// <summary>The mod is being removed: each caravan on the road hands its request back to vanilla (a prepared world has no parties to deliver it).</summary>

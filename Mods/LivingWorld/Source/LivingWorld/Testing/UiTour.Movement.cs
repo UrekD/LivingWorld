@@ -39,6 +39,298 @@ public static partial class UiTour
             steps.Add(("marksperf-40", () => nextFrame = () => MarksPerfStage(40)));
             steps.Add(("marksperf-300", () => nextFrame = () => MarksPerfStage(300)));
         }
+        // Only registered when LIVINGWORLD_TOUR_SMALLRAID=1, so ordinary tours never see this step.
+        if (Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_SMALLRAID") == "1")
+            steps.Add(("movement-smallraid", () => nextFrame = () => SmallRaidPair()));
+        steps.Add(("movement-map-key-open", () => nextFrame = () => MovementMapKeyOpen()));
+        // Only registered when LIVINGWORLD_TOUR_RETURNLABEL=1, so ordinary tours never see this step.
+        if (Environment.GetEnvironmentVariable("LIVINGWORLD_TOUR_RETURNLABEL") == "1")
+            steps.Add(("movement-returnlabel", () => nextFrame = () => SurvivorReturn()));
+    }
+
+    /// <summary>The v0.6.1 icon comparison: a raiding party and a war band of the same faction side by side on the
+    /// world map, movement overlay on, so one settled 1280x720 frame carries both map icons and both legend rows.</summary>
+    private static void SmallRaidPair()
+    {
+        if (!AutoTest.BridgeFiredForTour || LongEventHandler.AnyEventNowOrWaiting)
+        {
+            nextFrame = () => SmallRaidPair();
+            return;
+        }
+        Require(LWPartyDefOf.LW_RaidingParty != null, "movement-smallraid: no LW_RaidingParty def on this build");
+        var speed = Find.TickManager.CurTimeSpeed;
+        var settings = LivingWorldMod.Stored;
+        var original = (settings.overlayMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons);
+        bool world = WorldRendererUtility.WorldSelected;
+        var restoreSelection = RoadChecks.PreserveRoadSelection(Find.World.UI);
+        var camera = Find.WorldCameraDriver;
+        var desired = AccessTools.Field(typeof(WorldCameraDriver), "desiredAltitude");
+        var pose = (camera.sphereRotation, camera.altitude, desired.GetValue(camera));
+        Fixture f = null;
+        HoldTraceFixture(() =>
+        {
+            f?.Dispose();
+            MovementChecks.Layer()?.ResetMovement();
+            (settings.overlayMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons) = original;
+            camera.sphereRotation = pose.Item1;
+            camera.altitude = pose.Item2;
+            desired.SetValue(camera, pose.Item3);
+            restoreSelection();
+            endMovementFrame = null;
+            if (!world) CameraJumper.TryHideWorld();
+            Find.TickManager.CurTimeSpeed = speed;
+        });
+        Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        Find.MainTabsRoot.EscapeCurrentTab(false);
+        DebugViewSettings.drawWorldObjects = Find.PlaySettings.showImportantExpandingIcons = true;
+        CameraJumper.TryShowWorld();
+        Find.WorldSelector.ClearSelection();
+        PlanetLayer.Selected = Find.WorldGrid.Surface;
+        BuildTourWorld();
+        f = new Fixture();
+        var raid = f.Party(LWPartyDefOf.LW_RaidingParty);
+        var band = f.Party(LWPartyDefOf.LW_WarBand);
+        // Same faction (the origin town's), a few tiles apart north of it: both icons fit one frame at the
+        // default altitude without overlapping, and the inset legend keeps its rows left of the panel.
+        raid.Tile = NorthHops(f.A.Tile, 2);
+        band.Tile = NorthHops(f.A.Tile, 5);
+        WorldOverlay.ApplyMode(settings, Mode, null, true);
+        Find.WorldCameraDriver.ResetAltitude();
+        Find.WorldCameraDriver.JumpTo(Vector3.Slerp(raid.DrawPos, band.DrawPos, .5f));
+        var layer = MovementChecks.Layer();
+        Require(layer != null, "movement-smallraid fixture established but Surface movement layer missing");
+        string CountRow(MovementKind kind)
+        {
+            var snap = layer.Snapshot;
+            return "LW_Movement_Count".Translate(("LW_Movement_Kind_" + kind).Translate().Resolve(),
+                snap.Entries.Count(e => e.Kind == kind)).Resolve();
+        }
+        string raidRow = CountRow(MovementKind.RaidingParty), bandRow = CountRow(MovementKind.WarBand);
+        Log.Message($"[LivingWorld:ui] movement-smallraid staged raid={raid.ID} tile={raid.Tile} band={band.ID} tile={band.Tile} faction={raid.Faction?.Name} rows=[{raidRow} | {bandRow}]");
+        ExpectTraceRepaint(layer, rows => rows.Contains(CountRow(MovementKind.RaidingParty)) && rows.Contains(CountRow(MovementKind.WarBand)));
+        int observedStep = step;
+        var harmony = new Harmony("urekd.livingworld.test.uitour");
+        var root = AccessTools.Method(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI));
+        if (!Harmony.GetPatchInfo(root).Postfixes.Any(p => p.PatchMethod.Name == nameof(MovementFrameEnd)))
+            harmony.Patch(root, postfix: new HarmonyMethod(typeof(UiTour), nameof(MovementFrameEnd)));
+        endMovementFrame = () =>
+        {
+            if (step != observedStep)
+            {
+                endMovementFrame = null;
+                return;
+            }
+            var legend = layer.Snapshot.Legend;
+            if (legend.PaintedFrame != Time.frameCount || legend.Panel.width <= 0 || !ExpectsTraceRepaint(layer)) return;
+            // Framing proof for the shot: both subjects inside the map area left of the inset legend, and both
+            // staged parties present in the painted snapshot.
+            var snap = layer.Snapshot;
+            Require(snap.IndexOf(raid, false) >= 0 && snap.IndexOf(band, false) >= 0,
+                $"movement-smallraid: a staged subject is missing from the snapshot raid={snap.IndexOf(raid, false)} band={snap.IndexOf(band, false)}");
+            var viewport = new Rect(50, 95, legend.Panel.xMin - 100, UI.screenHeight - 225);
+            foreach (var obj in new WorldObject[] { raid, band })
+                Require(viewport.Contains(GenWorldUI.WorldToUIPosition(obj.DrawPos)),
+                    $"movement-smallraid: subject {obj.ID} offscreen at {GenWorldUI.WorldToUIPosition(obj.DrawPos)}");
+            TraceRepaint(layer, legend.VisibleRows);
+        };
+    }
+
+    /// <summary>Gallery picture of the open two-tier key: the raid-and-band scene, the title-row toggle pressed,
+    /// the whole key painted with its glyph mark rows; the shot catches the open key.</summary>
+    private static void MovementMapKeyOpen()
+    {
+        if (!AutoTest.BridgeFiredForTour || LongEventHandler.AnyEventNowOrWaiting)
+        {
+            nextFrame = () => MovementMapKeyOpen();
+            return;
+        }
+        Require(LWPartyDefOf.LW_RaidingParty != null, "movement-map-key-open: no LW_RaidingParty def on this build");
+        var speed = Find.TickManager.CurTimeSpeed;
+        var settings = LivingWorldMod.Stored;
+        var original = (settings.overlayMode, settings.relationMarks, settings.legendH, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons);
+        bool world = WorldRendererUtility.WorldSelected;
+        var restoreSelection = RoadChecks.PreserveRoadSelection(Find.World.UI);
+        var camera = Find.WorldCameraDriver;
+        var desired = AccessTools.Field(typeof(WorldCameraDriver), "desiredAltitude");
+        var pose = (camera.sphereRotation, camera.altitude, desired.GetValue(camera));
+        Fixture f = null;
+        HoldTraceFixture(() =>
+        {
+            f?.Dispose();
+            MovementChecks.Layer()?.ResetMovement();
+            (settings.overlayMode, settings.relationMarks, settings.legendH, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons) = original;
+            camera.sphereRotation = pose.Item1;
+            camera.altitude = pose.Item2;
+            desired.SetValue(camera, pose.Item3);
+            restoreSelection();
+            endMovementFrame = null;
+            if (!world) CameraJumper.TryHideWorld();
+            Find.TickManager.CurTimeSpeed = speed;
+        });
+        Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        Find.MainTabsRoot.EscapeCurrentTab(false);
+        DebugViewSettings.drawWorldObjects = Find.PlaySettings.showImportantExpandingIcons = true;
+        CameraJumper.TryShowWorld();
+        Find.WorldSelector.ClearSelection();
+        PlanetLayer.Selected = Find.WorldGrid.Surface;
+        BuildTourWorld();
+        f = new Fixture();
+        var raid = f.Party(LWPartyDefOf.LW_RaidingParty);
+        var band = f.Party(LWPartyDefOf.LW_WarBand);
+        // Same faction (the origin town's), a few tiles apart north of it: both icons fit one frame at the
+        // default altitude without overlapping, and the inset legend keeps its rows left of the panel.
+        raid.Tile = NorthHops(f.A.Tile, 2);
+        band.Tile = NorthHops(f.A.Tile, 5);
+        // The glyph rows compose only with a mark style on; the saved height must leave the whole composed
+        // key inside the paint budget, so the panel takes the full screen height.
+        settings.relationMarks = RelationMarkStyle.Badges;
+        var bar = Find.ColonistBar;
+        float top = OverlayLegend.TopFor(Prefs.DevMode, bar?.DrawLocs, bar?.Size ?? Vector2.zero, bar?.Scale ?? 1f);
+        settings.legendH = Mathf.CeilToInt(UI.screenHeight);
+        WorldOverlay.ApplyMode(settings, Mode, null, true);
+        Find.WorldCameraDriver.ResetAltitude();
+        Find.WorldCameraDriver.JumpTo(Vector3.Slerp(raid.DrawPos, band.DrawPos, .5f));
+        var layer = MovementChecks.Layer();
+        Require(layer != null, "movement-map-key-open fixture established but Surface movement layer missing");
+        string Key(string key) => key.Translate().Resolve();
+        string[] fullKeys = { "LW_Movement_Key_GOrders", "LW_Movement_Key_OrderOut", "LW_Movement_Key_OrderIn", "LW_Movement_Key_GRelations", "LW_Movement_Key_MarkFriendly", "LW_Movement_Key_MarkFriendlyInfo", "LW_Movement_Key_MarkEnemy", "LW_Movement_Key_MarkEnemyInfo", "LW_Movement_Key_MarkUnknown", "LW_Movement_Key_GMarks", "LW_Movement_Key_Ribbon", "LW_Movement_Key_OldBattle", "LW_Movement_Key_Labels", "LW_Movement_Key_Scar", "LW_Movement_Key_Outpost", "LW_Movement_Key_PodReceipt", "LW_Movement_Key_Meeting", "LW_Movement_Key_GExamples", "LW_Movement_Key_Example", "LW_Movement_Key_GTracks", "LW_Movement_Key_Track" };
+        int Head() => layer.Snapshot.Legend.Toggle.width > 0 ? 2 : 1;
+        IEnumerable<string> WantRows()
+        {
+            var entries = layer.Snapshot.Entries;
+            var groups = new List<string>();
+            for (int i = 0; i < entries.Count;)
+            {
+                int n = 1;
+                while (i + n < entries.Count && entries[i + n].Kind == entries[i].Kind) n++;
+                groups.Add("LW_Movement_Count".Translate(("LW_Movement_Kind_" + entries[i].Kind).Translate().Resolve(), n).Resolve());
+                i += n;
+            }
+            return groups.Concat(Array.ConvertAll(fullKeys, Key));
+        }
+        ExpectTraceRepaint(layer, rows => rows.Skip(Head()).SequenceEqual(WantRows()));
+        Log.Message($"[LivingWorld:ui] movement-map-key-open staged raid={raid.ID} tile={raid.Tile} band={band.ID} tile={band.Tile} marks={settings.relationMarks} legendH={settings.legendH} top={top}");
+        int observedStep = step;
+        var harmony = new Harmony("urekd.livingworld.test.uitour");
+        var root = AccessTools.Method(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI));
+        if (!Harmony.GetPatchInfo(root).Postfixes.Any(p => p.PatchMethod.Name == nameof(MovementFrameEnd)))
+            harmony.Patch(root, postfix: new HarmonyMethod(typeof(UiTour), nameof(MovementFrameEnd)));
+        int tries = 0, probes = 0;
+        bool openLogged = false;
+        endMovementFrame = () =>
+        {
+            if (step != observedStep)
+            {
+                endMovementFrame = null;
+                return;
+            }
+            var legend = layer.Snapshot.Legend;
+            if (++probes % 30 == 1)
+                Log.Message($"[LivingWorld:ui] movement-map-key-open probe painted={legend.PaintedFrame}/{Time.frameCount} panel={legend.Panel.width:F0}x{legend.Panel.height:F0} expanded={legend.KeyExpanded} toggle={legend.KeyToggle.width:F0} rows={legend.VisibleRows.Count}");
+            if (legend.PaintedFrame != Time.frameCount || legend.Panel.width <= 0) return;
+            if (!legend.KeyExpanded)
+            {
+                Require(++tries <= 30 && legend.KeyToggle.width > 0,
+                    $"movement-map-key-open: the key toggle never opened the key (tries={tries}, expanded={legend.KeyExpanded})");
+                LegendPress(layer, legend.KeyToggle.center);
+                return;
+            }
+            if (!openLogged)
+            {
+                openLogged = true;
+                Log.Message($"[LivingWorld:ui] movement-map-key-open open rows={legend.VisibleRows.Count} all=[{string.Join(" | ", legend.VisibleRows)}]");
+            }
+            var want = WantRows().ToArray();
+            Require(legend.VisibleRows.Skip(Head()).SequenceEqual(want),
+                $"movement-map-key-open: the painted key is not the whole key: [{string.Join(" | ", legend.VisibleRows)}]");
+            // Framing proof for the shot: both subjects inside the map area left of the inset legend, and both
+            // staged parties present in the painted snapshot.
+            var snap = layer.Snapshot;
+            Require(snap.IndexOf(raid, false) >= 0 && snap.IndexOf(band, false) >= 0,
+                $"movement-map-key-open: a staged subject is missing from the snapshot raid={snap.IndexOf(raid, false)} band={snap.IndexOf(band, false)}");
+            var viewport = new Rect(50, 95, legend.Panel.xMin - 100, UI.screenHeight - 225);
+            foreach (var obj in new WorldObject[] { raid, band })
+                Require(viewport.Contains(GenWorldUI.WorldToUIPosition(obj.DrawPos)),
+                    $"movement-map-key-open: subject {obj.ID} offscreen at {GenWorldUI.WorldToUIPosition(obj.DrawPos)}");
+            TraceRepaint(layer, legend.VisibleRows);
+        };
+    }
+
+    /// <summary>One settled frame of a returning raiders group: the movement overlay's Raiders row and the
+    /// world inspect pane carrying the group's label and its returning-home line.</summary>
+    private static void SurvivorReturn()
+    {
+        if (!AutoTest.BridgeFiredForTour || LongEventHandler.AnyEventNowOrWaiting)
+        {
+            nextFrame = () => SurvivorReturn();
+            return;
+        }
+        Require(LWPartyDefOf.LW_Raiders != null, "movement-returnlabel: no LW_Raiders def on this build");
+        var speed = Find.TickManager.CurTimeSpeed;
+        var settings = LivingWorldMod.Stored;
+        var original = (settings.overlayMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons);
+        bool world = WorldRendererUtility.WorldSelected;
+        var restoreSelection = RoadChecks.PreserveRoadSelection(Find.World.UI);
+        var camera = Find.WorldCameraDriver;
+        var desired = AccessTools.Field(typeof(WorldCameraDriver), "desiredAltitude");
+        var pose = (camera.sphereRotation, camera.altitude, desired.GetValue(camera));
+        Fixture f = null;
+        HoldTraceFixture(() =>
+        {
+            f?.Dispose();
+            MovementChecks.Layer()?.ResetMovement();
+            (settings.overlayMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons) = original;
+            camera.sphereRotation = pose.Item1;
+            camera.altitude = pose.Item2;
+            desired.SetValue(camera, pose.Item3);
+            restoreSelection();
+            endMovementFrame = null;
+            if (!world) CameraJumper.TryHideWorld();
+            Find.TickManager.CurTimeSpeed = speed;
+        });
+        Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        Find.MainTabsRoot.EscapeCurrentTab(false);
+        DebugViewSettings.drawWorldObjects = Find.PlaySettings.showImportantExpandingIcons = true;
+        CameraJumper.TryShowWorld();
+        Find.WorldSelector.ClearSelection();
+        PlanetLayer.Selected = Find.WorldGrid.Surface;
+        BuildTourWorld();
+        f = new Fixture();
+        var raiders = f.Party(LWPartyDefOf.LW_Raiders);
+        raiders.phase = PartyPhase.Returning;
+        raiders.strength = 40f;
+        raiders.Tile = NorthHops(f.A.Tile, 3);
+        WorldOverlay.ApplyMode(settings, Mode, null, true);
+        Find.WorldCameraDriver.ResetAltitude();
+        Find.WorldCameraDriver.JumpTo(raiders.DrawPos);
+        Find.WorldSelector.Select(raiders);
+        var layer = MovementChecks.Layer();
+        Require(layer != null, "movement-returnlabel fixture established but Surface movement layer missing");
+        // The row is recomputed when the predicate runs: the snapshot staging sees is a frame stale, and the
+        // legend paints the fresh count.
+        string Row() => "LW_Movement_Count".Translate(("LW_Movement_Kind_" + MovementKind.Raiders).Translate().Resolve(),
+            layer.Snapshot.Entries.Count(e => e.Kind == MovementKind.Raiders)).Resolve();
+        Log.Message($"[LivingWorld:ui] movement-returnlabel staged raiders={raiders.ID} tile={raiders.Tile} faction={raiders.Faction?.Name} row=[{Row()}] inspect=[{raiders.Label} | {raiders.GetInspectString().Replace('\n', ' ')}]");
+        ExpectTraceRepaint(layer, rows => rows.Contains(Row()));
+        int observedStep = step;
+        var harmony = new Harmony("urekd.livingworld.test.uitour");
+        var root = AccessTools.Method(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI));
+        if (!Harmony.GetPatchInfo(root).Postfixes.Any(p => p.PatchMethod.Name == nameof(MovementFrameEnd)))
+            harmony.Patch(root, postfix: new HarmonyMethod(typeof(UiTour), nameof(MovementFrameEnd)));
+        endMovementFrame = () =>
+        {
+            if (step != observedStep)
+            {
+                endMovementFrame = null;
+                return;
+            }
+            var legend = layer.Snapshot.Legend;
+            if (legend.PaintedFrame != Time.frameCount || legend.Panel.width <= 0 || !ExpectsTraceRepaint(layer)) return;
+            Require(layer.Snapshot.IndexOf(raiders, false) >= 0, $"movement-returnlabel: the staged group is missing from the snapshot raiders={layer.Snapshot.IndexOf(raiders, false)}");
+            string row = Row();
+            Log.Message($"[LivingWorld:ui] movement-returnlabel painted row=[{row}] inLegend={legend.VisibleRows.Contains(row)}");
+            TraceRepaint(layer, legend.VisibleRows);
+        };
     }
 
     private const int MarksPerfSamples = 40;
@@ -174,7 +466,7 @@ public static partial class UiTour
         }
         var speed = Find.TickManager.CurTimeSpeed;
         var settings = LivingWorldMod.Stored;
-        var original = (settings.overlayMode, Prefs.DevMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons);
+        var original = (settings.overlayMode, settings.relationMarks, Prefs.DevMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons);
         bool world = WorldRendererUtility.WorldSelected;
         var restoreSelection = RoadChecks.PreserveRoadSelection(Find.World.UI);
         int tick = Find.TickManager.TicksGame;
@@ -200,7 +492,7 @@ public static partial class UiTour
             finally
             {
                 MovementChecks.Layer()?.ResetMovement();
-                (settings.overlayMode, Prefs.DevMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons) = original;
+                (settings.overlayMode, settings.relationMarks, Prefs.DevMode, DebugViewSettings.drawWorldObjects, Find.PlaySettings.showImportantExpandingIcons) = original;
                 camera.sphereRotation = pose.sphereRotation;
                 camera.altitude = pose.altitude;
                 desired.SetValue(camera, pose.Item3);
@@ -288,6 +580,9 @@ public static partial class UiTour
                     {
                         camp.strength = 100f;
                         Find.WorldSelector.Select(camp, false);
+                        // One raiding party beside the band (the camp tile's neighbour), so the default shot and
+                        // the legend carry both kinds without the smallraid opt-in.
+                        f.Party(LWPartyDefOf.LW_RaidingParty, faction: camp.Faction, tile: NorthHops(f.A.Tile, 5));
                     }
                     f.Party(LWPartyDefOf.LW_WarBand, Camps.ClearCamp).Tile = Find.CurrentMap.Tile;
                     f.Records(f.B);
@@ -375,6 +670,8 @@ public static partial class UiTour
         MovementClick stale = default;
         int previousFrame = -1;
         int orbitFrameProbe = 0, orbitGateProbe = 0, orbitHeaderTries = 0;
+        int keyToggleTries = 0;
+        bool keyScrolled = false;
         bool orbitSampleBound = false;
         int initialErrors = AutoTest.ErrorCount;
         int expectedTick = Find.TickManager.TicksGame;
@@ -506,6 +803,73 @@ public static partial class UiTour
                         Require(viewport.Contains(GenWorldUI.WorldToUIPosition(obj.DrawPos)), $"offscreen map subject {obj.ID}");
                     foreach (var group in f.Groups.OfType<WorldParty>().Where(p => Camps.IsCamp(p) || Camps.IsClearing(p)))
                         Require(!s.Entries[s.IndexOf(group, false)].Destination.Valid, "private camp destination");
+                    // The two-tier key: pin the style, require the group list plus the two mark rows collapsed, then
+                    // the exact painted prefix of the whole list once the toggle stands open; the shot catches collapsed.
+                    string[] fullKeys = { "LW_Movement_Key_GOrders", "LW_Movement_Key_OrderOut", "LW_Movement_Key_OrderIn", "LW_Movement_Key_GRelations", "LW_Movement_Key_MarkFriendly", "LW_Movement_Key_MarkFriendlyInfo", "LW_Movement_Key_MarkEnemy", "LW_Movement_Key_MarkEnemyInfo", "LW_Movement_Key_MarkUnknown", "LW_Movement_Key_GMarks", "LW_Movement_Key_Ribbon", "LW_Movement_Key_OldBattle", "LW_Movement_Key_Labels", "LW_Movement_Key_Scar", "LW_Movement_Key_Outpost", "LW_Movement_Key_PodReceipt", "LW_Movement_Key_Meeting", "LW_Movement_Key_GExamples", "LW_Movement_Key_Example", "LW_Movement_Key_GTracks", "LW_Movement_Key_Track" };
+                    string[] markKeys = { "LW_Movement_Key_MarkFriendly", "LW_Movement_Key_MarkEnemy" };
+                    string Key(string key) => key.Translate().Resolve();
+                    var groups = new List<string>();
+                    for (int i = 0; i < s.Entries.Count;)
+                    {
+                        int n = 1;
+                        while (i + n < s.Entries.Count && s.Entries[i + n].Kind == s.Entries[i].Kind) n++;
+                        groups.Add("LW_Movement_Count".Translate(Key("LW_Movement_Kind_" + s.Entries[i].Kind), n).Resolve());
+                        i += n;
+                    }
+                    var marks = Array.ConvertAll(markKeys, Key);
+                    int head = s.Legend.Toggle.width > 0 ? 2 : 1; // the title, then the dev toggle when it shows
+                    if (phase == 3)
+                    {
+                        if (LivingWorldMod.Stored.relationMarks != RelationMarkStyle.Badges)
+                        {
+                            LivingWorldMod.Stored.relationMarks = RelationMarkStyle.Badges;
+                            return; // the recompose lands on a later frame
+                        }
+                        Require(groups.Count > 0, "movement-map: the fixture staged no group rows to keep");
+                        Require(!s.Legend.KeyExpanded && s.Legend.KeyToggle.width > 0 &&
+                            rows.Skip(head).SequenceEqual(groups.Concat(marks)),
+                            $"movement-map: collapsed must keep every group row plus the two marks: {string.Join(" | ", rows.Skip(head))}");
+                        phase = 4;
+                    }
+                    if (phase is >= 4 and <= 5)
+                    {
+                        // Hold readiness until the cycle ends, so the shot never catches the open key mid-sequence.
+                        nextFrame = () => { };
+                        bool wantExpanded = phase == 4;
+                        if (s.Legend.KeyExpanded != wantExpanded)
+                        {
+                            Require(++keyToggleTries <= 30 && s.Legend.KeyToggle.width > 0, $"key toggle phase {phase}: expanded={s.Legend.KeyExpanded} want={wantExpanded}");
+                            LegendPress(layer, s.Legend.KeyToggle.center);
+                            return;
+                        }
+                        if (wantExpanded)
+                        {
+                            // The window clips the long list: require the exact painted prefix of groups + whole key, then its end after the wheel.
+                            string[] full = Array.ConvertAll(fullKeys, Key);
+                            var want = groups.Concat(full).ToArray();
+                            int shown = rows.Count - head;
+                            if (!keyScrolled)
+                            {
+                                Require(shown > 0 && shown < want.Length && rows.Skip(head).SequenceEqual(want.Take(shown)),
+                                    $"movement-map: the open key is not the exact prefix: {string.Join(" | ", rows.Skip(head))}");
+                                // 17 lines fit at 1280x720: up to seven kinds of group leave room for the relations rows, more push them down.
+                                int need = Math.Min(groups.Count + Array.IndexOf(full, Key("LW_Movement_Key_MarkUnknown")) + 1, 17 - head);
+                                Require(shown >= need, $"movement-map: the open key stops before the relations rows: {shown} of {want.Length}, " +
+                                    $"{need} needed under {groups.Count} kinds of group: {string.Join(" | ", groups)}");
+                                keyScrolled = true;
+                                keyToggleTries = 0;
+                                LegendPress(layer, panel.center, EventType.ScrollWheel, 100); // InputAt would be held by the press on the key button
+                                return;
+                            }
+                            if (!rows.Skip(head).SequenceEqual(want.Skip(want.Length - shown)))
+                            {
+                                Require(++keyToggleTries <= 30, $"movement-map: the wheel does not reach the end of the open key: {string.Join(" | ", rows.Skip(head))}");
+                                return;
+                            }
+                        }
+                        keyToggleTries = 0;
+                        phase++;
+                    }
                     break;
                 case "jump":
                     if (!MovementJumpCheck(layer, focus, flight, f.A, panel, ref phase)) return;
@@ -619,12 +983,15 @@ public static partial class UiTour
         }
     }
 
-    private static PlanetTile NearbyCamp(PlanetTile start)
+    // Place the band north of the merchants, clear of the lower-left inspect pane.
+    private static PlanetTile NearbyCamp(PlanetTile start) => NorthHops(start, 6);
+
+    /// <summary>Walk n north-biased reachable hops from start (the tour's deterministic neighbour pick).</summary>
+    private static PlanetTile NorthHops(PlanetTile start, int hops)
     {
-        // Place the band north of the merchants, clear of the lower-left inspect pane.
         var tile = start;
         var neighbours = new List<PlanetTile>();
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < hops; i++)
         {
             tile.Layer.GetTileNeighbors(tile, neighbours);
             tile = neighbours.Where(t => Find.WorldReachability.CanReach(start, t))
@@ -652,14 +1019,14 @@ public static partial class UiTour
     // wheels land in phase 1 but no press ever toggled, while the same rects hit-test fine). Drive the
     // production input handler directly with a real Unity event so the step still asserts the mod's own
     // toggle/jump logic and its Covered/Panel gates - only Unity's event routing is bypassed.
-    private static void LegendPress(WorldDrawLayer_LWMovement layer, Vector2 point)
+    private static void LegendPress(WorldDrawLayer_LWMovement layer, Vector2 point, EventType type = EventType.MouseDown, float scroll = 0)
     {
         var input = AccessTools.Method(typeof(MovementLegend), "Input", new[] { typeof(MovementOverlay) });
         Require(input != null, "MovementLegend.Input missing");
         var old = Event.current;
         try
         {
-            Event.current = new Event { type = EventType.MouseDown, rawType = EventType.MouseDown, mousePosition = point, button = 0, clickCount = 1 };
+            Event.current = new Event { type = type, rawType = type, mousePosition = point, button = 0, clickCount = 1, delta = new Vector2(0, scroll) };
             input.Invoke(layer.Snapshot.Legend, new object[] { layer.Snapshot });
         }
         finally { Event.current = old; }
@@ -856,8 +1223,11 @@ public static partial class UiTour
                     rows.Contains("LW_Movement_DebugKey".Translate().Resolve()) &&
                     rows.Contains("LW_Movement_DebugDetail".Translate("LW_Movement_Kind_PendingRevenge".Translate().Resolve()).Resolve()) &&
                     rows.Contains("LW_Movement_DebugDetail".Translate("LW_Movement_CheckTick".Translate(Find.TickManager.TicksGame + 111).Resolve()).Resolve()) &&
-                    rows.Contains("LW_Movement_DebugDetail".Translate("LW_Movement_Unlocated".Translate().Resolve()).Resolve()),
-                    "missing tagged records or obscured source");
+                    rows.Contains("LW_Movement_DebugDetail".Translate("LW_Movement_Unlocated".Translate().Resolve()).Resolve()) &&
+                    // The diagnostics stand in for the key: no key toggle and no key row may ride along with them.
+                    legend.KeyToggle.width <= 0 && !legend.KeyExpanded &&
+                    !rows.Contains("LW_Movement_Key_GOrders".Translate().Resolve()),
+                    "missing tagged records, obscured source, or a key beside the diagnostics");
                 if (phase == 13) return true;
                 var point = legend.Jump(source, true).center;
                 Require(!Centred(f.B), "source already centred");

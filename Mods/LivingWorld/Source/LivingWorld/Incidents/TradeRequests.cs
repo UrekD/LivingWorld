@@ -338,7 +338,7 @@ namespace LivingWorld
             LivingWorldComponent.Instance.chronicle.Record(chronicle, chronicle.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), s.Label.Named("TOWN"), taken.Named("COUNT"), def.label.Named("THING")).Resolve(),
                 Faction.OfPlayer, s.Faction, s);
             Roots.Notify(s, HomeNews.Helped);
-            if (units > 0f) Messages.Message("LW_TradeRequest_Restocked".Translate(s.Label.Named("TOWN"), (Commodities.Of(def)?.label ?? def.label).Named("GOOD")), s, MessageTypeDefOf.PositiveEvent);
+            if (units > 0f) MessageLines.Send("LW_TradeRequest_Restocked".Translate(s.Label.Named("TOWN"), (Commodities.Of(def)?.label ?? def.label).Named("GOOD")), s, MessageTypeDefOf.PositiveEvent);
             StatFulfilled++;
         }
 

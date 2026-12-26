@@ -450,7 +450,7 @@ namespace LivingWorld.Testing
 
         private static Pawn Capture(Faction f, Map map)
         {
-            Pawn p = PawnGenerator.GeneratePawn(f.RandomPawnKind(), f);
+            Pawn p = TestPeople.New(f.RandomPawnKind(), f);
             if (!CellFinder.TryFindRandomCellNear(map.Center, map, 10, c => c.Standable(map), out IntVec3 cell)) cell = map.Center;
             GenSpawn.Spawn(p, cell, map);
             p.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
@@ -504,6 +504,10 @@ namespace LivingWorld.Testing
             WoundCheck();
             RaidStoryChecks(comp);
             FeudChecks(comp, map, f);
+            FeudLetterPileChecks(comp, map, f);
+            FeudClosedFeudChecks(comp, map, f);
+            FeudDuplicateNameChecks(comp, map, f);
+            FeudRosterCapChecks(comp, map, f);
             CareerChecks(comp, map, f);
             HostageChecks(comp, map, f);
             AbroadChecks(comp, map);
@@ -825,6 +829,7 @@ namespace LivingWorld.Testing
                 if (Feuds.StatAvenged != avenged + 1 || avenger2.FeudOpen) problems.Add("feud: the slayer's death at the avenger's hands was not chronicled");
             }
             FeudReturnAndCapture(comp, map, f, home, slayer);
+            FeudReturnsNotSpent(comp, map, f, home, slayer);
             FeudConqueredHome(comp, f, slayer);
             BleedOutCheck(comp, f);
             Settlement home3 = Find.WorldObjects.Settlements.FirstOrDefault(x => x != home && x != home2 && x.Faction != null && !x.Faction.IsPlayer && x.Faction.def.humanlikeFaction
@@ -965,7 +970,33 @@ namespace LivingWorld.Testing
             // Earlier steps (ransom, release) may have mended relations; vengeance raids come only from enemies.
             if (!f.HostileTo(Faction.OfPlayer)) f.TryAffectGoodwillWith(Faction.OfPlayer, -200, canSendMessage: false, canSendHostilityLetter: false);
             a.swornTick -= GenDate.TicksPerDay * (Feuds.ReturnDays + 1);
-            Feuds.DailyCheck(comp);
+            float big = Tuning.T.warlordMinPoints;
+            try
+            {
+                Revenge.TestPoints = big - 1f;
+                Feuds.DailyCheck(comp);
+                if (a.feudReturns != 0 || comp.revenge.Count != 0) problems.Add($"feud: a return was spent on a raid too small for the avenger (returns={a.feudReturns}, pending={comp.revenge.Count})");
+                Revenge.TestPoints = big;
+                Feuds.DailyCheck(comp);
+                if (a.feudReturns == 1 && comp.revenge.Count == 1)
+                {
+                    // The colony shrank before the raid was due: the return is given back, no raid is queued.
+                    comp.revenge[0].fireTicks = Find.TickManager.TicksGame;
+                    Revenge.TestPoints = big - 1f;
+                    Revenge.DailyCheck(comp);
+                    if (a.feudReturns != 0 || comp.revenge.Count != 0) problems.Add($"feud: a raid that became too small kept the avenger's return (returns={a.feudReturns}, pending={comp.revenge.Count})");
+                    Revenge.TestPoints = big;
+                    a.swornTick -= GenDate.TicksPerDay * Feuds.ReturnDays * 3; // a long wait
+                    Feuds.DailyCheck(comp);
+                    var first = comp.revenge.ToList();
+                    comp.revenge.Clear();
+                    Feuds.DailyCheck(comp);
+                    if (comp.revenge.Count != 0) problems.Add("feud: after a long wait the second return follows the first at once");
+                    comp.revenge.Clear();
+                    comp.revenge.AddRange(first);
+                }
+            }
+            finally { Revenge.TestPoints = null; }
             Log.Message($"[LivingWorld:test] feud: {a.name} returns={a.feudReturns}, pending revenge={comp.revenge.Count} (open={a.FeudOpen} alive={a.Alive} hostile={f.HostileTo(Faction.OfPlayer)} defeated={f.defeated} sworn={a.swornTick} now={Find.TickManager.TicksGame} nemesisFaction={a.nemesis?.Faction?.Name})");
             if (a.feudReturns != 1 || comp.revenge.Count != 1) problems.Add("feud: an open feud did not bring the avenger back");
             if (Find.WorldPawns.Contains(a.pawn)) Find.WorldPawns.RemovePawn(a.pawn);
@@ -1000,11 +1031,219 @@ namespace LivingWorld.Testing
             {
                 comp.revenge.Clear();
                 b.swornTick -= GenDate.TicksPerDay * (Feuds.ReturnDays + 1);
-                Feuds.DailyCheck(comp);
+                Revenge.TestPoints = Tuning.T.warlordMinPoints;
+                try { Feuds.DailyCheck(comp); }
+                finally { Revenge.TestPoints = null; }
                 int pending = comp.revenge.Count;
                 Feuds.Settle(comp, f, 0);
                 Log.Message($"[LivingWorld:test] feud: return pending {pending} -> {comp.revenge.Count} after the blood price");
                 if (pending != 1 || comp.revenge.Count != 0) problems.Add("feud: a settled feud's return raid is still pending");
+            }
+        }
+
+        /// <summary>A return that did not bring the avenger is given back, once, and the next one is <see cref="Feuds.ReturnDays"/> days off; one that brought them is spent.</summary>
+        private static void FeudReturnsNotSpent(LivingWorldComponent comp, Map map, Faction f, Settlement used, Pawn slayer)
+        {
+            const string check = "feud return:";
+            CompSettlementLife life = comp.activeSettlements
+                .Where(s => s.Active && s.Settlement.Faction == f && s.Settlement != used && Find.WorldReachability.CanReach(s.Settlement.Tile, map.Tile))
+                .OrderByDescending(s => Feuds.RecentlyEnded(comp, s.Settlement.ID)) // FeudConqueredHome needs the towns without a cooldown
+                .FirstOrDefault();
+            if (life == null || !Riders.Active)
+            {
+                Log.Message($"[LivingWorld:test] {check} skipped (no second reachable town of the faction, or riders are off)");
+                return;
+            }
+            Settlement town = life.Settlement;
+            comp.feudEnded.Remove(town.ID);
+            Figure a = Swear(town, slayer, 30f, out _);
+            if (a == null || !a.Available)
+            {
+                problems.Add($"{check} no free avenger at {town.Label}");
+                return;
+            }
+            if (!f.HostileTo(Faction.OfPlayer)) f.TryAffectGoodwillWith(Faction.OfPlayer, -200, canSendMessage: false, canSendHostilityLetter: false);
+            int now = Find.TickManager.TicksGame, before = problems.Count;
+            float garrison = life.garrison;
+            var faults = Bridge.TestRaidFaults.ToArray();
+            Bridge.TestRaidFaults.Clear();
+            Revenge.TestPoints = Tuning.T.warlordMinPoints;
+            try
+            {
+                // The storyteller's queue dropped the raid: given back, not again the next day, and no new return at once.
+                Queue(town.ID, now - GenDate.TicksPerDay * 3);
+                Revenge.DailyCheck(comp);
+                GivenBack("a raid that never fired");
+                Revenge.DailyCheck(comp);
+                Feuds.DailyCheck(comp);
+                GivenBack("the day after a raid that never fired");
+                if (comp.revenge.Any(r => r.figureId == a.id)) problems.Add($"{check} the next return follows a dropped one at once");
+
+                Queue(town.ID, now);
+                Revenge.CancelAllFor(comp, f);
+                GivenBack("peace while the raid was queued");
+                if (comp.revenge.Any(r => r.factionId == f.loadID)) problems.Add($"{check} peace left a vendetta pending");
+
+                // Vanilla ran the raid (drop pods): nobody of ours came with it.
+                Queue(town.ID, now);
+                Revenge.Notify_RaidFiredByVanilla(Raid(), f);
+                GivenBack("a vanilla raid without the avenger");
+
+                // Without war bands the avenger can never come: the return is spent, or the raids would never end.
+                Queue(town.ID, now);
+                LivingWorldMod.Settings.raidsAsWarBands = false;
+                try { Revenge.Notify_RaidFiredByVanilla(Raid(), f); }
+                finally { LivingWorldMod.Settings.raidsAsWarBands = true; }
+                Spent("an avenger who can never come got a return back");
+
+                // The band sets out with the avenger, but its raid does not happen: the failed raid and the call-off give back one return, not two.
+                OnTheRoad("no raid", band =>
+                {
+                    if (band.deferredParms.questTag != "LW_Revenge:" + a.id) problems.Add($"{check} the marching raid does not carry its avenger ({band.deferredParms.questTag})");
+                    string told = Riders.InspectLine(band);
+                    if (told == null || !told.StartsWith("LW_Rider_InspectAvenger".Translate(a.name, a.RoleLabel).Resolve())) problems.Add($"{check} the band promises its avenger: '{told}'");
+                    Bridge.TestRaidFaults.Enqueue(DeferredOutcome.NotApplicable);
+                    band.Tile = map.Tile;
+                    band.kind.Worker.ArrivedAtDestination(band);
+                    GivenBack("a band whose raid did not happen");
+                });
+                OnTheRoad("lost destination", band =>
+                {
+                    band.kind.Worker.DestinationLost(band);
+                    GivenBack("a band that was called off");
+                    band.kind.Worker.DestinationLost(band);
+                    GivenBack("a band that was called off twice");
+                });
+                OnTheRoad("body returned", band =>
+                {
+                    a.feudReturns = Feuds.MaxReturns;
+                    Revenge.CancelFor(comp, a); // as Feuds.Notify_BodyReturned does for a comrade
+                    band.kind.Worker.DestinationLost(band);
+                    Spent("a comrade whose fallen came home got a return back");
+                });
+                OnTheRoad("too few fighters", band =>
+                {
+                    (bool came, bool led) = Arrive(band, int.MaxValue);
+                    if (!came || led) problems.Add($"{check} a raid below the fighter bar: came={came}, led by the avenger={led}");
+                    GivenBack("a raid with too few fighters");
+                });
+                OnTheRoad("led", band =>
+                {
+                    (bool came, bool led) = Arrive(band, 1);
+                    if (!came || !led) problems.Add($"{check} a raid at the bar: came={came}, led by the avenger={led}");
+                    Spent("a raid the avenger led was not counted");
+                });
+
+                // Another town sent the band: the avenger is not with it, so the return is free at once.
+                WorldParty other = Send(used.ID);
+                try
+                {
+                    if (other == null || other.originId == town.ID) Log.Message($"[LivingWorld:test] {check} another town's band skipped (from {other?.Origin?.Label ?? "nowhere"})");
+                    else
+                    {
+                        GivenBack("a band of another town");
+                        other.kind.Worker.DestinationLost(other);
+                        GivenBack("a band of another town that was called off");
+                    }
+                }
+                finally { other?.Disband(); }
+                Log.Message($"[LivingWorld:test] {check} {(problems.Count == before ? "PASS" : "FAIL")} {a.name} of {town.Label}");
+            }
+            finally
+            {
+                Revenge.TestPoints = null;
+                Bridge.TestRaidFaults.Clear();
+                foreach (DeferredOutcome fault in faults) Bridge.TestRaidFaults.Enqueue(fault);
+                life.garrison = garrison;
+                comp.revenge.Clear();
+                Feuds.Close(comp, a, null);
+            }
+
+            // Both returns used, the oath long past: only a give-back that starts the wait anew passes.
+            void Queue(int homeId, int fired)
+            {
+                a.feudReturns = Feuds.MaxReturns;
+                a.swornTick = now - GenDate.TicksPerDay * Feuds.ReturnDays * 4;
+                comp.revenge.Clear();
+                comp.revenge.Add(new PendingRevenge { factionId = f.loadID, homeId = homeId, figureId = a.id, queued = true, fireTicks = fired });
+            }
+
+            void GivenBack(string what)
+            {
+                int wait = a.swornTick + GenDate.TicksPerDay * Feuds.ReturnDays * (a.feudReturns + 1) - now;
+                if (a.feudReturns != Feuds.MaxReturns - 1 || wait != GenDate.TicksPerDay * Feuds.ReturnDays)
+                    problems.Add($"{check} {what}: {a.feudReturns} returns used (expected {Feuds.MaxReturns - 1}), the next one in {wait.ToStringTicksToDays()}");
+            }
+
+            void Spent(string what)
+            {
+                if (a.feudReturns != Feuds.MaxReturns) problems.Add($"{check} {what} ({a.feudReturns} returns used)");
+            }
+
+            IncidentParms Raid()
+            {
+                IncidentParms raid = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
+                raid.faction = f;
+                raid.points = Tuning.T.warlordMinPoints;
+                raid.raidArrivalMode = PawnsArrivalModeDefOf.EdgeWalkIn;
+                raid.raidStrategy = RaidStrategyDefOf.ImmediateAttack;
+                raid.questTag = Revenge.QuestTag;
+                return raid;
+            }
+
+            WorldParty Send(int homeId)
+            {
+                Queue(homeId, now);
+                IncidentParms raid = Raid();
+                return Bridge.TryDispatchRaid(IncidentDefOf.RaidEnemy, raid) ? WorldParty.All.FirstOrDefault(p => p.deferredParms == raid) : null;
+            }
+
+            void OnTheRoad(string what, Action<WorldParty> then)
+            {
+                WorldParty band = Send(town.ID);
+                try
+                {
+                    if (band == null || band.originId != town.ID || band.lw_figureId != a.id)
+                    {
+                        problems.Add($"{check} {what}: no band of {town.Label} with its avenger set out (origin {band?.Origin?.Label ?? "none"}, rider {band?.lw_figureId ?? -1})");
+                        return;
+                    }
+                    Spent("a return on the road was given back at departure");
+                    then(band);
+                }
+                finally { band?.Disband(); }
+            }
+
+            // The real raid under another fighter bar; whoever came is taken off the map again, the avenger goes home.
+            (bool came, bool led) Arrive(WorldParty band, int bar)
+            {
+                int was = Tuning.T.warlordMinFighters;
+                HashSet<Pawn> pawnsBefore = map.mapPawns.AllPawnsSpawned.ToHashSet();
+                HashSet<Lord> lordsBefore = map.lordManager.lords.ToHashSet();
+                try
+                {
+                    Tuning.T.warlordMinFighters = bar;
+                    band.Tile = map.Tile;
+                    bool came = band.kind.Worker.ArrivedAtDestination(band);
+                    return (came, a.pawn.Spawned);
+                }
+                finally
+                {
+                    Tuning.T.warlordMinFighters = was;
+                    if (a.pawn.Spawned)
+                    {
+                        a.pawn.GetLord()?.RemovePawn(a.pawn);
+                        a.pawn.DeSpawn();
+                        Find.WorldPawns.PassToWorld(a.pawn);
+                    }
+                    foreach (Pawn p in map.mapPawns.AllPawnsSpawned.Where(x => !pawnsBefore.Contains(x)).ToList())
+                    {
+                        p.GetLord()?.Notify_PawnLost(p, PawnLostCondition.Vanished);
+                        p.DeSpawn();
+                        Find.WorldPawns.PassToWorld(p); // not destroyed: a raid may bring the faction's leader
+                    }
+                    foreach (Lord lord in map.lordManager.lords.Where(l => !lordsBefore.Contains(l)).ToList()) map.lordManager.RemoveLord(lord);
+                }
             }
         }
 
@@ -1018,12 +1257,25 @@ namespace LivingWorld.Testing
                 Log.Message("[LivingWorld:test] feud warning skipped (no friendly faction)");
                 return;
             }
+            if (!hunted.Awake()) RestUtility.WakeUp(hunted); // a sleeping colonist cannot be told (vanilla refuses the interaction)
             var pawns = new List<Pawn>();
             for (int i = 0; i < 2; i++)
             {
-                Pawn p = PawnGenerator.GeneratePawn(friend.RandomPawnKind(), friend);
-                if (!CellFinder.TryFindRandomCellNear(hunted.Position, map, 3, c => c.Standable(map), out IntVec3 cell)) cell = hunted.Position;
-                GenSpawn.Spawn(p, cell, map);
+                Pawn p = null;
+                // A visitor who cannot talk or has just spoken turns the warning into a coin toss; keep trying until one really can warn.
+                for (int attempt = 0; attempt < 8 && p == null; attempt++)
+                {
+                    Pawn cand = TestPeople.New(friend.RandomPawnKind(), friend);
+                    if (!CellFinder.TryFindRandomCellNear(hunted.Position, map, 3, c => c.Standable(map), out IntVec3 cell)) cell = hunted.Position;
+                    GenSpawn.Spawn(cand, cell, map);
+                    if (cand.RaceProps.Humanlike && cand.interactions != null && cand.interactions.CanInteractNowWith(hunted, LWInteractionDefOf.LW_VisitorFeudWarning)) p = cand;
+                    else cand.DeSpawn();
+                }
+                if (p == null)
+                {
+                    problems.Add("feud: could not bring two visitors who can talk and have not spoken");
+                    return;
+                }
                 pawns.Add(p);
             }
             var lord = LordMaker.MakeNewLord(friend, new LordJob_VisitColony(friend, map.Center), map, pawns);
@@ -1031,7 +1283,6 @@ namespace LivingWorld.Testing
             comp.contexts.Add(new IncidentContext { id = comp.NextId(), kind = ContextKind.Visit, originId = home.ID, originName = home.Label, factionId = friend.loadID,
                                                     lordId = lord.loadID, createdTicks = Find.TickManager.TicksGame - GenDate.TicksPerHour * 4 });
             int before = VisitorStories.StatFeudWarnings;
-            if (!hunted.Awake()) RestUtility.WakeUp(hunted); // a sleeping colonist cannot be told (vanilla refuses the interaction)
             VisitorStories.TestWarnAlways = true;
             VisitorStories.HourlyTick(comp);
             VisitorStories.TestWarnAlways = false;
@@ -1062,7 +1313,7 @@ namespace LivingWorld.Testing
                 fig.nemesisDownedTick = Find.TickManager.TicksGame;
                 return fig;
             }
-            Pawn h1 = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer), h2 = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
+            Pawn h1 = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer), h2 = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
             Figure f1 = Sworn(h1), f2 = Sworn(h2);
             if (f1 == null || f2 == null)
             {
@@ -1118,7 +1369,7 @@ namespace LivingWorld.Testing
             var pawns = new List<Pawn>();
             for (int i = 0; i < 3; i++)
             {
-                Pawn p = PawnGenerator.GeneratePawn(f.RandomPawnKind(), f);
+                Pawn p = TestPeople.New(f.RandomPawnKind(), f);
                 CellFinder.TryFindRandomCellNear(map.Center, map, 10, c => c.Standable(map), out IntVec3 cell);
                 GenSpawn.Spawn(p, cell, map);
                 pawns.Add(p);
@@ -1156,7 +1407,7 @@ namespace LivingWorld.Testing
             var pawns = new List<Pawn>();
             for (int i = 0; i < 3; i++)
             {
-                Pawn p = PawnGenerator.GeneratePawn(f.RandomPawnKind(), f);
+                Pawn p = TestPeople.New(f.RandomPawnKind(), f);
                 CellFinder.TryFindRandomCellNear(map.Center, map, 10, c => c.Standable(map), out IntVec3 cell);
                 GenSpawn.Spawn(p, cell, map);
                 pawns.Add(p);
@@ -1169,6 +1420,32 @@ namespace LivingWorld.Testing
             Figures.TestForceFreed = false;
             Log.Message($"[LivingWorld:test] prisoners: freed {freed.LabelShort} came back={freed.Spawned} with a gift: silver {silver}->{Demands.ColonySilver(map)}");
             if (Figures.StatFreedReturns == before || !freed.Spawned) problems.Add("the freed captive did not come back with their town's visitors");
+        }
+
+        private static int ForbiddenSilver(Map map) => map.listerThings.ThingsOfDef(ThingDefOf.Silver).Where(t => t.Spawned && t.IsForbidden(Faction.OfPlayer)).Sum(t => t.stackCount);
+
+        /// <summary>Pay dropped on a forbidden part-stack (the crash site's own silver) lies beside it, where the colony can use it.</summary>
+        private static void PayBesideForbidden(Map map)
+        {
+            if (!CellFinder.TryFindRandomCellNear(map.Center, map, 15, c => c.Standable(map) && c.GetFirstItem(map) == null, out IntVec3 spot))
+            {
+                problems.Add("plea: SKIP no free cell for a forbidden stack of silver");
+                return;
+            }
+            const int pay = 225, lying = 300;
+            Thing locked = ThingMaker.MakeThing(ThingDefOf.Silver);
+            locked.stackCount = lying;
+            GenSpawn.Spawn(locked, spot, map);
+            locked.SetForbidden(true, false);
+            int before = Demands.ColonySilver(map);
+            Thing coins = ThingMaker.MakeThing(ThingDefOf.Silver);
+            coins.stackCount = pay;
+            bool placed = Commissions.SilverPlacer(coins, spot, map, null);
+            int got = Demands.ColonySilver(map) - before;
+            Log.Message($"[LivingWorld:test] pleas: {pay} silver paid onto a forbidden stack of {lying}: placed={placed}, usable {got}, forbidden stack {locked.stackCount}");
+            if (!placed || got != pay || locked.stackCount != lying) problems.Add($"plea: only {got} of {pay} silver paid beside a forbidden stack is usable");
+            if (got > 0) Demands.TakeColonySilver(map, got);
+            if (!locked.Destroyed) locked.Destroy();
         }
 
         /// <summary>Visitors from a starving town buy meals; one from a sacked town asks to stay and joins.</summary>
@@ -1186,7 +1463,7 @@ namespace LivingWorld.Testing
                 var pawns = new List<Pawn>();
                 for (int i = 0; i < 3; i++)
                 {
-                    Pawn p = PawnGenerator.GeneratePawn(friend.RandomPawnKind(), friend);
+                    Pawn p = TestPeople.New(friend.RandomPawnKind(), friend);
                     CellFinder.TryFindRandomCellNear(map.Center, map, 10, c => c.Standable(map), out IntVec3 cell);
                     GenSpawn.Spawn(p, cell, map);
                     pawns.Add(p);
@@ -1197,20 +1474,21 @@ namespace LivingWorld.Testing
                                             lordId = lord.loadID, createdTicks = Find.TickManager.TicksGame - GenDate.TicksPerHour * 4, story = (byte)story };
                 return lord;
             }
+            PayBesideForbidden(map);
             VisitorPleas.TestAlways = true;
             Kin.TestAlways = true;
             Thing meals = ThingMaker.MakeThing(ThingDefOf.MealSimple);
             meals.stackCount = 12;
             GenPlace.TryPlaceThing(meals, map.Center, map, ThingPlaceMode.Near);
             var hungry = Group(HomeStory.Starving, out IncidentContext c1);
-            int silver = Demands.ColonySilver(map);
+            int silver = Demands.ColonySilver(map), forbidden = ForbiddenSilver(map);
             VisitorPleas.TryPlea(comp, c1, hungry);
             ChoiceLetter_VisitorPlea food = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_VisitorPlea>().LastOrDefault(l => l.kind == PleaKind.BuyFood);
             if (food == null) problems.Add("plea: starving visitors did not ask for food");
             else
             {
                 food.Choices.First().action();
-                Log.Message($"[LivingWorld:test] pleas: food sold for {food.silver}, silver {silver}->{Demands.ColonySilver(map)}");
+                Log.Message($"[LivingWorld:test] pleas: food sold for {food.silver}, silver {silver}->{Demands.ColonySilver(map)}, forbidden {forbidden}->{ForbiddenSilver(map)}");
                 if (Demands.ColonySilver(map) != silver + food.silver) problems.Add("plea: food not paid");
                 if (food.silver < VisitorPleas.Meals * 10) problems.Add($"plea: {VisitorPleas.Meals} meals priced at only {food.silver} silver");
             }

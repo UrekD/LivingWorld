@@ -99,9 +99,11 @@ run_phase sync "$log_sync" || exit 2
 echo "[chunk-equiv] chunked run ($years years)..."
 run_phase chunked "$log_chunked" || exit 2
 
-# Start-state fingerprint: the counters and the pre-history state hashes must match AND be present, or the two runs
-# did not begin from the same world and any digest difference is meaningless (exit 2, not 1).
-finger() { grep -aE '\[LivingWorld:detids\]|\[LivingWorld:det\] day=start' "$1" | sed -E 's/^[0-9:.]+ +//'; }
+# Start-state fingerprint: the pre-history state hashes must match AND be present, or the two runs did not begin from
+# the same world and any digest difference is meaningless (exit 2, not 1). The id counters may differ: vanilla's map
+# generation makes other things in every process, and history must not depend on them (Story/HistoryPeople.cs).
+finger() { grep -aE '\[LivingWorld:det\] day=start' "$1" | sed -E 's/^[0-9:.]+ +//'; }
+ids() { grep -aE '\[LivingWorld:detids\]' "$1" | sed -E 's/^[0-9:.]+ +//'; }
 fs=$(finger "$log_sync"); fc=$(finger "$log_chunked")
 [[ -n $fs ]] || { echo "[chunk-equiv] sync log has no start fingerprint ($log_sync)"; exit 2; }
 [[ -n $fc ]] || { echo "[chunk-equiv] chunked log has no start fingerprint ($log_chunked)"; exit 2; }
@@ -109,6 +111,10 @@ if [[ $fs != "$fc" ]]; then
   echo "[chunk-equiv] START-STATE DIFFERS (worlds not identical before history - host load made world start frame-dependent?)"
   diff <(printf '%s\n' "$fs") <(printf '%s\n' "$fc") | head -6 | cut -c1-200
   exit 2
+fi
+if [[ $(ids "$log_sync") != "$(ids "$log_chunked")" ]]; then
+  echo "[chunk-equiv] note: other people or things were made before history in the two runs; the histories must still agree"
+  diff <(ids "$log_sync") <(ids "$log_chunked") | cut -c1-200
 fi
 # Per-day det lines carry the same wall-clock-free payload as the fingerprint, but the log prefix is a timestamp: the sync
 # run emits all day lines in one frame while the chunked pump spreads them over seconds, so the prefix must be stripped
@@ -145,6 +151,10 @@ pc=${lc#*path=}; pc=${pc%% *}
 if [[ $ds != "$dc" ]]; then
   echo "[chunk-equiv] DIGEST MISMATCH: sync $ls_ vs chunked $lc"; exit 1
 fi
+state() { grep -aoE '\[LivingWorld:chunk\] .* state=[0-9a-f]+' "$1" | head -1 | sed 's/.* state=//'; }
+ss=$(state "$log_sync"); sc=$(state "$log_chunked")
+[[ -n $ss && -n $sc ]] || { echo "[chunk-equiv] missing state digest (sync: '$ss' chunked: '$sc')"; exit 2; }
+[[ $ss == "$sc" ]] || { echo "[chunk-equiv] STATE MISMATCH: sync $ss vs chunked $sc"; exit 1; }
 if ! diff <(det "$log_sync") <(det "$log_chunked") > /dev/null; then
   echo "[chunk-equiv] per-day determinism lines differ:"
   diff <(det "$log_sync") <(det "$log_chunked") | head -20

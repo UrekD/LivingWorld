@@ -41,6 +41,7 @@ namespace LivingWorld.Testing
                     throw new InvalidOperationException("Show market did not open the Settlement tab from the colony map");
                 var tab = (WITab_SettlementLife)InspectTabManager.GetSharedInstance(typeof(WITab_SettlementLife));
                 tab.TradeTourScroll = UnityEngine.Vector2.zero;
+                tab.marketGroupOpen = true; // the trade-memory rows sit inside the Market group
                 ExpectTraceRepaint(tab, rows => rows.SequenceEqual(expected));
             };
         }

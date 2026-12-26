@@ -17,6 +17,7 @@ public static partial class UiTour
     {
         foreach (string name in new[] { "settings-order", "settings-expansions", "settings-bandit-frequency" })
             AddTraceStep(name, () => new SettingsTour(name).Open());
+        AddTraceStep("settings-menus", () => new SettingsMenusTour().Open());
     }
 
     private sealed class SettingsTour(string stepName)
@@ -116,6 +117,8 @@ public static partial class UiTour
             new Toggle[]
             {
                 new("NpcVisitors", s => ref s.npcVisitors),
+                new("HistoryBeforeLanding", s => ref s.historyBeforeLanding),
+                new("HistoryEta", s => ref s.historyEta),
             },
             new Toggle[] // the experimental followup displays and the diagnostics: one sorted group since v0.5
             {
@@ -628,6 +631,341 @@ public static partial class UiTour
             Check(Stored.banditCamps == originalEnabled && Raw == originalFrequency && replacements.Count == 0, "stale capture");
             if (errors.Count != 0) Fail("probe failed");
             else TraceRepaint(dialog, visible);
+        }
+    }
+
+    /// <summary>The settings-menus step: each choice row opens a FloatMenu of its enum (current ticked), and picking
+    /// the next value lands on it. The marks row also proves the Off pick remembers the style it left.</summary>
+    private sealed class SettingsMenusTour
+    {
+        private const string Tag = "[LivingWorld:settings-menus] ";
+        private static readonly string[] RowLabels =
+        {
+            "LW_Settings_Letters".Translate().Resolve(),
+            "LW_Settings_MapDetail".Translate().Resolve(),
+            "LW_Settings_RelationMarks".Translate().Resolve(),
+            "LW_Settings_WorldTraffic".Translate().Resolve(),
+        };
+        private static readonly Type[] LabeledPctArgs = { typeof(string), typeof(string), typeof(float), typeof(TextAnchor), typeof(string), typeof(string), typeof(Texture2D) };
+        private static readonly Type[] ButtonArgs = { typeof(Rect), typeof(string), typeof(bool), typeof(bool), typeof(bool), typeof(TextAnchor?) };
+        private static SettingsMenusTour active;
+        private static LivingWorldSettings Stored => LivingWorldMod.Stored;
+        private readonly LivingWorldMod mod = LoadedModManager.GetMod<LivingWorldMod>();
+        private readonly Harmony hooks = new("urekd.livingworld.tour.settings-menus");
+        private readonly List<(string label, Rect rect)> rows = new();
+        private readonly List<string> errors = new();
+        private (string label, string button) pending;
+        private LetterPolicy letterWas;
+        private MapDetailLevel mapWas;
+        private RelationMarkStyle marksWas, marksLastWas;
+        private WorldTraffic trafficWas;
+        private Dialog_ModSettings dialog;
+        private Rect body, viewport;
+        private Vector2 savedScroll, screenPoint, savedMouse;
+        private float savedHeight;
+        private bool synthetic, clicking, inside, painted, final;
+        private Rect clickRect;
+        private int hits;
+
+        private Vector2 Scroll
+        {
+            get => Traverse.Create(mod).Field("settingsScroll").GetValue<Vector2>();
+            set => Traverse.Create(mod).Field("settingsScroll").SetValue(value);
+        }
+
+        internal void Open()
+        {
+            active = this;
+            letterWas = Stored.letterPolicy;
+            mapWas = Stored.mapDetail;
+            marksWas = Stored.relationMarks;
+            marksLastWas = Stored.relationMarksLast;
+            trafficWas = Stored.worldTraffic;
+            savedScroll = Scroll;
+            savedMouse = Input.mousePosition;
+            savedHeight = Traverse.Create(mod).Field("settingsHeight").GetValue<float>();
+            dialog = new Dialog_ModSettings(mod);
+            ExpectTraceRepaint(dialog, visible => final && errors.Count == 0 && ShotShows(visible));
+            HoldTraceFixture(Cleanup);
+            Patch(typeof(Dialog_ModSettings), "PreClose", nameof(BeforeClose));
+            Patch(typeof(Dialog_ModSettings), "DoWindowContents", nameof(BeginDialog), nameof(EndDialog));
+            Patch(typeof(LivingWorldMod), "DoSettingsWindowContents", nameof(BeginSettings), nameof(EndSettings));
+            Patch(typeof(Listing_Standard), "ButtonTextLabeledPct", nameof(LabeledPending), args: LabeledPctArgs);
+            Patch(typeof(Widgets), "ButtonText", nameof(ButtonPre), nameof(ButtonPost), ButtonArgs);
+            Scroll = Vector2.zero;
+            Find.WindowStack.Add(dialog);
+        }
+
+        private void Patch(Type type, string method, string prefix = null, string postfix = null, Type[] args = null)
+        {
+            HarmonyMethod Hook(string hook) => hook == null ? null : new HarmonyMethod(typeof(SettingsMenusTour), hook);
+            hooks.Patch(AccessTools.Method(type, method, args), Hook(prefix), Hook(postfix));
+        }
+
+        private void Restore()
+        {
+            Stored.letterPolicy = letterWas;
+            Stored.mapDetail = mapWas;
+            Stored.relationMarks = marksWas;
+            Stored.relationMarksLast = marksLastWas;
+            Stored.worldTraffic = trafficWas;
+        }
+
+        private void Check(bool ok, string why) { if (!ok) errors.Add(why); }
+
+        private void Fail(string why)
+        {
+            errors.Add(why);
+            string message = "settings-menus " + string.Join(" / ", errors.Distinct());
+            nextFrame = () => throw new InvalidOperationException(message);
+        }
+
+        private void Cleanup()
+        {
+            Log.Message(Tag + "done, errors=" + errors.Count);
+            try
+            {
+                Restore();
+                UnityEngine.InputSystem.InputSystem.QueueMouseMove(savedMouse);
+                Scroll = savedScroll;
+                Traverse.Create(mod).Field("settingsHeight").SetValue(savedHeight);
+                FloatMenu menu = Find.WindowStack.Windows.OfType<FloatMenu>().FirstOrDefault();
+                if (menu != null) Find.WindowStack.TryRemove(menu, false);
+                if (Find.WindowStack.IsOpen(dialog)) Find.WindowStack.TryRemove(dialog, false);
+                string file = (string)AccessTools.Method(typeof(LoadedModManager), "GetSettingsFilename").Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
+                Check(System.IO.File.Exists(file), "config missing after close");
+                if (errors.Count != 0) throw new InvalidOperationException(string.Join(" / ", errors.Distinct()));
+            }
+            finally
+            {
+                active = null;
+                hooks.UnpatchAll(hooks.Id);
+            }
+        }
+
+        private static void BeforeClose(Dialog_ModSettings __instance)
+        {
+            if (active?.dialog != __instance) return;
+            active.Restore();
+        }
+
+        private static void BeginDialog(Dialog_ModSettings __instance, Rect inRect)
+        {
+            if (active?.dialog != __instance) return;
+            active.painted = false;
+            active.body = inRect;
+        }
+
+        private static void EndDialog(Dialog_ModSettings __instance, bool __runOriginal)
+        {
+            var a = active;
+            if (a == null || __instance != a.dialog || !__runOriginal || a.synthetic || !a.painted) return;
+            if (!ExpectsTraceRepaint(__instance)) return;
+            try { a.Advance(); }
+            catch (Exception e) { a.Fail(e.ToString()); }
+        }
+
+        private static void BeginSettings(LivingWorldMod __instance, Rect inRect)
+        {
+            var a = active;
+            if (a == null || a.mod != __instance || Find.WindowStack.currentlyDrawnWindow != a.dialog || !Find.WindowStack.CurrentWindowGetsInput) return;
+            if (!a.synthetic && !ExpectsTraceRepaint(a.dialog)) return;
+            a.inside = true;
+            a.viewport = inRect;
+            a.rows.Clear();
+            a.pending = default;
+        }
+
+        private static void EndSettings(LivingWorldMod __instance, bool __runOriginal)
+        {
+            var a = active;
+            if (a == null || a.mod != __instance || !a.inside) return;
+            a.inside = false;
+            a.painted = __runOriginal;
+        }
+
+        private static void LabeledPending(Listing_Standard __instance, string label, string buttonLabel)
+        {
+            if (active?.inside == true) active.pending = (label, buttonLabel);
+        }
+
+        private static bool ButtonPre(Rect rect, string label)
+        {
+            var a = active;
+            if (a == null || !a.synthetic || !a.clicking || rect != a.clickRect) return true;
+            if (Event.current.rawType is EventType.MouseDown or EventType.MouseDrag or EventType.MouseUp)
+            {
+                a.hits++;
+                // The Linux host replaces the event position with the physical pointer when entering a
+                // scroll view or group. Restore the synthetic pointer in this group's coordinates.
+                Event.current.mousePosition = GUIUtility.ScreenToGUIPoint(a.screenPoint);
+                a.Check(Event.current.type == Event.current.rawType, $"{Event.current.rawType} reached button as {Event.current.type}");
+                a.Check(Mouse.IsOver(rect), $"button '{label}' missed at {Event.current.mousePosition} in {rect}");
+            }
+            return true;
+        }
+
+        private static void ButtonPost(Rect rect, string label)
+        {
+            var a = active;
+            if (a?.inside != true || a.pending.label == null) return;
+            string shown = label.EndsWith("...", StringComparison.Ordinal) ? label[..^3] : label;
+            if (shown.Length > 0 && (shown == a.pending.button || a.pending.button.StartsWith(shown))) a.rows.Add((a.pending.label, rect));
+            a.pending = default;
+        }
+
+        private void Draw(EventType type, Vector2 point)
+        {
+            var stack = Find.WindowStack;
+            var saved = (Event.current, stack.currentlyDrawnWindow, dialog.windowRect, GUI.color, Text.Font, Text.Anchor);
+            synthetic = true;
+            try
+            {
+                stack.currentlyDrawnWindow = dialog;
+                screenPoint = GUIUtility.GUIToScreenPoint(point);
+                Event.current = new Event { rawType = type, type = type, mousePosition = point, button = 0 };
+                dialog.DoWindowContents(body);
+                Check(painted, "synthetic input missed dialog");
+            }
+            finally
+            {
+                synthetic = inside = false;
+                (Event.current, stack.currentlyDrawnWindow, dialog.windowRect, GUI.color, Text.Font, Text.Anchor) = saved;
+            }
+        }
+
+        private bool Visible(Rect rect) => rect.width > 0 && rect.Overlaps(new Rect(Scroll, viewport.size));
+
+        // The shot needs the rows it can show: letters and marks sit above the digest-note shift, the
+        // other two rows were proven by their menu logs.
+        private static bool ShotShows(IReadOnlyList<string> visible) =>
+            visible.Contains(RowLabels[0]) && visible.Contains(RowLabels[2]);
+
+        private void Advance()
+        {
+            if (final) return;
+            // All four rows fit the viewport at scroll 0 (1280x720); the click path is proven at scroll 0 only.
+            var missing = RowLabels.Where(l => !rows.Any(r => r.label == l && Visible(r.rect))).ToArray();
+            Check(missing.Length == 0, "rows not visible at scroll 0: " + string.Join(",", missing) + " at " + Scroll);
+            ProbeRows();
+            final = true;
+            var visible = rows.Where(r => Visible(r.rect)).Select(r => r.label).ToArray();
+            Check(ShotShows(visible), "shot rows not visible at " + Scroll + " got " + string.Join(",", visible));
+            if (errors.Count != 0) Fail("probe failed");
+            else TraceRepaint(dialog, visible);
+        }
+
+        private FloatMenu OpenMenu(string rowLabel)
+        {
+            // A pick can change the layout below the row (the digest-days note appears when letters leave
+            // Digest), so record the rects afresh right before clicking.
+            Draw(EventType.Repaint, Vector2.zero);
+            var row = rows.Find(r => r.label == rowLabel);
+            Check(row.rect.width > 0, rowLabel + " row not drawn");
+            if (row.rect.width <= 0) return null;
+            Vector2 point = row.rect.center + viewport.position - Scroll;
+            Vector2 screen = GUIUtility.GUIToScreenPoint(point);
+            // FloatMenu opens at the real pointer (UI.MousePositionOnUIInverted), not the synthetic event:
+            // park the tour mouse on the clicked row so the menu opens beside it.
+            UnityEngine.InputSystem.InputSystem.QueueMouseMove(new Vector2(screen.x, Screen.height - screen.y));
+            int previousControl = GUIUtility.hotControl;
+            clicking = true;
+            clickRect = row.rect;
+            hits = 0;
+            try
+            {
+                // Without a capture the Linux host turns mouse events into Ignore when the physical
+                // pointer is outside the scroll clip, even for an in-bounds event.
+                GUIUtility.hotControl = GUIUtility.GetControlID(FocusType.Passive, row.rect);
+                Draw(EventType.MouseDown, point);
+                Draw(EventType.MouseUp, point);
+            }
+            finally
+            {
+                clicking = false;
+                GUIUtility.hotControl = previousControl;
+                Widgets.ResetSliderDraggingIDs();
+            }
+            FloatMenu menu = Find.WindowStack.Windows.OfType<FloatMenu>().FirstOrDefault();
+            Log.Message(Tag + $"{rowLabel} click rect={row.rect} point={point} hits={hits} menu={(menu == null ? "none" : "open")}");
+            Check(hits > 0, rowLabel + " click never reached the button");
+            Check(menu != null, rowLabel + " click opened no menu");
+            return menu;
+        }
+
+        private static string[] MenuLabels(string prefix, System.Array values) =>
+            values.Cast<object>().Select(v => (prefix + v).Translate().Resolve().CapitalizeFirst()).ToArray();
+
+        private void AssertMenu(FloatMenu menu, string[] expected, int ticked, string rowLabel)
+        {
+            if (menu == null) return;
+            var options = Traverse.Create(menu).Field("options").GetValue<List<FloatMenuOption>>();
+            Check(options != null && options.Count == expected.Length,
+                $"{rowLabel} menu has {(options == null ? -1 : options.Count)} options, expected {expected.Length}");
+            if (options == null || options.Count != expected.Length) return;
+            for (int i = 0; i < expected.Length; i++)
+                Check(options[i].Label == expected[i], $"{rowLabel} option {i} is '{options[i].Label}', expected '{expected[i]}'");
+            int[] tickedNow = Enumerable.Range(0, options.Count).Where(i => options[i].extraPartOnGUI != null).ToArray();
+            Check(tickedNow.SequenceEqual(new[] { ticked }), $"{rowLabel} ticked {string.Join(",", tickedNow)}, expected {ticked}");
+            Log.Message(Tag + $"{rowLabel} menu [{string.Join(" | ", expected)}] ticked={expected[ticked]}");
+        }
+
+        private void Pick(FloatMenu menu, int index)
+        {
+            var options = Traverse.Create(menu).Field("options").GetValue<List<FloatMenuOption>>();
+            if (options == null || index < 0 || index >= options.Count) { Check(false, "pick without options"); return; }
+            options[index].Chosen(false, menu);
+            Find.WindowStack.TryRemove(menu, false);
+        }
+
+        private void ProbeRows()
+        {
+            LetterPolicy[] letters = (LetterPolicy[])System.Enum.GetValues(typeof(LetterPolicy));
+            int li = System.Array.IndexOf(letters, Stored.letterPolicy);
+            int lnext = (li + 1) % letters.Length;
+            FloatMenu menu = OpenMenu(RowLabels[0]);
+            AssertMenu(menu, MenuLabels("LW_LetterPolicy_", letters), li, "letters");
+            Pick(menu, lnext);
+            Check(Stored.letterPolicy == letters[lnext], $"letters pick stored {Stored.letterPolicy}, expected {letters[lnext]}");
+            Log.Message(Tag + $"letters picked {letters[lnext]} (stored)");
+
+            MapDetailLevel[] details = (MapDetailLevel[])System.Enum.GetValues(typeof(MapDetailLevel));
+            int mi = System.Array.IndexOf(details, Stored.mapDetail);
+            int mnext = (mi + 1) % details.Length;
+            menu = OpenMenu(RowLabels[1]);
+            AssertMenu(menu, MenuLabels("LW_MapDetail_", details), mi, "map detail");
+            Pick(menu, mnext);
+            Check(Stored.mapDetail == details[mnext], $"map detail pick stored {Stored.mapDetail}, expected {details[mnext]}");
+            Log.Message(Tag + $"map detail picked {details[mnext]} (stored)");
+
+            RelationMarkStyle[] marks = (RelationMarkStyle[])System.Enum.GetValues(typeof(RelationMarkStyle));
+            int ki = System.Array.IndexOf(marks, Stored.relationMarks);
+            int knext = (ki + 1) % marks.Length;
+            menu = OpenMenu(RowLabels[2]);
+            AssertMenu(menu, MenuLabels("LW_RelationMarks_", marks), ki, "marks");
+            Pick(menu, knext);
+            RelationMarkStyle landed = Stored.relationMarks;
+            Check(landed == marks[knext], $"marks pick stored {landed}, expected {marks[knext]}");
+            if (landed == RelationMarkStyle.Off)
+                Check(Stored.relationMarksLast == marks[ki], $"leaving {marks[ki]} for Off forgot it: last={Stored.relationMarksLast}");
+            else
+            {
+                menu = OpenMenu(RowLabels[2]);
+                Pick(menu, System.Array.IndexOf(marks, RelationMarkStyle.Off));
+                Check(Stored.relationMarks == RelationMarkStyle.Off && Stored.relationMarksLast == landed,
+                    $"marks Off pick stored {Stored.relationMarks}/{Stored.relationMarksLast}, expected Off/{landed}");
+            }
+            Log.Message(Tag + $"marks landed {landed}, Off-remember path checked");
+
+            WorldTraffic[] traffic = (WorldTraffic[])System.Enum.GetValues(typeof(WorldTraffic));
+            int ti = System.Array.IndexOf(traffic, Stored.worldTraffic);
+            int tnext = (ti + 1) % traffic.Length;
+            menu = OpenMenu(RowLabels[3]);
+            AssertMenu(menu, MenuLabels("LW_WorldTraffic_", traffic), ti, "traffic");
+            Pick(menu, tnext);
+            Check(Stored.worldTraffic == traffic[tnext], $"traffic pick stored {Stored.worldTraffic}, expected {traffic[tnext]}");
+            Log.Message(Tag + $"traffic picked {traffic[tnext]} (stored)");
+            OpenMenu(RowLabels[3]); // the menu stays open for the shot
         }
     }
 }

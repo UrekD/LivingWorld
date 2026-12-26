@@ -40,7 +40,24 @@ namespace LivingWorld
                 ? (float)WorldHistory.ProgressDays / WorldHistory.ProgressTotalDays
                 : 0f;
             Widgets.FillableBar(new Rect(panel.x + 48f, panel.y + 104f, panel.width - 96f, 24f), percent);
+            string eta = EtaText();
+            if (eta.Length > 0)
+            {
+                Widgets.Label(new Rect(panel.x, panel.y + 132f, panel.width, 26f), eta);
+            }
             Text.Anchor = TextAnchor.UpperLeft;
+        }
+
+        /// <summary>The estimated-time-remaining line: the measured recent-window rate, never a fake bar; "" when off
+        /// or nothing is left to estimate.</summary>
+        internal static string EtaText()
+        {
+            if (!LivingWorldMod.Settings.historyEta) return "";
+            if (WorldHistory.ProgressDays <= 0 || WorldHistory.ProgressDays >= WorldHistory.ProgressTotalDays) return "";
+            if (WorldHistory.AlmostDone) return "LW_HistoryAlmostDone".Translate();
+            long ms = WorldHistory.EstimateRemainingMs(out bool rough);
+            string clock = $"{ms / 60000}:{ms / 1000 % 60:00}";
+            return (rough ? "LW_HistoryEtaRough" : "LW_HistoryEta").Translate(clock);
         }
     }
 }

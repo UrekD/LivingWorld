@@ -18,9 +18,14 @@ Every entry carries a date, and names the factions and the place when there are 
 
 The News page is the feed of recorded events.
 
-- The **Show:** button cycles the filter: *everything*, *notable events* (the default), or *involving you*.
+- Three filter chips sit above the feed — **Everything**, **Notable** (the default) and **Involving you** — each
+  showing how many entries it would show. Click a chip to switch the filter.
 - The count on the right says how many events are recorded.
+- While nothing shows — the feed is empty or the current filter matches nothing — a hint line says what fills the
+  feed and that the filter picks what shows.
 - An **orange bar** marks a major event; a **blue bar** marks one that involves you.
+- Same-day repulses of one faction group into a single counted row ("4 attacks by the faction driven off"); click it
+  to show or hide the individual lines.
 - Hover an entry to read its full text; click it to jump the camera to where it happened.
 
 The feed keeps the recent years. Very old, unimportant entries can drop out of the archive over time; important ones are kept. If you want a permanent copy of the big milestones, see **Export legends** below.
@@ -34,14 +39,15 @@ World news reaches you as letters. In the mod settings you choose the policy:
 
 The digest is headed "Travellers and radio chatter bring news from across the world". It lists the most relevant events first. If several towns were raided the same period, repeated raids on one town are grouped into a single line naming the attacker, and a new raid on a town notes when it was last reported. A raid line offers a **View raid** choice naming the town and the date, which opens that town's incident history — every recorded raid, attack, capture, reclaim and razing there, each one clickable to jump to the place.
 
-You can **follow** factions, towns and people (the pin button next to their names — on faction cards, on town rows in the diplomacy dialog, on the People page, and on the Region page). News matching a followed target gets its own letter instead of waiting for the digest; everything else stays in the digest. There's a limit on how many things you can follow; the game tells you when you hit it.
+You can **follow** factions, towns and people (the pin button next to their names — on faction cards, on town rows in the diplomacy dialog, on the People page, and on the Region page). With the digest on, notable news matching a followed target gets its own letter instead of waiting for the digest — three per day at most; other notable news stays in the digest, and smaller news is in the Chronicle only. With letters off, following sends none. There's a limit on how many things you can follow; the game tells you when you hit it.
 
 ### Region
 
 The Region page gathers what concerns your corner of the world:
 
-- **Open matters** — actions with deadlines, grouped together.
-- **Yearly recaps** — an anniversary letter-style recap for each completed year since you landed, headed with that year: the biggest colony, nearby and world events of that year. A year with nothing left in the Chronicle says so.
+- **Open matters** — actions with deadlines, grouped together. The Region tab shows their count, and the capped
+  list offers **Show all**.
+- **Yearly recap** — an anniversary letter-style recap of the year just completed, headed with that year: the biggest colony, nearby and world events of it. A year with nothing left in the Chronicle says so.
 - **Followed** — the latest entry for each thing you follow. Targets that no longer exist are shown as "(gone)".
 - **Near you, the last 30 days** — recent entries from your region.
 
@@ -60,39 +66,56 @@ The header shows your colony's renown and its tier, from "unknown to the world" 
 Below it:
 
 - **Colony deeds at places** — the towns your colony has made history at, each with a **Show town** button that jumps to it on the world map.
-- **Everyone with deeds** — the people of your colony (and visitors) remembered for something: breaking a siege, founding a town, slaying a warlord, breaking a bandit camp, bringing war dead home, taking in a refugee from a sacked town, teaching abroad, studying abroad, and more. Dead people are marked "(dead)". Colonists without deeds yet are listed at the end.
-- If nothing has happened yet, the page says the colony's legend is yet to be written.
+- **Everyone with deeds** — the people of your colony (and visitors) remembered for something: breaking a siege, slaying a warlord, breaking a bandit camp, building a road, bringing war dead home, taking in a refugee from a sacked town, teaching abroad, studying abroad, and more. Dead people are marked "(dead)". A deed earned together — breaking a bandit camp as a group — is one colony entry
+naming every participant, and it shows under each participant as well. Colonists without deeds yet are listed at the end.
+- If nothing has happened yet, the page says the colony's legend is yet to be written, with a hint that your
+  colonists' deeds write it; a fresh colony with people but no deeds gets the same hint.
 
 ### The world's legend
 
 The world view shows the timeline of the whole world, with modes **Timeline, Peoples, Wars, Places, Ages**.
 
-- The **Timeline** lists eras and events. Each header leads with the faction's name, then the year it first entered the record and, for a faction that has since fallen, the year it fell — click a header to collapse its list. A living faction's name jumps to its card on the Factions page; a ruined town's place jumps to the ruin on the world map.
-- Filters narrow the list: era / peoples / wars / places / rulers chips (Timeline mode), a faction filter (fallen factions are marked "(fallen)"), a year range (when the world spans more than one year), and a **Major only** checkbox.
-- **What this means for you now** — a short panel tying world events to your colony: a war between two living factions, towns once held by your faction that are now occupied (by whom, and why they fell), the nearest ruin site and its distance, grudges held against your colony, or a pointer to a war or fall record worth knowing about.
+- The **Timeline** lists the records newest first, of every kind. In **Peoples**, each header leads with the faction's name, then the year it first entered the record and, for a faction that has since fallen, the year it fell — click a header to collapse its list. The people a record names is a small icon in their faction's colours; click it to open their card on the Factions page. A ruined town's place jumps to the ruin on the world map.
+- The filters sit behind one **Filters** button, which counts what is filtered and lights up while it counts. Inside: era / peoples / wars / places / rulers chips (Timeline mode), a faction filter (fallen factions are marked "(fallen)"), a year range (when the world spans more than one year — it stays inside the earliest and latest years the record holds), and a **Major only** checkbox (only the biggest records: ages, collapses, rises and falls — not the dark ages in between).
+- **What this means for you now** — a short panel tying world events to your colony: a war between two living factions, towns now held by another faction (who held them first, who holds them now and, when a fall is recorded, why the first holder fell), the nearest ruin site and its distance, grudges held against your colony, or a pointer to a war or fall record worth knowing about.
 
-Legend records outlive the news archive: when old entries are pruned from the Chronicle, the milestones that matter — foundings, falls, dark ages, legendary figures, relics — stay in Legends and in exports.
+Legends outlive the news: when old entries leave the Chronicle, the milestones that matter — the rise and fall of peoples, collapses, ages, dark ages, wars, dynasties and ruins — stay in Legends and in exports.
 
 ### Export legends
 
-The **Export legends** button writes your world's story out as a self-contained web page (with a plain-text twin) into a Legends folder inside your save-data folder, and a message names the files. The separate **Open folder** button opens that folder on Windows; elsewhere the button reads **Show folder** and displays the folder's location in a message. The export covers factions, wars, settlements, famous figures, your colony's deeds, and the chronicle year by year — with legend milestones at the top of each year.
+The **Export legends** button writes your world's story out as a self-contained web page (with a plain-text twin) into a Legends folder inside your save-data folder, and a message names the files. The separate **Open folder** button opens that folder on Windows; elsewhere the button reads **Show folder** and displays the folder's location in a message. The export covers factions, wars, settlements, famous figures, your colony's deeds, and the chronicle year by year — with the legend milestones in one block at the head of the chronicle section.
 
 ## Towns and places remember you
 
-Select a town on the world map — its inspect pane carries a **Living world** tab:
+Select a town on the world map — its inspect pane carries a **Living world** tab. Three summary lines stay at the
+top: the town and its prosperity, its food, and garrison with unrest (plus *under siege* or *asks you for aid* when
+either is true). Below, the rows fold into two groups you open as needed: **Market** and **History & people**.
 
 - The town remembers your last verified caravan trade with it: the date, and what has changed since — if the town has changed hands, the owner at that exchange beside the current owner, and whether the sack damage visible then has since shown up or faded away.
 - **Later recorded here** — the most recent surviving record of a big change to the town: growth, shrinking, famine, plunder, capture, reclaiming or liberation.
 
 Select a ruin and open its **Records** tab: "Recorded at this site" shows the record of its destruction, and of a resettlement if one followed.
 
-On the **People** page, notable people show their first and last visit to your colony, their age, which of your colonists know them, and any feud they hold.
+On the **People** page, visiting travellers and merchants show their first and last visit to your colony, their age and which of your colonists know them (with *Notable people* on, as it is by default); anyone with an open feud shows it.
 
 ## History before landing
 
-A new game generates the world's past before you land. The setting **History before landing** (0–100 years, default 2) decides how much; its tooltip notes that large worlds and long histories take longer to generate, and that rulers die, peoples fall and rise, and ages come and go. While it runs, a window says "Generating world history…" with a year counter and a progress bar.
+A new game generates the world's past before you land. The setting **History before landing** (0–100 years, default 30) decides how much; its tooltip notes that large worlds and long histories take longer to generate, and that rulers die, peoples fall and rise, and ages come and go. While it runs, a window says "Generating world history…" with a year counter and a progress bar.
 
-What you get: towns and factions with founding dates, rulers who came and went, peoples risen and fallen, wars, dark ages and ruins — all readable in the Chronicle and Legends before you ever leave orbit.
+By default this happens while you choose the landing site, with the world map in view. Next waits until the history is done. Its dates count back from the day your colony lands, whichever tile you pick. If you choose the classic ideoligion mode afterwards, the faiths of that past are dropped from the towns and the Chronicle. Going back and generating the same seed with the same settings gives the same past again. With the setting off, the past is generated after you land; it is the same too, except that new towns and peoples keep away from your colony.
+
+- The dates you read on the landing page can still change: once you land they move by up to 56 days, together, so that the past ends on your first day.
+- The seasons of the past do not move with them: a town can start with another season's food in store, a famine can carry a date in an unlikely season, and a yearly fair may come twice or be left out once.
+
+### Time-lapse and Skip
+
+The replay is only for **Generate the history while choosing the landing site**. With it off, history runs after the colony lands and no pre-landing replay is recorded. **History time-lapse** sets how much you see: Light (default) replays the key events, Full every recorded one, Off shows only a progress window. When the map redraws slowly, Full falls back to Light.
+
+When generation is done, the replay shows towns appear, fall and change hands, and the view turns to each event until you move it or pick a tile. Roads and ruins stay as they are at the end. **Skip** ends the replay; pressed while the history still generates, it leaves the replay out.
+
+While the history generates, the time left stands next to the progress bar (**Show the estimated time remaining**, on by default).
+
+What you get: towns and factions with founding dates, rulers who came and went, peoples risen and fallen, wars, dark ages and ruins. All of it can be read in the Chronicle and in Legends once your colony has landed.
 
 Adding the mod to an existing save generates no prehistory: a world already in motion is left as it is.
 

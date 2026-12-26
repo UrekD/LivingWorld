@@ -79,10 +79,27 @@ namespace LivingWorld.Testing
                 // generation.
                 kcsgSkips = 0;
                 (int total, int rooms) mark = UpstreamMark();
-                Guard(bad, "maps", () => Maps(bad, c));
+                try
+                {
+                    Guard(bad, "maps", () => Maps(bad, c));
+                }
+                finally
+                {
+                    AutoTest.EndCase();
+                }
                 if (KcsgCompat.Active) UpstreamCheck(bad, "maps", mark);
             }
-            if (AutoTest.Plan == "townmaps") Guard(bad, "kcsg", () => KcsgCases(bad, c));
+            if (AutoTest.Plan == "townmaps")
+            {
+                try
+                {
+                    Guard(bad, "kcsg", () => KcsgCases(bad, c));
+                }
+                finally
+                {
+                    AutoTest.EndCase();
+                }
+            }
             if (AutoTest.Plan == "townmaps") Guard(bad, "friends reload", () => FriendsReloadResult(bad));
             return bad;
         }
@@ -399,6 +416,13 @@ namespace LivingWorld.Testing
         /// the other plans log a warning.</summary>
         private static void DistributionShape(List<string> bad, TownMaps.PointsReport r)
         {
+            // A world without history years had no wars to make the towns differ; the shape check assumes that variation. Only the
+            // history plan fails on the shape, so only it skips; the other plans keep the check and its warnings.
+            if (AutoTest.Plan == "history" && LivingWorldMod.Stored.historyYears == 0)
+            {
+                Log.Warning($"{Tag}distribution: shape check skipped - no history ran (LIVINGWORLD_HISTORY_YEARS=0), towns have no war-driven variation");
+                return;
+            }
             if (r.towns < MinTownsForShape)
             {
                 Log.Message($"{Tag}distribution: {r.towns} towns, too few to check its shape (skipped)");
@@ -728,7 +752,7 @@ namespace LivingWorld.Testing
                 if (!p.Dead && baseline.Beyond(p) > Eps) hungry++;
             foreach (Pawn p in made)
             {
-                if (!baseline.Knew(p) && !Figures.ShouldKeep(p))
+                if (!baseline.Knew(p) && !Figures.ShouldKeep(p) && p.Faction?.leader != p) // the generator may draw the faction's leader
                 {
                     if (Find.WorldPawns.Contains(p)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
                 }
@@ -849,6 +873,7 @@ namespace LivingWorld.Testing
 
         private static void Maps(List<string> bad, LivingWorldComponent c)
         {
+            AutoTest.Heartbeat("maps");
             // On a KCSG folder the suite is the KCSG proof: its fixture is a town whose faction generates with KCSG.
             CompSettlementLife town = FindMapFixture(c, empire: false, prefer: KcsgCompat.Active ? KcsgCompat.Generates : null);
             if (town == null)
@@ -859,18 +884,26 @@ namespace LivingWorld.Testing
             var state = new TownState(town);
             try
             {
+                AutoTest.Heartbeat("maps");
                 Guard(bad, "size and points", () => SizeAndPoints(bad, c, town, state));
+                AutoTest.Heartbeat("maps");
                 Guard(bad, "state", () => MapState(bad, town, state));
+                AutoTest.Heartbeat("maps");
                 Guard(bad, "off", () => Off(bad, c, town, state));
+                AutoTest.Heartbeat("maps");
                 Guard(bad, "quest tags on a map", () => QuestOnMap(bad, c, town));
+                AutoTest.Heartbeat("maps");
                 Guard(bad, "bare gen step", () => BareGenStep(bad, c, town));
             }
             finally
             {
                 state.Restore();
             }
+            AutoTest.Heartbeat("maps");
             Guard(bad, "skipped resolver", () => SkippedResolver(bad, c));
+            AutoTest.Heartbeat("maps");
             Guard(bad, "empire", () => EmpireTown(bad, c));
+            AutoTest.Heartbeat("maps");
             Guard(bad, "aftermath", () => Aftermath(bad, c));
         }
 

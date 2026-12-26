@@ -70,7 +70,7 @@ namespace LivingWorld
             WarDeadRecord r = LivingWorldComponent.Instance?.warDead.Find(a => a.id == record);
             if (WarDead.BodyOf(r) is not Corpse body || body.thingIDNumber != corpse || body.Map?.Parent?.ID != parent)
             {
-                Messages.Message(Text("Changed"),MessageTypeDefOf.RejectInput,historical:false);
+                MessageLines.Send(Text("Changed"),MessageTypeDefOf.RejectInput,historical:false);
                 return;
             }
             var options = new List<FloatMenuOption>();
@@ -83,7 +83,7 @@ namespace LivingWorld
                         string name = Text("Trader",trader.LabelShort.Named("TRADER"),trader.Faction.Name.Named("FACTION"),(ctx.originName ?? "?").Named("SOURCE"));
                         options.Add(new FloatMenuOption(name,() => Request(record,corpse,parent,id)));
                     }
-            if (options.Count == 0) Messages.Message(Text("NoTrader"),MessageTypeDefOf.RejectInput,historical:false);
+            if (options.Count == 0) MessageLines.Send(Text("NoTrader"),MessageTypeDefOf.RejectInput,historical:false);
             else Find.WindowStack.Add(new FloatMenu(options));
         }
 
@@ -92,7 +92,7 @@ namespace LivingWorld
         {
             if (!TryQuote(record,corpse,parent,trader,out CourierQuote q,out string refusal))
             {
-                Messages.Message(refusal,MessageTypeDefOf.RejectInput,historical:false);
+                MessageLines.Send(refusal,MessageTypeDefOf.RejectInput,historical:false);
                 return;
             }
             bool kin = q.Mode == ReturnMode.Kin;
@@ -198,7 +198,8 @@ namespace LivingWorld
                 if (key == "CalledOff" && c.reasonKey != null)
                     message += " " + Text(c.reasonKey,c.fee.Named("FEE"),c.silverAtRefusal.Named("HAVE"));
                 if (c.paid && key is "CalledOff" or "Unloaded" or "Departed") message += " " + Text("Paid",c.fee.Named("FEE"));
-                Messages.Message(message,MessageTypeDefOf.NeutralEvent,historical:false);
+                // What became of the silver the colony paid stays in the history.
+                MessageLines.Send(message,MessageTypeDefOf.NeutralEvent,historical:key == "Incomplete" || c.paid && key is "CalledOff" or "Unloaded");
             }
             catch (Exception ex) { Warn(ex); }
         }

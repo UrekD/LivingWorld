@@ -32,6 +32,9 @@ namespace LivingWorld
             var harmony = new Harmony(HarmonyId);
             Testing.AutoTest.CheckCommandLine(); // must precede PatchTypes(): its Testing-namespace filter keys off AutoTest.Active
             if (Testing.AutoTest.Active) Testing.DuplicateInstallChecks.Register(); // the two-copies detection's pure check, on every plan
+            if (Testing.AutoTest.Active) Testing.CourierExitTrace.Register(); // inert unless LIVINGWORLD_COURIER_EXIT_TRACE is set
+            if (Testing.AutoTest.Active) Testing.TierProbe.Register(); // inert unless LIVINGWORLD_TIER_PROBE=1
+            if (Testing.AutoTest.Active) Step("determinism trace", () => Testing.DeterminismLog.Hook(harmony)); // inert unless LIVINGWORLD_DETERMINISM=1
             Type[] types = PatchTypes();
             RuntimeCompatProbe.RegisterWithRuntimeTrace(LivingWorldMod.Stored.runtimeCompatProbe, types, () =>
             {
@@ -46,7 +49,8 @@ namespace LivingWorld
                     Step("performance log", () => PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false));
             }, RuntimeCompatProbe.Prepare, RuntimeCompatProbe.Install);
             if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "courier-census" or "courier") Testing.CourierChecks.Register();
-            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "war-focus") { Testing.WarFocusChecks.Register(); Testing.WarFocusFeature.Register(); } // its own registrations only, like the census plans
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "war-focus") { Testing.WarFocusChecks.Register(); Testing.WarFocusFeature.Register(); Testing.WarTitleChecks.Register(); } // its own registrations only, like the census plans
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "history-twice") Testing.HistoryChunkChecks.Register(); // the other checks keep state of one world, this plan makes two
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "followups" or "followups-census" or "followups-visits")
             {
                 // The followup plans run their own registrations only — no shared scenario checks and no Bridge
@@ -58,6 +62,8 @@ namespace LivingWorld
                     Testing.LifeChecks.Register();
                 }
             }
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "caravan-packing-advice")
+                Testing.CaravanPackingAdviceChecks.Register(); // its own plan only, like the courier and followups plans
             else if (Testing.AutoTest.Active)
             {
                 Testing.WorldChecks.Register();
@@ -82,8 +88,16 @@ namespace LivingWorld
                 Testing.CommissionChecks.Register();
                 Testing.KnownVoicesChecks.Register();
                 Testing.WarbandChecks.Register(); // a 1-pawn band from a warlord-less town crowns nobody
+                // The red checks dispatch raids of their own: only the plans that judge them, never observation-only ones.
+                if (Testing.AutoTest.Plan is "warlord" or "movement" or "normal")
+                {
+                    Testing.SmallRaidRedCheck.Register();
+                    Testing.RaidReturnRedCheck.Register();
+                }
                 Testing.AgencyCampaign.Register();
                 Testing.LegibilityChecks.Register(); // before NewsChecks: its cases run first, its checks before the last one
+                Testing.WarTitleChecks.Register(); // earned war names; self-gates to its plans
+                Testing.WarTitleCensus.Register(); // the war-names census gate; history plans only, it self-gates
                 Testing.CommsHubChecks.Register(); // diplomacy plan only, after the other diplomacy checks
                 Testing.NoticesChecks.Register();
                 Testing.SettingsChecks.Register();
@@ -95,6 +109,8 @@ namespace LivingWorld
                 Testing.RelationMarksChecks.Register(); // the relation-mark style's key, cycle, atlas and truth rule
                 Testing.RoadHistoryChecks.Register(); // the dated road history; it self-gates on the plan
                 Testing.HistoryChunkChecks.Register(); // history equivalence: chronicle digest of the produced history (LW_CHUNK_PHASE)
+                Testing.FirstRunChecks.Register(); // the first-run letter and the conflict acknowledgment
+                Testing.SecondSlotChecks.Register(); // the harness's second-load composition coverage
                 Testing.AutoTest.Checks.Add(PatchTypeFilterCheck); // partial discovery must not abort the normal-play filter
                 Testing.UpgradeChecks.Register(); // the upgrade plan only
                 Testing.NewsChecks.Register(); // last: its last check prepares the run's world for removal
@@ -111,7 +127,7 @@ namespace LivingWorld
                 }
                 if (System.Environment.GetEnvironmentVariable("LIVINGWORLD_PROFILE") is { Length: > 0 } spec)
                 {
-                    PerfLog.Enable(spec.Split(','), toFile: false, warnMissing: true);
+                    PerfLog.Enable(spec.Split(','), toFile: true, warnMissing: true);
                     Testing.AutoTest.DailyMetrics.Add(() => PerfLog.LastLine ?? "profile (first day pending)");
                 }
             }

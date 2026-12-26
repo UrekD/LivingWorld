@@ -24,7 +24,11 @@ namespace LivingWorld
         /// <summary>How many rows the last frame drew (read by the tour only).</summary>
         internal static int RowsDrawn;
 
-        private const float HeaderHeight = 28f, EntryPad = 4f, LinkWidth = 140f, IndentWidth = 22f, Gutter = 8f;
+        /// <summary>How many people links the last frame drew (read by the tour only).</summary>
+        internal static int LinksDrawn;
+
+        private const float HeaderHeight = 28f, EntryPad = 4f, LinkWidth = 140f, IndentWidth = 22f, Gutter = 8f, LinkIcon = 20f;
+        private static Texture2D fallbackCrest;
         private IReadOnlyList<LegendRow> measuredFor;
         private int measuredBucket = -1;
         private float[] offsets = System.Array.Empty<float>();
@@ -41,7 +45,26 @@ namespace LivingWorld
             r != null && r.kind == LegendKind.Ruin && r.tile >= 0 && Find.WorldObjects?.DestroyedSettlementAt(new PlanetTile(r.tile)) is { Spawned: true } ruin
             && r.factionA >= 0 && ruin.Faction?.loadID == r.factionA ? ruin : null;
 
-        private static float TextWidth(float width, int indent) => width - Gutter * 2f - indent * IndentWidth - 2f * (LinkWidth + 4f);
+        private static float TextWidth(float width, int indent) => width - Gutter * 2f - indent * IndentWidth - (LinkWidth + 4f) - (LinkIcon + 4f);
+
+        /// <summary>A row's people link as an icon: the people's own crest, drawn in their colour the way the Factions page draws
+        /// one. A people without a crest of its own falls back to the installed Factions glyph, so no row loses its link.</summary>
+        private static Texture2D LinkCrest(int loadId, out Color tint)
+        {
+            Faction people = LivingWorldComponent.Instance?.FactionById(loadId);
+            tint = people?.Color ?? Color.white;
+            if (people?.def.FactionIcon is Texture2D crest && crest != BaseContent.BadTex) return crest;
+            if (fallbackCrest == null)
+            {
+                try { fallbackCrest = ContentFinder<Texture2D>.Get("UI/Buttons/MainButtons/Factions", reportFailure: true) ?? BaseContent.BadTex; }
+                catch (System.Exception e)
+                {
+                    Log.Warning($"LivingWorld: the Factions glyph could not be loaded: {e.Message}");
+                    fallbackCrest = BaseContent.BadTex;
+                }
+            }
+            return fallbackCrest;
+        }
 
         /// <summary>Lays the rows out for the width. <paramref name="calc"/> replaces the font's text height (the checks').</summary>
         internal void Measure(IReadOnlyList<LegendRow> rows, float width, System.Func<string, float, float> calc = null)
@@ -94,6 +117,7 @@ namespace LivingWorld
             Widgets.BeginScrollView(outer, ref scroll, new Rect(0f, 0f, width, total));
             var (first, last) = LegendView.VisibleRange(offsets, scroll.y, outer.height);
             RowsDrawn = last - first;
+            LinksDrawn = 0;
             bool wrap = Text.WordWrap;
             Text.WordWrap = true;
             for (int i = first; i < last; i++)
@@ -130,12 +154,14 @@ namespace LivingWorld
                 int link = view.LinkFor(row);
                 if (link >= 0)
                 {
-                    var button = new Rect(right - LinkWidth, rect.y + 1f, LinkWidth, Mathf.Min(26f, rect.height - 2f));
+                    // The people a row names, as the icon the Factions page shows them by: the row's own text says the name.
+                    var button = new Rect(right - LinkIcon, rect.y + 1f, LinkIcon, Mathf.Min(LinkIcon, rect.height - 2f));
                     string name = row.record.nameA.NullOrEmpty() ? "?" : row.record.nameA;
-                    if (Widgets.ButtonText(button, name.Truncate(LinkWidth - 12f), doMouseoverSound: false)) result.faction = link;
+                    if (Widgets.ButtonImage(button, LinkCrest(link, out Color tint), tint, doMouseoverSound: false)) result.faction = link;
                     TooltipHandler.TipRegion(button, "LW_Legends_LinkTip".Translate(name));
+                    LinksDrawn++;
                 }
-                right -= LinkWidth + 4f;
+                right -= LinkIcon + 4f;
                 if (row.record.kind == LegendKind.Ruin && RuinAt(row.record) is DestroyedSettlement ruin)
                 {
                     var button = new Rect(right - LinkWidth, rect.y + 1f, LinkWidth, Mathf.Min(26f, rect.height - 2f));

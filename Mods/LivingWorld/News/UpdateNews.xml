@@ -5,6 +5,22 @@
      as XML child elements and HugsLib rejects the item with "content value must be set"). -->
 <Defs>
   <HugsLib.UpdateFeatureDef>
+    <defName>LivingWorld_News_0_6_1</defName>
+    <modNameReadable>Living World</modNameReadable>
+    <assemblyVersion>0.6.1</assemblyVersion>
+    <targetAudience>AllPlayers</targetAudience>
+    <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
+    <content><![CDATA[A balance pass over wars, raids, letters and news.|Small raids (under 3 fighters or 300 raid points) now march as raiding parties: the war band's crossed swords, dimmed, with their own letter and chronicle entry. The movement legend counts them as their own kind.|A war that never fought a battle ends in peace after 30 days, and the same pair waits 15 days before declaring war again. Slaying a warlord brings one letter for the death and the feud it causes, and at most two avengers hunt one colonist. Repelled attacks on the same day group into one counted news row; a deed earned together is one legend entry naming all participants; the road and morale messages repeat less.|Letters say who asks for what, until when, and what happens if you do not answer. The Glossary gained six entries, such as free town, garrison and blood feud.|Settlers can found towns again: groups arriving at an open site were always turned away by their own presence there, a bug since the first release. In test worlds about five new towns appear per world year.]]></content>
+  </HugsLib.UpdateFeatureDef>
+  <HugsLib.UpdateFeatureDef>
+    <defName>LivingWorld_News_0_6_0</defName>
+    <modNameReadable>Living World</modNameReadable>
+    <assemblyVersion>0.6.0</assemblyVersion>
+    <targetAudience>AllPlayers</targetAudience>
+    <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
+    <content><![CDATA[Clearer screens: settings choices open menus, the current one ticked; a Glossary button explains the mod's numbers. Selected lines in a faction's card link what they name: click a faction, town or war to open it. News filters are three counted chips; Legends filters fold behind one button; a town's tab keeps a short summary on top. The map legend starts folded, showing the kind list; a key button reveals the rest of the key. Relation marks gain a one-line hint, and a new world starts with a welcome letter.]]></content>
+  </HugsLib.UpdateFeatureDef>
+  <HugsLib.UpdateFeatureDef>
     <defName>LivingWorld_News_0_5_0</defName>
     <modNameReadable>Living World</modNameReadable>
     <assemblyVersion>0.5.0</assemblyVersion>

@@ -216,10 +216,10 @@ namespace LivingWorld
                 Map map = parms?.target as Map;
                 string key = g == ArrivalGate.GaveUp ? "LW_Arrival_GaveUp" : "LW_Arrival_SentHome";
                 string text = key.Translate(p.Label.Named("GROUP"), ColonyLabel(map).Named("COLONY"), BlockerText(p).Named("BLOCKER")).Resolve().CapitalizeFirst();
-                Messages.Message(text, new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                MessageLines.Send(text, new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                 return;
             }
-            if (fallbackKey != null) Messages.Message(fallbackKey.Translate(p.Label), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+            if (fallbackKey != null) MessageLines.Send(fallbackKey.Translate(p.Label), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
         }
 
         /// <summary>The ETA line's replacement while the party waits (or turns back from the door); null otherwise. Reads only.</summary>

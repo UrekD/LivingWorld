@@ -31,6 +31,8 @@ namespace LivingWorld
             }
             Check(LWPartyDefOf.LW_Merchants, nameof(LWPartyDefOf.LW_Merchants));
             Check(LWPartyDefOf.LW_WarBand, nameof(LWPartyDefOf.LW_WarBand));
+            Check(LWPartyDefOf.LW_RaidingParty, nameof(LWPartyDefOf.LW_RaidingParty));
+            Check(LWPartyDefOf.LW_Raiders, nameof(LWPartyDefOf.LW_Raiders));
             Check(LWPartyDefOf.LW_KinCollection, nameof(LWPartyDefOf.LW_KinCollection));
             Check(LWPartyDefOf.LW_Visitors, nameof(LWPartyDefOf.LW_Visitors));
             Check(LWPartyDefOf.LW_Envoy, nameof(LWPartyDefOf.LW_Envoy));

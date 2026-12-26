@@ -37,6 +37,7 @@ namespace LivingWorld.Testing
             {
                 Plain(bad);
                 Stems(bad);
+                EmptyState(bad);
                 Run(bad);
             }
             catch (Exception e)
@@ -44,6 +45,21 @@ namespace LivingWorld.Testing
                 bad.Add("legends: the export threw " + e);
             }
             return bad;
+        }
+
+        /// <summary>The export's empty figures and colony text are asserted verbatim; the UI empty hints are separate keys.</summary>
+        private static void EmptyState(List<string> bad)
+        {
+            string people = "LW_People_None".Translate().Resolve();
+            string legends = "LW_Legends_None".Translate().Resolve();
+            if (people != "Nobody of note yet. Merchants who trade with you and warlords who raid you will be remembered here.")
+                bad.Add("legends: the export's empty figures text changed: " + people);
+            if (legends != "The colony's legend is yet to be written.")
+                bad.Add("legends: the export's empty colony text changed: " + legends);
+            string peopleHint = "LW_People_EmptyHint".Translate().Resolve();
+            string legendsHint = "LW_LegendsColony_EmptyHint".Translate().Resolve();
+            if (peopleHint == people || legendsHint == legends) bad.Add("legends: a UI empty hint reuses the export's key");
+            if (!peopleHint.Contains("caravan") || !legendsHint.Contains("deeds")) bad.Add("legends: a UI empty hint lost its what-to-do line");
         }
 
         private static void Run(List<string> bad)

@@ -39,6 +39,17 @@ namespace LivingWorld
         internal bool TestHold { get; set; }
         /// <summary>True while this comp is itself calling <c>StartPath</c> (see <see cref="Patch_PathFollower_RoadStartPath"/>).</summary>
         internal static bool InternalStart;
+        /// <summary>The open contract whose first departure batch was already announced: the contract letter named the road, so later
+        /// batches of it say nothing (display throttle, transient).</summary>
+        private static RoadContract announcedDeparture;
+
+        internal static void ResetDepartureAnnouncement() => announcedDeparture = null;
+
+        /// <summary>Tests: marks this contract as the announced one.</summary>
+        internal static void Test_Announce(RoadContract contract) => announcedDeparture = contract;
+
+        /// <summary>Tests: whether this exact contract object is the announced one.</summary>
+        internal static bool Test_Announced(RoadContract contract) => ReferenceEquals(announcedDeparture, contract);
 
         private static readonly List<Pawn> workersTmp = new List<Pawn>();
         private static readonly List<Thing> itemsTmp = new List<Thing>();
@@ -241,19 +252,19 @@ namespace LivingWorld
             // A vehicle caravan moves with a pather the job does not drive: refused, and the targeting ends (there is no click that would work).
             if (VehiclesCompat.IsVehicleCaravan(parent))
             {
-                Messages.Message("LW_Roads_Vehicle".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send("LW_Roads_Vehicle".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                 return true;
             }
             Caravan c = Caravan;
             if (def == null || !Roads.Active || !StillAt(start) || c.Shuttle != null || Workers(c, workersTmp) <= 0f)
             {
-                Messages.Message("LW_Roads_Reject_Caravan".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send("LW_Roads_Reject_Caravan".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                 return true;
             }
             var route = new List<int>();
             if (!Roads.PlanRoute(start, target.Tile, Tuning.T.roadPlayerMaxEdges, route, out RouteReject reject))
             {
-                Messages.Message(RejectText(reject), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(RejectText(reject), MessageTypeDefOf.RejectInput, historical: false);
                 return false;
             }
             tiles = route;
@@ -267,9 +278,24 @@ namespace LivingWorld
             ownedMove = false;
             newEdges = new List<long>();
             accumulated = 0;
-            Messages.Message(Counted("LW_Roads_Started", route.Count - 1, c.LabelCap, def.label, route.Count - 1), c, MessageTypeDefOf.TaskCompletion, historical: false);
+            // The contract letter already named the road: only the first batch of an open contract gets the message.
+            RoadContract contract = RoadContracts.OpenContract();
+            bool batch = contract != null && Serves(contract, route);
+            if (!batch || !ReferenceEquals(announcedDeparture, contract))
+                MessageLines.Send(Counted("LW_Roads_Started", route.Count - 1, c.LabelCap, def.label, route.Count - 1), c, MessageTypeDefOf.TaskCompletion, historical: false);
+            if (batch) announcedDeparture = contract;
             return true;
         }
+
+        /// <summary>True when the route runs between the contract's two towns: it builds the road the letter named.</summary>
+        private static bool Serves(RoadContract contract, List<int> route)
+        {
+            if (route.Count < 2) return false;
+            int payer = TownTile(contract.payerTownId), other = TownTile(contract.otherTownId);
+            return (route[0] == payer && route[route.Count - 1] == other) || (route[0] == other && route[route.Count - 1] == payer);
+        }
+
+        private static int TownTile(int townId) => Roads.ActiveTown(townId)?.Settlement.Tile.tileId ?? -1;
 
         public static TaggedString RejectText(RouteReject reject) => reject == RouteReject.TooLong
             ? Counted("LW_Roads_Reject_TooLong", Tuning.T.roadPlayerMaxEdges, Tuning.T.roadPlayerMaxEdges)
@@ -346,7 +372,7 @@ namespace LivingWorld
                 if (phase != RoadPhase.WaitingForMaterials)
                 {
                     phase = RoadPhase.WaitingForMaterials;
-                    Messages.Message(Counted("LW_Roads_Waiting", blocks, c.LabelCap, blocks), c, MessageTypeDefOf.NegativeEvent, historical: false);
+                    MessageLines.Send(Counted("LW_Roads_Waiting", blocks, c.LabelCap, blocks), c, MessageTypeDefOf.NegativeEvent, historical: false);
                 }
                 return;
             }
@@ -453,7 +479,7 @@ namespace LivingWorld
 
         private void Finish(Caravan c)
         {
-            Messages.Message("LW_Roads_Finished".Translate(c.LabelCap), c, MessageTypeDefOf.TaskCompletion, historical: false);
+            MessageLines.Send("LW_Roads_Finished".Translate(c.LabelCap), c, MessageTypeDefOf.TaskCompletion, historical: false);
             if (Testing.AutoTest.Active) Roads.FinishedJobs.Add(jobId);
             var made = newEdges == null ? new List<long>() : new List<long>(newEdges);
             Workers(c, workersTmp);
@@ -480,7 +506,7 @@ namespace LivingWorld
             if (Testing.AutoTest.Active) Roads.CancelledJobs[jobId] = messageKey ?? "silent";
             ClearJob();
             if (messageKey != null && c != null)
-                Messages.Message(messageKey.Translate(c.LabelCap), c, messageKey is "LW_Roads_Cancelled_Stopped" or "LW_Roads_Cancelled_Ordered" ? MessageTypeDefOf.NeutralEvent : MessageTypeDefOf.NegativeEvent, historical: false);
+                MessageLines.Send(messageKey.Translate(c.LabelCap), c, messageKey is "LW_Roads_Cancelled_Stopped" or "LW_Roads_Cancelled_Ordered" ? MessageTypeDefOf.NeutralEvent : MessageTypeDefOf.NegativeEvent, historical: false);
         }
 
         private void ClearJob()

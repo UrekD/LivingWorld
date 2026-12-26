@@ -307,7 +307,7 @@ namespace LivingWorld.Testing
             if (!fresh) Patch_PawnGenerator_FreshUnrelated.Enable();
             try
             {
-                Pawn pawn = PawnGenerator.GeneratePawn(x.RandomPawnKind(), x);
+                Pawn pawn = TestPeople.New(x.RandomPawnKind(), x);
                 GenSpawn.Spawn(pawn, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
                 return LordMaker.MakeNewLord(x, new LordJob_VisitColony(x, map.Center, 60000), map, new List<Pawn> { pawn });
             }

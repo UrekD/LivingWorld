@@ -288,6 +288,7 @@ namespace LivingWorld.Testing
             Case(f, "A02", DynastyPendingLive);
             Case(f, "A03", QuietRecovery);
             Case(f, "B01", SplitProduction);
+            Case(f, "B02", SettlerArrival); // the arriving ordinary settler founds; taken sites refuse and count
             Case(f, "C01", SiegeEmphasisLogic);
             Case(f, "C02", CourierRows);
             Case(f, "D01", D01Aggregate); // v0.4 G lane B: the D01 row — constituent gates (D1/D2) plus the raze control (§11)
@@ -541,7 +542,7 @@ namespace LivingWorld.Testing
             if (rows.Count != 12) return;
             Expect("A7", rows[0].Contains("entry 10") || rows[0].Contains("recovered"), "the newest row is not the newest entry");
             // The tie at 500: the chronicle entry (id 2) before the recovery at the same tick; then the recovery at 500, then the one at 400.
-            int at500 = rows.FindIndex(r => r.EndsWith(": entry 2"));
+            int at500 = rows.FindIndex(r => r.EndsWith(": entry 2")); // lint-ok colon-capital: the entry is written by this test and drawn as it is
             int rec500 = rows.FindIndex(r => r.Contains("recovered from famine") && r.Contains(GenDate.DateFullStringAt(500, Longitude(st))));
             Expect("A7", at500 >= 0 && rec500 == at500 + 1, $"the tie at tick 500 is not chronicle-then-recovery (rows {at500}, {rec500})");
             // Excluding the memory's own entry.

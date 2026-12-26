@@ -114,7 +114,7 @@ namespace LivingWorld
             {
                 if (List.Count >= Tuning.T.followMax)
                 {
-                    Messages.Message("LW_FollowMax".Translate(Tuning.T.followMax), MessageTypeDefOf.RejectInput, historical: false);
+                    MessageLines.Send("LW_FollowMax".Translate(Tuning.T.followMax), MessageTypeDefOf.RejectInput, historical: false);
                     return false;
                 }
                 List.Add(new FollowKey { kind = k, id = id, label = label });

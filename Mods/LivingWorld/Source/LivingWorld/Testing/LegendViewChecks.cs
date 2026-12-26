@@ -51,8 +51,8 @@ namespace LivingWorld.Testing
         private static readonly string[] newKeys =
         {
             "LW_Legends_View_Colony", "LW_Legends_View_World", "LW_Legends_Mode_Timeline", "LW_Legends_Mode_Peoples", "LW_Legends_Mode_Wars", "LW_Legends_Mode_Places",
-            "LW_Legends_Mode_Ages", "LW_Legends_Filter_Show", "LW_Legends_Filter_Eras", "LW_Legends_Filter_Peoples", "LW_Legends_Filter_Wars", "LW_Legends_Filter_Places", "LW_Legends_Filter_Rulers",
-            "LW_Legends_Filter_Faction", "LW_Legends_Filter_AnyFaction", "LW_Legends_Filter_Fallen", "LW_Legends_Filter_Years", "LW_Legends_Filter_Major", "LW_Legends_Empty",
+            "LW_Legends_Mode_Ages", "LW_Legends_Filters", "LW_Legends_Filter_Show", "LW_Legends_Filter_Eras", "LW_Legends_Filter_Peoples", "LW_Legends_Filter_Wars", "LW_Legends_Filter_Places", "LW_Legends_Filter_Rulers",
+            "LW_Legends_Filter_Faction", "LW_Legends_Filter_AnyFaction", "LW_Legends_Filter_Fallen", "LW_Legends_Filter_Years", "LW_Legends_Filter_Major", "LW_Legends_MajorTip", "LW_Legends_Empty",
             "LW_Legends_Ages_Empty", "LW_Legends_Ages_Until", "LW_Legends_Ages_DarkAge", "LW_Legends_Peoples_Header", "LW_Legends_Peoples_HeaderFell",
             "LW_Legends_Peoples_Unattributed", "LW_Legends_House_Until", "LW_Legends_LinkTip", "LW_Legends_ShowRuin", "LW_Legends_ShowRuinTip", "LW_Legends_Now_Heading",
             "LW_Legends_Now_War", "LW_Legends_Now_Held", "LW_Legends_Now_HeldFell", "LW_Legends_Now_Site", "LW_Legends_Now_Grudge", "LW_Legends_Now_GrudgeSee",
@@ -860,18 +860,18 @@ namespace LivingWorld.Testing
                 Page_Legends.mode = LegendMode.Wars;
                 Page_Legends.chips = LegendChip.Wars | LegendChip.Rulers;
                 Page_Legends.factionFilter = 1234;
-                Page_Legends.majorOnly = Page_Legends.nowOpen = true;
+                Page_Legends.majorOnly = Page_Legends.nowOpen = Page_Legends.filtersOpen = true;
                 Page_Legends.years = new IntRange(5500, 5510);
             }
             bool Default() => Page_Legends.pane == Page_Legends.LegendsPane.Colony && Page_Legends.mode == LegendMode.Timeline && Page_Legends.chips == LegendChip.None
-                && Page_Legends.factionFilter == -1 && !Page_Legends.majorOnly && !Page_Legends.nowOpen && Page_Legends.years == null;
+                && Page_Legends.factionFilter == -1 && !Page_Legends.majorOnly && !Page_Legends.nowOpen && !Page_Legends.filtersOpen && Page_Legends.years == null;
             var page = new Page_Legends();
             Set();
             page.OnWindowOpen();
             Expect(Default(), "OnWindowOpen leaves the switch, mode or filters set");
             Set();
             page.OnOpen();
-            Expect(Page_Legends.pane == Page_Legends.LegendsPane.World && Page_Legends.mode == LegendMode.Wars && Page_Legends.factionFilter == 1234, "a page switch (OnOpen) clears the browse");
+            Expect(Page_Legends.pane == Page_Legends.LegendsPane.World && Page_Legends.mode == LegendMode.Wars && Page_Legends.factionFilter == 1234 && Page_Legends.filtersOpen, "a page switch (OnOpen) clears the browse");
             Expect(page.CurrentFilter().Chips == LegendChip.None, "a chip set in the Timeline filters Wars mode");
             Page_Legends.mode = LegendMode.Timeline;
             Expect(page.CurrentFilter().Chips == (LegendChip.Wars | LegendChip.Rulers), "the Timeline ignores its chips");

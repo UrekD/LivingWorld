@@ -59,6 +59,25 @@ namespace LivingWorld.Testing
                 }
             });
             AutoTest.Checks.Add(Checks);
+            AutoTest.Checks.Add(WarEndRecords);
+            AutoTest.Checks.Add(WarEndSentence);
+            AutoTest.Checks.Add(StalemateWars);
+            AutoTest.Checks.Add(StalematePirates);
+            AutoTest.Checks.Add(StalemateMarch);
+            AutoTest.Checks.Add(RedeclarePaths);
+            AutoTest.Checks.Add(SweepExclusions);
+            AutoTest.Checks.Add(AncientWarEnds);
+            AutoTest.Checks.Add(DuplicateRecords);
+            AutoTest.Checks.Add(StalematePlayerCall);
+            AutoTest.Checks.Add(AncientWarEndEras);
+            AutoTest.Checks.Add(OrdinaryWarEndEras);
+            AutoTest.Checks.Add(StalemateLastId);
+            AutoTest.Checks.Add(WarEndFixtureFinal);
+            AutoTest.Checks.Add(LeaderReplaced);
+            AutoTest.Checks.Add(LeaderFightsOn);
+            AutoTest.Checks.Add(VisitorListFollows);
+            AutoTest.Checks.Add(LostLeaderCounts);
+            AutoTest.Checks.Add(LostLeader);
         }
 
         static partial void RegisterFactionNews();
@@ -96,6 +115,7 @@ namespace LivingWorld.Testing
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             comp.RebuildIndexes(seedMissing: true);
+            StageEveryPairWarEnd(comp);
             Houses(comp);
             Map map = Neighbourhood.Home;
             PlayerDiplomacy.TestOutcome = true;
@@ -234,6 +254,37 @@ namespace LivingWorld.Testing
                 if (goal == RulerGoalKind.Conquer && enemy != null && l.proposal != AudienceProposal.MarchWithUs) problems.Add("audience: a conquering ruler with a reachable enemy town did not ask to march");
                 if (!ok) problems.Add($"audience {l.proposal}: accepting had no effect");
             }
+            // A declined march with two objectors: one colony deed naming both, not one per objector.
+            if (enemy != null && map.mapPawns.FreeColonists.Count >= 2)
+            {
+                Settlement home = comp.StateFor(enemy).settlements.FirstOrDefault(t => t.Active)?.Settlement;
+                var spoke = new List<Pawn>();
+                foreach (Pawn c in map.mapPawns.FreeColonists.Take(2))
+                {
+                    comp.roots.RemoveAll(r => r.pawn == c);
+                    if (home != null) comp.roots.Add(new PawnRoot { pawn = c, settlementId = home.ID, settlementName = home.Label, factionId = enemy.loadID });
+                    spoke.Add(c);
+                }
+                int deedsBefore = comp.deeds.Count;
+                var dl = new ChoiceLetter_RulerAudience { proposal = AudienceProposal.MarchWithUs };
+                dl.objectors.Add(spoke[0].thingIDNumber);
+                dl.objectors.Add(spoke[1].thingIDNumber);
+                RulerAudience.Decline(dl);
+                Deed d = comp.deeds.Count == deedsBefore + 1 ? comp.deeds[deedsBefore] : null;
+                if (d == null) problems.Add($"audience decline: 2 objectors made {comp.deeds.Count - deedsBefore} deeds, expected 1");
+                else
+                {
+                    if (d.pawn != null || d.name != Legends.ColonyDeedName) problems.Add($"audience decline: the deed hangs on {d.pawn?.LabelShort ?? "no pawn"} (name {d.name}), expected a colony deed");
+                    foreach (Pawn c in spoke)
+                    {
+                        if (!d.text.Contains(c.Name?.ToStringShort ?? c.LabelShort)) problems.Add($"audience decline: the deed does not name {c.LabelShort}: \"{d.text}\"");
+                        if (!Legends.Of(comp, c).Contains(d)) problems.Add($"audience decline: the deed is missing from {c.LabelShort}'s record");
+                        if (!Legends.Of(comp, null, c.Name?.ToStringShort ?? c.LabelShort).Contains(d)) problems.Add($"audience decline: the deed is missing from {c.LabelShort}'s pawnless record");
+                        if (c.needs?.mood?.thoughts.memories.GetFirstMemoryOfDef(LWThoughtDefOf.LW_StoodUpForHome) == null) problems.Add($"audience decline: {c.LabelShort} has no stood-up-for-home thought");
+                    }
+                }
+                foreach (Pawn c in spoke) comp.roots.RemoveAll(r => r.pawn == c);
+            }
         }
 
         private static IEnumerable<string> Checks()
@@ -289,6 +340,7 @@ namespace LivingWorld.Testing
                 if (!cell.InBounds(map)) continue;
                 if (!GenSpawn.CanSpawnAt(ThingDefOf.Silver, cell, map, Rot4.North)) continue;
                 if (cell.GetEdifice(map) is IHaulDestination hd && !hd.Accepts(probe)) continue;
+                if (!Commissions.PayCell(cell, map)) continue;
                 spare += cell.GetItemStackSpaceLeftFor(map, ThingDefOf.Silver);
             }
             return spare >= amount;
@@ -1062,7 +1114,7 @@ namespace LivingWorld.Testing
             CallOffRow("hirer and enemy at peace", () => Relation(hHirers[0], hEnemy, hostile: false), () => { }, "LW_Hire_Why_Peace");
             CallOffRow("enemy at peace with the colony", () => Relation(hEnemy, Faction.OfPlayer, hostile: false), () => { }, "LW_Hire_Why_EnemyPeace");
             CallOffRow("destination lost", () => { }, () => { }, "LW_Hire_Why_NoRoute", destinationLost: true);
-            // No colony on the surface to refund to: forfeited with a letter, the hirer keeps the silver, and it is still only once.
+            // No colony on the surface to refund to: forfeited, the called-off letter says so, the hirer keeps the silver, and it is still only once.
             string c = "call-off: no colony";
             HireReset();
             HireContract k = MarchingHire(c, hHirers[0], hTarget, out WorldParty band);
@@ -1070,8 +1122,10 @@ namespace LivingWorld.Testing
             FactionState hs = hComp.StateFor(hHirers[0]);
             hs.treasury = 5000f;
             int refunds = HiredBands.StatRefunds;
-            string label = "LW_Hire_RefundLostLabel".Translate(k.hirerName).Resolve();
-            int letters = LetterCount(label);
+            string label = "LW_Hire_CalledOffLabel".Translate(k.targetName).Resolve();
+            string lost = $"owed you {Mathf.RoundToInt(Tuning.T.hireRefundShare * k.netFee)} silver for it, but there is no way to send it";
+            int LostTold() => Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>().Count(l => l.Label.Resolve() == label.CapitalizeFirst() && l.Text.Resolve().StripTags().Contains(lost));
+            int letters = LetterCount(label), told = LostTold();
             HiredBands.TestNoColony = true;
             hTarget.SetFaction(third);
             try
@@ -1084,7 +1138,7 @@ namespace LivingWorld.Testing
                 HiredBands.TestNoColony = false;
             }
             HExpect(c, k.phase == HirePhase.CalledOff && k.refunded && HiredBands.StatRefunds == refunds && Mathf.Abs(hs.treasury - 5000f) < 0.01f, $"no colony: phase {k.phase}, refunds {HiredBands.StatRefunds - refunds}, treasury {hs.treasury:F0}");
-            HExpect(c, LetterCount(label) == letters + 1, "the forfeited refund was not told once");
+            HExpect(c, LetterCount(label) == letters + 1 && LostTold() == told + 1, "the forfeited refund was not told once, in the letter that calls the band off");
             if (!band.Destroyed) band.Disband();
             HireReset();
         }
@@ -1440,6 +1494,8 @@ namespace LivingWorld.Testing
         private static CompSettlementLife aT, aT2;
         private static War aWarBN, aWarBE;
         private static Pawn aNegotiator;
+        /// <summary>The negotiator was made for the cases (no colonist could trade): gone again when they are over.</summary>
+        private static bool aNegotiatorMade;
         private static TraderKindDef aKind;
         private static List<ThingDef> aWeapons, aMeds;
         private static bool aBNHostile;
@@ -1583,6 +1639,8 @@ namespace LivingWorld.Testing
             aCreated.Clear();
             aChronicle.Clear();
             aSnap.Clear();
+            aNegotiator = null;
+            aNegotiatorMade = false;
             // The hirers are ordered with the faction the walking envoy goes to last: B and N are the first two with a trader town.
             foreach (Faction h in hHirers)
             {
@@ -1605,12 +1663,8 @@ namespace LivingWorld.Testing
                 problems.Add($"arms: no two hirers with trader towns ({string.Join(", ", hHirers.Select(h => h.Name))})");
                 return false;
             }
-            aNegotiator = hMap.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p));
-            if (aNegotiator == null)
-            {
-                problems.Add("arms: no colonist able to trade");
-                return false;
-            }
+            aNegotiator = AgencyChecks.Negotiator(hMap);
+            aNegotiatorMade = !aNegotiator.Spawned;
             aKind = aT.Settlement.TraderKind;
             aWeapons = ArmsDefs(LWDefOf.LW_Weapons, aKind, 40f, 300f, singles: true);
             aMeds = ArmsDefs(LWDefOf.LW_Medicine, aKind, 5f, 200f, singles: false);
@@ -1745,19 +1799,22 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>
-        /// Things of the def worth about this much, on the colony's side: each spawned on its own item-free cell near the negotiator (a stackable placed
+        /// Things of the def worth about this much, on the colony's side: each spawned on its own item-free cell near the negotiator, or near any
+        /// colonist or the map's middle when the negotiator was made for the cases (a stackable placed
         /// "near" is taken into any stack lying there, and then it is not for sale). False, with a problem, when one could not be placed.
         /// </summary>
         private static bool GiveColony(ArmsTrader tr, ThingDef def, float value)
         {
             bool ok = true;
+            Pawn near = aNegotiatorMade ? hMap.mapPawns.FreeColonistsSpawned.FirstOrDefault() : aNegotiator;
+            IntVec3 middle = near?.Position ?? hMap.Center;
             foreach (Thing t in MakeThings(def, value))
             {
-                IntVec3 cell = GenRadial.RadialCellsAround(aNegotiator.Position, 12, true)
+                IntVec3 cell = GenRadial.RadialCellsAround(middle, 12, true)
                     .FirstOrDefault(x => x.InBounds(hMap) && x.Standable(hMap) && !x.Fogged(hMap) && x.GetFirstItem(hMap) == null);
                 if (!cell.IsValid)
                 {
-                    problems.Add($"arms: no free cell near the negotiator for {def.defName}");
+                    problems.Add($"arms: no free cell near {middle} for {def.defName}");
                     ok = false;
                     continue;
                 }
@@ -1926,6 +1983,12 @@ namespace LivingWorld.Testing
             finally
             {
                 ArmsTeardown();
+                // Discarded, not only dropped: the deed of a10 then keeps the name alone over the save.
+                if (aNegotiatorMade)
+                {
+                    if (!aNegotiator.Destroyed) aNegotiator.Destroy();
+                    if (!aNegotiator.Discarded) aNegotiator.Discard(silentlyRemoveReferences: true);
+                }
             }
         }
 
@@ -2880,6 +2943,8 @@ namespace LivingWorld.Testing
         private static WorldParty Camped(float strength, CompSettlementLife target = null, CompSettlementLife from = null)
         {
             target ??= sT;
+            // The world goes on around the test: a town that was plundered down to a hamlet is stormed at once, nobody camps before it.
+            if (Sieges.WindowTicks(target) == 0) target.population = Mathf.Max(target.population, 100f);
             WorldParty b = Band(strength, target, from);
             bool done = ArriveAt(b);
             if (done || !b.Besieging) throw new InvalidOperationException($"a band of {strength} did not camp before {target.Settlement.Label} (arrival done {done}, tier {target.Tier.order}, window {Sieges.WindowTicks(target)})");
@@ -3945,6 +4010,34 @@ namespace LivingWorld.Testing
             Interception.TestEmptyDraws = 2;
             met = Interception.Encounter(p, car);
             SExpect(c, met && p.Destroyed && Interception.StatEncounters == encounters + 1 && Interception.LastDraws == 3, $"(d) two empty draws: met {met}, band gone {p.Destroyed}, encounters {Interception.StatEncounters - encounters} after {Interception.LastDraws} draws (expected true, gone, 1, 3)");
+            // The map cannot be made: every drawn fighter is let go, and the faction's leader among them is kept.
+            Interception.TestNoMap = false;
+            Faction f = camp.Faction;
+            Pawn ruler = f.leader, drawn = null;
+            List<Pawn> group = null;
+            try
+            {
+                Interception.TestBeforeMap = enemies =>
+                {
+                    group = enemies.ToList();
+                    drawn = enemies.First(x => x.RaceProps.Humanlike);
+                    f.leader = drawn; // as when vanilla draws the leader for the band's chief
+                    throw new InvalidOperationException("test: no encounter map");
+                };
+                Interception.Encounter(camp, car, relieved: town);
+                int stray = group?.Count(x => !x.Spawned && !x.Discarded && !Find.WorldPawns.Contains(x)) ?? -1;
+                SExpect(c, stray == 0, $"(e) the map failed: {stray} of {group?.Count ?? 0} drawn fighters are in no list (expected 0)");
+                SExpect(c, drawn != null && !drawn.Destroyed && Find.WorldPawns.Contains(drawn), "(e) the map failed: the drawn leader is not in the world");
+            }
+            finally
+            {
+                Interception.TestBeforeMap = null;
+                f.leader = ruler;
+                camp.siegeEngagedTick = -1;
+                if (group != null)
+                    foreach (Pawn x in group)
+                        if (Find.WorldPawns.Contains(x) && x != ruler) Find.WorldPawns.RemoveAndDiscardPawnViaGC(x);
+            }
         }
 
         private static void SiegeGizmos()
@@ -4116,7 +4209,7 @@ namespace LivingWorld.Testing
             Hook("PartyWorker_WarBand.ArrivedAtDestination", arrive, typeof(Sieges), nameof(Sieges.TryBegin));
             Hook("PartyWorker_WarBand.ArrivedAtDestination", arrive, typeof(WorldParty), "get_Besieging");
             Hook("Military.LaunchBand", AccessTools.Method(typeof(Military), nameof(Military.LaunchBand)), typeof(Sieges), nameof(Sieges.Notify_Marching));
-            Hook("WorldParty.TickInterval", AccessTools.Method(typeof(WorldParty), "TickInterval"), typeof(Sieges), nameof(Sieges.Step));
+            Hook("WorldParty.TickBody", AccessTools.Method(typeof(WorldParty), "TickBody"), typeof(Sieges), nameof(Sieges.Step));
             // Relief belongs to the camped band even without a linked home. Exercise the whole removal path.
             WorldParty band = Fought(300f);
             band.siegeEngagedTick = Find.TickManager.TicksGame;
@@ -4730,6 +4823,7 @@ namespace LivingWorld.Testing
                 if (rRiderTemp && rider != null) ReliefDropRider();
                 return;
             }
+            a.strength = a.strengthPaid = Mathf.Max(a.strength, Tuning.T.warlordMinPoints); // below the bar he would not be there
             a.lw_figureId = rider.id;
             rRiderId = rider.id;
         }
@@ -4788,7 +4882,7 @@ namespace LivingWorld.Testing
             if (Diplomacy.ActiveWar(hComp, hEnemy, d) != null && Mathf.Abs(after.score - (before.score + before.before - remaining + Tuning.T.siegeReliefScoreBonus)) > 0.01f)
                 ReliefProblem($"{c}: the war score rose by {after.score - before.score}, expected {before.before - remaining + Tuning.T.siegeReliefScoreBonus}");
             if (after.entries != before.entries + 1) ReliefProblem($"{c}: {after.entries - before.entries} 'colony broke a siege' entries, expected 1");
-            if (after.deeds != before.deeds + before.colonists) ReliefProblem($"{c}: {after.deeds - before.deeds} deeds for {before.colonists} colonists");
+            if (after.deeds != before.deeds + (before.colonists > 0 ? 1 : 0)) ReliefProblem($"{c}: {after.deeds - before.deeds} deeds for {before.colonists} colonists, expected one per event");
             if (after.returns != before.returns || after.raidEnded != before.raidEnded) ReliefProblem($"{c}: a relief sent a return party or wrote a raid entry");
             if (after.intercepted != before.intercepted) ReliefProblem($"{c}: an attack on a camp was written down as an interception");
             Current.Game.DeinitAndRemoveMap(map, false);
@@ -5038,7 +5132,7 @@ namespace LivingWorld.Testing
                 if (post.goodwill - pre.goodwill != pre.expected) ReliefProblem($"{c}: goodwill rose by {post.goodwill - pre.goodwill}, expected {pre.expected} once");
                 if (Diplomacy.ActiveWar(hComp, hEnemy, d) != null && Mathf.Abs(post.score - (pre.score + before - remaining + Tuning.T.siegeReliefScoreBonus)) > 0.01f) ReliefProblem($"{c}: the war score rose by {post.score - pre.score}, expected {before - remaining + Tuning.T.siegeReliefScoreBonus} once");
                 if (post.entries != pre.entries + 1) ReliefProblem($"{c}: {post.entries - pre.entries} 'colony broke a siege' entries, expected exactly 1");
-                if (post.deeds != pre.deeds + colonists) ReliefProblem($"{c}: {post.deeds - pre.deeds} deeds for {colonists} colonists");
+                if (post.deeds != pre.deeds + (colonists > 0 ? 1 : 0)) ReliefProblem($"{c}: {post.deeds - pre.deeds} deeds for {colonists} colonists, expected one per event");
                 if (post.creditCount != pre.creditCount + 1) ReliefProblem($"{c}: the ledger rose by {post.creditCount - pre.creditCount}, expected 1");
                 // The same removal notification again: nothing changes.
                 Bridge.Notify_LordRemoved(lord);
@@ -5072,6 +5166,851 @@ namespace LivingWorld.Testing
                 if (Sieges.StatResolved <= rResolved0) yield return "relief r2: the band never stormed by itself";
             }
             foreach (string p in problems.Where(x => x.StartsWith("relief"))) yield return p;
+        }
+
+        // ---- War endings are written down (the cases bring their own pair) ------------------------------------------
+
+        private static int warEndFixtureRan, warEndFixtureSkipped;
+
+        /// <summary>The world as a war-end case found it: <see cref="RestoreWarEndFixture"/> puts all of it back and proves it
+        /// against <see cref="stamp"/>.</summary>
+        private sealed class WarEndAside
+        {
+            public LivingWorldComponent comp;
+            public Faction a, b;
+            public List<string> stamp;
+            public List<(War war, bool ended, int endTicks)> wars;
+            public List<(Faction x, Faction y, int goodwill, FactionRelationKind kind)> relations;
+            public List<(FactionState state, float weariness, List<(Grievance grudge, float amount, string reason)> grudges)> states;
+            public List<(WorldParty party, int destinationId, int siegeFactionId)> bands;
+            public List<HireContract> hires;
+            public List<Bounty> bounties;
+            public List<LegendRecord> legends;
+            public int nextLegendId;
+            public ChronicleLog.State chronicle;
+        }
+
+        private static bool HoldsTown(LivingWorldComponent comp, Faction f)
+        {
+            FactionState fs = comp.StateFor(f);
+            if (fs == null) return false;
+            foreach (CompSettlementLife s in fs.settlements)
+                if (s.Active && s.Settlement.Spawned && !s.Settlement.Destroyed) return true;
+            return false;
+        }
+
+        private static bool CampsAgainst(WorldParty p, Faction a, Faction b) => p.Besieging && (p.siegeFactionId == a.loadID || p.siegeFactionId == b.loadID);
+
+        private static bool MarchesBetween(WorldParty p, Faction a, Faction b) =>
+            p.kind == LWPartyDefOf.LW_WarBand && p.phase == PartyPhase.Outbound && p.Faction != null && p.Destination is Settlement t
+            && ((p.Faction == a && t.Faction == b) || (p.Faction == b && t.Faction == a));
+
+        private static bool ActiveWarBetween(LivingWorldComponent comp, Faction a, Faction b)
+        {
+            foreach (War w in comp.wars)
+                if (w.Active && w.Between(a.loadID, b.loadID)) return true;
+            return false;
+        }
+
+        private static bool GrievedWith(LivingWorldComponent comp, Faction x, Faction y)
+        {
+            FactionState fs = comp.StateFor(x);
+            if (fs == null) return false;
+            foreach (Grievance g in fs.grievances)
+                if (g.otherFactionId == y.loadID) return true;
+            return false;
+        }
+
+        /// <summary>A pair the world itself left in peace: no war, hostility or grudge between them, no camp or marching band touching them.</summary>
+        private static bool CalmPair(LivingWorldComponent comp, Faction a, Faction b)
+        {
+            if (a.HostileTo(b) || ActiveWarBetween(comp, a, b) || GrievedWith(comp, a, b) || GrievedWith(comp, b, a)) return false;
+            foreach (WorldParty p in WorldParty.All)
+                if (!p.Destroyed && (CampsAgainst(p, a, b) || MarchesBetween(p, a, b))) return false;
+            return true;
+        }
+
+        /// <summary>The pair for a war-end case, picked without touching anything: calm pairs first, else the one with the fewest wars to put
+        /// aside. Fails only when the world has no two diplomatic factions whose goodwill vanilla lets change.</summary>
+        private static bool PickWarEndPair(LivingWorldComponent comp, bool townsBothSides, out Faction a, out Faction b, out string why)
+        {
+            a = null;
+            b = null;
+            why = null;
+            var pool = new List<Faction>();
+            foreach (FactionState fs in comp.livingStates)
+            {
+                Faction f = fs.faction;
+                // The sweep leaves a former client's war alone as well: such a pair would hide what the cases look for.
+                if (f == null || !Diplomacy.Diplomatic(f) || Tributaries.IsClient(f) || Tributaries.WasClient(f)) continue;
+                if (townsBothSides && !HoldsTown(comp, f)) continue;
+                if (!pool.Contains(f)) pool.Add(f);
+            }
+            if (pool.Count < 2)
+            {
+                why = $"only {pool.Count} diplomatic faction(s){(townsBothSides ? " hold a town" : "")}, the case needs two";
+                return false;
+            }
+            var pairs = new List<(Faction x, Faction y)>();
+            for (int i = 0; i < pool.Count; i++)
+                for (int j = i + 1; j < pool.Count; j++)
+                    if (pool[i].RelationWith(pool[j], allowNull: true) != null && pool[i].CanChangeGoodwillFor(pool[j], 1) && pool[j].CanChangeGoodwillFor(pool[i], 1))
+                        pairs.Add((pool[i], pool[j]));
+            if (pairs.Count == 0)
+            {
+                why = $"vanilla lets no pair of the {pool.Count} diplomatic factions change its goodwill (quest lock?)";
+                return false;
+            }
+            // Changing relations restarts the jobs of a group on the map; several changes in one tick log vanilla errors, which
+            // fail the run: this ranks above a calm pair. An ally's group counts, a declaration can draw the ally in.
+            bool OnMap(Faction f) => Find.Maps.Any(m => m.lordManager.lords.Any(l => l.faction == f));
+            bool Grouped(Faction f)
+            {
+                if (OnMap(f)) return true;
+                foreach (FactionState fs in comp.factionStates)
+                    if (fs.faction != null && fs.faction != f && fs.faction.RelationWith(f, allowNull: true)?.kind == FactionRelationKind.Ally && OnMap(fs.faction)) return true;
+                return false;
+            }
+            (a, b) = pairs.OrderBy(p => Grouped(p.x) || Grouped(p.y))
+                .ThenBy(p => !CalmPair(comp, p.x, p.y))
+                .ThenBy(p => comp.wars.Count(w => w.Active && (w.Involves(p.x.loadID) || w.Involves(p.y.loadID))))
+                .First();
+            return true;
+        }
+
+        /// <summary>Every pair whose relation a war-end case can move: the diplomatic factions, allies of the pair included.</summary>
+        private static List<(Faction x, Faction y)> DiplomaticPairs(LivingWorldComponent comp)
+        {
+            List<Faction> facs = comp.factionStates.Select(fs => fs.faction).Where(f => Diplomacy.Diplomatic(f)).Distinct().ToList();
+            var pairs = new List<(Faction x, Faction y)>();
+            for (int i = 0; i < facs.Count; i++)
+                for (int j = i + 1; j < facs.Count; j++)
+                    if (facs[i].RelationWith(facs[j], allowNull: true) != null) pairs.Add((facs[i], facs[j]));
+            return pairs;
+        }
+
+        /// <summary>What a war-end case may not leave changed, one line per fact: wars in order with every field, relations, weariness and
+        /// grudges, bands, contracts, chronicle and legends.</summary>
+        private static List<string> StampWarEndWorld(LivingWorldComponent comp)
+        {
+            var lines = new List<string>();
+            for (int i = 0; i < comp.wars.Count; i++)
+            {
+                War w = comp.wars[i];
+                lines.Add($"war #{i}: id {w.id}, {w.factionA} {w.nameA} / {w.factionB} {w.nameB}, start {w.startTicks}, ended {w.ended} {w.endTicks}, score {w.score}, battles {w.battles}, "
+                    + $"cause {w.cause}, ancient {w.ancient}, entry {w.chronicleId}, arms {w.armsA} {w.armsB} {w.armsNotedA} {w.armsNotedB} {w.armsBoth}");
+            }
+            foreach ((Faction x, Faction y) in DiplomaticPairs(comp))
+                lines.Add($"relation {x.Name}/{y.Name}: {x.GoodwillWith(y)} {x.RelationKindWith(y)}, back {y.GoodwillWith(x)} {y.RelationKindWith(x)}");
+            for (int i = 0; i < comp.factionStates.Count; i++)
+            {
+                FactionState fs = comp.factionStates[i];
+                lines.Add($"state #{i} {fs.factionId}: weariness {fs.warWeariness}, grudges {string.Join("; ", fs.grievances.Select(g => $"{g.otherFactionId} {g.amount} {g.reason} {g.sinceTicks}"))}");
+            }
+            foreach (WorldParty p in WorldParty.All)
+                if (!p.Destroyed) lines.Add($"party {p.ID}: to {p.destinationId}, {p.phase}, camp {p.siegeFactionId} until {p.siegeUntilTick}");
+            for (int i = 0; i < comp.hires.Count; i++) lines.Add($"hire #{i}: id {comp.hires[i].id}, active {comp.hires[i].Active}");
+            for (int i = 0; i < comp.bounties.Count; i++) lines.Add($"bounty #{i}: id {comp.bounties[i].id}");
+            lines.Add($"clients: {string.Join(" ", comp.clientFactionIds)}, {comp.tributaries.Count} tributaries");
+            lines.Add($"chronicle: {comp.chronicle.entries.Count} entries, last {ChronicleMark()}, id sum {comp.chronicle.entries.Sum(e => (long)e.id)}");
+            lines.Add($"legends: {comp.legends.Count} records, next {comp.nextLegendId}, id sum {comp.legends.Sum(r => (long)r.id)}");
+            return lines;
+        }
+
+        private static WarEndAside SnapWarEndFixture(LivingWorldComponent comp, Faction a, Faction b) => new WarEndAside
+        {
+            comp = comp,
+            a = a,
+            b = b,
+            stamp = StampWarEndWorld(comp),
+            wars = comp.wars.Select(w => (w, w.ended, w.endTicks)).ToList(),
+            relations = DiplomaticPairs(comp).Select(p => (p.x, p.y, p.x.GoodwillWith(p.y), p.x.RelationKindWith(p.y))).ToList(),
+            states = comp.factionStates.Select(fs => (fs, fs.warWeariness, fs.grievances.Select(g => (g, g.amount, g.reason)).ToList())).ToList(),
+            bands = WorldParty.All.Select(p => (p, p.destinationId, p.siegeFactionId)).ToList(),
+            hires = comp.hires.ToList(),
+            bounties = comp.bounties.ToList(),
+            legends = comp.legends.ToList(),
+            nextLegendId = comp.nextLegendId,
+            chronicle = comp.chronicle.Snapshot(),
+        };
+
+        /// <summary>Goodwill and kind together: vanilla's kind only turns at -75, 0 and 75 and holds in between, so a new kind goes by its threshold.</summary>
+        private static void PutRelation(Faction x, Faction y, int goodwill, FactionRelationKind kind)
+        {
+            void To(int value) => x.TryAffectGoodwillWith(y, value - x.GoodwillWith(y), canSendMessage: false, canSendHostilityLetter: false);
+            if (x.RelationKindWith(y) != kind) To(kind == FactionRelationKind.Hostile ? -100 : kind == FactionRelationKind.Ally ? 100 : 0);
+            To(goodwill);
+        }
+
+        /// <summary>Puts the pair at peace with nothing in its way: wars, bands, camps and contracts leave the world until the restore. A case
+        /// that runs the reconciliation keeps the wars of hostile pairs, which it would otherwise declare anew.</summary>
+        private static string StageWarEndFixture(WarEndAside aside, bool reconciles)
+        {
+            LivingWorldComponent comp = aside.comp;
+            Faction a = aside.a, b = aside.b;
+            bool Fought(War w)
+            {
+                Faction x = comp.FactionById(w.factionA), y = comp.FactionById(w.factionB);
+                return x != null && y != null && !x.defeated && !y.defeated && x.HostileTo(y);
+            }
+            // The pair's past ends go too: the redeclare window must only see the case's own war.
+            int wars = comp.wars.RemoveAll(w => w.Between(a.loadID, b.loadID) || (w.Active && !(reconciles && Fought(w))));
+            int camps = 0, marches = 0;
+            foreach (WorldParty p in WorldParty.All)
+            {
+                if (CampsAgainst(p, a, b)) { p.siegeFactionId = -1; camps++; }
+                if (MarchesBetween(p, a, b)) { p.destinationId = -1; marches++; }
+            }
+            int contracts = comp.hires.RemoveAll(c => (c.hirerId == a.loadID && c.enemyId == b.loadID) || (c.hirerId == b.loadID && c.enemyId == a.loadID))
+                + comp.bounties.RemoveAll(c => (c.posterId == a.loadID && c.factionId == b.loadID) || (c.posterId == b.loadID && c.factionId == a.loadID));
+            PutRelation(a, b, 5, FactionRelationKind.Neutral);
+            comp.StateFor(a).warWeariness = 0f; // a worn-out side never declares
+            comp.StateFor(b).warWeariness = 0f;
+            return $"{wars} war(s), {camps} camp(s), {marches} marching band(s), {contracts} contract(s) aside";
+        }
+
+        /// <summary>Gives the world back as the case found it and proves it: every line of the stamp that changed is a problem of its own.</summary>
+        private static List<string> RestoreWarEndFixture(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            foreach ((Faction x, Faction y, int goodwill, FactionRelationKind kind) in aside.relations)
+                if (x.GoodwillWith(y) != goodwill || x.RelationKindWith(y) != kind) PutRelation(x, y, goodwill, kind);
+            foreach (var (state, weariness, grudges) in aside.states)
+            {
+                state.warWeariness = weariness;
+                state.grievances.Clear();
+                foreach ((Grievance grudge, float amount, string reason) in grudges)
+                {
+                    grudge.amount = amount;
+                    grudge.reason = reason;
+                    state.grievances.Add(grudge);
+                }
+            }
+            comp.wars.Clear();
+            foreach ((War war, bool ended, int endTicks) in aside.wars)
+            {
+                war.ended = ended;
+                war.endTicks = endTicks;
+                comp.wars.Add(war);
+            }
+            foreach ((WorldParty party, int destinationId, int siegeFactionId) in aside.bands)
+            {
+                party.destinationId = destinationId;
+                party.siegeFactionId = siegeFactionId;
+            }
+            comp.hires.Clear();
+            comp.hires.AddRange(aside.hires);
+            comp.bounties.Clear();
+            comp.bounties.AddRange(aside.bounties);
+            comp.legends.Clear();
+            comp.legends.AddRange(aside.legends);
+            comp.nextLegendId = aside.nextLegendId;
+            comp.chronicle.Restore(aside.chronicle);
+            List<string> now = StampWarEndWorld(comp);
+            return aside.stamp.Except(now).Select(l => $"not given back: {l}").Concat(now.Except(aside.stamp).Select(l => $"left behind: {l}")).ToList();
+        }
+
+        /// <summary>One war-end case on a pair of its own: the fixture picks the pair, puts what is in its way aside and proves the
+        /// restore. Only a world without two diplomatic factions skips the case, loudly.</summary>
+        private static IEnumerable<string> RunWarEndFixture(string caseName, Func<WarEndAside, IEnumerable<string>> body, bool townsBothSides = false, bool reconciles = false)
+        {
+            LivingWorldComponent comp = hComp;
+            if (comp == null) yield break;
+            if (!PickWarEndPair(comp, townsBothSides, out Faction a, out Faction b, out string why))
+            {
+                warEndFixtureSkipped++;
+                Log.Message($"[LivingWorld:test] {caseName}: SKIP, {why}");
+                yield break;
+            }
+            string origin = CalmPair(comp, a, b) ? "calm" : "made";
+            WarEndAside aside = SnapWarEndFixture(comp, a, b);
+            List<string> tail = new List<string>();
+            int found = 0;
+            try
+            {
+                string put = StageWarEndFixture(aside, reconciles);
+                Log.Message($"[LivingWorld:test] {caseName}: fixture pair {a.Name} and {b.Name} ({origin}; {put})");
+                if (a.RelationKindWith(b) != FactionRelationKind.Neutral || a.GoodwillWith(b) != 5)
+                {
+                    found++;
+                    yield return $"{caseName}: fixture: {a.Name} and {b.Name} would not go to peace ({a.GoodwillWith(b)} {a.RelationKindWith(b)})";
+                }
+                else
+                    foreach (string p in body(aside))
+                    {
+                        found++;
+                        yield return p;
+                    }
+            }
+            finally
+            {
+                tail.AddRange(RestoreWarEndFixture(aside));
+            }
+            foreach (string p in tail) yield return $"{caseName}: fixture: {p}";
+            warEndFixtureRan++;
+            Log.Message($"[LivingWorld:test] {caseName}: done ({found + tail.Count} problems)");
+        }
+
+        /// <summary>The plan fails when every war-end case skipped: the world really offered no pair for them.</summary>
+        private static IEnumerable<string> WarEndFixtureFinal()
+        {
+            if (warEndFixtureRan + warEndFixtureSkipped == 0)
+            {
+                yield return "war-end fixtures: no war-ending case ran or skipped";
+                yield break;
+            }
+            if (warEndFixtureRan == 0)
+                yield return $"war-end: all {warEndFixtureSkipped} war-ending cases skipped: the world really offered no pair for them";
+            else if (warEndFixtureSkipped > 0)
+                Log.Message($"[LivingWorld:test] war-end: {warEndFixtureRan} cases ran, {warEndFixtureSkipped} skipped");
+        }
+
+        /// <summary>LIVINGWORLD_WAR_END_FIXTURE=1: every diplomatic pair carries a war that just ended, the world the
+        /// redeclare window then blocks — the fixture cases must bring their own pair past it.</summary>
+        private static void StageEveryPairWarEnd(LivingWorldComponent comp)
+        {
+            if (Environment.GetEnvironmentVariable("LIVINGWORLD_WAR_END_FIXTURE") != "1") return;
+            var facs = new List<Faction>();
+            foreach (FactionState fs in comp.livingStates)
+            {
+                Faction f = fs.faction;
+                if (f == null || !Diplomacy.Diplomatic(f) || Tributaries.IsClient(f)) continue;
+                if (!facs.Contains(f)) facs.Add(f);
+            }
+            int made = 0;
+            for (int i = 0; i < facs.Count; i++)
+                for (int j = i + 1; j < facs.Count; j++)
+                {
+                    comp.wars.Add(new War
+                    {
+                        id = comp.NextId(),
+                        factionA = facs[i].loadID,
+                        factionB = facs[j].loadID,
+                        nameA = facs[i].Name,
+                        nameB = facs[j].Name,
+                        startTicks = SimClock.Now - GenDate.TicksPerDay,
+                        endTicks = SimClock.Now,
+                        ended = true,
+                    });
+                    made++;
+                }
+            Log.Message($"[LivingWorld:test] war-end fixture: LIVINGWORLD_WAR_END_FIXTURE staged {made} just-ended wars over {facs.Count} factions");
+        }
+
+        private static IEnumerable<string> WarEndRecords() => RunWarEndFixture("war-end", WarEndRecordsBody, reconciles: true);
+
+        private static IEnumerable<string> WarEndRecordsBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            Faction a = aside.a, b = aside.b;
+            int mark = ChronicleMark();
+            War w = Diplomacy.StartWar(comp, a, b, "war-end test", ancient: false, announce: false);
+            if (w == null)
+            {
+                yield return "war-end: the fixture war could not start";
+                yield break;
+            }
+            w.factionB = -2; // a side the world no longer knows: the daily reconciliation's defeat path ends the war
+            Diplomacy.DailyStep(comp, 0f);
+            if (!w.ended)
+            {
+                yield return "war-end: a vanished side did not end the war";
+                yield break;
+            }
+            List<ChronicleEntry> ends = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded).Where(e => e.factionA == a.loadID).ToList();
+            if (ends.Count != 1) yield return $"war-end: the defeat path wrote {ends.Count} war-end entries, expected exactly 1";
+
+            mark = ChronicleMark();
+            War w2 = Diplomacy.StartWar(comp, a, b, "war-end test", ancient: false, announce: false);
+            if (w2 == null)
+            {
+                yield return "war-end: the peace fixture war could not start";
+                yield break;
+            }
+            Diplomacy.MakePeace(comp, a, b);
+            if (!w2.ended) yield return "war-end: peace did not end the war";
+            List<ChronicleEntry> peace = EntriesSince(mark, LWChronicleDefOf.LW_PeaceMade).Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
+            List<ChronicleEntry> extra = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded).Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
+            if (peace.Count != 1 || extra.Count != 0)
+                yield return $"war-end: peace wrote {peace.Count} peace + {extra.Count} war-end entries, expected 1 + 0";
+        }
+
+        /// <summary>The war-end entry ends with one sentence from what the record holds: the towns taken with the length;
+        /// with no town and no envoy it stays the plain text.</summary>
+        private static IEnumerable<string> WarEndSentence() => RunWarEndFixture("war-end-sentence", WarEndSentenceBody, townsBothSides: true, reconciles: true);
+
+        private static IEnumerable<string> WarEndSentenceBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            Faction a = aside.a, b = aside.b;
+            string townKey = "LW_WarEnd_Sentence_Took";
+            // (a) A war that took a town: the end entry names the taker, the town and the length.
+            War w = Diplomacy.StartWar(comp, a, b, "war-end-sentence test", ancient: false, announce: true);
+            if (w == null) { yield return "war-end-sentence: the town fixture war could not start"; yield break; }
+            ChronicleEntry cap = comp.chronicle.Record(LWChronicleDefOf.LW_SettlementCaptured, "capture", a, b, causeId: w.chronicleId);
+            cap.placeName = "Test Town";
+            int mark = ChronicleMark();
+            Diplomacy.EndWar(w, "LW_WarEnd_Relations".Translate().Resolve());
+            List<ChronicleEntry> ends = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded).Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
+            if (ends.Count != 1) { yield return $"war-end-sentence: the town end wrote {ends.Count} entries, expected 1"; yield break; }
+            string took = townKey.Translate("Test Town", w.DurationText(w.endTicks, shortForm: false)).Resolve();
+            if (!ends[0].text.EndsWith(took, StringComparison.Ordinal))
+                yield return $"war-end-sentence: the town end does not end with '{took}': '{ends[0].text}'";
+
+            // (b) A war with no town and no envoy: the entry keeps its plain text, no sentence added.
+            War quiet = Diplomacy.StartWar(comp, a, b, "war-end-sentence test", ancient: false, announce: true);
+            if (quiet == null) { yield return "war-end-sentence: the quiet fixture war could not start"; yield break; }
+            mark = ChronicleMark();
+            Diplomacy.EndWar(quiet, "LW_WarEnd_Relations".Translate().Resolve());
+            ends = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded).Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
+            if (ends.Count != 1) { yield return $"war-end-sentence: the quiet end wrote {ends.Count} entries, expected 1"; yield break; }
+            string plain = LWChronicleDefOf.LW_WarEnded.text.Formatted(a.Name.Named("A"), b.Name.Named("B"), "LW_WarEnd_Relations".Translate().Resolve().Named("REASON")).Resolve();
+            if (ends[0].text != plain)
+                yield return $"war-end-sentence: the quiet end added a sentence: '{ends[0].text}'";
+        }
+
+        private static IEnumerable<string> StalemateWars() => RunWarEndFixture("stalemate", StalemateWarsBody);
+
+        private static IEnumerable<string> StalemateWarsBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            LivingWorldTuningDef t = Tuning.T;
+            object daysBox = t == null ? null : t.GetType().GetField("warStalemateDays")?.GetValue(t);
+            object cooldownBox = t == null ? null : t.GetType().GetField("warRedeclareDays")?.GetValue(t);
+            int days = daysBox is int d ? d : 0, cooldown = cooldownBox is int c ? c : 0;
+            Faction a = aside.a, b = aside.b;
+            System.Reflection.MethodInfo consider = typeof(Diplomacy).GetMethod("ConsiderWar", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            FactionState sx = comp.StateFor(a), sy = comp.StateFor(b);
+            if (consider == null || sx == null || sy == null)
+            {
+                yield return "stalemate: skipped, no ConsiderWar to test the declaration engine with";
+                yield break;
+            }
+            War w = Diplomacy.StartWar(comp, a, b, "stalemate test", ancient: false, announce: false);
+            if (w == null)
+            {
+                yield return "stalemate: the fixture war could not start";
+                yield break;
+            }
+            Diplomacy.MakePeace(comp, a, b);
+            if (!w.ended)
+            {
+                yield return "stalemate: the fixture war did not end";
+                yield break;
+            }
+            // The declaration engine keeps the pair apart while the last war is fresh; a forced DeclareWar is the test's tool.
+            // The pace makes the declaration certain for any ruler: only the cooldown can hold it back.
+            if (cooldown > 0)
+            {
+                consider.Invoke(null, new object[] { comp, sx, sy, 100000f });
+                War fresh = Diplomacy.ActiveWar(comp, a, b);
+                if (fresh != null) Diplomacy.EndWar(fresh, null);
+                foreach (War old in comp.wars)
+                    if (!old.Active && old.Between(a.loadID, b.loadID))
+                        old.endTicks = (int)(SimClock.Now - (long)(cooldown + 1) * GenDate.TicksPerDay);
+                consider.Invoke(null, new object[] { comp, sx, sy, 100000f });
+                War allowed = Diplomacy.ActiveWar(comp, a, b);
+                if (allowed == null) yield return "stalemate: the declaration engine declined for this pair once the cooldown passed";
+                else
+                {
+                    if (fresh != null) yield return "stalemate: the pair declared war again inside the cooldown";
+                    Diplomacy.EndWar(allowed, null);
+                }
+            }
+            if (daysBox == null || cooldownBox == null)
+            {
+                yield return "stalemate: the build has no war-stalemate tuning (bloodless wars never end)";
+                yield break;
+            }
+            int mark = ChronicleMark();
+            War aged = Diplomacy.StartWar(comp, a, b, "stalemate test", ancient: false, announce: false);
+            if (aged == null)
+            {
+                yield return "stalemate: the aged fixture war could not start";
+                yield break;
+            }
+            aged.startTicks = (int)(SimClock.Now - (long)(days + 1) * GenDate.TicksPerDay);
+            System.Reflection.MethodInfo sweep = typeof(Diplomacy).GetMethod("StalematePeace", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (sweep == null)
+            {
+                yield return "stalemate: the build has no StalematePeace (bloodless wars never end)";
+                yield break;
+            }
+            sweep.Invoke(null, new object[] { comp });
+            if (!aged.ended) yield return "stalemate: a bloodless war past its days is still active";
+            List<ChronicleEntry> peace = EntriesSince(mark, LWChronicleDefOf.LW_PeaceMade).Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
+            List<ChronicleEntry> extra = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded).Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
+            if (peace.Count != 1 || extra.Count != 0)
+                yield return $"stalemate: the auto peace wrote {peace.Count} peace + {extra.Count} war-end entries, expected 1 + 0";
+        }
+
+        // ---- Sweep exclusions, retries and the cooldown's own paths -------------------------------------------------
+
+        /// <summary>Days of tuning behind the fixtures below (0 when the build has none): the sweep and the cooldown read it.</summary>
+        private static int TuningDays(string field)
+        {
+            LivingWorldTuningDef t = Tuning.T;
+            object box = t == null ? null : t.GetType().GetField(field)?.GetValue(t);
+            return box is int n ? n : 0;
+        }
+
+        /// <summary>Sweep until the war ends or the attempts run out (one war ends per daily step).</summary>
+        private static void SweepUntil(LivingWorldComponent comp, War w, int attempts)
+        {
+            for (int i = 0; i < attempts && w.Active; i++) Diplomacy.StalematePeace(comp);
+        }
+
+        /// <summary>A permanent-enemy war can never be peaced and must not block the wars behind it: the younger stalemate ends.
+        /// The daily reconciliation closes it without an entry or a legend.</summary>
+        private static IEnumerable<string> StalematePirates() => RunWarEndFixture("stalemate-pirate", StalematePiratesBody, reconciles: true);
+
+        private static IEnumerable<string> StalematePiratesBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            int days = TuningDays("warStalemateDays");
+            if (days <= 0) { yield return "stalemate-pirate: the build has no war-stalemate tuning"; yield break; }
+            Faction pirates = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => f != null && f.def.permanentEnemy && !f.defeated);
+            if (pirates == null) { yield return "stalemate-pirate: skipped, the world has no permanent enemy"; yield break; }
+            Faction a = aside.a, b = aside.b;
+            War young = Diplomacy.StartWar(comp, a, b, "stalemate-pirate test", ancient: false, announce: false);
+            War old = Diplomacy.StartWar(comp, a, pirates, "stalemate-pirate test", ancient: false, announce: false);
+            if (young == null || old == null) { yield return "stalemate-pirate: the fixture wars could not start"; yield break; }
+            young.startTicks = (int)(SimClock.Now - (long)(days + 1) * GenDate.TicksPerDay);
+            old.startTicks = (int)(SimClock.Now - 2L * (days + 1) * GenDate.TicksPerDay);
+            // The pirate war is older and unpeaceable (vanilla never lifts the hostility): the sweep must leave it out
+            // and end the younger war.
+            SweepUntil(comp, young, 60);
+            if (young.Active) yield return "stalemate-pirate: the younger war never ended behind the unpeaceable older one";
+            if (!old.Active) yield return "stalemate-pirate: the sweep ended the pirate war it cannot make peace";
+            old.startTicks = (int)(SimClock.Now - (long)(Tuning.T.legendWarYears + 1) * GenDate.TicksPerYear);
+            int mark = ChronicleMark(), legends = comp.nextLegendId;
+            Diplomacy.DailyStep(comp, 0f);
+            if (old.Active) yield return "stalemate-pirate: the daily reconciliation left the pirate war open";
+            if (!a.HostileTo(pirates)) yield return "stalemate-pirate: closing the record made peace with the pirates";
+            int told = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded).Concat(EntriesSince(mark, LWChronicleDefOf.LW_PeaceMade)).Count(e => e.Concerns(pirates));
+            if (told != 0 || comp.legends.Exists(l => l.id >= legends && l.kind == LegendKind.War && (l.factionA == pirates.loadID || l.factionB == pirates.loadID)))
+                yield return $"stalemate-pirate: the closed pirate war was told ({told} entries, or a legend)";
+        }
+
+        /// <summary>A band already marching at the other side's town means the war is being fought: it does not end.</summary>
+        private static IEnumerable<string> StalemateMarch() => RunWarEndFixture("stalemate-march", StalemateMarchBody, townsBothSides: true);
+
+        private static IEnumerable<string> StalemateMarchBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            int days = TuningDays("warStalemateDays");
+            if (days <= 0) { yield return "stalemate-march: the build has no war-stalemate tuning"; yield break; }
+            Faction a = aside.a, b = aside.b;
+            // The fixture pair holds a town on each side: the band marches from one to the other.
+            CompSettlementLife from = null, town = null;
+            foreach (CompSettlementLife s in comp.StateFor(a).settlements)
+                if (s.Active && s.Settlement.Spawned && !s.Settlement.Destroyed) { from = s; break; }
+            foreach (CompSettlementLife s in comp.StateFor(b).settlements)
+                if (s.Active && s.Settlement.Spawned && !s.Settlement.Destroyed) { town = s; break; }
+            WorldParty band = null;
+            try
+            {
+                War w = Diplomacy.StartWar(comp, a, b, "stalemate-march test", ancient: false, announce: false);
+                if (w == null) { yield return "stalemate-march: the fixture war could not start"; yield break; }
+                w.startTicks = (int)(SimClock.Now - (long)(days + 1) * GenDate.TicksPerDay);
+                band = WorldParty.Launch(LWPartyDefOf.LW_WarBand, a, from.Settlement, town.Settlement);
+                if (band == null || band.phase != PartyPhase.Outbound || !(band.Destination is Settlement dest) || dest.Faction != b)
+                {
+                    yield return "stalemate-march: the staged band is not marching at the other side";
+                    yield break;
+                }
+                int mark = ChronicleMark();
+                SweepUntil(comp, w, 5);
+                if (!w.Active) yield return "stalemate-march: a band marching at the town did not keep the war from ending";
+                List<ChronicleEntry> peace = EntriesSince(mark, LWChronicleDefOf.LW_PeaceMade).Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
+                if (peace.Count != 0) yield return $"stalemate-march: the march wrote {peace.Count} peace entries, expected 0";
+                band.Disband();
+                band = null;
+                SweepUntil(comp, w, 60);
+                if (w.Active) yield return "stalemate-march: the war never ended once the band left";
+            }
+            finally
+            {
+                if (band != null && !band.Destroyed) band.Disband();
+            }
+        }
+
+        /// <summary>A reconciliation end can spend the last ID: the sweep must leave the aged war alone instead of throwing.</summary>
+        private static IEnumerable<string> StalemateLastId() => RunWarEndFixture("stalemate-lastid", StalemateLastIdBody, reconciles: true);
+
+        private static IEnumerable<string> StalemateLastIdBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            int days = TuningDays("warStalemateDays");
+            if (days <= 0) { yield return "stalemate-lastid: the build has no war-stalemate tuning"; yield break; }
+            Faction a = aside.a, b = aside.b;
+            System.Reflection.MethodInfo reconcile = typeof(Diplomacy).GetMethod("Reconcile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            System.Reflection.MethodInfo sweep = typeof(Diplomacy).GetMethod("StalematePeace", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            System.Reflection.FieldInfo nextId = AccessTools.DeclaredField(typeof(LivingWorldComponent), "nextId");
+            if (reconcile == null || sweep == null || nextId == null)
+            {
+                yield return "stalemate-lastid: skipped, no Reconcile/StalematePeace/nextId to test";
+                yield break;
+            }
+            Faction spare = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => f != null && f != a && !f.defeated);
+            if (spare == null) { yield return "stalemate-lastid: skipped, no second faction to stage the reconciliation war"; yield break; }
+            int savedId = (int)nextId.GetValue(comp);
+            try
+            {
+                PutRelation(a, b, -100, FactionRelationKind.Hostile);
+                if (!a.HostileTo(b)) { yield return "stalemate-lastid: vanilla refuses the hostility flip"; yield break; }
+                int gwHeld = a.GoodwillWith(b); // the sweep must leave this where the test put it
+                War aged = Diplomacy.StartWar(comp, a, b, "stalemate-lastid test", ancient: false, announce: false);
+                War ended = Diplomacy.StartWar(comp, a, spare, "stalemate-lastid test", ancient: false, announce: false);
+                if (aged == null || ended == null) { yield return "stalemate-lastid: the fixture wars could not start"; yield break; }
+                aged.startTicks = (int)(SimClock.Now - (long)(days + 1) * GenDate.TicksPerDay);
+                // The reconciliation's defeat path ends the second war; every other war the pass ends spends an ID first.
+                ended.factionB = -2;
+                int spends = 0;
+                foreach (War w in comp.wars)
+                {
+                    if (!w.Active || w == aged || w == ended) continue;
+                    Faction x = comp.FactionById(w.factionA), y = comp.FactionById(w.factionB);
+                    if (x == null || y == null || x.defeated || y.defeated || !x.HostileTo(y)) spends++;
+                }
+                // One ID for the fixture's end, one per other end the pass makes: the sweep then has none to record with.
+                nextId.SetValue(comp, int.MaxValue - 1 - spends);
+                Exception failure = null;
+                try { reconcile.Invoke(null, new object[] { comp }); }
+                catch (System.Reflection.TargetInvocationException ex) { failure = ex.InnerException ?? ex; }
+                if (failure != null) { yield return $"stalemate-lastid: the reconciliation pass threw: {failure.Message}"; yield break; }
+                if (!ended.ended || comp.IdHighWater != int.MaxValue)
+                {
+                    yield return "stalemate-lastid: the reconciliation end did not spend the last ID";
+                    yield break;
+                }
+                failure = null;
+                try { sweep.Invoke(null, new object[] { comp }); }
+                catch (System.Reflection.TargetInvocationException ex) { failure = ex.InnerException ?? ex; }
+                if (failure != null) { yield return $"stalemate-lastid: the sweep threw on the exhausted allocator: {failure.Message}"; yield break; }
+                if (!aged.Active) yield return "stalemate-lastid: the sweep ended the aged war without an ID to record the peace";
+                if (a.GoodwillWith(b) != gwHeld) yield return "stalemate-lastid: the sweep moved the goodwill of a war it could not record";
+            }
+            finally
+            {
+                nextId.SetValue(comp, savedId);
+            }
+        }
+
+        /// <summary>The re-declare window covers every announced-war path, not only ConsiderWar.</summary>
+        private static IEnumerable<string> RedeclarePaths() => RunWarEndFixture("redeclare", RedeclarePathsBody, townsBothSides: true, reconciles: true);
+
+        private static IEnumerable<string> RedeclarePathsBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            int cooldown = TuningDays("warRedeclareDays");
+            if (cooldown <= 0) { yield return "redeclare: the build has no war-redeclare tuning"; yield break; }
+            System.Reflection.MethodInfo reconcile = typeof(Diplomacy).GetMethod("Reconcile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            if (reconcile == null) { yield return "redeclare: skipped, no Reconcile to test"; yield break; }
+            Faction a = aside.a, b = aside.b;
+            FactionState sx = comp.StateFor(a), sy = comp.StateFor(b);
+            if (sx == null || sy == null) { yield return "redeclare: the pair has no faction state"; yield break; }
+            // (a) The reconciliation's live declaration obeys the cooldown: a recent end keeps a hostile pair unrecorded.
+            War w = Diplomacy.StartWar(comp, a, b, "redeclare test", ancient: false, announce: false);
+            if (w == null) { yield return "redeclare: the fixture war could not start"; yield break; }
+            Diplomacy.MakePeace(comp, a, b);
+            if (!w.ended) { yield return "redeclare: the fixture war did not end"; yield break; }
+            a.TryAffectGoodwillWith(b, a.GoodwillToMakeHostile(b), canSendMessage: false, canSendHostilityLetter: false);
+            if (!a.HostileTo(b)) { yield return "redeclare: the pair would not turn hostile again"; yield break; }
+            reconcile.Invoke(null, new object[] { comp });
+            War declared = Diplomacy.ActiveWar(comp, a, b);
+            if (declared != null)
+            {
+                yield return "redeclare: the reconciliation declared war inside the cooldown";
+                yield break;
+            }
+            // (b) PairDay's relation-threshold escalation obeys the same cooldown; aged out, the same path can declare.
+            // The other wars go (the reconciliation is done with them): a side in two wars never declares, which would pass for the cooldown.
+            comp.wars.RemoveAll(x => x.Active);
+            const int Tries = 1000; // the least warlike pair declares about once in 75 tries at this pace
+            for (int i = 0; i < Tries; i++)
+            {
+                a.TryAffectGoodwillWith(b, -74 - a.GoodwillWith(b), canSendMessage: false, canSendHostilityLetter: false);
+                Diplomacy.PairDay(comp, sx, sy, 10f);
+                if (Diplomacy.ActiveWar(comp, a, b) != null) { yield return "redeclare: PairDay declared war inside the cooldown"; yield break; }
+            }
+            foreach (War old in comp.wars)
+                if (!old.Active && old.Between(a.loadID, b.loadID))
+                    old.endTicks = (int)(SimClock.Now - (long)(cooldown + 1) * GenDate.TicksPerDay);
+            bool allowed = false;
+            for (int i = 0; i < Tries && !allowed; i++)
+            {
+                a.TryAffectGoodwillWith(b, -74 - a.GoodwillWith(b), canSendMessage: false, canSendHostilityLetter: false);
+                Diplomacy.PairDay(comp, sx, sy, 10f);
+                allowed = Diplomacy.ActiveWar(comp, a, b) != null;
+            }
+            if (!allowed) yield return $"redeclare: the pair never crossed into war in {Tries} tries once the window passed";
+        }
+
+        /// <summary>Alliance-join wars, former clients' wars and reconquest wars stay out of the sweep.</summary>
+        private static IEnumerable<string> SweepExclusions() => RunWarEndFixture("sweep-exclusions", SweepExclusionsBody);
+
+        private static IEnumerable<string> SweepExclusionsBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            int days = TuningDays("warStalemateDays");
+            if (days <= 0) { yield return "sweep-exclusions: the build has no war-stalemate tuning"; yield break; }
+            Faction a = aside.a, b = aside.b;
+            int aged = (int)(SimClock.Now - (long)(days + 1) * GenDate.TicksPerDay);
+            List<TributaryRecord> records = new List<TributaryRecord>();
+            try
+            {
+                War join = Diplomacy.StartWar(comp, a, b, "LW_WarCause_Alliance".Translate(b.Name).Resolve(), ancient: false, announce: false);
+                if (join == null) { yield return "sweep-exclusions: the join fixture could not start"; yield break; }
+                join.startTicks = aged;
+                SweepUntil(comp, join, 5);
+                if (!join.Active) yield return "sweep-exclusions: the sweep ended an alliance-join war";
+                Diplomacy.EndWar(join, null);
+
+                comp.clientFactionIds.Add(a.loadID);
+                War client = Diplomacy.StartWar(comp, a, b, "sweep-exclusion test", ancient: false, announce: false);
+                if (client == null) { yield return "sweep-exclusions: the client fixture could not start"; yield break; }
+                client.startTicks = aged;
+                SweepUntil(comp, client, 5);
+                if (!client.Active) yield return "sweep-exclusions: the sweep ended a former client's war";
+                Diplomacy.EndWar(client, null);
+                comp.clientFactionIds.Remove(a.loadID);
+
+                War recon = Diplomacy.StartWar(comp, a, b, "LW_WarCause_Reconquest".Translate("Test Town").Resolve(), ancient: false, announce: false);
+                if (recon == null) { yield return "sweep-exclusions: the reconquest fixture could not start"; yield break; }
+                recon.startTicks = aged;
+                SweepUntil(comp, recon, 5);
+                if (!recon.Active) yield return "sweep-exclusions: the sweep ended a reconquest war";
+                Diplomacy.EndWar(recon, null);
+
+                War pointed = Diplomacy.StartWar(comp, a, b, "sweep-exclusion test", ancient: false, announce: false);
+                if (pointed == null) { yield return "sweep-exclusions: the pointed fixture could not start"; yield break; }
+                pointed.startTicks = aged;
+                TributaryRecord rec = new TributaryRecord { state = TributaryState.Released, townName = "Test Town", reconquestWarId = pointed.id };
+                comp.tributaries.Add(rec);
+                records.Add(rec);
+                SweepUntil(comp, pointed, 5);
+                if (!pointed.Active) yield return "sweep-exclusions: the sweep ended a war a tributary record claims as its reconquest";
+            }
+            finally
+            {
+                foreach (TributaryRecord r in records) comp.tributaries.Remove(r);
+                comp.clientFactionIds.Remove(a.loadID); // the fixture's pair never was a client
+            }
+        }
+
+        /// <summary>Ancient wars write their end entry in the live era only.</summary>
+        private static IEnumerable<string> AncientWarEnds() => RunWarEndFixture("ancient-ends", AncientWarEndsBody, reconciles: true);
+
+        private static IEnumerable<string> AncientWarEndsBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            System.Reflection.MethodInfo reconcile = typeof(Diplomacy).GetMethod("Reconcile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            if (reconcile == null) { yield return "ancient-ends: skipped, no Reconcile to test"; yield break; }
+            Faction a = aside.a, b = aside.b;
+            War defeat = Diplomacy.StartWar(comp, a, b, "ancient test", ancient: true, announce: false);
+            if (defeat == null) { yield return "ancient-ends: the defeat fixture could not start"; yield break; }
+            defeat.factionB = -2; // a side the world no longer knows: the reconciliation's defeat path ends the war
+            int mark = ChronicleMark();
+            reconcile.Invoke(null, new object[] { comp });
+            if (!defeat.ended) { yield return "ancient-ends: a vanished side did not end the ancient war"; yield break; }
+            List<ChronicleEntry> ends = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded).Where(e => e.factionA == a.loadID).ToList();
+            if (ends.Count != 1) yield return $"ancient-ends: the ancient defeat path wrote {ends.Count} war-end entries, expected 1";
+
+            War relations = Diplomacy.StartWar(comp, a, b, "ancient test", ancient: true, announce: false);
+            if (relations == null) { yield return "ancient-ends: the relations fixture could not start"; yield break; }
+            mark = ChronicleMark();
+            reconcile.Invoke(null, new object[] { comp });
+            if (!relations.ended) { yield return "ancient-ends: calm relations did not end the ancient war"; yield break; }
+            ends = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded).Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
+            if (ends.Count != 1) yield return $"ancient-ends: the ancient relations path wrote {ends.Count} war-end entries, expected 1";
+        }
+
+        /// <summary>With duplicate active records for a pair, the sweep ends the record it picked, not the first it finds.</summary>
+        private static IEnumerable<string> DuplicateRecords() => RunWarEndFixture("duplicate", DuplicateRecordsBody);
+
+        private static IEnumerable<string> DuplicateRecordsBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            int days = TuningDays("warStalemateDays");
+            if (days <= 0) { yield return "duplicate: the build has no war-stalemate tuning"; yield break; }
+            Faction a = aside.a, b = aside.b;
+            int aged = (int)(SimClock.Now - (long)(days + 1) * GenDate.TicksPerDay);
+            War first = Diplomacy.StartWar(comp, a, b, "duplicate test", ancient: false, announce: false);
+            War second = Diplomacy.StartWar(comp, a, b, "duplicate test", ancient: false, announce: false);
+            if (first == null || second == null) { yield return "duplicate: the fixtures could not start"; yield break; }
+            first.startTicks = aged;
+            second.startTicks = (int)(aged - GenDate.TicksPerDay); // the second-added record is the older one
+            SweepUntil(comp, second, 60);
+            if (second.Active) yield return "duplicate: the sweep never ended the oldest duplicate record";
+            if (!first.Active) yield return "duplicate: the sweep ended the younger duplicate too (one war per step)";
+        }
+
+        /// <summary>A zero-battle war the player called to arms stays out of the sweep: only the player may end it.</summary>
+        private static IEnumerable<string> StalematePlayerCall() => RunWarEndFixture("stalemate-playercall", StalematePlayerCallBody);
+
+        private static IEnumerable<string> StalematePlayerCallBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            int days = TuningDays("warStalemateDays");
+            if (days <= 0) { yield return "stalemate-playercall: the build has no war-stalemate tuning"; yield break; }
+            Faction a = aside.a, b = aside.b;
+            War w = Diplomacy.DeclareWar(comp, a, b, "LW_WarCause_PlayerCall".Translate(Faction.OfPlayer.Name).Resolve(), idsForCaller: 1);
+            if (w == null) { yield return "stalemate-playercall: the call-to-arms war could not start"; yield break; }
+            w.startTicks = (int)(SimClock.Now - (long)(days + 1) * GenDate.TicksPerDay);
+            SweepUntil(comp, w, 60);
+            if (!w.Active) yield return "stalemate-playercall: the sweep ended a war the player called";
+        }
+
+        /// <summary>An ancient war's end entry belongs to the live era.</summary>
+        private static IEnumerable<string> AncientWarEndEras()
+        {
+            if (hComp == null) yield break;
+            var ancient = new War { ancient = true };
+            var fresh = new War { ancient = false };
+            if (!Diplomacy.WritesWarEnd(ancient, "r", false, false)) yield return "ancient-eras: live era went silent on an ancient end";
+            if (Diplomacy.WritesWarEnd(ancient, "r", true, false)) yield return "ancient-eras: history recorded an ancient end";
+            if (Diplomacy.WritesWarEnd(ancient, "r", false, true)) yield return "ancient-eras: inert recorded an ancient end";
+            if (Diplomacy.WritesWarEnd(ancient, null, false, false)) yield return "ancient-eras: a null reason recorded";
+            if (!Diplomacy.WritesWarEnd(fresh, "r", false, false)) yield return "ancient-eras: the live era went silent on an ordinary end";
+            if (!Diplomacy.WritesWarEnd(fresh, "r", true, false)) yield return "ancient-eras: history went silent on an ordinary end";
+            foreach (string p in RunWarEndFixture("ancient-eras", AncientWarEndErasBody)) yield return p;
+        }
+
+        private static IEnumerable<string> AncientWarEndErasBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            Faction a = aside.a, b = aside.b;
+            War w = Diplomacy.StartWar(comp, a, b, "ancient-eras test", ancient: true, announce: false);
+            if (w == null) { yield return "ancient-eras: the fixture war could not start"; yield break; }
+            int mark = ChronicleMark();
+            using (SimClock.History(-100))
+                Diplomacy.EndWar(w, "LW_WarEnd_Relations".Translate().Resolve());
+            if (!w.ended) { yield return "ancient-eras: the history-era end did not close the record"; yield break; }
+            List<ChronicleEntry> ends = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded)
+                .Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
+            if (ends.Count != 0) yield return $"ancient-eras: history wrote {ends.Count} entries for an ancient war end, expected 0";
+        }
+
+        /// <summary>An ordinary war's missing-side end writes nothing in the silent eras: its entry is a live-era record.</summary>
+        private static IEnumerable<string> OrdinaryWarEndEras() => RunWarEndFixture("ordinary-eras", OrdinaryWarEndErasBody, reconciles: true);
+
+        private static IEnumerable<string> OrdinaryWarEndErasBody(WarEndAside aside)
+        {
+            LivingWorldComponent comp = aside.comp;
+            System.Reflection.MethodInfo reconcile = typeof(Diplomacy).GetMethod("Reconcile", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            if (reconcile == null) { yield return "ordinary-eras: skipped, no Reconcile to test"; yield break; }
+            Faction a = aside.a, b = aside.b;
+            War w = Diplomacy.StartWar(comp, a, b, "ordinary-eras test", ancient: false, announce: false);
+            if (w == null) { yield return "ordinary-eras: the fixture war could not start"; yield break; }
+            w.factionB = -2; // a side the world no longer knows: the reconciliation's defeat path ends the war
+            int mark = ChronicleMark();
+            using (SimClock.History(-100))
+                reconcile.Invoke(null, new object[] { comp });
+            if (!w.ended) { yield return "ordinary-eras: the history-era end did not close the record"; yield break; }
+            List<ChronicleEntry> ends = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded)
+                .Where(e => e.factionA == a.loadID && e.factionB == -1).ToList(); // the vanished side records as no faction
+            if (ends.Count != 0) yield return $"ordinary-eras: history wrote {ends.Count} entries for an ordinary war end, expected 0";
         }
     }
 }

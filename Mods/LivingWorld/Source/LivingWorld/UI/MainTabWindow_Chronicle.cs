@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using RimWorld;
@@ -29,10 +30,22 @@ namespace LivingWorld
     /// <summary>The "Chronicle" main tab: the living world at a glance (news, factions, settlements).</summary>
     public class MainTabWindow_Chronicle : MainTabWindow
     {
-        private readonly List<ChroniclePage> pages = new List<ChroniclePage> { new Page_News(), new Page_Region(), new Page_Factions(), new Page_Relations(), new Page_Wars(), new Page_Settlements(), new Page_Markets(), new Page_People(), new Page_Legends() };
-        private int current;
+        private readonly Page_Region regionPage = new Page_Region();
+        private readonly List<ChroniclePage> pages;
+        private int current, regionIndex;
+        // The Region tab's badge counts the page's cached units at strip-draw time: the page rebuilds them only while it draws.
+        private const float BadgeSeconds = 0.5f;
+        private int regionBadge = -1;
+        private float badgeAt;
+        private string regionTabLabel;
+        private LoadedLanguage regionTabLanguage;
 
-        public MainTabWindow_Chronicle() => soundClose = null;
+        public MainTabWindow_Chronicle()
+        {
+            soundClose = null;
+            pages = new List<ChroniclePage> { new Page_News(), regionPage, new Page_Factions(), new Page_Relations(), new Page_Wars(), new Page_Settlements(), new Page_Markets(), new Page_People(), new Page_Legends() };
+            regionIndex = pages.IndexOf(regionPage);
+        }
 
         public override Vector2 RequestedTabSize => new Vector2(1010f, 684f);
 
@@ -73,6 +86,7 @@ namespace LivingWorld
         public override void DoWindowContents(Rect inRect)
         {
             if (LivingWorldComponent.Instance == null) return;
+            RefreshRegionBadge();
             // Use the stock tab graphics without registering the stock delayed hover sounds.
             float width = (inRect.width + (pages.Count - 1) * TabDrawer.TabHoriztonalOverlap) / pages.Count;
             Rect TabRect(int index) => new(inRect.x + index * (width - TabDrawer.TabHoriztonalOverlap), inRect.y + 1f, width, TabDrawer.TabHeight);
@@ -87,13 +101,32 @@ namespace LivingWorld
             }
             Text.Anchor = TextAnchor.MiddleCenter;
             Text.Font = GameFont.Small;
+            string regionLabel = regionTabLabel ?? pages[regionIndex].Label;
             for (int i = 0; i < pages.Count; i++)
-                if (i != current) new TabRecord(pages[i].Label, null, false).Draw(TabRect(i));
-            new TabRecord(pages[current].Label, null, true).Draw(TabRect(current));
+                if (i != current) new TabRecord(i == regionIndex ? regionLabel : pages[i].Label, null, false).Draw(TabRect(i));
+            new TabRecord(current == regionIndex ? regionLabel : pages[current].Label, null, true).Draw(TabRect(current));
             Text.Anchor = TextAnchor.UpperLeft;
             Rect body = inRect;
             body.yMin += TabDrawer.TabHeight;
             pages[current].Draw(body.ContractedBy(6f));
+        }
+
+        private void RefreshRegionBadge()
+        {
+            if (!ReferenceEquals(regionTabLanguage, LanguageDatabase.activeLanguage))
+            {
+                regionTabLanguage = LanguageDatabase.activeLanguage;
+                regionTabLabel = null;
+                badgeAt = -999f; // a language change retires the cached label: recompute it this frame
+            }
+            float realNow = Time.realtimeSinceStartup;
+            if (realNow - badgeAt < BadgeSeconds) return;
+            badgeAt = realNow;
+            regionPage.RefreshMatters(Find.TickManager.TicksGame, realNow, force: false, LivingWorldComponent.Instance.chronicle?.Revision ?? -1);
+            int total = regionPage.MatterUnitCount;
+            if (total == regionBadge) return;
+            regionBadge = total;
+            regionTabLabel = total > 0 ? "LW_LabelCount".Translate(pages[regionIndex].Label, total).Resolve() : null;
         }
     }
 
@@ -136,9 +169,21 @@ namespace LivingWorld
         private Vector2 scroll;
         private Filter filter = Filter.Notable;
         private readonly List<ChronicleEntry> shown = new List<ChronicleEntry>();
+        // Grouped rows are a display-only collapse of shown (the chips still count entries); nothing here is saved.
+        private readonly List<FeedRow> rows = new List<FeedRow>();
+        private readonly HashSet<(int faction, Quadrum quadrum, int dayOfYear, int year)> openedGroups = new HashSet<(int faction, Quadrum quadrum, int dayOfYear, int year)>();
+        // The game's own fold glyphs (TexButton.Reveal/Collapse) are drawn 18x18 by Listing_Tree; group members indent by the same.
+        private const float FoldIndent = 18f;
         private ChronicleLog builtLog;
         private int builtRevision = -1;
         private Filter builtFilter;
+        private int allCount, notableCount, playerCount;
+        private static readonly Filter[] chipOrder = { Filter.All, Filter.Notable, Filter.Player };
+        // The chip labels and their measured widths are built in Rebuild (the counts change there, and a language
+        // change retires them); Draw allocates nothing per frame that is not cached, like the page's neighbours.
+        private readonly string[] chipText = new string[chipOrder.Length];
+        private readonly float[] chipWidth = new float[chipOrder.Length];
+        private LoadedLanguage chipsLanguage;
 
         public override string Label => "LW_Tab_News".Translate();
 
@@ -147,48 +192,65 @@ namespace LivingWorld
         public override void Draw(Rect rect)
         {
             ChronicleLog log = LivingWorldComponent.Instance.chronicle;
+            if (builtLog != log || builtRevision != log.Revision || builtFilter != filter
+                || !ReferenceEquals(chipsLanguage, LanguageDatabase.activeLanguage)) Rebuild(log);
             Rect top = rect.TopPartPixels(30f);
-            if (Widgets.ButtonText(top.LeftPartPixels(220f), ("LW_NewsFilter_" + filter).Translate(), doMouseoverSound: false))
+            float cx = top.x;
+            for (int i = 0; i < chipOrder.Length; i++)
             {
-                filter = (Filter)(((int)filter + 1) % 3);
-                builtLog = null;
+                Filter chip = chipOrder[i];
+                string text = chipText[i];
+                var button = new Rect(cx, top.y, chipWidth[i], top.height);
+                if (Widgets.ButtonText(button, text, doMouseoverSound: false) && filter != chip)
+                {
+                    filter = chip;
+                    builtLog = null;
+                }
+                if (filter == chip) Widgets.DrawHighlightSelected(button);
+                cx = button.xMax + 4f;
             }
             Text.Anchor = TextAnchor.MiddleRight;
             Widgets.Label(top.RightPartPixels(300f), CountLabel.Of("LW_NewsCount", log.Count));
             Text.Anchor = TextAnchor.UpperLeft;
-            if (builtLog != log || builtRevision != log.Revision || builtFilter != filter) Rebuild(log);
             Rect list = rect;
             list.yMin += 36f;
             const float rowH = 46f;
-            var view = new Rect(0f, 0f, list.width - 16f, shown.Count * rowH);
+            var view = new Rect(0f, 0f, list.width - 16f, rows.Count * rowH);
             Widgets.BeginScrollView(list, ref scroll, view);
             int first = Mathf.Max(0, (int)(scroll.y / rowH) - 1);
-            int last = Mathf.Min(shown.Count, first + (int)(list.height / rowH) + 3);
+            int last = Mathf.Min(rows.Count, first + (int)(list.height / rowH) + 3);
             for (int i = first; i < last; i++)
             {
-                DrawEntry(new Rect(0f, i * rowH, view.width, rowH - 2f), shown[i], i);
+                FeedRow row = rows[i];
+                Rect rowRect = new Rect(0f, i * rowH, view.width, rowH - 2f);
+                if (row.entry != null) DrawEntry(rowRect, row.entry, i, indent: row.indent);
+                else DrawRepelGroup(rowRect, row, i);
             }
             Widgets.EndScrollView();
+            // Empty log: what fills it. Filtered to nothing: say so (drawn over the scroll view).
+            if (shown.Count == 0)
+                Widgets.Label(new Rect(10f, list.y + 8f, list.width - 20f, 30f), log.Count == 0 ? "LW_News_EmptyHint".Translate() : "LW_News_FilterEmpty".Translate());
         }
 
         /// <summary>One row of the feed (also the Region page's): date, text, a bar for major or your own events, a click jumps
-        /// to where it happened.</summary>
-        internal static void DrawEntry(Rect row, ChronicleEntry e, int i, bool fullText = false, GlobalTargetInfo? jumpTarget = null)
+        /// to where it happened. The text is the entry's own plus the home ending of its town, when a colonist came from there.</summary>
+        internal static void DrawEntry(Rect row, ChronicleEntry e, int i, bool fullText = false, GlobalTargetInfo? jumpTarget = null, float indent = 0f)
         {
             if (i % 2 == 0) Widgets.DrawLightHighlight(row);
             if (e.def.importance == ChronicleImportance.Major) Widgets.DrawBoxSolid(row.LeftPartPixels(4f), new Color(0.9f, 0.6f, 0.2f));
             else if (e.involvesPlayer) Widgets.DrawBoxSolid(row.LeftPartPixels(4f), new Color(0.3f, 0.7f, 1f));
             Text.Font = GameFont.Tiny;
             GUI.color = Color.gray;
-            Widgets.Label(new Rect(row.x + 10f, row.y, 220f, 18f), e.DateString);
+            Widgets.Label(new Rect(row.x + 10f + indent, row.y, 220f, 18f), e.DateString);
             GUI.color = Color.white;
             Text.Font = GameFont.Small;
-            float textWidth = row.width - 20f;
-            Widgets.Label(new Rect(row.x + 10f, row.y + 16f, textWidth, row.height - 14f), fullText ? e.text : e.text.Truncate(textWidth));
+            float textWidth = row.width - 20f - indent;
+            string text = Roots.Display(e);
+            Widgets.Label(new Rect(row.x + 10f + indent, row.y + 16f, textWidth, row.height - 14f), fullText ? text : text.Truncate(textWidth));
             if (Mouse.IsOver(row))
             {
                 Widgets.DrawHighlight(row);
-                TooltipHandler.TipRegion(row, e.text);
+                TooltipHandler.TipRegion(row, text);
             }
             if (Widgets.ButtonInvisible(row, doMouseoverSound: false) && (jumpTarget ?? e.Target) is { IsValid: true } target)
                 CameraJumper.TryJumpAndSelect(target);
@@ -197,19 +259,118 @@ namespace LivingWorld
         internal static bool PassesNotableFilter(ChronicleEntry entry) =>
             entry?.def is ChronicleEventDef def && (def.importance != ChronicleImportance.Minor || entry.involvesPlayer);
 
+        private int ChipCount(Filter chip) => chip switch { Filter.All => allCount, Filter.Notable => notableCount, _ => playerCount };
+
         private void Rebuild(ChronicleLog log)
         {
             shown.Clear();
+            allCount = notableCount = playerCount = 0;
             for (int i = log.entries.Count - 1; i >= 0; i--)
             {
                 ChronicleEntry e = log.entries[i];
-                if (e == null || (filter == Filter.Notable && !PassesNotableFilter(e))) continue;
-                if (filter == Filter.Player && !e.involvesPlayer) continue;
+                if (e == null) continue;
+                allCount++;
+                bool notable = PassesNotableFilter(e);
+                bool player = e.involvesPlayer;
+                if (notable) notableCount++;
+                if (player) playerCount++;
+                if (filter == Filter.Notable && !notable) continue;
+                if (filter == Filter.Player && !player) continue;
                 shown.Add(e);
             }
+            BuildRows();
             builtLog = log;
             builtRevision = log.Revision;
             builtFilter = filter;
+            // The chips carry these counts: build their labels and measure them here, not on every draw.
+            chipsLanguage = LanguageDatabase.activeLanguage;
+            for (int i = 0; i < chipOrder.Length; i++)
+            {
+                chipText[i] = "LW_LabelCount".Translate(("LW_NewsChip_" + chipOrder[i]).Translate().Resolve(), ChipCount(chipOrder[i])).Resolve();
+                chipWidth[i] = Text.CalcSize(chipText[i]).x + 20f;
+            }
+        }
+
+        /// <summary>One drawn row: a lone entry, or a counted group of repulses with its members kept for expansion.</summary>
+        private sealed class FeedRow
+        {
+            internal ChronicleEntry entry;
+            internal List<ChronicleEntry> repels;
+            internal (int faction, Quadrum quadrum, int dayOfYear, int year) key;
+            internal bool open;
+            internal float indent;
+        }
+
+        /// <summary>One counted row per faction and game day across the whole feed;
+        /// one group per key keeps the opened set unambiguous.</summary>
+        private void BuildRows()
+        {
+            rows.Clear();
+            var keys = new (int faction, Quadrum quadrum, int dayOfYear, int year)[shown.Count];
+            var isRepel = new bool[shown.Count];
+            var groups = new Dictionary<(int faction, Quadrum quadrum, int dayOfYear, int year), List<ChronicleEntry>>();
+            for (int i = 0; i < shown.Count; i++)
+            {
+                if (!RepelGroupKey(shown[i], out keys[i])) continue;
+                isRepel[i] = true;
+                if (!groups.TryGetValue(keys[i], out List<ChronicleEntry> members)) groups[keys[i]] = members = new List<ChronicleEntry>();
+                members.Add(shown[i]);
+            }
+            var emitted = new HashSet<(int faction, Quadrum quadrum, int dayOfYear, int year)>();
+            for (int i = 0; i < shown.Count; i++)
+            {
+                ChronicleEntry e = shown[i];
+                if (!isRepel[i] || groups[keys[i]].Count == 1)
+                {
+                    rows.Add(new FeedRow { entry = e });
+                    continue;
+                }
+                if (!emitted.Add(keys[i])) continue; // the group's counted row is emitted once, at its newest member
+                bool open = openedGroups.Contains(keys[i]);
+                rows.Add(new FeedRow { repels = groups[keys[i]], key = keys[i], open = open });
+                if (open)
+                    foreach (ChronicleEntry m in groups[keys[i]]) rows.Add(new FeedRow { entry = m, indent = FoldIndent });
+            }
+        }
+
+        /// <summary>The group key of a repelled attack: its attacker faction and the calendar date its row shows, from the
+        /// same GenDate calls DateFullStringAt renders: Year casts to float, so a floored tick day would merge different dates.</summary>
+        internal static bool RepelGroupKey(ChronicleEntry e, out (int faction, Quadrum quadrum, int dayOfYear, int year) key)
+        {
+            key = default;
+            if (e == null || e.defName != "LW_AttackRepelled" || e.factionB < 0) return false;
+            if (string.IsNullOrEmpty(LivingWorldComponent.Instance?.FactionById(e.factionB)?.Name)) return false;
+            Vector2 ll = Territory.LayerOf(e.tile) != null ? Find.WorldGrid.LongLatOf(e.tile) : Vector2.zero;
+            key = (e.factionB, GenDate.Quadrum(e.ticksAbs, ll.x), GenDate.DayOfYear(e.ticksAbs, ll.x), GenDate.Year(e.ticksAbs, ll.x));
+            return true;
+        }
+
+        private void DrawRepelGroup(Rect row, FeedRow g, int i)
+        {
+            if (i % 2 == 0) Widgets.DrawLightHighlight(row);
+            if (g.repels.Exists(e => e.involvesPlayer)) Widgets.DrawBoxSolid(row.LeftPartPixels(4f), new Color(0.3f, 0.7f, 1f));
+            GUI.DrawTexture(new Rect(row.x + 8f, row.y + (row.height - FoldIndent) / 2f, FoldIndent, FoldIndent),
+                g.open ? TexButton.Collapse : TexButton.Reveal);
+            Text.Font = GameFont.Tiny;
+            GUI.color = Color.gray;
+            Widgets.Label(new Rect(row.x + 10f + FoldIndent, row.y, 220f, 18f), g.repels[0].DateString);
+            GUI.color = Color.white;
+            Text.Font = GameFont.Small;
+            string faction = LivingWorldComponent.Instance.FactionById(g.key.faction)?.Name ?? "";
+            string text = "LW_NewsRepelledGroup".Translate(g.repels.Count.Named("COUNT"), faction.Named("FACTION")).Resolve();
+            float textWidth = row.width - 20f - FoldIndent;
+            Widgets.Label(new Rect(row.x + 10f + FoldIndent, row.y + 16f, textWidth, row.height - 14f), text.Truncate(textWidth));
+            if (Mouse.IsOver(row))
+            {
+                Widgets.DrawHighlight(row);
+                TooltipHandler.TipRegion(row, text + "\n\n"
+                    + (g.open ? "LW_NewsRepelledClose" : "LW_NewsRepelledOpen").Translate(g.repels.Count.Named("COUNT")).Resolve());
+            }
+            if (Widgets.ButtonInvisible(row, doMouseoverSound: false))
+            {
+                if (!openedGroups.Remove(g.key)) openedGroups.Add(g.key);
+                builtLog = null;
+            }
         }
     }
 
@@ -332,6 +493,7 @@ namespace LivingWorld
                 var (outcome, outcomeHeight, succession, successionHeight, report, reportHeight, split, splitHeight, legacy, legacyHeight, rowHeight) = reports[i];
                 var row = new Rect(0f, y, view.width, rowHeight - 4f);
                 y += rowHeight;
+                if (row.y >= scroll.y + rect.height || row.yMax <= scroll.y) continue; // outside the scroll view
                 Widgets.DrawMenuSection(row);
                 Rect inner = row.ContractedBy(6f);
                 var icon = new Rect(inner.x, inner.y, 42f, 42f);
@@ -340,7 +502,7 @@ namespace LivingWorld
                 GUI.color = Color.white;
                 float x = icon.xMax + 8f;
                 Text.Font = GameFont.Medium;
-                Widgets.Label(new Rect(x, inner.y - 2f, nameW - 30f, 30f), f.Name);
+                Widgets.Label(new Rect(x, inner.y - 2f, nameW - 30f, 30f), f.Name.Truncate(nameW - 30f));
                 if (f.loadID == focusedFaction && Testing.UiTour.ExpectsTraceRepaint(this) && row.y >= scroll.y && row.yMax <= scroll.y + rect.height)
                     Testing.UiTour.TraceRepaint(this, new[] { "focus:" + f.loadID });
                 Text.Font = GameFont.Small;
@@ -479,16 +641,29 @@ namespace LivingWorld
         internal static float Distance(Map home, Settlement town) => home == null || home.Tile.Layer != town.Tile.Layer
             ? float.PositiveInfinity : Find.WorldGrid.ApproxDistanceInTiles(home.Tile, town.Tile);
 
+        internal const string NoDistance = "—";
+
         internal static string DistanceText(Map home, Settlement town)
         {
             float tiles = Distance(home, town);
-            return float.IsInfinity(tiles) ? "—" : tiles.ToString("F0");
+            return float.IsInfinity(tiles) ? NoDistance : tiles.ToString("F0");
         }
 
         private Vector2 scroll;
         private SortBy sort = SortBy.Population;
         private bool descending = true;
         private readonly List<CompSettlementLife> rows = new List<CompSettlementLife>();
+        // The order is rebuilt only when the sort, its direction, the set of towns, the day, the world or the home map changed.
+        private SortBy sortedBy;
+        private bool sortedDescending;
+        private int sortedCount = -1;
+        private int sortedDay = -1;
+        private World sortedWorld;
+        private Map sortedHome;
+        private readonly HashSet<CompSettlementLife> sortedSet = new();
+        private readonly List<CompSettlementLife> live = new List<CompSettlementLife>();
+        private static LoadedLanguage distTipLanguage;
+        private static string distTip;
 
         public override string Label => "LW_Tab_Settlements".Translate();
 
@@ -496,20 +671,44 @@ namespace LivingWorld
 
         public override void Draw(Rect rect)
         {
-            rows.Clear();
-            rows.AddRange(LiveSettlements());
-            Map home = Neighbourhood.Home;
-            float Dist(CompSettlementLife s) => Distance(home, s.Settlement);
-            switch (sort)
+            if (!ReferenceEquals(distTipLanguage, LanguageDatabase.activeLanguage))
             {
-                case SortBy.Name: rows.SortBy(s => s.Settlement.Label); break;
-                case SortBy.Faction: rows.SortBy(s => s.Settlement.Faction.Name); break;
-                case SortBy.Population: rows.SortBy(s => s.population); break;
-                case SortBy.Prosperity: rows.SortBy(s => s.prosperity); break;
-                case SortBy.Garrison: rows.SortBy(s => s.garrison); break;
-                case SortBy.Distance: rows.SortBy(Dist); break;
+                distTipLanguage = LanguageDatabase.activeLanguage;
+                distTip = "LW_Col_DistanceTip".Translate().Resolve();
             }
-            if (descending) rows.Reverse();
+            live.Clear();
+            foreach (CompSettlementLife s in LiveSettlements()) live.Add(s);
+            Map home = Neighbourhood.Home;
+            int today = SimClock.Now / GenDate.TicksPerDay;
+            bool setUnchanged = live.Count == sortedCount;
+            if (setUnchanged)
+                foreach (CompSettlementLife s in live)
+                    if (!sortedSet.Contains(s)) { setUnchanged = false; break; }
+            if (!setUnchanged || sortedBy != sort || sortedDescending != descending || sortedDay != today
+                || !ReferenceEquals(sortedWorld, Find.World) || !ReferenceEquals(sortedHome, home))
+            {
+                rows.Clear();
+                rows.AddRange(live);
+                float Dist(CompSettlementLife s) => Distance(home, s.Settlement);
+                switch (sort)
+                {
+                    case SortBy.Name: rows.SortBy(s => s.Settlement.Label); break;
+                    case SortBy.Faction: rows.SortBy(s => s.Settlement.Faction.Name); break;
+                    case SortBy.Population: rows.SortBy(s => s.population); break;
+                    case SortBy.Prosperity: rows.SortBy(s => s.prosperity); break;
+                    case SortBy.Garrison: rows.SortBy(s => s.garrison); break;
+                    case SortBy.Distance: rows.SortBy(Dist); break;
+                }
+                if (descending) rows.Reverse();
+                sortedBy = sort;
+                sortedDescending = descending;
+                sortedCount = rows.Count;
+                sortedDay = today;
+                sortedWorld = Find.World;
+                sortedHome = home;
+                sortedSet.Clear();
+                foreach (CompSettlementLife r in rows) sortedSet.Add(r);
+            }
             float[] cols = { 190f, 190f, 100f, 90f, 110f, 80f, 70f };
             string[] heads = { "LW_Col_Name", "LW_Col_Faction", "LW_Col_Population", "LW_Col_Prosperity", "LW_Col_Specialty", "LW_Col_Garrison", "LW_Col_Distance" };
             SortBy?[] sorts = { SortBy.Name, SortBy.Faction, SortBy.Population, SortBy.Prosperity, null, SortBy.Garrison, SortBy.Distance };
@@ -535,7 +734,10 @@ namespace LivingWorld
             const float rowH = 24f;
             var view = new Rect(0f, 0f, list.width - 16f, rows.Count * rowH);
             Widgets.BeginScrollView(list, ref scroll, view);
-            for (int i = 0; i < rows.Count; i++)
+            // The row height is fixed: rows outside the scroll view keep their space but draw nothing.
+            int first = Mathf.Clamp(Mathf.FloorToInt(scroll.y / rowH), 0, rows.Count);
+            int last = Mathf.Min(rows.Count, Mathf.CeilToInt((scroll.y + list.height) / rowH));
+            for (int i = first; i < last; i++)
             {
                 CompSettlementLife s = rows[i];
                 var row = new Rect(0f, i * rowH, view.width, rowH);
@@ -551,8 +753,10 @@ namespace LivingWorld
                 for (int c = 0; c < cols.Length; c++)
                 {
                     if (c == 1) GUI.color = s.Settlement.Faction.Color;
-                    Widgets.Label(new Rect(cx, row.y, cols[c], rowH), vals[c].Truncate(cols[c] - 4f));
+                    var cell = new Rect(cx, row.y, cols[c], rowH);
+                    Widgets.Label(cell, vals[c].Truncate(cols[c] - 4f));
                     GUI.color = Color.white;
+                    if (c == 6 && vals[c] == NoDistance) TooltipHandler.TipRegion(cell, distTip);
                     cx += cols[c];
                 }
                 if (s.HasEconomyProfile)

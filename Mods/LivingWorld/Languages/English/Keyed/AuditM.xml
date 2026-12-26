@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Audit_OffPrices>Dynamic market prices are off.</LW_Audit_OffPrices>
-  <LW_Audit_FairOff>{SETTLEMENT} ({FACTION}) opened a {DAYS}-day fair on {DATE}.</LW_Audit_FairOff>
+  <LW_Audit_FairOff>{SETTLEMENT} ({FACTION}) holds a great fair for {DAYS} days from {DATE}.</LW_Audit_FairOff>
   <LW_Audit_Former>Formerly held by {0}.</LW_Audit_Former>
   <LW_Audit_Encounter>{CARAVAN} has run into {PARTY}. They attack!</LW_Audit_Encounter>
   <LW_Audit_EncounterRecord>{CARAVAN} encountered a war band of {FACTION}.</LW_Audit_EncounterRecord>
+  <LW_Audit_EncounterRecordRaidingParty>{CARAVAN} encountered a raiding party of {FACTION}.</LW_Audit_EncounterRecordRaidingParty>
+  <LW_Audit_EncounterRecordNeutral>{CARAVAN} encountered an armed party of {FACTION}.</LW_Audit_EncounterRecordNeutral>
   <LW_Audit_Warlord>warlord</LW_Audit_Warlord>
   <LW_Audit_Riding>\n\n{PAWN_pronoun} rides with a war band.</LW_Audit_Riding>
   <LW_Audit_BountyRides>, who rides with a war band</LW_Audit_BountyRides>
+  <LW_Audit_RidingRaidingParty>\n\n{PAWN_pronoun} rides with a raiding party.</LW_Audit_RidingRaidingParty>
+  <LW_Audit_BountyRidesRaidingParty>, who rides with a raiding party</LW_Audit_BountyRidesRaidingParty>
+  <LW_Audit_RidingUnknown>\n\n{PAWN_pronoun} rides with an armed party.</LW_Audit_RidingUnknown>
+  <LW_Audit_BountyRidesUnknown>, who rides with an armed party</LW_Audit_BountyRidesUnknown>
   <LW_Audit_Rider>Led by {0}. Bounty of {1} silver from {2}.</LW_Audit_Rider>
+  <LW_Audit_RiderAvenger>{0} means to lead it. Bounty of {1} silver from {2}.</LW_Audit_RiderAvenger>
 </LanguageData>

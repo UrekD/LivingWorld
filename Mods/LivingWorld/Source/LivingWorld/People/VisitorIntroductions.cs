@@ -104,7 +104,7 @@ namespace LivingWorld
                 || !colonist.IsFreeColonist || colonist.Map != visit.Map || !HasRoom(visit.Figure)
                 || visit.Figure.friends.Contains(colonistId)) return;
             Figures.Befriend(visit.Figure, colonist);
-            Messages.Message("LW_Introduction_Met".Translate(colonist.LabelShort, visit.Pawn.LabelShort), MessageTypeDefOf.SilentInput, historical: false);
+            MessageLines.Send("LW_Introduction_Met".Translate(colonist.LabelShort, visit.Pawn.LabelShort), MessageTypeDefOf.SilentInput, historical: false);
         }
 
         private static bool GreetAndVerify(KnownVoices.Visit visit, Pawn colonist, InteractionDef greeting)
@@ -127,7 +127,7 @@ namespace LivingWorld
 
         private static void Reject(KnownVoices.Visit visit, string key = "LW_Introduction_TooLate")
         {
-            if (SameMapUi(visit)) Messages.Message(key.Translate(), MessageTypeDefOf.RejectInput, historical: false);
+            if (SameMapUi(visit)) MessageLines.Send(key.Translate(), MessageTypeDefOf.RejectInput, historical: false);
         }
     }
 }

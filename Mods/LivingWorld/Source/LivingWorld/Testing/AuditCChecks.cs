@@ -104,7 +104,8 @@ public static partial class PrisonerChecks
                     DCase(x, "C1", () => Food(x, false, shortFunds: true)); count++;
                     DCase(x, "C2", () => Food(x, true));
                     DCase(x, "C2", () => Ransom(x, false));
-                    DCase(x, "C2", () => Ransom(x, false, shortFunds: true)); count++;
+                    DCase(x, "C2", () => Ransom(x, false, shortFunds: true));
+                    DCase(x, "C2", () => Ransom(x, false, unanswered: true)); count++;
                     DCase(x, "C5", () => Ransom(x, true));
                     DCase(x, "C5", () => LostHome(x));
                     DCase(x, "C5", () => BountyHome(x));
@@ -335,7 +336,7 @@ public static partial class PrisonerChecks
             }
         }
 
-        private static void Ransom(DX x, bool stale, bool shortFunds = false)
+        private static void Ransom(DX x, bool stale, bool shortFunds = false, bool unanswered = false)
         {
             Pawn p = DSpawn(x, DFresh(x, x.f));
             var r = CaptureFromLord(x, p, lost: false);
@@ -347,6 +348,18 @@ public static partial class PrisonerChecks
                 Prisoners.TestOfferNow = true;
                 Prisoners.DailyCheck(x.comp);
                 var l = DNewLetters(x).OfType<ChoiceLetter_Ransom>().Single(a => a.prisoner == p);
+                if (unanswered)
+                {
+                    string text = l.Text.Resolve().StripTags();
+                    int goodwill = x.f.PlayerGoodwill;
+                    DExpect("C2", text.Contains(r.homeName) && text.Contains($"They wait {Prisoners.OfferDays} days for your answer")
+                        && l.disappearAtTick == DNow + Prisoners.OfferDays * GenDate.TicksPerDay, $"ransom town or deadline differs from its text: {text}");
+                    l.disappearAtTick = DNow;
+                    Find.LetterStack.LetterStackUpdate();
+                    DExpect("C2", !DNewLetters(x).Contains(l) && p.IsPrisonerOfColony && Prisoners.RecordOf(p) == r && x.fs.treasury == 12000
+                        && x.f.PlayerGoodwill == goodwill, $"unanswered ransom changed custody, silver or goodwill ({goodwill} -> {x.f.PlayerGoodwill})");
+                    return;
+                }
                 l.amount = ThingDefOf.Silver.stackLimit + 50;
                 var click = l.Choices.First().action;
                 int entries = x.comp.chronicle.Count;
@@ -531,6 +544,7 @@ public static partial class CommissionChecks
 
         private static readonly HashSet<int> generated = new();
         private static IEnumerator<bool> fixture;
+        private static readonly System.Diagnostics.Stopwatch fixtureWatch = new();
         private static int count;
 
         private static void RunDaily()
@@ -543,7 +557,9 @@ public static partial class CommissionChecks
                     postfix: new HarmonyMethod(typeof(AuditOrders), nameof(Begin)));
                 rig.Patch(AccessTools.Method(typeof(PurchaseOrders), nameof(PurchaseOrders.DailyCheck)),
                     prefix: new HarmonyMethod(typeof(AuditOrders), nameof(Tail)));
+                fixtureWatch.Reset();
                 LivingWorldComponent.Instance.DailyStep();
+                Log.Message($"[LivingWorld:test] auditC C3 fixture time inside its own daily step (wardead and purchases parts): {fixtureWatch.Elapsed.TotalMilliseconds:F1} of {LivingWorldComponent.Instance.lastDailyMs:F1} ms, not a cost in play");
             }
             catch (InvalidOperationException e) { problems.Add("C3 daily iteration aborted " + e.Message); }
             finally
@@ -557,10 +573,17 @@ public static partial class CommissionChecks
         private static void Begin()
         {
             fixture = Cases();
-            fixture.MoveNext();
+            Step();
         }
 
-        private static void Tail() => fixture?.MoveNext();
+        private static void Tail() => Step();
+
+        private static void Step()
+        {
+            fixtureWatch.Start();
+            try { fixture?.MoveNext(); }
+            finally { fixtureWatch.Stop(); }
+        }
 
         private static IEnumerator<bool> Cases()
         {

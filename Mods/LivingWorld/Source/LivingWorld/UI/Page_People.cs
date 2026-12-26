@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -80,7 +82,7 @@ namespace LivingWorld
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp.figures.Count == 0)
             {
-                Widgets.Label(rect, "LW_People_None".Translate());
+                Widgets.Label(rect, "LW_People_EmptyHint".Translate());
                 return;
             }
             var (view, rows) = Layout(rect, comp);
@@ -203,6 +205,15 @@ namespace LivingWorld
             bool kin = f.role == FigureRole.Kin;
             var (action, _, kinJump) = kin ? InviteHitRects(row, width) : default;
             var (status, visits, pin) = FigureControls(row, f.role);
+            Rect jump = kin ? kinJump : row;
+            GlobalTargetInfo target = GlobalTargetInfo.Invalid;
+            string jumpTip = null;
+            bool targetRead = false;
+            if (Mouse.IsOver(jump))
+            {
+                target = JumpTarget(f, out jumpTip);
+                targetRead = true;
+            }
             float nameRight = CompactHeader(width, f.role) ? pin.x : status.x;
             float nameWidth = Mathf.Clamp(nameRight - x - 4f, 1f, 400f);
             Text.Font = GameFont.Medium;
@@ -215,12 +226,15 @@ namespace LivingWorld
             string statusLabel = ("LW_People_Status_" + f.status).Translate().Resolve();
             Widgets.Label(status, statusLabel);
             FollowButton.Draw(pin, FollowKind.Figure, f.id, f.name);
+            bool overPin = Mouse.IsOver(pin);
             Widgets.Label(visits, "LW_People_Visits".Translate(f.visits));
+            bool overKnows = false;
             if (acquaintances.summary != null && inner.xMax - x >= 20f)
             {
-                var knows = new Rect(x, inner.y + HeaderBottom(width, f.role), Mathf.Min(520f, inner.xMax - x), AcquaintanceBand);
+                Rect knows = new Rect(x, inner.y + HeaderBottom(width, f.role), Mathf.Min(520f, inner.xMax - x), AcquaintanceBand);
                 Widgets.Label(knows, acquaintances.summary.Truncate(knows.width));
-                TooltipHandler.TipRegion(knows, acquaintances.full);
+                overKnows = Mouse.IsOver(knows);
+                TooltipHandler.TipRegion(knows, acquaintances.full + (target.IsValid ? "\n\n" + jumpTip : ""));
             }
             Rect visit = default;
             if (history != null)
@@ -249,9 +263,48 @@ namespace LivingWorld
                     Text.Font = GameFont.Small;
                 }
             }
-            Rect jump = kin ? kinJump : row;
-            if (Mouse.IsOver(jump)) Widgets.DrawHighlight(row);
-            if (Widgets.ButtonInvisible(jump) && f.pawn != null && f.pawn.Spawned) CameraJumper.TryJumpAndSelect(f.pawn);
+            if (target.IsValid && Mouse.IsOver(jump))
+            {
+                Widgets.DrawHighlight(row);
+                if (!overKnows && !overPin) TooltipHandler.TipRegion(jump, jumpTip);
+            }
+            if (Widgets.ButtonInvisible(jump, doMouseoverSound: target.IsValid))
+            {
+                if (!targetRead) target = JumpTarget(f, out jumpTip);
+                if (target.IsValid) CameraJumper.TryJumpAndSelect(target);
+            }
+        }
+
+        private static GlobalTargetInfo JumpTarget(Figure f, out string tip)
+        {
+            tip = null;
+            if (f.pawn is { Spawned: true })
+            {
+                tip = "LW_People_JumpPerson".Translate().Resolve();
+                return f.pawn;
+            }
+            if (Find.World == null || Find.WorldSelector == null) return GlobalTargetInfo.Invalid;
+            if (LivingWorldComponent.WorldObjectById(f.homeId) is Settlement { Spawned: true, Destroyed: false } home)
+            {
+                if (!WorldParty.VisibleOnLayer(home)) return GlobalTargetInfo.Invalid;
+                tip = "LW_People_JumpHome".Translate().Resolve();
+                return home;
+            }
+            if (f.pawn == null) return GlobalTargetInfo.Invalid;
+            foreach (WorldParty party in WorldParty.All)
+            {
+                if (party.Destroyed || (party.lw_figureId != f.id && !party.Passengers.Contains(f.pawn))) continue;
+                if (!WorldParty.VisibleOnLayer(party)) continue;
+                tip = "LW_People_JumpGroup".Translate().Resolve();
+                return party;
+            }
+            Caravan caravan = f.pawn.GetCaravan();
+            if (caravan != null && WorldParty.VisibleOnLayer(caravan))
+            {
+                tip = "LW_People_JumpGroup".Translate().Resolve();
+                return caravan;
+            }
+            return GlobalTargetInfo.Invalid;
         }
 
         private static void DrawInvite(Figure figure, Rect row, float width, bool narrow, InviteReadSnapshot snapshot, int now)

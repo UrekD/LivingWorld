@@ -11,6 +11,8 @@ namespace LivingWorld
         public Type workerClass = typeof(PartyWorker);
         /// <summary>Icon texture (white glyph, tinted with the faction colour).</summary>
         public string iconPath;
+        /// <summary>Multiplied into the faction-coloured icon tint (default white: the plain faction colour).</summary>
+        public Color iconTint = Color.white;
         /// <summary>Ticks to cross a plain tile (vanilla caravans: 3300).</summary>
         public int ticksPerTile = 3300;
         public float expandingIconPriority = 60f;
@@ -98,10 +100,21 @@ namespace LivingWorld
         public virtual string InspectExtra(WorldParty p) => null;
     }
 
+    /// <summary>The two kinds a storyteller raid can march as; behaviour meant for a raid on the move reads both.</summary>
+    public static class RaidBands
+    {
+        /// <summary>True for a war band and for a raiding party; a missing kind (null) is neither.</summary>
+        public static bool Is(PartyKindDef kind) => kind != null && (kind == LWPartyDefOf.LW_WarBand || kind == LWPartyDefOf.LW_RaidingParty);
+    }
+
     [DefOf]
     public static class LWPartyDefOf
     {
         public static PartyKindDef LW_WarBand;
+        /// <summary>A raid below the war-band bar marches as this instead.</summary>
+        public static PartyKindDef LW_RaidingParty;
+        /// <summary>Raid survivors of any marching size return home as this kind.</summary>
+        public static PartyKindDef LW_Raiders;
         public static PartyKindDef LW_Merchants;
         public static PartyKindDef LW_Visitors;
         public static PartyKindDef LW_KinCollection;

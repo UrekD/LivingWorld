@@ -25,6 +25,7 @@ namespace LivingWorld
             var unchanged = painted != null ? Testing.WarHistoryChecks.CaptureReadState(comp) : null;
             var active = comp.wars.Where(w => w?.Active == true).ToList();
             var ended = comp.wars.Where(w => w?.ended == true).OrderByDescending(w => w.endTicks).Take(15).ToList();
+            var titles = WarTitles.Shown(comp); // earned war names, kept between GUI events
             const float historyGap = 6f;
             float width = rect.width - 16f;
             float innerWidth = width - 12f;
@@ -38,7 +39,7 @@ namespace LivingWorld
             var rows = active.Concat(ended).Select(w =>
             {
                 var (ending, hasAccount) = EndingLine(w);
-                string metadata = WarMetadata(w);
+                string metadata = WarMetadata(w, titles);
                 if (!w.Active && !hasAccount && ending != null)
                 {
                     metadata += " · " + ending;
@@ -108,12 +109,13 @@ namespace LivingWorld
             }
         }
 
-        private static string WarMetadata(War w)
+        internal static string WarMetadata(War w, IReadOnlyDictionary<War, string> titles)
         {
             string state = w.Active
                 ? "LW_Wars_Since".Translate(w.DurationText(SimClock.Now)).Resolve()
                 : "LW_Wars_Lasted".Translate(w.DurationText(w.endTicks)).Resolve();
-            return $"{CauseText(w)} · {state} · " + CountLabel.Of("LW_Wars_Battles", w.battles);
+            string body = $"{CauseText(w)} · {state} · " + CountLabel.Of("LW_Wars_Battles", w.battles);
+            return titles.TryGetValue(w, out string title) ? title + " · " + body : body;
         }
 
         private void DrawWar(LivingWorldComponent comp, War w, Rect row, bool wide, bool trace)
@@ -125,7 +127,7 @@ namespace LivingWorld
             void Name(Rect rect, Faction f, string name)
             {
                 GUI.color = f?.Color ?? Color.gray;
-                Widgets.Label(rect, name);
+                Widgets.Label(rect, (name ?? "?").Truncate(rect.width));
                 GUI.color = Color.white;
                 if (!FactionNews.IsLive(comp, f)) return;
                 var hit = new Rect(rect.x, rect.y, Mathf.Min(rect.width, Text.CalcSize(name).x), rect.height);

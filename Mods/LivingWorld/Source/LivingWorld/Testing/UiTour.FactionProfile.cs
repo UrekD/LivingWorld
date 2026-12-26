@@ -12,7 +12,10 @@ namespace LivingWorld.Testing
     /// window draws, and LIVINGWORLD_TOUR_PROFILE_ONLY=1 trims the tour to these steps.</summary>
     public static partial class UiTour
     {
-        private const string ProfileStep = "faction-profile", ProfileWarsStep = ProfileStep + "-wars", ReasonsStep = "war-reasons";
+        private const string ProfileStep = "faction-profile", ProfileWarsStep = ProfileStep + "-wars", ReasonsStep = "war-reasons",
+            ProfileEnemyLinkStep = ProfileStep + "-enemy-link", ProfileLegendLinkStep = ProfileStep + "-legend-link",
+            ProfileTownLinkStep = ProfileStep + "-town-link", ProfileWarLinkStep = ProfileStep + "-war-link",
+            ProfileLayoutStep = ProfileStep + "-layout";
 
         private sealed class ProfileFixture
         {
@@ -32,8 +35,15 @@ namespace LivingWorld.Testing
 
             private static void Postfix(bool __runOriginal)
             {
-                if (!__runOriginal || steps.Count == 0 || steps[0].name != "map" || firstTraceStep >= endTraceStep || endTraceStep > steps.Count) return;
+                if (!__runOriginal || steps.FindIndex(s => s.name == "map") < 0 || firstTraceStep >= endTraceStep || endTraceStep > steps.Count) return;
                 steps.Insert(endTraceStep++, (ProfileStep, ShowProfile));
+                // The town jump reloads the planet: the shot must stand off the generating screen.
+                DeclareSettle(ProfileTownLinkStep, 8f);
+                steps.Insert(endTraceStep++, (ProfileEnemyLinkStep, ShowProfileEnemyLink));
+                steps.Insert(endTraceStep++, (ProfileTownLinkStep, ShowProfileTownLink));
+                steps.Insert(endTraceStep++, (ProfileLegendLinkStep, ShowProfileLegendLink));
+                steps.Insert(endTraceStep++, (ProfileWarLinkStep, ShowProfileWarLink));
+                steps.Insert(endTraceStep++, (ProfileLayoutStep, ShowProfileLayout));
                 steps.Insert(endTraceStep++, (ProfileWarsStep, ShowProfileWars));
                 steps.Insert(endTraceStep++, (ReasonsStep, ShowWarReasons));
             }
@@ -48,8 +58,9 @@ namespace LivingWorld.Testing
             [HarmonyPriority(Priority.Last)]
             private static void Postfix(bool __runOriginal)
             {
-                if (!__runOriginal || steps.Count == 0 || steps[0].name != "map") return;
-                steps.RemoveAll(s => s.name != "map" && s.name != ProfileStep && s.name != ProfileWarsStep && s.name != ReasonsStep);
+                if (!__runOriginal || steps.FindIndex(s => s.name == "map") < 0) return;
+                steps.RemoveAll(s => s.name != "map" && s.name != ProfileStep && s.name != ProfileEnemyLinkStep && s.name != ProfileTownLinkStep
+                    && s.name != ProfileLegendLinkStep && s.name != ProfileWarLinkStep && s.name != ProfileLayoutStep && s.name != ProfileWarsStep && s.name != ReasonsStep);
                 (firstTraceStep, endTraceStep) = (1, steps.Count);
             }
         }
@@ -120,7 +131,7 @@ namespace LivingWorld.Testing
 
         private static ProfilePreview profileWindow;
 
-        private static void OpenProfile(bool toEnd)
+        private static void OpenProfile(bool toEnd, System.Action extraCleanup = null)
         {
             var comp = TraceContext.Live ?? throw new InvalidOperationException("Faction card tour requires a live world");
             CloseDialogs();
@@ -136,7 +147,7 @@ namespace LivingWorld.Testing
             var window = profileWindow;
             HoldTraceFixture(() =>
             {
-                try { Find.WindowStack.TryRemove(window, doCloseSound: false); }
+                try { extraCleanup?.Invoke(); Find.WindowStack.TryRemove(window, doCloseSound: false); }
                 finally { Find.TickManager.CurTimeSpeed = speed; }
             }, toEnd ? null : ProfileWarsStep);
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
@@ -160,6 +171,290 @@ namespace LivingWorld.Testing
                 profileWindow.ScrollToEnd();
                 ExpectTraceRepaint(profileWindow, rows => rows.Any(r => r.Contains(fx.cause, StringComparison.OrdinalIgnoreCase)) && rows.Any(r => r.StartsWith("Against ", StringComparison.Ordinal)));
             }
+        }
+
+        /// <summary>The card's links: the enemy line opens the Factions page on the enemy it names, and the rulers'
+        /// succession lines stay plain text (no link paints over any of them).</summary>
+        private static void ShowProfileEnemyLink()
+        {
+            profileLinkRepaints = 0;
+            var comp = TraceContext.Live ?? throw new InvalidOperationException("Faction card tour requires a live world");
+            profileFixture ??= StageProfile(comp);
+            var fx = profileFixture;
+            if (fx == null) throw new InvalidOperationException("The faction card fixture could not be staged (see the SKIPPED line)");
+            OpenProfile(toEnd: false);
+            var (_, factions) = FactionsPageForLinks();
+            int enemyId = fx.wars[0].factionB; // the active war's opponent: the tally's winner (its razed town decides)
+            ResetCardScroll();
+            using (var spy = new ProfileGuiSpy())
+            {
+                var rect = LinkContentRect();
+                spy.Render(() => profileWindow.DoWindowContents(rect));
+                AssertPlainRulers(spy);
+                Rect row = LinkRowOver(spy, "Foremost enemy:", "the enemy line has no link");
+                spy.ClickAt(row, () => profileWindow.DoWindowContents(rect));
+            }
+            ExpectTraceRepaint(factions, shown => shown.Contains("focus:" + enemyId) && Page_Factions.pendingFocus == -1 && ProfileLinkRepaint());
+        }
+
+        /// <summary>The largest-town line's link jumps the map camera to the town and closes the card with it (the card
+        /// would otherwise sit on top of the town it centred).</summary>
+        private static void ShowProfileTownLink()
+        {
+            profileLinkRepaints = 0;
+            var comp = TraceContext.Live ?? throw new InvalidOperationException("Faction card tour requires a live world");
+            profileFixture ??= StageProfile(comp);
+            var fx = profileFixture;
+            if (fx == null) throw new InvalidOperationException("The faction card fixture could not be staged (see the SKIPPED line)");
+            OpenProfile(toEnd: false);
+            ResetCardScroll();
+            using (var spy = new ProfileGuiSpy())
+            {
+                var rect = LinkContentRect();
+                spy.Render(() => profileWindow.DoWindowContents(rect));
+                Rect row = LinkRowOver(spy, "Largest town:", "the largest-town line has no link");
+                spy.ClickAt(row, () => profileWindow.DoWindowContents(rect));
+            }
+            if (Find.WindowStack.IsOpen(profileWindow)) throw new InvalidOperationException("the card stayed open over the town the link centred");
+            Log.Message("[LivingWorld:ui] town link: the map jumped and the card closed with it");
+            // The card repaints once to satisfy the step's trace, then steps aside so the shot shows the jumped map.
+            Find.WindowStack.Add(profileWindow);
+            ExpectTraceRepaint(profileWindow, rows =>
+            {
+                bool ok = rows.Contains(fx.origin) && rows.Any(r => r.Contains("(new house, after the fall of Ashford)"))
+                    && rows.Any(r => r.StartsWith("Foremost enemy: ", StringComparison.Ordinal));
+                if (ok) nextFrame = () => Find.WindowStack.TryRemove(profileWindow, doCloseSound: false);
+                return ok;
+            });
+        }
+
+        /// <summary>A war line's link opens the Wars page on that war's own focus (never toggling an already focused war
+        /// off) and closes the card.</summary>
+        private static void ShowProfileWarLink()
+        {
+            profileLinkRepaints = 0;
+            var comp = TraceContext.Live ?? throw new InvalidOperationException("Faction card tour requires a live world");
+            profileFixture ??= StageProfile(comp);
+            var fx = profileFixture;
+            if (fx == null) throw new InvalidOperationException("The faction card fixture could not be staged (see the SKIPPED line)");
+            FactionsPageForLinks();
+            var tab = Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>();
+            var pages = Traverse.Create(tab).Field("pages").GetValue<List<ChroniclePage>>();
+            int index = pages.FindIndex(p => p is Page_Wars);
+            var real = pages[index];
+            // The destination repaints through a preview page that keeps the fixture: the real page would resolve the
+            // staged war id against the real records and draw no focus view.
+            var preview = new ReasonsPreview(comp, fx);
+            pages[index] = preview;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                if (pass == 0) OpenProfile(toEnd: true, () => pages[index] = real);
+                else Find.WindowStack.Add(profileWindow);
+                FactionsPageForLinks();
+                using (var spy = new ProfileGuiSpy())
+                {
+                    var rect = LinkContentRect();
+                    spy.Render(() => WithProfileFixture(comp, fx, () => profileWindow.DoWindowContents(rect)));
+                    Rect row = LinkRowOver(spy, "Against", "the war line has no link");
+                    spy.ClickAt(row, () => WithProfileFixture(comp, fx, () => profileWindow.DoWindowContents(rect)));
+                }
+                if (Find.WindowStack.IsOpen(profileWindow))
+                {
+                    var stuck = Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>();
+                    throw new InvalidOperationException($"the card stayed open over the Wars page (pass {pass}, chronicle={stuck != null})");
+                }
+                WithProfileFixture(comp, fx, () =>
+                {
+                    var window = Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>();
+                    var wars = WarsPageOf(window);
+                    if (wars == null || window.IsShowing(wars) != true) throw new InvalidOperationException("the war link did not open the Wars page");
+                    if (wars.FocusOf(comp)?.id != fx.wars[0].id)
+                        throw new InvalidOperationException("the war link did not focus the war the line names");
+                });
+            }
+            Log.Message("[LivingWorld:ui] war link: the Wars page opened on the war's focus twice, the second click left it focused");
+            string first = null;
+            WithProfileFixture(comp, fx, () =>
+            {
+                var lines = preview.FocusLines(comp, fx.wars[0]);
+                if (lines.Count == 0) throw new InvalidOperationException("the staged war has no focus lines to trace");
+                first = lines[0].text;
+            });
+            ExpectTraceRepaint(preview, shown => first != null && shown.Contains(first));
+        }
+
+        /// <summary>The Wars page instance of an open chronicle tab, or null when the tab is gone.</summary>
+        private static Page_Wars WarsPageOf(MainTabWindow_Chronicle window)
+        {
+            var pages = Traverse.Create(window).Field("pages").GetValue<List<ChroniclePage>>();
+            return pages?.Find(p => p is Page_Wars) as Page_Wars;
+        }
+
+        /// <summary>Every linked line is one wrapped label like a plain one: its row covers the wrapped measure of the
+        /// exact text it paints, the label never leaves the row width, and the whole row stays the click target.</summary>
+        private static void ShowProfileLayout()
+        {
+            var comp = TraceContext.Live ?? throw new InvalidOperationException("Faction card tour requires a live world");
+            profileFixture ??= StageProfile(comp);
+            var fx = profileFixture;
+            if (fx == null) throw new InvalidOperationException("The faction card fixture could not be staged (see the SKIPPED line)");
+            OpenProfile(toEnd: false);
+            FactionsPageForLinks(); // faction and war lines are links only while the Chronicle is open
+            ResetCardScroll();
+            using (var spy = new ProfileGuiSpy())
+            {
+                // A taller rect than the card's so every section paints in one pass; the width stays the card's.
+                var rect = new Rect(0f, 0f, 640f, 2000f).ContractedBy(Window.StandardMargin).AtZero();
+                spy.Render(() => profileWindow.DoWindowContents(rect));
+                float width = rect.width - 16f;
+                Text.Font = GameFont.Small;
+                bool wrap = Text.WordWrap;
+                Text.WordWrap = true;
+                int wrapped = 0;
+                try
+                {
+                    foreach (var (_, lines) in Dialog_FactionProfile.Sections(profileWindow.Shown))
+                        foreach (ProfileLine line in lines)
+                        {
+                            if (line.target == ProfileTargetKind.None) continue;
+                            string display = Dialog_FactionProfile.DisplayOf(line);
+                            if (!LinkColourOf(display, out Color link))
+                                throw new InvalidOperationException("a linked line is not drawn in the link colour: '" + line.text + "' -> '" + display + "'");
+                            Color want = Widgets.NormalOptionColor;
+                            if (Mathf.Abs(link.r - want.r) > 0.005f || Mathf.Abs(link.g - want.g) > 0.005f || Mathf.Abs(link.b - want.b) > 0.005f)
+                                throw new InvalidOperationException($"the linked line's colour ({link.r:0.#},{link.g:0.#},{link.b:0.#}) is not the link colour ({want.r:0.#},{want.g:0.#},{want.b:0.#}): '{line.text}'");
+                            float needed = Text.CalcHeight(display, width);
+                            int drawn = 0;
+                            Rect label = default;
+                            for (int i = 0; i < spy.Events.Count; i++)
+                                if (spy.Events[i].kind == "label" && spy.Events[i].text == display) { drawn++; label = spy.Events[i].rect; }
+                            if (drawn != 1)
+                                throw new InvalidOperationException($"the linked line drew as {drawn} labels, not one wrapped label: '{line.text}'");
+                            if (label.height < needed - 0.5f)
+                                throw new InvalidOperationException($"the linked line's row is {label.height:0.#} tall, the wrapped text needs {needed:0.#}: '{line.text}'");
+                            if (label.width > width + 0.01f || label.xMax > width + 0.01f)
+                                throw new InvalidOperationException($"the linked line's label exceeds the row width ({label.width:0.#} > {width:0.#}): '{line.text}'");
+                            bool clickable = false;
+                            for (int i = 0; i < spy.Events.Count; i++)
+                                if (spy.Events[i].kind == "invisible" && spy.Events[i].rect.Overlaps(label)) { clickable = true; break; }
+                            if (!clickable)
+                                throw new InvalidOperationException("the linked line's row is not the click target: '" + line.text + "'");
+                            if (needed > Text.CalcHeight("Ag", width) * 1.5f) wrapped++;
+                        }
+                }
+                finally { Text.WordWrap = wrap; }
+                if (wrapped == 0)
+                    throw new InvalidOperationException("no linked line wrapped past one line: the check never saw a long name wrap");
+                Log.Message($"[LivingWorld:ui] card layout: every linked line is one wrapped label within the row, {wrapped} of them multi-line");
+            }
+        }
+
+        /// <summary>The colour a line's rich-text tag opens with, read back through the parser the renderer uses (a hex
+        /// needs its '#'): false when the tag is missing, malformed or another colour.</summary>
+        private static bool LinkColourOf(string display, out Color color)
+        {
+            color = default;
+            const string open = "<color=";
+            int start = display.IndexOf(open, StringComparison.Ordinal);
+            if (start < 0) return false;
+            start += open.Length;
+            int end = display.IndexOf('>', start);
+            if (end <= start) return false;
+            return ColorUtility.TryParseHtmlString(display.Substring(start, end - start), out color);
+        }
+
+        /// <summary>A legends row's link opens the Factions page on the faction the record names (the card is reopened on
+        /// its last section, where the legends row sits).</summary>
+        private static void ShowProfileLegendLink()
+        {
+            profileLinkRepaints = 0;
+            var comp = TraceContext.Live ?? throw new InvalidOperationException("Faction card tour requires a live world");
+            profileFixture ??= StageProfile(comp);
+            var fx = profileFixture;
+            if (fx == null) throw new InvalidOperationException("The faction card fixture could not be staged (see the SKIPPED line)");
+            OpenProfile(toEnd: true);
+            var (_, factions) = FactionsPageForLinks();
+            LegendRecord legend = fx.legends[0];
+            int linked = legend.factionA == fx.subject.loadID ? legend.factionB : legend.factionA;
+            using (var spy = new ProfileGuiSpy())
+            {
+                var rect = LinkContentRect();
+                spy.Render(() => profileWindow.DoWindowContents(rect));
+                Rect row = LinkRowAfterHead(spy, "LW_Profile_Head_Legends".Translate().Resolve());
+                spy.ClickAt(row, () => profileWindow.DoWindowContents(rect));
+            }
+            ExpectTraceRepaint(factions, shown => shown.Contains("focus:" + linked) && Page_Factions.pendingFocus == -1 && ProfileLinkRepaint());
+        }
+
+        /// <summary>The link steps' repaint gate: the focus trace must hold on two repaints (a warm-up frame cannot pass it).</summary>
+        private static int profileLinkRepaints;
+
+        private static bool ProfileLinkRepaint() => ++profileLinkRepaints >= 2;
+
+        /// <summary>Opens the Chronicle on the Factions page for a link step and resets the last focus.</summary>
+        private static (MainTabWindow_Chronicle window, Page_Factions factions) FactionsPageForLinks()
+        {
+            var tab = DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle");
+            var window = (MainTabWindow_Chronicle)tab.TabWindow;
+            var pages = Traverse.Create(window).Field("pages").GetValue<List<ChroniclePage>>();
+            var factions = pages.OfType<Page_Factions>().Single();
+            Find.MainTabsRoot.SetCurrentTab(tab, playSound: false);
+            window.SelectPage<Page_Factions>();
+            factions.focusedFaction = -1;
+            return (window, factions);
+        }
+
+        /// <summary>The content rect the card draws its rows in for a synthetic pass (the window's own layout rect).</summary>
+        private static Rect LinkContentRect() => new Rect(0f, 0f, 640f, 660f).ContractedBy(Window.StandardMargin).AtZero();
+
+        private static void ResetCardScroll() => Traverse.Create(profileWindow).Field("scroll").SetValue(Vector2.zero);
+
+        /// <summary>The invisible-button row painted over the first label starting with <paramref name="prefix"/> (a link
+        /// row of the card); throws when that row carries no link.</summary>
+        private static Rect LinkRowOver(ProfileGuiSpy spy, string prefix, string missing)
+        {
+            for (int i = 0; i < spy.Events.Count; i++)
+            {
+                var label = spy.Events[i];
+                if (label.kind != "label" || label.text == null || !label.text.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                for (int j = i + 1; j < spy.Events.Count; j++)
+                    if (spy.Events[j].kind == "invisible" && spy.Events[j].rect.Overlaps(label.rect)) return spy.Events[j].rect;
+                throw new InvalidOperationException(missing);
+            }
+            throw new InvalidOperationException("The card drew no row starting '" + prefix + "'");
+        }
+
+        /// <summary>The first link row painted under a section head (the legends section's one row).</summary>
+        private static Rect LinkRowAfterHead(ProfileGuiSpy spy, string head)
+        {
+            int from = IndexOfLabel(spy, head);
+            if (from < 0) throw new InvalidOperationException("The card drew no '" + head + "' section");
+            for (int i = from + 1; i < spy.Events.Count; i++)
+                if (spy.Events[i].kind == "invisible") return spy.Events[i].rect;
+            throw new InvalidOperationException("the '" + head + "' section has no link row");
+        }
+
+        /// <summary>The rulers section's rows carry no link: no invisible row paints over any of them.</summary>
+        private static void AssertPlainRulers(ProfileGuiSpy spy)
+        {
+            int from = IndexOfLabel(spy, "LW_Profile_Head_Leaders".Translate().Resolve());
+            int to = IndexOfLabel(spy, "LW_Profile_Head_Enemy".Translate().Resolve());
+            if (from < 0 || to < from) throw new InvalidOperationException("The card drew no rulers section");
+            for (int i = from + 1; i < to; i++)
+            {
+                var label = spy.Events[i];
+                if (label.kind != "label") continue;
+                for (int j = 0; j < spy.Events.Count; j++)
+                    if (spy.Events[j].kind == "invisible" && spy.Events[j].rect.Overlaps(label.rect))
+                        throw new InvalidOperationException("a rulers row is linked: '" + label.text + "'");
+            }
+        }
+
+        private static int IndexOfLabel(ProfileGuiSpy spy, string text)
+        {
+            for (int i = 0; i < spy.Events.Count; i++)
+                if (spy.Events[i].kind == "label" && spy.Events[i].text == text) return i;
+            return -1;
         }
 
         private static void ShowWarReasons()
@@ -200,7 +495,7 @@ namespace LivingWorld.Testing
             var pages = tab == null ? null : Traverse.Create(tab).Field("pages").GetValue<List<ChroniclePage>>();
             var page = pages?.OfType<Page_Factions>().FirstOrDefault();
             if (page == null) throw new InvalidOperationException("The chronicle tab has no Factions page: the real-control pass cannot run");
-            var body = new Rect(0f, 0f, 930f, 620f);
+            var body = new Rect(0f, 0f, 930f, 100000f); // the page draws only the cards in view
             void Draw() => page.Draw(body);
             using var spy = new ProfileGuiSpy();
             spy.Render(Draw);
@@ -269,11 +564,26 @@ namespace LivingWorld.Testing
             private void Run(Action draw, EventType type, Vector2 point)
             {
                 var saved = Event.current;
+                // Outside a GUI pass the host still answers "the real mouse is over a window" from its last pass, and GUI.Button then
+                // drops every click: a mouse resting on any window would decide the replay.
+                var backend = UnityStubs.Gui.GuiBackend.Current;
+                var overWindow = backend == null ? null : AccessTools.Field(backend.GetType(), "physMouseOverWindow");
+                object wasOver = overWindow?.GetValue(backend);
                 observing = this;
                 Events.Clear();
                 LastLabel = null;
-                try { Event.current = new Event { rawType = type, type = type, button = 0, mousePosition = point }; draw(); }
-                finally { observing = null; Event.current = saved; }
+                try
+                {
+                    overWindow?.SetValue(backend, false);
+                    Event.current = new Event { rawType = type, type = type, button = 0, mousePosition = point };
+                    draw();
+                }
+                finally
+                {
+                    observing = null;
+                    Event.current = saved;
+                    overWindow?.SetValue(backend, wasOver);
+                }
             }
 
             /// <summary>The row a widget belongs to (events since the containing menu section): a control is only ever matched inside its

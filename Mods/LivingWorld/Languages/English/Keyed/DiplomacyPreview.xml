@@ -2,4 +2,5 @@
 <LanguageData>
   <LW_Dipl_PreviewUnavailable>Diplomacy information is currently unavailable.</LW_Dipl_PreviewUnavailable>
   <LW_Dipl_EnvoyAlreadyThere>An envoy is already dealing with this faction.</LW_Dipl_EnvoyAlreadyThere>
+  <LW_Dipl_EnvoyStillOnTheWay>Your envoy dealing with {FACTION} is still on the way.</LW_Dipl_EnvoyStillOnTheWay>
 </LanguageData>

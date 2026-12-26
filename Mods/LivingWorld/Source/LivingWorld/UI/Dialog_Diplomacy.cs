@@ -19,7 +19,7 @@ namespace LivingWorld
 
         private struct Option
         {
-            public string label, desc, disabled;
+            public string label, desc, disabled, tip;
             public float chance;
             public Action send;
         }
@@ -134,6 +134,7 @@ namespace LivingWorld
                 list.Add(new Option
                 {
                     label = "LW_Hire_Option".Translate(o.enemy.Name, Mathf.RoundToInt(o.strength), o.source.Label, o.target.Label, o.price), desc = HiredBands.Describe(o),
+                    tip = "LW_Glossary_Tip_Strength",
                     chance = o.acceptChance, disabled = o.cannot ?? (silver < o.price ? "LW_Dipl_NotEnoughSilver".Translate().Resolve() : null),
                     send = () => SendGuardedHire(() => HiredBands.Send(o)),
                 });
@@ -229,6 +230,7 @@ namespace LivingWorld
                 float h = Text.CalcHeight(line, inRect.width);
                 if (line == cannot) GUI.color = ColorLibrary.RedReadable;
                 Widgets.Label(new Rect(inRect.x, y, inRect.width, h), line);
+                if (line == intro) TooltipHandler.TipRegion(new Rect(inRect.x, y, inRect.width, h), "LW_Glossary_Tip_Goodwill".Translate());
                 GUI.color = Color.white;
                 y += h + 10f;
             }
@@ -262,6 +264,7 @@ namespace LivingWorld
                 Widgets.DrawMenuSection(row);
                 Rect inner = row.ContractedBy(6f);
                 Widgets.Label(new Rect(inner.x, inner.y, inner.width - 110f, 22f), o.label);
+                if (o.tip != null) TooltipHandler.TipRegion(new Rect(inner.x, inner.y, inner.width - 110f, 22f), o.tip.Translate());
                 Text.Font = GameFont.Tiny;
                 GUI.color = new Color(0.8f, 0.8f, 0.8f);
                 Widgets.Label(new Rect(inner.x, inner.y + 22f, inner.width - 110f, dh), o.desc);

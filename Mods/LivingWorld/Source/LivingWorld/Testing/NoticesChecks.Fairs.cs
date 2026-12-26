@@ -85,7 +85,9 @@ namespace LivingWorld.Testing
                 comp.lastDailyTick = previewTick + GenDate.TicksPerTwelfth;
                 Shocks.DailyStep(comp, 0f);
                 if (life.fairNoticeTicks != previewTick || archive.Except(archived).OfType<Message>().Any())
-                    throw new InvalidOperationException("an empty forecast must still stamp the one-shot notice gate");
+                    throw new InvalidOperationException("an empty forecast must still stamp the one-shot notice gate: " +
+                        $"stamp {life.fairNoticeTicks} expected {previewTick}, now {life.TwelfthNow} fair {life.FairTwelfth} holds={life.HoldsFairs} on={life.FairOn}, " +
+                        $"distance {Find.WorldGrid.ApproxDistanceInTiles(home, town.Tile):F1} of {Neighbourhood.Radius(home, Shocks.FairInviteRange):F1}, archived {archive.Except(archived).OfType<Message>().Count()}");
                 life.fairNoticeTicks = FactionState.Never;
                 comp.lastDailyTick = previewTick;
                 Shocks.DailyStep(comp, 0f);

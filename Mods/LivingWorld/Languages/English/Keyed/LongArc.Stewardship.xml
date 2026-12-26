@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
-  <LW_Stewardship>Stewardship</LW_Stewardship>
-  <LW_Stewardship_Desc>Read the town’s latest tenure under the colony.</LW_Stewardship_Desc>
-  <LW_Stewardship_Title>Stewardship of {0}</LW_Stewardship_Title>
+  <LW_Stewardship>Free town record</LW_Stewardship>
+  <LW_Stewardship_Desc>Read how this town fared the last time you held it as a free town.</LW_Stewardship_Desc>
+  <LW_Stewardship_Title>{0} as your free town</LW_Stewardship_Title>
   <LW_Stewardship_Held>Held since {0} · Tenure year {1}</LW_Stewardship_Held>
-  <LW_Stewardship_Former>Tributary from {0} · Tenure year {1}</LW_Stewardship_Former>
-  <LW_Stewardship_Levy>Configured levy: {0}</LW_Stewardship_Levy>
+  <LW_Stewardship_Former>Held from {0} · Tenure year {1}</LW_Stewardship_Former>
+  <LW_Stewardship_Levy>Tribute set to: {0}</LW_Stewardship_Levy>
   <LW_Stewardship_Released>Released on {0}</LW_Stewardship_Released>
   <LW_Stewardship_Revolted>Revolted on {0}</LW_Stewardship_Revolted>
   <LW_Stewardship_Lost>Control lost on {0}</LW_Stewardship_Lost>

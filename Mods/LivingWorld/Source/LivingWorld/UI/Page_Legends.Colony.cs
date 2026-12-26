@@ -26,9 +26,11 @@ namespace LivingWorld
             var places = DeedPlaces.Latest().ToArray();
             if (rows.Count == 0 && places.Length == 0)
             {
-                Widgets.Label(outer, "LW_Legends_None".Translate());
+                Widgets.Label(outer, "LW_LegendsColony_EmptyHint".Translate());
                 return;
             }
+            // A fresh colony has rows (its people) but no deeds yet: the same hint says how legends start.
+            bool noDeedsYet = comp.deeds.Count == 0 && places.Length == 0;
             const float headingHeight = 28f, gap = 4f, buttonWidth = 120f, buttonHeight = 30f, padding = 6f;
             float width = outer.width - 16f, textWidth = width - buttonWidth - 3f * padding;
             bool oldWrap = Text.WordWrap;
@@ -41,11 +43,17 @@ namespace LivingWorld
             }).ToArray();
             float height = rows.Sum(row => PersonalHeight(row.deeds) + gap);
             if (places.Length > 0) height += headingHeight + placeRows.Sum(row => row.height + gap);
+            if (noDeedsYet) height += 24f + gap;
             var view = new Rect(0f, 0f, width, height);
             scroll.y = Mathf.Clamp(scroll.y, 0f, Mathf.Max(0f, height - outer.height));
             Widgets.BeginScrollView(outer, ref scroll, view);
             float y = 0f;
             System.Func<bool> showTown = null;
+            if (noDeedsYet)
+            {
+                Widgets.Label(new Rect(0f, y, width, 24f), "LW_LegendsColony_EmptyHint".Translate());
+                y += 24f + gap;
+            }
             if (places.Length > 0)
             {
                 Widgets.Label(new Rect(0f, y, width, headingHeight), "LW_DeedPlacesHeading".Translate());
@@ -80,8 +88,9 @@ namespace LivingWorld
                 Widgets.DrawMenuSection(row);
                 Rect inner = row.ContractedBy(6f);
                 if (p != null && !p.Discarded) Widgets.ThingIcon(new Rect(inner.x, inner.y, 28f, 28f), p);
-                string label = p?.LabelShort ?? name;
-                Widgets.Label(new Rect(inner.x + 34f, inner.y, inner.width - 34f, 24f), p == null || p.Dead ? "LW_Legends_Dead".Translate(label).Resolve() : label);
+                bool colonyRow = p == null && name == Legends.ColonyDeedName;
+                string label = p != null ? p.LabelShort : colonyRow ? Faction.OfPlayer.NameColored.Resolve() : name;
+                Widgets.Label(new Rect(inner.x + 34f, inner.y, inner.width - 34f, 24f), !colonyRow && (p == null || p.Dead) ? "LW_Legends_Dead".Translate(label).Resolve() : label);
                 Text.Font = GameFont.Tiny;
                 float ly = inner.y + 26f;
                 if (deeds.Count == 0) Widgets.Label(new Rect(inner.x + 34f, ly, inner.width - 34f, 18f), "LW_Legends_NoDeeds".Translate());
@@ -114,15 +123,40 @@ namespace LivingWorld
             cachedLast = comp.deeds.Count > 0 ? comp.deeds[comp.deeds.Count - 1] : null;
             cachedRoster = RosterKey(colonists);
             rows.Clear();
+            rows.AddRange(BuildRows(comp, colonists));
+        }
+
+        /// <summary>The rows, plus a name-only row for each participant of a shared deed gone from the game.</summary>
+        internal static List<(Pawn pawn, string name, List<Deed> deeds)> BuildRows(LivingWorldComponent comp, List<Pawn> colonists)
+        {
+            var rows = new List<(Pawn, string, List<Deed>)>();
             var seenPawns = new HashSet<Pawn>();
             var seenNames = new HashSet<string>();
             for (int i = comp.deeds.Count - 1; i >= 0; i--)
             {
                 Deed d = comp.deeds[i];
-                if (d.pawn != null ? seenPawns.Add(d.pawn) : seenNames.Add(d.name ?? "?")) rows.Add((d.pawn, d.name ?? "?", Legends.Of(comp, d.pawn, d.name)));
+                if (d.pawn != null)
+                {
+                    if (seenPawns.Add(d.pawn)) rows.Add((d.pawn, d.name ?? "?", Legends.Of(comp, d.pawn, d.name)));
+                }
+                else if (d.name == Legends.ColonyDeedName)
+                {
+                    if (seenNames.Add(Legends.ColonyDeedName)) rows.Add((null, Legends.ColonyDeedName, Legends.Of(comp, null, Legends.ColonyDeedName)));
+                    for (int k = 0; k < (d.names?.Count ?? 0); k++)
+                    {
+                        Pawn q = d.people != null && k < d.people.Count ? d.people[k] : null;
+                        if (q != null)
+                        {
+                            if (seenPawns.Add(q)) rows.Add((q, d.names[k], Legends.Of(comp, q)));
+                        }
+                        else if (seenNames.Add(d.names[k])) rows.Add((null, d.names[k], Legends.Of(comp, null, d.names[k])));
+                    }
+                }
+                else if (seenNames.Add(d.name ?? "?")) rows.Add((null, d.name ?? "?", Legends.Of(comp, null, d.name)));
             }
             foreach (Pawn c in colonists)
-                if (seenPawns.Add(c)) rows.Add((c, c.LabelShort, new List<Deed>()));
+                if (seenPawns.Add(c)) rows.Add((c, c.LabelShort, Legends.Of(comp, c)));
+            return rows;
         }
     }
 }

@@ -85,7 +85,7 @@ namespace LivingWorld
             var town = st.Label.Named("SETTLEMENT");
             var faction = st.Faction.Name.Named("FACTION");
             var text = "LW_FairPreviewDate".Translate(town, faction, GenDate.DateFullStringAt(openingAbs, longLat).Named("DATE"));
-            Messages.Message(text, st, MessageTypeDefOf.NeutralEvent);
+            MessageLines.Send(text, st, MessageTypeDefOf.NeutralEvent);
         }
 
         internal static long? ExpectedFairCheck(int gameTicks, long absTicks, int lastDailyTick, int lastFairTicks, float longitude, Twelfth fair)

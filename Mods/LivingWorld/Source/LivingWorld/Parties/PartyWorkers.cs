@@ -59,7 +59,13 @@ namespace LivingWorld
                 return false;
             }
             if (!hired && Sieges.TryBegin(p, ts, life)) return false; // camps before the walls first
-            BattleResult r = Battle.Resolve(p.Faction, p.OwnedOrigin, life, p.strength);
+            BattleResult r;
+            try { r = Battle.Resolve(p.Faction, p.OwnedOrigin, life, p.strength); }
+            catch
+            {
+                p.TurnBack(); // the battle was fought: what failed after it must not let them fight it again
+                throw;
+            }
             p.strength = r.attackerSurvivors;
             p.strengthPaid = Mathf.Clamp(p.strengthPaid, 0f, p.strength);
             p.silver += r.loot;
@@ -84,6 +90,7 @@ namespace LivingWorld
         {
             if (whyKey != null && HiredBands.ContractOf(p) is HireContract hire) HiredBands.CallOffOrVoid(p, hire, whyKey);
             if (p.deferredParms != null) levy ??= p.strengthPaid;
+            Revenge.SettleReturn(Revenge.TakeReturn(p.deferredParms), null);
             p.deferredParms = null;
             if (levy.HasValue || p.strengthPaid > 0f) p.strength = levy ?? p.strengthPaid;
             p.TurnBack();
@@ -120,6 +127,9 @@ namespace LivingWorld
     /// <summary>Merchants: trade at the colony on arrival (bridge), or sell their cargo in another settlement.</summary>
     public class PartyWorker_Merchants : PartyWorker
     {
+        /// <summary>Test-only fault: the next unload throws after taking the load but before delivering (the safeticks case: a load that throws is never paid twice).</summary>
+        internal static bool TestUnloadThrows;
+
         public override bool ArrivedAtDestination(WorldParty p)
         {
             if (p.courier != null) return Couriers.Arrive(p);
@@ -149,13 +159,21 @@ namespace LivingWorld
                 {
                     LivingWorldComponent comp = LivingWorldComponent.Instance;
                     Settlement seller = p.OwnedOrigin;
+                    // Consumed first: a failure after this must not sell the same load again on the next tick.
+                    float[] unload = p.cargo;
+                    p.cargo = new float[unload.Length];
+                    if (TestUnloadThrows)
+                    {
+                        TestUnloadThrows = false;
+                        throw new System.InvalidOperationException("unload fixture fault");
+                    }
                     // The arrival is recorded once per unload, mirroring the NoteDelivery guards at delivery time. An instant send, an aborted load or the trip home never reaches here, and a robbery on the way home cannot take the row back. The endpoints are the very towns this unload names, not merely ids that resolve.
                     long histPair = 0;
                     bool counted = false;
-                    for (int i = 0; i < p.cargo.Length; i++)
+                    for (int i = 0; i < unload.Length; i++)
                     {
-                        if (p.cargo[i] <= 0f) continue;
-                        float amount = p.cargo[i];
+                        if (unload[i] <= 0f) continue;
+                        float amount = unload[i];
                         Trade.Deliver(comp, seller, buyer, i, amount, out float profit);
                         if (!counted && amount > 0f && float.IsFinite(amount) && comp != null
                             && LivingWorldMod.Settings.simulateEconomy
@@ -170,7 +188,6 @@ namespace LivingWorld
                         }
                         p.silver += profit;
                         p.population += amount; // remembered as trade volume for the way home
-                        p.cargo[i] = 0f;
                     }
                     if (counted) RoadHistory.Note(Roads.State, histPair, SimClock.TicksAbs, 0d, 1);
                 }

@@ -237,14 +237,14 @@ namespace LivingWorld
             if (f == null || !Active || ReturnBlocked(prisoner, captured) != null || CountingFor(f)?.pawn != prisoner || !PeaceOpen(f, out _)) return;
             if (!PlayerDiplomacy.MakePeace(comp, f, comp.StateFor(f), 0))
             {
-                Messages.Message("LW_HostagePeaceBlocked".Translate(f.NameColored.Named("FACTION"), prisoner.Named("PAWN")), prisoner, MessageTypeDefOf.NeutralEvent);
+                MessageLines.Send("LW_HostagePeaceBlocked".Translate(f.NameColored.Named("FACTION"), prisoner.Named("PAWN")), prisoner, MessageTypeDefOf.NeutralEvent);
                 return;
             }
             StatPeace++;
             Prisoners.ReturnHome(comp, r, f);
             Prisoners.SetNews(r, CaptiveNews.Released);
             Prisoners.Drop(comp, r, f, HostageEnd.Peace);
-            Messages.Message("LW_HostagePeaceDone".Translate(f.NameColored.Named("FACTION"), prisoner.Named("PAWN"), r.homeName.Named("HOME")), prisoner, MessageTypeDefOf.PositiveEvent);
+            MessageLines.Send("LW_HostagePeaceDone".Translate(f.NameColored.Named("FACTION"), prisoner.Named("PAWN"), r.homeName.Named("HOME")), prisoner, MessageTypeDefOf.PositiveEvent);
         }
 
         // ---- Rescue ----
@@ -318,7 +318,7 @@ namespace LivingWorld
                 }
                 if (escaped == null || !escaped.Contains(p)) return;
                 StatBreakouts++;
-                Messages.Message("LW_HostageBreakout".Translate(lord.faction.NameColored.Named("FACTION"), p.Named("PAWN")), p, MessageTypeDefOf.ThreatBig);
+                MessageLines.Send("LW_HostageBreakout".Translate(lord.faction.NameColored.Named("FACTION"), p.Named("PAWN")), p, MessageTypeDefOf.ThreatBig);
             }
             catch (System.Exception e)
             {

@@ -155,7 +155,7 @@ namespace LivingWorld
                 if (kin.Count > 0)
                 {
                     foreach (Figure k in kin) memories.TryGainMemory(LWThoughtDefOf.LW_AttackedKinHome, k.pawn);
-                    Messages.Message("LW_AttackedKinHomeMsg".Translate(colonist.Named("PAWN"), kin[0].pawn.Named("KIN"), s.Label.Named("TOWN")), colonist, MessageTypeDefOf.NegativeEvent);
+                    MessageLines.Send("LW_AttackedKinHomeMsg".Translate(colonist.Named("PAWN"), kin[0].pawn.Named("KIN"), s.Label.Named("TOWN")), colonist, MessageTypeDefOf.NegativeEvent);
                     StatAttackMessages++;
                     kins++;
                     continue;
@@ -164,7 +164,7 @@ namespace LivingWorld
                 {
                     if (r.pawn != colonist || r.settlementId != s.ID) continue;
                     memories.TryGainMemory(LWThoughtDefOf.LW_AttackedMyHome);
-                    Messages.Message("LW_AttackedMyHomeMsg".Translate(colonist.Named("PAWN"), s.Label.Named("TOWN")), colonist, MessageTypeDefOf.NegativeEvent);
+                    MessageLines.Send("LW_AttackedMyHomeMsg".Translate(colonist.Named("PAWN"), s.Label.Named("TOWN")), colonist, MessageTypeDefOf.NegativeEvent);
                     StatAttackMessages++;
                     homes++;
                     break;

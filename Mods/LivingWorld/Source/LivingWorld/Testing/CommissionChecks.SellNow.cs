@@ -69,11 +69,18 @@ namespace LivingWorld.Testing
         private static string Describe(List<Message> seen) =>
             seen.Count == 0 ? "no message" : string.Join("; ", seen.Select(m => $"{m.def?.defName} '{m.text}'"));
 
-        /// <summary>Exactly one message was said, a refusal, with this text.</summary>
+        /// <summary>What was said, in the order it is read: a long text comes as several lines, the first sent last (MessageLines).</summary>
+        private static string Whole(List<Message> seen) => string.Join(" ", Enumerable.Reverse(seen).Select(m => m.text));
+
+        /// <summary>One thing was said, with this sound: its further lines have none.</summary>
+        private static bool SaidOnce(List<Message> seen, MessageTypeDef def) =>
+            seen.Count(m => m.def == def) == 1 && seen.All(m => m.def == def || m.def == MessageTypeDefOf.SilentInput);
+
+        /// <summary>Exactly one refusal was said, with this text.</summary>
         private static void ExpectRefusal(MessageScope scope, string expected, string what)
         {
             List<Message> seen = scope.Seen;
-            Expect(seen.Count == 1 && seen[0].def == MessageTypeDefOf.RejectInput && SameText(seen[0].text, expected), $"{what}: the refusal was {Describe(seen)}, expected '{expected}'");
+            Expect(SaidOnce(seen, MessageTypeDefOf.RejectInput) && SameText(Whole(seen), expected), $"{what}: the refusal was {Describe(seen)}, expected '{expected}'");
         }
 
         private static void Case(string name, Func<bool> body)
@@ -148,6 +155,33 @@ namespace LivingWorld.Testing
 
         private static int CountOnMap(Map map, ThingDef def) => Commissions.CountOn(map, def);
 
+        /// <summary>Places goods on the map. The centre is tried first (the ordinary case); a blocked centre is world state, so the trade drop
+        /// spot and a few nearby cells are tried before giving up, rather than letting a case fail on wherever the map happened to be free.</summary>
+        private static void StockOn(Map map, ThingDef def, int count)
+        {
+            while (count > 0)
+            {
+                Thing t = ThingMaker.MakeThing(def, def.MadeFromStuff ? GenStuff.DefaultStuffFor(def) : null);
+                t.stackCount = Math.Min(count, t.def.stackLimit);
+                count -= t.stackCount;
+                if (!PlaceGoods(t, map)) t.Destroy();
+            }
+        }
+
+        private static bool PlaceGoods(Thing t, Map map)
+        {
+            IntVec3[] spots = { map.Center, DropCellFinder.TradeDropSpot(map), CellFinder.RandomClosewalkCellNear(map.Center, map, 12) };
+            foreach (IntVec3 cell in spots)
+            {
+                if (cell.IsValid && GenPlace.TryPlaceThing(t, cell, map, ThingPlaceMode.Near, out Thing placed))
+                {
+                    placed.SetForbidden(true, warnOnFail: false);
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private static List<Message> LiveMessages() => AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
 
         private static string OptionLabel(DiaOption o) => o == null ? null : NoticesChecks.DigestChoiceLabel(o);
@@ -175,7 +209,7 @@ namespace LivingWorld.Testing
                 problems.Add("commissions: sell now: a rich faction's merchant made no offer");
                 return null;
             }
-            BridgeChecks.Stock(r.Map, offer.thing, offer.count + extra);
+            StockOn(r.Map, offer.thing, offer.count + extra);
             return offer;
         }
 
@@ -287,7 +321,7 @@ namespace LivingWorld.Testing
             Tidy(r, f);
             ChoiceLetter_Commission awayOffer = FreshOffer(away, r.Home, r.Map);
             if (awayOffer == null) return false;
-            BridgeChecks.Stock(r.Map, awayOffer.thing, awayOffer.count);
+            StockOn(r.Map, awayOffer.thing, awayOffer.count);
             List<DiaOption> awayChoices = awayOffer.Choices.ToList();
             Expect(awayChoices.Count > 0 && !awayChoices.Any(o => SameText(OptionLabel(o), SellNowLabel(awayOffer.price))) && SameText(OptionLabel(awayChoices[0]), TakeLabel(awayOffer.price)), "sell now: a merchant who is not on the map was offered a sale");
             Tidy(r, away, awayOffer.thing, awayOffer.count);
@@ -303,7 +337,7 @@ namespace LivingWorld.Testing
             ChoiceLetter_Commission late = FreshOffer(f, r.Home, r.Map);
             if (late == null) return false;
             late.count = CountOnMap(r.Map, late.thing) + 1;
-            BridgeChecks.Stock(r.Map, late.thing, 1);
+            StockOn(r.Map, late.thing, 1);
             DiaOption sale = late.Choices.FirstOrDefault();
             Expect(sale != null && SameText(OptionLabel(sale), SellNowLabel(late.price)) && !sale.disabled, "sell now: the late case was not drawn enabled");
             RemoveUnits(r.Map, late.thing, 1);
@@ -347,7 +381,7 @@ namespace LivingWorld.Testing
             // Answered: goods and funds for two sales, the same option invoked twice.
             ChoiceLetter_Commission offer = StockedOffer(r, f, extra: 0);
             if (offer == null) return false;
-            BridgeChecks.Stock(r.Map, offer.thing, offer.count);
+            StockOn(r.Map, offer.thing, offer.count);
             DiaOption sale = SaleOption(offer);
             Expect(sale != null && !sale.disabled, "sell now: once only: the sale was not drawn enabled");
             int onMap = CountOnMap(r.Map, offer.thing), silver = Demands.ColonySilver(r.Map), delivered = Commissions.StatDelivered;
@@ -564,7 +598,7 @@ namespace LivingWorld.Testing
         {
             Figure g = OnMapMerchant(r);
             if (g == null || Take(g, r.Fs, r.Home, r.Map, label) <= 0) return null;
-            if (stock) BridgeChecks.Stock(r.Map, g.commissionDef, g.commissionCount);
+            if (stock) StockOn(r.Map, g.commissionDef, g.commissionCount);
             return g;
         }
 
@@ -748,7 +782,7 @@ namespace LivingWorld.Testing
             if (delivery == null || dialog == null) return false;
             Expect(Commissions.Accept(delivery), "sell order (settled first): the delivery did not settle");
             Find.LetterStack.RemoveLetter(delivery);
-            BridgeChecks.Stock(r.Map, def, count);
+            StockOn(r.Map, def, count);
             Books before = BooksOf(r, g, def);
             using var scope = new MessageScope();
             Confirm(dialog);
@@ -880,10 +914,12 @@ namespace LivingWorld.Testing
                 head = ColoredText.StripTags(head);
                 head = head.Substring(0, head.IndexOf('|'));
                 List<Message> seen = scope.Seen;
-                Message taken = seen.Count == 1 ? seen[0] : null;
-                Expect(taken != null && taken.def == MessageTypeDefOf.PositiveEvent && Find.Archive.Contains(taken) && ColoredText.StripTags(taken.text).StartsWith(head, StringComparison.OrdinalIgnoreCase),
+                // A long text comes as several lines, the first sent last (MessageLines): one of them carries the sound, all are kept in the history.
+                Message taken = seen.Count > 0 && seen.Count(m => m.def == MessageTypeDefOf.PositiveEvent) == 1 && seen.All(m => Find.Archive.Contains(m)) ? seen[seen.Count - 1] : null;
+                string whole = ColoredText.StripTags(Whole(seen));
+                Expect(taken != null && taken.def == MessageTypeDefOf.PositiveEvent && whole.StartsWith(head, StringComparison.OrdinalIgnoreCase),
                     $"take message ({(here ? "here" : "away")}): taking the order said {Describe(seen)}, expected a historical '{head}…'");
-                string said = ColoredText.StripTags(taken?.text ?? "");
+                string said = whole;
                 Expect(said.Contains("LW_Commission_RouteVisit".Translate(taker.pawn.Named("PAWN")).Resolve()), $"take message ({(here ? "here" : "away")}): the next visit is not named: {said}");
                 Expect(said.Contains("LW_Commission_RouteHere".Translate(taker.pawn.Named("PAWN")).Resolve()) == here, $"take message ({(here ? "here" : "away")}): 'while here' is {(here ? "missing" : "there for a merchant who is not")}: {said}");
                 bool town = Commissions.TownHandoverOpen(taker, out _, out Settlement settlement);

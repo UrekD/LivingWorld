@@ -34,7 +34,21 @@ Merchants also come to your colony to trade. Two settings shape those visits:
 - **Orders from visiting merchants**: while trading with a visiting merchant you can order cloth, components or medicine from their town's spare stores. The merchant brings the goods on a later visit, and you pay a premium when they arrive. With the setting off, open orders are called off and any goods already sent go back to the town.
 - **Arrivals wait out a quarrel**: if a group of the merchant's enemies is on your map when they arrive, they wait nearby for up to a day, or you can send them home from the letter. With it off, they come in at once.
 
+**Offering goods to a merchant.** Select a visiting merchant with a name and choose *Offer goods* to agree on a fixed price for something your colony will make, such as cloth, meals or medicine. The town sets the silver aside.
+
+- The merchant does not take the goods on that visit. Have them ready for a later one, or bring them to the town by caravan once the merchant has left.
+- For the merchant, keep all the goods in one colony on the planet's surface. If you have several colonies, the merchant is sent to one that has them. Rotten goods are not taken, for these deals or for a town's own order.
+- The deal is due in 20 days and lapses 20 days after that. You can only call it off when the merchant comes for the goods. If you do, or do not have them in time, the town thinks a little less of you.
+- Each merchant has one deal at a time. If they have asked you for goods, answer that letter first; until your own deal ends, they bring no order from their town.
+- The price is usually a little above what an average negotiator gets for the same goods, and never above what the best negotiator would pay to buy them there.
+
 **Requested caravans walk from a town** changes the comms console's *Request trader*: you pick which town sends the caravan, and it walks to you from there carrying that town's goods.
+
+## Packing help in the caravan-form window
+
+After you choose a destination town, the window can show **Living World: N good(s) pay well** at the top right. Hover it for up to eight kinds of goods you have here that the town pays well for, each with “about …× the usual price”. The tooltip also gives the trader's usual silver, whether a royal title is required, and the date of the observation.
+
+Prices can change before you arrive. With no destination, no qualifying goods, or **Dynamic market prices** off, the strip stays hidden.
 
 ## Markets and prices
 
@@ -42,7 +56,7 @@ With **Dynamic market prices** on, each settlement's prices follow its supply an
 
 - Hovering a good shows the market there — for example a factor over the usual price, with *scarce* or *plentiful*, and a note when a great fair is on (better prices).
 - The **Living world** tab of any town that is not yours and not at war with you suggests what to trade there: *Consider buying medicine here (usual buy price ×0.80)* or *Consider selling medicine here (usual sell price ×1.30)*, or *No clear buy or sell suggestion right now.*
-- After a completed deal with a town, a **Market receipt** dialog may appear: the town's simulated stock before and after the deal (units into and out of stock), who you traded with, progress on any shortage plea, and a **Show market** button that jumps to the Markets page.
+- After a completed deal with a town, a **Market receipt** dialog may appear: the town's simulated stock before and after the deal (units into and out of stock), who you traded with, progress on any shortage plea, and a **Show market** button that jumps to the town and opens its Living world tab.
 
 The simple rule the colours follow: a town short of a good pays more for it (sell there), and a town with plenty sells cheap (buy there).
 
@@ -101,7 +115,7 @@ You have three ways to answer:
 
 The quote also warns of the risks — bandit camps may turn couriers back or take the body, and they may arrive late — and of the credit: bringing the body yourself earns the most, kin earn 70% of that credit for you and a hired courier earns 40%; late returns earn no credit.
 
-Letters track the courier on the way: sent, departed, arrived, or lost on the road. A booked collection you can still recall from the body's commands (*Call off*), and a failed one can be retried.
+Letters track the courier on the way: sent, departed, arrived, or lost on the road. A booked collection you can still recall from the body's commands (*Call off*), and a failed one can be retried. The trader starting to leave with their own goods no longer cancels a booking you have made.
 
 Tips:
 
@@ -125,7 +139,7 @@ In the mod settings (the *Living World* category):
 ## Quick tips
 
 - Before a trade run, check the Markets page: stock pressure for what to buy, routes for where it pays.
-- Sell where a good is scarce, buy where it is plentiful — and remember fairs lift prices everywhere.
+- Sell where a good is scarce, buy where it is plentiful — and remember a town with a fair sells to you cheaper and buys from you dearer.
 - Share a tile with a merchant on the road: they will wait a few hours for your trade.
 - Keep roads near your colony: more merchants, more visitors, better opinion.
 - A road contract is paid silver for work a caravan was likely to do anyway.

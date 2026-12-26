@@ -24,6 +24,9 @@ namespace LivingWorld
         internal bool originUnlinked, raidShareAssigned;
         [Unsaved] internal System.Collections.Generic.List<(IncidentContext context, Verse.AI.Group.Lord lord)> raidLords;
         [Unsaved] internal bool awaitingRaidShare, removedBeforeShare;
+        /// <summary>The group's lord while the game keeps it in memory, for a group whose lord vanished without the RemoveLord hook reaching us.
+        /// Not saved: the sweep links it again on the first tick after a load; null only when the lord was already gone in the save.</summary>
+        [Unsaved] internal Verse.AI.Group.Lord lordRef;
         public float points;
         public int pawnsExited;
         public float exitedPower;
@@ -64,6 +67,7 @@ namespace LivingWorld
             c.id = LivingWorldComponent.Instance.NextId();
             c.lordId = newLordId;
             c.raidLords = null;
+            c.lordRef = null;
             // Allocate a deferred raid only once all its lords are known.
             if (kind == ContextKind.Raid && partyId >= 0 && !raidShareAssigned && defendedTownId < 0 && campPartyId < 0)
                 c.strengthPaid = 0f;

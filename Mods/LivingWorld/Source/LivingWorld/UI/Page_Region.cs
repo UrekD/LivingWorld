@@ -126,7 +126,7 @@ namespace LivingWorld
             }
         }
 
-        private const float RebuildSeconds = 0.5f;
+        internal const float RebuildSeconds = 0.5f;
 
         private Vector2 scroll;
         internal readonly List<FollowRow> followRows = new List<FollowRow>();
@@ -146,11 +146,15 @@ namespace LivingWorld
         /// were, and how often they were built.</summary>
         internal readonly List<Matter> matters = new List<Matter>();
         internal int mattersMore, mattersBuilds;
+        private bool mattersShowAll;
         private List<Matter> matterUnits = new List<Matter>();
         private int mattersPage;
         private int mattersHour = -1, mattersRevision = -1;
         private float mattersAt;
         private bool mattersBuilt;
+
+        /// <summary>How many units the pager holds in total; the Region tab's badge counts these.</summary>
+        internal int MatterUnitCount => matterUnits.Count;
         private bool aidPricing, figuresEnabled;
         private readonly List<RecoveryView> recoveries = new List<RecoveryView>();
         private readonly Dictionary<RecoveryKey, (string text, float height)> recoveryCache = new Dictionary<RecoveryKey, (string, float)>();
@@ -237,6 +241,8 @@ namespace LivingWorld
             recoveryCache.Clear();
             robberies.Clear();
             robberyCache.Clear();
+            stateLog = null;
+            stateLines.Clear();
         }
 
         public override void Draw(Rect rect)
@@ -252,12 +258,13 @@ namespace LivingWorld
             BuildRobberies(width); // and the robbery lines of the followed towns
             float followHeight = 0f;
             foreach (FollowRow r in followRows) followHeight += FollowRowHeight(r, width);
-            float height = HeaderHeight * 3 + MattersHeight(width)
+            float height = WorldStateHeight(width) + HeaderHeight * 3 + MattersHeight(width)
                            + (followRows.Count == 0 ? HintHeight : followHeight)
                            + (near.Count == 0 ? HintHeight : near.Count * rowH) + AnniversaryHeight(rowH);
             var view = new Rect(0f, 0f, width, height);
             Widgets.BeginScrollView(rect, ref scroll, view);
             float y = 0f;
+            DrawWorldState(ref y, view.width);
             Header(ref y, view.width, "LW_Region_Matters".Translate());
             if (matters.Count == 0) Hint(ref y, view.width, "LW_Region_MattersNone".Translate());
             for (int i = 0; i < matters.Count; i++)
@@ -336,6 +343,7 @@ namespace LivingWorld
                 || ((builtRevision != log.Revision || builtDay != GenDate.DaysPassed) && realNow - builtAt >= RebuildSeconds))
                 Rebuild(log, NewsRelevance.Build(home));
             RefreshMatters(now, realNow, force: changed, log.Revision);
+            RefreshWorldState(log, realNow);
             RefreshAnniversary(TraceContext.Live == null ? null : log, now, ticksAbs ?? SimClock.TicksAbs, realNow, builtContext);
         }
 
@@ -402,11 +410,18 @@ namespace LivingWorld
         private void DrawMattersPager(ref float y, float width)
         {
             if (!HasMattersPager) return;
-            float buttonWidth = (width - 8f) / 2f;
+            float buttonWidth = (width - 16f) / 3f;
             if (mattersPage > 0 && Widgets.ButtonText(new Rect(0f, y, buttonWidth, PagerHeight - 4f), "LW_Notices2_MattersPrevious".Translate()))
                 TurnMattersPage(-1);
             else if (mattersMore > 0 && Widgets.ButtonText(new Rect(buttonWidth + 8f, y, buttonWidth, PagerHeight - 4f), "LW_Notices2_MattersNext".Translate(mattersMore)))
                 TurnMattersPage(1);
+            // Show-all stays for the session and must also offer on the final page, whose "more" is already zero.
+            if (!mattersShowAll && matterUnits.Count > Mathf.Max(1, Tuning.T.regionMattersMax)
+                && Widgets.ButtonText(new Rect(2f * buttonWidth + 16f, y, buttonWidth, PagerHeight - 4f), "LW_Notices2_MattersShowAll".Translate(matterUnits.Count)))
+            {
+                mattersShowAll = true;
+                TurnMattersPage(0);
+            }
             y += PagerHeight;
         }
 
@@ -542,9 +557,9 @@ namespace LivingWorld
         {
             int max = Mathf.Max(1, Tuning.T.regionMattersMax);
             int lastPage = Mathf.Max(0, matterUnits.Count - 1) / max;
-            mattersPage = Mathf.Clamp(mattersPage + direction, 0, lastPage);
+            mattersPage = mattersShowAll ? 0 : Mathf.Clamp(mattersPage + direction, 0, lastPage);
             int start = mattersPage * max;
-            int end = Mathf.Min(start + max, matterUnits.Count);
+            int end = mattersShowAll ? matterUnits.Count : Mathf.Min(start + max, matterUnits.Count);
             matters.Clear();
             for (int i = start; i < end; i++) matters.Add(matterUnits[i]);
             mattersMore = matterUnits.Count - end;

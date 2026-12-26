@@ -43,7 +43,7 @@ namespace LivingWorld
         private static Settlement NearestTown(LivingWorldComponent comp, Faction f, PlanetTile tile)
         {
             Settlement best = null;
-            float bestD = Neighbourhood.Radius(tile, Demands.Range);
+            float bestD = Demands.RangeFor(tile);
             foreach (CompSettlementLife s in comp.StateFor(f)?.settlements ?? new List<CompSettlementLife>())
             {
                 if (!s.Active || s.Settlement.Faction != f || !SettlementOps.CanFall(s.Settlement) || Demands.Requested(comp, s.parent.ID)) continue;
@@ -142,15 +142,24 @@ namespace LivingWorld
         {
             Map map = l.ruler?.MapHeld ?? Neighbourhood.Home;
             if (map == null) return;
+            var spoke = new List<Pawn>();
+            var homes = new List<string>();
             foreach (Pawn c in map.mapPawns.FreeColonists)
             {
                 if (l.objectors.Contains(c.thingIDNumber))
                 {
                     c.needs?.mood?.thoughts.memories.TryGainMemory(accepted ? LWThoughtDefOf.LW_BetrayedHome : LWThoughtDefOf.LW_StoodUpForHome);
-                    if (!accepted) Legends.Add(c, "LW_Deed_SpokeForHome".Translate(Roots.Of(c)?.settlementName ?? "?").Resolve());
+                    if (!accepted)
+                    {
+                        spoke.Add(c);
+                        string home = Roots.Of(c)?.settlementName ?? "?";
+                        if (!homes.Contains(home)) homes.Add(home);
+                    }
                 }
                 if (l.supporters.Contains(c.thingIDNumber) && accepted) c.needs?.mood?.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_PactWithHome);
             }
+            if (spoke.Count > 0)
+                Legends.AddEvent(spoke, "LW_Deed_SpokeForHome".Translate(homes.ToCommaList(useAnd: true)).Resolve());
         }
 
         internal static bool Live(ChoiceLetter_RulerAudience l) =>
@@ -186,7 +195,7 @@ namespace LivingWorld
                         Demands.Requested(comp, l.targetId)) return OfferResult.Moot;
                     int reward = Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.1f, 400f, 3000f) / 50f) * 50;
                     Demands.AddWarRequest(f, target, reward, 30);
-                    Messages.Message("LW_Audience_MarchAccepted".Translate(target.Label, reward), target, MessageTypeDefOf.PositiveEvent);
+                    MessageLines.Send("LW_Audience_MarchAccepted".Translate(target.Label, reward), target, MessageTypeDefOf.PositiveEvent);
                     goodwill = 8;
                     break;
                 case AudienceProposal.SettleNearby:
@@ -199,7 +208,7 @@ namespace LivingWorld
                     Settlement town = Expansion.Settle(comp, f, capital, site, people);
                     if (town == null) return OfferResult.Moot;
                     cap.population -= people;
-                    Messages.Message("LW_Audience_SettleAccepted".Translate(f.Name, town.Label), town, MessageTypeDefOf.PositiveEvent);
+                    MessageLines.Send("LW_Audience_SettleAccepted".Translate(f.Name, town.Label), town, MessageTypeDefOf.PositiveEvent);
                     goodwill = 12;
                     break;
                 case AudienceProposal.Gift:
@@ -222,6 +231,24 @@ namespace LivingWorld
             f.TryAffectGoodwillWith(Faction.OfPlayer, goodwill, canSendMessage: true, reason: LWHistoryDefOf.LW_AcceptedProposal);
             StatAccepted++;
             return OfferResult.Done;
+        }
+
+        /// <summary>Why a proposal can no longer be taken up; asked after <see cref="Resolve"/>, which changed nothing then. Null: no reason to name.</summary>
+        internal static string MootReason(ChoiceLetter_RulerAudience l)
+        {
+            if (!Live(l)) return null;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            switch (l.proposal)
+            {
+                case AudienceProposal.MarchWithUs:
+                    return (Commissions.IssuerTown(l.targetId, comp.FactionById(l.enemyId)) == null ? "LW_Moot_Target" : "LW_Moot_Requested").Translate().Resolve();
+                case AudienceProposal.SettleNearby:
+                    return "LW_Moot_Site".Translate().Resolve();
+                case AudienceProposal.Gift:
+                    return ((l.ruler?.MapHeld ?? Neighbourhood.Home) is { Disposed: false, IsPlayerHome: true } ? "LW_Moot_Silver" : "LW_Moot_Colony").Translate().Resolve();
+                default:
+                    return null;
+            }
         }
 
         public static void Decline(ChoiceLetter_RulerAudience l)
@@ -266,8 +293,8 @@ namespace LivingWorld
                         if (answered || ArchivedOnly || TimeoutPassed) return;
                         OfferResult result = RulerAudience.Resolve(this);
                         if (result == OfferResult.Retry)
-                            Messages.Message("LW_Audit_Gift".Translate(), MessageTypeDefOf.RejectInput, historical: false);
-                        else VisitorPleas.Resolve(this, result);
+                            MessageLines.Send("LW_Audience_GiftNoRoom".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                        else VisitorPleas.Resolve(this, result, () => RulerAudience.MootReason(this));
                     },
                     resolveTree = true,
                 };
@@ -298,7 +325,7 @@ namespace LivingWorld
                 bool delivered = RulerAudience.TryAccept(this);
                 answered = true;
                 if (!delivered)
-                    Messages.Message("LW_Audit_Gift".Translate(), MessageTypeDefOf.NeutralEvent);
+                    MessageLines.Send("LW_Audit_Gift".Translate(), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             answered = true;

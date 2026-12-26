@@ -9,7 +9,8 @@ namespace LivingWorld
     /// <summary>Crowded, prosperous settlements send settlers to found new ones (ruins are resettled first).</summary>
     public static class Expansion
     {
-        /// <summary>Settlements founded through <see cref="Settle"/>, and arrivals turned away by the border rule or an occupied tile (history logs).</summary>
+        /// <summary>Settlements founded through <see cref="Settle"/>, and arrivals it turned away (border rule, occupied
+        /// tile, invalid site).</summary>
         public static int StatSettled, StatSettleRejected;
 
         /// <summary>A new world: the counters start over (same boundary as <see cref="Territory.Reset"/>).</summary>
@@ -232,8 +233,8 @@ namespace LivingWorld
         internal static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people, string originName) =>
             Settle(comp, f, origin, site, people, originName, false);
 
-        // partyOnSite: an arriving frontier column stands on the site; its presence must not block its own founding
-        // (Frontier.TileValidForFounding). Ordinary callers keep the vanilla check unchanged.
+        // partyOnSite: an arriving settler party stands on the site; its presence must not block its own founding
+        // (Frontier.TileValidForFounding). Callers without a party on the site keep the vanilla check.
         internal static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people, string originName, bool partyOnSite)
         {
             // Land can change hands while settlers walk: check again on arrival, before the ruin is touched.
@@ -250,7 +251,11 @@ namespace LivingWorld
                 return null;
             }
             if (ruin != null && !ruin.HasMap) ruin.Destroy();
-            if (ruin == null && !(partyOnSite ? Frontier.TileValidForFounding(site) : TileFinder.IsValidTileForNewSettlement(site))) return null;
+            if (ruin == null && !(partyOnSite ? Frontier.TileValidForFounding(site) : TileFinder.IsValidTileForNewSettlement(site)))
+            {
+                StatSettleRejected++;
+                return null;
+            }
             Settlement s = SettlementOps.Found(f, site, people);
             StatSettled++;
             Faiths.Notify_Founded(s.GetComponent<CompSettlementLife>(), origin?.GetComponent<CompSettlementLife>());
@@ -274,7 +279,7 @@ namespace LivingWorld
             if (p.mission == Frontier.ScoutMission) return Frontier.OnScoutArrived(p);
             if (p.Faction == null || p.Faction.defeated) return true;
             if (p.mission == Frontier.ColumnMission && !Frontier.OnColumnArrival(p)) return false; // off, corrupt or unverified: turned back, no founding
-            Settlement s = Expansion.Settle(LivingWorldComponent.Instance, p.Faction, p.OwnedOrigin, p.Tile, p.population, p.originName ?? p.Origin?.Label, p.mission == Frontier.ColumnMission);
+            Settlement s = Expansion.Settle(LivingWorldComponent.Instance, p.Faction, p.OwnedOrigin, p.Tile, p.population, p.originName ?? p.Origin?.Label, true);
             if (s != null)
             {
                 if (p.mission == Frontier.ColumnMission) Frontier.OnColumnSettled(p);

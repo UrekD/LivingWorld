@@ -294,6 +294,12 @@ namespace LivingWorld
                     return true;
                 }
             }
+            // A town that stopped being simulated is drawn faint: the legend must not count it any more.
+            if ((life == null || !life.Active) && buckets.Remove(src.objectId))
+            {
+                BucketChanged();
+                WorldOverlay.NoteBucketChange();
+            }
             if (src.faction == null)
             {
                 group = src.factionId;
@@ -708,7 +714,7 @@ namespace LivingWorld
             if (!heat && !Testing.AutoTest.Active) return;
             CountPass(snap, heat);
             Dictionary<int, int> table = heat ? HeatBuckets : shadowBuckets;
-            if (table.Count > snap.indexByObject.Count + 64) Prune(table, snap);
+            Prune(table, snap);
             if (heat && Find.World?.grid?.Surface?.GetLayer<WorldDrawLayer_LWBorders>() is WorldDrawLayer_LWBorders tint)
             {
                 if ((bucketChanges > 0 || bucketSeeded > 0) && tint.Notify_Published(snap)) tint.SetDirty();
@@ -758,6 +764,7 @@ namespace LivingWorld
             foreach (int id in table.Keys)
                 if (!snap.indexByObject.ContainsKey(id)) gone.Add(id);
             foreach (int id in gone) table.Remove(id);
+            if (gone.Count > 0) FaithPaint.Changes++; // the faiths legend counts towns and is rebuilt only when this moves
         }
 
         /// <summary>A town changed band (called by a heat paint when it had one before).</summary>
@@ -787,22 +794,26 @@ namespace LivingWorld
             LastNotifyMs = 0d;
             bucketChanges = bucketSeeded = 0;
             FaithPaint.Changes = 0;
+            OverlayLegend.Forget();
         }
 
-        /// <summary>One line of a menu: its text, what it does (null: disabled), whether it is current, and its glyph.</summary>
+        /// <summary>One line of a menu: its text, what it does (null: disabled), whether it is current, its glyph, and the
+        /// reason a disabled row shows on hover.</summary>
         internal readonly struct MenuEntry
         {
             public readonly string label;
             public readonly System.Action action;
             public readonly bool ticked;
             public readonly Texture2D icon;
+            public readonly string tooltip;
 
-            public MenuEntry(string label, System.Action action, bool ticked, Texture2D icon = null)
+            public MenuEntry(string label, System.Action action, bool ticked, Texture2D icon = null, string tooltip = null)
             {
                 this.label = label;
                 this.action = action;
                 this.ticked = ticked;
                 this.icon = icon;
+                this.tooltip = tooltip;
             }
 
             public bool Disabled => action == null;
@@ -821,7 +832,7 @@ namespace LivingWorld
                 string label = m == WorldOverlayMode.Shortage ? "LW_Overlay_Menu_Shortage".Translate().Resolve() : ModeLabel(m).CapitalizeFirst();
                 bool ticked = m == current;
                 Texture2D glyph = MenuGlyph(m);
-                if (CannotUse(m) is string why) list.Add(new MenuEntry($"{label} ({why})", null, ticked, glyph));
+                if (CannotUse(m) is string why) list.Add(new MenuEntry(label, null, ticked, glyph, why));
                 else if (m == WorldOverlayMode.Shortage) list.Add(new MenuEntry(label, () => Find.WindowStack.Add(new FloatMenu(ShortageMenuOptions())), ticked, glyph));
                 else list.Add(new MenuEntry(label, () => { if (LivingWorldMod.Stored?.overlayMode != m) SetMode(m); }, ticked, glyph));
             }
@@ -842,6 +853,10 @@ namespace LivingWorld
             WorldOverlayMode.Movement => LWIcons.Movement,
             _ => null,
         };
+
+        /// <summary>The glyph a mode shows on the world-view button and the menu row, falling back to the borders art for a
+        /// mode this build has no glyph of its own.</summary>
+        internal static Texture2D GlyphFor(WorldOverlayMode mode) => MenuGlyph(mode) ?? LWIcons.Borders;
 
         /// <summary>The second menu: any good, then one entry per commodity.</summary>
         internal static List<MenuEntry> ShortageMenuEntries()
@@ -923,17 +938,22 @@ namespace LivingWorld
             var list = new List<FloatMenuOption>(entries.Count);
             foreach (MenuEntry e in entries)
             {
+                FloatMenuOption option;
                 if (!e.ticked)
                 {
-                    list.Add(new FloatMenuOption(e.label, e.action, e.icon, Color.white));
-                    continue;
+                    option = new FloatMenuOption(e.label, e.action, e.icon, Color.white);
                 }
-                bool disabled = e.Disabled;
-                list.Add(new FloatMenuOption(e.label, e.action, e.icon, Color.white, MenuOptionPriority.Default, null, null, 24f, rect =>
+                else
                 {
-                    Widgets.CheckboxDraw(rect.x, rect.y + (rect.height - 24f) / 2f, true, disabled);
-                    return false;
-                }, null, true, 0, HorizontalJustification.Left, true));
+                    bool disabled = e.Disabled;
+                    option = new FloatMenuOption(e.label, e.action, e.icon, Color.white, MenuOptionPriority.Default, null, null, 24f, rect =>
+                    {
+                        Widgets.CheckboxDraw(rect.x, rect.y + (rect.height - 24f) / 2f, true, disabled);
+                        return false;
+                    }, null, true, 0, HorizontalJustification.Left, true);
+                }
+                if (e.tooltip != null) option.tooltip = new TipSignal(e.tooltip);
+                list.Add(option);
             }
             return list;
         }

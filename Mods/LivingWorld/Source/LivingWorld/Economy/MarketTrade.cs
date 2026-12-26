@@ -70,7 +70,9 @@ namespace LivingWorld
             return Scarcity(origin, commodity);
         }
 
-        private static float Scarcity(CompSettlementLife origin, CommodityDef c) => Mathf.Pow(origin.PriceFactor(c), 0.75f);
+        private static float Scarcity(CompSettlementLife origin, CommodityDef c) => Soften(origin.PriceFactor(c));
+
+        private static float Soften(float priceFactor) => Mathf.Pow(priceFactor, 0.75f);
 
         /// <summary>Fame and the yearly fair on what the player pays (buy) and gets (sell) at a market: 1 for no market.</summary>
         internal static (float buy, float sell) Modifiers(CompSettlementLife origin)
@@ -94,6 +96,16 @@ namespace LivingWorld
             if (!LivingWorldMod.Settings.marketPrices || origin == null || c == null) return 1f;
             (float buy, float sell) = Modifiers(origin);
             return Scarcity(origin, c) * (playerBuys ? buy : sell);
+        }
+
+        /// <summary>
+        /// The player's buy factor (<see cref="PlayerFactorAt"/>) with these units still in the market's stores: what the player paid who has just bought them there.
+        /// Pure, like the other one.
+        /// </summary>
+        internal static float BuyFactorBefore(CompSettlementLife origin, CommodityDef c, float units)
+        {
+            if (!LivingWorldMod.Settings.marketPrices || origin == null || c == null) return 1f;
+            return Soften(origin.PriceFactorAt(c, origin.Stock(c) + units)) * Modifiers(origin).buy;
         }
 
         /// <summary>

@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Overlay_Mode_Movement>groups on the move</LW_Overlay_Mode_Movement>
+  <LW_Overlay_MarksHintTip>Groups without a mark are neutral or unknown.</LW_Overlay_MarksHintTip>
   <LW_Movement_Kind_PlayerCaravan>Your caravans</LW_Movement_Kind_PlayerCaravan>
   <LW_Movement_Kind_NpcCaravan>Other caravans</LW_Movement_Kind_NpcCaravan>
   <LW_Movement_Kind_Merchants>Merchants</LW_Movement_Kind_Merchants>
   <LW_Movement_Kind_WarBand>War bands</LW_Movement_Kind_WarBand>
+  <LW_Movement_Kind_RaidingParty>Raiding parties</LW_Movement_Kind_RaidingParty>
+  <LW_Movement_Kind_Raiders>Raiders</LW_Movement_Kind_Raiders>
   <LW_Movement_Kind_Siege>Sieges</LW_Movement_Kind_Siege>
   <LW_Movement_Kind_Bandits>Bandits</LW_Movement_Kind_Bandits>
   <LW_Movement_Kind_Visitors>Visitors</LW_Movement_Kind_Visitors>
@@ -74,9 +77,11 @@
   <LW_Movement_Key_Ribbon>Trade ribbon: traffic between towns, not a travelled path</LW_Movement_Key_Ribbon>
   <LW_Movement_Key_OldBattle>Old battle: a past fight, not a live siege</LW_Movement_Key_OldBattle>
   <LW_Movement_Key_GRelations>Relations</LW_Movement_Key_GRelations>
-  <LW_Movement_Key_MarkFriendly>Friendly: your colony or a known ally — marked with the friendly sign of the chosen style</LW_Movement_Key_MarkFriendly>
-  <LW_Movement_Key_MarkEnemy>Enemy: a faction you know to be hostile</LW_Movement_Key_MarkEnemy>
-  <LW_Movement_Key_MarkUnknown>Neutral, unknown and hidden owners get no mark; nothing is read from swords, a siege or cargo</LW_Movement_Key_MarkUnknown>
+  <LW_Movement_Key_MarkFriendly>Friendly</LW_Movement_Key_MarkFriendly>
+  <LW_Movement_Key_MarkFriendlyInfo>Friendly means your colony or a known ally.</LW_Movement_Key_MarkFriendlyInfo>
+  <LW_Movement_Key_MarkEnemy>Enemy</LW_Movement_Key_MarkEnemy>
+  <LW_Movement_Key_MarkEnemyInfo>Enemy means a faction you know to be hostile.</LW_Movement_Key_MarkEnemyInfo>
+  <LW_Movement_Key_MarkUnknown>Neutral, unknown and hidden owners get no mark.</LW_Movement_Key_MarkUnknown>
   <LW_Movement_Key_Contrast>Similar hues stay distinct by icon and shape</LW_Movement_Key_Contrast>
   <LW_Movement_Key_Pennant>A pennant marks a group returning</LW_Movement_Key_Pennant>
   <LW_Movement_Key_Labels>Traveller, visitor and pilgrim are told apart by role</LW_Movement_Key_Labels>
@@ -90,4 +95,5 @@
   <LW_Movement_Key_Track>Each layer keeps its own track behind the icons</LW_Movement_Key_Track>
   <LW_Movement_CollapseLegend>Collapse the movement legend</LW_Movement_CollapseLegend>
   <LW_Movement_ExpandLegend>Expand the movement legend</LW_Movement_ExpandLegend>
+  <LW_Movement_KeyToggle>key</LW_Movement_KeyToggle>
 </LanguageData>

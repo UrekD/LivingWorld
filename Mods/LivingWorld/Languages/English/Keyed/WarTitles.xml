@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Earned war names: a milestone war's title, made from recorded facts when shown. -->
+  <!-- {0}: the town, {1}: the year the war began. -->
+  <LW_WarTitle_Town>The War for {0} ({1})</LW_WarTitle_Town>
+  <!-- Wars whose titles would read the same. {0}: the title above or below, {1} and {2}: the two sides. -->
+  <LW_WarTitle_Sides>{0}, {1} against {2}</LW_WarTitle_Sides>
+  <!-- {0}: one of the numbers below (digits without one), {1}: the year the war began. -->
+  <LW_WarTitle_Years>The {0} Years' War ({1})</LW_WarTitle_Years>
+  <LW_WarTitle_Number2>Two</LW_WarTitle_Number2>
+  <LW_WarTitle_Number3>Three</LW_WarTitle_Number3>
+  <LW_WarTitle_Number4>Four</LW_WarTitle_Number4>
+  <LW_WarTitle_Number5>Five</LW_WarTitle_Number5>
+  <LW_WarTitle_Number6>Six</LW_WarTitle_Number6>
+  <LW_WarTitle_Number7>Seven</LW_WarTitle_Number7>
+  <LW_WarTitle_Number8>Eight</LW_WarTitle_Number8>
+  <LW_WarTitle_Number9>Nine</LW_WarTitle_Number9>
+  <LW_WarTitle_Number10>Ten</LW_WarTitle_Number10>
+  <LW_WarTitle_Number11>Eleven</LW_WarTitle_Number11>
+  <LW_WarTitle_Number12>Twelve</LW_WarTitle_Number12>
+  <LW_WarTitle_Number13>Thirteen</LW_WarTitle_Number13>
+  <LW_WarTitle_Number14>Fourteen</LW_WarTitle_Number14>
+  <LW_WarTitle_Number15>Fifteen</LW_WarTitle_Number15>
+  <LW_WarTitle_Number16>Sixteen</LW_WarTitle_Number16>
+  <LW_WarTitle_Number17>Seventeen</LW_WarTitle_Number17>
+  <LW_WarTitle_Number18>Eighteen</LW_WarTitle_Number18>
+  <LW_WarTitle_Number19>Nineteen</LW_WarTitle_Number19>
+  <LW_WarTitle_Number20>Twenty</LW_WarTitle_Number20>
+</LanguageData>

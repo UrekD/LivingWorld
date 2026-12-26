@@ -109,6 +109,7 @@ public partial class Page_Factions
     private void DrawRadio(Rect rect, Faction faction, RadioSample preview)
     {
         string reason = RadioFactionBlocker(faction) ?? preview.Reason;
+        TooltipHandler.TipRegion(rect, "LW_Radio_StripTip".Translate(faction.Name.Named("FACTION")).Resolve());
         if (!Widgets.ButtonText(rect, (reason ?? "LW_Radio_Action").Translate(),
             drawBackground: reason == null, doMouseoverSound: false, active: reason == null))
             return;
@@ -123,7 +124,7 @@ public partial class Page_Factions
         else stack.Add(new RadioPicker(this, stack, host, faction, sample));
     }
     private static void RejectRadio(string reason) =>
-        Messages.Message(reason.Translate(), MessageTypeDefOf.RejectInput, historical: false);
+        MessageLines.Send(reason.Translate(), MessageTypeDefOf.RejectInput, historical: false);
     private bool ChronicleOwnsRadio(WindowStack stack, MainTabWindow_Chronicle host, int hostId, int opening) =>
         UnityData.IsInMainThread && Find.WindowStack == stack && host.ID == hostId && stack.IsOpen(host)
         && host.IsShowing(this) && radioOpening == opening && stack.GetsInput(host);

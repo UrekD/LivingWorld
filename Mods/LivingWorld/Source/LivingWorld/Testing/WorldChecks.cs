@@ -130,6 +130,7 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:test] N24 after the thrown landing: component historyFailed={failed}, static Failed={WorldHistory.Failed}, historyDone={comp?.historyDone}");
             if (!failed) FailAbort("N24: the thrown landing did not mark the component (historyFailed false: the marker was lost before the save)");
             if (!WorldHistory.Failed) FailAbort("N24: the thrown landing did not set the session marker");
+            if (WorldHistory.Landed) FailAbort("N24: the aborted tail still read as landed (Landed true)");
             if (comp != null && comp.chronicle.entries.Any(e => e.defName == "LW_StoryBegins"))
                 FailAbort("N24: the aborted history still landed its story-begin entry");
         }
@@ -324,7 +325,7 @@ namespace LivingWorld.Testing
         {
             // A history of centuries logs far more than the game's 1000 messages: the count starts over each year, or the result line would
             // be dropped.
-            if (AutoTest.Plan is "history-long" or "history-start") Log.ResetMessageCount();
+            if (AutoTest.Plan is "history-long" or "history-start" or "history-twice") Log.ResetMessageCount();
             historyDaysMs.Add(LivingWorldComponent.Instance.lastDailyMs);
             LivingWorldComponent c = LivingWorldComponent.Instance;
             int alive = 0, wars = 0;
@@ -720,7 +721,8 @@ namespace LivingWorld.Testing
                 if (s == null) { Bad("no comp", st, 0f); continue; }
                 if (!CompSettlementLife.IsSimulatable(st)) continue;
                 if (!s.initialized) uninit++;
-                if (float.IsNaN(s.population) || s.population < Tuning.T.minPopulation - 0.01f || s.population > Tuning.T.maxPopulation + 0.01f) Bad("population", st, s.population);
+                // A plundering takes up to a tenth of the people, and only the next daily step lifts a tiny town back to the minimum.
+                if (float.IsNaN(s.population) || s.population < Tuning.T.minPopulation * 0.8f || s.population > Tuning.T.maxPopulation + 0.01f) Bad("population", st, s.population);
                 if (float.IsNaN(s.prosperity) || s.prosperity < 0f || s.prosperity > 1f) Bad("prosperity", st, s.prosperity);
                 foreach (float v in s.stock)
                     if (float.IsNaN(v) || v < 0f) Bad("stock", st, v);

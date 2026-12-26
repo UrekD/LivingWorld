@@ -28,6 +28,10 @@ namespace LivingWorld
     /// </summary>
     public enum RelationMarkStyle : byte { Badges, Signs, Underlines, Off }
 
+    /// <summary>How much of the pre-landing history the world map shows while it generates (off / light / full,
+    /// default light). Saved as an int, so the order is a format: append only.</summary>
+    public enum HistoryTimeLapseMode : byte { Off, Light, Full }
+
     public class LivingWorldSettings : ModSettings
     {
         // Subsystems
@@ -119,7 +123,17 @@ namespace LivingWorld
         /// <summary>Visitor recollections of returned war dead (People/VisitorStories.cs: the inspect pane's return mention).</summary>
         public bool showVisitorRecalls;
         // Scale
-        public int historyYears = 2;
+        /// <summary>Long enough for a second ruler, a lost war with a name and a fallen people, and generated in a few seconds.</summary>
+        public const int DefaultHistoryYears = 30;
+        public int historyYears = DefaultHistoryYears;
+        /// <summary>Run the history while the landing site is chosen, so the player picks knowing the generated world.</summary>
+        public bool historyBeforeLanding = true;
+        /// <summary>The pre-landing time-lapse as saved: a config without the key reads Light.</summary>
+        public int historyTimeLapseRaw = (int)HistoryTimeLapseMode.Light;
+        /// <summary>Years between map redraws while Light runs.</summary>
+        public int historyTimeLapseYears = 5;
+        /// <summary>Show the measured estimated time remaining while the history generates (both flows).</summary>
+        public bool historyEta = true;
         public int maxParties = 40;
         /// <summary>Peaceful traffic: merchants and NPC travellers launch ×0.5 / ×1 / ×2 / ×3 as often (war bands, envoys, settlers and tribute are not scaled). Busy is the default, also for configs without the key.</summary>
         public WorldTraffic worldTraffic = WorldTraffic.Busy;
@@ -154,6 +168,16 @@ namespace LivingWorld
             set => relationMarksRaw = (int)value;
         }
 
+        /// <summary>The pre-landing time-lapse mode, clamped to the enum.</summary>
+        public HistoryTimeLapseMode historyTimeLapse
+        {
+            get => (HistoryTimeLapseMode)Mathf.Clamp(historyTimeLapseRaw, 0, (int)HistoryTimeLapseMode.Full);
+            set => historyTimeLapseRaw = (int)value;
+        }
+
+        /// <summary>The time-lapse row: cycles the three modes in the append-only enum order.</summary>
+        internal void CycleHistoryTimeLapse() => historyTimeLapse = (HistoryTimeLapseMode)(((int)historyTimeLapse + 1) % 3);
+
         /// <summary>The style the world button restores: the stored last style when it is a real one, else Badges.</summary>
         public RelationMarkStyle relationMarksLast
         {
@@ -168,13 +192,21 @@ namespace LivingWorld
             else { relationMarksLast = relationMarks; relationMarks = RelationMarkStyle.Off; }
         }
 
-        /// <summary>The settings row: cycles the four styles in the append-only enum order. Leaving a style for Off
-        /// remembers it, like the one-click button does, so the button restores what the row last turned off.</summary>
+        /// <summary>Cycles the four styles in the append-only enum order; leaving a style for Off remembers it,
+        /// like the one-click button does.</summary>
         internal void CycleRelationMarks()
         {
             RelationMarkStyle next = (RelationMarkStyle)(((int)relationMarks + 1) % 4);
             if (next == RelationMarkStyle.Off && relationMarks != RelationMarkStyle.Off) relationMarksLast = relationMarks;
             relationMarks = next;
+        }
+
+        /// <summary>The menu's pick: the same stored values as the cycle; leaving a style for Off remembers it,
+        /// like the one-click button does.</summary>
+        internal void ChooseRelationMarks(RelationMarkStyle style)
+        {
+            if (style == RelationMarkStyle.Off && relationMarks != RelationMarkStyle.Off) relationMarksLast = relationMarks;
+            relationMarks = style;
         }
 
         /// <summary>The reset: the detail back to today's look. Appearance only — no simulation setting is touched.</summary>
@@ -289,8 +321,13 @@ namespace LivingWorld
             Scribe_Values.Look(ref showRobberyReports, "showRobberyReports", false);
             Scribe_Values.Look(ref showRoadHistory, "showRoadHistory", false);
             Scribe_Values.Look(ref showVisitorRecalls, "showVisitorRecalls", false);
-            Scribe_Values.Look(ref historyYears, "historyYears", 2);
+            Scribe_Values.Look(ref historyYears, "historyYears", DefaultHistoryYears);
             if (Scribe.mode == LoadSaveMode.LoadingVars) historyYears = Mathf.Clamp(historyYears, 0, WorldHistory.MaxYears);
+            Scribe_Values.Look(ref historyBeforeLanding, "historyBeforeLanding", true);
+            Scribe_Values.Look(ref historyTimeLapseRaw, "historyTimeLapse", (int)HistoryTimeLapseMode.Light, forceSave: true);
+            Scribe_Values.Look(ref historyTimeLapseYears, "historyTimeLapseYears", 5);
+            if (Scribe.mode == LoadSaveMode.LoadingVars) historyTimeLapseYears = Mathf.Clamp(historyTimeLapseYears, 1, 50);
+            Scribe_Values.Look(ref historyEta, "historyEta", true);
             Scribe_Values.Look(ref maxParties, "maxParties", 40);
             Scribe_Values.Look(ref worldTraffic, "worldTraffic", WorldTraffic.Busy);
             Scribe_Values.Look(ref npcVisitors, "npcVisitors", true);
@@ -315,6 +352,7 @@ namespace LivingWorld
             worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
             overlayModeRaw = (int)WorldOverlayMode.Off,
             relationMarksRaw = (int)RelationMarkStyle.Off,
+            historyBeforeLanding = false, historyEta = false, historyTimeLapseRaw = (int)HistoryTimeLapseMode.Off, historyTimeLapseYears = 5,
         };
 
         /// <summary>The player's own settings (write through this; <see cref="Settings"/> may be the shared all-off set).</summary>
@@ -337,6 +375,7 @@ namespace LivingWorld
         internal static int CapAfterSlider(int cap, int dragged) => dragged == Mathf.Min(cap, CapSliderMax) ? cap : RoundPartyCap(dragged);
 
         private string historyBuffer;
+        private string lapseYearsBuffer;
         private bool? historyDevMode;
         private int historyLastValue;
 
@@ -367,7 +406,7 @@ namespace LivingWorld
         public static void StartPerfLog()
         {
             PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false);
-            Messages.Message("LW_Settings_PerfLogStarted".Translate(PerfLog.FilePath), MessageTypeDefOf.NeutralEvent, historical: false);
+            MessageLines.Send("LW_Settings_PerfLogStarted".Translate(PerfLog.FilePath), MessageTypeDefOf.NeutralEvent, historical: false);
         }
 
         internal static int RemovalRevision { get; private set; }
@@ -393,7 +432,7 @@ namespace LivingWorld
                 : p.kind?.UsableWorker != true ? "LW_Audit_Missing".Translate()
                 : p.silver > 0 ? "LW_Audit_Held".Translate(p.ID.Named("PARTY"), p.silver.Named("SILVER"))
                 : "LW_Audit_Unresolved".Translate();
-            Messages.Message(p == null ? reason : "LW_Audit_Blocked".Translate(p.ID.Named("PARTY"), reason.Named("REASON")),
+            MessageLines.Send(p == null ? reason : "LW_Audit_Blocked".Translate(p.ID.Named("PARTY"), reason.Named("REASON")),
                 MessageTypeDefOf.RejectInput, historical: false);
             return false;
         }
@@ -459,7 +498,7 @@ namespace LivingWorld
                 if (!TrySettleEnvoys()) return;
                 if (!Couriers.PrepareForRemoval(LivingWorldComponent.Instance))
                 {
-                    Messages.Message("LW_Courier_RemovalPending".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    MessageLines.Send("LW_Courier_RemovalPending".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                     return;
                 }
                 Abroad.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
@@ -542,7 +581,7 @@ namespace LivingWorld
             }
             Territory.Clear();
             Roads.Notify_PreparedForRemoval();
-            Messages.Message("LW_Settings_PreparedRemoval".Translate(initial.Count(p => p.Destroyed)), MessageTypeDefOf.TaskCompletion, historical: false);
+            MessageLines.Send("LW_Settings_PreparedRemoval".Translate(initial.Count(p => p.Destroyed)), MessageTypeDefOf.TaskCompletion, historical: false);
         }
 
         internal static void ReEnable(LivingWorldComponent comp)
@@ -552,7 +591,7 @@ namespace LivingWorld
             Feuds.RebuildHunters(comp);
             Tributaries.ReconcileSafe(comp); // what happened to held towns meanwhile, before anything else acts on them
             Territory.Rebuild(comp); // a fresh picture before anything reads it
-            Messages.Message("LW_Settings_ReEnabled".Translate(), MessageTypeDefOf.TaskCompletion, historical: false);
+            MessageLines.Send("LW_Settings_ReEnabled".Translate(), MessageTypeDefOf.TaskCompletion, historical: false);
         }
 
         /// <summary>
@@ -729,7 +768,47 @@ namespace LivingWorld
         public override void WriteSettings()
         {
             try { base.WriteSettings(); }
-            finally { historyBuffer = null; historyDevMode = null; settingsSearch = null; }
+            finally { historyBuffer = null; lapseYearsBuffer = null; historyDevMode = null; settingsSearch = null; }
+        }
+
+        /// <summary>Per-enum cache of the choice labels: the rows ask on every GUI event, so each word is built
+        /// once per language and shared by the row button and the menu it opens.</summary>
+        private static class ChoiceLabels<T> where T : struct, System.Enum
+        {
+            internal static readonly Dictionary<(string Prefix, T Value), string> Labels = new();
+            internal static LoadedLanguage Language;
+        }
+
+        /// <summary>One enum value's label: the translated Keyed word, capitalised the same on the row button and in the menu.</summary>
+        private static string ChoiceLabel<T>(string keyPrefix, T value) where T : struct, System.Enum
+        {
+            if (!ReferenceEquals(ChoiceLabels<T>.Language, LanguageDatabase.activeLanguage))
+            {
+                ChoiceLabels<T>.Labels.Clear();
+                ChoiceLabels<T>.Language = LanguageDatabase.activeLanguage;
+            }
+            (string, T) key = (keyPrefix, value);
+            if (ChoiceLabels<T>.Labels.TryGetValue(key, out string label)) return label;
+            label = (keyPrefix + value).Translate().Resolve().CapitalizeFirst();
+            ChoiceLabels<T>.Labels[key] = label;
+            return label;
+        }
+
+        /// <summary>The menu a choice row opens: one entry per enum value in append-only order, the current one ticked.</summary>
+        private static FloatMenu ChoiceMenu<T>(string keyPrefix, T current, System.Action<T> pick) where T : struct, System.Enum
+        {
+            var options = new List<FloatMenuOption>();
+            foreach (T value in System.Enum.GetValues(typeof(T)))
+            {
+                T choice = value;
+                string label = ChoiceLabel(keyPrefix, choice);
+                options.Add(System.Collections.Generic.EqualityComparer<T>.Default.Equals(choice, current)
+                    ? new FloatMenuOption(label, () => pick(choice), (Texture2D)null, Color.white, MenuOptionPriority.Default, null, null, 24f,
+                        rect => { Widgets.CheckboxDraw(rect.x, rect.y + (rect.height - 24f) / 2f, true, false); return false; },
+                        null, true, 0, HorizontalJustification.Left, true)
+                    : new FloatMenuOption(label, () => pick(choice), (Texture2D)null, Color.white));
+            }
+            return new FloatMenu(options);
         }
 
         public override void DoSettingsWindowContents(Rect inRect)
@@ -773,6 +852,9 @@ namespace LivingWorld
                 settingsSearch = null;
                 query = null;
             }
+            if (list.ButtonTextLabeled("LW_Settings_GlossaryDesc".Translate(), "LW_Settings_Glossary".Translate())
+                && Find.WindowStack.WindowOfType<Dialog_Glossary>() == null)
+                Find.WindowStack.Add(new Dialog_Glossary());
             bool filtering = !query.NullOrEmpty();
             int matched = filtering ? SettingsSearch.MatchCount(query) : -1;
             // The matched keys come from the cached single match pass (one pass per search revision +
@@ -816,7 +898,8 @@ namespace LivingWorld
             {
                 bool frontier = s.frontierExpeditions;
                 list.CheckboxLabeled(text, ref s.frontierExpeditions, "LW_Settings_FrontierDesc".Translate());
-                if (s.frontierExpeditions != frontier) Frontier.Notify_SettingChanged(LivingWorldComponent.Instance); // M1: the live OFF transition resolves outstanding expeditions now, whatever the economy switch
+                // From the main menu there is no world: the component of the last game still stands, with groups that lead nowhere.
+                if (s.frontierExpeditions != frontier && Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance?.world == Find.World) Frontier.Notify_SettingChanged(LivingWorldComponent.Instance); // M1: the live OFF transition resolves outstanding expeditions now, whatever the economy switch
             });
             Add("LW_Settings_FactionsLearn", text => list.CheckboxLabeled(text, ref s.factionsLearn, "LW_Settings_FactionsLearnDesc".Translate()));
             Add("LW_Settings_Parties", text => list.CheckboxLabeled(text, ref s.worldParties, "LW_Settings_PartiesDesc".Translate()));
@@ -882,8 +965,8 @@ namespace LivingWorld
             if (!filtering || matched > 0) list.Label("LW_Settings_Presentation".Translate());
             if (SettingsSearch.Shown("LW_Settings_Letters", query))
             {
-                if (list.ButtonTextLabeled("LW_Settings_Letters".Translate(), ("LW_LetterPolicy_" + s.letterPolicy).Translate()))
-                    s.letterPolicy = (LetterPolicy)(((int)s.letterPolicy + 1) % 3);
+                if (list.ButtonTextLabeled("LW_Settings_Letters".Translate(), ChoiceLabel("LW_LetterPolicy_", s.letterPolicy)))
+                    Find.WindowStack.Add(ChoiceMenu("LW_LetterPolicy_", s.letterPolicy, v => s.letterPolicy = v));
             }
             if (SettingsSearch.Shown("LW_Settings_DigestDays", query))
             {
@@ -910,17 +993,17 @@ namespace LivingWorld
             // look and the reset target (appearance only, never the simulation).
             if (SettingsSearch.Shown("LW_Settings_MapDetail", query))
             {
-                if (list.ButtonTextLabeled("LW_Settings_MapDetail".Translate(), ("LW_MapDetail_" + s.mapDetail).Translate(), tooltip: "LW_Settings_MapDetailDesc".Translate()))
-                    s.mapDetail = (MapDetailLevel)(((int)s.mapDetail + 1) % 3); // append-only enum order
+                if (list.ButtonTextLabeled("LW_Settings_MapDetail".Translate(), ChoiceLabel("LW_MapDetail_", s.mapDetail), tooltip: "LW_Settings_MapDetailDesc".Translate()))
+                    Find.WindowStack.Add(ChoiceMenu("LW_MapDetail_", s.mapDetail, v => s.mapDetail = v));
                 if (s.mapDetail != MapDetailLevel.Current && list.ButtonText("LW_Settings_MapDetailReset".Translate()))
                     s.ResetMapDetail();
             }
             // Which pair of marks the world map puts on a group. Display only; the world-map button beside the
-            // overlay picker cycles the same stored value.
+            // overlay picker toggles the same stored value.
             if (SettingsSearch.Shown("LW_Settings_RelationMarks", query)
-                && list.ButtonTextLabeled("LW_Settings_RelationMarks".Translate(), ("LW_RelationMarks_" + s.relationMarks).Translate(),
+                && list.ButtonTextLabeled("LW_Settings_RelationMarks".Translate(), ChoiceLabel("LW_RelationMarks_", s.relationMarks),
                 tooltip: "LW_Settings_RelationMarksDesc".Translate()))
-                s.CycleRelationMarks();
+                Find.WindowStack.Add(ChoiceMenu("LW_RelationMarks_", s.relationMarks, s.ChooseRelationMarks));
             // The legends' placement back to today's (shown only while a legend was moved or resized).
             if (s.LegendMoved && SettingsSearch.Shown("LW_Settings_LegendReset", query) && list.ButtonText("LW_Settings_LegendReset".Translate()))
                 s.ResetLegendPlacement();
@@ -948,6 +1031,18 @@ namespace LivingWorld
                 historyDevMode = devHistory;
                 historyLastValue = s.historyYears;
             }
+            // Additive keys; a config without them reads the defaults (on, light, ETA on).
+            Add("LW_Settings_HistoryBeforeLanding", text => list.CheckboxLabeled(text, ref s.historyBeforeLanding, "LW_Settings_HistoryBeforeLandingDesc".Translate()));
+            DrawGroupFiltered(); // here, or it would come out with the next group, among the experimental switches
+            if (s.historyBeforeLanding && SettingsSearch.Shown("LW_Settings_HistoryTimeLapse", query)
+                && list.ButtonTextLabeled("LW_Settings_HistoryTimeLapse".Translate(), ("LW_HistoryTimeLapse_" + s.historyTimeLapse).Translate(),
+                tooltip: "LW_Settings_HistoryTimeLapseDesc".Translate()))
+                s.CycleHistoryTimeLapse();
+            if (s.historyBeforeLanding && s.historyTimeLapse != HistoryTimeLapseMode.Off
+                && SettingsSearch.Shown("LW_Settings_HistoryTimeLapseYears", query))
+                list.TextFieldNumericLabeled("LW_Settings_HistoryTimeLapseYears".Translate(), ref s.historyTimeLapseYears, ref lapseYearsBuffer, 1, 50);
+            Add("LW_Settings_HistoryEta", text => list.CheckboxLabeled(text, ref s.historyEta, "LW_Settings_HistoryEtaDesc".Translate()));
+            DrawGroupFiltered();
             // The live count is only known with a world loaded: the main menu shows the cap alone.
             if (SettingsSearch.Shown("LW_Settings_MaxParties", query))
             {
@@ -969,8 +1064,8 @@ namespace LivingWorld
             }
             if (SettingsSearch.Shown("LW_Settings_WorldTraffic", query))
             {
-                if (list.ButtonTextLabeled("LW_Settings_WorldTraffic".Translate(), ("LW_WorldTraffic_" + s.worldTraffic).Translate(), tooltip: "LW_Settings_WorldTrafficDesc".Translate()))
-                    s.worldTraffic = (WorldTraffic)(((int)s.worldTraffic + 1) % 4);
+                if (list.ButtonTextLabeled("LW_Settings_WorldTraffic".Translate(), ChoiceLabel("LW_WorldTraffic_", s.worldTraffic), tooltip: "LW_Settings_WorldTrafficDesc".Translate()))
+                    Find.WindowStack.Add(ChoiceMenu("LW_WorldTraffic_", s.worldTraffic, v => s.worldTraffic = v));
             }
             if (SettingsSearch.Shown("LW_Settings_NpcVisitors", query))
             {

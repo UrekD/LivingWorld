@@ -27,6 +27,7 @@ namespace LivingWorld.Testing
         }
 
         private static Action sampleCourier;
+        private static string courierTooltip;
         private static void CourierRepaint()
         {
             if (UnityEngine.Event.current?.type == UnityEngine.EventType.Repaint) sampleCourier?.Invoke();
@@ -53,6 +54,7 @@ namespace LivingWorld.Testing
                 float height = Text.CalcHeight(value,360f);
                 Widgets.Label(new UnityEngine.Rect(-500f,0f,360f,height),value);
                 var mouse = UnityEngine.Event.current.mousePosition;
+                courierTooltip = description;
                 TooltipHandler.TipRegion(new UnityEngine.Rect(mouse.x-2,mouse.y-2,4,4),description);
             }
             Action baseline = () => Draw(control,tip), active = () => Draw(read(),hover());
@@ -150,12 +152,15 @@ namespace LivingWorld.Testing
             ? $"stage={c.stage} cleanup={c.cleanup} reason={c.reasonKey ?? "-"} spawned={p.Spawned}"
             : "party=" + (p?.ToString() ?? "null");
 
-        private static Dialog_MessageBox OpenCollection(Corpse body, Pawn trader)
+        private const int RetryTicks = 60; // Well inside the 250 ticks an unanswered ask stays open.
+
+        private static Dialog_MessageBox OpenCollection(string view, Corpse body, Pawn trader)
         {
             string key = trader == null ? "Kin" : "Hire";
             Command_Action command = body.GetGizmos().OfType<Command_Action>()
                 .Single(c => !c.Disabled && c.defaultLabel == Couriers.Text(key));
             if (string.IsNullOrEmpty(command.defaultDesc)) throw new InvalidOperationException("Missing collection tooltip");
+            Messages.Clear(); // A refusal is only a message on screen, never logged: whatever stands there afterwards is the answer.
             command.action();
             if (trader != null)
             {
@@ -165,12 +170,29 @@ namespace LivingWorld.Testing
                 menu.Close();
                 choice.action();
             }
-            if (WarDead.For(body.InnerPawn) is WarDeadRecord record && Couriers.Retrying(record.id))
+            WarDeadRecord record = WarDead.For(body.InnerPawn);
+            int retries = 0;
+            // The trips under way share the few path searches of a tick, so the ask can be put off more than once.
+            for (; retries < RetryTicks && record != null && Couriers.Retrying(record.id); retries++)
             {
                 Find.TickManager.DoSingleTick();
                 body.GetGizmos().OfType<Command_Action>().Single(c => !c.Disabled && c.defaultLabel == Couriers.Text("RetryLabel")).action();
             }
-            return Find.WindowStack.WindowOfType<Dialog_MessageBox>() ?? throw new InvalidOperationException("No courier quote");
+            return Find.WindowStack.WindowOfType<Dialog_MessageBox>() ?? throw new InvalidOperationException(
+                $"No courier quote: courier-{view} asked {(trader == null ? "kin" : "a trader")}, retries={retries}, still put off={record != null && Couriers.Retrying(record.id)}, {DescribeAsk(body, trader)}");
+        }
+
+        private static string DescribeAsk(Corpse body, Pawn trader)
+        {
+            string said = string.Join(" | ", AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages").Select(m => m.text));
+            Map map = Neighbourhood.Home;
+            string state = $"messages=\"{said}\" body={(body.Spawned ? body.Position.ToString() : "not spawned")} silver={Demands.ColonySilver(map)} " +
+                $"parties={WorldParty.All.Count}/{LivingWorldMod.Settings.maxParties} hour={GenLocalDate.HourOfDay(map)} colonists awake={map.mapPawns.FreeColonistsSpawned.Count(p => p.Awake())}";
+            if (trader == null) return state;
+            if (!trader.Spawned) return state + " trader not spawned";
+            return state + $" trader={trader.Position} awake={trader.Awake()} trades={trader.CanTradeNow} " +
+                $"reaches body={body.Spawned && trader.CanReach(body, Verse.AI.PathEndMode.Touch, Danger.Some)} " +
+                $"group unfit={trader.GetLord()?.ownedPawns.Count(p => !p.Spawned || p.Downed || p.InMentalState) ?? -1}";
         }
 
         private static void CheckJourney(WorldParty party, Pawn collector = null)
@@ -195,6 +217,7 @@ namespace LivingWorld.Testing
 
         private static void CourierView(string view)
         {
+            courierTooltip = null;
             if (!AutoTest.BridgeFiredForTour)
             {
                 nextFrame = () => CourierView(view);
@@ -245,7 +268,7 @@ namespace LivingWorld.Testing
             if (trader != null) people.AddRange(trader.GetLord().ownedPawns);
             CameraJumper.TryJumpAndSelect(body);
             Find.TickManager.DoSingleTick();
-            Dialog_MessageBox box = OpenCollection(body,trader);
+            Dialog_MessageBox box = OpenCollection(view,body,trader);
             if (view is "kin" or "quote")
             {
                 int funds = Demands.ColonySilver(map);
@@ -254,7 +277,7 @@ namespace LivingWorld.Testing
                 if (Couriers.For(r.id) != null || Demands.ColonySilver(map) != funds || !body.Spawned)
                     throw new InvalidOperationException("Decline changed the booking");
                 Find.TickManager.DoSingleTick();
-                var quote = OpenCollection(body,trader);
+                var quote = OpenCollection(view,body,trader);
                 TimeCourierView(view, () => quote.text.ToString(), () => CourierOffers.Commands(body).OfType<Command_Action>()
                     .Single(g => g.defaultLabel == Couriers.Text(view == "kin" ? "Kin" : "Hire")).Desc);
                 return;

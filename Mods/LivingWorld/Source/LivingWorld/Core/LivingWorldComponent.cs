@@ -108,6 +108,14 @@ namespace LivingWorld
         /// <summary>A history of this game aborted half way: the per-game marker of the session-wide
         /// <see cref="WorldHistory.Failed"/> static, saved so a loaded game keeps blocking its own partial history.</summary>
         public bool historyFailed;
+        /// <summary>The one-time first-run orientation letter was sent for this world (additive key, default false).</summary>
+        public bool firstRunLetterSent;
+        /// <summary>This component was made for a new world, not loaded from a save (not saved): the first-run letter
+        /// goes only to a new world, never to a loaded one whose history still has to run.</summary>
+        [Unsaved] internal bool bornNew;
+        /// <summary>The conflict set the player acknowledged (a normalized, sorted join of the conflict tokens, never a
+        /// hash - string.GetHashCode differs per process); null when nothing was acknowledged yet.</summary>
+        public string conflictAck;
 
         // Derived indexes (not saved).
         private readonly Dictionary<int, FactionState> stateById = new Dictionary<int, FactionState>();
@@ -133,6 +141,7 @@ namespace LivingWorld
             Instance = this;
             // A new world (new game or load): nothing from the previous one may leak through statics.
             SimClock.Reset();
+            WorldHistory.ForgetReplay();
             Invitations.ResetStatics();
             HospitalityCompat.ResetInvitationStatics();
             WorldParty.All.Clear();
@@ -141,11 +150,14 @@ namespace LivingWorld
             Bridge.PreferredVisitSource.Clear();
             Bridge.PendingVisitOrigin.Clear();
             Diplomacy.ResetStatics();
+            WarTitles.ResetStatics();
             Figures.ResetCache();
             Neighbourhood.Reset();
             Territory.Reset();
             WorldOverlay.Reset();
             Roads.Reset();
+            CompRoadBuilder.ResetDepartureAnnouncement();
+            RaidMorale.Reset();
             TradePlanner.Reset();
             Expansion.ResetStatics();
             PartyBudget.ResetStatics();
@@ -186,7 +198,10 @@ namespace LivingWorld
             LWLog.Warning(reason);
             LongEventHandler.ExecuteWhenFinished(() =>
             {
-                if (Instance == this) Messages.Message(reason, MessageTypeDefOf.CautionInput, historical: false);
+                if (Instance != this) return;
+                string label = "LW_WorldPausedLabel".Translate();
+                // The letter of an earlier load may still wait on the stack.
+                if (!Find.LetterStack.LettersListForReading.Exists(l => l.Label.Resolve() == label)) Find.LetterStack.ReceiveLetter(label, reason, LetterDefOf.NegativeEvent);
             });
         }
 
@@ -202,9 +217,11 @@ namespace LivingWorld
         public override void FinalizeInit(bool fromLoad)
         {
             Instance = this;
+            bornNew = !fromLoad;
             // The abort marker is per game: clear the session static on every game init, so loading any other save
             // after one abort does not inherit the blocked simulation.
             WorldHistory.ResetFailed();
+            HookGuard.NewGame();
             // FillComponents can add LW to a save that never scribed a component. Validate
             // its external references at the same point as a component loaded from XML.
             if (fromLoad && !idValidationPending && Scribe.mode == LoadSaveMode.LoadingVars)
@@ -220,6 +237,8 @@ namespace LivingWorld
             {
                 // This runs before PostLoadInit. Paused and prepared worlds can show the Chronicle before the first tick.
                 RepairFactionStates();
+                // A load can carry contexts whose lord vanished while the RemoveLord hook stayed silent: settle them on the first tick.
+                sweepAfterLoad = true;
                 Testing.AutoTest.Notify_Loaded();
                 if (!LivingWorldStartup.SimulationReady)
                     LongEventHandler.ExecuteWhenFinished(() =>
@@ -233,6 +252,7 @@ namespace LivingWorld
         }
 
         [Unsaved] private bool indexesBuilt;
+        [Unsaved] private bool sweepAfterLoad;
 
         internal static readonly bool TestNoSim = System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1";
 
@@ -259,6 +279,12 @@ namespace LivingWorld
             // until the pump ends — a pre-day-0 change would desync it from the synchronous driver.
             if (SimClock.InHistory) return;
             if (WorldHistory.Failed || historyFailed) return; // an aborted history left the world half generated: never simulate it (the per-game marker survives a load)
+            if (sweepAfterLoad)
+            {
+                sweepAfterLoad = false;
+                Bridge.SweepOrphanedContexts();
+            }
+            HookGuard.Tick(this, ticks);
             Couriers.Tick(this);
             RoadContracts.TickCheck(this); // a link the player laid for an open road contract is judged at once
             if (ticks % 250 == 0) Tributaries.TickSafe(this); // yielded towns whose maps are gone, and the held ones' identity
@@ -266,6 +292,7 @@ namespace LivingWorld
             if (Territory.PlayerHomesChanged()) Territory.Rebuild(this); // a colony landed, left or moved
             if (!SimClock.InHistory)
             {
+                Bridge.SweepOrphanedContexts();
                 Invitations.HourlyTick(this);
                 VisitorStories.HourlyTick(this);
                 Abroad.HourlyTick(this);
@@ -278,24 +305,57 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>A new game: generate the world's past first (an old save gets none). Developer mode (and the history / history-long test plans) may run up to <see cref="WorldHistory.MaxYears"/> years; ordinary worlds stop at <see cref="WorldHistory.NormalHistoryYears"/> and keep a larger stored value dormant.</summary>
-        private void StartHistory(int ticks)
+        /// <summary>A new game: generate the world's past first, developer mode up to <see cref="WorldHistory.MaxYears"/> years.</summary>
+        private bool StartHistory(int ticks) => StartHistory(ticks, liveTickFallback: false);
+
+        /// <summary>The pre-landing path: the history started from the site page.</summary>
+        internal bool StartHistoryForLanding() => StartHistory(Find.TickManager.TicksGame, liveTickFallback: true);
+
+        private bool StartHistory(int ticks, bool liveTickFallback)
         {
-            historyDone = true;
+            bool foreignLandingPage = !liveTickFallback && bornNew && !historyDone && !WorldHistory.Landed
+                && SimClock.LandingBase == null && LivingWorldMod.Settings.historyBeforeLanding
+                && LivingWorldMod.Settings.historyYears > 0;
+            if (foreignLandingPage)
+            {
+                string outcome = ticks > GenDate.TicksPerDay || lastDailyTick >= 0 ? "no history" : "history after the landing";
+                LWLog.Message($"[LivingWorld:prelanding] the landing page was not the game's own; {outcome}");
+            }
+            WorldHistory.ClearBeginRefusedUnsafe(); // the session-wide refusal marker belongs to this game's attempt alone
+            historyDone = true; // set either way: no caller may retry this game
             bool dev = Prefs.DevMode || (Testing.AutoTest.Active && Testing.AutoTest.Plan is "history" or "history-long");
             int stored = LivingWorldMod.Settings.historyYears;
             int years = WorldHistory.EffectiveHistoryYears(stored, dev);
             if (!dev && stored > years) LWLog.Message($"history limited to {years} years for this new world (developer mode reaches {WorldHistory.MaxYears}); the stored {stored} stays dormant");
-            if (years <= 0 || ticks > GenDate.TicksPerDay || lastDailyTick >= 0) return;
+            if (ticks > GenDate.TicksPerDay || lastDailyTick >= 0) return false; // a loaded or late-joining save gets no history
+            if (years <= 0)
+            {
+                ChoiceLetter_FirstRun.SendOnce(this); // no history years: the letter only, the world stays as generated
+                return false;
+            }
             // LW_CHUNK_PHASE=sync runs the synchronous path for the equivalence checks (chunked is the default; the
             // autotest harness never ticks while the chunked generator runs).
-            if (Testing.HistoryChunkChecks.ForceSync) WorldHistory.Generate(this, years);
-            else WorldHistory.GenerateChunked(this, years);
+            // On a colony's first tick too the past runs on the fixed clock: the landing's season would decide the first harvests. LandingSettle dates it afterwards.
+            if (!liveTickFallback) SimClock.HoldLandingBase();
+            bool started = false;
+            try
+            {
+                started = Testing.HistoryChunkChecks.ForceSync ? WorldHistory.Generate(this, years) : WorldHistory.GenerateChunked(this, years);
+            }
+            finally
+            {
+                if (!started && !liveTickFallback) SimClock.LeaveLandingBase(0); // also when the start threw
+            }
+            // The driver armed nothing and decided nothing: hand historyDone back so the first-live-tick fallback can start it.
+            if (!started && liveTickFallback && !WorldHistory.BeginRefusedUnsafe && !WorldHistory.Running && !WorldHistory.Failed) historyDone = false;
+            return started;
         }
 
         /// <summary>One simulated day for the whole world.</summary>
         [Unsaved] private readonly double[] sectionMs = new double[11];
         private static readonly string[] SectionNames = { "index", "territory", "economy", "trade", "expand", "shocks", "diplomacy", "military", "rest", "roads", "dlc" };
+        /// <summary>The parts of the "rest" section in the last daily step, in call order (history days skip most of them).</summary>
+        [Unsaved] private readonly List<(string name, double ms)> restParts = new List<(string name, double ms)>();
         /// <summary>Time spent in the DLC parts today (their daily steps, plus the effects they have in other systems: unrest, pair drift, deliveries), a sub-total also counted in the section that calls them (printed only while a DLC part is on).</summary>
         [Unsaved] private readonly Stopwatch dlcWatch = new Stopwatch();
         /// <summary>Wall-clock cost of the DLC parts in the last daily step (ms).</summary>
@@ -308,12 +368,42 @@ namespace LivingWorld
             last = now;
         }
 
+        private void MarkRest(Stopwatch sw, string part, ref double last)
+        {
+            double now = sw.Elapsed.TotalMilliseconds;
+            restParts.Add((part, now - last));
+            last = now;
+        }
+
+        /// <summary>One part of the day. Live, a part that fails is logged once a day and the others go on; in the generated history the error still stops the run.</summary>
+        internal static void RunStep(string name, Action step, bool history, int day)
+        {
+            if (history)
+            {
+                step();
+                return;
+            }
+            try { step(); }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce($"the daily step {name} failed, the rest of the day goes on: {e}",
+                    Gen.HashCombineInt(Gen.HashCombineInt(0x4c570e05, GenText.StableStringHash(name)), day));
+            }
+        }
+
         public void DailyStep()
         {
             if (!CanAllocate || !LivingWorldStartup.SimulationReady) return;
+            bool history = SimClock.InHistory;
+            int day = GenDate.DaysPassed;
+            void Run(string name, Action step) => RunStep(name, step, history, day);
+            bool diagnose = Testing.AutoTest.Active && !SimClock.InHistory;
+            TimeSpan jitBefore = diagnose ? System.Runtime.JitInfo.GetCompilationTime(currentThread: true) : default;
+            TimeSpan gcBefore = diagnose ? GC.GetTotalPauseDuration() : default;
             var sw = Stopwatch.StartNew();
             double last = 0;
             dlcWatch.Reset();
+            restParts.Clear();
             LivingWorldSettings settings = LivingWorldMod.Settings;
             float pace = settings.pace;
             RebuildIndexes(seedMissing: true);
@@ -324,75 +414,129 @@ namespace LivingWorld
             Mark(sw, 1, ref last);
             if (settings.simulateEconomy)
             {
+                // One town or people with broken data (another mod's, say) must not end the day of all the others.
                 foreach (CompSettlementLife s in activeSettlements)
-                {
-                    FactionState fs = StateFor(s.Settlement.Faction);
-                    int tierChange = SettlementEconomy.DailyStep(s, fs, pace, AtWar(fs));
-                    Narrative.SettlementDay(s, tierChange);
-                }
+                    try
+                    {
+                        FactionState fs = StateFor(s.Settlement.Faction);
+                        int tierChange = SettlementEconomy.DailyStep(s, fs, pace, AtWar(fs));
+                        Narrative.SettlementDay(s, tierChange);
+                    }
+                    catch (Exception e)
+                    {
+                        LWLog.ErrorOnce($"the day of the town {s.parent?.LabelCap} failed, the others go on: {e}", Gen.HashCombineInt(0x4c570e01, s.parent?.ID ?? 0));
+                    }
                 foreach (FactionState fs in factionStates)
-                    if (fs.faction != null) FactionEconomy.DailyStep(fs, pace);
-                KnowHow.DailyStep(this, pace);
+                    try
+                    {
+                        if (fs.faction != null) FactionEconomy.DailyStep(fs, pace);
+                    }
+                    catch (Exception e)
+                    {
+                        LWLog.ErrorOnce($"the economy of {fs.faction?.Name} failed today, the others go on: {e}", Gen.HashCombineInt(0x4c570e02, fs.factionId));
+                    }
+                Run("know-how", () => KnowHow.DailyStep(this, pace));
                 Mark(sw, 2, ref last);
-                Trade.DailyStep(this, pace);
-                NpcVisits.DailyStep(this, pace);
+                Run("trade", () => Trade.DailyStep(this, pace));
+                Run("npc visits", () => NpcVisits.DailyStep(this, pace));
                 dlcWatch.Start();
-                Faiths.DailyStep(this, pace);
-                Peoples.DailyStep(this, pace);
+                Run("faiths", () => Faiths.DailyStep(this, pace));
+                Run("peoples", () => Peoples.DailyStep(this, pace));
                 dlcWatch.Stop();
                 Mark(sw, 3, ref last);
-                Expansion.DailyStep(this, pace);
+                Run("expansion", () => Expansion.DailyStep(this, pace));
                 Mark(sw, 4, ref last);
-                Shocks.DailyStep(this, pace);
+                Run("shocks", () => Shocks.DailyStep(this, pace));
                 Mark(sw, 5, ref last);
             }
-            Roads.DailyStep(this, pace);
+            Run("roads", () => Roads.DailyStep(this, pace));
             Mark(sw, 9, ref last);
-            Diplomacy.DailyStep(this, pace);
+            Run("diplomacy", () => Diplomacy.DailyStep(this, pace));
             Mark(sw, 6, ref last);
-            Military.DailyStep(this, pace);
+            Run("military", () => Military.DailyStep(this, pace));
             Mark(sw, 7, ref last);
-            Rebellion.DailyStep(this, pace);
+            double restLast = last;
+            Run("rebellion", () => Rebellion.DailyStep(this, pace));
+            MarkRest(sw, "rebellion", ref restLast);
             if (!SimClock.InHistory) Tributaries.DailyStepSafe(this, pace); // tribute accrues and is paid, a held town may rise (game time only)
-            if (!SimClock.InHistory) WorldOverlay.Notify_DayDone(this);
-            PruneWars();
+            MarkRest(sw, "tributaries", ref restLast);
+            if (!SimClock.InHistory) Run("overlay", () => WorldOverlay.Notify_DayDone(this));
+            MarkRest(sw, "overlay", ref restLast);
+            Run("wars", PruneWars);
+            MarkRest(sw, "wars", ref restLast);
             // By index: a contested succession can create a rebel faction (and its state) during this loop.
             for (int i = 0; i < factionStates.Count; i++)
-                if (factionStates[i].faction != null) Narrative.FactionDay(factionStates[i]);
-            KnowHow.ProcessSplits(this);
-            Renewal.DailyStep(this);
+                try
+                {
+                    if (factionStates[i].faction != null) Narrative.FactionDay(factionStates[i]);
+                }
+                catch (Exception e)
+                {
+                    LWLog.ErrorOnce($"the day of the ruler of {factionStates[i].faction?.Name} failed, the others go on: {e}", Gen.HashCombineInt(0x4c570e03, factionStates[i].factionId));
+                }
+            MarkRest(sw, "rulers", ref restLast);
+            Run("splits", () => KnowHow.ProcessSplits(this));
+            MarkRest(sw, "splits", ref restLast);
+            Run("renewal", () => Renewal.DailyStep(this));
+            MarkRest(sw, "renewal", ref restLast);
             if (!SimClock.InHistory)
             {
-                Revenge.DailyCheck(this);
-                Feuds.DailyCheck(this);
-                Careers.DailyCheck(this);
-                AidRequests.DailyCheck(this);
-                ArmsTrade.DailyStep(this, pace);
-                Refugees.DailyCheck(this);
-                Demands.DailyCheck(this);
-                Prisoners.DailyCheck(this);
-                Bounties.DailyCheck(this);
-                WarDead.DailyCheck(this);
-                Commissions.DailyCheck(this);
-                PurchaseOrders.DailyCheck(this);
-                RoadContracts.DailyCheck(this);
-                Sieges.DailyCheck(this);
-                Neighbours.DailyCheck(this);
-                PruneContexts();
-                HiredBands.Prune(this);
-                chronicle.DigestTick();
-                Camps.DailyStep(this); // last: its rolls sit in their own scope, so nothing before it shifts
+                Run("revenge", () => Revenge.DailyCheck(this));
+                MarkRest(sw, "revenge", ref restLast);
+                Run("feuds", () => Feuds.DailyCheck(this));
+                MarkRest(sw, "feuds", ref restLast);
+                Run("careers", () => Careers.DailyCheck(this));
+                MarkRest(sw, "careers", ref restLast);
+                Run("aid", () => AidRequests.DailyCheck(this));
+                MarkRest(sw, "aid", ref restLast);
+                Run("arms", () => ArmsTrade.DailyStep(this, pace));
+                MarkRest(sw, "arms", ref restLast);
+                Run("refugees", () => Refugees.DailyCheck(this));
+                MarkRest(sw, "refugees", ref restLast);
+                Run("demands", () => Demands.DailyCheck(this));
+                MarkRest(sw, "demands", ref restLast);
+                Run("prisoners", () => Prisoners.DailyCheck(this));
+                MarkRest(sw, "prisoners", ref restLast);
+                Run("bounties", () => Bounties.DailyCheck(this));
+                MarkRest(sw, "bounties", ref restLast);
+                Run("wardead", () => WarDead.DailyCheck(this));
+                MarkRest(sw, "wardead", ref restLast);
+                Run("commissions", () => Commissions.DailyCheck(this));
+                MarkRest(sw, "commissions", ref restLast);
+                Run("purchases", () => PurchaseOrders.DailyCheck(this));
+                MarkRest(sw, "purchases", ref restLast);
+                Run("contracts", () => RoadContracts.DailyCheck(this));
+                MarkRest(sw, "contracts", ref restLast);
+                Run("sieges", () => Sieges.DailyCheck(this));
+                MarkRest(sw, "sieges", ref restLast);
+                Run("neighbours", () => Neighbours.DailyCheck(this));
+                MarkRest(sw, "neighbours", ref restLast);
+                Run("contexts", PruneContexts);
+                MarkRest(sw, "contexts", ref restLast);
+                Run("hired", () => HiredBands.Prune(this));
+                MarkRest(sw, "hired", ref restLast);
+                Run("digest", () => chronicle.DigestTick());
+                MarkRest(sw, "digest", ref restLast);
+                Run("camps", () => Camps.DailyStep(this)); // last: its rolls sit in their own scope, so nothing before it shifts
+                MarkRest(sw, "camps", ref restLast);
             }
             Mark(sw, 8, ref last);
             lastDailyMs = sw.Elapsed.TotalMilliseconds;
+            double jitMs = diagnose ? (System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jitBefore).TotalMilliseconds : 0;
+            double gcMs = diagnose ? (GC.GetTotalPauseDuration() - gcBefore).TotalMilliseconds : 0;
             lastDlcMs = dlcWatch.Elapsed.TotalMilliseconds + Faiths.TakeEffectMs() + Peoples.TakeEffectMs();
             sectionMs[10] = lastDlcMs;
             if (!SimClock.InHistory) PerfLog.Notify_Day(this);
-            if (lastDailyMs > 15 && Testing.AutoTest.Active && !SimClock.InHistory)
+            if (lastDailyMs > 15 && diagnose)
             {
                 var parts = new System.Text.StringBuilder();
                 int shown = Dlc.Any ? sectionMs.Length : sectionMs.Length - 1; // the dlc sub-total only while a DLC part is on
                 for (int i = 0; i < shown; i++) parts.Append($" {SectionNames[i]}={sectionMs[i]:F1}");
+                // Sub-totals: what is in rest, then code compiled on first use and collector pauses, wherever in the step they fell.
+                parts.Append(" | rest:");
+                foreach ((string name, double ms) in restParts)
+                    if (ms >= 0.1) parts.Append($" {name}={ms:F1}");
+                parts.Append($" | jit={jitMs:F1} gc={gcMs:F1}");
                 LWLog.Message($"slow daily step {lastDailyMs:F1} ms:{parts}");
             }
         }
@@ -551,6 +695,7 @@ namespace LivingWorld
             // durable frontier state, and frontier parties live and die with their rows.
             if (lw_frontierExpeditions != null) Frontier.ResolveOutstanding(this); // an OFF world loaded with outstanding expeditions resolves them now
             Figures.RepairLoadedLinks(this);
+            Rulers.RepairMissingLeaders(this);
             Roads.ReconcileClaims(roadState);
             Revenge.ReconcileTruces(this);
         }
@@ -659,6 +804,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref lastDailyTick, "lastDailyTick", -1);
             Scribe_Values.Look(ref historyDone, "historyDone");
             Scribe_Values.Look(ref historyFailed, "historyFailed");
+            Scribe_Values.Look(ref firstRunLetterSent, "lw_firstRunLetterSent");
+            Scribe_Values.Look(ref conflictAck, "lw_conflictAck");
             Scribe_Collections.Look(ref factionStates, "factionStates", LookMode.Deep);
             Scribe_Collections.Look(ref displacedFactionStates, "lw_displacedFactionStates", LookMode.Deep);
             // This list was added with shared claims and is always written, even empty; preserve its absence across

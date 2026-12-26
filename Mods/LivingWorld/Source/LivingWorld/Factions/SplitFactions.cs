@@ -26,7 +26,15 @@ namespace LivingWorld
             new Color32(0x26, 0xD5, 0x44, 255), new Color32(0xEF, 0xB9, 0x3B, 255),
             new Color32(0xB6, 0x6B, 0xDF, 255), new Color32(0x68, 0xD5, 0xE1, 255)
         };
-        private const float ContrastSquared = 0.35f * 0.35f;
+        // Only for a world whose living peoples already wear the six.
+        private static readonly Color[] spares =
+        {
+            new Color32(0x53, 0x45, 0x99, 255), new Color32(0x83, 0x99, 0x17, 255),
+            new Color32(0x8A, 0xFF, 0x73, 255), new Color32(0xBF, 0x1D, 0x89, 255),
+            new Color32(0x6E, 0x26, 0xFF, 255), new Color32(0xFF, 0x73, 0xA2, 255),
+            new Color32(0x5C, 0x99, 0x70, 255), new Color32(0xFF, 0xFF, 0x73, 255)
+        };
+        private const float ContrastSquared = 0.35f * 0.35f, CrowdedSquared = 0.2f * 0.2f;
 
         private static float DistanceSquared(Color a, Color b)
         {
@@ -39,13 +47,21 @@ namespace LivingWorld
 
         internal static Color ChooseColor(Faction child, Faction parent, Faction fallen = null)
         {
-            int start = (int)(Mix(child.loadID) % (uint)palette.Length);
             float best = -1f;
             Color result = default;
-            for (int i = 0; i < palette.Length; i++)
+            Pick(palette, child, parent, fallen, ref best, ref result);
+            if (best <= CrowdedSquared) Pick(spares, child, parent, fallen, ref best, ref result);
+            return result;
+        }
+
+        /// <summary>The swatch farthest from every other living people's colour, when it is farther than <paramref name="best"/>.</summary>
+        private static void Pick(Color[] swatches, Faction child, Faction parent, Faction fallen, ref float best, ref Color result)
+        {
+            int start = (int)(Mix(child.loadID) % (uint)swatches.Length);
+            for (int i = 0; i < swatches.Length; i++)
             {
-                Color swatch = palette[(start + i) % palette.Length];
-                // The first three are pairwise over 0.70 apart. Two references cannot exclude all three.
+                Color swatch = swatches[(start + i) % swatches.Length];
+                // The palette's first three are pairwise over 0.70 apart. Two references cannot exclude all three.
                 if (DistanceSquared(swatch, parent.Color) <= ContrastSquared ||
                     fallen != null && DistanceSquared(swatch, fallen.Color) <= ContrastSquared) continue;
                 float nearest = float.PositiveInfinity;
@@ -59,7 +75,6 @@ namespace LivingWorld
                 best = nearest;
                 result = swatch;
             }
-            return result;
         }
 
         private sealed class Birth

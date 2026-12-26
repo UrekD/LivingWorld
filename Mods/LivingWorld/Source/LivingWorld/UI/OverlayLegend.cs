@@ -25,6 +25,8 @@ namespace LivingWorld
         private static readonly Color DiamondOutline = new Color(0.85f, 0.85f, 0.85f, 0.9f);
 
         private static bool built;
+        /// <summary>A new world: its day and counters can equal those of the last one, so the text is written again.</summary>
+        internal static void Forget() => built = false;
         private static WorldOverlayMode cachedMode;
         private static CommodityDef cachedCommodity;
         private static int cachedDay, cachedExtra;
@@ -38,6 +40,25 @@ namespace LivingWorld
         /// <summary>What a swatch is drawn as (all boxes, no glyphs): the heatmap bands are squares, the war fronts legend tells its items apart by shape as well as colour.</summary>
         private enum Swatch { Square, Strip, Line, Diamond, Ribbon }
         private static readonly List<float> nameWidths = new List<float>();
+
+        // The marks hint: one row of the current style's own mark glyphs and their words, in the two modes the
+        // swatch legend never shows; composed once per language, like the swatch rows.
+        private const float HintHeight = 20f, HintGlyph = 14f, HintClose = 14f;
+        private static bool hintBuilt;
+        private static LoadedLanguage hintLanguage;
+        private static readonly List<string> hintRows = new List<string>();
+        private static readonly List<float> hintWordWidths = new List<float>();
+        private static string hintTip;
+        private static float hintWidth = MinWidth;
+        private static bool hintDismissed; // the x hides the strip for this session only
+        private static Texture2D hintAtlas;
+        internal static bool MarksHintDrawn;
+        internal static WorldOverlayMode MarksHintMode;
+        /// <summary>The style the last probe evaluated (tests pin a mode/style pair).</summary>
+        internal static RelationMarkStyle MarksHintStyle;
+        internal static IReadOnlyList<string> MarksHintRows => hintRows;
+        // The mark atlas cells per style (Badges, Signs, Underlines), mirroring RelationMarks' private Cells.
+        internal static readonly (int Friendly, int Enemy)[] MarkCells = { (0, 1), (2, 1), (4, 5) };
 
         /// <summary>The legend shows for this mode: it needs one, this build draws it, and nothing stands in its way.</summary>
         internal static bool Shown(WorldOverlayMode mode) =>
@@ -421,6 +442,104 @@ namespace LivingWorld
             shapes.Add(shape);
             colours.Add(SwatchColour(fill)); // solid, but the colour the wash gives over land
         }
+
+        /// <summary>The marks hint stands in for the legend in the two modes it never shows: while marks are on and
+        /// marked groups are on the screen.</summary>
+        internal static void DrawMarksHintIfShown(WorldOverlayMode mode)
+        {
+            RelationMarkStyle style = RelationMarks.Style;
+            MarksHintStyle = style;
+            // RelationMarks.Marks counts the last repaint pass's marks, and a mark is drawn only on screen.
+            MarksHintDrawn = !hintDismissed && style != RelationMarkStyle.Off && RelationMarks.Marks > 0
+                && WorldRendererUtility.WorldSelected && !Find.UIRoot.screenshotMode.FiltersCurrentEvent
+                && Find.WorldCamera.gameObject.activeInHierarchy;
+            MarksHintMode = MarksHintDrawn ? mode : WorldOverlayMode.Off;
+            MarksHintInput();
+            if (MarksHintDrawn) DrawMarksHint(style);
+        }
+
+        internal static void MarksHintInput()
+        {
+            var e = Event.current;
+            if (e.type != EventType.MouseDown || e.button != 0 || hintDismissed || !MarksHintDrawn) return;
+            if (HintCloseRect(HintRect()).Contains(e.mousePosition) && !BoxCovered(e.mousePosition))
+            {
+                hintDismissed = true;
+                e.Use();
+            }
+        }
+
+        /// <summary>The x's painted rect (tests press it).</summary>
+        internal static Rect MarksHintClose => HintCloseRect(HintRect());
+
+        // Test hook: the headless GUI backend drops synthetic presses aimed at world HUD widgets, so the tour
+        // drives the strip's own handler with a real Unity event.
+        internal static void MarksHintResetSession() => hintDismissed = false;
+
+        private static Rect HintRect()
+        {
+            ColonistBar bar = Find.ColonistBar;
+            float top = TopFor(Prefs.DevMode, bar?.DrawLocs, bar?.Size ?? Vector2.zero, bar?.Scale ?? 1f);
+            LivingWorldSettings s = LivingWorldMod.Stored;
+            return ClampToScreen(new Rect((UI.screenWidth - hintWidth) / 2f + s.boxDX, top + s.boxDY, hintWidth, HintHeight));
+        }
+
+        private static Rect HintCloseRect(Rect box) => new Rect(box.xMax - HintClose - 3f, box.center.y - HintClose / 2f, HintClose, HintClose);
+
+        // The same atlas RelationMarks draws its marks from.
+        internal static Texture2D MarkAtlas() => hintAtlas ??= ContentFinder<Texture2D>.Get("LivingWorld/UI/RelationMarks", reportFailure: true);
+
+        private static void BuildMarksHint()
+        {
+            hintRows.Clear();
+            hintWordWidths.Clear();
+            hintRows.Add("LW_Movement_Key_MarkFriendly".Translate().Resolve());
+            hintRows.Add("LW_Movement_Key_MarkEnemy".Translate().Resolve());
+            hintTip = "LW_Overlay_MarksHintTip".Translate().Resolve();
+            var font = Text.Font;
+            try
+            {
+                Text.Font = GameFont.Tiny;
+                for (int i = 0; i < hintRows.Count; i++) hintWordWidths.Add(Mathf.Ceil(Text.CalcSize(hintRows[i]).x));
+                hintWidth = Mathf.Min(Pad * 2f + (HintGlyph + Gap) * 2f + Gap * 4f + HintClose + 3f
+                    + hintWordWidths[0] + hintWordWidths[1], UI.screenWidth);
+            }
+            finally { Text.Font = font; }
+            hintLanguage = LanguageDatabase.activeLanguage;
+            hintBuilt = true;
+        }
+
+        private static void DrawMarksHint(RelationMarkStyle style)
+        {
+            if (!hintBuilt || !ReferenceEquals(hintLanguage, LanguageDatabase.activeLanguage)) BuildMarksHint();
+            Rect box = HintRect();
+            Widgets.DrawBoxSolid(box, new Color(0.08f, 0.08f, 0.08f, 0.75f));
+            Widgets.DrawBox(box);
+            TooltipHandler.TipRegion(box, hintTip);
+            var old = (Text.Font, Text.Anchor);
+            try
+            {
+                Text.Font = GameFont.Tiny;
+                Text.Anchor = TextAnchor.MiddleLeft;
+                var cells = MarkCells[(int)style];
+                Texture2D tex = MarkAtlas();
+                float x = box.x + Pad, gy = box.center.y - HintGlyph / 2f;
+                for (int i = 0; i < hintRows.Count; i++)
+                {
+                    if (tex != null)
+                        GUI.DrawTextureWithTexCoords(new Rect(x, gy, HintGlyph, HintGlyph), tex,
+                            RelationMarks.CellRect(i == 0 ? cells.Friendly : cells.Enemy));
+                    Widgets.Label(new Rect(x + HintGlyph + Gap, box.y, hintWordWidths[i], HintHeight), hintRows[i]);
+                    x += HintGlyph + Gap + hintWordWidths[i];
+                    x += i == 0 ? Gap * 2f : Gap;
+                }
+                Rect close = HintCloseRect(box);
+                Widgets.DrawBoxSolid(close, new Color(.3f, .4f, .48f, close.Contains(Event.current.mousePosition) ? .7f : .35f));
+                Text.Anchor = TextAnchor.MiddleCenter;
+                Widgets.Label(close, "×");
+            }
+            finally { (Text.Font, Text.Anchor) = old; }
+        }
     }
 
     [HarmonyPatch(typeof(WorldInterface), nameof(WorldInterface.WorldInterfaceOnGUI))]
@@ -431,12 +550,20 @@ namespace LivingWorld
             if (Current.ProgramState != ProgramState.Playing) return;
             try
             {
+                OverlayLegend.MarksHintDrawn = false;
                 WorldOverlayMode mode = WorldOverlay.Mode;
                 // World.Render stops on a colony map, but the world GUI still runs.
                 // Observe permission loss there even when no sample will be taken.
                 if (mode == WorldOverlayMode.Movement && !WorldDrawLayer_LWMovement.ViewActive)
                 {
                     WorldDrawLayer_LWMovement.ForCurrentWorld()?.Snapshot.ReadGate(null, false);
+                    return;
+                }
+                // The swatch legend never shows in these two modes; while marks are on the hint strip stands in.
+                if (mode is WorldOverlayMode.Off or WorldOverlayMode.Borders)
+                {
+                    OverlayLegend.DrawMarksHintIfShown(mode);
+                    OverlayLegend.CancelBoxDrag(); // a drag whose legend is gone ends here
                     return;
                 }
                 if (!WorldRendererUtility.WorldSelected || !OverlayLegend.Visible(mode) ||
@@ -463,7 +590,8 @@ namespace LivingWorld
         private const float Line = 23f;
         // v0.5: the drag handle (the title row), the resize grip (the bottom-right corner) and the size bounds.
         private const float GripSize = 14f, MinWidth = 170f;
-        private readonly record struct Item(string Text, MovementKind Kind, int Index, bool Debug, bool Header, bool Jump, bool Icon = false, bool Group = false, bool Cycle = false);
+        // Mark: which mark glyph the row paints (1 friendly, 2 enemy); 0 leaves the row to its kind's icon.
+        private readonly record struct Item(string Text, MovementKind Kind, int Index, bool Debug, bool Header, bool Jump, bool Icon = false, bool Group = false, bool Cycle = false, int Mark = 0);
         private readonly List<Item> items = new();
         private readonly List<string> tooltips = new();
         private readonly List<(Rect Box, Item Row, MovementClick Click)> hits = new();
@@ -471,7 +599,7 @@ namespace LivingWorld
         private readonly Dictionary<(MovementKind, int), string> headers = new();
         private readonly Dictionary<MovementEntry, string[]> details = new();
         private LoadedLanguage language;
-        private string title, toggle, hint, key, empty, jump, debugJump, source;
+        private string title, toggle, hint, key, empty, jump, debugJump, source, keyToggle, keyToggleCollapsed, keyToggleExpanded;
         private MovementKind? expanded;
         private bool dev;
         // A13: collapse is offered only for measured clipping, never saved, and cleared by every Reset.
@@ -500,6 +628,10 @@ namespace LivingWorld
         private int anchoredCount;
         // v0.5 N12: the relation-mark style the composition was built for; a change recomposes the key rows.
         private RelationMarkStyle composedMarks;
+        // The two-tier key: session-only, the title-row toggle reveals the rest of the key past the collapsed rows.
+        private bool keyExpanded;
+        // The rows the collapsed panel paints: every row above the key, then the two mark rows. Empty with no key.
+        private readonly List<int> collapsedIndex = new();
         private int limit;
         internal int Offset { get; private set; }
         internal int PaintedFrame { get; private set; } = -1;
@@ -507,6 +639,10 @@ namespace LivingWorld
         internal bool GestureActive => dragging || resizing;
         internal Rect Panel { get; private set; }
         internal Rect Toggle { get; private set; }
+        /// <summary>The key toggle's painted rect on the title row (tests press it); empty while no key is composed.</summary>
+        internal Rect KeyToggle { get; private set; }
+        /// <summary>Whether the title-row toggle stands open (tests read it).</summary>
+        internal bool KeyExpanded => keyExpanded;
         /// <summary>v0.5: the title row drags the panel; the corner grip resizes it. Last painted rects.</summary>
         internal Rect DragHandle { get; private set; }
         internal Rect ResizeGrip { get; private set; }
@@ -557,9 +693,11 @@ namespace LivingWorld
             expanded = null;
             collapsed = false;
             collapseButton = false;
+            keyExpanded = false;
             Offset = 0;
             hits.Clear();
             items.Clear();
+            collapsedIndex.Clear();
             details.Clear();
             VisibleRows.Clear();
             revision = PaintedFrame = -1;
@@ -570,7 +708,7 @@ namespace LivingWorld
             if (releaseCapture) { capturedButtons = 0; sawPhysicalButtons = 0; }
             EndGesture(); // A3/N5: a reset mid-gesture keeps what it moved — and only writes if it moved
             tooltips.Clear();
-            Panel = Toggle = default;
+            Panel = Toggle = KeyToggle = default;
             DragHandle = ResizeGrip = default;
         }
 
@@ -583,6 +721,9 @@ namespace LivingWorld
             toggle = Label("DebugToggle");
             hint = Label("DestinationHint");
             key = Label("DebugKey");
+            keyToggle = Label("KeyToggle");
+            keyToggleCollapsed = keyToggle + " +";
+            keyToggleExpanded = keyToggle + " −";
             empty = Label("Empty");
             jump = Label("Jump");
             debugJump = Tagged(jump);
@@ -619,6 +760,7 @@ namespace LivingWorld
         private void Compose(MovementOverlay snapshot)
         {
             items.Clear();
+            collapsedIndex.Clear();
             measuredWidth = -1f;
             revision = snapshot.Revision;
             selection = snapshot.SelectedIndex;
@@ -688,24 +830,32 @@ namespace LivingWorld
                 return;
             }
             // The single key (v0.4 4.1 M2): one section explaining the map's marks, composed from public state only.
-            void AddKey(string key, MovementKind icon = default, bool hasIcon = false, bool group = false) =>
-                items.Add(new(key.Translate().Resolve(), icon, -1, false, false, false, hasIcon, group));
-            // v0.5 relation markers: the v0.4 shape hints (the stopped-group square rings, the pennant and the rim
-            // hues) are retired with the public rings — RelationMarks' mark pair replaces them, so they are not composed.
+            // Everything above it (the group list) stays painted while the key is collapsed; the toggle keeps the
+            // two mark rows beside it and reveals the rest of the key in place.
+            for (int i = 0; i < items.Count; i++) collapsedIndex.Add(i);
+            void AddKey(string key, MovementKind icon = default, bool hasIcon = false, bool group = false, int mark = 0, bool keep = false)
+            {
+                items.Add(new(key.Translate().Resolve(), icon, -1, false, false, false, hasIcon, group, false, mark));
+                if (keep) collapsedIndex.Add(items.Count - 1);
+            }
             AddKey("LW_Movement_Key_GOrders", group: true);
             AddKey("LW_Movement_Key_OrderOut");
             AddKey("LW_Movement_Key_OrderIn");
+            // v0.5 relation markers: the v0.4 shape hints (the stopped-group square rings, the pennant and the rim
+            // hues) are retired with the public rings — RelationMarks' mark pair replaces them, so they are not composed.
+            // The mark pair carries the map's own glyphs, only while a style is on; the explanations follow.
+            if (composedMarks != RelationMarkStyle.Off)
+            {
+                AddKey("LW_Movement_Key_GRelations", group: true);
+                AddKey("LW_Movement_Key_MarkFriendly", mark: 1, keep: true);
+                AddKey("LW_Movement_Key_MarkFriendlyInfo");
+                AddKey("LW_Movement_Key_MarkEnemy", mark: 2, keep: true);
+                AddKey("LW_Movement_Key_MarkEnemyInfo");
+                AddKey("LW_Movement_Key_MarkUnknown");
+            }
             AddKey("LW_Movement_Key_GMarks", group: true);
             AddKey("LW_Movement_Key_Ribbon");
             AddKey("LW_Movement_Key_OldBattle");
-            AddKey("LW_Movement_Key_GRelations", group: true);
-            // v0.5 relation markers: the mark pair itself, only while a style is on.
-            if (composedMarks != RelationMarkStyle.Off)
-            {
-                AddKey("LW_Movement_Key_MarkFriendly");
-                AddKey("LW_Movement_Key_MarkEnemy");
-                AddKey("LW_Movement_Key_MarkUnknown");
-            }
             AddKey("LW_Movement_Key_Labels");
             AddKey("LW_Movement_Key_Scar");
             AddKey("LW_Movement_Key_Outpost");
@@ -856,7 +1006,7 @@ namespace LivingWorld
                 RowFits.Clear();
                 foreach (var item in items)
                 {
-                    float inset = item.Header || item.Jump || item.Icon ? 26 : 5;
+                    float inset = item.Header || item.Jump || item.Icon || item.Mark != 0 ? 26 : 5;
                     float room = width - 20f - inset - 14f;
                     float height = Text.CalcHeight(item.Text, room);
                     float rowH = Mathf.Max(Line, Mathf.Ceil(height));
@@ -892,6 +1042,8 @@ namespace LivingWorld
                 if (e.button == 0)
                 {
                     if (ResizeGrip.Contains(pos)) BeginGesture(true, pos, e.button);
+                    // The toggle wins over the drag handle: it lives inside the title row, and only while a key shows.
+                    else if (collapsedIndex.Count > 0 && KeyToggle.Contains(pos)) { keyExpanded = !keyExpanded; Offset = 0; }
                     else if (DragHandle.Contains(pos)) BeginGesture(false, pos, e.button);
                     else if (Prefs.DevMode && Toggle.Contains(pos)) snapshot.SetDebug(!snapshot.ShowDebug);
                     else if (collapseButton && collapseRect.Contains(pos)) { collapsed = !collapsed; Offset = 0; }
@@ -942,7 +1094,7 @@ namespace LivingWorld
             float availH = (userH > 0 ? userH : UI.screenHeight - top - bottom) - padding;
             int fixedRows = dev ? 3 : 2;
             float totalH = 0f;
-            foreach (float h in rowHeights) totalH += h;
+            for (int v = 0; v < VisualCount; v++) totalH += rowHeights[ItemAt(v)];
             // The collapse is offered only while the composed rows measurably exceed the reserved column, and a
             // collapse that no longer clips clears itself.
             collapseButton = totalH > availH - fixedRows * Line;
@@ -972,26 +1124,31 @@ namespace LivingWorld
             return collapsed ? 0 : Mathf.Min(itemCount, rowSpace);
         }
 
+        // The painted row order: the whole list expanded; the collapsed index otherwise. No key (debug list): all.
+        internal int VisualCount => keyExpanded || collapsedIndex.Count == 0 ? items.Count : collapsedIndex.Count;
+        internal int ItemAt(int v) => keyExpanded || collapsedIndex.Count == 0 ? v : collapsedIndex[v];
+
         /// <summary>The pixel walk: rows painted from Offset within budget; only an overflowing list scrolls, and
         /// the largest offset keeps every row from it to the end inside the budget.</summary>
         internal (int Visible, float PaintedH) PaintWindow(float budget)
         {
             int visible = 0;
             float paintedH = 0f;
+            int count = VisualCount;
             // Offset clamps before the walk, so the painted rows, the panel fit and the scrollbar read one window.
-            int last = items.Count;
+            int last = count;
             float tail = 0f;
-            while (last > 0 && tail + rowHeights[last - 1] <= budget) { tail += rowHeights[--last]; }
-            limit = items.Count > 0 ? Mathf.Min(last, items.Count - 1) : 0;
+            while (last > 0 && tail + rowHeights[ItemAt(last - 1)] <= budget) { tail += rowHeights[ItemAt(--last)]; }
+            limit = count > 0 ? Mathf.Min(last, count - 1) : 0;
             Offset = Mathf.Clamp(Offset, 0, limit);
             if (!collapsed)
-                for (int i = Offset; i < items.Count && paintedH + rowHeights[i] <= budget; i++)
+                for (int v = Offset; v < count && paintedH + rowHeights[ItemAt(v)] <= budget; v++)
                 {
-                    paintedH += rowHeights[i];
+                    paintedH += rowHeights[ItemAt(v)];
                     visible++;
                 }
             // One row shows even when it alone exceeds the budget, rather than an empty panel with only the collapse row.
-            if (!collapsed && visible == 0 && items.Count > 0) { visible = 1; paintedH = rowHeights[Offset]; }
+            if (!collapsed && visible == 0 && count > 0) { visible = 1; paintedH = rowHeights[ItemAt(Offset)]; }
             return (visible, paintedH);
         }
 
@@ -1002,6 +1159,8 @@ namespace LivingWorld
         {
             MovementKind.Bandits => PartyIcons.Bandits,
             MovementKind.WarBand or MovementKind.Siege => LWPartyDefOf.LW_WarBand?.Icon,
+            MovementKind.RaidingParty => LWPartyDefOf.LW_RaidingParty?.Icon ?? LWPartyDefOf.LW_WarBand?.Icon,
+            MovementKind.Raiders => LWPartyDefOf.LW_Raiders?.Icon ?? LWPartyDefOf.LW_WarBand?.Icon,
             MovementKind.Merchants => LWPartyDefOf.LW_Merchants?.Icon,
             MovementKind.Visitors or MovementKind.Travellers => LWPartyDefOf.LW_Visitors?.Icon,
             MovementKind.Envoy => LWPartyDefOf.LW_Envoy?.Icon,
@@ -1030,6 +1189,17 @@ namespace LivingWorld
                 Text.Font = GameFont.Small;
                 Widgets.Label(rect, title);
                 if (!repeat) VisibleRows.Add(title);
+                // The key toggle rides the title row's right edge; the rest of the row stays the drag handle.
+                if (collapsedIndex.Count == 0) KeyToggle = default;
+                else
+                {
+                    KeyToggle = new Rect(rect.xMax - 46f, rect.y + 2f, 42f, Line - 4f);
+                    Widgets.DrawBoxSolid(KeyToggle, new Color(.3f, .4f, .48f, KeyToggle.Contains(Event.current.mousePosition) ? .7f : .35f));
+                    Text.Font = GameFont.Tiny;
+                    Text.Anchor = TextAnchor.MiddleCenter;
+                    Widgets.Label(KeyToggle, keyExpanded ? keyToggleExpanded : keyToggleCollapsed);
+                    Text.Anchor = TextAnchor.MiddleLeft;
+                }
                 Text.Font = GameFont.Tiny;
                 rect.y += Line;
                 Widgets.Label(rect, hint);
@@ -1053,8 +1223,9 @@ namespace LivingWorld
                 }
                 float start = rect.y;
                 Text.WordWrap = true; // only the item rows wrap; the fixed rows above stay single-line
-                for (int i = Offset; i < Offset + visible; i++)
+                for (int v = Offset; v < Offset + visible; v++)
                 {
+                    int i = ItemAt(v);
                     var item = items[i];
                     float rowH = rowHeights[i];
                     rect.height = rowH;
@@ -1067,7 +1238,15 @@ namespace LivingWorld
                     }
                     bool hover = rect.Contains(Event.current.mousePosition);
                     if (item.Header || item.Group || item.Cycle || (item.Jump && hover)) Widgets.DrawBoxSolid(rect, new Color(.3f, .4f, .48f, hover ? .7f : .28f));
-                    if (item.Header || item.Icon)
+                    if (item.Mark != 0)
+                    {
+                        var cells = OverlayLegend.MarkCells[(int)composedMarks];
+                        Texture2D mark = OverlayLegend.MarkAtlas();
+                        if (mark != null)
+                            GUI.DrawTextureWithTexCoords(new Rect(rect.x, rect.y, Line, Line), mark,
+                                RelationMarks.CellRect(item.Mark == 1 ? cells.Friendly : cells.Enemy));
+                    }
+                    else if (item.Header || item.Icon)
                     {
                         Color colour = MovementOverlay.Colour(item.Kind);
                         if (PartyIcon(item.Kind) is { } icon)
@@ -1078,21 +1257,22 @@ namespace LivingWorld
                         else Widgets.DrawBoxSolid(new Rect(rect.x + 6, rect.y + 6, 11, 11), colour);
                     }
                     GUI.color = item.Debug ? new Color(1f, .76f, .94f) : Color.white;
-                    float inset = item.Header || item.Jump || item.Icon ? 26 : 5;
+                    float inset = item.Header || item.Jump || item.Icon || item.Mark != 0 ? 26 : 5;
                     float room = rect.width - inset - 14;
                     Widgets.Label(new Rect(rect.x + inset, rect.y, room, rowH), item.Text);
                     if (item.Header || item.Jump || item.Cycle)
                         Widgets.Label(new Rect(rect.xMax - 14, rect.y, 14, rowH), item.Header ? expanded == item.Kind ? "−" : "+" : "›");
-                    if (item.Jump && hover) TooltipHandler.TipRegion(rect, tooltips[i - Offset]);
+                    if (item.Jump && hover) TooltipHandler.TipRegion(rect, tooltips[v - Offset]);
                     GUI.color = Color.white;
                     rect.y += rowH;
                 }
                 if (limit > 0)
                 {
                     float totalH = 0f, offsetPx = 0f, visH = 0f;
-                    for (int i = 0; i < items.Count; i++) totalH += rowHeights[i];
-                    for (int i = 0; i < Offset; i++) offsetPx += rowHeights[i];
-                    for (int i = Offset; i < Offset + visible; i++) visH += rowHeights[i];
+                    int count = VisualCount;
+                    for (int v = 0; v < count; v++) totalH += rowHeights[ItemAt(v)];
+                    for (int v = 0; v < Offset; v++) offsetPx += rowHeights[ItemAt(v)];
+                    for (int v = Offset; v < Offset + visible; v++) visH += rowHeights[ItemAt(v)];
                     float scale = totalH > 0f ? (Panel.yMax - start - GripSize) / totalH : 0f;
                     Widgets.DrawBoxSolid(new Rect(Panel.xMax - 6, start + offsetPx * scale, 3, visH * scale), Color.gray);
                 }

@@ -59,7 +59,7 @@ namespace LivingWorld.Testing
             stewardshipShot = Find.WindowStack.Windows.OfType<Dialog_MessageBox>().Single(w => w.title == "LW_Stewardship_Title".Translate(town.Label));
             harmony.Patch(draw, postfix: new HarmonyMethod(typeof(UiTour), nameof(ObserveStewardship)));
             string date = GenDate.DateFullStringAt(SimClock.TicksAbs, Vector2.zero);
-            ExpectTraceRepaint(stewardshipShot, rows => rows.Single().Contains("Configured levy: Light")
+            ExpectTraceRepaint(stewardshipShot, rows => rows.Single().Contains("Tribute set to: Light")
                 && rows[0].Contains("Tribute payments (including accepted pods) during this tenure: 2")
                 && rows[0].Contains("Last tribute payment: " + date) && rows[0].Contains("Cycles short on silver: 1")
                 && rows[0].Contains("Last short cycle: " + date) && rows[0].Contains("Sent a gift on " + date));

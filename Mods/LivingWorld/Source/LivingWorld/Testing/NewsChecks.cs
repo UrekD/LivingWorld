@@ -16,8 +16,8 @@ namespace LivingWorld.Testing
     {
         private const string Tag = "[LivingWorld:test] news: ";
         private const string Mark = "NEWSTEST";
-        /// <summary>Cases that run in a full plan: 18 hourly, 1 before the save, 2 after the reload, 4 at the end.</summary>
-        private const int Expected = 25;
+        /// <summary>Cases that run in a full plan: 21 hourly, 1 before the save, 3 after the reload, 4 at the end.</summary>
+        private const int Expected = 29;
         /// <summary>A vanished town key for the isolated Region page case.</summary>
         private const int GhostTownId = 2000000011;
         private const string GhostLabel = Mark + " vanished town";
@@ -46,6 +46,7 @@ namespace LivingWorld.Testing
             // Inserted first: WorldChecks takes its round-trip snapshot in its own BeforeSave hook.
             AutoTest.BeforeSave.Insert(0, BeforeSave);
             AutoTest.AfterReload.Add(AfterReload);
+            AutoTest.AfterReload.Add(() => Run("caravan return", CaravanReturn));
             AutoTest.AfterReload.Add(() => Run("12 landing anniversary", Anniversary));
             AutoTest.Checks.Add(Final);
         }
@@ -230,7 +231,65 @@ namespace LivingWorld.Testing
             Isolated("7c young", Young);
             Isolated("7d protected sources", ProtectedSources);
             Isolated("8 region page", RegionPage);
+            Isolated("8c world state", WorldState);
+            Isolated("8d home town", HomeTown);
+            Isolated("8b repel group days", RepelGroupDays);
             Isolated("11 retained site events", RetainedSiteEvents);
+        }
+
+        /// <summary>The repulse group key is the calendar date the row shows: quadrum, day of year and year at the entry's
+        /// longitude, from the same GenDate calls DateFullStringAt renders.</summary>
+        private static void RepelGroupDays()
+        {
+            Faction f = towns[0].Faction;
+            PlanetTile surface = towns[0].Tile;
+            ChronicleEntry Repel(int ticks, PlanetTile tile) => new ChronicleEntry
+            {
+                id = 1,
+                defName = "LW_AttackRepelled",
+                factionB = f.loadID,
+                ticksAbs = ticks,
+                tile = tile,
+            };
+            static bool Keyed(ChronicleEntry e, out (int faction, Quadrum quadrum, int dayOfYear, int year) key) =>
+                Page_News.RepelGroupKey(e, out key);
+            // History can hold negative ticks: -1 and 0 render different calendar days, so they must not share a key.
+            ChronicleEntry eve = Repel(-1, PlanetTile.Invalid), dawn = Repel(0, PlanetTile.Invalid);
+            bool okEve = Keyed(eve, out var keyEve), okDawn = Keyed(dawn, out var keyDawn);
+            Expect(okEve && okDawn && keyEve != keyDawn && eve.DateStringAt(eve.ticksAbs) != dawn.DateStringAt(dawn.ticksAbs),
+                $"repel days: ticks -1 and 0 render different days but keyed {keyEve} and {keyDawn}");
+            // The same rendered day across the boundary: -60000 and -1 are the last local day before day 0.
+            ChronicleEntry early = Repel(-60000, PlanetTile.Invalid);
+            bool okEarly = Keyed(early, out var keyEarly);
+            Expect(okEarly && keyEarly == keyEve && early.DateStringAt(early.ticksAbs) == eve.DateStringAt(eve.ticksAbs),
+                $"repel days: ticks -60000 and -1 render the same day but keyed {keyEarly} and {keyEve}");
+            // The tile's longitude shifts the day the way DateStringAt renders it: local midnight and the tick before it.
+            float lon = Find.WorldGrid.LongLatOf(surface).x;
+            long off = GenDate.LocalTicksOffsetFromLongitude(lon);
+            ChronicleEntry midnight = Repel(unchecked((int)(-off)), surface), lastTick = Repel(unchecked((int)(-off + GenDate.TicksPerDay - 1)), surface);
+            bool okMid = Keyed(midnight, out var keyMid), okLast = Keyed(lastTick, out var keyLast);
+            Expect(okMid && okLast && keyMid == keyLast && midnight.DateStringAt(midnight.ticksAbs) == lastTick.DateStringAt(lastTick.ticksAbs),
+                $"repel days: at longitude {lon}, local midnight and its last tick of the day keyed {keyMid} and {keyLast}");
+            ChronicleEntry before = Repel(unchecked((int)(-off - 1)), surface);
+            bool okBefore = Keyed(before, out var keyBefore);
+            Expect(okBefore && keyBefore != keyMid && before.DateStringAt(before.ticksAbs) != midnight.DateStringAt(midnight.ticksAbs),
+                $"repel days: at longitude {lon}, the tick before local midnight keyed {keyBefore}, the same as midnight {keyMid}");
+            // GenDate.Year casts the shifted tick to float: deep history can render one floored day under two years, and one
+            // rendered year across days a year apart; the key must follow the rendered date, not the tick floor.
+            ChronicleEntry deep = Repel(-1980001000, PlanetTile.Invalid), deepNext = Repel(-1980000064, PlanetTile.Invalid);
+            bool okDeep = Keyed(deep, out var keyDeep), okDeepNext = Keyed(deepNext, out var keyDeepNext);
+            Expect(okDeep && okDeepNext && keyDeep != keyDeepNext && deep.DateStringAt(deep.ticksAbs) != deepNext.DateStringAt(deepNext.ticksAbs),
+                $"repel days: ticks -1980001000 and -1980000064 render different years but keyed {keyDeep} and {keyDeepNext}");
+            ChronicleEntry yearApart = Repel(-1976400192, PlanetTile.Invalid);
+            bool okYearApart = Keyed(yearApart, out var keyYearApart);
+            Expect(okYearApart && keyYearApart == keyDeepNext && yearApart.DateStringAt(yearApart.ticksAbs) == deepNext.DateStringAt(deepNext.ticksAbs),
+                $"repel days: ticks -1980000064 and -1976400192 render one date but keyed {keyDeepNext} and {keyYearApart}");
+            // Only a repulse of a known faction groups at all.
+            ChronicleEntry stranger = Repel(0, PlanetTile.Invalid);
+            stranger.factionB = 987654321;
+            Expect(!Page_News.RepelGroupKey(stranger, out _), "repel days: a repulse of an unknown faction was keyed");
+            stranger.factionB = -1;
+            Expect(!Page_News.RepelGroupKey(stranger, out _), "repel days: a repulse with no faction was keyed");
         }
 
         /// <summary>20 Major entries far away (or placeless) and one Notable on the nearest town: the digest holds only the near one, in

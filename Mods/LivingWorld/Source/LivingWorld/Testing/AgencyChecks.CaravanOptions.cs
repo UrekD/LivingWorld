@@ -42,12 +42,12 @@ namespace LivingWorld.Testing
                 CaravanOptionsResult("absent control", problemsBefore);
                 return;
             }
-            Pawn negotiator = home.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p));
-            if (home.Tile.Layer != Find.WorldGrid.Surface || negotiator == null)
+            if (home.Tile.Layer != Find.WorldGrid.Surface)
             {
-                CaravanOptionsSkip("root-surface home or eligible negotiator missing");
+                CaravanOptionsSkip("root-surface home missing");
                 return;
             }
+            Pawn negotiator = Negotiator(home);
             Assembly assembly = pack.assemblies.loadedAssemblies.Single(a => a.GetName().Name == "CaravanOptions");
             FieldInfo settingsField = AccessTools.Field(assembly.GetType("CaravanOptions.Controller"), "Settings");
             object settings = settingsField.GetValue(null);

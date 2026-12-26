@@ -251,6 +251,24 @@ namespace LivingWorld.Testing
                 Expect(m.dueTick == f.tick, $"{c}: the {f.name} row is due at {m.dueTick}, expected {f.tick}");
                 Expect(!string.IsNullOrEmpty(m.what), $"{c}: the {f.name} row has no text");
                 if (f.name == "aid") Expect(Plain(m.what).Contains("200") && !Plain(m.what).Contains("300"), $"{c}: the aid row reads '{m.what}': it must show the 200 silver still to deliver, not the 300 asked");
+                if (f.name == "envoy")
+                {
+                    WorldParty envoy = WorldParty.All.First(p => p.ID == f.id);
+                    int destinationId = envoy.destinationId;
+                    try
+                    {
+                        envoy.destinationId = -1;
+                        Matter fallback = RowOf(OpenMatters.Build(now), MatterKind.Envoy, f.id);
+                        string faction = Comp.FactionById(envoy.targetFactionId)?.Name ?? "?";
+                        string named = "LW_Dipl_EnvoyStillOnTheWay".Translate(faction.Named("FACTION")).Resolve();
+                        Expect(fallback != null && Plain(fallback.what) == Plain(named),
+                            $"{c}: the envoy row without a known destination reads '{fallback?.what}', expected '{named}'");
+                    }
+                    finally
+                    {
+                        envoy.destinationId = destinationId;
+                    }
+                }
             }
             // Their order is the order of their sort ticks (no tick last, then the kind, then the id), which is not the order of the kinds.
             Func<Fab, (int, int, int, int, int)> order = f => (f.tick < 0 ? int.MaxValue : f.tick, (int)f.kind, f.id, f.id2, f.id3);

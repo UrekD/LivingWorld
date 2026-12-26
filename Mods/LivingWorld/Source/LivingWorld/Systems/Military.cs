@@ -207,7 +207,8 @@ namespace LivingWorld
                 r.attackerSurvivors = strength * Mathf.Clamp(1f - 0.5f * def / att, 0.3f, 0.95f);
                 float lost = target.garrison * Rand.Range(0.7f, 0.9f);
                 target.garrison -= lost;
-                target.population *= 1f - Rand.Range(0.03f, 0.1f);
+                float left = target.population * (1f - Rand.Range(0.03f, 0.1f));
+                target.population = Tuning.Inert ? left : Mathf.Max(Tuning.T.minPopulation, left);
                 target.prosperity = Mathf.Clamp01(target.prosperity - 0.15f);
                 target.unrest = Mathf.Clamp01(target.unrest + 0.1f);
                 for (int i = 0; i < target.stock.Length; i++)

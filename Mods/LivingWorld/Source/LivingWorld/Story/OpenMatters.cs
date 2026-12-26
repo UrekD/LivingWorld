@@ -204,7 +204,7 @@ namespace LivingWorld
                     : GenLabel.ThingLabel(f.commissionDef, null, f.commissionCount);
                 string what = "LW_Notices2_MattersCommission".Translate((f.name ?? "?").Named("NAME"), home.Named("HOME"),
                     goods.Named("GOODS"), f.commissionPrice.Named("PRICE")).Resolve();
-                Map map = f.pawn?.MapHeld ?? Neighbourhood.Home;
+                Map map = Commissions.CollectionMap(f, f.commissionDef, f.commissionCount);
                 if (map?.Parent is { } source) what += "LW_Notices2_MattersOnHand".Translate(
                     Commissions.CountOn(map, f.commissionDef).Named("COUNT"), source.Label.Named("MAP")).Resolve();
                 int lapse = f.commissionDue + Commissions.DueDays * GenDate.TicksPerDay;
@@ -241,6 +241,8 @@ namespace LivingWorld
             if (!f.Alive || town?.Faction is not { } owner || owner.loadID != f.factionId
                 || !WorldParty.Owned(town, owner) || owner.HostileTo(Faction.OfPlayer)) return Collection.Unavailable;
             if (!LivingWorldMod.Settings.figures) return Collection.Disabled;
+            // The town takes nothing before the merchant has left with the offer.
+            if (GoodsOffers.SameVisit(f)) return Collection.AwaitReturn;
             if (town.Visitable && Find.WorldObjects.SettlementBases.Contains(town)) return Collection.Town;
             foreach (Letter letter in Find.LetterStack.LettersListForReading)
                 if (letter is ChoiceLetter_Commission { delivery: true } delivery && delivery.figureId == f.id
@@ -330,7 +332,7 @@ namespace LivingWorld
             {
                 WorldParty p = WorldParty.All[i];
                 if (p.Destroyed || p.kind != LWPartyDefOf.LW_Envoy || p.Faction != Faction.OfPlayer || Abroad.Is(p)) continue;
-                Add(list, now, MatterKind.Envoy, p.ID, PlayerDiplomacy.EnvoyStatus(p), p.AwaitingPayment ? -1 : now + p.TicksToArrive(), null, new GlobalTargetInfo(p));
+                Add(list, now, MatterKind.Envoy, p.ID, PlayerDiplomacy.EnvoyStatus(p, openMatters: true), p.AwaitingPayment ? -1 : now + p.TicksToArrive(), null, new GlobalTargetInfo(p));
             }
         }
 

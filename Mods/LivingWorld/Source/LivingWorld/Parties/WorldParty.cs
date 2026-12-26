@@ -100,6 +100,7 @@ namespace LivingWorld
         [Unsaved] private bool needsPath = true;
         [Unsaved] private Material cachedMat;
         [Unsaved] private Texture2D cachedMatIcon;
+        [Unsaved] private Color cachedMatColor;
 
         private static int pathRequestsTick = -1;
         private static int pathRequestsThisTick;
@@ -225,7 +226,7 @@ namespace LivingWorld
             if (PlayerEnvoy) return phase == PartyPhase.Returning ? town.Faction.IsPlayer : town.Faction.loadID == targetFactionId;
             if (phase != PartyPhase.Outbound) return false;
             if (town.Faction.IsPlayer) return AnnouncedTo(town);
-            if (kind == LWPartyDefOf.LW_WarBand)
+            if (RaidBands.Is(kind))
             {
                 if (!Owned(town, town.Faction) || !Faction.HostileTo(town.Faction)) return false;
                 if (HiredBands.ContractOf(this) is { } hire)
@@ -271,11 +272,12 @@ namespace LivingWorld
                 if (kind == null) return base.Material;
                 // Missions can be assigned after launch and a courier can return as an empty merchant.
                 Texture2D icon = ExpandingIcon;
-                if (cachedMat == null || cachedMatIcon != icon)
+                Color c = Tint(BaseWorldColor);
+                if (cachedMat == null || cachedMatIcon != icon || cachedMatColor != c)
                 {
-                    Color c = Faction?.Color ?? Color.white;
                     cachedMat = MaterialPool.MatFrom(icon, ShaderDatabase.WorldOverlayTransparentLit, c, WorldMaterials.DynamicObjectRenderQueue);
                     cachedMatIcon = icon;
+                    cachedMatColor = c;
                 }
                 return cachedMat;
             }
@@ -317,7 +319,19 @@ namespace LivingWorld
             }
         }
 
-        public override Color ExpandingIconColor => Camping ? Camps.TintOf(Faction?.Color ?? Color.white) : Faction?.Color ?? Color.white;
+        public override Color ExpandingIconColor => Tint(BaseWorldColor);
+
+        /// <summary>The faction colour (camp-tinted while camping), before the kind's own tint.</summary>
+        private Color BaseWorldColor => Camping ? Camps.TintOf(Faction?.Color ?? Color.white) : Faction?.Color ?? Color.white;
+
+        /// <summary>The kind's own tint on top of the faction colour (a raiding party reuses the war-band glyph, dimmed).
+        /// White (the default) leaves the colour untouched.</summary>
+        private Color Tint(Color baseColor)
+        {
+            Color tint = kind?.iconTint ?? Color.white;
+            if (tint == Color.white) return baseColor;
+            return new Color(baseColor.r * tint.r, baseColor.g * tint.g, baseColor.b * tint.b, baseColor.a * tint.a);
+        }
         public override float ExpandingIconPriority => kind?.expandingIconPriority ?? base.ExpandingIconPriority;
 
         public override Vector3 DrawPos
@@ -380,6 +394,9 @@ namespace LivingWorld
         [Unsaved] private PassengerTransfer arrivingPassengers, pendingRemoval;
         private int retryRemovalAt = -1; // Nonnegative once the arrival worker has finished.
         [Unsaved] private HashSet<(Type cause, string message)> custodyWarnings;
+        // The party's own failure count and the tick its next try is due (in-memory only: a reload may start the count again).
+        [Unsaved] private int tickFails;
+        [Unsaved] private int tickRetryAt = -1;
         private static readonly HashSet<Pawn> transferringPawns = new(ReferenceEqualityComparer.Instance);
 
         internal enum CustodyBoundary
@@ -674,7 +691,7 @@ namespace LivingWorld
             {
                 if (!complete) ScheduleRecovery();
                 int paid = before - Mathf.RoundToInt(silver);
-                if (paid > 0) Messages.Message("LW_Audit_Paid".Translate(paid.Named("SILVER")), MessageTypeDefOf.PositiveEvent);
+                if (paid > 0) MessageLines.Send("LW_Audit_Paid".Translate(LabelCap.Named("PARTY"), paid.Named("SILVER")), MessageTypeDefOf.PositiveEvent);
                 if (Unpaid) Log.WarningOnce("LW_Audit_Held".Translate(ID.Named("PARTY"), silver.Named("SILVER")),
                     Gen.HashCombineInt(ID, Mathf.RoundToInt(silver)));
             }
@@ -1139,7 +1156,7 @@ namespace LivingWorld
                 int offered = coins.stackCount = Math.Min(remaining, coins.def.stackLimit);
                 bool placed;
                 int committed;
-                try { placed = GenPlace.TryPlaceThing(coins, drop, map, ThingPlaceMode.Near, out delivered); }
+                try { placed = GenPlace.TryPlaceThing(coins, drop, map, ThingPlaceMode.Near, out delivered, extraValidator: c => Commissions.PayCell(c, map)); }
                 finally
                 {
                     // The map saves its lister, which is populated before the cell grid.
@@ -1172,6 +1189,27 @@ namespace LivingWorld
         {
             base.TickInterval(delta);
             if (!Spawned || Destroyed || encounterPending || BlocksPreparation || LivingWorldComponent.Instance?.CanAllocate != true) return;
+            if (Find.TickManager.TicksGame < tickRetryAt) return;
+            try
+            {
+                TickBody(delta);
+                tickFails = 0;
+            }
+            catch (Exception e) when (e is not CustodyException)
+            {
+                // Out of here the game would skip every world object and world component after this one, on every tick. The group itself is
+                // left as it stands and only waits: sending it home or removing it here would skip its worker's own clean-up.
+                tickRetryAt = Find.TickManager.TicksGame + (++tickFails < 3 ? GenDate.TicksPerHour : GenDate.TicksPerDay);
+                ResumeCrossing(); // a half made path must not read as "arrived"
+                LWLog.ErrorOnce($"a group ({kind?.defName}, {phase}) failed; the world goes on and it tries again later: {e}", Gen.HashCombineInt(0x4c570e04, ID));
+            }
+        }
+
+        /// <summary>Tests: the next try is due at once.</summary>
+        internal void RetryNowForTest() => tickRetryAt = -1;
+
+        private void TickBody(int delta)
+        {
             if (retryRemovalAt >= 0)
             {
                 RetryArrivalRemoval();
@@ -1514,7 +1552,13 @@ namespace LivingWorld
                 if (phase == PartyPhase.Returning)
                 {
                     if (Unpaid && !TrySettleBalance(out _)) return;
-                    kind.Worker.ArrivedHome(this);
+                    try { kind.Worker.ArrivedHome(this); }
+                    catch (Exception e) when (e is not CustodyException)
+                    {
+                        // The worker may have paid already: the group is home, and must not be paid again an hour later.
+                        if (retryRemovalAt < 0) retryRemovalAt = 0;
+                        throw;
+                    }
                     if (retryRemovalAt < 0) retryRemovalAt = 0;
                 }
                 else if (kind.Worker.ArrivedAtDestination(this) && retryRemovalAt < 0) retryRemovalAt = 0;
@@ -1719,7 +1763,7 @@ namespace LivingWorld
                     && map.Parent == Destination && VisibleOnLayer(this) && VisibleOnLayer(map.Parent))
                     Line(ArrivalHolds.InspectLine(this));
                 if (Riders.RiderOf(this) is { } rider && Bounties.For(rider) is { phase: BountyPhase.Open } bounty)
-                    Line("LW_Audit_Rider".Translate(rider.name, bounty.reward, bounty.posterName ?? "?"));
+                    Line((Riders.MeansToLead(this, rider) ? "LW_Audit_RiderAvenger" : "LW_Audit_Rider").Translate(rider.name, bounty.reward, bounty.posterName ?? "?"));
                 return sb.ToString();
             }
             if (retryRemovalAt >= 0) return sb.ToString();

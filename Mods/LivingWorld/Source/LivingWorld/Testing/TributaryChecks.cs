@@ -313,7 +313,7 @@ namespace LivingWorld.Testing
                 // load).
                 Find.WorldPawns.PassToWorld(p, leader ? PawnDiscardDecideMode.KeepForever : PawnDiscardDecideMode.Discard);
             }
-            Pawn colonist = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
+            Pawn colonist = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
             GenSpawn.Spawn(colonist, CellFinder.RandomClosewalkCellNear(map.Center, map, 20), map);
             var a = new Assault { town = s, map = map, colonist = colonist };
             open.Add(a);
@@ -349,7 +349,8 @@ namespace LivingWorld.Testing
         private static Pawn SpawnThreat(Assault a, Faction f)
         {
             PawnKindDef kind = f.def.basicMemberKind ?? f.RandomPawnKind();
-            Pawn p = PawnGenerator.GeneratePawn(kind, f);
+            // A new pawn: for a leader kind vanilla may take the faction's real leader, and the cases destroy or discard the threat.
+            Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true));
             // Vanilla counts a pawn as a threat only if it can reach unfogged ground (a map's generator says so): a cell in the open, never
             // inside a closed room.
             IntVec3 cell;
@@ -443,6 +444,7 @@ namespace LivingWorld.Testing
             Expect(c, client.PlayerRelationKind == (clientCap >= 75 ? FactionRelationKind.Ally : FactionRelationKind.Neutral), $"the client is {client.PlayerRelationKind} to the colony with a cap of {clientCap}");
             War war = Diplomacy.ActiveWar(Comp, client, old);
             if (onlyTown) Expect(c, old.defeated && war == null && r.reconquestWarId < 0, "the old masters' last town fell and a reconquest war was started anyway");
+            else if (oldDef.permanentEnemy) Expect(c, war == null && r.reconquestWarId < 0, "everyone's enemy got a reconquest war that can never end");
             else Expect(c, war != null && r.reconquestWarId == war.id, "no active reconquest war with the old masters");
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
             Expect(c, s.Faction == client && life != null && life.originalFactionId == client.loadID && !life.Occupied && life.occupiedSinceTicks < 0, "the town is not the client's own");
@@ -1111,6 +1113,11 @@ namespace LivingWorld.Testing
                 War war = Diplomacy.ActiveWar(comp, cx, n);
                 Expect(c, war != null && war.factionA == n.loadID, $"the war between a client and a neighbour is {(war == null ? "missing" : war.factionA == cx.loadID ? "the client's declaration" : "fine")}");
                 if (war != null) Diplomacy.MakePeace(comp, n, cx);
+                // The pair waits after a war (warRedeclareDays); once that is over the neighbour may declare again.
+                Diplomacy.ConsiderWar(comp, comp.StateFor(n), comp.StateFor(cx), 1e6f);
+                Expect(c, Diplomacy.ActiveWar(comp, cx, n) == null, "the neighbour declared on the client right after their peace");
+                foreach (War ended in comp.wars.Where(w => !w.Active && w.Between(cx.loadID, n.loadID)))
+                    ended.endTicks -= (Tuning.T.warRedeclareDays + 1) * GenDate.TicksPerDay;
                 Diplomacy.ConsiderWar(comp, comp.StateFor(n), comp.StateFor(cx), 1e6f);
                 war = Diplomacy.ActiveWar(comp, cx, n);
                 Expect(c, war != null && war.factionA == n.loadID, "the neighbour could not declare on the client");
@@ -1759,6 +1766,9 @@ namespace LivingWorld.Testing
         {
             saved = true;
             PrepareBoundary();
+            // A free town can be conquered between its case and the save: check one that is held now.
+            if (heldClientId >= 0 && !Comp.tributaries.Any(r => r.clientFactionId == heldClientId && r.state == TributaryState.Held))
+                heldClientId = Comp.tributaries.FirstOrDefault(r => r.state == TributaryState.Held)?.clientFactionId ?? -1;
             signature = Sign();
             Comp.RebuildIndexes(seedMissing: false);
             Log.Message($"{Tag}before the save: {Comp.tributaries.Count} records ({string.Join(", ", Comp.tributaries.GroupBy(r => r.state).Select(g => g.Count() + " " + g.Key))}), {queue.Count} cases not run");

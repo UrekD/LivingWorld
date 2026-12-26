@@ -63,7 +63,7 @@ internal static partial class HistoryLimitChecks
                 war.ended = end.HasValue;
                 war.endTicks = end ?? 0;
                 c.wars = new() { war };
-                string panel = (string)AccessTools.Method(typeof(Page_Wars), "WarMetadata").Invoke(null, new object[] { war });
+                string panel = (string)AccessTools.Method(typeof(Page_Wars), "WarMetadata").Invoke(null, new object[] { war, WarTitles.TitlesFor(c) });
                 var lines = LegendsExport.Build(c).sections.Single(s => s.id == "wars").blocks.Last().lines;
                 Expect(panel.Contains(wanted), $"HL4 panel start={stamp} end={end} expected {wanted}: {panel}");
                 Expect(lines.Any(line => line.Contains(wanted)), $"HL4 export start={stamp} end={end} expected {wanted}: {string.Join("/", lines)}");

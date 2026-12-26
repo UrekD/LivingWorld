@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-test of tools/uitour.sh fast mode without a game (N10, r2-opus): a fake runner stands in for the game and
+# Self-test of tools/uitour.sh fast mode without a game: a fake runner stands in for the game and
 # proves the two fast-mode findings red/green locally. (1) A relative RW_SHOTS must resolve to ONE absolute
 # destination: the script and the game read LIVINGWORLD_TOUR_SHOT_DIR from different working directories, so a
 # relative dir makes every step show as missing. (2) Fast mode must validate the shot PNGs like external mode: a

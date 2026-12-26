@@ -39,12 +39,12 @@ namespace LivingWorld
             party.strength = 30f;
         }
 
-        public static void Apply(LivingWorldComponent comp, Faction from, Faction to, EnvoyMission mission)
+        public static void Apply(LivingWorldComponent comp, Faction from, Faction to, EnvoyMission mission, bool byEnvoy = false)
         {
             if (from == null || to == null || from.defeated || to.defeated) return;
             if (mission == EnvoyMission.Peace)
             {
-                if (from.HostileTo(to)) Diplomacy.MakePeace(comp, from, to);
+                if (from.HostileTo(to)) Diplomacy.MakePeace(comp, from, to, Diplomacy.ActiveWar(comp, from, to), byEnvoy);
             }
             else if (!from.HostileTo(to)) Diplomacy.MakeAlliance(comp, from, to);
         }
@@ -61,15 +61,20 @@ namespace LivingWorld
                 return p.Destroyed;
             }
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            Envoys.Apply(comp, p.Faction, comp.FactionById(p.targetFactionId), (EnvoyMission)p.mission);
+            Envoys.Apply(comp, p.Faction, comp.FactionById(p.targetFactionId), (EnvoyMission)p.mission, byEnvoy: true);
             p.TurnBack();
             return false;
         }
 
         public override void DestinationLost(WorldParty p)
         {
-            if (Abroad.Is(p)) Abroad.DestinationLost(p);
-            else p.TurnBack();
+            if (Abroad.Is(p))
+            {
+                Abroad.DestinationLost(p);
+                return;
+            }
+            if ((EnvoyMission)p.mission == EnvoyMission.PlayerMercenary) Mercenaries.TellTurnedBack(p, "LW_Merc_TownLost");
+            p.TurnBack();
         }
 
         public override void ArrivedHome(WorldParty p)

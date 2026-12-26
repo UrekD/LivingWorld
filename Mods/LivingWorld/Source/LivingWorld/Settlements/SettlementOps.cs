@@ -119,6 +119,7 @@ namespace LivingWorld
             if (Tuning.Inert ? !SimClock.InHistory : true) leader.Kill(null);
             Find.WorldPawns.ForcefullyKeptPawns.Remove(leader); // leaders are kept forever; a fallen one need not be
             loser.TryGenerateNewLeader();
+            HistoryPeople.Notify_RulerMade(loser);
             if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"capital {loser.loadID} heir {loser.leader?.Name?.ToStringFull} pool {Find.WorldPawns.AllPawnsAlive.Count}");
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerFell;
             comp.chronicle.Record(def, def.text.Formatted(name.Named("NAME"), title.Named("TITLE"), loser.Name.Named("FACTION"), s.Label.Named("SETTLEMENT"),

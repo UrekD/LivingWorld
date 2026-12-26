@@ -10,6 +10,13 @@ namespace LivingWorld
     {
         public override string Label => "LW_Tab_Relations".Translate();
 
+        // Cell tooltip text: rebuilt only when the cell's relation, goodwill or the two names move, the glossary line per
+        // language, and the whole cache when the roster changes — bounded to one generation of the grid.
+        private static LoadedLanguage tipLanguage;
+        private static string scaleTip;
+        private readonly Dictionary<(Faction a, Faction b), (string from, string to, FactionRelationKind kind, int gw, string tip)> tips = new();
+        private List<Faction> roster;
+
         public override void Draw(Rect rect)
         {
             var factions = new List<Faction> { Faction.OfPlayer };
@@ -18,8 +25,21 @@ namespace LivingWorld
             foreach (FactionState fs in LivingWorldComponent.Instance.factionStates)
                 if (fs.faction != null && !fs.faction.defeated && owners.Contains(fs.faction)) factions.Add(fs.faction);
             int n = factions.Count;
+            if (!ReferenceEquals(tipLanguage, LanguageDatabase.activeLanguage))
+            {
+                tipLanguage = LanguageDatabase.activeLanguage;
+                scaleTip = "LW_Glossary_Tip_RelationsScale".Translate().Resolve();
+                tips.Clear();
+            }
+            else if (roster == null || roster.Count != n)
+                tips.Clear();
+            else
+                for (int i = 0; i < n; i++)
+                    if (roster[i] != factions[i]) { tips.Clear(); break; }
+            roster = factions;
             float nameW = 170f;
             float cell = Mathf.Min(64f, (rect.width - nameW) / Mathf.Max(1, n));
+            float rowH = Mathf.Min(cell * 0.6f, (rect.height - 34f) / Mathf.Max(1, n)); // the page does not scroll: many peoples on a low screen get lower rows
             Text.Font = GameFont.Tiny;
             // Column headers: faction icons with names on hover.
             for (int j = 0; j < n; j++)
@@ -30,15 +50,15 @@ namespace LivingWorld
             }
             for (int i = 0; i < n; i++)
             {
-                float y = rect.y + 34f + i * (cell * 0.6f);
+                float y = rect.y + 34f + i * (rowH);
                 Faction a = factions[i];
                 GUI.color = a.Color;
-                Widgets.Label(new Rect(rect.x, y, nameW - 4f, cell * 0.6f), a.Name.Truncate(nameW - 6f));
+                Widgets.Label(new Rect(rect.x, y, nameW - 4f, rowH), a.Name.Truncate(nameW - 6f));
                 GUI.color = Color.white;
                 for (int j = 0; j < n; j++)
                 {
                     Faction b = factions[j];
-                    var c = new Rect(rect.x + nameW + j * cell + 1f, y + 1f, cell - 2f, cell * 0.6f - 2f);
+                    var c = new Rect(rect.x + nameW + j * cell + 1f, y + 1f, cell - 2f, rowH - 2f);
                     if (a == b)
                     {
                         Widgets.DrawBoxSolid(c, new Color(0.1f, 0.1f, 0.1f));
@@ -57,7 +77,23 @@ namespace LivingWorld
                     Text.Anchor = TextAnchor.MiddleCenter;
                     Widgets.Label(c, gw.ToStringWithSign());
                     Text.Anchor = TextAnchor.UpperLeft;
-                    TooltipHandler.TipRegion(c, $"{a.Name} → {b.Name}: {rel.kind.GetLabelCap()} ({gw.ToStringWithSign()})");
+                    // The player's own row stays inert: it has no card of its own to open.
+                    bool opens = a != Faction.OfPlayer;
+                    if (opens && Mouse.IsOver(c)) Widgets.DrawHighlight(c);
+                    var tipKey = (a, b);
+                    if (!tips.TryGetValue(tipKey, out var tip) || tip.kind != rel.kind || tip.gw != gw
+                        || tip.from != a.Name || tip.to != b.Name)
+                    {
+                        string baseTip = "LW_Tab_Relations_Tip".Translate(
+                            a.Name.Named("FROM"), b.Name.Named("TO"), rel.kind.GetLabelCap().Named("RELATION"),
+                            gw.ToStringWithSign().Named("GOODWILL"), scaleTip.Named("SCALE")).Resolve();
+                        tip = (a.Name, b.Name, rel.kind, gw, opens
+                            ? baseTip + "\n" + "LW_Tab_Relations_ClickTip".Translate(a.Name.Named("FACTION")).Resolve()
+                            : baseTip);
+                        tips[tipKey] = tip;
+                    }
+                    TooltipHandler.TipRegion(c, tip.tip);
+                    if (opens && Widgets.ButtonInvisible(c, doMouseoverSound: false)) Dialog_FactionProfile.Open(a);
                 }
             }
             Text.Font = GameFont.Small;

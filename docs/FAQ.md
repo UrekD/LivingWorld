@@ -62,23 +62,27 @@ simulation resumes from the prepared state.
 
 ### Are my old saves compatible after an update?
 
-Within the 0.3.x line, yes: settings migrate on load (for example the world overlay mode is derived from the old
-border checkbox in pre-overlay configs). Upgrading *from v0.2.0* is the exception the changelog calls out: keep a
-backup, because an unresolved raid from that version can cost its town up to its original levy, and a duplicated
-passenger halts recovery — if that happens, load a backup from before the duplication. General rule for a
-proof-of-concept mod: keep a backup before every update.
+Yes. Before a release, saves of the last versions are loaded and played on for 6 to 15 days, also saves made in the middle of
+something: a raid on its way, a visit, an open letter, a merchant fetching a body. The saves come from the last
+public versions, together with long-played saves of older ones. Settings are carried over. Upgrading *from v0.2.0* is the exception
+the changelog calls out: an unresolved raid from that version can cost its town up to its original levy, and a duplicated
+passenger halts recovery. If that happens, load a backup from before the duplication.
+
+Keep a backup before every update all the same. Going back to an older version of the mod with a newer save is not supported.
 
 ### Which mods are known not to work with Living World?
 
 - Other world simulations: **Rim War**, **World Domination Experimental**, **The News: World Affairs** and
   **RimPacts**. Living World switches nothing off for you, but lists each in red in its settings and sends a
-  letter every time the game starts.
+  letter naming them; the letter arrives once per list of conflicting mods and comes again if the list
+  changes.
 - Any mod that replaces the three incident workers Living World swaps (raids, trader arrivals, visitor groups):
   Living World keeps their worker and reports it, but walking dispatch, trader town choice and family invitations
   may be unavailable.
-- **Hospitality 1.1.8 and newer** changed internals Living World patches. Living World notices, turns off its
-  guest adapter for those visits and logs a warning; family invitations to those guests are unavailable until the
-  fix ships.
+- **Hospitality 1.1.8 and newer** changed internals Living World patches. Living World notices and adapts: since
+  0.5.1 the guest adapter hooks Hospitality's rewritten members and re-checks after every rebuild. If a check
+  fails (a member it cannot recognise, or a hook that is missing or was lost), the adapter turns itself off, with a
+  warning.
 
 ### A mod I use fails with MissingMethod errors — is that Living World?
 
@@ -112,7 +116,9 @@ almost nothing and stays on until you switch it off and restart.
 
 ## Settings at a glance
 
-One line each, in the order the settings window shows them. The in-game tooltips are the full story.
+One line each, in the order the settings window shows them. The in-game tooltips are the full story. The choice
+rows (world news letters, world map overlay, map detail, group relation marks, world traffic) open a menu of their
+choices with the current one ticked; a **Glossary** button under the search box explains the numbers and terms.
 
 **World simulation** (checkboxes, A–Z):
 
@@ -140,6 +146,8 @@ One line each, in the order the settings window shows them. The in-game tooltips
   away (experimental, off by default).
 - **Hire war bands** — pay a faction already at war with one of your enemies to send a war band against one of
   their towns.
+- **Hold conquered towns** — winning an assault on a settlement offers a choice: raze it, or hold it as a free town
+  allied to you that pays tribute and may be asked to stand with you in war.
 - **Hostages** — a warlord, ruler or ruler's kin in your cells keeps their town's war bands away; their people
   renew ransom offers, offer peace and eventually send a rescue band.
 - **Military aid from real towns** — an ally answers a call for aid from a town near you (part of its garrison,
@@ -150,8 +158,8 @@ One line each, in the order the settings window shows them. The in-game tooltips
   later visit, paid at a premium when they arrive.
 - **Parties on the world map** — merchants, war bands, settlers, envoys and tribute travel visibly on the world
   map.
-- **Raids come from real settlements** — a storyteller raid sets out from a hostile town as a war band, with a
-  warning you can meet on the way.
+- **Raids come from real settlements** — a storyteller raid sets out from a hostile town — as a raiding party when
+  it is small (under 3 fighters or 300 raid points), as a war band otherwise — with a warning you can meet on the way.
 - **Requested caravans walk from a town** — a requested trader caravan is sent from the town you pick and walks
   there with that town's goods.
 - **Return the war dead** — a faction may ask you to return the body of one of theirs who died abroad; kin collect
@@ -190,8 +198,13 @@ One line each, in the order the settings window shows them. The in-game tooltips
 
 **Scale**:
 
-- **History before landing** — years a new world simulates before you arrive (default 2, up to 100; 550 with
+- **History before landing** — years a new world simulates before you arrive (default 30, up to 100; 550 with
   developer mode and an exact entry field). 0 skips history.
+- **Generate the history while choosing the landing site** — default on; off runs history after landing.
+- **History time-lapse** — off, light (default) or full; only with the setting above. Light replays
+  key events, full every one (light when the map redraws slowly), off shows only a progress window.
+- **Years between redraws (Light)** — for Light, 1–50, default 5; a short history redraws more often, at least about eight times.
+- **Show the estimated time remaining** — default on; beside the progress bar.
 - **Parties on the map at most** — cap on every Living World party (default 40; slider to 300, typeable to 5,000
   with values above 300 experimental).
 - **World traffic** — how often towns send traders and travellers to one another: quiet, normal, busy (default) or
@@ -214,7 +227,7 @@ one on shows the history gathered so far):
 - **Visitor recollections** — a visitor recalls by name a return of the dead credited to their town when you
   inspect them.
 
-**Diagnostics**:
+**Also in the *Experimental* group, sorted with those switches**:
 
 - **Performance log** — one CSV line per in-game day in the save-data folder; send it when reporting lag.
 - **Record runtime compatibility diagnostics** — records a compatibility trace (restart required to apply).
@@ -285,6 +298,7 @@ legend counts groups by type with the same icons:
 |---|---|
 | Masked face | A bandit camp (v0.3.1; camps wore the war band's crossed swords before). Also in the Movement legend and the camp's inspect pane |
 | Crossed swords | A war band on the move — including bands sent to clear a camp; a besieging band wears it too |
+| Crossed swords, dimmed | A raiding party on the move — a raid below the war band's bar (0.8) |
 | Money bag | Merchants, between towns and heading to your colony |
 | Coffin with motion lines | A hired courier on its outbound trip (v0.3.1); homeward it shows as merchants again |
 | Strongbox | A tribute convoy from a town you hold (v0.3.1) |
@@ -304,14 +318,18 @@ records.
 Since v0.5 a small mark beside a group shows your relation to its faction: a friendly mark for you or a known
 ally, an enemy mark for a known hostile (v0.4's coloured ring outline is retired; neutral, unknown and hidden
 owners get no mark). Three styles — badges, signs, underlines — plus off, switched in the mod settings under
-*Group relation marks*; the settings row cycles the styles and the world-map toggle button turns the marks on
-and off with one click, remembering the last style. Display only — it never changes
-news, counts or the simulation. The emphasis ring of a Region-row jump and the Development-mode diagnostics keep
-their rings.
+*Group relation marks* (the row opens a menu of the styles, the current one ticked) and the world-map toggle button
+turns the marks on and off with one click, remembering the last style. Display only — it never changes
+news, counts or the simulation. With the overlay off or showing borders and at least one marked group on screen, a
+one-line strip names the two marks in the chosen style; hovering it says groups without a mark are neutral or unknown,
+and its × hides the strip for the session. The emphasis ring of a Region-row
+jump and the Development-mode diagnostics keep their rings.
 
 ### Can I move the legend?
 
 Yes. Drag any overlay legend by its title row; the movement legend also resizes from its bottom-right corner grip.
+It starts folded: the kind list stays visible with the friendly and enemy mark rows, and the **key** button on the
+title row reveals the rest of the key.
 The placement is remembered in the mod settings and clamped to the screen; **Reset legend position** in the
 settings (*News* column) puts every legend back.
 
@@ -335,7 +353,7 @@ for the full list.
 
 ### Can my caravan be attacked on the world map?
 
-Yes — by war bands, not by bandit camps. A hostile war band strong enough (strength 30 or more, with big threats
+Yes — by war bands and raiding parties, not by bandit camps. A hostile war band or raiding party strong enough (strength 30 or more, with big threats
 allowed by the storyteller) that steps onto the tile your caravan stands on fights you there, as a vanilla caravan
 ambush; a raid stopped this way never reaches your colony. Bandit camps rob the passing merchants, settlers and
 visitors on their own tile — they do not attack your caravans. Nobody deliberately hunts your caravan yet;
@@ -345,8 +363,7 @@ bandits robbing caravans on the road is a wishlist idea, not scheduled.
 
 Three off-by-default toggles under **Experimental** in the mod settings, all display only: **Robbery reports on
 followed towns**, **Dated road history rows** and **Visitor recollections** (a visitor recalls by name a return of
-the dead credited to their town when you inspect them; within thirty days, and Hospitality guests need the compat
-fix from *Which mods are known not to work*). The recording runs whether the switch is on or off, so turning one
+the dead credited to their town when you inspect them; within thirty days, Hospitality guests included). The recording runs whether the switch is on or off, so turning one
 on later shows what was recorded meanwhile — from the moment the save runs v0.4; nothing is backfilled from older
 versions.
 
@@ -420,7 +437,17 @@ The *Legends* page lists your colonists' deeds — the last 200: slaying a named
 feud, breaking a bandit camp, mercenary work abroad, teaching or learning abroad, speaking at a ruler's audience,
 giving refuge, bringing war dead home, an ally falling while aiding you, building roads or finishing road
 contracts, and arming both sides of a war. Ordinary combat and crafting do not count: plain raids earn no deed,
-and masterpieces and legendary items are not tracked.
+and masterpieces and legendary items are not tracked. A deed earned together — breaking a bandit camp as a group,
+speaking for home at an audience — is one colony entry naming every participant, and it shows in each participant's
+record.
+
+### Where can I read what the mod's numbers mean?
+
+The mod settings have a **Glossary** button (under the search box): a window explaining renown, goodwill, unrest,
+price factor, prosperity and strength in plain words. It also says what your name in a town, a free town, a war band,
+a garrison, a blood feud and open matters are. The goodwill number on the diplomacy dialog, a hired band's
+strength and the relations scale also carry short tooltips where they appear. This FAQ's *Territory, renown and
+deeds* answers cover the same ground in more depth.
 
 ## Returning the war dead
 

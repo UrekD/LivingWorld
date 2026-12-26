@@ -6,6 +6,8 @@
 # state, Verse.Rand's seed and draws so far); they are kept with the history lines, so the first differing line names the first differing day.
 # The one [LivingWorld:detids] line (id counters, leaders' thing ids) is logged but not compared.
 # Usage: tools/history-golden.sh determinism <suffix>           two runs on one build and folder; the lines must be identical
+#                                                               (the day lines, and the digest of the finished history: [LivingWorld:chunk] digest= and state=);
+#                                                               determinism "" "" history-twice: two worlds of the seed in each of the two processes
 #        tools/history-golden.sh record <suffix> [off,list]     write the golden <main checkout>/.work/golden/baseline-history<suffix>.txt (from the main checkout only;
 #                                                               from another worktree GOLDEN_DIR must name a folder of your own; the header records plan, days and years)
 #                                                               (with an off list: baseline-history<suffix>@off-<list>.txt, run with those settings off)
@@ -59,10 +61,11 @@ done
 [[ -n $config ]] || { echo "no .work/savedata$suffix/Config/ModsConfig.xml (tools/make-savedata.sh '$suffix' ...)" >&2; exit 2; }
 [[ -d $G ]] || { echo "game dir $G not found (RW_GAME_DIR)" >&2; exit 2; }
 mkdir -p .work/run
-# The last history year a complete run logs, and the game's time limit: the plan's own length (10 years, history-long 300), unless GOLDEN_YEARS says another.
+# The last history year a complete run logs, and the game's time limit: the plan's own length (10 years, history-twice 50, history-long 300), unless GOLDEN_YEARS says another.
 case $plan in
   history) lastyear=9 timeout=900 ;;
   history-long) lastyear=299 timeout=3600 ;;
+  history-twice) lastyear=49 timeout=1800 ;;
   *) lastyear=9 timeout=900 ;;
 esac
 defyears=$((lastyear + 1))
@@ -104,6 +107,11 @@ extract() {
     | sed -E 's/^[0-9:]+ +[A-Z]+ +//; s/\b(ms|[a-z]\w*Ms)=[0-9.]+//g; s/ +/ /g; s/ +$//'
 }
 
+# The digests of the finished histories of a game log (one line per world; not in the goldens, whose lines stay as they are). ids= says how many thing ids history used.
+digests() {
+  grep -aoE '\[LivingWorld:chunk\] phase=[a-z]+ path=[a-z]+ digest=[0-9a-f]+ entries=[0-9]+ state=[0-9a-f]+ ids=[0-9]+' "$1"
+}
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -118,8 +126,12 @@ case $cmd in
     wait $pa || fail=1
     wait $pb || fail=1
     [[ -z ${fail:-} ]] || exit 1
+    for t in a b; do digests ".work/run/golden$suffix-$t.log" > "$tmp/$t.digests"; done
+    [[ -s $tmp/a.digests && -s $tmp/b.digests ]] || { echo "[history-golden] determinism $label: a log has no digest of the finished history" >&2; exit 1; }
+    cat "$tmp/a.digests" >> "$tmp/a"
+    cat "$tmp/b.digests" >> "$tmp/b"
     if diff -q "$tmp/a" "$tmp/b" > /dev/null; then
-      echo "[history-golden] determinism $label: identical ($(wc -l < "$tmp/a") lines)"
+      echo "[history-golden] determinism $label: identical ($(wc -l < "$tmp/a") lines; $(sed -E 's/.*(state=)/\1/' "$tmp/a.digests" | paste -sd ' '))"
     else
       echo "[history-golden] determinism $label: the two runs differ:"
       show_diff "$tmp/a" "$tmp/b"

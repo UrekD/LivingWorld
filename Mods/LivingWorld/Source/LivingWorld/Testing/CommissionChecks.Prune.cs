@@ -60,7 +60,7 @@ namespace LivingWorld.Testing
             while (crowd.Count < Figures.MaxFigures) crowd.Add(Filler(comp));
             comp.figures = crowd;
             Figures.ResetCache();
-            Pawn extra = PawnGenerator.GeneratePawn(fs.faction.RandomPawnKind(), fs.faction);
+            Pawn extra = NewPawn(fs.faction);
             Find.WorldPawns.PassToWorld(extra);
             return Figures.Register(extra, FigureRole.Traveller, home);
         }
@@ -132,8 +132,13 @@ namespace LivingWorld.Testing
 
         private static bool PruneAllOrders(LivingWorldComponent comp, FactionState fs, Settlement home, Map map)
         {
-            ThingDef def = Commissions.PickGood(home.GetComponent<CompSettlementLife>())?.thing;
-            if (def == null) return PruneSkip("P3", "no commission goods for the town");
+            // The town's price factors are world state: a commodity only prices above the "worth selling" line on some worlds.
+            // P3 prunes every open order regardless of price, so it establishes its own good rather than depending on the world's prices.
+            ThingDef def;
+            Commissions.TestAlways = true;
+            try { def = Commissions.PickGood(home.GetComponent<CompSettlementLife>())?.thing; }
+            finally { Commissions.TestAlways = false; }
+            if (def == null) return PruneSkip("P3", "the town has no commodity at all to prune");
             List<Figure> saved = comp.figures;
             try
             {
@@ -154,7 +159,7 @@ namespace LivingWorld.Testing
                 comp.figures.Remove(crowd[11]);
                 Figure ended = crowd[10];
                 ended.ClearCommission();
-                Pawn extra = PawnGenerator.GeneratePawn(fs.faction.RandomPawnKind(), fs.faction);
+                Pawn extra = NewPawn(fs.faction);
                 Find.WorldPawns.PassToWorld(extra);
                 Figure next = Figures.Register(extra, FigureRole.Traveller, home);
                 Expect(next != null && !comp.figures.Contains(ended), "P3: the merchant whose order ended was not forgotten");

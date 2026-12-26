@@ -42,14 +42,31 @@ namespace LivingWorld
         {
             AddFinishAction(_ => Couriers.Interrupted(pawn,job));
             this.FailOn(() => !Couriers.ValidJob(pawn,job));
-            if (job.targetA.HasThing)
+            // RimWorld saves only curToilIndex and rebuilds this list on load: yield the same
+            // four toils always; a body already in hand, parked or absent needs no approach.
+            Toil go = Toils_Goto.GotoThing(TargetIndex.A,PathEndMode.Touch);
+            Func<bool> bodyReady = () => !job.targetA.HasThing || pawn.carryTracker?.CarriedThing == job.targetA.Thing || Couriers.Parked(pawn,job);
+            List<Func<JobCondition>> fails = new List<Func<JobCondition>>(go.endConditions);
+            go.endConditions.Clear();
+            go.endConditions.Add(() =>
             {
-                yield return Toils_Goto.GotoThing(TargetIndex.A,PathEndMode.Touch);
-                yield return Toils_General.Do(() =>
+                if (bodyReady()) return JobCondition.Ongoing;
+                foreach (Func<JobCondition> fail in fails)
                 {
-                    if (!Couriers.Grab(pawn,job)) EndJobWith(JobCondition.Incompletable);
-                });
-            }
+                    JobCondition condition = fail();
+                    if (condition != JobCondition.Ongoing) return condition;
+                }
+                return JobCondition.Ongoing;
+            });
+            Action approach = go.initAction;
+            go.initAction = () => { if (bodyReady()) ReadyForNextToil(); else approach(); };
+            yield return go;
+            yield return Toils_General.Do(() =>
+            {
+                if (!job.targetA.HasThing || pawn.carryTracker?.CarriedThing == job.targetA.Thing) return;
+                if (Couriers.Parked(pawn,job)) { if (!Couriers.Take(pawn,job)) EndJobWith(JobCondition.Incompletable); }
+                else if (!Couriers.Grab(pawn,job)) EndJobWith(JobCondition.Incompletable);
+            });
             yield return Toils_Goto.GotoCell(TargetIndex.B,PathEndMode.OnCell);
             Toil wait = ToilMaker.MakeToil("WaitForCollection");
             wait.defaultCompleteMode = ToilCompleteMode.Never;
@@ -75,6 +92,12 @@ namespace LivingWorld
         }
     }
 
+    [HarmonyPatch(typeof(MentalState),nameof(MentalState.RecoverFromState))]
+    internal static class Patch_CourierRecovered
+    {
+        private static void Postfix(MentalState __instance) => Couriers.Recovered(__instance.pawn);
+    }
+
     internal static partial class Couriers
     {
         private sealed class Exit
@@ -98,6 +121,8 @@ namespace LivingWorld
         internal static (int,float,bool) Leaving(Pawn pawn)
         {
             WorldParty p = Member(pawn);
+            // Lost since the last check of the group: they leave as a stranger, not as a member who breaks the trip.
+            if (p != null && pawn.GetLord()?.loadID != p.courier.lordId && LeaveBehind(p,LocalLord(p.courier))) p = Member(pawn);
             if (p == null || !p.courier.Local && p.courier.cleanup != CleanupAction.ReleaseLocal) return (-1,0,false);
             CourierLoad c = p.courier;
             bool collector = pawn.thingIDNumber == c.collectorId;
@@ -109,7 +134,7 @@ namespace LivingWorld
             {
                 exits[pawn] = new Exit { party = p };
                 if (Live(p) && pawn.Spawned && !pawn.teleporting && !pawn.IsCaravanMember() && pawn.Position.OnEdge(pawn.Map)
-                    && TermsValid(p,out Corpse body) && Roster(p,pawn.GetLord()) && !c.exited.Contains(pawn.thingIDNumber)
+                    && TermsValid(p,out Corpse body) && GroupHolds(p,pawn.GetLord(),body) && !c.exited.Contains(pawn.thingIDNumber)
                     && (!(collector || c.Kin) || Matches(pawn,c,pawn.CurJob) && Staged(pawn))
                     && (!collector || carried == body && c.contents.Count == 0 && Room(p,pawn.GetLord(),body)))
                 {
@@ -179,6 +204,8 @@ namespace LivingWorld
             {
                 CourierLoad c = p.courier;
                 if (c.lordId != lord.loadID || c.lordEnded || !c.Local || lord.faction != p.Faction) continue;
+                // The lord also ends with the loss of its last member. Depart checks the room before it takes the fee.
+                LeaveBehind(p,lord);
                 if (c.Kin ? lord.LordJob is not LordJob_KinCollection kin || kin.partyId != p.ID :
                     ctx?.kind != ContextKind.Trade || ctx.id != p.contextId || ctx.pawnsExited != c.roster.Count ||
                     ctx.factionId != c.carrierFactionId || ctx.originId != p.originId || !Bridge.Linked(ctx, p.Faction)) return false;

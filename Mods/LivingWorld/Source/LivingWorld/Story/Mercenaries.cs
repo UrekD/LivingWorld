@@ -44,7 +44,7 @@ namespace LivingWorld
         {
             if (PartyBudget.PlayerBlocker() is string reason)
             {
-                Messages.Message(reason, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(reason, MessageTypeDefOf.RejectInput, historical: false);
                 return null;
             }
             Map map = fighter?.MapHeld;
@@ -52,7 +52,7 @@ namespace LivingWorld
             bool spare = map != null && map.mapPawns.FreeAdultColonistsSpawned.Any(c => c != fighter);
             if (!PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_Envoy) || !CanGo(fighter) || !spare || map?.Parent is not Settlement colony || !WorldParty.Owned(town, employer))
             {
-                Messages.Message("LW_Merc_CannotGo".Translate(fighter.Named("PAWN")), fighter, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send("LW_Merc_CannotGo".Translate(fighter.Named("PAWN")), fighter, MessageTypeDefOf.RejectInput, historical: false);
                 return null;
             }
             WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Envoy, Faction.OfPlayer, colony, town);
@@ -66,7 +66,7 @@ namespace LivingWorld
                 return null;
             }
             StatContracts++;
-            Messages.Message("LW_Merc_SetOut".Translate(fighter.Named("PAWN"), town.Label.Named("TOWN"), p.TicksToArrive().ToStringTicksToPeriod().Named("ETA")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+            MessageLines.Send("LW_Merc_SetOut".Translate(fighter.Named("PAWN"), town.Label.Named("TOWN"), p.TicksToArrive().ToStringTicksToPeriod().Named("ETA")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
             return p;
         }
 
@@ -78,7 +78,7 @@ namespace LivingWorld
             // Days on the road: the employer may have turned on the colony or lost the town. No fight; they come home unpaid.
             if (employer == null || employer.HostileTo(Faction.OfPlayer) || (p.Destination as Settlement)?.Faction != employer)
             {
-                Messages.Message("LW_Merc_TurnedBack".Translate(fighter.Named("PAWN"), (p.Destination?.Label ?? "?").Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                TellTurnedBack(p, "LW_Merc_TurnedBack");
                 return;
             }
             StatFights++;
@@ -109,8 +109,15 @@ namespace LivingWorld
                 p.silver += p.pay + Mathf.RoundToInt(Rand.Range(100f, 400f) / 10f) * 10;
             }
             Legends.Add(fighter, (roll == 2 ? "LW_Deed_MercFell" : "LW_Deed_Merc").Translate(p.Destination?.Label ?? "?").Resolve());
-            Find.LetterStack.ReceiveLetter(("LW_Merc_Label").Translate(fighter.LabelShort), key.Translate(fighter.Named("PAWN"), (p.Destination?.Label ?? "?").Named("TOWN"),
+            Find.LetterStack.ReceiveLetter((roll == 2 ? "LW_Merc_LabelDied" : "LW_Merc_Label").Translate(fighter.LabelShort), key.Translate(fighter.Named("PAWN"), (p.Destination?.Label ?? "?").Named("TOWN"),
                 Mathf.RoundToInt(p.silver).Named("SILVER")), roll == 0 ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent, new LookTargets(p), employer);
+        }
+
+        /// <summary>No fight: the fighter comes home unpaid, and the colony hears why.</summary>
+        internal static void TellTurnedBack(WorldParty p, string key)
+        {
+            if (p.Passengers.FirstOrDefault() is Pawn fighter)
+                MessageLines.Send(key.Translate(fighter.Named("PAWN"), (p.Destination?.Label ?? "?").Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
         }
 
         /// <summary>A few wounds of battle on limbs and torso (never the head), dressed in the field: the held pawn is not

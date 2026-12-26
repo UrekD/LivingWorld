@@ -37,7 +37,7 @@ internal static class TrafficChecks
         AutoTest.Checks.Add(() => Problems);
     }
 
-    private static int Live(PartyKindDef kind) => WorldParty.All.Count(p => p.kind == kind);
+    private static int Live(PartyKindDef kind) => kind != null ? WorldParty.All.Count(p => p.kind == kind) : 0;
 
     private static int Launched(PartyKindDef kind) => kind != null && WorldParty.StatLaunchedBy.TryGetValue(kind.defName, out int n) ? n : 0;
 
@@ -86,9 +86,9 @@ internal static class TrafficChecks
         float roadTraffic = comp.roadState?.traffic.Values.Sum() ?? 0f;
         LivingWorldSettings s = LivingWorldMod.Settings;
         (int wars, int alliances, float goodwill, float tradeDrift) = Politics(comp, states);
-        return $"traffic level={s.worldTraffic} npcVisitors={s.npcVisitors} live={WorldParty.All.Count} peak={livePeak} cap={s.maxParties} merchants={Live(LWPartyDefOf.LW_Merchants)} warbands={Live(LWPartyDefOf.LW_WarBand)} " +
+        return $"traffic level={s.worldTraffic} npcVisitors={s.npcVisitors} live={WorldParty.All.Count} peak={livePeak} cap={s.maxParties} merchants={Live(LWPartyDefOf.LW_Merchants)} warbands={Live(LWPartyDefOf.LW_WarBand)} raidParties={Live(LWPartyDefOf.LW_RaidingParty)} " +
                $"envoys={Live(LWPartyDefOf.LW_Envoy)} settlers={Live(LWPartyDefOf.LW_Settlers)} tribute={Live(LWPartyDefOf.LW_Tribute)} visitorsNpc={npc} visitorsPlayer={visitors - npc} " +
-               $"launched{{merchants={Launched(LWPartyDefOf.LW_Merchants)} warbands={Launched(LWPartyDefOf.LW_WarBand)} envoys={Launched(LWPartyDefOf.LW_Envoy)} settlers={Launched(LWPartyDefOf.LW_Settlers)} " +
+               $"launched{{merchants={Launched(LWPartyDefOf.LW_Merchants)} warbands={Launched(LWPartyDefOf.LW_WarBand)} raidParties={Launched(LWPartyDefOf.LW_RaidingParty)} envoys={Launched(LWPartyDefOf.LW_Envoy)} settlers={Launched(LWPartyDefOf.LW_Settlers)} " +
                $"tribute={Launched(LWPartyDefOf.LW_Tribute)} visitors={Launched(LWPartyDefOf.LW_Visitors)} npcVisits={NpcVisits.StatLaunched}}} visitRolls={NpcVisits.StatRolls} visitNoDest={NpcVisits.StatNoDestination}(self/inactive={NpcVisits.StatRejectedNear} notFriendly={NpcVisits.StatRejectedFriend} pairFull={NpcVisits.StatRejectedFull} unreachable={NpcVisits.StatRejectedReach}) arrivedNpc={NpcVisits.StatArrived} counted={NpcVisits.StatCounted} " +
                $"chronicled={NpcVisits.StatChronicled} merchantsSent={Trade.StatLaunched} skippedFull={Trade.StatSkippedFull} pathStops={WorldParty.StatPathBudgetStops} pathQueuePeak={WorldParty.StatPathQueuePeak} " +
                $"pathMsPeak={WorldParty.StatPathMsPeak:F2} treasuryAvg={treasury:F0} roadTraffic={roadTraffic:F0} towns={comp.activeSettlements.Count} wars={wars} alliances={alliances} goodwillMean={goodwill:F2}(start {goodwillBase:F2}) tradeDrift={tradeDrift:F4} tickMs={tickMs:F3} tradeMs={comp.LastTradeSectionMs:F2} dailyMs={comp.lastDailyMs:F2}";

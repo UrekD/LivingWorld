@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
-  <LW_TributeDemandTimedText>Pay {AMOUNT} silver within {DAYS} days of this demand.\n\nA messenger from {ORIGIN} delivered this demand. {FACTION} offered a truce for a season in exchange.\n\nSilence counts as refusal. Refusing risks a reprisal no sooner than {MINDAYS} days after refusal.</LW_TributeDemandTimedText>
-  <LW_TributeDemandUntimedText>Pay {AMOUNT} silver in tribute.\n\nA messenger from {ORIGIN} delivered this demand. {FACTION} offered a truce for a season in exchange.\n\nRefusing risks a reprisal no sooner than {MINDAYS} days after refusal.</LW_TributeDemandUntimedText>
+  <LW_TributeDemandTimedText>{FACTION} demand {AMOUNT} silver. Their messenger from {ORIGIN} waits {DAYS} days for your answer.\n\nPay, and they send no raids of their own for 15 days. Refuse, or give no answer, and they may raid you, {MINDAYS} days after that at the earliest.</LW_TributeDemandTimedText>
+  <LW_TributeDemandUntimedText>{FACTION} demand {AMOUNT} silver. Their messenger came from {ORIGIN}.\n\nPay, and they send no raids of their own for 15 days. Refuse, and they may raid you, {MINDAYS} days after that at the earliest.</LW_TributeDemandUntimedText>
 </LanguageData>

@@ -56,6 +56,8 @@ namespace LivingWorld
             ("LW_Settings_Faiths", "faiths", new[] { "ideology", "religion", "beliefs" }),
             ("LW_Settings_Xenotypes", "xenotypes", new[] { "biotech", "genes", "peoples" }),
             ("LW_Settings_NpcVisitors", "npcVisitors", new[] { "visitors", "pilgrims", "travellers" }),
+            ("LW_Settings_HistoryBeforeLanding", "historyBeforeLanding", new[] { "history", "landing", "generate", "choosing" }),
+            ("LW_Settings_HistoryEta", "historyEta", new[] { "history", "eta", "time remaining", "estimate" }),
             ("LW_Settings_ShowRobberyReports", "showRobberyReports", new[] { "robberies", "thefts", "reports" }),
             ("LW_Settings_ShowRoadHistory", "showRoadHistory", new[] { "road history", "history rows", "dated rows" }),
             ("LW_Settings_ShowVisitorRecalls", "showVisitorRecalls", new[] { "recollections", "recalls", "memories" }),

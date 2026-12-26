@@ -5,6 +5,13 @@
   <LW_WarFocus_Title>{0} vs {1}: what is retained</LW_WarFocus_Title>
   <LW_WarFocus_None>No events could be matched to this war.</LW_WarFocus_None>
   <LW_WarFocus_Event>{0}: {1}</LW_WarFocus_Event>
+  <LW_WarFocus_ArmsDeal>Your colony armed {0} on {1}.</LW_WarFocus_ArmsDeal>
+  <LW_WarFocus_ArmsHeld_One>Later it drove off {0} attack.</LW_WarFocus_ArmsHeld_One>
+  <LW_WarFocus_ArmsHeld>Later it drove off {0} attacks.</LW_WarFocus_ArmsHeld>
+  <LW_WarFocus_ArmsPlundered_One>Later it was plundered.</LW_WarFocus_ArmsPlundered_One>
+  <LW_WarFocus_ArmsPlundered>Later it was plundered {0} times.</LW_WarFocus_ArmsPlundered>
+  <LW_WarFocus_ArmsCaptured_One>Later it was captured.</LW_WarFocus_ArmsCaptured_One>
+  <LW_WarFocus_ArmsCaptured>Later it was captured {0} times.</LW_WarFocus_ArmsCaptured>
   <LW_WarFocus_Repeated>{0} attacked {1} times on record.</LW_WarFocus_Repeated>
   <LW_WarFocus_RepeatedGone>Historical location: {0} attacked {1} times on record.</LW_WarFocus_RepeatedGone>
   <LW_WarFocus_DatedChange>Dated record: {0} changed hands on {1}.</LW_WarFocus_DatedChange>

@@ -203,6 +203,10 @@
     <reclaimWarFactor>1.2</reclaimWarFactor>
     <reclaimTargetFactor>2</reclaimTargetFactor>
     <reclaimGoalWeight>0.5</reclaimGoalWeight>
+    <!-- War endings: a war with no battle at all ends in peace after this many days (0 = off);
+         the same pair cannot begin a new announced war within this many days of one ending (0 = off). -->
+    <warStalemateDays>30</warStalemateDays>
+    <warRedeclareDays>15</warRedeclareDays>
     <!-- Bandit camps (specs/bandits.md): spawn chance per day per pirate town with surplus (near a colony / far), the pity day, caps near a colony and in the world, the near radius in tiles, strength in raid points, days camped, ambush escort floor and weight, least loot worth a stop, the most loot on a camp map, and the clearing band's reach and daily chance. -->
     <banditSpawnChanceNear>0.10</banditSpawnChanceNear>
     <banditSpawnChanceFar>0.003</banditSpawnChanceFar>
@@ -268,5 +272,8 @@
     <!-- Figures (People/Figures.cs): the smallest band a warlord crowns and rides; smaller bands arrive without one. -->
     <warlordMinFighters>5</warlordMinFighters>
     <warlordMinPoints>500</warlordMinPoints>
+    <!-- Presentation bars (Bridge.RaidKindFor): a raid below either marches as a raiding party; 0 or less disables a bar. -->
+    <smallRaidMaxPoints>300</smallRaidMaxPoints>
+    <smallRaidMaxFighters>3</smallRaidMaxFighters>
   </LivingWorld.LivingWorldTuningDef>
 </Defs>

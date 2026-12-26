@@ -372,7 +372,7 @@ namespace LivingWorld.Testing
                 var issue = ForceDigestLetter(log);
                 string reportDate = GenDate.DateFullStringAt(firstIssueAbs, location);
                 string freshDate = GenDate.DateFullStringAt(latest.ticksAbs, location);
-                string expected = $"Fresh raid on {freshDate}. {latest.text}\nAn earlier raid was reported on {reportDate}.";
+                string expected = $"New raid on {freshDate}. {latest.text}\nAn earlier raid was reported on {reportDate}.";
                 ExpectDigest(Bullets(issue).SequenceEqual(new[] { capture.text, expected }) && reportDate != first.DateString
                     && reportDate != GenDate.DateFullStringAt(firstIssueAbs, Vector2.zero)
                     && freshDate != GenDate.DateFullStringAt(latest.ticksAbs, Vector2.zero),
@@ -459,7 +459,7 @@ namespace LivingWorld.Testing
                 ChronicleEventDef kind = null) =>
                 log.Record(kind ?? LWChronicleDefOf.LW_SettlementPlundered, DigestFixtureMark + " " + text,
                     attacker, wo: site, tile: tile ?? home, involvesPlayer: true);
-            string Fresh(ChronicleEntry e, ChronicleEntry previous, string detail = null) => $"Fresh raid on {e.DateString}. {e.text}\n"
+            string Fresh(ChronicleEntry e, ChronicleEntry previous, string detail = null) => $"New raid on {e.DateString}. {e.text}\n"
                 + (detail == null ? "" : detail + "\n")
                 + $"An earlier raid was reported on {previous.DateString}."; // These issues all go out on the day of the raids.
 
@@ -510,7 +510,7 @@ namespace LivingWorld.Testing
             Record("repeat plunder one", town, otherTown.Faction);
             var repeat = Record("repeat plunder two", town, otherTown.Faction);
             string[] repeatRows = Bullets(ForceDigestLetter(log));
-            ExpectDigest(repeatRows.SequenceEqual(new[] { Fresh(repeat, single, $"This issue covers 2 raids on this town, twice by {otherTown.Faction.Name}.") }),
+            ExpectDigest(repeatRows.SequenceEqual(new[] { Fresh(repeat, single, $"This news covers 2 raids on this town, twice by {otherTown.Faction.Name}.") }),
                 "the repeat did not count both plunders under one faction name");
 
             Record("first plunder by one faction", town, otherTown.Faction);
@@ -518,7 +518,7 @@ namespace LivingWorld.Testing
             var third = Record("second plunder by the first faction", town, otherTown.Faction);
             var multiAttacker = Bullets(ForceDigestLetter(log)).Single();
             ExpectDigest(multiAttacker == Fresh(third, repeat,
-                $"This issue covers 3 raids on this town, twice by {otherTown.Faction.Name} and once by {town.Faction.Name}."),
+                $"This news covers 3 raids on this town, twice by {otherTown.Faction.Name} and once by {town.Faction.Name}."),
                 "the grouped repeat did not count raids separately for each attacker");
 
             var unresolved = Record("the Lost Company plundered the town", town);
@@ -526,13 +526,13 @@ namespace LivingWorld.Testing
             var resolved = Record("a known faction later plundered the town", town, otherTown.Faction);
             var fallback = Bullets(ForceDigestLetter(log)).Single();
             ExpectDigest(fallback == Fresh(resolved, third,
-                $"This issue covers 2 raids on this town, once by {otherTown.Faction.Name}.\n{unresolved.text}"),
+                $"This news covers 2 raids on this town, once by {otherTown.Faction.Name}.\n{unresolved.text}"),
                 "the grouped repeat lost the recorded report for a missing faction");
 
             Record("old plunder before town labels were saved", attacker: town.Faction).worldObjectId = lostTown;
             var old = Record("latest plunder before town labels were saved", attacker: town.Faction);
             old.worldObjectId = lostTown;
-            ExpectDigest(Bullets(ForceDigestLetter(log)).Single() == Fresh(old, next, $"This issue covers 2 raids on this town, twice by {town.Faction.Name}."),
+            ExpectDigest(Bullets(ForceDigestLetter(log)).Single() == Fresh(old, next, $"This news covers 2 raids on this town, twice by {town.Faction.Name}."),
                 "an older entry with no town label did not fall back to its latest original report");
 
             var followed = LivingWorldComponent.Instance.followed;

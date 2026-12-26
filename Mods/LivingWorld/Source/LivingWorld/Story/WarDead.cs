@@ -356,14 +356,14 @@ namespace LivingWorld
             if (!Active || !CanRouteTo(town, caravan)) return;
             WarDeadRecord r = ById(Comp, recordId);
             if (!HasTruceCargo(r, town, caravan) || !caravan.pather.StartPath(town.Tile, null, repathImmediately: true)) return;
-            Messages.Message("LW_WarDead_TruceMsg".Translate(r.name.Named("NAME"), town.Label.Named("HOME")), new LookTargets(caravan), MessageTypeDefOf.NeutralEvent);
+            MessageLines.Send("LW_WarDead_TruceMsg".Translate(r.name.Named("NAME"), town.Label.Named("HOME")), new LookTargets(caravan), MessageTypeDefOf.NeutralEvent);
         }
 
         // ---- The return -------------------------------------------------------------------------------------------------
 
         private static bool Refused(string reason)
         {
-            Messages.Message(reason, MessageTypeDefOf.RejectInput, historical: false);
+            MessageLines.Send(reason, MessageTypeDefOf.RejectInput, historical: false);
             return false;
         }
 
@@ -526,8 +526,8 @@ namespace LivingWorld
             Faction f = comp.FactionById(r.factionId);
             Settlement town = Destination(r);
             string text = ("LW_WarDeadEnd_" + why).Translate(r.name.Named("NAME"), (town?.Label ?? r.homeName ?? "?").Named("HOME"), (f?.Name ?? r.factionName ?? "?").Named("FACTION")).Resolve();
-            if (town != null) Messages.Message(text, new LookTargets(town), MessageTypeDefOf.NeutralEvent);
-            else Messages.Message(text, MessageTypeDefOf.NeutralEvent);
+            if (town != null) MessageLines.Send(text, new LookTargets(town), MessageTypeDefOf.NeutralEvent);
+            else MessageLines.Send(text, MessageTypeDefOf.NeutralEvent);
         }
 
         internal static void Notify_PreparedForRemoval(LivingWorldComponent comp)

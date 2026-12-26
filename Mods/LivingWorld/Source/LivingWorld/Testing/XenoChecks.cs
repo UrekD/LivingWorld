@@ -1488,6 +1488,33 @@ namespace LivingWorld.Testing
         }
 
 
+        /// <summary>The real odds of the xenotype in settlement groups of these points: vanilla's own seeded draws, groups of ten or more. A costly
+        /// xenotype does not fit the last points, which go to baseliners: the share lies below the town's mix, in one group far below.</summary>
+        private static (int groups, int people, int picked, float lowest) SettlementOdds(Fix fx, XenotypeDef n, FloatRange points)
+        {
+            int groups = 0, people = 0, picked = 0;
+            float lowest = 1f;
+            for (int seed = 1; seed <= 1000 && groups < 200; seed++)
+            {
+                float total = points.LerpThroughRange(seed % 10 / 9f);
+                var parms = new PawnGroupMakerParms { groupKind = PawnGroupKindDefOf.Settlement, faction = fx.owner, points = total, seed = seed, tile = fx.town.Settlement.Tile, inhabitants = true };
+                if (!PawnGroupMakerUtility.TryGetRandomPawnGroupMaker(parms, out PawnGroupMaker maker)) continue;
+                int eligible = 0, those = 0;
+                foreach (PawnGenOptionWithXenotype o in PawnGroupMakerUtility.ChoosePawnGenOptionsByPoints(total, maker.options, parms))
+                {
+                    if (!EligibleKind(o.Option.kind)) continue;
+                    eligible++;
+                    if (o.Xenotype == n) those++;
+                }
+                if (eligible < 10) continue;
+                groups++;
+                people += eligible;
+                picked += those;
+                lowest = Math.Min(lowest, those / (float)eligible);
+            }
+            return (groups, people, picked, lowest);
+        }
+
         private static void TownMap(List<string> bad, LivingWorldComponent c)
         {
             const string g = "x17 town map";
@@ -1508,7 +1535,10 @@ namespace LivingWorld.Testing
             Settlement settlement = town.Settlement;
             LivingWorldSettings stored = LivingWorldMod.Stored;
             bool mapsBefore = stored.townMaps, freshWasOn = Patch_PawnGenerator_FreshUnrelated.On;
-            XenotypeDef n = Def("Neanderthal") ?? Foreign(null);
+            // A people the owner has few of on its own, or the town's mix could not be told from vanilla's.
+            Dictionary<XenotypeDef, float> own = Vanilla(fx.kind, fx.owner);
+            XenotypeDef n = Def("Neanderthal");
+            if (n == null || own.TryGetValue(n, out float natural) && natural > 0.1f) n = Foreign(own.Keys.Select(x => x.defName));
             try
             {
                 if (!Patch_PawnGenerator_FreshUnrelated.On) Patch_PawnGenerator_FreshUnrelated.Enable();
@@ -1516,6 +1546,13 @@ namespace LivingWorld.Testing
                 foreach (bool maps in new[] { true, false })
                 {
                     stored.townMaps = maps;
+                    FloatRange points = maps && TownMaps.Eligible(settlement) && TownMaps.PlannedPoints(town) is float planned
+                        ? new FloatRange(planned, planned) : RimWorld.BaseGen.SymbolResolver_Settlement.DefaultPawnsPoints;
+                    (int groups, int people, int picked, float lowest) odds = default, vanilla = default;
+                    InScope(town, () => odds = SettlementOdds(fx, n, points));
+                    Outside(() => vanilla = SettlementOdds(fx, n, points));
+                    float share = odds.picked / (float)Math.Max(1, odds.people), vanillaShare = vanilla.picked / (float)Math.Max(1, vanilla.people);
+                    string drawn = $"at {points.min:F0}-{points.max:F0} points {odds.groups} drawn groups are {share:P0} {n.defName}, the lowest {odds.lowest:P0}; vanilla's {vanilla.groups} are {vanillaShare:P0}";
                     TownMapChecks.PawnBaseline baseline = TownMapChecks.PawnBaseline.Take();
                     var made = new List<Pawn>();
                     Map map = null;
@@ -1551,8 +1588,12 @@ namespace LivingWorld.Testing
                         Log.Message(Tag + $"x17: UNEXERCISED the map of {settlement.LabelCap} (town maps {(maps ? "on" : "off")}) had {people} defenders of eligible kinds, too few to judge");
                         continue;
                     }
-                    Expect(bad, g, picked * 2 > people, $"{picked} of {people} defenders of a town nine tenths {n.defName} are {n.defName} (town maps {(maps ? "on" : "off")}); vanilla would give a few percent (the others: {string.Join(", ", others)})");
-                    Log.Message(Tag + $"x17: {settlement.LabelCap} (town maps {(maps ? "on" : "off")}): {picked} of {people} defenders are {n.defName}");
+                    // The bound must tell the town's mix from vanilla's, or a map without the mix would pass.
+                    Expect(bad, g, odds.groups >= 50 && share > 3f * vanillaShare && odds.lowest > vanillaShare,
+                        $"the drawn groups give no bound to judge {settlement.LabelCap} by (town maps {(maps ? "on" : "off")}; a gap, not a pass): {drawn}");
+                    Expect(bad, g, picked > 0 && picked >= odds.lowest * people - Eps,
+                        $"{picked} of {people} defenders of a town nine tenths {n.defName} are {n.defName} (town maps {(maps ? "on" : "off")}); {drawn} (the others: {string.Join(", ", others)})");
+                    Log.Message(Tag + $"x17: {settlement.LabelCap} (town maps {(maps ? "on" : "off")}): {picked} of {people} defenders are {n.defName}; {drawn}");
                 }
             }
             finally

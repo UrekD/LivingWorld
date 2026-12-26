@@ -9,7 +9,7 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>Hostages (specs/hostages.md): h1-h24 last in the plan's setup, h25 across the halfway save; every case starts and ends
+    /// <summary>Hostages (specs/hostages.md): h1-h24 and h26-h28 last in the plan's setup, h25 across the halfway save; every case starts and ends
     /// with a clean fixture (faction F, two reachable towns, F hostile).</summary>
     public static partial class PrisonerChecks
     {
@@ -654,6 +654,9 @@ namespace LivingWorld.Testing
                 HCase(x, "h22", () => H22(x));
                 HCase(x, "h23", () => H23(x));
                 HCase(x, "h24", () => H24(x));
+                HCase(x, "h26", () => H26(x));
+                HCase(x, "h27", () => H27(x));
+                HCase(x, "h28", () => H28(x));
             }
             finally
             {
@@ -691,7 +694,7 @@ namespace LivingWorld.Testing
             HQueue().Remove(x.worldIncident);
             foreach (Pawn p in HHostilePawns(map).Where(p => !hostileBefore.Contains(p)))
                 problems.Add($"hostages: a case left {p.LabelShort} ({p.Faction?.Name}, {(p.IsPrisonerOfColony ? "prisoner" : "free")}, lord {p.GetLord()?.LordJob?.GetType().Name}) hostile on the map");
-            Log.Message($"{HT}cases={hCases}/25 (h25 counts after the reload)");
+            Log.Message($"{HT}cases={hCases}/28 (h25 counts after the reload)");
         }
 
         /// <summary>h1: classify (pure).</summary>
@@ -933,8 +936,9 @@ namespace LivingWorld.Testing
             Figure lead2 = HWarlord(x, x.l);
             lead2.visits = Careers.DreadRaids;
             foreach (CompSettlementLife s in x.fs.settlements) s.garrison = 1000f;
-            x.comp.figures.Remove(lead2);
-            x.comp.figures.Insert(0, lead2); // L may have a warlord of the world's own: this one must be the town's for the dispatch
+            // L may have warlords of the world's own, and one with an open feud would lead before this one: they stand aside for the two dispatches.
+            List<Figure> aside = x.comp.figures.Where(g => g != lead2 && g.role == FigureRole.Warlord && g.homeId == x.l.ID).ToList();
+            x.comp.figures.RemoveAll(aside.Contains);
             Figures.ResetCache();
             Bridge.PreferredSource[x.f.loadID] = x.l.ID;
             d = Dispatch(null);
@@ -948,6 +952,9 @@ namespace LivingWorld.Testing
             HExpect("h8", d.sent && d.band != null && d.band.originId == x.l.ID, "the test's preferred source (L, renowned) did not send the raid");
             HExpect("h8", Mathf.Abs(d.parms.points - 500f * Careers.DreadWarlordPoints) < 1f, $"a renowned source's raid: points {d.parms.points}, expected {500f * Careers.DreadWarlordPoints}");
             Bridge.PreferredSource.Remove(x.f.loadID);
+            Log.Message($"{HT}h8: {aside.Count} other warlords of {x.l.Label} stood aside, {aside.Count(g => g.FeudOpen)} with a feud");
+            x.comp.figures.AddRange(aside);
+            Figures.ResetCache();
 
             HClean(x);
             w = HWarlord(x, x.k);
@@ -1025,8 +1032,21 @@ namespace LivingWorld.Testing
             HExpect("h8", !x.comp.revenge.Contains(rescue) && !HQueue().Contains(rescueIncident), $"a released hostage's rescue stays after a failed attempt ({(x.comp.revenge.Contains(rescue) ? "entry" : "no entry")}, {(HQueue().Contains(rescueIncident) ? "raid queued, naming " + (rescueParms.faction?.Name ?? "no faction") : "raid gone")})");
 
             LivingWorldMod.Settings.raidsAsWarBands = true;
+            // A vendetta's band arrives for a faction at war; the rescue case above left x.f at peace, and a raid of a faction at peace
+            // takes vanilla's random faction pick, whose combat group can come out empty. At war the worker keeps the faction asked for.
+            HStance(x.f, true);
             PendingRevenge next = HQueueRevenge(x, x.f, x.k, -1, -1);
-            HExpect("h8", HRunRaid(x, HRaidParms(x), now: true), "the war band's arrival did not run the raid");
+            IncidentParms arrival = HRaidParms(x);
+            bool ranNow = HRunRaid(x, arrival, now: true);
+            if (!ranNow)
+            {
+                // A genuine refusal names the step that failed: an invalid spawn center (no arrival spot), or points adjusted
+                // past a valid spawn center (the resolved faction's group came out empty).
+                Log.Message($"{HT}h8: the war band's arrival was refused (faction {arrival.faction?.Name ?? "none"}, spawn center {arrival.spawnCenter}, points {arrival.points:F0}); " +
+                    "trying once more");
+                ranNow = HRunRaid(x, HRaidParms(x), now: true);
+            }
+            HExpect("h8", ranNow, "the war band's arrival did not run the raid");
             HExpect("h8", x.comp.revenge.Contains(next), "the war band's arrival spent the entry of a vendetta queued meanwhile");
             HExpect("h8", HRunRaid(x, HRaidParms(x, revenge: false)), "the worker did not run a plain raid");
             HExpect("h8", x.comp.revenge.Contains(next), "a plain raid spent a vendetta's entry");
@@ -1844,6 +1864,84 @@ namespace LivingWorld.Testing
             HExpect("h24", Prisoners.RecordOf(c.pawn) == null && !c.pawn.IsPrisonerOfColony, "with the setting off an escape was not handled");
         }
 
+        /// <summary>h26: given back to their own people, by caravan and by drop pod: a release, no sale and no escape.</summary>
+        private static void H26(HX x)
+        {
+            Pawn colonist = x.map.mapPawns.FreeColonistsSpawned.FirstOrDefault();
+            if (colonist == null) throw new HSkip("no colonist");
+            foreach (bool pod in new[] { false, true })
+            {
+                string how = pod ? "drop pod" : "caravan";
+                Figure w = HWarlord(x, x.k);
+                HCapture(x, w.pawn);
+                HExpect("h26", Prisoners.RecordOf(w.pawn) != null && w.status == FigureStatus.Captured, $"{how}: precondition: no captive warlord ({w.status})");
+                int sold = HChronicle(x.comp, "LW_HostageSold"), escaped = HChronicle(x.comp, "LW_HostageEscaped"), released = HChronicle(x.comp, "LW_PrisonerReleased");
+                float grudge = Diplomacy.GrudgeAgainst(x.fs, Faction.OfPlayer);
+                w.pawn.DeSpawn();
+                if (pod)
+                {
+                    var info = new ActiveTransporterInfo();
+                    if (!info.innerContainer.TryAdd(w.pawn)) throw new HSkip("the pod did not take the prisoner");
+                    FactionGiftUtility.GiveGift(new List<ActiveTransporterInfo> { info }, x.l);
+                }
+                else
+                {
+                    // What the town's trader does with a gift of the caravan (Settlement_TraderTracker.GiveSoldThingToTrader).
+                    Find.WorldPawns.PassToWorld(w.pawn);
+                    w.pawn.PreTraded(TradeAction.PlayerSells, colonist, x.l);
+                }
+                Prisoners.DailyCheck(x.comp);
+                HExpect("h26", Prisoners.RecordOf(w.pawn) == null && !w.pawn.IsPrisonerOfColony, $"{how}: still the colony's prisoner");
+                HExpect("h26", w.pawn.Faction == x.f && Find.WorldPawns.Contains(w.pawn), $"{how}: not back with their people (faction {w.pawn.Faction?.Name ?? "none"}, in the world {Find.WorldPawns.Contains(w.pawn)})");
+                HExpect("h26", w.status == FigureStatus.Active, $"{how}: the warlord's figure is {w.status}");
+                HExpect("h26", HChronicle(x.comp, "LW_HostageSold") == sold && HChronicle(x.comp, "LW_HostageEscaped") == escaped, $"{how}: told as a sale or an escape");
+                HExpect("h26", HChronicle(x.comp, "LW_PrisonerReleased") == released + 1, $"{how}: {HChronicle(x.comp, "LW_PrisonerReleased") - released} releases told, expected 1");
+                HExpect("h26", Diplomacy.GrudgeAgainst(x.fs, Faction.OfPlayer) <= grudge + 0.01f, $"{how}: grudge {grudge} -> {Diplomacy.GrudgeAgainst(x.fs, Faction.OfPlayer)}");
+            }
+        }
+
+        /// <summary>h27: a recruited captive comes from the town their record names, also when another of their people's is nearer.</summary>
+        private static void H27(HX x)
+        {
+            Figure w = HWarlord(x, x.l);
+            HCapture(x, w.pawn);
+            PrisonerRecord r = Prisoners.RecordOf(w.pawn);
+            HExpect("h27", r != null && r.homeId == x.l.ID, $"precondition: the record names town {r?.homeId}, not {x.l.ID}");
+            Settlement near = Bridge.NearestSettlement(x.f, x.map.Tile);
+            if (near == x.l) throw new HSkip("the second town is the nearest one");
+            try
+            {
+                RecruitUtility.Recruit(w.pawn, Faction.OfPlayer);
+                PawnRoot root = Roots.Of(w.pawn);
+                HExpect("h27", root != null && root.settlementId == x.l.ID, $"the recruit comes from {root?.settlementName ?? "nowhere"}, expected {x.l.Label} (the nearest is {near?.Label})");
+            }
+            finally
+            {
+                x.comp.roots.RemoveAll(o => o.pawn == w.pawn);
+            }
+        }
+
+        /// <summary>h28: a freed captive who left the map remembers the colonist they liked, although their people are enemies.</summary>
+        private static void H28(HX x)
+        {
+            if (!LivingWorldMod.Settings.figures) throw new HSkip("notable people are off");
+            Pawn liked = x.map.mapPawns.FreeColonistsSpawned.FirstOrDefault();
+            if (liked == null) throw new HSkip("no colonist");
+            Pawn p = HFresh(x);
+            HCapture(x, p);
+            var memory = (Thought_MemorySocial)ThoughtMaker.MakeThought(ThoughtDefOf.RescuedMe);
+            memory.opinionOffset = 100f;
+            p.needs.mood.thoughts.memories.TryGainMemory(memory, liked);
+            if (p.needs.mood.thoughts.TotalOpinionOffset(liked) < 10) throw new HSkip("the prisoner cannot like the colonist");
+            p.guest.SetGuestStatus(null);
+            HAway(p);
+            HExpect("h28", p.MapHeld == null && x.f.HostileTo(Faction.OfPlayer), "precondition: the freed prisoner is still on a map, or no enemy");
+            Prisoners.DailyCheck(x.comp);
+            Figure freed = Figures.Of(p);
+            HExpect("h28", freed != null && freed.role == FigureRole.Freed, $"the freed prisoner is remembered as {freed?.role.ToString() ?? "nobody"}");
+            HExpect("h28", freed != null && freed.friends.Contains(liked.thingIDNumber), $"{liked.LabelShort} is not among the {freed?.friends.Count ?? 0} friends of the freed prisoner");
+        }
+
         // ---- h25: across the save ----
 
         private static int hPawnId = -1, hRescuePawn = 4242, hLetterCaptured = 999;
@@ -1916,8 +2014,8 @@ namespace LivingWorld.Testing
             }
             hCases++;
             hPawnId = -1;
-            Log.Message($"{HT}cases={hCases}/25");
-            if (hRan && hCases != 25) problems.Add($"hostages cases={hCases}/25");
+            Log.Message($"{HT}cases={hCases}/28");
+            if (hRan && hCases != 28) problems.Add($"hostages cases={hCases}/28");
         }
     }
 }

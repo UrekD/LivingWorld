@@ -366,14 +366,18 @@ namespace LivingWorld.Testing
         /// silver, and the royal favour of its own tradeable class.</summary>
         private static bool IsCurrencyDef(ThingDef d) => d == ThingDefOf.Silver || d.thingClass == typeof(Tradeable_RoyalFavor);
 
+        /// <summary>
+        /// A colonist who can trade (one who cannot makes vanilla log a disabled-stat error): the map's own, or one made for the case, who is never spawned
+        /// and joins nothing. The start's colonists may all be unable to, or be down or dead by now.
+        /// </summary>
+        internal static Pawn Negotiator(Map home) =>
+            home.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p))
+            ?? PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true,
+                canGeneratePawnRelations: false, validatorPostGear: p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p)));
+
         private static void Factors(LivingWorldComponent comp, Map home)
         {
-            Pawn negotiator = home.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p));
-            if (negotiator == null)
-            {
-                Log.Message("[LivingWorld:test] planner: no colonist able to trade (price factor check skipped)");
-                return;
-            }
+            Pawn negotiator = Negotiator(home);
             var defs = new List<ThingDef>();
             foreach (CommodityDef c in Commodities.All)
             {
@@ -959,27 +963,36 @@ namespace LivingWorld.Testing
         internal static string AuditMarketTip()
         {
             var home = Neighbourhood.Home;
-            var negotiator = home.mapPawns.FreeColonistsSpawned.First(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p));
+            var negotiator = Negotiator(home);
             var markets = LivingWorldComponent.Instance.activeSettlements.Where(t => TradePlanner.CandidateFault(t, home) == null).ToList();
             var titled = markets.Where(t => t.Settlement.TraderKind.TitleRequiredToTrade != null).ToList();
             if (titled.Count == 0) throw new InvalidOperationException("M1 SKIP no permitted market with a title requirement");
-            var old = titled.Select(t => (t, t.stock)).ToArray();
+            var old = markets.Select(t => (t, t.stock)).ToArray();
             var tune = Tuning.T;
             var settings = (tune.plannerTowns, tune.plannerMaxDays, LivingWorldMod.Stored.marketPrices);
+            int titledRows = 0, better = 0;
+            string lastTip = null;
             try
             {
-                foreach (var t in titled) t.stock = new float[Commodities.Count];
+                // Only the titled markets are short: in some worlds nearer markets fill the planner's whole shortlist.
+                foreach (var t in markets)
+                {
+                    t.stock = new float[Commodities.Count];
+                    if (!titled.Contains(t)) Array.Fill(t.stock, 10000000f);
+                }
                 (tune.plannerTowns, tune.plannerMaxDays, LivingWorldMod.Stored.marketPrices) = (markets.Count, 1000, true);
                 TradePlanner.Rebuild(home, null, false);
                 Drive(FrameLimit);
                 foreach (var row in TradePlanner.Sell)
                 {
                     if (row.note.NullOrEmpty() || !titled.Contains(row.town) || TradePlanner.RepsOf(row.good).Count == 0) continue;
+                    titledRows++;
                     foreach (var town in markets)
                     {
                         if (!TradePlanner.BetterMarket(town, row.good, out var best) || best.town != row.town) continue;
+                        better++;
                         var rep = TradePlanner.RepsOf(row.good)[0];
-                        string tip = SellTooltip(town, rep, negotiator);
+                        string tip = lastTip = SellTooltip(town, rep, negotiator);
                         if (tip == null || !Plain(tip).Contains(Plain(best.town.Settlement.Label))
                             || !Plain(tip).Contains(Plain("LW_Routes_NeedsTitle".Translate().Resolve()))) continue;
                         best.town.stock[row.good.index] = 10000000;
@@ -988,7 +1001,8 @@ namespace LivingWorld.Testing
                         return tip;
                     }
                 }
-                throw new InvalidOperationException("M1 no eligible buyer or missing price caveat");
+                throw new InvalidOperationException((better > 0 ? $"M1 missing price caveat in '{lastTip}'" : "M1 no eligible buyer")
+                    + $": {titled.Count} of {markets.Count} markets need a title, {titledRows} of {TradePlanner.Sell.Count} sell rows are theirs, {better} times the better market");
             }
             finally
             {
@@ -1000,9 +1014,8 @@ namespace LivingWorld.Testing
 
         private static void BetterMarketCase(LivingWorldComponent comp, Map home)
         {
-            // The tooltip needs a trade session with a colonist able to trade (one that cannot makes vanilla log a disabled-stat error); the rest of the case reads the planner alone.
-            Pawn negotiator = home.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !StatDefOf.TradePriceImprovement.Worker.IsDisabledFor(p));
-            if (negotiator == null) Log.Message("[LivingWorld:test] planner: no colonist able to trade (the better market tooltips are not checked)");
+            // The tooltip needs a trade session with a colonist able to trade; the rest of the case reads the planner alone.
+            Pawn negotiator = Negotiator(home);
             LivingWorldTuningDef t = Tuning.T;
             float margin = t.marketBetterMargin;
             TradePlanner.Rebuild(home, null, false);
@@ -1103,13 +1116,13 @@ namespace LivingWorld.Testing
                 string line = "LW_Market_Better".Translate(back.town.Settlement.Label.Named("TOWN"), back.factor.ToString("F2").Named("FACTOR"), good.label.Named("GOOD"),
                     back.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"), (back.note ?? "").Named("NOTE"),
                     GenDate.DateFullStringAt(GenTicks.TicksAbs, Find.WorldGrid.LongLatOf(back.town.Settlement.Tile)).Named("DATE")).Resolve();
-                string tip = negotiator == null ? null : SellTooltip(o, rep, negotiator);
-                if (negotiator != null) Expect(tip != null && Plain(tip).Contains(Plain(line)), $"the sell tooltip of {rep.defName} at {o.Settlement.Label} reads '{tip}': it must say '{line}'");
+                string tip = SellTooltip(o, rep, negotiator);
+                Expect(tip != null && Plain(tip).Contains(Plain(line)), $"the sell tooltip of {rep.defName} at {o.Settlement.Label} reads '{tip}': it must say '{line}'");
                 Log.Message($"[LivingWorld:test] planner: better market: {o.Settlement.Label} sells {good.defName}, {back.town.Settlement.Label} pays x{back.factor:F2}; the scarcity there was {(branch ? "" : "not ")}within 0.01 of 1 (the early-return branch {(branch ? "hit" : "not hit")})");
                 // The same with a scarcity of exactly 1 (the market lines are not there: the early return of the patch).
                 t.minPriceFactor = t.maxPriceFactor = 1f;
                 bool flat = TradePlanner.BetterMarket(o, good, out SellRow flatRow);
-                if (flat && negotiator != null)
+                if (flat)
                 {
                     string flatLine = "LW_Market_Better".Translate(flatRow.town.Settlement.Label.Named("TOWN"), flatRow.factor.ToString("F2").Named("FACTOR"), good.label.Named("GOOD"),
                         flatRow.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"), (flatRow.note ?? "").Named("NOTE"),

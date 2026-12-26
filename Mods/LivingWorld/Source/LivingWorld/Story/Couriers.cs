@@ -37,7 +37,10 @@ namespace LivingWorld
         private static bool Peace(Faction a, Faction b) => a != null && b != null && !a.HostileTo(b) && !b.HostileTo(a);
         private static bool Relations(Faction requester, Faction carrier, bool kin) => Valid(requester) && Valid(carrier) && Peace(carrier, Faction.OfPlayer)
             && (kin ? requester == carrier : requester != carrier && !carrier.def.permanentEnemy && Peace(carrier, requester));
-        private static bool Mobile(Pawn pawn, Map map) => pawn is { Spawned: true, Dead: false, Downed: false, IsPrisoner: false, InMentalState: false }
+        // An offer and a booking want everyone calm. On the way a mental state only delays the group: it ends by
+        // itself, and vanilla takes nobody out of a trade or kin lord for one.
+        private static bool Mobile(Pawn pawn, Map map) => Fit(pawn,map) && !pawn.InMentalState;
+        private static bool Fit(Pawn pawn, Map map) => pawn is { Spawned: true, Dead: false, Downed: false, IsPrisoner: false }
             && pawn.Map == map && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Moving);
         private static bool CanCarry(Pawn p, Corpse body) => p.carryTracker is { CarriedThing: null } hand && hand.AvailableStackSpace(body.def) >= 1;
         private static float Free(Pawn p, Corpse body)
@@ -250,7 +253,7 @@ namespace LivingWorld
                     return Launch(quote,input.Roster);
                 }
                 if (pending?.Accepted != quote || refusal != Text("Retry")) Decline();
-                Messages.Message(refusal ?? Text("Changed"),MessageTypeDefOf.RejectInput,historical:false);
+                MessageLines.Send(refusal ?? Text("Changed"),MessageTypeDefOf.RejectInput,historical:false);
                 return false;
             }
             finally { booking = false; }

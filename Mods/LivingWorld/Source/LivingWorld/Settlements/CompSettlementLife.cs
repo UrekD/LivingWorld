@@ -208,13 +208,16 @@ namespace LivingWorld
         /// Price multiplier (above 1: short of it, pays more; below 1: plenty, sells cheap): the flow of supply against
         /// demand, adjusted by how full the stores are.
         /// </summary>
-        public float PriceFactor(CommodityDef c)
+        public float PriceFactor(CommodityDef c) => PriceFactorAt(c, Stock(c));
+
+        /// <summary><see cref="PriceFactor"/> as it would be with this much of the good in the stores.</summary>
+        internal float PriceFactorAt(CommodityDef c, float stock)
         {
             float cons = DailyConsumption(c);
             if (cons <= 0f) return 1f;
             float flow = Mathf.Pow(cons / Mathf.Max(DailySupply(c), cons * 0.2f), c.elasticity);
             float target = TargetStock(c);
-            float stores = Mathf.Pow(target / Mathf.Max(Stock(c), target * 0.2f), c.elasticity * 0.3f);
+            float stores = Mathf.Pow(target / Mathf.Max(stock, target * 0.2f), c.elasticity * 0.3f);
             return Mathf.Clamp(flow * stores, Tuning.T.minPriceFactor, Tuning.T.maxPriceFactor);
         }
 

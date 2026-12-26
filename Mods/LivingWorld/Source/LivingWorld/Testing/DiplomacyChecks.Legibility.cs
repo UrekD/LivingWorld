@@ -134,13 +134,35 @@ namespace LivingWorld.Testing
             PlanetTile noField = PlanetTile.Invalid; // (a default PlanetTile is tile 0, a valid one)
             foreach (PlanetTile t in TileNeighbours(town.Tile).Concat(TileNeighbours(b.Tile)))
                 if (!noField.Valid && t != town.Tile && t != b.Tile && !SiegeIsFieldTile(t)) noField = t;
-            if (noField.Valid)
+            WorldObject taken = null;
+            if (!noField.Valid)
             {
-                List<Gizmo> beside = Reliefs(CaravanAt(noField));
-                string fieldReason = "LW_Siege_NoField".Translate(place).Resolve();
-                SExpect(c, beside.Count == 1 && beside[0].Disabled && beside[0].disabledReason == fieldReason && Has(fieldReason, place), $"on a tile with no room for a battle: reason '{(beside.Count == 1 ? beside[0].disabledReason : "none")}', expected '{fieldReason}'");
+                // Every neighbour has room, as on most worlds: an abandoned settlement takes one of them (vanilla makes no battle map on top of it).
+                foreach (PlanetTile t in TileNeighbours(town.Tile).Concat(TileNeighbours(b.Tile)))
+                    if (!noField.Valid && t != town.Tile && t != b.Tile && !Find.World.Impassable(t)) noField = t;
+                if (noField.Valid)
+                {
+                    taken = WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.AbandonedSettlement);
+                    taken.Tile = noField;
+                    taken.SetFaction(town.Faction);
+                    Find.WorldObjects.Add(taken);
+                }
             }
-            else Log.Message("[LivingWorld:test] siege: s22 no tile next to the camp or town without room for a battle (NoField skipped)");
+            try
+            {
+                if (noField.Valid)
+                {
+                    SExpect(c, !SiegeIsFieldTile(noField), $"the fixture's tile {noField} still has room for a battle");
+                    List<Gizmo> beside = Reliefs(CaravanAt(noField));
+                    string fieldReason = "LW_Siege_NoField".Translate(place).Resolve();
+                    SExpect(c, beside.Count == 1 && beside[0].Disabled && beside[0].disabledReason == fieldReason && Has(fieldReason, place), $"on a tile with no room for a battle: reason '{(beside.Count == 1 ? beside[0].disabledReason : "none")}', expected '{fieldReason}'");
+                }
+                else Log.Message("[LivingWorld:test] siege: s22 SKIP no passable tile next to the camp or town (NoField not checked)");
+            }
+            finally
+            {
+                if (taken?.Spawned == true) taken.Destroy();
+            }
             // A band that had no neighbour tile to camp on stands on the town's own tile.
             WorldParty onTown = Camped(120f);
             onTown.Tile = town.Tile;

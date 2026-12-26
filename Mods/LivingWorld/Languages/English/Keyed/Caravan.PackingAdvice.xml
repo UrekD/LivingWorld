@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_CaravanPacking_Label>Living World: {COUNT} good(s) pay well</LW_CaravanPacking_Label>
+  <LW_CaravanPacking_Header>What this town pays well for (of the goods you have here):</LW_CaravanPacking_Header>
+  <LW_CaravanPacking_Good>{GOOD}: about {FACTOR}× the usual price</LW_CaravanPacking_Good>
+  <LW_CaravanPacking_Silver>Its trader usually has about {SILVER} silver.</LW_CaravanPacking_Silver>
+  <LW_CaravanPacking_Footer>Observed {DATE}; prices can change before you arrive.</LW_CaravanPacking_Footer>
+</LanguageData>

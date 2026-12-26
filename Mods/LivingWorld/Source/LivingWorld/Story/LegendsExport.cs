@@ -412,6 +412,7 @@ namespace LivingWorld
             private void Wars(LegendDocument doc)
             {
                 LegendSection sec = doc.Section("wars", Q("LW_Export_Sec_Wars".Translate()));
+                var titles = WarTitles.TitlesFor(comp, longLat.x); // earned war names: one pass for the whole section, their years read where its dates are
                 var wars = new List<War>(comp.wars);
                 wars.Sort((a, b) => a.startTicks.CompareTo(b.startTicks));
                 int active = 0;
@@ -427,7 +428,11 @@ namespace LivingWorld
                 }
                 foreach (War w in wars)
                 {
-                    LegendBlock b = sec.Block(Q("LW_Export_WarTitle".Translate(w.nameA ?? "?", w.nameB ?? "?")));
+                    string earned = titles.TryGetValue(w, out string title) ? title : null;
+                    LegendBlock b = earned != null
+                        ? sec.Block(Q(earned))
+                        : sec.Block(Q("LW_Export_WarTitle".Translate(w.nameA ?? "?", w.nameB ?? "?")));
+                    if (earned != null) b.lines.Add(Q("LW_Export_WarTitle".Translate(w.nameA ?? "?", w.nameB ?? "?"))); // the earned title heads the block; the participants stay named
                     if (!w.cause.NullOrEmpty()) b.lines.Add(Q("LW_Export_WarCause".Translate(w.cause)));
                     b.lines.Add(Q(w.ancient ? "LW_Export_WarAncient".Translate() : "LW_Export_WarStarted".Translate(DateSim(w.startTicks))));
                     b.lines.Add(Q(w.Active
@@ -614,12 +619,13 @@ namespace LivingWorld
                 int renown = Legends.Renown(comp);
                 LegendBlock top = sec.Block(Q(Faction.OfPlayer.Name));
                 top.lines.Add(Q("LW_Legends_Renown".Translate(Faction.OfPlayer.Name, renown, ("LW_Renown_" + Legends.Tier(renown)).Translate())));
-                // Deeds by person, in the order of each person's first deed.
+                // Deeds by person (the colony's own deeds under the colony), in the order of each one's first deed.
                 var order = new List<string>();
                 var byKey = new Dictionary<string, List<Deed>>();
                 foreach (Deed d in comp.deeds)
                 {
-                    string key = d.pawn != null && !d.pawn.Discarded ? "p" + d.pawn.thingIDNumber : "n" + d.name;
+                    string key = d.pawn != null && !d.pawn.Discarded ? "p" + d.pawn.thingIDNumber
+                        : d.name == Legends.ColonyDeedName ? "c" : "n" + d.name;
                     if (!byKey.TryGetValue(key, out List<Deed> list))
                     {
                         byKey[key] = list = new List<Deed>();
@@ -632,8 +638,9 @@ namespace LivingWorld
                 {
                     List<Deed> deeds = byKey[key];
                     Pawn p = deeds[0].pawn != null && !deeds[0].pawn.Discarded ? deeds[0].pawn : null;
-                    string name = Q(deeds[0].name ?? p?.LabelShort ?? "?");
-                    LegendBlock b = sec.Block(Q(p == null || p.Dead ? "LW_Legends_Dead".Translate(name) : (TaggedString)name));
+                    bool colony = key == "c";
+                    string name = colony ? Faction.OfPlayer.NameColored.Resolve() : Q(deeds[0].name ?? p?.LabelShort ?? "?");
+                    LegendBlock b = sec.Block(colony ? Q(name) : Q(p == null || p.Dead ? "LW_Legends_Dead".Translate(name) : (TaggedString)name));
                     foreach (Deed d in deeds) b.Add(Entry(DateAbs(d.ticksAbs), Q(d.text)));
                 }
                 LegendBlock known = sec.Block(Q("LW_Export_ColonyChronicle".Translate()));

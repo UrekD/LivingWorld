@@ -138,7 +138,7 @@ namespace LivingWorld
         private static void SendOut(Map map, Faction f, IEnumerable<Pawn> people)
         {
             if (map == null || f == null || Bridge.Scope != null) return;
-            var survivors = people.Where(a => Mobile(a,map) && a.Faction == f && a.GetLord() == null).ToList();
+            var survivors = people.Where(a => Fit(a,map) && a.Faction == f && a.GetLord() == null).ToList();
             if (survivors.Count > 0) LordMaker.MakeNewLord(f,new LordJob_ExitMapBest(),map,survivors);
         }
 
@@ -257,11 +257,27 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>The group's lord is gone but no departure was reported (the RemoveLord hook stayed silent): takes the
+        /// departure here, since this check cancels the trip before the hourly sweep can reach it.</summary>
+        private static void DepartUnheard(WorldParty p)
+        {
+            CourierLoad c = p.courier;
+            if (c.Kin)
+            {
+                c.lordEnded = c.roster.Count > 0 && c.exited.Count == c.roster.Count && Cargo(c) != null;
+                return;
+            }
+            List<IncidentContext> contexts = LivingWorldComponent.Instance?.contexts;
+            IncidentContext ctx = contexts?.Find(x => x.id == p.contextId);
+            if (ctx?.lordRef != null && TakeDeparture(ctx.lordRef,ctx)) contexts.Remove(ctx);
+        }
+
         private static void CheckLocal(WorldParty p)
         {
             CourierLoad c = p.courier;
             if (!TermsValid(p,out Corpse body)) { Cancel(p); return; }
             if (c.stage == TripStage.Approaching) return;
+            if (!c.lordEnded && LocalLord(c) == null) DepartUnheard(p);
             if (c.lordEnded)
             {
                 if (c.stage == TripStage.Gathering) Depart(p);
@@ -269,12 +285,12 @@ namespace LivingWorld
                 return;
             }
             Lord lord = LocalLord(c);
-            if (!Roster(p,lord)) { Stop(p,CleanupAction.ReleaseLocal,"GroupChanged"); return; }
+            if (!GroupHolds(p,lord,body)) { Stop(p,CleanupAction.ReleaseLocal,"GroupChanged"); return; }
             if (c.stage == TripStage.Gathering && Cargo(c) != body) { Cancel(p); return; }
             foreach (Pawn member in lord.ownedPawns)
             {
                 int id = member.thingIDNumber;
-                if ((id == c.collectorId || id == c.companionId) && !Matches(member,c,member.CurJob)) { Cancel(p); return; }
+                if ((id == c.collectorId || id == c.companionId) && !Matches(member,c,member.CurJob) && !Reissue(p,member)) { Cancel(p); return; }
             }
         }
 
@@ -286,6 +302,9 @@ namespace LivingWorld
                 Orphans(false);
             }
             else if (bound.Count == 0 || Now % 250 != 0) return;
+            if (reissues.Count != 0)
+                foreach (WorldParty stale in reissues.Keys.ToArray())
+                    if (!bound.Contains(stale)) reissues.Remove(stale);
             if (exits.Count != 0)
             {
                 foreach (var e in exits.Values) Cancel(e.party);

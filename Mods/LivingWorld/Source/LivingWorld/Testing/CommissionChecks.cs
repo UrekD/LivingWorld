@@ -14,7 +14,7 @@ namespace LivingWorld.Testing
     /// order that ends any other way (lapse, a stale delivery letter, the merchant's death, a fallen faction, preparing for removal) gives the
     /// silver back; one order stays open across the save and reload with its silver intact.
     /// Handovers (H1-H9): an accepted order can be handed over by a caravan at the merchant's town, once, by order id, with the same rewards as the
-    /// colony route, and the town restocks. The quest checks (QuestChecks, Q0-Q8) run after them, in the same run.
+    /// colony route, and the town restocks. Goods the colony offers itself are O1-O22. The quest checks (QuestChecks, Q0-Q8) run after them, in the same run.
     /// </summary>
     public static partial class CommissionChecks
     {
@@ -38,6 +38,8 @@ namespace LivingWorld.Testing
             // The handover case across the save runs its hooks before the open order's (it asserts deltas around its own calls only).
             AutoTest.BeforeSave.Add(H8Snapshot);
             AutoTest.AfterReload.Add(H8AfterReload);
+            AutoTest.BeforeSave.Add(OfferSnapshot);
+            AutoTest.AfterReload.Add(OfferAfterReload);
             AutoTest.BeforeSave.Add(Snapshot);
             AutoTest.AfterReload.Add(AfterReload);
             AutoTest.BeforeSave.Insert(0, SuccessionBeforeSave);
@@ -51,13 +53,36 @@ namespace LivingWorld.Testing
             if (!ok) problems.Add("commissions: " + what);
         }
 
+        /// <summary>A merchant of the town with a pawn of their own. The game may answer a plain request with a free world pawn, also one who is a figure
+        /// already (a merchant of an earlier case): the roster takes nobody twice, and the case had no merchant.</summary>
         private static Figure NewMerchant(Faction faction, Settlement home)
         {
-            Pawn p = PawnGenerator.GeneratePawn(faction.RandomPawnKind(), faction);
+            Pawn p = NewPawn(faction);
             Find.WorldPawns.PassToWorld(p);
             Figure f = Figures.Register(p, FigureRole.Merchant, home);
             if (f != null) made.Add(f);
             return f;
+        }
+
+        internal static Pawn NewPawn(Faction faction) =>
+            PawnGenerator.GeneratePawn(new PawnGenerationRequest(faction.RandomPawnKind(), faction, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+
+        /// <summary>The figure roster is bounded (Figures.MaxFigures) and a case that needs several merchants must not fail on whatever the
+        /// worlds before it left there. Idle test figures this run made (no open order, no feud, no bounty, not a kin or a rider) are forgotten
+        /// until <paramref name="need"/> slots are free; the ones a case still judges are never touched.</summary>
+        private static void FreeRosterRoom(int need)
+        {
+            while (LivingWorldComponent.Instance.figures.Count + need >= Figures.MaxFigures)
+            {
+                Figure idle = made.FirstOrDefault(f => f.status == FigureStatus.Active && f.Alive && f.commissionDef == null && f.commissionPrice <= 0
+                    && !f.FeudOpen && f.role != FigureRole.Kin && !Riders.Riding(f) && Bounties.For(f) == null
+                    && (f.pawn == null || Prisoners.RecordOf(f.pawn) == null));
+                if (idle == null) return;
+                Commissions.End(idle);
+                made.Remove(idle);
+                LivingWorldComponent.Instance.figures.Remove(idle);
+            }
+            Figures.ResetCache();
         }
 
         private static List<ChoiceLetter_Commission> Letters(Figure f, bool delivery) =>
@@ -125,7 +150,7 @@ namespace LivingWorld.Testing
             Settlement home = fs?.settlements.First(s => s.Active).Settlement;
             if (map == null || fs == null || home == null || !LivingWorldMod.Settings.figures)
             {
-                Log.Message("[LivingWorld:test] commissions: no colony map, faction town or figures (skipped)");
+                problems.Add($"commissions: no fixture (colony map {map != null}, faction town {home != null}, figures {LivingWorldMod.Settings.figures}): none of the cases ran");
                 return;
             }
             origTreasury = fs.treasury;
@@ -272,14 +297,18 @@ namespace LivingWorld.Testing
             PruneCases(comp, map, fs, home);
             // Telling the player what happened to an order (M1-M6).
             MessageCases(comp, map, fs, home);
+            // Goods the colony offers a merchant (O1-O15, O17-O22).
+            OfferCases(comp, map, hFactions);
             foreach (Letter l in Find.LetterStack.LettersListForReading.Where(l => l is ChoiceLetter_Commission).ToList()) Find.LetterStack.RemoveLetter(l);
             comp.figures.RemoveAll(x => made.Contains(x));
             made.Clear();
             if (crossId < 0) fs.treasury = origTreasury;
             // H8 sets up after the sweep: its figures are not in made, nothing summons them, and it prefers a faction other than case 9's.
             HandoverAcrossSave(comp, map, hFactions, fs);
+            OfferAcrossSave(comp, map, hFactions);
+            Expect(offerCases == OffersTotal, $"offers: {offerCases} of {OffersTotal} cases completed");
             QuestChecks.Run();
-            Log.Message($"[LivingWorld:test] commissions: cases done, {problems.Count} problems, {Commissions.StatUnfunded} unfunded handover cases={handoverCases}/{HandoverTotal} sell now cases={sellNowCases}/{SellNowTotal} prune cases={pruneCases}/{PruneTotal} messages cases={messageCases}/{MessagesTotal} quests cases={QuestChecks.CasesDone}/{QuestChecks.CasesTotal}");
+            Log.Message($"[LivingWorld:test] commissions: cases done, {problems.Count} problems, {Commissions.StatUnfunded} unfunded handover cases={handoverCases}/{HandoverTotal} sell now cases={sellNowCases}/{SellNowTotal} prune cases={pruneCases}/{PruneTotal} messages cases={messageCases}/{MessagesTotal} offer cases={offerCases}/{OffersTotal} quests cases={QuestChecks.CasesDone}/{QuestChecks.CasesTotal}");
         }
 
         /// <summary>The figure with the open order: a retired one has handed it to their heir.</summary>
@@ -834,7 +863,8 @@ namespace LivingWorld.Testing
                     }
                     if (other != null)
                     {
-                        Pawn stranger = PawnGenerator.GeneratePawn(other.RandomPawnKind(), other);
+                        // A new person: a world pawn taken again can be the faction's leader, and the clean-up destroys whoever it is.
+                        Pawn stranger = NewPawn(other);
                         Caravan foreign = CaravanMaker.MakeCaravan(new[] { stranger }, other, t.town.Tile, addToWorldPawnsIfNotAlready: true);
                         caravans.Add(foreign);
                         GiveGoods(foreign, Parka, 2);
@@ -876,7 +906,7 @@ namespace LivingWorld.Testing
         /// Both sides of a faction's standing with the colony as plain values and the faction's id: <see cref="Restore"/> puts them back on whatever relation
         /// objects the faction has then (a reload makes new ones, so a closure over the old objects would restore nothing).
         /// </summary>
-        private sealed class Standing
+        internal sealed class Standing
         {
             private readonly int factionId;
             private readonly FactionRelationKind kindTo, kindFrom;

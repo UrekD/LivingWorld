@@ -212,7 +212,7 @@ namespace LivingWorld
         // ---- Sending -----------------------------------------------------------------------------------------------
 
         private static void CannotMessage(Pawn p) =>
-            Messages.Message("LW_Merc_CannotGo".Translate(p.Named("PAWN")), p, MessageTypeDefOf.RejectInput, historical: false);
+            MessageLines.Send("LW_Merc_CannotGo".Translate(p.Named("PAWN")), p, MessageTypeDefOf.RejectInput, historical: false);
 
         /// <summary>The colonist sets out with a party of the colony (null and a message when they cannot).</summary>
         public static WorldParty Send(Pawn p, Settlement town, EnvoyMission m, WorldParty band = null)
@@ -257,7 +257,7 @@ namespace LivingWorld
                 return null;
             }
             StatTrips++;
-            Messages.Message("LW_Abroad_SetOut".Translate(p.Named("PAWN"), town.Label.Named("TOWN"), party.TicksToArrive().ToStringTicksToPeriod().Named("ETA")), new LookTargets(party), MessageTypeDefOf.NeutralEvent);
+            MessageLines.Send("LW_Abroad_SetOut".Translate(p.Named("PAWN"), town.Label.Named("TOWN"), party.TicksToArrive().ToStringTicksToPeriod().Named("ETA")), new LookTargets(party), MessageTypeDefOf.NeutralEvent);
             return party;
         }
 
@@ -289,7 +289,7 @@ namespace LivingWorld
                 else
                 {
                     Pawn guest = Guest(p);
-                    if (guest != null) Messages.Message("LW_Abroad_TurnedBack".Translate(guest.Named("PAWN"), (TownLabel(p, guest)).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                    if (guest != null) MessageLines.Send("LW_Abroad_TurnedBack".Translate(guest.Named("PAWN"), (TownLabel(p, guest)).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                     p.TurnBack();
                 }
             }
@@ -322,14 +322,14 @@ namespace LivingWorld
                 // First arrival: the town may have changed while they walked.
                 if (town == null || guest == null)
                 {
-                    if (guest != null) Messages.Message("LW_Abroad_TurnedBack".Translate(guest.Named("PAWN"), TownLabel(p, guest).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                    if (guest != null) MessageLines.Send("LW_Abroad_TurnedBack".Translate(guest.Named("PAWN"), TownLabel(p, guest).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                     p.TurnBack();
                     return;
                 }
                 p.lw_abroadSince = now;
                 p.lw_abroadUntil = now + StayTicks(m);
                 if (m != EnvoyMission.PlayerHomeguard)
-                    Messages.Message("LW_Abroad_Arrived".Translate(guest.Named("PAWN"), town.Label.Named("TOWN"), Days(StayTicks(m)).Named("DAYS")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                    MessageLines.Send("LW_Abroad_Arrived".Translate(guest.Named("PAWN"), town.Label.Named("TOWN"), Days(StayTicks(m)).Named("DAYS")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             if (m == EnvoyMission.PlayerHomeguard)
@@ -356,7 +356,9 @@ namespace LivingWorld
             {
                 var m = (EnvoyMission)p.mission;
                 string label = TownLabel(p, guest);
-                Messages.Message("LW_Abroad_CutShort".Translate(guest.Named("PAWN"), label.Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                TaggedString text = "LW_Abroad_CutShort".Translate(guest.Named("PAWN"), label.Named("TOWN"));
+                if (m == EnvoyMission.PlayerTeach) text += " " + "LW_Abroad_NothingTaught".Translate();
+                MessageLines.Send(text, new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                 if (m == EnvoyMission.PlayerLearn)
                 {
                     float days = Mathf.Min(now - p.lw_abroadSince, StayTicks(m)) / (float)GenDate.TicksPerDay;
@@ -433,7 +435,7 @@ namespace LivingWorld
                 {
                     if (pawn.needs?.food != null) pawn.needs.food.CurLevelPercentage = Mathf.Min(pawn.needs.food.CurLevelPercentage, T.abroadBackNeedMax);
                     if (pawn.needs?.rest != null) pawn.needs.rest.CurLevelPercentage = Mathf.Min(pawn.needs.rest.CurLevelPercentage, T.abroadBackNeedMax);
-                    Messages.Message("LW_Abroad_Back".Translate(pawn.Named("PAWN"), TownLabel(p, pawn).Named("TOWN")), pawn, MessageTypeDefOf.PositiveEvent);
+                    MessageLines.Send("LW_Abroad_Back".Translate(pawn.Named("PAWN"), TownLabel(p, pawn).Named("TOWN")), pawn, MessageTypeDefOf.PositiveEvent);
                     if (taught && Roots.Of(pawn)?.settlementId == p.destinationId && pawn.needs?.mood != null)
                         pawn.needs.mood.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_HomeHelped);
                 }
@@ -598,7 +600,7 @@ namespace LivingWorld
             Pawn p = l.pawn;
             if (p == null || p.Dead || p.Destroyed || p.Faction != Faction.OfPlayer || p.needs?.mood == null || CannotGo(l) != null) return;
             p.needs.mood.thoughts.memories.TryGainMemory(LWThoughtDefOf.LW_CallHomeRefused);
-            if (silent) Messages.Message("LW_CallHome_Silence".Translate(p.Named("PAWN"), (l.townName ?? "?").Named("TOWN")), p, MessageTypeDefOf.NegativeEvent, historical: false);
+            if (silent) MessageLines.Send("LW_CallHome_Silence".Translate(p.Named("PAWN"), (l.townName ?? "?").Named("TOWN")), p, MessageTypeDefOf.NegativeEvent);
         }
 
         /// <summary>Letters whose colonist is gone or whose call is moot are removed silently; a timed-out letter is removed,
@@ -692,13 +694,13 @@ namespace LivingWorld
             }
             if (validTown == null || band == null || band.phase != PartyPhase.Outbound || band.destinationId != p.destinationId)
             {
-                Messages.Message("LW_CallHome_Passed".Translate(guest.Named("PAWN"), town.Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                MessageLines.Send("LW_CallHome_Passed".Translate(guest.Named("PAWN"), town.Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                 p.TurnBack();
                 return;
             }
             if (now >= p.lw_abroadUntil)
             {
-                Messages.Message("LW_CallHome_TimeUp".Translate(guest.Named("PAWN"), town.Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                MessageLines.Send("LW_CallHome_TimeUp".Translate(guest.Named("PAWN"), town.Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                 p.TurnBack();
             }
         }

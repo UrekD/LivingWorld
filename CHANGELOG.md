@@ -3,7 +3,67 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
-## [Unreleased]
+## [0.8.0]
+
+Living World 0.8 gives your world a past. Saves from 0.5 load as they are. Only a new world lives through thirty years of history before you arrive.
+
+### A world with a history
+- A new world now lives through thirty years before you land instead of two, so it starts with ruins, named wars, fallen peoples and rulers in the second generation; generation takes a few seconds longer.
+- While the past is generated the borders change on the world map, and afterwards the recorded events replay on the map until you skip the replay.
+- The same world seed with the same settings now gives the same history.
+
+### Wars and their endings
+- A war in which a town changed hands, or that lasted three years or more, is named after what happened and the year it began, such as "The War for Silverbrook (5503)".
+- The news of a war's end says which towns fell and how long the war lasted, or whose envoy brought the peace.
+- A war that never fought a battle ends in peace after thirty days.
+- The Region page opens with the state of the world: how many towns go hungry, the longest war by its name, and which peoples are in a dark age; in a quiet world one line says so.
+- A war you sent arms into shows what became of the town you armed: attacks driven off, plundered or captured.
+- The wars a breakaway takes over from its former rulers say so, instead of "reasons of its own".
+
+### People you know
+- A faction's card lists its known people — the merchants, warlords and travellers it has — with their role, home town and the day they last came to your colony; a name opens them on the People page.
+- News about a town names the colonists who come from there, such as "(home of Ann and Bob)".
+- When a caravan comes home after five days or more, quiet messages tell of up to two important events elsewhere that no letter told you about.
+- A prisoner you set free remembers the colonists they liked, and greets them when they come back with visitors.
+- A recruited prisoner comes from the town that was named when you captured them.
+
+### Contracts and couriers
+- Offer goods to a named merchant: you agree a fixed price for something your colony will make, and the merchant buys it on a later visit or takes it by caravan.
+- When a merchant's town is conquered or destroyed while you make goods for them, a message says that the deal is off.
+- A colonist you hired out who turns back because the town changed hands, or is gone, now sends word.
+- A booked courier trip holds while the trader's party fights, wanders off or loses members; the others leave without them if they can still carry the body.
+- Merchants no longer take rotten goods from your colony for an order.
+
+### The map and the pages
+- Packing help in the Form Caravan window counts the goods you have that the chosen town pays well for.
+- Small raids march as raiding parties with their own look, letter and legend row.
+- The news page's filters sit behind three chips — Everything, Notable and Involving you — each showing how many entries it would show, and same-day repulses of one faction group into a single counted row.
+- A town's tab keeps three summary lines at the top and folds the rest into a Market and a History & people group you open as needed.
+- The legends filters sit behind one button that counts what is filtered; a deed earned together is one entry naming every participant.
+- Lines in a faction's card link what they name: a faction opens its card, a town jumps the map to it, a war opens the Wars page; a click on a Relations row opens that faction's card.
+- The movement legend starts folded with a key button, and a one-line strip names the friendly and enemy marks while any are on screen.
+- A new world starts with a short welcome letter with buttons to open the Chronicle and the world map.
+
+### Comfort
+- Letters say who asks for what, until when, and what a no costs in goodwill; the results of your fights and deals stay in the history.
+- A Glossary button explains the mod's numbers and terms.
+- Four settings rows — world news letters, map detail, group relation marks, world traffic — open a menu listing every choice with the current one ticked.
+- One letter per feud: when a warlord falls at your colony's hands, one letter covers the death and the feud it starts.
+- At most two avengers hunt any one colonist.
+- Fewer repeated messages: the road-contract message fires once per open contract, and the raiders' morale message at most once per faction per day.
+
+### Repairs
+- Pirates and other peoples hostile to everyone no longer split into wars that could never end; such a war in your save closes by itself, and the raids go on.
+- In a world with many peoples a breakaway gets its own colour: there are eight more spare colours.
+- Factions no longer send peace envoys to an enemy the game never lets them make peace with.
+- A raid that does not march across the map, such as one by drop pod, no longer brings a warlord or spends an avenger's oath.
+- A town that was conquered gets a warlord of its new owner once it sends a real war band.
+- Long messages at the top of the screen no longer run off the edge: they come as several short lines.
+- A prisoner you give back to their own people counts as set free: their people no longer hold a grudge for "selling them to slavers".
+- Silver that arrives by drop pod keeps away from forbidden silver on the ground.
+- A town or people with broken data, for example from another mod, no longer stops the daily life of the whole world.
+- A people can no longer lose its leader for good when a visitor takes the leader's place; a people without a leader in your save gets a new one when you load.
+- Settler groups can found towns again.
 
 ## [0.5.2] - 2026-12-22
 

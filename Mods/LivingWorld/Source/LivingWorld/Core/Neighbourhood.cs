@@ -27,10 +27,13 @@ namespace LivingWorld
                 List<Map> maps = Find.Maps;
                 if (maps == null) return null;
                 foreach (Map m in maps)
-                    if (m.IsPlayerHome && m.Tile.Valid && m.Tile.Layer != null && m.Tile.Layer.IsRootSurface) return m;
+                    if (OnSurface(m)) return m;
                 return null;
             }
         }
+
+        /// <summary>A player home on the planet's surface: a colony that people of the world can walk to.</summary>
+        internal static bool OnSurface(Map m) => m.IsPlayerHome && m.Tile.Valid && m.Tile.Layer != null && m.Tile.Layer.IsRootSurface;
 
         /// <summary>The feature's base range, stretched to reach the colony's nearest few towns.</summary>
         public static float Radius(PlanetTile home, float baseRange) => Mathf.Max(baseRange, Mathf.Min(MaxRadius, Reach(home)));

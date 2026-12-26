@@ -118,9 +118,21 @@ namespace LivingWorld.Testing
                 Live.Notify_Reloaded();
                 ContractLive.Notify_Reloaded();
             });
+            // The throttle is session state: a load must not carry the old world's announcement into the new one.
+            AutoTest.BeforeSave.Add(() =>
+            {
+                departureProbe = new RoadContract();
+                CompRoadBuilder.Test_Announce(departureProbe);
+            });
+            AutoTest.AfterReload.Add(() =>
+            {
+                if (departureProbe != null && CompRoadBuilder.Test_Announced(departureProbe)) departureProbeSurvived = true;
+            });
+            AutoTest.Checks.Add(DepartureProbeClearedByLoad);
             if (AutoTest.Plan == "normal")
             {
                 AutoTest.Hourly.Add(Live.Hourly);
+                AutoTest.Hourly.Add(ContractLive.Hourly);
                 AutoTest.Checks.Insert(0, Live.Finish); // before Controlled: it puts the test tuning back
                 AutoTest.Checks.Insert(0, ContractLive.Finish); // likewise, and the contract case count is complete when Controlled reads
                 // it
@@ -255,7 +267,7 @@ namespace LivingWorld.Testing
                     }
                     // The two live cases need a run of four days; a skipped case is one expected case fewer each.
                     int expected = (AutoTest.Days >= 4 ? ContractCaseCount : ContractCaseCount - 2)
-                        - (contractsSkip != null ? 7 : 0)          // R-T1-R-T6, R-T9, the controlled cases
+                        - (contractsSkip != null ? 8 : 0)          // the controlled cases
                         - (ContractRemoval.Skipped ? 1 : 0)        // R-T7
                         - (ContractLive.SaveSkipped ? 1 : 0)       // R-T8
                         - (ContractLive.Skipped ? 1 : 0);          // R-T11
@@ -996,7 +1008,7 @@ namespace LivingWorld.Testing
         {
             for (int i = 0; i < 12; i++)
             {
-                Pawn p = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
+                Pawn p = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
                 if (p.skills == null || p.WorkTypeIsDisabled(WorkTypeDefOf.Construction))
                 {
                     p.Discard(silentlyRemoveReferences: true);
@@ -1574,9 +1586,8 @@ namespace LivingWorld.Testing
         /// <summary>Cases that reached their last assertion (pass or fail): an unwired or skipped case cannot pass (see <see
         /// cref="Controlled"/>).</summary>
         private static int contractCases;
-        private const int ContractCaseCount = 11;
-        /// <summary>Why the controlled contract cases (R-T1-R-T6, R-T9) had no pair of towns to run on (the search's tally); null when they
-        /// ran.</summary>
+        private const int ContractCaseCount = 12;
+        /// <summary>Why the controlled contract cases had no pair of towns to run on (the search's tally); null when they ran.</summary>
         private static string contractsSkip;
         /// <summary>How many searches the LIVINGWORLD_TEST_NOPAIR=1 override cleared (Controlled requires it > 0 when the switch is
         /// set).</summary>
@@ -1705,7 +1716,7 @@ namespace LivingWorld.Testing
         /// fits, no route record, unjoined, 3-30-link route, ≥2 gaps; <paramref name="sameFaction"/> wants one faction's towns. </summary>
         internal static ContractFixture FindContractPair(LivingWorldComponent comp, bool distinctFactions, HashSet<int> avoidTiles, bool sameFaction = false)
         {
-            lastFound = false;
+            lastFound = lastPlannerFault = false;
             RoadState st = comp.roadState;
             LivingWorldTuningDef t = Tuning.T;
             Faction player = Faction.OfPlayer;
@@ -1751,7 +1762,7 @@ namespace LivingWorld.Testing
                     // fault); Unreachable is ambiguous — the planner's own query is re-run to tell them apart.
                     bool ownFault = RouteRejectIsFault(reject, payer.Settlement.Tile, other.Settlement.Tile);
                     Reject(ownFault && reject == RouteReject.Unreachable ? "no plan (Unreachable, malformed path)" : ownFault ? "no plan" : $"no plan ({reject})");
-                    if (ownFault) searchFault = true;
+                    if (ownFault) searchFault = lastPlannerFault = true;
                     continue;
                 }
                 if (plan.Count - 1 < 3 || plan.Count - 1 > t.roadPlayerMaxEdges) { Reject("plan length"); continue; }
@@ -1793,6 +1804,88 @@ namespace LivingWorld.Testing
         /// <summary>The last <see cref="FindContractPair"/> returned null for a reason that is the code's fault; the world truly has no
         /// eligible pair exactly when this is false.</summary>
         private static bool PairMissingIsFault => !lastNoEligiblePair;
+
+        /// <summary>The last <see cref="FindContractPair"/> met a live pair the planner itself failed on (a used-up search budget alone is not that).</summary>
+        private static bool lastPlannerFault;
+
+        /// <summary>Two factions and the colony at peace for a case, by fields only (nothing is announced); <see cref="Dispose"/> puts the standings back. Not for a
+        /// case that spans a reload: it holds the relation objects.</summary>
+        private sealed class MadePeace : IDisposable
+        {
+            private readonly List<(FactionRelation rel, FactionRelationKind kind, int goodwill)> was = new List<(FactionRelation, FactionRelationKind, int)>();
+
+            public MadePeace(Faction a, Faction b)
+            {
+                Faction player = Faction.OfPlayer;
+                foreach (FactionRelation rel in new[] { a.RelationWith(b), b.RelationWith(a), a.RelationWith(player), player.RelationWith(a), b.RelationWith(player), player.RelationWith(b) })
+                {
+                    was.Add((rel, rel.kind, rel.baseGoodwill));
+                    rel.kind = FactionRelationKind.Neutral;
+                    rel.baseGoodwill = 0;
+                }
+            }
+
+            public void Dispose()
+            {
+                foreach ((FactionRelation rel, FactionRelationKind kind, int goodwill) in was) (rel.kind, rel.baseGoodwill) = (kind, goodwill);
+                was.Clear();
+            }
+        }
+
+        /// <summary>How many made peaces <see cref="FindOrMakePair"/> tries, nearest factions first.</summary>
+        private const int PeaceTries = 6;
+
+        /// <summary>Faction pairs with towns near enough for a contract that only bad blood keeps from one (between them or with the colony, no war under way), nearest first.</summary>
+        private static List<(Faction a, Faction b)> PeaceablePairs(LivingWorldComponent comp)
+        {
+            Faction player = Faction.OfPlayer;
+            Map home = Neighbourhood.Home;
+            bool Related(Faction x, Faction y) => x.RelationWith(y, allowNull: true) != null && y.RelationWith(x, allowNull: true) != null;
+            // Pawns of theirs on the colony's map would have to be told of the peace.
+            bool Fits(Faction f) => f != null && !f.IsPlayer && !f.defeated && !f.def.permanentEnemy && FactionState.IsSimulated(f) && !Tributaries.WasClient(f) && Related(f, player)
+                && GoodwillFits(f, player) && Diplomacy.ActiveWar(comp, f, player) == null && (home == null || home.mapPawns.SpawnedPawnsInFaction(f).Count == 0);
+            List<IGrouping<Faction, CompSettlementLife>> byFaction = comp.activeSettlements.Where(s => s.Active && !s.Settlement.Destroyed).GroupBy(s => s.Settlement.Faction)
+                .Where(g => Fits(g.Key)).OrderBy(g => g.Key.loadID).ToList();
+            var found = new List<(float dist, Faction a, Faction b)>();
+            for (int i = 0; i < byFaction.Count; i++)
+                for (int j = i + 1; j < byFaction.Count; j++)
+                {
+                    Faction a = byFaction[i].Key, b = byFaction[j].Key;
+                    if (!Related(a, b) || Diplomacy.ActiveWar(comp, a, b) != null) continue;
+                    if (!Roads.Hostile(comp, a, b) && !Roads.Hostile(comp, a, player) && !Roads.Hostile(comp, b, player)) continue;
+                    float dist = byFaction[i].Min(x => byFaction[j].Min(y => Find.WorldGrid.ApproxDistanceInTiles(x.Settlement.Tile, y.Settlement.Tile)));
+                    if (dist <= Tuning.T.roadPlayerMaxEdges * 1.25f) found.Add((dist, a, b));
+                }
+            return found.OrderBy(x => x.dist).Select(x => (x.a, x.b)).ToList();
+        }
+
+        /// <summary>A pair of two factions' towns for a case that runs at one go: the world's own, else one that a made peace allows (<paramref name="peace"/>, for the caller
+        /// to dispose after its rig; null when none was needed). Null when even that finds none.</summary>
+        private static ContractFixture FindOrMakePair(LivingWorldComponent comp, out MadePeace peace)
+        {
+            peace = null;
+            ContractFixture fx = FindContractPair(comp, distinctFactions: true, avoidTiles: null);
+            if (fx != null || PairMissingIsFault || Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOPAIR") == "1") return fx;
+            string why = fixtureWhy;
+            int tried = 0;
+            foreach ((Faction a, Faction b) in PeaceablePairs(comp).Take(PeaceTries))
+            {
+                tried++;
+                var made = new MadePeace(a, b);
+                try { fx = FindContractPair(comp, distinctFactions: true, avoidTiles: null); }
+                finally { if (fx == null) made.Dispose(); }
+                if (fx != null)
+                {
+                    Log.Message($"{Tag}contract fixture: no pair in this world ({why}); {a.Name} and {b.Name} are at peace with each other and the colony for the case");
+                    peace = made;
+                    return fx;
+                }
+                if (lastPlannerFault) return null; // the planner's own failure stays a problem
+            }
+            fixtureWhy = $"{why}; {tried} made peaces gave none";
+            lastNoEligiblePair = true;
+            return null;
+        }
 
         /// <summary>Contract-case changes, put back: holds ids, not references (live cases keep them across the reload); traffic,
         /// backoff, skip list, next offer, statics, Tuning saved; rig also contracts, treasuries, relations, fame, towns. </summary>
@@ -2007,7 +2100,8 @@ namespace LivingWorld.Testing
                 Log.Message($"{Tag}contract cases not run (plan {AutoTest.Plan}, contracts {(RoadContracts.Active ? "on" : "off")})");
                 return;
             }
-            ContractFixture fx = FindContractPair(c, distinctFactions: true, avoidTiles: null);
+            ContractFixture fx = FindOrMakePair(c, out MadePeace peace);
+            using MadePeace made = peace;
             if (fx == null && PairMissingIsFault) bad.Add($"roads (contracts): no pair of towns of two factions for the contract cases (the seed world has towns): {fixtureWhy}");
             else if (fx == null)
             {
@@ -2026,6 +2120,7 @@ namespace LivingWorld.Testing
                 ContractCase(bad, "R-T5", () => ContractVoids(bad, c, fx));
                 ContractCase(bad, "R-T6", () => ContractLapseAndOff(bad, c, fx));
                 ContractCase(bad, "R-T9", () => ContractLines(bad, c, fx));
+                ContractCase(bad, "R-T12", () => ContractDepartureMessages(bad, c, fx));
                 if (RoadContracts.StatMaxAttempts > Tuning.T.roadContractPlanAttempts)
                     bad.Add($"roads (contracts): one offer search made {RoadContracts.StatMaxAttempts} path searches (budget {Tuning.T.roadContractPlanAttempts})");
             }
@@ -2788,14 +2883,16 @@ namespace LivingWorld.Testing
             private readonly LivingWorldComponent c;
             private readonly int paid0, withdrawn0;
             private readonly Faction payer;
+            private readonly MadePeace peace;
             private float treasuryBefore, refund;
             /// <summary>The links the open contract has when the removal starts: the travelling job's first link can be laid after the
             /// offer (the contract counts it), and a withdrawn contract must not count another.</summary>
             private int edges0;
             private string shape;
 
-            private ContractRemoval(LivingWorldComponent c, ContractFixture fx, ContractRig rig, RoadContract k)
+            private ContractRemoval(LivingWorldComponent c, ContractFixture fx, ContractRig rig, RoadContract k, MadePeace peace)
             {
+                this.peace = peace;
                 this.c = c;
                 this.rig = rig;
                 this.k = k;
@@ -2807,7 +2904,7 @@ namespace LivingWorld.Testing
             public static ContractRemoval Begin(List<string> bad, LivingWorldComponent c)
             {
                 if (AutoTest.Plan != "normal" || !RoadContracts.Active) return null;
-                ContractFixture fx = FindContractPair(c, distinctFactions: true, avoidTiles: null);
+                ContractFixture fx = FindOrMakePair(c, out MadePeace peace);
                 if (fx == null)
                 {
                     if (PairMissingIsFault) bad.Add($"roads (contracts R-T7): no pair of towns for the removal case: {fixtureWhy}");
@@ -2818,16 +2915,28 @@ namespace LivingWorld.Testing
                     }
                     return null;
                 }
-                ContractRig rig = ContractSetup(c, fx);
-                RoadContract k = RoadContracts.Offer(c, fx.pair, Find.TickManager.TicksGame);
-                if (k == null)
+                ContractRig rig = null;
+                ContractRemoval removal = null;
+                try
                 {
-                    rig.Dispose();
-                    bad.Add("roads (contracts R-T7): no offer for the removal case");
-                    return null;
+                    rig = ContractSetup(c, fx);
+                    RoadContract k = RoadContracts.Offer(c, fx.pair, Find.TickManager.TicksGame);
+                    if (k == null)
+                    {
+                        bad.Add("roads (contracts R-T7): no offer for the removal case");
+                        return null;
+                    }
+                    Chk(bad, "R-T7", ContractLetters(k.id).Count == 1, "the open contract has no letter before the removal");
+                    return removal = new ContractRemoval(c, fx, rig, k, peace);
                 }
-                Chk(bad, "R-T7", ContractLetters(k.id).Count == 1, "the open contract has no letter before the removal");
-                return new ContractRemoval(c, fx, rig, k);
+                finally
+                {
+                    if (removal == null)
+                    {
+                        rig?.Dispose();
+                        peace?.Dispose();
+                    }
+                }
             }
 
             /// <summary>Just before "prepare for removal": the payer's treasury and the refund the removal itself gives back (open
@@ -2861,7 +2970,87 @@ namespace LivingWorld.Testing
                 contractCases++;
             }
 
-            public void Dispose() => rig.Dispose();
+            public void Dispose()
+            {
+                rig.Dispose();
+                peace?.Dispose();
+            }
+        }
+
+        /// <summary>The contract letter already named the road: only the first batch of an open contract says the departure message, and
+        /// a silent cancel between batches adds none.</summary>
+        private static void ContractDepartureMessages(List<string> bad, LivingWorldComponent c, ContractFixture fx)
+        {
+            const string id = "R-T12";
+            int now = Find.TickManager.TicksGame;
+            List<Message> live = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
+            Message[] saved = live.ToArray();
+            live.Clear();
+            int Departures() => live.Count(m => m.def == MessageTypeDefOf.TaskCompletion && m.text.StripTags().Contains("sets out to build"));
+            try
+            {
+                using (ContractRig rig = ContractSetup(c, fx))
+                {
+                    RoadContract k = RoadContracts.Offer(c, fx.pair, now);
+                    if (k == null || !k.Open)
+                    {
+                        bad.Add($"roads (contracts R-T12): no open offer for the fixture pair ({k?.phase.ToString() ?? "none"})");
+                        return;
+                    }
+                    PlanetTile start = fx.payer.Settlement.Tile, dest = fx.other.Settlement.Tile;
+                    using (var cars = new Rig())
+                    {
+                        Caravan car = cars.Make(start, 1);
+                        if (car == null)
+                        {
+                            bad.Add("roads (contracts R-T12): no construction-capable temporary colonist");
+                            return;
+                        }
+                        if (!cars.Job(car, start, dest, false, out CompRoadBuilder comp))
+                        {
+                            bad.Add("roads (contracts R-T12): could not start the first batch");
+                            return;
+                        }
+                        int first = Departures();
+                        Chk(bad, id, first == 1, $"the first batch of the contract said {first} departure messages, expected 1");
+                        comp.Cancel(stopOwnMovement: false, messageKey: null);
+                        Chk(bad, id, Departures() == first, "the silent cancel between the batches added a message");
+                        if (!cars.Job(car, start, dest, false, out comp, LWRoadDefOf.StoneRoad))
+                        {
+                            bad.Add("roads (contracts R-T12): could not start the second batch");
+                            return;
+                        }
+                        int second = Departures();
+                        Chk(bad, id, second == first, $"the second batch of the same open contract said {second - first} more departure messages, expected 0 (the letter named the road)");
+                        comp.Cancel(stopOwnMovement: false, messageKey: null);
+                        // A route that only starts at a contract town is no batch of it: it still says its own message.
+                        PlanetTile mid = new PlanetTile(fx.tiles[fx.tiles.Count / 2], Roads.Surface());
+                        if (!cars.Job(car, start, mid, false, out comp))
+                        {
+                            bad.Add("roads (contracts R-T12): could not start the route that only touches the contract town");
+                            return;
+                        }
+                        int third = Departures();
+                        Chk(bad, id, third == second + 1, $"the unrelated route from the contract town said {third - second} departure messages, expected 1");
+                        comp.Cancel(stopOwnMovement: false, messageKey: null);
+                    }
+                }
+                contractCases++;
+            }
+            finally
+            {
+                live.Clear();
+                live.AddRange(saved);
+            }
+        }
+
+        private static RoadContract departureProbe;
+        private static bool departureProbeSurvived;
+
+        private static IEnumerable<string> DepartureProbeClearedByLoad()
+        {
+            if (departureProbeSurvived)
+                yield return "roads: the departure throttle survived the halfway load (the staged contract is still announced)";
         }
 
         // R-T8 and R-T11 (live: the halfway save)
@@ -2883,11 +3072,15 @@ namespace LivingWorld.Testing
             /// <summary>R-T8 found no pair in this world: a logged skip, one case fewer.</summary>
             internal static bool SaveSkipped => saveSkip != null;
 
-            /// <summary>Why the scheduler case (R-T11) had no second pair of towns to run on (the search's tally); null when it
-            /// ran.</summary>
+            /// <summary>Why the scheduler case (R-T11) could not run: no second pair of towns (the search's tally), or what the world did to
+            /// the pair before the search; null when it ran.</summary>
             private static string secondSkip;
 
-            /// <summary>R-T11 found no second pair in this world: a logged skip, one case fewer.</summary>
+            /// <summary>The second pair's towns and factions, and what an hour without an offer after the search found
+            /// (<see cref="Hourly"/>): the world's reason against the pair, and the search's statistics.</summary>
+            private static string secondNames, turned, searched;
+
+            /// <summary>R-T11 had no second pair in this world, or lost it before the search: a logged skip, one case fewer.</summary>
             internal static bool Skipped => secondSkip != null;
 
             private static bool Applies => AutoTest.Plan == "normal" && AutoTest.Days >= 4 && RoadContracts.Active;
@@ -3047,6 +3240,40 @@ namespace LivingWorld.Testing
                 secondPair = fw.pair;
                 reloadTick = now;
                 offered0 = RoadContracts.StatOffered;
+                Settlement payer = fw.payer.Settlement, other = fw.other.Settlement;
+                secondNames = $"{payer.Label} ({payer.Faction.Name})-{other.Label} ({other.Faction.Name})";
+                Log.Message($"{Tag}contracts live: due now for the daily check: {secondNames}");
+            }
+
+            private static RoadContract SecondOffer(RoadState st) =>
+                st.contracts.FirstOrDefault(k => k.PairKey == secondPair && k.offeredTick >= reloadTick);
+
+            /// <summary>The search ran and made no offer: the next is roadCheckDays away, after the end of the run, so what stood against the
+            /// pair is read within the hour.</summary>
+            public static void Hourly()
+            {
+                if (second == null || searched != null) return;
+                RoadState st = LivingWorldComponent.Instance?.roadState;
+                if (st == null || st.nextContractTick == reloadTick || SecondOffer(st) != null) return;
+                turned = AgainstPair();
+                searched = RoadContracts.Summary();
+                Log.Message($"{Tag}contracts live: the daily check passed over {secondNames}: {turned ?? "nothing in the world stands against the pair"}; {searched}");
+            }
+
+            /// <summary>What the world did to the second pair since it was found (<see cref="RoadContracts.IsCandidate"/> turns such a pair
+            /// down rightly); null: nothing.</summary>
+            private static string AgainstPair()
+            {
+                LivingWorldComponent c = LivingWorldComponent.Instance;
+                Roads.SplitKey(secondPair, out int ida, out int idb);
+                CompSettlementLife a = Roads.ActiveTown(ida), b = Roads.ActiveTown(idb);
+                if (a == null || b == null) return "a town of the pair is gone";
+                if (Tributaries.HeldFor(a.Settlement) != null || Tributaries.HeldFor(b.Settlement) != null) return "a town of the pair is held for the colony";
+                Faction fa = a.Settlement.Faction, fb = b.Settlement.Faction;
+                if (Roads.Hostile(c, fa, fb)) return $"{fa.Name} and {fb.Name} are at war";
+                if (Roads.Hostile(c, fa, Faction.OfPlayer)) return $"{fa.Name} is hostile to the colony";
+                if (Roads.Hostile(c, fb, Faction.OfPlayer)) return $"{fb.Name} is hostile to the colony";
+                return null;
             }
 
             /// <summary>R-T8 after the reload: the open contract with its road laid was paid, once, by the component's own daily
@@ -3075,7 +3302,8 @@ namespace LivingWorld.Testing
                 contractCases++;
             }
 
-            /// <summary>End of the run, before the controlled cases: the real daily check must have made the offer.</summary>
+            /// <summary>End of the run, before the controlled cases: the real daily check must have made the offer, unless the world turned
+            /// against the pair before the search.</summary>
             public static IEnumerable<string> Finish()
             {
                 var bad = new List<string>(problems);
@@ -3091,8 +3319,16 @@ namespace LivingWorld.Testing
                     if (second != null)
                     {
                         RoadState st = LivingWorldComponent.Instance.roadState;
-                        RoadContract made = st.contracts.FirstOrDefault(k => k.PairKey == secondPair && k.offeredTick >= reloadTick);
-                        if (made == null) bad.Add("roads (contracts R-T11): the daily check made no offer on the due pair");
+                        RoadContract made = SecondOffer(st);
+                        if (made == null && turned != null)
+                        {
+                            secondSkip = turned;
+                            Log.Message($"{Tag}contract R-T11: SKIP the pair {secondNames} was no longer eligible at the search: {turned}");
+                        }
+                        else if (made == null)
+                            bad.Add($"roads (contracts R-T11): the daily check made no offer on the due pair {secondNames}: "
+                                + (searched != null ? "the search passed it over with nothing in the world against it; " + searched
+                                    : $"no search ran (due at {st.nextContractTick}, now {Find.TickManager.TicksGame}); {RoadContracts.Summary()}"));
                         else
                         {
                             Chk(bad, "R-T11", RoadContracts.StatOffered == offered0 + 1, $"the offers rose by {RoadContracts.StatOffered - offered0}, not one");
@@ -3101,7 +3337,7 @@ namespace LivingWorld.Testing
                         }
                     }
                     RepeatDaily(bad);
-                    if (second != null) contractCases++;
+                    if (second != null && secondSkip == null) contractCases++;
                 }
                 finally
                 {

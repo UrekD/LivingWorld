@@ -362,20 +362,20 @@ namespace LivingWorld
             HireOffer now = Build(comp, o.hirer, o.enemy, o.target, o.source);
             if (now.cannot != null)
             {
-                Messages.Message(now.cannot, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(now.cannot, MessageTypeDefOf.RejectInput, historical: false);
                 return null;
             }
             // What is paid and recorded is what stands now. If the quote moved since the player saw it, they are told and asked again.
             if (now.price != o.price)
             {
-                Messages.Message("LW_Hire_QuoteChanged".Translate(o.hirer.Name, o.price, now.price), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send("LW_Hire_QuoteChanged".Translate(o.hirer.Name, o.price, now.price), MessageTypeDefOf.RejectInput, historical: false);
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(ConfirmText(now), () => Send(now)));
                 return null;
             }
             Map home = Neighbourhood.Home;
             if (Demands.ColonySilver(home) < now.price)
             {
-                Messages.Message("LW_Dipl_NotEnoughSilver".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send("LW_Dipl_NotEnoughSilver".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                 return null;
             }
             var c = new HireContract
@@ -521,17 +521,20 @@ namespace LivingWorld
             End(c, HirePhase.CalledOff, reasonKey);
             ClearBand(c);
             Faction hirer = comp.FactionById(c.hirerId);
-            int back = refund ? Refund(comp, c, hirer) : 0;
+            int forfeited = 0;
+            int back = refund ? Refund(comp, c, hirer, out forfeited) : 0;
             TaggedString text = "LW_Hire_CalledOffText".Translate(Names(c, hirer, comp.FactionById(c.enemyId), back, ("WHY", Why(c, reasonKey))));
             if (back > 0) text += " " + "LW_Hire_CalledOffRefund".Translate(back.Named("SILVER"));
+            else if (forfeited > 0) text += " " + "LW_Hire_RefundLostText".Translate(Names(c, hirer, comp.FactionById(c.enemyId), forfeited));
             else if (refund && c.refunded) text += " " + "LW_Hire_CalledOffNoRefund".Translate();
             Letter("LW_Hire_CalledOffLabel".Translate(c.targetName), text, LetterDefOf.NeutralEvent, Look(LivingWorldComponent.WorldObjectById(c.targetId)), hirer);
         }
 
         /// <summary>Half the net fee, once: out of the hirer's treasury (the colony always gets the whole refund) and dropped by
-        /// pod at the colony nearest the source; with both towns gone or no colony on the surface it is forfeited, with a letter.</summary>
-        private static int Refund(LivingWorldComponent comp, HireContract c, Faction hirer)
+        /// pod at the colony nearest the source; with both towns gone or no colony on the surface it is forfeited (the called-off letter says so).</summary>
+        private static int Refund(LivingWorldComponent comp, HireContract c, Faction hirer, out int forfeited)
         {
+            forfeited = 0;
             if (c.refunded) return 0;
             c.refunded = true;
             int amount = Mathf.RoundToInt(Tuning.T.hireRefundShare * c.netFee);
@@ -541,7 +544,7 @@ namespace LivingWorld
             if (map == null)
             {
                 // Nobody to send it to: the hirer keeps it.
-                Letter("LW_Hire_RefundLostLabel".Translate(c.hirerName), "LW_Hire_RefundLostText".Translate(Names(c, hirer, comp.FactionById(c.enemyId), amount)), LetterDefOf.NegativeEvent, LookTargets.Invalid, hirer);
+                forfeited = amount;
                 return 0;
             }
             FactionState hs = comp.StateFor(hirer);
@@ -557,7 +560,7 @@ namespace LivingWorld
         {
             Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
             silver.stackCount = amount;
-            DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(map), map, new List<Thing> { silver }, forbid: false, faction: from);
+            Commissions.DropPay(new List<Thing> { silver }, DropCellFinder.TradeDropSpot(map), map, from);
         }
 
         /// <summary>The hirer turned on the colony: the contract is void (no refund) and the band is the hirer's own again.</summary>
@@ -613,7 +616,8 @@ namespace LivingWorld
                 {
                     End(c, HirePhase.Void, "band lost");
                     if (!comp.preparedForRemoval && Current.ProgramState == ProgramState.Playing)
-                        Messages.Message("LW_Hire_Void_BandLost".Translate(c.hirerName, c.enemyName, c.targetName), MessageTypeDefOf.NegativeEvent, historical: false);
+                        Letter("LW_Hire_BandLostLabel".Translate(c.hirerName), "LW_Hire_Void_BandLost".Translate(c.hirerName, c.enemyName, c.targetName), LetterDefOf.NegativeEvent,
+                            Look(LivingWorldComponent.WorldObjectById(c.targetId)), comp.FactionById(c.hirerId));
                 }
             }
         }

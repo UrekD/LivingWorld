@@ -15,7 +15,7 @@ namespace LivingWorld
         internal static LegendMode mode;
         internal static LegendChip chips;
         internal static int factionFilter = -1;
-        internal static bool majorOnly, nowOpen;
+        internal static bool majorOnly, nowOpen, filtersOpen;
         internal static IntRange? years;
         /// <summary>A list shown in place of the world's records (the tour's fixture); null outside the tour.</summary>
         internal static IReadOnlyList<LegendRecord> injected;
@@ -41,7 +41,7 @@ namespace LivingWorld
             mode = LegendMode.Timeline;
             chips = LegendChip.None;
             factionFilter = -1;
-            majorOnly = nowOpen = false;
+            majorOnly = nowOpen = filtersOpen = false;
             years = null;
             worldScroll = Vector2.zero;
             nowKey = null;
@@ -62,6 +62,20 @@ namespace LivingWorld
         /// <summary>Chips filter the Timeline only: other modes pick their own kinds, and a chip left set must not empty them.</summary>
         internal LegendFilter CurrentFilter() =>
             new LegendFilter(mode == LegendMode.Timeline ? chips : LegendChip.None, factionFilter, years?.min ?? int.MinValue, years?.max ?? int.MaxValue, majorOnly);
+
+        /// <summary>What the Filters disclosure counts: only what the mode on screen applies, so a chip left set in another mode
+        /// is not counted as a filter.</summary>
+        private int FilterCount()
+        {
+            int count = 0;
+            if (mode == LegendMode.Timeline)
+                foreach (LegendChip chip in chipOrder)
+                    if ((chips & chip) != 0) count++;
+            if (factionFilter >= 0) count++;
+            if (years != null) count++;
+            if (majorOnly) count++;
+            return count;
+        }
 
         private static bool LiveFaction(int id) =>
             LivingWorldComponent.Instance is { } comp && FactionNews.IsLive(comp, comp.FactionById(id));
@@ -97,52 +111,77 @@ namespace LivingWorld
             }
             y += 30f;
 
-            // Kind chips, in the Timeline only: the other modes already pick their kinds.
-            if (mode == LegendMode.Timeline)
+            // Vanilla divides by max - min, and new records can widen the range under a chosen one: pull it back inside the years
+            // the source holds whatever the disclosure shows, so a range left over cannot empty the list. No range is the whole.
+            var (minYear, maxYear) = view.YearBounds;
+            if (years is { } held)
             {
-                float cx = outer.x;
-                Text.Anchor = TextAnchor.MiddleLeft;
-                string show = "LW_Legends_Filter_Show".Translate();
-                float showW = Text.CalcSize(show).x + 6f;
-                Widgets.Label(new Rect(cx, y, showW, 26f), show);
-                Text.Anchor = TextAnchor.UpperLeft;
-                cx += showW + gap;
-                foreach (LegendChip chip in chipOrder)
+                if (minYear < maxYear)
                 {
-                    string label = "LW_Legends_Filter_" + chip;
-                    string text = label.Translate();
-                    var button = new Rect(cx, y, Text.CalcSize(text).x + 20f, 26f);
-                    if (Widgets.ButtonText(button, text, doMouseoverSound: false)) chips ^= chip;
-                    if ((chips & chip) != 0) Widgets.DrawHighlightSelected(button);
-                    cx = button.xMax + gap;
+                    int lo = Mathf.Clamp(held.min, minYear, maxYear), hi = Mathf.Clamp(held.max, minYear, maxYear);
+                    years = lo == minYear && hi == maxYear ? null : new IntRange(lo, hi);
                 }
-                y += 30f;
+                else years = null;
             }
 
-            // Filters: a faction, a year range (only with more than one year to choose from), major only.
-            float x = outer.x;
-            var factionRect = new Rect(x, y, 170f, 26f);
-            string current = "LW_Legends_Filter_AnyFaction".Translate();
-            foreach (var (id, name, live) in view.Factions)
-                if (id == factionFilter) current = live ? name : "LW_Legends_Filter_Fallen".Translate(name).Resolve();
-            if (Widgets.ButtonText(factionRect, "LW_Legends_Filter_Faction".Translate(current).Resolve().Truncate(factionRect.width - 12f), doMouseoverSound: false)) OpenFactionMenu();
-            x = factionRect.xMax + 8f;
-            var (minYear, maxYear) = view.YearBounds;
-            if (minYear < maxYear)
+            // Both filter rows behind one disclosure: its count says whether anything is filtered while they are shut, and the
+            // button is lit while it counts something, the way the mode buttons and the chips are.
+            string filters = "LW_Legends_Filters".Translate(FilterCount()).Resolve();
+            var disclosure = new Rect(outer.x, y, Mathf.Max(110f, Text.CalcSize(filters).x + 24f), 26f);
+            if (Widgets.ButtonText(disclosure, filters, doMouseoverSound: false)) filtersOpen = !filtersOpen;
+            if (FilterCount() > 0) Widgets.DrawHighlightSelected(disclosure);
+            y += 30f;
+
+            if (filtersOpen)
             {
-                // Vanilla divides by max - min, and new records can widen the range under a chosen one: clamp it, and no range
-                // at all is the whole range.
-                IntRange range = years ?? new IntRange(minYear, maxYear);
-                range = new IntRange(Mathf.Clamp(range.min, minYear, maxYear), Mathf.Clamp(range.max, minYear, maxYear));
-                var rangeRect = new Rect(x, y - 2f, 200f, 31f);
-                Widgets.IntRange(rangeRect, 0x4C574752, ref range, minYear, maxYear, "LW_Legends_Filter_Years");
-                years = range.min == minYear && range.max == maxYear ? null : range;
-                x = rangeRect.xMax + 8f;
+                // Kind chips, in the Timeline only: the other modes already pick their kinds.
+                if (mode == LegendMode.Timeline)
+                {
+                    float cx = outer.x;
+                    Text.Anchor = TextAnchor.MiddleLeft;
+                    string show = "LW_Legends_Filter_Show".Translate();
+                    float showW = Text.CalcSize(show).x + 6f;
+                    Widgets.Label(new Rect(cx, y, showW, 26f), show);
+                    Text.Anchor = TextAnchor.UpperLeft;
+                    cx += showW + gap;
+                    foreach (LegendChip chip in chipOrder)
+                    {
+                        string label = "LW_Legends_Filter_" + chip;
+                        string text = label.Translate();
+                        var button = new Rect(cx, y, Text.CalcSize(text).x + 20f, 26f);
+                        if (Widgets.ButtonText(button, text, doMouseoverSound: false)) chips ^= chip;
+                        if ((chips & chip) != 0) Widgets.DrawHighlightSelected(button);
+                        cx = button.xMax + gap;
+                    }
+                    y += 30f;
+                }
+
+                // Filters: a faction, a year range (only with more than one year to choose from), major only.
+                float x = outer.x;
+                var factionRect = new Rect(x, y, 170f, 26f);
+                string current = "LW_Legends_Filter_AnyFaction".Translate();
+                foreach (var (id, name, live) in view.Factions)
+                    if (id == factionFilter) current = live ? name : "LW_Legends_Filter_Fallen".Translate(name).Resolve();
+                if (Widgets.ButtonText(factionRect, "LW_Legends_Filter_Faction".Translate(current).Resolve().Truncate(factionRect.width - 12f), doMouseoverSound: false)) OpenFactionMenu();
+                x = factionRect.xMax + 8f;
+                if (minYear < maxYear)
+                {
+                    // Pulled inside these years above already; the widget shows it and writes a drag back.
+                    IntRange range = years ?? new IntRange(minYear, maxYear);
+                    range = new IntRange(Mathf.Clamp(range.min, minYear, maxYear), Mathf.Clamp(range.max, minYear, maxYear));
+                    var rangeRect = new Rect(x, y - 2f, 200f, 31f);
+                    Widgets.IntRange(rangeRect, 0x4C574752, ref range, minYear, maxYear, "LW_Legends_Filter_Years");
+                    years = range.min == minYear && range.max == maxYear ? null : range;
+                    x = rangeRect.xMax + 8f;
+                }
+                else years = null;
+                string major = "LW_Legends_Filter_Major".Translate();
+                var majorRect = new Rect(x, y, Mathf.Min(Mathf.Max(60f, outer.xMax - x), Text.CalcSize(major).x + 24f + 6f), 26f);
+                Widgets.CheckboxLabeled(majorRect, major, ref majorOnly);
+                // What "major" keeps, in the page's own words: the records the world weighs heaviest.
+                TooltipHandler.TipRegion(majorRect, "LW_Legends_MajorTip".Translate());
+                y += 32f;
             }
-            else years = null;
-            string major = "LW_Legends_Filter_Major".Translate();
-            Widgets.CheckboxLabeled(new Rect(x, y, Mathf.Min(Mathf.Max(60f, outer.xMax - x), Text.CalcSize(major).x + 24f + 6f), 26f), major, ref majorOnly);
-            y += 32f;
 
             // What the records and the state say about the colony's neighbourhood now.
             if (nowLines.Count > 0)
@@ -189,7 +228,9 @@ namespace LivingWorld
             if (tour)
             {
                 tourRows.Add("mode:" + mode);
+                tourRows.Add("filters:" + (filtersOpen ? "open" : "shut") + ":" + FilterCount());
                 tourRows.Add("drawn:" + LegendsList.RowsDrawn);
+                tourRows.Add("links:" + LegendsList.LinksDrawn);
                 tourRows.AddRange(nowLines);
                 Testing.UiTour.TraceRepaint(this, tourRows);
             }

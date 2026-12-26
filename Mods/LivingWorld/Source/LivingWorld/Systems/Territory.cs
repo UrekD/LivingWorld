@@ -191,6 +191,10 @@ namespace LivingWorld
 
         public static double LastRebuildMs, WorstRebuildMs;
         public static int Rebuilds;
+        /// <summary>Pictures published by the post-generation replay.</summary>
+        public static int ReplayPublishes;
+        /// <summary>Test-only fault: every replay publish refuses (the refused-publish case exercises the real refusal branch).</summary>
+        internal static bool ReplayPublishFault;
         /// <summary>Founding checks and how many of them said no (otherwise valid sites inside someone else's land or a colony's reach).</summary>
         public static int StatChecks, StatRejected;
 
@@ -211,6 +215,7 @@ namespace LivingWorld
             InvalidateLive();
             LastRebuildMs = WorstRebuildMs = 0d;
             Rebuilds = StatChecks = StatRejected = 0;
+            ReplayPublishes = 0;
         }
 
         /// <summary>Borders are switched on for this world (the setting is the all-off one on a save prepared for removal).</summary>
@@ -260,11 +265,12 @@ namespace LivingWorld
         /// <summary>The border layer redraws everything when it is next visible (the toggle flipped, the picture was dropped).</summary>
         public static void MarkDirty() => Find.World?.grid?.Surface?.GetLayer<WorldDrawLayer_LWBorders>()?.Invalidate();
 
-        /// <summary>The overlay is told about a newly published picture and redraws (only the regions that changed) if anything it shows did.</summary>
+        /// <summary>The overlay redraws the regions that changed when a picture is published; the time-lapse gate may
+        /// hold the notify back (Off: never).</summary>
         private static void NotifyLayer(PlanetLayer surface, TerritorySnapshot next)
         {
             WorldDrawLayer_LWBorders layer = surface.GetLayer<WorldDrawLayer_LWBorders>();
-            if (layer != null && layer.Notify_Published(next)) layer.SetDirty();
+            if (layer != null && HistoryTimeLapse.AllowNotify() && layer.Notify_Published(next)) layer.SetDirty();
         }
 
         /// <summary>Rebuilds once the world is complete (after load or generation: references resolved, no long event running).</summary>
@@ -500,6 +506,24 @@ namespace LivingWorld
             LastRebuildMs = sw.Elapsed.TotalMilliseconds;
             if (LastRebuildMs > WorstRebuildMs) WorstRebuildMs = LastRebuildMs;
             Rebuilds++;
+        }
+
+        /// <summary>The time-lapse replay: publishes a recorded picture (an explicit source set) without touching the
+        /// component's live state; the stop restores the final one with <see cref="Rebuild"/>. false when no surface can take it.</summary>
+        internal static bool ReplayPublish(TerritorySource[] sources)
+        {
+            if (ReplayPublishFault) return false;
+            World world = Find.World;
+            PlanetLayer surface = world?.grid?.Surface;
+            if (sources == null || surface == null || !surface.IsRootSurface || surface.TilesCount == 0) return false;
+            EnsureBuffers(surface);
+            TerritorySnapshot prev = snapshot != null && snapshot.world == world && snapshot.surface == surface ? snapshot : null;
+            TerritorySnapshot next = Compute(world, surface, sources, prev);
+            snapshot = next;
+            front = 1 - front;
+            NotifyLayer(surface, next);
+            ReplayPublishes++;
+            return true;
         }
 
         /// <summary>

@@ -3,6 +3,7 @@ using System.Linq;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
+using UnityEngine;
 using Verse;
 using Verse.AI.Group;
 
@@ -259,9 +260,11 @@ internal static class AuditFChecks
             Test(b.garrison == before, "F2 captor credited");
             party.originId = a.Settlement.ID;
             party.kind.Worker.ArrivedHome(party);
-            Test(a.garrison == from + 100, "F2 owned credit");
+            Test(UnityEngine.Mathf.Abs(a.garrison - from - 100f) <= 0.01f, "F2 owned credit");
             var launched = Military.LaunchBand(comp, fs, a, b, 25f);
-            Test(launched.party != null && a.garrison == from + 75, "F3 live launch");
+            if (launched.party == null || Mathf.Abs(a.garrison - from - 75f) > 0.01f)
+                Log.Message($"[LivingWorld:test] F3 party={launched.party != null} instant={launched.instant} garrison={a.garrison:R} from={from:R} hostile={sender.HostileTo(b.Settlement.Faction)}");
+            Test(launched.party != null && Mathf.Abs(a.garrison - from - 75f) <= 0.01f, "F3 live launch");
             launched.party?.Disband();
             party.strength = 1000;
             party.deferredParms = new IncidentParms();

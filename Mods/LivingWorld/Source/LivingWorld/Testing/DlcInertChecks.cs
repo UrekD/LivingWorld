@@ -221,7 +221,7 @@ namespace LivingWorld.Testing
                 foreach (MethodBase target in Targets())
                 {
                     Patches info = Harmony.GetPatchInfo(target);
-                    if (info != null && info.Prefixes.Concat(info.Postfixes).Concat(info.Transpilers).Concat(info.Finalizers).Any(p => p.owner == LivingWorldStartup.HarmonyId))
+                    if (info != null && info.Prefixes.Concat(info.Postfixes).Concat(info.Transpilers).Concat(info.Finalizers).Any(p => p.owner == LivingWorldStartup.HarmonyId && p.PatchMethod.DeclaringType != typeof(Patch_PawnGenerator_HistoryPeople))) // the same-seed hook serves every setup
                         bad.Add($"{g}: {target.DeclaringType?.Name}.{target.Name} is patched by us without Ideology");
                 }
             }

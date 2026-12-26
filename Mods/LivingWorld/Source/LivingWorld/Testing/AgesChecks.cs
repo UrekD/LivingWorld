@@ -31,7 +31,7 @@ namespace LivingWorld.Testing
             Faction tribe = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => f.def == tribal);
             if (tribe != null)
             {
-                Pawn p = PawnGenerator.GeneratePawn(tribe.RandomPawnKind(), tribe);
+                Pawn p = TestPeople.New(tribe.RandomPawnKind(), tribe);
                 // A neolithic club to upgrade (melee always has a medieval step; ranged may not).
                 if (p.equipment != null && DefDatabase<ThingDef>.GetNamedSilentFail("MeleeWeapon_Club") is ThingDef club)
                 {
@@ -96,7 +96,7 @@ namespace LivingWorld.Testing
             ThingDef gun = DefDatabase<ThingDef>.GetNamedSilentFail("Gun_BoltActionRifle");
             if (outlanders != null && gun != null)
             {
-                Pawn q = PawnGenerator.GeneratePawn(outlanders.RandomPawnKind(), outlanders);
+                Pawn q = TestPeople.New(outlanders.RandomPawnKind(), outlanders);
                 if (q.equipment?.Primary != null) q.equipment.DestroyEquipment(q.equipment.Primary);
                 q.equipment?.AddEquipment((ThingWithComps)ThingMaker.MakeThing(gun));
                 bool up = RaidGear.Upgrade(q, TechLevel.Ultra);

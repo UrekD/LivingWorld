@@ -12,7 +12,6 @@ namespace LivingWorld
     public static class Patch_PlaySettings_OverlayButton
     {
         private static readonly Color OnBackground = new Color(1f, 1f, 1f, 0.25f);
-        private static Texture2D icon;
         private static Texture2D marksIcon;
         private static readonly Dictionary<(RelationMarkStyle, string), string> ToggleTips = new();
 
@@ -23,7 +22,7 @@ namespace LivingWorld
             if (!WorldOverlay.ButtonVisible) return;
             LivingWorldSettings stored = LivingWorldMod.Stored; // not Settings: that may be the shared all-off set
             WorldOverlayMode mode = stored.overlayMode;
-            icon ??= ContentFinder<Texture2D>.Get("LivingWorld/UI/Borders", reportFailure: true) ?? BaseContent.BadTex;
+            Texture2D icon = WorldOverlay.GlyphFor(mode);
             string tip = WorldOverlay.ModeTooltip(mode, mode == WorldOverlayMode.Shortage ? WorldOverlay.ShortageCommodity : null);
             Color? on = mode != WorldOverlayMode.Off ? OnBackground : (Color?)null; // shows an overlay is on, not only the tooltip
             if (row.ButtonIcon(icon, tip, backgroundColor: on)) Find.WindowStack.Add(new FloatMenu(WorldOverlay.WorldMapMenuOptions()));

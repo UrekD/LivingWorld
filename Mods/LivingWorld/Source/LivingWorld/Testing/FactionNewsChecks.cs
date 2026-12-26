@@ -102,7 +102,8 @@ internal static partial class CommsHubChecks
         var stack = Find.WindowStack;
         var saved = (Event.current, window.windowRect, stack.currentlyDrawnWindow);
         stack.currentlyDrawnWindow = window;
-        window.windowRect = new Rect(Vector2.zero, window is MainTabWindow tabWindow ? tabWindow.RequestedTabSize : window.InitialSize);
+        // Tall enough for every card: the Factions page draws only those in view.
+        window.windowRect = new Rect(Vector2.zero, window is MainTabWindow tabWindow ? new Vector2(tabWindow.RequestedTabSize.x, 100000f) : window.InitialSize);
         var body = window.windowRect.ContractedBy(Window.StandardMargin).AtZero();
         var mouse = new Vector2(tabFraction is float tab ? body.width * tab : body.xMax - 36f, 12f);
         int revision = Follows.Revision;

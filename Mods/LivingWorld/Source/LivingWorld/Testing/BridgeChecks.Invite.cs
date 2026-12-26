@@ -298,7 +298,7 @@ namespace LivingWorld.Testing
 
             internal Pawn FreshParent()
             {
-                Pawn pawn = PawnGenerator.GeneratePawn(Faction.RandomPawnKind(), Faction);
+                Pawn pawn = TestPeople.New(Faction.RandomPawnKind(), Faction);
                 Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.KeepForever);
                 return pawn;
             }
@@ -1079,7 +1079,7 @@ namespace LivingWorld.Testing
             var worker = (IncidentWorker_PawnsArrive)def.Worker;
             var parms = new IncidentParms { target = f.secondHome, faction = f.Faction, points = 160, spawnCenter = f.secondHome.Center };
             var ordinaryParms = new IncidentParms { target = f.map, faction = f.Faction };
-            Pawn visitor = PawnGenerator.GeneratePawn(blocker.RandomPawnKind(), blocker);
+            Pawn visitor = TestPeople.New(blocker.RandomPawnKind(), blocker);
             Lord lord = null;
             WorldParty stage = null;
             bool ordinaryVeto = false;

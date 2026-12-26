@@ -51,15 +51,19 @@ namespace LivingWorld
             return f != null && f.Alive ? f : null;
         }
 
+        /// <summary>An NPC band too weak for its warlord to be there when the colony meets it (Figures.WarbandArrived's points bar).</summary>
+        private static bool BelowBar(WorldParty p) => p.deferredParms == null && p.strength < Tuning.T.warlordMinPoints;
+
         /// <summary>
         /// An NPC band sets out from <paramref name="from"/>: the town's warlord rides with it if they are free, not sworn to a feud, not riding with another band, and of the band's and the town's faction (a
-        /// conquered town lends nobody). No random numbers.
+        /// conquered town lends nobody), and the band reaches the warlord bar. No random numbers.
         /// </summary>
         public static bool Assign(WorldParty p, Settlement from)
         {
             if (p == null || from == null || !Active || p.Faction == null || from.Faction != p.Faction) return false;
-            Figure f = Figures.FindFor(from.ID, FigureRole.Warlord);
-            if (f == null || !f.Available || f.FeudOpen || PartyOf(f) != null || f.factionId != p.Faction.loadID) return false;
+            if (BelowBar(p)) return false;
+            Figure f = Figures.FindFor(from.ID, FigureRole.Warlord, p.Faction.loadID);
+            if (f == null || !f.Available || f.FeudOpen || PartyOf(f) != null) return false;
             p.lw_figureId = f.id;
             StatAssigned++;
             return true;
@@ -73,7 +77,7 @@ namespace LivingWorld
                 if (WorldParty.All[i].lw_figureId == f.id) WorldParty.All[i].lw_figureId = -1;
         }
 
-        /// <summary>Daily: a rider that is not alive or not listed is freed; with riders off, every one is.</summary>
+        /// <summary>Daily: a rider that is not alive, not listed or with a band below the bar is freed; with riders off, every one is.</summary>
         public static void Reconcile(LivingWorldComponent comp)
         {
             bool active = Active;
@@ -81,16 +85,19 @@ namespace LivingWorld
             {
                 WorldParty p = WorldParty.All[i];
                 if (p.lw_figureId < 0) continue;
-                if (!active || !comp.figures.Exists(f => f.id == p.lw_figureId && f.Alive)) p.lw_figureId = -1;
+                if (!active || BelowBar(p) || !comp.figures.Exists(f => f.id == p.lw_figureId && f.Alive)) p.lw_figureId = -1;
             }
         }
+
+        /// <summary>A sworn avenger on the way to the colony: whether they lead the raid is only known when it arrives (Figures.WarbandArrived's fighter bar).</summary>
+        internal static bool MeansToLead(WorldParty p, Figure f) => f.FeudOpen && p.deferredParms != null;
 
         /// <summary>The band's inspect line: who leads it and the price on them; null without a rider.</summary>
         public static string InspectLine(WorldParty p)
         {
             Figure f = RiderOf(p);
             if (f == null) return null;
-            string line = "LW_Rider_Inspect".Translate(f.name, f.RoleLabel).Resolve();
+            string line = (MeansToLead(p, f) ? "LW_Rider_InspectAvenger" : "LW_Rider_Inspect").Translate(f.name, f.RoleLabel).Resolve();
             if (Bounties.For(f) is Bounty b) line += " " + "LW_Rider_Bounty".Translate(b.reward, b.posterName ?? "?").Resolve();
             return line;
         }

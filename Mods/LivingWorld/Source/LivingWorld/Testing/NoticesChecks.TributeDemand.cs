@@ -78,8 +78,7 @@ internal static partial class NoticesChecks
         var old = (tick: ticks.TicksGame, threat: lastThreat(story), home.wealthWatcher, comp.revenge, queue);
         var restoreLetters = SnapshotTributePresentation();
         const int day = GenDate.TicksPerDay;
-        const string refusal = "Refusing risks a reprisal no sooner than 5 days after refusal.";
-        string terms = $"A messenger from {town.Label} delivered this demand. {f.Name} offered a truce for a season in exchange.";
+        const string truce = "Pay, and they send no raids of their own for 15 days.";
         try
         {
             comp.revenge = new List<PendingRevenge>();
@@ -89,9 +88,9 @@ internal static partial class NoticesChecks
             var timed = Demands.SendTributeDemand(f, town, 200, timed: true);
             string text = timed.Text.Resolve().StripTags();
             Log.Message("[LivingWorld:test] notices tribute receipt: " + text.Replace('\n', ' '));
-            Expect(Lead(text) == "Pay 200 silver within 2 days of this demand.", "the amount and deadline must lead the timed letter");
-            Expect(text.Contains(terms), "timed receipt must describe the issuer's original truce offer and messenger town");
-            Expect(text.Contains("Silence counts as refusal.") && text.EndsWith(refusal, StringComparison.Ordinal), "missing silence rule or conditional five-day floor");
+            Expect(Lead(text) == TimedDemand(town, f), "the issuer, amount, messenger town and deadline must lead the timed letter");
+            Expect(text.Contains(truce), "timed receipt must say what paying brings");
+            Expect(text.EndsWith("Refuse, or give no answer, and they may raid you, 5 days after that at the earliest.", StringComparison.Ordinal), "missing silence rule or conditional five-day floor");
             var choices = timed.Choices.ToArray();
             Expect(timed.def == LWLetterDefOf.LW_TributeDemand && timed.relatedFaction == f && timed.lookTargets?.PrimaryTarget.WorldObject == town
                 && timed.disappearAtTick == old.tick + 2 * day && choices.Length > 0
@@ -111,22 +110,25 @@ internal static partial class NoticesChecks
             var untimed = Demands.ForceTribute(f, town, 300);
             text = untimed.Text.Resolve().StripTags();
             Expect(!untimed.TimeoutActive && !untimed.CanDismissWithRightClick && untimed.lookTargets == null && untimed.relatedFaction == null
-                && Lead(text) == "Pay 300 silver in tribute." && !text.Contains("Silence") && text.EndsWith(refusal, StringComparison.Ordinal), "forced letter advertised a deadline or changed native metadata");
-            Expect(text.Contains(terms), "forced receipt must describe the issuer's original truce offer and messenger town");
+                && Lead(text) == $"{f.Name} demand 300 silver. Their messenger came from {town.Label}.".CapitalizeFirst() && !text.Contains("no answer")
+                && text.EndsWith("Refuse, and they may raid you, 5 days after that at the earliest.", StringComparison.Ordinal), "forced letter advertised a deadline or changed native metadata");
+            Expect(text.Contains(truce), "forced receipt must say what paying brings");
 
             var expiring = Demands.SendTributeDemand(f, town, 200, timed: true);
             Find.LetterStack.LettersListForReading.RemoveAll(l => l != expiring);
             ticks.DebugSetTicksGame(expiring.disappearAtTick - 1);
             Find.LetterStack.LetterStackUpdate();
             Expect(!expiring.ArchivedOnly && !expiring.answered && comp.revenge.Count == 0, "the timed letter expired early");
+            int goodwill = f.PlayerGoodwill;
             ticks.DebugSetTicksGame(expiring.disappearAtTick);
             using (Rand.Block(7)) Find.LetterStack.LetterStackUpdate();
             Expect(expiring.ArchivedOnly && expiring.answered, "stack update did not expire the unanswered letter");
+            Expect(f.PlayerGoodwill == goodwill, $"silence cost goodwill the letter does not announce: {goodwill} -> {f.PlayerGoodwill}");
             CheckTributeReprisal(comp, f, town, queue, expiring.disappearAtTick, canQueueReprisal, Expect);
             comp.revenge.Clear();
             queue.Clear();
             ticks.DebugSetTicksGame(old.tick);
-            CheckStaleTributeDemand(town, terms, comp, Expect);
+            CheckStaleTributeDemand(town, comp, Expect);
         }
         finally
         {
@@ -138,7 +140,10 @@ internal static partial class NoticesChecks
         return problems.ToArray();
     }
 
-    private static void CheckStaleTributeDemand(Settlement town, string terms, LivingWorldComponent comp, Action<bool, string> expect)
+    private static string TimedDemand(Settlement town, Faction f) =>
+        $"{f.Name} demand 200 silver. Their messenger from {town.Label} waits 2 days for your answer.".CapitalizeFirst();
+
+    private static void CheckStaleTributeDemand(Settlement town, LivingWorldComponent comp, Action<bool, string> expect)
     {
         var issuer = town.Faction;
         int originId = town.ID;
@@ -151,8 +156,8 @@ internal static partial class NoticesChecks
             expect(!demand.ArchivedOnly && !demand.answered && demand.homeId == originId
                 && demand.faction == issuer && demand.lookTargets?.PrimaryTarget.WorldObject == town,
                 "a pending demand lost its recorded origin or issuer after the town changed hands");
-            expect(demand.Text.Resolve().StripTags().Contains(terms),
-                "a stale demand must describe the original truce offer after the issuer loses its town");
+            expect(Lead(demand.Text.Resolve().StripTags()) == TimedDemand(town, issuer),
+                "a stale demand must still name its issuer and messenger town after the issuer loses its town");
             demand.Refuse();
             expect(demand.answered && comp.revenge.Count == 0, "a defeated issuer scheduled a reprisal");
         }

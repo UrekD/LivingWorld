@@ -948,23 +948,23 @@ namespace LivingWorld.Testing
                 Days(x, 3);
                 float accrued = r.accruedSilver, days = r.accrualDays;
                 Expect(c, days == 3f && accrued > 0f, "no tribute before the setting was switched off");
-                string[] controls = Tributaries.Gizmos(x.town).OfType<Command>().Where(g => g.Label != "Stewardship").Select(g => g.Label).ToArray();
+                string[] controls = Tributaries.Gizmos(x.town).OfType<Command>().Where(g => g.Label != "Free town record").Select(g => g.Label).ToArray();
                 r.rate = TributeRate.Heavy;
                 stored.tributaries = false;
                 int letters = Find.LetterStack.LettersListForReading.Count;
                 Days(x, 10);
                 Expect(c, r.accruedSilver == accrued && r.accrualDays == days, "tribute accrued with the setting off");
                 Expect(c, Tributaries.UnrestTerm(life) == 0f && Tributaries.GarrisonFunding(life) == 1f, "the loyalty terms apply with the setting off");
-                Expect(c, Tributaries.Gizmos(x.town).ToArray() is [Command_Action { groupable: false } g] && g.Label == "Stewardship",
+                Expect(c, Tributaries.Gizmos(x.town).ToArray() is [Command_Action { groupable: false } g] && g.Label == "Free town record",
                     "disabled tribute did not leave exactly one Stewardship command");
-                Expect(c, TributaryHistory.TextFor(r).Contains("Configured levy: Heavy"), "paused tribute did not label the saved levy as configured");
+                Expect(c, TributaryHistory.TextFor(r).Contains("Tribute set to: Heavy"), "paused tribute did not label the saved levy as configured");
                 CheckStewardship(c, x);
                 Expect(c, Find.LetterStack.LettersListForReading.Count == letters, "a letter was sent with the setting off");
                 r.rate = TributeRate.Normal;
                 stored.tributaries = was;
                 Days(x, 1);
                 Expect(c, r.accrualDays == days + 1f && r.accruedSilver > accrued, "tribute did not go on from where it stood");
-                Expect(c, controls.Length >= 3 && controls.SequenceEqual(Tributaries.Gizmos(x.town).OfType<Command>().Where(g => g.Label != "Stewardship").Select(g => g.Label)),
+                Expect(c, controls.Length >= 3 && controls.SequenceEqual(Tributaries.Gizmos(x.town).OfType<Command>().Where(g => g.Label != "Free town record").Select(g => g.Label)),
                     "the existing tribute controls did not return in order");
             }
             finally
@@ -1048,7 +1048,7 @@ namespace LivingWorld.Testing
                 before = Snapshot();
                 var former = TributaryHistory.Read(town);
                 string legacy = former == null ? "" : TributaryHistory.TextFor(former);
-                Expect(c, town.Faction == client && former == ended && legacy.StartsWith("Tributary from") && legacy.Contains("Released on")
+                Expect(c, town.Faction == client && former == ended && legacy.StartsWith("Held from") && legacy.Contains("Released on")
                     && legacy.Contains("including goods: 25") && legacy.Contains("Cycles short on silver: 1")
                     && !legacy.Contains("Last tribute payment:") && !legacy.Contains("Last short cycle:")
                     && legacy.Contains("Sent a gift on") && !legacy.Contains("Warned of unrest"),

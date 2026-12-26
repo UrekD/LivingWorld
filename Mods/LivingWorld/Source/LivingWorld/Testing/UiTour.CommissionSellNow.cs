@@ -11,6 +11,7 @@ public static partial class UiTour
 {
     private const string SellNowLetterStep = "commission-sell-now-letter";
     private const string SellNowMerchantStep = "commission-sell-now-merchant";
+    private const string GoodsOfferStep = "goods-offer";
     private static TourVisit sellNowVisit;
     private static ChoiceLetter_Commission sellNowLetter;
 
@@ -27,8 +28,9 @@ public static partial class UiTour
             if (at < 0) return;
             steps.Insert(++at, (SellNowLetterStep, SellNowLetter));
             steps.Insert(++at, (SellNowMerchantStep, SellNowMerchant));
-            if (at - 1 < endTraceStep) endTraceStep += 2;
-            if (at - 1 < firstTraceStep) firstTraceStep += 2;
+            steps.Insert(++at, (GoodsOfferStep, GoodsOffer));
+            if (at - 2 < endTraceStep) endTraceStep += 3;
+            if (at - 2 < firstTraceStep) firstTraceStep += 3;
         }
     }
 
@@ -50,7 +52,7 @@ public static partial class UiTour
         }
         sellNowVisit = visit;
         var goods = new SellNowGoods();
-        HoldTraceFixture(() => SellNowCleanUp(goods), SellNowMerchantStep);
+        HoldTraceFixture(() => SellNowCleanUp(goods), GoodsOfferStep);
         visit.fs.treasury = 100000f;
         PutOnMap(visit);
         Pawn pawn = visit.figure.pawn;
@@ -77,7 +79,7 @@ public static partial class UiTour
         sellNowLetter.OpenLetter();
     }
 
-    /// <summary>The same merchant with an open order for those goods, selected: their "Sell the order" command is on the command bar;
+    /// <summary>The same merchant with an open order for those goods, selected: their "Sell the agreed goods" command is on the command bar;
     /// nothing is pressed.</summary>
     private static void SellNowMerchant()
     {
@@ -102,6 +104,38 @@ public static partial class UiTour
             Log.Error($"[LivingWorld] ui tour: the sell command of {f.name} is {(command == null ? "missing" : "disabled: " + command.disabledReason)}");
         else
             Log.Message($"[LivingWorld:ui] commission sell now merchant: {f.name} selected, command '{command.defaultLabel}'");
+    }
+
+    /// <summary>The same merchant with no order open: "Offer goods" is on the command bar and the confirmation of the first good they would buy is
+    /// open, with the terms; nothing is agreed.</summary>
+    private static void GoodsOffer()
+    {
+        CloseDialogs();
+        Figure f = sellNowVisit?.figure;
+        if (f?.pawn?.Map is not Map map)
+        {
+            Log.Warning("[LivingWorld:ui] " + GoodsOfferStep + " SKIP: the letter step set up no merchant");
+            return;
+        }
+        // The order of the step before was made up: no silver was set aside for it, so there is none to give back.
+        f.ClearCommission();
+        CameraJumper.TryHideWorld();
+        CameraJumper.TryJumpAndSelect(f.pawn);
+        Command_Action command = GoodsOffers.Command(f.pawn);
+        if (command == null || command.Disabled)
+        {
+            Log.Error($"[LivingWorld] ui tour: the offer command of {f.name} is {(command == null ? "missing" : "disabled: " + command.disabledReason)}");
+            return;
+        }
+        List<FloatMenuOption> options = GoodsOffers.MenuOptions(f, map);
+        FloatMenuOption option = options.FirstOrDefault(o => o.action != null);
+        if (option == null)
+        {
+            Log.Error($"[LivingWorld] ui tour: {f.name} of {f.homeName} would buy none of {options.Count} goods: {string.Join("; ", options.Select(o => o.Label))}");
+            return;
+        }
+        option.action();
+        Log.Message($"[LivingWorld:ui] goods offer: {f.name} selected, command '{command.defaultLabel}', {options.Count(o => o.action != null)} of {options.Count} goods, confirmation of '{option.Label}'");
     }
 
     private static void RemoveSellNowLetter()

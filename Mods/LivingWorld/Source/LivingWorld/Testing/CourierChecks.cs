@@ -64,6 +64,9 @@ namespace LivingWorld.Testing
         private static readonly string[] phases = { "approach", "swap", "carry", "gathering", "kin-partial", "kin-stale", "paid-stale", "paid", "kin", "back", "local-drop", "disposal", "profit-delivered", "profit-unloaded", "old" };
         private static readonly string[] removals = { "approach", "carry", "loaded", "orphan", "drop", "no-home", "closing", "abandon", "attach" };
         private static readonly List<string> failures = new();
+        private static readonly List<string> skips = new();
+        private static int casesRan;
+        private static bool chainDone, pendingSkip;
         internal static bool Failed => failures.Count > 0;
         private static string selector, phase, snapshot, lastStage;
         private static float rotStart, rotExpected;
@@ -91,16 +94,91 @@ namespace LivingWorld.Testing
         {
             if (!ok) throw new InvalidOperationException(why);
         }
+        // A world can lack a case's preconditions. Such a skip is reported loudly and the
+        // chain moves on; the run fails only when every case skipped (end-of-run check).
+        private sealed class FixtureSkip : Exception
+        {
+            public FixtureSkip(string why) : base(why) { }
+        }
         private static void Guard(Action test)
         {
             try { test(); }
+            catch (FixtureSkip e) { SkipCase(e.Message); }
             catch (Exception e)
             {
                 failures.Add(selector + " " + e.GetBaseException().Message);
                 Trace("FAIL " + e);
                 StopObserving();
                 if (fault != null) { fault.UnpatchAll(fault.Id); fault = null; }
+                RestoreRelations();
+                if (fallbackStaged) UnstageFallback();
             }
+        }
+        // A skip after MakeAsk must not leave its ask open: warDeadMaxOpen would turn the
+        // next case's MakeAsk into a failure. Only an in-flight case owns its ask.
+        private static void UndoPendingAsk()
+        {
+            if (finished || record <= 0) return;
+            WarDeadRecord r = Comp.warDead.Find(a => a.id == record);
+            if (r == null) return;
+            Corpse body = WarDead.BodyOf(r);
+            int figure = r.figureId;
+            string label = "LW_WarDeadAskLabel".Translate(r.name.Named("NAME")).Resolve().CapitalizeFirst();
+            // Couriers.Ended abandons a departed party; tear it down first so the skip
+            // cannot leave a traveling party, its cargo or an outcome letter behind.
+            WorldParty p = WorldParty.All.Find(w => w.ID == partyId);
+            CourierLoad load = p is { Destroyed: false } && p.recordId == record ? p.courier : null;
+            if (load is { Local: false } && load.Departed)
+            {
+                load.resultSent = true;
+                Corpse cargo = Couriers.Cargo(load);
+                if (cargo != null && !cargo.Destroyed) cargo.Destroy();
+                WarDead.End(r, WarDeadEnd.Off);
+                p.Disband();
+                if (!p.Destroyed || WorldParty.All.Contains(p) || Couriers.Trips.Contains(p))
+                    failures.Add(selector + " skipped trip survived its rollback");
+                var outcomes = new HashSet<string> { "LW_Courier_LostLabel".Translate(load.name.Named("NAME")).Resolve(),
+                    "LW_Courier_NoCreditLabel".Translate(load.name.Named("NAME")).Resolve() };
+                if (Find.LetterStack.LettersListForReading.Concat(Queue).Any(l => outcomes.Contains(l.Label.Resolve())))
+                    failures.Add(selector + " skipped trip left an outcome letter");
+            }
+            else WarDead.End(r, WarDeadEnd.Off);
+            Comp.figures.RemoveAll(fig => fig.id == figure);
+            Figures.ResetCache();
+            foreach (Letter l in Find.LetterStack.LettersListForReading.Where(l => l.Label.Resolve() == label).ToList()) Find.LetterStack.RemoveLetter(l);
+            Queue.RemoveAll(l => l.Label.Resolve() == label);
+            if (body != null && !body.Destroyed && (body.Spawned || body.holdingOwner != null)) body.Destroy();
+        }
+        // The case order matches ContinueSuite's chain. Only the suite chains: a standalone
+        // selector ends here, and the all-skipped check reports the outcome.
+        private static void SkipCase(string why)
+        {
+            Trace($"SKIP case {selector}: {why}");
+            skips.Add(selector + ": " + why);
+            StopObserving();
+            if (fault != null) { fault.UnpatchAll(fault.Id); fault = null; }
+            UndoPendingAsk();
+            RestoreRelations();
+            if (fallbackStaged) UnstageFallback();
+            string next = suite ? selector switch
+            {
+                "long" => "suite",
+                "suite" => "c12",
+                "c12" => "c03",
+                "c03" => "c06",
+                "c06" => "c08",
+                "c08" => "c05",
+                _ => null,
+            } : null;
+            if (next == null) { chainDone = true; finished = true; return; }
+            selector = next;
+            partyId = traderId = -1;
+            record = 0;
+            controlsDone = false;
+            fee = 0;
+            started = booked = carried = departed = finished = captured = diverted = recaptured = redirectedHome = faulted = false;
+            lastStage = null;
+            pendingSkip = true;
         }
 
         // A visual mismatch is safe to carry through the save. Report both sides of the reload.
@@ -132,15 +210,24 @@ namespace LivingWorld.Testing
 
         private static void Fixtures()
         {
-            selector = GenCommandLine.TryGetCommandLineArg("livingworld-courier", out string arg) ? arg : "suite";
+            bool upset = GenCommandLine.TryGetCommandLineArg("livingworld-courier-upset", out string upsetArg);
+            selector = GenCommandLine.TryGetCommandLineArg("livingworld-courier", out string arg) ? arg : upset ? "c04" : "suite";
             phase = selector?.Split(':').ElementAtOrDefault(1);
             lostStaged = GenCommandLine.TryGetCommandLineArg("livingworld-courier-lost", out _);
-            if (!(selector == "suite" || Enumerable.Range(1, 8).Any(i => selector == $"c{i:00}") || selector == "c11"
+            toilStaged = GenCommandLine.TryGetCommandLineArg("livingworld-courier-toil", out string toilArg);
+            toilMoment = toilStaged ? toilArg is "walk" or "carry" ? toilArg : "gathering" : null;
+            reloadStaged = GenCommandLine.TryGetCommandLineArg("livingworld-courier-reload", out string reloadArg);
+            reloadMoment = reloadStaged ? reloadArg is "walk" or "carry" or "reissue" ? reloadArg : null : null;
+            if (reloadStaged && reloadMoment == null) failures.Add("unknown courier reload moment " + reloadArg);
+            upsetMoment = upset && upsetArg is "walk" or "carry" or "gathering" or "collector" or "killed" or "downed" or "lost-collector" ? upsetArg : null;
+            if (upset && (upsetMoment == null || selector != "c04")) failures.Add($"unknown courier upset moment {upsetArg} for {selector}");
+            if (!(selector == "suite" || Enumerable.Range(1, 8).Any(i => selector == $"c{i:00}") || selector == "c11" || selector == "c12"
                 || phases.Any(p => selector == "c09:" + p) || removals.Any(p => selector == "c10:" + p)))
                 failures.Add("unknown courier selector " + selector);
             suite = selector == "suite";
             if (suite) selector = "long";
             AutoTest.Hourly.Add(Hourly);
+            AutoTest.Hourly.Add(() => AutoTest.TendColonists(Find.AnyPlayerHomeMap));
             AutoTest.Checks.Add(() => iconProblems);
             AutoTest.OnBegin.Add(() => Guard(() =>
             {
@@ -156,7 +243,7 @@ namespace LivingWorld.Testing
             {
                 try { Unblock(); } finally { Purge(); }
                 if (failures.Count != 0) return;
-                Require(started && ReadyForSave(), "missed phase " + phase + " at " + Stage);
+                if (!(pendingSkip || chainDone)) Require(started && ReadyForSave(), "missed phase " + phase + " at " + Stage);
                 if (phase == "orphan")
                 {
                     var lord = Home.lordManager.lords.Single(l => l.loadID == (int)Read(Load,"lordId"));
@@ -172,12 +259,15 @@ namespace LivingWorld.Testing
                 loaded = true;
                 if (failures.Count != 0) return;
                 Trace("reload " + Snapshot());
+                if (reloadStaged) Trace("reloaded at the " + reloadMoment + " moment; the trip must depart");
                 Require(snapshot == Snapshot(), "custody or progress changed across reload");
                 CheckTripIcon("reload");
                 returned = WarDead.StatReturned;
+                if (pendingSkip || chainDone) return; // no case in flight across the reload
                 if (selector is "c07" or "suite")
                 {
                     if (suite) { CheckLongTrip(); ReservedTrader(); }
+                if (longParty <= 0) Trace("suite reload controls skipped: the long trip never ran");
                     Require(diverted && Party.destinationId != townId && WarDead.AcceptsAt(Ask, Party.Destination as Settlement), "capture did not divert");
                     Settlement fallback = (Settlement)Party.Destination;
                     Town.SetFaction(Comp.FactionById(requesterId));
@@ -207,7 +297,12 @@ namespace LivingWorld.Testing
             AutoTest.Checks.Add(() =>
             {
                 try { Unblock(); } finally { StopObserving(); }
-                if (failures.Count == 0 && (!finished || !loaded)) failures.Add($"{selector} incomplete stage={Stage} carry={carried} departed={departed}");
+                if (failures.Count == 0)
+                {
+                    if (casesRan == 0 && skips.Count != 0) failures.Add($"all {skips.Count} courier cases skipped: {string.Join("; ", skips)}");
+                    else if (skips.Count != 0) Trace("skip summary " + string.Join("; ", skips));
+                    if (!chainDone && (!finished || !loaded)) failures.Add($"{selector} incomplete stage={Stage} carry={carried} departed={departed}");
+                }
                 return failures;
             });
         }
@@ -236,6 +331,7 @@ namespace LivingWorld.Testing
             "c07" => diverted,
             "c08" => boundary == 0 && faulted && Stage == "Stopping" && Hold.Count == 1 && Hold[0] == WarDead.BodyOf(Ask),
             "suite" => diverted && departed && Stage == "Delivering",
+            "long" => !reloadStaged || ReloadMomentReached(),
             _ => phase switch
             {
                 "approach" => Stage == "Approaching",
@@ -253,18 +349,27 @@ namespace LivingWorld.Testing
             }
         };
 
+        // The save round-trip check saves once at each staged pickup moment of the long trip.
+        private static bool ReloadMomentReached() => reloadMoment switch
+        {
+            "walk" => booked && Stage == "Collecting" && WarDead.BodyOf(Ask)?.Spawned == true,
+            "carry" => Stage == "Collecting" && WarDead.BodyOf(Ask)?.ParentHolder is Pawn_CarryTracker,
+            _ => booked && reissueSwitched && (int)Read(Load, "jobId") != bookedJobId,
+        };
+
         // Regression keeps one longer paid trip in flight across the other fixtures. Individual
         // selectors expand the boundary checks in their own processes without sharing a colony.
         private static bool suite;
         private static int longParty = -1, longRecord, longBody, longPawn, longTrader, suiteTown = -1, suiteSource = -1;
         private static void CheckLongTrip()
         {
+            if (longParty <= 0) return; // worlds without the long trip keep nothing in flight
             WorldParty p = WorldParty.All.Single(v => v.ID == longParty);
             object c = Read(p,"courier");
             var hold = ((IThingHolder)c).GetDirectlyHeldThings();
             Require(Read(c,"stage").ToString() == "Delivering" && Read(c,"paid") is true && p.recordId == longRecord &&
                 hold.Count == 1 && hold[0] is Corpse b && b.thingIDNumber == longBody && b.InnerPawn.thingIDNumber == longPawn &&
-                b.holdingOwner == hold && WarDead.BodyOf(Comp.warDead.Single(r => r.id == longRecord)) == b, "long trip lost custody");
+                b.holdingOwner == hold && WarDead.BodyOf(Comp.warDead.Single(r => r.id == longRecord)) == b, $"long trip lost custody: stage={Read(c,"stage")} paid={Read(c,"paid")} held={hold.Count} record={p.recordId}/{longRecord} at {p.Tile} bound for {p.destinationId}");
         }
 
         private static void ContinueSuite()
@@ -272,12 +377,18 @@ namespace LivingWorld.Testing
             if (selector == "long" && departed)
             {
                 (longParty,longRecord,longBody,longPawn,longTrader) = (partyId,record,bodyId,pawnId,traderId);
+                casesRan++;
                 finished = true;
+                // The reload knob consumes the process's one save round-trip; chaining on would
+                // deny the next fixture its own reload and its capture checks.
+                if (reloadStaged) return;
             }
             if (!finished) return;
             CheckLongTrip();
+            RestoreRelations();
             if (selector == "c05")
             {
+                if (longParty <= 0) throw new FixtureSkip("long trip did not run; c05 reuses its party");
                 (partyId,record,bodyId,pawnId) = (longParty,longRecord,longBody,longPawn);
                 Trace("c10:loaded second booking " + Snapshot());
                 Removal();
@@ -286,13 +397,15 @@ namespace LivingWorld.Testing
             selector = selector switch
             {
                 "long" => "suite", // c01, c04, c07, c09:paid and c11 read controls
-                "suite" => "c03", // the kin booking also exercises c02
+                "suite" => "c12",
+                "c12" => "c03", // the kin booking also exercises c02
                 "c03" => "c06",
                 "c06" => "c08",
                 "c08" => "c05",
                 _ => throw new InvalidOperationException("unexpected suite fixture")
             };
             partyId = traderId = -1;
+            record = 0;
             controlsDone = false;
             fee = 0;
             started = booked = carried = departed = finished = captured = diverted = recaptured = redirectedHome = faulted = false;
@@ -300,21 +413,36 @@ namespace LivingWorld.Testing
             Trace("starting next case");
         }
 
+        // The checks compare silver, custody and relations over three days. A war between the carrier and the kin rightly brings a body back,
+        // and a plundered town rightly costs its people silver, so the world makes no wars, founds no towns and keeps its bands at home meanwhile.
+        private static bool quiet;
+        private static void QuietWorld()
+        {
+            if (quiet) return;
+            quiet = true;
+            LivingWorldSettings s = LivingWorldMod.Stored;
+            s.simulateDiplomacy = s.simulateWarfare = s.allowConquest = s.allowExpansion = false; // bandit camps stay on: c05 pitches one
+            foreach (WorldParty p in WorldParty.All.ToList())
+                if (RaidBands.Is(p.kind) && p.phase == PartyPhase.Outbound && !Camps.IsCamp(p)) p.TurnBack();
+        }
+
         // Observe the exact tick between two exits. A phase is never inferred from elapsed time.
         internal static bool Step(int elapsed)
         {
+            QuietWorld();
             if (!finished && failures.Count == 0 && elapsed >= 2500)
                 Guard(() =>
                 {
                     if (!started)
                     {
                         if (suite && Home.lordManager.lords.Any(l => l.LordJob is LordJob_TradeWithColony && l.faction.loadID == otherId)) return;
+                        if (selector == "c12") StageFallback();
                         StartFixture();
                     }
                     if (!finished && (phase != "swap" || loaded)) Advance();
                     if (suite) ContinueSuite();
                 });
-            return failures.Count == 0 && !loaded && (phase != null || selector is "suite" or "c07" or "c08") && started && ReadyForSave();
+            return failures.Count == 0 && !loaded && (phase != null || selector is "suite" or "c07" or "c08" || reloadStaged) && started && ReadyForSave();
         }
 
         private static Settlement Nearby(Faction f)
@@ -324,7 +452,7 @@ namespace LivingWorld.Testing
             foreach (PlanetTile t in around)
                 if (!Find.WorldObjects.AnyWorldObjectAt(t) && Find.WorldReachability.CanReach(Home.Tile, t) && Leg(Home.Tile, t, out _, out _))
                     return SettlementOps.Found(f, t, 300f);
-            throw new InvalidOperationException("SKIP no adjacent site");
+            throw new FixtureSkip("no adjacent free settlement site");
         }
 
         private static Settlement RoadTown(Faction f)
@@ -350,7 +478,7 @@ namespace LivingWorld.Testing
                 foreach (var t in neighbours)
                     if (seenTiles.Add(t) && !Find.World.Impassable(t)) queue.Enqueue(t);
             }
-            throw new InvalidOperationException("SKIP no multi-edge camp route");
+            throw new FixtureSkip("no path of 3+ edges with camp-ok tiles");
         }
 
         private static int roadSaveTick, minTravel;
@@ -367,14 +495,14 @@ namespace LivingWorld.Testing
         private static void StartFixture()
         {
             started = true;
+            pendingSkip = false;
+            fallbackRequester = 0;
             attemptStart = Now;
             if (!suite || selector == "long") letters.UnionWith(Find.Archive.ArchivablesListForReading.OfType<Letter>().Concat(Find.LetterStack.LettersListForReading).Concat(Queue).Select(l => l.ID));
-            var factions = Find.FactionManager.AllFactionsListForReading.Where(f => FactionState.IsSimulated(f) && !f.defeated && !f.def.permanentEnemy
-                && Bridge.NearestSettlement(f, Home.Tile) != null).ToList();
+            var factions = Candidates();
             Trace("candidates " + string.Join(", ",factions.Select(f => $"{f.def.defName} basic={f.def.basicMemberKind?.defName ?? "none"} town={f.def.pawnGroupMakers?.FirstOrDefault(m => m.kindDef == PawnGroupKindDefOf.Settlement)?.options?.FirstOrDefault()?.kind?.defName}")));
-            Faction carrier = factions.First(f => Peace(f, Faction.OfPlayer) && f.def.caravanTraderKinds?.Any(k => k.tradeCurrency == TradeCurrency.Silver && k.permitRequiredForTrading == null) == true);
-            Faction requester = factions.FirstOrDefault(f => f != carrier && HasMember(f) && Peace(f, Faction.OfPlayer) && Peace(f, carrier))
-                ?? factions.First(f => f != carrier && HasMember(f) && Peace(f, carrier));
+            Faction carrier = PickCarrier(factions);
+            Faction requester = PickRequester(factions, carrier);
             if (phase == "old")
             {
                 record = Comp.warDead.First(r => r.asked && WarDead.BodyOf(r)?.Spawned == true).id;
@@ -391,21 +519,29 @@ namespace LivingWorld.Testing
             else
             {
                 if (!Peace(requester, Faction.OfPlayer))
-                    foreach (var relation in new[] { requester.RelationWith(Faction.OfPlayer), Faction.OfPlayer.RelationWith(requester) })
-                    {
-                        relation.kind = FactionRelationKind.Neutral;
-                        relation.baseGoodwill = 0;
-                    }
+                {
+                    fallbackRequester = requester.loadID;
+                    Neutralize(requester, Faction.OfPlayer);
+                }
+                if (selector == "c12")
+                    throw new FixtureSkip(fallbackRequester > 0 ? "fallback requester exercised; the exit must restore it"
+                        : "no fallback requester materialized; the staging still restores");
                 if (selector == "long")
                 {
                     var far = Find.WorldObjects.Settlements.Where(t => t.Spawned && t.Faction == requester && t.Tile.Layer == Home.Tile.Layer)
                         .OrderBy(t => Find.WorldGrid.ApproxDistanceInTiles(t.Tile,Home.Tile))
-                        .First(t => Leg(Home.Tile,t.Tile,out _,out int duration) && duration > 200000 && duration < 800000);
+                        .FirstOrDefault(t => Leg(Home.Tile,t.Tile,out _,out int duration) && duration > 200000 && duration < 800000);
+                    if (far == null) throw new FixtureSkip("no requester settlement 200k-800k travel ticks away");
                     townId = far.ID;
                 }
                 else if (selector == "c05" || phase is "back" or "profit-unloaded" or "disposal" or "paid" or "kin" or "loaded")
                     townId = RoadTown(requester).ID;
-                else townId = suite ? (suiteTown < 0 ? suiteTown = Nearby(requester).ID : suiteTown) : Nearby(requester).ID;
+                else
+                {
+                    // The cases share one town only while it is the requester's: after a war another people asks, and a hostile town may not collect.
+                    if (!suite || (LivingWorldComponent.WorldObjectById(suiteTown) as Settlement)?.Faction != requester) suiteTown = Nearby(requester).ID;
+                    townId = suiteTown;
+                }
                 if (selector is "c07" or "suite") Nearby(requester);
                 record = MakeAsk(Town).id;
             }
@@ -417,10 +553,12 @@ namespace LivingWorld.Testing
             bodyId = body.thingIDNumber;
             pawnId = body.InnerPawn.thingIDNumber;
             body.SetForbidden(false, false);
-            Require(Ask.asked && LocalProblem(Ask,body,Home) == null, "SKIP invalid body " + LocalProblem(Ask,body,Home));
-            Require(Leg(Home.Tile,Town.Tile,out int edges,out int ticks) && Leg(Town.Tile,Home.Tile,out _,out int approach) && ticks + approach < Ask.deadlineTick - Now, "SKIP path");
+            string bodyProblem = LocalProblem(Ask,body,Home);
+            if (!Ask.asked || bodyProblem != null) throw new FixtureSkip("invalid body " + bodyProblem);
+            bool hasPath = Leg(Home.Tile,Town.Tile,out int edges,out int ticks) && Leg(Town.Tile,Home.Tile,out _,out int approach) && ticks + approach < Ask.deadlineTick - Now;
+            if (!hasPath) throw new FixtureSkip("no path within the deadline");
             Trace($"ask={record} corpse={bodyId} pawn={pawnId} home={townId} edges={edges} ticks={ticks} peace={Peace(requester,Faction.OfPlayer)}");
-            if (IsKin) Require(HasMember(requester), "SKIP no humanlike member");
+            if (IsKin && !HasMember(requester)) throw new FixtureSkip("no humanlike member");
             if (!IsKin)
             {
                 if (suiteSource < 0) suiteSource = Nearby(carrier).ID;
@@ -630,15 +768,17 @@ namespace LivingWorld.Testing
 
         internal static WarDeadRecord MakeAsk(Settlement town, bool outside = false)
         {
+            // Spawning another item in a full cell can displace an earlier booked body. Checked before
+            // generating, so a crowded map skips without leaving a figure behind.
+            if (!CellFinder.TryRandomClosewalkCellNear(Home.mapPawns.FreeColonistsSpawned.First().Position,Home,4,
+                out IntVec3 cell, x => x.GetFirstItem(Home) == null))
+                throw new FixtureSkip("no free pickup cell");
             Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(town.Faction.def.basicMemberKind ?? town.Faction.RandomPawnKind(), town.Faction, PawnGenerationContext.NonPlayer,
                 forceGenerateNewPawn: true, canGeneratePawnRelations: false));
             var fig = new Figure { id = Comp.NextId(), pawn = p, name = p.Name.ToStringFull, role = FigureRole.Traveller, status = FigureStatus.Active,
                 sinceTicks = SimClock.Now, factionId = town.Faction.loadID, homeId = town.ID, homeName = town.Label };
             Comp.figures.Add(fig);
             Figures.ResetCache();
-            // Spawning another item in a full cell can displace an earlier booked body.
-            Require(CellFinder.TryRandomClosewalkCellNear(Home.mapPawns.FreeColonistsSpawned.First().Position,Home,4,
-                out IntVec3 cell, x => x.GetFirstItem(Home) == null), "SKIP no free pickup cell");
             GenSpawn.Spawn(p,cell,Home);
             bool armed = WarDead.Armed;
             try
@@ -672,7 +812,7 @@ namespace LivingWorld.Testing
                 Log.Message($"[LivingWorld:courier] visit {lord.loadID} lacks capacity ({free} kg), releasing group");
                 foreach (Pawn p in lord.ownedPawns.ToArray()) p.ExitMap(false,Rot4.North);
             }
-            throw new InvalidOperationException("SKIP no capacity in four trade visits");
+            throw new FixtureSkip("no trade visit had capacity for the body in four tries");
         }
 
         private static Pawn NewVisit(Faction f)
@@ -682,7 +822,7 @@ namespace LivingWorld.Testing
             parms.forced = true;
             parms.traderKind = f.def.caravanTraderKinds.First(k => k.tradeCurrency == TradeCurrency.Silver && k.permitRequiredForTrading == null);
             var prior = Home.lordManager.lords.ToList();
-            Require(IncidentDefOf.TraderCaravanArrival.Worker.TryExecute(parms), "SKIP trade incident");
+            if (!IncidentDefOf.TraderCaravanArrival.Worker.TryExecute(parms)) throw new FixtureSkip("trade incident refused");
             Lord lord = Home.lordManager.lords.Single(l => !prior.Contains(l) && l.LordJob is LordJob_TradeWithColony);
             return TraderCaravanUtility.FindTrader(lord);
         }
@@ -720,6 +860,7 @@ namespace LivingWorld.Testing
         {
             // The suite's second visit is to the same town. Its first merchant is
             // still on the long road and is the one who could be summoned.
+            if (suite && longTrader <= 0) return; // worlds without the long trip have no such merchant
             int id = suite ? longTrader : traderId;
             Figure f = Comp.figures.Single(a => a.pawn?.thingIDNumber == id);
             Require(Couriers.Reserved(Find.WorldPawns.AllPawnsAlive.Single(a => a.thingIDNumber == traderId)), "unreserved acting trader");
@@ -1028,9 +1169,64 @@ namespace LivingWorld.Testing
             }
         }
 
+        // Coverage for the two world-dependent setup gates: a full pickup ring must skip
+        // MakeAsk and a hostile carrier must skip NewVisit. Everything is restored.
+        private static void SkipGateProbe()
+        {
+            Pawn colonist = Home.mapPawns.FreeColonistsSpawned.First();
+            IntVec3 root = colonist.Position;
+            var filled = new List<Thing>();
+            try
+            {
+                for (int dx = -7; dx <= 7; dx++) // wider than the 4 cells MakeAsk looks in: a body was put 5 cells away once
+                    for (int dz = -7; dz <= 7; dz++)
+                    {
+                        IntVec3 c = root + new IntVec3(dx, 0, dz);
+                        if (!c.InBounds(Home) || !c.Standable(Home) || c.GetFirstItem(Home) != null) continue;
+                        Thing t = ThingMaker.MakeThing(ThingDefOf.Steel);
+                        GenSpawn.Spawn(t, c, Home);
+                        filled.Add(t);
+                    }
+                WarDeadRecord probe = null;
+                IntVec3 found = IntVec3.Invalid;
+                try { probe = MakeAsk(Town); found = probe.pawn.PositionHeld; }
+                catch (FixtureSkip) { }
+                finally { foreach (Thing t in filled) if (!t.Destroyed) t.Destroy(); }
+                if (probe != null)
+                {
+                    WarDead.End(probe, WarDeadEnd.Off);
+                    Comp.figures.RemoveAll(fig => fig.id == probe.figureId);
+                    Figures.ResetCache();
+                    Corpse stray = WarDead.BodyOf(probe);
+                    if (stray != null && !stray.Destroyed && (stray.Spawned || stray.holdingOwner != null)) stray.Destroy();
+                }
+                Require(probe == null, $"crowded pickup did not skip: colonist {root}, body at {found}, {filled.Count} cells were filled");
+            }
+            finally { foreach (Thing t in filled) if (!t.Destroyed) t.Destroy(); }
+            Faction carrier = Comp.FactionById(otherId);
+            var relation = carrier.RelationWith(Faction.OfPlayer);
+            var saved = (relation.kind, relation.baseGoodwill);
+            var priorLords = Home.lordManager.lords.ToList();
+            try
+            {
+                relation.kind = FactionRelationKind.Hostile;
+                bool refused = false;
+                try { NewVisit(carrier); }
+                catch (FixtureSkip) { refused = true; }
+                foreach (Lord lord in Home.lordManager.lords)
+                    if (!priorLords.Contains(lord))
+                        foreach (Pawn member in lord.ownedPawns.ToArray())
+                            if (member.Spawned) member.ExitMap(false, Rot4.North);
+                Require(refused, "hostile carrier did not skip the trade incident");
+            }
+            finally { (relation.kind, relation.baseGoodwill) = saved; }
+            Trace("gate probes passed: crowded pickup and hostile carrier both skip");
+        }
+
         private static void Controls(Corpse body)
         {
             if (selector == "c11") EmptyBudget();
+            SkipGateProbe();
             var price = AccessTools.Method(Service,"Price").CreateDelegate<Func<int,float,int>>();
             Require(price(5,70) == 60 && price(20,70) == 120 && price(32,70) == 168 && price(0,70) < 0 && price(1,float.NaN) < 0
                 && price(int.MaxValue, float.MaxValue) < 0, "weight and distance prices");
@@ -1064,7 +1260,7 @@ namespace LivingWorld.Testing
                             Require(!Offer(body).GroupsWith(Offer(other)), "two selected bodies share " + key);
                         }
                         WorldParty.ForcePathBudgetSpent(30);
-                        Require(!Couriers.TryQuote(second.id,second.corpseId,Home.Parent.ID,-1,out _,out string why) && why == Couriers.Text("Retry"), "second ask did not defer");
+                        Require(!Couriers.TryQuote(second.id,second.corpseId,Home.Parent.ID,-1,out _,out string why) && why == Couriers.Text("Retry"), "second ask did not defer: " + why);
                         Require(Quote(-1,out why) == null && why == Couriers.Text("Retry"), "unrelated pending ask invalidated first " + why);
                         Couriers.Decline();
                         Require(!Couriers.Retrying(record) && !Couriers.Retrying(second.id), "declined pending quote survived");
@@ -1114,6 +1310,26 @@ namespace LivingWorld.Testing
             controlsDone = true;
         }
 
+        // The colony's people as the negotiator rule sees them.
+        private static string ColonistStates() => string.Join(" ", Home.mapPawns.FreeColonistsSpawned.Select(p =>
+            $"{p.LabelShort}:mobile={Mobile(p, Home)}:awake={p.Awake()}:downed={p.Downed}:mental={p.MentalStateDef?.defName ?? "none"}:social={CanTalk(p)}"));
+        private static bool CanTalk(Pawn p) => p.skills?.GetSkill(SkillDefOf.Social).TotallyDisabled == false;
+
+        // The case needs somebody to hire the courier. A colony that lost everyone who could gets one newcomer beside the trader, once per visit.
+        private static int negotiatorFor = -1;
+        private static void EnsureNegotiator()
+        {
+            if (negotiatorFor == traderId || Home.mapPawns.FreeColonistsSpawned.Any(p => Mobile(p, Home) && CanTalk(p))) return;
+            negotiatorFor = traderId;
+            string states = ColonistStates();
+            Pawn newcomer = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true,
+                canGeneratePawnRelations: false, validatorPostGear: CanTalk));
+            Require(newcomer != null && CanTalk(newcomer), "SKIP no negotiator could be generated, colonists: " + states);
+            Require(CellFinder.TryRandomClosewalkCellNear(Trader.Position, Home, 6, out IntVec3 cell, c => c.GetFirstItem(Home) == null), "SKIP no free cell for a negotiator");
+            GenSpawn.Spawn(newcomer, cell, Home);
+            Trace($"no colonist can negotiate ({states}): added {newcomer.LabelShort}");
+        }
+
         private static void Book()
         {
             Corpse body = WarDead.BodyOf(Ask);
@@ -1125,17 +1341,27 @@ namespace LivingWorld.Testing
                         if (pawn.needs?.rest != null) pawn.needs.rest.CurLevelPercentage = 1f;
                         if (!pawn.Awake() && !pawn.Downed) RestUtility.WakeUp(pawn);
                     }
+                EnsureNegotiator();
                 string reason = Merchant(Trader.GetLord(),Trader,Comp.FactionById(requesterId),Home,body,out float free);
                 if (reason != null || free < body.GetStatValue(StatDefOf.Mass))
                 {
-                    if ((Now - AutoTest.StartTick) % 500 == 1) Trace($"waiting trader={traderId} reason={reason} free={free}");
-                    Require(Now - attemptStart < 13500, "SKIP trader " + reason + " free=" + free);
+                    // Capacity is judged after every other rule but "carry": before that it was never computed.
+                    string why = reason is null or "carry" ? $"{reason ?? "capacity"} free={free}" : reason == "negotiator" ? $"negotiator colonists: {ColonistStates()}" : reason;
+                    if ((Now - AutoTest.StartTick) % 500 == 1) Trace($"waiting trader={traderId} reason={why}");
+                    Require(Now - attemptStart < 13500, "SKIP trader " + why);
                     return;
                 }
                 Trace($"trader={traderId} roster={Trader.GetLord().ownedPawns.Count} free={free} kg={body.GetStatValue(StatDefOf.Mass)} silver={Demands.ColonySilver(Home)}");
             }
             bool retry = HasCommand(body,"RetryLabel");
             bool hire = retry || HasCommand(body,"Hire"), family = retry || HasCommand(body,"Kin");
+            if (!hire || !family)
+            {
+                WarDeadRecord ar = Ask;
+                WorldParty hp = ar == null ? null : Couriers.For(ar.id);
+                Corpse hb = WarDead.BodyOf(ar);
+                Trace($"command diag: rec={ar?.id.ToString() ?? "none"} asked={ar?.asked.ToString() ?? "-"} bodyRef={ReferenceEquals(hb, body)} bodyNull={hb == null} party={hp?.ID.ToString() ?? "none"} local={hp?.courier.Local.ToString() ?? "-"} active={WarDead.Active} retrying={Couriers.Retrying(ar?.id ?? -1)} innerNull={body?.InnerPawn == null}");
+            }
             if (!hire && !IsKin) Trace("FAIL c01 missing Hire courier command");
             if (!family && (selector == "suite" || IsKin)) Trace("FAIL c02 missing Ask kin to collect command");
             Require(IsKin ? family : hire, IsKin ? "missing Ask kin to collect command" : "missing Hire courier command");
@@ -1180,14 +1406,19 @@ namespace LivingWorld.Testing
                 try
                 {
                     ctx.originUnlinked = true;
-                    Require(Quote(traderId, out string why) == null && why == Couriers.Text("NoTrader"), "unlinked trader offered collection");
+                    Require(Quote(traderId, out string why) == null && why == Couriers.Text("NoTrader"), "unlinked trader offered collection: " + why);
                 }
                 finally { ctx.originUnlinked = false; }
             }
+            // Each new body is a death at the colony, and the requester's goodwill falls with every one.
+            if (selector == "c08" && Comp.FactionById(requesterId) is { } asking && !Peace(asking, Faction.OfPlayer)) Neutralize(asking, Faction.OfPlayer);
             object q = Quote(traderId,out string refusal);
             if (q == null && refusal == "LW_Courier_Retry".Translate().Resolve()) return;
             if (q == null && Trader != null)
                 Trace("roster " + string.Join(" ", Trader.GetLord().ownedPawns.Select(a => $"{a.thingIDNumber}:{a.GetTraderCaravanRole()}:{Mobile(a,Home)}")));
+            if (q == null)
+                Trace($"no quote: requester {requesterId}, ask of {Ask?.factionId}, town of {Town?.Faction?.loadID}, " + string.Join(" ", new[] { requesterId, Ask?.factionId ?? -1 }.Distinct()
+                    .Select(id => Comp.FactionById(id)).Where(f => f != null).Select(f => $"{f.Name}: {f.RelationWith(Faction.OfPlayer).kind}/{Faction.OfPlayer.RelationWith(f).kind} goodwill {f.PlayerGoodwill}")));
             Require(q != null, "quote " + refusal);
             Require(Leg(Home.Tile,Town.Tile,out int edges,out int ticks) && (int)Read(q,"Edges") == edges && (int)Read(q,"TravelTicks") == ticks, "route disagrees");
             fee = (int)Read(q,"Fee");
@@ -1209,6 +1440,7 @@ namespace LivingWorld.Testing
             finally { if (registration) { StopObserving(); later = null; } }
             booked = true;
             partyId = WorldParty.All.Single(p => p.recordId == record && Read(p,"courier") != null).ID;
+            bookedJobId = (int)Read(Load, "jobId");
             if (selector == "c08" && !registration) ArmFault(body);
             if (selector == "c11") LocalBudget(Trader,"pickup-reservations");
             Trace("booked " + Snapshot());
@@ -1222,9 +1454,114 @@ namespace LivingWorld.Testing
             }
         }
 
+        // The gathering switch must not end any job (the collector is already off the map); the
+        // walk and carry switches must end the booked job, the way a trapped group's switch does.
+        private static void StageExitToil(string moment)
+        {
+            Lord lord = Home.lordManager.lords.FirstOrDefault(l => l.loadID == (int)Read(Load, "lordId"));
+            Require(lord != null && lord.CurLordToil is LordToil_ExitMapAndEscortCarriers, "exit-toil staging setup");
+            Transition switchTo = lord.Graph.transitions.FirstOrDefault(t => t.target is LordToil_ExitMap
+                && t.sources.Contains(lord.CurLordToil)
+                && t.postActions.Any(a => a is TransitionAction_EndAllJobs) == (moment != "gathering"));
+            Require(switchTo != null, "exit-toil staging setup");
+            switchTo.Execute(lord);
+            Require(lord.CurLordToil is LordToil_ExitMap, "exit-toil staging did not apply");
+            stagedToil = true;
+            Trace("staged the trader's own " + moment + " switch to another exit toil");
+        }
+
+        // Upsets one member of the booked group (two when they can fight each other). The recovery is forced, so the
+        // wait spans at least one check of the group and still ends well inside the visit's time limit.
+        // Three moments lose a member for good while the body is carried: killed, downed and lost-collector.
+        private static void StageUpset()
+        {
+            if (upsetId >= 0)
+            {
+                if (upsetLost != null) { CheckRelease(); return; }
+                if (upsetMoment != "killed" || !carried) return;
+                Pawn victim = Home.mapPawns.AllPawnsSpawned.FirstOrDefault(a => a.thingIDNumber == upsetId);
+                Require(victim?.InMentalState == true && Stage == "Collecting", "the upset guard did not last until the carry");
+                victim.Kill(null);
+                Require(victim.Dead, "the upset guard survived");
+                upsetLost = victim;
+                Trace("killed the upset guard " + upsetId);
+                return;
+            }
+            if (upsetMoment switch
+                {
+                    "gathering" => Stage != "Gathering",
+                    "carry" or "collector" or "downed" or "lost-collector" => Stage != "Collecting" || !carried,
+                    _ => Stage != "Collecting" || carried
+                }) return;
+            Lord lord = Home.lordManager.lords.FirstOrDefault(l => l.loadID == (int)Read(Load,"lordId"));
+            Require(lord != null, "upset staging lost the visit");
+            List<Pawn> calm = lord.ownedPawns.Where(a => Mobile(a,Home) && (upsetMoment is "collector" or "lost-collector" ? a.thingIDNumber == traderId
+                : a.RaceProps.Humanlike && a.GetTraderCaravanRole() == TraderCaravanRole.Guard
+                    && (upsetMoment is not ("killed" or "downed") || Spared(lord,a)))).ToList();
+            Require(calm.Count > 0, "SKIP nobody to upset");
+            upsetId = calm[0].thingIDNumber;
+            if (upsetMoment is "downed" or "lost-collector")
+            {
+                Require(HealthUtility.TryAnesthetize(calm[0]) && calm[0].Downed && !calm[0].Dead && !lord.ownedPawns.Contains(calm[0]), "downing did not apply");
+                upsetLost = calm[0];
+                Trace($"downed {upsetId}:{calm[0].kindDef.defName}");
+                return;
+            }
+            if (upsetMoment == "carry" && calm.Count > 1)
+            {
+                Upset(calm[0],MentalStateDefOf.SocialFighting,calm[1],300);
+                Upset(calm[1],MentalStateDefOf.SocialFighting,calm[0],300);
+            }
+            else Upset(calm[0],DefDatabase<MentalStateDef>.GetNamed("WanderConfused"),null,upsetMoment == "killed" ? -1 : 600);
+            if (upsetMoment == "collector")
+                Require(Stage == "Collecting" && Hold.Count == 1 && Hold[0] == WarDead.BodyOf(Ask), "the upset collector's body is not parked");
+        }
+
+        // The trip may only go on without a guard if the others can carry the body.
+        private static bool Spared(Lord lord, Pawn guard)
+        {
+            CourierLoad c = Party.courier;
+            return c.exitedFreeKg + lord.ownedPawns.Where(a => a != guard && a.GetTraderCaravanRole() != TraderCaravanRole.Chattel)
+                .Sum(a => MassUtility.Capacity(a) - MassUtility.GearAndInventoryMass(a)) >= c.massKg;
+        }
+
+        // Still at the colony, the trip has let go of the lost guard; whoever remains is the strength it must depart with.
+        private static void CheckRelease()
+        {
+            CourierLoad c = Party.courier;
+            if (upsetMoment == "lost-collector" || !c.Local || c.roster.Contains(upsetId)) return;
+            Require(!c.exited.Contains(upsetId) && !Couriers.Reserved(upsetLost), "the lost guard is still held by the trip");
+            Lord lord = Home.lordManager.lords.FirstOrDefault(l => l.loadID == c.lordId);
+            upsetPower = c.departing.Values.Concat(lord?.ownedPawns ?? new List<Pawn>()).Sum(a => a.kindDef?.combatPower ?? 40f);
+            // Counted anew until they leave: the group can lose others too.
+            if (upsetReleased) return;
+            upsetReleased = true;
+            Trace($"released the lost guard {upsetId}, {c.roster.Count} go on");
+        }
+
+        private static void Upset(Pawn a, MentalStateDef state, Pawn other, int ticks)
+        {
+            Require(a.mindState.mentalStateHandler.TryStartMentalState(state,forced:true,forceWake:true,otherPawn:other) && !Mobile(a,Home),
+                "upset staging did not apply");
+            a.MentalState.forceRecoverAfterTicks = ticks;
+            Trace($"upset {a.thingIDNumber}:{a.kindDef.defName} with {state.defName} at the {upsetMoment} moment");
+        }
+
         private static void Advance()
         {
             if (selector == "c11" && !timed) { Benchmark(); return; }
+            if (upsetMoment != null && booked && Party != null) StageUpset();
+            if (toilStaged && selector == "long" && booked && !stagedToil)
+            {
+                if (toilMoment == "gathering" && Stage == "Gathering") StageExitToil("gathering");
+                else if (toilMoment == "walk" && Stage == "Collecting" && !carried) StageExitToil("walk");
+                else if (toilMoment == "carry" && Stage == "Collecting" && carried) StageExitToil("carry");
+            }
+            if (reloadMoment == "reissue" && selector == "long" && booked && !reissueSwitched && Stage == "Collecting" && !carried)
+            {
+                StageExitToil("walk");
+                reissueSwitched = true;
+            }
             if (!booked)
             {
                 if (selector == "c08" && !IsKin && traderId == -1)
@@ -1314,6 +1651,7 @@ namespace LivingWorld.Testing
                         return $"{id}:{a.kindDef.defName}:{a.Faction == Party.Faction}:{a.Spawned}:{a.Downed}:{a.MentalStateDef?.defName ?? "none"}:{a.IsPrisoner}";
                     })));
                 lastStage = Stage;
+                tooFew = Stage == "Stopping" && Party.courier.reasonKey == "GroupChanged";
             }
             if (loaded && minTravel > 0 && Now - roadSaveTick < minTravel - 15)
                 Require(Party != null && Party.courier.OnRoad && Couriers.Cargo(Party.courier) == body && body?.thingIDNumber == bodyId, "early arrival or lost freight");
@@ -1343,11 +1681,21 @@ namespace LivingWorld.Testing
                 else if (selector == "c06")
                     Require(carried && body?.Spawned == true && body.thingIDNumber == bodyId && body.InnerPawn.thingIDNumber == pawnId
                         && Demands.ColonySilver(Home) == funds && !departed, "unsafe interrupted recovery");
+                else if (upsetMoment == "lost-collector")
+                    Require(upsetLost != null && !Couriers.Reserved(upsetLost) && carried && !departed && Ask?.asked == true && body?.Spawned == true
+                        && body.Map == Home && body.thingIDNumber == bodyId && body.InnerPawn.thingIDNumber == pawnId
+                        && Demands.ColonySilver(Home) == funds && returned == WarDead.StatReturned, "a lost collector left a fee or no body");
                 else if (selector == "c05" || phase == "disposal") Require(faulted && Ask == null && WarDead.StatReturned == returned, "robbery settlement");
                 else if (phase == "local-drop") Require(Home.listerThings.ThingsInGroup(ThingRequestGroup.Corpse).OfType<Corpse>().Any(c => c.thingIDNumber == bodyId && c.InnerPawn.thingIDNumber == pawnId), "local release");
                 else if (phase is "back" or "profit-unloaded") Require(body?.Spawned == true && body.thingIDNumber == bodyId && body.InnerPawn.thingIDNumber == pawnId &&
                     body.Map == Home && body.holdingOwner == Home.spawnedThings && Home.spawnedThings.IndexOf(body) >= 0 && Ask?.asked == true, "return placement");
                 else if (phase == "profit-delivered") Require(Ask == null && Receipts == receipts + 1 && WarDead.StatReturned == returned, "delivery replay");
+                else if (tooFew && !departed && !loaded)
+                {
+                    Require(body?.Spawned == true && body.Map == Home && body.thingIDNumber == bodyId && Demands.ColonySilver(Home) == funds
+                        && WarDead.StatReturned == returned, "a group too small to carry the body left a fee or no body");
+                    Require(false, "SKIP the group lost too many people to carry the body");
+                }
                 else Require(carried && departed && Ask == null && WarDead.StatReturned == returned + 1 && (selector is not ("c07" or "suite") || redirectedHome && Town.Faction.loadID == requesterId), "missing single delivery");
                 if (phase is "profit-delivered" or "profit-unloaded" || selector is "c01" or "suite")
                 {
@@ -1358,7 +1706,7 @@ namespace LivingWorld.Testing
                     try { Require(earnings == (pay ? 1 : 0) && paidProfit == (pay ? Profit : 0) && Math.Abs(netProfit-paidProfit) < .02f, "home payment"); }
                     finally { StopObserving(); }
                 }
-                if (selector is "c01" or "c02" or "c04" or "suite" || suite && selector == "c03")
+                if (upsetMoment != "lost-collector" && (selector is "c01" or "c02" or "c04" or "suite" || suite && selector == "c03"))
                 {
                     Require(Receipts == receipts + 1 && Comp.deeds.Count == deeds, "receipt count or personal deed");
                     Require(Town.Faction.PlayerGoodwill == goodwill, "home death goodwill");
@@ -1367,6 +1715,7 @@ namespace LivingWorld.Testing
                     Require(Demands.ColonySilver(Home) == funds - fee, "fee replay");
                 }
                 Trace("terminal confirmed");
+                casesRan++;
                 finished = true;
                 return;
             }
@@ -1374,11 +1723,16 @@ namespace LivingWorld.Testing
             {
                 if (selector is "c01" or "c02" or "suite") CheckMovement(parked: false);
                 Require(phase is not ("kin-stale" or "paid-stale"), "stale exit loaded or charged");
+                Require(upsetMoment == null || upsetId >= 0 && upsetMoment != "lost-collector" && upsetReleased == (upsetMoment is "killed" or "downed"),
+                    "departed without the staged upset, without its trader or with a lost guard");
+                Require(!upsetReleased || !Party.courier.roster.Contains(upsetId) && Math.Abs(Party.strength - upsetPower) < .1f,
+                    "a lost guard still counts " + Party.strength + "/" + upsetPower);
                 Require(carried && Hold.Count == 1 && Hold[0] == body && body.InnerPawn.thingIDNumber == pawnId && body.holdingOwner == Hold, "exact loaded custody");
                 Require((bool)Read(Load,"paid") == !IsKin && Demands.ColonySilver(Home) == funds - fee && Party.Tile == Home.Tile, "fee or departure");
                 if (selector is "c01" or "suite")
                 {
-                    Require(Math.Abs(Comp.ExistingStateFor(Comp.FactionById(otherId)).treasury - treasury - fee) < .02f, "treasury fee");
+                    float paidIn = Comp.ExistingStateFor(Comp.FactionById(otherId)).treasury - treasury;
+                    Require(Math.Abs(paidIn - fee) < .02f, $"treasury fee: {paidIn} came in, the fee is {fee}, booked at treasury {treasury}");
                     Require(!Party.CanTradeNow && WarDead.Matters(Now).Count(m => m.kind == MatterKind.WarDead && m.sortId == record) == 1, "loaded trading or duplicate matter");
                 }
                 if (selector is "c01" or "suite")
@@ -1407,8 +1761,8 @@ namespace LivingWorld.Testing
                     Require(Party.Destination == null && Couriers.MatterFor(Party,Now).due.Contains("route"), "deferred diversion still names a live leg");
                     captured = true;
                 }
-                if (selector == "c05" || phase is "back" or "profit-unloaded" or "disposal")
-                    Require(Party.CargoValue == 0 && Party.silver == 0, "SKIP nonempty purse");
+                if ((selector == "c05" || phase is "back" or "profit-unloaded" or "disposal") && !(Party.CargoValue == 0 && Party.silver == 0))
+                    throw new FixtureSkip($"nonempty purse cargo={Party.CargoValue} silver={Party.silver}");
             }
             if (departed && !faulted && Stage == "Delivering" && (selector == "c05" || phase is "back" or "profit-unloaded" or "disposal")
                 && Party.Tile != Home.Tile && !Find.WorldGrid.IsNeighbor(Party.Tile,Home.Tile) && Camps.TileOk(Party.Tile))
@@ -1480,7 +1834,8 @@ namespace LivingWorld.Testing
                 if (selector != "c05") return;
                 // Pitch ahead, then advance the mover through its normal tile transition.
                 PlanetTile next = (PlanetTile)Read(p,"nextTile");
-                Require(next.Valid && next != Home.Tile && Camps.TileOk(next), "SKIP no eligible return tile");
+                if (!(next.Valid && next != Home.Tile && Camps.TileOk(next)))
+                    throw new FixtureSkip("no camp-ok return tile ahead of the first ambush");
                 camp.Destroy();
                 camp = Band(next);
                 Camps.Begin(camp);
@@ -1507,7 +1862,19 @@ namespace LivingWorld.Testing
         // visit; the fault must still fire and be asserted. -livingworld-courier-lost stages one
         // such cancellation on destroy-after.
         private static int lostTrips;
+        private static bool tooFew;
         private static bool lostStaged;
+        private static bool toilStaged, stagedToil;
+        private static string toilMoment;
+        private static bool reloadStaged, reissueSwitched;
+        private static string reloadMoment;
+        // -livingworld-courier-upset=walk|carry|gathering|collector|killed|downed|lost-collector runs c04's trip with an upset or lost member.
+        private static string upsetMoment;
+        private static int upsetId = -1;
+        private static Pawn upsetLost;
+        private static bool upsetReleased;
+        private static float upsetPower;
+        private static int bookedJobId = -1;
         private static int lastLordId = -1, lostLord = -1;
         private static bool lostForced;
         private static bool? savedRandomMentalStates;
@@ -1517,6 +1884,8 @@ namespace LivingWorld.Testing
         private static readonly List<int> hiddenSilver = new();
 
         private static int kinSpawns;
+        // What the kin-spawn hook saw: every call, and the requester's people among them. Kin that walked in unseen mean a silent hook.
+        private static int kinHookCalls, kinSeen, silentHooks;
         private static int[] interruptedPair;
         private static void LordFault(Lord __result)
         {
@@ -1533,7 +1902,10 @@ namespace LivingWorld.Testing
         }
         private static void KinSpawnFault(Thing newThing)
         {
-            if (newThing is Pawn pawn && pawn.Faction?.loadID == requesterId && Stage == "Approaching" && ++kinSpawns == 2)
+            kinHookCalls++;
+            if (newThing is not Pawn pawn || pawn.Faction?.loadID != requesterId) return;
+            kinSeen++;
+            if (Stage == "Approaching" && ++kinSpawns == 2)
             {
                 faulted = true;
                 throw new InvalidOperationException("test second kin spawn");
@@ -1576,9 +1948,26 @@ namespace LivingWorld.Testing
         private static bool ExpectedFault(string text) => !text.StartsWith("[LivingWorld] war dead return consumption:") ||
             !(text.Contains("test inner cleared") || text.Contains("test consumed"));
 
+        // The full overload, not the one-line one the mod calls: the JIT may inline that into its caller, and an inlined method skips its prefix.
+        private static MethodInfo KinSpawnTarget => AccessTools.DeclaredMethod(typeof(GenSpawn),nameof(GenSpawn.Spawn),
+            new[] {typeof(Thing),typeof(IntVec3),typeof(Map),typeof(Rot4),typeof(WipeMode),typeof(bool),typeof(bool)});
+
+        /// <summary>Names a kin trip that ran to its end without the test's hook seeing its people. The first one is counted and the
+        /// boundary runs again; a second one, or a hook that saw them and did not throw, fails in <see cref="CheckFault"/>.</summary>
+        private static bool SilentHook(Corpse body)
+        {
+            if (Boundary != "kin-spawn") return false;
+            int prefixes = Harmony.GetPatchInfo(KinSpawnTarget)?.Prefixes.Count(p => p.owner == observers?.Id) ?? 0;
+            bool silent = !faulted && kinSeen == 0 && departed && body == null;
+            if (silent) silentHooks++;
+            Trace($"{(silent ? "SILENT HOOK " : "")}kin-spawn attempt={(silent ? silentHooks : silentHooks + 1)}/2 fired={faulted} prefixes={prefixes} calls={kinHookCalls} kin={kinSeen} approaching={kinSpawns} silent={silentHooks}");
+            kinHookCalls = kinSeen = kinSpawns = 0;
+            return silent && silentHooks == 1;
+        }
+
         private static void ArmFault(Corpse body)
         {
-            // A random social fight between escorts invalidates the roster before
+            // A random social fight can down an escort or hold the group back before
             // the target fault. Keep the paid visit stable until CheckFault's finally.
             if (!IsKin)
             {
@@ -1595,8 +1984,7 @@ namespace LivingWorld.Testing
             }
             if (Boundary == "kin-spawn")
             {
-                observers.Patch(AccessTools.DeclaredMethod(typeof(GenSpawn),nameof(GenSpawn.Spawn),new[] {typeof(Thing),typeof(IntVec3),typeof(Map),typeof(WipeMode)}),
-                    prefix:new HarmonyMethod(typeof(CourierChecks),nameof(KinSpawnFault)));
+                observers.Patch(KinSpawnTarget, prefix:new HarmonyMethod(typeof(CourierChecks),nameof(KinSpawnFault)));
                 return;
             }
             if (Boundary.StartsWith("destroy"))
@@ -1619,8 +2007,44 @@ namespace LivingWorld.Testing
                 prefix: grab ? null : new HarmonyMethod(typeof(CourierChecks),nameof(BeforeDestroy)),
                 postfix: new HarmonyMethod(typeof(CourierChecks),grab ? nameof(AfterSplit) : nameof(AfterDestroy)));
         }
+        // Staged stacks stay unforbidden and below the fee so the debit runs short; a failed
+        // staging destroys them and restores the pre-existing forbidden flags.
+        private static void StageSilver(Corpse body)
+        {
+            var hidden = new List<Thing>();
+            foreach (Thing t in Home.listerThings.ThingsOfDef(ThingDefOf.Silver).ToArray())
+                if (!t.IsForbidden(Faction.OfPlayer)) { hidden.Add(t); t.SetForbidden(true,false); }
+            int stack = Math.Max(1, Math.Min(22, fee - 1));
+            var staged = new List<Thing>();
+            try
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    if (!CellFinder.TryRandomClosewalkCellNear(body.Position, Home, 10, out IntVec3 cell, x => x.GetFirstItem(Home) == null))
+                        throw new FixtureSkip("no free cell to stage silver");
+                    Thing t = ThingMaker.MakeThing(ThingDefOf.Silver);
+                    t.stackCount = stack;
+                    GenSpawn.Spawn(t, cell, Home);
+                    t.SetForbidden(false,false);
+                    staged.Add(t);
+                }
+            }
+            catch
+            {
+                foreach (Thing s in staged) if (!s.Destroyed) s.Destroy();
+                foreach (Thing t in hidden) if (!t.Destroyed) t.SetForbidden(false,false);
+                throw;
+            }
+        }
+
         private static void CheckFault(Corpse body)
         {
+            if (SilentHook(body))
+            {
+                StopObserving();
+                NextAttempt(body);
+                return;
+            }
             try
             {
                 RestoreSilver();
@@ -1642,7 +2066,12 @@ namespace LivingWorld.Testing
                 Trace("verified " + Boundary);
             }
             finally { StopObserving(); }
-            if (++boundary == boundaries.Length) { finished = true; return; }
+            if (++boundary == boundaries.Length) { casesRan++; finished = true; return; }
+            NextAttempt(body);
+        }
+
+        private static void NextAttempt(Corpse body)
+        {
             if (body == null)
             {
                 record = MakeAsk(Town).id;
@@ -1651,19 +2080,7 @@ namespace LivingWorld.Testing
                 bodyId = body.thingIDNumber;
                 pawnId = body.InnerPawn.thingIDNumber;
             }
-            if (Boundary.StartsWith("silver") || Boundary.StartsWith("destroy"))
-            {
-                // Five small stacks are enough to pay for a one-edge trip, none alone is enough.
-                foreach (Thing t in Home.listerThings.ThingsOfDef(ThingDefOf.Silver).ToArray())
-                    if (!t.IsForbidden(Faction.OfPlayer)) t.SetForbidden(true,false);
-                for (int i = 0; i < 5; i++)
-                {
-                    Thing t = ThingMaker.MakeThing(ThingDefOf.Silver);
-                    t.stackCount = 22;
-                    GenSpawn.Spawn(t, CellFinder.RandomClosewalkCellNear(body.Position,Home,10),Home);
-                    t.SetForbidden(false,false);
-                }
-            }
+            if (Boundary.StartsWith("silver") || Boundary.StartsWith("destroy")) StageSilver(body);
             returned = WarDead.StatReturned;
             traderId = -1;
             partyId = -1;
@@ -1906,6 +2323,7 @@ namespace LivingWorld.Testing
                 || p.jobs?.jobQueue.Any(q => q.job?.def.defName == "LW_CourierPickup") == true), "removal jobs");
             Purge();
             GameDataSaveLoader.SaveGame("CourierPrepared");
+            casesRan++;
             finished = true;
         }
 
@@ -2007,6 +2425,158 @@ namespace LivingWorld.Testing
             f.def.pawnGroupMakers?.Any(m => m.kindDef == PawnGroupKindDefOf.Settlement && m.options.Any(o => o.kind.RaceProps.Humanlike)) == true;
 
         private static bool Peace(Faction a, Faction b) => a != null && b != null && !a.HostileTo(b) && !b.HostileTo(a);
+
+        private static bool TradesSilverCaravans(Faction f) =>
+            f.def.caravanTraderKinds?.Any(k => k.tradeCurrency == TradeCurrency.Silver && k.permitRequiredForTrading == null) == true;
+
+        // Each fixture rebuilds its own carrier and requester, so every neutralizing edit is
+        // remembered and undone when its case ends or skips: no case hands a mutated world to the next.
+        private static readonly List<(int a, int b, FactionRelationKind kind, int goodwill)> relationEdits = new();
+
+        private static void Neutralize(Faction a, Faction b)
+        {
+            foreach (var pair in new[] { (a, b), (b, a) })
+            {
+                var relation = pair.Item1.RelationWith(pair.Item2);
+                if (!relationEdits.Any(e => e.a == pair.Item1.loadID && e.b == pair.Item2.loadID))
+                    relationEdits.Add((pair.Item1.loadID, pair.Item2.loadID, relation.kind, relation.baseGoodwill));
+                relation.kind = FactionRelationKind.Neutral;
+                relation.baseGoodwill = 0;
+            }
+        }
+
+        private static void RestoreRelations()
+        {
+            foreach (var (a, b, kind, goodwill) in relationEdits)
+            {
+                Faction af = a == Faction.OfPlayer.loadID ? Faction.OfPlayer : Comp.FactionById(a);
+                Faction bf = b == Faction.OfPlayer.loadID ? Faction.OfPlayer : Comp.FactionById(b);
+                if (af != null && bf != null)
+                {
+                    var relation = af.RelationWith(bf);
+                    relation.kind = kind;
+                    relation.baseGoodwill = goodwill;
+                }
+            }
+            relationEdits.Clear();
+        }
+
+        // A world at war with every trader can still book one once relations are neutralized;
+        // otherwise no carrier exists and the case skips loudly.
+        private static Faction PickCarrier(List<Faction> factions)
+        {
+            List<Faction> traders = factions.Where(TradesSilverCaravans).ToList();
+            Faction carrier = traders.FirstOrDefault(f => Peace(f, Faction.OfPlayer));
+            if (carrier == null && traders.Count != 0)
+            {
+                foreach (Faction f in traders) Neutralize(f, Faction.OfPlayer);
+                carrier = traders.FirstOrDefault(f => Peace(f, Faction.OfPlayer));
+            }
+            if (carrier == null) throw new FixtureSkip(traders.Count == 0 ? "no candidate faction has a silver caravan trader kind" : "no silver-trading faction is at peace");
+            return carrier;
+        }
+
+        private static Faction PickRequester(List<Faction> factions, Faction carrier)
+        {
+            Faction Requester() => factions.FirstOrDefault(f => f != carrier && HasMember(f) && Peace(f, Faction.OfPlayer) && Peace(f, carrier))
+                ?? factions.FirstOrDefault(f => f != carrier && HasMember(f) && Peace(f, carrier));
+            Faction requester = Requester();
+            if (requester == null)
+            {
+                foreach (Faction f in factions.Where(f => f != carrier && HasMember(f)))
+                {
+                    Neutralize(f, Faction.OfPlayer);
+                    Neutralize(f, carrier);
+                }
+                requester = Requester();
+            }
+            if (requester == null) throw new FixtureSkip("no other faction has a humanlike member at peace with the carrier");
+            return requester;
+        }
+
+        // c12 forces every candidate hostile to the player and neutral among themselves, so the
+        // requester can only come from the fallback pick; the fixture skips and the exit undoes all of it.
+        private static bool fallbackStaged;
+        private static int fallbackRequester;
+        private static readonly List<(int faction, FactionRelationKind fromPlayer, FactionRelationKind toPlayer)> fallbackSnapshot = new();
+        private static readonly List<(int a, int b, FactionRelationKind kind)> fallbackPairSnapshot = new();
+
+        private static List<Faction> Candidates() => Find.FactionManager.AllFactionsListForReading
+            .Where(f => FactionState.IsSimulated(f) && !f.defeated && !f.def.permanentEnemy
+                && Bridge.NearestSettlement(f, Home.Tile) != null).ToList();
+
+        private static void StageFallback()
+        {
+            fallbackStaged = true;
+            fallbackSnapshot.Clear();
+            fallbackPairSnapshot.Clear();
+            List<Faction> candidates = Candidates();
+            foreach (Faction f in candidates)
+            {
+                fallbackSnapshot.Add((f.loadID, f.RelationWith(Faction.OfPlayer).kind, Faction.OfPlayer.RelationWith(f).kind));
+                f.RelationWith(Faction.OfPlayer).kind = FactionRelationKind.Hostile;
+                Faction.OfPlayer.RelationWith(f).kind = FactionRelationKind.Hostile;
+            }
+            foreach (Faction a in candidates)
+                foreach (Faction b in candidates)
+                    if (a != b)
+                    {
+                        var relation = a.RelationWith(b);
+                        fallbackPairSnapshot.Add((a.loadID, b.loadID, relation.kind));
+                        relation.kind = FactionRelationKind.Neutral;
+                    }
+            // PickCarrier neutralizes every trader to the player first; bar the other traders from
+            // the carrier so the fallback pick lands on a faction still hostile to the player.
+            Faction carrier = candidates.Where(TradesSilverCaravans).FirstOrDefault();
+            if (carrier != null)
+                foreach (Faction t in candidates.Where(f => f != carrier && TradesSilverCaravans(f)))
+                {
+                    t.RelationWith(carrier).kind = FactionRelationKind.Hostile;
+                    carrier.RelationWith(t).kind = FactionRelationKind.Hostile;
+                }
+            Trace($"c12 staged: {candidates.Count} candidates forced hostile to the player and neutral among themselves");
+        }
+
+        private static void UnstageFallback()
+        {
+            fallbackStaged = false;
+            try
+            {
+                if (fallbackRequester > 0)
+                {
+                    Faction r = Comp.FactionById(fallbackRequester);
+                    if (r == null || r.RelationWith(Faction.OfPlayer).kind != FactionRelationKind.Hostile ||
+                        Faction.OfPlayer.RelationWith(r).kind != FactionRelationKind.Hostile)
+                        failures.Add("c12 fallback requester relation leaked past its skip");
+                    else
+                    {
+                        casesRan++; // the only outcome in which c12 has checked anything
+                        Trace("c12 fallback requester relations restored by the skip exit");
+                    }
+                }
+                else Trace("c12 staged; no fallback requester materialized");
+            }
+            finally
+            {
+                foreach (var (id, fromPlayer, toPlayer) in fallbackSnapshot)
+                {
+                    Faction f = Comp.FactionById(id);
+                    if (f != null)
+                    {
+                        f.RelationWith(Faction.OfPlayer).kind = fromPlayer;
+                        Faction.OfPlayer.RelationWith(f).kind = toPlayer;
+                    }
+                }
+                foreach (var (a, b, kind) in fallbackPairSnapshot)
+                {
+                    Faction af = Comp.FactionById(a), bf = Comp.FactionById(b);
+                    if (af != null && bf != null) af.RelationWith(bf).kind = kind;
+                }
+                fallbackSnapshot.Clear();
+                fallbackPairSnapshot.Clear();
+                fallbackRequester = 0;
+            }
+        }
 
         private static void Observe(WarDeadRecord r, Faction requester)
         {

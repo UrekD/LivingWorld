@@ -103,13 +103,13 @@ namespace LivingWorld
             try
             {
                 LegendsExport.Result r = LegendsExport.Export();
-                Messages.Message("LW_Export_Done".Translate(Path.GetFileName(r.htmlPath), Path.GetFileName(r.textPath)), MessageTypeDefOf.TaskCompletion, historical: false);
+                MessageLines.Send("LW_Export_Done".Translate(Path.GetFileName(r.htmlPath), Path.GetFileName(r.textPath)), MessageTypeDefOf.TaskCompletion, historical: false);
                 LWLog.Message($"legends written: {r.htmlPath}, {r.textPath} (gathered in {r.buildMs} ms, written in {r.writeMs} ms)");
             }
             catch (System.Exception e)
             {
                 LWLog.Error("legends export: " + e);
-                Messages.Message("LW_Export_Failed".Translate(e.Message), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send("LW_Export_Failed".Translate(e.Message), MessageTypeDefOf.RejectInput, historical: false);
             }
         }
 
@@ -124,7 +124,7 @@ namespace LivingWorld
             catch (System.Exception e)
             {
                 LWLog.Error("legends folder: " + e);
-                Messages.Message("LW_Export_Failed".Translate(e.Message), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send("LW_Export_Failed".Translate(e.Message), MessageTypeDefOf.RejectInput, historical: false);
             }
         }
     }

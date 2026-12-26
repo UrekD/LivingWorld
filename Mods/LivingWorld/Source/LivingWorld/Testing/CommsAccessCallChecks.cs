@@ -863,6 +863,7 @@ internal static class CommsAccessCallChecks
             window.x = UI.screenWidth - window.width;
             Chronicle.windowRect = window;
             Chronicle.SelectPage(2);
+            Page_Factions.pendingFocus = Faction.loadID; // only the cards in view are drawn
             Count("provisioned");
             Log.Message($"[LivingWorld:test] {Plan} verified stock fixture pawn={Caller.ThingID} alternate={Other.ThingID} " +
                 $"console={Console.ThingID} faction={Faction.Name}/{Faction.loadID} from={Caller.Position} to={Console.InteractionCell}; fresh job queue, working stock greeting and desk");

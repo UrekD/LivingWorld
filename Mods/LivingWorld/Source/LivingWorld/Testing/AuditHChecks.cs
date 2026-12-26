@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Text.RegularExpressions;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
+using Verse.AI.Group;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace LivingWorld.Testing;
@@ -23,7 +25,7 @@ internal static class AuditHChecks
         switch (AutoTest.Plan)
         {
             case "ages": expected = 2; break;
-            case "demands": expected = 3; break;
+            case "demands": expected = 5; break;
             case "stress": expected = 4; break;
             default: return;
         }
@@ -383,6 +385,12 @@ internal static class AuditHChecks
             fs.treasury = 0;
             Check(RulerAudience.GiftSilver(fs) == 0, "H5 promised unfunded gift");
             count++;
+
+            Unanswered(comp, sides, Stance);
+            count++;
+
+            Lapsed(comp, map, fs);
+            count++;
         }
         finally
         {
@@ -395,6 +403,212 @@ internal static class AuditHChecks
             comp.chronicle.Restore(history);
             foreach (var pod in map.listerThings.AllThings.OfType<Skyfaller>().Except(falling).ToArray()) pod.Destroy();
             restore();
+        }
+    }
+
+    /// <summary>The goodwill a text announces ("goodwill about -6"); 0: none.</summary>
+    private static int Announced(string text) =>
+        Regex.Match(text, @"goodwill about ([+-]\d+)") is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0;
+
+    // Nobody answers: what it costs and which town it is about must be what the letter said.
+    private static void Unanswered(LivingWorldComponent comp, FactionState[] sides, Action<Faction, int> stance)
+    {
+        Map colony = Neighbourhood.Home;
+        var letters = Find.LetterStack.LettersListForReading;
+        int now = Find.TickManager.TicksGame;
+        var oldWars = comp.wars;
+        float? oldRange = Demands.TestRange;
+        FactionState changedAsker = null;
+        RulerGoalKind oldGoal = RulerGoalKind.Hold;
+        int oldGoalTarget = -1;
+        FactionState selectedAsker = null;
+        Settlement selectedHome = null;
+        Faction selectedFoe = null;
+        try
+        {
+            if (colony == null) { Check(false, "H6 no colony home"); return; }
+            comp.warRequests.Clear();
+            bool SelectPair()
+            {
+                float range = Demands.RangeFor(colony.Tile);
+                foreach (FactionState a in sides)
+                {
+                    Faction af = a.faction;
+                    if (af == null || af.defeated || af.IsPlayer || af.leader == null) continue;
+                    foreach (CompSettlementLife h in a.settlements)
+                    {
+                        if (!h.Active || h.Settlement.Faction != af) continue;
+                        foreach (FactionState e in sides)
+                        {
+                            Faction ef = e.faction;
+                            if (ef == null || ef == af || ef.loadID == af.loadID || ef.IsPlayer || ef.defeated) continue;
+                            foreach (CompSettlementLife t in e.settlements)
+                            {
+                                if (!t.Active || t.Settlement.Faction != ef || !SettlementOps.CanFall(t.Settlement)
+                                    || Demands.Requested(comp, t.parent.ID)) continue;
+                                float distance = Find.WorldGrid.ApproxDistanceInTiles(colony.Tile, t.Settlement.Tile);
+                                if (!(distance < range)) continue;
+                                selectedAsker = a;
+                                selectedHome = h.Settlement;
+                                selectedFoe = ef;
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            }
+
+            // Both production searches use the colony tile; the fixture makes the asker friendly and the foe hostile below.
+            if (!SelectPair())
+            {
+                Demands.TestRange = float.MaxValue;
+                SelectPair();
+            }
+            if (selectedAsker == null) { Check(false, "H6 no valid asker/home/enemy town pair"); return; }
+            changedAsker = selectedAsker;
+            oldGoal = changedAsker.goal;
+            oldGoalTarget = changedAsker.goalTargetId;
+            Faction f = selectedAsker.faction;
+            Faction foe = selectedFoe;
+            Settlement home = selectedHome;
+            stance(foe, -100);
+            foreach (var (goal, proposal) in new[] { (RulerGoalKind.Prosper, AudienceProposal.TradePact), (RulerGoalKind.Conquer, AudienceProposal.MarchWithUs) })
+            {
+                stance(f, 40);
+                selectedAsker.goal = goal;
+                selectedAsker.goalTargetId = foe.loadID;
+                letters.Clear();
+                RulerAudience.Open(f.leader, f, home);
+                var letter = letters.OfType<ChoiceLetter_RulerAudience>().SingleOrDefault();
+                if (letter?.proposal != proposal)
+                {
+                    Check(false, $"{proposal}: no such proposal here");
+                    continue;
+                }
+                string text = letter.Text.Resolve().StripTags();
+                var target = LivingWorldComponent.WorldObjectById(letter.targetId) as Settlement;
+                Check(text.Contains(home.Label) && (proposal != AudienceProposal.MarchWithUs || target != null && text.Contains($"destroy {target.Label} within 30 days", StringComparison.OrdinalIgnoreCase)),
+                    $"H6 {proposal} names another town: {text}");
+                Check(text.Contains("No answer within 2 days counts as a refusal") && letter.disappearAtTick == now + 2 * GenDate.TicksPerDay,
+                    $"H6 {proposal} deadline differs from its text: {text}");
+                letter.objectors.Clear(); // no thoughts or deeds for the real colonists
+                int announced = Announced(text);
+                int after = f.PlayerGoodwill + f.CalculateAdjustedGoodwillChange(Faction.OfPlayer, announced);
+                letter.disappearAtTick = now;
+                Find.LetterStack.LetterStackUpdate();
+                Check(announced < 0 && letter.answered && !letters.Contains(letter) && f.PlayerGoodwill == after && comp.warRequests.Count == 0,
+                    $"H6 {proposal} unanswered: goodwill {f.PlayerGoodwill}, its text says {after}");
+            }
+
+            // TryWarRequest wants an asker friendly to the colony, at war with a faction owning a fallable town in reach: that is foe.
+            stance(f, 40);
+            comp.wars = new List<War> { new War { factionA = f.loadID, factionB = foe.loadID } };
+            letters.Clear();
+            AccessTools.Method(typeof(Demands), "TryWarRequest").Invoke(null, new object[] { comp, colony, now });
+            if (comp.warRequests.Count == 0) { Check(false, "war request: no enemy town in range"); return; }
+            var request = comp.warRequests.Single();
+            string call = letters.OfType<ChoiceLetter>().Single().Text.Resolve().StripTags();
+            Check(LivingWorldComponent.WorldObjectById(request.targetId) is Settlement asked && call.Contains($"Destroy their settlement {asked.Label} within 30 days")
+                && call.Contains($"{request.reward} silver") && request.deadlineTicks == now + 30 * GenDate.TicksPerDay, $"H6 war request differs from its text: {call}");
+            int cost = Announced(call);
+            int left = f.PlayerGoodwill + f.CalculateAdjustedGoodwillChange(Faction.OfPlayer, cost);
+            comp.lastWarRequestTick = comp.lastTributeTick = now;
+            request.deadlineTicks = now - 1;
+            Demands.DailyCheck(comp);
+            Check(cost < 0 && comp.warRequests.Count == 0 && f.PlayerGoodwill == left, $"H6 war request ran out: goodwill {f.PlayerGoodwill}, its text says {left}");
+        }
+        finally
+        {
+            if (changedAsker != null)
+            {
+                changedAsker.goal = oldGoal;
+                changedAsker.goalTargetId = oldGoalTarget;
+            }
+            comp.wars = oldWars;
+            Demands.TestRange = oldRange;
+        }
+    }
+
+    private static void Skip(string what) => Log.Warning($"[LivingWorld:test] auditH H7 SKIP {what}");
+
+    // The remaining timed letters: each opened and run out through production code, then the real change is compared with the letter's numbers.
+    private static void Lapsed(LivingWorldComponent comp, Map map, FactionState fs)
+    {
+        foreach (Action run in new Action[] { () => Plea(comp, map, fs), () => Order(comp, map, fs) })
+        {
+            try { run(); }
+            catch (Exception e) { Log.Warning($"[LivingWorld:test] auditH H7 case threw: {e.Message}"); failures.Add("H7 case threw: " + e.Message); }
+        }
+    }
+
+    /// <summary>H7a a visitor's plea left unanswered: the letter offers a favour for helping, and silence is not helping, so nothing moves.</summary>
+    private static void Plea(LivingWorldComponent comp, Map map, FactionState fs)
+    {
+        var letters = Find.LetterStack.LettersListForReading;
+        int goodwill = fs.faction.PlayerGoodwill;
+        Pawn visitor = CommissionChecks.NewPawn(fs.faction);
+        if (visitor == null) { Skip("plea: no visitor"); return; }
+        GenSpawn.Spawn(visitor, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+        Lord lord = LordMaker.MakeNewLord(fs.faction, new LordJob_VisitColony(fs.faction, map.Center), map, new[] { visitor });
+        bool always = VisitorPleas.TestAlways;
+        try
+        {
+            VisitorPleas.TestAlways = true;
+            VisitorPleas.TryPlea(comp, new IncidentContext
+            {
+                kind = ContextKind.Visit, factionId = fs.faction.loadID, originId = fs.settlements.First(t => t.Active).Settlement.ID,
+                originName = fs.settlements.First(t => t.Active).Settlement.Label, story = (byte)HomeStory.War,
+                createdTicks = Find.TickManager.TicksGame - 4 * GenDate.TicksPerHour,
+            }, lord);
+            ChoiceLetter_VisitorPlea plea = letters.OfType<ChoiceLetter_VisitorPlea>().LastOrDefault();
+            if (plea == null) { Skip("plea: none offered"); return; }
+            Check(plea.disappearAtTick > 0, "H7a plea set no deadline");
+            plea.disappearAtTick = Find.TickManager.TicksGame;
+            Find.LetterStack.LetterStackUpdate();
+            Check(!letters.Contains(plea) && fs.faction.PlayerGoodwill == goodwill,
+                $"H7a unanswered plea moved goodwill from {goodwill} to {fs.faction.PlayerGoodwill}");
+        }
+        finally
+        {
+            VisitorPleas.TestAlways = always;
+            if (map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
+            if (visitor.Spawned) visitor.Destroy();
+        }
+    }
+
+    /// <summary>H7b a purchase order left uncollected: its text says the goods go back to the town's stores, and that is what lapsing does.</summary>
+    private static void Order(LivingWorldComponent comp, Map map, FactionState fs)
+    {
+        if (!PurchaseOrders.Active) { Skip("order: purchase orders off"); return; }
+        CompSettlementLife life = fs.settlements.FirstOrDefault(t => t.Active);
+        CommodityDef c = PurchaseOrders.Orderable.FirstOrDefault(d => d != null && life != null && d.index < life.stock.Length);
+        if (c == null || life == null) { Skip("order: no stockable commodity"); return; }
+        Pawn merchant = CommissionChecks.NewPawn(fs.faction);
+        if (merchant == null) { Skip("order: no merchant"); return; }
+        GenSpawn.Spawn(merchant, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+        Figure f = Figures.Register(merchant, FigureRole.Merchant, life.Settlement);
+        if (f == null) { Skip("order: merchant not registered"); merchant.Destroy(); return; }
+        Action undo = CommissionChecks.Relax(fs.faction);
+        float stock = life.stock[c.index];
+        try
+        {
+            life.stock[c.index] = 1e6f;
+            PurchaseQuote q = PurchaseOrders.Quote(life, c, PurchaseOrders.TechOf(fs.faction));
+            PurchaseOrder o = q.Ok ? PurchaseOrders.Place(f.id, c, q.price, map) : null;
+            if (o == null) { Skip($"order: none placed ({q.refusal})"); return; }
+            float before = life.stock[c.index]; // Place debited the goods
+            o.expiresTick = Find.TickManager.TicksGame - 1;
+            PurchaseOrders.DailyCheck(comp);
+            Check(comp.purchaseOrders.All(x => x != o) && Math.Abs(life.stock[c.index] - (before + o.units)) < 0.2f, // single precision at a million
+                $"H7b lapsed order: kept {comp.purchaseOrders.Count(x => x == o)}, stock {life.stock[c.index]} expected {before + o.units}");
+        }
+        finally
+        {
+            undo();
+            life.stock[c.index] = stock;
+            comp.figures.Remove(f);
+            if (merchant.Spawned) merchant.Destroy();
         }
     }
 

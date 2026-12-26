@@ -22,8 +22,8 @@ internal static class RelationMarksChecks
     private static readonly PropertyInfo Style = AccessTools.Property(typeof(LivingWorldSettings), "relationMarks");
     private static readonly PropertyInfo Last = AccessTools.Property(typeof(LivingWorldSettings), "relationMarksLast");
     private static readonly MethodInfo Toggle = AccessTools.Method(typeof(LivingWorldSettings), "ToggleRelationMarks");
-    private static readonly MethodInfo Cycle = AccessTools.Method(typeof(LivingWorldSettings), "CycleRelationMarks");
     private static readonly Type EnumType = typeof(LivingWorldSettings).Assembly.GetType("LivingWorld.RelationMarkStyle");
+    private static readonly MethodInfo Choose = AccessTools.Method(typeof(LivingWorldSettings), "ChooseRelationMarks", new[] { EnumType });
     private const int Cases = 14;
 
     internal static void Register()
@@ -31,11 +31,11 @@ internal static class RelationMarksChecks
         if (AutoTest.Plan != "normal") return;
         AutoTest.OnBegin.Add(() => Case("absent-key", AbsentKey));
         AutoTest.OnBegin.Add(() => Case("round-trip", RoundTrip));
-        AutoTest.OnBegin.Add(() => Case("toggle", ToggleCycle));
+        AutoTest.OnBegin.Add(() => Case("toggle", ToggleWalk));
         AutoTest.OnBegin.Add(() => Case("atlas", AtlasCells));
         AutoTest.OnBegin.Add(() => Case("truth-rule", TruthRule));
         AutoTest.OnBegin.Add(() => Case("button-hook", ButtonHook));
-        AutoTest.OnBegin.Add(() => Case("cycle-remembers", CycleRemembers));
+        AutoTest.OnBegin.Add(() => Case("picks-remember", PicksRemember));
         AutoTest.OnBegin.Add(() => Case("removal-resync", RemovalResync));
         AutoTest.OnBegin.Add(() => Case("repaint-only", RepaintOnly));
         AutoTest.OnBegin.Add(() => Case("tooltip-cache", TooltipCache));
@@ -78,7 +78,7 @@ internal static class RelationMarksChecks
         Require(Style != null, "the relationMarks property is missing (the setting is not implemented)");
         Require(EnumType != null, "the RelationMarkStyle enum is missing (the styles are not implemented)");
         Require(Toggle != null, "ToggleRelationMarks is missing (the world button is not wired)");
-        Require(Cycle != null, "CycleRelationMarks is missing (the settings row is not wired)");
+        Require(Choose != null, "ChooseRelationMarks is missing (the settings row is not wired)");
     }
 
     private static int StyleOf(LivingWorldSettings s) => Convert.ToInt32(Style.GetValue(s));
@@ -130,7 +130,7 @@ internal static class RelationMarksChecks
         }
     }
 
-    private static void ToggleCycle()
+    private static void ToggleWalk()
     {
         RequireMembers();
         var s = new LivingWorldSettings();
@@ -148,13 +148,13 @@ internal static class RelationMarksChecks
         var walk = new LivingWorldSettings();
         for (int i = 0; i < 4; i++)
         {
-            Require(StyleOf(walk) == i, $"the row was at {StyleOf(walk)} at step {i}, expected {i}");
-            Cycle.Invoke(walk, null);
+            Require(StyleOf(walk) == i, $"the pick walk was at {StyleOf(walk)} at step {i}, expected {i}");
+            Choose.Invoke(walk, new object[] { (RelationMarkStyle)((i + 1) % 4) });
         }
-        Require(StyleOf(walk) == 0, "the row did not return to Badges after four steps");
+        Require(StyleOf(walk) == 0, "the pick walk did not return to Badges after four steps");
         List<string> changed = Fields(s).Where(kv => !Equals(kv.Value, before[kv.Key])).Select(kv => kv.Key).ToList();
         Require(changed.OrderBy(x => x).SequenceEqual(new[] { "relationMarksLastRaw", "relationMarksRaw" }),
-            $"the cycle touched: {string.Join(", ", changed)}");
+            $"the button touched: {string.Join(", ", changed)}");
     }
 
     private static void AtlasCells()
@@ -218,21 +218,21 @@ internal static class RelationMarksChecks
             "the world-map relation-marks button is not hooked into the world widget row");
     }
 
-    private static void CycleRemembers()
+    private static void PicksRemember()
     {
         RequireMembers();
         var s = new LivingWorldSettings();
         Raw.SetValue(s, 2); // Underlines
         LastRaw.SetValue(s, 0);
-        Cycle.Invoke(s, null);
-        Require(StyleOf(s) == 3, $"cycling on left the style at {StyleOf(s)}, expected 3 (Off)");
-        Require(LastOf(s) == 2, $"cycling to Off forgot the style it left: last={LastOf(s)}, expected 2 (Underlines)");
+        Choose.Invoke(s, new object[] { RelationMarkStyle.Off });
+        Require(StyleOf(s) == 3, $"picking Off left the style at {StyleOf(s)}, expected 3 (Off)");
+        Require(LastOf(s) == 2, $"picking Off forgot the style it left: last={LastOf(s)}, expected 2 (Underlines)");
         Toggle.Invoke(s, null);
         Require(StyleOf(s) == 2, $"the button restored {StyleOf(s)}, expected 2 (Underlines)");
         Raw.SetValue(s, 0); // Badges
         LastRaw.SetValue(s, 2);
-        Cycle.Invoke(s, null);
-        Require(StyleOf(s) == 1 && LastOf(s) == 2, $"cycling on changed the state: {StyleOf(s)}/{LastOf(s)}, expected 1/2 (Signs, Underlines remembered)");
+        Choose.Invoke(s, new object[] { RelationMarkStyle.Signs });
+        Require(StyleOf(s) == 1 && LastOf(s) == 2, $"picking Signs changed the state: {StyleOf(s)}/{LastOf(s)}, expected 1/2 (Signs, Underlines remembered)");
     }
 
     /// <summary>A stale removal boundary (what one prepare-for-removal leaves behind) is consumed the next time the style is read, so

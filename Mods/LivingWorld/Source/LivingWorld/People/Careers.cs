@@ -28,7 +28,7 @@ namespace LivingWorld
             int silver = coins.stackCount;
             if (!f.pawn.inventory.innerContainer.TryAdd(coins)) return;
             StatPrinceSilver += silver;
-            Messages.Message("LW_Career_PrinceSilver".Translate(f.pawn.Named("PAWN"), (f.homeName ?? "?").Named("HOME"), silver.Named("SILVER")), f.pawn, MessageTypeDefOf.PositiveEvent);
+            MessageLines.Send("LW_Career_PrinceSilver".Translate(f.pawn.Named("PAWN"), (f.homeName ?? "?").Named("HOME"), silver.Named("SILVER")), f.pawn, MessageTypeDefOf.PositiveEvent);
         }
 
         /// <summary>The rise is told once, in the chronicle.</summary>
@@ -68,7 +68,7 @@ namespace LivingWorld
         {
             if (f.role != FigureRole.Warlord) return false;
             foreach (WorldParty p in WorldParty.All)
-                if (p.kind == LWPartyDefOf.LW_WarBand && p.originId == f.homeId && p.deferredParms != null) return true;
+                if (RaidBands.Is(p.kind) && p.originId == f.homeId && p.deferredParms != null) return true;
             return Riders.Riding(f);
         }
 

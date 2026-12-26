@@ -316,7 +316,7 @@ namespace LivingWorld
                     towns++;
                 }
             }
-            Messages.Message("LW_KnowHow_ResetDone".Translate(factions, towns), MessageTypeDefOf.TaskCompletion, historical: false);
+            MessageLines.Send("LW_KnowHow_ResetDone".Translate(factions, towns), MessageTypeDefOf.TaskCompletion, historical: false);
             return (factions, towns);
         }
 

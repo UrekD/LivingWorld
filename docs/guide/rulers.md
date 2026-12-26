@@ -14,7 +14,10 @@ Open the Chronicle and choose the Factions page. Every living faction has a card
 - at the right, how it stands with you: ally, neutral or hostile, your standing with it, whether it is war-weary, any grudge it holds against you and why, and whether an envoy of yours is with it right now;
 - a Diplomacy button, when there is anything to discuss;
 - a **Profile** button — what the world has on record of the faction: where it came from, its rulers, its wars and
-  what it holds now. The diplomacy dialog and a war's rows carry the same button;
+  what it holds now. The diplomacy dialog carries the same button, and clicking a faction's name on a war's rows opens
+  it too. In the card window, selected lines link what they name: the named part carries the link colour, and clicking
+  the line opens it — a living faction on the Factions page, a town on the world map, a war on the Wars page while it is
+  still listed. Faction and war links work while the Chronicle is open; hover the line to see what the click opens;
 - a **Call on radio** button, when a powered comms console and a colonist able to work it are available: pick the
   colonist and call the faction from the Chronicle.
 
@@ -24,15 +27,15 @@ Below the card: a line if the faction split off from another (see Splits below),
 
 ## Rulers
 
-Every faction has a ruler with a title, a name and a house. The card and its tooltip show the ruler as one line: *"Queen Adela of the Marches — greedy, cautious; wants to conquer River-valley"*. A ruler belongs to a ruling house, named after its founder, and the line says which generation of the house sits on the throne ("of House Adeling (third of the line)"). Rulers who arrive from elsewhere — quest-givers, wanderers with a claim — keep their own names and found a house of their own.
+Every faction has a ruler with a title, a name and a house. The card and its tooltip show the ruler as one line: *"Queen: Adela of the Marches — greedy, cautious; wants to conquer River-valley"*. A ruler belongs to a ruling house, named after its founder, and the line says which generation of the house sits on the throne ("of House Adeling (3rd of the line)"). Rulers who arrive from elsewhere — quest-givers, wanderers with a claim — keep their own names and found a house of their own.
 
 What causes what you see:
 
-- **Temperament.** Each ruler carries two traits — from pools like ambitious and cautious, greedy and generous, cruel and just. Traits shape how warlike a faction is, how it answers envoys and how it treats the towns it holds. Conflicting traits cancel: a ruler is never both greedy and generous.
+- **Temperament.** Each ruler carries two traits — from pools like ambitious and cautious, greedy and generous, cruel and just. Traits shape how warlike a faction is and how it answers envoys. Conflicting traits cancel: a ruler is never both greedy and generous.
 - **Goals.** A ruler "wants to" something: hold what they have, conquer a named faction, take revenge on one, make their people rich, or found new towns. Goals are set when a ruler takes the throne and change as the world turns; the Chronicle records a new goal, a goal achieved, and a goal given up, and the Factions page keeps the last recorded goal and succession for each faction.
 - **Death and succession.** Rulers die of old age. An heir follows — often of the same house, one generation on. Sometimes a rival house seizes the throne instead; that is a succession crisis, and it can split the faction (below).
 - **Visits.** A ruler may visit your colony in person. A letter arrives with a proposal shaped by the ruler's goal: a trade pact, a call to march together against their enemy, permission to found a town near your colony, or simply a gift and friendship. Accepting raises standing with the faction. A gift visit offers only acceptance — there is nothing to decline; a gift left unanswered is delivered only if the sender can pay for it, and if the payment cannot go through the gift does not arrive and a note says so. A trade pact, march or settlement proposal can instead be declined politely; declining costs goodwill — six points, and the letter says how much — and letting such a ruler leave without an answer counts as declining. A ruler whose treasury cannot pay the gift still comes: a short note says the visit itself is the gift, and asks nothing. Colonists whose home towns are touched by the proposal speak up in the letter, and remember what you decided. A ruler who dies or is killed in an assault of theirs is recorded too.
-- **Vows.** A ruler who has sworn revenge on your colony sends raiders who fight to the last, and the raid message says so.
+- **Vows.** A ruler who has sworn revenge on your colony sends raiders who hold on longer, and the raid message says so.
 
 **How to interact.** The ruler line and its tooltip are your window into a faction's intentions: a ruler who wants to conquer is building toward a war, one who wants to prosper is trading. Envoys (Diplomacy button) let you propose peace, call an ally to arms, pay weregild for a feud, demand tribute from a weak faction, or hire bands. Ruler visits are answered through the letter; treat the visitor well, whatever happens to them on your map is remembered.
 
@@ -44,7 +47,7 @@ Factions do not stay whole. New factions are born in three ways, all recorded in
 
 - **Rebellion.** A town of a large faction, deeply unhappy under its rulers, rises up. The rebels form their own faction and are at war with their former masters at once. Rebellion needs a big faction and a long gap since the last one; the Chronicle entry names the town and the rebels.
 - **Contested succession.** When a throne changes hands badly — a rival house seizes it — a faction large enough may break in two. The war is recorded as "a contested succession" or as one house's claim against the usurping house.
-- **Restoration.** A town held by a conqueror, of a people whose realm has fallen, may rise and restore that people under its old name.
+- **Restoration.** A town held by a conqueror, of a people whose realm has fallen, may rise and restore that people.
 
 A faction born from a split keeps a memory of its origin: its card carries a **split disposition** line — homebound, expansionist or migrants — and hovering it explains how the new faction will expand: homebound factions favour land near their birthplace, expansionist ones reach farther and try more often, migrants settle far from home. Splits also get their own colour on the map, chosen to stand out from their parents.
 
@@ -52,7 +55,7 @@ A faction born from a split keeps a memory of its origin: its card carries a **s
 
 **How to interact.** Nothing to do but watch and use it: a split faction and its parent spend each other's strength, which is an opening for you. Unrest is visible on each town's **Living world** tab, so a faction whose towns are all red is a faction about to break.
 
-**Tips.** If you conquer a town, holding it (below) keeps its people calmer than razing; razing breeds the unrest that feeds rebellions elsewhere in the same faction. When a succession war breaks out, the two sides often both welcome an envoy with peace offers — and both gratefully remember you later.
+**Tips.** If you conquer a town, holding it (below) keeps its people calmer than razing. When a succession war breaks out, the two sides often both welcome an envoy with peace offers — and both gratefully remember you later.
 
 ## Faiths
 

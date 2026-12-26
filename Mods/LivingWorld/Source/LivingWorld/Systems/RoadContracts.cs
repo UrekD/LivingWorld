@@ -481,8 +481,8 @@ namespace LivingWorld
         {
             End(c, RoadContractPhase.Void, now);
             StatVoid++;
-            Messages.Message(reasonKey.Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B"), (town ?? c.payerTownName).Named("TOWN"),
-                (faction?.NameColored ?? (TaggedString)c.payerName).Named("FACTION")), Look(look), MessageTypeDefOf.NegativeEvent, historical: false);
+            MessageLines.Send(reasonKey.Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B"), (town ?? c.payerTownName).Named("TOWN"),
+                (faction?.NameColored ?? (TaggedString)c.payerName).Named("FACTION")), Look(look), MessageTypeDefOf.NegativeEvent);
         }
 
         private static void Lapse(RoadContract c, int now, Settlement look)
@@ -490,7 +490,7 @@ namespace LivingWorld
             End(c, RoadContractPhase.Lapsed, now);
             StatLapsed++;
             Roads.State.contractSkip[c.PairKey] = now + Tuning.T.roadContractSkipDays * GenDate.TicksPerDay;
-            Messages.Message("LW_RoadContract_Lapsed".Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B")), Look(look), MessageTypeDefOf.NeutralEvent, historical: false);
+            MessageLines.Send("LW_RoadContract_Lapsed".Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B")), Look(look), MessageTypeDefOf.NeutralEvent);
         }
 
         private static LookTargets Look(WorldObject o) => o != null && !o.Destroyed && o.Spawned ? new LookTargets(o) : LookTargets.Invalid;
@@ -587,7 +587,7 @@ namespace LivingWorld
         {
             End(c, RoadContractPhase.Withdrawn, now);
             StatWithdrawn++;
-            if (message) Messages.Message("LW_RoadContract_Withdrawn".Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B")), MessageTypeDefOf.NeutralEvent, historical: false);
+            if (message) MessageLines.Send("LW_RoadContract_Withdrawn".Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B")), MessageTypeDefOf.NeutralEvent, historical: false);
         }
 
         /// <summary>The settings window turned contracts (or roads, or the economy) off: the open offer is withdrawn at once.</summary>

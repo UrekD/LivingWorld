@@ -43,6 +43,8 @@ namespace LivingWorld
     public static partial class AidRequests
     {
         public const float MaxRange = 15f;
+        /// <summary>Goodwill for a request filled in full.</summary>
+        private const int FilledGoodwill = 12;
 
         private static bool ValidIssuer(AidRequest r) =>
             r.issuerFactionId >= 0 && r.commodity != null && Commodities.All.Contains(r.commodity)
@@ -70,7 +72,7 @@ namespace LivingWorld
                     r.done = true;
                     r.expiredByDeadline = now > r.deadlineTicks && ValidIssuer(r);
                     if (r.expiredByDeadline)
-                        Messages.Message("LW_AidExpired".Translate(r.settlementName, r.commodity.label), MessageTypeDefOf.NeutralEvent);
+                        MessageLines.Send("LW_AidExpired".Translate(r.settlementName, r.commodity.label), MessageTypeDefOf.NeutralEvent);
                     else r.deadlineTicks = now;
                 }
                 if (r.done && now - r.deadlineTicks > GenDate.TicksPerDay * 30) comp.aidRequests.RemoveAt(i);
@@ -143,7 +145,7 @@ namespace LivingWorld
             if (r.delivered < r.wanted) return;
             r.done = true;
             Faction f = market.Settlement.Faction;
-            f.TryAffectGoodwillWith(Faction.OfPlayer, 12, canSendMessage: true, canSendHostilityLetter: true, reason: LWHistoryDefOf.LW_SentAid);
+            f.TryAffectGoodwillWith(Faction.OfPlayer, FilledGoodwill, canSendMessage: true, canSendHostilityLetter: true, reason: LWHistoryDefOf.LW_SentAid);
             market.fame = Mathf.Clamp(market.fame + 0.3f, -1f, 1f);
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             ChronicleEventDef def = LWChronicleDefOf.LW_AidDelivered;

@@ -621,7 +621,7 @@ namespace LivingWorld
                 band.campMsgTick = now;
                 StatMessages++;
                 LastMessage = "LW_Camp_Message".Translate(band.Faction.Name.Named("FACTION"), place.Named("PLACE"), Approx(band.strength).Named("STRENGTH")).Resolve();
-                Messages.Message(LastMessage, new LookTargets(band), MessageTypeDefOf.ThreatSmall, historical: false);
+                MessageLines.Send(LastMessage, new LookTargets(band), MessageTypeDefOf.ThreatSmall);
             }
             ChronicleEventDef def = LWChronicleDefOf.LW_BanditCamp;
             if (def == null || comp.chronicle.entries.Exists(e => e.def == def)) return;
@@ -840,7 +840,7 @@ namespace LivingWorld
             StatMessages++;
             StatRobberyMessages++;
             LastMessage = "LW_Camp_Robbed".Translate(origin.Named("ORIGIN"), NearestColonyLabel(camp.Tile).Named("COLONY")).Resolve();
-            Messages.Message(LastMessage, new LookTargets(camp), MessageTypeDefOf.NegativeEvent, historical: false);
+            MessageLines.Send(LastMessage, new LookTargets(camp), MessageTypeDefOf.NegativeEvent);
         }
 
         private static string NearestColonyLabel(PlanetTile tile)
@@ -1101,12 +1101,12 @@ namespace LivingWorld
             string why = CannotAttack(caravan, band);
             if (why != null)
             {
-                Messages.Message(why, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(why, MessageTypeDefOf.RejectInput, historical: false);
                 return false;
             }
             if (Interception.Encounter(band, caravan, null, camp: true)) return true;
             if (Testing.AutoTest.Active) LWLog.Message($"[camps] attack on {band.Label}: no group could be made to meet the caravan");
-            Messages.Message("LW_Camp_NoBattle".Translate(Place(band.Tile).Named("PLACE")), MessageTypeDefOf.RejectInput, historical: false);
+            MessageLines.Send("LW_Camp_NoBattle".Translate(Place(band.Tile).Named("PLACE")), MessageTypeDefOf.RejectInput, historical: false);
             return false;
         }
 
@@ -1253,7 +1253,7 @@ namespace LivingWorld
                 }
                 band.campUntilTick = Mathf.Max(band.campUntilTick, now + Mathf.RoundToInt(Tuning.T.siegeResumeHours * GenDate.TicksPerHour));
                 StatHeld++;
-                Messages.Message("LW_Camp_Holds".Translate(Place(band.Tile).Named("PLACE"), Approx(remaining).Named("REMAINING"), Approx(before).Named("BEFORE")), new LookTargets(band), MessageTypeDefOf.NeutralEvent, historical: false);
+                MessageLines.Send("LW_Camp_Holds".Translate(Place(band.Tile).Named("PLACE"), Approx(remaining).Named("REMAINING"), Approx(before).Named("BEFORE")), new LookTargets(band), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             StatBroken++;

@@ -260,6 +260,9 @@ namespace LivingWorld.Testing
             Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
             CameraJumper.TryJumpAndSelect(town);
             TownMarketAdviceChecks.Tab.TradeTourScroll = Vector2.zero;
+            // Both groups unfolded: the recovery and road rows a followup step observes sit inside them.
+            TownMarketAdviceChecks.Tab.marketGroupOpen = true;
+            TownMarketAdviceChecks.Tab.historyGroupOpen = true;
             nextFrame = () => Find.World.UI.inspectPane.OpenTabType = typeof(WITab_SettlementLife);
         }
 

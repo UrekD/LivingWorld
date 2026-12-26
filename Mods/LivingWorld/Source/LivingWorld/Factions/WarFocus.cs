@@ -11,6 +11,9 @@ namespace LivingWorld
     /// never be jumped to on stale evidence.</summary>
     internal readonly record struct FocusEvent(int chronicleId, int ticksAbs, string defName, string text, string placeName, int worldObjectId, PlanetTile tile);
 
+    /// <summary>A uniquely attributable arms deal and its later attack counts.</summary>
+    internal readonly record struct ArmsChain(ChronicleEntry deal, int held, int plundered, int captured);
+
     /// <summary>
     /// What the world retains about one war (<see cref="War"/>), read off the records that exist and nothing else. Pure
     /// read: no RNG, no ids, no component mutation, no save keys. The timeline holds exactly this war's own records —
@@ -22,6 +25,9 @@ namespace LivingWorld
         /// <summary>The events of this war in order, by (tick, id): the entries that name it as their cause and belong
         /// to its own pair inside its window, plus its own declaration record by exact id.</summary>
         internal readonly List<FocusEvent> Timeline = new();
+
+        /// <summary>Recorded side-armament deals that fit exactly one war, with later attacks on the same town.</summary>
+        internal readonly List<ArmsChain> ArmsChains = new();
 
         /// <summary>Towns attacked more than once while this war ran, counted per entry, with the last tile the
         /// records place the town on (invalid when no record places it).</summary>
@@ -80,6 +86,7 @@ namespace LivingWorld
         private static int cachedWarId = -1, cachedBattles = -1, cachedCause = -2, cachedStart = -1, cachedEnd = -1;
         private static bool cachedEnded;
         private static int cachedLogRevision = -1, cachedCreditSum = -1, cachedCauseShare = -1;
+        private static int cachedWarShape;
         private static WarFocus cached;
         // The live cause-town lookup, cached by world revision and world identity (a strong World reference would
         // root the last world across saves): a raze does not move RemovalRevision (SettlementOps.Raze), so a cached
@@ -104,6 +111,7 @@ namespace LivingWorld
             cachedLogRevision = -1;
             cachedCreditSum = -1;
             cachedCauseShare = -1;
+            cachedWarShape = 0;
             cachedLiveTownId = -2;
             cachedLiveRevision = -1;
             cachedLiveWorld.SetTarget(null);
@@ -124,13 +132,26 @@ namespace LivingWorld
                 foreach (SiegeCredit c in credits)
                     if (c != null) creditSum += c.count;
             int revision = log?.Revision ?? -1;
-            int causeShare = 0;
+            int causeShare = 0, warShape = 0;
             foreach (War other in comp.wars)
+            {
                 if (other != null && other.chronicleId == w.chronicleId) causeShare++;
+                if (other == null) warShape = warShape * 31 + 1;
+                else
+                {
+                    warShape = warShape * 31 + other.id;
+                    warShape = warShape * 31 + other.chronicleId;
+                    warShape = warShape * 31 + other.factionA;
+                    warShape = warShape * 31 + other.factionB;
+                    warShape = warShape * 31 + other.startTicks;
+                    warShape = warShape * 31 + other.endTicks;
+                    warShape = warShape * 31 + (other.ended ? 1 : 0);
+                }
+            }
             bool hit = cached != null && cachedComp.TryGetTarget(out LivingWorldComponent cachedRef) && ReferenceEquals(cachedRef, comp)
                 && cachedWarId == w.id && cachedBattles == w.battles && cachedCause == w.chronicleId
                 && cachedStart == w.startTicks && cachedEnd == w.endTicks && cachedEnded == w.ended
-                && cachedLogRevision == revision
+                && cachedLogRevision == revision && cachedWarShape == warShape
                 && cachedLog.TryGetTarget(out ChronicleLog cl) && ReferenceEquals(cl, log)
                 && cachedCredits.TryGetTarget(out List<SiegeCredit> cr) && ReferenceEquals(cr, credits)
                 && cachedCreditSum == creditSum && cachedCauseShare == causeShare;
@@ -151,6 +172,7 @@ namespace LivingWorld
                 cachedLogRevision = revision;
                 cachedCreditSum = creditSum;
                 cachedCauseShare = causeShare;
+                cachedWarShape = warShape;
                 cached = focus;
             }
             focus.RefreshLive(comp);
@@ -222,6 +244,7 @@ namespace LivingWorld
                         focus.ReliefDeeds.Add(new FocusEvent(e.id, e.ticksAbs, e.defName, e.text, e.placeName, e.worldObjectId, e.tile));
             focus.ReliefDeeds.Sort((a, b) => a.ticksAbs != b.ticksAbs ? a.ticksAbs.CompareTo(b.ticksAbs) : a.chronicleId.CompareTo(b.chronicleId));
 
+            BuildArmsChains(comp, w, log, focus);
             focus.HasEndAccount = w.ended && endings.ReadEnding(w).account != null;
             return focus;
         }
@@ -406,6 +429,94 @@ namespace LivingWorld
                 return true;
             }
             return false;
+        }
+
+        /// <summary>A side-armament entry is one deal record; the both-sides entry is once per war, not a deal.</summary>
+        internal static bool IsArmsDeal(string defName) => defName == "LW_ColonyArmedSide";
+
+        private static bool IsArmsDeal(ChronicleEntry e) =>
+            e != null && IsArmsDeal(e.defName) && e.involvesPlayer && e.id >= 0 && e.causeId >= 0
+            && e.worldObjectId >= 0 && !e.placeName.NullOrEmpty()
+            && e.factionA >= 0 && e.factionB >= 0 && e.factionA != e.factionB;
+
+        private static bool IsLaterAttack(string defName) =>
+            defName is "LW_AttackRepelled" or "LW_SettlementPlundered" or "LW_SettlementCaptured";
+
+        private static bool IsLaterAttack(ChronicleEntry e) =>
+            e != null && IsLaterAttack(e.defName) && e.id >= 0 && e.causeId >= 0 && e.worldObjectId >= 0
+            && e.factionA >= 0 && e.factionB >= 0 && e.factionA != e.factionB;
+
+        private static bool ArmsDealFits(ChronicleEntry e, (War war, long from, long to, int successorId) context) =>
+            IsArmsDeal(e) && e.causeId == context.war.chronicleId
+            && IsOwnRecord(e, context.war, false, context.from, context.to, context.successorId);
+
+        private static bool SameFactions(ChronicleEntry a, ChronicleEntry b) =>
+            (a.factionA == b.factionA && a.factionB == b.factionB)
+            || (a.factionA == b.factionB && a.factionB == b.factionA);
+
+        private static bool IsLater(ChronicleEntry deal, ChronicleEntry e) =>
+            e.ticksAbs > deal.ticksAbs || e.ticksAbs == deal.ticksAbs && e.id > deal.id;
+
+        /// <summary>Builds only deals with one exact war match; later counts use the war's own timeline and exact ids.</summary>
+        private static void BuildArmsChains(LivingWorldComponent comp, War w, ChronicleLog log, WarFocus focus)
+        {
+            if (log?.entries == null || w.chronicleId < 0) return;
+            bool hasDeal = false;
+            foreach (FocusEvent e in focus.Timeline)
+                if (IsArmsDeal(e.defName)) { hasDeal = true; break; }
+            if (!hasDeal) return;
+            var records = new Dictionary<int, ChronicleEntry>();
+            foreach (ChronicleEntry e in log.entries)
+                if (e != null && !records.ContainsKey(e.id)) records.Add(e.id, e);
+
+            var contexts = new List<(War war, long from, long to, int successorId)>();
+            foreach (War other in comp.wars)
+            {
+                if (other == null || other.chronicleId < 0) continue;
+                (long from, long to) = Window(other);
+                contexts.Add((other, from, to, SuccessorWarId(comp, other)));
+            }
+
+            var laterByTown = new Dictionary<int, List<ChronicleEntry>>();
+            foreach (FocusEvent own in focus.Timeline)
+            {
+                if (!IsLaterAttack(own.defName) || own.worldObjectId < 0) continue;
+                if (!records.TryGetValue(own.chronicleId, out ChronicleEntry e)) continue;
+                if (e.defName != own.defName || !IsLaterAttack(e) || e.causeId != w.chronicleId
+                    || e.worldObjectId != own.worldObjectId || !w.Between(e.factionA, e.factionB)) continue;
+                if (!laterByTown.TryGetValue(own.worldObjectId, out List<ChronicleEntry> later))
+                    laterByTown[own.worldObjectId] = later = new List<ChronicleEntry>();
+                later.Add(e);
+            }
+
+            foreach (FocusEvent own in focus.Timeline)
+            {
+                if (!IsArmsDeal(own.defName)) continue;
+                if (!records.TryGetValue(own.chronicleId, out ChronicleEntry deal)) continue;
+                if (deal.defName != own.defName || !IsArmsDeal(deal)) continue;
+                int matches = 0;
+                War matched = null;
+                foreach (var context in contexts)
+                    if (ArmsDealFits(deal, context))
+                    {
+                        matches++;
+                        matched = context.war;
+                    }
+                if (matches != 1 || matched != w) continue;
+
+                int held = 0, plundered = 0, captured = 0;
+                if (laterByTown.TryGetValue(deal.worldObjectId, out List<ChronicleEntry> later))
+                    foreach (ChronicleEntry e in later)
+                    {
+                        if (e.causeId != deal.causeId || !SameFactions(e, deal) || !IsLater(deal, e)) continue;
+                        if (e.defName == "LW_AttackRepelled") held++;
+                        else if (e.defName == "LW_SettlementPlundered") plundered++;
+                        else if (e.defName == "LW_SettlementCaptured") captured++;
+                    }
+                focus.ArmsChains.Add(new ArmsChain(deal, held, plundered, captured));
+            }
+            focus.ArmsChains.Sort((a, b) => a.deal.ticksAbs != b.deal.ticksAbs
+                ? a.deal.ticksAbs.CompareTo(b.deal.ticksAbs) : a.deal.id.CompareTo(b.deal.id));
         }
 
         private static bool IsAttack(string defName) =>

@@ -205,6 +205,7 @@ internal static class WarFocusFeature
                 ReadingDrawsNothing(fx, comp);
                 CensusAttributesPerWar(fx, comp);
                 RazedCauseTownDropsTheCachedHolder(fx, comp);
+                ArmsChainsAreExactAndCached(fx, comp);
             }
             catch (Exception e) { problems.Add($"WF: a check threw: {e}"); }
             finally { fx.Dispose(comp); }
@@ -782,6 +783,87 @@ internal static class WarFocusFeature
         var afterLines = page.FocusLines(comp, razed);
         Check(!afterLines.Any(l => l.text.Contains("holds")),
             $"A4: the razed cause town still paints a holder line: {string.Join(" | ", afterLines.Select(l => l.text))}.");
+    }
+
+    // ---- Arms deals need one exact war, and later outcomes use exact town and faction ids ----
+    private static void ArmsChainsAreExactAndCached(StagedFixture fx, LivingWorldComponent comp)
+    {
+        List<War> savedWars = fx.Wars;
+        ChronicleLog savedLog = fx.Log;
+        List<SiegeCredit> savedCredits = fx.Credits;
+        try
+        {
+            fx.Wars = new List<War>(savedWars);
+            fx.Log = new ChronicleLog { entries = new List<ChronicleEntry>(savedLog.entries) };
+            fx.Credits = new List<SiegeCredit>(savedCredits);
+            fx.Use(comp);
+
+            War exact = fx.War(960001, FA, FB, "Arms A", "Arms B", 5, 940100, 0);
+            War inexact = fx.War(960002, FC, FD, "Arms C", "Arms D", 5, 940300, 0);
+            fx.Wars.Add(exact);
+            fx.Wars.Add(inexact);
+            fx.Entry(940100, -1, "LW_WarDeclared", FA, FB, fx.At(5), text: "Arms declaration.");
+            ChronicleEntry deal = fx.Entry(940101, 940100, "LW_ColonyArmedSide", FA, FB, fx.At(3),
+                wo: F1, place: "Armed Town", text: "exact arms deal");
+            deal.involvesPlayer = true;
+            fx.Entry(940102, 940100, "LW_AttackRepelled", FA, FB, fx.At(2), wo: F1, place: "Armed Town");
+            fx.Entry(940103, 940100, "LW_AttackRepelled", FA, FB, fx.At(2), wo: F1, place: "Armed Town");
+            fx.Entry(940104, 940100, "LW_SettlementPlundered", FA, FB, fx.At(2), wo: F1, place: "Armed Town");
+            fx.Entry(940105, 940100, "LW_SettlementCaptured", FA, FB, fx.At(1), wo: F1, place: "Armed Town");
+            fx.Entry(940106, 940100, "LW_AttackRepelled", FA, FB, fx.At(4), wo: F1, place: "Armed Town");
+            fx.Entry(940107, 940100, "LW_AttackRepelled", FC, FD, fx.At(2), wo: F1, place: "Armed Town");
+            fx.Entry(940108, 940100, "LW_AttackRepelled", FA, FB, fx.At(2), wo: F2, place: "Other Town");
+            fx.Entry(940300, -1, "LW_WarDeclared", FC, FD, fx.At(5), text: "Inexact declaration.");
+            ChronicleEntry missingPlace = fx.Entry(940301, 940300, "LW_ColonyArmedSide", FC, FD, fx.At(4),
+                wo: F3, place: null, text: "inexact arms deal");
+            missingPlace.involvesPlayer = true;
+
+            var page = new Page_Wars();
+            WarFocus.ResetCacheForTests();
+            WarFocus exactFocus = WarFocus.Build(comp, exact);
+            Check(exactFocus != null && exactFocus.ArmsChains.Count == 1
+                && exactFocus.ArmsChains[0].held == 2 && exactFocus.ArmsChains[0].plundered == 1
+                && exactFocus.ArmsChains[0].captured == 1,
+                $"WF-A1: exact deal counts were wrong: {exactFocus?.ArmsChains.Count} chains.");
+            var lines = page.FocusLines(comp, exact);
+            int row = lines.FindIndex(l => l.text.Contains("Your colony armed"));
+            Check(row >= 0 && row + 3 < lines.Count
+                && lines[row].text.Contains("Armed Town")
+                && lines[row + 1].text == "Later it drove off 2 attacks."
+                && lines[row + 2].text == "Later it was plundered."
+                && lines[row + 3].text == "Later it was captured.",
+                $"WF-A1: deal and outcome rows were wrong: {string.Join(" | ", lines.Select(l => l.text))}");
+
+            WarFocus.ResetCacheForTests();
+            var inexactLines = page.FocusLines(comp, inexact);
+            Check(inexactLines.Any(l => l.text.IndexOf("inexact arms deal", StringComparison.OrdinalIgnoreCase) >= 0) && inexactLines.All(l => !l.text.Contains("Your colony armed")),
+                $"WF-A2: an inexact deal lost its plain row or got a sentence: {string.Join(" | ", inexactLines.Select(l => l.text))}");
+
+            // Cache the unique focus before adding a second matching war; the next read must not reuse it.
+            WarFocus.ResetCacheForTests();
+            WarFocus.Build(comp, exact);
+            War partner = fx.War(960003, FB, FA, "Arms B", "Arms A", 5, 940100, 0);
+            fx.Wars.Add(partner);
+            WarFocus ambiguousFocus = WarFocus.Build(comp, exact);
+            Check(ambiguousFocus != null && ambiguousFocus.ArmsChains.Count == 0,
+                "WF-A3: a deal fitting two wars was not omitted.");
+            Check(page.FocusLines(comp, exact).All(l => !l.text.Contains("Your colony armed")),
+                "WF-A3: the ambiguous deal line was painted.");
+            fx.Wars.Remove(partner);
+            WarFocus restoredFocus = WarFocus.Build(comp, exact);
+            Check(restoredFocus != null && restoredFocus.ArmsChains.Count == 1,
+                "WF-A3: removing the second war did not invalidate the cached focus.");
+        }
+        finally
+        {
+            fx.Wars = savedWars;
+            fx.Log = savedLog;
+            fx.Credits = savedCredits;
+            comp.wars = savedWars;
+            comp.chronicle = savedLog;
+            comp.siegeCredits = savedCredits;
+            WarFocus.ResetCacheForTests();
+        }
     }
 }
 }

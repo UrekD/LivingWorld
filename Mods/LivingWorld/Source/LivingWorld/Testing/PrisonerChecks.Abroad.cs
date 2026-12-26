@@ -517,6 +517,7 @@ namespace LivingWorld.Testing
                 ACase(x, "a20", () => A20(x));
                 ACase(x, "a21", () => A21(x));
                 ACase(x, "a22", () => A22(x));
+                ACase(x, "a23", () => A23(x));
             }
             finally
             {
@@ -535,7 +536,7 @@ namespace LivingWorld.Testing
                     comp.roots.AddRange(setAside);
                 }
             }
-            Log.Message($"{AT}cases={aCases}/22 (a12 counts after the reload)");
+            Log.Message($"{AT}cases={aCases}/23 (a12 counts after the reload)");
         }
 
         /// <summary>The offer is pure.</summary>
@@ -1364,6 +1365,44 @@ namespace LivingWorld.Testing
             AExpect("a22", hired != null && rows.Any(m => m.kind == MatterKind.Envoy && m.target.WorldObject == hired), "a mercenary has no envoy row");
         }
 
+        /// <summary>A hired fighter whose employer's town changed hands, or is gone, turns back and the colony hears why.</summary>
+        private static void A23(AX x)
+        {
+            foreach (bool gone in new[] { false, true })
+            {
+                string how = gone ? "town gone" : "town captured";
+                Pawn fighter = AFighter(x, 6);
+                WorldParty merc = Mercenaries.Hire(fighter, x.f, x.t, 100);
+                if (merc == null) throw new System.Exception("Hire returned null");
+                int fights = Mercenaries.StatFights;
+                string told;
+                if (gone)
+                {
+                    merc.destinationId = 987654;
+                    told = AMsg("LW_Merc_TownLost", fighter.Named("PAWN"));
+                    merc.kind.Worker.DestinationLost(merc);
+                }
+                else
+                {
+                    told = AMsg("LW_Merc_TurnedBack", fighter.Named("PAWN"), x.t.Label.Named("TOWN"));
+                    x.t.SetFaction(x.e);
+                    try
+                    {
+                        PlayerDiplomacy.Answer(merc);
+                    }
+                    finally
+                    {
+                        x.t.SetFaction(x.f);
+                    }
+                }
+                // A long text comes in lines: the first one is enough.
+                AExpect("a23", ASaid(MessageLines.Split(told)[0]), $"{how}: the colony was not told why {fighter.LabelShort} turned back");
+                AExpect("a23", merc.phase == PartyPhase.Returning && Mercenaries.StatFights == fights && merc.silver == 0f, $"{how}: {merc.phase}, fights +{Mercenaries.StatFights - fights}, silver {merc.silver}");
+                AHome(x, merc);
+                AExpect("a23", fighter.Spawned && !fighter.Dead && AHolders(fighter) == 1, $"{how}: the fighter is not home (spawned {fighter.Spawned}, dead {fighter.Dead}, holders {AHolders(fighter)})");
+            }
+        }
+
         // ---- across the save ----
 
         private static int aTripPawn = -1, aGuestPawn = -1, aBandId = -1, aLetterId = -1, aUntil, aSince, aTaught, aFactionId = -1, aTownId = -1;
@@ -1526,8 +1565,8 @@ namespace LivingWorld.Testing
                 aTripPawn = -1;
                 aFactionId = -1;
             }
-            Log.Message($"{AT}cases={aCases}/22");
-            if (aRan && aCases != 22) problems.Add($"abroad cases={aCases}/22");
+            Log.Message($"{AT}cases={aCases}/23");
+            if (aRan && aCases != 23) problems.Add($"abroad cases={aCases}/23");
         }
     }
 }

@@ -16,11 +16,14 @@ namespace LivingWorld
     {
         public static int StatEncounters;
 
+        /// <summary>Kinds a road encounter can stop: the two marching raid bands and the returning raiders.</summary>
+        internal static bool StopsOnRoad(PartyKindDef kind) => RaidBands.Is(kind) || kind == LWPartyDefOf.LW_Raiders;
+
         /// <summary>Called when a party enters a tile (and before it moves on).</summary>
         public static bool TryEncounter(WorldParty p)
         {
             if (p == null || p.encounterPending || LongEventHandler.AnyEventNowOrWaiting
-                || !Find.Storyteller.difficulty.allowBigThreats || p.kind == null || p.kind != LWPartyDefOf.LW_WarBand
+                || !Find.Storyteller.difficulty.allowBigThreats || !StopsOnRoad(p.kind)
                 || p.strength < 30f || Camps.IsCamp(p)) return false;
             World world = Find.World;
             foreach (Caravan c in world.worldObjects.Caravans)
@@ -58,7 +61,7 @@ namespace LivingWorld
             internal bool Valid() => World == Find.World && Find.Storyteller.difficulty.allowBigThreats
                 && Sender is { defeated: false } && Band.Faction == Sender && Find.FactionManager.AllFactionsListForReading.Contains(Sender)
                 && Sender.HostileTo(Faction.OfPlayer) && World.worldObjects.Contains(Band) && !Band.Destroyed
-                && WorldParty.All.Contains(Band) && Band.kind == LWPartyDefOf.LW_WarBand && !Camps.IsCamp(Band)
+                && WorldParty.All.Contains(Band) && StopsOnRoad(Band.kind) && !Camps.IsCamp(Band)
                 && Band.strength == Strength && Strength >= 30 && Band.strengthPaid == Paid && Band.Tile == Tile
                 && Band.phase == Phase && Band.originId == Origin && Band.destinationId == Destination && Band.destinationTile == Target
                 && Band.mission == Mission && Band.recordId == Contract && Band.contextId == ContextId
@@ -71,6 +74,8 @@ namespace LivingWorld
             {
                 List<Pawn> enemies = new();
                 bool committed = false;
+                int avengerId = -1;
+                Map map = null;
                 IncidentContext ctx = null;
                 try
                 {
@@ -80,14 +85,14 @@ namespace LivingWorld
                     ctx = Context(Band, Caravan, null, false);
                     string name = Band.Label;
                     if (!Valid()) return;
-                    var map = CaravanIncidentUtility.SetupCaravanAttackMap(Caravan, enemies, sendLetterIfRelatedPawns: false);
+                    map = CaravanIncidentUtility.SetupCaravanAttackMap(Caravan, enemies, sendLetterIfRelatedPawns: false);
                     if (World != Find.World || !enemies.Any(x => x.Spawned && x.Map == map)) return;
                     committed = true;
-                    Commit(Band, ctx);
+                    avengerId = Commit(Band, ctx);
                     if (MakeEncounterLord(Sender, map, enemies, ctx) == null)
                         throw new System.InvalidOperationException("Encounter lord missing after entry");
                     Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
-                    Announce(Sender, enemies, ctx, name, Parms != null);
+                    Announce(Sender, enemies, ctx, name, Parms != null, Band.kind);
                 }
                 catch (System.Exception ex)
                 {
@@ -102,12 +107,11 @@ namespace LivingWorld
                             if (!committed && enemies.Any(x => x.Spawned))
                             {
                                 committed = true;
-                                Commit(Band, ctx);
+                                avengerId = Commit(Band, ctx);
                             }
+                            Revenge.SettleReturn(avengerId, map);
                             if (!committed && Band.Spawned && !Band.Destroyed) Band.ResumeCrossing();
-                            foreach (Pawn x in enemies)
-                                if (!x.Spawned && !x.Destroyed && x.holdingOwner == null && !World.worldPawns.Contains(x))
-                                    World.worldPawns.PassToWorld(x, PawnDiscardDecideMode.Discard);
+                            Release(World, enemies);
                         }
                     }
                     finally { Band.encounterPending = false; }
@@ -158,21 +162,47 @@ namespace LivingWorld
             };
         }
 
-        private static void Commit(WorldParty p, IncidentContext ctx)
+        /// <summary>What becomes of a drawn fighter no map took: discarded, unless vanilla drew the faction's own leader for a chief or a
+        /// former colonist.</summary>
+        private static PawnDiscardDecideMode Unused(Pawn p) =>
+            p.Faction?.leader == p ? PawnDiscardDecideMode.KeepForever
+            : PawnUtility.EverBeenColonistOrTameAnimal(p) ? PawnDiscardDecideMode.Decide : PawnDiscardDecideMode.Discard;
+
+        /// <summary>The drawn fighters no map took leave the encounter: nobody stays in no pawn list, where the save would lose them.</summary>
+        private static void Release(World world, List<Pawn> enemies)
+        {
+            foreach (Pawn x in enemies)
+                if (!x.Spawned && !x.Destroyed && x.holdingOwner == null && !world.worldPawns.Contains(x))
+                    world.worldPawns.PassToWorld(x, Unused(x));
+        }
+
+        /// <summary>The band is spent on the encounter. Returns whose feud return it was (figure id, to settle once the lord is made), or -1.</summary>
+        private static int Commit(WorldParty p, IncidentContext ctx)
         {
             LastContext = ctx;
+            int avengerId = Revenge.TakeReturn(p.deferredParms);
             p.deferredParms = null;
             StatEncounters++;
             p.Disband();
+            return avengerId;
         }
 
-        private static void Announce(Faction f, List<Pawn> enemies, IncidentContext ctx, string partyLabel, bool wasRaid)
+        /// <summary>The interception letter and chronicle wording for a party kind: by the marching kind, and an
+        /// unresolved one reads as an armed party, never as a war band.</summary>
+        internal static (string Label, string StoppedRaid, ChronicleEventDef Chronicle, string Record) Wording(PartyKindDef kind) =>
+            kind != null && kind == LWPartyDefOf.LW_RaidingParty
+                ? ("LW_InterceptLabelRaidingParty", "LW_InterceptStoppedRaidingParty", LWChronicleDefOf.LW_RaidingPartyIntercepted, "LW_Audit_EncounterRecordRaidingParty")
+                : kind != null && kind == LWPartyDefOf.LW_WarBand
+                    ? ("LW_InterceptLabel", "LW_InterceptStoppedRaid", LWChronicleDefOf.LW_WarBandIntercepted, "LW_Audit_EncounterRecord")
+                    : ("LW_InterceptLabelNeutral", "LW_InterceptStoppedRaidNeutral", LWChronicleDefOf.LW_ArmedPartyIntercepted, "LW_Audit_EncounterRecordNeutral");
+
+        internal static void Announce(Faction f, List<Pawn> enemies, IncidentContext ctx, string partyLabel, bool wasRaid, PartyKindDef bandKind)
         {
+            var words = Wording(bandKind);
             TaggedString text = "LW_Audit_Encounter".Translate(ctx.mapLabel.Named("CARAVAN"), partyLabel.Named("PARTY"));
-            if (wasRaid) text += "\n\n" + "LW_InterceptStoppedRaid".Translate();
-            Find.LetterStack.ReceiveLetter("LW_InterceptLabel".Translate(), text, LetterDefOf.ThreatBig, enemies, f);
-            ChronicleEventDef def = LWChronicleDefOf.LW_WarBandIntercepted;
-            LivingWorldComponent.Instance.chronicle.Record(def, "LW_Audit_EncounterRecord".Translate(ctx.mapLabel.Named("CARAVAN"), f.Name.Named("FACTION")).Resolve(), Faction.OfPlayer, f, silent: true);
+            if (wasRaid) text += "\n\n" + words.StoppedRaid.Translate();
+            Find.LetterStack.ReceiveLetter(words.Label.Translate(), text, LetterDefOf.ThreatBig, enemies, f);
+            LivingWorldComponent.Instance.chronicle.Record(words.Chronicle, words.Record.Translate(ctx.mapLabel.Named("CARAVAN"), f.Name.Named("FACTION")).Resolve(), Faction.OfPlayer, f, silent: true);
         }
 
         /// <summary>Tries at a group before an encounter gives up (a draw can come up empty).</summary>
@@ -183,6 +213,9 @@ namespace LivingWorld
 
         /// <summary>Tests: an encounter that got its group does not queue its map (its pawns are discarded): the case ends with nothing pending.</summary>
         internal static bool TestNoMap;
+
+        /// <summary>Tests: runs with the drawn group just before its map is made, and the event runs at once instead of being queued. It throws, so that no map comes.</summary>
+        internal static System.Action<List<Pawn>> TestBeforeMap;
 
         /// <summary>Tests: the context of the last encounter (not saved).</summary>
         internal static IncidentContext LastContext;
@@ -201,6 +234,7 @@ namespace LivingWorld
             bool wasRaid = p.deferredParms != null;
             var ctx = Context(p, caravan, relieved, camp);
             string partyLabel = p.Label;
+            int avengerId = -1;
             int strength = Mathf.RoundToInt(p.strength), line = Mathf.RoundToInt(Sieges.BrokenLine(p.strength));
             if (camp)
             {
@@ -209,7 +243,7 @@ namespace LivingWorld
             }
             else if (relieved == null)
             {
-                Commit(p, ctx);
+                avengerId = Commit(p, ctx);
             }
             else
             {
@@ -219,27 +253,45 @@ namespace LivingWorld
             LastContext = ctx;
             if (TestNoMap)
             {
-                foreach (Pawn x in enemies) Find.WorldPawns.PassToWorld(x, PawnDiscardDecideMode.Discard);
+                foreach (Pawn x in enemies) Find.WorldPawns.PassToWorld(x, Unused(x));
+                Revenge.SettleReturn(avengerId, null);
                 return true;
             }
-            LongEventHandler.QueueLongEvent(() =>
+            World world = Find.World;
+            System.Action meet = () =>
             {
-                Map map = CaravanIncidentUtility.SetupCaravanAttackMap(caravan, enemies, sendLetterIfRelatedPawns: false);
-                MakeEncounterLord(f, map, enemies, ctx);
-                Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
-                if (camp)
+                Map map = null;
+                try
                 {
-                    Camps.Notify_AttackMapMade(p, map, enemies, caravan, strength);
-                    return; // no chronicle entry for an attack: only its outcome is written down
+                    TestBeforeMap?.Invoke(enemies);
+                    map = CaravanIncidentUtility.SetupCaravanAttackMap(caravan, enemies, sendLetterIfRelatedPawns: false);
+                    MakeEncounterLord(f, map, enemies, ctx);
+                    Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
+                    if (camp)
+                    {
+                        Camps.Notify_AttackMapMade(p, map, enemies, caravan, strength);
+                        return; // no chronicle entry for an attack: only its outcome is written down
+                    }
+                    if (relieved != null)
+                    {
+                        Find.LetterStack.ReceiveLetter("LW_SiegeAttack_Label".Translate(), "LW_SiegeAttack_Text".Translate(caravan.Label.Named("CARAVAN"), f.Name.Named("FACTION"),
+                            relieved.Label.Named("TOWN"), strength.Named("STRENGTH"), line.Named("LINE")), LetterDefOf.ThreatBig, enemies, f);
+                        return; // no chronicle entry for an attack: only its outcome is written down
+                    }
+                    Announce(f, enemies, ctx, partyLabel, wasRaid, p.kind);
                 }
-                if (relieved != null)
+                catch (System.Exception ex)
                 {
-                    Find.LetterStack.ReceiveLetter("LW_SiegeAttack_Label".Translate(), "LW_SiegeAttack_Text".Translate(caravan.Label.Named("CARAVAN"), f.Name.Named("FACTION"),
-                        relieved.Label.Named("TOWN"), strength.Named("STRENGTH"), line.Named("LINE")), LetterDefOf.ThreatBig, enemies, f);
-                    return; // no chronicle entry for an attack: only its outcome is written down
+                    LWLog.Warning($"Encounter setup interrupted for band {p.ID}: {ex}");
                 }
-                Announce(f, enemies, ctx, partyLabel, wasRaid);
-            }, "GeneratingMapForNewEncounter", doAsynchronously: false, null);
+                finally
+                {
+                    Revenge.SettleReturn(avengerId, map);
+                    if (world == Find.World) Release(world, enemies);
+                }
+            };
+            if (TestBeforeMap != null) meet();
+            else LongEventHandler.QueueLongEvent(meet, "GeneratingMapForNewEncounter", doAsynchronously: false, null);
             return true;
         }
 

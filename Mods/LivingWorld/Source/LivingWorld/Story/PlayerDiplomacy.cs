@@ -74,8 +74,11 @@ namespace LivingWorld
         }
 
         /// <summary>"Your envoy (peace offer) reaches Tarn in 9 hours" / "… is coming home with 300 silver, back in 5 hours".</summary>
-        public static string EnvoyStatus(WorldParty p)
+        public static string EnvoyStatus(WorldParty p, bool openMatters = false)
         {
+            string Fallback() => openMatters
+                ? "LW_Dipl_EnvoyStillOnTheWay".Translate((LivingWorldComponent.Instance?.FactionById(p.targetFactionId)?.Name ?? "?").Named("FACTION")).Resolve()
+                : "LW_Dipl_EnvoyAlreadyThere".Translate().Resolve();
             if (p.AwaitingPayment) return "LW_Audit_Held".Translate(p.ID.Named("PARTY"), p.silver.Named("SILVER"));
             bool returning = p.phase == PartyPhase.Returning;
             var missionKind = (EnvoyMission)p.mission;
@@ -83,10 +86,10 @@ namespace LivingWorld
             if (!(returning || p.phase == PartyPhase.Outbound) || !p.Spawned
                 || !IsPlayerMission(missionKind) || !System.Enum.IsDefined(missionKind)
                 || !LivePreviewTown(goal, returning ? Faction.OfPlayer : LivingWorldComponent.Instance?.FactionById(p.targetFactionId)))
-                return "LW_Dipl_EnvoyAlreadyThere".Translate();
+                return Fallback();
             int ticks = p.EstimateArrivalForKnownDestination(goal.Tile);
             if (ticks < 0)
-                return "LW_Dipl_EnvoyAlreadyThere".Translate();
+                return Fallback();
             string mission = ("LW_Dipl_MissionShort_" + missionKind).Translate().Resolve();
             string eta = ticks.ToStringTicksToPeriod();
             if (!returning) return "LW_Dipl_EnvoyGoing".Translate(mission, goal.Label, eta).Resolve();
@@ -216,7 +219,7 @@ namespace LivingWorld
             p.recordId = recordId;
             p.strength = 10f;
             LivingWorldComponent.Instance.StateFor(f).lastPlayerEnvoyTick = Find.TickManager.TicksGame;
-            Messages.Message("LW_Dipl_EnvoySent".Translate(dest.Label, f.Name, p.TicksToArrive().ToStringTicksToPeriod()), new LookTargets(p), MessageTypeDefOf.NeutralEvent, historical: false);
+            MessageLines.Send("LW_Dipl_EnvoySent".Translate(dest.Label, f.Name, p.TicksToArrive().ToStringTicksToPeriod()), new LookTargets(p), MessageTypeDefOf.NeutralEvent, historical: false);
             return p;
         }
 
@@ -229,34 +232,42 @@ namespace LivingWorld
             {
                 // The hire that would have been answered is over, and holds no slot while the envoy walks home with the silver.
                 if ((EnvoyMission)p.mission == EnvoyMission.PlayerHireBand) HiredBands.Notify_EnvoyTurnedBack(p, f == null || f.defeated);
+                else if ((EnvoyMission)p.mission == EnvoyMission.PlayerMercenary) Mercenaries.TellTurnedBack(p, "LW_Merc_TurnedBack");
                 p.TurnBack();
                 return;
             }
             FactionState fs = comp.StateFor(f);
             StatAnswers++;
-            switch ((EnvoyMission)p.mission)
+            try
             {
-                case EnvoyMission.PlayerPeace:
-                    StatPeaceAnswers++;
-                    AnswerPeace(comp, p, f, fs);
-                    break;
-                case EnvoyMission.PlayerCallToArms:
-                    AnswerCallToArms(comp, p, f, fs, comp.FactionById(p.secondFactionId));
-                    break;
-                case EnvoyMission.PlayerTribute:
-                    AnswerTribute(comp, p, f, fs);
-                    break;
-                case EnvoyMission.PlayerMercenary:
-                    Mercenaries.Fight(comp, p, f);
-                    break;
-                case EnvoyMission.PlayerWeregild:
-                    AnswerWeregild(comp, p, f, fs);
-                    break;
-                case EnvoyMission.PlayerHireBand:
-                    HiredBands.Answer(comp, p, f, fs);
-                    break;
+                switch ((EnvoyMission)p.mission)
+                {
+                    case EnvoyMission.PlayerPeace:
+                        StatPeaceAnswers++;
+                        AnswerPeace(comp, p, f, fs);
+                        break;
+                    case EnvoyMission.PlayerCallToArms:
+                        AnswerCallToArms(comp, p, f, fs, comp.FactionById(p.secondFactionId));
+                        break;
+                    case EnvoyMission.PlayerTribute:
+                        AnswerTribute(comp, p, f, fs);
+                        break;
+                    case EnvoyMission.PlayerMercenary:
+                        Mercenaries.Fight(comp, p, f);
+                        break;
+                    case EnvoyMission.PlayerWeregild:
+                        AnswerWeregild(comp, p, f, fs);
+                        break;
+                    case EnvoyMission.PlayerHireBand:
+                        HiredBands.Answer(comp, p, f, fs);
+                        break;
+                }
             }
-            if (!p.Destroyed) p.TurnBack();
+            finally
+            {
+                // Answered is answered: after a failure on the way (another mod's patch on a letter, say) the envoy walks home and does not ask, fight or give a second time.
+                if (!p.Destroyed) p.TurnBack();
+            }
         }
 
         /// <summary>Goodwill raised to peace, the gift (if any) into the treasury, their vendettas called off, grievances and
@@ -289,12 +300,12 @@ namespace LivingWorld
                 if (!MakePeace(comp, f, fs, gift))
                 {
                     // Something vanilla holds fast (a quest): the offer cannot be taken up; the gift goes home.
-                    Letter(p, "LW_Dipl_PeaceBlockedLabel", "LW_Dipl_PeaceBlockedText", f, LetterDefOf.NeutralEvent);
+                    Letter(p, "LW_Dipl_PeaceBlockedLabel", gift > 0 ? "LW_Dipl_PeaceBlockedText" : "LW_Dipl_PeaceBlockedTextNoGift", f, LetterDefOf.NeutralEvent);
                     return;
                 }
                 p.silver = 0f;
                 Record(comp, LWChronicleDefOf.LW_PlayerPeace, f, gift);
-                Letter(p, "LW_Dipl_PeaceYesLabel", "LW_Dipl_PeaceYesText", f, LetterDefOf.PositiveEvent, gift);
+                Letter(p, "LW_Dipl_PeaceYesLabel", gift > 0 ? "LW_Dipl_PeaceYesText" : "LW_Dipl_PeaceYesTextNoGift", f, LetterDefOf.PositiveEvent, gift);
                 return;
             }
             // Refused. Treacherous hosts may keep the gift and the envoy.
@@ -314,12 +325,21 @@ namespace LivingWorld
             Letter(p, "LW_Dipl_PeaceNoLabel", gift > 0 ? "LW_Dipl_PeaceNoText" : "LW_Dipl_PeaceNoTextNoGift", f, LetterDefOf.NegativeEvent, kept);
         }
 
+        /// <summary>The text for a call to arms that no longer stands: the cause where <see cref="CallToArmsValid"/> names one.</summary>
+        private static string CallMootText(Faction ally, Faction enemy)
+        {
+            if (enemy == null || enemy.defeated || !(LivingWorldComponent.Instance.ExistingStateFor(enemy)?.settlements.Count > 0)) return "LW_Dipl_CallMootTextEnemyGone";
+            if (ally.PlayerRelationKind != FactionRelationKind.Ally) return "LW_Dipl_CallMootTextNotAllies";
+            if (!enemy.HostileTo(Faction.OfPlayer)) return "LW_Dipl_CallMootTextNotEnemy";
+            return "LW_Dipl_CallMootText";
+        }
+
         private static void AnswerCallToArms(LivingWorldComponent comp, WorldParty p, Faction ally, FactionState a, Faction enemy)
         {
             FactionState e = enemy == null ? null : comp.StateFor(enemy);
             if (a == null || e == null || !CallToArmsValid(ally, enemy) || !comp.CanAllocate)
             {
-                Letter(p, "LW_Dipl_CallMootLabel", "LW_Dipl_CallMootText", ally, LetterDefOf.NeutralEvent, 0, enemy);
+                Letter(p, "LW_Dipl_CallMootLabel", CallMootText(ally, enemy), ally, LetterDefOf.NeutralEvent, 0, enemy);
                 return;
             }
             if (!Roll(CallToArmsChance(ally, enemy)))
@@ -394,11 +414,12 @@ namespace LivingWorld
 
         private static void AnswerTribute(LivingWorldComponent comp, WorldParty p, Faction f, FactionState fs)
         {
+            int before = f.PlayerGoodwill;
             if (fs == null || !CanDemandTribute(f))
             {
                 // Grown too strong (or friendly) meanwhile: they laugh.
                 f.TryAffectGoodwillWith(Faction.OfPlayer, -10, canSendMessage: false, reason: LWHistoryDefOf.LW_DemandedTribute);
-                Letter(p, "LW_Dipl_TributeNoLabel", "LW_Dipl_TributeNoText", f, LetterDefOf.NegativeEvent);
+                Letter(p, "LW_Dipl_TributeNoLabel", "LW_Dipl_TributeNoText", f, LetterDefOf.NegativeEvent, loss: before - f.PlayerGoodwill);
                 return;
             }
             int amount = TributeAmount(f);
@@ -410,13 +431,13 @@ namespace LivingWorld
                 Diplomacy.AddGrudge(fs, Faction.OfPlayer, 15f, "LW_Grudge_Tribute".Translate().Resolve());
                 Record(comp, LWChronicleDefOf.LW_PlayerTributePaid, f, amount);
                 fs.lastPlayerTributeTick = Find.TickManager.TicksGame;
-                Letter(p, "LW_Dipl_TributeYesLabel", "LW_Dipl_TributeYesText", f, LetterDefOf.PositiveEvent, amount);
+                Letter(p, "LW_Dipl_TributeYesLabel", "LW_Dipl_TributeYesText", f, LetterDefOf.PositiveEvent, amount, loss: before - f.PlayerGoodwill);
                 return;
             }
             f.TryAffectGoodwillWith(Faction.OfPlayer, -25, canSendMessage: false, reason: LWHistoryDefOf.LW_DemandedTribute);
             Diplomacy.AddGrudge(fs, Faction.OfPlayer, 25f, "LW_Grudge_Tribute".Translate().Resolve());
             Record(comp, LWChronicleDefOf.LW_PlayerTributeRefused, f, amount);
-            Letter(p, "LW_Dipl_TributeNoLabel", "LW_Dipl_TributeNoText", f, LetterDefOf.NegativeEvent);
+            Letter(p, "LW_Dipl_TributeNoLabel", "LW_Dipl_TributeNoText", f, LetterDefOf.NegativeEvent, loss: before - f.PlayerGoodwill);
         }
 
         /// <summary>The envoy is home: whatever silver it carries (a refused gift, tribute) goes into the colony's stores.</summary>
@@ -426,14 +447,17 @@ namespace LivingWorld
             Map map = p.PlayerHome();
             // Mercenaries walk back in (with no home map they go on as a caravan when the party is removed).
             foreach (Pawn back in p.Disembark(map))
-                Messages.Message("LW_Merc_Back".Translate(back.Named("PAWN")), back, MessageTypeDefOf.PositiveEvent);
+                MessageLines.Send("LW_Merc_Back".Translate(back.Named("PAWN")), back, MessageTypeDefOf.PositiveEvent);
         }
 
-        private static void Letter(WorldParty p, string label, string text, Faction f, LetterDef def, int silver = 0, Faction other = null, string town = null)
+        /// <summary><paramref name="loss"/>: the goodwill this answer really cost, said when it cost any.</summary>
+        private static void Letter(WorldParty p, string label, string text, Faction f, LetterDef def, int silver = 0, Faction other = null, string town = null, int loss = 0)
         {
             string at = p.Destination?.Label ?? p.originName ?? "?";
-            Find.LetterStack.ReceiveLetter(label.Translate(f.Name), text.Translate(f.NameColored.Named("FACTION"), at.Named("TOWN"), silver.Named("SILVER"),
-                (other?.NameColored ?? (TaggedString)"?").Named("ENEMY"), (town ?? "?").Named("TARGET")), def, new LookTargets(p), f);
+            TaggedString body = text.Translate(f.NameColored.Named("FACTION"), at.Named("TOWN"), silver.Named("SILVER"),
+                (other?.NameColored ?? (TaggedString)"?").Named("ENEMY"), (town ?? "?").Named("TARGET"));
+            if (loss > 0) body += "\n\n" + "LW_Dipl_GoodwillLost".Translate(f.NameColored.Named("FACTION"), loss.Named("LOSS"));
+            Find.LetterStack.ReceiveLetter(label.Translate(f.Name), body, def, new LookTargets(p), f);
         }
 
         private static void Record(LivingWorldComponent comp, ChronicleEventDef def, Faction f, int silver, Faction other = null) =>

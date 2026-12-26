@@ -40,6 +40,7 @@ internal static partial class HistoryLimitChecks
     private static void Step()
     {
         if (AutoTest.Plan == "history-limit" || generating) stepCalls++;
+        if (stepDelayMs > 0) System.Threading.Thread.Sleep(stepDelayMs);
     }
 
     private static void ObserveStart()
@@ -53,8 +54,10 @@ internal static partial class HistoryLimitChecks
             Expect(Mode is "on" or "off" or "zero", $"unknown history-start mode {Mode}");
             expected = Mode switch { "on" => 501, "zero" => 0, _ => 100 };
             AutoTest.OnWorldReady.Add(_ => { ready++; CheckInput("world ready"); });
-            hooks.Patch(AccessTools.Method(typeof(LivingWorldComponent), "StartHistory"),
-                prefix: new HarmonyMethod(typeof(HistoryLimitChecks), nameof(Policy)));
+            var single = AccessTools.Method(typeof(LivingWorldComponent), "StartHistory", new[] { typeof(int) });
+            var live = AccessTools.Method(typeof(LivingWorldComponent), "StartHistory", new[] { typeof(int), typeof(bool) });
+            Expect(single != null && live != null && single != live, "the StartHistory overloads do not resolve distinctly");
+            hooks.Patch(single, prefix: new HarmonyMethod(typeof(HistoryLimitChecks), nameof(Policy)));
         }
         else
         {

@@ -68,6 +68,7 @@ internal static class TownMarketAdviceChecks
             Find.WorldSelector.Select(town, playSound: false);
             Find.World.UI.inspectPane.OpenTabType = typeof(WITab_SettlementLife);
             Tab.OnOpen();
+            Tab.marketGroupOpen = true; // the advice rows live inside the Market group, which a player unfolds first
             kinds.Remove(trader);
             var before = State();
             Expect(Hidden(ref settings.marketPrices, false) && before.Equals(State()), "stock-only repaint changed state or drew advice");
@@ -112,6 +113,7 @@ internal static class TownMarketAdviceChecks
             Find.TickManager.DebugSetTicksGame(old.tick);
             Find.WorldSelector.ClearSelection();
             Find.World.UI.inspectPane.CloseOpenTab();
+            Tab.marketGroupOpen = false;
             if (replacement.Spawned) Find.WorldObjects.Remove(replacement);
             town.SetFaction(owner);
             if (!town.Spawned) Find.WorldObjects.Add(town);

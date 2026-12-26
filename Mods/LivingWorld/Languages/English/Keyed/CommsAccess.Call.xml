@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Radio_Action>Call on radio</LW_Radio_Action>
+  <LW_Radio_StripTip>Call {FACTION} on the radio. A colonist at your comms console places the call.</LW_Radio_StripTip>
   <LW_Radio_CallerTitle>Choose a colonist to call {FACTION} from {HOME}</LW_Radio_CallerTitle>
   <LW_Radio_Caller>{PAWN}</LW_Radio_Caller>
   <LW_Radio_CallerDuplicate>{PAWN} ({ID})</LW_Radio_CallerDuplicate>

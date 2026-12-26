@@ -121,7 +121,7 @@ namespace LivingWorld
                 ctx.warnedOfFeud = true;
                 StatFeudWarnings++;
                 bool coming = comp.revenge.Any(r => r.figureId == avenger.id);
-                Messages.Message((coming ? "LW_FeudWarningComing" : "LW_FeudWarning").Translate(teller.Named("TELLER"), avenger.name.Named("AVENGER"), (avenger.homeName ?? "?").Named("HOME"),
+                MessageLines.Send((coming ? "LW_FeudWarningComing" : "LW_FeudWarning").Translate(teller.Named("TELLER"), avenger.name.Named("AVENGER"), (avenger.homeName ?? "?").Named("HOME"),
                     avenger.nemesisName.Named("SLAYER")), new LookTargets(teller, avenger.nemesis), coming ? MessageTypeDefOf.ThreatSmall : MessageTypeDefOf.NeutralEvent);
                 return;
             }
@@ -300,7 +300,7 @@ namespace LivingWorld
                     if (c.Downed || !Knows(visitor, c)) continue;
                     if (!c.Position.InHorDistOf(visitor.Position, 10f) || !CanTalk(visitor, c, LWInteractionDefOf.LW_Reunion) || !visitor.interactions.TryInteractWith(c, LWInteractionDefOf.LW_Reunion)) continue;
                     ctx.reunited = true;
-                    Messages.Message("LW_Reunion".Translate(visitor.Named("VISITOR"), c.Named("COLONIST")), new LookTargets(visitor, c), MessageTypeDefOf.PositiveEvent);
+                    MessageLines.Send("LW_Reunion".Translate(visitor.Named("VISITOR"), c.Named("COLONIST")), new LookTargets(visitor, c), MessageTypeDefOf.PositiveEvent);
                     return;
                 }
             }

@@ -405,7 +405,7 @@ namespace LivingWorld
                 {
                     // The dialog pauses the game, but check again: what was true when it opened is not an order.
                     string why = Offerable(s) && s.HasMap ? CannotHold(s) : "LW_Hold_NoLongerApplies".Translate().Resolve();
-                    if (why != null) Messages.Message(why, new GlobalTargetInfo(s), MessageTypeDefOf.RejectInput, historical: false);
+                    if (why != null) MessageLines.Send(why, new GlobalTargetInfo(s), MessageTypeDefOf.RejectInput, historical: false);
                     else Yield(s, s.Map);
                 },
             };
@@ -593,7 +593,7 @@ namespace LivingWorld
             if (s.HasMap) return; // the snapshot comes at the map's removal
             if (r.snapshot != DefeatSnapshot.Defeated)
             {
-                if (!HasClient(r)) Messages.Message("LW_Hold_DrivenOut".Translate(r.townName, r.oldFactionName), new GlobalTargetInfo(s), MessageTypeDefOf.NeutralEvent, historical: false);
+                if (!HasClient(r)) MessageLines.Send("LW_Hold_DrivenOut".Translate(r.townName, r.oldFactionName), new GlobalTargetInfo(s), MessageTypeDefOf.NeutralEvent);
                 EndYielded(comp, r, s, "driven out");
                 return;
             }
@@ -601,7 +601,7 @@ namespace LivingWorld
             if (r.stage < TransferStage.Captured && !ClientOwns(r, s) && SettlementOps.QuestRelated(s))
             {
                 if (SimClock.Now - r.snapshotTick < Tuning.T.tributaryTransferWaitDays * GenDate.TicksPerDay) return;
-                if (!HasClient(r)) Messages.Message("LW_Hold_QuestKept".Translate(r.townName, r.oldFactionName), new GlobalTargetInfo(s), MessageTypeDefOf.NeutralEvent, historical: false);
+                if (!HasClient(r)) MessageLines.Send("LW_Hold_QuestKept".Translate(r.townName, r.oldFactionName), new GlobalTargetInfo(s), MessageTypeDefOf.NeutralEvent);
                 EndYielded(comp, r, s, "a quest kept it");
                 return;
             }
@@ -643,7 +643,7 @@ namespace LivingWorld
             if (to == TributaryState.Revolted || to == TributaryState.Lost) RecallConvoys(r);
             if (to == TributaryState.Revolted)
             {
-                if (announce) Messages.Message("LW_Tributary_Revolted".Translate(town), s != null ? new GlobalTargetInfo(s) : GlobalTargetInfo.Invalid, MessageTypeDefOf.NegativeEvent, historical: false);
+                if (announce) MessageLines.Send("LW_Tributary_Revolted".Translate(town), s != null ? new GlobalTargetInfo(s) : GlobalTargetInfo.Invalid, MessageTypeDefOf.NegativeEvent, historical: false);
                 LWLog.Message($"tributary: {town} turned hostile to the colony");
                 return;
             }
@@ -863,7 +863,7 @@ namespace LivingWorld
             if (s != null && !s.Destroyed && s.Faction != null && s.Faction.loadID == r.oldFactionId)
                 Notify("LW_Hold_RefusedLabel".Translate(r.townName), "LW_Hold_RefusedText".Translate(r.townName.Named("TOWN"), r.oldFactionName.Named("FACTION")), LetterDefOf.NeutralEvent, s);
             else
-                Messages.Message("LW_Hold_ChangedHands".Translate(r.townName), s != null && !s.Destroyed ? new GlobalTargetInfo(s) : GlobalTargetInfo.Invalid, MessageTypeDefOf.NeutralEvent, historical: false);
+                MessageLines.Send("LW_Hold_ChangedHands".Translate(r.townName), s != null && !s.Destroyed ? new GlobalTargetInfo(s) : GlobalTargetInfo.Invalid, MessageTypeDefOf.NeutralEvent);
         }
 
         // ---- Stage 1: the client -------------------------------------------------------------------------------
@@ -992,7 +992,7 @@ namespace LivingWorld
         {
             if (r.resubmit)
             {
-                Messages.Message("LW_Hold_NoLongerApplies".Translate(), new GlobalTargetInfo(s), MessageTypeDefOf.NeutralEvent, historical: false);
+                MessageLines.Send("LW_Hold_NoLongerApplies".Translate(), new GlobalTargetInfo(s), MessageTypeDefOf.NeutralEvent, historical: false);
                 Drop(comp, r, why);
                 return false;
             }
@@ -1097,11 +1097,11 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>The old masters want the town back: a war between them and the client, unless they are gone or at peace with it
-        /// (or one is already on record).</summary>
+        /// <summary>The old masters want the town back: a war between them and the client, unless they are gone, at peace with it
+        /// or everyone's enemy (or one is already on record).</summary>
         private static void StageWar(LivingWorldComponent comp, TributaryRecord r, Faction old, Faction client)
         {
-            if (!comp.CanAllocate || r.resubmit || old == null || old.defeated || !old.HostileTo(client)) return;
+            if (!comp.CanAllocate || r.resubmit || old == null || old.defeated || old.def.permanentEnemy || !old.HostileTo(client)) return;
             War w = Diplomacy.ActiveWar(comp, client, old) ?? Diplomacy.StartWar(comp, client, old, "LW_WarCause_Reconquest".Translate(r.townName).Resolve(), ancient: false, announce: false);
             if (w.chronicleId < 0) w.chronicleId = r.chronicleId;
             r.reconquestWarId = w.id;
@@ -1140,7 +1140,7 @@ namespace LivingWorld
             ChronicleEventDef def = LWChronicleDefOf.LW_TributaryReleased;
             comp.chronicle.Record(def, def.text.Formatted(r.townName.Named("SETTLEMENT"), Faction.OfPlayer.Name.Named("COLONY"), (client?.Name ?? r.clientFactionName ?? "?").Named("FACTION")).Resolve(),
                 Faction.OfPlayer, client, s, involvesPlayer: true, silent: true);
-            Messages.Message("LW_Tributary_Released".Translate(r.townName), s != null ? new GlobalTargetInfo(s) : GlobalTargetInfo.Invalid, MessageTypeDefOf.NeutralEvent, historical: false);
+            MessageLines.Send("LW_Tributary_Released".Translate(r.townName), s != null ? new GlobalTargetInfo(s) : GlobalTargetInfo.Invalid, MessageTypeDefOf.NeutralEvent, historical: false);
         }
 
         // ---- Silver taken and not yet paid ---------------------------------------------------------------------
@@ -1259,7 +1259,7 @@ namespace LivingWorld
             string why = CannotSetRate(r);
             if (why != null)
             {
-                Messages.Message(why, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(why, MessageTypeDefOf.RejectInput, historical: false);
                 return;
             }
             r.rate = rate;
@@ -1289,7 +1289,7 @@ namespace LivingWorld
             string why = CannotGift(r, s);
             if (why != null)
             {
-                Messages.Message(why, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(why, MessageTypeDefOf.RejectInput, historical: false);
                 return;
             }
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -1300,7 +1300,7 @@ namespace LivingWorld
             if (fs != null) fs.treasury += price;
             life.unrest = Mathf.Clamp01(life.unrest - Mathf.Min(0.2f, price / Mathf.Max(1f, life.population * 10f)));
             r.lastGiftTick = SimClock.Now;
-            Messages.Message("LW_Tributary_GiftSent".Translate(price, r.townName), new GlobalTargetInfo(s), MessageTypeDefOf.PositiveEvent, historical: false);
+            MessageLines.Send("LW_Tributary_GiftSent".Translate(price, r.townName), new GlobalTargetInfo(s), MessageTypeDefOf.PositiveEvent, historical: false);
         }
 
         // -- Goods requests --
@@ -1407,7 +1407,7 @@ namespace LivingWorld
             string why = ask == GoodsAsk.Auto || (ask == GoodsAsk.Commodity && !Requestable(c)) ? "LW_Tributary_NoLongerApplies".Translate().Resolve() : CannotAskGoods(r, s);
             if (why != null)
             {
-                Messages.Message(why, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(why, MessageTypeDefOf.RejectInput, historical: false);
                 return;
             }
             r.goodsRequest = ask == GoodsAsk.Keep ? TributaryRecord.KeepGoods : c.defName;
@@ -1586,12 +1586,12 @@ namespace LivingWorld
             {
                 r.missed++;
                 r.lastShortTick = SimClock.Now;
-                Messages.Message("LW_Tribute_Short".Translate(r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.NegativeEvent, historical: false);
+                MessageLines.Send("LW_Tribute_Short".Translate(r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.NegativeEvent);
             }
             if (pick.ask == GoodsAsk.Commodity && pick.shortage != GoodsShort.None)
             {
                 StatAskShort++;
-                Messages.Message("LW_Tribute_AskShort".Translate(r.townName, pick.commodity.label), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent, historical: false);
+                MessageLines.Send("LW_Tribute_AskShort".Translate(r.townName, pick.commodity.label), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent, historical: false);
             }
             r.goodsRequest = null; // a request is for one payment, whatever it carried
             r.accrualDays = r.shareDays = r.arrears = 0f;
@@ -1663,7 +1663,7 @@ namespace LivingWorld
                 foreach (Thing t in things)
                 {
                     float worth = t.def == ThingDefOf.Silver ? t.stackCount : t.MarketValue * t.stackCount;
-                    if (!TestPlaceFails && GenPlace.TryPlaceThing(t, spot, map, ThingPlaceMode.Near))
+                    if (!TestPlaceFails && GenPlace.TryPlaceThing(t, spot, map, ThingPlaceMode.Near, extraValidator: c => t.def != ThingDefOf.Silver || Commissions.PayCell(c, map)))
                     {
                         delivered += worth;
                         if (t.Spawned) placed.Add(t); // silver that joined a stack is gone
@@ -1673,7 +1673,7 @@ namespace LivingWorld
             if (byPod.Count > 0)
                 try
                 {
-                    DropPodUtility.DropThingsNear(spot, map, byPod, forbid: false, faction: client);
+                    Commissions.DropPay(byPod, spot, map, client);
                 }
                 catch (Exception e)
                 {
@@ -1697,7 +1697,7 @@ namespace LivingWorld
                 r.lastPaymentTick = SimClock.Now;
             }
             string what = silver > 0 && goodsText != null ? "LW_Tribute_SilverAndGoods".Translate(silver, goodsText).Resolve() : silver > 0 ? "LW_Tribute_Silver".Translate(silver).Resolve() : goodsText;
-            Messages.Message("LW_Tribute_Arrived".Translate(town?.Label ?? r?.townName ?? "?", what), placed.Count > 0 ? new LookTargets(placed) : new LookTargets(map.Parent), MessageTypeDefOf.PositiveEvent, historical: false);
+            MessageLines.Send("LW_Tribute_Arrived".Translate(town?.Label ?? r?.townName ?? "?", what), placed.Count > 0 ? new LookTargets(placed) : new LookTargets(map.Parent), MessageTypeDefOf.PositiveEvent, historical: false);
         }
 
         /// <summary>A rough look at the next payment: what has accrued plus the days left at today's rate, and the goods the
@@ -1753,7 +1753,7 @@ namespace LivingWorld
         {
             if (life.unrest < Tuning.T.tributaryWarnUnrest || SimClock.Now - r.lastWarningTick < WarnGapDays * GenDate.TicksPerDay) return;
             r.lastWarningTick = SimClock.Now;
-            Messages.Message("LW_Tributary_Restless".Translate(r.townName, life.unrest.ToStringPercent()), new GlobalTargetInfo(s), MessageTypeDefOf.NegativeEvent, historical: false);
+            Notify("LW_Tributary_RestlessLabel".Translate(r.townName), "LW_Tributary_Restless".Translate(r.townName, life.unrest.ToStringPercent()), LetterDefOf.NegativeEvent, s);
         }
 
         /// <summary>The people rise on a daily chance that grows with their unrest above the line; only a town its client owns and
@@ -1913,7 +1913,7 @@ namespace LivingWorld
                 bool first = Tell(ra, w);
                 first |= Tell(rb, w);
                 if (!first) return;
-                Messages.Message("LW_TributaryWar_Both".Translate(ra.townName, rb.townName), MessageTypeDefOf.NeutralEvent, historical: false);
+                MessageLines.Send("LW_TributaryWar_Both".Translate(ra.townName, rb.townName), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             TributaryRecord r = ra ?? rb;
@@ -1923,7 +1923,7 @@ namespace LivingWorld
             if (!Tell(r, w)) return;
             if (enemy.HostileTo(Faction.OfPlayer))
             {
-                Messages.Message("LW_TributaryWar_Enemy".Translate(r.townName, enemy.Name), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent, historical: false);
+                MessageLines.Send("LW_TributaryWar_Enemy".Translate(r.townName, enemy.Name), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             var letter = (ChoiceLetter_TributaryWar)LetterMaker.MakeLetter(LWLetterDefOf.LW_TributaryWar);
@@ -1959,7 +1959,7 @@ namespace LivingWorld
         }
 
         /// <summary>A letter whose conditions are gone: said once, and nothing is changed for it.</summary>
-        private static void Lapse() => Messages.Message("LW_Letter_NoLongerApplies".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+        private static void Lapse() => MessageLines.Send("LW_Letter_NoLongerApplies".Translate(), MessageTypeDefOf.RejectInput, historical: false);
 
         /// <summary>The colony stands with the town: the enemy becomes its enemy too (asked of vanilla, and verified), and only
         /// then are the town's people steadier.</summary>
@@ -1978,7 +1978,7 @@ namespace LivingWorld
             player.TryAffectGoodwillWith(enemy, player.GoodwillToMakeHostile(enemy), canSendMessage: false, canSendHostilityLetter: true, reason: LWHistoryDefOf.LW_StoodWithTributary, lookTarget: new GlobalTargetInfo(town));
             if (!enemy.HostileTo(player))
             {
-                Messages.Message("LW_TributaryWar_Refused".Translate(enemy.Name, r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send("LW_TributaryWar_Refused".Translate(enemy.Name, r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.RejectInput, historical: false);
                 return;
             }
             r.protectedUntilTick = SimClock.Now + StandDays * GenDate.TicksPerDay;
@@ -2024,7 +2024,7 @@ namespace LivingWorld
             r.abandonedUntilTick = SimClock.Now + StandDays * GenDate.TicksPerDay;
             ChronicleEventDef def = LWChronicleDefOf.LW_TributaryAbandoned;
             LivingWorldComponent.Instance.chronicle.Record(def, def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), r.townName.Named("SETTLEMENT"), enemy.Name.Named("ENEMY")).Resolve(), Faction.OfPlayer, enemy, town, involvesPlayer: true, silent: true);
-            Messages.Message("LW_TributaryWar_Aside".Translate(r.townName, enemy.Name), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent, historical: false);
+            MessageLines.Send("LW_TributaryWar_Aside".Translate(r.townName, enemy.Name), new GlobalTargetInfo(town), MessageTypeDefOf.NeutralEvent, historical: false);
         }
 
         /// <summary>A war band was launched against a town: when the town is held and the band's faction fights its client, the
@@ -2126,7 +2126,7 @@ namespace LivingWorld
             CompSettlementLife life = town.GetComponent<CompSettlementLife>();
             if (life != null) life.garrison += l.needed;
             r.protectedUntilTick = Mathf.Max(r.protectedUntilTick, SimClock.Now + DefendDays * GenDate.TicksPerDay);
-            Messages.Message("LW_TributaryThreat_Paid".Translate(l.price, Mathf.RoundToInt(l.needed), r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.PositiveEvent, historical: false);
+            MessageLines.Send("LW_TributaryThreat_Paid".Translate(l.price, Mathf.RoundToInt(l.needed), r.townName), new GlobalTargetInfo(town), MessageTypeDefOf.PositiveEvent, historical: false);
         }
 
         /// <summary>The battle of a band that was launched or fought at once: a held town that held out, or was plundered, says so
@@ -2138,8 +2138,8 @@ namespace LivingWorld
             {
                 TributaryRecord rec = HeldFor(target.Settlement);
                 if (!LiveHeld(rec, out _, out _)) return;
-                if (r.attackerWon) Messages.Message("LW_TributaryAttacked_Plundered".Translate(rec.townName, attacker.Name), new GlobalTargetInfo(target.Settlement), MessageTypeDefOf.NegativeEvent, historical: false);
-                else Messages.Message("LW_TributaryAttacked_Repelled".Translate(rec.townName, attacker.Name), new GlobalTargetInfo(target.Settlement), MessageTypeDefOf.PositiveEvent, historical: false);
+                if (r.attackerWon) MessageLines.Send("LW_TributaryAttacked_Plundered".Translate(rec.townName, attacker.Name), new GlobalTargetInfo(target.Settlement), MessageTypeDefOf.NegativeEvent);
+                else MessageLines.Send("LW_TributaryAttacked_Repelled".Translate(rec.townName, attacker.Name), new GlobalTargetInfo(target.Settlement), MessageTypeDefOf.PositiveEvent);
             }
             catch (Exception e)
             {
@@ -2181,7 +2181,7 @@ namespace LivingWorld
         {
             GlobalTargetInfo look = target != null && !target.Destroyed ? new GlobalTargetInfo(target) : GlobalTargetInfo.Invalid;
             if (Enabled) Find.LetterStack.ReceiveLetter(label, text, def, look);
-            else Messages.Message(text, look, MessageTypeDefOf.NeutralEvent, historical: false);
+            else MessageLines.Send(text, look, MessageTypeDefOf.NeutralEvent, historical: false);
         }
 
         /// <summary>Gizmos of a held town: the rate of tribute, a gift, release.</summary>
@@ -2339,9 +2339,12 @@ namespace LivingWorld
 
         private static void Deliver(WorldParty p, Map map, bool viaPods)
         {
-            Tributaries.SettlePayment(Tributaries.RecordById(p.recordId), p.Origin, p.Faction, Mathf.RoundToInt(p.silver), p.cargo, map, viaPods, p.mission == 0 ? (TechLevel?)null : (TechLevel)p.mission);
+            // Consumed first: a failure after this must not pay the same load again on the next tick.
+            int silver = Mathf.RoundToInt(p.silver);
+            float[] cargo = p.cargo;
             p.silver = 0f;
-            System.Array.Clear(p.cargo, 0, p.cargo.Length);
+            p.cargo = new float[cargo.Length];
+            Tributaries.SettlePayment(Tributaries.RecordById(p.recordId), p.Origin, p.Faction, silver, cargo, map, viaPods, p.mission == 0 ? (TechLevel?)null : (TechLevel)p.mission);
         }
 
         /// <summary>Turned back (the colony is gone, or the town is no friend of it any more): what it carries is owed again if the

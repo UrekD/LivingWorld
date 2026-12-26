@@ -53,7 +53,8 @@ namespace LivingWorld
                 if (!kin)
                 {
                     CourierLoad c = p.courier;
-                    if (Dismissal(lord) is not Transition transition || !Roster(p,lord) || !trader.CanTradeNow || trader.mindState.traderDismissed) return Failed("dismissal requirements");
+                    if (Dismissal(lord) is not Transition transition || !Roster(p,lord) || lord.ownedPawns.Any(a => !Mobile(a,map))
+                        || !trader.CanTradeNow || trader.mindState.traderDismissed) return Failed("dismissal requirements");
                     c.dismissed = trader.mindState.traderDismissed = true;
                     transition.Execute(lord);
                     if (!Live(p) || lord.CurLordToil != transition.target || !Roster(p,lord)) return Failed("dismissal result");
@@ -115,7 +116,7 @@ namespace LivingWorld
                     c.departing.Add(id,pawn);
                 }
                 if (pawn.Dead || pawn.Destroyed || pawn.Spawned || pawn.Downed || pawn.IsPrisoner ||
-                    pawn.InMentalState || pawn.Faction != p.Faction || pawn.holdingOwner != null ||
+                    pawn.Faction != p.Faction || pawn.holdingOwner != null ||
                     pawn.teleporting || !Find.WorldPawns.Contains(pawn) || pawn.IsCaravanMember() || PawnUtility.IsKidnappedPawn(pawn) ||
                     !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Moving) ||
                     c.Kin && (!pawn.ageTracker.Adult || !pawn.RaceProps.Humanlike)) return false;
@@ -136,14 +137,45 @@ namespace LivingWorld
                 if (lord.LordJob is not LordJob_KinCollection job || job.partyId != p.ID || c.roster.Count != 2) return false;
             }
             else if (Bridge.ContextOf(lord) is not { kind: ContextKind.Trade } ctx || ctx.id != p.contextId ||
-                ctx.originId != p.originId || !Bridge.Linked(ctx, p.Faction) || lord.LordJob is not LordJob_TradeWithColony ||
-                c.dismissed && lord.CurLordToil is not LordToil_ExitMapAndEscortCarriers) return false;
+                ctx.originId != p.originId || !Bridge.Linked(ctx, p.Faction) || lord.LordJob is not LordJob_TradeWithColony) return false;
             foreach (Pawn pawn in lord.ownedPawns)
             {
-                if (pawn.Faction != p.Faction || Member(pawn) != p || c.exited.Contains(pawn.thingIDNumber) || !Mobile(pawn,map) || pawn.GetLord() != lord) return false;
+                if (pawn.Faction != p.Faction || Member(pawn) != p || c.exited.Contains(pawn.thingIDNumber) || pawn.GetLord() != lord) return false;
+                // Another member can be unfit for a moment before vanilla takes them out of the lord (carried off in an arrest).
+                if ((pawn.thingIDNumber == c.collectorId || pawn.thingIDNumber == c.companionId) && !Fit(pawn,map)) return false;
                 if (pawn.thingIDNumber == c.collectorId && (pawn.Faction != p.Faction || !c.Kin && pawn.TraderKind?.defName != c.kindName)) return false;
             }
             return true;
+        }
+
+        // Vanilla takes a member out of the lord for good when they are downed, killed, captured, recruited or walk off, and
+        // leaves them behind. So does the trip, and they are free of it. Whoever left the map, or is just leaving it, stays in
+        // the roster. So do a lost collector and a kin pair: without them the roster no longer adds up and the trip ends.
+        private static bool LeaveBehind(WorldParty p, Lord lord)
+        {
+            CourierLoad c = p.courier;
+            if (c.Kin || !c.Local || lord == null || lord.loadID != c.lordId || lord.ownedPawns.Count + c.exited.Count >= c.roster.Count) return false;
+            int before = c.roster.Count;
+            for (int i = before - 1; i >= 0; i--)
+            {
+                int id = c.roster[i];
+                if (id == c.collectorId || c.exited.Contains(id) || lord.ownedPawns.Any(a => a.thingIDNumber == id)
+                    || exits.Any(e => e.Value.party == p && e.Key.thingIDNumber == id)) continue;
+                c.roster.RemoveAt(i);
+                if (members.TryGetValue(id,out WorldParty owner) && owner == p) members.Remove(id);
+            }
+            return c.roster.Count != before;
+        }
+
+        // The group as it is now: without the members it lost, if the others can still carry the body.
+        private static bool GroupHolds(WorldParty p, Lord lord, Corpse body)
+        {
+            if (LeaveBehind(p,lord) && !Room(p,lord,body))
+            {
+                Stop(p,CleanupAction.ReleaseLocal,"GroupChanged");
+                return false;
+            }
+            return Roster(p,lord);
         }
 
         private static bool Room(WorldParty p, Lord lord, Corpse body)
@@ -243,7 +275,7 @@ namespace LivingWorld
         internal static bool ValidJob(Pawn pawn, Job job)
         {
             WorldParty p = Member(pawn);
-            if (!Live(p) || !Matches(pawn,p.courier,job) || !TermsValid(p,out Corpse body) || !Roster(p,pawn.GetLord())) return false;
+            if (!Live(p) || !Matches(pawn,p.courier,job) || !TermsValid(p,out Corpse body) || !GroupHolds(p,pawn.GetLord(),body)) return false;
             return !body.Spawned || Loose(body,pawn.Map,Collector(p.courier)?.CurJob) == null;
         }
 
@@ -263,11 +295,64 @@ namespace LivingWorld
             return ok && p.courier.stage == TripStage.Collecting;
         }
 
+        private const int MaxReissues = 6;
+        private static readonly Dictionary<WorldParty,int> reissues = new();
+
+        // A vanilla toil switch can end the booked job while every promise still holds;
+        // re-issue it (bounded, transient, never saved) instead of cancelling the trip.
+        private static bool Reissue(WorldParty p, Pawn pawn)
+        {
+            CourierLoad c = p.courier;
+            bool collector = pawn.thingIDNumber == c.collectorId;
+            if (!collector && pawn.thingIDNumber != c.companionId) return false;
+            int bookedId = collector ? c.jobId : c.companionJobId;
+            if (pawn.jobs.jobQueue.Any(q => q.job?.loadID == bookedId)) return true;
+            if (reissues.GetValueOrDefault(p) >= MaxReissues) return false;
+            if (!Live(p) || !c.Local || c.stage != TripStage.Collecting || c.lordEnded) return false;
+            if (!TermsValid(p,out Corpse body) || !GroupHolds(p,pawn.GetLord(),body)) return false;
+            if (GenHostility.AnyHostileActiveThreatTo(pawn.Map,p.Faction,true)) return false;
+            // The job tracker drops anything left in hand after driver cleanup; park it first.
+            if (collector && pawn.carryTracker?.CarriedThing is Corpse carried && Exact(c,carried) && c.contents.Count == 0)
+                Transfer(p,carried,c.contents);
+            // Vanilla clears the job queue right after an upset pawn's job ends. Wait for Recovered; the time limits still count.
+            if (pawn.InMentalState) return true;
+            Job job = collector ? JobMaker.MakeJob(LWCourierDefOf.LW_CourierPickup,body,c.exitCell)
+                : JobMaker.MakeJob(LWCourierDefOf.LW_CourierPickup,LocalTargetInfo.Invalid,c.companionCell);
+            if (collector) c.jobId = job.loadID; else c.companionJobId = job.loadID;
+            reissues[p] = reissues.GetValueOrDefault(p) + 1;
+            pawn.jobs.jobQueue.EnqueueFirst(job);
+            return true;
+        }
+
+        // A calm actor gets the lord's exit duty at once and could walk off the map without the job
+        // before the next check, so re-issue it now. A refusal is left to that check.
+        internal static void Recovered(Pawn pawn)
+        {
+            if (Member(pawn) is not WorldParty p || !pawn.Spawned || pawn.Dead || pawn.InMentalState || exits.ContainsKey(pawn)
+                || Matches(pawn,p.courier,pawn.CurJob)) return;
+            try { Reissue(p,pawn); }
+            catch (Exception ex) { Warn(ex); }
+        }
+
+        // A re-issued job starts with the body parked in the party's hold; take it back into the
+        // collector's hand before the walk to the edge.
+        internal static bool Take(Pawn pawn, Job job)
+        {
+            WorldParty p = Member(pawn);
+            if (!ValidJob(pawn,job) || job.targetA.Thing is not Corpse body || Cargo(p.courier) != body || !CanCarry(pawn,body)) return false;
+            Transfer(p,body,pawn.carryTracker.innerContainer);
+            return Owned(pawn.carryTracker.innerContainer,body) && Exact(p.courier,body);
+        }
+
+        internal static bool Parked(Pawn pawn, Job job) =>
+            job.targetA.HasThing && job.targetA.Thing is Corpse b && Member(pawn)?.courier is CourierLoad c && Cargo(c) == b;
+
         internal static void Interrupted(Pawn pawn, Job job)
         {
             if (Member(pawn) is not WorldParty p || exits.ContainsKey(pawn)) return;
             CourierLoad c = p.courier;
             if (c.exited.Contains(pawn.thingIDNumber) || (c.jobId != job.loadID && c.companionJobId != job.loadID)) return;
+            if (Reissue(p,pawn)) return;
             Cancel(p);
             // The job tracker tries to drop a load immediately after driver cleanup. Keep the
             // exact body in the parked hold until we can verify its placement and forbid state.

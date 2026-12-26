@@ -422,11 +422,12 @@ namespace LivingWorld
         private static Vector3 Slerp(Vector3 a, Vector3 b, float t, float angle) =>
             ((a * Mathf.Sin((1f - t) * angle) + b * Mathf.Sin(t * angle)) / Mathf.Sin(angle)).normalized;
 
-        /// <summary>A party of the kind on its way to a target: outbound, spawned, with a goal on this layer.</summary>
+        /// <summary>A party of the kind (a raiding party counts with the war bands) on its way to a target: outbound, spawned, with a goal on this layer.</summary>
         private bool WantsLine(WorldParty p, PartyKindDef kind, out Vector3 from, out Vector3 to)
         {
             from = to = default;
-            if (p.kind != kind || p.phase != PartyPhase.Outbound || !p.PublicGoal || planetLayer == null || Territory.LayerOf(p.Tile) != planetLayer) return false;
+            bool wanted = kind == LWPartyDefOf.LW_WarBand ? RaidBands.Is(p.kind) : p.kind == kind;
+            if (!wanted || p.phase != PartyPhase.Outbound || !p.PublicGoal || planetLayer == null || Territory.LayerOf(p.Tile) != planetLayer) return false;
             PlanetTile goal = p.GoalTile;
             if (Territory.LayerOf(goal) != planetLayer) return false;
             from = p.DrawPos;

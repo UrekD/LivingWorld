@@ -127,7 +127,7 @@ namespace LivingWorld.Testing
         private static Figure Merchant(Fix t)
         {
             if (Figures.FindFor(t.Town.ID, FigureRole.Merchant) != null) return null;
-            Pawn p = PawnGenerator.GeneratePawn(t.Faction.RandomPawnKind(), t.Faction);
+            Pawn p = CommissionChecks.NewPawn(t.Faction); // never a free world pawn who is a figure already: the roster takes nobody twice
             Find.WorldPawns.PassToWorld(p);
             if (p.Faction != t.Faction) return null;
             Figure f = Figures.Register(p, FigureRole.Merchant, t.Town);
@@ -520,7 +520,7 @@ namespace LivingWorld.Testing
             Expect(cmds.Count == 1 && !cmds[0].groupable, "O2a: the command can be grouped");
             Pawn colonist = map.mapPawns.FreeColonistsSpawned.FirstOrDefault();
             Expect(colonist != null && OrderCommands(colonist).Count == 0, "O2b: a free colonist has an order command");
-            Pawn stranger = PawnGenerator.GeneratePawn(t.Faction.RandomPawnKind(), t.Faction);
+            Pawn stranger = TestPeople.New(t.Faction.RandomPawnKind(), t.Faction);
             GenSpawn.Spawn(stranger, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
             try
             {
@@ -904,7 +904,7 @@ namespace LivingWorld.Testing
                 Figures.ResetCache();
                 try
                 {
-                    Pawn extra = PawnGenerator.GeneratePawn(t.Faction.RandomPawnKind(), t.Faction);
+                    Pawn extra = CommissionChecks.NewPawn(t.Faction);
                     Find.WorldPawns.PassToWorld(extra);
                     var roster = new List<Figure>(crowd);
                     Figure added = Figures.Register(extra, FigureRole.Traveller, t.Town);
@@ -936,7 +936,7 @@ namespace LivingWorld.Testing
                     {
                         OnMap(older);
                         older.pawn.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
-                        Pawn pb = PawnGenerator.GeneratePawn(te.Faction.RandomPawnKind(), te.Faction);
+                        Pawn pb = CommissionChecks.NewPawn(te.Faction);
                         Find.WorldPawns.PassToWorld(pb);
                         // Registering into a full roster prunes it: the elder stays the town's merchant until the newer one is in.
                         Figures.PruneProtectId = older.id;
@@ -1404,6 +1404,22 @@ namespace LivingWorld.Testing
             if (o == null) return;
             (int id, int price, int count, ThingDef def) = (o.id, o.price, o.count, o.thing);
             Leave(m);
+            // A pre-existing preferred-seller hint rides into the vanilla arrival and becomes its caravan origin ahead of
+            // the ordering town (Bridge.RunDirectTrade), so the gate clears it first; Cleanup restores what was saved.
+            if (!preferredWas.ContainsKey(t.Faction.loadID)) preferredWas[t.Faction.loadID] = Bridge.PreferredTradeSource.TryGetValue(t.Faction.loadID, out int was) ? was : (int?)null;
+            Bridge.PreferredTradeSource.Remove(t.Faction.loadID);
+            // A vanilla caravan takes its ordering town from the open orders, so the case needs its merchant free to be
+            // swapped in and its own order to be the one that resolves.
+            Settlement routed = m.Available ? PurchaseOrders.OriginFor(t.Faction, map) : null;
+            string blocked = !m.Available
+                ? $"the merchant of {t.Town.Label} is not free to swap in (alive {m.Alive}, reserved {Couriers.Reserved(m.pawn)}, spawned {m.pawn.Spawned}, in world pawns {Find.WorldPawns.Contains(m.pawn)}, situation {Find.WorldPawns.GetSituation(m.pawn)})"
+                : routed != null && routed.ID == t.Town.ID ? null
+                : $"the faction routes its caravan from {routed?.Label ?? "none"}, not {t.Town.Label}";
+            if (blocked != null)
+            {
+                Skip($"{sub}: {blocked}");
+                return;
+            }
             noRoom();
             Ran(sub);
             Faction f = t.Faction;
@@ -1429,7 +1445,12 @@ namespace LivingWorld.Testing
                 Expect(ok && made.Count > 0, $"{sub}: the vanilla caravan did not arrive (executed {ok}, {made.Count} new lords, {parms.storeGeneratedNeutralPawns.Count} pawns spawned, trader kind {parms.traderKind?.defName ?? "none"}, spawn centre {parms.spawnCenter})");
                 Expect(WorldParty.All.Count == parties && Bridge.StatMerchants == merchants, $"{sub}: the caravan was dispatched as a party (parties {WorldParty.All.Count - parties:+0;-0;0}, merchants {Bridge.StatMerchants - merchants:+0;-0;0})");
                 Lord lord = m.pawn.GetLord();
-                Expect(m.pawn.Spawned && lord != null && made.Contains(lord), $"{sub}: the merchant of {t.Town.Label} was not swapped into the vanilla caravan");
+                bool swapped = m.pawn.Spawned && lord != null && made.Contains(lord);
+                // A failed swap names every precondition that broke: the order, the figure's freedom, the preferred-seller hint, the
+                // caravan's own trader and origin, and the lord/membership the assertion also checks.
+                Figure gone = Figures.ById(m.id);
+                string notSwapped = swapped ? "" : $" (order open={PurchaseOrders.ById(o.id) != null}, figure alive={gone?.Alive}, reserved={gone != null && Couriers.Reserved(gone.pawn)}, spawned={gone?.pawn.Spawned}, lord present={lord != null}, lord among new lords={lord != null && made.Contains(lord)}, faction ok={gone != null && gone.pawn.Faction?.loadID == gone.factionId}, in world pawns={Find.WorldPawns.Contains(m.pawn)}, situation={(gone != null ? Find.WorldPawns.GetSituation(gone.pawn) : WorldPawnSituation.None)}, hint={(Bridge.PreferredTradeSource.TryGetValue(f.loadID, out int hid) ? hid.ToString() : "none")}, caravan traders={string.Join(",", made.Select(l => TraderCaravanUtility.FindTrader(l)?.LabelShort ?? "none"))}, caravan origins={string.Join(",", made.Select(l => Bridge.ContextOf(l)?.originName ?? "none"))})";
+                Expect(swapped, $"{sub}: the merchant of {t.Town.Label} was not swapped into the vanilla caravan{notSwapped}");
                 IncidentContext ctx = Bridge.ContextOf(lord);
                 Expect(ctx != null && ctx.originId == t.Town.ID, $"{sub}: the caravan's origin is {ctx?.originName ?? "none"}, not {t.Town.Label}");
                 List<ChoiceLetter_Purchase> letters = PurchaseLetters(id);

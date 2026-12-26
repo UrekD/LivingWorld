@@ -128,10 +128,21 @@ namespace LivingWorld.Testing
         private static bool Reach(CompSettlementLife a, CompSettlementLife b) =>
             Find.WorldReachability.CanReach(a.Settlement.Tile, b.Settlement.Tile);
 
-        /// <summary>Steps <paramref name="p"/> until it stands on <paramref name="tile"/> (the CourierChecks march).</summary>
+        /// <summary>Makes the fixture town smaller than its faction's largest other town, so it is no capital (a faction with no other town: left as it is).</summary>
+        private static void BelowCapital(CompSettlementLife life)
+        {
+            Faction f = life.Settlement.Faction;
+            float largest = 0f;
+            foreach (CompSettlementLife s in comp.StateFor(f).settlements)
+                if (s != life && s.Active && s.Settlement.Faction == f) largest = Math.Max(largest, s.population);
+            if (largest > 0f && life.population >= largest) life.population = largest * 0.9f;
+        }
+
+        /// <summary>Steps <paramref name="p"/> until it stands on <paramref name="tile"/> (the CourierChecks march). A step stands for a tick, so a path
+        /// search on it has that tick's budget: the game is paused here, and what other parties searched on this tick number would else hold it up for good.</summary>
         private static bool March(WorldParty p, PlanetTile tile)
         {
-            for (int i = 0; p.Tile != tile && i < 35000; i++) p.StepForTest(false);
+            for (int i = 0; p.Tile != tile && i < 35000; i++) p.StepForTest(freshPathBudget: p.NeedsPathForTest);
             return p.Tile == tile;
         }
 
@@ -281,6 +292,8 @@ namespace LivingWorld.Testing
             CompSettlementLife b = Town(tiles[1], buyer, "Hist town B");
             CompSettlementLife a2 = Town(tiles[2], facA, "Hist town A2"); // insurance: capturing A must not defeat facA
             if (!Reach(a, b)) throw new Skip("the two towns cannot reach each other");
+            BelowCapital(a);
+            BelowCapital(b);
             if (SettlementOps.CapitalOf(facA) == a.Settlement || SettlementOps.CapitalOf(buyer) == b.Settlement)
                 throw new Skip("a fixture town is a capital");
 

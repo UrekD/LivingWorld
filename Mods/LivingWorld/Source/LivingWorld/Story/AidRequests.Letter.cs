@@ -21,13 +21,12 @@ namespace LivingWorld
                 : remaining.ToString("0.##", numbers);
             long deadlineAbs = (long)GenTicks.TicksAbs + request.deadlineTicks - now;
             string date = GenDate.DateFullStringAt(deadlineAbs, Find.WorldGrid.LongLatOf(town.Tile));
-            TaggedString text = "LW_Notices_AidSale".Translate(amount.Named("AMOUNT"), (good?.label ?? "?").Named("GOOD"),
-                town.Label.Named("TOWN"), date.Named("DATE"));
-            text += "\n\n" + "LW_Notices_AidClosure".Translate(date.Named("DATE"), town.Label.Named("TOWN"));
-            text += "\n\n" + "LW_Notices_AidTown".Translate(town.Label.Named("TOWN"), faction.NameColored.Named("FACTION"));
+            NamedArgument place = town.Label.Named("TOWN"), owner = faction.NameColored.Named("FACTION");
+            TaggedString text = "LW_Notices_AidTown".Translate(place, owner);
             if (famine) text += " " + "LW_Notices_AidFamine".Translate();
-
-            text += "\n\n" + "LW_Notices_AidCredit".Translate();
+            text += " " + "LW_Notices_AidSale".Translate(amount.Named("AMOUNT"), (good?.label ?? "?").Named("GOOD"), date.Named("DATE"));
+            text += "\n\n" + "LW_Notices_AidCredit".Translate(place);
+            text += "\n\n" + "LW_Notices_AidClosure".Translate(place, owner, FilledGoodwill.Named("GOODWILL"));
             if (LivingWorldMod.Settings.marketPrices)
             {
                 float factor = MarketTrade.PlayerFactorAt(life, good, playerBuys: false);

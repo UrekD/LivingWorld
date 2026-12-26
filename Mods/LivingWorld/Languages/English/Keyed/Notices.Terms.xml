@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Notices_NumberDecimalSeparator>.</LW_Notices_NumberDecimalSeparator>
-  <LW_Notices_AidSale>{TOWN} requested {AMOUNT} silver worth of {GOOD} by {DATE} (town time).</LW_Notices_AidSale>
+  <LW_Notices_AidSale>It needs {AMOUNT} silver worth of {GOOD} by {DATE}.</LW_Notices_AidSale>
   <LW_Notices_AidSmallValue>less than {0}</LW_Notices_AidSmallValue>
   <LW_Notices_AidTown>{TOWN} ({FACTION}) asks for help.</LW_Notices_AidTown>
   <LW_Notices_AidFamine>The town is starving.</LW_Notices_AidFamine>
-  <LW_Notices_AidClosure>The request runs through {DATE} unless the issuer loses {TOWN} or turns hostile.</LW_Notices_AidClosure>
-  <LW_Notices_AidCredit>With Dynamic market prices on, completed sales count at market value. Gifts count only when they earn goodwill.</LW_Notices_AidCredit>
-  <LW_Notices_AidSellEstimate>When sent, the estimated sell price was ×{0} the usual price, subject to normal trade limits.</LW_Notices_AidSellEstimate>
+  <LW_Notices_AidClosure>Bring all of it, and {FACTION} will think better of you (goodwill about +{GOODWILL}). If you do nothing, nobody will blame you. The request ends early if {FACTION} lose {TOWN} or become your enemies.</LW_Notices_AidClosure>
+  <LW_Notices_AidCredit>What you sell to {TOWN} or to a trader from there counts at market value. Gifts count only when they earn goodwill. Nothing counts while Dynamic market prices are switched off.</LW_Notices_AidCredit>
+  <LW_Notices_AidSellEstimate>When this letter was sent, the town paid about ×{0} the usual price.</LW_Notices_AidSellEstimate>
   <LW_Notices_CommissionTerms>{PAWN_nameFull} of {HOME} wants to buy {COUNT} {THING} from you for {SILVER} silver, paid to you on delivery.\n\nIf you have them now, sell them right away while {PAWN_nameDef} is still here. Otherwise accept within {WINDOW} and sell them to {PAWN_objective} while {PAWN_pronoun} is here, or on {PAWN_possessive} next visit (due {DAYS} days after you accept). You can set goods aside for the order.</LW_Notices_CommissionTerms>
-  <LW_Notices_CommissionTownHandover>“{ACTION}” requires a caravan at {HOME}. The town must be open to visits and still belong to {FACTION}.</LW_Notices_CommissionTownHandover>
-  <LW_Notices_CommissionTownUnavailable>Caravan handover is currently unavailable. It requires that {HOME} be open to visits and belong to {FACTION}.</LW_Notices_CommissionTownUnavailable>
+  <LW_Notices_CommissionTownHandover>You can also hand them over at {HOME}: send a caravan there and choose “{ACTION}”. The town must be open to visits and still belong to {FACTION}.</LW_Notices_CommissionTownHandover>
+  <LW_Notices_CommissionTownUnavailable>You cannot hand them over at {HOME} for now. The town must be open to visits and belong to {FACTION}.</LW_Notices_CommissionTownUnavailable>
 </LanguageData>

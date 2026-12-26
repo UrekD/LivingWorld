@@ -246,7 +246,7 @@ namespace LivingWorld
             return options;
         }
 
-        private static void Refuse(string text) => Messages.Message(text, MessageTypeDefOf.RejectInput, historical: false);
+        private static void Refuse(string text) => MessageLines.Send(text, MessageTypeDefOf.RejectInput, historical: false);
 
         /// <summary>Everything is checked again (the confirmation may be old); the town's stock is debited by the goods' units and the record made. Null on refusal.</summary>
         internal static PurchaseOrder Place(int figureId, CommodityDef c, int quotedPrice, Map map)
@@ -293,7 +293,7 @@ namespace LivingWorld
             };
             comp.purchaseOrders.Add(o);
             StatPlaced++;
-            Messages.Message(Say("LW_Purchase_Placed", f.name.Named("NAME"), q.count.Named("COUNT"), q.thing.label.Named("THING"), life.Settlement.Label.Named("HOME")), MessageTypeDefOf.PositiveEvent, historical: false);
+            MessageLines.Send(Say("LW_Purchase_Placed", f.name.Named("NAME"), q.count.Named("COUNT"), q.thing.label.Named("THING"), life.Settlement.Label.Named("HOME")), MessageTypeDefOf.PositiveEvent, historical: false);
             return o;
         }
 
@@ -374,7 +374,7 @@ namespace LivingWorld
             };
             if (key == null) return;
             string text = Say(key, (o.merchantName ?? "?").Named("NAME"), HomeLabel(o).Named("HOME"), o.count.Named("COUNT"), (o.thing?.label ?? "?").Named("THING"));
-            Messages.Message(text, why == PurchaseEnd.Declined ? MessageTypeDefOf.NeutralEvent : MessageTypeDefOf.NegativeEvent, historical: why != PurchaseEnd.Declined);
+            MessageLines.Send(text, why == PurchaseEnd.Declined ? MessageTypeDefOf.NeutralEvent : MessageTypeDefOf.NegativeEvent, historical: why != PurchaseEnd.Declined);
         }
 
         /// <summary>A figure's fate (death, capture, joining the colony, retirement, being forgotten): their order is off, whatever the setting.</summary>
@@ -469,7 +469,7 @@ namespace LivingWorld
             ChronicleEventDef def = LWPurchaseDefOf.LW_PurchaseDelivered;
             comp.chronicle.Record(def, def.text.Formatted(f.name.Named("NAME"), home.Named("HOME"), Faction.OfPlayer.Name.Named("COLONY"), count.Named("COUNT"), thing.label.Named("THING")).Resolve(),
                 Faction.OfPlayer, f.pawn?.Faction, LivingWorldComponent.WorldObjectById(homeId));
-            Messages.Message(Say("LW_Purchase_Delivered", f.name.Named("NAME"), count.Named("COUNT"), thing.label.Named("THING"), home.Named("HOME"), price.Named("SILVER")), goods, MessageTypeDefOf.PositiveEvent);
+            MessageLines.Send(Say("LW_Purchase_Delivered", f.name.Named("NAME"), count.Named("COUNT"), thing.label.Named("THING"), home.Named("HOME"), price.Named("SILVER")), goods, MessageTypeDefOf.PositiveEvent);
         }
 
         /// <summary>The whole stack on an item-free cell near the trade drop spot, else near the merchant; never merged into another stack. False: nowhere.</summary>
@@ -644,7 +644,7 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>A merchant standing on the colony map gets the order command (foreign gizmos are drawn like any other).</summary>
+    /// <summary>A merchant standing on the colony map gets the order command and the offer command (foreign gizmos are drawn like any other).</summary>
     [HarmonyPatch(typeof(Pawn), nameof(Pawn.GetGizmos))]
     public static class Patch_Pawn_GetGizmos_Purchase
     {
@@ -668,8 +668,14 @@ namespace LivingWorld
 
             public IEnumerator<Gizmo> GetEnumerator()
             {
-                foreach (Gizmo gizmo in original) yield return gizmo;
+                bool offered = false;
+                foreach (Gizmo gizmo in original)
+                {
+                    offered |= gizmo is GoodsOffers.OfferGoodsCommand;
+                    yield return gizmo;
+                }
                 foreach (Gizmo gizmo in PurchaseOrders.GizmosSafe(Pawn)) yield return gizmo;
+                if (!offered && GoodsOffers.CommandSafe(Pawn) is GoodsOffers.OfferGoodsCommand offer) yield return offer;
             }
 
             System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();

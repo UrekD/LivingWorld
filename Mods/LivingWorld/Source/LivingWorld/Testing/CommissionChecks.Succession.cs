@@ -194,6 +194,7 @@ namespace LivingWorld.Testing
             private readonly IncidentParms parms;
             private int vanillaRuns;
             private int faultHits;
+            private bool faultInjected;
             private Lord nestedLord;
             private Pawn faultBystander;
 
@@ -262,7 +263,8 @@ namespace LivingWorld.Testing
             private bool Skip(string reason)
             {
                 Failure = reason;
-                Log.Message($"[LivingWorld:test] succession: SKIP {reason}");
+                // A case that injects a fault wants this refusal: no fixture is missing there.
+                Log.Message($"[LivingWorld:test] succession: {(faultInjected ? "the injected fault was refused:" : "SKIP")} {reason}");
                 return false;
             }
 
@@ -288,6 +290,7 @@ namespace LivingWorld.Testing
                 var fault = new Harmony("urekd.livingworld.test.succession.fault");
                 using (SuccessionArrival bypass = fixture.Arrival())
                 {
+                    bypass.faultInjected = true;
                     fault.Patch(VanillaWorker, prefix: new HarmonyMethod(typeof(SuccessionArrival), nameof(BypassVanillaWorker)));
                     try
                     {
@@ -310,6 +313,7 @@ namespace LivingWorld.Testing
                 var duty = bystander.mindState.duty;
                 SuccessionArrival nested = fixture.Arrival();
                 nested.faultBystander = bystander;
+                nested.faultInjected = true;
                 fault.Patch(VanillaWorker, postfix: new HarmonyMethod(typeof(SuccessionArrival), nameof(AddNestedLord)));
                 try
                 {

@@ -14,7 +14,7 @@ internal static partial class UpgradeChecks
     private const int Never = -1073741824;
     private static Dictionary<string, string> input, beforeSave;
     private static int expectedStarts, generated, stories, firstTicks, comparisons;
-    private static bool observeTick, loadedAgain, writePending;
+    private static bool observeTick, loadedAgain, writePending, legacyNoLetterKey;
     private static int inputTick, resumeTick;
 
     private static void RegisterHistory(bool named)
@@ -25,6 +25,8 @@ internal static partial class UpgradeChecks
             LivingWorldMod.Stored.historyYears = 2;
             ReadHistory(XDocument.Load(GenFilePaths.FilePathForSavedGame(AutoTest.LoadSaveName)).Root.Element("game"));
         }
+        else
+            legacyNoLetterKey = NoFirstRunKey(SavedComponent(AutoTest.LoadSaveName));
         var h = new Harmony("urekd.livingworld.test.history.load");
         h.Patch(AccessTools.Method(typeof(WorldHistory), nameof(WorldHistory.Generate)),
             prefix: new HarmonyMethod(typeof(UpgradeChecks), nameof(Generating)));
@@ -63,8 +65,11 @@ internal static partial class UpgradeChecks
         AutoTest.Checks.Add(() =>
         {
             Case("history-coverage", comparisons == 2 && firstTicks == 2 && loadedAgain && !observeTick,
-                $"comparisons={comparisons} first ticks={firstTicks}");
+                $"comparisons={comparisons} first ticks={firstTicks} (2 and 2 expected).{(comparisons == 2 && firstTicks < 2 ? " No first-entry and first-exit line after the reload means the runtime lost this test's own hook on WorldComponentTick (it happens on the L40): the save is not at fault, run this case again. With both lines there the component really did not tick" : "")}");
             CheckStarts("end");
+            // Assert the first-run letter only at the end of the run: generation can finish after the first tick.
+            Case("first-run-letter-end", !legacyNoLetterKey || !LivingWorldComponent.Instance.firstRunLetterSent,
+                $"legacy={legacyNoLetterKey} sent={LivingWorldComponent.Instance.firstRunLetterSent}");
             return named ? problems : Array.Empty<string>();
         });
     }
@@ -94,7 +99,19 @@ internal static partial class UpgradeChecks
         observeTick = false;
         firstTicks++;
         CheckStarts("first-exit");
+        // A loaded save without the first-run key must never receive the letter, even when its history runs here.
+        Case("first-run-letter", !legacyNoLetterKey || !LivingWorldComponent.Instance.firstRunLetterSent,
+            $"legacy={legacyNoLetterKey} sent={LivingWorldComponent.Instance.firstRunLetterSent}");
     }
+
+    private static XElement SavedComponent(string save)
+    {
+        XElement game = XDocument.Load(GenFilePaths.FilePathForSavedGame(save)).Root.Element("game");
+        return game.Element("world").Element("components").Elements("li")
+            .SingleOrDefault(x => (string)x.Attribute("Class") == typeof(LivingWorldComponent).FullName);
+    }
+
+    private static bool NoFirstRunKey(XElement c) => c == null || c.Element("lw_firstRunLetterSent") == null;
 
     private static void CheckStarts(string when)
     {
@@ -111,6 +128,7 @@ internal static partial class UpgradeChecks
         inputTick = (int?)game.Element("tickManager")?.Element("ticksGame") ?? 0;
         bool done = c == null || string.Equals((string)c.Element("historyDone"), "True", StringComparison.OrdinalIgnoreCase);
         int daily = (int?)c?.Element("lastDailyTick") ?? -1;
+        legacyNoLetterKey = NoFirstRunKey(c);
         expectedStarts = !done && daily < 0 && inputTick < 60000 && LivingWorldMod.Stored.historyYears > 0 ? 1 : 0;
         var road = c?.Element("roadState");
         bool prepared = string.Equals((string)c?.Element("preparedForRemoval"), "True", StringComparison.OrdinalIgnoreCase);

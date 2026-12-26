@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
@@ -17,6 +18,19 @@ namespace LivingWorld
     {
         private static readonly AccessTools.FieldRef<Trigger_FractionPawnsLost, float> FractionRef =
             AccessTools.FieldRefAccess<Trigger_FractionPawnsLost, float>("fraction");
+
+        /// <summary>Absolute-tick day of the last morale message per faction: the faction card already shows the state, so the message
+        /// is said at most once per faction and day (display throttle, transient).</summary>
+        private static readonly Dictionary<int, int> moraleSaidDay = new Dictionary<int, int>();
+
+        /// <summary>Forgets which factions were told today: the throttle is display state, nothing is saved.</summary>
+        internal static void Reset() => moraleSaidDay.Clear();
+
+        /// <summary>Tests: records this faction as told on today's absolute day.</summary>
+        internal static void Test_Say(int factionLoadId) => moraleSaidDay[factionLoadId] = Find.TickManager.TicksAbs / GenDate.TicksPerDay;
+
+        /// <summary>Tests: whether this faction is recorded as told today.</summary>
+        internal static bool Test_Said(int factionLoadId) => moraleSaidDay.ContainsKey(factionLoadId);
 
         public static void Notify_RaidLordMade(Lord lord, IncidentContext ctx)
         {
@@ -43,7 +57,15 @@ namespace LivingWorld
             if (changed == 0) return;
             if (Testing.AutoTest.Active) LWLog.Message($"[raid morale] {lord.faction.Name}: flee threshold ×{factor:F2} (weariness {fs.warWeariness:F2}, home lost {homeLost}, sworn {sworn}) on {changed} transitions");
             string key = sworn ? "LW_RaidersSworn" : homeLost ? "LW_RaidersHomeLost" : factor < 1f ? "LW_RaidersWeary" : null;
-            if (key != null) Messages.Message(key.Translate(lord.faction.NameColored), new LookTargets(lord.ownedPawns), MessageTypeDefOf.NeutralEvent, historical: false);
+            if (key != null)
+            {
+                int day = Find.TickManager.TicksAbs / GenDate.TicksPerDay;
+                if (!moraleSaidDay.TryGetValue(lord.faction.loadID, out int said) || said != day)
+                {
+                    moraleSaidDay[lord.faction.loadID] = day;
+                    MessageLines.Send(key.Translate(lord.faction.NameColored), new LookTargets(lord.ownedPawns), MessageTypeDefOf.NeutralEvent, historical: false);
+                }
+            }
         }
     }
 }

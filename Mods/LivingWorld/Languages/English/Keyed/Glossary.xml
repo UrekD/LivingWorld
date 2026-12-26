@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Mirrors docs/FAQ.md ("Territory, renown and deeds", "Settings at a glance"); keep the two in sync. -->
+  <LW_Glossary_Title>Glossary</LW_Glossary_Title>
+  <LW_Glossary_Intro>What Living World's numbers and terms mean.</LW_Glossary_Intro>
+
+  <LW_Glossary_Term_Renown>Renown</LW_Glossary_Term_Renown>
+  <LW_Glossary_RenownDesc>Your reputation between factions, counted from the entries about your colony in the chronicle: big entries weigh 3 points, middling 2, small 1. The tiers: under 10 unknown; 10–29 known to neighbours; 30–69 known in the region; 70–149 renowned; 150 and above legendary. Each tier brings friendly neighbours a little more often and widens how far your colony's territory reach grows.</LW_Glossary_RenownDesc>
+
+  <LW_Glossary_Term_Goodwill>Goodwill</LW_Glossary_Term_Goodwill>
+  <LW_Glossary_GoodwillDesc>How much a faction likes you, from -100 to +100. At -75 they turn hostile and stay so until it is back at 0; at +75 they become your ally and stay one until it falls to 0. Deeds done together and your word kept raise it; slights, ignored calls and war lower it.</LW_Glossary_GoodwillDesc>
+
+  <LW_Glossary_Term_Unrest>Unrest</LW_Glossary_Term_Unrest>
+  <LW_Glossary_UnrestDesc>How disgruntled a town's people are, shown as a percentage. Heavy tribute demands, hunger, war and religious tension raise it; prosperity and paying for peace lower it. If it stays high, the town can rise up.</LW_Glossary_UnrestDesc>
+
+  <LW_Glossary_Term_PriceFactor>Price factor (×)</LW_Glossary_Term_PriceFactor>
+  <LW_Glossary_PriceFactorDesc>How dear or cheap a town's prices are compared to normal. ×1 is normal; ×1.4 means 40% dearer than normal. Shortages and low stores raise it; plentiful supply lowers it.</LW_Glossary_PriceFactorDesc>
+
+  <LW_Glossary_Term_Prosperity>Prosperity</LW_Glossary_Term_Prosperity>
+  <LW_Glossary_ProsperityDesc>How well off a town is, shown as a share of its full worth: destitute below 20%, poor 20–39%, modest 40–59%, prosperous 60–79%, thriving 80–100%. It rises with full food stores and busy trade, and falls with war, hunger and unrest.</LW_Glossary_ProsperityDesc>
+
+  <LW_Glossary_Term_Strength>Strength</LW_Glossary_Term_Strength>
+  <LW_Glossary_StrengthDesc>The fighting power of a faction, a town's garrison or a war band, as one number. Bigger means stronger. What the number counts depends on where you see it — a town's defenders, a hired band or a party on the move — so compare numbers only within the same kind.</LW_Glossary_StrengthDesc>
+  <LW_Glossary_Term_NameInTown>Your name in a town</LW_Glossary_Term_NameInTown>
+  <LW_Glossary_NameInTownDesc>What the people of one town think of your colony, from -100% to 100%. It is separate from goodwill, which is how much their whole faction likes you. Treating a town's visitors well, filling its orders and helping it in need raise it; broken orders and unhappy visits lower it. With Dynamic market prices on, a good name makes prices there up to 8% better for you, and a bad one up to 8% worse.</LW_Glossary_NameInTownDesc>
+  <LW_Glossary_Term_FreeTown>Free town</LW_Glossary_Term_FreeTown>
+  <LW_Glossary_FreeTownDesc>A town that stands on its own, outside the old factions. If you win a town and hold it instead of razing it, it becomes a free town that you hold: it pays you tribute, its old masters may want it back, and it can rise against you if you ask too much.</LW_Glossary_FreeTownDesc>
+  <LW_Glossary_Term_WarBand>War band</LW_Glossary_Term_WarBand>
+  <LW_Glossary_WarBandDesc>Fighters on the march across the world map, to raid a colony or to attack a town. A small one that comes for a colony is called a raiding party.</LW_Glossary_WarBandDesc>
+  <LW_Glossary_Term_Garrison>Garrison</LW_Glossary_Term_Garrison>
+  <LW_Glossary_GarrisonDesc>The fighters who defend a town. War bands and military aid leave from it, so a town that has sent some out is weaker until they return, and those who fall do not come back.</LW_Glossary_GarrisonDesc>
+  <LW_Glossary_Term_BloodFeud>Blood feud</LW_Glossary_Term_BloodFeud>
+  <LW_Glossary_BloodFeudDesc>When a colonist of yours kills a warlord, a child or comrade of the fallen may swear to kill that colonist. The avenger leads the war bands of their town and may come with a raid. The feud ends when either of the two is dead, when you capture the avenger, or when a blood price settles it.</LW_Glossary_BloodFeudDesc>
+  <LW_Glossary_Term_OpenMatters>Open matters</LW_Glossary_Term_OpenMatters>
+  <LW_Glossary_OpenMattersDesc>What is waiting for you: orders you took, requests for aid, sieges near you and the like. The list is on the Region page of the Chronicle.</LW_Glossary_OpenMattersDesc>
+
+  <!-- Short tooltips on the raw numbers themselves. -->
+  <LW_Glossary_Tip_Goodwill>Goodwill: how much this faction likes you, from -100 to +100. Hostile from -75 until it is back at 0, an ally from +75 until it falls to 0.</LW_Glossary_Tip_Goodwill>
+  <LW_Glossary_Tip_Strength>Strength: the band's fighting power as one number — bigger means stronger.</LW_Glossary_Tip_Strength>
+  <LW_Glossary_Tip_RelationsScale>Goodwill runs from -100 to +100. Hostile from -75 until it is back at 0, an ally from +75 until it falls to 0.</LW_Glossary_Tip_RelationsScale>
+  <LW_Glossary_Tip_Unrest>Unrest: how disgruntled a town's people are, shown as a percentage. If it stays high, the town can rise up.</LW_Glossary_Tip_Unrest>
+  <LW_Glossary_Tip_PriceFactor>Price factor: how dear or cheap a town's prices are. ×1 is normal; ×1.4 means 40% dearer than normal.</LW_Glossary_Tip_PriceFactor>
+
+  <LW_Settings_Glossary>Glossary</LW_Settings_Glossary>
+  <LW_Settings_GlossaryDesc>What the mod's numbers and terms mean.</LW_Settings_GlossaryDesc>
+</LanguageData>

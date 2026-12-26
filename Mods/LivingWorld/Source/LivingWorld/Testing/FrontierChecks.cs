@@ -1235,8 +1235,11 @@ namespace LivingWorld.Testing
                 if (ring > rings) rings = ring;
             }
             // The inner rim must not monopolise the shortlist: tiles beyond the near rings have to appear (N5).
-            Expect("f18", outer >= 4, $"only {outer} of {shortlist.Count} shortlisted tiles are beyond 55 tiles (the inner rim monopolises)");
-            Expect("f18", rings >= 4, $"the shortlist spans {rings} of the band's 10-tile rings (max {maxD:F0} tiles)");
+            // On a small island the band itself ends early: only ask for the distance it has.
+            int bandOuter = band.Count(t => grid.ApproxDistanceInTiles(x.senderTile, t) >= 55f);
+            int bandRings = band.Max(t => (int)((grid.ApproxDistanceInTiles(x.senderTile, t) - Frontier.MinTiles) / 10f) + 1);
+            Expect("f18", outer >= Mathf.Min(4, bandOuter), $"only {outer} of {shortlist.Count} shortlisted tiles are beyond 55 tiles (the inner rim monopolises)");
+            Expect("f18", rings >= Mathf.Min(4, bandRings), $"the shortlist spans {rings} of the band's 10-tile rings (max {maxD:F0} tiles)");
             // M6: every populated ring gets its quota of the cap (the 64 slots split 12/13/13/13/13 over the
             // five 10-tile rings, 70-80 included) and the total never exceeds the cap. Counting only the
             // highest ring index lets four far tiles alone pass.
@@ -1256,19 +1259,37 @@ namespace LivingWorld.Testing
                 Expect("f18", gotPerRing[i] == want,
                     $"ring {i} ({Frontier.MinTiles + 10 * i}-{Frontier.MinTiles + 10 * (i + 1)} tiles) has {bandPerRing[i]} band tiles and got {gotPerRing[i]} shortlist slots, expected {want}");
             }
-            // A band of only 60-80-tile candidates must stay choosable through the whole pipeline.
-            var farBand = new List<PlanetTile>();
-            foreach (PlanetTile t in band)
-                if (grid.ApproxDistanceInTiles(x.senderTile, t) >= 60f) farBand.Add(t);
-            if (farBand.Count == 0) SkipNote($"{T}f18: SKIP the far-only branch (no band tile beyond 60)");
-            else if (!Frontier.ChooseFromBand(x.fs, x.senderTile, surface, farBand, ruins, out PlanetTile far))
+            // A band of only 60-80-tile candidates must stay choosable through the whole pipeline. A sender on a small
+            // island has none that far out: measure from another town then, the pick only needs a starting tile.
+            PlanetTile farFrom = x.senderTile;
+            List<PlanetTile> farBand = FarBand(farFrom);
+            if (farBand.Count == 0)
+                foreach (Settlement town in Find.WorldObjects.Settlements)
+                {
+                    if (Territory.LayerOf(town.Tile) != surface) continue;
+                    List<PlanetTile> other = FarBand(town.Tile);
+                    if (other.Count <= farBand.Count) continue;
+                    farBand = other;
+                    farFrom = town.Tile;
+                    if (farBand.Count >= 200) break;
+                }
+            if (farBand.Count == 0) SkipNote($"{T}f18: SKIP the far-only branch (no band tile beyond 60 around any town)");
+            else if (!Frontier.ChooseFromBand(x.fs, farFrom, surface, farBand, ruins, out PlanetTile far))
                 problems.Add("f18: a 60-80 tile band found no choosable site");
             else
             {
-                float fd = grid.ApproxDistanceInTiles(x.senderTile, far);
+                float fd = grid.ApproxDistanceInTiles(farFrom, far);
                 Expect("f18", fd >= 60f && fd <= Frontier.MaxTiles, $"the far-only pick is {fd:F1} tiles out");
             }
             return null;
+
+            List<PlanetTile> FarBand(PlanetTile from)
+            {
+                var reach = new List<PlanetTile>(8192);
+                Territory.PassableWithin(from, Frontier.FloodSteps, reach);
+                reach.RemoveAll(t => grid.ApproxDistanceInTiles(from, t) is < 60f or > Frontier.MaxTiles);
+                return reach;
+            }
         }
 
         // ---- helpers ---------------------------------------------------------------------------------------------------

@@ -1,0 +1,287 @@
+using System;
+using System.Collections;
+using System.Reflection;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using Verse;
+using Verse.AI.Group;
+
+namespace LivingWorld
+{
+    /// <summary>
+    /// The runtime can recompile a patched method without its hook (seen 2026-12-24: one plain method, for good, with no error). For four
+    /// hooks that does lasting damage: figures discarded by the world pawn clean-up, figures reused as strangers, groups never settled, survivors
+    /// written off. Each is re-applied only on a sign that it stayed silent: the first is asked before and at the start of every clean-up pass, the second
+    /// every few minutes of game time, the third is judged by the hourly sweep, the fourth by a second witness (<see cref="Bridge.SeeExit"/>).
+    /// Those of <see cref="Past"/> do no damage, but a seed would give another history: they are asked before every person history makes.
+    /// </summary>
+    internal static class HookGuard
+    {
+        internal sealed class Hook
+        {
+            private readonly Type type, patch;
+            private readonly string method;
+            private readonly bool prefix;
+            internal int repairs;
+            /// <summary>Questions in a row that ended in an error before our turn; an answer sets it back to 0.</summary>
+            internal int failures;
+            /// <summary>An error before our turn counts as silence: the question's empty arguments are harmless only while our prefix keeps the game's method from running.</summary>
+            internal bool errorIsSilence;
+            /// <summary>The error the last question ended in (tests).</summary>
+            internal Exception lastError;
+
+            internal Hook(Type type, string method, Type patch, bool prefix = false)
+            {
+                this.type = type;
+                this.method = method;
+                this.patch = patch;
+                this.prefix = prefix;
+            }
+
+            internal string Name => type.Name + "." + method;
+            internal bool Is(Type candidate) => patch == candidate;
+            internal MethodInfo Target => AccessTools.DeclaredMethod(type, method);
+            internal MethodInfo Ours => AccessTools.DeclaredMethod(patch, prefix ? "Prefix" : "Postfix");
+
+            internal void TakeOff(Harmony harmony) => harmony.Unpatch(Target, Ours);
+
+            internal void PutOn(Harmony harmony)
+            {
+                var ours = new HarmonyMethod(Ours);
+                harmony.Patch(Target, prefix: prefix ? ours : null, postfix: prefix ? null : ours);
+            }
+        }
+
+        // A clean-up pass falls due at every multiple of this; the world pawns tick before the world components.
+        private const int CleanupInterval = 15000;
+        private const int RedressInterval = 250; // a pawn can be picked for reuse at any time, not only around a pass
+        private const int MaxRepairs = 3; // per hook and process: a repair that does not hold must not be repeated for ever
+        private const int MaxFailures = 3; // in a row, each with another pawn: one broken pawn must not end the watch
+
+        internal static readonly Hook Keep = new Hook(typeof(WorldPawnGC), "GetCriticalPawnReason", typeof(Patch_WorldPawnGC_GetCriticalPawnReason));
+        internal static readonly Hook Redress = new Hook(typeof(PawnGenerator), "IsValidCandidateToRedress", typeof(Patch_PawnGenerator_IsValidCandidateToRedress_Figures));
+        internal static readonly Hook LordGone = new Hook(typeof(LordManager), nameof(LordManager.RemoveLord), typeof(Patch_LordManager_RemoveLord));
+        internal static readonly Hook PawnLost = new Hook(typeof(Lord), nameof(Lord.Notify_PawnLost), typeof(Patch_Lord_Notify_PawnLost), prefix: true);
+
+        /// <summary>What the people of history are made by (<see cref="HistoryPeople"/>), with arguments for the question; the prefixes keep the game's method from running then.</summary>
+        internal static readonly (Hook hook, object[] args)[] Past =
+        {
+            (new Hook(typeof(PawnsFinder), "get_" + nameof(PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead), typeof(Patch_PawnsFinder_HistoryPeople)), Array.Empty<object>()),
+            (new Hook(typeof(PawnBioAndNameGenerator), nameof(PawnBioAndNameGenerator.TryGetRandomUnusedSolidName), typeof(Patch_PawnBioAndNameGenerator_HistoryPeople), prefix: true) { errorIsSilence = true }, new object[] { Gender.Male, null, false }),
+            (new Hook(typeof(PawnApparelGenerator), "ApparelWarmthNeededNow", typeof(Patch_PawnApparelGenerator_HistoryPeople), prefix: true) { errorIsSilence = true }, new object[] { null, default(PawnGenerationRequest), 0f }),
+            (new Hook(typeof(JobDriver_Scarify), nameof(JobDriver_Scarify.AvailableOnNow), typeof(Patch_JobDriver_Scarify_HistoryPeople), prefix: true) { errorIsSilence = true }, new object[] { null, null }),
+        };
+
+        /// <summary>Asks the hooks of <see cref="Past"/> and puts a silent one on again.</summary>
+        internal static void AskPast()
+        {
+            try
+            {
+                foreach ((Hook hook, object[] args) in Past) Check(hook, null, (object[])args.Clone()); // the call writes its out argument back
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("hook guard: " + e, 0x4c570d03);
+            }
+        }
+
+        /// <summary>Another game: its pawns get their own questions. The repairs stay counted for the process.</summary>
+        internal static void NewGame() => Keep.failures = Redress.failures = 0;
+
+        /// <summary>Hooks re-applied this session; a run in which none went silent keeps it at 0 (the test contract).</summary>
+        internal static int Repairs;
+
+        // Per thread: a question on the main thread must not switch the hook off for a pawn generated on another one.
+        [ThreadStatic] private static Hook asking;
+        [ThreadStatic] private static bool answered;
+
+        /// <summary>First line of the hooks that can be asked: true when only the guard asks, and then the hook has nothing else to do.</summary>
+        internal static bool Asked(Type patch)
+        {
+            if (asking == null || !asking.Is(patch)) return false; // the game's method asked about may pass another hook on its way
+            answered = true;
+            return true;
+        }
+
+        private static AccessTools.FieldRef<WorldPawnGC, IEnumerator> activePass;
+        private static bool passUnreadable;
+        private static IEnumerator passSeen;
+
+        internal static void Tick(LivingWorldComponent comp, int ticks)
+        {
+            if (exitsUnheard > 0) ExitsUnheard();
+            if (PassStarted(Find.WorldPawns.gc) || ticks % CleanupInterval == CleanupInterval - 1) AskKeep(comp);
+            if (ticks % RedressInterval == RedressInterval - 1) AskRedress(comp);
+        }
+
+        /// <summary>
+        /// The game has begun a clean-up pass since the last call. Every pawn that comes to or leaves the world cancels a running pass, and the next
+        /// one asks for all pawns again, so a hook that was fine before the first start can be gone at the last. Discards come only at a pass's end.
+        /// </summary>
+        private static bool PassStarted(WorldPawnGC gc)
+        {
+            if (passUnreadable) return false;
+            IEnumerator pass;
+            try
+            {
+                activePass ??= AccessTools.FieldRefAccess<WorldPawnGC, IEnumerator>("activeGCProcess");
+                pass = activePass(gc);
+            }
+            catch (Exception e)
+            {
+                passUnreadable = true;
+                LWLog.Warning($"hook guard: the running world pawn clean-up cannot be seen; the keep hook is asked only before a pass falls due: {e.Message}");
+                return false;
+            }
+            if (pass == passSeen) return false;
+            passSeen = pass;
+            return pass != null;
+        }
+
+        /// <summary>Asks both figure hooks about a world pawn and re-applies a silent one; false when there is no pawn to ask about.</summary>
+        internal static bool CheckFigureHooks(LivingWorldComponent comp) => AskKeep(comp) & AskRedress(comp);
+
+        private static bool AskKeep(LivingWorldComponent comp)
+        {
+            try
+            {
+                Pawn pawn = Subject(comp, Keep.failures);
+                if (pawn == null) return false;
+                WorldPawnGC gc = Find.WorldPawns.gc;
+                // A pass that began without the hook has the figures on its discard list already: it starts over.
+                if (Check(Keep, gc, pawn)) gc.CancelGCPass();
+                return true;
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("hook guard: " + e, 0x4c570d01);
+                return false;
+            }
+        }
+
+        private static bool AskRedress(LivingWorldComponent comp)
+        {
+            try
+            {
+                Pawn pawn = Subject(comp, Redress.failures);
+                if (pawn == null) return false;
+                // Another race than the pawn's: the game's method says no at its first line.
+                PawnKindDef other = pawn.def == PawnKindDefOf.Muffalo.race ? PawnKindDefOf.Colonist : PawnKindDefOf.Muffalo;
+                Check(Redress, null, pawn, new PawnGenerationRequest(other));
+                return true;
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("hook guard: " + e, 0x4c570d02);
+                return false;
+            }
+        }
+
+        /// <summary>A figure among the world pawns, or any world pawn: the hooks answer for each. Passes over the first <paramref name="skip"/>, with which the question failed.</summary>
+        private static Pawn Subject(LivingWorldComponent comp, int skip)
+        {
+            Pawn first = null;
+            foreach (Figure f in comp.figures)
+            {
+                if (f.pawn == null || f.pawn.Discarded || !Find.WorldPawns.Contains(f.pawn)) continue;
+                if (skip-- <= 0) return f.pawn;
+                first ??= f.pawn;
+            }
+            foreach (Pawn p in Find.WorldPawns.AllPawnsAlive)
+            {
+                if (p.Discarded) continue;
+                if (skip-- <= 0) return p;
+                first ??= p;
+            }
+            return first;
+        }
+
+        /// <summary>True when the hook was silent and a repair was tried.</summary>
+        private static bool Check(Hook hook, object instance, params object[] args)
+        {
+            if (hook.repairs >= MaxRepairs || hook.failures >= MaxFailures || Runs(hook, instance, args) != false) return false;
+            string outcome = Reapply(hook) ?? Runs(hook, instance, args) switch
+            {
+                true => "re-applied, it runs again",
+                false => "re-applied, but it is still silent",
+                null => "re-applied, but it could not be asked again",
+            };
+            LWLog.Warning($"SILENT HOOK {hook.Name}: our hook did not run when asked; {outcome}");
+            return true;
+        }
+
+        /// <summary>Calls the game's method and sees whether our postfix ran. An error from the game or another mod before our turn proves nothing (null); after several in a row the hook is left alone.</summary>
+        private static bool? Runs(Hook hook, object instance, object[] args)
+        {
+            answered = false;
+            asking = hook;
+            try
+            {
+                hook.Target.Invoke(instance, args);
+            }
+            catch (Exception e)
+            {
+                hook.lastError = e.InnerException ?? e;
+                if (!answered)
+                {
+                    if (hook.errorIsSilence) return false;
+                    if (++hook.failures == MaxFailures)
+                        LWLog.Warning($"hook guard: {hook.Name} could not be asked {MaxFailures} times in a row and is no longer watched: {e.InnerException ?? e}");
+                    return null;
+                }
+            }
+            finally
+            {
+                asking = null;
+            }
+            hook.failures = 0;
+            return answered;
+        }
+
+        /// <summary>Takes only this hook off and puts it on again; null when that went through.</summary>
+        private static string Reapply(Hook hook)
+        {
+            hook.repairs++;
+            Repairs++;
+            try
+            {
+                var harmony = new Harmony(LivingWorldStartup.HarmonyId);
+                hook.TakeOff(harmony);
+                hook.PutOn(harmony);
+                return null;
+            }
+            catch (Exception e)
+            {
+                return "it could not be re-applied: " + e;
+            }
+        }
+
+        private static int exitsUnheard;
+
+        /// <summary>A pawn left its group through Pawn.ExitMap and Notify_PawnLost's prefix never ran. The repair waits for the next tick: that method can still be on the stack.</summary>
+        internal static void ExitUnheard() => exitsUnheard++;
+
+        private static void ExitsUnheard()
+        {
+            int exits = exitsUnheard;
+            exitsUnheard = 0;
+            if (PawnLost.repairs >= MaxRepairs) return;
+            LWLog.Warning($"SILENT HOOK {PawnLost.Name}: {exits} pawn(s) left the map without our prefix and were counted by the second witness; {Reapply(PawnLost) ?? "re-applied"}");
+        }
+
+        /// <summary>The RemoveLord postfix ran since the last sweep.</summary>
+        internal static bool LordHeard { get; private set; }
+
+        internal static void LordRemoved() => LordHeard = true;
+
+        /// <summary>After every orphan sweep: groups we saw on a map this session left (<paramref name="unheard"/>) and RemoveLord's postfix never ran in that time.</summary>
+        internal static void AfterSweep(int unheard)
+        {
+            bool heard = LordHeard;
+            LordHeard = false;
+            if (unheard == 0 || heard || LordGone.repairs >= MaxRepairs) return;
+            LWLog.Warning($"SILENT HOOK {LordGone.Name}: {unheard} group(s) left without our postfix (hook silent, or an error during RemoveLord); {Reapply(LordGone) ?? "re-applied"}");
+        }
+    }
+}

@@ -106,7 +106,7 @@ internal sealed class FactionProfile
 
     /// <summary>The wars the Wars page lists (active plus the fifteen most recent ended), cached across builds: a fold
     /// of every war's id, state and end date rebuilds it only when those change.</summary>
-    private static LivingWorldComponent listedComp;
+    private static readonly System.WeakReference<LivingWorldComponent> listedComp = new(null);
     private static HashSet<int> listedIds;
     private static long listedSig;
 
@@ -119,13 +119,14 @@ internal sealed class FactionProfile
             sig = unchecked(sig * 31 + (w != null && w.Active ? 1 : 0));
             sig = unchecked(sig * 31 + (w == null ? 0 : w.endTicks));
         }
-        if (ReferenceEquals(listedComp, comp) && listedIds != null && listedSig == sig) return listedIds;
+        if (listedComp.TryGetTarget(out var owner) && ReferenceEquals(owner, comp) && listedIds != null && listedSig == sig) return listedIds;
         var ids = new HashSet<int>();
         foreach (War w in comp.wars)
             if (w != null && w.Active) ids.Add(w.id);
         foreach (War w in comp.wars.Where(w => w != null && w.ended).OrderByDescending(w => w.endTicks).Take(15))
             ids.Add(w.id);
-        (listedComp, listedIds, listedSig) = (comp, ids, sig);
+        listedComp.SetTarget(comp);
+        (listedIds, listedSig) = (ids, sig);
         return listedIds;
     }
 
@@ -162,7 +163,7 @@ internal sealed class FactionProfile
         {
             string role = f.RoleLabel.CapitalizeFirst();
             string visit = f.lastColonyVisitAbs > 0 && f.lastColonyVisitAbs <= SimClock.TicksAbs
-                ? ", " + "LW_Profile_Known_Visit".Translate(DateAt(f.lastColonyVisitAbs)).Resolve()
+                ? ", " + "LW_Profile_Known_Visit".Translate(GenDate.DateFullStringAt(f.lastColonyVisitAbs, Vector2.zero)).Resolve()
                 : "";
             var line = Line("LW_Profile_Known".Translate(f.name, role, visit).Resolve(), ProfileSource.Live,
                 target: ProfileTargetKind.Person, targetId: f.id);

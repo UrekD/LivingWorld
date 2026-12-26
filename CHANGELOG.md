@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org/) (minor = feature release, patch = 
 
 ## [0.8.0]
 
+Versions 0.6 and 0.7 were never released. Everything from them is part of 0.8.
+
 Living World 0.8 gives your world a past. Saves from 0.5 load as they are. Only a new world lives through thirty years of history before you arrive.
 
 ### A world with a history
@@ -56,14 +58,28 @@ Living World 0.8 gives your world a past. Saves from 0.5 load as they are. Only 
 - Pirates and other peoples hostile to everyone no longer split into wars that could never end; such a war in your save closes by itself, and the raids go on.
 - In a world with many peoples a breakaway gets its own colour: there are eight more spare colours.
 - Factions no longer send peace envoys to an enemy the game never lets them make peace with.
-- A raid that does not march across the map, such as one by drop pod, no longer brings a warlord or spends an avenger's oath.
+- A raid that never marched across the map no longer brings a warlord or spends an avenger's oath, even if the raiders arrive on foot.
 - A town that was conquered gets a warlord of its new owner once it sends a real war band.
 - Long messages at the top of the screen no longer run off the edge: they come as several short lines.
 - A prisoner you give back to their own people counts as set free: their people no longer hold a grudge for "selling them to slavers".
 - Silver that arrives by drop pod keeps away from forbidden silver on the ground.
-- A town or people with broken data, for example from another mod, no longer stops the daily life of the whole world.
+- A missing faction or a town with broken data no longer stops daily life in the rest of the world.
 - A people can no longer lose its leader for good when a visitor takes the leader's place; a people without a leader in your save gets a new one when you load.
 - Settler groups can found towns again.
+- A small raid keeps the weapons its people bring. In larger raids fewer raiders carry weapons of a later age.
+- Nobody demands tribute in a colony's first thirty days, or when your difficulty has major threats turned off.
+- Visitors whose people are at war say so, and no longer speak of "war at home" when their own town is at peace.
+- Leaving the landing site screen stops the old world's history, even if you immediately start another world.
+- When two avengers live in the same town, the one who swore to return leads their own raid.
+- Faction cards show the day visitors actually arrived at your colony, including warlords.
+- If you land after history fails, merchants no longer take orders that can never expire. Loading an affected save returns the goods to town.
+- An open faction card no longer rereads the whole chronicle every frame while the game is paused.
+- Caravans no longer bring news home after you prepare a save for removal.
+- Caravan news and faction cards no longer keep your previous world in memory when you start another game.
+- If another mod changes the world camera, the history replay can still run without moving the view.
+
+### Known issues
+- Not yet tested: a gravship colony that moves, and the restart after the Archonexus ending.
 
 ## [0.5.2] - 2026-12-22
 

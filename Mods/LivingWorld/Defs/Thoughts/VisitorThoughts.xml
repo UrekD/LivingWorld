@@ -24,7 +24,7 @@
   <ThoughtDef ParentName="LW_VisitorHomeBase">
     <defName>LW_Visitor_HomeAtWar</defName>
     <stages><li>
-      <label>war at home</label>
+      <label>my people are at war</label>
       <description>My people are at war. I worry about the ones I left behind.</description>
       <baseMoodEffect>-4</baseMoodEffect>
     </li></stages>

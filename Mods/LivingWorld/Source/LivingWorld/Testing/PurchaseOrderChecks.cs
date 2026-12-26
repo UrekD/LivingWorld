@@ -1537,6 +1537,13 @@ namespace LivingWorld.Testing
             PurchaseOrders.DailyCheck(Comp);
             Expect(PurchaseOrders.ById(o.id) == null && Near(Stock(t, textiles), before, 1e-4f), $"O13a: the daily check with the setting off left the order {(PurchaseOrders.ById(o.id) == null ? "ended" : "open")}, stock {Stock(t, textiles) - before:+0.####;-0.####;0}");
             LivingWorldMod.Stored.purchaseOrders = true;
+            try
+            {
+                Comp.historyFailed = true;
+                Expect(!PurchaseOrders.Active && PurchaseOrders.Place(m.id, textiles, o.price, map) == null
+                    && Near(Stock(t, textiles), before, 1e-4f), "O13: a failed history accepted a reservation");
+            }
+            finally { Comp.historyFailed = false; }
             Fix u = PickTown(textiles);
             if (u == null) Fixture("O13b", "no further town (without a merchant yet) whose people can make textiles");
             Figure n = u == null ? null : Merchant("O13b", u);

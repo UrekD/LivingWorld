@@ -920,11 +920,14 @@ namespace LivingWorld.Testing
             foreach (WorldParty b in x.bands.ToList()) b.Disband();
             x.bands.Clear();
 
-            HQueueRevenge(x, x.f, x.k, -1, 5);
+            Figure avenger = HWarlord(x, x.k); // only an avenger who can ride brings a feud's return
+            (avenger.nemesis, avenger.nemesisName, avenger.avenges) = (x.map.mapPawns.FreeColonists[0], "a colonist", "the fallen");
+            HQueueRevenge(x, x.f, x.k, -1, avenger.id);
             d = Dispatch(null);
             HExpect("h8", d.sent && d.band != null && d.band.originId == x.k.ID, "a feud's return did not come from K");
             foreach (WorldParty b in x.bands.ToList()) b.Disband();
             x.bands.Clear();
+            (avenger.nemesis, avenger.avenges) = (null, null);
 
             foreach (CompSettlementLife s in x.fs.settlements)
                 if (s != x.kl) s.initialized = false;

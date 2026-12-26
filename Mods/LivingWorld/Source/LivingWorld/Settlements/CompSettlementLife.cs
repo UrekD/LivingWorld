@@ -158,7 +158,7 @@ namespace LivingWorld
         {
             Faction f = s?.Faction;
             // Empire Refactored player colonies (Compat/EmpireCompat): another mod's settlement system, never LW's.
-            return f != null && !f.IsPlayer && !EmpireCompat.IsForeignManagedColony(s) && LivingWorldComponent.Instance?.CanAllocate == true && SettlementCompInjector.Ready(s.def)
+            return f?.def != null && !f.IsPlayer && !EmpireCompat.IsForeignManagedColony(s) && LivingWorldComponent.Instance?.CanAllocate == true && SettlementCompInjector.Ready(s.def)
                 && Territory.LayerOf(s.Tile)?.IsRootSurface == true && FactionState.IsSimulated(f);
         }
 

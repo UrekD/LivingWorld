@@ -17,13 +17,15 @@ public class Dialog_FactionProfile : Window
     private readonly int revision = LivingWorldMod.RemovalRevision;
     private Vector2 scroll;
     private FactionProfile profile;
+    private List<(string head, List<ProfileLine> lines)> sections;
+    private int profileStamp;
     private readonly Dictionary<(string, float, int), float> heights = new();
     private readonly Dictionary<(ProfileTargetKind, string), string> tips = new();
 
     /// <summary>The link colour as one rich-text tag (a linked line is a single wrapped label like a plain one). The
     /// runtime parser reads a hex colour only behind a '#' (RichText.TryParseColor), so the tag carries one.</summary>
     private static readonly string LinkTag = "<color=#" + ColorUtility.ToHtmlStringRGB(Widgets.NormalOptionColor) + ">";
-    private static readonly Dictionary<(string, int, int), string> richTexts = new();
+    private readonly Dictionary<(string, int, int), string> richTexts = new();
     private object tipLang;
     private bool scrollToEnd;
 
@@ -40,7 +42,7 @@ public class Dialog_FactionProfile : Window
 
     /// <summary>A line's drawn text: the linked name inside the link-colour tag, everything else verbatim; cached per
     /// (text, name span), so a repaint reuses the string like the heights.</summary>
-    internal static string DisplayOf(ProfileLine line)
+    internal string DisplayOf(ProfileLine line)
     {
         if (line.target == ProfileTargetKind.None) return line.text;
         var key = (line.text, line.nameStart, line.nameEnd);
@@ -95,7 +97,7 @@ public class Dialog_FactionProfile : Window
     private static bool ChronicleOpen => Find.WindowStack?.WindowOfType<MainTabWindow_Chronicle>() != null;
 
     /// <summary>The text a line is painted and measured with: its link only while the link leads somewhere.</summary>
-    private static string Painted(ProfileLine line) => CanFollow(line) ? DisplayOf(line) : line.text;
+    private string Painted(ProfileLine line) => CanFollow(line) ? DisplayOf(line) : line.text;
 
     public override Vector2 InitialSize => new(640f, Mathf.Min(660f, UI.screenHeight));
 
@@ -129,6 +131,20 @@ public class Dialog_FactionProfile : Window
     /// <summary>The faction whose card is open (tests assert which card a control opened).</summary>
     internal Faction Subject => faction;
 
+    // Towns update daily. Battles and visits can change between days without a chronicle entry.
+    private int ProfileStamp(LivingWorldComponent comp)
+    {
+        var stamp = new System.HashCode();
+        stamp.Add((comp.chronicle, comp.chronicle?.Revision, comp.lastDailyTick, LanguageDatabase.activeLanguage));
+        stamp.Add((comp.legends, comp.nextLegendId, comp.legends.Count, faction.leader, Find.WorldObjects.Settlements.Count));
+        foreach (War war in comp.wars)
+            if (war != null) stamp.Add((war.id, war.ended, war.endTicks, war.battles, war.score));
+        foreach (Figure figure in comp.figures)
+            if (figure != null && figure.factionId == faction.loadID)
+                stamp.Add((figure.id, figure.Alive, figure.visits, figure.lastColonyVisitAbs, figure.Renowned));
+        return stamp.ToHashCode();
+    }
+
     public override void DoWindowContents(Rect inRect)
     {
         if (!StillLive())
@@ -137,15 +153,24 @@ public class Dialog_FactionProfile : Window
             return;
         }
         LivingWorldComponent comp = LivingWorldComponent.Instance;
-        // The derived layer is cached on the log and the live layer moves with the game's ticks: a paused dialog
-        // still repaints on same-tick changes, so only the painting pass reads fresh.
-        if (profile == null || Event.current.type == EventType.Repaint) profile = FactionProfile.Build(comp, faction);
+        if (profile == null || Event.current.type == EventType.Repaint)
+        {
+            int stamp = ProfileStamp(comp);
+            if (profile == null || profileStamp != stamp)
+            {
+                profile = FactionProfile.Build(comp, faction);
+                sections = Sections(profile);
+                profileStamp = stamp;
+                richTexts.Clear();
+                heights.Clear();
+                tips.Clear();
+            }
+        }
         Text.Font = GameFont.Medium;
         Widgets.Label(new Rect(inRect.x, inRect.y, inRect.width - 30f, 32f), "LW_Profile_Title".Translate(faction.Name));
         Text.Font = GameFont.Small;
         Rect outer = new(inRect.x, inRect.y + 38f, inRect.width, inRect.height - 38f);
         float width = outer.width - 16f;
-        var sections = Sections(profile);
         float height = 0f;
         foreach (var (head, lines) in sections)
         {

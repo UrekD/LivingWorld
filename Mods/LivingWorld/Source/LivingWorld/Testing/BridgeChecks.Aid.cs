@@ -125,6 +125,24 @@ namespace LivingWorld.Testing
             try { LivingWorldComponent.RunStep("safeticks history", Fault, history: true, day: -7); }
             catch (InvalidOperationException) { stopped = true; }
             AidOk(stopped, "safeticks: a failing part of the generated history did not stop it");
+
+            var comp = LivingWorldComponent.Instance;
+            var factions = Find.FactionManager.AllFactionsListForReading;
+            var broken = new Faction { loadID = int.MaxValue - 7 };
+            Faction player = Faction.OfPlayer;
+            factions.Insert(0, broken);
+            factions.Insert(0, null);
+            try
+            {
+                comp.RebuildIndexes(seedMissing: false);
+                AidOk(comp.FactionById(broken.loadID) == null && comp.StateFor(broken) == null && comp.FactionById(player.loadID) == player,
+                    "safeticks: a missing faction or definition spoiled the index");
+            }
+            finally
+            {
+                factions.RemoveRange(0, 2);
+                comp.RebuildIndexes(seedMissing: false);
+            }
         }
 
         private static int TakeBackErrors(int errors, int first)

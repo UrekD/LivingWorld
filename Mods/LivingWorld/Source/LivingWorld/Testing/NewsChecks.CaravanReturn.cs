@@ -28,10 +28,10 @@ namespace LivingWorld.Testing
             List<Message> liveMessages = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
             List<Message> oldMessages = liveMessages.ToList();
             Action restoreDeliveries = PreserveDeliveries("caravan return");
-            FieldInfo gameField = AccessTools.Field(typeof(CaravanJourneyNews), "lastGame");
-            FieldInfo dayField = AccessTools.Field(typeof(CaravanJourneyNews), "lastMessageDay");
-            object oldGame = gameField.GetValue(null);
-            int oldDay = (int)dayField.GetValue(null);
+            int oldDay = comp.lastJourneyNewsDay;
+            foreach (Type cache in new[] { typeof(CaravanJourneyNews), typeof(FactionProfile) })
+                Expect(!AccessTools.GetDeclaredFields(cache).Any(f => f.IsStatic && (f.FieldType == typeof(Game) || f.FieldType == typeof(LivingWorldComponent))),
+                    $"{cache.Name} keeps a strong reference to an earlier game");
             var idManager = Find.UniqueIDsManager;
             FieldInfo[] idFields = AccessTools.GetDeclaredFields(typeof(UniqueIDsManager))
                 .Where(f => !f.IsStatic && f.FieldType == typeof(int)).ToArray();
@@ -40,8 +40,7 @@ namespace LivingWorld.Testing
 
             try
             {
-                gameField.SetValue(null, null);
-                dayField.SetValue(null, -1);
+                comp.lastJourneyNewsDay = -1;
                 string marker = "LW_CaravanJourneyNewsTitle".Translate().Resolve().CapitalizeFirst() + ",";
                 foreach (Message old in Find.Archive.ArchivablesListForReading.OfType<Message>()
                     .Where(m => m.text != null && m.text.StartsWith(marker, StringComparison.Ordinal)).ToList())
@@ -99,6 +98,14 @@ namespace LivingWorld.Testing
                 List<Message> beforeArrivals = liveMessages.ToList();
                 Patch_CaravanEnterMapUtility_Enter.Prefix(shortCaravan, map);
                 Expect(liveMessages.Count == beforeArrivals.Count, "caravan return: a journey shorter than five days produced a message");
+                bool prepared = comp.preparedForRemoval;
+                try
+                {
+                    comp.preparedForRemoval = true;
+                    Patch_CaravanEnterMapUtility_Enter.Prefix(first, map);
+                    Expect(!liveMessages.Except(beforeArrivals).Any(), "caravan return: a prepared save sent news");
+                }
+                finally { comp.preparedForRemoval = prepared; }
                 Patch_CaravanEnterMapUtility_Enter.Prefix(first, map);
                 Patch_CaravanEnterMapUtility_Enter.Prefix(second, map);
 
@@ -124,8 +131,7 @@ namespace LivingWorld.Testing
                 liveMessages.Clear();
                 liveMessages.AddRange(oldMessages);
                 restoreDeliveries();
-                gameField.SetValue(null, oldGame);
-                dayField.SetValue(null, oldDay);
+                comp.lastJourneyNewsDay = oldDay;
                 for (int i = 0; i < idFields.Length; i++) idFields[i].SetValue(idManager, oldIds[i]);
             }
         }

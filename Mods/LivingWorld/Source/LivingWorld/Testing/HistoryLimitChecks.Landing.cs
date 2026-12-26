@@ -92,6 +92,9 @@ internal static partial class HistoryLimitChecks
         HistoryReplayMap.CollectChanges(null, towns, changes, former);
         Expect(changes.Count == 0 && former.Count == 0, "a step with nothing before it marks towns");
 
+        Expect(!AccessTools.GetDeclaredFields(typeof(HistoryReplayMap)).Any(f => f.IsStatic
+            && f.FieldType == typeof(AccessTools.FieldRef<WorldCameraDriver, float>) && f.GetValue(null) != null),
+            "replay cleanup bound the private camera field before the first zoom");
         var side = new Vector3(0.6f, 0.8f, 0f);
         Expect((HistoryReplayMap.LookTarget(side * 100f) - side).magnitude < 1e-4f, "the view does not turn to an event off the poles");
         foreach (Vector3 pole in new[] { new Vector3(0f, 100f, 0f), new Vector3(10f, -100f, 0f) })

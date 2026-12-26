@@ -45,7 +45,7 @@
   <LW_Settings_Bounties>Bounties</LW_Settings_Bounties>
   <LW_Settings_BountiesDesc>A faction at war may put a price on a named warlord of its enemy who threatens you: kill them, or take them alive and hand them over, and it pays. A town's warlord rides out with one of its war bands at a time, and the band shows who leads it.</LW_Settings_BountiesDesc>
   <LW_Settings_WarDead>Return the war dead</LW_Settings_WarDead>
-  <LW_Settings_WarDeadDesc>When someone of another faction you know by name dies and leaves a body, their people may ask you to bring it home. Take your own caravan, ask kin at peace, or hire a visiting trader with World parties enabled. They remember the return and may offer goodwill when the death was outside your responsibility. A raid to avenge them can be called off before it sets out, and an oath sworn for them may be laid down.</LW_Settings_WarDeadDesc>
+  <LW_Settings_WarDeadDesc>When someone of another faction you know by name dies and leaves a body, their people may ask you to bring it home. Take your own caravan, ask kin at peace, or hire a visiting trader (needs "Parties on the world map"). They remember the return and may offer goodwill when the death was outside your responsibility. A raid to avenge them can be called off before it sets out, and an oath sworn for them may be laid down.</LW_Settings_WarDeadDesc>
   <LW_Settings_Dlc>Expansions</LW_Settings_Dlc>
   <LW_Settings_NeedsDlc>needs {0}</LW_Settings_NeedsDlc>
   <LW_Settings_Faiths>Faiths spread between towns</LW_Settings_Faiths>
@@ -938,7 +938,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Inspect_Ruler>Ruler: {0}; wants to {1}</LW_Inspect_Ruler>
   <LW_Inspect_Story_Sacked>home was sacked</LW_Inspect_Story_Sacked>
   <LW_Inspect_Story_Starving>hunger at home</LW_Inspect_Story_Starving>
-  <LW_Inspect_Story_War>war at home</LW_Inspect_Story_War>
+  <LW_Inspect_Story_War>their people are at war</LW_Inspect_Story_War>
   <LW_Inspect_Story_Fair>fair at home</LW_Inspect_Story_Fair>
   <LW_Inspect_Story_Thriving>home is thriving</LW_Inspect_Story_Thriving>
   <LW_Inspect_Story_KinReleased>you freed one of theirs</LW_Inspect_Story_KinReleased>

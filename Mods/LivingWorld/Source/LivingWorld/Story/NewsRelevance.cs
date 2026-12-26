@@ -41,8 +41,8 @@ namespace LivingWorld
             var distances = new List<float>();
             foreach (Settlement s in Find.WorldObjects.Settlements)
             {
-                Faction f = s.Faction;
-                if (f == null || f.IsPlayer || EmpireCompat.IsForeignManagedColony(s)) continue;
+                Faction f = s?.Faction;
+                if (f?.def == null || f.IsPlayer || EmpireCompat.IsForeignManagedColony(s)) continue;
                 owners[f.loadID] = f;
                 if (!c.HasHome) continue;
                 bool sameLayer = s.Tile.Layer == home.Layer;
@@ -61,7 +61,7 @@ namespace LivingWorld
                     if (kv.Value <= c.radius * 3f && owners[kv.Key].HostileTo(player)) c.touchFactions.Add(kv.Key);
             }
             foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
-                if (!f.IsPlayer && !f.defeated && f.HasGoodwill && f.PlayerRelationKind == FactionRelationKind.Ally) c.touchFactions.Add(f.loadID);
+                if (f?.def != null && !f.IsPlayer && !f.defeated && f.HasGoodwill && f.PlayerRelationKind == FactionRelationKind.Ally) c.touchFactions.Add(f.loadID);
             if (comp == null) return c;
             foreach (TributaryRecord r in comp.tributaries)
             {

@@ -43,6 +43,11 @@ namespace LivingWorld.Testing
                 Log.Message($"[LivingWorld:test] ages: {p.LabelShort} weapon {before} -> {p.equipment?.Primary?.def.defName ?? "none"} ({up})");
                 if (p.equipment?.Primary != null && p.equipment.Primary.def.techLevel < TechLevel.Medieval && before != "none") problems.Add("raid gear: weapon not upgraded");
             }
+            for (int ages = 1; ages <= 3; ages++)
+            {
+                if (RaidGear.Odds(4, ages) > 0f) problems.Add($"raid gear: four raiders of a people {ages} ages up swap their weapons");
+                if (RaidGear.Odds(5, ages) is not (> 0f and < 0.46f)) problems.Add($"raid gear: five raiders {ages} ages up swap with a chance of {RaidGear.Odds(5, ages)}");
+            }
             // Advance + old ways.
             FactionState big = comp.factionStates.Where(fs => fs.faction != null && !fs.faction.def.permanentEnemy && Rebellion.CanSplit(fs.faction.def) && fs.settlements.Count >= 5)
                 .OrderByDescending(fs => fs.settlements.Count).FirstOrDefault();

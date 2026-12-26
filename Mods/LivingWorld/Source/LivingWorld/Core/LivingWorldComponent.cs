@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
@@ -116,6 +117,9 @@ namespace LivingWorld
         /// <summary>The conflict set the player acknowledged (a normalized, sorted join of the conflict tokens, never a
         /// hash - string.GetHashCode differs per process); null when nothing was acknowledged yet.</summary>
         public string conflictAck;
+
+        // The archive covers reloads. This also covers a live recap culled from a full archive.
+        [Unsaved] internal int lastJourneyNewsDay = -1;
 
         // Derived indexes (not saved).
         private readonly Dictionary<int, FactionState> stateById = new Dictionary<int, FactionState>();
@@ -264,14 +268,20 @@ namespace LivingWorld
                 return;
             }
             if (TestNoSim || preparedForRemoval) return;
+            if (historyFailed)
+            {
+                // A loaded courier may need to wait for a safe place to put their cargo.
+                if (Find.TickManager.TicksGame % 250 == 0 && Couriers.Trips.Any()) Couriers.PrepareForRemoval(this);
+                return;
+            }
             if (Tuning.T != null) Roads.FlushRedraw();
             if (!LivingWorldStartup.SimulationReady) return;
             int ticks = Find.TickManager.TicksGame;
             if (!indexesBuilt)
             {
                 // Derived lists are empty after a load until rebuilt.
-                indexesBuilt = true;
                 RebuildIndexes(seedMissing: false);
+                indexesBuilt = true;
                 Feuds.RebuildHunters(this); // not saved: avengers on a map with their nemesis hunt again after a load
             }
             if (!historyDone) StartHistory(ticks);
@@ -572,9 +582,9 @@ namespace LivingWorld
             if (loadId < 0) return null;
             List<Faction> all = Find.FactionManager.AllFactionsListForReading;
             if (factionByLoadIdCount != all.Count) RebuildFactionIndex(all);
-            if (factionByLoadId.TryGetValue(loadId, out Faction hit)) return hit;
+            if (factionByLoadId.TryGetValue(loadId, out Faction hit) && hit?.def != null) return hit;
             foreach (Faction f in all)
-                if (f.loadID == loadId)
+                if (f?.def != null && f.loadID == loadId)
                 {
                     factionByLoadId[loadId] = f;
                     return f;
@@ -585,7 +595,8 @@ namespace LivingWorld
         private void RebuildFactionIndex(List<Faction> all)
         {
             factionByLoadId.Clear();
-            foreach (Faction f in all) factionByLoadId[f.loadID] = f;
+            foreach (Faction f in all)
+                if (f?.def != null) factionByLoadId[f.loadID] = f;
             factionByLoadIdCount = all.Count;
         }
 
@@ -598,12 +609,12 @@ namespace LivingWorld
 
         /// <summary>The faction's state if it has one; never creates (safe inside loops over factionStates). A detached
         /// copy sharing the loadID is not the registered faction: it gets null, and Empire Refactored's PColony never is.</summary>
-        public FactionState ExistingStateFor(Faction f) => f != null && !EmpireCompat.IsForeignFaction(f) && stateById.TryGetValue(f.loadID, out FactionState fs) && ReferenceEquals(fs.faction, f) ? fs : null;
+        public FactionState ExistingStateFor(Faction f) => f?.def != null && !EmpireCompat.IsForeignFaction(f) && stateById.TryGetValue(f.loadID, out FactionState fs) && ReferenceEquals(fs.faction, f) ? fs : null;
 
         public FactionState StateFor(Faction f)
         {
             // A foreign faction never gets a state, and a row saved by an older build for one stays unreachable.
-            if (f == null || EmpireCompat.IsForeignFaction(f)) return null;
+            if (f?.def == null || EmpireCompat.IsForeignFaction(f)) return null;
             if (stateById.TryGetValue(f.loadID, out FactionState fs)) return fs;
             // A load callback can run after LoadingVars but before FinalizeInit builds the index.
             if (!indexesBuilt && factionStates != null)
@@ -691,6 +702,18 @@ namespace LivingWorld
                 return;
             }
             if (!CanAllocate) return;
+            if (historyFailed)
+            {
+                // Older saves could take orders even though the expiry checks would never run.
+                PurchaseOrders.Notify_PreparedForRemoval(this);
+                Commissions.Notify_PreparedForRemoval(this);
+                RoadContracts.Notify_PreparedForRemoval(this);
+                Bounties.Notify_PreparedForRemoval(this);
+                Invitations.Notify_PreparedForRemoval(this);
+                Bridge.Notify_VisitsPreparedForRemoval(this);
+                if (Couriers.Trips.Any()) Couriers.PrepareForRemoval(this);
+                return;
+            }
             // An OFF load with no outstanding rows never enters the frontier code: the list is the only
             // durable frontier state, and frontier parties live and die with their rows.
             if (lw_frontierExpeditions != null) Frontier.ResolveOutstanding(this); // an OFF world loaded with outstanding expeditions resolves them now
@@ -705,7 +728,11 @@ namespace LivingWorld
             var factionsById = new Dictionary<int, Faction>();
             if (world?.factionManager?.AllFactionsListForReading is { } factions)
                 foreach (Faction f in factions)
-                    if (f != null) factionsById[f.loadID] = f;
+                {
+                    if (f?.def != null) factionsById[f.loadID] = f;
+                    else Log.WarningOnce($"[LivingWorld] Skipping faction {f?.loadID ?? -1} with missing data.", Gen.HashCombineInt(0x4c570e06, f?.loadID ?? -1));
+                }
+            factionStates.RemoveAll(fs => fs == null);
             foreach (FactionState fs in factionStates) fs.faction = factionsById.GetValueOrDefault(fs.factionId);
         }
 
@@ -720,19 +747,19 @@ namespace LivingWorld
                 fs.strength = 0f;
                 fs.population = 0f;
                 // Belt: a foreign row that slipped past the load repair stays out of the lookup index.
-                if (!EmpireCompat.IsForeignFaction(fs.faction)) stateById[fs.factionId] = fs;
+                if (fs.faction != null && !EmpireCompat.IsForeignFaction(fs.faction)) stateById[fs.factionId] = fs;
             }
             livingStates.Clear();
             foreach (FactionState fs in factionStates)
                 // Empire Refactored's PColony faction is never LW's: a state saved by an older build must not re-enter.
                 if (fs.faction != null && !fs.faction.defeated && !EmpireCompat.IsForeignFaction(fs.faction)) livingStates.Add(fs);
             foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
-                if (!EmpireCompat.IsForeignFaction(f)) StateFor(f);
+                if (f?.def != null && !EmpireCompat.IsForeignFaction(f)) StateFor(f);
             RebuildFactionIndex(Find.FactionManager.AllFactionsListForReading);
             activeSettlements.Clear();
             foreach (Settlement st in Find.WorldObjects.Settlements)
             {
-                CompSettlementLife s = st.GetComponent<CompSettlementLife>();
+                CompSettlementLife s = st?.GetComponent<CompSettlementLife>();
                 if (s == null || !CompSettlementLife.IsSimulatable(st)) continue;
                 if (!s.initialized)
                 {

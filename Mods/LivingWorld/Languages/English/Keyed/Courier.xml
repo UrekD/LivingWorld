@@ -13,7 +13,7 @@
   <LW_Courier_Risk>Bandit camps may turn them back or take the body. They may arrive late.</LW_Courier_Risk>
   <LW_Courier_RiskNoCamps>Delays may make them arrive late.</LW_Courier_RiskNoCamps>
   <LW_Courier_Credit>Bringing the body yourself earns the most goodwill, and the best name in their home town, where either applies. If the family fetches it, you get 70% of that; with a hired courier, 40%. If it arrives too late, you get neither.</LW_Courier_Credit>
-  <LW_Courier_NoGoodwill>You gain no goodwill for this return.</LW_Courier_NoGoodwill>
+  <LW_Courier_NoGoodwill>Here you gain no goodwill, whoever brings the body.</LW_Courier_NoGoodwill>
   <LW_Courier_NoFame>This town is not where the dead came from, so your name there stays as it is.</LW_Courier_NoFame>
   <LW_Courier_KinQuote>Ask two people from {TOWN} to fetch {NAME} for free? They estimate {OUT} days here and {BACK} days back. {LEFT} left. Fighting or delays may stop them.</LW_Courier_KinQuote>
   <LW_Courier_KinConfirm>Ask for collection</LW_Courier_KinConfirm>
@@ -29,7 +29,7 @@
   <LW_Courier_NoSilver>Loading requires {FEE} silver. The colony has {HAVE} available.</LW_Courier_NoSilver>
   <LW_Courier_NoPath>No route was found for this collection.</LW_Courier_NoPath>
   <LW_Courier_NoTime>The travel estimate exceeds the time left.</LW_Courier_NoTime>
-  <LW_Courier_Off>Collection needs Figures, Return the war dead and World parties enabled.</LW_Courier_Off>
+  <LW_Courier_Off>Collection needs the settings "Notable people", "Return the war dead" and "Parties on the world map".</LW_Courier_Off>
   <LW_Courier_Cap>No world party slot is available for this trip.</LW_Courier_Cap>
   <LW_Courier_Retry>Let time advance, then retry on the body.</LW_Courier_Retry>
   <LW_Courier_RetryLabel>Retry collection</LW_Courier_RetryLabel>

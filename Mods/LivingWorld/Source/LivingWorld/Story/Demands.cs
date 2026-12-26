@@ -61,8 +61,12 @@ namespace LivingWorld
             Map home = Neighbourhood.Home;
             if (home == null) return;
             if (comp.warRequests.Count == 0 && now - comp.lastWarRequestTick > GenDate.TicksPerDay * 15 && Rand.Chance(0.15f)) TryWarRequest(comp, home, now);
-            if (now - comp.lastTributeTick > GenDate.TicksPerDay * 30 && Rand.Chance(0.06f)) TryTributeDemand(comp, home, now);
+            if (TributeDue(comp, now) && Rand.Chance(0.06f)) TryTributeDemand(comp, home, now);
         }
+
+        /// <summary>Thirty days between two demands, and as many after the landing: a young colony could not pay. None where the difficulty sends no raid to back it up.</summary>
+        internal static bool TributeDue(LivingWorldComponent comp, int now) =>
+            Find.Storyteller.difficulty.allowBigThreats && now - Mathf.Max(comp.lastTributeTick, 0) > GenDate.TicksPerDay * 30;
 
         internal static bool Requested(LivingWorldComponent comp, int targetId)
         {

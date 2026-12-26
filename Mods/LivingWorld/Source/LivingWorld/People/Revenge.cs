@@ -48,7 +48,7 @@ namespace LivingWorld
         public const int MaxPending = 2;
         public const float PointsFactor = 1.1f;
 
-        internal static bool Live => LivingWorldComponent.Instance is { CanAllocate: true, preparedForRemoval: false }
+        internal static bool Live => LivingWorldComponent.Instance is { CanAllocate: true, preparedForRemoval: false, historyFailed: false }
             && !LivingWorldMod.PreparingForRemoval;
 
         private static bool Tagged(QueuedIncident q) => q?.FiringIncident?.def == IncidentDefOf.RaidEnemy
@@ -219,10 +219,10 @@ namespace LivingWorld
             return q;
         }
 
-        /// <summary>Vanilla ran a storyteller raid itself (no war band took it): a vendetta's entry is spent with it, a feud's return only if it brought the avenger.</summary>
+        /// <summary>Vanilla ran a storyteller raid itself (no war band took it): it cannot have brought the avenger.</summary>
         public static void Notify_RaidFiredByVanilla(IncidentParms parms, Faction asked)
         {
-            if (parms.questTag == QuestTag && asked != null && TakeQueued(asked) is PendingRevenge r) SettleReturn(r.figureId, parms.target as Map);
+            if (parms.questTag == QuestTag && asked != null && TakeQueued(asked) is PendingRevenge r) SettleReturn(r.figureId, null);
         }
 
         /// <summary>The queued vendetta's band set out. A feud's return is marked on its raid until it is settled (<see cref="TakeReturn"/>); one that left without the avenger is given back at once.</summary>

@@ -718,7 +718,7 @@ namespace LivingWorld.Testing
                     "a known-people line lost its link target or source");
                 Expect(p.People.Select(l => l.targetId).SequenceEqual(new[] { Id0 + 911, Id0 + 910, Id0 + 912, Id0 + 913 }),
                     "a known-people line points at another figure");
-                string visit = ", " + "LW_Profile_Known_Visit".Translate(FactionProfile.DateAt(At(99.5f))).Resolve();
+                string visit = ", " + "LW_Profile_Known_Visit".Translate(GenDate.DateFullStringAt(newTrader.lastColonyVisitAbs, Vector2.zero)).Resolve();
                 Expect(p.People[0].text == "LW_Profile_Known".Translate("New Trader", newTrader.RoleLabel.CapitalizeFirst(), visit).Resolve(),
                     $"a visited figure reads '{p.People[0].text}'");
                 Expect(p.People[2].text == "LW_Profile_Known".Translate("Famous One", famous.RoleLabel.CapitalizeFirst(), "").Resolve(),
@@ -824,7 +824,7 @@ namespace LivingWorld.Testing
             PaintDialog(stale);
             string warAfter = string.Join("\n", stale.Shown.Wars.Select(l => l.text));
             Expect(warAfter != warBefore && warAfter.Contains("favours " + b.Name), $"a same-tick battle did not reach a repaint of the open card: '{warBefore}' -- '{warAfter}'");
-            // A warmed card rebuilds on the painting pass only: layout, input and mouseover passes reuse the model.
+            // A warmed card reuses the same model across input and unchanged painting passes.
             var warmed = new Dialog_FactionProfile(s);
             PaintDialog(warmed);
             int built = FactionProfile.Builds;
@@ -842,7 +842,10 @@ namespace LivingWorld.Testing
                 Expect(FactionProfile.Builds == built, $"a non-painting pass rebuilt the card ({FactionProfile.Builds - built} builds for 6 passes)");
                 Event.current = new Event { type = EventType.Repaint, mousePosition = new Vector2(-1f, -1f) };
                 warmed.DoWindowContents(warmed.windowRect.ContractedBy(Window.StandardMargin).AtZero());
-                Expect(FactionProfile.Builds == built + 1, $"the painting pass did not rebuild the card ({FactionProfile.Builds - built} builds)");
+                Expect(FactionProfile.Builds == built, $"an unchanged repaint rebuilt the card ({FactionProfile.Builds - built} builds)");
+                comp.chronicle.Revision++;
+                warmed.DoWindowContents(warmed.windowRect.ContractedBy(Window.StandardMargin).AtZero());
+                Expect(FactionProfile.Builds == built + 1, "a new chronicle revision did not refresh the open card");
             }
             finally { (Event.current, stack2.currentlyDrawnWindow, warmed.windowRect) = saved2; }
         }

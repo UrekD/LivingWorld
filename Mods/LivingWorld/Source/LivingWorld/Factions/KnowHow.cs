@@ -434,6 +434,10 @@ namespace LivingWorld
             return list;
         }
 
+        /// <summary>The chance that a raider carries a weapon of what their people know instead of what their kind brings. The raid's points do not pay for it,
+        /// and after 30 years of history old peoples are two ages up on landing day: a small raid comes as it is.</summary>
+        internal static float Odds(int fighters, int agesUp) => fighters < 5 ? 0f : 0.15f * agesUp;
+
         public static void Notify_RaidLordMade(Verse.AI.Group.Lord lord)
         {
             FactionState fs = LivingWorldComponent.Instance?.StateFor(lord.faction);
@@ -441,8 +445,10 @@ namespace LivingWorld
             if (fs == null || bonus <= 0) return;
             TechLevel tech = KnowHow.Effective(lord.faction);
             int upgraded = 0;
+            float odds = Odds(lord.ownedPawns.Count(p => p.RaceProps.Humanlike), bonus);
+            if (odds <= 0f) return;
             foreach (Pawn p in lord.ownedPawns)
-                if (p.RaceProps.Humanlike && Rand.Chance(0.35f * bonus) && Upgrade(p, tech)) upgraded++;
+                if (p.RaceProps.Humanlike && Rand.Chance(odds) && Upgrade(p, tech)) upgraded++;
             if (upgraded > 0 && Testing.AutoTest.Active) LWLog.Message($"[raid gear] {lord.faction.Name}: {upgraded} raiders carry {tech.ToStringHuman()} weapons");
         }
 

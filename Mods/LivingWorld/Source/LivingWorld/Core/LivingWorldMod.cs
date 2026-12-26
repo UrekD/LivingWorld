@@ -393,7 +393,7 @@ namespace LivingWorld
         public static LivingWorldSettings Settings => GameplayDisabled ? Off : stored;
 
         private static bool GameplayDisabled =>
-            Current.ProgramState != ProgramState.Entry && LivingWorldComponent.Instance is { } c && c.world == Find.World && (c.preparedForRemoval || !c.CanAllocate);
+            Current.ProgramState != ProgramState.Entry && LivingWorldComponent.Instance is { } c && c.world == Find.World && (c.preparedForRemoval || c.historyFailed || !c.CanAllocate);
 
         public LivingWorldMod(ModContentPack content) : base(content)
         {

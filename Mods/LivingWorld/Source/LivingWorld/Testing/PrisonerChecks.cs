@@ -1127,12 +1127,24 @@ namespace LivingWorld.Testing
                     if (!came || led) problems.Add($"{check} a raid below the fighter bar: came={came}, led by the avenger={led}");
                     GivenBack("a raid with too few fighters");
                 });
-                OnTheRoad("led", band =>
+                // An earlier avenger at this town is still sworn but has spent both returns.
+                Figure earlier = WarbandChecks.FixtureWarlord(town);
+                try
                 {
-                    (bool came, bool led) = Arrive(band, 1);
-                    if (!came || !led) problems.Add($"{check} a raid at the bar: came={came}, led by the avenger={led}");
-                    Spent("a raid the avenger led was not counted");
-                });
+                    if (earlier?.Available != true) { problems.Add($"{check} no second free avenger"); return; }
+                    earlier.nemesis = slayer;
+                    earlier.avenges = "another loss";
+                    earlier.feudReturns = Feuds.MaxReturns;
+                    comp.figures.Remove(earlier);
+                    comp.figures.Insert(0, earlier);
+                    OnTheRoad("two avengers", band =>
+                    {
+                        (bool came, bool led) = Arrive(band, 1);
+                        if (!came || !led) problems.Add($"{check} a raid at the bar: came={came}, led by the queued avenger={led}");
+                        Spent("a raid the avenger led was not counted");
+                    });
+                }
+                finally { WarbandChecks.DropWarlord(comp, earlier); }
 
                 // Another town sent the band: the avenger is not with it, so the return is free at once.
                 WorldParty other = Send(used.ID);

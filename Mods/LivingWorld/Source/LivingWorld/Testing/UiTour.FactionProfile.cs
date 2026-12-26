@@ -317,7 +317,7 @@ namespace LivingWorld.Testing
                         foreach (ProfileLine line in lines)
                         {
                             if (line.target == ProfileTargetKind.None) continue;
-                            string display = Dialog_FactionProfile.DisplayOf(line);
+                            string display = profileWindow.DisplayOf(line);
                             if (!LinkColourOf(display, out Color link))
                                 throw new InvalidOperationException("a linked line is not drawn in the link colour: '" + line.text + "' -> '" + display + "'");
                             Color want = Widgets.NormalOptionColor;

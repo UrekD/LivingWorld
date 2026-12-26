@@ -232,6 +232,12 @@ namespace LivingWorld.Testing
             Chain = Stage.RegenBack;
             Clock.Restart();
             AccessTools.Method(typeof(Page), "DoBack").Invoke(SitePage, null);
+            if (started == 2 && (WorldHistory.Running || SimClock.InHistory || SimClock.LandingBase != null || LandingHistory.Hooked
+                || preRegenWindow?.IsOpen == true))
+            {
+                Fail("regen: Back left the unfinished history, its clock or its window active before regeneration");
+                return;
+            }
             LWLog.Message($"[LivingWorld:prelanding] regen: going back from the site page (history {started}, {(WorldHistory.Running ? "running" : "done")}, day {WorldHistory.ProgressDays}, window {(preRegenWindow != null ? "open" : "none")})");
         }
 

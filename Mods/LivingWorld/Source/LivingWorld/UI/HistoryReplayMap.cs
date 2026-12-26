@@ -29,7 +29,6 @@ namespace LivingWorld
         private static readonly Dictionary<int, TownChange> changes = new Dictionary<int, TownChange>(); // by surface tile
         private static readonly Dictionary<int, TerritorySource> formerTowns = new Dictionary<int, TerritorySource>(); // fallen or taken, as they were
 
-        private static readonly AccessTools.FieldRef<WorldCameraDriver, float> desiredAltitude = AccessTools.FieldRefAccess<WorldCameraDriver, float>("desiredAltitude");
         private static bool following = true, turnAsked, turning, approached;
         private static Vector3? lastLook; // where the view was left at the last draw
         private static PlanetTile lastSelected = PlanetTile.Invalid;
@@ -208,8 +207,19 @@ namespace LivingWorld
                 if (!approached) // once: from then on the height is the player's
                 {
                     approached = true;
-                    ref float altitude = ref desiredAltitude(driver);
-                    altitude = Mathf.Min(altitude, ViewAltitude);
+                    try
+                    {
+                        // Only the first zoom needs this private field. World construction also calls Clear.
+                        var desiredAltitude = AccessTools.FieldRefAccess<WorldCameraDriver, float>("desiredAltitude");
+                        ref float altitude = ref desiredAltitude(driver);
+                        altitude = Mathf.Min(altitude, ViewAltitude);
+                    }
+                    catch (System.Exception e)
+                    {
+                        following = false;
+                        LWLog.Warning($"Replay camera follow disabled ({e.GetBaseException().Message})");
+                        return;
+                    }
                 }
                 var middle = new Rect(UI.screenWidth * 0.2f, UI.screenHeight * 0.25f, UI.screenWidth * 0.32f, UI.screenHeight * 0.45f); // clear of the panel
                 turning = !OnScreen(surface, tile, out Vector2 at) || !middle.Contains(at);

@@ -110,7 +110,7 @@ namespace LivingWorld.Testing
         /// <summary>Sends a band of exactly the given fighters (all humanlike) worth the given points from the given town;
         /// returns crowns, the warlord that rode and the failure reason, then undoes everything.</summary>
         private static int SendBand(LivingWorldComponent comp, Settlement home, int fighters, float points, int seed,
-            out Figure led, out string failed, PawnKindDef kind = null)
+            out Figure led, out string failed, PawnKindDef kind = null, bool marched = true)
         {
             led = null;
             failed = null;
@@ -136,10 +136,10 @@ namespace LivingWorld.Testing
                 return -1;
             }
             Lord lord = LordMaker.MakeNewLord(f, new LordJob_DefendPoint(map.Center), map, pawns);
-            // points=1 marks the tiny case so the measurement census (which filters points=1) never counts it; no party id,
-            // so the band arrives on its own instead of as a dispatched raid carrying a rider.
+            // Only dispatched bands have a party and can carry a rider.
             var ctx = new IncidentContext { id = comp.NextId(), kind = ContextKind.Raid, originId = home.ID,
-                originName = home.Label, factionId = f.loadID, partyId = -1, points = points };
+                originName = home.Label, factionId = f.loadID, partyId = marched ? comp.NextId() : -1, points = points,
+                lw_figureId = marched ? Figures.RaidLeader(home.ID, f.loadID)?.id ?? -1 : -1 };
             HashSet<int> before = comp.figures.Where(x => x.role == FigureRole.Warlord && x.homeId == home.ID).Select(x => x.id).ToHashSet();
             int crowns;
             try
@@ -195,7 +195,7 @@ namespace LivingWorld.Testing
         }
         /// <summary>A free warlord of <paramref name="home"/>, as a town that already has one (of <paramref name="people"/>, its owner by
         /// default); null when none could be made.</summary>
-        private static Figure FixtureWarlord(Settlement home, Faction people = null)
+        internal static Figure FixtureWarlord(Settlement home, Faction people = null)
         {
             people ??= home.Faction;
             Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(people.RandomPawnKind(), people,
@@ -207,7 +207,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>The fixture warlord goes (the figure and their pawn).</summary>
-        private static void DropWarlord(LivingWorldComponent comp, Figure warlord)
+        internal static void DropWarlord(LivingWorldComponent comp, Figure warlord)
         {
             if (warlord == null) return;
             comp.figures.Remove(warlord);
@@ -241,6 +241,8 @@ namespace LivingWorld.Testing
                     }
                     SendBand(comp, home, fighters, points, seed, out Figure led, out string failed);
                     if (failed != null) { yield return $"warband-ride: {failed}"; yield break; }
+                    if (led != null && led.lastColonyVisitAbs != SimClock.TicksAbs)
+                        yield return "warband-ride: the warlord's visit was not dated on arrival";
                     if (led != null && !expectLed)
                         yield return $"warband-ride: a {fighters}-fighter band of {home.Label} was led by its warlord {warlord.name}";
                     else if (led == null && expectLed)
@@ -346,8 +348,9 @@ namespace LivingWorld.Testing
             if (fixture == null) yield break;
             CompSettlementLife life = fixture.life;
             Settlement home = life.Settlement;
-            foreach ((PawnKindDef kind, bool expectLed, int seed) in new[]
-                     { (PawnKindDefOf.Colonist, false, 4113), (PawnKindDefOf.AncientSoldier, true, 4114) })
+            foreach ((PawnKindDef kind, bool marched, bool expectLed, int seed) in new[]
+                     { (PawnKindDefOf.Colonist, true, false, 4113), (PawnKindDefOf.AncientSoldier, true, true, 4114),
+                       (PawnKindDefOf.AncientSoldier, false, false, 4114) })
             {
                 Figure warlord = FixtureWarlord(home);
                 try
@@ -357,12 +360,12 @@ namespace LivingWorld.Testing
                         yield return $"zero-point-power: no free warlord could be made for {home.Label}";
                         yield break;
                     }
-                    SendBand(comp, home, 6, 0f, seed, out Figure led, out string failed, kind);
+                    SendBand(comp, home, 6, 0f, seed, out Figure led, out string failed, kind, marched);
                     if (failed != null) { yield return $"zero-point-power: {failed}"; yield break; }
                     if (expectLed && led == null)
                         yield return $"zero-point-power: six {kind.defName} fighters (over {Tuning.T.warlordMinPoints:F0} power) arrived without its warlord {warlord.name}";
                     else if (!expectLed && led != null)
-                        yield return $"zero-point-power: six weak {kind.defName} fighters (below {Tuning.T.warlordMinPoints:F0} power) were led by {warlord.name}";
+                        yield return $"zero-point-power: six {kind.defName} fighters (marched={marched}) were led by {warlord.name}";
                     else
                         Log.Message($"[LivingWorld:test] zero-point-power: six {kind.defName} fighters {(expectLed ? "were led by " + led.name : "arrived without a warlord")} (good)");
                 }

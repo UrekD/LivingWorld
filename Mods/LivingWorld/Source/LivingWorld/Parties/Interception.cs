@@ -181,6 +181,7 @@ namespace LivingWorld
         {
             LastContext = ctx;
             int avengerId = Revenge.TakeReturn(p.deferredParms);
+            if (ctx != null) ctx.avengerId = avengerId;
             p.deferredParms = null;
             StatEncounters++;
             p.Disband();

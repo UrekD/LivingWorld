@@ -192,8 +192,14 @@ namespace LivingWorld
 
         /// <summary>Who leads the raids of the town's present owner: a sworn avenger free to ride comes before the town's own warlord,
         /// and one left from another owner does not count.</summary>
-        internal static Figure RaidLeader(int homeId, int factionId)
+        internal static Figure RaidLeader(int homeId, int factionId, int avengerId = -1, int partyId = -1)
         {
+            if (avengerId >= 0)
+            {
+                Figure a = ById(avengerId);
+                return a is { role: FigureRole.Warlord, FeudOpen: true } && a.homeId == homeId && a.factionId == factionId
+                    && a.Available && !Riders.RidesElsewhere(a, partyId) ? a : null;
+            }
             foreach (Figure f in List)
                 if (f.homeId == homeId && f.role == FigureRole.Warlord && f.factionId == factionId && f.FeudOpen && f.Available && !Riders.Riding(f)) return f;
             return FindFor(homeId, FigureRole.Warlord, factionId);
@@ -287,7 +293,7 @@ namespace LivingWorld
             if (!LivingWorldMod.Settings.figures || ctx.originId < 0) return;
             if (LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return;
             if (ctx.kind == ContextKind.Trade) MerchantArrived(lord, home);
-            else if (ctx.kind == ContextKind.Raid) WarbandArrived(lord, home, ctx);
+            else if (ctx.kind == ContextKind.Raid && ctx.partyId >= 0) WarbandArrived(lord, home, ctx);
             // Hospitality sets up its guests itself: only vanilla visitor groups get recurring travellers.
             else if (ctx.kind == ContextKind.Visit && !suppressVisitFigures && lord.LordJob is LordJob_VisitColony && !RulerVisits(lord, home) && !FreedReturns(lord, home) && !Kin.Visits(lord, home)) TravellerArrived(lord, home);
         }
@@ -348,7 +354,10 @@ namespace LivingWorld
         private static void WarbandArrived(Lord lord, Settlement home, IncidentContext ctx)
         {
             Figure rider = Riders.RiderOf(ctx);
-            Figure f = rider ?? RaidLeader(home.ID, lord.faction?.loadID ?? -1);
+            Figure f = ctx.avengerId >= 0
+                ? RaidLeader(home.ID, lord.faction?.loadID ?? -1, ctx.avengerId, ctx.partyId)
+                : rider ?? RaidLeader(home.ID, lord.faction?.loadID ?? -1);
+            if (ctx.avengerId >= 0 && f == null) return;
             if (rider == null && f != null && Riders.Active && (ctx.partyId >= 0 || Riders.RidesElsewhere(f, -1))) return; // a warlord on the road with a band is that band's: nobody else's swap
             // The raid letter already said that the faction's own leader is with the raiders: they stay and fight, and the place is another
             // raider's. Only a band without anyone else gives up its leader.
@@ -363,7 +372,7 @@ namespace LivingWorld
                 }
             strongest ??= leader;
             // Only a real war party gets a figure: a band below the bar neither crowns a first warlord nor brings the town's own.
-            // A raid the bridge did not send has no points (0): it crowns nobody new, and brings the town's own only when its people are worth as much.
+            // A marching group without a points estimate can bring an existing warlord on its fighters' power.
             float points = ctx.points == 0f && f != null ? Bridge.GroupPower(lord, ctx) : ctx.points;
             bool pointsShort = points < Tuning.T.warlordMinPoints;
             if (strongest == null || fighters < Tuning.T.warlordMinFighters || pointsShort)
@@ -377,12 +386,17 @@ namespace LivingWorld
                 if (home.Faction != lord.faction) return; // the town fell while its band was on the road: it is not theirs to lead
                 f = Register(strongest, FigureRole.Warlord, home);
                 if (WarlordCensus) { StatWarlordArrivals++; if (f != null) StatWarlordCrowns++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=False crowned={(f != null ? "yes" : "no")}"); }
-                if (f != null) f.visits = 1;
+                if (f != null)
+                {
+                    f.visits = 1;
+                    RecordColonyVisit(f, lord);
+                }
                 return;
             }
             if (WarlordCensus) { StatWarlordArrivals++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=True crowned=no"); }
             if (!f.Available || !Swap(lord, strongest, f.pawn, asTrader: false)) return;
             f.visits++;
+            RecordColonyVisit(f, lord);
             Careers.Notify_Led(f);
             if (rider != null) Riders.StatSwapped++;
             bool told = Bounties.Notify_TargetOnMap(f, lord.Map);

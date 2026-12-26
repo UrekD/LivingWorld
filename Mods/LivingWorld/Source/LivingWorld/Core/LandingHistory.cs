@@ -13,13 +13,15 @@ namespace LivingWorld
 
         /// <summary>The component the hook started history for: the gate only touches a world the hook owns.</summary>
         private static LivingWorldComponent hookedComp;
+        private static Page_SelectStartingSite owner;
+        private static int previousStartTick;
 
         [HarmonyPostfix, HarmonyPatch(typeof(Page_SelectStartingSite), nameof(Page_SelectStartingSite.PostOpen))]
-        private static void SitePagePostOpen()
+        private static void SitePagePostOpen(Page_SelectStartingSite __instance)
         {
             try
             {
-                StartIfGuardsPass();
+                StartIfGuardsPass(__instance);
             }
             catch (System.Exception e)
             {
@@ -63,7 +65,16 @@ namespace LivingWorld
             if (Find.WindowStack.WindowOfType<Dialog_HistoryFailed>() == null) Find.WindowStack.Add(new Dialog_HistoryFailed(__instance, comp));
         }
 
-        private static void StartIfGuardsPass()
+        [HarmonyPostfix, HarmonyPatch(typeof(Page_SelectStartingSite), nameof(Page_SelectStartingSite.PostClose))]
+        private static void SitePagePostClose(Page_SelectStartingSite __instance)
+        {
+            if (!ReferenceEquals(owner, __instance) || !Hooked || !WorldHistory.Running) return;
+            WorldHistory.ResetAbandoned();
+            SimClock.LeaveLandingBase(0);
+            Find.TickManager.gameStartAbsTick = previousStartTick;
+        }
+
+        private static void StartIfGuardsPass(Page_SelectStartingSite page)
         {
             if (LivingWorldMod.PreparingForRemoval) return;
             if (LivingWorldComponent.TestNoSim) return;
@@ -80,6 +91,7 @@ namespace LivingWorld
             // The page has just picked a random tile, and the game's clock follows it. The history runs on a clock of its own, so the
             // past of a seed is the same whatever tile was picked; LandingSettle dates it from the landing. The engine's own start
             // tick gets that clock too (readers of TickManager.TicksAbs); the landing sets it again for the chosen tile.
+            previousStartTick = Find.TickManager.gameStartAbsTick;
             SimClock.HoldLandingBase();
             Find.TickManager.gameStartAbsTick = SimClock.LandingBaseTicksAbs;
             int requested = LivingWorldMod.Settings.historyYears;
@@ -89,6 +101,7 @@ namespace LivingWorld
                 SuppressOpaqueWindow = HistoryTimeLapse.EffectiveMode != HistoryTimeLapseMode.Off;
                 // Own the run before either driver starts: the synchronous driver notifies the layer during the call.
                 hookedComp = comp;
+                owner = page;
                 started = comp.StartHistoryForLanding();
             }
             finally
@@ -97,7 +110,7 @@ namespace LivingWorld
             }
             if (!started)
             {
-                hookedComp = null; // the start was refused: the gate must never touch another flow
+                ClearHook(); // the start was refused: the gate must never touch another flow
                 SimClock.LeaveLandingBase(0);
                 LWLog.Message($"[LivingWorld:prelanding] the history ({requested} years requested) did not start on the site page");
                 return;
@@ -111,7 +124,11 @@ namespace LivingWorld
             && ReferenceEquals(hookedComp.world, Find.World);
 
         /// <summary>Drops the hook: a later flow is never gated by it.</summary>
-        internal static void ClearHook() => hookedComp = null;
+        internal static void ClearHook()
+        {
+            hookedComp = null;
+            owner = null;
+        }
 
         /// <summary>Test: establishes the ownership the site-page hook establishes before the driver starts.</summary>
         internal static void TestEstablishHook(LivingWorldComponent comp) => hookedComp = comp;

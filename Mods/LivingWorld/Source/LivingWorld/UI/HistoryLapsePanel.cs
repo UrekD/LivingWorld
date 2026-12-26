@@ -42,8 +42,6 @@ namespace LivingWorld
 
         public override void DoWindowContents(Rect inRect)
         {
-            if (Current.ProgramState == ProgramState.Entry && Find.WindowStack.WindowOfType<Page>() == null)
-                WorldHistory.ResetAbandoned(); // back at the main menu: no page is left to land from
             if (Current.Game == null || !WorldHistory.Running)
             {
                 Close(false);

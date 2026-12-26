@@ -14,24 +14,21 @@ namespace LivingWorld
         private const int MinJourneyDays = 5;
         private const int MaxEntries = 2;
 
-        // The archive survives a reload; the session cache also covers a live message culled from a full archive.
-        private static Game lastGame;
-        private static int lastMessageDay = -1;
-
         private static string Title => "LW_CaravanJourneyNewsTitle".Translate().Resolve();
 
         internal static void Arrived(Caravan caravan, Map map)
         {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (LivingWorldMod.PreparingForRemoval || comp is not { preparedForRemoval: false } || comp.world != Find.World) return;
             if (SimClock.InHistory || caravan == null || map == null || !caravan.IsPlayerControlled || !map.IsPlayerHome
                 || caravan.creationGameTicks == -1) return; // -1: never set
             int nowGame = Find.TickManager.TicksGame;
             long elapsed = (long)nowGame - caravan.creationGameTicks;
-            if (elapsed < (long)MinJourneyDays * GenDate.TicksPerDay || AlreadySentToday(nowGame)) return;
+            if (elapsed < (long)MinJourneyDays * GenDate.TicksPerDay || AlreadySentToday(comp, nowGame)) return;
 
             long nowAbs = SimClock.TicksAbs;
             long startedAbs = nowAbs - elapsed;
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp?.chronicle?.entries == null) return;
+            if (comp.chronicle?.entries == null) return;
             List<ChronicleEntry> news = Select(comp.chronicle, map, startedAbs, nowAbs);
             if (news.Count == 0) return;
 
@@ -39,7 +36,7 @@ namespace LivingWorld
             foreach (ChronicleEntry entry in news)
                 MessageLines.Send(Title + ", " + "LW_CaravanJourneyNewsEntry".Translate(entry.DateString.Named("DATE"), Roots.Display(entry).Named("EVENT")).Resolve(),
                     new LookTargets(entry.Target), MessageTypeDefOf.SilentInput, historical: true);
-            lastMessageDay = GenDate.DaysPassedAt(nowGame);
+            comp.lastJourneyNewsDay = GenDate.DaysPassedAt(nowGame);
         }
 
         private static List<ChronicleEntry> Select(ChronicleLog log, Map map, long startedAbs, long nowAbs)
@@ -86,15 +83,10 @@ namespace LivingWorld
             return false;
         }
 
-        private static bool AlreadySentToday(int nowGame)
+        private static bool AlreadySentToday(LivingWorldComponent comp, int nowGame)
         {
-            if (!ReferenceEquals(lastGame, Current.Game))
-            {
-                lastGame = Current.Game;
-                lastMessageDay = -1;
-            }
             int today = GenDate.DaysPassedAt(nowGame);
-            if (lastMessageDay == today) return true;
+            if (comp.lastJourneyNewsDay == today) return true;
             if (Find.Archive == null) return false;
             string marker = Title.CapitalizeFirst() + ",";
             foreach (IArchivable archivable in Find.Archive.ArchivablesListForReading)

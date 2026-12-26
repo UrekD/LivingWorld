@@ -219,7 +219,7 @@ namespace LivingWorld.Testing
                 Pawn drawn = band[0];
                 f.leader = drawn; // as when vanilla draws the leader for the raid's chief
                 Figures.Notify_GroupArrived(lord, new IncidentContext { id = comp.NextId(), kind = ContextKind.Raid, originId = home.ID,
-                    originName = home.Label, factionId = f.loadID, partyId = -1, points = Tuning.T.warlordMinPoints });
+                    originName = home.Label, factionId = f.loadID, partyId = comp.NextId(), lw_figureId = figure.id, points = Tuning.T.warlordMinPoints });
                 if (!warlord.Spawned || warlord.GetLord() != lord) bad.Add("leader fights on: the warlord did not come along");
                 if (!drawn.Spawned || drawn.GetLord() != lord) bad.Add($"leader fights on: the leader of {f.Name} left the raid that was announced with them");
                 if (lord.ownedPawns.Count != band.Count || lord.numPawnsEverGained != band.Count)

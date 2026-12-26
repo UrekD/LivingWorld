@@ -303,7 +303,7 @@ namespace LivingWorld
 
         /// <summary>A colony: a player settlement on the surface whose map is a home.</summary>
         private static bool IsPlayerHome(Settlement s, PlanetLayer surface) =>
-            !s.Destroyed && s.Faction != null && s.Faction.IsPlayer && OnSurface(s.Tile, surface) && s.HasMap && s.Map.IsPlayerHome;
+            s != null && !s.Destroyed && s.Faction?.def != null && s.Faction.IsPlayer && OnSurface(s.Tile, surface) && s.HasMap && s.Map.IsPlayerHome;
 
         private static int PlayerReach(LivingWorldComponent comp) => comp == null ? 1 : 1 + Legends.Tier(Legends.Renown(comp));
 
@@ -422,7 +422,7 @@ namespace LivingWorld
             capitals.Clear();
             foreach (Settlement s in Find.WorldObjects.Settlements)
             {
-                if (s.Destroyed || !OnSurface(s.Tile, surface)) continue;
+                if (s == null || s.Destroyed || s.Faction is { def: null } || !OnSurface(s.Tile, surface)) continue;
                 // Empire Refactored player colonies are not LW's to claim or to keep (Compat/EmpireCompat).
                 if (EmpireCompat.IsForeignManagedColony(s)) continue;
                 // Sim state decides the reach; a settlement without it (hidden or no faction, other mods) just keeps its own tile.

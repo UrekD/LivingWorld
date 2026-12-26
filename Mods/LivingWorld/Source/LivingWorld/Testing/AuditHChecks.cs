@@ -301,6 +301,18 @@ internal static class AuditHChecks
             Find.LetterStack.RemoveLetter(defeated);
             issuer.defeated = false;
             Check(comp.revenge.Count == 0, "H3 defeated issuer reprisal");
+            Difficulty difficulty = Find.Storyteller.difficulty;
+            bool threats = difficulty.allowBigThreats;
+            try
+            {
+                comp.lastTributeTick = FactionState.Never;
+                difficulty.allowBigThreats = true;
+                Check(!Demands.TributeDue(comp, 5 * GenDate.TicksPerDay), "H3 a colony of five days can be asked for tribute");
+                Check(Demands.TributeDue(comp, 31 * GenDate.TicksPerDay), "H3 nobody asks a colony of 31 days for tribute");
+                difficulty.allowBigThreats = false;
+                Check(!Demands.TributeDue(comp, 40 * GenDate.TicksPerDay), "H3 tribute is demanded where the difficulty sends no big threats");
+            }
+            finally { difficulty.allowBigThreats = threats; }
             count++;
 
             var a = sides[1].faction;

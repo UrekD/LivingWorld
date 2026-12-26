@@ -187,7 +187,11 @@ namespace LivingWorld
             if (!WorldParty.Owned(source, parms.faction)) return false;
             // A dread warlord at its head draws more to the band. The bonus lifts the points before the kind is chosen,
             // so the band launches as the kind those points earn; a kind that is gone refuses the march.
-            Figure warlord = LivingWorldMod.Settings.figures && Figures.RaidLeader(source.ID, parms.faction.loadID) is Figure w && w.Available && !Riders.RidesElsewhere(w, -1) ? w : null;
+            int requested = q?.figureId ?? -1;
+            Figure warlord = LivingWorldMod.Settings.figures && Figures.RaidLeader(source.ID, parms.faction.loadID, requested) is Figure w
+                && w.Available && !Riders.RidesElsewhere(w, -1) ? w : null;
+            // Leave an unavailable avenger's return to the ordinary no-march settlement.
+            if (requested >= 0 && LivingWorldMod.Settings.figures && (warlord == null || source.ID != q.homeId)) return false;
             float basePoints = parms.points;
             // The fighter count is only known on arrival: at dispatch the points bar decides who rides, is named and earns the bonus.
             bool rides = warlord != null && basePoints >= Tuning.T.warlordMinPoints;
@@ -528,6 +532,7 @@ namespace LivingWorld
                 createdTicks = Find.TickManager.TicksGame,
                 mapLabel = map.Parent.Label,
                 lw_figureId = p.lw_figureId,
+                avengerId = avengerId,
             };
             if (kind == ContextKind.Raid) context.raidLords = new();
             Scope = context;
@@ -786,7 +791,7 @@ namespace LivingWorld
         }
 
         private static bool Attributing(LivingWorldComponent comp) =>
-            comp is { CanAllocate: true, preparedForRemoval: false } && !LivingWorldMod.PreparingForRemoval;
+            comp is { CanAllocate: true, preparedForRemoval: false, historyFailed: false } && !LivingWorldMod.PreparingForRemoval;
 
         // Only mutation paths may retire a broken link. UI queries simply reject stale provenance.
         internal static bool Linked(IncidentContext ctx, Faction sender) => !ctx.originUnlinked

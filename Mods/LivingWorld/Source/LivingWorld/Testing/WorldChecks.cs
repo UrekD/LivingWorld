@@ -111,6 +111,12 @@ namespace LivingWorld.Testing
             // The fault arms before the first tick: the pre-landing history's landing throws through the real path.
             AutoTest.OnWorldReady.Add(_ => WorldHistory.LandingFault = new System.InvalidOperationException("N24: the test landing throws"));
             AutoTest.OnBegin.Add(AbortLanded);
+            // An older failed save could still carry a merchant's order.
+            AutoTest.BeforeSave.Add(() =>
+            {
+                var comp = LivingWorldComponent.Instance;
+                comp.purchaseOrders.Add(new PurchaseOrder { id = comp.NextId() });
+            });
             AutoTest.AfterReload.Add(AbortReloaded);
             AutoTest.Hourly.Add(AbortNoSimProof);
         }
@@ -144,6 +150,9 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:test] N24 after the reload: component historyFailed={comp?.historyFailed}, static Failed={WorldHistory.Failed} (the static must be cleared, the marker must stay)");
             if (comp == null || !comp.historyFailed) FailAbort("N24: the reloaded game lost the abort marker (the unlanded world would simulate)");
             if (WorldHistory.Failed) FailAbort("N24: the static marker leaked into the loaded game");
+            if (comp?.purchaseOrders.Count != 0) FailAbort("N24: a failed history kept a merchant's order after reload");
+            if (PurchaseOrders.Active || Couriers.Ready || RoadContracts.Active || Revenge.Live || LivingWorldMod.Settings.figures)
+                FailAbort("N24: the reloaded failed history still accepts work");
         }
 
         private static void AbortNoSimProof()

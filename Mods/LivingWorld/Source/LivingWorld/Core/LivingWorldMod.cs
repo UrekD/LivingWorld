@@ -50,6 +50,8 @@ namespace LivingWorld
         public bool hireWarBands = true;
         /// <summary>Weapons (and medicine) the colony sells or gives a town whose faction is at war strengthen its defence and anger its enemies (Economy/ArmsTrade.cs).</summary>
         public bool armsTrade = true;
+        /// <summary>Hard drugs the colony sells or gives a town hook some of its people, who work less until they recover (Economy/DrugTrade.cs); needs the economy too.</summary>
+        public bool drugEpidemics = true;
         /// <summary>A war band camps before a village or bigger for a day or two before it storms, the colony is told of marches on friends, and a caravan can attack the camp (Parties/Sieges.cs).</summary>
         public bool sieges = true;
         /// <summary>Bandits from a pirate town camp on a tile near a colony or a road, stop a travelling merchant party that enters it, and can be attacked by a caravan (Parties/Camps.cs).</summary>
@@ -114,14 +116,14 @@ namespace LivingWorld
         public int legendW, legendH;
         /// <summary>The swatch box's drag offset from its default anchor ("boxDX"/"boxDY").</summary>
         public float boxDX, boxDY;
-        // Three experimental followup displays, OFF by default. They gate only the player-facing read/display: the
-        // recording behind them keeps running either way, so a save's data is identical either way.
+        // Experimental followup displays gate only player-facing reads; recording keeps running either way.
+        // Robbery and road history are off by default; visitor thanks is on by default and has the same display-only gate.
         /// <summary>Robbery reports on followed towns (Story/Follows.cs: the Region page's robbery lines).</summary>
         public bool showRobberyReports;
         /// <summary>Dated road history rows (Systems/RoadHistory.cs: the settlement tab's delivered-vs-arrivals lines).</summary>
         public bool showRoadHistory;
-        /// <summary>Visitor recollections of returned war dead (People/VisitorStories.cs: the inspect pane's return mention).</summary>
-        public bool showVisitorRecalls;
+        /// <summary>Visitor thanks for colony good deeds at home (People/VisitorStories.cs: the inspect pane's return mention).</summary>
+        public bool showVisitorRecalls = true;
         // Scale
         /// <summary>Long enough for a second ruler, a lost war with a name and a fallen people, and generated in a few seconds.</summary>
         public const int DefaultHistoryYears = 30;
@@ -267,6 +269,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref tributaries, "tributaries", true);
             Scribe_Values.Look(ref hireWarBands, "hireWarBands", true);
             Scribe_Values.Look(ref armsTrade, "armsTrade", true);
+            Scribe_Values.Look(ref drugEpidemics, "drugEpidemics", true);
             Scribe_Values.Look(ref sieges, "sieges", true);
             Scribe_Values.Look(ref banditCamps, "banditCamps", true);
             Scribe_Values.Look(ref reclaimWars, "reclaimWars", true);
@@ -320,7 +323,7 @@ namespace LivingWorld
             if (Scribe.mode == LoadSaveMode.LoadingVars) NormalizeLegendPlacement();
             Scribe_Values.Look(ref showRobberyReports, "showRobberyReports", false);
             Scribe_Values.Look(ref showRoadHistory, "showRoadHistory", false);
-            Scribe_Values.Look(ref showVisitorRecalls, "showVisitorRecalls", false);
+            Scribe_Values.Look(ref showVisitorRecalls, "showVisitorRecalls", true);
             Scribe_Values.Look(ref historyYears, "historyYears", DefaultHistoryYears);
             if (Scribe.mode == LoadSaveMode.LoadingVars) historyYears = Mathf.Clamp(historyYears, 0, WorldHistory.MaxYears);
             Scribe_Values.Look(ref historyBeforeLanding, "historyBeforeLanding", true);
@@ -348,8 +351,9 @@ namespace LivingWorld
         /// <summary>Everything switched off: what a save prepared for removing the mod runs with.</summary>
         private static readonly LivingWorldSettings Off = new LivingWorldSettings
         {
-            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, sieges = false, banditCamps = false, reclaimWars = false,
+            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, drugEpidemics = false, sieges = false, banditCamps = false, reclaimWars = false,
             worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
+            showVisitorRecalls = false,
             overlayModeRaw = (int)WorldOverlayMode.Off,
             relationMarksRaw = (int)RelationMarkStyle.Off,
             historyBeforeLanding = false, historyEta = false, historyTimeLapseRaw = (int)HistoryTimeLapseMode.Off, historyTimeLapseYears = 5,
@@ -501,6 +505,11 @@ namespace LivingWorld
                     MessageLines.Send("LW_Courier_RemovalPending".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                     return;
                 }
+                if (!Mourners.PrepareForRemoval(LivingWorldComponent.Instance))
+                {
+                    MessageLines.Send("LW_Mourner_RemovalPending".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    return;
+                }
                 Abroad.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
                 if (!CheckRecovered()) return;
             }
@@ -517,6 +526,9 @@ namespace LivingWorld
             HiredBands.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             RequestedTraders.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // requested caravans on the road go back to vanilla's queue
             Revenge.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            Houses.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // the seat and heir records leave with the save
+            Oaths.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            Wards.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             Frontier.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // frontier expeditions end here: parties turn back, every record and report clears
             foreach (WorldParty p in WorldParty.All.ToArray())
             {
@@ -529,6 +541,7 @@ namespace LivingWorld
                 }
                 if (!p.Destroyed) { StopPreparation(p); return; }
             }
+            RuinExpeditions.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             // Letters of our own class would not load without the mod (the archive keeps them too).
             // Every letter class of this mod (tribute, ransom, audience, plea, a free town's war and threat): marked answered so removing it fires nothing.
             foreach (Letter l in Find.LetterStack.LettersListForReading.ToArray())
@@ -549,6 +562,8 @@ namespace LivingWorld
             RoadContracts.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             FriendsInside.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // also resets its statics (its own three thoughts are covered below as well)
             Sieges.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            ArmsTrade.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            DrugTrade.Notify_PreparedForRemoval();
             Camps.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             Bounties.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open bounties end and refund their escrow
             WarDead.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open requests for a body end silently
@@ -559,7 +574,7 @@ namespace LivingWorld
             LivingWorldComponent.Instance.pendingSplits.Clear();
             LivingWorldComponent.Instance.preparedForRemoval = true;
             foreach (Settlement town in Find.WorldObjects.Settlements)
-                if (town.GetComponent<CompSettlementLife>() is { } life) { life.LastTrade = null; life.recoveryTicks?.Clear(); }
+                if (town.GetComponent<CompSettlementLife>() is { } life) { life.LastTrade = null; life.recoveryTicks?.Clear(); life.risingUntil = -1; }
             // The followup memories a prepared save must not carry, cleared alongside the last trade: famine
             // recoveries, pending succession strings, the dated road history. Historical facts stay untouched.
             foreach (CompSettlementLife life in LivingWorldComponent.Instance.activeSettlements)
@@ -684,6 +699,13 @@ namespace LivingWorld
                 }
             }
             rows.Clear();
+        }
+
+        internal static void NotifyVisitSettingsChanged()
+        {
+            if (Current.ProgramState != ProgramState.Playing || LivingWorldComponent.Instance is not { } comp || comp.world != Find.World) return;
+            Invitations.ObserveSettings();
+            Mourners.Notify_SettingChanged(comp);
         }
 
         private static void DrawBanditCampFrequency(Listing_Standard list, LivingWorldSettings s)
@@ -873,7 +895,7 @@ namespace LivingWorld
                 DrawGroup(rows, list);
             }
 
-            bool hadParties = s.worldParties, hadFigures = s.figures;
+            bool hadParties = s.worldParties, hadFigures = s.figures, hadWarDead = s.warDead;
             Add("LW_Settings_Economy", text =>
             {
                 bool economy = s.simulateEconomy;
@@ -886,6 +908,7 @@ namespace LivingWorld
             Add("LW_Settings_Tributaries", text => list.CheckboxLabeled(text, ref s.tributaries, "LW_Settings_TributariesDesc".Translate()));
             Add("LW_Settings_HireBands", text => list.CheckboxLabeled(text, ref s.hireWarBands, "LW_Settings_HireBandsDesc".Translate()));
             Add("LW_Settings_ArmsTrade", text => list.CheckboxLabeled(text, ref s.armsTrade, "LW_Settings_ArmsTradeDesc".Translate()));
+            Add("LW_Settings_DrugEpidemics", text => list.CheckboxLabeled(text, ref s.drugEpidemics, "LW_Settings_DrugEpidemicsDesc".Translate()));
             Add("LW_Settings_Sieges", text => list.CheckboxLabeled(text, ref s.sieges, "LW_Settings_SiegesDesc".Translate()));
             Add("LW_Settings_BanditCamps", text =>
             {
@@ -933,7 +956,10 @@ namespace LivingWorld
             Add("LW_Settings_Bounties", text => list.CheckboxLabeled(text, ref s.bounties, "LW_Settings_BountiesDesc".Translate()));
             Add("LW_Settings_WarDead", text => list.CheckboxLabeled(text, ref s.warDead, "LW_Settings_WarDeadDesc".Translate()));
             DrawGroupFiltered();
-            if ((hadParties && !s.worldParties) || (hadFigures && !s.figures)) Invitations.ObserveSettings();
+            if ((hadParties && !s.worldParties) || (hadFigures && !s.figures) || (hadWarDead && !s.warDead))
+            {
+                NotifyVisitSettingsChanged();
+            }
             list.Gap(6f);
             if (!filtering || matched > 0) list.Label("LW_Settings_Dlc".Translate());
             void Expansion(string key, bool active, string dlc, System.Action<string> draw)
@@ -1100,13 +1126,13 @@ namespace LivingWorld
                 list.Label("LW_Settings_MerchantHours".Translate(Mathf.RoundToInt(s.merchantMaxHours)));
                 s.merchantMaxHours = Mathf.Round(list.Slider(s.merchantMaxHours, 6f, 120f));
             }
+            Add("LW_Settings_ShowVisitorRecalls", text => list.CheckboxLabeled(text, ref s.showVisitorRecalls, "LW_Settings_ShowVisitorRecallsDesc".Translate()));
             // The experimental followup displays, sorted like the other groups; each description states the
             // experimental, off-by-default status. Display only — the recording behind them never changes with them.
             list.Gap();
             list.Label("LW_Settings_Experimental".Translate());
             Add("LW_Settings_ShowRobberyReports", text => list.CheckboxLabeled(text, ref s.showRobberyReports, "LW_Settings_ShowRobberyReportsDesc".Translate()));
             Add("LW_Settings_ShowRoadHistory", text => list.CheckboxLabeled(text, ref s.showRoadHistory, "LW_Settings_ShowRoadHistoryDesc".Translate()));
-            Add("LW_Settings_ShowVisitorRecalls", text => list.CheckboxLabeled(text, ref s.showVisitorRecalls, "LW_Settings_ShowVisitorRecallsDesc".Translate()));
             list.Gap();
             Add("LW_Settings_PerfLog", text =>
             {
@@ -1149,6 +1175,9 @@ namespace LivingWorld
                 }
             });
             DrawGroupFiltered();
+            list.Gap();
+            list.Label("LW_Report_Desc".Translate());
+            if (list.ButtonText("LW_Report_Button".Translate())) ReportFile.WriteAndShow();
             LivingWorldComponent comp = Current.ProgramState == ProgramState.Playing ? LivingWorldComponent.Instance : null;
             if (comp != null && !comp.preparedForRemoval && list.ButtonText("LW_Settings_PrepareRemoval".Translate()))
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("LW_Settings_PrepareRemovalConfirm".Translate(), PrepareForRemoval, destructive: true));

@@ -38,6 +38,15 @@ namespace LivingWorld
         public static int StatRejectedNear, StatRejectedFriend, StatRejectedFull, StatRejectedReach, StatRolls, StatNoDestination, StatLaunched, StatArrived, StatLost, StatCounted, StatChronicled, StatChronicleCapped, StatPilgrimFaults;
         public static float StatGoodwillAsked;
 
+        public static void ResetStatics()
+        {
+            StatRejectedNear = StatRejectedFriend = StatRejectedFull = StatRejectedReach = 0;
+            StatRolls = StatNoDestination = StatLaunched = StatArrived = StatLost = 0;
+            StatCounted = StatChronicled = StatChronicleCapped = StatPilgrimFaults = 0;
+            StatGoodwillAsked = 0f;
+            NextStop.ResetStatics();
+        }
+
         /// <summary>Test seam: runs inside the arrival's guarded part, before the faith entry (an injected fault).</summary>
         internal static System.Action<WorldParty> Fault;
 
@@ -135,7 +144,7 @@ namespace LivingWorld
             other != null && !other.defeated && !Roads.Hostile(comp, f, other) && (f == other || f.GoodwillWith(other) >= Tuning.T.npcVisitorMinGoodwill);
 
         /// <summary>Pairs that already had their visits this quarter are not chosen again: the trip could not change anything.</summary>
-        private static bool PairFull(LivingWorldComponent comp, Faction a, Faction b)
+        internal static bool PairFull(LivingWorldComponent comp, Faction a, Faction b)
         {
             if (a == b) return false;
             NpcVisitPair pr = PairRecord(comp, Roads.PairKey(a.loadID, b.loadID));
@@ -144,45 +153,62 @@ namespace LivingWorld
 
         private static bool TryPickDestination(LivingWorldComponent comp, CompSettlementLife origin, out CompSettlementLife dest)
         {
-            dest = null;
             Faction f = origin.Settlement.Faction;
             PlanetTile tile = origin.Settlement.Tile;
-            comp.spatial.Near(tile, Tuning.T.npcVisitorRange, near);
             RoadState st = Roads.Active ? Roads.State : null;
             Ideo mine = null;
             bool faiths = Dlc.Faiths && Faiths.Dominant(origin, out mine, out _);
+            return PickDestination(comp, tile,
+                to =>
+                {
+                    if (to == null || to == origin || !to.Active)
+                    {
+                        StatRejectedNear++;
+                        return false;
+                    }
+                    Faction tf = to.Settlement.Faction;
+                    if (!Friendly(comp, f, tf))
+                    {
+                        StatRejectedFriend++;
+                        return false;
+                    }
+                    if (PairFull(comp, f, tf))
+                    {
+                        StatRejectedFull++;
+                        return false;
+                    }
+                    if (!Find.WorldReachability.CanReach(tile, to.Settlement.Tile))
+                    {
+                        StatRejectedReach++;
+                        return false;
+                    }
+                    return true;
+                },
+                to =>
+                {
+                    float d = Find.WorldGrid.ApproxDistanceInTiles(tile, to.Settlement.Tile);
+                    float w = 1f / (d + 4f);
+                    RoadRoute r = st?.RouteFor(Roads.PairKey(origin.Settlement.ID, to.Settlement.ID));
+                    if (r != null && r.state == RouteState.Finished && !r.decaying) w *= 2f;
+                    // A town of another faith is where a faith can spread: pilgrims lean that way.
+                    if (faiths && Faiths.Dominant(to, out Ideo theirs, out _) && theirs != mine) w *= 1.5f;
+                    return w;
+                }, out dest);
+        }
+
+        /// <summary>The one weighted picker shared by ordinary visits and an extra stop. The caller supplies eligibility and weight; this method owns the single random draw.</summary>
+        internal static bool PickDestination(LivingWorldComponent comp, PlanetTile tile, System.Func<CompSettlementLife, bool> keep,
+            System.Func<CompSettlementLife, float> weight, out CompSettlementLife dest)
+        {
+            dest = null;
+            comp.spatial.Near(tile, Tuning.T.npcVisitorRange, near);
             candidates.Clear();
             weights.Clear();
             float total = 0f;
             foreach (CompSettlementLife to in near)
             {
-                if (to == origin || !to.Active)
-                {
-                    StatRejectedNear++;
-                    continue;
-                }
-                Faction tf = to.Settlement.Faction;
-                if (!Friendly(comp, f, tf))
-                {
-                    StatRejectedFriend++;
-                    continue;
-                }
-                if (PairFull(comp, f, tf))
-                {
-                    StatRejectedFull++;
-                    continue;
-                }
-                if (!Find.WorldReachability.CanReach(tile, to.Settlement.Tile))
-                {
-                    StatRejectedReach++;
-                    continue;
-                }
-                float d = Find.WorldGrid.ApproxDistanceInTiles(tile, to.Settlement.Tile);
-                float w = 1f / (d + 4f);
-                RoadRoute r = st?.RouteFor(Roads.PairKey(origin.Settlement.ID, to.Settlement.ID));
-                if (r != null && r.state == RouteState.Finished && !r.decaying) w *= 2f;
-                // A town of another faith is where a faith can spread: pilgrims lean that way.
-                if (faiths && Faiths.Dominant(to, out Ideo theirs, out _) && theirs != mine) w *= 1.5f;
+                if (!keep(to)) continue;
+                float w = weight(to);
                 candidates.Add(to);
                 weights.Add(w);
                 total += w;
@@ -214,17 +240,19 @@ namespace LivingWorld
             return p;
         }
 
-        /// <summary>The party reached the town. It always turns home, whatever the effects did.</summary>
+        /// <summary>The party reached the town: it may walk on to one more town, then it always turns home, whatever the effects did.</summary>
         internal static bool Arrived(WorldParty p)
         {
             StatArrived++;
+            Settlement at = p.Destination as Settlement;
             try { Effects(p); }
             catch (System.Exception e)
             {
                 StatPilgrimFaults++;
                 LWLog.Warning($"traveller arrival effects failed: {e.GetBaseException().Message}");
             }
-            p.TurnBack();
+            if (!NextStop.NpcVisit(p) || !Rand.Chance(NextStop.Chance)
+                || !NextStop.TryGo(p, at?.GetComponent<CompSettlementLife>())) p.TurnBack();
             return false;
         }
 
@@ -260,7 +288,7 @@ namespace LivingWorld
                 StatGoodwillAsked += t.npcVisitorGoodwill;
             }
             if (p.OwnedOrigin is not Settlement source) return;
-            Faiths.Notify_Pilgrims(source, to, p.strength);
+            Faiths.Notify_Pilgrims(source, to, Mathf.Min(p.strength, People));
             if (pr != null && !pr.chronicled) Chronicle(comp, p, ts, pr);
         }
 

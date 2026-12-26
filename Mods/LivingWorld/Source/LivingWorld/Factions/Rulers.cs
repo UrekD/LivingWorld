@@ -16,12 +16,14 @@ namespace LivingWorld
         public const int GoalYears = 2;
         /// <summary>Settlements taken from the target that count as a conquest.</summary>
         public const int ConquestTowns = 2;
+        internal static bool AgeDeath;
+        internal static Pawn DeathLeader;
 
         /// <summary>
         /// The ruling house when a ruler is chosen (before vanilla's letter names them) or first seen: usually an heir of
         /// the house follows; sometimes a rival house seizes the rule. A pawn the player knows or one in a quest keeps their name.
         /// </summary>
-        public static void Succeed(FactionState fs, Pawn leader, bool succession, bool knownBefore = false)
+        public static void Succeed(FactionState fs, Pawn leader, bool succession, bool knownBefore = false, bool? houseRoll = null)
         {
             if (succession && fs.houseLeaderId == leader.thingIDNumber) return; // the same ruler chosen again: no new generation
             int prevLeader = fs.houseLeaderId; // the ruler this succession replaces, before the house follows the new one
@@ -38,7 +40,7 @@ namespace LivingWorld
                 fs.houseGenerations++;
                 return;
             }
-            if (own != null && !knownBefore && Renameable(leader, SimClock.InHistory && !Tuning.Inert) && Rand.Chance(0.65f))
+            if (own != null && !knownBefore && houseRoll == null && Renameable(leader, SimClock.InHistory && !Tuning.Inert) && Rand.Chance(0.65f))
             {
                 // A nickname that was the old surname follows the new one; a distinct nickname stays.
                 string nick = nt.Nick == nt.Last ? fs.house : nt.Nick == nt.First ? null : nt.Nick;
@@ -67,15 +69,26 @@ namespace LivingWorld
 
         private static void TakeOwn(FactionState fs, string own)
         {
+            string previous = fs.house;
             fs.house = own;
             fs.houseGenerations = own == null ? 0 : 1;
+            if (own == null || previous != own) fs.lw_houseId = -1;
         }
 
         /// <summary>A ruler history or age may kill: a world pawn living quietly off-map that nobody at the colony knows (no kin or figure among them, no quest, not held, not in a caravan).</summary>
         internal static bool Mortal(Pawn p) => Mortal(p, SimClock.InHistory && !Tuning.Inert);
 
         /// <param name="history">Judged for the history before the landing, where kin who only stand on the map do not count (see <see cref="Knows"/>).</param>
-        internal static bool Mortal(Pawn p, bool history) => p != null && !p.Dead && Renameable(p, history) && !p.IsPrisonerOfColony && !p.IsCaravanMember();
+        internal static bool Mortal(Pawn p, bool history) => Mortal(p, history, null);
+
+        /// <summary>The head of a recorded house is not protected as a known figure, and in play not by ties to the colony either: they die of age like any other ruler.</summary>
+        internal static bool Mortal(Pawn p, bool history, FactionState fs)
+        {
+            if (p == null || p.Dead) return false;
+            HouseRecord record = fs == null ? null : Houses.For(fs);
+            bool houseHead = record != null && record.leaderId == p.thingIDNumber;
+            return Renameable(p, history, houseHead) && !p.IsPrisonerOfColony && !p.IsCaravanMember();
+        }
 
         /// <summary>The yearly chance of dying at this age in years: none below <c>rulerDeathMinAge</c>, then Gompertz through the chance at 55 and at 80 (0 there = rulers do not die of age).</summary>
         internal static float DeathHazard(float years)
@@ -115,8 +128,16 @@ namespace LivingWorld
             if (FactionState.Since(now, fs.rulerRollTick) < GenDate.TicksPerYear) return;
             fs.rulerRollTick = now;
             float hazard = DeathHazard(AgeDays(fs, leader, now) / (float)GenDate.DaysPerYear);
-            if (hazard <= 0f || !Rand.Chance(hazard) || !Mortal(leader)) return;
+            if (hazard <= 0f || !Rand.Chance(hazard) || !Mortal(leader, SimClock.InHistory && !Tuning.Inert, fs)) return;
             Die(comp, fs, leader);
+        }
+
+        internal static void ReplaceLeader(Faction f, Pawn leader)
+        {
+            Pawn previous = DeathLeader;
+            DeathLeader = leader;
+            try { f.TryGenerateNewLeader(); }
+            finally { DeathLeader = previous; }
         }
 
         /// <summary>The ruler dies of age: killed at once (a dead pawn cannot be picked again as the heir), replaced through vanilla's pick, chronicled.</summary>
@@ -127,17 +148,30 @@ namespace LivingWorld
             string title = f.LeaderTitle;
             int years = Mathf.FloorToInt(AgeDays(fs, leader, SimClock.Now) / (float)GenDate.DaysPerYear);
             int oldId = leader.thingIDNumber;
+            bool tied = !SimClock.InHistory && Tied(leader, history: false); // read while they live
             f.leader = null; // no "leader died" letter
             if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"die {f.loadID} before kill");
             leader.Kill(null);
+            Houses.Notify_RulerDied(comp, fs, leader);
             if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"die {f.loadID} killed");
             Find.WorldPawns.ForcefullyKeptPawns.Remove(leader);
-            f.TryGenerateNewLeader();
+            bool wasAgeDeath = AgeDeath;
+            AgeDeath = true;
+            try
+            {
+                ReplaceLeader(f, leader);
+            }
+            finally
+            {
+                AgeDeath = wasAgeDeath;
+            }
             HistoryPeople.Notify_RulerMade(f);
             if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"die {f.loadID} heir {f.leader?.Name?.ToStringFull} pool {Find.WorldPawns.AllPawnsAlive.Count}");
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerDied;
-            comp.chronicle.Record(def, def.text.Formatted(name.Named("NAME"), title.Named("TITLE"), f.Name.Named("FACTION"), years.Named("AGE"),
-                (f.leader?.Name?.ToStringFull ?? "?").Named("HEIR")).Resolve(), f, silent: true);
+            // The colony hears of a ruler it had ties to in one message; as its own matter the entry brings no follow letter as well.
+            ChronicleEntry told = comp.chronicle.Record(def, def.text.Formatted(name.Named("NAME"), title.Named("TITLE"), f.Name.Named("FACTION"), years.Named("AGE"),
+                ((Wards.CalledHeir(fs) ?? f.leader)?.Name?.ToStringFull ?? "?").Named("HEIR")).Resolve(), f, involvesPlayer: tied, silent: true);
+            if (tied) MessageLines.Send(told.text, MessageTypeDefOf.NeutralEvent);
             fs.lastLeaderThingId = oldId;
             fs.lastLeaderName = name;
             fs.rulerAgeDays = -1;
@@ -155,7 +189,7 @@ namespace LivingWorld
             {
                 Pawn leader = fs.faction?.leader;
                 if (leader == null || leader.Dead || fs.rulerAgeDays < 0 || fs.rulerAgeAnchorTick == FactionState.Never) continue;
-                if (fs.faction.defeated || !Mortal(leader, history: true)) // the clock is live again, the question is history's
+                if (fs.faction.defeated || !Mortal(leader, history: true, fs: fs)) // the clock is live again, the question is history's
                 {
                     fs.rulerAgeDays = -1; // the pawn's own age stays: read again from it when it is next needed
                     fs.rulerAgeAnchorTick = FactionState.Never;
@@ -177,20 +211,25 @@ namespace LivingWorld
         }
 
         /// <summary>A world pawn nobody at the colony knows: not on a map, in no quest, with no family among the colony's people or known figures.</summary>
-        private static bool Renameable(Pawn p, bool history)
+        /// <param name="houseHead">Asked for the death of the head of a recorded house: a known figure passes, and in play one with ties to the colony.</param>
+        internal static bool Renameable(Pawn p, bool history, bool houseHead = false)
         {
-            if (p.Spawned || !Find.WorldPawns.Contains(p) || Figures.Of(p) != null || Find.QuestManager.IsReservedByAnyQuest(p)
-                || PawnUtility.EverBeenColonistOrTameAnimal(p) || PawnUtility.EverBeenQuestLodger(p)) return false;
-            if (p.relations != null)
-            {
-                // Partners too (FamilyByBlood leaves out a colonist's spouse or lover).
-                foreach (DirectPawnRelation r in p.relations.DirectRelations)
-                    if (r.otherPawn != null && Knows(r.otherPawn, history)) return false;
-                foreach (Pawn kin in p.relations.FamilyByBlood)
-                    // Not everSeenByPlayer: vanilla sets it on every faction leader, and heirs are often kin of former ones.
-                    if (kin != null && Knows(kin, history)) return false;
-            }
-            return true;
+            if (p.Spawned || !Find.WorldPawns.Contains(p) || (!houseHead && Figures.Of(p) != null) || Find.QuestManager.IsReservedByAnyQuest(p)) return false;
+            return houseHead && !history || !Tied(p, history);
+        }
+
+        /// <summary>Once of the colony or its guest, or with a partner or family among its people or the known figures.</summary>
+        private static bool Tied(Pawn p, bool history)
+        {
+            if (PawnUtility.EverBeenColonistOrTameAnimal(p) || PawnUtility.EverBeenQuestLodger(p)) return true;
+            if (p.relations == null) return false;
+            // Partners too (FamilyByBlood leaves out a colonist's spouse or lover).
+            foreach (DirectPawnRelation r in p.relations.DirectRelations)
+                if (r.otherPawn != null && Knows(r.otherPawn, history)) return true;
+            foreach (Pawn kin in p.relations.FamilyByBlood)
+                // Not everSeenByPlayer: vanilla sets it on every faction leader, and heirs are often kin of former ones.
+                if (kin != null && Knows(kin, history)) return true;
+            return false;
         }
 
         /// <summary>
@@ -199,8 +238,8 @@ namespace LivingWorld
         /// </summary>
         private static bool Knows(Pawn kin, bool history) => kin.IsColonist || kin.IsPrisonerOfColony || (kin.Spawned && !history) || Figures.Of(kin) != null;
 
-        /// <summary>", of House Vane (3rd of the line)"; the founder is "founder of House Vane".</summary>
-        public static string HouseLabel(FactionState fs) => fs.house == null ? ""
+        /// <summary>", of House Vane (3rd of the line)"; the founder is "founder of House Vane". Empty for one who only holds the seat for the heir.</summary>
+        public static string HouseLabel(FactionState fs) => fs.house == null || Wards.CalledHeir(fs) != null ? ""
             : ", " + (fs.houseGenerations >= 2 ? "LW_Ruler_House".Translate(fs.house, Find.ActiveLanguageWorker.OrdinalNumber(fs.houseGenerations)) : "LW_Ruler_HouseFounder".Translate(fs.house)).Resolve();
 
         /// <summary>Faction leader changed (or seen for the first time): roll the newcomer's temperament and goal.</summary>
@@ -250,6 +289,7 @@ namespace LivingWorld
                 Faction f = fs?.faction;
                 if (f == null || f.leader != null || f.defeated || fs.rulerThingId < 0 || !FactionState.IsSimulated(f)) continue;
                 string house = fs.house;
+                int houseId = fs.lw_houseId;
                 fs.house = null; // keeps Patch_Faction_TryGenerateNewLeader_Houses out: it would make this a succession
                 // Seeded: the same save gives the same leader, and the load leaves the shared stream where it was.
                 Rand.PushState(Gen.HashCombineInt(f.loadID * 7919 + f.randomKey, Gen.HashCombineInt(fs.rulerThingId, Find.TickManager.TicksGame)));
@@ -279,6 +319,7 @@ namespace LivingWorld
                 fs.pendingOldGenerations = 0;
                 fs.pendingOutgoing = fs.pendingIncoming = null;
                 Succeed(fs, f.leader, succession: false);
+                if (house != null && fs.house == house) fs.lw_houseId = houseId;
                 LWLog.Message($"{f.Name} had no leader in this save: {fs.lastLeaderName ?? f.leader.LabelShort} leads it now");
             }
         }
@@ -530,15 +571,52 @@ namespace LivingWorld
 
         public static void Postfix(Faction __instance, bool __result, HashSet<Pawn> __state)
         {
-            if (!__result || __state == null || __instance?.leader == null || LivingWorldComponent.Instance?.ExistingStateFor(__instance) is not FactionState fs || fs.house == null) return;
+            if (__state == null || (!__result && Rulers.DeathLeader == null) || __instance == null
+                || LivingWorldComponent.Instance?.ExistingStateFor(__instance) is not FactionState fs || fs.house == null) return;
             try
             {
-                Rulers.Succeed(fs, __instance.leader, succession: true, knownBefore: __state.Contains(__instance.leader));
+                if (Wards.HoldSeat(fs)) return;
+                bool knownBefore = __instance.leader != null && __state.Contains(__instance.leader);
+                bool? houseRoll = Houses.PreferHeir(__instance, fs, knownBefore);
+                if (__instance.leader != null)
+                    Rulers.Succeed(fs, __instance.leader, succession: true, knownBefore: knownBefore, houseRoll: houseRoll);
             }
             catch (System.Exception e)
             {
                 LWLog.Error("ruling house: " + e);
             }
+        }
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(Faction), nameof(Faction.Notify_LeaderDied))]
+    public static class Patch_Faction_Notify_LeaderDied_Houses
+    {
+        public static void Prefix(Faction __instance, out Pawn __state)
+        {
+            __state = Rulers.DeathLeader;
+            Rulers.DeathLeader = __instance.leader;
+        }
+
+        public static System.Exception Finalizer(Pawn __state, System.Exception __exception)
+        {
+            Rulers.DeathLeader = __state;
+            return __exception;
+        }
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(Faction), nameof(Faction.Notify_LeaderLost))]
+    public static class Patch_Faction_Notify_LeaderLost_Houses
+    {
+        public static void Prefix(Faction __instance, out Pawn __state)
+        {
+            __state = Rulers.DeathLeader;
+            Rulers.DeathLeader = __instance.leader;
+        }
+
+        public static System.Exception Finalizer(Pawn __state, System.Exception __exception)
+        {
+            Rulers.DeathLeader = __state;
+            return __exception;
         }
     }
 }

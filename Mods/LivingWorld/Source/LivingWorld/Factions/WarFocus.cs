@@ -132,7 +132,8 @@ namespace LivingWorld
                 foreach (SiegeCredit c in credits)
                     if (c != null) creditSum += c.count;
             int revision = log?.Revision ?? -1;
-            int causeShare = 0, warShape = 0;
+            int causeShare = 0;
+            int warShape = w.id * 31 + w.chronicleId * 17 + w.factionA * 7 + w.factionB;
             foreach (War other in comp.wars)
             {
                 if (other != null && other.chronicleId == w.chronicleId) causeShare++;
@@ -148,7 +149,7 @@ namespace LivingWorld
                     warShape = warShape * 31 + (other.ended ? 1 : 0);
                 }
             }
-            bool hit = cached != null && cachedComp.TryGetTarget(out LivingWorldComponent cachedRef) && ReferenceEquals(cachedRef, comp)
+            bool hit = w.id >= 0 && cached != null && cachedComp.TryGetTarget(out LivingWorldComponent cachedRef) && ReferenceEquals(cachedRef, comp)
                 && cachedWarId == w.id && cachedBattles == w.battles && cachedCause == w.chronicleId
                 && cachedStart == w.startTicks && cachedEnd == w.endTicks && cachedEnded == w.ended
                 && cachedLogRevision == revision && cachedWarShape == warShape
@@ -244,7 +245,7 @@ namespace LivingWorld
                         focus.ReliefDeeds.Add(new FocusEvent(e.id, e.ticksAbs, e.defName, e.text, e.placeName, e.worldObjectId, e.tile));
             focus.ReliefDeeds.Sort((a, b) => a.ticksAbs != b.ticksAbs ? a.ticksAbs.CompareTo(b.ticksAbs) : a.chronicleId.CompareTo(b.chronicleId));
 
-            BuildArmsChains(comp, w, log, focus);
+            if (w.id >= 0) BuildArmsChains(comp, w, log, focus);
             focus.HasEndAccount = w.ended && endings.ReadEnding(w).account != null;
             return focus;
         }
@@ -519,7 +520,7 @@ namespace LivingWorld
                 ? a.deal.ticksAbs.CompareTo(b.deal.ticksAbs) : a.deal.id.CompareTo(b.deal.id));
         }
 
-        private static bool IsAttack(string defName) =>
+        internal static bool IsAttack(string defName) =>
             defName is "LW_SettlementPlundered" or "LW_SettlementCaptured" or "LW_SettlementReclaimed"
                 or "LW_SettlementRazed" or "LW_AttackRepelled";
 

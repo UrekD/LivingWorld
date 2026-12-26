@@ -259,6 +259,29 @@ namespace LivingWorld
             get
             {
                 WorldParty p = ArchivedOnly ? null : WorldParty.All.FirstOrDefault(x => x.ID == partyId);
+                if (p != null && Survivors.Is(p))
+                {
+                    if (TimeoutPassed || !Survivors.CanChoose(p))
+                    {
+                        yield return Option_Close;
+                        yield break;
+                    }
+                    ChronicleEntry e = Survivors.ForParty(p);
+                    yield return new DiaOption(Survivors.TakeChoice(p, e))
+                    {
+                        action = () => Survivors.Choose(partyId, SurvivorAnswer.Taken), resolveTree = true,
+                    };
+                    yield return new DiaOption(Survivors.FeedChoice(p))
+                    {
+                        action = () => Survivors.Choose(partyId, SurvivorAnswer.Fed), resolveTree = true,
+                    };
+                    yield return new DiaOption("LW_Survivors_Refuse".Translate().Resolve())
+                    {
+                        action = () => Survivors.Choose(partyId, SurvivorAnswer.Refused), resolveTree = true,
+                    };
+                    yield return Option_Postpone;
+                    yield break;
+                }
                 if (p == null || !ArrivalHolds.Active || !ArrivalHolds.IsWaiting(p))
                 {
                     yield return Option_Close;

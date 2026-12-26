@@ -52,6 +52,10 @@ namespace LivingWorld
         /// <summary>Faction that founded or first held the town (loadID); differs from the owner while occupied.</summary>
         public int originalFactionId = -1;
         public int occupiedSinceTicks = -1;
+        /// <summary>Until when the colony's silver backs a rising of this occupied town, in sim time (<see cref="Rising"/>); -1 when none.</summary>
+        public int risingUntil = -1;
+        /// <summary>The pollution of the town's land when its people came to know it (<see cref="Pollution"/>); -1 until the first day.</summary>
+        public float knownPollution = -1f;
         /// <summary>Recent trade volume (decays daily), drives prosperity.</summary>
         public float recentTrade;
         public int fairUntilTicks = -1;
@@ -60,6 +64,8 @@ namespace LivingWorld
         /// <summary>What the town last heard about its people held by the colony, and when (Prisoners).</summary>
         public CaptiveNews captiveNews;
         public int captiveNewsTick = FactionState.Never;
+        /// <summary>Last fight against the town, won or lost, in sim time; Never in old saves and before the first fight.</summary>
+        public int lastFightTicks = FactionState.Never;
         /// <summary>The last attack the town lost, in sim time (<see cref="SimClock.Now"/>), and how hard it was (0..1); town maps show it as a scar that fades.</summary>
         public int sackedTicks = FactionState.Never;
         public float sackSeverity;
@@ -73,6 +79,12 @@ namespace LivingWorld
         /// <summary>Arms the colony sold to this town's faction that still help its defence (silver of counted value), and that faction's load id (<see cref="ArmsTrade"/>).</summary>
         public float armsSupplied;
         public int armsFactionId = -1;
+        /// <summary>How many of the town's people are hooked on drugs the colony sold (<see cref="DrugTrade"/>).</summary>
+        public float hooked;
+        /// <summary>What the colony was last told of it. From the epidemic letter until it is over the town trades no hard drugs with the colony.</summary>
+        public DrugStage hookedTold;
+        /// <summary>The chemical (ChemicalDef name) that hooked most of them, null without addicts. A plain string: it survives the loss of the mod that made the drug.</summary>
+        public string hookedOn;
         /// <summary>
         /// The town's faiths (Ideology, <see cref="Faiths"/>): ideo load ids and their shares (summing to 1), null until the town's first faith step and
         /// while the part is inert. Keys are plain strings: they survive the loss of the ideo, and of the DLC.
@@ -190,7 +202,7 @@ namespace LivingWorld
         public float Stock(CommodityDef c) => c.index < stock.Length ? stock[c.index] : 0f;
 
         public float DailyConsumption(CommodityDef c) =>
-            consumptionPerCapita == null || c.index >= consumptionPerCapita.Length ? 0f : consumptionPerCapita[c.index] * population;
+            consumptionPerCapita == null || c.index >= consumptionPerCapita.Length ? 0f : consumptionPerCapita[c.index] * population + DrugTrade.Demand(this, c);
 
         /// <summary>Stores the town wants: a seasonal good's reserve grows with the length of its lean season.</summary>
         public float TargetStock(CommodityDef c) =>
@@ -251,12 +263,23 @@ namespace LivingWorld
 
         public bool Occupied => originalFactionId >= 0 && parent.Faction != null && parent.Faction.loadID != originalFactionId;
 
+        /// <summary>A copy to try days on: its own stores and flows, the same land and people (<see cref="Rising.DaysToRise"/>).</summary>
+        internal CompSettlementLife Trial()
+        {
+            var copy = (CompSettlementLife)MemberwiseClone();
+            copy.stock = (float[])stock.Clone();
+            copy.importsDaily = (float[])importsDaily?.Clone();
+            copy.producedDaily = (float[])producedDaily?.Clone();
+            return copy;
+        }
+
         public override string CompInspectStringExtra()
         {
             if (!Active) return null;
             var sb = new StringBuilder();
             sb.Append("LW_Inspect_Settlement".Translate(Tier.LabelCap, Mathf.RoundToInt(population), ProsperityLabel(prosperity)));
             if (specialty != null) sb.Append(" · ").Append(specialty.specialtyLabel ?? specialty.label);
+            if (Pollution.InspectLine(this) is string pollutionLine) sb.Append("\n").Append(pollutionLine);
             CommodityDef shortest = null;
             float worst = 1.3f;
             foreach (CommodityDef c in Commodities.All)
@@ -293,6 +316,7 @@ namespace LivingWorld
             if (Commissions.TownLine(this) is string order) sb.Append("\n").Append(order);
             if (PurchaseOrders.TownLine(this) is string purchase) sb.Append("\n").Append(purchase);
             if (WarDead.TownLine(this) is string dead) sb.Append("\n").Append(dead);
+            if (Survivors.TownLine(this) is string survivors) sb.Append("\n").Append(survivors);
             if (Prefs.DevMode) sb.Append($"\n[dev] garrison {garrison:F0} unrest {unrest:P0} trade {recentTrade:F0}");
             return sb.ToString();
         }
@@ -371,12 +395,15 @@ namespace LivingWorld
             Scribe_Values.Look(ref fame, "lw_fame");
             Scribe_Values.Look(ref originalFactionId, "lw_originalFaction", -1);
             Scribe_Values.Look(ref occupiedSinceTicks, "lw_occupiedSince", -1);
+            Scribe_Values.Look(ref risingUntil, "lw_risingUntil", -1);
+            Scribe_Values.Look(ref knownPollution, "lw_knownPollution", -1f);
             Scribe_Values.Look(ref recentTrade, "lw_recentTrade");
             Scribe_Values.Look(ref fairUntilTicks, "lw_fairUntil", -1);
             Scribe_Values.Look(ref lastFairTicks, "lw_lastFair", FactionState.Never);
             Scribe_Values.Look(ref fairNoticeTicks, "lw_fairNotice", FactionState.Never);
             Scribe_Values.Look(ref captiveNews, "lw_captiveNews");
             Scribe_Values.Look(ref captiveNewsTick, "lw_captiveNewsTick", FactionState.Never);
+            Scribe_Values.Look(ref lastFightTicks, "lw_lastFightTicks", FactionState.Never);
             Scribe_Values.Look(ref sackedTicks, "lw_sackedTicks", FactionState.Never);
             Scribe_Values.Look(ref sackSeverity, "lw_sackSeverity");
             Scribe_Values.Look(ref mapGarrison, "lw_mapGarrison", -1f);
@@ -384,6 +411,9 @@ namespace LivingWorld
             Scribe_Values.Look(ref mapFactionId, "lw_mapFactionId", -1);
             Scribe_Values.Look(ref armsSupplied, "lw_arms");
             Scribe_Values.Look(ref armsFactionId, "lw_armsFaction", -1);
+            Scribe_Values.Look(ref hooked, "lw_hooked");
+            Scribe_Values.Look(ref hookedTold, "lw_hookedTold");
+            Scribe_Values.Look(ref hookedOn, "lw_hookedOn");
             // Stock and flows follow commodity names when defs change. Missing imports mean zero.
             CommodityScribe.Look(ref stock, "lw_stock");
             if (Scribe.mode != LoadSaveMode.Saving || importsDaily != null)

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -178,7 +177,7 @@ namespace LivingWorld
             }
             float marketValue = thing.GetStatValueAbstract(StatDefOf.MarketValue, stuff);
             float price = count * marketValue * VanillaBuyMarkup * (1f + Find.Storyteller.difficulty.tradePriceFactorLoss) * MarketTrade.PlayerFactorAt(life, c, true) * Premium;
-            q.price = Mathf.CeilToInt(price / 5f) * 5;
+            q.price = Commissions.RoundPrice(price);
             return q;
         }
 
@@ -233,7 +232,9 @@ namespace LivingWorld
                 }
                 (int figureId, CommodityDef commodity, int price) = (f.id, c, q.price);
                 string label = Say("LW_Purchase_Option", q.count.Named("COUNT"), q.thing.label.Named("THING"), q.price.Named("SILVER"));
-                string confirm = Say("LW_Purchase_Confirm", f.name.Named("NAME"), q.count.Named("COUNT"), q.thing.label.Named("THING"), life.Settlement.Label.Named("HOME"), q.price.Named("SILVER"), Days.Named("DAYS"));
+                OrderView view = OrderView.From(q, f, life.Settlement, Find.TickManager.TicksGame);
+                string confirm = "LW_Order_PurchasePlaceStory".Translate(f.name.Named("NAME"), life.Settlement.Label.Named("HOME")).Resolve()
+                    + "\n\n" + view.Terms();
                 options.Add(new FloatMenuOption(label, () =>
                 {
                     if (stillCurrent?.Invoke() == false) return;
@@ -374,7 +375,7 @@ namespace LivingWorld
             };
             if (key == null) return;
             string text = Say(key, (o.merchantName ?? "?").Named("NAME"), HomeLabel(o).Named("HOME"), o.count.Named("COUNT"), (o.thing?.label ?? "?").Named("THING"));
-            MessageLines.Send(text, why == PurchaseEnd.Declined ? MessageTypeDefOf.NeutralEvent : MessageTypeDefOf.NegativeEvent, historical: why != PurchaseEnd.Declined);
+            MessageLines.Send(text, why is PurchaseEnd.Declined or PurchaseEnd.Lapsed ? MessageTypeDefOf.NeutralEvent : MessageTypeDefOf.NegativeEvent, historical: why != PurchaseEnd.Declined);
         }
 
         /// <summary>A figure's fate (death, capture, joining the colony, retirement, being forgotten): their order is off, whatever the setting.</summary>
@@ -401,7 +402,8 @@ namespace LivingWorld
             RemoveLetters(o.id);
             var letter = (ChoiceLetter_Purchase)LetterMaker.MakeLetter(LWPurchaseDefOf.LW_Purchase);
             letter.Label = "LW_Purchase_DeliveryLabel".Translate(f.name);
-            letter.Text = "LW_Purchase_DeliveryText".Translate(f.name.Named("NAME"), o.count.Named("COUNT"), o.thing.label.Named("THING"), HomeLabel(o).Named("HOME"), o.price.Named("SILVER"));
+            OrderView view = OrderView.From(o, Now);
+            letter.Text = "LW_Order_PurchaseDeliveryStory".Translate(f.name.Named("NAME")).Resolve() + "\n\n" + view.Terms();
             letter.lookTargets = f.pawn;
             letter.relatedFaction = f.pawn.Faction;
             letter.orderId = o.id;
@@ -536,7 +538,7 @@ namespace LivingWorld
 
         // ---- The command ----
 
-        /// <summary>The order command of a merchant standing on the colony map: none, or one (disabled with the reason when they cannot take an order now).</summary>
+        /// <summary>The order in the orders menu of a merchant standing on the colony map: none, or one (disabled with the reason when they cannot take an order now).</summary>
         internal static IEnumerable<Gizmo> Gizmos(Pawn p)
         {
             if (!Active || p == null || p.Map == null) yield break;
@@ -641,44 +643,6 @@ namespace LivingWorld
             base.ExposeData();
             Scribe_Values.Look(ref orderId, "order", -1);
             Scribe_Values.Look(ref figureId, "figure", -1);
-        }
-    }
-
-    /// <summary>A merchant standing on the colony map gets the order command and the offer command (foreign gizmos are drawn like any other).</summary>
-    [HarmonyPatch(typeof(Pawn), nameof(Pawn.GetGizmos))]
-    public static class Patch_Pawn_GetGizmos_Purchase
-    {
-        public static void Postfix(Pawn __instance, ref IEnumerable<Gizmo> __result)
-        {
-            if (__result == null || __instance?.Faction is not Faction faction || faction.IsPlayer) return;
-            if (__result is PurchaseGizmos existing && existing.Pawn == __instance) return;
-            __result = new PurchaseGizmos(__result, __instance);
-        }
-
-        private sealed class PurchaseGizmos : IEnumerable<Gizmo>
-        {
-            private readonly IEnumerable<Gizmo> original;
-            internal readonly Pawn Pawn;
-
-            internal PurchaseGizmos(IEnumerable<Gizmo> original, Pawn pawn)
-            {
-                this.original = original;
-                Pawn = pawn;
-            }
-
-            public IEnumerator<Gizmo> GetEnumerator()
-            {
-                bool offered = false;
-                foreach (Gizmo gizmo in original)
-                {
-                    offered |= gizmo is GoodsOffers.OfferGoodsCommand;
-                    yield return gizmo;
-                }
-                foreach (Gizmo gizmo in PurchaseOrders.GizmosSafe(Pawn)) yield return gizmo;
-                if (!offered && GoodsOffers.CommandSafe(Pawn) is GoodsOffers.OfferGoodsCommand offer) yield return offer;
-            }
-
-            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
     }
 }

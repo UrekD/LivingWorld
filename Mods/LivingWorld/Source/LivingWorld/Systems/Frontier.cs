@@ -240,6 +240,7 @@ namespace LivingWorld
             p.strength = people;
             life.population -= people;
             fs.treasury -= 500f;
+            if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("founding", -500f);
             r.partyId = p.ID;
             r.status = (byte)FrontierStatus.ColumnOut;
             Note($"column launch faction={f.Name} sender={town.Label} site={r.site.tileId} people={people:0}");

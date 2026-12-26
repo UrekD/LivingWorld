@@ -29,8 +29,9 @@ namespace LivingWorld
         /// <summary>On top of the ordinary sale price at the town (<see cref="VanillaSell"/> of the market value, times the town's own factor), and the most it may reach of the market value.</summary>
         public const float Premium = 1.25f, MarketCap = 1.1f, VanillaSell = 0.6f;
         /// <summary>
-        /// What the best negotiator of the game pays of a buy price: 39.5 % off (the most the stat gives) and 2 % at a settlement. No offer pays more than that, so goods
-        /// bought from the town cannot be offered back to it at a gain. A constant, not the stat's own maximum: a mod that raises it must not bring the price down to nothing.
+        /// What the best negotiator of the game pays of a buy price: 39.5 % off (the most the stat gives) and 2 % at a settlement. No offer pays more than that but for the
+        /// rounding (2.5 silver at most), so goods bought from the town cannot be offered back to it at a gain worth a visit. A constant, not the stat's own maximum: a mod that
+        /// raises it must not bring the price down to nothing.
         /// </summary>
         public const float BestBuyer = 1f - 0.395f - 0.02f;
         /// <summary>The most one offer may take of the faction's treasury.</summary>
@@ -89,7 +90,7 @@ namespace LivingWorld
             float sale = market * VanillaSell * thing.GetStatValueAbstract(StatDefOf.SellPriceFactor) * (1f - loss) * MarketTrade.PlayerFactorAt(life, c, playerBuys: false);
             // As if the goods were still in the town's stores: buying them there first made them scarcer, and the quote higher.
             float bought = market * PurchaseOrders.VanillaBuyMarkup * (1f + loss) * MarketTrade.BuyFactorBefore(life, c, units) * BestBuyer;
-            q.price = Mathf.FloorToInt(Mathf.Min(sale * Premium, market * MarketCap, bought));
+            q.price = Commissions.RoundPrice(Mathf.Min(sale * Premium, market * MarketCap, bought));
             if (q.price <= 0 || q.price > payer.treasury * TreasuryShare)
                 q.refusal = Say("LW_Offer_CannotPay", q.count.Named("COUNT"), Commissions.Goods(thing, q.count), home);
             return q;
@@ -144,7 +145,10 @@ namespace LivingWorld
                 }
                 int price = q.price;
                 NamedArgument units = count.Named("COUNT"), goods = Commissions.Goods(thing, count), silver = price.Named("SILVER");
-                string confirm = Say("LW_Offer_Confirm", f.name.Named("NAME"), (f.homeName ?? "?").Named("HOME"), units, goods, silver, Commissions.DueDays.Named("DAYS"));
+                int now = Find.TickManager.TicksGame;
+                OrderView view = OrderView.From(f, now, thing, count, price, OrderView.TermsKind.GoodsOffer);
+                string confirm = "LW_Order_GoodsOfferStory".Translate(f.name.Named("NAME"), (f.homeName ?? "?").Named("HOME")).Resolve()
+                    + "\n\n" + view.Terms();
                 options.Add(new FloatMenuOption(Say("LW_Offer_Option", units, goods, silver),
                     () => Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirm, () => Place(figureId, thing, price, map)))));
             }
@@ -196,16 +200,11 @@ namespace LivingWorld
 
         // ---- The command ----
 
-        /// <summary>Marked, so that a replayed postfix finds it among the gizmos it wraps.</summary>
-        internal sealed class OfferGoodsCommand : Command_Action
-        {
-        }
-
-        /// <summary>The offer command of a merchant standing on the colony map (disabled while a deal with them is open); null for anyone else.</summary>
-        internal static OfferGoodsCommand Command(Pawn p)
+        /// <summary>The offer in the orders menu of a merchant standing on the colony map (disabled while an order with them is open); null for anyone else.</summary>
+        internal static Command_Action Command(Pawn p)
         {
             if (!Active || p?.Map is not { IsPlayerHome: true } map || Figures.Of(p) is not Figure f || !MayOffer(f, map)) return null;
-            var command = new OfferGoodsCommand
+            var command = new Command_Action
             {
                 defaultLabel = Say("LW_Offer_Gizmo"),
                 defaultDesc = Say("LW_Offer_GizmoDesc", f.name.Named("NAME"), (f.homeName ?? "?").Named("HOME")),
@@ -217,7 +216,7 @@ namespace LivingWorld
             return command;
         }
 
-        internal static OfferGoodsCommand CommandSafe(Pawn p)
+        internal static Command_Action CommandSafe(Pawn p)
         {
             try
             {

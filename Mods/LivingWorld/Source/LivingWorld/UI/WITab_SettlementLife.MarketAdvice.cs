@@ -52,7 +52,7 @@ namespace LivingWorld
                     float factor = MarketTrade.PlayerFactorAt(life, good, playerBuys: true);
                     if (factor < buy.factor || (factor == buy.factor && Earlier(good, buy.good))) buy = (good, factor);
                 }
-                if (TradePlanner.BuysAny(trader, good))
+                if (TradePlanner.BuysAny(trader, good) && DrugTrade.Demand(life, good) <= 0f) // what addicts crave the town may not buy from the colony
                 {
                     float factor = MarketTrade.PlayerFactorAt(life, good, playerBuys: false);
                     if (factor > sell.factor || (factor == sell.factor && Earlier(good, sell.good))) sell = (good, factor);

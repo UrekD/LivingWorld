@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
@@ -18,6 +19,8 @@ namespace LivingWorld
         public static int StatCreated, StatVisits;
         /// <summary>Tests: always leave a parent; always come along; die when the town falls.</summary>
         public static bool TestAlways;
+        /// <summary>Tests: whether the parent dies with the razed town (null: the dice).</summary>
+        internal static bool? TestDies;
 
         /// <summary>A colonist joined from a town: maybe a parent stays behind there.</summary>
         public static Figure CreateFor(Pawn colonist, Settlement home)
@@ -109,8 +112,29 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>The nearest living town of the same people, by Kin's raze rule (null when there is none).</summary>
+        internal static Settlement NearestOwnTown(PlanetTile from, PlanetLayer layer, int excludedId, Faction people)
+        {
+            if (people == null || !from.Valid || layer == null) return null;
+            Settlement refuge = null;
+            float nearest = float.MaxValue;
+            // The doomed town would win at distance zero if it were not excluded.
+            foreach (Settlement town in Find.WorldObjects.Settlements)
+            {
+                if (town.ID == excludedId || town.Tile.Layer != layer || town.Faction != people ||
+                    Commissions.IssuerTown(town.ID, people) != town) continue;
+                float distance = Find.WorldGrid.ApproxDistanceInTiles(from, town.Tile);
+                if (refuge == null || distance < nearest || distance == nearest && town.ID < refuge.ID)
+                {
+                    refuge = town;
+                    nearest = distance;
+                }
+            }
+            return refuge;
+        }
+
         /// <summary>The kin's town was razed: they die there, or flee to another town of their people.</summary>
-        public static void Notify_HomeRazed(Settlement s)
+        public static void Notify_HomeRazed(Settlement s, IEnumerable<int> survivorIds = null)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval) return;
@@ -118,10 +142,8 @@ namespace LivingWorld
             {
                 // Only a parent living freely at home (not in a caravan, kidnapped or wanted by a quest).
                 if (f.role != FigureRole.Kin || f.homeId != s.ID || !f.Available) continue;
-                Pawn child = null;
-                foreach (Map m in Find.Maps)
-                    if (m.IsPlayerHome && ColonistOf(f, m) is Pawn c) child = c;
-                if (TestAlways || Rand.Chance(0.4f))
+                Pawn child = ChildAtHome(f);
+                if (TestAlways || (TestDies ?? Rand.Chance(0.4f)))
                 {
                     f.pawn.Kill(null);
                     // Vanilla only grieves deaths it sees; a parent dying far away gets the same thought here.
@@ -133,25 +155,35 @@ namespace LivingWorld
                             LetterDefOf.NegativeEvent, child);
                     continue;
                 }
-                Settlement refuge = null;
-                float nearest = float.MaxValue;
-                // Raze notifies before despawn. The doomed town would win at distance zero.
-                foreach (Settlement town in Find.WorldObjects.Settlements)
-                {
-                    if (town.ID == s.ID || town.Tile.Layer != s.Tile.Layer || town.Faction != f.pawn.Faction ||
-                        Commissions.IssuerTown(town.ID, f.pawn.Faction) != town) continue;
-                    float distance = Find.WorldGrid.ApproxDistanceInTiles(s.Tile, town.Tile);
-                    if (refuge == null || distance < nearest || distance == nearest && town.ID < refuge.ID)
-                    {
-                        refuge = town;
-                        nearest = distance;
-                    }
-                }
+                Settlement refuge = NearestOwnTown(s.Tile, s.Tile.Layer, s.ID, f.pawn.Faction);
                 f.homeId = refuge?.ID ?? -1;
                 if (refuge == null) continue;
                 f.homeName = refuge.Label;
-                if (child != null) MessageLines.Send("LW_KinFled".Translate(f.pawn.Named("PARENT"), child.Named("CHILD"), s.Label.Named("HOME"), refuge.Label.Named("REFUGE")), child, MessageTypeDefOf.NeutralEvent);
+                if (survivorIds == null || !survivorIds.Contains(f.id)) SayFled(f, child, s, refuge);
             }
+        }
+
+        /// <summary>The flights kept back while the parent might set out with the survivors. Who did set out has the fallen town as home again.</summary>
+        internal static void TellFled(Settlement s, IEnumerable<int> survivorIds)
+        {
+            if (survivorIds == null) return;
+            foreach (int id in survivorIds)
+                if (Figures.ById(id) is { role: FigureRole.Kin, Alive: true } f && f.homeId != s.ID
+                    && LivingWorldComponent.WorldObjectById(f.homeId) is Settlement refuge) SayFled(f, ChildAtHome(f), s, refuge);
+        }
+
+        private static void SayFled(Figure f, Pawn child, Settlement s, Settlement refuge)
+        {
+            if (child != null)
+                MessageLines.Send("LW_KinFled".Translate(f.pawn.Named("PARENT"), child.Named("CHILD"), s.Label.Named("HOME"), refuge.Label.Named("REFUGE")), child, MessageTypeDefOf.NeutralEvent);
+        }
+
+        private static Pawn ChildAtHome(Figure f)
+        {
+            Pawn child = null;
+            foreach (Map m in Find.Maps)
+                if (m.IsPlayerHome && ColonistOf(f, m) is Pawn c) child = c;
+            return child;
         }
     }
 }

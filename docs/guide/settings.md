@@ -218,6 +218,10 @@ For reporting problems to the mod author. Neither costs anything noticeable in p
   trace file, save), its progress at normal and maximum speed, whether the world map has been seen across a
   Living World day, and the file path with a button to open the folder.
 
+The button **Write a report** below them writes one text file for a bug report: the versions of the mod and the game, your
+mod package IDs, changed settings, world counts and recognized error types and methods. It leaves out paths, your user name
+and the names of saves, colonies and people. Windows opens the folder. Linux and macOS show its path. Nothing is sent.
+
 ## Looking after a save
 
 Buttons at the bottom of the window, shown while a game is running.

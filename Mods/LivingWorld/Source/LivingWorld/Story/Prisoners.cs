@@ -174,16 +174,17 @@ namespace LivingWorld
         private static void OfferRansom(LivingWorldComponent comp, PrisonerRecord r, Faction f)
         {
             bool counting = Hostages.CountingFor(f) == r;
-            r.offered = true;
             int amount = RansomFor(comp, r, f, Hostages.RansomFactor(r));
             // The counting hostage's people also offer peace for their return, if peace is theirs to make.
             bool peace = counting && f.HostileTo(Faction.OfPlayer) && f.HasGoodwill && !f.def.permanentEnemy && !PlayerDiplomacy.PeaceCapped(f);
-            if (counting) Hostages.Notify_Offered(r, Find.TickManager.TicksGame);
             if (amount < 50)
             {
                 if (!peace) return; // they cannot (or will not) pay for this one
                 amount = 0;
             }
+            // A broke faction is not asked yet: leave the offer due so a later treasury can answer it.
+            r.offered = true;
+            if (counting) Hostages.Notify_Offered(r, Find.TickManager.TicksGame);
             StatOffers++;
             var letter = (ChoiceLetter_Ransom)LetterMaker.MakeLetter(LWLetterDefOf.LW_RansomOffer);
             if (counting)

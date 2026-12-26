@@ -138,6 +138,11 @@ namespace LivingWorld
     /// <summary>All numeric tuning of the simulation, in one def (LW_Tuning) so balance needs no recompile.</summary>
     public class LivingWorldTuningDef : Def
     {
+        // Biotech pollution: no effect below the floor; full-strength food and plague factors, and the chronicle threshold.
+        public float pollutionFloor = 0.05f;
+        public float pollutionFoodFactor = 0.5f;
+        public float pollutionPlagueFactor = 4f;
+        public float pollutionChronicle = 0.2f;
         // Population
         public FloatRange initialPopulationByTier = new FloatRange(20f, 400f);
         public float baseGrowthPerDay = 0.004f;
@@ -152,6 +157,8 @@ namespace LivingWorld
         // Treasury
         public float taxPerCapitaPerDay = 0.15f;
         public float tradeTaxRate = 0.1f;
+        public float courtSpendRate = 0.02f;
+        public float courtSpendFree = 5000f;
         // Markets
         public float minPriceFactor = 0.5f;
         public float maxPriceFactor = 2.5f;
@@ -389,6 +396,9 @@ namespace LivingWorld
         public float plannerMaxDays = 20f;
         /// <summary>A trade route is listed when the estimated sell price at one town is at least this multiple of the buy price at the other (vanilla's own markup included).</summary>
         public float plannerMinProfit = 1.10f;
+        // NPC raids (Systems/Military.cs)
+        /// <summary>Days a fought-over town is left alone by NPC target choice; 0 = off.</summary>
+        public int raidRestDays = 60;
         // Hired war bands (Story/HiredBands.cs)
         /// <summary>The share of the source town's garrison a hired band is made of, and the price: silver per point of strength (before the hirer's temper), at least the minimum.</summary>
         public float hireShare = 0.5f;
@@ -401,6 +411,17 @@ namespace LivingWorld
         public int hireMaxPerHirer = 1;
         /// <summary>The share of the fee that comes back, once, when a band is called off before it fights.</summary>
         public float hireRefundShare = 0.5f;
+        // Back the rising of an occupied town (Systems/Rising.cs)
+        /// <summary>The price: this much silver, and this much more for each of the town's people.</summary>
+        public float risingBaseSilver = 1000f;
+        public float risingSilverPerHead = 3f;
+        /// <summary>For this many days the silver adds this much to the unrest the town drifts toward.</summary>
+        public int risingDays = 60;
+        public float risingUnrest = 0.25f;
+        /// <summary>When it rises: the goodwill asked of the occupier and of the founders, and the occupier's grudge.</summary>
+        public int risingOccupierGoodwill = -20;
+        public int risingFounderGoodwill = 10;
+        public float risingGrudge = 30f;
         // Arms to the front (Economy/ArmsTrade.cs)
         /// <summary>Silver of arms per garrison point: a supply adds (supply / this) / (garrison + 10) to a town's defence, at most <see cref="armsDefenceCap"/>.</summary>
         public float armsSilverPerPoint = 20f;
@@ -424,6 +445,29 @@ namespace LivingWorld
         /// <summary>The cumulative sales to one side of a war (counted silver) that the chronicle notes, and what each side must have bought for "armed both sides".</summary>
         public List<float> armsChronicleThresholds = new List<float> { 1000f, 5000f, 15000f };
         public float armsBothSidesMin = 500f;
+        // Drug epidemics (Economy/DrugTrade.cs)
+        /// <summary>One addict in this many recovers each day; at most this share of a town's people can be hooked; the work a town loses per share hooked.</summary>
+        public float drugRecoveryDays = 60f;
+        public float drugShareMax = 0.25f;
+        public float drugWorkLoss = 0.8f;
+        /// <summary>Drug trouble shows from this share of the people hooked, and never under this many addicts.</summary>
+        public float drugTroubleShare = 0.03f;
+        public int drugTroubleMin = 5;
+        /// <summary>An epidemic begins at this share and never under this many addicts; it is over under the second share.</summary>
+        public float drugEpidemicShare = 0.10f;
+        public int drugEpidemicMin = 12;
+        public float drugOverShare = 0.02f;
+        /// <summary>Per share hooked: what the unrest target gains (at most the second number, the same as an occupation), and in an epidemic the guards and the prosperity target the town loses.</summary>
+        public float drugUnrest = 1.5f;
+        public float drugUnrestMax = 0.45f;
+        public float drugGuardLoss = 1f;
+        public float drugProsperityLoss = 0.5f;
+        /// <summary>What an epidemic costs the colony with the town's faction, once: goodwill (the most actually lost) and a grudge.</summary>
+        public int drugGoodwill = 15;
+        public float drugGrudge = 20f;
+        /// <summary>The units of drugs one addict of an epidemic uses a day beyond the ordinary use, and the market value of medicine that cures one addict.</summary>
+        public float drugDemand = 0.1f;
+        public int drugCureSilver = 40;
         /// <summary>Sieges (<see cref="Sieges"/>): the smallest tier a war band camps before (1 = village), the camp's window in hours at that tier and what each tier above adds, and the share of a town's food each camped band eats per day.</summary>
         public int siegeMinTier = 1;
         public float siegeBaseHours = 24f;
@@ -519,6 +563,8 @@ namespace LivingWorld
         /// <summary>Visits never add goodwill to a pair already at this much (the alliance gate is 45), and at most this many visits per quarter reach the Chronicle world-wide.</summary>
         public int npcVisitorGoodwillCeiling = 40;
         public int npcVisitorChronicleCap = 3;
+        /// <summary>The chance a group that leaves the colony, or a traveller that reached its town, walks on to one more friendly town close by before going home (Parties/NextStop.cs).</summary>
+        public float nextStopChance = 0.7f;
         /// <summary>Tiles added to the merchants' reach between towns joined by a finished road (Busy and above, live only).</summary>
         public float npcRoadRangeBonus = 6f;
         /// <summary>Slots kept for war bands, settlers and envoys: peaceful launches stop this many (or a quarter of the cap, if smaller) below the player's reserve.</summary>
@@ -614,6 +660,7 @@ namespace LivingWorld
         public static CommodityDef LW_Food;
         public static CommodityDef LW_Weapons;
         public static CommodityDef LW_Medicine;
+        public static CommodityDef LW_Drugs;
 
         static LWDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWDefOf));
     }
@@ -639,10 +686,12 @@ namespace LivingWorld
         public static ChronicleEventDef LW_FactionDefeated;
         public static ChronicleEventDef LW_SettlementRazed;
         public static ChronicleEventDef LW_SettlementCaptured;
+        public static ChronicleEventDef LW_SurvivorsSent;
         public static ChronicleEventDef LW_SettlementPlundered;
         public static ChronicleEventDef LW_AttackRepelled;
         public static ChronicleEventDef LW_SettlementFounded;
         public static ChronicleEventDef LW_RuinResettled;
+        public static ChronicleEventDef LW_RuinExplored;
         public static ChronicleEventDef LW_StoryBegins;
         public static ChronicleEventDef LW_WarlordFell;
         public static ChronicleEventDef LW_FeudSworn;
@@ -654,6 +703,10 @@ namespace LivingWorld
         public static ChronicleEventDef LW_FeudBroken;
         public static ChronicleEventDef LW_FeudSettled;
         public static ChronicleEventDef LW_FigureDied;
+        public static ChronicleEventDef LW_GuestHeirKilled;
+        public static ChronicleEventDef LW_GuestHeirDied;
+        public static ChronicleEventDef LW_GuestHeirRules;
+        public static ChronicleEventDef LW_MournerVisited;
         public static ChronicleEventDef LW_FigureJoined;
         public static ChronicleEventDef LW_FigureCaptured;
         public static ChronicleEventDef LW_GuestsPraised;
@@ -668,6 +721,7 @@ namespace LivingWorld
         public static ChronicleEventDef LW_GreatFair;
         public static ChronicleEventDef LW_Rebellion;
         public static ChronicleEventDef LW_TownLiberated;
+        public static ChronicleEventDef LW_RisingBacked;
         public static ChronicleEventDef LW_PlayerDestroyedSettlement;
         public static ChronicleEventDef LW_RulerFell;
         public static ChronicleEventDef LW_WarRequestDone;
@@ -709,6 +763,8 @@ namespace LivingWorld
         public static ChronicleEventDef LW_ColonyArmedSide;
         public static ChronicleEventDef LW_ColonyArmedBothSides;
         public static ChronicleEventDef LW_ColonyBrokeSiege;
+        public static ChronicleEventDef LW_DrugEpidemic;
+        public static ChronicleEventDef LW_DrugEpidemicOver;
         public static ChronicleEventDef LW_SettlementReclaimed;
         public static ChronicleEventDef LW_ColonyTaught;
         public static ChronicleEventDef LW_ColonyDefended;

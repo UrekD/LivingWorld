@@ -52,7 +52,7 @@ namespace LivingWorld
         }
 
         // Ordinary Core towns define their residents on the Settlement maker, without a basicMemberKind.
-        private static PawnKindDef MemberKind(FactionDef def)
+        internal static PawnKindDef MemberKind(FactionDef def)
         {
             if (def.basicMemberKind != null) return def.basicMemberKind.RaceProps.Humanlike ? def.basicMemberKind : null;
             if (def.pawnGroupMakers != null)
@@ -63,7 +63,7 @@ namespace LivingWorld
             return null;
         }
 
-        private static bool Edge(Map map, IntVec3 cell) => cell.InBounds(map) && cell.OnEdge(map) && cell.Standable(map) && !cell.Fogged(map)
+        internal static bool Edge(Map map, IntVec3 cell) => cell.InBounds(map) && cell.OnEdge(map) && cell.Standable(map) && !cell.Fogged(map)
             && !cell.GetTerrain(map).dangerous && (map.TileInfo.AllowRoofedEdgeWalkIn || !cell.Roofed(map));
         private static bool ExitCells(Map map, Corpse body, Pawn actor, bool pair, out IntVec3 exit, out IntVec3 companion)
         {

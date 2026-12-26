@@ -81,11 +81,7 @@ namespace LivingWorld
 
         /// <summary>A handover command shaped like vanilla's "fulfil trade request". <paramref name="iconOverride"/> picks the
         /// caller's glyph; without it the cached default stays, so a commercial delivery never grows a coffin (INVENTORY: KEEP).</summary>
-        public static Command_Action Command(string label, string desc, string confirmText, Action confirmed, string disabledReason, Texture2D iconOverride = null) =>
-            Command<Command_Action>(label, desc, confirmText, confirmed, disabledReason, iconOverride);
-
-        /// <summary>The same command as a subclass of <see cref="Command_Action"/>, so that its owner can recognise it among the gizmos.</summary>
-        public static T Command<T>(string label, string desc, string confirmText, Action confirmed, string disabledReason, Texture2D iconOverride = null) where T : Command_Action, new()
+        public static Command_Action Command(string label, string desc, string confirmText, Action confirmed, string disabledReason, Texture2D iconOverride = null)
         {
             Texture2D used = iconOverride;
             if (used == null)
@@ -93,7 +89,7 @@ namespace LivingWorld
                 icon ??= ContentFinder<Texture2D>.Get("UI/Commands/FulfillTradeRequest");
                 used = icon;
             }
-            var command = new T
+            var command = new Command_Action
             {
                 defaultLabel = label,
                 defaultDesc = desc,

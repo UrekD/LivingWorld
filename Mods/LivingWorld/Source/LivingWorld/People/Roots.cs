@@ -24,11 +24,11 @@ namespace LivingWorld
         }
     }
 
-    public enum HomeNews : byte { Razed, Conquered, Plundered, Helped }
+    public enum HomeNews : byte { Razed, Conquered, Plundered, Helped, Hooked }
 
     /// <summary>
     /// Colonists recruited from a faction remember their home settlement; what happens to it reaches them as
-    /// memories (razed, conquered, plundered, helped by the colony).
+    /// memories (razed, conquered, plundered, helped or hooked on drugs by the colony).
     /// </summary>
     public static class Roots
     {
@@ -55,10 +55,40 @@ namespace LivingWorld
             finally { refugee = prior; }
         }
 
+        private static Pawn survivor;
+
+        /// <summary>Recruits a survivor who has stepped onto the map; <see cref="RecordSurvivor"/> then names their home, which is not the nearest town.</summary>
+        internal static void RecruitSurvivor(Pawn pawn)
+        {
+            Pawn prior = survivor;
+            try
+            {
+                survivor = pawn;
+                RecruitUtility.Recruit(pawn, Faction.OfPlayer);
+            }
+            finally { survivor = prior; }
+        }
+
+        /// <summary>Record the fallen home explicitly after vanilla recruitment, even when its old faction is already gone.</summary>
+        internal static void RecordSurvivor(Pawn p, int homeId, string homeName, int factionId)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (p == null || p.Faction != Faction.OfPlayer || homeId < 0 || comp == null) return;
+            PawnRoot root = Of(p);
+            if (root == null)
+            {
+                root = new PawnRoot { pawn = p };
+                comp.roots.Add(root);
+            }
+            root.settlementId = homeId;
+            root.settlementName = homeName;
+            root.factionId = factionId;
+        }
+
         public static void Notify_Joined(Pawn p, Faction oldFaction, Lord oldLord)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval || p == null || !p.RaceProps.Humanlike || oldFaction == null || !FactionState.IsSimulated(oldFaction) || Of(p) != null) return;
+            if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval || p == null || !p.RaceProps.Humanlike || oldFaction == null || !FactionState.IsSimulated(oldFaction) || p == survivor || Of(p) != null) return;
             Settlement home = null;
             IncidentContext ctx = Bridge.ContextOf(oldLord);
             if (ctx != null && oldLord.faction == oldFaction && ctx.factionId == oldFaction.loadID)
@@ -111,22 +141,30 @@ namespace LivingWorld
             Ending(e) is string home ? e.text + " " + home : e?.text;
 
         /// <summary>Something happened to a settlement: tell the colonists who came from there.</summary>
-        public static void Notify(Settlement s, HomeNews news)
+        public static void Notify(Settlement s, HomeNews news) => Notify(s, news, colonyDidIt: true);
+
+        public static void Notify(Settlement s, HomeNews news, bool colonyDidIt, IEnumerable<int> survivorIds = null)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null || comp.preparedForRemoval || LivingWorldMod.PreparingForRemoval || s == null || SimClock.InHistory) return; // a prepared save gains no memory of the mod (nor loses a parent to it)
-            if (news == HomeNews.Razed) Kin.Notify_HomeRazed(s);
+            if (news == HomeNews.Razed) Kin.Notify_HomeRazed(s, survivorIds);
             ThoughtDef def = news switch
             {
                 HomeNews.Razed => LWThoughtDefOf.LW_HomeRazed,
                 HomeNews.Conquered => LWThoughtDefOf.LW_HomeConquered,
                 HomeNews.Plundered => LWThoughtDefOf.LW_HomePlundered,
+                HomeNews.Hooked => LWThoughtDefOf.LW_HomeHookedByUs,
                 _ => LWThoughtDefOf.LW_HomeHelped,
             };
             foreach (PawnRoot r in comp.roots)
             {
                 Pawn p = r.pawn;
                 if (r.settlementId != s.ID || p == null || p.Dead || p.Faction != Faction.OfPlayer || p.needs?.mood == null) continue;
+                if (news == HomeNews.Helped && !colonyDidIt)
+                {
+                    MessageLines.Send("LW_HomeNews_Free".Translate(p.Named("PAWN"), r.settlementName.Named("HOME")), p, MessageTypeDefOf.NeutralEvent);
+                    continue;
+                }
                 p.needs.mood.thoughts.memories.TryGainMemory(def);
                 MessageLines.Send(("LW_HomeNews_" + news).Translate(p.Named("PAWN"), r.settlementName.Named("HOME")), p, news == HomeNews.Helped ? MessageTypeDefOf.PositiveEvent : MessageTypeDefOf.NegativeEvent);
             }
@@ -140,6 +178,7 @@ namespace LivingWorld
         public static ThoughtDef LW_HomeConquered;
         public static ThoughtDef LW_HomePlundered;
         public static ThoughtDef LW_HomeHelped;
+        public static ThoughtDef LW_HomeHookedByUs;
         // Visitors' news from home (VisitorStories).
         public static ThoughtDef LW_Visitor_HomeSacked;
         public static ThoughtDef LW_Visitor_HomeStarving;
@@ -149,6 +188,7 @@ namespace LivingWorld
         public static ThoughtDef LW_Visitor_KinReleased;
         public static ThoughtDef LW_Visitor_KinExecuted;
         public static ThoughtDef LW_Visitor_ColonyRaided;
+        public static ThoughtDef LW_Visitor_HomeHooked;
         public static ThoughtDef LW_HostedRuler;
         public static ThoughtDef LW_BetrayedHome;
         public static ThoughtDef LW_StoodUpForHome;

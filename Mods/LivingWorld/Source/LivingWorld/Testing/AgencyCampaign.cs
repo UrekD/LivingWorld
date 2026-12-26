@@ -969,7 +969,7 @@ namespace LivingWorld.Testing
         private static float CurrentUnrestTarget(LivingWorldComponent comp, CompSettlementLife life)
         {
             float occupation = life.Occupied && SimClock.Now - life.occupiedSinceTicks < GenDate.TicksPerYear * 3 ? 0.45f : 0f;
-            return SettlementEconomy.UnrestTarget(life.hunger, comp.AtWar(comp.StateFor(life.Settlement.Faction)), life.prosperity, occupation, Faiths.UnrestTerm(life), Tributaries.UnrestTerm(life));
+            return SettlementEconomy.UnrestTarget(life.hunger, comp.AtWar(comp.StateFor(life.Settlement.Faction)), life.prosperity, occupation, Faiths.UnrestTerm(life), Tributaries.UnrestTerm(life), DrugTrade.UnrestTerm(life));
         }
 
         private static float Term(List<float> terms, TributeRate rate) => terms == null || terms.Count == 0 ? 0f : terms[Mathf.Min((int)rate, terms.Count - 1)];

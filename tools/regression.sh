@@ -2,7 +2,7 @@
 # Regression suite: runs the autotest plans in parallel on the native Linux build (no Wine lock) and prints one
 # PASS/FAIL line per plan. Core plans need only Harmony + the game; the compat plans run when their save-data
 # folders exist (.work/savedata-hosp with Hospitality enabled, .work/savedata-sp with Hospitality + Spaceports,
-# .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, history-nodlc, history-prelanding-nodlc, faiths-nodlc) are skipped without
+# .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, oath-nodlc, history-nodlc, history-prelanding-nodlc, faiths-nodlc) are skipped without
 # .work/savedata-nodlc (tools/make-savedata.sh --all); the Ideology-only runs (faiths-ideo, faiths-classic) without .work/savedata-ideo.
 # The compat wave C block runs the heavy mod set from RW_HEAVY_DIR (default ~/rw-heavy), when it links this checkout; the compat wave D block runs the waved mod
 # set (Combat Extended, Trader Ships, Faction Control, Empire Refactored, Rim War, World Tech Level, DPA and RimHUD) from RW_WAVED_DIR (default ~/rw-waved), likewise.
@@ -51,6 +51,7 @@ LIVINGWORLD_PERFLOG=file run normal 5 normal .work/savedata
 LIVINGWORLD_HISTORY_ABORT=1 run normal-abort 3 normal .work/savedata
 run roadtrade 2 roadtrade .work/savedata
 run traffic 3 traffic .work/savedata
+run rounds 3 rounds .work/savedata
 run movement 2 movement .work/savedata
 run courier 3 courier .work/savedata
 # The shipping default (Busy, travellers on) for the 5-day plan: every other plan is pinned to Normal with travellers off, this opts out of the pin.
@@ -60,6 +61,8 @@ run demands 1 demands .work/savedata
 run bandits 3 bandits .work/savedata
 run settings 3 settings .work/savedata
 run diplomacy 5 diplomacy .work/savedata
+run balance 2 balance .work/savedata
+run drugs 2 drugs .work/savedata
 run commshub 1 commshub .work/savedata
 run commshub-nodlc 1 commshub .work/savedata-nodlc
 run comms-access-dealings 1 comms-access-dealings .work/savedata
@@ -72,6 +75,22 @@ run warlord 3 warlord .work/savedata # v0.5 tiny-raid fix: WarbandChecks (a 1-pa
 # so it needs no census env here; faction-profile and frontier are staged-record plans on the harness defaults.
 run war-focus 30 war-focus .work/savedata
 run faction-profile 3 faction-profile .work/savedata
+run town-page 1 town-page .work/savedata
+run rising 1 rising .work/savedata
+run ruins 1 ruins .work/savedata
+run survivors 3 survivors .work/savedata
+run mourners 3 mourners .work/savedata
+run seats 2 seats .work/savedata
+run oath 2 oath .work/savedata
+run oath-nodlc 2 oath .work/savedata-nodlc # without Royalty nobody is sworn, friends of a house stay
+run pollution 1 pollution .work/savedata
+run pollution-nodlc 1 pollution .work/savedata-nodlc
+run ward 2 ward .work/savedata
+run deephistory 1 deephistory .work/savedata
+run bridge 3 bridge .work/savedata
+run secondslot 3 secondslot .work/savedata
+run agencycore 3 agencycore .work/savedata
+run caravan-packing-advice 1 caravan-packing-advice .work/savedata
 run frontier 3 frontier .work/savedata
 run prisoners 1 prisoners .work/savedata
 run ages 1 ages .work/savedata

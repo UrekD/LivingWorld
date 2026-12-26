@@ -10,11 +10,11 @@ using Verse.AI.Group;
 namespace LivingWorld
 {
     /// <summary>What is going on at a group's home town, as its people carry it onto the colony map.</summary>
-    public enum HomeStory : byte { None, Sacked, Starving, War, Fair, Thriving, KinReleased, KinExecuted, ColonyRaided }
+    public enum HomeStory : byte { None, Sacked, Starving, War, Fair, Thriving, KinReleased, KinExecuted, ColonyRaided, Hooked }
 
     /// <summary>
     /// Groups that walk in from a real town bring its story with them, without touching their AI: a mood thought for
-    /// what is happening at home (sacked, raided by the colony, starving, at war, a fair, thriving), hunger when their town starves (guests
+    /// what is happening at home (sacked, raided by the colony, starving, on drugs, at war, a fair, thriving), hunger when their town starves (guests
     /// then eat and buy food first), news they tell colonists they meet, and warm reunions of returning figures with
     /// colonists who know them.
     /// </summary>
@@ -41,6 +41,7 @@ namespace LivingWorld
                 if (e.def == LWChronicleDefOf.LW_ColonyRaidedTown && Tributaries.RecordFor(home.ID) == null) return HomeStory.ColonyRaided;
             }
             if (life.famineDays > 0 || life.hunger > 0.2f) return HomeStory.Starving;
+            if (DrugTrade.Epidemic(life)) return HomeStory.Hooked;
             if (comp.ExistingStateFor(home.Faction) is FactionState owner && comp.AtWar(owner)) return HomeStory.War;
             if (life.FairOn) return HomeStory.Fair;
             if (life.prosperity > 0.7f) return HomeStory.Thriving;
@@ -55,6 +56,7 @@ namespace LivingWorld
             HomeStory story = StoryOf(comp, home);
             ctx.story = (byte)story;
             foreach (Pawn p in lord.ownedPawns) ApplyArrivalStory(p, ctx.story);
+            DrugTrade.Notify_GroupArrived(lord, ctx);
         }
 
         internal static void ApplyArrivalStory(Pawn pawn, byte story)
@@ -70,6 +72,7 @@ namespace LivingWorld
                 HomeStory.KinReleased => LWThoughtDefOf.LW_Visitor_KinReleased,
                 HomeStory.KinExecuted => LWThoughtDefOf.LW_Visitor_KinExecuted,
                 HomeStory.ColonyRaided => LWThoughtDefOf.LW_Visitor_ColonyRaided,
+                HomeStory.Hooked => LWThoughtDefOf.LW_Visitor_HomeHooked,
                 _ => null,
             };
             if (thought != null) pawn.needs?.mood?.thoughts.memories.TryGainMemory(thought);
@@ -146,6 +149,7 @@ namespace LivingWorld
                 HomeStory.KinReleased => LWInteractionDefOf.LW_VisitorNewsKinReleased,
                 HomeStory.KinExecuted => LWInteractionDefOf.LW_VisitorNewsKinExecuted,
                 HomeStory.ColonyRaided => LWInteractionDefOf.LW_VisitorNewsColonyRaided,
+                HomeStory.Hooked => LWInteractionDefOf.LW_VisitorNewsHooked,
                 _ => LWInteractionDefOf.LW_VisitorNewsThriving,
             };
             foreach (Pawn teller in lord.ownedPawns)
@@ -176,19 +180,19 @@ namespace LivingWorld
             return visitor.Faction?.leader == visitor && LivingWorldComponent.Instance.ExistingStateFor(visitor.Faction) is FactionState fs && fs.rulerFriends.Contains(colonist.thingIDNumber);
         }
 
-        // ---- A visitor recalls, on inspection only, a body the colony returned to their town -----------------
+        // ---- A visitor recalls, on inspection only, a good deed credited to the colony at their town -----------
 
         /// <summary>
         /// The one line a visitor whose group is a registered visit (an exact vanilla or supported Hospitality visit lord,
         /// exactly one current context for its lord ID, one supported claim on its party) carries while it stands on the map:
-        /// the dated account of a credited return to its town, if such an account was entered into the chronicle no later than
+        /// the dated account of a colony-credited good deed at its town, if such an account was entered into the chronicle no later than
         /// its group's arrival and no more than 30 days ago. Inspection only; the account is the saved chronicle text, never
         /// re-derived; a cached hit or miss per weak visitor pawn is rechecked against expiry, ownership and account presence.
         /// </summary>
         internal static string ReturnMention(LivingWorldComponent comp, Pawn visitor, int nowAbs)
         {
-            if (comp == null || visitor == null || LivingWorldMod.PreparingForRemoval || comp.preparedForRemoval || !WarDead.Active
-                || !LivingWorldMod.Settings.showVisitorRecalls) return null; // display gate; the credits keep being recorded either way
+            if (comp == null || visitor == null || LivingWorldMod.PreparingForRemoval || comp.preparedForRemoval
+                || !LivingWorldMod.Settings.showVisitorRecalls) return null; // display gate; recording is independent of it
             if (visitor.Dead || !visitor.Spawned || visitor.RaceProps?.Humanlike != true || visitor.Faction == null || visitor.Faction.IsPlayer) return null;
             Map map = visitor.Map;
             if (map == null || !map.IsPlayerHome) return null;
@@ -256,19 +260,29 @@ namespace LivingWorld
             return HospitalityCompat.Active && jobType == HospitalityCompat.VisitorWorkerType?.Assembly?.GetType("Hospitality.LordJob_VisitColony");
         }
 
-        /// <summary>The most recent credited return to this group's origin predating its registration and within 30 days.</summary>
+        /// <summary>The most recent credited good deed at this group's origin, predating its registration and within 30 days.</summary>
         private static ChronicleEntry LatestCredit(LivingWorldComponent comp, IncidentContext ctx, int arrivalAbs, int nowAbs)
         {
             ChronicleEntry best = null;
             foreach (ChronicleEntry e in comp.chronicle.entries)
             {
-                if (e.def != LWChronicleDefOf.LW_WarDeadReturned || e.factionA != Faction.OfPlayer.loadID || e.factionB != ctx.factionId || e.worldObjectId != ctx.originId) continue;
+                if (!CreditedAt(ctx, e)) continue;
                 if (e.ticksAbs > arrivalAbs || e.id >= ctx.id) continue; // predating the visit's registration, by date and by order
                 int age = nowAbs - e.ticksAbs;
                 if (age < 0 || age >= GenDate.TicksPerDay * 30) continue; // expired (or not yet entered)
                 if (best == null || e.ticksAbs > best.ticksAbs || (e.ticksAbs == best.ticksAbs && e.id > best.id)) best = e;
             }
             return best;
+        }
+
+        private static bool CreditedAt(IncidentContext ctx, ChronicleEntry e)
+        {
+            if (e.factionA != Faction.OfPlayer.loadID || e.worldObjectId != ctx.originId) return false;
+            if (e.def == LWChronicleDefOf.LW_ColonyBrokeSiege)
+                return e.factionB != ctx.factionId; // factionB is the attacker, who may hold the town by now
+            return (e.def == LWChronicleDefOf.LW_WarDeadReturned || e.def == LWChronicleDefOf.LW_AidDelivered
+                || e.def == LWRoadContractDefOf.LW_RoadContractDone || e.def == LWChronicleDefOf.LW_PrisonerReleased)
+                && e.factionB == ctx.factionId;
         }
 
         private sealed class ReturnMentionEntry
@@ -343,6 +357,7 @@ namespace LivingWorld
         public static InteractionDef LW_VisitorNewsKinReleased;
         public static InteractionDef LW_VisitorNewsKinExecuted;
         public static InteractionDef LW_VisitorNewsColonyRaided;
+        public static InteractionDef LW_VisitorNewsHooked;
         public static InteractionDef LW_VisitorFeudWarning;
 
         static LWInteractionDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWInteractionDefOf));

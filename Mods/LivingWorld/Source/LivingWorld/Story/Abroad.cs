@@ -289,7 +289,9 @@ namespace LivingWorld
                 else
                 {
                     Pawn guest = Guest(p);
-                    if (guest != null) MessageLines.Send("LW_Abroad_TurnedBack".Translate(guest.Named("PAWN"), (TownLabel(p, guest)).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                    // No route, or bandits on the road: the town itself may be well.
+                    string key = ValidTown(p) == null ? "LW_Abroad_TurnedBack" : "LW_Abroad_WayBlocked";
+                    if (guest != null) MessageLines.Send(key.Translate(guest.Named("PAWN"), TownLabel(p, guest).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                     p.TurnBack();
                 }
             }
@@ -651,7 +653,10 @@ namespace LivingWorld
 
         /// <summary>A battle at the town: its guards there are told how it went (each acts on it at the next step); nothing
         /// else is written and no number is drawn.</summary>
-        internal static void Notify_Battle(int townId, bool attackerWon)
+        internal static void Notify_Battle(int townId, bool attackerWon) => Notify_Battle(townId, attackerWon, null, null);
+
+        /// <summary>The actual attacker and owner are kept only for the outcome text, never in the mission's saved fields.</summary>
+        internal static void Notify_Battle(int townId, bool attackerWon, Faction attacker, Faction owner)
         {
             try
             {
@@ -660,7 +665,10 @@ namespace LivingWorld
                 for (int i = 0; i < all.Count; i++)
                     if (Present(all[i], townId))
                     {
-                        all[i].lw_abroadBattle = attackerWon ? AbroadBattle.Fell : AbroadBattle.Held;
+                        WorldParty party = all[i];
+                        party.lw_abroadBattle = attackerWon ? AbroadBattle.Fell : AbroadBattle.Held;
+                        party.lw_battleAttacker = attacker;
+                        party.lw_battleOwner = owner;
                         hit = true;
                     }
                 if (hit) StatGuardBattles++;
@@ -694,7 +702,8 @@ namespace LivingWorld
             }
             if (validTown == null || band == null || band.phase != PartyPhase.Outbound || band.destinationId != p.destinationId)
             {
-                MessageLines.Send("LW_CallHome_Passed".Translate(guest.Named("PAWN"), town.Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                string key = validTown == null ? "LW_CallHome_TownInvalid" : "LW_CallHome_BandUnavailable";
+                MessageLines.Send(key.Translate(guest.Named("PAWN"), town.Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                 p.TurnBack();
                 return;
             }
@@ -720,7 +729,9 @@ namespace LivingWorld
             var town = p.Destination as Settlement;
             string label = TownLabel(p, guest);
             Faction owner = comp.FactionById(p.targetFactionId);
-            Faction attacker = comp.FactionById(p.secondFactionId);
+            Faction textOwner = p.lw_battleOwner;
+            Faction textAttacker = p.lw_battleAttacker;
+            bool namedBattle = textOwner != null && textAttacker != null;
             if (held)
             {
                 if (town != null) Roots.Notify(town, HomeNews.Helped);
@@ -728,8 +739,9 @@ namespace LivingWorld
                 CompSettlementLife life = town?.GetComponent<CompSettlementLife>();
                 if (life != null) life.fame = Mathf.Clamp(life.fame + T.callHomeFame, -1f, 1f);
                 ChronicleEventDef def = LWChronicleDefOf.LW_ColonyDefended;
-                comp.chronicle.Record(def, def.text.Formatted(guest.LabelShort.Named("PAWN"), Faction.OfPlayer.Name.Named("COLONY"), label.Named("SETTLEMENT"), (attacker?.Name ?? "?").Named("ATTACKER")).Resolve(),
-                    Faction.OfPlayer, owner, town);
+                string chronicleAttacker = namedBattle ? textAttacker.Name : "LW_CallHome_UnknownAttackers".Translate().Resolve();
+                comp.chronicle.Record(def, def.text.Formatted(guest.LabelShort.Named("PAWN"), Faction.OfPlayer.Name.Named("COLONY"), label.Named("SETTLEMENT"), chronicleAttacker.Named("ATTACKER")).Resolve(),
+                    Faction.OfPlayer, namedBattle ? textOwner : null, town);
             }
             string deed = held ? "LW_Deed_Homeguard" : "LW_Deed_HomeguardLost";
             string sentence = "LW_CallHome_Unhurt";
@@ -745,10 +757,15 @@ namespace LivingWorld
                 deed = "LW_Deed_HomeguardFell";
             }
             Legends.Add(guest, deed.Translate(label).Resolve());
-            TaggedString text = (held ? "LW_CallHome_HeldText" : "LW_CallHome_FellText").Translate(guest.Named("PAWN"), label.Named("TOWN"), (attacker?.NameColored ?? (TaggedString)"?").Named("ATTACKER"),
-                (owner?.NameColored ?? (TaggedString)"?").Named("FACTION")) + sentence.Translate(guest.Named("PAWN"));
+            TaggedString text;
+            if (namedBattle)
+                text = (held ? "LW_CallHome_HeldText" : "LW_CallHome_FellText").Translate(guest.Named("PAWN"), label.Named("TOWN"), textAttacker.NameColored.Named("ATTACKER"),
+                    textOwner.NameColored.Named("FACTION")) + sentence.Translate(guest.Named("PAWN"));
+            else
+                text = (held ? "LW_CallHome_HeldUnknownText" : "LW_CallHome_FellUnknownText").Translate(guest.Named("PAWN"), label.Named("TOWN"))
+                    + sentence.Translate(guest.Named("PAWN"));
             Find.LetterStack.ReceiveLetter((held ? "LW_CallHome_HeldLabel" : "LW_CallHome_FellLabel").Translate(label), text, held && roll != 2 ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent,
-                new LookTargets(p), owner);
+                new LookTargets(p), namedBattle ? textOwner : null);
             p.TurnBack();
         }
 

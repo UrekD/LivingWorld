@@ -84,6 +84,7 @@ public static partial class UiTour
                 new("Tributaries", s => ref s.tributaries),
                 new("HireBands", s => ref s.hireWarBands),
                 new("ArmsTrade", s => ref s.armsTrade),
+                new("DrugEpidemics", s => ref s.drugEpidemics),
                 new("Sieges", s => ref s.sieges),
                 new("BanditCamps", s => ref s.banditCamps),
                 new("ReclaimWars", s => ref s.reclaimWars),
@@ -498,6 +499,7 @@ public static partial class UiTour
                     phase + " frequency label or rail detached from Bandit camps");
                 Status(phase, phase == "substituted" || originalRuntime);
             }
+            Check(rows.Count(r => r.key == "LW_Report_Button".Translate().Resolve()) == 1, phase + " report button");
             var c = LivingWorldComponent.Instance;
             foreach (var (key, wanted) in new[] { ("PrepareRemoval", !c.preparedForRemoval), ("ResetTech", !c.preparedForRemoval), ("ReEnable", c.preparedForRemoval && c.CanAllocate) })
                 Check(rows.Count(r => r.key == (Prefix + key).Translate().Resolve()) == (wanted ? 1 : 0), phase + " " + key);

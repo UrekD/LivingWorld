@@ -16,8 +16,8 @@ namespace LivingWorld.Testing
     {
         private const string Tag = "[LivingWorld:test] news: ";
         private const string Mark = "NEWSTEST";
-        /// <summary>Cases that run in a full plan: 21 hourly, 1 before the save, 3 after the reload, 4 at the end.</summary>
-        private const int Expected = 29;
+        /// <summary>Cases that run in a full plan: 23 hourly, 1 before the save, 3 after the reload, 4 at the end.</summary>
+        private const int Expected = 31;
         /// <summary>A vanished town key for the isolated Region page case.</summary>
         private const int GhostTownId = 2000000011;
         private const string GhostLabel = Mark + " vanished town";
@@ -225,6 +225,8 @@ namespace LivingWorld.Testing
             Isolated("4f follow silent news", FollowSilent);
             Isolated("4g digest, nothing followed", DigestUnfollowed);
             Isolated("6 follow cap", FollowCap);
+            Isolated("7 renown count", RenownCount);
+            Isolated("7 source without a town", SourceWithoutTown);
             Isolated("7a minor retention", MinorRetention);
             Isolated("7b major retention", MajorRetention);
             Isolated("7c in flight", InFlight);
@@ -769,6 +771,49 @@ namespace LivingWorld.Testing
             {
                 comp.figures.Remove(fake);
             }
+        }
+
+        /// <summary>The running renown is what a count of all entries gives: after recording, a direct change of the list, a removal and a rollback.</summary>
+        private static void RenownCount()
+        {
+            LivingWorldComponent comp = Comp;
+            ChronicleLog log = Chronicle;
+            int lastId = log.entries.Count == 0 ? -1 : log.entries.Max(e => e.id);
+            int Counted() => log.entries.Where(e => e.involvesPlayer).Sum(e => e.def.importance == ChronicleImportance.Major ? 3 : e.def.importance == ChronicleImportance.Notable ? 2 : 1);
+            void Same(string when) => Expect(Legends.Renown(comp) == Counted(), $"renown: {Legends.Renown(comp)} {when}, the entries give {Counted()}");
+            try
+            {
+                Same("at the start");
+                int before = Legends.Renown(comp);
+                ChronicleEntry minor = Rec(LWChronicleDefOf.LW_SettlementGrew, "renown minor", silent: true, player: true);
+                Rec(LWChronicleDefOf.LW_RulerVow, "renown notable", silent: true, player: true);
+                Rec(LWChronicleDefOf.LW_WarDeclared, "renown major", silent: true, player: true);
+                Rec(LWChronicleDefOf.LW_WarDeclared, "renown of others", silent: true);
+                Expect(Legends.Renown(comp) == before + 6, $"renown: went from {before} to {Legends.Renown(comp)} by a minor, a notable and a major deed, expected +6");
+                Same("after recording");
+                log.entries.Remove(minor);
+                Same("after an entry left the list directly");
+                log.entries.Add(minor);
+                log.RemoveEntries(new List<int> { minor.id });
+                Same("after a removal");
+            }
+            finally { log.RollbackAfter(lastId); }
+            Same("after the rollback");
+        }
+
+        /// <summary>A people whose towns are not in the daily lists yet (born today) has a source; one without any town has none.</summary>
+        private static void SourceWithoutTown()
+        {
+            Expect(Comp.indexesBuilt, "source: the daily lists were never built");
+            FactionState fs = Comp.factionStates.First(s => s.faction != null && s.settlements.Any(t => WorldParty.Owned(t.Settlement, s.faction)));
+            PlanetTile near = fs.settlements.First(t => WorldParty.Owned(t.Settlement, fs.faction)).Settlement.Tile;
+            int towns = fs.settlements.Count;
+            fs.settlements.Clear();
+            Expect(Bridge.PickSource(fs.faction, near, needStrength: false) != null, "source: a people born today, not in the lists yet, got no town");
+            Expect(fs.settlements.Count == towns, $"source: {fs.settlements.Count} towns in the list after the question, expected {towns}");
+            FactionState none = Comp.factionStates.FirstOrDefault(s => s.faction != null && !Find.WorldObjects.Settlements.Any(t => t.Faction == s.faction));
+            if (none == null) Log.Message("[LivingWorld:test] news source: every people has a town, the case without one was not run");
+            else Expect(Bridge.PickSource(none.faction, near, needStrength: false) == null, "source: a people without a town got one");
         }
 
         /// <summary>Notable and Major entries over their cap (lowered after recording, as a loaded log can be): Notables go before older

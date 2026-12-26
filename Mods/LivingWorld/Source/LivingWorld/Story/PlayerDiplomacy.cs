@@ -199,7 +199,7 @@ namespace LivingWorld
         // ---- Sending and answers -----------------------------------------------------------------------------
 
         /// <param name="dest">The town the envoy walks to (default: the faction's nearest one the colony can reach).</param>
-        /// <param name="recordId">The record the envoy works for (a hire contract), kept on the party.</param>
+        /// <param name="recordId">The record the envoy works for (a hire contract; the town of a rising), kept on the party.</param>
         public static WorldParty Send(Faction f, EnvoyMission mission, int gift = 0, Faction enemy = null, Settlement dest = null, int recordId = -1)
         {
             Map home = Neighbourhood.Home;
@@ -260,6 +260,9 @@ namespace LivingWorld
                         break;
                     case EnvoyMission.PlayerHireBand:
                         HiredBands.Answer(comp, p, f, fs);
+                        break;
+                    case EnvoyMission.PlayerBackRising:
+                        AnswerRising(comp, p, f, fs);
                         break;
                 }
             }

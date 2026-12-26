@@ -2445,6 +2445,15 @@ namespace LivingWorld.Testing
             }
         }
 
+        /// <summary>A relation written directly is news to the maps: a real caravan of that people may stand on one, and the
+        /// colonists would flee from a threat the target cache does not know (an error of the game).</summary>
+        private static void TellMaps(IEnumerable<Faction> changed)
+        {
+            foreach (Faction f in changed)
+                if (f != null && f != Faction.OfPlayer)
+                    foreach (Map map in Find.Maps) map.attackTargetsCache.Notify_FactionHostilityChanged(f, Faction.OfPlayer);
+        }
+
         private static void RestoreRelations()
         {
             foreach (var (a, b, kind, goodwill) in relationEdits)
@@ -2458,6 +2467,7 @@ namespace LivingWorld.Testing
                     relation.baseGoodwill = goodwill;
                 }
             }
+            TellMaps(relationEdits.Select(e => Comp.FactionById(e.a)).Distinct().ToList());
             relationEdits.Clear();
         }
 
@@ -2534,6 +2544,7 @@ namespace LivingWorld.Testing
                     t.RelationWith(carrier).kind = FactionRelationKind.Hostile;
                     carrier.RelationWith(t).kind = FactionRelationKind.Hostile;
                 }
+            TellMaps(candidates);
             Trace($"c12 staged: {candidates.Count} candidates forced hostile to the player and neutral among themselves");
         }
 
@@ -2572,6 +2583,7 @@ namespace LivingWorld.Testing
                     Faction af = Comp.FactionById(a), bf = Comp.FactionById(b);
                     if (af != null && bf != null) af.RelationWith(bf).kind = kind;
                 }
+                TellMaps(fallbackSnapshot.Select(x => Comp.FactionById(x.Item1)).ToList());
                 fallbackSnapshot.Clear();
                 fallbackPairSnapshot.Clear();
                 fallbackRequester = 0;

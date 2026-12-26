@@ -27,6 +27,7 @@ public static partial class UiTour
         AddTraceStep("prelanding-replay", PreLandingReplayStep);
         AddTraceStep("prelanding-failed", PreLandingFailedStep);
         AddTraceStep("prelanding-land", PreLandingLandStep);
+        AddTownStoryTourSteps();
     }
 
     private static int tourHistoryYears = -1;
@@ -360,18 +361,8 @@ public static partial class UiTour
             {
                 if (PreLandingChain.Chain == PreLandingChain.Stage.Landed)
                 {
-                    Log.Message("[LivingWorld:ui] prelanding: landed through the chain - the tour ends here");
-                    if (steps.Count > 0 && steps[0].name == "prelanding-chain")
-                    {
-                        // Ready the landing shot; the game's own capture pacing ends the step, else hold past the external window.
-                        MarkReady();
-                        if (!SelfShotMode)
-                        {
-                            float shotUntil = Time.realtimeSinceStartup + StepSeconds;
-                            void WaitShot() { if (Time.realtimeSinceStartup >= shotUntil) FinishTour(); else nextFrame = WaitShot; }
-                            nextFrame = WaitShot;
-                        }
-                    }
+                    Log.Message("[LivingWorld:ui] prelanding: landed through the chain");
+                    if (steps[0].name == "prelanding-chain") MarkReady(); // the landing shot
                     return;
                 }
                 if (PreLandingChain.Chain == PreLandingChain.Stage.Failed) throw new InvalidOperationException("pre-landing chain: " + PreLandingChain.Failure);

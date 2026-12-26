@@ -808,7 +808,7 @@ namespace LivingWorld
                 AnnounceRobbery(victim, camp);
                 if (!outbound) return false; // on its way home it walks on, empty-handed
                 victim.deferredParms = null;
-                victim.Disband(); // the stock its town gave up at launch is gone; the camp has it
+                if (victim.NpcVisitStop) victim.TurnBack(); else victim.Disband();
                 return true;
             }
             StatEscaped++;

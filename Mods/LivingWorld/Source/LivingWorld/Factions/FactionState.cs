@@ -49,6 +49,8 @@ namespace LivingWorld
         /// <summary>The ruling house (a surname) and how many rulers of it in a row.</summary>
         public string house;
         public int houseGenerations;
+        /// <summary>Stable ID for this faction's current house episode; -1 means not allocated yet.</summary>
+        public int lw_houseId = -1;
         /// <summary>The ruler the house was last decided for; a new house waiting to be chronicled (with the old one).</summary>
         public int houseLeaderId = -1;
         public bool pendingNewHouse;
@@ -170,6 +172,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref rulerThingId, "ruler", -1);
             Scribe_Values.Look(ref house, "house");
             Scribe_Values.Look(ref houseGenerations, "houseGenerations");
+            Scribe_Values.Look(ref lw_houseId, "lw_houseId", -1);
             Scribe_Values.Look(ref houseLeaderId, "houseLeader", -1);
             Scribe_Values.Look(ref pendingNewHouse, "pendingNewHouse");
             Scribe_Values.Look(ref pendingOldHouse, "pendingOldHouse");

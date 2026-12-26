@@ -337,6 +337,7 @@ namespace LivingWorld.Testing
             if (AutoTest.Plan is "history-long" or "history-start" or "history-twice") Log.ResetMessageCount();
             historyDaysMs.Add(LivingWorldComponent.Instance.lastDailyMs);
             LivingWorldComponent c = LivingWorldComponent.Instance;
+            if (Testing.BalanceCounters.On) Testing.BalanceCounters.Year(c, year);
             int alive = 0, wars = 0;
             foreach (FactionState fs in c.factionStates)
                 if (fs.faction != null && !fs.faction.defeated && fs.settlements.Count > 0) alive++;

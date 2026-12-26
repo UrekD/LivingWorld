@@ -17,8 +17,10 @@ namespace LivingWorld
             public string toggle;
             /// <summary>The record whose detail the row's button toggled (-1: none pressed).</summary>
             public int detailId = -1;
+            /// <summary>The surface tile whose story page the row's button asked for (-1: none pressed).</summary>
+            public int storyTile = -1;
 
-            public Result() { detailId = -1; }
+            public Result() { detailId = storyTile = -1; }
         }
 
         /// <summary>How many rows the last frame drew (read by the tour only).</summary>
@@ -27,7 +29,7 @@ namespace LivingWorld
         /// <summary>How many people links the last frame drew (read by the tour only).</summary>
         internal static int LinksDrawn;
 
-        private const float HeaderHeight = 28f, EntryPad = 4f, LinkWidth = 140f, IndentWidth = 22f, Gutter = 8f, LinkIcon = 20f;
+        private const float HeaderHeight = 28f, EntryPad = 4f, LinkWidth = 140f, StoryWidth = 100f, IndentWidth = 22f, Gutter = 8f, LinkIcon = 20f;
         private static Texture2D fallbackCrest;
         private IReadOnlyList<LegendRow> measuredFor;
         private int measuredBucket = -1;
@@ -45,7 +47,11 @@ namespace LivingWorld
             r != null && r.kind == LegendKind.Ruin && r.tile >= 0 && Find.WorldObjects?.DestroyedSettlementAt(new PlanetTile(r.tile)) is { Spawned: true } ruin
             && r.factionA >= 0 && ruin.Faction?.loadID == r.factionA ? ruin : null;
 
-        private static float TextWidth(float width, int indent) => width - Gutter * 2f - indent * IndentWidth - (LinkWidth + 4f) - (LinkIcon + 4f);
+        /// <summary>The row names a place whose story can be read (the button has a column of its own, left of the row's other one).</summary>
+        private static bool HasStory(LegendRecord r) => r is { kind: LegendKind.Ruin, tile: >= 0 };
+
+        private static float TextWidth(float width, LegendRow row) => width - Gutter * 2f - row.indent * IndentWidth - (LinkWidth + 4f) - (LinkIcon + 4f)
+            - (HasStory(row.record) ? StoryWidth + 4f : 0f);
 
         /// <summary>A row's people link as an icon: the people's own crest, drawn in their colour the way the Factions page draws
         /// one. A people without a crest of its own falls back to the installed Factions glyph, so no row loses its link.</summary>
@@ -96,7 +102,7 @@ namespace LivingWorld
                     if (!heights.TryGetValue(key, out float h))
                     {
                         Measured++;
-                        heights[key] = h = Mathf.Max(24f, calc(row.text, TextWidth(width, row.indent))) + EntryPad;
+                        heights[key] = h = Mathf.Max(24f, calc(row.text, TextWidth(width, row))) + EntryPad;
                     }
                     y += h;
                 }
@@ -148,7 +154,7 @@ namespace LivingWorld
                 }
                 if (i % 2 == 0) Widgets.DrawLightHighlight(rect);
                 float x = Gutter + row.indent * IndentWidth;
-                Widgets.Label(new Rect(x, rect.y + 2f, TextWidth(width, row.indent) + Gutter, rect.height - 2f), row.text);
+                Widgets.Label(new Rect(x, rect.y + 2f, TextWidth(width, row) + Gutter, rect.height - 2f), row.text);
                 sink?.Add(row.text);
                 float right = rect.xMax - Gutter;
                 int link = view.LinkFor(row);
@@ -162,6 +168,12 @@ namespace LivingWorld
                     LinksDrawn++;
                 }
                 right -= LinkIcon + 4f;
+                if (HasStory(row.record))
+                {
+                    var button = new Rect(right - LinkWidth - 4f - StoryWidth, rect.y + 1f, StoryWidth, Mathf.Min(26f, rect.height - 2f));
+                    if (Widgets.ButtonText(button, "LW_TownStory_Button".Translate(), doMouseoverSound: false)) result.storyTile = row.record.tile;
+                    TooltipHandler.TipRegion(button, "LW_TownStory_ButtonTip".Translate(row.record.place.NullOrEmpty() ? "?" : row.record.place));
+                }
                 if (row.record.kind == LegendKind.Ruin && RuinAt(row.record) is DestroyedSettlement ruin)
                 {
                     var button = new Rect(right - LinkWidth, rect.y + 1f, LinkWidth, Mathf.Min(26f, rect.height - 2f));

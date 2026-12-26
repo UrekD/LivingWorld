@@ -1488,11 +1488,25 @@ namespace LivingWorld.Testing
             const string c = "revolt: liberation";
             Case x = HeldTown(c, t => SettlementOps.SettlementCount(t.Faction) >= 2 && !t.Faction.def.permanentEnemy);
             if (x == null) return;
+            var liveMessages = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
+            PawnRoot homeRoot = null;
+            Pawn rootedColonist = null;
+            HashSet<Thought_Memory> oldMemories = null;
+            List<Message> oldMessages = null;
             try
             {
                 TributaryRecord r = x.record;
                 Faction client = ClientOf(r);
                 CompSettlementLife life = Life(x);
+                Map colony = ColonyOf(x);
+                rootedColonist = colony?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => p.needs?.mood != null);
+                if (rootedColonist != null)
+                {
+                    oldMemories = new HashSet<Thought_Memory>(rootedColonist.needs.mood.thoughts.memories.Memories);
+                    oldMessages = liveMessages.ToList();
+                    homeRoot = new PawnRoot { pawn = rootedColonist, settlementId = x.town.ID, settlementName = x.town.Label, factionId = client.loadID };
+                    Comp.roots.Add(homeRoot);
+                }
                 int liberated = Chronicle(LWChronicleDefOf.LW_TownLiberated);
                 if (x.old.defeated || !x.old.HostileTo(client))
                 {
@@ -1507,6 +1521,18 @@ namespace LivingWorld.Testing
                 Expect(c, client.defeated && SettlementOps.SettlementCount(client) == 0, "the client that lost its only town is not defeated");
                 Expect(c, r.state == TributaryState.Lost, $"the record is {r.state}");
                 Expect(c, Chronicle(LWChronicleDefOf.LW_TownLiberated) == liberated + 1, "the liberation was not chronicled exactly once");
+                if (rootedColonist != null)
+                {
+                    int oldHelped = oldMemories.Count(m => m.def == LWThoughtDefOf.LW_HomeHelped);
+                    int helped = rootedColonist.needs.mood.thoughts.memories.Memories.Count(m => m.def == LWThoughtDefOf.LW_HomeHelped);
+                    Expect(c, helped == oldHelped, "an autonomous liberation gave the colony's Helped memory");
+                    string helpedText = "LW_HomeNews_Helped".Translate(rootedColonist.Named("PAWN"), x.town.Label.Named("HOME")).Resolve().StripTags().CapitalizeFirst();
+                    Expect(c, liveMessages.Count(m => m.text == helpedText) == oldMessages.Count(m => m.text == helpedText),
+                        "an autonomous liberation sent the colony-helped message");
+                    string free = "LW_HomeNews_Free".Translate(rootedColonist.Named("PAWN"), x.town.Label.Named("HOME")).Resolve().StripTags().CapitalizeFirst();
+                    Expect(c, liveMessages.Count(m => m.text == free) == oldMessages.Count(m => m.text == free) + 1,
+                        $"the autonomous liberation did not send the free-town sentence: {free}");
+                }
                 Expect(c, AgencyCampaign.ReturnedByRising(Comp, x.town.ID, x.town.Faction, x.old.loadID, life), "the A6 ledger does not read a rising as a return by rising");
                 Expect(c, !Tributaries.IsClient(client) && Tributaries.WasClient(client), "a client that lost the town is still a client");
             }
@@ -1514,6 +1540,14 @@ namespace LivingWorld.Testing
             {
                 Tributaries.TestRevolt = Tributaries.TestLiberate = null;
                 Finish(x);
+                if (homeRoot != null) Comp.roots.Remove(homeRoot);
+                if (rootedColonist?.needs?.mood != null && oldMemories != null)
+                {
+                    var memories = rootedColonist.needs.mood.thoughts.memories;
+                    foreach (Thought_Memory memory in memories.Memories.Where(m => !oldMemories.Contains(m)).ToList()) memories.RemoveMemory(memory);
+                }
+                if (oldMessages != null && liveMessages != null)
+                    foreach (Message message in liveMessages.Where(m => !oldMessages.Contains(m)).ToList()) liveMessages.Remove(message);
             }
         }
 

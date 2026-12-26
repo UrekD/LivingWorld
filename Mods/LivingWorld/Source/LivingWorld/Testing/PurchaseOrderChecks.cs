@@ -444,13 +444,13 @@ namespace LivingWorld.Testing
             Expect(Near(q.units, units) && units > 0f, $"O1a: units {q.units} of {units}");
             float mv = ThingDefOf.ComponentIndustrial.GetStatValueAbstract(StatDefOf.MarketValue);
             float factor = MarketTrade.PlayerFactorAt(life, components, true);
-            int price = Mathf.CeilToInt(5 * mv * 1.4f * (1f + Find.Storyteller.difficulty.tradePriceFactorLoss) * factor * 1.25f / 5f) * 5;
+            int price = Mathf.Max(5, Mathf.RoundToInt(5 * mv * 1.4f * (1f + Find.Storyteller.difficulty.tradePriceFactorLoss) * factor * 1.25f / 5f) * 5);
             Expect(q.price == price, $"O1a: price {q.price} of {price}");
             Thing made = ThingMaker.MakeThing(ThingDefOf.ComponentIndustrial);
             float v = TradeUtility.GetPricePlayerBuy(made, 1f, 1f, 0f, 0f);
             made.Destroy();
             float low = 1.25f * 5 * v * factor;
-            Expect(q.price >= low - 0.01f && q.price < low + 5.01f, $"O1a: price {q.price} is not within [{low:F2}, {low + 5.01f:F2}) of a Normal trader's price with the premium");
+            Expect(Mathf.Abs(q.price - low) <= 2.51f && q.price % 5 == 0, $"O1a: price {q.price} is not the nearest 5 to {low:F2}, a Normal trader's price with the premium");
             Expect(ThingDefOf.ComponentIndustrial.techLevel == TechLevel.Undefined, $"O1b: ComponentIndustrial has tech level {ThingDefOf.ComponentIndustrial.techLevel} (the spec's premise: none)");
             PurchaseQuote neolithic = PurchaseOrders.Quote(life, components, TechLevel.Neolithic);
             string cannot = Text("LW_Purchase_CannotMake", components.label.Named("THING"), home.Named("HOME"));
@@ -491,10 +491,25 @@ namespace LivingWorld.Testing
         }
 
 
-        private static List<Command_Action> OrderCommands(Pawn p)
+        /// <summary>The order in the menu of each orders command among the merchant's gizmos.</summary>
+        private static List<Command_Action> OrderCommands(Pawn p) => OrderCommands(p, p.GetGizmos());
+
+        private static List<Command_Action> OrderCommands(Pawn p, IEnumerable<Gizmo> gizmos)
         {
-            string label = Text("LW_Purchase_Gizmo");
-            return p.GetGizmos().OfType<Command_Action>().Where(c => c.defaultLabel == label).ToList();
+            var found = new List<Command_Action>();
+            foreach (MerchantOrders.OrdersCommand orders in gizmos.OfType<MerchantOrders.OrdersCommand>())
+            {
+                orders.action();
+                FloatMenu menu = Find.WindowStack.FloatMenu;
+                Find.WindowStack.TryRemove(menu, doCloseSound: false);
+                var lines = (List<FloatMenuOption>)AccessTools.Field(typeof(FloatMenu), "options").GetValue(menu);
+                foreach (Command_Action order in PurchaseOrders.Gizmos(p).OfType<Command_Action>())
+                {
+                    string label = order.Disabled ? Text("LW_Orders_NotNow", order.defaultLabel.Named("ACTION"), order.disabledReason.Named("REASON")) : order.defaultLabel;
+                    if (lines.Count(o => o.Label == label && o.Disabled == order.Disabled) == 1) found.Add(order);
+                }
+            }
+            return found;
         }
 
         private static void Gizmo()
@@ -509,10 +524,10 @@ namespace LivingWorld.Testing
             Reached();
             OnMap(m);
             IEnumerable<Gizmo> replay = m.pawn.GetGizmos();
-            Patch_Pawn_GetGizmos_Purchase.Postfix(m.pawn, ref replay);
+            Patch_Pawn_GetGizmos_Orders.Postfix(m.pawn, ref replay);
             for (int i = 0; i < 2; i++)
             {
-                var usable = replay.OfType<Command_Action>().Where(c => c.defaultLabel == Text("LW_Purchase_Gizmo")).ToList();
+                List<Command_Action> usable = OrderCommands(m.pawn, replay);
                 Expect(usable.Count == 1 && !usable[0].Disabled && usable[0].action != null, "O2a: replay must yield one usable order command");
             }
             List<Command_Action> cmds = OrderCommands(m.pawn);
@@ -603,6 +618,10 @@ namespace LivingWorld.Testing
             Dialog_MessageBox d = OpenDialog(m, t, components, out q, out FloatMenuOption option);
             Expect(option != null && d != null, $"O3: the menu offered {(option == null ? "no enabled option" : "an option but no confirmation")} for components at {q.price} silver");
             if (d == null) return;
+            string confirmation = d.text.Resolve().StripTags(); // the game colours "60 days"
+            Expect(confirmation.Contains("Order: ") && confirmation.Contains("\nPays") && confirmation.Contains("\nDue")
+                && confirmation.Contains("\nFill") && confirmation.Contains("\nIf not") && confirmation.Contains($"Lasts up to {OrderDays} days.") && confirmation.Contains("You pay ") && confirmation.Contains("Going back costs nothing"),
+                $"O3: the placement confirmation must end with the five terms lines and the order duration: {confirmation}");
             Confirm(d);
             Expect(Comp.purchaseOrders.Count == 1, $"O3: {Comp.purchaseOrders.Count} orders after confirming");
             PurchaseOrder o = Comp.purchaseOrders.FirstOrDefault();
@@ -710,6 +729,9 @@ namespace LivingWorld.Testing
             Expect(letter != null && letter.orderId == id, $"O5: {PurchaseLetters(id).Count} letters for the order after the visit");
             if (letter == null) return;
             Expect(letter.Choices.Count() == 3 && Traverse.Create(letter.Choices.First()).Field("text").GetValue<string>() == "LW_Purchase_Pay".Translate(price).Resolve(), "O5: the delivery letter's choices are not Pay, Reject, Postpone");
+            string deliveryText = letter.Text.Resolve();
+            Expect(deliveryText.Contains("Order: ") && deliveryText.Contains("\nPays") && deliveryText.Contains("\nDue")
+                && deliveryText.Contains("\nFill") && deliveryText.Contains("\nIf not"), "O5: the purchase delivery letter must end with the five terms lines");
             Silver(map, price + 7);
             float recent = t.life.recentTrade, traded = m.tradedSilver, treasury = t.fs.treasury;
             int entries = Comp.chronicle.entries.Count(e => e.defName == "LW_PurchaseDelivered");
@@ -1027,6 +1049,9 @@ namespace LivingWorld.Testing
             ClearMessages();
             PurchaseOrders.DailyCheck(Comp);
             Expect(PurchaseOrders.ById(o.id) == null && Near(Stock(t, textiles), before, 1e-4f) && MessageCount() == 1, $"O9d: an expired order is {(PurchaseOrders.ById(o.id) == null ? "ended" : "open")}, stock {Stock(t, textiles) - before:+0.####;-0.####;0}, {MessageCount()} messages");
+            List<Message> lapse = ((IList)messagesField.GetValue(null)).Cast<Message>().ToList();
+            Expect(lapse.Count == 1 && lapse[0].def == MessageTypeDefOf.NeutralEvent && Find.Archive.Contains(lapse[0]),
+                $"O9d: the lapse was told as {string.Join("; ", lapse.Select(x => $"{x.def?.defName} '{x.text}'"))}, expected one NeutralEvent kept in the history, like any order's");
             // The town changes hands to a faction other than its own (picked after the town, so it can never be the owner already).
             Fix tc = PickTown(textiles, x => SettlementOps.CapitalOf(x.Faction) != x.Town && x.Faction != t.Faction);
             Figure mc = tc == null ? null : Merchant("O9a", tc);
@@ -1578,12 +1603,23 @@ namespace LivingWorld.Testing
             if (rows.Count == 1)
             {
                 Matter row = rows[0];
-                Expect(row.what.Contains(m.name) && row.what.Contains(o.thing.label) && row.dueTick == o.expiresTick && !row.urgent, $"O14: the row reads '{row.what}' due {row.dueTick} (wanted {o.expiresTick}) urgent {row.urgent}");
+                Expect(row.what.Contains(m.name) && row.what.Contains(Commissions.LabelFor(o.thing, o.count)) && row.tradeKey.HasValue
+                    && row.dueTick == o.expiresTick && !row.urgent, $"O14: the row reads '{row.what}' due {row.dueTick} (wanted {o.expiresTick}) urgent {row.urgent}");
                 Expect(row.target.HasWorldObject && row.target.WorldObject == t.Town, "O14: the row of an order whose merchant is away does not point at the town");
             }
             OnMap(m);
             rows = OpenMatters.Build(now).Where(x => x.kind == MatterKind.Purchase).ToList();
             Expect(rows.Count == 1 && rows[0].target.HasThing && rows[0].target.Thing == m.pawn, "O14: the row of an order whose merchant is on the map does not point at them");
+            var page = new Page_Region();
+            page.RefreshMatters(now, 0, force: true, revision: LivingWorldComponent.Instance.chronicle.Revision);
+            int purchaseBuilds = page.mattersBuilds;
+            o.count++;
+            try
+            {
+                page.RefreshMatters(now, 0, force: false, revision: LivingWorldComponent.Instance.chronicle.Revision);
+                Expect(page.mattersBuilds == purchaseBuilds + 1, "O14: a purchase change did not invalidate the Region page");
+            }
+            finally { o.count--; }
             o.expiresTick = now + GenDate.TicksPerHour * 12;
             rows = OpenMatters.Build(now).Where(x => x.kind == MatterKind.Purchase).ToList();
             Expect(rows.Count == 1 && rows[0].urgent, "O14: an order 12 hours from lapsing is not urgent");

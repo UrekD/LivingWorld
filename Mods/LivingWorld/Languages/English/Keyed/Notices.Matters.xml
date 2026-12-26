@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
-  <LW_Notices_MattersSingleItem>1 {0}</LW_Notices_MattersSingleItem>
   <LW_Notices_MattersHandoverLetter>Use collection letter</LW_Notices_MattersHandoverLetter>
   <LW_Notices_MattersHandoverUnavailable>Cannot be handed over now</LW_Notices_MattersHandoverUnavailable>
   <LW_Notices_MattersFiguresOff>Enable “{0}” for collection</LW_Notices_MattersFiguresOff>

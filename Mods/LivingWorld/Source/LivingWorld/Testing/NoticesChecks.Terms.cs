@@ -73,20 +73,24 @@ namespace LivingWorld.Testing
                     life.fairUntilTicks = now;
                     Expect(life.PriceFactor(AidGood) == 2.5f, "expected raw scarcity of 2.5");
                     string plain = AidReceipt(life, request, now).Text.Resolve();
-                    string wanted = $"It needs 300 silver worth of food by {localDate}.";
-                    Expect(Lead(plain).StartsWith(town.Label) && Lead(plain).Contains("asks for help.") && Lead(plain).EndsWith(" " + wanted),
-                        "who asks, what for and until when must come first");
-                    string credit = $"What you sell to {town.Label} or to a trader from there counts at market value. Gifts count only when they earn goodwill.";
-                    Expect(plain.Contains("\n\n" + credit) && plain.Contains("(goodwill about +12)") && plain.Contains("If you do nothing, nobody will blame you."),
+                    string aidTerms = plain.Split("\n\n").Last();
+                    Expect(Lead(plain).StartsWith(town.Label) && Lead(plain).Contains("asks for help."),
+                        "who asks must come first");
+                    Expect(aidTerms.Contains("Order: ") && aidTerms.Contains("\nPays") && aidTerms.Contains("\nDue")
+                        && aidTerms.Contains("\nFill") && aidTerms.Contains("\nIf not"), "the aid letter must end with five terms lines");
+                    Expect(aidTerms.Contains("300 silver worth still wanted") && aidTerms.Contains($"By {localDate}."),
+                        "the aid amount and local deadline must be in the terms");
+                    Expect(aidTerms.Contains("market value") && aidTerms.Contains("Gifts count") && aidTerms.Contains("goodwill about +12")
+                        && aidTerms.Contains("If you do nothing, nobody will blame you."),
                         "the letter must say what counts, what it earns and what silence means");
                     string estimate = Mathf.Pow(2.5f, 0.75f).ToString("F2");
-                    Expect(plain.EndsWith($"\n\nWhen this letter was sent, the town paid about ×{estimate} the usual price."),
-                        "the softened estimate belongs at the end");
+                    Expect(plain.Contains($"\n\nWhen this letter was sent, the town paid about ×{estimate} the usual price."),
+                        "the softened estimate must be kept");
                     Log.Message("[LivingWorld:test] notices aid receipt: " + plain.StripTags().Replace('\n', ' '));
                     LivingWorldMod.Stored.marketPrices = false;
                     string unpriced = AidReceipt(life, request, now).Text.Resolve();
-                    Expect(unpriced == plain.Substring(0, plain.LastIndexOf("\n\n", StringComparison.Ordinal)),
-                        "pricing off must omit only the price estimate");
+                    Expect(!unpriced.Contains("When this letter was sent") && unpriced.Contains("Nothing counts while")
+                        && !unpriced.Contains("goodwill about"), "pricing off must omit the estimate and aid credit");
                     LivingWorldMod.Stored.marketPrices = true;
                     life.fame = 1;
                     life.fairUntilTicks = now + day;
@@ -95,7 +99,7 @@ namespace LivingWorld.Testing
                     string text = modified.Text.Resolve();
                     Expect(modified.relatedFaction == town.Faction, "missing aid receipt faction");
                     Expect(text.Contains("×" + (Mathf.Pow(2.5f, 0.75f) * 1.08f * 1.1f).ToString("F2")), "aid estimate omits fame or fair");
-                    Expect(Lead(text).EndsWith($" It needs less than {0.01f:F2} silver worth of food by {localDate}."),
+                    Expect(text.Contains($"less than {0.01f:F2} silver worth still wanted") && text.Contains($"By {localDate}."),
                         "the request must show the positive sub-cent remainder and local deadline");
 
                     request.delivered = 0;
@@ -118,11 +122,12 @@ namespace LivingWorld.Testing
                     finally { AidGood.commissionGoods = commissionGoods; }
                     text = offer.Text.Resolve().StripTags();
                     bool Has(string part) => text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
-                    Expect(offer.thing == ThingDefOf.MealSimple && Has($"wants to buy {offer.count} {Commissions.LabelFor(offer.thing, offer.count)} from you for {offer.price} silver, paid to you on delivery."), "missing who buys what, the count before the noun, or the payout to the colony");
-                    Expect(Has("accept within " + day.ToStringTicksToPeriod(allowSeconds: false)) && offer.disappearAtTick == now + day, "missing one-day acceptance window");
-                    Expect(Has($"due {Commissions.DueDays} days after you accept") && Has("Hand over the goods"), "missing due date or original owner's route");
-                    Expect(Has($"hand them over at {town.Label}: send a caravan there") && Has($"open to visits and still belong to {town.Faction.Name}")
-                        && !Has("A caravan can also") && !Has("by caravan"), "the offer must state handover requirements without promising a route");
+                    Expect(offer.thing == ThingDefOf.MealSimple && Has($"{offer.count} {Commissions.LabelFor(offer.thing, offer.count)}")
+                        && Has($"{offer.price} silver, fixed"), "missing the counted goods or fixed payout");
+                    Expect(Has("Order: ") && Has("\nPays") && Has("\nDue") && Has("\nFill") && Has("\nIf not"), "missing the five terms lines");
+                    Expect(Has("Accept within " + day.ToStringTicksToPeriod(allowSeconds: false)) && offer.disappearAtTick == now + day, "missing one-day acceptance window");
+                    Expect(Has($"due {Commissions.DueDays} days after that") && Has("the order is off") && Has($"lapses {Commissions.DueDays} days later"), "missing due or lapse timing");
+                    Expect(Has("caravan") && Has("visits") && Has("set the goods aside"), "missing handover requirements or goods reservation");
                     Log.Message("[LivingWorld:test] notices commission offer: " + text.Replace('\n', ' '));
                     comp.figures.Add(merchant);
                     FactionState payer = comp.ExistingStateFor(town.Faction);
@@ -197,7 +202,7 @@ namespace LivingWorld.Testing
             try
             {
                 var node = AccessTools.Field(typeof(Dialog_NodeTree), "curNode").GetValue(window) as DiaNode;
-                expect(node != null && Lead(node.text.Resolve()).Contains("It needs 300 silver worth of")
+                expect(node != null && node.text.Resolve().Contains("silver worth still wanted")
                     && node.text.Resolve().Contains("×" + initialEstimate.ToString("F2")), "reopened letter lost its original amount or price estimate");
             }
             finally { window?.Close(doCloseSound: false); }

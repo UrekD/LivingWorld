@@ -1,11 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
+  <LW_Order_Goods>{COUNT} {THING}</LW_Order_Goods>
+  <LW_Order_PersonHome>{NAME} of {HOME}</LW_Order_PersonHome>
+  <LW_Order_FixedPrice>{PRICE} silver, fixed</LW_Order_FixedPrice>
+  <LW_Order_OnHand>{COUNT} of {TOTAL} on the {MAP} map</LW_Order_OnHand>
+  <LW_Order_Sell>Sell {WHAT} to {WHO} · {SILVER}</LW_Order_Sell>
+  <LW_Order_SellOnHand>Sell {WHAT} to {WHO} · {SILVER} · {EXTRA}</LW_Order_SellOnHand>
+  <LW_Order_SellTiming>{WHEN} · {HOW}</LW_Order_SellTiming>
+  <LW_Order_Buy>Buy {WHAT} from {WHO} · {SILVER}</LW_Order_Buy>
+  <LW_Order_BuyTiming>{WHEN} · {HOW}</LW_Order_BuyTiming>
+  <LW_Order_PurchaseWhen>comes on a later visit; lapses in {TIME}</LW_Order_PurchaseWhen>
+  <LW_Order_PurchaseHow>you pay on arrival</LW_Order_PurchaseHow>
+  <LW_Order_AidAmount>{AMOUNT} silver worth still wanted</LW_Order_AidAmount>
+  <LW_Order_AidHow>sell to the town or any trader from it · goodwill +{GOODWILL} when filled</LW_Order_AidHow>
+  <LW_Order_Supply>Supply {WHO} with {WHAT}: {SILVER} · it pays its market price</LW_Order_Supply>
+  <LW_Order_SupplyOff>Supply {WHO} with {WHAT}: {SILVER}</LW_Order_SupplyOff>
+  <LW_Order_SupplyRenewed>Supply {WHO} with {WHAT}: {SILVER} · it pays its market price · Renewed</LW_Order_SupplyRenewed>
+  <LW_Order_SupplyRenewedOff>Supply {WHO} with {WHAT}: {SILVER} · Renewed</LW_Order_SupplyRenewedOff>
+  <LW_Order_SupplyTiming>{WHEN} · {HOW}</LW_Order_SupplyTiming>
   <LW_Notices2_TradeMatters>{TOWN} · {GOOD}</LW_Notices2_TradeMatters>
-  <LW_Notices2_MattersRenewed>{ACTION} · Renewed</LW_Notices2_MattersRenewed>
-  <LW_Notices2_MattersAidNeed>Aid for {TOWN}: {AMOUNT} silver worth of {GOOD}</LW_Notices2_MattersAidNeed>
   <LW_Notices2_MattersAidPricesOff>Sales to the town do not count while “{0}” is off.</LW_Notices2_MattersAidPricesOff>
-  <LW_Notices2_MattersCommission>Hand over {GOODS} to {NAME} of {HOME} as agreed, for a fixed {PRICE} silver</LW_Notices2_MattersCommission>
-  <LW_Notices2_MattersOnHand> ({COUNT} on hand on the {MAP} map)</LW_Notices2_MattersOnHand>
   <LW_Notices2_MattersHandoverTown>At town, use “{0}” with a caravan carrying the goods</LW_Notices2_MattersHandoverTown>
   <LW_Notices2_MattersHandoverReturn>Use the collection letter if one arrives</LW_Notices2_MattersHandoverReturn>
   <LW_Notices2_MattersPrevious>Previous matters</LW_Notices2_MattersPrevious>

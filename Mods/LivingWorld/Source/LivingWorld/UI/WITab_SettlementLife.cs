@@ -84,10 +84,16 @@ namespace LivingWorld
             }
             float y = 0f;
             Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(outer.x, outer.y + y, headW - 32f, 30f), st.LabelCap);
+            var titleRect = new Rect(outer.x, outer.y + y, headW - 112f, 30f);
+            string title = st.LabelCap.Truncate(titleRect.width);
+            Widgets.Label(titleRect, title);
+            if (title != st.LabelCap) TooltipHandler.TipRegion(titleRect, st.LabelCap);
+            Text.Font = GameFont.Small;
+            var storyButton = new Rect(outer.x + headW - 104f, outer.y + y + 2f, 70f, 26f);
+            if (Widgets.ButtonText(storyButton, "LW_TownStory_Button".Translate(), doMouseoverSound: false)) Dialog_TownStory.Open(st.Tile);
+            TooltipHandler.TipRegion(storyButton, "LW_TownStory_ButtonTip".Translate(st.LabelCap));
             FollowButton.Draw(new Rect(outer.x + headW - 28f, outer.y + y + 3f, 24f, 24f), FollowKind.Town, st.ID, st.LabelCap);
             y += 30f;
-            Text.Font = GameFont.Small;
             SummaryLine(ref y, outer, headW, "LW_Inspect_Settlement".Translate(s.Tier.LabelCap, Mathf.RoundToInt(s.population), CompSettlementLife.ProsperityLabel(s.prosperity)));
             float season = s.SeasonFactor(LWDefOf.LW_Food, s.TwelfthNow);
             float eat = s.DailyConsumption(LWDefOf.LW_Food);
@@ -140,6 +146,7 @@ namespace LivingWorld
                 if (s.specialty != null) Line(ref y, view.width, "LW_Tab_KnownFor".Translate(s.specialty.specialtyLabel));
                 if (s.HoldsFairs) Line(ref y, view.width, "LW_Tab_YearlyFair".Translate(s.FairTwelfth.GetQuadrum().Label()));
                 if (ArmsTrade.TabLine(s) is string arms) Line(ref y, view.width, arms);
+                if (DrugTrade.TabLine(s) is string drugs) Line(ref y, view.width, drugs);
                 if (aid != null) Line(ref y, view.width, "LW_Inspect_Aid".Translate(aid.commodity.label, Mathf.RoundToInt(aid.wanted - aid.delivered), (aid.deadlineTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
                 if (RoadContracts.TabLine(st) is string rc) Line(ref y, view.width, rc);
                 Text.Font = GameFont.Tiny;
@@ -201,6 +208,7 @@ namespace LivingWorld
                 int territory = Territory.TileCount(st);
                 if (territory > 0) Line(ref y, view.width, CountLabel.Of("LW_Inspect_Territory", territory));
                 if (Roads.InspectLine(st) is string road) Line(ref y, view.width, road);
+                if (Pollution.InspectLine(s) is string pollutionLine) Line(ref y, view.width, pollutionLine);
                 DrawRoadHistory(st, view.width, outer, ref y);
                 if (s.growthState != GrowthState.Unknown) Line(ref y, view.width, ("LW_Tab_Growth_" + s.growthState).Translate()); // known after the first day
                 if (Fame.Line(s, s.fame > 0f && LivingWorldMod.Settings.worldParties ? MayVisitThisHour(s, Find.TickManager.TicksGame) : null) is string fame) Line(ref y, view.width, fame);
@@ -208,8 +216,9 @@ namespace LivingWorld
                 y += 8f;
                 DrawFaiths(s, view.width, ref y);
                 DrawPeoples(s, view.width, ref y);
-                // Notable people from here.
                 LivingWorldComponent comp = LivingWorldComponent.Instance;
+                foreach (string tied in Oaths.SeatLines(comp, st)) Line(ref y, view.width, tied);
+                // Notable people from here.
                 foreach (Figure fig in comp.figures)
                 {
                     if (fig.homeId != st.ID) continue;

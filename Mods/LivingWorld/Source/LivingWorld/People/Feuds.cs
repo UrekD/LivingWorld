@@ -287,7 +287,7 @@ namespace LivingWorld
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Pawn by = dinfo?.Instigator as Pawn;
-            if (Figures.Of(p) is Figure f) f.downedBy = by != null && IsColonist(by) ? by : null; // this incapacitation's, not an old one's
+            if (Figures.Of(p) is Figure f) f.downedBy = by != null && IsColonist(by) && Wards.Struck(p, dinfo) ? by : null; // this incapacitation's, not an old one's
             // Pawns generated with the world can be downed by an old injury before the player faction exists.
             if (Faction.OfPlayerSilentFail is not { } player || p.Faction != player || by?.Faction == null) return;
             foreach (Figure a in comp.figures)
@@ -308,6 +308,12 @@ namespace LivingWorld
     [HarmonyPatch(typeof(Pawn_HealthTracker), "MakeDowned")]
     public static class Patch_HealthTracker_MakeDowned_Feuds
     {
+        public static void Prefix(Pawn ___pawn, Hediff hediff)
+        {
+            try { Wards.Notify_Falling(___pawn, hediff is Hediff_Injury ? hediff.loadID : -1); }
+            catch (System.Exception e) { LWLog.ErrorOnce("guest heir downed: " + e, 0x4c570e0c); }
+        }
+
         public static void Postfix(Pawn ___pawn, DamageInfo? dinfo)
         {
             if (!Revenge.Live) return;

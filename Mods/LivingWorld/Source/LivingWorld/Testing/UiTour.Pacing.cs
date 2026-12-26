@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
 using Verse;
@@ -238,10 +239,50 @@ namespace LivingWorld.Testing
                 }
                 return point;
             }
-            // Windows cover the map: the outer margin of the one on top holds no control, so nothing there has a tooltip.
-            if (Find.WindowStack.GetWindowAt(new Vector2(UI.screenWidth * 0.5f, UI.screenHeight * 0.3f)) is { } top)
-                return new Vector2(Mathf.Max(top.windowRect.xMin, 0f) + 3f, Mathf.Clamp(top.windowRect.center.y, 3f, UI.screenHeight * 0.7f));
+            // A covered map: prefer the top window's title line, then its outer margin.
+            IList<Window> windows = Find.WindowStack.Windows;
+            if (windows.Count > 0)
+                return ParkOnWindow(windows[windows.Count - 1]);
             throw new System.InvalidOperationException($"step {step} {steps[step].name}: no empty map point to park the pointer on, all candidates blocked ({string.Join("; ", blocked)})");
+        }
+
+        private static Vector2 ParkOnWindow(Window window)
+        {
+            Rect rect = window.windowRect;
+            string title = window.optionalTitle;
+            float titleHeight = 25f;
+            bool settings = window is Dialog_ModSettings;
+            if (settings)
+            {
+                title = LoadedModManager.GetMod<LivingWorldMod>()?.SettingsCategory();
+                titleHeight = 35f;
+            }
+            if (!title.NullOrEmpty())
+            {
+                GameFont oldFont = Text.Font;
+                try
+                {
+                    if (settings) Text.Font = GameFont.Medium;
+                    float titleLeft = rect.xMin + Window.StandardMargin;
+                    float titleRight = titleLeft + Text.CalcSize(title).x;
+                    // CloseButtonFor puts the small X at width-22; without it, use the right margin.
+                    float closeLeft = window.doCloseX ? rect.xMax - 22f : rect.xMax - Window.StandardMargin;
+                    float x = Mathf.Min(titleRight + 3f, closeLeft - 3f);
+                    float y = rect.yMin + Window.StandardMargin + titleHeight * 0.5f;
+                    Vector2 point = new Vector2(x, y);
+                    if (x >= titleRight + 3f && x < closeLeft && rect.Contains(point)
+                        && x >= 0f && x < UI.screenWidth && y >= 0f && y < UI.screenHeight)
+                        return point;
+                }
+                finally
+                {
+                    Text.Font = oldFont;
+                }
+            }
+            float maxX = Mathf.Max(0f, UI.screenWidth - 1f);
+            float maxY = Mathf.Max(0f, Mathf.Min(UI.screenHeight - 1f, UI.screenHeight * 0.7f));
+            return new Vector2(Mathf.Clamp(Mathf.Max(rect.xMin, 0f) + 3f, 0f, maxX),
+                Mathf.Clamp(rect.center.y, 0f, maxY));
         }
 
         /// <summary>Texture-capture variant: grab the settled frame and encode it on the same tick; a step that yields no PNG fails

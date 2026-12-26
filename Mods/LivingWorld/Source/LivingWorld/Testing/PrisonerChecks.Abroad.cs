@@ -907,6 +907,18 @@ namespace LivingWorld.Testing
             }
             AExpect("a10", trip.phase == PartyPhase.Returning, $"the goal gone: {trip.phase}");
             AHome(x, trip);
+            // A route lost before arrival says nothing against the town; a town that is gone is named as the reason.
+            Abroad.TestColonyTech = ATech(x, 1);
+            x.fs.lw_lastTaughtTick = FactionState.Never;
+            Pawn waiting = ATeacher(x);
+            WorldParty waitingTrip = Abroad.Send(waiting, x.t, EnvoyMission.PlayerTeach);
+            if (waitingTrip == null) throw new System.Exception("Send returned null for the route-loss case");
+            string turned = AMsg("LW_Abroad_WayBlocked", waiting.Named("PAWN"), x.t.Label.Named("TOWN"));
+            int said = AMessages(turned);
+            Abroad.DestinationLost(waitingTrip);
+            AExpect("a10", waitingTrip.phase == PartyPhase.Returning && AMessages(turned) == said + 1,
+                $"route loss before arrival: {waitingTrip.phase}, message '{turned}'");
+            AHome(x, waitingTrip);
         }
 
         /// <summary>Guard: no home to walk into.</summary>
@@ -1108,11 +1120,9 @@ namespace LivingWorld.Testing
             AExpect("a16", plain > 0f && Mathf.Abs(Battle.LastDefence / plain - factor) < 1e-4f, $"defence {plain} -> {Battle.LastDefence} (factor {factor})");
             AExpect("a16", trip.lw_abroadBattle != AbroadBattle.None && !g.Dead && AHolders(g) == 1, $"battle {trip.lw_abroadBattle}, dead {g.Dead}, holders {AHolders(g)}");
             band.TurnBack();
-            int passed = AMessages(AMsg("LW_CallHome_Passed", g.Named("PAWN"), x.t.Label.Named("TOWN")));
             int letters = ANewLetters(x).Count;
             AStep(trip);
             AExpect("a16", trip.phase == PartyPhase.Returning && ANewLetters(x).Count == letters + 1, $"after the battle: {trip.phase}, letters {letters}->{ANewLetters(x).Count}");
-            AExpect("a16", AMessages(AMsg("LW_CallHome_Passed", g.Named("PAWN"), x.t.Label.Named("TOWN"))) == passed, "a guard that stood in a battle was told the danger passed");
             AHome(x, trip);
             // Two guards of level 20 are capped.
             Reset();
@@ -1138,6 +1148,20 @@ namespace LivingWorld.Testing
             Reset();
         }
 
+        private static void ABattle(Settlement town, bool attackerWon, Faction attacker, Faction owner)
+        {
+            var notify = AccessTools.Method(typeof(Abroad), nameof(Abroad.Notify_Battle),
+                new[] { typeof(int), typeof(bool), typeof(Faction), typeof(Faction) });
+            if (notify != null) notify.Invoke(null, new object[] { town.ID, attackerWon, attacker, owner });
+            else Abroad.Notify_Battle(town.ID, attackerWon);
+        }
+
+        private static void AClearBattleParticipants(WorldParty party)
+        {
+            foreach (string name in new[] { "lw_battleAttacker", "lw_battleOwner" })
+                typeof(WorldParty).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(party, null);
+        }
+
         /// <summary>The outcome.</summary>
         private static void A17(AX x)
         {
@@ -1147,7 +1171,11 @@ namespace LivingWorld.Testing
             WorldParty trip = AGuard(x, r, band);
             int goodwill = x.f.PlayerGoodwill;
             float fame = x.tl.fame;
-            Abroad.Notify_Battle(x.t.ID, false);
+            trip.secondFactionId = x.f.loadID;
+            trip.targetFactionId = x.t.Faction.loadID;
+            int storedAttacker = trip.secondFactionId, storedOwner = trip.targetFactionId;
+            ABattle(x.t, false, band.Faction, x.t.Faction);
+            AExpect("a17", trip.secondFactionId == storedAttacker && trip.targetFactionId == storedOwner, "the battle changed the saved mission factions");
             AExpect("a17", trip.lw_abroadBattle == AbroadBattle.Held, $"the battle: {trip.lw_abroadBattle}");
             AExpect("a17", x.f.PlayerGoodwill == goodwill && !AHasMemory(r, LWThoughtDefOf.LW_HomeHelped) && trip.phase == PartyPhase.Outbound, "the battle alone paid or sent them home");
             int defended = HChronicle(x.comp, "LW_ColonyDefended"), deeds = Legends.Of(x.comp, r).Count;
@@ -1157,7 +1185,28 @@ namespace LivingWorld.Testing
             AExpect("a17", Legends.Of(x.comp, r).Count == deeds + 1 && AHasMemory(r, LWThoughtDefOf.LW_HomeHelped), "no deed, or the colonist did not feel they helped");
             AExpect("a17", x.f.PlayerGoodwill == goodwill + Tuning.T.callHomeGoodwill && Mathf.Abs(x.tl.fame - Mathf.Clamp(fame + Tuning.T.callHomeFame, -1f, 1f)) < 1e-4f, $"goodwill {goodwill}->{x.f.PlayerGoodwill}, fame {fame}->{x.tl.fame}");
             AExpect("a17", HChronicle(x.comp, "LW_ColonyDefended") == defended + 1 && ANewLetters(x).Count == letters + 1 && trip.phase == PartyPhase.Returning, "no chronicle entry, letter, or return");
+            ChronicleEntry defendedEntry = x.comp.chronicle.entries.LastOrDefault(e => e.def == LWChronicleDefOf.LW_ColonyDefended);
+            string outcomeText = (ANewLetters(x).LastOrDefault() as ChoiceLetter)?.Text.Resolve() ?? "";
+            AExpect("a17", defendedEntry?.factionB == x.t.Faction.loadID && defendedEntry.text.Contains(band.Faction.Name)
+                && outcomeText.Contains(band.Faction.Name) && outcomeText.Contains(x.t.Faction.Name), "the outcome did not name the battle's actual attacker and owner");
             AHome(x, trip);
+            Pawn unknown = AFighter(x, 8);
+            ARoot(x, unknown, x.t);
+            WorldParty unknownBand = ABand(x, x.eTown, x.t);
+            WorldParty unknownTrip = AGuard(x, unknown, unknownBand);
+            unknownTrip.secondFactionId = x.f.loadID;
+            unknownTrip.targetFactionId = x.t.Faction.loadID;
+            ABattle(x.t, false, unknownBand.Faction, x.t.Faction);
+            AClearBattleParticipants(unknownTrip);
+            Mercenaries.TestOutcome = 0;
+            AStep(unknownTrip);
+            ChronicleEntry unknownEntry = x.comp.chronicle.entries.LastOrDefault(e => e.def == LWChronicleDefOf.LW_ColonyDefended);
+            string unknownChronicle = unknownEntry?.text ?? "";
+            string unknownLetter = (ANewLetters(x).LastOrDefault() as ChoiceLetter)?.Text.Resolve() ?? "";
+            AExpect("a17", unknownChronicle.Contains("the attackers") && unknownLetter.Contains("the attack was beaten back")
+                && !unknownChronicle.Contains(unknownBand.Faction.Name) && !unknownLetter.Contains(unknownBand.Faction.Name),
+                $"unknown participants were named: {unknownChronicle} / {unknownLetter}");
+            AHome(x, unknownTrip);
             // A fall with a wound.
             Pawn w = AFighter(x, 8);
             ARoot(x, w, x.t);
@@ -1166,7 +1215,7 @@ namespace LivingWorld.Testing
             goodwill = x.f.PlayerGoodwill;
             fame = x.tl.fame;
             int hurt = w.health.hediffSet.hediffs.Count(h => h is Hediff_Injury);
-            Abroad.Notify_Battle(x.t.ID, true);
+            ABattle(x.t, true, band2.Faction, x.t.Faction);
             Mercenaries.TestOutcome = 1;
             letters = ANewLetters(x).Count;
             AStep(t2);
@@ -1180,10 +1229,14 @@ namespace LivingWorld.Testing
             ARoot(x, d, x.t);
             WorldParty band3 = ABand(x, x.eTown, x.t);
             WorldParty t3 = AGuard(x, d, band3);
-            Abroad.Notify_Battle(x.t.ID, true);
+            ABattle(x.t, true, band3.Faction, x.t.Faction);
+            // An unsaved participant is absent after a reload; the letter must not use the stored factions.
+            AClearBattleParticipants(t3);
             Mercenaries.TestOutcome = 2;
             AStep(t3);
             AExpect("a17", t3.phase == PartyPhase.Returning, $"a fall with a death: {t3.phase}");
+            string neutralText = (ANewLetters(x).LastOrDefault() as ChoiceLetter)?.Text.Resolve() ?? "";
+            AExpect("a17", neutralText.Contains("the town fell"), $"unknown battle participants were attributed: {neutralText}");
             AExpect("a17", d.Dead && t3.GetDirectlyHeldThings() is ThingOwner o && o.Any(t => t is Corpse c && c.InnerPawn == d), $"dead {d.Dead}, the corpse in the party");
             AExpect("a17", AHolders(d) == 1, $"holders {AHolders(d)}");
             AHome(x, t3);
@@ -1200,8 +1253,8 @@ namespace LivingWorld.Testing
             band.Disband();
             int goodwill = x.f.PlayerGoodwill, deeds = Legends.Of(x.comp, r).Count;
             AStep(trip);
-            AExpect("a18", trip.phase == PartyPhase.Returning && ASaid(AMsg("LW_CallHome_Passed", r.Named("PAWN"), x.t.Label.Named("TOWN"))), $"the band gone: {trip.phase}");
-            AExpect("a18", x.f.PlayerGoodwill == goodwill && Legends.Of(x.comp, r).Count == deeds, "a danger that passed was rewarded");
+            AExpect("a18", trip.phase == PartyPhase.Returning && ASaid(AMsg("LW_CallHome_BandUnavailable", r.Named("PAWN"), x.t.Label.Named("TOWN"))), $"the band gone: {trip.phase}");
+            AExpect("a18", x.f.PlayerGoodwill == goodwill && Legends.Of(x.comp, r).Count == deeds, "a missing band was rewarded");
             AHome(x, trip);
             // The town changed hands.
             Faction other = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(o => o != x.f && o != x.e && !o.IsPlayer && !o.Hidden && !o.HostileTo(Faction.OfPlayer) && o.HasGoodwill);
@@ -1214,7 +1267,7 @@ namespace LivingWorld.Testing
                 x.t.SetFaction(other);
                 AStep(t2);
                 x.t.SetFaction(x.tOwner);
-                AExpect("a18", t2.phase == PartyPhase.Returning && ASaid(AMsg("LW_CallHome_Passed", s.Named("PAWN"), x.t.Label.Named("TOWN"))), $"another owner: {t2.phase}");
+                AExpect("a18", t2.phase == PartyPhase.Returning && ASaid(AMsg("LW_CallHome_TownInvalid", s.Named("PAWN"), x.t.Label.Named("TOWN"))), $"another owner: {t2.phase}");
                 AExpect("a18", x.f.PlayerGoodwill == gF && other.PlayerGoodwill == gO && Legends.Of(x.comp, s).Count == dS, "a town that changed hands was defended and rewarded");
                 AHome(x, t2);
             }

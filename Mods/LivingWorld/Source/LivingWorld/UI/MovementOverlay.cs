@@ -189,6 +189,12 @@ internal sealed class MovementOverlay
         if ((uint)index >= pass.Rows.Count || pass.Links[index].Group is not { Spawned: true, Destroyed: false } o) return false;
         return Position(o, layer, out position);
     }
+    internal string StopText(int index, bool debug)
+    {
+        var pass = debug ? diagnostics : normal;
+        if ((uint)index >= (uint)pass.Links.Count || pass.Links[index].Group is not WorldParty party) return null;
+        return NextStop.InspectLine(party);
+    }
     internal static bool Stopped(MovementStatus s) => s is MovementStatus.Idle or MovementStatus.Paused
         or MovementStatus.Besieging or MovementStatus.Camped or MovementStatus.Holding or MovementStatus.Staying or MovementStatus.AtCaravan;
 
@@ -528,11 +534,12 @@ internal sealed class MovementOverlay
     {
         var k = p.kind;
         if (k == null) return MovementKind.OtherParty;
+        if (Survivors.Is(p)) return MovementKind.Visitors;
         if (k == LWPartyDefOf.LW_Merchants) return MovementKind.Merchants;
         if (k == LWPartyDefOf.LW_WarBand) return Camps.IsCamp(p) ? MovementKind.Bandits : MovementKind.WarBand;
         if (k == LWPartyDefOf.LW_RaidingParty) return MovementKind.RaidingParty;
         if (k == LWPartyDefOf.LW_Raiders) return MovementKind.Raiders;
-        if (k == LWPartyDefOf.LW_Visitors || k == LWPartyDefOf.LW_KinCollection) return MovementKind.Visitors;
+        if (k == LWPartyDefOf.LW_Visitors || k == LWPartyDefOf.LW_KinCollection || k == LWPartyDefOf.LW_HeirRiders) return MovementKind.Visitors;
         if (k == LWPartyDefOf.LW_Envoy) return MovementKind.Envoy;
         if (k == LWPartyDefOf.LW_Settlers) return MovementKind.Settlers;
         if (k == LWPartyDefOf.LW_Tribute) return MovementKind.Tribute;

@@ -307,6 +307,15 @@ namespace LivingWorld.Testing
                 Visit(m, home, map);
                 ChoiceLetter_Commission delivery = Letters(m, delivery: true).FirstOrDefault();
                 if (delivery == null) return MessageSkip("M8", "no delivery letter was made");
+                string deliveryText = delivery.Text.Resolve();
+                Expect(deliveryText.Contains("Order: ") && deliveryText.Contains("\nPays") && deliveryText.Contains("\nDue")
+                    && deliveryText.Contains("\nFill") && deliveryText.Contains("\nIf not") && deliveryText.Contains($"send {m.name} away"),
+                    "M8: the delivery letter must carry the five terms lines and what sending the merchant away costs");
+                OrderView handover = OrderView.From(m, Find.TickManager.TicksGame);
+                handover.termsKind = OrderView.TermsKind.Handover;
+                string handoverText = handover.Terms();
+                Expect(handoverText.Contains("Going back costs nothing") && !handoverText.Contains("away"),
+                    "M8: the handover confirmation must not threaten a loss for going back: " + handoverText);
                 float treasury = fs.treasury;
                 int silver = Demands.ColonySilver(map), goods = CountOnMap(map, def);
                 int orderId = m.commissionId;

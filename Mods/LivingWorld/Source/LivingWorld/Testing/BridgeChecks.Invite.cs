@@ -1490,6 +1490,9 @@ namespace LivingWorld.Testing
             probe.Patch(AccessTools.DeclaredMethod(typeof(Lord), nameof(Lord.AddPawn)), nameof(InviteObserveParentAdd));
             party.deferredParms.storeGeneratedNeutralPawns = neutral;
             RunVisit(party);
+            string notHomeText = "LW_Invite_Fail_NotHome".Translate(f.child.LabelShort.Named("CHILD")).Resolve();
+            result.Check(notHomeText.Contains("could not receive") && !notHomeText.Contains("was away from the colony"),
+                $"the NotHome reason asserts a plain failure: {notHomeText}");
             result.Check(hit == 1 && rollbackFault == 1 && probe.mutedFaults == 1,
                 "real AddPawn veto followed by a second one-shot fault during stand-in restoration");
             result.Check(Invitations.StatEnded == ended + 1 && Invitations.StatCame == came
@@ -2307,6 +2310,33 @@ namespace LivingWorld.Testing
 
         private static void InviteQuest(InviteCaseResult result, InviteFixture f)
         {
+            IncidentContext previousScope = Bridge.Scope;
+            Lord pawnless = null;
+            IncidentContext pawnlessContext = null;
+            try
+            {
+                Bridge.Scope = new IncidentContext
+                {
+                    kind = ContextKind.Visit,
+                    originId = f.town.Settlement.ID,
+                    originName = f.town.Settlement.Label,
+                    factionId = f.Faction.loadID,
+                    createdTicks = f.Now,
+                    mapLabel = f.map.Parent?.Label,
+                    originUnlinked = true,
+                };
+                pawnless = LordMaker.MakeNewLord(f.Faction, new LordJob_VisitColony(f.Faction, f.map.Center), f.map);
+                pawnlessContext = Bridge.ContextOf(pawnless);
+                result.Check(pawnless != null && pawnless.ownedPawns.Count == 0, "the quest-mark fixture lord has pawns at creation");
+                result.Check(pawnlessContext != null && pawnlessContext.questGroup, "a visit lord with no pawns at creation is not marked as a quest group");
+            }
+            finally
+            {
+                Bridge.Scope = previousScope;
+                if (pawnlessContext != null) f.comp.contexts.Remove(pawnlessContext);
+                if (pawnless != null && f.map.lordManager.lords.Contains(pawnless)) f.map.lordManager.RemoveLord(pawnless);
+            }
+
             var quest = new Quest { id = Find.UniqueIDsManager.GetNextQuestID(), appearanceTick = f.Now };
             quest.AddPart(new QuestPart_ReservePawns { pawns = new List<Pawn> { f.parent } });
             Find.QuestManager.Add(quest);
@@ -3344,7 +3374,8 @@ namespace LivingWorld.Testing
                     && context.id == contextId && context.partyId == outbound.ID ? launches[0].party : null;
                 result.Check(context.pawnsExited == visitors.Length && !f.comp.contexts.Contains(context) && Bridge.StatReturns == returns + 1
                     && !f.map.lordManager.lords.Contains(lord)
-                    && returning is { Spawned: true, phase: PartyPhase.Returning } && returning.kind == LWPartyDefOf.LW_Visitors
+                    && returning is { Spawned: true } && returning.kind == LWPartyDefOf.LW_Visitors
+                    && (returning.phase == PartyPhase.Returning || returning.phase == PartyPhase.Outbound && returning.NpcVisitStop)
                     && returning.ID != outbound.ID && returning.originId == outbound.originId && returning.Faction == f.Faction
                     && WorldParty.All.Contains(returning), "real return launch matched the exact outbound party ID and visit context ID");
                 Log.Message($"{InviteTag}life controlled return outbound={outbound.ID} context={context.id} return={returning?.ID ?? -1}");

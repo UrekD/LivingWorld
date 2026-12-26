@@ -223,7 +223,7 @@ public class Dialog_FactionProfile : Window
 
     /// <summary>What a line's link does (a faction page, a map jump, a war's focus view); false when the target is
     /// gone or no window can take it.</summary>
-    private static bool Activate(ProfileLine line)
+    internal static bool Activate(ProfileLine line)
     {
         switch (line.target)
         {

@@ -27,6 +27,8 @@ namespace LivingWorld
         public const float MaxRange = 18f;
         public static int StatQuests;
         private const int CooldownTicks = GenDate.TicksPerDay * 20;
+        /// <summary>Tests: a disaster that may send refugees always does.</summary>
+        internal static bool TestAlways;
 
         public static void Notify_Disaster(Settlement s, bool razed, bool force = false)
         {
@@ -35,7 +37,7 @@ namespace LivingWorld
             Map home = Neighbourhood.Home;
             if (home == null || Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Tile) > Neighbourhood.Radius(home.Tile, MaxRange)) return;
             int now = Find.TickManager.TicksGame;
-            if (!force && (now - comp.lastRefugeesTick < CooldownTicks || comp.refugees.Count > 0 || !Rand.Chance(razed ? 0.6f : 0.3f))) return;
+            if (!force && (now - comp.lastRefugeesTick < CooldownTicks || comp.refugees.Count > 0 || !(TestAlways || Rand.Chance(razed ? 0.6f : 0.3f)))) return;
             comp.lastRefugeesTick = now;
             comp.refugees.Add(new PendingRefugees { fromName = s.Label, razed = razed, fireTicks = now + (force ? GenDate.TicksPerHour : (int)(GenDate.TicksPerDay * Rand.Range(1f, 3f))) });
         }

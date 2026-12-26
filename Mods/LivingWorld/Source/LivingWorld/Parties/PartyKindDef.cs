@@ -117,7 +117,10 @@ namespace LivingWorld
         public static PartyKindDef LW_Raiders;
         public static PartyKindDef LW_Merchants;
         public static PartyKindDef LW_Visitors;
+        public static PartyKindDef LW_Survivors;
         public static PartyKindDef LW_KinCollection;
+        /// <summary>Brings the heir of a house to the colony and fetches him (Factions/Wards.cs).</summary>
+        public static PartyKindDef LW_HeirRiders;
         public static PartyKindDef LW_Envoy;
         public static PartyKindDef LW_Settlers;
         public static PartyKindDef LW_Tribute;

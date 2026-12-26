@@ -684,6 +684,8 @@ namespace LivingWorld.Testing
             kT2.stock[LWDefOf.LW_Food.index] = 1e6f;
             float dT = Find.WorldGrid.ApproxDistanceInTiles(kF.Settlement.Tile, kT.Settlement.Tile), dT2 = Find.WorldGrid.ApproxDistanceInTiles(kF.Settlement.Tile, kT2.Settlement.Tile);
             float original = Tuning.T.reclaimTargetFactor;
+            int rest = Tuning.T.raidRestDays;
+            Tuning.T.raidRestDays = 0; // the weights are judged here: an earlier case may have fought over T2, which would rest
             try
             {
                 foreach (float f in new[] { original, 1.5f }.Distinct())
@@ -725,6 +727,7 @@ namespace LivingWorld.Testing
             finally
             {
                 Tuning.T.reclaimTargetFactor = original;
+                Tuning.T.raidRestDays = rest;
             }
             KExpect(c, RandState().Equals(rand), "target choice drew from Rand");
         }

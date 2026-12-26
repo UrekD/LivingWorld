@@ -2054,19 +2054,31 @@ namespace LivingWorld.Testing
         /// <summary>A town of a faction at peace (no war, not hostile to the colony), or B's own town with its wars suspended; the wars to give back.</summary>
         private static (CompSettlementLife town, Faction faction, List<War> suspended) PeaceFixture()
         {
+            // An enemy by birth has no war on record and is an enemy all the same: such a people is never at peace.
+            bool NeverAtPeace(Faction q) => hComp.factionStates.Any(o => o.faction != null && !o.faction.defeated && Diplomacy.Diplomatic(o.faction)
+                && Diplomacy.BornEnemy(q, o.faction) && q.HostileTo(o.faction));
             foreach (FactionState fs in hComp.factionStates)
             {
                 Faction q = fs.faction;
-                if (q == null || q == aB || q == aN || q == hEnemy || !Diplomacy.Diplomatic(q) || q.HostileTo(Faction.OfPlayer) || hComp.wars.Any(w => w.Active && w.Involves(q.loadID))) continue;
+                if (q == null || NeverAtPeace(q) || q == aB || q == aN || q == hEnemy || !Diplomacy.Diplomatic(q) || q.HostileTo(Faction.OfPlayer) || hComp.wars.Any(w => w.Active && w.Involves(q.loadID))) continue;
                 CompSettlementLife town = TraderTown(q, null);
                 if (town == null) continue;
                 Log.Message($"[LivingWorld:test] arms: peace fixture Q {q.Name}");
                 return (town, q, new List<War>());
             }
-            List<War> suspended = hComp.wars.Where(w => w.Active && w.Involves(aB.loadID)).ToList();
+            // Nobody is at peace: a people without a born enemy, with its wars suspended.
+            (CompSettlementLife at, Faction of) = (aT, aB);
+            if (NeverAtPeace(aB))
+                foreach (FactionState fs in hComp.factionStates)
+                    if (fs.faction is { } q && q != aN && q != hEnemy && Diplomacy.Diplomatic(q) && !q.HostileTo(Faction.OfPlayer) && !NeverAtPeace(q) && TraderTown(q, null) is { } other)
+                    {
+                        (at, of) = (other, q);
+                        break;
+                    }
+            List<War> suspended = hComp.wars.Where(w => w.Active && w.Involves(of.loadID)).ToList();
             foreach (War w in suspended) w.ended = true;
-            Log.Message($"[LivingWorld:test] arms: peace fixture: {aB.Name} with {suspended.Count} wars suspended");
-            return (aT, aB, suspended);
+            Log.Message($"[LivingWorld:test] arms: peace fixture: {of.Name} with {suspended.Count} wars suspended, born enemy {NeverAtPeace(of)}");
+            return (at, of, suspended);
         }
 
         private static bool APeace()
@@ -2545,7 +2557,7 @@ namespace LivingWorld.Testing
             {
                 RestoreState(dropped);
             }
-            // (b) The daily step reads the owner's war state through the state it has: with none, no state is made and the supply fades at peace.
+            // (b) The daily step reads the owner's war state through the state it has: with none, no state is made and the supply still fades.
             ArmsReset();
             aT.armsFactionId = aB.loadID;
             aT.armsSupplied = 1000f;
@@ -2555,8 +2567,11 @@ namespace LivingWorld.Testing
                 int states = hComp.factionStates.Count;
                 ArmsTrade.DailyStep(hComp, 1f);
                 AExpect(c, hComp.ExistingStateFor(aB) == null && hComp.factionStates.Count == states, $"the daily step made a state for {aB.Name} (the list went from {states} to {hComp.factionStates.Count})");
-                float expected = 1000f * Tuning.T.armsDecayPeace;
-                AExpect(c, ANear(aT.armsSupplied, expected, 1e-4f), $"a supply of 1000 under an owner with no state is {aT.armsSupplied:F2} after a day, expected {expected:F2} (peace)");
+                // The owner's wars and enemies by birth are known without its state.
+                var fights = new List<War>();
+                ArmsTrade.QualifyingWars(hComp, aB, fights);
+                float expected = 1000f * (fights.Count > 0 ? Tuning.T.armsDecayWar : Tuning.T.armsDecayPeace);
+                AExpect(c, ANear(aT.armsSupplied, expected, 1e-4f), $"a supply of 1000 under an owner with no state is {aT.armsSupplied:F2} after a day, expected {expected:F2} ({fights.Count} wars)");
             }
             finally
             {

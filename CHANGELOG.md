@@ -3,6 +3,185 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
+## [0.11.0]
+
+Living World 0.11 ties the colony to the world's ruling houses and lets you harm or free a town.
+Saves from 0.10 load as they are.
+
+### Oaths to a ruling house
+- A colonist who holds a title of a people is now sworn to the house that rules it, and a colonist who knows its
+  ruler is a friend of the house.
+- Nothing is owed for either, and every permit works as before; a letter names the colonists newly sworn.
+- A colonist's inspect line says whom they are sworn to and of which houses they are a friend, such as
+  "Sworn to stellarch Theophas Choumnos of House Choumnos, whose seat is Silverbrook".
+- The tab and the story of the house's seat list the colonists sworn to it and its friends by name.
+- When a sworn colonist uses a permit that calls fighters, a message says fighters of the house answered the call.
+- When the oath ends, a message says the colonist is no longer sworn to the house.
+
+### Drug epidemics
+- Hard drugs you sell or give to a town in the trade window (flake, yayo, go-juice, wake-up) hook some of its
+  people: the price tooltip tells you how many a deal will add and at how many trouble and an epidemic start.
+- A hooked town works less and grows restless; from an epidemic on, fewer of its people stand guard too.
+- At an epidemic the town blames you: goodwill with its people falls, it trades no hard drugs with you until
+  the epidemic is over, and a letter says so.
+- Medicine sold or given to the town cures one addict for every 40 silver of it, at market value; the tooltip
+  says how many the medicine in a deal cures.
+- Some of the people who come to you from a hooked town are addicts too; your own colonists from there learn
+  of it, get a thought of their own, and visitors from there speak of it.
+- The setting "Drugs sold to a town can hook it" switches this; off, sales hook nobody.
+
+### Backing a rising
+- In the diplomacy window of a people that lost a town to an occupier, an option reads "Back the rising of <town> (<silver>
+  silver)", priced at 1000 silver plus 3 per person of the town.
+- It shows the day the town would rise at its unrest line of 60 percent, whether that comes within the 60 days
+  you pay for, and the goodwill it costs and earns.
+- Your envoy carries the silver to the town's founders; the day the town's unrest reaches 60 percent it rises,
+  takes the town back from its occupier, and the chronicle says the colony paid for the rising.
+- If the occupier would lose its last town by it, the option says so.
+- If the town has not risen within the 60 days, the silver is gone and nobody hears of it; if the founders
+  cannot take the town back when the envoy arrives, the silver comes home.
+
+### Polluted land
+- A town's land polluted since its people settled there feeds them less and makes plague likelier there.
+- The town's tab says how much less food it grows; a plague there names the polluted land in the Chronicle.
+- Towns whose majority people are Wasters live as if the land were not polluted. Needs the Biotech DLC.
+
+### The guest heir
+- A friendly ruling house asks by letter whether its heir may live with the colony for a season: "Welcome
+  <heir>" or "Not now"; no answer means no, and nothing is lost.
+- The heir joins the colony as one of your own, and riders from the house's town come when the season
+  is over, leaving the house's thanks and a little silver.
+- You may send the heir home early with a button, at no cost.
+- Only a death by your own hand is blamed: the house mourns any other death and does not blame you; a death by
+  your hand costs goodwill and starts a grudge.
+- An heir who walks off your map goes home to the house.
+- When the house loses its ruler, the heir is called home and rules in the ruler's place; a house that has lost
+  its town keeps the heir with the colony for good.
+
+### Trade
+- Goods you sell to a town or its merchants go into use there: you cannot buy the same goods back in the next deal. What the
+  trader had before stays on offer.
+
+## [0.10.0]
+
+Living World 0.10 keeps long histories in balance and gives every ruling house a home and an heir. Saves from 0.9 load as they are.
+
+### Rulers, seats and heirs
+- Every ruling house has a town as its seat and a named heir. The page of the seat names both.
+- When the ruler dies, the named heir follows. A house that splits away keeps its own heir.
+- The People page has a group "Rulers and heirs" with each ruler's people, home town and heir. Heirs you never met stand there too, and
+  no longer among the people you know.
+
+### Balance in long histories
+- The court of a people spends silver it does not need, so treasuries no longer grow without end.
+- Towns that are seldom stormed fall a little easier.
+- Peoples that are enemies by birth, such as pirates, no longer count as a declared war. The Wars page tells of their fights, and arms
+  deals and bounties take them into account.
+
+### Orders
+- A visiting merchant you know by name has one command, "Orders with ...", in place of several. Its menu sells the goods of an open
+  order, offers goods you will make and orders goods from the town. When something cannot be done now, the menu says why.
+- Every order letter ends with the same five lines: what is ordered, what it pays, when it is due, how it is filled and what happens if
+  it is not.
+- Order prices are rounded to 5 silver.
+
+### War parties on the map
+- The icon of a war party shows its people: one set for civilised peoples, one for tribes and one for pirates and savages. Each set
+  tells a warlord, a war band, a raiding party and returning raiders apart.
+
+### Smaller changes
+- The Chronicle opens on the Region page.
+- Visitors thank you for good deeds at their home by default. The setting is "Visitor recollections".
+
+## [0.9.0]
+
+Living World 0.9 lets you walk through the past of your world. Saves from 0.8 load as they are.
+
+### Ruins to explore
+- A caravan can explore the ruin of a town the world remembers: choose "Explore the ruin" on it, and the caravan enters a map of
+  the fallen town when it arrives.
+- The map shows what is left: broken walls, open roofs and no working turrets or traps. After two full years plants can grow in
+  the houses. After fifteen years trees can grow there if the biome supports them.
+- Up to four kinds of goods lie in the houses. They come from what the town had in store when it fell; in a ruin from an older
+  save they follow the people who lived there.
+- The town's dead lie in up to six graves near the houses. After five full years some graves may be open and empty.
+- One grave can bear a name you know: a ruler who fell with the town, or a colonist's parent who died when it was razed.
+- With major threats on, eligible encounters have a one-in-four chance of outlaws defending a house. They need a
+  reachable house, a suitable hostile faction and at least one adult colonist able to fight in the caravan.
+- A message on entering says whose town it was, who razed it and in which year, and warns you when outlaws are there.
+- A ruin can be explored once. When the map closes after a caravan leaves, the Chronicle records the visit and the goods
+  carried away. The ruin stays on the world map with a disabled "Already explored" caravan option.
+- Select a known ruin to see the town's name in the inspect pane, such as "Ruins of Silverbrook".
+- A ruin next to a town, or one that a quest uses, cannot be explored.
+
+### The town page
+- A Story button on a town's tab, and on every ruin row of the legends page, opens the story of that place.
+- The page tells who held the town, its hard years, its better days, the people you know from there, what passed between the
+  town and you, and how the town stands today.
+- Events at the same moment and some consecutive events share a line, even among the newest six. A section groups
+  older lines by year when at least three remain beyond the newest six and any opening founding line.
+- A long list of hard years can count repelled attacks together. Other attacks separated by a famine can stay separate.
+- A ruin's story gives its lifetime when the Chronicle records the founding, resettlement or arrival that began it.
+- Click a highlighted faction name for its card or a highlighted person's name for the People page. The list of
+  colonists from the town is plain text.
+
+### Stops nearby
+- Travellers between two towns, and merchants and visitors who leave your colony, often walk on to one more friendly town nearby
+  before they go home.
+- The group's name and its inspect line say where it goes first, such as "(on to Silverbrook first)".
+- Couriers, quest groups and a parent you invited go straight home.
+- The stops belong to the setting "Towns send travellers to each other". A group that was on the road before the update makes no
+  extra stop.
+
+### Survivors
+- When another people razes or captures a town near your colony, up to two people you know from there set out for your colony,
+  with up to two others.
+- You know a colonist's parent, a prisoner you set free, and a merchant or traveller who came to you or traded with you.
+  Warlords and sworn avengers do not come.
+- At your colony they wait for up to a day. A letter names them and gives you three answers: take in the people you know, give
+  each of them a meal and send them on, or send them on with nothing.
+- The people you take in join the colony when they step onto your map, and keep the fallen town as their home town.
+- The others walk on to a friendly town nearby, a town of their own people first, and settle there. When there is none they
+  scatter.
+- They cannot come in while enemies threaten the colony.
+- Only one group is on the road at a time, and a new one sets out 15 days after the last at the earliest.
+- When survivors set out, the fall of that town brings no refugee quest as well.
+- Survivors need the settings "Notable people" and "Parties on the world map".
+
+### Mourners
+- When a colonist who came from a town dies and is buried, two people from that town walk to the grave. A living parent is one
+  of them when free to come.
+- When they can stay by the grave for about two hours, they leave jade worth about 100 silver beside it.
+- A finished visit raises the goodwill of their people by 10. The Chronicle and the grave's inspect line record it.
+- They come when the burial is within 15 days of the death, the town is within 40 tiles and its people are not your enemies. One
+  visit is under way at a time.
+- When there is fighting on your map they wait outside for up to a day.
+- When a visit is cut short, a message says why, and no gift is left.
+- Mourners need the settings "Parties on the world map", "Notable people" and "Return the war dead".
+
+### Clearer messages about people
+- A prisoner from a town who died while you held them is said to have died in your colony's custody, not to have been executed.
+  The visitors' thoughts blame the colony and no longer one colonist.
+- When a colonist's home town frees itself, the message says the town is free again. It no longer says that the colony helped.
+- The letter about a colonist who defended a home town names the people who really attacked, or no attacker when it is not
+  known.
+- A bounty letter no longer says that a warlord is at home when they are not. Bounties are offered only on warlords who are
+  free.
+- A colonist who turns back on the way to a home town in danger is told with the reason: the town, or the war band.
+
+### Reporting a problem
+- A button at the bottom of the mod settings, "Write a report", writes a text file even at the main menu.
+  Windows opens the folder. Linux and macOS show its path.
+- The file holds the versions, mod package IDs, changed settings, world counts and error types and methods. It
+  leaves out paths, your user name and the names of saves, colonies and people. Nothing is sent.
+
+### Fairer demands
+- You have five days to answer a demand for tribute, not two.
+- An ally whose request for war you leave unanswered no longer thinks less of you.
+
+### Repairs
+- A long town name at the top of a town's tab is cut short with a tooltip, so it no longer runs under the buttons.
+
 ## [0.8.0]
 
 Versions 0.6 and 0.7 were never released. Everything from them is part of 0.8.

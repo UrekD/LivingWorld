@@ -46,6 +46,9 @@ namespace LivingWorld.Testing
             CameraJumper.TryHideWorld();
             using var random = Rand.Block(0);
             ChoiceLetter letter = receive(life);
+            string text = letter.Text.Resolve();
+            if (!HasOrderTerms(text)) Log.Error("[LivingWorld:ui] an order letter is missing the five terms lines");
+            Log.Message($"[LivingWorld:ui] order terms letter: {text.Replace('\n', ' ')}");
             HoldTraceFixture(() =>
             {
                 CloseDialogs();
@@ -54,5 +57,9 @@ namespace LivingWorld.Testing
             });
             letter.OpenLetter();
         }
+
+        private static bool HasOrderTerms(string text) => text != null
+            && text.Contains("Order: ") && text.Contains("\nPays") && text.Contains("\nDue")
+            && text.Contains("\nFill") && text.Contains("\nIf not");
     }
 }

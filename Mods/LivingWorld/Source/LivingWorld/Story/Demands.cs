@@ -38,7 +38,7 @@ namespace LivingWorld
         /// <summary>Tests: range override for march and war-request town searches (null: normal).</summary>
         internal static float? TestRange;
         internal static float RangeFor(PlanetTile tile) => TestRange ?? Neighbourhood.Radius(tile, Range);
-        private const int TributeDeadlineDays = 2;
+        private const int TributeDeadlineDays = 5; // time to sell something or to ask for peace
 
         public static void DailyCheck(LivingWorldComponent comp)
         {
@@ -53,9 +53,8 @@ namespace LivingWorld
             foreach (WarRequest r in comp.warRequests)
                 if (!r.done && now > r.deadlineTicks && comp.FactionById(r.askerId) is Faction asker && !asker.defeated)
                 {
-                    // The ally notices the colony did nothing.
-                    asker.TryAffectGoodwillWith(Faction.OfPlayer, -5, canSendMessage: false, canSendHostilityLetter: true, reason: LWHistoryDefOf.LW_IgnoredOurCall);
-                    MessageLines.Send("LW_WarRequestExpired".Translate(asker.Name, r.targetName), MessageTypeDefOf.NegativeEvent);
+                    // A favour asked is no debt: the ally only says that the time is up.
+                    MessageLines.Send("LW_WarRequestExpired".Translate(asker.Name, r.targetName), MessageTypeDefOf.NeutralEvent);
                 }
             comp.warRequests.RemoveAll(r => r.done || now > r.deadlineTicks);
             Map home = Neighbourhood.Home;
@@ -77,14 +76,11 @@ namespace LivingWorld
 
         private static void TryWarRequest(LivingWorldComponent comp, Map home, int now)
         {
-            foreach (War w in comp.wars)
+            bool TryPair(Faction a, Faction b)
             {
-                if (!w.Active) continue;
-                Faction a = comp.FactionById(w.factionA), b = comp.FactionById(w.factionB);
-                if (a == null || b == null) continue;
                 // The asker is friendly with the colony, the enemy hostile to it (so the colony can attack).
                 Faction asker = a.PlayerGoodwill >= 40 && b.HostileTo(Faction.OfPlayer) ? a : b.PlayerGoodwill >= 40 && a.HostileTo(Faction.OfPlayer) ? b : null;
-                if (asker == null || asker.HostileTo(Faction.OfPlayer)) continue;
+                if (asker == null || asker.HostileTo(Faction.OfPlayer)) return false;
                 Faction enemy = asker == a ? b : a;
                 Settlement target = null;
                 float best = RangeFor(home.Tile);
@@ -98,7 +94,7 @@ namespace LivingWorld
                         target = s;
                     }
                 }
-                if (target == null) continue;
+                if (target == null) return false;
                 var req = new WarRequest
                 {
                     askerId = asker.loadID,
@@ -112,7 +108,25 @@ namespace LivingWorld
                 comp.lastWarRequestTick = now;
                 Find.LetterStack.ReceiveLetter("LW_WarRequestLabel".Translate(asker.Name), "LW_WarRequestText".Translate(asker.NameColored.Named("ASKER"), enemy.NameColored.Named("ENEMY"),
                     target.Label.Named("TARGET"), req.reward.Named("REWARD"), 30.Named("DAYS")), LetterDefOf.NeutralEvent, target, asker);
-                return;
+                return true;
+            }
+
+            foreach (War w in comp.wars)
+            {
+                if (!w.Active) continue;
+                Faction a = comp.FactionById(w.factionA), b = comp.FactionById(w.factionB);
+                if (a != null && b != null && TryPair(a, b)) return;
+            }
+            for (int i = 0; i < comp.factionStates.Count; i++)
+            {
+                Faction a = comp.factionStates[i].faction;
+                for (int j = i + 1; j < comp.factionStates.Count; j++)
+                {
+                    Faction b = comp.factionStates[j].faction;
+                    if (a == null || b == null || a == b || !Diplomacy.Diplomatic(a) || !Diplomacy.Diplomatic(b)
+                        || Diplomacy.ActiveWar(comp, a, b) != null || !Diplomacy.AtOdds(comp, a, b)) continue;
+                    if (TryPair(a, b)) return;
+                }
             }
         }
 
@@ -350,6 +364,7 @@ namespace LivingWorld
         public static LetterDef LW_CallHome;
         public static LetterDef LW_BountyHandOver;
         public static LetterDef LW_FirstRun;
+        public static LetterDef LW_WardOffer;
 
         static LWLetterDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWLetterDefOf));
     }

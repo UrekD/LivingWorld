@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Who a colonist is sworn to: "stellarch Theophas Choumnos of House Choumnos"; without a ruler of that name only "House Choumnos". -->
+  <LW_Oath_Ruler>{0} of House {1}</LW_Oath_Ruler>
+  <LW_Oath_House>House {0}</LW_Oath_House>
+
+  <!-- On the colonist: {0} one of the two above, {1} the town the house rules from. -->
+  <LW_Oath_Sworn>Sworn to {0}, whose seat is {1}.</LW_Oath_Sworn>
+  <!-- {0} one or more of the next line: "House Vane of Silverbrook and House Ash of Redhill". -->
+  <LW_Oath_Friend>Friend of {0}.</LW_Oath_Friend>
+  <LW_Oath_HouseOf>House {0} of {1}</LW_Oath_HouseOf>
+
+  <!-- On the seat's tab and in its story: {0} the house, {1} your colonists. -->
+  <LW_Oath_SeatSworn>Sworn to House {0}: {1}.</LW_Oath_SeatSworn>
+  <LW_Oath_SeatFriends>Friends of House {0}: {1}.</LW_Oath_SeatFriends>
+  <!-- {0} "Ann, Bo, Cy, Dee", {1} how many more. -->
+  <LW_Oath_AndMore>{0} and {1} more</LW_Oath_AndMore>
+
+  <LW_Oath_Label>Sworn to House {HOUSE}</LW_Oath_Label>
+  <!-- {LORD} one of the first two lines. -->
+  <LW_Oath_Text>{PAWN} holds a title of {FACTION}. The oath is to {LORD}, whose seat is {SEAT}.\n\nNothing is owed, and every permit works as before.</LW_Oath_Text>
+  <LW_Oath_TextMany>{PAWNS} hold titles of {FACTION}. The oath is to {LORD}, whose seat is {SEAT}.\n\nNothing is owed, and every permit works as before.</LW_Oath_TextMany>
+  <LW_Oath_Ended>{0} is no longer sworn to House {1}.</LW_Oath_Ended>
+  <LW_Oath_EndedMany>{0} are no longer sworn to House {1}.</LW_Oath_EndedMany>
+  <!-- A permit called fighters: {0} one of the first two lines, {1} the colonist who called. -->
+  <LW_Oath_Call>The men of {0} answer {1}'s call.</LW_Oath_Call>
+</LanguageData>

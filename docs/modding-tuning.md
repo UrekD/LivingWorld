@@ -50,6 +50,9 @@ Change single values with a patch file in your own mod (`Patches/AnyName.xml`). 
 | `hireMaxActive` | 2 | More contracts can be under way at once. |
 | `hireMaxPerHirer` | 1 | More contracts can be under way for each hired faction. |
 | `hireRefundShare` | 0.5 | More of the fee comes back when a band is called off before fighting. |
+| `risingBaseSilver`, `risingSilverPerHead` | 1000, 3 | Backing the rising of an occupied town costs more: a base, and more for each of its people. |
+| `risingDays`, `risingUnrest` | 60, 0.25 | The silver works longer, and stirs the town more. |
+| `risingOccupierGoodwill`, `risingFounderGoodwill`, `risingGrudge` | -20, 10, 30 | What the colony loses with the occupier and gains with the founders when the town rises, and the occupier's grudge. |
 
 ## Raids
 

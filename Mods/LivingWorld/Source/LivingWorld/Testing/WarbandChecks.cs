@@ -19,6 +19,8 @@ namespace LivingWorld.Testing
             AutoTest.Checks.Add(TinyRaidNoCrown);
             AutoTest.Checks.Add(RealWarPartyCrowns);
             AutoTest.Checks.Add(SmallBandNoWarlordRide);
+            AutoTest.Checks.Add(WarPartyIconSets);
+            AutoTest.Checks.Add(WarPartyIconRoles);
             AutoTest.Checks.Add(CapturedTownGetsItsOwnWarlord);
             AutoTest.Checks.Add(AvengerLeadsBeforeTheTownsWarlord);
             AutoTest.Checks.Add(ZeroPointRaidsMeasureGroupPower);
@@ -255,6 +257,94 @@ namespace LivingWorld.Testing
                     DropWarlord(comp, warlord);
                 }
             }
+        }
+
+        private static IEnumerable<string> WarPartyIconSets()
+        {
+            (string name, FactionDef def, PartyIcons.WarIconSet expected)[] cases =
+            {
+                ("pirates", FactionDefOf.Pirate, PartyIcons.WarIconSet.Pack),
+                ("permanent enemy", new FactionDef { permanentEnemy = true, techLevel = TechLevel.Industrial }, PartyIcons.WarIconSet.Pack),
+                ("neolithic", new FactionDef { techLevel = TechLevel.Neolithic }, PartyIcons.WarIconSet.Volley),
+                ("medieval", new FactionDef { techLevel = TechLevel.Medieval }, PartyIcons.WarIconSet.Volley),
+                ("industrial", new FactionDef { techLevel = TechLevel.Industrial }, PartyIcons.WarIconSet.Iron)
+            };
+            int bad = 0;
+            foreach (var c in cases)
+            {
+                if (c.def == null)
+                {
+                    yield return $"war-party-icons: {c.name}: faction def is missing";
+                    bad++;
+                    continue;
+                }
+                PartyIcons.WarIconSet actual = PartyIcons.SetFor(c.def);
+                if (actual != c.expected)
+                {
+                    yield return $"war-party-icons: {c.name}: {actual}, expected {c.expected}";
+                    bad++;
+                }
+            }
+            if (bad == 0) Log.Message("[LivingWorld:test] war-party-icons: faction sets (good)");
+            yield break;
+        }
+
+        private static IEnumerable<string> WarPartyIconRoles()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Map map = Neighbourhood.Home;
+            if (comp == null || map == null || !Riders.Active
+                || LWPartyDefOf.LW_WarBand == null || LWPartyDefOf.LW_RaidingParty == null || LWPartyDefOf.LW_Raiders == null)
+            {
+                Log.Message("[LivingWorld:test] war-party-icons: riders or party kinds unavailable; skipped");
+                yield break;
+            }
+            using HostileTown fixture = HostileTown.Take("war-party-icons", comp, reachable: false);
+            if (fixture == null) yield break;
+            Settlement home = fixture.life.Settlement;
+            Figure warlord = FixtureWarlord(home);
+            WorldParty band = null, raid = null, raiders = null;
+            List<string> problems = new();
+            void CheckIcon(WorldParty party, PartyIcons.WarIconRole role, string name)
+            {
+                if (party == null || party.Destroyed)
+                {
+                    problems.Add($"war-party-icons: {name}: party could not be launched");
+                    return;
+                }
+                Texture2D expected = PartyIcons.Icon(PartyIcons.SetFor(party.Faction), role);
+                if (party.ExpandingIcon != expected) problems.Add($"war-party-icons: {name}: wrong picture for {party.Faction?.def?.defName}");
+            }
+            try
+            {
+                if (warlord == null || !warlord.Available) problems.Add("war-party-icons: no free warlord could be made");
+                else
+                {
+                    band = WorldParty.Launch(LWPartyDefOf.LW_WarBand, home.Faction, home, map.Parent);
+                    if (band != null && !band.Destroyed)
+                    {
+                        band.strength = Tuning.T.warlordMinPoints;
+                        if (Riders.Assign(band, home)) CheckIcon(band, PartyIcons.WarIconRole.Warlord, "named warlord");
+                        else problems.Add("war-party-icons: the fixture warlord did not ride");
+                        Riders.Release(warlord);
+                        CheckIcon(band, PartyIcons.WarIconRole.WarBand, "released warlord");
+                    }
+                    else problems.Add("war-party-icons: war band could not be launched");
+                }
+                raid = WorldParty.Launch(LWPartyDefOf.LW_RaidingParty, home.Faction, home, map.Parent);
+                CheckIcon(raid, PartyIcons.WarIconRole.RaidingParty, "small raid");
+                raiders = WorldParty.Launch(LWPartyDefOf.LW_Raiders, home.Faction, home, map.Parent);
+                CheckIcon(raiders, PartyIcons.WarIconRole.Raiders, "raiders going home");
+            }
+            finally
+            {
+                if (band is { Destroyed: false }) band.Disband();
+                if (raid is { Destroyed: false }) raid.Disband();
+                if (raiders is { Destroyed: false }) raiders.Disband();
+                DropWarlord(comp, warlord);
+            }
+            foreach (string problem in problems) yield return problem;
+            if (problems.Count == 0) Log.Message("[LivingWorld:test] war-party-icons: party roles (good)");
         }
 
         /// <summary>A town that changed hands still has its former owner's warlord on the roster: the new owner's war party crowns its own

@@ -64,6 +64,7 @@ namespace LivingWorld.Testing
                 else Expect(HistoryTotals.Defeated == 0, $"{HistoryTotals.Defeated} factions fell in a history of {WorldHistory.LastYearsUsed} years (a short one keeps the starting set to the landing)");
                 Hazard();
                 Cull();
+                CullKeepsRuins(comp);
                 Render(comp);
                 Grace();
                 FallRule(comp);
@@ -109,6 +110,30 @@ namespace LivingWorld.Testing
             for (int i = 0; i < 6; i++) tie.Add(new LegendRecord { id = 10 + i, year = 5500, day = 3, weight = 7 });
             LegendRecords.Cull(tie, 4); // target 4 - 0 = 4: the two with the lowest ids go
             Expect(tie.Count == 4 && tie.All(r => r.id >= 12), "equal weight and age: the lower ids did not go first");
+        }
+
+        /// <summary>Through <see cref="LegendRecords.Add"/>, as in play: the oldest and lightest legend stays when a ruin has its name from it.</summary>
+        private static void CullKeepsRuins(LivingWorldComponent comp)
+        {
+            var saved = (comp.legends, comp.nextLegendId, comp.lw_ruinExpeditions, Tuning.T.maxLegendRecords);
+            try
+            {
+                comp.legends = new List<LegendRecord>();
+                comp.lw_ruinExpeditions = new List<RuinExpedition>();
+                Tuning.T.maxLegendRecords = 4;
+                LegendRecord named = LegendRecords.Add(comp, LegendKind.Ruin, tile: 7, place: "Oldford");
+                LegendRecord loose = LegendRecords.Add(comp, LegendKind.Ruin, tile: 8, place: "Nowhere");
+                if (named == null || loose == null) { Skip("cull and ruins: no legends are kept in this run"); return; }
+                comp.lw_ruinExpeditions.Add(new RuinExpedition { ruinId = int.MaxValue, legendId = named.id });
+                for (int i = 0; i < 3; i++) LegendRecords.Add(comp, LegendKind.Ruin, tile: 9 + i, place: "Later");
+                Expect(comp.legends.Count == 4, $"a cap of 4 left {comp.legends.Count} legends");
+                Expect(comp.legends.Contains(named), "the legend a ruin has its name from was dropped, so the ruin can no longer be explored");
+                Expect(!comp.legends.Contains(loose), "a legend no ruin needs stayed in its place");
+                foreach (LegendRecord r in comp.legends) r.weight = 100;
+                LegendRecord fresh = LegendRecords.Add(comp, LegendKind.Ruin, tile: 15, place: "Lastford");
+                Expect(comp.legends.Contains(fresh), "a new ruin lost its name before it could be registered");
+            }
+            finally { (comp.legends, comp.nextLegendId, comp.lw_ruinExpeditions, Tuning.T.maxLegendRecords) = saved; }
         }
 
         private static void Render(LivingWorldComponent comp)

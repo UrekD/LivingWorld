@@ -44,7 +44,7 @@ namespace LivingWorld
     {
         public const float MaxRange = 15f;
         /// <summary>Goodwill for a request filled in full.</summary>
-        private const int FilledGoodwill = 12;
+        internal const int FilledGoodwill = 12;
 
         private static bool ValidIssuer(AidRequest r) =>
             r.issuerFactionId >= 0 && r.commodity != null && Commodities.All.Contains(r.commodity)
@@ -96,6 +96,7 @@ namespace LivingWorld
                 if (d > range) continue;
                 foreach (CommodityDef c in Commodities.All)
                 {
+                    if (DrugTrade.Demand(s, c) > 0f) continue; // what addicts crave is no call for help
                     float need = s.PriceFactor(c) * (c.essential && s.hunger > 0.2f ? 1.5f : 1f) / (d + 5f);
                     if (s.PriceFactor(c) >= 1.9f && need > bestNeed)
                     {
@@ -168,9 +169,13 @@ namespace LivingWorld
         public static HistoryEventDef LW_TookEnemyTown;
         public static HistoryEventDef LW_HiredOurBand;
         public static HistoryEventDef LW_ArmedOurEnemy;
+        public static HistoryEventDef LW_HookedOurTown;
         public static HistoryEventDef LW_BrokeOurSiege;
         public static HistoryEventDef LW_TaughtOurPeople;
         public static HistoryEventDef LW_DefendedOurTown;
+        public static HistoryEventDef LW_PaidForRising;
+        public static HistoryEventDef LW_BackedOurRising;
+        public static HistoryEventDef LW_KilledOurHeir;
 
         static LWHistoryDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWHistoryDefOf));
     }

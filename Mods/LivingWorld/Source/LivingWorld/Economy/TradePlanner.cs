@@ -584,7 +584,7 @@ namespace LivingWorld
             {
                 CommodityDef good = Commodities.All[i];
                 if (filter != null && filter != good) continue;
-                if (t.sell[i] >= minSell && t.info.buyMask[i] != 0 && (!onlyHave || have[i] > 0)) sellPool.Add(new SellItem { town = t, good = i });
+                if (t.sell[i] >= minSell && t.info.buyMask[i] != 0 && DrugTrade.Demand(t.town, good) <= 0f && (!onlyHave || have[i] > 0)) sellPool.Add(new SellItem { town = t, good = i });
                 if (t.titled) continue;
                 for (int k = 0; k < t.slot; k++)
                 {

@@ -1101,7 +1101,7 @@ namespace LivingWorld
         /// or everyone's enemy (or one is already on record).</summary>
         private static void StageWar(LivingWorldComponent comp, TributaryRecord r, Faction old, Faction client)
         {
-            if (!comp.CanAllocate || r.resubmit || old == null || old.defeated || old.def.permanentEnemy || !old.HostileTo(client)) return;
+            if (!comp.CanAllocate || r.resubmit || old == null || old.defeated || Diplomacy.BornEnemy(old, client) || !old.HostileTo(client)) return;
             War w = Diplomacy.ActiveWar(comp, client, old) ?? Diplomacy.StartWar(comp, client, old, "LW_WarCause_Reconquest".Translate(r.townName).Resolve(), ancient: false, announce: false);
             if (w.chronicleId < 0) w.chronicleId = r.chronicleId;
             r.reconquestWarId = w.id;
@@ -1633,6 +1633,7 @@ namespace LivingWorld
         internal static void SettlePayment(TributaryRecord r, Settlement town, Faction client, int silver, float[] cargoUnits, Map map, bool viaPods, TechLevel? plannedTech = null)
         {
             if (map == null) return;
+            if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("tribute", silver);
             TechLevel tech = plannedTech ?? (client != null ? KnowHow.Effective(client) : TechLevel.Neolithic);
             var things = new List<Thing>();
             float made = 0f;

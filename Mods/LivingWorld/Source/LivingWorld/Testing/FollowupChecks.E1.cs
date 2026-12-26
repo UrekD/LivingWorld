@@ -76,6 +76,8 @@ namespace LivingWorld.Testing
             ECase("E01q", EFigureHomeGuess);
             ECase("E01r", EHospGuest);
             ECase("E01s", EDisplayGate); // v0.4 X: OFF hides the mention, ON shows it
+            ECase("E01t", EGoodDeeds);
+            ECase("E01u", ESiegeDeed);
             // v0.4 N1 (review 09): both hooks are registered in every variant. EMark re-arms before the save (before the
             // variant's preparation, which is registered last), so the fixture's lord, contexts and figure are still live
             // after the reload and must be put back. Only the reload READS are variant-gated: the preparation cleared the
@@ -88,7 +90,7 @@ namespace LivingWorld.Testing
         // v0.4 review 26: the E01 constituents are witnessed individually; the aggregate below fails on any that did
         // not execute clean, so a skipped or absent constituent can never report success. v0.4 X adds E01s (the display gate).
         internal static readonly string[] e1Constituents =
-            System.Linq.Enumerable.Range(0, 19).Select(i => "E01" + (char)('a' + i)).ToArray(); // E01a–E01s
+            System.Linq.Enumerable.Range(0, 21).Select(i => "E01" + (char)('a' + i)).ToArray(); // E01a–E01u
         internal static readonly HashSet<string> e1Executed = new HashSet<string>();
         internal static readonly HashSet<string> e1Skipped = new HashSet<string>();
         internal static readonly HashSet<string> e1Failed = new HashSet<string>();
@@ -614,15 +616,70 @@ namespace LivingWorld.Testing
             return bad;
         }
 
-        /// <summary>
-        /// v0.4 X: the visitor-recall display gate. With the setting OFF the reader hides the mention and the inspect
-        /// pane carries no recall line; with it ON the same credit paints again. The credited account itself is chronicle
-        /// state recorded by the ungated war-dead path, so the hidden data is exactly the data a later ON would show.
-        /// </summary>
+        private static List<string> EGoodDeeds()
+        {
+            var bad = Bad();
+            ecomp.chronicle.entries.Remove(ecredit);
+            foreach (ChronicleEventDef def in new[]
+            {
+                LWChronicleDefOf.LW_AidDelivered, LWRoadContractDefOf.LW_RoadContractDone, LWChronicleDefOf.LW_PrisonerReleased
+            })
+            {
+                var entry = new ChronicleEntry
+                {
+                    id = eactx.id - 1, ticksAbs = earrivalAbs - 100, defName = def.defName, text = "Account " + def.defName,
+                    factionA = Faction.OfPlayer.loadID, factionB = eotherLoadId, worldObjectId = etownId, involvesPlayer = true,
+                };
+                ecomp.chronicle.entries.Add(entry);
+                ecomp.chronicle.Revision++;
+                Expect(bad, "E01t", EMention(ecomp, evisitor, SimClock.TicksAbs) == null, def.defName + ": wrong faction was credited");
+                entry.factionB = efaction.loadID;
+                ecomp.chronicle.Revision++;
+                Expect(bad, "E01t", EMention(ecomp, evisitor, SimClock.TicksAbs) == MentionText(evisitor, entry), def.defName + ": matching deed was not credited");
+                ecomp.chronicle.entries.Remove(entry);
+                ecomp.chronicle.Revision++;
+            }
+            return bad;
+        }
+
+        private static List<string> ESiegeDeed()
+        {
+            var bad = Bad();
+            ecomp.chronicle.entries.Remove(ecredit);
+            var siege = new ChronicleEntry
+            {
+                id = eactx.id - 1, ticksAbs = earrivalAbs - 100, defName = LWChronicleDefOf.LW_ColonyBrokeSiege.defName,
+                text = "Siege account", factionA = Faction.OfPlayer.loadID, factionB = eotherLoadId, worldObjectId = etown2Id, involvesPlayer = true,
+            };
+            ecomp.chronicle.entries.Add(siege);
+            ecomp.chronicle.Revision++;
+            Expect(bad, "E01u", EMention(ecomp, evisitor, SimClock.TicksAbs) == null, "a siege account at another town was credited");
+            siege.worldObjectId = etownId;
+            ecomp.chronicle.Revision++;
+            Expect(bad, "E01u", EMention(ecomp, evisitor, SimClock.TicksAbs) == MentionText(evisitor, siege), "siege relief at the visitor's town was not credited");
+            siege.factionB = efaction.loadID;
+            ecomp.chronicle.Revision++;
+            Expect(bad, "E01u", EMention(ecomp, evisitor, SimClock.TicksAbs) == null, "the besieger thanked the colony for breaking the siege");
+            siege.factionB = eotherLoadId;
+            ecomp.chronicle.Revision++;
+            var aid = new ChronicleEntry
+            {
+                id = eactx.id - 2, ticksAbs = earrivalAbs - 50, defName = LWChronicleDefOf.LW_AidDelivered.defName,
+                text = "Aid account", factionA = Faction.OfPlayer.loadID, factionB = efaction.loadID, worldObjectId = etownId, involvesPlayer = true,
+            };
+            ecomp.chronicle.entries.Add(aid);
+            ecomp.chronicle.Revision++;
+            string latest = EMention(ecomp, evisitor, SimClock.TicksAbs);
+            Expect(bad, "E01u", latest == MentionText(evisitor, aid) && !latest.Contains(siege.text), "more than one deed was thanked or the latest was not chosen");
+            return bad;
+        }
+
+        /// <summary>The display gate hides the mention on request; the WarDead subsystem switch does not hide saved accounts.</summary>
         private static List<string> EDisplayGate()
         {
             var bad = Bad();
             bool was = LivingWorldMod.Stored.showVisitorRecalls;
+            bool wasFigures = LivingWorldMod.Stored.figures, wasWarDead = LivingWorldMod.Stored.warDead;
             try
             {
                 LivingWorldMod.Stored.showVisitorRecalls = false;
@@ -633,8 +690,16 @@ namespace LivingWorld.Testing
                 Expect(bad, "E01s", EMention(ecomp, evisitor, SimClock.TicksAbs) == eexpected, "the mention is not shown with the setting on");
                 string on = PawnInspect.ExtraLines(evisitor);
                 Expect(bad, "E01s", on != null && on.Contains(eexpected), "the inspect pane does not carry the mention with the setting on");
+                LivingWorldMod.Stored.figures = false;
+                LivingWorldMod.Stored.warDead = false;
+                Expect(bad, "E01s", EMention(ecomp, evisitor, SimClock.TicksAbs) == eexpected, "the WarDead subsystem switch hid an existing mention");
             }
-            finally { LivingWorldMod.Stored.showVisitorRecalls = was; }
+            finally
+            {
+                LivingWorldMod.Stored.showVisitorRecalls = was;
+                LivingWorldMod.Stored.figures = wasFigures;
+                LivingWorldMod.Stored.warDead = wasWarDead;
+            }
             return bad;
         }
 

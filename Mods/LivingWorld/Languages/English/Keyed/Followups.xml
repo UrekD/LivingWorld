@@ -19,6 +19,6 @@
   <!-- v0.4 followups F: the dated road history of the settlement tab (either endpoint; a zero-arrival row is an instant delivery). -->
   <LW_Followup_RoadDay>{DATE} — {UNITS} stock units delivered between {A} and {B}. Observed merchant arrivals — {COUNT}.</LW_Followup_RoadDay>
   <LW_Followup_RoadHint>Some deliveries happen without a travelling merchant.</LW_Followup_RoadHint>
-  <!-- v0.4 4.7 E1: a visitor recalls, on inspection only, a body the colony returned to their town (no letter, digest, thought or reward). -->
-  <LW_Followup_ReturnMention>{VISITOR} recalls the news from home on {DATE} — {ACCOUNT}</LW_Followup_ReturnMention>
+  <!-- A visitor recalls, on inspection only, a colony-credited good deed at their town (no letter, digest, thought or reward). -->
+  <LW_Followup_ReturnMention>{VISITOR} recalls a good deed at home on {DATE} — {ACCOUNT}</LW_Followup_ReturnMention>
 </LanguageData>

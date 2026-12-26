@@ -49,6 +49,18 @@
     </stages>
   </ThoughtDef>
   <ThoughtDef>
+    <defName>LW_HomeHookedByUs</defName>
+    <durationDays>20</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>we hooked my home town</label>
+        <description>The drugs that are ruining the town I come from came from this colony.</description>
+        <baseMoodEffect>-8</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
+  <ThoughtDef>
     <defName>LW_CallHomeRefused</defName>
     <durationDays>15</durationDays>
     <stackLimit>1</stackLimit>

@@ -13,6 +13,8 @@ namespace LivingWorld
     {
         /// <summary>At most one new faction (rebellion or contested succession) in this time, so the world keeps renewing.</summary>
         public const int GapTicks = GenDate.TicksPerYear * 2;
+        /// <summary>The unrest from which a town may rise, and at which one whose rising is paid for does (<see cref="Rising"/>).</summary>
+        public const float RiseUnrest = 0.6f;
 
         /// <summary>The gap between risings now: shorter while one faction holds more than the coalition limit of the towns (anti-snowball, Diplomacy.CoalitionLimit).</summary>
         public static int Gap(LivingWorldComponent comp) =>
@@ -35,16 +37,17 @@ namespace LivingWorld
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
             if (!LivingWorldMod.Settings.allowConquest) return;
+            Rising.DailyStep(comp); // the ones paid for need no dice; the draws below are the same without one
             foreach (CompSettlementLife s in comp.activeSettlements)
             {
-                if (s.unrest < 0.6f || !s.Active) continue;
+                if (s.unrest < RiseUnrest || !s.Active) continue;
                 Faction f = s.Settlement.Faction;
-                if (f.def.permanentEnemy || Tributaries.HeldFor(s.Settlement) != null || SettlementOps.Protected(s.Settlement) || !SettlementOps.CanFall(s.Settlement)) continue;
+                if (TiedDown(s.Settlement, f)) continue;
                 FactionState fs = comp.StateFor(f);
                 if (fs == null || !Rand.Chance(0.004f * pace * (s.unrest - 0.5f) * 10f)) continue;
                 // An occupied town returns to its founders if they still exist; otherwise a big faction's town breaks away.
                 Faction founders = s.Occupied ? comp.FactionById(s.originalFactionId) : null;
-                if (founders != null && !founders.defeated && founders.HostileTo(f) && !founders.def.permanentEnemy)
+                if (CanTakeBack(founders, f))
                 {
                     Liberate(comp, s, f, founders);
                     return;
@@ -62,7 +65,16 @@ namespace LivingWorld
             }
         }
 
-        internal static void Liberate(LivingWorldComponent comp, CompSettlementLife s, Faction occupier, Faction founders)
+        /// <summary>A town no rising can take from its owner now.</summary>
+        internal static bool TiedDown(Settlement s, Faction owner) =>
+            owner.def.permanentEnemy || Tributaries.HeldFor(s) != null || SettlementOps.Protected(s) || !SettlementOps.CanFall(s);
+
+        /// <summary>The founders of an occupied town still live and are the occupier's enemies: a rising gives it back to them.</summary>
+        internal static bool CanTakeBack(Faction founders, Faction occupier) =>
+            founders != null && !founders.defeated && founders.HostileTo(occupier) && !founders.def.permanentEnemy;
+
+        /// <param name="backed">The colony paid for it: the chronicle says so, and its people from there know it.</param>
+        internal static void Liberate(LivingWorldComponent comp, CompSettlementLife s, Faction occupier, Faction founders, bool backed = false)
         {
             Settlement town = s.Settlement;
             string name = town.Label;
@@ -73,10 +85,11 @@ namespace LivingWorld
             Faiths.Notify_Rebelled(s);
             s.unrest = 0.1f;
             s.garrison = s.population * 1.5f;
-            ChronicleEventDef def = LWChronicleDefOf.LW_TownLiberated;
-            comp.chronicle.Record(def, def.text.Formatted(name.Named("SETTLEMENT"), occupier.Name.Named("OCCUPIER"), founders.Name.Named("FOUNDERS")).Resolve(),
-                founders, occupier, town);
-            Roots.Notify(town, HomeNews.Helped);
+            ChronicleEventDef def = backed ? LWChronicleDefOf.LW_RisingBacked : LWChronicleDefOf.LW_TownLiberated;
+            string colony = backed ? Faction.OfPlayer.Name : ""; // a rising of the past has no colony to name
+            comp.chronicle.Record(def, def.text.Formatted(name.Named("SETTLEMENT"), occupier.Name.Named("OCCUPIER"), founders.Name.Named("FOUNDERS"), colony.Named("COLONY")).Resolve(),
+                founders, occupier, town, involvesPlayer: backed);
+            Roots.Notify(town, HomeNews.Helped, colonyDidIt: backed);
         }
 
         /// <summary>
@@ -152,6 +165,7 @@ namespace LivingWorld
             Rulers.InitNewFaction(comp, rebels);
             if (claimantHouse != null && comp.StateFor(rebels) is FactionState rfs && rfs.house == claimantHouse) rfs.houseGenerations = claimantGenerations + 1;
             FactionState rs = comp.StateFor(rebels);
+            if (claimantHouse != null) Houses.Carry(comp.StateFor(parent), rs, claimantHouse);
             if (rs != null)
             {
                 rs.treasury = 300f;
@@ -168,8 +182,11 @@ namespace LivingWorld
             ChronicleEntry e = comp.chronicle.Record(def2, risen, rebels, parent, town);
             if (fallen != null) DeepTotals.Restored++;
             LegendRecords.Add(comp, LegendKind.Rise, rebels, fallen ?? parent, town.Tile.tileId, townName, fallen != null ? "restored" : "split", causeId: fallen != null ? LegendRecords.FallOf(comp, fallen.loadID) : -1);
-            War w = Diplomacy.StartWar(comp, rebels, parent, cause ?? "LW_WarCause_Rebellion".Translate().Resolve(), ancient: false, announce: false);
-            w.chronicleId = e.id;
+            // Born enemies keep their hostility without a war record outside the inert compatibility path.
+            War w = !Tuning.Inert && Diplomacy.BornEnemy(rebels, parent)
+                ? null
+                : Diplomacy.StartWar(comp, rebels, parent, cause ?? "LW_WarCause_Rebellion".Translate().Resolve(), ancient: false, announce: false);
+            if (w != null) w.chronicleId = e.id;
             if (!Tuning.Inert) InheritWars(comp, rebels, parent);
             LWLog.Message($"rebellion: {townName} of {parent.Name} became {rebels.Name}");
         }
@@ -181,6 +198,7 @@ namespace LivingWorld
             {
                 Faction other = fs.faction;
                 if (other == rebels || other == parent || !Diplomacy.Diplomatic(other) || !rebels.HostileTo(other) || !parent.HostileTo(other)) continue;
+                if (Diplomacy.BornEnemy(other, rebels)) continue;
                 Diplomacy.StartWar(comp, other, rebels, "LW_WarCause_Inherited".Translate(parent.Name).Resolve(), ancient: false, announce: true, neutral: true);
             }
         }

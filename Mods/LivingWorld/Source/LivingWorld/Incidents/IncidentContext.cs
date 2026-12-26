@@ -41,6 +41,10 @@ namespace LivingWorld
         /// <summary>This group already warned the colony of a blood feud (People/VisitorStories.WarnOfFeud).</summary>
         public bool warnedOfFeud;
         public bool reunited;
+        /// <summary>A peaceful group includes a pawn reserved by an invitation quest; it settles without a nearby stop.</summary>
+        public bool questGroup;
+        // An invitation or an older save has no allowance for a stop on the return trip.
+        internal bool mayStop;
         /// <summary>The group has made (or passed on) its plea to the colony (VisitorPleas).</summary>
         public bool pleaAsked;
         /// <summary>A colony caravan's attack on a siege camp (Sieges): the besieged town's world object id (-1: an ordinary group), and the combat power the lord's group was made with.</summary>
@@ -98,6 +102,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref newsTold, "newsTold");
             Scribe_Values.Look(ref warnedOfFeud, "warnedOfFeud");
             Scribe_Values.Look(ref reunited, "reunited");
+            Scribe_Values.Look(ref questGroup, "lw_questGroup", false);
+            Scribe_Values.Look(ref mayStop, "lw_mayStop", false);
             Scribe_Values.Look(ref pleaAsked, "pleaAsked");
             Scribe_Values.Look(ref defendedTownId, "defendedTown", -1);
             Scribe_Values.Look(ref generatedPower, "generatedPower");

@@ -67,8 +67,8 @@ filters) look different now. Some events and offers were staged for the tour. Se
 | Reserving a merchant's goods | Ransom or peace for a warlord |
 | ![Handing over a commission](docs/screenshots/commission-handover.png) | ![Merchants held outside](docs/screenshots/arrival-hold.png) |
 | Delivering to the merchant's town | An arrival held outside the colony |
-| ![Offer letter with Sell them now](docs/screenshots/commission-sell-now-letter.png) | ![Sell the agreed goods to the merchant](docs/screenshots/commission-sell-now-merchant.png) |
-| Selling an order's goods on the spot | The merchant's command to sell the agreed goods |
+| ![Offer letter with Sell them now](docs/screenshots/commission-sell-now-letter.png) | ![The orders menu of a merchant](docs/screenshots/commission-sell-now-merchant.png) |
+| Selling an order's goods on the spot | The merchant's command for all orders, with its menu |
 | ![Sending a colonist abroad](docs/screenshots/abroad-menu.png) | ![Called home](docs/screenshots/call-home.png) |
 | A teaching trip | A colonist's home calls for help |
 | ![A price on a warlord](docs/screenshots/bounty-letter.png) | ![Asking a held town for goods](docs/screenshots/tribute-goods.png) |
@@ -302,14 +302,14 @@ filters) look different now. Some events and offers were staged for the tour. Se
 - **Requests and demands:**
   - A friendly faction at +40 goodwill or above may offer silver and goodwill for destroying or holding a hostile
     town within 30 days. Letting a valid request expire costs five goodwill.
-  - A strong, warlike neighbour gives you two days to pay tribute and offers a truce for a season in exchange. If you refuse, a reprisal may follow after at least five days.
+  - A strong, warlike neighbour gives you five days to pay tribute and offers a truce for a season in exchange. If you refuse, a reprisal may follow after at least five days.
   - With Royalty, refugees from a nearby disaster may seek lodging through a vanilla quest that names their town.
 - **Your own diplomacy:** open *Diplomacy* from *Factions* or an eligible town's map gizmo. Eligible greetings on
   powered comms offer *Regional desk* with news and a follow button. With a route, the peace preview estimates
   payer, destination and ETA at opening. Odds require a cached goodwill cap. Sending rechecks payer and destination.
   An active envoy blocks another send to that faction. The answer comes on arrival. Refused gifts usually lose half.
   Treacherous hosts may keep it all and kill the envoy. Reopen for an updated ETA when available or track the envoy
-  in *Region* or *Factions*. The desk may offer calls to arms, blood prices, tribute demands and hires. Its
+  in *Region* or *Factions*. The desk may offer calls to arms, blood prices, tribute demands, hires and the rising of a town they lost. Its
   *Recent dealings* view lists dated goodwill adjustments RimWorld recorded with that faction.
   On the Regional desk, **Towns** lists the faction's Surface towns nearest your home, with a pin to follow one.
   From *Factions*, **Call on radio** sends a colonist to a stock comms console at your current Surface home.
@@ -372,12 +372,16 @@ filters) look different now. Some events and offers were staged for the tour. Se
   to still hold the town and the town to be open to visits. You can sell the bundle immediately when offered
   that choice. Delivery helps the town's shortage and your standing there. A merchant heir may honour an open
   commission. Turning off *Notable people* ends outstanding commissions without penalty at the next daily check.
-- **Orders from merchants:** *Order from town…* by the trade search box lets you reserve surplus cloth, components
-  or medicine from an eligible visiting merchant's town. The quote is fixed at a premium over the town benchmark.
+- **One command for orders:** a visiting merchant with a name has the command *Orders with …*. Its menu sells the goods
+  of an open order, offers goods and orders goods, and says why when one of them cannot be done now. When you can fill
+  an open order at once, the command names the goods.
+- **Orders from merchants:** *Order goods…* in that menu, or *Order from town…* by the trade search box, lets you reserve
+  surplus cloth, components or medicine from an eligible visiting merchant's town. The quote is fixed at a premium over the town benchmark.
   Pay if the merchant returns and you accept delivery. Orders lapse after 60 days (*Orders from visiting merchants*).
-- **Offering goods to a merchant:** select a visiting merchant with a name and choose *Offer goods* to agree a fixed
-  price, set by the town's market, for goods your colony will make. The merchant buys them on a later visit, or your
-  caravan brings them to the town. One open deal per merchant; missing it costs a little standing in the town.
+- **Offering goods to a merchant:** choose *Offer goods…* in the same menu to agree on a fixed
+  price for goods your colony will make. The merchant buys them on a later visit, never on the same one, or your
+  caravan brings them to the town. The price follows the town's market. Each merchant has one open deal at a time,
+  and missing your own offer costs a little standing in the town.
 - **Handovers at a town:** use *Hand over the goods* when your caravan brings the agreed goods to an eligible town.
   *Trade requests read the world* favours towns and goods with shortages. With it on, filling a qualifying vanilla
   request raises fame and restocks goods the town tracks.
@@ -490,9 +494,12 @@ room for unpaid silver, make space at home for a body and restore any missing de
 Wait for confirmation, then save before removing the mod. With the mod installed, you can switch a prepared
 save back on.
 
-## Reporting lag
+## Reporting a problem
 
-Mod settings → Living World → *Performance log* writes one line per in-game day to
+Press **Write a report** at the bottom of the mod settings and add the text file it writes
+to your report; nothing is sent by itself.
+
+For lag: Mod settings → Living World → *Performance log* writes one line per in-game day to
 `<save data folder>/LivingWorld/perf-<date>.csv` (real seconds per day, tick and frame cost, time spent in Living World,
 all map components, Spaceports and Hospitality). Send that file along with a lag report.
 
@@ -614,7 +621,7 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `history-limit` | 550-year limit, clock bounds, real save keys, cooldowns, elapsed-time readers and history scope; the replay and its faults, the site page's Next, and what the landing settles (dates, wars, classic mode, faiths the game has deleted) |
 | `history-prelanding` | the real new-game pages: a history on the site page, Back and the same seed again, Back from the middle of that history, and a last one that must be the first one's twin (chronicle, world, ids) with another provisional tile and starting colonists before it; then every step of the replay against its picture, the landing, and its dates. Run it once without Ideology too: the game then makes the colonists with the world |
 | `history-start` | fresh worlds with `LIVINGWORLD_HL_CASE=off`, `on` or `zero` use 100, 501 or 0 years through reload. Pass `-livingworld-loadsave=name` for a paused save comparison and first-tick replay check |
-| `settings` | History lengths and bandit camp rates through settings save and reload, camp launch limits and lifecycle |
+| `settings` | History lengths and bandit camp rates through settings save and reload, camp launch limits and lifecycle, the report file |
 | `deephistory` | the cases of the long history on a landed world: the chance of death, the per-kind fall rule and the client exception, ruler death in history and in play with no leaderless or dead-led faction, a forced collapse, eras, ages at the landing, legend text and culling, save/load of the new fields |
 | `arrivals` | held merchants and visitors, invitations, reunion ownership, and save/load |
 | `hospitality` | travelling guests, guest decisions, and invitations under Hospitality |
@@ -633,6 +640,11 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `ages` | raider weapons of a faction's learned age, a faction advancing and its old ways splitting off, a new people arriving, a deposed house leading a breakaway, a frozen faction not advancing (day, capture, teaching), the tech reset and its population clamp |
 | `faction-profile` | the faction card on staged records: origins, rulers (order, a new house after a fall), the foremost enemy and its window, wars, legend rows and their dedupe, reads that draw nothing, the grudge cause, the button strip and the card's guard, and the cards across a save and reload |
 | `war-focus` | the focus of one war, reached by clicking the button on a real war row: the events the chronicle keeps in order, towns attacked more than once, the claim beside the current owner, relief the colony is credited for, the gap where the war counts battles no entry shows, and a war whose end account did not survive saying so |
+| `drugs` | hard drugs sold to a town: which count, what a deal adds, recovery, the work lost, the texts against the effect, the trouble message, the epidemic (letter, goodwill, ban, guards, unrest, its end), the cure by medicine and its price, what the addicts use, the story at home, the addicts among arrivals, the setting, save/load, removal |
+| `rising` | silver for the founders of an occupied town: when it is offered, the day told against the day it rises, addicts who recover meanwhile, what is paid and earned, the silver running out, the switch, save/load |
+| `pollution` | waste brought to a town's land (Biotech): food, plague, what the town was used to, the peoples who do not mind it, the switch |
+| `oath` | colonists sworn to a ruling house by a title, friends of a house, what they feel when it falls |
+| `ward` | the heir of a house living with the colony: the offer, the road, the season, the way home, and every way it can end |
 | `diplomacy` | the colony's envoys: peace, tribute, call to arms (forced answers), and one envoy walking there and back; ruling houses; hiring a war band |
 | `life` | a month on Peaceful with nothing forced (colonists kept fed): what visits, orders and pleas happen on their own |
 | `townmaps` | real maps of one town in several states: size by tier, defenders, loot, sacked and starving, a faded scar |

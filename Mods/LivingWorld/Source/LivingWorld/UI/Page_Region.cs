@@ -155,7 +155,8 @@ namespace LivingWorld
 
         /// <summary>How many units the pager holds in total; the Region tab's badge counts these.</summary>
         internal int MatterUnitCount => matterUnits.Count;
-        private bool aidPricing, figuresEnabled;
+        private bool aidPricing, figuresEnabled, purchaseOrdersEnabled;
+        private readonly List<(int id, int figure, int town, int owner, int count, int price, int expires, string merchant, string home, CommodityDef commodity, ThingDef thing)> purchaseRows = new();
         private readonly List<RecoveryView> recoveries = new List<RecoveryView>();
         private readonly Dictionary<RecoveryKey, (string text, float height)> recoveryCache = new Dictionary<RecoveryKey, (string, float)>();
         // The robbery lines of the followed towns: one wrapped cached line per matching live town, no separate target.
@@ -199,10 +200,13 @@ namespace LivingWorld
             {
                 aidPricing = settings.marketPrices;
                 figuresEnabled = settings.figures;
+                purchaseOrdersEnabled = settings.purchaseOrders;
                 aidRows.Clear();
                 collectionRows.Clear();
+                purchaseRows.Clear();
             }
-            else if (aidPricing != settings.marketPrices || figuresEnabled != settings.figures) return true;
+            else if (aidPricing != settings.marketPrices || figuresEnabled != settings.figures
+                || purchaseOrdersEnabled != settings.purchaseOrders) return true;
             int index = 0;
             foreach (var request in LivingWorldComponent.Instance.aidRequests)
             {
@@ -213,6 +217,20 @@ namespace LivingWorld
                 index++;
             }
             if (index != aidRows.Count) return true;
+            index = 0;
+            if (PurchaseOrders.Active)
+            {
+                foreach (var order in LivingWorldComponent.Instance.purchaseOrders)
+                {
+                    if (PurchaseOrders.Validate(order, now) != null) continue;
+                    var row = (order.id, order.figureId, order.townId, order.ownerFactionId, order.count, order.price,
+                        order.expiresTick, order.merchantName, order.townName, order.commodity, order.thing);
+                    if (record) purchaseRows.Add(row);
+                    else if (index >= purchaseRows.Count || purchaseRows[index] != row) return true;
+                    index++;
+                }
+            }
+            if (index != purchaseRows.Count) return true;
             index = 0;
             foreach (var figure in LivingWorldComponent.Instance.figures)
             {
@@ -388,7 +406,7 @@ namespace LivingWorld
 
         private static float TradeHeaderHeight(Matter m, float width) => Text.CalcHeight(m.groupHeader, width - 16f) + 4f;
 
-        private static bool WrapMatter(Matter m) => m.kind is MatterKind.Aid or MatterKind.Commission or MatterKind.WarDead;
+        private static bool WrapMatter(Matter m) => m.kind is MatterKind.Aid or MatterKind.Commission or MatterKind.Purchase or MatterKind.WarDead;
 
         private static (float action, float due) MatterTextHeight(Matter m, float width)
         {

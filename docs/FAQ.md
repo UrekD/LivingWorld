@@ -91,6 +91,11 @@ MissingMethod errors when the game calls a method they expect but 1.7 no longer 
 not Living World; check for a 1.7 update. Report it as a Living World bug only if Living World appears in the
 error's stack trace.
 
+### How do I report a problem?
+
+Press **Write a report** at the bottom of the mod settings, in the main menu or in your game, and add the text file it writes
+to your report on [GitHub](https://github.com/UrekD/LivingWorld/issues) or the Workshop page; nothing is sent by itself.
+
 ## Performance
 
 ### The game lags — what can I do?
@@ -135,6 +140,9 @@ choices with the current one ticked; a **Glossary** button under the search box 
   and may ask to defend their home town when it is attacked.
 - **Conquest and razing** — settlements can be captured or destroyed and factions wiped out; also governs new
   uprisings.
+- **Drugs sold to a town can hook it** — flake, yayo, go-juice and wake-up you sell or give a town hook some of its
+  people. It works less, and with too many addicts it blames you and trades no such drugs with you until it is over.
+  Medicine you sell or give there cures the addicts. Some of the people who come to you from there are addicts too.
 - **Dynamic market prices** — trade prices follow each settlement's supply and demand (also scales some traders'
   stock and is required for new aid requests).
 - **Faction diplomacy** — factions form alliances, declare war and make peace with each other.
@@ -232,7 +240,7 @@ one on shows the history gathered so far):
 - **Performance log** — one CSV line per in-game day in the save-data folder; send it when reporting lag.
 - **Record runtime compatibility diagnostics** — records a compatibility trace (restart required to apply).
 
-**Buttons** (in a running game): **Prepare this save for removing the mod**, **Reset faction tech levels**, and
+**Buttons**: **Write a report**, and in a running game **Prepare this save for removing the mod**, **Reset faction tech levels**, and
 **Switch Living World back on for this save** once a save is prepared.
 
 ## Common questions

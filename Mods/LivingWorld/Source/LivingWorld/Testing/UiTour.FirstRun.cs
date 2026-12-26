@@ -14,6 +14,7 @@ namespace LivingWorld.Testing
         {
             steps.Add(("first-run-letter", FirstRunLetter));
             steps.Add(("chronicle-empty-people", () => ChronicleEmptyPage(7, "people")));
+            steps.Add(("chronicle-empty-people-group", ShowPeopleGroup));
             steps.Add(("chronicle-empty-legends", () => ChronicleEmptyPage(8, "legends")));
             steps.Add(("chronicle-empty-news", () =>
             {

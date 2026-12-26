@@ -99,13 +99,20 @@ namespace LivingWorld.Testing
             var mark = AidMark.Take(map, departedPawns);
             aidNow = new List<string>();
             aidSkipNow = null;
+            var setAside = new List<(Lord lord, int index)>();
             try
             {
+                AidSetAsideHostileLords(map, setAside);
                 run();
             }
             catch (Exception e)
             {
                 aidNow.Add("threw " + e);
+            }
+            finally
+            {
+                try { AidRestoreLords(map, setAside, what => aidNow.Add(what)); }
+                catch (Exception e) { aidNow.Add("restoring set-aside lords threw " + e.Message); }
             }
             AidFinish(map, name, mark);
         }
@@ -1769,6 +1776,44 @@ namespace LivingWorld.Testing
             }
         }
 
+        /// <summary>Set aside every potential visitor blocker for an unscoped probe.</summary>
+        private static void AidSetAsideHostileLords(Map map, List<(Lord lord, int index)> setAside) =>
+            AidSetAsideHostileLords(map, null, null, setAside);
+
+        /// <summary>Set aside blockers for the ally, keeping the staged fixture (or stage 2's refused lord).
+        /// The lord and its pawns are not cleaned up.</summary>
+        private static void AidSetAsideHostileLords(Map map, Faction ally, Lord staged, List<(Lord lord, int index)> setAside)
+        {
+            if (map == null) return;
+            Faction colony = map.ParentFaction ?? Faction.OfPlayer;
+            foreach (Lord l in map.lordManager.lords.ToList())
+            {
+                if (l == staged || l.faction == null || l.faction == colony || !l.AnyActivePawn) continue;
+                LordJob job = l.LordJob;
+                if (job != null && (!job.CanBlockHostileVisitors || job is LordJob_VoluntarilyJoinable)) continue;
+                if (ally != null && (l.faction == ally || !l.faction.HostileTo(ally) || l.faction.HostileTo(colony))) continue;
+                int index = map.lordManager.lords.IndexOf(l);
+                map.lordManager.lords.RemoveAt(index);
+                setAside.Add((l, index));
+            }
+        }
+
+        /// <summary>Put set-aside lords back at their old positions; a case that left one without its people is a failure.</summary>
+        private static void AidRestoreLords(Map map, List<(Lord lord, int index)> setAside, Action<string> report)
+        {
+            if (map == null) return;
+            for (int i = setAside.Count - 1; i >= 0; i--)
+            {
+                var entry = setAside[i];
+                Lord lord = entry.lord;
+                int index = entry.index;
+                if (lord.ownedPawns.Count == 0) report?.Invoke("the case took the people of a lord that was set aside");
+                if (map.lordManager.lords.Contains(lord)) continue;
+                int at = index < map.lordManager.lords.Count ? index : map.lordManager.lords.Count;
+                map.lordManager.lords.Insert(at, lord);
+            }
+        }
+
         /// <summary>The lords that disable the ally's option (AnyBlockingHostileLord): the case's staged lord goes contexts-first
         /// so the hook writes nothing; a lord that is not the fixture refuses the clear untouched. False when a blocker is left.</summary>
         private static bool AidClearHostileLords(Map map, Faction ally)
@@ -1852,6 +1897,7 @@ namespace LivingWorld.Testing
             var rosterBefore = new HashSet<int>(Find.WorldPawns.AllPawnsAliveOrDead.Select(p => p.thingIDNumber));
             AidMark mark = AidMark.Take(map);
             AidRig r = null;
+            var setAside = new List<(Lord lord, int index)>();
             try
             {
                 AidRejectedPawnRegression();
@@ -1865,8 +1911,9 @@ namespace LivingWorld.Testing
                 r.Garrisons(400f, 0f);
                 if (!AidStageHostileVisitor(map, r)) return;
                 mark.TrackPawns(aidStagedPawns);
-                // A halfway world can still carry a raid or visitor lord that disables the option (vanilla's AnyBlockingHostileLord);
-                // the case clears only the lord it marks as its fixture and refuses when any other lord blocks.
+                // Set aside only pre-existing blockers; keep the staged lord so stage 2 still refuses it.
+                AidSetAsideHostileLords(map, r.A, aidStagedLord, setAside);
+                // The case clears only its fixture, without touching the set-aside lords' pawns.
                 var rosterPreClear = new HashSet<int>(Find.WorldPawns.AllPawnsAliveOrDead.Select(p => p.thingIDNumber));
                 if (NeutralGroupIncidentUtility.AnyBlockingHostileLord(map, r.A) && !AidClearHostileLords(map, r.A))
                 {
@@ -1902,6 +1949,8 @@ namespace LivingWorld.Testing
             }
             finally
             {
+                try { AidRestoreLords(map, setAside, what => aidNow.Add(what)); }
+                catch (Exception e) { aidNow.Add("restoring set-aside lords threw " + e.Message); }
                 try
                 {
                     if (aidAcross == null)

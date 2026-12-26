@@ -20,6 +20,8 @@ namespace LivingWorld
         private struct Option
         {
             public string label, desc, disabled, tip;
+            /// <summary>Shown instead of the odds where the answer is not left to chance (with a chance below 0).</summary>
+            public string sure;
             public float chance;
             public Action send;
         }
@@ -27,6 +29,7 @@ namespace LivingWorld
         // Worked out once when the dialog opens (pathfinding and threat points are too costly for every GUI pass).
         private List<Option> options = new();
         private Settlement previewedDestination;
+        private int previewedTravel;
         private string cannot, intro, peaceStatus;
 
         partial void DrawFactionNewsPin(Rect inRect, ref float titleWidth);
@@ -88,6 +91,7 @@ namespace LivingWorld
             int silver = Demands.ColonySilver(home);
             if (relation.kind == FactionRelationKind.Hostile && Diplomacy.Diplomatic(faction))
                 AddPeaceOptions(list, home, state, cap, silver);
+            AddRisingOptions(list, silver);
             foreach (Faction enemy in PlayerDiplomacy.CallToArmsTargets(faction, preview: true))
             {
                 Faction e = enemy;
@@ -165,6 +169,7 @@ namespace LivingWorld
             options.Clear();
             intro = peaceStatus = null;
             previewedDestination = null;
+            previewedTravel = 0;
             cannot = "LW_Dipl_PreviewUnavailable".Translate();
             if (!LiveContext() || Faction.OfPlayer is not Faction player
                 || faction.RelationWith(player, allowNull: true) is not FactionRelation relation
@@ -180,7 +185,7 @@ namespace LivingWorld
             string standing = relation.kind.GetLabelCap() + (cap.HasValue ? " (" + Math.Min(cap.Value, relation.baseGoodwill).ToStringWithSign() + ")" : "");
             if (dest != null)
             {
-                int eta = CaravanArrivalTimeEstimator.EstimatedTicksToArrive(home.Tile, dest.Tile, null);
+                int eta = previewedTravel = CaravanArrivalTimeEstimator.EstimatedTicksToArrive(home.Tile, dest.Tile, null);
                 intro = relation.kind == FactionRelationKind.Hostile && Diplomacy.Diplomatic(faction)
                     ? "LW_Dipl_PeaceRoute".Translate(home.Parent.Label.Named("PAYER"), dest.Label.Named("TOWN"),
                         eta.ToStringTicksToPeriod().Named("ETA"), standing.Named("RELATION"))
@@ -268,9 +273,10 @@ namespace LivingWorld
                 Text.Font = GameFont.Tiny;
                 GUI.color = new Color(0.8f, 0.8f, 0.8f);
                 Widgets.Label(new Rect(inner.x, inner.y + 22f, inner.width - 110f, dh), o.desc);
-                GUI.color = o.chance < 0f ? new Color(1f, 0.6f, 0.5f) : o.chance >= 0.6f ? new Color(0.5f, 1f, 0.5f) : o.chance >= 0.3f ? Color.white : new Color(1f, 0.6f, 0.5f);
+                bool sure = o.sure != null && o.disabled == null;
+                GUI.color = sure ? new Color(0.5f, 1f, 0.5f) : o.chance < 0f ? new Color(1f, 0.6f, 0.5f) : o.chance >= 0.6f ? new Color(0.5f, 1f, 0.5f) : o.chance >= 0.3f ? Color.white : new Color(1f, 0.6f, 0.5f);
                 Widgets.Label(new Rect(inner.x, inner.y + 24f + dh, inner.width - 110f, 18f),
-                    o.chance < 0f ? o.disabled : ("LW_Dipl_Chance".Translate(o.chance.ToStringPercent()) + (o.disabled != null ? " — " + o.disabled : "")).Resolve());
+                    sure ? o.sure : o.chance < 0f ? o.disabled : ("LW_Dipl_Chance".Translate(o.chance.ToStringPercent()) + (o.disabled != null ? " — " + o.disabled : "")).Resolve());
                 GUI.color = Color.white;
                 Text.Font = GameFont.Small;
                 var button = new Rect(inner.xMax - 100f, inner.y + 22f, 100f, 30f);

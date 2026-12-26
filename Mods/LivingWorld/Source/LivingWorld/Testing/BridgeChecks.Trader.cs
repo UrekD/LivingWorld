@@ -47,13 +47,21 @@ namespace LivingWorld.Testing
             List<QueuedIncident> queue = QueueList.ToList();
             aidNow = new List<string>();
             aidSkipNow = null;
+            var setAside = new List<(Lord lord, int index)>();
             try
             {
+                // A stray raid on the map holds back every trader.
+                AidSetAsideHostileLords(map, setAside);
                 run();
             }
             catch (Exception e)
             {
                 aidNow.Add("threw " + e);
+            }
+            finally
+            {
+                try { AidRestoreLords(map, setAside, what => aidNow.Add(what)); }
+                catch (Exception e) { aidNow.Add("restoring set-aside lords threw " + e.Message); }
             }
             TraderFinish(map, name, mark, queue);
         }

@@ -25,6 +25,7 @@
       <li>LivingWorld.Tributaries:DailyStepSafe</li>
       <li>LivingWorld.Renewal:DailyStep</li>
       <li>LivingWorld.ArmsTrade:DailyStep</li>
+      <li>LivingWorld.DrugTrade:DailyStep</li>
     </methods>
   </LivingWorld_Day>
   <LivingWorld_Raids>

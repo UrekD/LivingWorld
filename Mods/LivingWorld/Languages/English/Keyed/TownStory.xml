@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_TownStory_Button>Story</LW_TownStory_Button>
+  <LW_TownStory_ButtonTip>Read the story of {0}: who held it, its hard years, and what passed between it and you.</LW_TownStory_ButtonTip>
+  <LW_TownStory_LinkFaction>Read about {0}</LW_TownStory_LinkFaction>
+  <LW_TownStory_RuinTitle>{0}, in ruins</LW_TownStory_RuinTitle>
+  <LW_TownStory_Nameless>a forgotten place</LW_TownStory_Nameless>
+
+  <LW_TownStory_Head_Held>Who held it</LW_TownStory_Head_Held>
+  <LW_TownStory_Head_Hard>The hard years</LW_TownStory_Head_Hard>
+  <LW_TownStory_Head_Better>Better days</LW_TownStory_Head_Better>
+  <LW_TownStory_Head_People>People you know from {0}</LW_TownStory_Head_People>
+  <LW_TownStory_Head_Colony>{0} and you</LW_TownStory_Head_Colony>
+  <LW_TownStory_Head_Today>{0} today</LW_TownStory_Head_Today>
+
+  <!-- The opening. {0} the town, {1} and {2} "once", "twice" or "7 times". -->
+  <LW_TownStory_Open_Ruin>Only ruins are left of {0}.</LW_TownStory_Open_Ruin>
+  <!-- A ruin whose end is known: {0} the town, {1} who razed it, the last one "in 5493" or "on the 3rd of Jugust, 5502". -->
+  <LW_TownStory_Open_RuinBy>Only ruins are left of {0}. {1} razed it {2}.</LW_TownStory_Open_RuinBy>
+  <LW_TownStory_Open_RuinYours>Only ruins are left of {0}. You destroyed it {1}.</LW_TownStory_Open_RuinYours>
+  <LW_TownStory_Open_RuinRazed>Only ruins are left of {0}. It was razed {1}.</LW_TownStory_Open_RuinRazed>
+  <!-- Follows one of the three above. -->
+  <LW_TownStory_Stood>It had stood for about {0} years.</LW_TownStory_Stood>
+  <LW_TownStory_Stood_One>It had stood for about a year.</LW_TownStory_Stood_One>
+  <LW_TownStory_StoodBriefly>It had stood for less than a year.</LW_TownStory_StoodBriefly>
+  <LW_TownStory_Open_Yours>Your own colony stands here now.</LW_TownStory_Open_Yours>
+  <LW_TownStory_Open_ChangedPlundered>As the tales go, {0} changed hands {1} and was plundered {2}.</LW_TownStory_Open_ChangedPlundered>
+  <LW_TownStory_Open_Changed>As the tales go, {0} changed hands {1}.</LW_TownStory_Open_Changed>
+  <LW_TownStory_Open_Plundered>As the tales go, {0} was plundered {1}, but never taken.</LW_TownStory_Open_Plundered>
+  <LW_TownStory_Open_Rebuilt>{0} stands on the ruins of an older town.</LW_TownStory_Open_Rebuilt>
+  <LW_TownStory_Open_NeverFell>No tale tells of {0} ever falling to an enemy.</LW_TownStory_Open_NeverFell>
+  <!-- {1} a number of years, two or more. -->
+  <LW_TownStory_Open_HeldOut>For {1} years enemies came for {0}, and no tale tells of it ever falling to one.</LW_TownStory_Open_HeldOut>
+  <LW_TownStory_Open_Quiet>Nobody has a tale to tell about {0}.</LW_TownStory_Open_Quiet>
+  <LW_TownStory_Open_QuietButYou>Nobody but you has a tale to tell about {0}.</LW_TownStory_Open_QuietButYou>
+  <LW_TownStory_Belongs>It belongs to {0}.</LW_TownStory_Belongs>
+  <LW_TownStory_BelongsSince>It has belonged to {0} since {1}.</LW_TownStory_BelongsSince>
+  <LW_TownStory_BelongedBefore>Once it belonged to {0}.</LW_TownStory_BelongedBefore>
+  <!-- Seat of a ruling house, read from the person (never by title name; VFE Empire titles included). -->
+  <LW_Seats_Line>Seat of {1}, House {0}.</LW_Seats_Line>
+  <!-- {2} the heir's name, a lookable Figure. -->
+  <LW_Seats_Line_Heir>Seat of {1}, House {0}; heir: {2}.</LW_Seats_Line_Heir>
+
+  <LW_TownStory_NoFounder>Nobody remembers who first settled here.</LW_TownStory_NoFounder>
+  <LW_TownStory_OlderNames>Older tales call it {0}.</LW_TownStory_OlderNames>
+  <LW_TownStory_Rose>Its people rose up and called themselves {0}.</LW_TownStory_Rose>
+  <LW_TownStory_Arrived>{0} came from beyond the known lands and settled here.</LW_TownStory_Arrived>
+  <LW_TownStory_WorstFoe>No enemy came more often than {0}: {1}, as the tales go.</LW_TownStory_WorstFoe>
+
+  <LW_TownStory_InYear>in {0}</LW_TownStory_InYear>
+  <LW_TownStory_OnDay>on the {0}</LW_TownStory_OnDay>
+  <!-- After "since": {0} "3rd of Jugust, 5502". -->
+  <LW_TownStory_TheDay>the {0}</LW_TownStory_TheDay>
+
+  <!-- Older years told together: "5479 to 5483: plundered twice, famine once." {0} is "once", "twice" or "7 times". -->
+  <LW_TownStory_Years>{0} to {1}</LW_TownStory_Years>
+  <LW_TownStory_Older>{0}: {1}.</LW_TownStory_Older>
+  <LW_TownStory_Times_Changed>changed hands {0}</LW_TownStory_Times_Changed>
+  <LW_TownStory_Times_Razed>razed {0}</LW_TownStory_Times_Razed>
+  <LW_TownStory_Times_Settled>settled anew {0}</LW_TownStory_Times_Settled>
+  <LW_TownStory_Times_Plundered>plundered {0}</LW_TownStory_Times_Plundered>
+  <LW_TownStory_Times_Repelled>attackers driven off {0}</LW_TownStory_Times_Repelled>
+  <LW_TownStory_Times_Famine>famine {0}</LW_TownStory_Times_Famine>
+  <LW_TownStory_Times_Plague>plague {0}</LW_TownStory_Times_Plague>
+  <LW_TownStory_Times_Blight>a blighted harvest {0}</LW_TownStory_Times_Blight>
+  <LW_TownStory_Times_Shrank>the town dwindled {0}</LW_TownStory_Times_Shrank>
+  <LW_TownStory_Times_Fair>a great fair {0}</LW_TownStory_Times_Fair>
+  <LW_TownStory_Times_Faith>a new faith took root {0}</LW_TownStory_Times_Faith>
+  <LW_TownStory_Times_Road>a new road {0}</LW_TownStory_Times_Road>
+  <LW_TownStory_Times_Raids>its fighters raided you {0}</LW_TownStory_Times_Raids>
+  <LW_TownStory_Times_Goods>goods delivered {0}</LW_TownStory_Times_Goods>
+  <LW_TownStory_Times_Guests>guests went home with word of you {0}</LW_TownStory_Times_Guests>
+  <LW_TownStory_Times_Other>other dealings {0}</LW_TownStory_Times_Other>
+
+  <!-- One enemy who came again and again: {0} "5482 to 5493", {1} the enemy, {2} "twice" or "34 times". What came of it can follow. -->
+  <LW_TownStory_Again_Plundered>{0}: {1} stormed the town {2} and carried off its goods.</LW_TownStory_Again_Plundered>
+  <LW_TownStory_Again_Repelled>{0}: {1} attacked {2}, each time in vain.</LW_TownStory_Again_Repelled>
+  <LW_TownStory_EndTaken>In the end they took the town.</LW_TownStory_EndTaken>
+  <LW_TownStory_EndRazed>In the end they razed the town.</LW_TownStory_EndRazed>
+
+  <!-- "It grew into a village in 5477, a town in 5482 and a city in 5486." {0} of a step the size, {1} "in 5477". -->
+  <LW_TownStory_GrewInto>It grew into {0}.</LW_TownStory_GrewInto>
+  <LW_TownStory_GrewStep>a {0} {1}</LW_TownStory_GrewStep>
+  <!-- {0} "5488" or "5483 to 5490", {1} "twice" or "7 times". -->
+  <LW_TownStory_GrewAgain>{0}: It grew again {1} after it had dwindled.</LW_TownStory_GrewAgain>
+  <LW_TownStory_GrewAgain_One>{0}: It grew again after it had dwindled.</LW_TownStory_GrewAgain_One>
+
+  <!-- {0} a name, {1} "merchant of Itden", for the town of the page "merchant of the town". The sentences after it follow in one line. -->
+  <LW_TownStory_Person>{0}, {1}.</LW_TownStory_Person>
+  <LW_TownStory_TheTown>the town</LW_TownStory_TheTown>
+  <LW_TownStory_Came>Came to you {0}.</LW_TownStory_Came>
+  <LW_TownStory_CameOften>Came to you {0}, the last time {1}.</LW_TownStory_CameOften>
+  <LW_TownStory_Killed>Killed {0} of your people.</LW_TownStory_Killed>
+  <LW_TownStory_Killed_One>Killed one of your people.</LW_TownStory_Killed_One>
+  <LW_TownStory_Sworn>Sworn to kill {0}, to avenge {1}.</LW_TownStory_Sworn>
+  <LW_TownStory_Now_Dead>Dead now.</LW_TownStory_Now_Dead>
+  <LW_TownStory_Now_Captured>Your prisoner now.</LW_TownStory_Now_Captured>
+  <LW_TownStory_Now_Joined>One of your own now.</LW_TownStory_Now_Joined>
+  <LW_TownStory_Now_Retired>Grown old, and done with the work.</LW_TownStory_Now_Retired>
+  <LW_TownStory_Now_Gone>Taken away, far from here.</LW_TownStory_Now_Gone>
+
+  <LW_TownStory_HomeOf>{0} came to you from here.</LW_TownStory_HomeOf>
+  <LW_TownStory_HomeOfMore>{0} and {1} more came to you from here.</LW_TownStory_HomeOfMore>
+  <LW_TownStory_ParentHere>{0}, a parent of {1}, still lives here.</LW_TownStory_ParentHere>
+  <LW_TownStory_ParentDead>{0}, a parent of {1}, is dead.</LW_TownStory_ParentDead>
+  <LW_TownStory_YouTook>It was you who took the town, {0}.</LW_TownStory_YouTook>
+  <LW_TownStory_YouRazed>It was you who destroyed the town, {0}.</LW_TownStory_YouRazed>
+
+  <LW_TownStory_Sacked>Last sacked {0}.</LW_TownStory_Sacked>
+  <LW_TownStory_SackedScars>Last sacked {0}. The scars still show.</LW_TownStory_SackedScars>
+</LanguageData>

@@ -189,7 +189,7 @@ namespace LivingWorld.Testing
                 GoodsQuote plenty = GoodsOffers.Quote(f, thing);
                 r.Life.stock[c.index] = stock;
                 float market = thing.BaseMarketValue * count;
-                Expect(scarce.Ok && scarce.count == count && scarce.price > 0 && scarce.price <= market * 1.1f + 0.01f, $"offers: {count} {thing.defName} worth {market} are bought for {scarce.price} where the town has none ({scarce.refusal})");
+                Expect(scarce.Ok && scarce.count == count && scarce.price > 0 && scarce.price <= market * 1.1f + 2.51f && scarce.price % 5 == 0 && plenty.price % 5 == 0 && plenty.price >= 5, $"offers: {count} {thing.defName} worth {market} are bought for {scarce.price} where the town has none ({scarce.refusal})");
                 // A good at the clamp on both sides reads the same; most must not.
                 Expect(plenty.price <= scarce.price, $"offers: the price of {thing.defName} runs against the town's market ({scarce.price} with none in stock, {plenty.price} with plenty)");
                 if (plenty.price < scarce.price) follow++;
@@ -197,6 +197,8 @@ namespace LivingWorld.Testing
             Expect(follow * 2 > goods.Count, $"offers: only {follow} of {goods.Count} prices follow the town's market");
             foreach (ThingDef never in new[] { ThingDefOf.Silver, Parka, ThingDefOf.Wall })
                 Expect(!GoodsOffers.Offerable(never) && !GoodsOffers.Quote(f, never).Ok, $"offers: {never.defName} can be offered");
+            foreach ((float silver, int price5) in new[] { (0f, 0), (0.4f, 5), (7.4f, 5), (7.6f, 10), (102.4f, 100), (102.6f, 105) })
+                Expect(Commissions.RoundPrice(silver) == price5, $"offers: {silver} silver is rounded to {Commissions.RoundPrice(silver)}, not {price5}");
             // The treasury's share: one silver of the price too few, then enough.
             int price = GoodsOffers.Quote(f, ThingDefOf.WoodLog).price;
             r.Fs.treasury = (price - 1) * 5f;
@@ -219,11 +221,11 @@ namespace LivingWorld.Testing
             Pawn pawn = f.pawn;
             ThingDef def = ThingDefOf.WoodLog;
             IEnumerable<Gizmo> chain = pawn.GetGizmos();
-            Patch_Pawn_GetGizmos_Commission.Postfix(pawn, ref chain);
-            Patch_Pawn_GetGizmos_Purchase.Postfix(pawn, ref chain);
+            Patch_Pawn_GetGizmos_Orders.Postfix(pawn, ref chain);
             foreach (IEnumerable<Gizmo> gizmos in new[] { pawn.GetGizmos(), chain, chain })
-                Expect(gizmos.OfType<GoodsOffers.OfferGoodsCommand>().Count() == 1, $"offers: {gizmos.OfType<GoodsOffers.OfferGoodsCommand>().Count()} offer commands on the merchant");
-            GoodsOffers.OfferGoodsCommand command = GoodsOffers.Command(pawn);
+                Expect(gizmos.OfType<MerchantOrders.OrdersCommand>().Count() == 1, $"offers: {gizmos.OfType<MerchantOrders.OrdersCommand>().Count()} orders commands on the merchant");
+            Command_Action command = GoodsOffers.Command(pawn);
+            Expect(command != null && OrderLines(pawn)?.Count(o => !o.Disabled && SameText(o.Label, command.defaultLabel)) == 1, "offers: the orders menu does not offer goods");
             Expect(command is { Disabled: false }, $"offers: the command is {(command == null ? "missing" : "disabled: " + command.disabledReason)}");
             ExpectText(command?.defaultLabel, "the command");
             ExpectText(command?.defaultDesc, "the command's description", f.name, f.homeName);
@@ -247,7 +249,8 @@ namespace LivingWorld.Testing
             Books before = BooksOf(r, f, def);
             option.action();
             Dialog_MessageBox dialog = Find.WindowStack.Windows.OfType<Dialog_MessageBox>().LastOrDefault();
-            ExpectText(dialog?.text.Resolve(), "the confirmation", f.name, f.homeName, q.price.ToString(), q.count.ToString(), Commissions.DueDays.ToString(), "only call it off", "brings no order");
+            ExpectText(dialog?.text.Resolve(), "the confirmation", f.name, f.homeName, q.price.ToString(), q.count.ToString(),
+                Commissions.DueDays.ToString(), "Going back costs nothing", $"send {f.name} away", "Not on this visit", "asks you for no other goods");
             Expect(BooksOf(r, f, def).Equals(before), "offers: opening the confirmation moved something");
             using var scope = new MessageScope();
             Confirm(dialog);
@@ -263,6 +266,7 @@ namespace LivingWorld.Testing
             Expect(BooksOf(r, f, def).Equals(agreed), "offers: the confirmation answered twice set silver aside twice");
             command = GoodsOffers.Command(pawn);
             Expect(command is { Disabled: true } && SameText(command.disabledReason, "LW_Commission_SellNowBusy".Translate(f.name.Named("NAME")).Resolve()), "offers: a second offer can be made while one is open");
+            Expect(command != null && OrderLines(pawn)?.Count(o => o.Disabled && SameText(o.Label, LineOf(command))) == 1, "offers: the orders menu does not say why a second offer has to wait");
             LeaveMap(pawn);
             Expect(GoodsOffers.Command(pawn) == null, "offers: a merchant off the map has the offer command");
             Expect(!GoodsOffers.SameVisit(f) && GoodsOffers.WhyNotYet(f) == null, "offers: an off-map merchant still waits for a visit");
@@ -334,8 +338,10 @@ namespace LivingWorld.Testing
             if (letter == null) return false;
             ExpectText(letter.Text.Resolve(), "the delivery letter", price.ToString());
             r.Life.fame = 0f;
+            f.tradedSilver = 0f;
             Books before = BooksOf(r, f, def);
             Expect(Commissions.Accept(letter), "offers: the delivery was refused");
+            Expect(f.tradedSilver == price, $"offers: the delivery for {price} counts as {f.tradedSilver} silver of trade with the merchant");
             Find.LetterStack.RemoveLetter(letter);
             Books after = BooksOf(r, f, def);
             Expect(after.Goods == before.Goods - count && after.Silver == before.Silver + price && after.Treasury == Rich - price && after.Order == null && after.Delivered == before.Delivered + 1,
@@ -695,8 +701,8 @@ namespace LivingWorld.Testing
         // ---- O17-O22: the price against buying back, the town's own request, a second colony, rotten goods ----
 
         /// <summary>
-        /// O17: nobody gains by buying goods from the town and offering them back: the quote after the purchase is never above what the best negotiator of the game paid for
-        /// them, whatever the town's stores, its view of the colony, a fair or the market setting. The cap leaves the ordinary price alone.
+        /// O17: nobody gains by buying goods from the town and offering them back: the quote after the purchase is what the best negotiator of the game paid for them at most
+        /// (rounded to the nearest 5), whatever the town's stores, its view of the colony, a fair or the market setting. The cap leaves the ordinary price alone.
         /// </summary>
         private static bool OfferNoGain(SellRig r)
         {
@@ -724,14 +730,14 @@ namespace LivingWorld.Testing
                                     r.Life.stock[c.index] = held - units;
                                     int back = GoodsOffers.Quote(f, thing).price;
                                     r.Life.stock[c.index] = stock;
-                                    Expect(back <= paid + 0.01f, $"offers: {count} {thing.defName} bought for {paid} are taken back for {back} (market prices {prices}, view {view}, fair {fairOn}, {held} units in the stores)");
+                                    Expect(back <= paid + 2.51f, $"offers: {count} {thing.defName} bought for {paid} are taken back for {back} (market prices {prices}, view {view}, fair {fairOn}, {held} units in the stores)");
                                 }
                                 if (prices) continue;
                                 float sale = value * 0.6f * thing.GetStatValueAbstract(StatDefOf.SellPriceFactor) * (1f - loss);
                                 float bought = value * 1.4f * (1f + loss) * (1f - 0.395f - 0.02f);
-                                int expected = Mathf.FloorToInt(Mathf.Min(sale * 1.25f, value * 1.1f, bought));
+                                float expected = Mathf.Min(sale * 1.25f, value * 1.1f, bought);
                                 int quoted = GoodsOffers.Quote(f, thing).price;
-                                Expect(Mathf.Abs(quoted - expected) <= 1f, $"offers: without market prices {count} {thing.defName} are bought for {quoted}, expected {expected}");
+                                Expect(Mathf.Abs(quoted - expected) <= 2.51f && quoted % 5 == 0, $"offers: without market prices {count} {thing.defName} are bought for {quoted}, expected the nearest 5 to {expected}");
                             }
                         }
             }
@@ -783,7 +789,7 @@ namespace LivingWorld.Testing
             ThingDef def = ThingDefOf.WoodLog;
             string why = "LW_Offer_AnswerFirst".Translate(f.name.Named("NAME")).Resolve();
             ExpectText(why, "the reason while a request is open", f.name);
-            GoodsOffers.OfferGoodsCommand command = GoodsOffers.Command(f.pawn);
+            Command_Action command = GoodsOffers.Command(f.pawn);
             Expect(command is { Disabled: true } && SameText(command.disabledReason, why), $"offers: with the town's request open the command is {(command == null ? "missing" : command.Disabled ? "disabled: " + command.disabledReason : "enabled")}");
             List<FloatMenuOption> options = GoodsOffers.MenuOptions(f, r.Map);
             Expect(options.Count == 1 && options[0].action == null && SameText(options[0].Label, why), $"offers: with the town's request open the menu has {options.Count} lines, the first '{options.FirstOrDefault()?.Label}'");

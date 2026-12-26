@@ -76,11 +76,32 @@ public static partial class UiTour
         if (first == null || first.disabled || !string.Equals(NoticesChecks.DigestChoiceLabel(first), label, StringComparison.OrdinalIgnoreCase))
             Log.Error($"[LivingWorld] ui tour: the first choice of {visit.figure.name}'s offer is {(first == null ? "missing" : first.disabled ? "disabled: " + first.disabledReason : "not '" + label + "'")}");
         Log.Message($"[LivingWorld:ui] commission sell now letter: {visit.figure.name} of {visit.Town.LabelCap} on the map, {sellNowLetter.count} {sellNowLetter.thing.label} for {sellNowLetter.price}, first choice '{label}'");
+        if (!HasOrderTerms(sellNowLetter.Text.Resolve())) Log.Error("[LivingWorld:ui] the commission offer is missing the five terms lines");
         sellNowLetter.OpenLetter();
     }
 
-    /// <summary>The same merchant with an open order for those goods, selected: their "Sell the agreed goods" command is on the command bar;
-    /// nothing is pressed.</summary>
+    /// <summary>Presses the merchant's one orders command, as the player does: its menu stays open for the picture. The menu line of the part
+    /// <paramref name="part"/>, or null, logged as an error, when the command or the line is missing or cannot be chosen.</summary>
+    private static FloatMenuOption OpenOrdersMenu(Figure f, Command_Action part, string what)
+    {
+        var command = f.pawn.GetGizmos().OfType<MerchantOrders.OrdersCommand>().FirstOrDefault();
+        command?.action();
+        FloatMenu menu = command == null ? null : Find.WindowStack.FloatMenu;
+        FloatMenuOption line = null;
+        if (menu != null)
+        {
+            menu.vanishIfMouseDistant = false;
+            var lines = (List<FloatMenuOption>)FloatMenuOptionsField.GetValue(menu);
+            line = part == null ? null : lines.FirstOrDefault(o => !o.Disabled && o.Label == part.defaultLabel);
+            Log.Message($"[LivingWorld:ui] {what}: {f.name} selected, command '{command.defaultLabel}', menu: {string.Join(" | ", lines.Select(o => (o.Disabled ? "(off) " : "") + o.Label.Replace('\n', ' ')))}");
+        }
+        if (line == null)
+            Log.Error($"[LivingWorld] ui tour: {what}: the orders command of {f.name} is {(command == null ? "missing" : "there")}, its line is {(part == null ? "missing" : part.Disabled ? "disabled: " + part.disabledReason : "not in the menu")}");
+        return line;
+    }
+
+    /// <summary>The same merchant with an open order for those goods, selected: the orders command names them and its menu is open, the sale on
+    /// top; nothing is chosen.</summary>
     private static void SellNowMerchant()
     {
         CloseDialogs();
@@ -99,20 +120,16 @@ public static partial class UiTour
         f.commissionId = LivingWorldComponent.Instance.NextId();
         CameraJumper.TryHideWorld();
         CameraJumper.TryJumpAndSelect(f.pawn);
-        Command_Action command = Commissions.SellCommand(f.pawn);
-        if (command == null || command.Disabled)
-            Log.Error($"[LivingWorld] ui tour: the sell command of {f.name} is {(command == null ? "missing" : "disabled: " + command.disabledReason)}");
-        else
-            Log.Message($"[LivingWorld:ui] commission sell now merchant: {f.name} selected, command '{command.defaultLabel}'");
+        OpenOrdersMenu(f, Commissions.SellCommand(f.pawn), "commission sell now merchant");
     }
 
-    /// <summary>The same merchant with no order open: "Offer goods" is on the command bar and the confirmation of the first good they would buy is
-    /// open, with the terms; nothing is agreed.</summary>
+    /// <summary>The same merchant with no order open: "Offer goods" is chosen in the orders menu and the confirmation of the first good they would
+    /// buy is open, with the terms; nothing is agreed.</summary>
     private static void GoodsOffer()
     {
         CloseDialogs();
         Figure f = sellNowVisit?.figure;
-        if (f?.pawn?.Map is not Map map)
+        if (f?.pawn?.Map == null)
         {
             Log.Warning("[LivingWorld:ui] " + GoodsOfferStep + " SKIP: the letter step set up no merchant");
             return;
@@ -121,13 +138,12 @@ public static partial class UiTour
         f.ClearCommission();
         CameraJumper.TryHideWorld();
         CameraJumper.TryJumpAndSelect(f.pawn);
-        Command_Action command = GoodsOffers.Command(f.pawn);
-        if (command == null || command.Disabled)
-        {
-            Log.Error($"[LivingWorld] ui tour: the offer command of {f.name} is {(command == null ? "missing" : "disabled: " + command.disabledReason)}");
-            return;
-        }
-        List<FloatMenuOption> options = GoodsOffers.MenuOptions(f, map);
+        if (OpenOrdersMenu(f, GoodsOffers.Command(f.pawn), "goods offer") is not { } offer) return;
+        CloseDialogs();
+        offer.action();
+        FloatMenu goods = Find.WindowStack.FloatMenu;
+        List<FloatMenuOption> options = goods == null ? new List<FloatMenuOption>() : (List<FloatMenuOption>)FloatMenuOptionsField.GetValue(goods);
+        CloseDialogs();
         FloatMenuOption option = options.FirstOrDefault(o => o.action != null);
         if (option == null)
         {
@@ -135,7 +151,9 @@ public static partial class UiTour
             return;
         }
         option.action();
-        Log.Message($"[LivingWorld:ui] goods offer: {f.name} selected, command '{command.defaultLabel}', {options.Count(o => o.action != null)} of {options.Count} goods, confirmation of '{option.Label}'");
+        Dialog_MessageBox confirmation = Find.WindowStack.WindowOfType<Dialog_MessageBox>();
+        if (!HasOrderTerms(confirmation?.text.Resolve())) Log.Error("[LivingWorld:ui] the goods-offer confirmation is missing the five terms lines");
+        Log.Message($"[LivingWorld:ui] goods offer: {options.Count(o => o.action != null)} of {options.Count} goods, confirmation of '{option.Label}'");
     }
 
     private static void RemoveSellNowLetter()

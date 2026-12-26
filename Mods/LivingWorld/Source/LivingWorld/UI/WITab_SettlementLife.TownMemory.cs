@@ -19,7 +19,7 @@ public partial class WITab_SettlementLife
             if (entry == null || entry.worldObjectId != townId || entry.ticksAbs <= trade.Tick
                 || string.IsNullOrWhiteSpace(entry.text)) continue;
             if (entry.defName is not ("LW_SettlementGrew" or "LW_SettlementShrank" or "LW_Famine"
-                or "LW_SettlementPlundered" or "LW_SettlementCaptured" or "LW_SettlementReclaimed" or "LW_TownLiberated"))
+                or "LW_SettlementPlundered" or "LW_SettlementCaptured" or "LW_SettlementReclaimed" or "LW_TownLiberated" or "LW_RisingBacked"))
                 continue;
             if (latest == null || entry.ticksAbs > latest.ticksAbs || (entry.ticksAbs == latest.ticksAbs && entry.id > latest.id))
                 latest = entry;

@@ -27,6 +27,7 @@ namespace LivingWorld
             Step("settlement comps", SettlementCompInjector.Inject);
             Step("road comps", RoadCompInjector.Inject);
             Step("siege comps", SiegeCompInjector.Inject);
+            Step("ruin comps", RuinCompInjector.Inject);
             Step("storyteller worker declarations", Bridge.SwapWorkers);
             Step("aid worker declaration", MilitaryAid.SwapWorker);
             var harmony = new Harmony(HarmonyId);
@@ -48,9 +49,13 @@ namespace LivingWorld
                 if (LivingWorldMod.Stored.perfLog)
                     Step("performance log", () => PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false));
             }, RuntimeCompatProbe.Prepare, RuntimeCompatProbe.Install);
-            if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "courier-census" or "courier") Testing.CourierChecks.Register();
+            if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "mourners") Testing.MournerChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "courier-census" or "courier") Testing.CourierChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "war-focus") { Testing.WarFocusChecks.Register(); Testing.WarFocusFeature.Register(); Testing.WarTitleChecks.Register(); } // its own registrations only, like the census plans
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "history-twice") Testing.HistoryChunkChecks.Register(); // the other checks keep state of one world, this plan makes two
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "pollution") Testing.PollutionChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "balance") Testing.BalanceRuleChecks.Register(); // the three balance rules, with their own save/reload fixtures
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "drugs") Testing.DrugTradeChecks.Register(); // its own plan only
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "followups" or "followups-census" or "followups-visits")
             {
                 // The followup plans run their own registrations only — no shared scenario checks and no Bridge
@@ -64,6 +69,8 @@ namespace LivingWorld
             }
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "caravan-packing-advice")
                 Testing.CaravanPackingAdviceChecks.Register(); // its own plan only, like the courier and followups plans
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "ruins") Testing.RuinChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "survivors") Testing.SurvivorChecks.Register();
             else if (Testing.AutoTest.Active)
             {
                 Testing.WorldChecks.Register();
@@ -78,6 +85,11 @@ namespace LivingWorld
                 Testing.LegendViewChecks.Register(); // before LegendChecks: its reload step takes the records its cases added out of the list, and the view's round trip compares with them in
                 Testing.LegendChecks.Register();
                 Testing.FactionProfileChecks.Register(); // plan faction-profile only
+                Testing.TownPageChecks.Register(); // plan town-page only
+                Testing.RisingChecks.Register(); // plan rising only
+                Testing.SeatChecks.Register(); // plan seats only
+                Testing.OathChecks.Register(); // plan oath only
+                Testing.WardChecks.Register(); // plan ward only
                 Testing.RoadChecks.Register();
                 Testing.FaithChecks.Register();
                 Testing.XenoChecks.Register();
@@ -103,6 +115,7 @@ namespace LivingWorld
                 Testing.SettingsChecks.Register();
                 Testing.CampChecks.Register(); // the bandits plan (and the tuning acceptance run); its last check prepares the run's world for removal
                 Testing.TrafficChecks.Register();
+                Testing.RoundsChecks.Register();
                 Testing.MovementChecks.Register();
                 Testing.MapMarksChecks.Register(); // the movement key: legend rows + keyed labels
                 Testing.MapDetailSelectorChecks.Register(); // the map detail selector's settings round-trip and reset

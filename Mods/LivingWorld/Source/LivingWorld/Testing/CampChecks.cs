@@ -1703,9 +1703,9 @@ namespace LivingWorld.Testing
             // Same kind and faction, so neither the def nor the faction tint can explain a difference.
             var band = new WorldParty { def = camp.def, kind = LWPartyDefOf.LW_WarBand };
             band.SetFaction(camp.Faction);
-            var swords = PartyIconChecks.Expected("LivingWorld/World/WarBand");
+            var swords = PartyIcons.Icon(PartyIcons.SetFor(camp.Faction), PartyIcons.WarIconRole.WarBand); // the war band of these people
             var mask = PartyIconChecks.Expected("LivingWorld/World/Bandits");
-            Expect("c7", mask != swords && PartyIconChecks.Matches(band, swords), $"{when}: ordinary war band needs swords");
+            Expect("c7", mask != swords && PartyIconChecks.Matches(band, swords), $"{when}: ordinary war band needs the icon of its people");
             Expect("c7", PartyIconChecks.Matches(camp, mask), $"{when}: camp needs the bandit mask");
             Expect("c7", PartyIconChecks.Matches(travelling, mask), $"{when}: travelling bandits need the mask");
 
@@ -1724,7 +1724,7 @@ namespace LivingWorld.Testing
                     _ = travelling.Material;
                 }
                 band.mission = Camps.ClearCamp;
-                Expect("c7", PartyIconChecks.Matches(band, swords), $"{when}: clearing band lost swords");
+                Expect("c7", PartyIconChecks.Matches(band, swords), $"{when}: clearing band lost the icon of its people");
                 int warm = poolCalls;
                 Expect("c7", warm == 0, $"{when}: warm reads made {warm} pool calls");
 

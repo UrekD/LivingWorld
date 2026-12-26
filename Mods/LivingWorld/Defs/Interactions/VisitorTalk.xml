@@ -63,7 +63,7 @@
     <symbol>Things/Mote/SpeechSymbols/Insult</symbol>
     <recipientThought>LW_HeardBitterness</recipientThought>
     <logRulesInitiator><rulesStrings>
-      <li>r_logentry->[INITIATOR_nameDef] reminded [RECIPIENT_nameDef] coldly of the prisoner from [INITIATOR_possessive] town who had died here.</li>
+      <li>r_logentry->[INITIATOR_nameDef] reminded [RECIPIENT_nameDef] coldly that a prisoner from [INITIATOR_possessive] town died in the colony's custody.</li>
       <li>r_logentry->[INITIATOR_nameDef] refused to look at [RECIPIENT_nameDef], muttering about the dead prisoner.</li>
     </rulesStrings></logRulesInitiator>
   </InteractionDef>
@@ -75,6 +75,14 @@
     <logRulesInitiator><rulesStrings>
       <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] how the colony's raiders had left [INITIATOR_possessive] town's defenders down.</li>
       <li>r_logentry->[INITIATOR_nameDef] spoke stiffly to [RECIPIENT_nameDef] about the raid on [INITIATOR_possessive] home town.</li>
+    </rulesStrings></logRulesInitiator>
+  </InteractionDef>
+  <InteractionDef ParentName="LW_VisitorNewsBase">
+    <defName>LW_VisitorNewsHooked</defName>
+    <label>news of a town on drugs</label>
+    <logRulesInitiator><rulesStrings>
+      <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] how many people back home could not live without the next dose.</li>
+      <li>r_logentry->[INITIATOR_nameDef] asked [RECIPIENT_nameDef] whether the colony had medicine to spare for the addicts in [INITIATOR_possessive] town.</li>
     </rulesStrings></logRulesInitiator>
   </InteractionDef>
   <InteractionDef ParentName="LW_VisitorNewsBase">

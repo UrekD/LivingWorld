@@ -54,6 +54,7 @@ namespace LivingWorld.Testing
         private static bool retryTested;
         private static readonly List<string> retryProblems = new List<string>();
         private static PawnsArrivalModeDef noSpotMode;
+        private static bool vanillaAmbushMapOpened;
 
         private sealed record NormalRaidCheck(int OriginId, int FactionId, string OutboundKind)
         {
@@ -451,7 +452,7 @@ namespace LivingWorld.Testing
                 // Keep a call available for the accepted order even if other figures become free sooner; the
                 // designated returning figure is called first so the cap never costs the recurring case.
                 if (f.id != commissionFigure && f.id != returnFigureId && refired.Count >= (commissionTaken && commissionPaid <= 0 ? 2 : 3)) continue;
-                if (f.role is FigureRole.Freed or FigureRole.Kin) continue; // these return of their own accord
+                if (f.role is FigureRole.Freed or FigureRole.Kin or FigureRole.Heir) continue; // these return of their own accord, an heir stays at home
                 if (!f.Available || !refired.Add(f.pawn.thingIDNumber)) continue;
                 Log.Message($"[LivingWorld:test] figure {f.name} ({f.role}, {f.homeName}) status={f.status} visits={f.visits}: calling back");
                 Faction fac = f.pawn.Faction;
@@ -606,7 +607,9 @@ namespace LivingWorld.Testing
                 if (ctx == null || ctx.kind != ContextKind.Raid || ctx.partyId != scope.partyId || ctx.lordId != lord.loadID ||
                     ctx.originId != check.OriginId || ctx.factionId != check.FactionId || !lord.ownedPawns.Any(p => p.Spawned))
                 {
-                    probeProblems.Add($"normal raid band {scope.partyId} lord {lord.loadID} did not get its raid context and spawned pawns");
+                    string people = string.Join(", ", lord.ownedPawns.Select(p => $"{p.LabelShort} ({p.kindDef.defName}{(p.Dead ? ", dead" : "")}{(p.Destroyed ? ", destroyed" : "")}{(p.Spawned ? "" : ", not on the map")})"));
+                    string context = ctx == null ? "no context" : $"{ctx.kind} party {ctx.partyId} lord {ctx.lordId} from {ctx.originId} (band: {check.OriginId}) of {ctx.factionId} (band: {check.FactionId})";
+                    probeProblems.Add($"normal raid band {scope.partyId} lord {lord.loadID} did not get its raid context and spawned pawns: {context}; owned {lord.ownedPawns.Count}: {people}; generated {string.Join(", ", pawns.Select(p => $"{p.LabelShort} ({p.kindDef.defName}, lord {p.lord?.loadID ?? -1}{(p.Dead ? ", dead" : "")}{(p.Spawned ? "" : ", not on the map")})"))}");
                     continue;
                 }
 
@@ -788,6 +791,26 @@ namespace LivingWorld.Testing
 
         /// <summary>Check pawn substitution directly and through a pair of ordinary visitor incidents.</summary>
         private static void ReturnVisitTest(bool dispatch)
+        {
+            Map map = Find.AnyPlayerHomeMap;
+            var setAside = new List<(Lord lord, int index)>();
+            try
+            {
+                AidSetAsideHostileLords(map, setAside);
+                ReturnVisitTestCore(dispatch);
+            }
+            catch (Exception e)
+            {
+                probeProblems.Add("recurring traveller threw " + e);
+            }
+            finally
+            {
+                try { AidRestoreLords(map, setAside, text => probeProblems.Add(text)); }
+                catch (Exception e) { probeProblems.Add("restoring set-aside lords threw " + e.Message); }
+            }
+        }
+
+        private static void ReturnVisitTestCore(bool dispatch)
         {
             string tag = $"recurring traveller ({(dispatch ? "incident" : "swap")}):";
             void Report(string outcome, string detail)
@@ -1997,6 +2020,27 @@ namespace LivingWorld.Testing
         /// <summary>A nearby fixture town holds a fair and the daily neighbour check dispatches a party.</summary>
         private static void ForceNeighbourVisit()
         {
+            Map map = Neighbourhood.Home;
+            var setAside = new List<(Lord lord, int index)>();
+            try
+            {
+                AidSetAsideHostileLords(map, setAside);
+                ForceNeighbourVisitCore();
+            }
+            catch (Exception e)
+            {
+                neighbourResult = "FAIL: " + e.Message;
+                probeProblems.Add("neighbourly visit threw " + e);
+            }
+            finally
+            {
+                try { AidRestoreLords(map, setAside, text => probeProblems.Add(text)); }
+                catch (Exception e) { probeProblems.Add("restoring set-aside lords threw " + e.Message); }
+            }
+        }
+
+        private static void ForceNeighbourVisitCore()
+        {
             neighboured = true;
             var result = new InviteCaseResult();
             Map map = Neighbourhood.Home;
@@ -2161,7 +2205,18 @@ namespace LivingWorld.Testing
             IncidentDef ambush = DefDatabase<IncidentDef>.GetNamed("Ambush");
             IncidentParms parms = StorytellerUtility.DefaultParmsNow(ambush.category, c);
             parms.forced = true;
-            Log.Message($"[LivingWorld:test] vanilla ambush on {c.Label}: {ambush.Worker.TryExecute(parms)}");
+            bool executed = ambush.Worker.TryExecute(parms);
+            Log.Message($"[LivingWorld:test] vanilla ambush on {c.Label}: {executed}");
+            if (!executed) return;
+            // The worker queues generation; observe it behind that event, before an unattended battle can remove the map.
+            LongEventHandler.QueueLongEvent(() => RecordVanillaAmbushMap(tile), "GeneratingMapForNewEncounter", doAsynchronously: false, null);
+        }
+
+        private static void RecordVanillaAmbushMap(PlanetTile tile)
+        {
+            if (!Find.Maps.Any(m => m.Tile == tile && m.Parent.def == WorldObjectDefOf.Ambush)) return;
+            vanillaAmbushMapOpened = true;
+            Log.Message($"[LivingWorld:test] vanilla ambush map opened on {tile}");
         }
 
         private static IEnumerable<string> Checks()
@@ -2176,7 +2231,7 @@ namespace LivingWorld.Testing
             }
             if (AutoTest.Plan == "ambush")
             {
-                if (Find.Maps.Count < 2) yield return "no ambush map";
+                if (!vanillaAmbushMapOpened) yield return "no ambush map";
                 yield break;
             }
             if (AutoTest.Plan == "intercept")

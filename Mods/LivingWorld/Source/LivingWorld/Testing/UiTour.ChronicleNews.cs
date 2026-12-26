@@ -35,6 +35,9 @@ namespace LivingWorld.Testing
             CloseDialogs();
             Find.MainTabsRoot.SetCurrentTab(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle"), playSound: false);
             var window = Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() ?? throw new InvalidOperationException("Chronicle did not open");
+            // A window of its own: the player's keeps the page an earlier step opened.
+            int initialPage = Traverse.Create(new MainTabWindow_Chronicle()).Field("current").GetValue<int>();
+            if (initialPage != 1) throw new InvalidOperationException($"Chronicle opened on page {initialPage}, expected Region (1)");
             window.SelectPage(0);
             var page = Traverse.Create(window).Field("pages").GetValue<List<ChroniclePage>>()[0];
             var body = new Rect(0f, 0f, 930f, 620f);

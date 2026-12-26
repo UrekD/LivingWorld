@@ -10,13 +10,18 @@ using Verse.AI.Group;
 namespace LivingWorld
 {
     /// <summary>What the world knows about a visitor in their inspect pane: the town they came from and the colony's name
-    /// there; for recurring figures their history with the colony; for rulers their temperament and aim.</summary>
+    /// there; for recurring figures their history with the colony; for rulers their temperament and aim. On a colonist: the ruling houses they are tied to, or whose heir they are.</summary>
     public static class PawnInspect
     {
         public static string ExtraLines(Pawn p)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp == null || p.Faction == null || p.Faction.IsPlayer || !p.RaceProps.Humanlike || !p.Spawned || p.Map?.IsPlayerHome != true) return null;
+            if (comp != null && p.Faction is { IsPlayer: true })
+            {
+                string guest = Wards.PawnLine(comp, p), ties = Oaths.PawnLines(comp, p);
+                return guest == null ? ties : ties == null ? guest : guest + "\n" + ties;
+            }
+            if (comp == null || p.Faction == null || !p.RaceProps.Humanlike || !p.Spawned || p.Map?.IsPlayerHome != true) return null;
             var sb = new StringBuilder();
             Settlement home = HomeOf(comp, p);
             if (home != null)

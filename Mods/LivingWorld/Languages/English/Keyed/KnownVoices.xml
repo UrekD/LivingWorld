@@ -12,6 +12,7 @@
   <LW_KnownVoices_StoryFair>A fair was underway at home.</LW_KnownVoices_StoryFair>
   <LW_KnownVoices_StoryThriving>The town has been prospering.</LW_KnownVoices_StoryThriving>
   <LW_KnownVoices_StoryKinReleased>Someone from home was released by your colony.</LW_KnownVoices_StoryKinReleased>
-  <LW_KnownVoices_StoryKinExecuted>Someone from home was executed by your colony.</LW_KnownVoices_StoryKinExecuted>
+  <LW_KnownVoices_StoryKinExecuted>Someone from home died in your colony's custody.</LW_KnownVoices_StoryKinExecuted>
   <LW_KnownVoices_StoryColonyRaided>Your colony recently raided the town.</LW_KnownVoices_StoryColonyRaided>
+  <LW_KnownVoices_StoryHooked>Many people at home are hooked on drugs.</LW_KnownVoices_StoryHooked>
 </LanguageData>

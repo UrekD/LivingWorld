@@ -62,7 +62,9 @@ namespace LivingWorld.Testing
             {
                 // Folded, the tab paints the title, the three summary lines and the two folded headers, and nothing else:
                 // a body row that escaped its group would show up as a seventh label.
+                // The Story button draws its caption as a label of its own.
                 var labels = spy.Events.Where(e => e.kind == "label").Select(e => e.text).ToList();
+                Require(labels.Remove("LW_TownStory_Button".Translate().Resolve()), "the tab drew no Story button");
                 Require(labels.Contains(town.LabelCap), "the tab drew no title");
                 Require(labels.Contains(foldedMarket) && labels.Contains(foldedPeople),
                     "a folded group header is missing; painted labels: " + string.Join(" | ", labels));

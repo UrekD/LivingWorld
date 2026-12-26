@@ -6,4 +6,10 @@
   <LW_People_JumpPerson>Click to find this person.</LW_People_JumpPerson>
   <LW_People_JumpHome>Click to go to their home town.</LW_People_JumpHome>
   <LW_People_JumpGroup>Click to go to their travelling group.</LW_People_JumpGroup>
+  <LW_People_Rulers>Rulers and heirs</LW_People_Rulers>
+  <LW_People_RulerName>{NAME} — {TITLE}, {PEOPLE}</LW_People_RulerName>
+  <LW_People_RulerHome>{HOME} — ruling since {DATE}</LW_People_RulerHome>
+  <LW_People_RulerHomeUnknown>{HOME}</LW_People_RulerHomeUnknown>
+  <LW_People_RulerNoHome>no town of their own</LW_People_RulerNoHome>
+  <LW_People_RulerHeir>heir: {NAME}</LW_People_RulerHeir>
 </LanguageData>

@@ -118,6 +118,13 @@
     <text>{ATTACKER} conquered {SETTLEMENT}, taking it from {DEFENDER}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_SurvivorsSent</defName>
+    <label>survivors on the road</label>
+    <category>People</category>
+    <importance>Notable</importance>
+    <text>{ATTACKER} {FALL} {TOWN}. Survivors who set out for your colony: {COUNT}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_SettlementPlundered</defName>
     <label>settlement plundered</label>
     <category>War</category>
@@ -166,6 +173,28 @@
     <category>People</category>
     <importance>Notable</importance>
     <text>{NAME}, {ROLE}, died at {PLACE}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_GuestHeirKilled</defName>
+    <label>killed a guest heir</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <letterDef>NegativeEvent</letterDef>
+    <text>{NAME}, heir of House {HOUSE}, died by your hand while living with you. {FACTION} will remember it.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_GuestHeirDied</defName>
+    <label>death of a guest heir</label>
+    <category>People</category>
+    <importance>Notable</importance>
+    <text>{NAME}, heir of House {HOUSE}, died far from home. The house mourns and does not blame you.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_GuestHeirRules</defName>
+    <label>heir came home to rule</label>
+    <category>People</category>
+    <importance>Notable</importance>
+    <text>{NAME}, heir of House {HOUSE}, came home and now rules {FACTION}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_FigureJoined</defName>
@@ -251,6 +280,10 @@
     <label>defended our town</label>
   </HistoryEventDef>
   <HistoryEventDef>
+    <defName>LW_KilledOurHeir</defName>
+    <label>killed our heir</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
     <defName>LW_MadePeace</defName>
     <label>made peace</label>
   </HistoryEventDef>
@@ -279,12 +312,24 @@
     <label>armed our enemies</label>
   </HistoryEventDef>
   <HistoryEventDef>
+    <defName>LW_HookedOurTown</defName>
+    <label>hooked our town on drugs</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
     <defName>LW_BuiltOurRoad</defName>
     <label>built a road for us</label>
   </HistoryEventDef>
   <HistoryEventDef>
     <defName>LW_BrokeOurSiege</defName>
     <label>broke a siege of our town</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_PaidForRising</defName>
+    <label>paid for a rising against us</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_BackedOurRising</defName>
+    <label>paid for the rising of our town</label>
   </HistoryEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_Plague</defName>
@@ -320,6 +365,14 @@
     <category>War</category>
     <importance>Notable</importance>
     <text>The people of {SETTLEMENT} rose against {OCCUPIER} and returned to {FOUNDERS}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_RisingBacked</defName>
+    <label>backed rising</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <letterDef>PositiveEvent</letterDef>
+    <text>{SETTLEMENT} rose against {OCCUPIER} and returned to {FOUNDERS}. {COLONY} paid for the rising.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_SettlementReclaimed</defName>
@@ -647,6 +700,22 @@
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_DrugEpidemic</defName>
+    <label>addiction epidemic</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>An epidemic of addiction broke out in {SETTLEMENT} of {FACTION}, fed by drugs from {COLONY}.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_DrugEpidemicOver</defName>
+    <label>addiction epidemic over</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>The addiction epidemic in {SETTLEMENT}, fed by drugs from {COLONY}, is over.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_ColonyBrokeSiege</defName>
     <label>colony broke a siege</label>
     <category>Player</category>
@@ -883,5 +952,21 @@
     <category>People</category>
     <importance>Major</importance>
     <text>Year {YEAR}: {DETAIL}</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_RuinExplored</defName>
+    <label>ruin explored</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <letterDef>PositiveEvent</letterDef>
+    <text>A caravan explored a ruin.</text>
+  </LivingWorld.ChronicleEventDef>
+
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_MournerVisited</defName>
+    <label>mourners at a grave</label>
+    <category>People</category>
+    <importance>Notable</importance>
+    <text>People from {TOWN} mourned {NAME} at the grave.</text>
   </LivingWorld.ChronicleEventDef>
 </Defs>

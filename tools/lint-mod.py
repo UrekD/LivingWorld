@@ -61,8 +61,11 @@ RULES = [
   'a "? :" inside {} of a $"..." does not compile (CS8361): the colon ends the expression. Put it in brackets: {(a ? b : c)}.',
   'Log.Message($"reads \'{n > 6 ? t : ""}\'");', 'Log.Message($"reads \'{(n > 6 ? t : "")}\' {x:F1} {a?.b ?? "none"}");'),
  ('count-label', 'code', rx(r'\{[^{}]*[cC]ount\} \{[^{}]*\.label\}'),
-  'reads "8 simple meal". Use Find.ActiveLanguageWorker.Pluralize(def.label, count), or Commissions.Goods(def, count).',
-  'parts.Add($"{find.count} {def.label}");', 'parts.Add($"{find.count} {Find.ActiveLanguageWorker.Pluralize(def.label, find.count)}");'),
+  'reads "8 simple meal". Use GenLabel.ThingLabel(def, null, count) for a list ("steel x12"), or Commissions.Goods(def, count) in a sentence.',
+  'parts.Add($"{find.count} {def.label}");', 'parts.Add(GenLabel.ThingLabel(def, null, find.count));'),
+ ('raw-plural', 'code', rx(r'Pluralize\(\s*[\w.]+\.label\b'),
+  'the English pluraliser adds an s to every label: "12 steels". Use GenLabel.ThingLabel(def, null, count) for a list ("steel x12"), or Commissions.Goods(def, count) in a sentence.',
+  'parts.Add($"{find.count} {Find.ActiveLanguageWorker.Pluralize(def.label, find.count)}");', 'parts.Add(GenLabel.ThingLabel(def, null, find.count));'),
  ('tall-window', 'code', lambda l: any(float(h) > 576 for h in re.findall(r'InitialSize\s*=>\s*new(?:\s+Vector2)?\(\s*[\d.]+f?\s*,\s*([\d.]+)f?\s*\)', l)),
   'vanilla centres a window without shrinking it, so on a low screen its title and last rows are out of reach. Write Mathf.Min(height, UI.screenHeight).',
   'public override Vector2 InitialSize => new(640f, 660f);', 'public override Vector2 InitialSize => new(640f, Mathf.Min(660f, UI.screenHeight));'),
@@ -78,6 +81,9 @@ RULES = [
  ('mute-check', 'tests', rx(r'\bout (?:(?:var|string) )?(?:why|refusal|reason)\b.*,\s*"[^"]*"\);'),
   'the check has the reason in its hand and does not tell it: a rare failure then stays a riddle. End the message with the reason: "... : " + why.',
   'Require(!TryQuote(id, out string why) && why == retry, "second ask did not defer");', 'Require(!TryQuote(id, out string why) && why == retry, "second ask did not defer: " + why);'),
+ ('name-in-log', 'code', rx(r'Log\.(Warning|Error)\w*\(.*\{\s*((?=[a-z])\w*[pP]awn\w*(\??\.(Label|Name)\w*)?|[\w.?]+\.LabelShort\w*|thing)\s*\}'),
+  'the report file for bug reports quotes our warnings and errors, and it must hold no name of a person. A pawn in a text reads as its name. Write the number: {pawn.thingIDNumber}.',
+  'LWLog.Warning($"could not board {pawn.LabelShort}");', 'LWLog.Warning($"could not board pawn {pawn.thingIDNumber}");'),
  ('history-rand', 'history', rx(r'Rand\.PushState\(\s*[^)\s]'),
   'the game empties the random stack between two frames, and the history runs over many: a seeded push in Begin or End breaks "same seed, same history". Do each unit in Slice(() => ...), which pushes and pops inside one frame and carries the seed on.',
   'Rand.PushState(GenText.StableStringHash(Find.World.info.seedString) ^ 0x4C57);', 'Rand.PushState();'),
@@ -87,6 +93,12 @@ RULES = [
  ('conflict', 'any', rx(r'^(<{7} |>{7} )'),
   'a merge was committed with its conflict. Open the file, keep the right side, delete the three marker lines.',
   '<<<<<<< HEAD', '  <LW_X>a &lt;b&gt; c</LW_X>'),
+ ('map-removal-hook', 'code', rx(r'HarmonyPatch\(typeof\((MapParent|DestroyedSettlement)\), nameof\((MapParent\.|DestroyedSettlement\.)?(CheckRemoveMapNow|ShouldRemoveMapNow)\)'),
+  'the game calls this hook from MapParent.TickInterval on every map parent, all the time, so a patch here destroys the body and gear of a fallen colonist '
+  'while the others still stand beside it; bodies do not keep a map open (MapPawns.AnyPawnBlockingMapRemoval looks at living pawns). Do not patch it: change the record or the map itself, '
+  'or read the state in a test. The existing guards of this hook stay allowed.',
+  '[HarmonyPatch(typeof(MapParent), nameof(MapParent.CheckRemoveMapNow))]',
+  '[HarmonyPatch(typeof(DestroyedSettlement), nameof(DestroyedSettlement.ShouldRemoveMapNow))] // lint-ok map-removal-hook: the guard that keeps an explored ruin on the world'),
 ]
 
 def applies(where, path):

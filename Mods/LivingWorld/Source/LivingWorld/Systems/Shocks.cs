@@ -17,14 +17,15 @@ namespace LivingWorld
                 Settlement st = s.Settlement;
                 BiomeDef biome = st.Tile.Tile?.PrimaryBiome;
                 float wet = biome == null ? 0.5f : Mathf.Clamp01(biome.plantDensity);
+                float pollution = Pollution.TileValue(s);
                 // Plague: crowded, wet places suffer most.
-                if (Rand.Chance(0.00025f * pace * (0.5f + s.Tier.order * 0.5f) * (0.5f + wet)))
+                if (Rand.Chance(PlagueChance(s, pace, wet, pollution)))
                 {
                     float lost = s.population * Rand.Range(0.08f, 0.18f);
                     s.population = Mathf.Max(Tuning.T.minPopulation, s.population - lost);
                     s.prosperity = Mathf.Clamp01(s.prosperity - 0.12f);
                     s.garrison *= 0.85f;
-                    Record(comp, LWChronicleDefOf.LW_Plague, st, Mathf.RoundToInt(lost));
+                    Record(comp, LWChronicleDefOf.LW_Plague, st, Mathf.RoundToInt(lost), pollution);
                 }
                 // Blight: fields fail, food stores rot.
                 else if (Rand.Chance(0.0004f * pace * (0.3f + wet)))
@@ -43,6 +44,10 @@ namespace LivingWorld
                 }
             }
         }
+
+        /// <summary>The daily plague chance after tile pollution.</summary>
+        internal static float PlagueChance(CompSettlementLife s, float pace, float wet, float pollution) =>
+            0.00025f * pace * (0.5f + s.Tier.order * 0.5f) * (0.5f + wet) * Pollution.PlagueFactor(s, pollution);
 
         public const float FairInviteRange = 20f;
 
@@ -105,7 +110,18 @@ namespace LivingWorld
         /// <summary>Fair prices for the player: buy cheaper, sell dearer.</summary>
         public static float FairPriceMultiplier(bool playerBuys) => playerBuys ? 0.9f : 1.1f;
 
-        private static void Record(LivingWorldComponent comp, ChronicleEventDef def, Settlement s, int count) =>
-            comp.chronicle.Record(def, def.text.Formatted(s.Label.Named("SETTLEMENT"), s.Faction.Name.Named("FACTION"), count.Named("COUNT")).Resolve(), s.Faction, wo: s);
+        internal static string PlagueText(Settlement s, int count, float pollution)
+        {
+            if (Dlc.Xenotypes && pollution >= Tuning.T.pollutionChronicle)
+                return "LW_PlaguePollution".Translate(s.Label.Named("SETTLEMENT"), s.Faction.Name.Named("FACTION"), count.Named("COUNT")).Resolve();
+            return LWChronicleDefOf.LW_Plague.text.Formatted(s.Label.Named("SETTLEMENT"), s.Faction.Name.Named("FACTION"), count.Named("COUNT")).Resolve();
+        }
+
+        private static void Record(LivingWorldComponent comp, ChronicleEventDef def, Settlement s, int count, float pollution = 0f)
+        {
+            string text = def == LWChronicleDefOf.LW_Plague ? PlagueText(s, count, pollution)
+                : def.text.Formatted(s.Label.Named("SETTLEMENT"), s.Faction.Name.Named("FACTION"), count.Named("COUNT")).Resolve();
+            comp.chronicle.Record(def, text, s.Faction, wo: s);
+        }
     }
 }

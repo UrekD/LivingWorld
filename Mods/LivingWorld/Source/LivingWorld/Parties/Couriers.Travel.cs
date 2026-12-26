@@ -8,10 +8,11 @@ namespace LivingWorld
 {
     public sealed class PartyWorker_KinCollection : PartyWorker
     {
-        public override bool ArrivedAtDestination(WorldParty p) => p.courier == null || Couriers.Arrive(p);
+        public override bool ArrivedAtDestination(WorldParty p) => Mourners.Is(p) ? Mourners.ArrivedAtDestination(p) : p.courier == null || Couriers.Arrive(p);
         public override void DestinationLost(WorldParty p)
         {
-            if (p.courier == null) p.TurnBack();
+            if (Mourners.Is(p)) Mourners.DestinationLost(p);
+            else if (p.courier == null) p.TurnBack();
             else Couriers.DestinationLost(p);
         }
     }

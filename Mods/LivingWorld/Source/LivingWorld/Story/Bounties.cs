@@ -94,9 +94,10 @@ namespace LivingWorld
             var targets = new List<Figure>();
             foreach (Figure f in comp.figures)
             {
-                if (f.role != FigureRole.Warlord || !f.Alive || For(f) != null) continue;
+                if (f.role != FigureRole.Warlord || !f.Available || For(f) != null) continue;
                 Faction faction = comp.FactionById(f.factionId);
-                if (faction == null || faction.defeated || !FactionState.IsSimulated(faction) || !faction.HostileTo(Faction.OfPlayer) || faction.leader == f.pawn) continue;
+                if (faction == null || faction.defeated || !FactionState.IsSimulated(faction) || !Diplomacy.Diplomatic(faction)
+                    || !faction.HostileTo(Faction.OfPlayer) || faction.leader == f.pawn) continue;
                 Settlement town = TownOf(f, faction);
                 if (town == null || !Near(home, town, radius)) continue;
                 targets.Add(f);
@@ -116,7 +117,7 @@ namespace LivingWorld
                 {
                     Faction p = fs.faction;
                     if (p == null || p == faction || !FactionState.IsSimulated(p) || !Diplomacy.Diplomatic(p) || p.HostileTo(Faction.OfPlayer) || p.PlayerGoodwill < T.bountyMinGoodwill) continue;
-                    if (Diplomacy.ActiveWar(comp, p, faction) == null || Tributaries.IsClient(p) || HasBountyOf(comp, p) || !HasTownNear(fs, home, radius)) continue;
+                    if (!Diplomacy.AtOdds(comp, p, faction) || Tributaries.IsClient(p) || HasBountyOf(comp, p) || !HasTownNear(fs, home, radius)) continue;
                     posters.Add(p);
                 }
                 posters.Sort((a, b) => a.PlayerGoodwill != b.PlayerGoodwill ? b.PlayerGoodwill.CompareTo(a.PlayerGoodwill) : a.loadID.CompareTo(b.loadID));
@@ -169,7 +170,7 @@ namespace LivingWorld
             Faction poster = comp.FactionById(b.posterId), faction = comp.FactionById(b.factionId);
             if (poster == null || poster.defeated) return BountyEnd.PosterGone;
             if (poster.HostileTo(Faction.OfPlayer)) return BountyEnd.PosterHostile;
-            if (faction != null && !faction.defeated && Diplomacy.ActiveWar(comp, poster, faction) == null) return BountyEnd.PosterPeace;
+            if (faction != null && !faction.defeated && !Diplomacy.AtOdds(comp, poster, faction)) return BountyEnd.PosterPeace;
             Figure f = Figures.ById(b.figureId);
             if (faction == null || faction.defeated || f == null || f.status == FigureStatus.Gone || f.status == FigureStatus.Joined || (f.pawn != null && faction.leader == f.pawn)
                 || (b.phase == BountyPhase.Open && f.status == FigureStatus.Captured && (f.pawn == null || Prisoners.RecordOf(f.pawn) == null))) return BountyEnd.TargetGone;
@@ -215,7 +216,9 @@ namespace LivingWorld
             TaggedString text = "LW_BountyText".Translate(poster.NameColored.Named("POSTER"), reward.Named("SILVER"), f.name.Named("NAME"), (band == null ? b.roleLabel : "LW_Audit_Warlord".Translate().Resolve()).Named("ROLE"));
             text += band != null
                 ? RideKey(band.kind).Translate(pawn)
-                : "LW_BountyAtHome".Translate(pawn, (f.homeName ?? "?").Named("HOME"));
+                : f.Available
+                    ? "LW_BountyAtHome".Translate(pawn, (f.homeName ?? "?").Named("HOME"))
+                    : "LW_BountyNoBand".Translate(pawn);
             text += "LW_BountyHow".Translate(pawn, T.bountyDays.Named("DAYS"));
             LookTargets look = band != null ? WorldParty.VisibleOnLayer(band) ? new LookTargets(band) : LookTargets.Invalid
                 : town != null ? new LookTargets(town) : LookTargets.Invalid;

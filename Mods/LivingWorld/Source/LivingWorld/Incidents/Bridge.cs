@@ -116,9 +116,15 @@ namespace LivingWorld
         /// <summary>As above, from towns within <paramref name="maxTiles"/> that pass <paramref name="ok"/>: both cut the candidates before the 5 nearest are kept.</summary>
         public static Settlement PickSource(Faction faction, PlanetTile target, bool needStrength, float maxTiles, System.Predicate<CompSettlementLife> ok = null)
         {
-            FactionState fs = LivingWorldComponent.Instance.StateFor(faction);
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            FactionState fs = comp.StateFor(faction);
             if (fs == null) return null;
-            if (fs.settlements.Count == 0) LivingWorldComponent.Instance.RebuildIndexes(seedMissing: true);
+            if (fs.settlements.Count == 0)
+            {
+                // A people born today is not in the daily lists yet; one that truly has no town costs no rebuild.
+                if (comp.indexesBuilt && !Find.WorldObjects.Settlements.Any(s => s.Faction == faction)) return null;
+                comp.RebuildIndexes(seedMissing: true);
+            }
             var near = new List<(CompSettlementLife s, float d)>();
             foreach (CompSettlementLife s in fs.settlements)
             {
@@ -527,6 +533,7 @@ namespace LivingWorld
                 originName = p.originName,
                 factionId = p.Faction?.loadID ?? -1,
                 partyId = p.ID,
+                mayStop = p.lw_stopsLeft == 1,
                 strengthPaid = p.strengthPaid,
                 points = parms.points,
                 createdTicks = Find.TickManager.TicksGame,
@@ -821,7 +828,7 @@ namespace LivingWorld
 
         public static void Notify_LordMade(Lord lord, Map map, IEnumerable<Pawn> startingPawns)
         {
-            if (lord == null || map == null || lord.faction == null || !FactionState.IsSimulated(lord.faction)) return;
+            if (lord == null || map == null || lord.faction == null || !FactionState.IsSimulated(lord.faction) || Mourners.Making(lord)) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (!Attributing(comp) || !map.lordManager.lords.Contains(lord) || ContextOf(lord) != null) return;
             if (!ShouldAttributeOrdinaryLord(lord, map, startingPawns)) return;
@@ -866,6 +873,7 @@ namespace LivingWorld
                 {
                     id = comp.NextId(),
                     kind = kind.Value,
+                    mayStop = kind is ContextKind.Trade or ContextKind.Visit,
                     originId = origin?.ID ?? pendingId,
                     originName = origin?.Label,
                     factionId = lord.faction.loadID,
@@ -876,6 +884,8 @@ namespace LivingWorld
                 };
             }
             if (ctx == null) return;
+            ctx.questGroup = (ctx.kind == ContextKind.Trade || ctx.kind == ContextKind.Visit)
+                && (lord.ownedPawns.Count == 0 || lord.ownedPawns.Any(pawn => pawn != null && Invitations.QuestReserved(pawn)));
             ctx.goodwillAtStart = lord.faction.HasGoodwill ? lord.faction.PlayerGoodwill : 0;
             foreach (Pawn p in lord.ownedPawns) ctx.silverAtStart += SilverOf(p);
             if (ctx.kind == ContextKind.Visit) StatVisitLords++;
@@ -1220,8 +1230,12 @@ namespace LivingWorld
             }
             WorldParty p = WorldParty.Launch(kind, f, origin, null, map.Tile);
             p.Tile = map.Tile;
-            p.phase = PartyPhase.Returning;
             p.strength = power;
+            if (!ctx.mayStop || ctx.questGroup) p.lw_stopsLeft = 0;
+            if ((ctx.kind == ContextKind.Trade || ctx.kind == ContextKind.Visit) && ctx.campPartyId < 0 && ctx.defendedTownId < 0
+                && NextStop.OwnCause(p) && Rand.Chance(NextStop.Chance) && NextStop.TryGo(p, life))
+                p.phase = PartyPhase.Outbound;
+            else p.phase = PartyPhase.Returning;
             if (ctx.kind == ContextKind.Raid)
             {
                 p.contextId = ctx.id;
@@ -1240,6 +1254,7 @@ namespace LivingWorld
     {
         public static void Postfix(Lord __result, Map map, IEnumerable<Pawn> startingPawns)
         {
+            HookGuard.LordMade();
             try
             {
                 Bridge.Notify_LordMade(__result, map, startingPawns);
@@ -1519,6 +1534,7 @@ namespace LivingWorld
             WorldParty stage = WorldParty.Launch(LWPartyDefOf.LW_Visitors, request.faction, request.source, request.homeParent, null, party =>
             {
                 request.stage = party;
+                party.lw_stopsLeft = 0;
                 request.phase = InviteLaunchPhase.Staged;
                 party.deferredDef = request.def;
                 party.deferredParms = parms;
@@ -2016,6 +2032,7 @@ namespace LivingWorld
             if (visit.comp != LivingWorldComponent.Instance || !Attributing(visit.comp) || ContextOf(lord) != null) return;
             IncidentContext ctx = visit.template.CloneForLord(lord.loadID);
             ctx.lordRef = lord;
+            ctx.questGroup = lord.ownedPawns.Any(pawn => pawn != null && Invitations.QuestReserved(pawn));
             visit.context = ctx;
             visit.initialSilverByPawn = new Dictionary<Pawn, int>();
             foreach (Pawn pawn in lord.ownedPawns)
@@ -2031,6 +2048,7 @@ namespace LivingWorld
             if (visit.workerType == InviteWorker.Hospitality)
             {
                 ctx.story = (byte)VisitorStories.StoryOf(visit.comp, Invitations.LiveTown(ctx.originId)?.Settlement);
+                DrugTrade.Notify_GroupArrived(lord, ctx);
                 return;
             }
             Figures.Notify_GroupArrived(lord, ctx, suppressVisitFigures: Invitations.Expects(visit, lord, visit.roster));

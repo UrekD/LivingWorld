@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- The button in the settings and its messages. -->
+  <LW_Report_Desc>For a bug report: versions, mods, settings and errors in one text file. Nothing is sent.</LW_Report_Desc>
+  <LW_Report_Button>Write a report</LW_Report_Button>
+  <LW_Report_Done>The report is written. You find it here: {FILE}</LW_Report_Done>
+  <LW_Report_Failed>The report could not be written. The game's log says why.</LW_Report_Failed>
+  <LW_Report_NotOpened>The report is written, but its folder could not be opened.</LW_Report_NotOpened>
+  <!-- The file itself. -->
+  <LW_Report_Title>Living World report</LW_Report_Title>
+  <LW_Report_Versions>Versions</LW_Report_Versions>
+  <LW_Report_Mod>Living World</LW_Report_Mod>
+  <LW_Report_Game>RimWorld</LW_Report_Game>
+  <LW_Report_Expansions>Expansions</LW_Report_Expansions>
+  <LW_Report_Mods>Active mods, in load order</LW_Report_Mods>
+  <LW_Report_Settings>Settings that differ from the default</LW_Report_Settings>
+  <LW_Report_Default>default</LW_Report_Default>
+  <LW_Report_World>World</LW_Report_World>
+  <LW_Report_NoGame>No game is running.</LW_Report_NoGame>
+  <LW_Report_WorldAge>Age of the world in days</LW_Report_WorldAge>
+  <LW_Report_ColonyAge>Age of the colony in days</LW_Report_ColonyAge>
+  <LW_Report_Peoples>Peoples</LW_Report_Peoples>
+  <LW_Report_Towns>Towns</LW_Report_Towns>
+  <LW_Report_Groups>Groups on the road</LW_Report_Groups>
+  <LW_Report_Entries>Chronicle entries</LW_Report_Entries>
+  <LW_Report_Cost>Cost of the last days in milliseconds, newest last</LW_Report_Cost>
+  <LW_Report_Prepared>This save is prepared for removing the mod.</LW_Report_Prepared>
+  <LW_Report_Hooks>Hooks that were put back, and how often</LW_Report_Hooks>
+  <LW_Report_Errors>Last errors and warnings of this mod</LW_Report_Errors>
+  <LW_Report_Error>Error</LW_Report_Error>
+  <LW_Report_Warning>Warning</LW_Report_Warning>
+  <LW_Report_GameError>the game or another mod, with this mod in the text</LW_Report_GameError>
+  <LW_Report_None>none</LW_Report_None>
+  <LW_Report_Unreadable>This part could not be read</LW_Report_Unreadable>
+</LanguageData>

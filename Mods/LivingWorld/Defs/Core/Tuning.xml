@@ -3,6 +3,11 @@
   <!-- All numeric tuning of the simulation. Defaults live in LivingWorldTuningDef; override fields here. -->
   <LivingWorld.LivingWorldTuningDef>
     <defName>LW_Tuning</defName>
+    <!-- Biotech pollution: no effect below the floor; full-strength food and plague factors, and the chronicle threshold. -->
+    <pollutionFloor>0.05</pollutionFloor>
+    <pollutionFoodFactor>0.5</pollutionFoodFactor>
+    <pollutionPlagueFactor>4</pollutionPlagueFactor>
+    <pollutionChronicle>0.2</pollutionChronicle>
     <!-- Roads: an NPC pair wants a road when its decayed trade traffic passes the threshold. -->
     <roadTrafficThreshold>500</roadTrafficThreshold>
     <roadTrafficDecayPerDay>0.98</roadTrafficDecayPerDay>
@@ -161,6 +166,8 @@
     <plannerMinSellFactor>1.25</plannerMinSellFactor>
     <plannerMaxDays>20</plannerMaxDays>
     <plannerMinProfit>1.10</plannerMinProfit>
+    <!-- NPC raids: a town fought over in the last this many days is not picked again (0 = off). -->
+    <raidRestDays>60</raidRestDays>
     <!-- Hired war bands: half the source garrison goes, at this many silver per point of strength (at least the minimum); a faction needs at least this goodwill; contracts under way at once (in all, and per faction); the share of the fee refunded when a band is called off before it fights. -->
     <hireShare>0.5</hireShare>
     <hirePricePerPoint>1.5</hirePricePerPoint>
@@ -169,6 +176,14 @@
     <hireMaxActive>2</hireMaxActive>
     <hireMaxPerHirer>1</hireMaxPerHirer>
     <hireRefundShare>0.5</hireRefundShare>
+    <!-- Back the rising of an occupied town (Systems/Rising.cs): the price (silver, and more a head), how long and how much it stirs the town, and what it costs and earns when the town rises. -->
+    <risingBaseSilver>1000</risingBaseSilver>
+    <risingSilverPerHead>3</risingSilverPerHead>
+    <risingDays>60</risingDays>
+    <risingUnrest>0.25</risingUnrest>
+    <risingOccupierGoodwill>-20</risingOccupierGoodwill>
+    <risingFounderGoodwill>10</risingFounderGoodwill>
+    <risingGrudge>30</risingGrudge>
     <!-- Sieges: a war band camps before a village or bigger for siegeBaseHours (plus siegeHoursPerTier per tier above siegeMinTier) before it storms; the town's food drains meanwhile (share per day, per camped band). A band waiting on a town with a map gives up siegeMaxWaitHours past its window; a fight that left no lord for siegeEngagedTimeoutTicks no longer holds the siege; after a fight the camp storms no sooner than siegeResumeHours. A camp is broken below siegeBrokenShare of its strength or siegeBrokenMin, or in panic flight; breaking one gives siegeReliefGoodwill goodwill, siegeReliefFame fame and siegeReliefScoreBonus war score, at most siegeCreditsPerWar times per war (a pair without a war record: remembered siegeCreditWindowDays days). March alerts: a friend's town (goodwill from siegeAlertMinGoodwill) within siegeAlertRange tiles of the colony; one per town per siegeAlertGapHours, at most siegeAlertMaxPerDay a game day. -->
     <siegeMinTier>1</siegeMinTier>
     <siegeBaseHours>24</siegeBaseHours>
@@ -266,6 +281,7 @@
     <npcVisitorOriginTries>4</npcVisitorOriginTries>
     <npcVisitorGoodwillCeiling>40</npcVisitorGoodwillCeiling>
     <npcVisitorChronicleCap>3</npcVisitorChronicleCap>
+    <nextStopChance>0.7</nextStopChance>
     <npcRoadRangeBonus>6</npcRoadRangeBonus>
     <reservedForPolitics>10</reservedForPolitics>
     <pathBudgetMs>3</pathBudgetMs>

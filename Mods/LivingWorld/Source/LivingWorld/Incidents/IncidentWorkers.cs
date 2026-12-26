@@ -55,13 +55,21 @@ namespace LivingWorld
         /// <summary>The storyteller's raid runs the vanilla way (no war band took it): a vendetta's entry is spent with it. Not for the war band's own arrival (<see cref="ExecuteNow"/>).</summary>
         private bool RunVanilla(IncidentParms parms, Faction asked)
         {
+            int lords = HookGuard.BeforeRaid(parms.target as Map);
             bool ran = base.TryExecuteWorker(parms);
+            HookGuard.AfterRaid(parms.target as Map, lords);
             if (ran && !Bridge.BypassesDispatch(this, parms)) Revenge.Notify_RaidFiredByVanilla(parms, asked);
             return ran;
         }
 
         /// <summary>The war band reached the colony: the vanilla raid, without storyteller bookkeeping.</summary>
-        public bool ExecuteNow(IncidentParms parms) => base.TryExecuteWorker(parms);
+        public bool ExecuteNow(IncidentParms parms)
+        {
+            int lords = HookGuard.BeforeRaid(parms.target as Map);
+            bool ran = base.TryExecuteWorker(parms);
+            HookGuard.AfterRaid(parms.target as Map, lords);
+            return ran;
+        }
 
         /// <summary>A faction under a tribute truce is never picked for storyteller raids (if nobody else can come, no raid).</summary>
         public override bool FactionCanBeGroupSource(Faction f, IncidentParms parms, bool desperate = false)

@@ -57,6 +57,7 @@ namespace LivingWorld
                     else if (Settle(comp, f, origin.Settlement, site, people) == null) continue;
                     origin.population -= people;
                     fs.treasury -= 500f;
+                    if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("founding", -500f);
                 }
             }
             // Frontier expeditions: the feature's own ordered pass (loadID order, fresh eligibility checks),

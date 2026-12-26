@@ -234,6 +234,7 @@ namespace LivingWorld
                 {
                     case LayResult.Changed:
                         fs.treasury -= cost;
+                        if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("roads", -cost);
                         r.paid += cost;
                         r.changed++;
                         r.next++;

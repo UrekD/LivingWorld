@@ -45,7 +45,7 @@ namespace LivingWorld
             return Diplomacy.Diplomatic(traderFaction) && !traderFaction.HostileTo(Faction.OfPlayer) ? traderFaction : null;
         }
 
-        /// <summary>The wars that make a sale to <paramref name="buyer"/> count, in <c>comp.wars</c> order: active, against a faction diplomacy runs for that the buyer is hostile to.</summary>
+        /// <summary>The wars that make a sale to <paramref name="buyer"/> count: active records, plus hostile born enemies without one.</summary>
         internal static void QualifyingWars(LivingWorldComponent comp, Faction buyer, List<War> into)
         {
             into.Clear();
@@ -53,8 +53,84 @@ namespace LivingWorld
             {
                 if (!war.Active || !war.Involves(buyer.loadID)) continue;
                 Faction e = comp.FactionById(war.Other(buyer.loadID));
-                if (e != null && Diplomacy.Diplomatic(e) && buyer.HostileTo(e)) into.Add(war);
+                if (e != null && !e.defeated && Diplomacy.Diplomatic(e) && buyer.HostileTo(e)
+                    && Diplomacy.AtOdds(comp, buyer, e)) into.Add(war);
             }
+            // A born enemy has no saved record. This transient row feeds the existing deal ledger without entering comp.wars.
+            foreach (FactionState state in comp.factionStates)
+            {
+                Faction e = state.faction;
+                if (e == null || e == buyer || e.defeated || !FactionState.IsSimulated(e) || !Diplomacy.Diplomatic(e)
+                    || !Diplomacy.BornEnemy(buyer, e) || !buyer.HostileTo(e)
+                    || Diplomacy.ActiveWar(comp, buyer, e) != null || !Diplomacy.AtOdds(comp, buyer, e)) continue;
+                var war = new War { id = -1, factionA = buyer.loadID, factionB = e.loadID, nameA = buyer.Name, nameB = e.Name, startTicks = SimClock.Now };
+                BindBornWar(comp, buyer, war, create: false);
+                into.Add(war);
+            }
+        }
+
+        // A pair ledger is allocated only by an actual deal. Reads and tooltips leave a missing key missing.
+        private const int MaxBornArmsPairs = 64;
+
+        private static bool SamePair(ArmsPairLedger ledger, Faction a, Faction b) =>
+            ledger.factionA == a.loadID && ledger.factionB == b.loadID
+            || ledger.factionA == b.loadID && ledger.factionB == a.loadID;
+
+        internal static ArmsPairLedger LedgerFor(LivingWorldComponent comp, Faction buyer, Faction enemy, bool create)
+        {
+            if (comp == null || buyer == null || enemy == null || buyer == enemy) return null;
+            List<ArmsPairLedger> list = comp.lw_armsDeals;
+            if (list != null)
+                foreach (ArmsPairLedger ledger in list)
+                    if (ledger != null && SamePair(ledger, buyer, enemy)) return ledger;
+            if (!create) return null;
+            if (list == null) list = comp.lw_armsDeals = new List<ArmsPairLedger>();
+            list.RemoveAll(l => l == null);
+            if (list.Count >= MaxBornArmsPairs)
+            {
+                int oldest = 0;
+                for (int i = 1; i < list.Count; i++)
+                    if (list[i].lastTick < list[oldest].lastTick) oldest = i;
+                list.RemoveAt(oldest);
+            }
+            var made = new ArmsPairLedger
+            {
+                factionA = buyer.loadID, factionB = enemy.loadID, chronicleId = comp.NextId(),
+                firstTick = SimClock.Now, lastTick = SimClock.Now,
+            };
+            list.Add(made);
+            return made;
+        }
+
+        internal static ArmsPairLedger BindBornWar(LivingWorldComponent comp, Faction buyer, War war, bool create)
+        {
+            if (war == null || war.id >= 0) return null;
+            Faction enemy = comp.FactionById(war.Other(buyer.loadID));
+            ArmsPairLedger ledger = LedgerFor(comp, buyer, enemy, create);
+            if (ledger == null) return null;
+            if (ledger.chronicleId < 0 && create) ledger.chronicleId = comp.NextId();
+            war.chronicleId = ledger.chronicleId;
+            war.factionA = ledger.factionA;
+            war.factionB = ledger.factionB;
+            war.nameA = ledger.factionA == buyer.loadID ? buyer.Name : enemy.Name;
+            war.nameB = ledger.factionB == buyer.loadID ? buyer.Name : enemy.Name;
+            war.startTicks = ledger.firstTick;
+            war.endTicks = ledger.lastTick;
+            war.armsA = ledger.armsA;
+            war.armsB = ledger.armsB;
+            war.armsNotedA = ledger.armsNotedA;
+            war.armsNotedB = ledger.armsNotedB;
+            war.armsBoth = ledger.armsBoth;
+            return ledger;
+        }
+
+        private static void StoreBornWar(ArmsPairLedger ledger, War war)
+        {
+            ledger.armsA = war.armsA;
+            ledger.armsB = war.armsB;
+            ledger.armsNotedA = war.armsNotedA;
+            ledger.armsNotedB = war.armsNotedB;
+            ledger.armsBoth = war.armsBoth;
         }
 
         /// <summary>Goodwill points to ask of vanilla for a deal of this counted value: 1..armsGoodwillMax, and few enough that the loss itself (after vanilla adds a quarter above natural goodwill) stays within the cap.</summary>
@@ -119,6 +195,7 @@ namespace LivingWorld
             List<float> thresholds = Tuning.T.armsChronicleThresholds;
             foreach (War war in wars)
             {
+                ArmsPairLedger born = war.id < 0 ? BindBornWar(comp, buyer, war, create: true) : null;
                 bool sideA = war.factionA == buyer.loadID;
                 if (sideA) war.armsA += w;
                 else war.armsB += w;
@@ -135,6 +212,11 @@ namespace LivingWorld
                 }
                 if (!war.armsBoth && war.armsA >= Tuning.T.armsBothSidesMin && war.armsB >= Tuning.T.armsBothSidesMin)
                     NoteBothSides(comp, war, buyer, origin, negotiator);
+                if (born != null)
+                {
+                    StoreBornWar(born, war);
+                    born.lastTick = SimClock.Now;
+                }
             }
 
             // Grudge and goodwill: each distinct enemy of the colony's customer that is not yet the colony's own.
@@ -186,10 +268,18 @@ namespace LivingWorld
             Legends.Add(negotiator, "LW_Deed_ArmedBothSides".Translate(buyer.Name, enemy.Name).Resolve());
         }
 
+        public static void Notify_PreparedForRemoval(LivingWorldComponent comp)
+        {
+            if (comp != null) comp.lw_armsDeals = null;
+            tipWars.Clear();
+            tipNames.Clear();
+        }
+
         /// <summary>Daily: a supply passes to nobody when its town changes hands, and fades (faster at peace) below the floor. Does nothing with the setting off.</summary>
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
             if (!LivingWorldMod.Settings.armsTrade) return;
+            var qualifying = new List<War>();
             foreach (CompSettlementLife s in comp.activeSettlements)
             {
                 if (s.armsSupplied <= 0f) continue;
@@ -199,7 +289,10 @@ namespace LivingWorld
                     Spend(s);
                     continue;
                 }
-                s.armsSupplied *= Mathf.Pow(comp.AtWar(comp.ExistingStateFor(owner)) ? Tuning.T.armsDecayWar : Tuning.T.armsDecayPeace, pace);
+                bool atWar = comp.AtWar(comp.ExistingStateFor(owner));
+                QualifyingWars(comp, owner, qualifying);
+                atWar |= qualifying.Count > 0;
+                s.armsSupplied *= Mathf.Pow(atWar ? Tuning.T.armsDecayWar : Tuning.T.armsDecayPeace, pace);
                 if (s.armsSupplied < Tuning.T.armsFloor) Spend(s);
             }
         }

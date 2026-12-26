@@ -69,14 +69,8 @@ namespace LivingWorld
             if (comp.deeds.Count > MaxDeeds) comp.deeds.RemoveAt(0);
         }
 
-        /// <summary>Renown: the colony's chronicle entries, weighted by importance.</summary>
-        public static int Renown(LivingWorldComponent comp)
-        {
-            int score = 0;
-            foreach (ChronicleEntry e in comp.chronicle.entries)
-                if (e.involvesPlayer) score += e.def.importance == ChronicleImportance.Major ? 3 : e.def.importance == ChronicleImportance.Notable ? 2 : 1;
-            return score;
-        }
+        /// <summary>Renown: a running count of the colony's chronicle entries, weighted by importance.</summary>
+        public static int Renown(LivingWorldComponent comp) => comp.chronicle.RenownScore();
 
         /// <summary>How much more often friendly neighbours come: +10 % per renown tier (×1.4 for a legendary colony).</summary>
         public static float RenownFactor(LivingWorldComponent comp) => RenownFactor(Renown(comp));

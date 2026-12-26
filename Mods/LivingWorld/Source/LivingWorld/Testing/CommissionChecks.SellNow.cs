@@ -279,7 +279,8 @@ namespace LivingWorld.Testing
             int count = offer.count, price = offer.price;
             string text = offer.Text.Resolve().StripTags();
             Expect(text.Contains($"{count} {Commissions.LabelFor(def, count)}") && !text.Contains($"x{count}"), $"sell now: the terms do not name the goods as '{count} {Commissions.LabelFor(def, count)}': {text}");
-            Expect(!text.Contains("by caravan at"), "sell now: the terms promise a caravan route outside the town-handover paragraph");
+            Expect(text.Contains("Order: ") && text.Contains("\nPays") && text.Contains("\nDue") && text.Contains("\nFill") && text.Contains("\nIf not"),
+                "sell now: the offer must end with the five terms lines");
             List<DiaOption> choices = offer.Choices.ToList();
             Expect(choices.Count > 0 && SameText(OptionLabel(choices[0]), SellNowLabel(price)) && !choices[0].disabled, $"sell now: the first choice is '{OptionLabel(choices.FirstOrDefault())}', not the enabled sale (+{price} silver)");
             Expect(choices.Any(c => SameText(OptionLabel(c), TakeLabel(price))) && TakeLabel(price).Contains($"+{price} silver"), "sell now: the Take the order choice is missing or does not carry '+N silver'");
@@ -585,13 +586,30 @@ namespace LivingWorld.Testing
 
         // ---- S2: the merchant's command ----
 
-        private static List<Gizmo> CommissionGizmos(Pawn p) => p.GetGizmos().ToList();
+        /// <summary>The lines of the menu behind the merchant's one orders command, reached as the player does; null when the merchant has no such command.</summary>
+        private static List<FloatMenuOption> OrderLines(Pawn p)
+        {
+            MerchantOrders.OrdersCommand command = p.GetGizmos().OfType<MerchantOrders.OrdersCommand>().SingleOrDefault();
+            if (command == null) return null;
+            command.action();
+            FloatMenu menu = Find.WindowStack.FloatMenu;
+            Find.WindowStack.TryRemove(menu, doCloseSound: false);
+            return (List<FloatMenuOption>)AccessTools.Field(typeof(FloatMenu), "options").GetValue(menu);
+        }
+
+        /// <summary>The menu line of a command: its label, and the reason under it when it is disabled.</summary>
+        private static string LineOf(Command_Action part) =>
+            part.Disabled ? "LW_Orders_NotNow".Translate(part.defaultLabel.Named("ACTION"), part.disabledReason.Named("REASON")).Resolve() : part.defaultLabel;
+
+        /// <summary>The sale's line in the merchant's orders menu, or null.</summary>
+        private static FloatMenuOption SaleLine(Pawn p) =>
+            Commissions.SellCommand(p) is Command_Action sale ? OrderLines(p)?.SingleOrDefault(o => SameText(o.Label, LineOf(sale))) : null;
 
         private static string SellCommandLabel(ThingDef def, int count, int price) =>
             "LW_Commission_SellGizmo".Translate(count.Named("COUNT"), Commissions.Goods(def, count), price.Named("SILVER")).Resolve();
 
         private static Command_Action SellCommand(Pawn p, ThingDef def, int count, int price) =>
-            CommissionGizmos(p).OfType<Command_Action>().FirstOrDefault(c => SameText(c.defaultLabel, SellCommandLabel(def, count, price)));
+            SaleLine(p) != null && Commissions.SellCommand(p) is Command_Action sale && SameText(sale.defaultLabel, SellCommandLabel(def, count, price)) ? sale : null;
 
         /// <summary>A merchant on the map with an open order and its goods in stock (null when no fixture).</summary>
         private static Figure OrderedMerchant(SellRig r, string label, bool stock = true)
@@ -672,7 +690,7 @@ namespace LivingWorld.Testing
             };
         }
 
-        /// <summary>S2: an open order, the merchant here, the goods on the map: the command (the player's own GetGizmos, with the purchase wrapper around it too) sells them; the reserve pays, the treasury is not touched.</summary>
+        /// <summary>S2: an open order, the merchant here, the goods on the map: the merchant's one command (the player's own GetGizmos, its patch replayed too) says so, and its menu sells them; the reserve pays, the treasury is not touched.</summary>
         private static bool S2Sells(SellRig r)
         {
             Figure g = OrderedMerchant(r, "sell order");
@@ -690,27 +708,39 @@ namespace LivingWorld.Testing
                 Expect(deliveryText.Contains($"{price} silver") && deliveryText.Contains($"{count} {Commissions.LabelFor(def, count)}"), "sell order: the delivery text does not say what is paid for what");
             }
             Pawn pawn = g.pawn;
-            // The player's entry point: exactly one command; the purchase wrapper around a replay of ours adds none.
-            Expect(pawn.GetGizmos().OfType<Commissions.SellOrderCommand>().Count() == 1, "sell order: GetGizmos does not carry exactly one sell command");
-            foreach (bool purchaseFirst in new[] { false, true })
+            // The player's entry point: exactly one command for all orders; another patch's wrapper around a replay of ours adds none.
+            IEnumerable<Gizmo> Foreign(IEnumerable<Gizmo> gizmos)
+            {
+                foreach (Gizmo gizmo in gizmos) yield return gizmo;
+            }
+            foreach (bool wrapped in new[] { false, true })
             {
                 IEnumerable<Gizmo> chain = pawn.GetGizmos();
-                if (purchaseFirst) Patch_Pawn_GetGizmos_Purchase.Postfix(pawn, ref chain);
-                Patch_Pawn_GetGizmos_Commission.Postfix(pawn, ref chain);
-                Patch_Pawn_GetGizmos_Purchase.Postfix(pawn, ref chain);
-                Patch_Pawn_GetGizmos_Commission.Postfix(pawn, ref chain);
+                if (wrapped) chain = Foreign(chain);
+                Patch_Pawn_GetGizmos_Orders.Postfix(pawn, ref chain);
+                Patch_Pawn_GetGizmos_Orders.Postfix(pawn, ref chain);
                 for (int i = 0; i < 2; i++)
-                    Expect(chain.OfType<Commissions.SellOrderCommand>().Count() == 1, $"sell order: a replay (purchase {(purchaseFirst ? "first" : "after")}) gave {chain.OfType<Commissions.SellOrderCommand>().Count()} sell commands");
+                    Expect(chain.OfType<MerchantOrders.OrdersCommand>().Count() == 1, $"sell order: a replay ({(wrapped ? "around a foreign wrapper" : "direct")}) gave {chain.OfType<MerchantOrders.OrdersCommand>().Count()} orders commands");
             }
+            List<Command_Action> shown = pawn.GetGizmos().OfType<Command_Action>().ToList();
+            string readyLabel = "LW_Orders_GizmoReady".Translate(g.name.Named("NAME"), count.Named("COUNT"), Commissions.Goods(def, count)).Resolve();
+            Expect(shown.Count(c => SameText(c.defaultLabel, readyLabel)) == 1, $"sell order: with the goods in stock no command reads '{readyLabel}': {string.Join(" | ", shown.Select(c => c.defaultLabel))}");
+            Expect(!shown.Any(c => SameText(c.defaultLabel, SellCommandLabel(def, count, price)) || SameText(c.defaultLabel, "LW_Offer_Gizmo".Translate().Resolve())
+                || SameText(c.defaultLabel, "LW_Purchase_Gizmo".Translate().Resolve())), "sell order: one of the three old commands stands beside the orders command");
+            FloatMenuOption line = SaleLine(pawn);
+            Expect(line is { Disabled: false }, $"sell order: the menu's sale is {(line == null ? "missing" : "disabled: " + line.Label)}");
             Command_Action command = SellCommand(pawn, def, count, price);
             Expect(command != null && !command.Disabled && !command.groupable, $"sell order: the command is {(command == null ? "missing" : command.Disabled ? "disabled (" + command.disabledReason + ")" : "groupable")}");
             Expect(command != null && command.defaultDesc.Contains($"pays you {price} silver for them, left at your trade drop spot."), $"sell order: the command's description does not say who pays: {command?.defaultDesc}");
             if (command == null || command.Disabled) return true;
             int onMap = CountOnMap(r.Map, def), silver = Demands.ColonySilver(r.Map);
             float treasury = r.Fs.treasury;
-            Confirm(OpenDialog(command));
+            g.tradedSilver = 0f;
+            line?.action?.Invoke();
+            Confirm(Find.WindowStack.Windows.OfType<Dialog_MessageBox>().LastOrDefault());
             Expect(CountOnMap(r.Map, def) == onMap - count, $"sell order: the map lost {onMap - CountOnMap(r.Map, def)} of {count} {def.label}");
             Expect(Demands.ColonySilver(r.Map) - silver == price, $"sell order: the colony was paid {Demands.ColonySilver(r.Map) - silver} of {price}");
+            Expect(g.tradedSilver == price, $"sell order: the sale for {price} counts as {g.tradedSilver} silver of trade with the merchant");
             Expect(r.Fs.treasury == treasury, $"sell order: the treasury was touched again ({treasury} -> {r.Fs.treasury})");
             Expect(g.commissionDef == null && g.commissionId == -1, "sell order: the order stayed open");
             Expect(Letters(g, delivery: true).Count == 0, "sell order: the delivery letter of the order stayed");
@@ -727,6 +757,9 @@ namespace LivingWorld.Testing
             Command_Action command = SellCommand(poor.pawn, poor.commissionDef, poor.commissionCount, poor.commissionPrice);
             string reason = ShortText(r.Map, poor.commissionDef, poor.commissionCount);
             Expect(command != null && command.Disabled && SameText(command.disabledReason, reason), $"sell order: short of goods the command is {(command == null ? "missing" : command.Disabled ? "disabled (" + command.disabledReason + ")" : "enabled")}, expected disabled '{reason}'");
+            Expect(SaleLine(poor.pawn) is { Disabled: true } line && line.Label.Contains(reason), $"sell order: short of goods the menu's sale does not say '{reason}': {SaleLine(poor.pawn)?.Label ?? "missing"}");
+            string label = "LW_Orders_Gizmo".Translate(poor.name.Named("NAME")).Resolve();
+            Expect(poor.pawn.GetGizmos().OfType<MerchantOrders.OrdersCommand>().All(c => SameText(c.defaultLabel, label)), $"sell order: short of goods the merchant's command does not read '{label}'");
             Tidy(r, poor);
             return true;
         }
@@ -736,11 +769,11 @@ namespace LivingWorld.Testing
         {
             Figure idle = OnMapMerchant(r);
             if (idle == null) return false;
-            Expect(!CommissionGizmos(idle.pawn).OfType<Commissions.SellOrderCommand>().Any(), "sell order: a merchant with no order has a command");
+            Expect(SaleLine(idle.pawn) == null, "sell order: a merchant with no order has a sale in the menu");
             if (Take(idle, r.Fs, r.Home, r.Map, "sell order away") <= 0) return false;
-            Expect(CommissionGizmos(idle.pawn).OfType<Commissions.SellOrderCommand>().Any(), "sell order: the merchant with an open order has no command");
+            Expect(SaleLine(idle.pawn) != null, "sell order: the merchant with an open order has no sale in the menu");
             LeaveMap(idle.pawn);
-            Expect(!CommissionGizmos(idle.pawn).OfType<Commissions.SellOrderCommand>().Any(), "sell order: a merchant off the map has a command");
+            Expect(!idle.pawn.GetGizmos().OfType<MerchantOrders.OrdersCommand>().Any(), "sell order: a merchant off the map has the orders command");
             Tidy(r, idle);
             return true;
         }
@@ -805,7 +838,7 @@ namespace LivingWorld.Testing
             Action undo = impose(g);
             try
             {
-                Expect(!CommissionGizmos(g.pawn).OfType<Commissions.SellOrderCommand>().Any(), $"sell order ({label}): the command is there for a merchant who cannot trade");
+                Expect(Commissions.SellCommand(g.pawn) == null && SaleLine(g.pawn) == null, $"sell order ({label}): the sale is there for a merchant who cannot trade");
                 Books before = BooksOf(r, g, def);
                 using var scope = new MessageScope();
                 Confirm(dialog);

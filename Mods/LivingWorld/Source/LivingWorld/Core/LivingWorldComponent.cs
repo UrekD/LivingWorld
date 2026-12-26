@@ -73,6 +73,8 @@ namespace LivingWorld
         public List<HireContract> hires = new List<HireContract>();
         /// <summary>Reliefs of sieges the colony was credited for, per war (or per attacker and defender without a war record): the cap (Parties/Sieges.cs).</summary>
         public List<SiegeCredit> siegeCredits = new List<SiegeCredit>();
+        /// <summary>Cumulative arms memory for born-enemy pairs; lazily allocated, and absent means no records (Economy/ArmsPairLedger.cs).</summary>
+        public List<ArmsPairLedger> lw_armsDeals;
         /// <summary>Goods the colony ordered from a merchant's town, set aside from its stores until the merchant brings them (People/PurchaseOrders.cs).</summary>
         public List<PurchaseOrder> purchaseOrders = new List<PurchaseOrder>();
         /// <summary>Prices on named warlords (Story/Bounties.cs) and when the last one was posted.</summary>
@@ -80,9 +82,20 @@ namespace LivingWorld
         public int lastBountyTick = FactionState.Never;
         /// <summary>Open requests for the body of a fallen figure (Story/WarDead.cs).</summary>
         public List<WarDeadRecord> warDead = new List<WarDeadRecord>();
+        /// <summary>Deaths awaiting burial and the mourning visits made from them (Story/Mourners.cs).</summary>
+        public List<MourningRecord> lw_mournings = new List<MourningRecord>();
+        /// <summary>The ruling houses (Factions/Houses.cs): one record per named house, made once in live play. Additive key,
+        /// absent means empty; an old save gets its records from the house names it already has.</summary>
+        public List<HouseRecord> lw_houses;
+        /// <summary>Colonists sworn to or friends of a ruling house (Factions/Oaths.cs). Additive key; null means never looked: the first look tells nothing.</summary>
+        public List<HouseTie> lw_ties;
+        /// <summary>The heir of a ruling house who lives with the colony for a season (Factions/Wards.cs), one at a time. Additive key, absent means none.</summary>
+        public List<WardRecord> lw_ward;
         /// <summary>Frontier expeditions in flight (Systems/Frontier.cs): additive key, missing = inert. Lazily
         /// allocated — a world that never enabled the feature keeps it null and writes no key.</summary>
         public List<FrontierExpedition> lw_frontierExpeditions;
+        /// <summary>Ruin caravan expeditions (Systems/Ruins.cs): nullable additive key, missing = inert.</summary>
+        public List<RuinExpedition> lw_ruinExpeditions;
         public int lastWarRequestTick = FactionState.Never, lastTributeTick = FactionState.Never, lastNeighbourVisitTick = FactionState.Never;
         /// <summary>"Prepare this save for removing the mod" was used: the simulation is off in this save.</summary>
         public bool preparedForRemoval;
@@ -114,6 +127,9 @@ namespace LivingWorld
         /// <summary>This component was made for a new world, not loaded from a save (not saved): the first-run letter
         /// goes only to a new world, never to a loaded one whose history still has to run.</summary>
         [Unsaved] internal bool bornNew;
+        // Old saves reconstruct missing heirs five at a time; this is session state, not a save key.
+        [Unsaved] internal bool housesCatchUpStarted, housesCatchUp;
+        [Unsaved] internal int housesCatchUpDay = int.MinValue, housesCatchUpUsed;
         /// <summary>The conflict set the player acknowledged (a normalized, sorted join of the conflict tokens, never a
         /// hash - string.GetHashCode differs per process); null when nothing was acknowledged yet.</summary>
         public string conflictAck;
@@ -137,6 +153,8 @@ namespace LivingWorld
 
         /// <summary>Wall-clock cost of the last daily step (ms), for the autotest's performance budget.</summary>
         public double lastDailyMs;
+        /// <summary>The same for the last days in play, newest last (<see cref="ReportFile"/>); not saved.</summary>
+        internal readonly List<double> recentDailyMs = new List<double>();
         /// <summary>Milliseconds the last daily step spent in the trade section (trade, NPC visits, faiths, peoples): the traffic metrics line.</summary>
         public double LastTradeSectionMs => sectionMs[3];
 
@@ -149,6 +167,7 @@ namespace LivingWorld
             Invitations.ResetStatics();
             HospitalityCompat.ResetInvitationStatics();
             WorldParty.All.Clear();
+            RuinMapGeneration.ResetTracking();
             Bridge.PreferredSource.Clear();
             Bridge.PreferredTradeSource.Clear();
             Bridge.PreferredVisitSource.Clear();
@@ -164,6 +183,7 @@ namespace LivingWorld
             RaidMorale.Reset();
             TradePlanner.Reset();
             Expansion.ResetStatics();
+            NpcVisits.ResetStatics();
             PartyBudget.ResetStatics();
             Tributaries.ResetStatics();
             FriendsInside.ResetStatics();
@@ -183,6 +203,7 @@ namespace LivingWorld
             Bounties.ResetStatics();
             WarDead.ResetStatics();
             Couriers.Reset();
+            Mourners.ResetStatics();
             objectIndexTick = -1;
             objectIndexDirty = true;
         }
@@ -222,6 +243,10 @@ namespace LivingWorld
         {
             Instance = this;
             bornNew = !fromLoad;
+            housesCatchUpStarted = false;
+            housesCatchUp = false;
+            housesCatchUpDay = int.MinValue;
+            housesCatchUpUsed = 0;
             // The abort marker is per game: clear the session static on every game init, so loading any other save
             // after one abort does not inherit the blocked simulation.
             WorldHistory.ResetFailed();
@@ -255,7 +280,8 @@ namespace LivingWorld
             Territory.ScheduleInitial(this, world);
         }
 
-        [Unsaved] private bool indexesBuilt;
+        /// <summary>The first tick of this session built the daily lists (and did what else a load needs).</summary>
+        [Unsaved] internal bool indexesBuilt;
         [Unsaved] private bool sweepAfterLoad;
 
         internal static readonly bool TestNoSim = System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1";
@@ -296,6 +322,8 @@ namespace LivingWorld
             }
             HookGuard.Tick(this, ticks);
             Couriers.Tick(this);
+            Mourners.Tick(this);
+            DrugTrade.Tick(this);
             RoadContracts.TickCheck(this); // a link the player laid for an open road contract is judged at once
             if (ticks % 250 == 0) Tributaries.TickSafe(this); // yielded towns whose maps are gone, and the held ones' identity
             if (ticks % GenDate.TicksPerHour != 7) return;
@@ -489,6 +517,8 @@ namespace LivingWorld
             MarkRest(sw, "splits", ref restLast);
             Run("renewal", () => Renewal.DailyStep(this));
             MarkRest(sw, "renewal", ref restLast);
+            Run("ruins", () => RuinExpeditions.DailyStep(this));
+            MarkRest(sw, "ruins", ref restLast);
             if (!SimClock.InHistory)
             {
                 Run("revenge", () => Revenge.DailyCheck(this));
@@ -501,6 +531,8 @@ namespace LivingWorld
                 MarkRest(sw, "aid", ref restLast);
                 Run("arms", () => ArmsTrade.DailyStep(this, pace));
                 MarkRest(sw, "arms", ref restLast);
+                Run("drugs", () => DrugTrade.DailyStep(this, pace));
+                MarkRest(sw, "drugs", ref restLast);
                 Run("refugees", () => Refugees.DailyCheck(this));
                 MarkRest(sw, "refugees", ref restLast);
                 Run("demands", () => Demands.DailyCheck(this));
@@ -519,6 +551,14 @@ namespace LivingWorld
                 MarkRest(sw, "contracts", ref restLast);
                 Run("sieges", () => Sieges.DailyCheck(this));
                 MarkRest(sw, "sieges", ref restLast);
+                Run("pollution", () => Pollution.DailyStep(this));
+                MarkRest(sw, "pollution", ref restLast);
+                Run("seats", () => Houses.Reconcile(this)); // the town page's seat line; no draw in it, and never in the generated history
+                MarkRest(sw, "seats", ref restLast);
+                Run("oaths", () => Oaths.Reconcile(this)); // after the seats, whose records it reads
+                MarkRest(sw, "oaths", ref restLast);
+                Run("wards", () => Wards.DailyStep(this));
+                MarkRest(sw, "wards", ref restLast);
                 Run("neighbours", () => Neighbours.DailyCheck(this));
                 MarkRest(sw, "neighbours", ref restLast);
                 Run("contexts", PruneContexts);
@@ -532,6 +572,7 @@ namespace LivingWorld
             }
             Mark(sw, 8, ref last);
             lastDailyMs = sw.Elapsed.TotalMilliseconds;
+            if (!SimClock.InHistory) ReportFile.KeepCost(recentDailyMs, lastDailyMs);
             double jitMs = diagnose ? (System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jitBefore).TotalMilliseconds : 0;
             double gcMs = diagnose ? (GC.GetTotalPauseDuration() - gcBefore).TotalMilliseconds : 0;
             lastDlcMs = dlcWatch.Elapsed.TotalMilliseconds + Faiths.TakeEffectMs() + Peoples.TakeEffectMs();
@@ -549,6 +590,7 @@ namespace LivingWorld
                 parts.Append($" | jit={jitMs:F1} gc={gcMs:F1}");
                 LWLog.Message($"slow daily step {lastDailyMs:F1} ms:{parts}");
             }
+            if (Testing.BalanceCounters.On) Testing.BalanceCounters.Day(this);
         }
 
         /// <summary>
@@ -693,6 +735,8 @@ namespace LivingWorld
         // indexes and missing states still wait for the first simulation tick.
         internal void ReconcileLoadedWorld()
         {
+            if (preparedForRemoval) RuinExpeditions.Notify_PreparedForRemoval(this);
+            else RuinExpeditions.ReconcileLoadedWorld(this);
             foreach (WorldParty party in WorldParty.All) party.CheckPassengerIds();
             if (preparedForRemoval)
             {
@@ -873,15 +917,28 @@ namespace LivingWorld
             Scribe_Values.Look(ref clientFactionsCreated, "lw_clientFactionsCreated");
             Scribe_Collections.Look(ref hires, "hires", LookMode.Deep);
             Scribe_Collections.Look(ref siegeCredits, "siegeCredits", LookMode.Deep);
+            // A missing key is an empty ledger, not an allocation during an old save's load.
+            if (lw_armsDeals != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_armsDeals, "lw_armsDeals", LookMode.Deep);
             Scribe_Collections.Look(ref purchaseOrders, "purchaseOrders", LookMode.Deep);
             Scribe_Collections.Look(ref bounties, "lw_bounties", LookMode.Deep);
             Scribe_Values.Look(ref lastBountyTick, "lw_lastBounty", FactionState.Never);
             Scribe_Collections.Look(ref warDead, "lw_warDead", LookMode.Deep);
+            if (lw_mournings != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_mournings, "lw_mournings", LookMode.Deep);
+            if (lw_houses != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_houses, "lw_houses", LookMode.Deep);
+            if (lw_ties != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_ties, "lw_ties", LookMode.Deep);
+            if (lw_ward != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_ward, "lw_ward", LookMode.Deep);
             // Saving a null list would write an empty element: only the loaded/allocated list is ever saved. A save
             // made while the setting is off never carries the key at all (while off: absent, not empty).
             bool frontierOn = LivingWorldMod.Settings?.frontierExpeditions ?? true;
             if ((lw_frontierExpeditions != null && frontierOn) || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_frontierExpeditions, "lw_frontierExpeditions", LookMode.Deep);
+            if (lw_ruinExpeditions != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_ruinExpeditions, "lw_ruinExpeditions", LookMode.Deep);
             Scribe_Values.Look(ref lastWarRequestTick, "lastWarRequestTick", FactionState.Never);
             Scribe_Values.Look(ref lastTributeTick, "lastTributeTick", FactionState.Never);
             Scribe_Values.Look(ref lastNeighbourVisitTick, "lastNeighbourVisitTick", FactionState.Never);
@@ -931,13 +988,25 @@ namespace LivingWorld
                 hires.RemoveAll(h => h == null);
                 siegeCredits ??= new List<SiegeCredit>();
                 siegeCredits.RemoveAll(c => c == null);
+                lw_armsDeals?.RemoveAll(d => d == null || d.factionA < 0 || d.factionB < 0 || d.factionA == d.factionB);
                 PurchaseOrders.Normalize(this);
                 prisoners.RemoveAll(r => r?.pawn == null);
                 bounties ??= new List<Bounty>();
                 bounties.RemoveAll(b => b == null);
                 warDead ??= new List<WarDeadRecord>();
+                lw_houses?.RemoveAll(r => r == null);
+                lw_ties?.RemoveAll(t => t == null);
+                lw_ward?.RemoveAll(w =>
+                {
+                    if (w?.pawn != null) return false;
+                    Wards.FreeSeat(this, w);
+                    return true;
+                });
                 lw_frontierExpeditions?.RemoveAll(r => r == null); // no allocation: a missing key stays missing
+                lw_ruinExpeditions?.RemoveAll(r => r == null || r.ruinId < 0);
                 warDead.RemoveAll(r => r?.pawn == null);
+                lw_mournings ??= new List<MourningRecord>();
+                lw_mournings.RemoveAll(r => r == null);
                 tributeTruces ??= new Dictionary<int, int>();
                 feudEnded ??= new Dictionary<int, int>();
                 roots.RemoveAll(r => r?.pawn == null);

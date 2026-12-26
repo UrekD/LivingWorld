@@ -44,6 +44,15 @@ namespace LivingWorld
         /// <summary>Can this pair's relation be changed by diplomacy (vanilla allows goodwill changes)?</summary>
         public static bool Diplomatic(Faction f) => f != null && f.HasGoodwill && !f.def.permanentEnemy && !f.defeated && !f.IsPlayer;
 
+        /// <summary>Whether vanilla makes this pair hostile by birth.</summary>
+        public static bool BornEnemy(Faction a, Faction b) =>
+            a != null && b != null && (a.def.PermanentlyHostileTo(b.def) || b.def.PermanentlyHostileTo(a.def));
+
+        /// <summary>An active war, or hostile enemies by birth: the pair still fights without a war record.</summary>
+        public static bool AtOdds(LivingWorldComponent comp, Faction a, Faction b) =>
+            comp != null && a != null && b != null &&
+            (ActiveWar(comp, a, b) != null || BornEnemy(a, b) && a.HostileTo(b));
+
         public static War ActiveWar(LivingWorldComponent comp, Faction a, Faction b)
         {
             foreach (War w in comp.wars)
@@ -107,9 +116,9 @@ namespace LivingWorld
                     string reason = SimClock.InHistory || Tuning.Inert ? null : "LW_WarEnd_Destroyed".Translate(lostName).Resolve();
                     EndWar(w, reason);
                 }
-                else if (!Tuning.Inert && (a.def.permanentEnemy || b.def.permanentEnemy))
+                else if (!Tuning.Inert && BornEnemy(a, b))
                 {
-                    // Everyone's enemy fights no war of its own. The record closes without a peace, an entry or a legend: the raids go on.
+                    // Born enemies fight no war of their own. The record closes without a peace, an entry or a legend: the raids go on.
                     if (ColonyDeal(comp, w)) continue;
                     w.endTicks = SimClock.Now;
                     w.ended = true;
@@ -122,6 +131,7 @@ namespace LivingWorld
                 foreach (FactionState y in comp.livingStates)
                 {
                     if (y.faction == null || y.factionId <= x.factionId || !Diplomatic(y.faction) || !x.faction.HostileTo(y.faction)) continue;
+                    if (BornEnemy(x.faction, y.faction)) continue;
                     if (ActiveWar(comp, x.faction, y.faction) != null) continue;
                     // First reconcile: old feuds from world generation. Later: hostility from outside (quests, other mods).
                     bool ancient = !comp.warsSeeded;
@@ -170,7 +180,7 @@ namespace LivingWorld
 
         /// <summary>The pair's goodwill can be moved to peace at all: vanilla's own rule allows the change in both directions.</summary>
         private static bool CanMakePeace(Faction a, Faction b) =>
-            Diplomatic(a) && Diplomatic(b) && !a.def.PermanentlyHostileTo(b.def) && !b.def.PermanentlyHostileTo(a.def);
+            Diplomatic(a) && Diplomatic(b) && !BornEnemy(a, b);
 
         /// <summary>A band of the pair is already marching at the other side's town: the war is being fought, like a siege.</summary>
         private static bool MarchingAt(Faction a, Faction b)
@@ -223,6 +233,7 @@ namespace LivingWorld
         {
             if (!comp.HasIds(2)) return; // drift itself can start an announced war
             Faction a = x.faction, b = y.faction;
+            if (BornEnemy(a, b)) return;
             int gw = a.GoodwillWith(b);
             War war = ActiveWar(comp, a, b);
             // Natural rivalry: without reasons to be friends, neighbours drift apart.
@@ -548,6 +559,7 @@ namespace LivingWorld
 
         internal static War DeclareWar(LivingWorldComponent comp, Faction aggressor, Faction target, string cause, int idsForCaller)
         {
+            if (BornEnemy(aggressor, target)) return null;
             if (!comp.HasIds(2 + idsForCaller)) return null;
             aggressor.TryAffectGoodwillWith(target, aggressor.GoodwillToMakeHostile(target), canSendMessage: false, canSendHostilityLetter: false);
             if (!aggressor.HostileTo(target)) return null; // vanilla refused (quest lock, defeated, …)
@@ -558,6 +570,7 @@ namespace LivingWorld
             {
                 if (ally.faction == null || ally.faction == aggressor || ally.faction == target || !Diplomatic(ally.faction) || Tributaries.IsClient(ally.faction)) continue;
                 if (ally.faction.RelationKindWith(target) != FactionRelationKind.Ally || ally.faction.HostileTo(aggressor)) continue;
+                if (BornEnemy(ally.faction, aggressor)) continue;
                 if (!comp.HasIds(2 + idsForCaller)) break;
                 if (!Rand.Chance(0.5f * ally.TraitFactor(t => t.treatyKeeping))) continue;
                 ally.faction.TryAffectGoodwillWith(aggressor, ally.faction.GoodwillToMakeHostile(aggressor), canSendMessage: false, canSendHostilityLetter: false);
@@ -620,6 +633,7 @@ namespace LivingWorld
         /// <summary>Peace closing the given record: the sweep passes its pick, so a duplicate of the pair cannot end instead.</summary>
         internal static void MakePeace(LivingWorldComponent comp, Faction asker, Faction other, War war, bool byEnvoy = false)
         {
+            if (BornEnemy(asker, other)) return;
             int gw = asker.GoodwillWith(other);
             asker.TryAffectGoodwillWith(other, 5 - gw, canSendMessage: false, canSendHostilityLetter: false);
             if (asker.HostileTo(other)) return;
@@ -630,6 +644,7 @@ namespace LivingWorld
                 float tribute = sa.treasury * 0.25f;
                 sa.treasury -= tribute;
                 so.treasury += tribute;
+                if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("tribute", tribute);
                 terms = "LW_PeaceTribute".Translate(Mathf.RoundToInt(tribute)).Resolve();
             }
             if (sa != null) sa.warWeariness *= 0.5f;

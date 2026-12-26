@@ -65,4 +65,9 @@
     <letterClass>LivingWorld.ChoiceLetter_FirstRun</letterClass>
     <color>(120, 170, 120)</color>
   </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_WardOffer</defName>
+    <letterClass>LivingWorld.ChoiceLetter_WardOffer</letterClass>
+    <color>(130, 170, 220)</color>
+  </LetterDef>
 </Defs>

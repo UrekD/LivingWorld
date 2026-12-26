@@ -149,6 +149,10 @@ relations:
 - **Allies**: ask them to march against the enemy town nearest you. They may declare war if they are not already.
 - **Weaker factions**: demand tribute. Paying or not, they resent it.
 - **Feuds against your colonists**: offer a blood price to end them.
+- **Peoples who lost a town**: pay for its rising, when the town's founders still live and are enemies of those who hold it.
+  Your silver makes the town angrier for 60 days, and it goes back to its founders the day its unrest reaches 60%. The offer
+  shows that day before you pay. A town too calm to get there cannot be backed. When it rises, the occupiers learn who paid:
+  you lose goodwill with them and gain some with the founders. If it does not rise in time, the silver is gone.
 
 Other ways wars touch you:
 

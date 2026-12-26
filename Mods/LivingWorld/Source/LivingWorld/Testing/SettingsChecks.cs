@@ -78,13 +78,15 @@ internal static class SettingsChecks
             Case("settings-integration", Integration);
             Case("settings-search-alloc", SearchAlloc);
             Case("follow-census", FollowCensus);
+            Case("report-file", () => problems.AddRange(ReportChecks.Problems()));
             if (cost)
                 Case("settings-camp-caps-cost", () => WithWorld(Cost));
         });
         RequireRoundTrip(() => CheckClean("before save"), CheckSave);
         AutoTest.Checks.Add(() =>
         {
-            foreach (string name in new[] { "history-years", "history-before-landing", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle", "settings-search", "settings-inactive", "settings-integration", "settings-search-alloc", "follow-census" })
+            Case("report-days", () => problems.AddRange(ReportChecks.AfterDays()));
+            foreach (string name in new[] { "report-file", "report-days", "history-years", "history-before-landing", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle", "settings-search", "settings-inactive", "settings-integration", "settings-search-alloc", "follow-census" })
                 Expect(completed.Contains(name), "missing " + name);
             if (cost) Expect(completed.Contains("settings-camp-caps-cost"), "missing settings-camp-caps-cost");
             return Results();
@@ -238,6 +240,7 @@ internal static class SettingsChecks
         foreach (var (key, prereq, set) in new (string, string, System.Action<LivingWorldSettings, bool>)[]
                  {
                      ("LW_Settings_QuestsReadWorld", "simulateEconomy", (x, on) => x.simulateEconomy = on),
+                     ("LW_Settings_DrugEpidemics", "simulateEconomy", (x, on) => x.simulateEconomy = on),
                      ("LW_Settings_PurchaseOrders", "simulateEconomy", (x, on) => x.simulateEconomy = on),
                      ("LW_Settings_PurchaseOrders", "figures", (x, on) => x.figures = on),
                      ("LW_Settings_Bounties", "figures", (x, on) => x.figures = on),
@@ -616,10 +619,9 @@ internal static class SettingsChecks
                 Expect(!old.npcVisitors && old.historyYears == 30 && old.maxParties == 120 && old.worldTraffic == WorldTraffic.Bustling
                     && old.overlayMode == WorldOverlayMode.Borders && old.banditCamps != off && Raw(old) == 1 && Value(old) == 1, $"v0.2.0 defaults, off={off}");
             }
-            // The three experimental display keys are additive — a config without them reads false, and explicit values survive a round
-            // trip.
+            // The additive display keys keep their own defaults; explicit values survive a round trip.
             var missingKeys = From("");
-            Expect(!missingKeys.showRobberyReports && !missingKeys.showRoadHistory && !missingKeys.showVisitorRecalls, "experimental displays default on");
+            Expect(!missingKeys.showRobberyReports && !missingKeys.showRoadHistory && missingKeys.showVisitorRecalls, "display defaults changed");
             var picked = From("<showRobberyReports>True</showRobberyReports><showRoadHistory>True</showRoadHistory><showVisitorRecalls>False</showVisitorRecalls>");
             Expect(picked.showRobberyReports && picked.showRoadHistory && !picked.showVisitorRecalls, "experimental display keys not read");
             Scribe.saver.InitSaving(path, "SettingsBlock");

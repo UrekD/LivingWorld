@@ -26,13 +26,12 @@
     <labelOutbound>{FACTION} war band</labelOutbound>
     <labelReturning>{FACTION} war band (returning)</labelReturning>
   </LivingWorld.PartyKindDef>
-  <!-- A raid below the war-band bar marches as this kind: the war-band glyph, dimmed. -->
+  <!-- A raid below the war-band bar marches as this kind. -->
   <LivingWorld.PartyKindDef>
     <defName>LW_RaidingParty</defName>
     <label>raiding party</label>
     <workerClass>LivingWorld.PartyWorker_WarBand</workerClass>
     <iconPath>LivingWorld/World/WarBand</iconPath>
-    <iconTint>0.62,0.62,0.62,1</iconTint>
     <ticksPerTile>2900</ticksPerTile>
     <expandingIconPriority>70</expandingIconPriority>
     <hostile>true</hostile>
@@ -40,7 +39,7 @@
     <labelReturning>{FACTION} raiding party (returning)</labelReturning>
   </LivingWorld.PartyKindDef>
   <!-- Raid survivors go home as this kind whatever they marched as: the marching kind is not saved, so the
-       return cannot recover it; the label claims no size, the war-band glyph at full brightness. -->
+       return cannot recover it; the label claims no size. -->
   <LivingWorld.PartyKindDef>
     <defName>LW_Raiders</defName>
     <label>raiders</label>
@@ -101,6 +100,27 @@
     <expandingIconPriority>58</expandingIconPriority>
     <labelOutbound>tribute of {ORIGIN}</labelOutbound>
     <labelReturning>tribute of {ORIGIN} (turned back)</labelReturning>
+  </LivingWorld.PartyKindDef>
+  <LivingWorld.PartyKindDef>
+    <defName>LW_Survivors</defName>
+    <label>survivors</label>
+    <workerClass>LivingWorld.PartyWorker_Survivors</workerClass>
+    <iconPath>LivingWorld/World/Refugees</iconPath>
+    <ticksPerTile>3300</ticksPerTile>
+    <expandingIconPriority>54</expandingIconPriority>
+    <labelOutbound>survivors of {ORIGIN}</labelOutbound>
+    <labelReturning>survivors of {ORIGIN} (returning)</labelReturning>
+  </LivingWorld.PartyKindDef>
+  <!-- Brings the heir of a ruling house to the colony, and fetches him after the season. -->
+  <LivingWorld.PartyKindDef>
+    <defName>LW_HeirRiders</defName>
+    <label>riders</label>
+    <workerClass>LivingWorld.PartyWorker_HeirRiders</workerClass>
+    <iconPath>LivingWorld/World/Visitors</iconPath>
+    <ticksPerTile>2900</ticksPerTile>
+    <expandingIconPriority>54</expandingIconPriority>
+    <labelOutbound>riders from {ORIGIN}</labelOutbound>
+    <labelReturning>riders going home to {ORIGIN}</labelReturning>
   </LivingWorld.PartyKindDef>
   <LivingWorld.PartyKindDef>
     <defName>LW_Settlers</defName>

@@ -346,10 +346,8 @@ internal static class AuditHChecks
             Stance(a, 40);
             comp.lastWarRequestTick = comp.lastTributeTick = Find.TickManager.TicksGame;
             Demands.AddWarRequest(a, town, 100, -1);
-            // Vanilla adjusts losses towards natural goodwill. Exercise the normal -5 input.
-            int expected = 40 + a.CalculateAdjustedGoodwillChange(Faction.OfPlayer, -5);
             Demands.DailyCheck(comp);
-            Check(a.PlayerGoodwill == expected, $"H4 ordinary expiry goodwill {a.PlayerGoodwill} expected {expected}");
+            Check(a.PlayerGoodwill == 40 && comp.warRequests.Count == 0, $"H4 an unanswered request cost goodwill: {a.PlayerGoodwill} of 40, {comp.warRequests.Count} left");
             count++;
 
             Stance(issuer, 0);
@@ -523,12 +521,11 @@ internal static class AuditHChecks
             string call = letters.OfType<ChoiceLetter>().Single().Text.Resolve().StripTags();
             Check(LivingWorldComponent.WorldObjectById(request.targetId) is Settlement asked && call.Contains($"Destroy their settlement {asked.Label} within 30 days")
                 && call.Contains($"{request.reward} silver") && request.deadlineTicks == now + 30 * GenDate.TicksPerDay, $"H6 war request differs from its text: {call}");
-            int cost = Announced(call);
-            int left = f.PlayerGoodwill + f.CalculateAdjustedGoodwillChange(Faction.OfPlayer, cost);
+            int left = f.PlayerGoodwill;
             comp.lastWarRequestTick = comp.lastTributeTick = now;
             request.deadlineTicks = now - 1;
             Demands.DailyCheck(comp);
-            Check(cost < 0 && comp.warRequests.Count == 0 && f.PlayerGoodwill == left, $"H6 war request ran out: goodwill {f.PlayerGoodwill}, its text says {left}");
+            Check(call.Contains("nothing is lost") && comp.warRequests.Count == 0 && f.PlayerGoodwill == left, $"H6 war request ran out: goodwill {f.PlayerGoodwill}, it was {left}: {call}");
         }
         finally
         {

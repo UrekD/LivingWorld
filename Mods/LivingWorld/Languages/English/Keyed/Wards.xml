@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- The heir of a ruling house lives with the colony for a season. {HEIR} is the short name, {HOUSE} the surname of the house, {SEAT} the town it rules from. -->
+  <LW_Ward_OfferLabel>House {HOUSE} asks a favour</LW_Ward_OfferLabel>
+  <!-- {LORD} "stellarch Theophas Choumnos of House Choumnos" or only "House Choumnos", {FULL} the heir's full name. -->
+  <LW_Ward_OfferText>{LORD} asks whether {FULL}, heir of the house, may live with you for a season.\n\n{HEIR} would be one of your colonists until riders from {SEAT} come to bring {HEIR} home. You decide what {HEIR} does, and whether {HEIR} fights.\n\nIf {HEIR} dies by your own hand, the house will hold it against you. Any other death will be mourned and not blamed on you.\n\nYou may send {HEIR} home early at no cost. No answer means no, and nothing is lost.</LW_Ward_OfferText>
+  <LW_Ward_Accept>Welcome {HEIR}</LW_Ward_Accept>
+  <LW_Ward_Decline>Not now</LW_Ward_Decline>
+
+  <LW_Ward_SetOut>{HEIR} of House {HOUSE} sets out from {SEAT} to live with you.</LW_Ward_SetOut>
+  <LW_Ward_TurnedBack>{HEIR} of House {HOUSE} has turned back and will not come.</LW_Ward_TurnedBack>
+  <LW_Ward_Arrived>{HEIR} of House {HOUSE} has arrived from {SEAT} and joins the colony for a season.</LW_Ward_Arrived>
+  <LW_Ward_Pawn>Heir of House {HOUSE}. Riders from {SEAT} will come for {HEIR}.</LW_Ward_Pawn>
+  <LW_Ward_HouseGone>House {HOUSE} has lost its seat. {HEIR} stays with you for good.</LW_Ward_HouseGone>
+
+  <!-- What becomes of {HEIR}. Lost: sold, banished, joined another people, or changed into something that is no longer a person. -->
+  <LW_Ward_Mourned>House {HOUSE} mourns {HEIR} and does not blame you.</LW_Ward_Mourned>
+  <LW_Ward_Lost>House {HOUSE} no longer counts on {HEIR} and looks to another heir. It does not blame you.</LW_Ward_Lost>
+  <LW_Ward_Taken>House {HOUSE} does not blame you for the loss of {HEIR}. Should {HEIR} come back to you, riders will still come.</LW_Ward_Taken>
+  <LW_Ward_Back>{HEIR} is back in {SEAT} with House {HOUSE}.</LW_Ward_Back>
+  <LW_Ward_Called>House {HOUSE} has lost its ruler, and {HEIR} is to follow. Riders from {SEAT} are on their way to bring {HEIR} home.</LW_Ward_Called>
+  <LW_Ward_Rules>{HEIR} is home in {SEAT} and now rules as head of House {HOUSE}.</LW_Ward_Rules>
+  <!-- A reason for a grudge: {0} the heir, {1} the house. -->
+  <LW_Grudge_KilledHeir>killed {0}, heir of House {1}</LW_Grudge_KilledHeir>
+
+  <LW_Ward_RidersOut>Riders from {SEAT} are on their way to bring {HEIR} home.</LW_Ward_RidersOut>
+  <!-- Also on the riders themselves and in the open matters. -->
+  <LW_Ward_Waiting>The riders from {SEAT} are waiting for {HEIR}.</LW_Ward_Waiting>
+  <LW_Ward_GaveUp>The riders from {SEAT} could not take {HEIR} along. They ride home and will come again.</LW_Ward_GaveUp>
+  <LW_Ward_Home>{HEIR} rides home to {SEAT}. House {HOUSE} leaves {SILVER} silver in thanks.</LW_Ward_Home>
+  <LW_Ward_HomeNoGift>{HEIR} rides home to {SEAT}. House {HOUSE} thanks you.</LW_Ward_HomeNoGift>
+  <!-- {HEIR} was your prisoner or slave. -->
+  <LW_Ward_HomeHeld>The riders take {HEIR} home to {SEAT}.</LW_Ward_HomeHeld>
+
+  <LW_Ward_Send>Send {HEIR} home</LW_Ward_Send>
+  <LW_Ward_SendDesc>Send {HEIR} home now. The house will not mind.</LW_Ward_SendDesc>
+  <LW_Ward_SendConfirm>{HEIR} will leave at once, with everything {HEIR} wears and carries. The house will not mind.\n\nSend {HEIR} home?</LW_Ward_SendConfirm>
+  <LW_Ward_SentHome>{HEIR} sets out for home in {SEAT}.</LW_Ward_SentHome>
+  <!-- Why {HEIR} cannot leave now. -->
+  <LW_Ward_NotHere>{HEIR} can only set out from your colony.</LW_Ward_NotHere>
+  <LW_Ward_NotFit>{HEIR} cannot travel now.</LW_Ward_NotFit>
+  <LW_Ward_Alone>{HEIR} is your last colonist and cannot leave.</LW_Ward_Alone>
+  <LW_Ward_Danger>{HEIR} cannot leave while there are enemies at the colony.</LW_Ward_Danger>
+  <LW_Ward_NoWay>There is no way home for {HEIR} now.</LW_Ward_NoWay>
+
+  <!-- On the group on the world map, and in the open matters. -->
+  <LW_Ward_DoorComing>{HEIR} of House {HOUSE} waits nearby until it is safe to come in.</LW_Ward_DoorComing>
+  <LW_Ward_RoadComing>With {HEIR}, heir of House {HOUSE}, on the way to you.</LW_Ward_RoadComing>
+  <LW_Ward_RoadFetch>On the way to bring {HEIR} home.</LW_Ward_RoadFetch>
+  <LW_Ward_RoadHome>On the way home to {SEAT} with {HEIR}.</LW_Ward_RoadHome>
+</LanguageData>

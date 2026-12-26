@@ -108,12 +108,14 @@ internal static class AuditXChecks
         var ab = f.RelationWith(g);
         var ba = g.RelationWith(f);
         var old = (ab.baseGoodwill, ba.baseGoodwill, c.npcVisits, c.npcVisitChronicleCount, c.npcVisitChronicleQuarter, NpcVisits.StatGoodwillAsked);
+        float nextStopChance = Tuning.T.nextStopChance;
         var carry = Traverse.Create(typeof(Diplomacy)).Field("driftCarry").GetValue<Dictionary<long, float>>();
         long key = Diplomacy.Key(f.loadID, g.loadID);
         bool had = carry.TryGetValue(key, out float value);
         var owner = AccessTools.Field(typeof(WorldObject), "factionInt");
         try
         {
+            Tuning.T.nextStopChance = 0;
             ab.baseGoodwill = ba.baseGoodwill = 25;
             carry[key] = 0;
             c.npcVisits = new();
@@ -144,6 +146,7 @@ internal static class AuditXChecks
         }
         finally
         {
+            Tuning.T.nextStopChance = nextStopChance;
             (ab.baseGoodwill, ba.baseGoodwill, c.npcVisits, c.npcVisitChronicleCount, c.npcVisitChronicleQuarter, NpcVisits.StatGoodwillAsked) = old;
             if (had) carry[key] = value;
             else carry.Remove(key);

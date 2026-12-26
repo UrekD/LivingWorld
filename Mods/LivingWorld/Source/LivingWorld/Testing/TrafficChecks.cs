@@ -89,8 +89,10 @@ internal static class TrafficChecks
         return $"traffic level={s.worldTraffic} npcVisitors={s.npcVisitors} live={WorldParty.All.Count} peak={livePeak} cap={s.maxParties} merchants={Live(LWPartyDefOf.LW_Merchants)} warbands={Live(LWPartyDefOf.LW_WarBand)} raidParties={Live(LWPartyDefOf.LW_RaidingParty)} " +
                $"envoys={Live(LWPartyDefOf.LW_Envoy)} settlers={Live(LWPartyDefOf.LW_Settlers)} tribute={Live(LWPartyDefOf.LW_Tribute)} visitorsNpc={npc} visitorsPlayer={visitors - npc} " +
                $"launched{{merchants={Launched(LWPartyDefOf.LW_Merchants)} warbands={Launched(LWPartyDefOf.LW_WarBand)} raidParties={Launched(LWPartyDefOf.LW_RaidingParty)} envoys={Launched(LWPartyDefOf.LW_Envoy)} settlers={Launched(LWPartyDefOf.LW_Settlers)} " +
-               $"tribute={Launched(LWPartyDefOf.LW_Tribute)} visitors={Launched(LWPartyDefOf.LW_Visitors)} npcVisits={NpcVisits.StatLaunched}}} visitRolls={NpcVisits.StatRolls} visitNoDest={NpcVisits.StatNoDestination}(self/inactive={NpcVisits.StatRejectedNear} notFriendly={NpcVisits.StatRejectedFriend} pairFull={NpcVisits.StatRejectedFull} unreachable={NpcVisits.StatRejectedReach}) arrivedNpc={NpcVisits.StatArrived} counted={NpcVisits.StatCounted} " +
-               $"chronicled={NpcVisits.StatChronicled} merchantsSent={Trade.StatLaunched} skippedFull={Trade.StatSkippedFull} pathStops={WorldParty.StatPathBudgetStops} pathQueuePeak={WorldParty.StatPathQueuePeak} " +
+               $"tribute={Launched(LWPartyDefOf.LW_Tribute)} visitors={Launched(LWPartyDefOf.LW_Visitors)} npcVisits={NpcVisits.StatLaunched}}} visitRolls={NpcVisits.StatRolls} visitNoDest={NpcVisits.StatNoDestination}(self/inactive={NpcVisits.StatRejectedNear} notFriendly={NpcVisits.StatRejectedFriend} pairFull={NpcVisits.StatRejectedFull} unreachable={NpcVisits.StatRejectedReach}) " +
+               $"stopColony={NextStop.StatColonyPicked}/{NextStop.StatColonyTries} stopTries={NextStop.StatTries} stopPicked={NextStop.StatPicked} stopNear={NextStop.StatInRange} " +
+               $"stopRejected(inactive={NextStop.StatRejectedInactive} ownHome={NextStop.StatRejectedOwnHome} cameFrom={NextStop.StatRejectedCameFrom} notFriendly={NextStop.StatRejectedFriend} pairFull={NextStop.StatRejectedFull} protected={NextStop.StatRejectedProtected} unreachable={NextStop.StatRejectedReach} tooFar={NextStop.StatRejectedFar}) " +
+               $"arrivedNpc={NpcVisits.StatArrived} counted={NpcVisits.StatCounted} chronicled={NpcVisits.StatChronicled} merchantsSent={Trade.StatLaunched} skippedFull={Trade.StatSkippedFull} pathStops={WorldParty.StatPathBudgetStops} pathQueuePeak={WorldParty.StatPathQueuePeak} " +
                $"pathMsPeak={WorldParty.StatPathMsPeak:F2} treasuryAvg={treasury:F0} roadTraffic={roadTraffic:F0} towns={comp.activeSettlements.Count} wars={wars} alliances={alliances} goodwillMean={goodwill:F2}(start {goodwillBase:F2}) tradeDrift={tradeDrift:F4} tickMs={tickMs:F3} tradeMs={comp.LastTradeSectionMs:F2} dailyMs={comp.lastDailyMs:F2}";
     }
 
@@ -142,11 +144,14 @@ internal static class TrafficChecks
         private readonly LivingWorldSettings s = LivingWorldMod.Stored;
         private readonly (bool parties, bool economy, bool visitors, WorldTraffic level, int cap, bool roads) saved;
         private readonly (float chance, int factionCap, float goodwill, int pairCap, int chronicleCap) tuning;
+        private readonly float nextStopChance;
 
         internal Pins(WorldTraffic level)
         {
             saved = (s.worldParties, s.simulateEconomy, s.npcVisitors, s.worldTraffic, s.maxParties, s.roads);
             LivingWorldTuningDef t = Tuning.T;
+            nextStopChance = t.nextStopChance;
+            t.nextStopChance = 0f;
             tuning = (t.npcVisitorChance, t.npcVisitorFactionCap, t.npcVisitorGoodwill, t.npcVisitorPairCap, t.npcVisitorChronicleCap);
             (s.worldParties, s.simulateEconomy, s.npcVisitors, s.worldTraffic, s.maxParties, s.roads) = (true, true, true, level, 300, true);
         }
@@ -157,6 +162,7 @@ internal static class TrafficChecks
         {
             (s.worldParties, s.simulateEconomy, s.npcVisitors, s.worldTraffic, s.maxParties, s.roads) = saved;
             LivingWorldTuningDef t = Tuning.T;
+            t.nextStopChance = nextStopChance;
             (t.npcVisitorChance, t.npcVisitorFactionCap, t.npcVisitorGoodwill, t.npcVisitorPairCap, t.npcVisitorChronicleCap) = tuning;
         }
     }

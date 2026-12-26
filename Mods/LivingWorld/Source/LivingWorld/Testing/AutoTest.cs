@@ -456,7 +456,11 @@ namespace LivingWorld.Testing
                     || focus == "audit-debug" && saves.Length != 0);
             bool oldCourier = Plan == "courier" && GenCommandLine.TryGetCommandLineArg("livingworld-courier", out string which) && which == "c09:old";
             bool historyLoad = Plan == "history-start" && saves.Length != 0;
-            if (movementTour || oldCourier || historyLoad || Plan is "upgrade" or "splits-legacy" or "splits-removal")
+            bool roundsLoad = Plan == "rounds" && saves.Length != 0;
+            bool survivorsLoad = Plan == "survivors" && saves.Length != 0;
+            bool mournersLoad = Plan == "mourners" && saves.Length != 0;
+            if (movementTour || oldCourier || historyLoad || roundsLoad || survivorsLoad || mournersLoad
+                || Plan is "upgrade" or "splits-legacy" or "splits-removal")
             {
                 if (saves.Length != 1 || string.IsNullOrWhiteSpace(saves[0])
                     || historyLoad && (saves[0].Equals(SaveName, StringComparison.OrdinalIgnoreCase) ||
@@ -814,6 +818,7 @@ namespace LivingWorld.Testing
         {
             // Vanilla's quick test setup with a fixed seed and a small map; the scene change runs InitNewGame.
             Current.ProgramState = ProgramState.Entry;
+            if (Testing.BalanceCounters.On) Testing.BalanceCounters.ResetStatics();
             if (Plan == "history-start") HistoryLimitChecks.PrepareStart();
             Game.ClearCaches();
             // Seeded: the Game's UniqueIDsManager starts the thing-id counter at Rand.Range(0, 1000) from the clock-seeded stream, so every
@@ -1126,13 +1131,15 @@ namespace LivingWorld.Testing
                 }
                 int elapsed = tm.TicksGame - startTick;
                 bool courierSave = Plan == "courier" && CourierChecks.Step(elapsed);
-                if (Plan == "courier" && CourierChecks.Failed)
+                bool mournerSave = Plan == "mourners" && MournerChecks.Step(elapsed);
+                if (Plan == "courier" && CourierChecks.Failed || Plan == "mourners" && MournerChecks.Failed)
                 {
                     // A broken fixture can still have a fault armed. Never serialize it.
                     Evaluate();
                     return;
                 }
-                if (!reloaded && (courierSave || elapsed >= days * GenDate.TicksPerDay / 2))
+                // The mourners plan saves twice: on the road and at the grave.
+                if (mournerSave || !reloaded && (courierSave || elapsed >= days * GenDate.TicksPerDay / 2))
                 {
                     SaveAndReload();
                     return;
@@ -1286,6 +1293,7 @@ namespace LivingWorld.Testing
 
         private static void Finish(bool pass, string summary)
         {
+            if (Testing.BalanceCounters.On) Testing.BalanceCounters.LogTest();
             phase = Phase.Done;
             if (Plan == "history-start") HistoryLimitChecks.RestoreStart();
             if (Plan == "normal") BridgeChecks.EndNormalRaidTracking(finished: true);

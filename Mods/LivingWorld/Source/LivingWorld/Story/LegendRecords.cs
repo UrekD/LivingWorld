@@ -146,13 +146,14 @@ namespace LivingWorld
             };
             r.SetDate(SimClock.TicksAbs);
             comp.legends.Add(r);
-            if (comp.legends.Count > Tuning.T.maxLegendRecords) Cull(comp.legends, Tuning.T.maxLegendRecords);
+            if (comp.legends.Count > Tuning.T.maxLegendRecords) Cull(comp.legends, Tuning.T.maxLegendRecords, comp.lw_ruinExpeditions, kind == LegendKind.Ruin ? r.id : -1);
             return r;
         }
 
         /// <summary>Brings the list down to 95% of the cap: records no other record names first, then the lowest weight, then
-        /// the oldest, ties by id (a record a living record names stays while anything else can be dropped).</summary>
-        internal static void Cull(List<LegendRecord> legends, int cap)
+        /// the oldest, ties by id (a record a living record names stays while anything else can be dropped, and so does the one a ruin
+        /// has its name from: without it the ruin cannot be explored).</summary>
+        internal static void Cull(List<LegendRecord> legends, int cap, List<RuinExpedition> ruins = null, int newRuin = -1)
         {
             int target = Math.Max(1, cap - cap / 20);
             int drop = legends.Count - target;
@@ -160,7 +161,13 @@ namespace LivingWorld
             var referenced = new HashSet<int>();
             foreach (LegendRecord r in legends)
                 if (r.causeId >= 0) referenced.Add(r.causeId);
-            var order = new List<LegendRecord>(legends);
+            // The new ruin is registered immediately after Add returns. Its identity and
+            // those of existing sites must survive even when every other record is cited.
+            var sites = new HashSet<int> { newRuin };
+            if (ruins != null)
+                foreach (RuinExpedition ruin in ruins)
+                    if (ruin != null) sites.Add(ruin.legendId);
+            var order = legends.FindAll(r => !sites.Contains(r.id));
             order.Sort((x, y) =>
             {
                 int c = referenced.Contains(x.id).CompareTo(referenced.Contains(y.id));
@@ -170,7 +177,7 @@ namespace LivingWorld
                 return c != 0 ? c : x.id.CompareTo(y.id);
             });
             var gone = new HashSet<int>();
-            for (int i = 0; i < drop; i++) gone.Add(order[i].id);
+            for (int i = 0; i < drop && i < order.Count; i++) gone.Add(order[i].id);
             legends.RemoveAll(r => gone.Contains(r.id));
         }
 

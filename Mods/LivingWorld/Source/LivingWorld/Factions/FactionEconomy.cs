@@ -19,6 +19,18 @@ namespace LivingWorld
             int n = fs.settlements.Count;
             if (n > 3) upkeep *= 1f + 0.08f * (n - 3);
             fs.treasury = Mathf.Max(0f, fs.treasury + (income - upkeep) * pace);
+            if (Testing.BalanceCounters.On)
+            {
+                Testing.BalanceCounters.Silver("taxes", income * pace);
+                Testing.BalanceCounters.Silver("garrison_upkeep", -upkeep * pace);
+            }
+            if (t.courtSpendRate > 0f && !Tuning.Inert && !fs.faction.IsPlayer && fs.treasury > t.courtSpendFree)
+            {
+                // The silver goes nowhere: it is spent at court.
+                float courtSpend = (fs.treasury - t.courtSpendFree) * t.courtSpendRate * pace;
+                fs.treasury = Mathf.Max(0f, fs.treasury - courtSpend);
+                if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("court", -courtSpend);
+            }
             bool atWar = LivingWorldComponent.Instance.AtWar(fs);
             // Raiders who are at war with everyone forever don't tire of it.
             float maxWeariness = fs.faction.def.permanentEnemy ? 0.3f : 1f;

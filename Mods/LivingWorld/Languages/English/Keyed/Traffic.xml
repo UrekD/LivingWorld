@@ -11,4 +11,6 @@
   <LW_Settings_NpcVisitors>Towns send travellers to each other</LW_Settings_NpcVisitors>
   <LW_Settings_NpcVisitorsDesc>Friendly towns send small groups of travellers and pilgrims to one another. They are seen on the world map and only nudge goodwill a little.</LW_Settings_NpcVisitorsDesc>
   <LW_Party_Visiting>Visiting {0}</LW_Party_Visiting>
+  <LW_Party_StopOnWay>It goes on to {0} before it goes home.</LW_Party_StopOnWay>
+  <LW_Party_StopSuffix> (on to {0} first)</LW_Party_StopSuffix>
 </LanguageData>

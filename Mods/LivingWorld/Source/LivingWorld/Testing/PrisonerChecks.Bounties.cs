@@ -847,6 +847,18 @@ namespace LivingWorld.Testing
             x.f.leader = w.pawn;
             BExpect("b8", !Offered(w, null), "the faction's leader");
             x.f.leader = x.fLeader;
+            Figure present = BW(x, x.t);
+            BSpawn(x, present.pawn);
+            BExpect("b8", !Offered(present, null), "a figure standing on the colony map was offered");
+            HashSet<Letter> beforePresent = new HashSet<Letter>(Find.LetterStack.LettersListForReading);
+            Bounty presentBounty = Bounties.Post(present, x.p, 50);
+            Letter presentLetter = Find.LetterStack.LettersListForReading.FirstOrDefault(l => !beforePresent.Contains(l));
+            string presentText = (presentLetter as ChoiceLetter)?.Text.ToString() ?? "";
+            BExpect("b8", presentText.Contains("is not out with a war band") && !presentText.Contains(" is at "),
+                $"a spawned figure was described as at home: {presentText}");
+            comp.bounties.Remove(presentBounty);
+            x.ps.treasury += presentBounty.reward;
+            foreach (Letter l in Find.LetterStack.LettersListForReading.Where(l => !beforePresent.Contains(l)).ToList()) Find.LetterStack.RemoveLetter(l);
             Bounty open = BPost(x, w);
             BExpect("b8", !Offered(w, null), "a target with a bounty open");
             comp.bounties.Remove(open);

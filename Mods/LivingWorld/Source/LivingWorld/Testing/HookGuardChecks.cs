@@ -195,6 +195,7 @@ namespace LivingWorld.Testing
             LivingWorldSettings settings = LivingWorldMod.Stored;
             var old = (Bridge.Scope, settings.worldParties, settings.raidsAsWarBands, settings.maxParties, Bridge.StatReturns, Bridge.ObserveVisitReturn);
             var made = new List<Pawn>();
+            var raidLords = new List<Lord>();
             var returned = new List<WorldParty>();
             (Lord lord, IncidentContext ctx) Raiders()
             {
@@ -255,6 +256,27 @@ namespace LivingWorld.Testing
                     HookGuard.Tick(comp, 1);
                     expect(ctx.pawnsExited == 0 && HookGuard.Repairs == before, $"raiders who vanished were taken for {ctx.pawnsExited} exits, {HookGuard.Repairs - before} repairs (want 0)");
                 });
+
+                // A raid's own worker calls the witness after MakeNewLord has returned, never on a tick.
+                Bridge.Scope = Scope(settles: false);
+                int raidBefore = HookGuard.Repairs;
+                int lordsBefore = HookGuard.BeforeRaid(home);
+                WithHookOff(HookGuard.RaidLord, () =>
+                {
+                    raidLords.Add(Raiders().lord);
+                    expect(Bridge.Scope.raidLords.Count == 0, "without the hook the raid lord was still observed (the setup)");
+                    HookGuard.AfterRaid(home, lordsBefore);
+                    expect(HookGuard.Repairs == raidBefore + 1 && On(HookGuard.RaidLord), $"the missing MakeNewLord hook gave {HookGuard.Repairs - raidBefore} repairs (want 1) or is not back");
+                });
+                Bridge.Scope = Scope(settles: false);
+                raidBefore = HookGuard.Repairs;
+                lordsBefore = HookGuard.BeforeRaid(home);
+                var (heardLord, heardContext) = Raiders();
+                raidLords.Add(heardLord);
+                expect(heardContext != null && Bridge.Scope.raidLords.Count == 1, "the working raid hook did not attribute the lord (the setup)");
+                HookGuard.AfterRaid(home, lordsBefore);
+                HookGuard.AfterRaid(home, home.lordManager.lords.Count); // no new lord: proves nothing
+                expect(HookGuard.Repairs == raidBefore && HookGuard.LordMadeHeard, $"a raid lord heard by the hook caused {HookGuard.Repairs - raidBefore} repairs (want 0)");
             }
             catch (Exception e)
             {
@@ -265,6 +287,8 @@ namespace LivingWorld.Testing
                 (Bridge.Scope, settings.worldParties, settings.raidsAsWarBands, settings.maxParties, Bridge.StatReturns, Bridge.ObserveVisitReturn) = old;
                 foreach (WorldParty party in returned)
                     if (!party.Destroyed) party.Disband();
+                foreach (Lord lord in raidLords)
+                    if (home.lordManager.lords.Contains(lord)) home.lordManager.RemoveLord(lord);
                 foreach (Pawn p in made)
                 {
                     if (p.Spawned) p.Destroy();

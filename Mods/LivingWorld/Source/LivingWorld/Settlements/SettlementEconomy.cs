@@ -124,6 +124,8 @@ namespace LivingWorld
             if (includePay && fs != null && fs.treasury <= 1f) mil *= 0.6f;
             // A held town's faction pays for only part of its defenders when the colony presses it for tribute.
             if (includePay) mil *= Tributaries.GarrisonFunding(s);
+            // Addicts stand no guard. Left out with the pay, so an attacker finds the gap on the town's map.
+            if (includePay) mil *= DrugTrade.GarrisonFactor(s);
             return s.population * s.Tier.garrisonPerCapita * mil;
         }
 
@@ -136,8 +138,11 @@ namespace LivingWorld
         /// (Ideology) term, never their sum: a freshly conquered town of another faith is no angrier than any occupied town. The faith term is 0 when inert,
         /// so the resentment is then the occupation alone.
         /// </summary>
-        internal static float UnrestTarget(float hungerShare, bool atWar, float prosperity, float occupation, float faithTerm, float tributaryTerm = 0f) =>
-            Mathf.Clamp01(0.6f * hungerShare + (atWar ? 0.1f : 0f) + (0.5f - prosperity) * 0.3f + Mathf.Max(occupation, faithTerm) + tributaryTerm);
+        internal static float UnrestTarget(float hungerShare, bool atWar, float prosperity, float occupation, float faithTerm, float tributaryTerm = 0f, float drugTerm = 0f) =>
+            Mathf.Clamp01(0.6f * hungerShare + (atWar ? 0.1f : 0f) + (0.5f - prosperity) * 0.3f + Mathf.Max(occupation, faithTerm) + tributaryTerm + drugTerm);
+
+        /// <summary>Food output after the town tile's Biotech-gated pollution.</summary>
+        internal static float FoodOutput(CompSettlementLife s, float output) => output * Pollution.FoodFactor(s);
 
         /// <summary>One day of life. Returns the tier change (+1 grew, -1 shrank, 0 none) for the chronicle.</summary>
         public static int DailyStep(CompSettlementLife s, FactionState fs, float pace, bool atWar)
@@ -148,15 +153,18 @@ namespace LivingWorld
             float hungerShare = 0f;
             float growth = fs?.TraitFactor(x => x.growth) ?? 1f;
             float efficiency = 0.88f + 0.3f * s.prosperity - 0.2f * s.unrest;
+            float healers = efficiency; // medicine is made as without addicts: an epidemic must not raise the price of its own cure
+            efficiency *= DrugTrade.WorkFactor(s);
             float crowding = 0.5f - pop / Mathf.Max(1f, s.populationCapacity);
             if (s.producedDaily == null || s.producedDaily.Length != Commodities.Count) s.producedDaily = new float[Commodities.Count];
             Twelfth now = s.TwelfthNow;
             foreach (CommodityDef c in Commodities.All)
             {
                 int i = c.index;
-                float prod = s.productionPerCapita[i] * pop * efficiency * Mathf.Max(0.2f, 1f + c.crowdingSensitivity * crowding) * s.SeasonFactor(c, now);
+                float prod = s.productionPerCapita[i] * pop * (c == LWDefOf.LW_Medicine ? healers : efficiency) * Mathf.Max(0.2f, 1f + c.crowdingSensitivity * crowding) * s.SeasonFactor(c, now);
+                if (c == LWDefOf.LW_Food) prod = FoodOutput(s, prod);
                 s.producedDaily[i] = prod;
-                float cons = s.consumptionPerCapita[i] * pop * (atWar ? c.warDemandFactor : 1f);
+                float cons = s.consumptionPerCapita[i] * pop * (atWar ? c.warDemandFactor : 1f) + DrugTrade.Demand(s, c);
                 float st = s.stock[i] + (prod - cons) * pace;
                 if (st < 0f)
                 {
@@ -175,6 +183,7 @@ namespace LivingWorld
             float foodSec = Mathf.Clamp01(s.Stock(LWDefOf.LW_Food) / s.TargetStock(LWDefOf.LW_Food));
             float trade = Mathf.Clamp01(s.recentTrade / Mathf.Max(1f, pop * 0.5f));
             float target = 0.38f + 0.32f * foodSec + 0.25f * trade - (atWar ? 0.15f : 0f) - 0.25f * s.unrest - 0.4f * hungerShare;
+            target -= DrugTrade.ProsperityLoss(s);
             s.prosperity = Mathf.Clamp01(Mathf.MoveTowards(s.prosperity, Mathf.Clamp01(target), t.prosperityDriftPerDay * pace));
             s.recentTrade *= Mathf.Pow(0.9f, pace);
             if (s.importsDaily != null)
@@ -186,7 +195,8 @@ namespace LivingWorld
             // instead of growing to the edge where every winter starves them.
             CommodityDef food = LWDefOf.LW_Food;
             float foodCons = s.consumptionPerCapita[food.index] * pop;
-            float foodYear = s.productionPerCapita[food.index] * pop * efficiency * Mathf.Max(0.2f, 1f + food.crowdingSensitivity * crowding);
+            float foodYear = FoodOutput(s, s.productionPerCapita[food.index] * pop * efficiency
+                * Mathf.Max(0.2f, 1f + food.crowdingSensitivity * crowding));
             // Food brought in by merchants (and the colony's aid) counts: a town others keep fed can grow.
             if (s.importsDaily != null && food.index < s.importsDaily.Length) foodYear += s.importsDaily[food.index];
             float fed = foodCons <= 0f ? 1f : Mathf.Clamp01((foodYear / foodCons - 1f) / 0.1f) * Mathf.Clamp01(foodSec * 1.5f);
@@ -200,8 +210,9 @@ namespace LivingWorld
             // Unrest: famine and war raise it, prosperity calms it.
             // Occupied towns resent their new masters for years.
             float occupation = s.Occupied && (long)SimClock.Now - s.occupiedSinceTicks < GenDate.TicksPerYear * 3 ? 0.45f : 0f;
-            float unrestTarget = UnrestTarget(hungerShare, atWar, s.prosperity, occupation, Faiths.UnrestTerm(s), Tributaries.UnrestTerm(s));
+            float unrestTarget = UnrestTarget(hungerShare, atWar, s.prosperity, occupation, Faiths.UnrestTerm(s), Tributaries.UnrestTerm(s), DrugTrade.UnrestTerm(s));
             if (!Tuning.Inert) unrestTarget = Mathf.Clamp01(unrestTarget + Expansion.Overstretch(fs));
+            unrestTarget = Mathf.Clamp01(unrestTarget + Rising.UnrestTerm(s));
             if (s.originalFactionId < 0) s.originalFactionId = s.Settlement.Faction?.loadID ?? -1;
             s.unrest = Mathf.Clamp01(Mathf.MoveTowards(s.unrest, unrestTarget, 0.02f * pace));
             // Garrison recovers toward its target (recruiting), or shrinks if over it.

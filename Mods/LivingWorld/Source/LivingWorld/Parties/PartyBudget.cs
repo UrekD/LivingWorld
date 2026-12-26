@@ -35,6 +35,8 @@ namespace LivingWorld
             Check(LWPartyDefOf.LW_Raiders, nameof(LWPartyDefOf.LW_Raiders));
             Check(LWPartyDefOf.LW_KinCollection, nameof(LWPartyDefOf.LW_KinCollection));
             Check(LWPartyDefOf.LW_Visitors, nameof(LWPartyDefOf.LW_Visitors));
+            Check(LWPartyDefOf.LW_Survivors, nameof(LWPartyDefOf.LW_Survivors));
+            Check(LWPartyDefOf.LW_HeirRiders, nameof(LWPartyDefOf.LW_HeirRiders));
             Check(LWPartyDefOf.LW_Envoy, nameof(LWPartyDefOf.LW_Envoy));
             Check(LWPartyDefOf.LW_Settlers, nameof(LWPartyDefOf.LW_Settlers));
             Check(LWPartyDefOf.LW_Tribute, nameof(LWPartyDefOf.LW_Tribute));

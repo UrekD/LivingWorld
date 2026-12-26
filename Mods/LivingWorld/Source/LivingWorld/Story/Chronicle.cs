@@ -107,6 +107,10 @@ namespace LivingWorld
         internal int followScannedId, followDay = -1, followLettersToday;
         /// <summary>Counts every change of the entries (record, prune, rollback): pages rebuild when it moves; not saved.</summary>
         internal int Revision;
+        // Derived cache, not saved: list identity, count and revision are the cheap validity check.
+        private int renownScore;
+        private int renownEntryCount = -1, renownRevision = -1;
+        private List<ChronicleEntry> renownEntries;
         /// <summary>Not saved: a prune that left its class over the cap (protected ones) waits until the class passes the count.</summary>
         internal int minorRetryAbove, majorRetryAbove;
         private bool forceDigest;
@@ -170,6 +174,7 @@ namespace LivingWorld
             e.id = owner.NextId();
             entries.Add(e);
             Revision++;
+            RenownRecorded(e);
             if (history) WorldHistory.ReplayRecord(e);
             if (history) followScannedId = e.id; // the past is never scanned for follow letters
             if (def.importance == ChronicleImportance.Minor)
@@ -443,6 +448,12 @@ namespace LivingWorld
                 foreach (int deed in f.deeds) ids.Add(deed);
             foreach (War w in comp.wars)
                 if (w.chronicleId >= 0) ids.Add(w.chronicleId);
+            if (comp.lw_armsDeals != null)
+                foreach (ArmsPairLedger d in comp.lw_armsDeals)
+                {
+                    if (d == null) continue;
+                    if (d.chronicleId >= 0) ids.Add(d.chronicleId);
+                }
             foreach (TributaryRecord r in comp.tributaries)
                 if (r.chronicleId >= 0) ids.Add(r.chronicleId);
             foreach (PendingRevenge r in comp.revenge)
@@ -491,6 +502,37 @@ namespace LivingWorld
             foreach (ChronicleEntry e in entries)
                 if (e.def.importance == ChronicleImportance.Minor) minorCount++;
                 else MajorCount++;
+        }
+
+        internal int RenownScore()
+        {
+            if (renownEntryCount != entries.Count || renownRevision != Revision || renownEntries != entries)
+                RecountRenown();
+            return renownScore;
+        }
+
+        private static int RenownWeight(ChronicleEntry e) => e.def.importance == ChronicleImportance.Major ? 3
+            : e.def.importance == ChronicleImportance.Notable ? 2 : 1;
+
+        private void RecountRenown()
+        {
+            renownScore = 0;
+            foreach (ChronicleEntry e in entries)
+                if (e.involvesPlayer) renownScore += RenownWeight(e);
+            renownEntryCount = entries.Count;
+            renownRevision = Revision;
+            renownEntries = entries;
+        }
+
+        private void RenownRecorded(ChronicleEntry e)
+        {
+            if (renownEntryCount == entries.Count - 1 && renownRevision == Revision - 1 && renownEntries == entries)
+            {
+                if (e.involvesPlayer) renownScore += RenownWeight(e);
+                renownEntryCount = entries.Count;
+                renownRevision = Revision;
+            }
+            else RecountRenown();
         }
 
         /// <summary>Takes back every entry recorded after <paramref name="lastId"/> (tests that write history the world must not

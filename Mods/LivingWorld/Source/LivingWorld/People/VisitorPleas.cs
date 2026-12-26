@@ -41,7 +41,7 @@ namespace LivingWorld
                 // Priced from the meals' base value (the cheapest kind the colony has), above the market.
                 float price = meals.Min(t => t.def.BaseMarketValue) * Meals * PriceFactor;
                 if (Testing.AutoTest.Active) LWLog.Message("[pleas] colony meals: " + string.Join(", ", meals.Select(t => $"{t.def.defName}x{t.stackCount}@{t.def.BaseMarketValue:F1}")));
-                Send(PleaKind.BuyFood, lord, ctx, null, Mathf.RoundToInt(price / 5f) * 5);
+                Send(PleaKind.BuyFood, lord, ctx, null, Commissions.RoundPrice(price));
             }
             else if (story == HomeStory.War)
             {
@@ -61,7 +61,7 @@ namespace LivingWorld
         /// <summary>Tests: every eligible group asks.</summary>
         public static bool TestAlways;
 
-        private static List<Thing> ColonyMeals(Map map)
+        internal static List<Thing> ColonyMeals(Map map)
         {
             var list = new List<Thing>();
             foreach (Thing t in map.listerThings.ThingsInGroup(ThingRequestGroup.FoodSourceNotPlantOrTree))

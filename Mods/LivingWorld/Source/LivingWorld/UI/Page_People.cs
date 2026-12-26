@@ -9,12 +9,15 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>Notable people, their deeds and invitations to known parents.</summary>
-    public class Page_People : ChroniclePage
+    public partial class Page_People : ChroniclePage
     {
         private const float RowHeight = 64f, ActionBand = 24f, AcquaintanceBand = 22f, InviteColumn = 152f, NarrowWidth = 780f;
         private const float HeaderHeight = 48f, StatusBand = 22f, CompactHeaderWidth = 638f, DeedHeight = 52f;
         private Vector2 scroll;
         private int scrollToFigure = -1;
+        /// <summary>The person the last link led to, marked in both lists until the page is opened anew; and one without a row in the
+        /// group, whom the main list takes in for as long.</summary>
+        private int markedFigure = -1, strayFigure = -1;
 
         internal readonly record struct PersonRow(Figure Figure, Rect Bounds, (string summary, string full) Acquaintances, string VisitHistory)
         {
@@ -39,7 +42,15 @@ namespace LivingWorld
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(description, () => Invitations.Invite(figureId)));
         }
 
-        internal void ScrollToFigure(int figureId) => scrollToFigure = figureId;
+        internal void ScrollToFigure(int figureId)
+        {
+            scrollToFigure = markedFigure = figureId;
+            strayFigure = -1;
+        }
+
+        public override void OnOpen() => markedFigure = strayFigure = -1;
+
+        private bool InMainList(LivingWorldComponent comp, Figure f) => f.id == strayFigure || !Figures.UnmetHeir(comp, f);
 
         internal static (Rect action, Rect pin, Rect jump) InviteHitRects(Rect row, float contentWidth)
         {
@@ -80,32 +91,45 @@ namespace LivingWorld
         public override void Draw(Rect rect)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp.figures.Count == 0)
+            List<RulerRow> rulers = ShownRulers(comp);
+            float groupWidth = Mathf.Max(1f, rect.width - 16f);
+            FollowLinkToGroup(comp, rulers, groupWidth);
+            List<Figure> people = comp.figures.FindAll(f => InMainList(comp, f));
+            // With nobody in the main list the open group takes the room under the hint.
+            float rulerHeight = RulersHeight(rulers, groupWidth, people.Count > 0 ? 0f : rect.height - HintHeight - RulerHeaderHeight);
+            Rect peopleRect = rect;
+            if (rulerHeight > 0f) peopleRect.height = Mathf.Max(1f, rect.height - rulerHeight - 6f);
+            if (people.Count == 0)
             {
-                Widgets.Label(rect, "LW_People_EmptyHint".Translate());
-                return;
+                scrollToFigure = -1;
+                Widgets.Label(peopleRect, "LW_People_EmptyHint".Translate());
             }
-            var (view, rows) = Layout(rect, comp);
-            bool narrow = view.width < NarrowWidth;
-            bool traceRepaint = Testing.UiTour.ExpectsTraceRepaint(this);
-            InviteReadSnapshot snapshot = null;
-            int now = Find.TickManager.TicksGame;
-            Widgets.BeginScrollView(rect, ref scroll, view);
-            foreach (PersonRow row in rows)
+            else
             {
-                bool kin = row.Figure.role == FigureRole.Kin;
-                bool fullyVisible = traceRepaint && row.Bounds.yMin >= scroll.y && row.Bounds.yMax <= scroll.y + rect.height;
-                DrawFigure(comp, row, view.width, narrow && kin, fullyVisible);
-                if (!kin) continue;
-                snapshot ??= InviteReadSnapshot.Capture(comp);
-                DrawInvite(row.Figure, row.Bounds, view.width, narrow, snapshot, now);
+                var (view, rows) = Layout(peopleRect, comp, people);
+                bool narrow = view.width < NarrowWidth;
+                bool traceRepaint = Testing.UiTour.ExpectsTraceRepaint(this);
+                InviteReadSnapshot snapshot = null;
+                int now = Find.TickManager.TicksGame;
+                Widgets.BeginScrollView(peopleRect, ref scroll, view);
+                foreach (PersonRow row in rows)
+                {
+                    bool kin = row.Figure.role == FigureRole.Kin;
+                    bool fullyVisible = traceRepaint && row.Bounds.yMin >= scroll.y && row.Bounds.yMax <= scroll.y + peopleRect.height;
+                    DrawFigure(comp, row, view.width, narrow && kin, fullyVisible);
+                    if (!kin) continue;
+                    snapshot ??= InviteReadSnapshot.Capture(comp);
+                    DrawInvite(row.Figure, row.Bounds, view.width, narrow, snapshot, now);
+                }
+                Widgets.EndScrollView();
             }
-            Widgets.EndScrollView();
+            if (rulers.Count > 0)
+                DrawRulers(new Rect(rect.x, peopleRect.yMax + 6f, rect.width, rulerHeight), rulers);
         }
 
-        internal (Rect view, IEnumerable<PersonRow> rows) Layout(Rect rect, LivingWorldComponent comp)
+        internal (Rect view, IEnumerable<PersonRow> rows) Layout(Rect rect, LivingWorldComponent comp, List<Figure> people = null)
         {
-            var list = new List<Figure>(comp.figures);
+            List<Figure> list = people ?? comp.figures.FindAll(f => InMainList(comp, f));
             // Sworn avengers first: they are coming for someone.
             list.SortBy(f => f.FeudOpen && f.Alive ? 0 : f.status == FigureStatus.Active ? 1 : 2, f => -(f.visits + f.deeds.Count));
             float width = Mathf.Max(1f, rect.width - 16f);
@@ -198,6 +222,7 @@ namespace LivingWorld
         {
             var (f, row, acquaintances, history) = person;
             Widgets.DrawMenuSection(row);
+            if (f.id == markedFigure) Widgets.DrawHighlightSelected(row);
             Rect inner = row.ContractedBy(6f);
             if (f.pawn != null && !f.pawn.Discarded && !f.pawn.Dead) Widgets.ThingIcon(new Rect(inner.x, inner.y, 48f, 48f), f.pawn);
             float x = inner.x + 56f;

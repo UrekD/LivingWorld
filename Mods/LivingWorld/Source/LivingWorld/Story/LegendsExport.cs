@@ -90,7 +90,7 @@ namespace LivingWorld
 
         /// <summary>False only when creating the file failed because it exists (CreateNew never overwrites); a failure while
         /// writing deletes the half-written file and throws the error.</summary>
-        private static bool TryCreate(string path, Action<TextWriter> write, Encoding encoding)
+        internal static bool TryCreate(string path, Action<TextWriter> write, Encoding encoding)
         {
             FileStream stream;
             try
@@ -123,7 +123,7 @@ namespace LivingWorld
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
-                LWLog.Warning("legends export: could not delete " + path + ": " + e.Message);
+                LWLog.Warning("could not delete the half-written file " + path + ": " + e.Message);
             }
         }
 
@@ -394,7 +394,12 @@ namespace LivingWorld
                             AddLink(b.links, Q(o.faction.Name), FactionAnchor(o.faction.loadID));
                         }
                     }
-                    b.lines.Add(Q(f.def.permanentEnemy ? "LW_Faction_HostileToAll".Translate() : enemies.Count == 0 ? "LW_Faction_AtPeace".Translate() : "LW_Faction_HostileTo".Translate(enemies.ToCommaList())));
+                    TaggedString relation;
+                    if (f.def.permanentEnemy) relation = "LW_Faction_HostileToAll".Translate();
+                    else if (enemies.Count == 0 && Page_Wars.BornEnemyFightWithinYear(comp, f))
+                        relation = "LW_Faction_BornEnemyFight".Translate();
+                    else relation = enemies.Count == 0 ? "LW_Faction_AtPeace".Translate() : "LW_Faction_HostileTo".Translate(enemies.ToCommaList());
+                    b.lines.Add(Q(relation));
                     if (allies.Count > 0) b.lines.Add(Q("LW_Export_AlliedWith".Translate(allies.ToCommaList())));
                     if (f.HasGoodwill) b.lines.Add(Q("LW_Faction_PlayerRelation".Translate(f.PlayerRelationKind.GetLabelCap(), f.PlayerGoodwill.ToStringWithSign())));
                     foreach (CompSettlementLife s in fs.settlements)
@@ -452,7 +457,7 @@ namespace LivingWorld
             private static List<ChronicleEventDef> PlaceDefs() => new List<ChronicleEventDef>
             {
                 LWChronicleDefOf.LW_SettlementFounded, LWChronicleDefOf.LW_RuinResettled, LWChronicleDefOf.LW_SettlementCaptured, LWChronicleDefOf.LW_SettlementReclaimed, LWChronicleDefOf.LW_SettlementRazed,
-                LWChronicleDefOf.LW_SettlementPlundered, LWChronicleDefOf.LW_AttackRepelled, LWChronicleDefOf.LW_TownLiberated, LWChronicleDefOf.LW_Rebellion,
+                LWChronicleDefOf.LW_SettlementPlundered, LWChronicleDefOf.LW_AttackRepelled, LWChronicleDefOf.LW_TownLiberated, LWChronicleDefOf.LW_RisingBacked, LWChronicleDefOf.LW_Rebellion,
             };
 
             private string PlaceTitle(Place p) => p.name ?? Q("LW_Export_UnnamedPlace".Translate(p.tile.tileId));
@@ -578,7 +583,7 @@ namespace LivingWorld
                     ("LW_Export_Figures_Warlords", new[] { FigureRole.Warlord }),
                     ("LW_Export_Figures_Merchants", new[] { FigureRole.Merchant }),
                     ("LW_Export_Figures_Kin", new[] { FigureRole.Kin }),
-                    ("LW_Export_Figures_Others", new[] { FigureRole.Traveller, FigureRole.Freed }),
+                    ("LW_Export_Figures_Others", new[] { FigureRole.Traveller, FigureRole.Freed, FigureRole.Heir }),
                 };
                 foreach ((string key, FigureRole[] roles) in groups)
                 {

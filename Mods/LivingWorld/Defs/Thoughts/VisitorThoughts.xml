@@ -56,8 +56,8 @@
   <ThoughtDef ParentName="LW_VisitorHomeBase">
     <defName>LW_Visitor_KinExecuted</defName>
     <stages><li>
-      <label>they killed one of ours</label>
-      <description>One of my people died a prisoner here. I am among the people who did it.</description>
+      <label>one of ours died a prisoner here</label>
+      <description>The colony kept one of my people prisoner, and they died there. I will remember that.</description>
       <baseMoodEffect>-10</baseMoodEffect>
     </li></stages>
   </ThoughtDef>
@@ -66,6 +66,14 @@
     <stages><li>
       <label>they raided my town</label>
       <description>This colony's raiders came to my town and left its defenders down. I am a guest of the people who did it.</description>
+      <baseMoodEffect>-6</baseMoodEffect>
+    </li></stages>
+  </ThoughtDef>
+  <ThoughtDef ParentName="LW_VisitorHomeBase">
+    <defName>LW_Visitor_HomeHooked</defName>
+    <stages><li>
+      <label>home town on drugs</label>
+      <description>Half my street lives for the next dose.</description>
       <baseMoodEffect>-6</baseMoodEffect>
     </li></stages>
   </ThoughtDef>
@@ -129,8 +137,8 @@
     <stackLimit>3</stackLimit>
     <stackLimitForSameOtherPawn>1</stackLimitForSameOtherPawn>
     <stages><li>
-      <label>blamed for a dead prisoner</label>
-      <description>A visitor blamed me for the prisoner who died here.</description>
+      <label>a visitor blamed the colony for a dead prisoner</label>
+      <description>A visitor blamed the colony for a prisoner of theirs who died here.</description>
       <baseMoodEffect>-2</baseMoodEffect>
       <baseOpinionOffset>-10</baseOpinionOffset>
     </li></stages>

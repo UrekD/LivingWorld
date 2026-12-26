@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Survivors_Ask>Survivors stand outside your colony and ask for shelter. The people you know would join you; the others walk on. If you do not answer within {LEFT}, they all walk on.</LW_Survivors_Ask>
+  <LW_Survivors_Take>Take in {NAMES} (they join the colony)</LW_Survivors_Take>
+  <LW_Survivors_Feed>Give each of them a meal ({COUNT}) and send them on</LW_Survivors_Feed>
+  <LW_Survivors_Refuse>Send them on with nothing</LW_Survivors_Refuse>
+  <LW_Survivors_Label>Survivors from {0}</LW_Survivors_Label>
+  <LW_Survivors_KnownLine>{NAME}: {REASON}.</LW_Survivors_KnownLine>
+  <LW_Survivors_OtherLine>{NAME}, also from {TOWN}.</LW_Survivors_OtherLine>
+  <LW_Survivors_KnownKin>{CHILD}'s parent</LW_Survivors_KnownKin>
+  <LW_Survivors_KnownFreed>once your prisoner, set free by you</LW_Survivors_KnownFreed>
+  <LW_Survivors_KnownTrade>has traded with you</LW_Survivors_KnownTrade>
+  <LW_Survivors_KnownVisit>has visited you before</LW_Survivors_KnownVisit>
+  <LW_Survivors_DoorBlocked>They cannot come in while {BLOCKER} are here.</LW_Survivors_DoorBlocked>
+  <LW_Survivors_DoorRaid>They cannot come in while enemies threaten the colony.</LW_Survivors_DoorRaid>
+  <LW_Survivors_DoorHostile>They cannot come in while their people are your enemies.</LW_Survivors_DoorHostile>
+  <LW_Survivors_Onward>Survivors of {TOWN} are walking on to {REFUGE}.</LW_Survivors_Onward>
+  <LW_Survivors_Arrived>The survivors of {TOWN} have found refuge in {REFUGE}.</LW_Survivors_Arrived>
+  <LW_Survivors_GaveUp>The survivors of {TOWN} waited for an answer and have left.</LW_Survivors_GaveUp>
+  <LW_Survivors_Refused>You sent the survivors of {TOWN} away.</LW_Survivors_Refused>
+  <LW_Survivors_Fed>The survivors of {TOWN} have eaten and moved on.</LW_Survivors_Fed>
+  <LW_Survivors_SendOn>The other survivors of {TOWN} have moved on.</LW_Survivors_SendOn>
+  <LW_Survivors_Lost>The survivors of {TOWN} found no refuge and have scattered.</LW_Survivors_Lost>
+  <LW_Survivors_Off>The survivors of {TOWN} have scattered.</LW_Survivors_Off>
+  <LW_Survivors_InspectDoor>Waiting outside {COLONY} for your answer; leaving in {LEFT}.</LW_Survivors_InspectDoor>
+  <LW_Survivors_InspectRoad>Walking on to {REFUGE}.</LW_Survivors_InspectRoad>
+  <LW_Survivors_Razed>razed</LW_Survivors_Razed>
+  <LW_Survivors_Captured>captured</LW_Survivors_Captured>
+  <LW_Survivors_BlockedChoice>They cannot come in yet. Answer again when the way is clear.</LW_Survivors_BlockedChoice>
+  <LW_Survivors_NoFood>The colony does not have a meal for each of them.</LW_Survivors_NoFood>
+  <LW_Survivors_TakeFailed>They could not enter the colony just now.</LW_Survivors_TakeFailed>
+</LanguageData>

@@ -118,7 +118,7 @@ namespace LivingWorld
             // History made no pawn deaths before deep history: the ruler was deposed and lived on as a free world pawn, which the generator could pick again as the successor.
             if (Tuning.Inert ? !SimClock.InHistory : true) leader.Kill(null);
             Find.WorldPawns.ForcefullyKeptPawns.Remove(leader); // leaders are kept forever; a fallen one need not be
-            loser.TryGenerateNewLeader();
+            Rulers.ReplaceLeader(loser, leader);
             HistoryPeople.Notify_RulerMade(loser);
             if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"capital {loser.loadID} heir {loser.leader?.Name?.ToStringFull} pool {Find.WorldPawns.AllPawnsAlive.Count}");
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerFell;
@@ -159,6 +159,7 @@ namespace LivingWorld
                 if (life.originalFactionId < 0 && loser != null) life.originalFactionId = loser.loadID;
                 // Taken back by its founders: no longer occupied.
                 life.occupiedSinceTicks = life.originalFactionId == conqueror.loadID ? -1 : SimClock.Now;
+                life.risingUntil = -1; // the silver was paid against the owner it had
                 SettlementEconomy.RecomputeProfile(life);
             }
             CheckDefeated(loser, conqueror, loser != null && conqueror != null && loser.def == conqueror.def ? FallCause.Absorbed : FallCause.Conquered);
@@ -178,10 +179,14 @@ namespace LivingWorld
             var ruin = (DestroyedSettlement)WorldObjectMaker.MakeWorldObject(tile.LayerDef.DestroyedSettlementWorldObjectDef);
             ruin.Tile = tile;
             ruin.SetFaction(loser);
+            System.Collections.Generic.List<RuinFind> finds = Tuning.Inert ? null : RuinExpeditions.CaptureGoods(s);
             s.Destroy();
             Find.WorldObjects.Add(ruin);
+            LegendRecord legend = null;
             if (!Tuning.Inert && loser != null)
-                LegendRecords.Add(LivingWorldComponent.Instance, LegendKind.Ruin, loser, destroyer, tile.tileId, s.Label);
+                legend = LegendRecords.Add(LivingWorldComponent.Instance, LegendKind.Ruin, loser, destroyer,
+                    tile.tileId, s.Label, detail: FallCause.Razed.ToString());
+            RuinExpeditions.RecordRaze(LivingWorldComponent.Instance, ruin, legend, finds);
             CheckDefeated(loser, destroyer, FallCause.Razed);
         }
 

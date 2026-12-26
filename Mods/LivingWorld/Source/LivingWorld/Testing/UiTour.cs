@@ -122,11 +122,13 @@ namespace LivingWorld.Testing
         static partial void AddSharedTileSteps(List<(string, System.Action)> steps);
         static partial void AddMapMarksSteps(List<(string, System.Action)> steps);
         static partial void AddRelationMarksSteps(List<(string, System.Action)> steps);
+        static partial void AddRisingSteps(List<(string, System.Action)> steps);
         static partial void AddPeaceConversationSteps(List<(string, System.Action)> steps);
         static partial void AddFactionNewsTour();
         static partial void AddSettingsTourSteps();
         static partial void AddHistoryLimitsTourSteps();
         static partial void AddLandingHistoryTourSteps();
+        static partial void AddRuinTourSteps();
         static partial void AddCourierSteps(List<(string, System.Action)> steps);
         static partial void AddFollowupsTour();
         static partial void AddGlossaryTourSteps();
@@ -136,6 +138,7 @@ namespace LivingWorld.Testing
 
         private static void AddTraceStep(string name, System.Action setup) => steps.Add((name, setup));
 
+        /// <summary>The clean-up runs when the next step begins, or, with <paramref name="throughStep"/>, when the step after that one begins.</summary>
         private static void HoldTraceFixture(System.Action cleanup, string throughStep = null)
         {
             if (traceCleanup != null) throw new System.InvalidOperationException("A trace tour fixture is already active");
@@ -152,11 +155,8 @@ namespace LivingWorld.Testing
                 throw new System.InvalidOperationException(
                     $"tour step {(completed >= 0 && completed < steps.Count ? steps[completed].name : "?")} left its jump unverified");
             }
-            if (next != null && next == keepTraceThrough)
-            {
-                keepTraceThrough = null;
-                return;
-            }
+            // The step that begins is the last one of the fixture, or comes before it.
+            if (next != null && keepTraceThrough != null && steps.FindIndex(s => s.name == keepTraceThrough) >= step) return;
             System.Action cleanup = traceCleanup;
             traceCleanup = null;
             keepTraceThrough = null;
@@ -237,6 +237,92 @@ namespace LivingWorld.Testing
             MovementChecks.Require(!HoldsRepaintGate(false, 0), "a presenting step must never hold");
         }
 
+        /// <summary>A fixture held through its third step lives in all three and is cleaned up once, when the fourth begins. Runs before the tour is built.</summary>
+        private static void FixtureHoldTest()
+        {
+            int cleaned = 0;
+            try
+            {
+                foreach (string name in new[] { "first", "second", "last", "after" }) steps.Add((name, () => { }));
+                HoldTraceFixture(() => cleaned++, "last");
+                for (step = 1; step < steps.Count; step++)
+                {
+                    ReleaseTraceFixture(steps[step].name);
+                    MovementChecks.Require(cleaned == (step == 3 ? 1 : 0), $"a fixture held through step 2 was cleaned up {cleaned} times when step {step} began");
+                }
+            }
+            finally
+            {
+                steps.Clear();
+                step = -1;
+                (traceCleanup, keepTraceThrough) = (null, null);
+            }
+        }
+
+        private sealed class PointerParkWindow : Window
+        {
+            private readonly Rect testRect;
+
+            public PointerParkWindow(Rect rect, string title)
+            {
+                testRect = rect;
+                optionalTitle = title;
+                doCloseX = true;
+                layer = WindowLayer.GameUI;
+                focusWhenOpened = false;
+                soundAppear = null;
+                soundClose = null;
+            }
+
+            public override void DoWindowContents(Rect inRect) { }
+            protected override void SetInitialSizeAndPosition() => windowRect = testRect;
+        }
+
+        /// <summary>Exercise pointer parking with no window, a half-screen window, and a window over every candidate.</summary>
+        private static void PointerParkTest()
+        {
+            WindowStack savedStack = Find.UIRoot?.windows;
+            World world = Find.World;
+            WorldObjectsHolder savedObjects = world?.worldObjects;
+            try
+            {
+                if (Find.UIRoot == null) throw new System.InvalidOperationException("pointer parking test has no UI root");
+                Find.UIRoot.windows = new WindowStack();
+                if (world != null) world.worldObjects = null;
+
+                Vector2 noWindow = FreeMapPoint();
+                Vector2 first = new Vector2(UI.screenWidth * 0.5f, UI.screenHeight * 0.3f);
+                MovementChecks.Require(noWindow == first, "window parking changed the no-window candidate");
+
+                Find.UIRoot.windows = new WindowStack();
+                var half = new PointerParkWindow(new Rect(UI.screenWidth * 0.25f, 0f, UI.screenWidth * 0.5f, UI.screenHeight), null);
+                Find.WindowStack.Add(half);
+                Vector2 halfPoint = FreeMapPoint();
+                MovementChecks.Require(halfPoint.x < half.windowRect.xMin, "window over half did not leave the left candidate free");
+
+                Find.UIRoot.windows = new WindowStack();
+                var full = new PointerParkWindow(new Rect(0f, 0f, UI.screenWidth, UI.screenHeight), "Title");
+                Find.WindowStack.Add(full);
+                Vector2 parked = FreeMapPoint();
+                float titleLeft = full.windowRect.xMin + Window.StandardMargin;
+                float titleRight = titleLeft + Text.CalcSize("Title").x;
+                float closeLeft = full.windowRect.xMax - 22f;
+                MovementChecks.Require(parked.x >= titleRight + 3f && parked.x < closeLeft,
+                    "window over everything did not park right of the title");
+                MovementChecks.Require(parked.y >= full.windowRect.yMin + Window.StandardMargin
+                    && parked.y < full.windowRect.yMin + Window.StandardMargin + 25f,
+                    "window over everything did not park on the title line");
+                MovementChecks.Require(full.windowRect.Contains(parked), "window over everything parked outside the window");
+                MovementChecks.Require(parked.x >= 0f && parked.x < UI.screenWidth && parked.y >= 0f && parked.y < UI.screenHeight,
+                    "window parking left the screen");
+            }
+            finally
+            {
+                if (Find.UIRoot != null) Find.UIRoot.windows = savedStack;
+                if (world != null) world.worldObjects = savedObjects;
+            }
+        }
+
         private static void MarkReady()
         {
             if (ParkIfOptedIn()) return;
@@ -259,7 +345,7 @@ namespace LivingWorld.Testing
             if (finished) return;
             try
             {
-                if (!repaintGateTested) { repaintGateTested = true; RepaintGateTest(); }
+                if (!repaintGateTested) { repaintGateTested = true; RepaintGateTest(); FixtureHoldTest(); PointerParkTest(); }
                 if (digestTourGame != null && !InDigestTourGame)
                     throw new System.InvalidOperationException("The tour left the game holding the plunder fixture");
                 if (steps.Count == 0)
@@ -291,12 +377,12 @@ namespace LivingWorld.Testing
                         steps.RemoveRange(0, index);
                         int keptFirst = System.Math.Max(0, firstTraceStep - index);
                         (firstTraceStep, endTraceStep) = (keptFirst, System.Math.Max(keptFirst, endTraceStep - index));
-                        // The trimmed prelanding tour ends at its landing: declare only the steps it runs.
-                        if (steps.Count > 0 && steps[0].name == "prelanding-chain")
+                        // The trimmed prelanding tour ends with the story pages of the landed world: declare only the steps it runs.
+                        if (steps.Count > 0 && (steps[0].name == "prelanding-chain" || steps[0].name.StartsWith(TownStoryStep, System.StringComparison.Ordinal)))
                         {
-                            int land = steps.FindIndex(s => s.name == "prelanding-land");
-                            if (land < 0) throw new System.InvalidOperationException("The prelanding tour lost its landing step");
-                            steps.RemoveRange(land + 1, steps.Count - land - 1);
+                            int last = steps.FindLastIndex(s => s.name.StartsWith(TownStoryStep, System.StringComparison.Ordinal));
+                            if (last < 0) throw new System.InvalidOperationException("The prelanding tour lost its story pages");
+                            steps.RemoveRange(last + 1, steps.Count - last - 1);
                             endTraceStep = System.Math.Min(endTraceStep, steps.Count);
                         }
                     }
@@ -614,6 +700,7 @@ namespace LivingWorld.Testing
                     Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>()?.SelectPage(index);
                     if (pages[index] == "region") NoteMattersOpened();
                 }));
+                if (pages[i] == "people") steps.Add(("chronicle-people-group", ShowPeopleGroup));
                 if (pages[i] != "markets") continue;
                 steps.Add(("markets-routes", () =>
                 {
@@ -854,6 +941,7 @@ namespace LivingWorld.Testing
             endTraceStep = steps.Count;
             // After endTraceStep, so the marks' own steps are not legend-trace steps.
             AddRelationMarksSteps(steps);
+            AddRisingSteps(steps); // before the peace steps, which can clear the list
             AddPeaceConversationSteps(steps);
             AddFactionNewsTour();
             AddIconZoomSteps(steps);
@@ -866,6 +954,7 @@ namespace LivingWorld.Testing
             AddGlossaryTourSteps();
             AddUxSmallFixesTour();
             AddLandingHistoryTourSteps();
+            AddRuinTourSteps();
         }
 
         private static void IntroduceVisitorTour()
@@ -1870,8 +1959,8 @@ namespace LivingWorld.Testing
             return any;
         }
 
-        /// <summary>The visiting merchant selected on the colony map, and the menu their "Order goods" command opens (the options are the
-        /// quotes, or why not).</summary>
+        /// <summary>The visiting merchant selected on the colony map, and the menu that "Order goods" opens in their orders menu (the options are
+        /// the quotes, or why not).</summary>
         private static void PurchaseMenu()
         {
             CloseDialogs();
@@ -1894,8 +1983,12 @@ namespace LivingWorld.Testing
             CameraJumper.TryHideWorld();
             CameraJumper.TryJumpAndSelect(p);
             Command_Action gizmo = PurchaseOrders.Gizmos(p).OfType<Command_Action>().FirstOrDefault();
-            List<FloatMenuOption> options = PurchaseOrders.MenuOptions(purchase.figure, home);
-            Find.WindowStack.Add(new FloatMenu(options) { vanishIfMouseDistant = false });
+            FloatMenuOption line = OpenOrdersMenu(purchase.figure, gizmo, "purchase order");
+            CloseDialogs();
+            line?.action();
+            FloatMenu menu = Find.WindowStack.FloatMenu;
+            if (menu != null) menu.vanishIfMouseDistant = false;
+            List<FloatMenuOption> options = menu == null ? new List<FloatMenuOption>() : (List<FloatMenuOption>)FloatMenuOptionsField.GetValue(menu);
             Log.Message($"[LivingWorld:ui] purchase order: {purchase.figure.name} of {purchase.Town.LabelCap}, command {(gizmo == null ? "missing" : gizmo.Disabled ? "disabled: " + gizmo.disabledReason : "ready")}; menu: {string.Join(" | ", options.Select(o => o.Label))}");
             if (gizmo == null || gizmo.Disabled || !options.Any(o => !o.Disabled)) Log.Error($"[LivingWorld] ui tour: the purchase order command of {purchase.figure.name} is {(gizmo == null ? "missing" : gizmo.Disabled ? "disabled" : "ready")} and the menu has {options.Count(o => !o.Disabled)} quotes");
         }
@@ -1924,7 +2017,7 @@ namespace LivingWorld.Testing
             if (good == null) return null;
             f.commissionDef = good.thing;
             f.commissionCount = good.count;
-            f.commissionPrice = Mathf.RoundToInt(good.thing.BaseMarketValue * good.count * Commissions.PriceFactor / 5f) * 5;
+            f.commissionPrice = Commissions.RoundPrice(good.thing.BaseMarketValue * good.count * Commissions.PriceFactor);
             f.commissionDue = Find.TickManager.TicksGame + GenDate.TicksPerDay * Commissions.DueDays;
             f.commissionId = LivingWorldComponent.Instance.NextId();
             return good;

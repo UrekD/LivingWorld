@@ -147,7 +147,10 @@ namespace LivingWorld
             {
                 Faction loser = __state.faction;
                 if (!Tuning.Inert && Territory.LayerOf(__state.tile)?.IsRootSurface == true)
-                    LegendRecords.Add(comp, LegendKind.Ruin, loser, Faction.OfPlayer, __state.tile.tileId, __state.label);
+                {
+                    LegendRecord legend = LegendRecords.Add(comp, LegendKind.Ruin, loser, Faction.OfPlayer, __state.tile.tileId, __state.label);
+                    RuinExpeditions.RecordRaze(comp, Find.WorldObjects.DestroyedSettlementAt(__state.tile), legend, null);
+                }
                 // Give the original deed and its callbacks first use of any remaining Chronicle IDs.
                 bool fell = !__state.wasDefeated && loser.defeated;
                 try

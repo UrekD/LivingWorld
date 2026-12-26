@@ -266,8 +266,8 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The commission patch on the footing of the purchase patch above: lazy, never twice, a missing result, pawn or faction def left alone, and no wrapping of a pawn that cannot have the command.</summary>
-        private static void RuntimeCommissionGizmoCase(Pawn pawn, Faction faction)
+        /// <summary>The merchant's orders patch: lazy, never twice, a missing result, pawn or faction def left alone, and no wrapping of a pawn that cannot have the command.</summary>
+        private static void RuntimeOrdersGizmoCase(Pawn pawn, Faction faction)
         {
             const string name = "rc3c";
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -281,8 +281,8 @@ namespace LivingWorld.Testing
 
             IEnumerable<Gizmo> plain = Original();
             IEnumerable<Gizmo> result = plain;
-            Patch_Pawn_GetGizmos_Commission.Postfix(pawn, ref result);
-            WChk(name, ReferenceEquals(plain, result), "a pawn that is no merchant with an open order was wrapped");
+            Patch_Pawn_GetGizmos_Orders.Postfix(pawn, ref result);
+            WChk(name, ReferenceEquals(plain, result), "a pawn that is no known merchant was wrapped");
             var figure = new Figure { id = -4711, pawn = pawn, role = FigureRole.Merchant, status = FigureStatus.Active, factionId = faction.loadID, commissionDef = ThingDefOf.Steel, commissionCount = 1, commissionPrice = 10 };
             comp.figures.Add(figure);
             // The wrapper asks the figure whether it lives (vanilla reads the health tracker for that); a bare pawn has none.
@@ -293,31 +293,35 @@ namespace LivingWorld.Testing
                 enumerations = 0;
                 result = Original();
                 IEnumerable<Gizmo> original = result;
-                Patch_Pawn_GetGizmos_Commission.Postfix(pawn, ref result);
-                WChk(name, !ReferenceEquals(original, result), "a merchant with an open order was not wrapped");
+                Patch_Pawn_GetGizmos_Orders.Postfix(pawn, ref result);
+                WChk(name, !ReferenceEquals(original, result), "a known merchant was not wrapped");
                 var firstWrapper = result;
-                Patch_Pawn_GetGizmos_Commission.Postfix(pawn, ref result);
+                Patch_Pawn_GetGizmos_Orders.Postfix(pawn, ref result);
                 WChk(name, ReferenceEquals(firstWrapper, result), "repeat delivery wrapped the same pawn a second time");
                 WChk(name, enumerations == 0, "wrapping evaluated the lazy original");
                 WChk(name, result.Single() == command && result.Single() == command && enumerations == 2, "lazy enumeration lost original items");
-                // The purchase wrapper around ours and ours replayed over it: the original is still enumerated once per pass. This merchant is not on a colony map, so no sale command
-                // exists to be added twice (that is checked with a merchant on a map, in the commissions plan, "S2 sells"); here nothing is added and nothing throws.
+                // Another patch's wrapper around ours and ours replayed over it: the original is still enumerated once per pass. This merchant is not on a colony map, so there is no
+                // command to be added twice (that is checked with a merchant on a map, in the commissions plan, "S2 sells"); here nothing is added and nothing throws.
+                IEnumerable<Gizmo> Foreign(IEnumerable<Gizmo> gizmos)
+                {
+                    foreach (Gizmo gizmo in gizmos) yield return gizmo;
+                }
                 enumerations = 0;
                 result = Original();
-                Patch_Pawn_GetGizmos_Commission.Postfix(pawn, ref result);
-                Patch_Pawn_GetGizmos_Purchase.Postfix(pawn, ref result);
-                Patch_Pawn_GetGizmos_Commission.Postfix(pawn, ref result);
-                WChk(name, enumerations == 0 && result.Count() == 1 && result.First() == command && enumerations == 2, "a replay over the purchase wrapper changed the gizmos of a merchant who is off the map");
+                Patch_Pawn_GetGizmos_Orders.Postfix(pawn, ref result);
+                result = Foreign(result);
+                Patch_Pawn_GetGizmos_Orders.Postfix(pawn, ref result);
+                WChk(name, enumerations == 0 && result.Count() == 1 && result.First() == command && enumerations == 2, "a replay over a foreign wrapper changed the gizmos of a merchant who is off the map");
                 result = null;
-                Patch_Pawn_GetGizmos_Commission.Postfix(pawn, ref result);
+                Patch_Pawn_GetGizmos_Orders.Postfix(pawn, ref result);
                 WChk(name, result == null, "a missing gizmo result was replaced");
                 IEnumerable<Gizmo> kept = Original();
                 result = kept;
-                Patch_Pawn_GetGizmos_Commission.Postfix(null, ref result);
+                Patch_Pawn_GetGizmos_Orders.Postfix(null, ref result);
                 WChk(name, ReferenceEquals(kept, result), "a missing pawn wrapped the gizmos");
                 var noDef = new Pawn { def = ThingDefOf.Human };
                 noDef.SetFactionDirect(new Faction());
-                Patch_Pawn_GetGizmos_Commission.Postfix(noDef, ref result);
+                Patch_Pawn_GetGizmos_Orders.Postfix(noDef, ref result);
                 WChk(name, ReferenceEquals(kept, result), "a pawn of a faction without a def wrapped the gizmos");
             }
             finally
@@ -344,26 +348,7 @@ namespace LivingWorld.Testing
 
             Faction faction = Find.FactionManager.AllFactionsListForReading.First(f => !f.IsPlayer);
             pawn.SetFactionDirect(faction);
-            int enumerations = 0;
-            var command = new Command_Action();
-            IEnumerable<Gizmo> Original()
-            {
-                enumerations++;
-                yield return command;
-            }
-
-            IEnumerable<Gizmo> result = Original();
-            Patch_Pawn_GetGizmos_Purchase.Postfix(pawn, ref result);
-            var firstWrapper = result;
-            Patch_Pawn_GetGizmos_Purchase.Postfix(pawn, ref result);
-            WChk(name, ReferenceEquals(firstWrapper, result), "repeat delivery wrapped the same pawn a second time");
-            WChk(name, enumerations == 0, "wrapping evaluated the lazy original");
-            WChk(name, result.Single() == command && result.Single() == command && enumerations == 2,
-                "lazy enumeration lost original items");
-            result = null;
-            Patch_Pawn_GetGizmos_Purchase.Postfix(pawn, ref result);
-            WChk(name, result == null, "a missing gizmo result was replaced");
-            RuntimeCommissionGizmoCase(pawn, faction);
+            RuntimeOrdersGizmoCase(pawn, faction);
             WChk(name, Patch_SettlementDefeatUtility_CheckDefeated.Prefix(null, out var missingTown) && missingTown == null,
                 "a missing settlement blocked vanilla or created a defeat snapshot");
             var town = new Settlement();

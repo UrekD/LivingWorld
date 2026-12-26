@@ -27,6 +27,7 @@ namespace LivingWorld
             ("LW_Settings_Tributaries", "tributaries", new[] { "held towns", "tribute", "free town" }),
             ("LW_Settings_HireBands", "hireWarBands", new[] { "war bands", "mercenaries", "hire" }),
             ("LW_Settings_ArmsTrade", "armsTrade", new[] { "weapons", "arms" }),
+            ("LW_Settings_DrugEpidemics", "drugEpidemics", new[] { "flake", "addiction", "epidemic" }),
             ("LW_Settings_Sieges", "sieges", new[] { "camps", "storm", "marches" }),
             ("LW_Settings_BanditCamps", "banditCamps", new[] { "bandits", "pirates", "camps", "frequency" }),
             ("LW_Settings_ReclaimWars", "reclaimWars", new[] { "claims", "reclaim", "taken towns" }),
@@ -54,7 +55,7 @@ namespace LivingWorld
             ("LW_Settings_Bounties", "bounties", new[] { "warlords", "price", "kill" }),
             ("LW_Settings_WarDead", "warDead", new[] { "bodies", "death", "return home" }),
             ("LW_Settings_Faiths", "faiths", new[] { "ideology", "religion", "beliefs" }),
-            ("LW_Settings_Xenotypes", "xenotypes", new[] { "biotech", "genes", "peoples" }),
+            ("LW_Settings_Xenotypes", "xenotypes", new[] { "biotech", "genes", "peoples", "pollution", "waste" }),
             ("LW_Settings_NpcVisitors", "npcVisitors", new[] { "visitors", "pilgrims", "travellers" }),
             ("LW_Settings_HistoryBeforeLanding", "historyBeforeLanding", new[] { "history", "landing", "generate", "choosing" }),
             ("LW_Settings_HistoryEta", "historyEta", new[] { "history", "eta", "time remaining", "estimate" }),
@@ -89,7 +90,7 @@ namespace LivingWorld
         /// <summary>The settings fields the gates and the stored choices read, exactly.</summary>
         private readonly record struct GateState(bool Economy, bool Diplomacy, bool Warfare, bool Parties, bool Roads,
             bool Figures, LetterPolicy Letters, bool BanditCamps, bool Faiths, bool Xenotypes, bool HireBands,
-            bool RoadContracts, bool QuestsReadWorld, bool PurchaseOrders, bool Bounties, bool WarDead, bool Abroad,
+            bool RoadContracts, bool QuestsReadWorld, bool DrugEpidemics, bool PurchaseOrders, bool Bounties, bool WarDead, bool Abroad,
             bool NpcVisitors, bool RaidsAsWarBands, bool RequestedCaravansWalk, bool Ideology, bool Biotech, bool Classic);
 
         /// <summary>One match pass: the rows of the index with their live labels resolved once, the keys matching the
@@ -152,7 +153,7 @@ namespace LivingWorld
         private static GateState GateNow(LivingWorldSettings s, bool ideology, bool biotech, bool classic) =>
             new(s.simulateEconomy, s.simulateDiplomacy, s.simulateWarfare, s.worldParties, s.roads, s.figures,
                 s.letterPolicy, s.banditCamps, s.faiths, s.xenotypes, s.hireWarBands, s.roadContracts,
-                s.questsReadWorld, s.purchaseOrders, s.bounties, s.warDead, s.abroad, s.npcVisitors,
+                s.questsReadWorld, s.drugEpidemics, s.purchaseOrders, s.bounties, s.warDead, s.abroad, s.npcVisitors,
                 s.raidsAsWarBands, s.requestedCaravansWalk, ideology, biotech, classic);
 
         private static List<Row> Index()
@@ -305,6 +306,7 @@ namespace LivingWorld
             "LW_Settings_BanditCampFrequency" => s.banditCamps ? GateNone : GateSuperseded,
             // The prerequisites the subsystems themselves check (TradeRequests, PurchaseOrders, Riders/Bounties, WarDead).
             "LW_Settings_QuestsReadWorld" => s.simulateEconomy ? GateNone : GatePrerequisite,
+            "LW_Settings_DrugEpidemics" => s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_PurchaseOrders" => s.figures && s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_Bounties" => s.figures ? GateNone : GatePrerequisite,
             "LW_Settings_WarDead" => s.figures ? GateNone : GatePrerequisite,
@@ -333,6 +335,7 @@ namespace LivingWorld
                 case "LW_Settings_RoadContracts":
                     return Needs("LW_Settings_Roads", "LW_Settings_Economy");
                 case "LW_Settings_QuestsReadWorld":
+                case "LW_Settings_DrugEpidemics":
                     return Needs("LW_Settings_Economy");
                 case "LW_Settings_PurchaseOrders":
                     return Needs("LW_Settings_Figures", "LW_Settings_Economy");
@@ -436,6 +439,7 @@ namespace LivingWorld
                 "LW_Settings_HireBands" => s.hireWarBands,
                 "LW_Settings_RoadContracts" => s.roadContracts,
                 "LW_Settings_QuestsReadWorld" => s.questsReadWorld,
+                "LW_Settings_DrugEpidemics" => s.drugEpidemics,
                 "LW_Settings_PurchaseOrders" => s.purchaseOrders,
                 "LW_Settings_Bounties" => s.bounties,
                 "LW_Settings_WarDead" => s.warDead,

@@ -61,6 +61,28 @@ namespace LivingWorld.Testing
                 "LW_People_FirstVisit".Translate(date).Resolve() }));
         }
 
+        /// <summary>The People page with the group of rulers and heirs open, by a link to an heir nobody met; folded again for the next step.</summary>
+        private static void ShowPeopleGroup()
+        {
+            var comp = LivingWorldComponent.Instance;
+            var button = DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle");
+            Find.MainTabsRoot.SetCurrentTab(button, playSound: false);
+            var window = (MainTabWindow_Chronicle)button.TabWindow;
+            window.SelectPage<Page_People>();
+            var page = Traverse.Create(window).Field("pages").GetValue<List<ChroniclePage>>().OfType<Page_People>().Single();
+            var open = Traverse.Create(page).Field("rulersOpen");
+            HoldTraceFixture(() =>
+            {
+                open.SetValue(false);
+                page.OnOpen();
+            });
+            var rows = page.RulerRows(comp);
+            Figure heir = rows.Select(row => row.Heir).LastOrDefault(h => h != null && Figures.UnmetHeir(comp, h));
+            if (heir != null) page.ScrollToFigure(heir.id);
+            else open.SetValue(true);
+            Log.Message($"[LivingWorld:ui] people group: {rows.Count} rulers, {rows.Count(row => row.Heir != null)} with an heir, link to {heir?.name ?? "nobody"}");
+        }
+
         private sealed class FamiliarFacesPreview(LivingWorldComponent comp, List<Figure> figures) : Page_People
         {
             public override void Draw(Rect rect)

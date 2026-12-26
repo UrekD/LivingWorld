@@ -155,6 +155,7 @@ namespace LivingWorld.Testing
             var messageId = AccessTools.Field(typeof(UniqueIDsManager), "nextMessageID");
             Thing purchase = null;
             float sold = 0f;
+            int available = 0;
             MarketReceipt.ReceiptDialog receipt = null;
             if (distinct)
                 foreach (ThingDef def in new[] { ThingDefOf.Cloth, ThingDefOf.MedicineIndustrial, ThingDefOf.Beer })
@@ -172,6 +173,7 @@ namespace LivingWorld.Testing
                         .Select(g => $"{(Into(g) > 0f ? "Into" : "Out of")} stock: {g.LabelCap} {Math.Abs(Into(g)):G4}");
                     receipt = MarketReceipts().Except(baseline).SingleOrDefault();
                     return d.Exchanged && d.SaleHeld && d.Sale.stackCount == 2 && fixture.Inventory.Contains(purchase)
+                        && fixture.Town.Goods.Where(item => item.def == d.Sale.def).Sum(item => item.stackCount) == available
                         && aid.delivered == sold && !aid.done && receipt?.text.Resolve()
                         == $"{life.Settlement.Label}\nSimulated market stock (units)\n{string.Join("\n", directions)}\nShortage of {aid.commodity.LabelCap}: {sold:G4} / 1000 silver delivered"
                         && receipt.title == "Market receipt" && receipt.closeOnCancel && !receipt.forcePause
@@ -181,6 +183,7 @@ namespace LivingWorld.Testing
                 }, d =>
                 {
                     aid.commodity = Commodities.Of(d.Sale.def);
+                    available = fixture.Stock.TotalStackCountOfDef(d.Sale.def);
                     sold = 2f * d.Sale.MarketValue;
                     purchase = distinct ? fixture.Stock.First(t => t.def != d.Sale.def && Commodities.Of(t.def) is { } good && good != aid.commodity)
                         : d.Purchase;

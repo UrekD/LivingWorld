@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Ruin_Explore>Explore the ruin</LW_Ruin_Explore>
+  <LW_Ruin_Approaching>On its way to explore the ruin</LW_Ruin_Approaching>
+  <LW_Ruin_Busy>Another caravan is already on its way to this ruin</LW_Ruin_Busy>
+  <LW_Ruin_Unavailable>This ruin cannot be explored</LW_Ruin_Unavailable>
+  <LW_Ruin_Story>A caravan explored the ruins of {PLACE}, once a town of {FACTION}.</LW_Ruin_Story>
+  <LW_Ruin_Here>These are the ruins of {PLACE}, once a town of {FACTION}.</LW_Ruin_Here>
+  <LW_Ruin_Outlaws>Outlaws of {FACTION} live in one of the houses now and will defend it.</LW_Ruin_Outlaws>
+  <LW_Ruin_Fall>{DESTROYER} razed it in {YEAR}.</LW_Ruin_Fall>
+  <LW_Ruin_FallYear>The town fell in {YEAR}.</LW_Ruin_FallYear>
+  <LW_Ruin_FallUnknown>Nobody knows how the town fell.</LW_Ruin_FallUnknown>
+  <LW_Ruin_Carried>The caravan carried away {GOODS}.</LW_Ruin_Carried>
+  <LW_Ruin_Explored>Already explored in {YEAR}</LW_Ruin_Explored>
+  <LW_Ruin_ExploredUnknown>Already explored</LW_Ruin_ExploredUnknown>
+  <LW_Ruin_Unknown>unknown</LW_Ruin_Unknown>
+  <LW_Ruin_Inspect>Ruins of {NAME}</LW_Ruin_Inspect>
+</LanguageData>

@@ -60,7 +60,7 @@ namespace LivingWorld
             }
             if (!hired && Sieges.TryBegin(p, ts, life)) return false; // camps before the walls first
             BattleResult r;
-            try { r = Battle.Resolve(p.Faction, p.OwnedOrigin, life, p.strength); }
+            try { r = Battle.Resolve(p.Faction, p.OwnedOrigin, life, p.strength, p.ID); }
             catch
             {
                 p.TurnBack(); // the battle was fought: what failed after it must not let them fight it again
@@ -277,6 +277,7 @@ namespace LivingWorld
                 p.TurnBack();
                 return false;
             }
+            if (p.NpcVisitStop) return NpcVisits.Arrived(p);
             return true;
         }
 

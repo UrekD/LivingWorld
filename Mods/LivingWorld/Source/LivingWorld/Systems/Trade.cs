@@ -167,7 +167,11 @@ namespace LivingWorld
             CompSettlementLife life = home.GetComponent<CompSettlementLife>();
             if (life != null && life.initialized) life.recentTrade += volume;
             FactionState fs = comp.StateFor(home.Faction);
-            if (fs != null) fs.treasury += profit;
+            if (fs != null)
+            {
+                fs.treasury += profit;
+                if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("trade_profit", profit);
+            }
         }
     }
 }

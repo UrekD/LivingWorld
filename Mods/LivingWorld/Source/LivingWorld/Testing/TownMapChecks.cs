@@ -34,6 +34,7 @@ namespace LivingWorld.Testing
             Log.Message($"[LivingWorld:townmap] {TownMaps.StockDistribution(comp)}");
             WorldChecks.LogTotals(comp);
             WorldChecks.LogDlc(comp);
+            if (Testing.BalanceCounters.On) Testing.BalanceCounters.LogHistory(comp);
         }
 
         private static void LogScarred(LivingWorldComponent comp)

@@ -15,7 +15,7 @@
   <LW_Settings_Expansion>New settlements</LW_Settings_Expansion>
   <LW_Settings_ExpansionDesc>Prosperous factions send settlers to found new settlements.</LW_Settings_ExpansionDesc>
   <LW_Settings_Parties>Parties on the world map</LW_Settings_Parties>
-  <LW_Settings_PartiesDesc>Merchants, war bands, settlers and envoys travel visibly across the world map.</LW_Settings_PartiesDesc>
+  <LW_Settings_PartiesDesc>Merchants, war bands, settlers and envoys travel visibly across the world map. Survivors of a fallen town and mourners for your dead only come with this on.</LW_Settings_PartiesDesc>
   <LW_Settings_WarBands>Raids come from real settlements</LW_Settings_WarBands>
   <LW_Settings_WarBandsDesc>When the storyteller sends a raid, a war band sets out from a hostile settlement and travels to your colony. You get a warning and can meet it on the way.</LW_Settings_WarBandsDesc>
   <LW_Settings_AidFromTowns>Military aid from real towns</LW_Settings_AidFromTowns>
@@ -27,7 +27,7 @@
   <LW_Settings_Markets>Dynamic market prices</LW_Settings_Markets>
   <LW_Settings_MarketsDesc>Trade prices follow each settlement's supply and demand.</LW_Settings_MarketsDesc>
   <LW_Settings_Figures>Notable people</LW_Settings_Figures>
-  <LW_Settings_FiguresDesc>Leaders, warlords and merchants with their own history, who come back to your colony.</LW_Settings_FiguresDesc>
+  <LW_Settings_FiguresDesc>Leaders, warlords and merchants with their own history, who come back to your colony. Survivors of a fallen town and mourners for your dead only come with this on.</LW_Settings_FiguresDesc>
   <LW_Settings_QuestsReadWorld>Trade requests read the world</LW_Settings_QuestsReadWorld>
   <LW_Settings_QuestsReadWorldDesc>Special trade requests come mostly from nearby towns that are short of something, and ask for what they lack (within the usual value). Filling one restocks that town and raises your name there. Off: vanilla trade requests.</LW_Settings_QuestsReadWorldDesc>
   <LW_Settings_PurchaseOrders>Orders from visiting merchants</LW_Settings_PurchaseOrders>
@@ -45,13 +45,13 @@
   <LW_Settings_Bounties>Bounties</LW_Settings_Bounties>
   <LW_Settings_BountiesDesc>A faction at war may put a price on a named warlord of its enemy who threatens you: kill them, or take them alive and hand them over, and it pays. A town's warlord rides out with one of its war bands at a time, and the band shows who leads it.</LW_Settings_BountiesDesc>
   <LW_Settings_WarDead>Return the war dead</LW_Settings_WarDead>
-  <LW_Settings_WarDeadDesc>When someone of another faction you know by name dies and leaves a body, their people may ask you to bring it home. Take your own caravan, ask kin at peace, or hire a visiting trader (needs "Parties on the world map"). They remember the return and may offer goodwill when the death was outside your responsibility. A raid to avenge them can be called off before it sets out, and an oath sworn for them may be laid down.</LW_Settings_WarDeadDesc>
+  <LW_Settings_WarDeadDesc>When someone of another faction you know by name dies and leaves a body, their people may ask you to bring it home. Take your own caravan, ask kin at peace, or hire a visiting trader (needs "Parties on the world map"). They remember the return and may offer goodwill when the death was outside your responsibility. A raid to avenge them can be called off before it sets out, and an oath sworn for them may be laid down. Mourners for your own dead only come with this on.</LW_Settings_WarDeadDesc>
   <LW_Settings_Dlc>Expansions</LW_Settings_Dlc>
   <LW_Settings_NeedsDlc>needs {0}</LW_Settings_NeedsDlc>
   <LW_Settings_Faiths>Faiths spread between towns</LW_Settings_Faiths>
   <LW_Settings_FaithsDesc>Every town has a mix of ideoligions. Its rulers' faith pulls on it, neighbouring towns and trade bring other faiths in, and conquerors leave theirs behind. A town whose people mostly follow another faith than their rulers' is restless, and the faiths of two factions change how they feel about each other. See it in the faiths world overlay, on each town and on the Factions page. Needs Ideology (and not classic mode); the data stays when this is switched off.</LW_Settings_FaithsDesc>
   <LW_Settings_Xenotypes>Peoples of the towns</LW_Settings_Xenotypes>
-  <LW_Settings_XenotypesDesc>Every town has a mix of xenotypes, seeded from what its faction's people are and its neighbours. Neighbours, trade, conquest and settlers move it. Raiders, guards, traders and visitors from a town are its people, at the same raid strength. Needs Biotech; the data stays when this is switched off.</LW_Settings_XenotypesDesc>
+  <LW_Settings_XenotypesDesc>Every town has a mix of xenotypes, seeded from what its faction's people are and its neighbours. Neighbours, trade, conquest and settlers move it. Raiders, guards, traders and visitors from a town are its people, at the same raid strength. Waste brought to a town's land costs it food and makes sickness more likely. Needs Biotech; the data stays when this is switched off.</LW_Settings_XenotypesDesc>
   <LW_Settings_Roads>Roads</LW_Settings_Roads>
   <LW_Settings_RoadsDesc>Towns that trade a lot build roads between them (neglected roads can decay if builders or endpoints disappear or turn hostile), and your caravans can build roads. A road joins your colony to the towns along it: their merchants and visitors come more often and think better of you. Built roads stay when this is switched off.</LW_Settings_RoadsDesc>
   <LW_Settings_RoadContracts>Road contracts</LW_Settings_RoadContracts>
@@ -83,7 +83,7 @@
   <LW_Settings_ShowRoadHistory>Dated road history rows</LW_Settings_ShowRoadHistory>
   <LW_Settings_ShowRoadHistoryDesc>Experimental, off by default.</LW_Settings_ShowRoadHistoryDesc>
   <LW_Settings_ShowVisitorRecalls>Visitor recollections</LW_Settings_ShowVisitorRecalls>
-  <LW_Settings_ShowVisitorRecallsDesc>Experimental, off by default.</LW_Settings_ShowVisitorRecallsDesc>
+  <LW_Settings_ShowVisitorRecallsDesc>On by default; uncheck to hide visitor thanks.</LW_Settings_ShowVisitorRecallsDesc>
   <LW_Overlay_Toggle>World overlay: {0}</LW_Overlay_Toggle>
   <LW_Overlay_Mode_Off>off</LW_Overlay_Mode_Off>
   <LW_Overlay_Mode_Borders>faction territory and borders</LW_Overlay_Mode_Borders>
@@ -162,9 +162,11 @@
   <LW_Count_People_One>{0} person</LW_Count_People_One>
   <LW_Faction_Strength>Strength: {0}</LW_Faction_Strength>
   <LW_Faction_Treasury>Treasury: {0} silver</LW_Faction_Treasury>
+  <LW_Faction_CourtSpend>The court spends what it does not need.</LW_Faction_CourtSpend>
   <LW_Faction_Borders>Borders: {0}</LW_Faction_Borders>
   <LW_Faction_BordersNone>Borders: none</LW_Faction_BordersNone>
   <LW_Faction_AtPeace>At peace with its neighbours.</LW_Faction_AtPeace>
+  <LW_Faction_BornEnemyFight>Fought an enemy by birth within the last year.</LW_Faction_BornEnemyFight>
   <LW_Faction_HostileTo>Hostile to: {0}</LW_Faction_HostileTo>
   <LW_Faction_HostileToAll>Hostile to everyone.</LW_Faction_HostileToAll>
   <LW_Faction_PlayerRelation>Toward you: {0} ({1})</LW_Faction_PlayerRelation>
@@ -180,6 +182,8 @@
 
   <!-- Inspect -->
   <LW_Inspect_Settlement>{0} of {1} people, {2}</LW_Inspect_Settlement>
+  <LW_Pollution_Inspect>Polluted land: {LOSS}% less food, and sickness comes more easily.</LW_Pollution_Inspect>
+  <LW_PlaguePollution>Plague sweeps through {SETTLEMENT} of {FACTION}, whose land has been polluted; {COUNT} people die.</LW_PlaguePollution>
   <LW_Inspect_Territory>Territory: {0} tiles</LW_Inspect_Territory>
   <LW_Inspect_Territory_One>Territory: {0} tile</LW_Inspect_Territory_One>
   <LW_Inspect_Famine>Famine: {0} days of hunger</LW_Inspect_Famine>
@@ -247,9 +251,7 @@
   <LW_Matter_CaravanInTime>a caravan from {COLONY}: about {CARAVAN}, may be in time</LW_Matter_CaravanInTime>
   <LW_Matter_CaravanLate>a caravan from {COLONY}: about {CARAVAN}, likely too late</LW_Matter_CaravanLate>
   <LW_Matter_CaravanNoWay>no caravan of yours can reach it over land</LW_Matter_CaravanNoWay>
-  <LW_Matter_Commission>{NAME} of {HOME} is to buy {COUNT} {THING} for {PRICE} silver</LW_Matter_Commission>
   <LW_Matter_OnHand> ({0} on hand)</LW_Matter_OnHand>
-  <LW_Matter_Aid>{TOWN} needs {COMMODITY}: {SILVER} silver worth still to deliver</LW_Matter_Aid>
   <LW_Matter_Road>{PAYER} pays {SILVER} silver to join {A} and {B} by road</LW_Matter_Road>
   <LW_Matter_WarRequest>{ASKER} wants {TARGET} destroyed, for {REWARD} silver</LW_Matter_WarRequest>
   <LW_Matter_Hire>{HIRER}'s hired band ({STRENGTH}) marches from {SOURCE} against {TARGET}</LW_Matter_Hire>
@@ -278,8 +280,6 @@
   <LW_Matter_Due>due in {0}</LW_Matter_Due>
   <LW_Matter_Lapses>due now; lapses in {0}</LW_Matter_Lapses>
   <LW_Matter_Left>{0} left</LW_Matter_Left>
-  <LW_Matter_Purchase>{NAME} of {HOME} brings {COUNT} {THING} for {PRICE} silver</LW_Matter_Purchase>
-  <LW_Matter_PurchaseLapses>on a later visit; lapses in {0}</LW_Matter_PurchaseLapses>
   <LW_Matter_Overdue>past its deadline</LW_Matter_Overdue>
   <LW_Matter_Arrives>arrives in about {0}</LW_Matter_Arrives>
   <LW_Matter_PaysIn>next payment in {0}</LW_Matter_PaysIn>
@@ -395,6 +395,9 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Wars_Lasted>lasted {0}</LW_Wars_Lasted>
   <LW_Wars_Battles>{0} battles</LW_Wars_Battles>
   <LW_Wars_Battles_One>{0} battle</LW_Wars_Battles_One>
+  <LW_Wars_BornEnemies>Enemies by birth, who fight without a declared war: </LW_Wars_BornEnemies>
+  <LW_Wars_BornEnemyAnd> and </LW_Wars_BornEnemyAnd>
+  <LW_Wars_BornEnemyMore>; and {0} more</LW_Wars_BornEnemyMore>
   <LW_Wars_ScoreTip>Who is winning: {0} (left) against {1} (right). War score {2}.</LW_Wars_ScoreTip>
   <LW_Markets_Help>Red indicates shortage, green indicates surplus. Prices may differ.</LW_Markets_Help>
   <LW_Markets_ViewPrices>Stock pressure</LW_Markets_ViewPrices>
@@ -444,6 +447,8 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Career_PrinceSilver>{PAWN_nameDef}, merchant prince of {HOME}, brings a heavy purse: {SILVER} more silver to trade with.</LW_Career_PrinceSilver>
   <LW_FigureRole_Freed>freed captive from {0}</LW_FigureRole_Freed>
   <LW_FigureRole_Kin>a colonist's family, in {0}</LW_FigureRole_Kin>
+  <LW_FigureRole_Heir>heir of House {0}</LW_FigureRole_Heir>
+  <LW_FigureRole_HeirRetired>once heir of House {0}</LW_FigureRole_HeirRetired>
   <LW_KinVisitLabel>Family visits {0}</LW_KinVisitLabel>
   <LW_KinVisitText>{PARENT_nameFull} has come with the visitors from {HOME} to see {PARENT_possessive} child, {CHILD_nameDef}.</LW_KinVisitText>
   <LW_KinDiedLabel>{0}'s family</LW_KinDiedLabel>
@@ -482,7 +487,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Invite_Why_Parties>Travelling groups are at their limit.</LW_Invite_Why_Parties>
   <LW_Invite_Fail_Quest>{PARENT} was reserved for a quest</LW_Invite_Fail_Quest>
   <LW_Invite_Fail_NotFree>{PARENT} was unavailable to travel</LW_Invite_Fail_NotFree>
-  <LW_Invite_Fail_NotHome>{CHILD} was away from the colony</LW_Invite_Fail_NotHome>
+  <LW_Invite_Fail_NotHome>{CHILD} could not receive the visit</LW_Invite_Fail_NotHome>
   <LW_Invite_Fail_NoPlace>there was no place for {PARENT} in the group</LW_Invite_Fail_NoPlace>
   <LW_Invite_Fail_Group>the visiting group could not take {PARENT}</LW_Invite_Fail_Group>
   <LW_Invite_Fail_Error>the reunion could not take place</LW_Invite_Fail_Error>
@@ -557,6 +562,8 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_HomeNews_Conquered>{PAWN_nameDef} learns that {PAWN_possessive} home town, {HOME}, was conquered.</LW_HomeNews_Conquered>
   <LW_HomeNews_Plundered>{PAWN_nameDef} learns that raiders plundered {PAWN_possessive} home town, {HOME}.</LW_HomeNews_Plundered>
   <LW_HomeNews_Helped>{PAWN_nameDef} is glad: the colony helped {PAWN_possessive} home town, {HOME}.</LW_HomeNews_Helped>
+  <LW_HomeNews_Free>{PAWN_nameDef} learns that {PAWN_possessive} home town, {HOME}, is free again.</LW_HomeNews_Free>
+  <LW_HomeNews_Hooked>{PAWN_nameDef} learns that drugs from this colony hooked people in {PAWN_possessive} home town, {HOME}.</LW_HomeNews_Hooked>
   <LW_TradeWithParty>Trade with {0}</LW_TradeWithParty>
   <LW_TradeWithPartyDesc>These merchants are on the road. They will wait a few hours for you to trade.</LW_TradeWithPartyDesc>
   <LW_Inspect_Occupied>Occupied: its people still feel they belong to {0}</LW_Inspect_Occupied>
@@ -594,16 +601,17 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
 
   <!-- Demands -->
   <LW_WarRequestLabel>Call to arms: {0}</LW_WarRequestLabel>
-  <LW_WarRequestText>{ASKER} are at war with {ENEMY} and ask for your help.\n\nDestroy their settlement {TARGET} within {DAYS} days, and {ASKER} will send you {REWARD} silver and remember the favour. If the time runs out, they will think a little less of you (goodwill about -5).</LW_WarRequestText>
+  <LW_WarRequestText>{ASKER} are at war with {ENEMY} and ask for your help.\n\nDestroy their settlement {TARGET} within {DAYS} days, and {ASKER} will send you {REWARD} silver and remember the favour. If you do nothing, nothing is lost.</LW_WarRequestText>
   <LW_TributeLabel>Tribute demanded: {0}</LW_TributeLabel>
   <LW_TributePay>Pay {0} silver</LW_TributePay>
   <LW_TributeNoSilver>Not enough silver in your stores (unforbidden, on the home map)</LW_TributeNoSilver>
   <LW_WarRequestMoot>{1} is no longer in enemy hands: the request from {0} lapses.</LW_WarRequestMoot>
-  <LW_WarRequestExpired>{0} asked you to destroy {1}, and it still stands. They think less of you.</LW_WarRequestExpired>
+  <LW_WarRequestExpired>{0} asked you to destroy {1}, and it still stands. The time for it is over.</LW_WarRequestExpired>
   <LW_BountyLabel>A price on {0}</LW_BountyLabel>
   <LW_BountyText>{POSTER} offer {SILVER} silver for {NAME}, {ROLE}, dead or alive.</LW_BountyText>
   <LW_BountyRides>\n\n{PAWN_pronoun} rides with the war band from {ORIGIN}, bound for {DEST}.</LW_BountyRides>
   <LW_BountyAtHome>\n\n{PAWN_pronoun} is at {HOME} and rides out with its war bands.</LW_BountyAtHome>
+  <LW_BountyNoBand>\n\n{PAWN_pronoun} is not out with a war band.</LW_BountyNoBand>
   <LW_BountyHow>\n\nKill {PAWN_objective} when {PAWN_pronoun} raids you or when a caravan of yours meets {PAWN_possessive} band, or take {PAWN_objective} alive and hand {PAWN_objective} over. The offer stands for {DAYS} days.</LW_BountyHow>
   <LW_BountyHandOverLabel>{POSTER} want {0}</LW_BountyHandOverLabel>
   <LW_BountyHandOverText>{POSTER} will pay {SILVER} silver if you hand {PAWN_nameFull} over to them. They will take {PAWN_objective} away, and {FACTION} will not forgive it.\n\n{PAWN_pronoun} must be in your cells at home. The offer stands for {DAYS} days.</LW_BountyHandOverText>
@@ -812,7 +820,8 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Abroad_Cooldown>{0} had a teacher of yours lately; again in {1}</LW_Abroad_Cooldown>
   <LW_Abroad_SetOut>{PAWN_nameDef} sets out for {TOWN}, about {ETA} away.</LW_Abroad_SetOut>
   <LW_Abroad_Arrived>{PAWN_nameDef} reached {TOWN} and will stay {DAYS} days.</LW_Abroad_Arrived>
-  <LW_Abroad_TurnedBack>{PAWN_nameDef} turned back: {TOWN} is gone or no longer friendly.</LW_Abroad_TurnedBack>
+  <LW_Abroad_TurnedBack>{PAWN_nameDef} turned back: {TOWN} is gone, has changed hands or is no longer friendly.</LW_Abroad_TurnedBack>
+  <LW_Abroad_WayBlocked>{PAWN_nameDef} turned back: the way to {TOWN} is blocked.</LW_Abroad_WayBlocked>
   <LW_Abroad_CutShort>{PAWN_nameDef} had to leave {TOWN} early: the town is gone, has changed hands or is no longer friendly.</LW_Abroad_CutShort>
   <LW_Abroad_NothingTaught>Nothing was taught.</LW_Abroad_NothingTaught>
   <LW_Abroad_Back>{PAWN_nameDef} is back from {TOWN}.</LW_Abroad_Back>
@@ -842,20 +851,22 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_CallHome_HeldText>{PAWN_nameDef} stood on the walls of {TOWN}, and the attack of {ATTACKER} was beaten back. {FACTION} will remember it.</LW_CallHome_HeldText>
   <LW_CallHome_FellLabel>{0} fell</LW_CallHome_FellLabel>
   <LW_CallHome_FellText>{PAWN_nameDef} fought for {TOWN}, but {ATTACKER} took the walls.</LW_CallHome_FellText>
+  <LW_CallHome_HeldUnknownText>{PAWN_nameDef} stood on the walls of {TOWN}, and the attack was beaten back.</LW_CallHome_HeldUnknownText>
+  <LW_CallHome_FellUnknownText>{PAWN_nameDef} fought for {TOWN}, but the town fell.</LW_CallHome_FellUnknownText>
+  <LW_CallHome_UnknownAttackers>the attackers</LW_CallHome_UnknownAttackers>
   <LW_CallHome_Unhurt>\n\n{PAWN_pronoun} is coming home unhurt.</LW_CallHome_Unhurt>
   <LW_CallHome_Wounded>\n\n{PAWN_pronoun} is coming home wounded.</LW_CallHome_Wounded>
   <LW_CallHome_Killed>\n\n{PAWN_nameDef} did not survive. {PAWN_possessive} body is being brought home.</LW_CallHome_Killed>
-  <LW_CallHome_Passed>The danger to {TOWN} passed without a fight. {PAWN_nameDef} is walking home.</LW_CallHome_Passed>
+  <LW_CallHome_TownInvalid>{PAWN_nameDef} turned back: {TOWN} is gone, has changed hands or is no longer friendly.</LW_CallHome_TownInvalid>
+  <LW_CallHome_BandUnavailable>{PAWN_nameDef} turned back: the war band no longer marches on {TOWN}.</LW_CallHome_BandUnavailable>
   <LW_CallHome_TimeUp>{PAWN_nameDef} could not wait at {TOWN} any longer and is walking home before the attack.</LW_CallHome_TimeUp>
   <LW_Envoy_Mission_PlayerMercenary>Taking a fighter of yours to {0}.</LW_Envoy_Mission_PlayerMercenary>
   <LW_Dipl_MissionShort_PlayerMercenary>mercenary contract</LW_Dipl_MissionShort_PlayerMercenary>
   <LW_Plea_RefugeJoined>{PAWN_nameDef} has joined the colony.</LW_Plea_RefugeJoined>
   <LW_Commission_OfferLabel>An order from {0}</LW_Commission_OfferLabel>
-  <LW_Commission_OfferText>{PAWN_nameFull} says {HOME} is short of goods and asks whether your colony could make {COUNT} {THING} for {PAWN_objective} to collect on {PAWN_possessive} next visit, in about {DAYS} days.\n\n{PAWN_pronoun} offers {SILVER} silver for them — more than the market pays. Forbid them once made, so your colonists don't use them up; they are handed over all the same.\n\nYou may also bring them to {HOME} by caravan before then and be paid there.</LW_Commission_OfferText>
   <LW_Commission_Accept>Take the order (+{0} silver when you deliver)</LW_Commission_Accept>
   <LW_Commission_SellNow>Sell them now (+{0} silver)</LW_Commission_SellNow>
   <LW_Commission_DeliveryLabel>{0} has come for the goods</LW_Commission_DeliveryLabel>
-  <LW_Commission_DeliveryText>{PAWN_nameFull} has come to collect the {COUNT} {THING} you promised, and will pay you {SILVER} silver for them. Send {PAWN_objective} away, and {HOME} will think less of you.</LW_Commission_DeliveryText>
   <LW_Commission_Deliver>Sell the goods (+{0} silver)</LW_Commission_Deliver>
   <LW_Commission_Taken>You took {NAME}'s order: {COUNT} {THING} for {SILVER} silver, due in {DAYS} days. Sell them to {NAME} {ROUTES}.</LW_Commission_Taken>
   <LW_Commission_RouteHere>while {PAWN_pronoun} is here</LW_Commission_RouteHere>
@@ -864,44 +875,46 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Commission_NotEnoughMap>Not enough {THING} on this map ({HAVE} of {COUNT}).</LW_Commission_NotEnoughMap>
   <LW_Commission_AtWar>{NAME}'s people are your enemies now. Nothing changes hands until there is peace.</LW_Commission_AtWar>
   <LW_Commission_SellNowGone>{NAME} is no longer here to take the goods.</LW_Commission_SellNowGone>
-  <LW_Commission_SellNowBusy>{NAME} already has an open deal with you.</LW_Commission_SellNowBusy>
+  <LW_Commission_SellNowBusy>{NAME} already has an open order with you.</LW_Commission_SellNowBusy>
   <LW_Commission_OfferGone>This offer has been answered already, or has run out.</LW_Commission_OfferGone>
-  <LW_Commission_HomeGone>This deal is off: {HOME} is gone, has changed hands, or {NAME} no longer works for it.</LW_Commission_HomeGone>
-  <LW_Commission_GoodsGone>This deal is for goods that are no longer in the game; it cannot be completed.</LW_Commission_GoodsGone>
-  <LW_Commission_SellNowOff>Selling agreed goods to merchants is not available right now.</LW_Commission_SellNowOff>
+  <LW_Commission_HomeGone>This order is off: {HOME} is gone, has changed hands, or {NAME} no longer works for it.</LW_Commission_HomeGone>
+  <LW_Commission_GoodsGone>This order is for goods that are no longer in the game; it cannot be filled.</LW_Commission_GoodsGone>
+  <LW_Commission_SellNowOff>Selling ordered goods to merchants is not available right now.</LW_Commission_SellNowOff>
   <LW_Commission_NoRoom>There is no room at your trade drop spot for the {SILVER} silver. Clear some space there and try again; nothing was sold.</LW_Commission_NoRoom>
   <LW_Commission_SellNowUnfunded>{NAME}'s people can no longer afford {COUNT} {THING}.</LW_Commission_SellNowUnfunded>
   <LW_Commission_SoldNow>{NAME} bought {COUNT} {THING} from you for {SILVER} silver.</LW_Commission_SoldNow>
-  <LW_Commission_SellGizmo>Sell the agreed goods: {COUNT} {THING} (+{SILVER} silver)</LW_Commission_SellGizmo>
+  <LW_Commission_SellGizmo>Sell the ordered goods: {COUNT} {THING} (+{SILVER} silver)</LW_Commission_SellGizmo>
   <LW_Commission_SellGizmoDesc>{NAME} of {HOME} wants to buy {COUNT} {THING} from you. Sell them now, while {NAME} is here: the goods go from this map and {NAME} pays you {SILVER} silver for them, left at your trade drop spot.</LW_Commission_SellGizmoDesc>
   <LW_Commission_SellConfirm>Sell {COUNT} {THING} to {NAME} for {SILVER} silver?</LW_Commission_SellConfirm>
   <LW_Commission_NotEnough>Not enough {1} in your stores (needed: {0}).</LW_Commission_NotEnough>
   <LW_Commission_Unfunded>{NAME}'s people can no longer afford the order; it is off.</LW_Commission_Unfunded>
   <LW_Commission_NotYet>{PAWN_nameDef} asks after the {COUNT} {THING}; it is not due yet, and {PAWN_pronoun} will come back for it.</LW_Commission_NotYet>
-  <LW_Commission_Missing>{PAWN_nameDef} came for {COUNT} {THING}, but your stores do not have them. The deal is off, and {HOME} thinks a little less of you.</LW_Commission_Missing>
+  <LW_Commission_Missing>{PAWN_nameDef} came for {COUNT} {THING}, but your stores do not have them. The order is off, and {HOME} thinks a little less of you.</LW_Commission_Missing>
   <LW_Commission_OtherColony>{PAWN_nameDef} came for {COUNT} {THING}, but they are at {COLONY}. {PAWN_pronoun} will come for them there.</LW_Commission_OtherColony>
-  <LW_Offer_Gizmo>Offer goods</LW_Offer_Gizmo>
+  <LW_Orders_Gizmo>Orders with {NAME}…</LW_Orders_Gizmo>
+  <LW_Orders_GizmoReady>Orders with {NAME}: sell {COUNT} {THING} now…</LW_Orders_GizmoReady>
+  <LW_Orders_GizmoDesc>Sell {NAME} of {HOME} the goods of an open order, offer goods your colony will make, or order goods from the town. If something cannot be done now, the menu says why.</LW_Orders_GizmoDesc>
+  <LW_Orders_NotNow>{ACTION}\n{REASON}</LW_Orders_NotNow>
+  <LW_Offer_Gizmo>Offer goods…</LW_Offer_Gizmo>
   <LW_Offer_GizmoDesc>Offer {NAME} goods your colony will make for {HOME}. You agree on a fixed price now; {NAME} buys the goods on a later visit, or a caravan of yours brings them to {HOME}.</LW_Offer_GizmoDesc>
   <LW_Offer_Option>{COUNT} {THING}: {SILVER} silver</LW_Offer_Option>
   <LW_Offer_CannotPay>{COUNT} {THING}: more than {HOME} can set aside silver for</LW_Offer_CannotPay>
   <LW_Offer_NotWanted>{NAME} does not deal in these goods.</LW_Offer_NotWanted>
-  <LW_Offer_CannotTalk>{NAME} cannot make a deal now.</LW_Offer_CannotTalk>
+  <LW_Offer_CannotTalk>{NAME} cannot take an offer now.</LW_Offer_CannotTalk>
   <LW_Offer_AnswerFirst>{NAME} has asked you for goods; answer that letter first.</LW_Offer_AnswerFirst>
-  <LW_Offer_Confirm>Offer {NAME} {COUNT} {THING} for {HOME}, at a fixed price of {SILVER} silver?\n\n{NAME} does not take them on this visit. Have all of them ready in one of your colonies for the next one, or bring them to {HOME} by caravan once {NAME} has left. They are due in {DAYS} days, and the deal lapses {DAYS} days after that.\n\nUntil this deal ends, {NAME} brings no order from {HOME}. You can only call it off when {NAME} comes for the goods. If you do, or do not have them in time, {HOME} thinks a little less of you.</LW_Offer_Confirm>
   <LW_Offer_Placed>{NAME} agreed to buy {COUNT} {THING} for {SILVER} silver, due in {DAYS} days. Sell them to {NAME} {ROUTES}.</LW_Offer_Placed>
   <LW_Offer_NextVisit>{NAME} does not take these goods on the visit on which you offered them. Sell them on the next visit, or by caravan at {HOME} once {NAME} has left.</LW_Offer_NextVisit>
   <LW_Handover_Label>Hand over the goods</LW_Handover_Label>
   <LW_Handover_Desc>{NAME} of {HOME} agreed to buy {COUNT} {THING} from your colony. Hand them over here, and {HOME} pays the {SILVER} silver set aside for them into this caravan.</LW_Handover_Desc>
   <LW_Handover_DueIn>Due in {0}.</LW_Handover_DueIn>
   <LW_Handover_LapsesIn>Overdue: {NAME} may come to your colony for it any day; it lapses in {0}.</LW_Handover_LapsesIn>
-  <LW_Handover_Confirm>Hand over {COUNT} {THING} to {HOME}, as agreed with {NAME}, and take {SILVER} silver?</LW_Handover_Confirm>
   <LW_Handover_Lacking>The caravan does not carry {0}.</LW_Handover_Lacking>
   <LW_Handover_NotTheirs>{HOME} no longer belongs to {FACTION}. {NAME} will come to your colony for the goods instead.</LW_Handover_NotTheirs>
-  <LW_Handover_Gone>The deal is no longer open.</LW_Handover_Gone>
+  <LW_Handover_Gone>The order is no longer open.</LW_Handover_Gone>
   <LW_Handover_Done>{HOME} took the {COUNT} {THING} agreed with {NAME} and paid {SILVER} silver.</LW_Handover_Done>
-  <LW_Inspect_TownOrder>Your deal with {NAME}: {COUNT} {THING}, {SILVER} silver (a caravan can hand it over here)</LW_Inspect_TownOrder>
+  <LW_Inspect_TownOrder>Your order with {NAME}: {COUNT} {THING}, {SILVER} silver (a caravan can hand it over here)</LW_Inspect_TownOrder>
   <LW_TradeRequest_Restocked>{TOWN} restocks its {GOOD} with your delivery, and your name rises there.</LW_TradeRequest_Restocked>
-  <LW_Purchase_Gizmo>Order goods</LW_Purchase_Gizmo>
+  <LW_Purchase_Gizmo>Order goods…</LW_Purchase_Gizmo>
   <LW_Purchase_GizmoDesc>Ask {NAME} to bring goods from {HOME}'s spare stores on a later visit. You pay when they arrive, more than a trader asks. Nobody can say when that will be; the order lapses after {DAYS} days.</LW_Purchase_GizmoDesc>
   <LW_Purchase_Option>{COUNT} {THING}: {SILVER} silver</LW_Purchase_Option>
   <LW_Purchase_NoSurplus>{THING}: {HOME} has too little spare stock for this bundle</LW_Purchase_NoSurplus>
@@ -912,11 +925,9 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Purchase_AlreadyOpen>You have an open order with {NAME} for {COUNT} {THING}.</LW_Purchase_AlreadyOpen>
   <LW_Purchase_TooMany>You have {0} open orders; wait for one to arrive.</LW_Purchase_TooMany>
   <LW_Purchase_HomeGone>{NAME} cannot speak for {HOME} now.</LW_Purchase_HomeGone>
-  <LW_Purchase_Confirm>Ask {NAME} to set aside {COUNT} {THING} from {HOME} at a fixed price of {SILVER} silver? The order lasts up to {DAYS} days. You pay only if you accept a later delivery.</LW_Purchase_Confirm>
   <LW_Purchase_Placed>{NAME} took your order for {COUNT} {THING} from {HOME}.</LW_Purchase_Placed>
   <LW_Purchase_Stale>The terms have changed; ask again.</LW_Purchase_Stale>
   <LW_Purchase_DeliveryLabel>{0} brought your order</LW_Purchase_DeliveryLabel>
-  <LW_Purchase_DeliveryText>{NAME} has brought the {COUNT} {THING} you ordered from {HOME}, and asks {SILVER} silver for them. Turn the goods away, and {HOME} will think less of you.</LW_Purchase_DeliveryText>
   <LW_Purchase_Pay>Pay {0} silver and take them</LW_Purchase_Pay>
   <LW_Purchase_NotEnoughSilver>Not enough silver (needed: {0}).</LW_Purchase_NotEnoughSilver>
   <LW_Purchase_NoRoom>There is no free spot to set the goods down; clear some space and answer again.</LW_Purchase_NoRoom>
@@ -944,6 +955,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Inspect_Story_KinReleased>you freed one of theirs</LW_Inspect_Story_KinReleased>
   <LW_Inspect_Story_KinExecuted>one of theirs died your prisoner</LW_Inspect_Story_KinExecuted>
   <LW_Inspect_Story_ColonyRaided>you raided their town</LW_Inspect_Story_ColonyRaided>
+  <LW_Inspect_Story_Hooked>home town on drugs</LW_Inspect_Story_Hooked>
   <LW_Tab_Legends>Legends</LW_Tab_Legends>
   <LW_Legends_Renown>{0}: {2} (renown {1})</LW_Legends_Renown>
   <LW_Legends_RenownTip>Your name travels: friendly neighbours visit {0}% more often, and merchants who know you place orders more readily.</LW_Legends_RenownTip>

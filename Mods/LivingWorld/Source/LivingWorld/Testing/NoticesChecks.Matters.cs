@@ -56,25 +56,27 @@ namespace LivingWorld.Testing
             Expect(rows.Select(m => m.kind).SequenceEqual(new[] { MatterKind.Aid, MatterKind.Commission }), "expected separate rows in deadline order");
             Matter sale = rows.Single(m => m.kind == MatterKind.Aid), handover = rows.Single(m => m.kind == MatterKind.Commission);
             Log.Message($"[LivingWorld:test] notices matters: {sale.what} / {sale.due} | {handover.what} / {handover.due}");
-            Expect(sale.what == $"Aid for {town.Label}: 200 silver worth of food",
+            Expect(sale.what == $"Supply {town.Label} with food: 200 silver worth still wanted · it pays its market price",
                 "aid row needs the requested sale, town, commodity and remaining value");
             Map source = visitor.MapHeld;
-            Expect(handover.what.StartsWith("Hand over simple meal x25") && handover.what.Contains("as agreed, for a fixed 485 silver")
-                && handover.what.Contains($"({Commissions.CountOn(source, order.commissionDef)} on hand on the {source.Parent.Label} map)"),
-                "commission row needs the handover action, item, count, payout and named inventory source");
+            Expect(handover.what.StartsWith("Sell 25 simple meals to") && handover.what.Contains("485 silver, fixed")
+                && handover.what.Contains($"{Math.Min(Commissions.CountOn(source, order.commissionDef), 25)} of 25 on the {source.Parent.Label} map"),
+                "commission row needs the sale direction, item, count, payout and named inventory source");
             order.commissionCount = 1;
-            Expect(Rows(now)[1].what.StartsWith("Hand over 1 simple meal to"), "commission row must show a count of one");
+            Expect(Rows(now)[1].what.StartsWith("Sell 1 simple meal to"), "commission row must show a count of one");
             order.commissionCount = 25;
             Expect(sale.target.WorldObject == town && handover.target.Thing == visitor, "the sale targets the market and the handover targets the spawned pawn");
-            Expect(sale.dueTick == aid.deadlineTicks && sale.due.StripTags() == "1 day left", "aid deadline missing");
-            Expect(handover.dueTick == order.commissionDue && handover.due.StripTags() == "due in 2 days" && handover.what.Contains("Hand over the goods"),
+            Expect(sale.dueTick == aid.deadlineTicks && sale.due.StripTags().StartsWith("1 day left"), "aid deadline missing");
+            Expect(handover.dueTick == order.commissionDue && handover.due.StripTags().StartsWith("due in 2 days") && handover.due.Contains("caravan"),
                 "commission deadline or town handover missing");
             CheckGrouping(fixture, now, Expect);
             Expect(!Rows(aid.deadlineTicks + 1).Any(m => m.kind == MatterKind.Aid) && !aid.done, "past aid must disappear before sweep");
             Expect(Rows(order.commissionDue).Single().due.StartsWith("due now; lapses in"), "commission lapse text missing");
 
             LivingWorldMod.Stored.marketPrices = false;
-            Expect(Rows(now)[0].what == $"Aid for {town.Label}: 200 silver worth of food · Sales to the town do not count while “Dynamic market prices” is off.",
+            Matter pricesOff = Rows(now)[0];
+            Expect(pricesOff.what == $"Supply {town.Label} with food: 200 silver worth still wanted"
+                && pricesOff.due.Contains("Sales to the town do not count while “Dynamic market prices” is off."),
                 "the open request must explain that sales do not credit aid when pricing is off");
             LivingWorldMod.Stored.marketPrices = true;
             var open = new Page_Region();
@@ -83,11 +85,11 @@ namespace LivingWorld.Testing
             LivingWorldMod.Stored.figures = false;
             RefreshPanel();
             Expect(open.mattersBuilds == 2, "collection advice did not refresh on disable");
-            Expect(Rows(now)[1].what.EndsWith("Enable “Notable people” for collection"), "figures-off row must explain which setting enables collection");
+            Expect(Rows(now)[1].due.EndsWith("Enable “Notable people” for collection"), "figures-off row must explain which setting enables collection");
             var letter = new ChoiceLetter_Commission { delivery = true, figureId = order.id, thing = order.commissionDef,
                 count = order.commissionCount, price = order.commissionPrice, orderId = order.commissionId };
             Find.LetterStack.LettersListForReading.Add(letter);
-            try { Expect(Rows(now)[1].what.EndsWith("Enable “Notable people” for collection"), "figures off invalidates collection advice"); }
+            try { Expect(Rows(now)[1].due.EndsWith("Enable “Notable people” for collection"), "figures off invalidates collection advice"); }
             finally { Find.LetterStack.LettersListForReading.Remove(letter); }
             LivingWorldMod.Stored.figures = true;
 
@@ -114,7 +116,7 @@ namespace LivingWorld.Testing
                 requests.Insert(0, aid);
                 order.pawn = owner.leader;
                 handover = Rows(now).Single();
-                Expect(handover.what.EndsWith("Cannot be handed over now") && handover.target.WorldObject == town,
+                Expect(handover.due.EndsWith("Cannot be handed over now") && handover.target.WorldObject == town,
                     "former owner's handover route must be unavailable and still jump to town");
                 aid.settlementId = int.MaxValue;
                 Expect(!Rows(now).Any(m => m.kind == MatterKind.Aid), "missing town must hide aid");
@@ -270,8 +272,8 @@ namespace LivingWorld.Testing
                         for (int i = 1; i < all.Count && page.mattersMore > 0 && !page.matters.Any(m => m.sortId == issued.id); i++)
                             page.TurnMattersPage(1);
                         Matter row = page.matters.Find(m => m.kind == MatterKind.Aid && m.sortId == issued.id);
-                        expect(row?.what == $"Aid for {town.Label}: 500 silver worth of food · Renewed"
-                            && row.dueTick == now + 15 * day && row.due.StripTags() == "15 days left",
+                        expect(row?.what == $"Supply {town.Label} with food: 500 silver worth still wanted · it pays its market price · Renewed"
+                            && row.dueTick == now + 15 * day && row.due.StripTags().StartsWith("15 days left"),
                             "Region overflow must show the quiet renewal with its full amount and new deadline");
                         Log.Message($"[LivingWorld:test] notices renewal: {letters.Count - count} letters | {row?.what} / {row?.due}");
                         comp.aidRequests.Remove(earlier);
@@ -336,7 +338,7 @@ namespace LivingWorld.Testing
 
                 LivingWorldMod.Stored.marketPrices = false;
                 const string pricesOff = "Sales to the town do not count while “Dynamic market prices” is off.";
-                expect(Group().Single(m => m.kind == MatterKind.Aid && m.sortId == aid.id).what.Contains(pricesOff),
+                expect(Group().Single(m => m.kind == MatterKind.Aid && m.sortId == aid.id).due.Contains(pricesOff),
                     "the grouped renewal must show the pricing-off status");
                 expect(Sell() && aid.delivered == 0 && order.commissionDef == ThingDefOf.MealSimple,
                     "a real sale with pricing off must leave both requests uncredited");
@@ -345,7 +347,7 @@ namespace LivingWorld.Testing
                     "a real qualifying sale must credit aid and leave the commission open at the original count");
                 string remaining = (aid.wanted - value).ToString("0.##", CultureInfo.InvariantCulture);
                 Matter sale = Group().Single(m => m.kind == MatterKind.Aid && m.sortId == aid.id);
-                expect(sale.what.StartsWith($"Aid for {town.Label}: {remaining} silver worth of food") && sale.dueTick == aid.deadlineTicks,
+                expect(sale.what.StartsWith($"Supply {town.Label} with {aid.commodity.label}: {remaining} silver worth still wanted") && sale.dueTick == aid.deadlineTicks,
                     "after the sale the grouped aid row must show the remaining amount and the same deadline");
 
                 CommissionChecks.GiveGoods(trade.Caravan, order.commissionDef, order.commissionCount);

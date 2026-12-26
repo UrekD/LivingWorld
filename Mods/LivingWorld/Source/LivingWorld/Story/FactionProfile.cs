@@ -27,6 +27,7 @@ internal sealed class ProfileLine
     internal string targetName;
     /// <summary>The character span of <see cref="targetName"/> in <see cref="text"/> (0,0 when not locatable).</summary>
     internal int nameStart, nameEnd;
+    internal List<ProfileLine> otherLinks;
 
     public override string ToString() => text;
 }

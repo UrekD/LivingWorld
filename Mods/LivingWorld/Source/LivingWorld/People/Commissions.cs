@@ -38,6 +38,9 @@ namespace LivingWorld
         /// <summary>Tests: offer on every visit.</summary>
         public static bool TestAlways;
 
+        /// <summary>The one rounding of a fixed order price: to the nearest 5 silver, never below 5. Goods without a value have no price (0).</summary>
+        internal static int RoundPrice(float silver) => silver > 0f ? Mathf.Max(5, Mathf.RoundToInt(silver / 5f) * 5) : 0;
+
         /// <summary>The merchant figure is on the colony map with their caravan: deliver an open order, or offer a new one.</summary>
         public static void Notify_MerchantOnMap(Figure f, Settlement home, Map map)
         {
@@ -74,7 +77,7 @@ namespace LivingWorld
             CompSettlementLife life = home.GetComponent<CompSettlementLife>();
             CommissionGood good = life == null ? null : PickGood(life);
             if (good == null) return;
-            int price = Mathf.RoundToInt(good.thing.BaseMarketValue * good.count * PriceFactor / 5f) * 5;
+            int price = RoundPrice(good.thing.BaseMarketValue * good.count * PriceFactor);
             // The faction pays out of its own treasury: no state or not enough silver in it, no order.
             if (!CanFund(f, price))
             {
@@ -85,13 +88,10 @@ namespace LivingWorld
             const int acceptanceTicks = GenDate.TicksPerDay;
             var letter = (ChoiceLetter_Commission)LetterMaker.MakeLetter(LWLetterDefOf.LW_Commission);
             letter.Label = "LW_Commission_OfferLabel".Translate(f.name);
-            bool townHandover = TownHandoverOpen(f, out Faction owner, out Settlement town);
-            TaggedString route = (townHandover ? "LW_Notices_CommissionTownHandover" : "LW_Notices_CommissionTownUnavailable")
-                .Translate((town?.Label ?? f.homeName ?? home.Label).Named("HOME"), (owner?.Name ?? "?").Named("FACTION"),
-                    "LW_Handover_Label".Translate().Named("ACTION"));
-            letter.Text = "LW_Notices_CommissionTerms".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"),
-                good.count.Named("COUNT"), Goods(good.thing, good.count), price.Named("SILVER"),
-                acceptanceTicks.ToStringTicksToPeriod(allowSeconds: false).Named("WINDOW"), DueDays.Named("DAYS")) + "\n\n" + route;
+            int now = Find.TickManager.TicksGame;
+            OrderView view = OrderView.From(f, now, good.thing, good.count, price);
+            letter.Text = "LW_Order_CommissionOfferStory".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME")).Resolve()
+                + "\n\n" + view.Terms();
             letter.lookTargets = f.pawn;
             letter.relatedFaction = f.pawn.Faction;
             letter.figureId = f.id;
@@ -412,15 +412,7 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>The merchant's command: the order's sale, marked so that a replayed postfix finds it among the gizmos it wraps.</summary>
-        internal sealed class SellOrderCommand : Command_Action
-        {
-        }
-
-        /// <summary>Cheap (no allocation): this pawn is a merchant figure with an open order, the only pawn that can have the sale command.</summary>
-        internal static bool HasOpenOrder(Pawn p) => Figures.Of(p) is { role: FigureRole.Merchant, commissionDef: not null };
-
-        /// <summary>The merchant's command for an open order they can take the goods of now (disabled with the reason when it is too early or the map lacks them); null when they cannot.</summary>
+        /// <summary>The sale in the merchant's orders menu, for an open order they can take the goods of now (disabled with the reason when it is too early or the map lacks them); null when they cannot.</summary>
         internal static Command_Action SellCommand(Pawn p)
         {
             if (Figures.Of(p) is not Figure f || f.commissionDef == null || SellingMap(f) is not Map map) return null;
@@ -429,7 +421,7 @@ namespace LivingWorld
             // The callback holds values, never the figure: it runs later, when the order may be another one.
             int figureId = f.id, orderId = f.commissionId;
             NamedArgument goods = count.Named("COUNT"), thing = Goods(def, count), silver = price.Named("SILVER");
-            return Handover.Command<SellOrderCommand>("LW_Commission_SellGizmo".Translate(goods, thing, silver).Resolve(),
+            return Handover.Command("LW_Commission_SellGizmo".Translate(goods, thing, silver).Resolve(),
                 "LW_Commission_SellGizmoDesc".Translate(f.name.Named("NAME"), (f.homeName ?? "?").Named("HOME"), goods, thing, silver).Resolve(),
                 "LW_Commission_SellConfirm".Translate(f.name.Named("NAME"), goods, thing, silver).Resolve(),
                 () => SellOrder(figureId, orderId), GoodsOffers.WhyNotYet(f) ?? Shortage(map, def, count), LWIcons.SellNow);
@@ -471,7 +463,7 @@ namespace LivingWorld
 
         /// <summary>
         /// The order is filled (goods and silver have moved, by either route): the town takes the goods into its stores, thinks better of the colony,
-        /// the delivery is counted and told, the merchant's other delivery letters go, and the order closes. Never a sale, never an import.
+        /// the delivery is counted and told, the merchant remembers the trade, their other delivery letters go, and the order closes. Never a sale, never an import.
         /// </summary>
         private static void Settled(Figure f, ThingDef def, int count, int price)
         {
@@ -480,6 +472,7 @@ namespace LivingWorld
             CompSettlementLife home = town?.GetComponent<CompSettlementLife>();
             if (home != null) Handover.Receive(home, def, count);
             if (home != null) home.fame = Mathf.Clamp(home.fame + GoodsOffers.FameFor(f, price), -1f, 1f);
+            f.tradedSilver += price;
             StatDelivered++;
             ChronicleEventDef chronicle = LWChronicleDefOf.LW_CommissionDelivered;
             comp.chronicle.Record(chronicle, chronicle.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), count.Named("COUNT"), Goods(def, count), f.name.Named("NAME"),
@@ -521,8 +514,8 @@ namespace LivingWorld
             }
             var letter = (ChoiceLetter_Commission)LetterMaker.MakeLetter(LWLetterDefOf.LW_Commission);
             letter.Label = "LW_Commission_DeliveryLabel".Translate(f.name);
-            letter.Text = "LW_Commission_DeliveryText".Translate(f.pawn.Named("PAWN"), f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount), f.commissionPrice.Named("SILVER"),
-                (f.homeName ?? home.Label).Named("HOME"));
+            OrderView view = OrderView.From(f, Find.TickManager.TicksGame);
+            letter.Text = "LW_Order_CommissionDeliveryStory".Translate(f.pawn.Named("PAWN")).Resolve() + "\n\n" + view.Terms();
             letter.lookTargets = f.pawn;
             letter.relatedFaction = f.pawn.Faction;
             letter.figureId = f.id;
@@ -577,7 +570,10 @@ namespace LivingWorld
                     ? "LW_Handover_DueIn".Translate((f.commissionDue - now).ToStringTicksToPeriod()).Resolve()
                     : "LW_Handover_LapsesIn".Translate(Mathf.Max(0, f.commissionDue + GenDate.TicksPerDay * DueDays - now).ToStringTicksToPeriod(), f.name.Named("NAME")).Resolve();
                 string desc = "LW_Handover_Desc".Translate(f.name.Named("NAME"), town.Label.Named("HOME"), f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount), f.commissionPrice.Named("SILVER")).Resolve() + " " + timing;
-                string confirm = "LW_Handover_Confirm".Translate(f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount), town.Label.Named("HOME"), f.name.Named("NAME"), f.commissionPrice.Named("SILVER")).Resolve();
+                OrderView view = OrderView.From(f, now);
+                view.termsKind = OrderView.TermsKind.Handover;
+                string confirm = "LW_Order_HandoverStory".Translate(town.Label.Named("HOME"), f.name.Named("NAME")).Resolve()
+                    + "\n\n" + view.Terms();
                 yield return Handover.Command(label, desc, confirm, () => DeliverAtTown(figureId, orderId, caravan, town), WhyNotAtTown(f, town, caravan));
             }
         }

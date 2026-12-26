@@ -26,7 +26,7 @@ namespace LivingWorld.Testing
             int passed = 0, executed = 0;
             bool empire = ModsConfig.IsActive("oskarpotocki.vfe.empire");
             bool hospitality = ModsConfig.IsActive("orion.hospitality");
-            int expectedCases = 10 + (empire ? 1 : 0);
+            int expectedCases = 15 + (empire ? 1 : 0);
             void Case(string name, Action body)
             {
                 executed++;
@@ -74,21 +74,37 @@ namespace LivingWorld.Testing
                 });
 
                 Case("People visit dates, legacy saves and read purity", () => CheckVisitDates(comp, figure));
+                Case("ruler rows, succession and narrow links", () => CheckRulerRows(comp, town));
+                Case("unmet heir off the main list until they had to do with the colony", () => WithUnmetHeir(comp, CheckUnmetHeir));
+                Case("links open the group at the row", () => WithUnmetHeir(comp, CheckGroupLinks));
+                Case("empty main list with the group under it", () => WithUnmetHeir(comp, CheckEmptyMainList));
+                Case("heir line on narrow and wide pages", () => WithUnmetHeir(comp, CheckHeirLine));
                 Case("stored story and quiet fallback", () =>
                 {
                     byte story = context.story;
                     try
                     {
-                        foreach (HomeStory sample in new[] { HomeStory.Fair, HomeStory.None, (HomeStory)byte.MaxValue })
+                        foreach (HomeStory sample in new[] { HomeStory.Fair, HomeStory.KinExecuted, HomeStory.None, (HomeStory)byte.MaxValue })
                         {
                             context.story = (byte)sample;
                             string home = "LW_KnownVoices_Home".Translate(figure.name, town.Label).Resolve();
                             var command = Command(pawn);
-                            string label = sample == HomeStory.Fair ? "LW_KnownVoices_AskReport" : "LW_KnownVoices_AskHome";
+                            bool report = sample == HomeStory.Fair || sample == HomeStory.KinExecuted;
+                            string label = report ? "LW_KnownVoices_AskReport" : "LW_KnownVoices_AskHome";
                             Require(command.defaultLabel == label.Translate().Resolve(), "wrong command label");
-                            WithCard(command, card => Require(sample == HomeStory.Fair
-                                ? card.text.Resolve().Contains("LW_KnownVoices_StoryFair".Translate().Resolve())
-                                : card.text.Resolve() == home, "wrong stored report text"));
+                            WithCard(command, card =>
+                            {
+                                string text = card.text.Resolve();
+                                if (!report) Require(text == home, "wrong stored report text");
+                                else
+                                {
+                                    string story = $"LW_KnownVoices_Story{sample}".Translate().Resolve();
+                                    Require(text.Contains(story), "wrong stored report text");
+                                    if (sample == HomeStory.KinExecuted)
+                                        Require(text.Contains("died in your colony's custody") && !text.Contains("executed by your colony"),
+                                            $"execution or location was asserted without evidence: {text}");
+                                }
+                            });
                         }
                     }
                     finally { context.story = story; }
@@ -478,6 +494,249 @@ namespace LivingWorld.Testing
             var row = page.Layout(new Rect(0f, 0f, 960f, 540f), comp).rows.Single(r => r.Figure == figure);
             string expected = "LW_Inspect_Knows".Translate(colonist.LabelShort).Resolve();
             Require(row.Acquaintances == (expected, expected), "visible People row lost the caravan acquaintance after departure");
+        }
+
+        private static void CheckRulerRows(LivingWorldComponent comp, Settlement town)
+        {
+            Faction faction = town.Faction;
+            FactionState state = comp.factionStates.FirstOrDefault(s => s.faction == faction);
+            Pawn leader = faction?.leader;
+            Require(state != null && leader?.Name != null, "ruler fixture needs a live faction and a named ruler");
+            int oldLeaderId = state.lastLeaderThingId;
+            string oldLeaderName = state.lastLeaderName;
+            state.lastLeaderThingId = leader.thingIDNumber;
+            state.lastLeaderName = leader.Name.ToStringFull;
+            try
+            {
+                var log = new ChronicleLog();
+                var old = new ChronicleEntry { id = 1, ticksAbs = 100, defName = "LW_LeaderChanged", factionA = faction.loadID, text = "old ruler" };
+                var current = new ChronicleEntry { id = 2, ticksAbs = 200, defName = "LW_LeaderChanged", factionA = faction.loadID, text = leader.Name.ToStringFull + " rules" };
+                log.entries.Add(old);
+                log.entries.Add(current);
+                log.Revision = 2;
+                var page = new Page_People();
+                Require(!Traverse.Create(page).Field("rulersOpen").GetValue<bool>(), "ruler group must start folded");
+                var before = (comp.figures.Count, comp.IdHighWater, comp.chronicle.entries.Count, comp.chronicle.Revision);
+                List<Page_People.RulerRow> rows = page.RulerRows(comp, log);
+                Page_People.RulerRow row = rows.SingleOrDefault(r => r.State == state);
+                Require(row != null && row.Person == leader && row.Since == current, "current ruler or matching succession missing");
+                CompSettlementLife expectedHome = ChroniclePage.LiveSettlements()
+                    .Where(life => life.Settlement?.Faction == faction)
+                    .OrderByDescending(life => life.population).FirstOrDefault();
+                Settlement seat = Houses.For(state) is { } house ? ChroniclePage.LiveSettlements().Select(life => life.Settlement).FirstOrDefault(s => s?.ID == house.seatId && s.Faction == faction) : null;
+                Require(row.Home == (seat ?? expectedHome?.Settlement), "ruler home is not the seat of the house (without one: the largest live town)");
+                var after = (comp.figures.Count, comp.IdHighWater, comp.chronicle.entries.Count, comp.chronicle.Revision);
+                Require(before == after, "ruler read changed IDs, figures or the live chronicle");
+
+                log.entries.Add(new ChronicleEntry { id = 3, ticksAbs = 300, defName = "LW_LeaderChanged", factionA = faction.loadID, text = "another ruler" });
+                log.Revision++;
+                Page_People.RulerRow stale = new Page_People().RulerRows(comp, log).SingleOrDefault(r => r.State == state);
+                Require(stale != null && stale.Since == null, "a later succession for another ruler was attributed to this one");
+
+                foreach (float width in new[] { 640f, 960f, 1280f })
+                {
+                    float contentWidth = width - 16f;
+                    float height = Page_People.RulerRowHeight(contentWidth);
+                    var hits = Page_People.RulerHitRects(new Rect(0f, 0f, contentWidth, height), contentWidth);
+                    Require(hits.person.width > 0f && hits.home.width > 0f
+                        && hits.person.yMax <= height && hits.home.yMax <= height
+                        && (hits.person.xMax <= hits.home.x || hits.person.yMax <= hits.home.y),
+                        $"ruler links overlap at {width} pixels");
+                }
+            }
+            finally
+            {
+                state.lastLeaderThingId = oldLeaderId;
+                state.lastLeaderName = oldLeaderName;
+            }
+        }
+
+        /// <summary>The last ruler of the group whose heir the colony never met, with a roster of that heir and one stranger without a pawn
+        /// (a portrait needs a window).</summary>
+        private static void WithUnmetHeir(LivingWorldComponent comp, Action<LivingWorldComponent, FactionState, Figure, Figure> check)
+        {
+            Houses.Reconcile(comp);
+            Figure HeirOf(FactionState fs) => Houses.For(fs) is { } house && Houses.HeirAlive(comp, house) ? house.HeirFigure(comp) : null;
+            FactionState state = new Page_People().RulerRows(comp).Select(row => row.State).LastOrDefault(fs => HeirOf(fs) is { visits: 0, deeds.Count: 0 } h
+                && h.pawn != fs.faction.leader && !h.pawn.Spawned && !Follows.Is(FollowKind.Figure, h.id) && Houses.For(fs).SeatLine(comp).Contains(h.name));
+            Require(state != null, "no house with an heir the colony never met");
+            Figure heir = HeirOf(state);
+            var stranger = new Figure { id = -7, name = "Nera Flint", role = FigureRole.Traveller, factionId = state.factionId, homeName = "Hollowfall" };
+            var (roster, log, font) = (comp.figures, comp.chronicle, Text.Font);
+            try
+            {
+                Text.Font = GameFont.Small;
+                comp.figures = new List<Figure> { heir, stranger };
+                check(comp, state, heir, stranger);
+            }
+            finally
+            {
+                (comp.figures, comp.chronicle, Text.Font) = (roster, log, font);
+                heir.visits = 0;
+                heir.deeds.Clear();
+                if (Follows.Is(FollowKind.Figure, heir.id)) Follows.Toggle(FollowKind.Figure, heir.id, heir.name);
+            }
+        }
+
+        private static bool InMainList(LivingWorldComponent comp, Figure figure) =>
+            new Page_People().Layout(new Rect(0f, 0f, 960f, 100000f), comp).rows.Any(row => row.Figure == figure);
+
+        private static void CheckUnmetHeir(LivingWorldComponent comp, FactionState state, Figure heir, Figure stranger)
+        {
+            var unchanged = WarHistoryChecks.CaptureReadState(comp);
+            Require(!InMainList(comp, heir), "an heir nobody met stands among the people you know");
+            Require(InMainList(comp, stranger), "somebody who is no heir left the list");
+            Require(unchanged(), "reading the list changed state");
+
+            heir.visits = 1;
+            Require(InMainList(comp, heir), "an heir who came to the colony is not in the list");
+            heir.visits = 0;
+
+            Require(Follows.Toggle(FollowKind.Figure, heir.id, heir.name) && InMainList(comp, heir), "a followed heir is not in the list");
+            Require(Follows.Toggle(FollowKind.Figure, heir.id, heir.name) && !InMainList(comp, heir), "an heir no longer followed stayed in the list");
+
+            var deed = new ChronicleEntry { id = 1, ticksAbs = 100, defName = "LW_FigureDied", text = "a deed" };
+            comp.chronicle = new ChronicleLog { entries = new() { deed } };
+            heir.deeds.Add(deed.id);
+            Require(!InMainList(comp, heir), "a deed far from the colony put the heir in the list");
+            deed.involvesPlayer = true;
+            Require(InMainList(comp, heir), "an heir with a deed at the colony is not in the list");
+            heir.deeds.Clear();
+
+            var guest = heir.pawn.guest;
+            var host = AccessTools.Field(typeof(Pawn_GuestTracker), "hostFactionInt");
+            object oldHost = host.GetValue(guest);
+            try
+            {
+                host.SetValue(guest, Faction.OfPlayer);
+                Require(InMainList(comp, heir), "a captive or guest of the colony is not in the list");
+            }
+            finally { host.SetValue(guest, oldHost); }
+        }
+
+        private static List<(string kind, Rect rect, string text)> Drawn(Page_People page)
+        {
+            using var spy = new UiTour.ProfileGuiSpy();
+            spy.Render(() => page.Draw(new Rect(0f, 0f, 962f, 604f))); // the page at 1280x720
+            return spy.Events.ToList();
+        }
+
+        private static string HeirLine(Figure heir) => "LW_People_RulerHeir".Translate(heir.name.Named("NAME")).Resolve().Truncate(400f);
+
+        /// <summary>The group is open, the label stands in the part of it on view, and its person carries the mark.</summary>
+        private static void RequireShown(Page_People page, int figureId, Predicate<string> label, string what)
+        {
+            var drawn = Drawn(page);
+            var fields = Traverse.Create(page);
+            float top = fields.Field("rulerScroll").GetValue<Vector2>().y;
+            Require(fields.Field("rulersOpen").GetValue<bool>(), what + " left the group folded");
+            Require(fields.Field("markedFigure").GetValue<int>() == figureId, what + " marked nobody");
+            int at = drawn.FindIndex(e => e.kind == "label" && e.text != null && label(e.text));
+            Require(at >= 0, what + " drew no row of theirs in the group");
+            Rect rect = drawn[at].rect;
+            Require(rect.yMin >= top && rect.yMax <= top + 160f, $"{what} scrolled to {top}, the row stands at {rect.yMin}");
+        }
+
+        private static void CheckGroupLinks(LivingWorldComponent comp, FactionState state, Figure heir, Figure stranger)
+        {
+            Pawn ruler = state.faction.leader;
+            var page = new Page_People();
+            page.ScrollToFigure(heir.id);
+            RequireShown(page, heir.id, text => text == HeirLine(heir), "a link to an unmet heir");
+
+            // Somebody who inherited: the figure of the former heir is the ruler's own.
+            if (!ruler.Spawned && ruler.HostFaction == null && state.rulerFriends.Count == 0)
+            {
+                var risen = new Figure { id = -8, name = ruler.Name.ToStringFull, role = FigureRole.Heir, status = FigureStatus.Retired, pawn = ruler, factionId = state.factionId };
+                comp.figures.Add(risen);
+                page = new Page_People();
+                page.ScrollToFigure(risen.id);
+                RequireShown(page, risen.id, text => text.StartsWith(ruler.Name.ToStringFull, StringComparison.Ordinal), "a link to a ruler");
+                comp.figures.Remove(risen);
+            }
+            else Log.Message("[LivingWorld:test] known voices SKIP link to a ruler: the colony has met this one");
+
+            // An heir without a row in the group: the list takes them in until the page is opened anew.
+            var fallen = new Figure { id = -9, name = "Oda Flint", role = FigureRole.Heir, status = FigureStatus.Retired, factionId = state.factionId };
+            comp.figures.Add(fallen);
+            page = new Page_People();
+            bool Listed() => Drawn(page).Any(e => e.kind == "label" && e.text == fallen.name);
+            Require(!Listed(), "a former heir nobody met stands in the list");
+            page.ScrollToFigure(fallen.id);
+            Require(Listed(), "a link to a former heir ended on a page without them");
+            page.OnOpen();
+            Require(!Listed(), "the former heir stayed in the list after the page was opened anew");
+            comp.figures.Remove(fallen);
+
+            // The town page's and the faction card's own lines, through the window they open.
+            var seat = LivingWorldComponent.WorldObjectById(Houses.For(state).seatId) as Settlement;
+            bool ToHeir(ProfileLine line) => line.target == ProfileTargetKind.Person && line.targetId == heir.id;
+            ProfileLine fromTown = TownTale.Sections(comp, TownStory.Read(comp, seat.Tile)).SelectMany(section => section.lines).FirstOrDefault(ToHeir);
+            ProfileLine fromCard = FactionProfile.Build(comp, state.faction).People.FirstOrDefault(ToHeir);
+            Require(fromTown != null && fromCard != null, $"no link to the heir on the town page ({fromTown != null}) or the faction card ({fromCard != null})");
+            MainButtonDef open = Find.MainTabsRoot.OpenTab, tab = DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle");
+            var window = (MainTabWindow_Chronicle)tab.TabWindow;
+            var fields = Traverse.Create(window);
+            int current = fields.Field("current").GetValue<int>();
+            page = fields.Field("pages").GetValue<List<ChroniclePage>>().OfType<Page_People>().Single();
+            var folded = Traverse.Create(page).Field("rulersOpen");
+            bool wasOpen = folded.GetValue<bool>();
+            try
+            {
+                Find.MainTabsRoot.SetCurrentTab(tab, playSound: false);
+                foreach (var (line, what) in new[] { (fromTown, "the town page's link"), (fromCard, "the faction card's link") })
+                {
+                    folded.SetValue(false);
+                    window.SelectPage(0);
+                    Require(Dialog_FactionProfile.Activate(line) && window.IsShowing(page), what + " did not open the People page");
+                    RequireShown(page, heir.id, text => text == HeirLine(heir), what);
+                }
+            }
+            finally
+            {
+                folded.SetValue(wasOpen);
+                window.SelectPage(current);
+                Find.MainTabsRoot.SetCurrentTab(open, playSound: false);
+            }
+        }
+
+        private static void CheckEmptyMainList(LivingWorldComponent comp, FactionState state, Figure heir, Figure stranger)
+        {
+            comp.figures.Remove(stranger);
+            string hint = "LW_People_EmptyHint".Translate().Resolve(), title = "LW_People_Rulers".Translate().Resolve();
+            var page = new Page_People();
+            foreach (bool open in new[] { false, true })
+            {
+                Traverse.Create(page).Field("rulersOpen").SetValue(open);
+                var drawn = Drawn(page);
+                var hints = drawn.Where(e => e.kind == "label" && e.text == hint).ToList();
+                var titles = drawn.Where(e => e.kind == "label" && e.text != null && e.text.EndsWith(title, StringComparison.Ordinal)).ToList();
+                Require(hints.Count == 1, $"the empty list shows {hints.Count} hints (group open: {open})");
+                Require(titles.Count == 1 && titles[0].text == (open ? "− " : "+ ") + title && titles[0].rect.yMin >= hints[0].rect.yMax,
+                    $"the group does not stand under the hint (group open: {open})");
+                Require(hints[0].rect.height >= Text.CalcHeight(hint, hints[0].rect.width), $"the hint is cut off (group open: {open})");
+                Require(drawn.Any(e => e.kind == "label" && e.text != null && e.text.StartsWith(HeirLine(heir), StringComparison.Ordinal)) == open,
+                    $"the heir's line and the fold disagree (group open: {open})");
+            }
+        }
+
+        private static void CheckHeirLine(LivingWorldComponent comp, FactionState state, Figure heir, Figure stranger)
+        {
+            Page_People.RulerRow row = new Page_People().RulerRows(comp).Single(r => r.State == state);
+            Require(row.Heir == heir && row.Person == state.faction.leader, "the row lost its ruler or the heir of the house");
+            foreach (float width in new[] { 640f, 800f, 962f, 1280f })
+            {
+                float contentWidth = width - 16f;
+                var bounds = new Rect(0f, 0f, contentWidth, Page_People.RulerRowHeight(contentWidth, heir: true) - 4f);
+                var (person, home) = Page_People.RulerHitRects(bounds, contentWidth, heir: true);
+                var (line, pin) = Page_People.HeirHitRects(bounds, contentWidth);
+                var all = new[] { person, home, line, pin };
+                Require(all.All(rect => rect.width >= 22f && rect.height >= 22f && rect.xMin >= bounds.xMin && rect.xMax <= bounds.xMax
+                    && rect.yMin >= bounds.yMin && rect.yMax <= bounds.yMax), $"a part of the row leaves it at {width} pixels");
+                for (int i = 0; i < all.Length; i++)
+                    for (int j = i + 1; j < all.Length; j++)
+                        Require(!all[i].Overlaps(all[j]), $"parts {i} and {j} of the row overlap at {width} pixels");
+            }
         }
 
         private static void StaleActions(LivingWorldComponent comp, Pawn pawn, Lord lord, Figure figure, IncidentContext context, Settlement town)

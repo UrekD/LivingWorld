@@ -93,7 +93,7 @@ internal static partial class NoticesChecks
             Expect(text.EndsWith("Refuse, or give no answer, and they may raid you, 5 days after that at the earliest.", StringComparison.Ordinal), "missing silence rule or conditional five-day floor");
             var choices = timed.Choices.ToArray();
             Expect(timed.def == LWLetterDefOf.LW_TributeDemand && timed.relatedFaction == f && timed.lookTargets?.PrimaryTarget.WorldObject == town
-                && timed.disappearAtTick == old.tick + 2 * day && choices.Length > 0
+                && timed.disappearAtTick == old.tick + 5 * day && choices.Length > 0
                 && AccessTools.FieldRefAccess<DiaOption, string>("text")(choices[0]) == "Pay 200 silver",
                 "timed receipt lost its def, faction, target, timeout or pay amount");
 
@@ -141,7 +141,7 @@ internal static partial class NoticesChecks
     }
 
     private static string TimedDemand(Settlement town, Faction f) =>
-        $"{f.Name} demand 200 silver. Their messenger from {town.Label} waits 2 days for your answer.".CapitalizeFirst();
+        $"{f.Name} demand 200 silver. Their messenger from {town.Label} waits 5 days for your answer.".CapitalizeFirst();
 
     private static void CheckStaleTributeDemand(Settlement town, LivingWorldComponent comp, Action<bool, string> expect)
     {

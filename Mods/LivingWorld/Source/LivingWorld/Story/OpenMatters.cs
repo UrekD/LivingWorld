@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
@@ -66,14 +65,14 @@ namespace LivingWorld
             return list;
         }
 
-        /// <summary>Keep the first action of each mixed trade group in its sorted position, followed by all its other actions.</summary>
+        /// <summary>Keep the first action of each trade group in its sorted position, followed by all its other actions.</summary>
         internal static List<Matter> BuildRegionUnits(int now)
         {
             List<Matter> sorted = Build(now);
             var grouped = new HashSet<Matter>();
             foreach (var actions in sorted.Where(m => m.tradeKey.HasValue).GroupBy(m => m.tradeKey.Value))
             {
-                if (!actions.Any(m => m.kind == MatterKind.Aid) || !actions.Any(m => m.kind == MatterKind.Commission)) continue;
+                if (actions.Count() < 2) continue;
                 Matter first = actions.First();
                 TradeMatterKey key = actions.Key;
                 first.groupHeader = "LW_Notices2_TradeMatters".Translate(
@@ -85,7 +84,7 @@ namespace LivingWorld
             return sorted;
         }
 
-        private static TradeMatterKey? TradeKey(Settlement town, CommodityDef good) =>
+        internal static TradeMatterKey? TradeKey(Settlement town, CommodityDef good) =>
             town is { Spawned: true, Destroyed: false, ID: >= 0 } && good != null ? new TradeMatterKey(town.ID, good) : null;
 
         /// <summary>The thing a click would jump to still exists.</summary>
@@ -117,14 +116,14 @@ namespace LivingWorld
             return m;
         }
 
-        private static string Left(int ticks) => Mathf.Max(0, ticks).ToStringTicksToPeriod(allowSeconds: false);
+        internal static string Left(int ticks) => Mathf.Max(0, ticks).ToStringTicksToPeriod(allowSeconds: false);
 
         /// <summary>A deadline's second line: the time left, or that it has passed (its daily check has not ended it yet).</summary>
-        private static string LeftLine(int deadline, int now) => deadline < now ? "LW_Matter_Overdue".Translate().Resolve() : "LW_Matter_Left".Translate(Left(deadline - now)).Resolve();
+        internal static string LeftLine(int deadline, int now) => deadline < now ? "LW_Matter_Overdue".Translate().Resolve() : "LW_Matter_Left".Translate(Left(deadline - now)).Resolve();
 
-        private static string TownLabel(int id, string snapshot) => LivingWorldComponent.WorldObjectById(id) is Settlement s ? s.Label : snapshot ?? "?";
+        internal static string TownLabel(int id, string snapshot) => LivingWorldComponent.WorldObjectById(id) is Settlement s ? s.Label : snapshot ?? "?";
 
-        private static GlobalTargetInfo TownTarget(int id) => LivingWorldComponent.WorldObjectById(id) is { } o ? new GlobalTargetInfo(o) : GlobalTargetInfo.Invalid;
+        internal static GlobalTargetInfo TownTarget(int id) => LivingWorldComponent.WorldObjectById(id) is { } o ? new GlobalTargetInfo(o) : GlobalTargetInfo.Invalid;
 
         // ---- Sieges ----------------------------------------------------------------------------------------------
 
@@ -197,40 +196,10 @@ namespace LivingWorld
             foreach (Figure f in comp.figures)
             {
                 if (f.commissionDef == null) continue;
-                Settlement town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
-                string home = town?.Label ?? f.homeName ?? "?";
-                string goods = f.commissionCount == 1
-                    ? "LW_Notices_MattersSingleItem".Translate(f.commissionDef.label).Resolve()
-                    : GenLabel.ThingLabel(f.commissionDef, null, f.commissionCount);
-                string what = "LW_Notices2_MattersCommission".Translate((f.name ?? "?").Named("NAME"), home.Named("HOME"),
-                    goods.Named("GOODS"), f.commissionPrice.Named("PRICE")).Resolve();
-                Map map = Commissions.CollectionMap(f, f.commissionDef, f.commissionCount);
-                if (map?.Parent is { } source) what += "LW_Notices2_MattersOnHand".Translate(
-                    Commissions.CountOn(map, f.commissionDef).Named("COUNT"), source.Label.Named("MAP")).Resolve();
-                int lapse = f.commissionDue + Commissions.DueDays * GenDate.TicksPerDay;
-                int tick;
-                string due;
-                if (now < f.commissionDue)
-                {
-                    tick = f.commissionDue;
-                    due = "LW_Matter_Due".Translate(Left(tick - now)).Resolve();
-                }
-                else
-                {
-                    tick = lapse;
-                    due = now > lapse ? "LW_Matter_Overdue".Translate().Resolve() : "LW_Matter_Lapses".Translate(Left(lapse - now)).Resolve();
-                }
-                string route = RouteFor(f, town) switch
-                {
-                    Collection.Town => "LW_Notices2_MattersHandoverTown".Translate("LW_Handover_Label".Translate()).Resolve(),
-                    Collection.Disabled => "LW_Notices_MattersFiguresOff".Translate("LW_Settings_Figures".Translate()).Resolve(),
-                    Collection.Letter => "LW_Notices_MattersHandoverLetter".Translate().Resolve(),
-                    Collection.AwaitReturn => "LW_Notices2_MattersHandoverReturn".Translate().Resolve(),
-                    _ => "LW_Notices_MattersHandoverUnavailable".Translate().Resolve(),
-                };
-                GlobalTargetInfo target = f.pawn != null && f.pawn.Spawned ? new GlobalTargetInfo(f.pawn) : TownTarget(f.homeId);
-                Add(list, now, MatterKind.Commission, f.id, what + " · " + route, tick, due, target, urgent: now > lapse)
-                    .tradeKey = TradeKey(town, Commodities.Of(f.commissionDef));
+                OrderView view = OrderView.From(f, now);
+                var row = view.Row();
+                Add(list, now, MatterKind.Commission, f.id, row.what, view.dueTick, row.due, view.target, view.urgent)
+                    .tradeKey = view.tradeKey;
             }
         }
 
@@ -256,12 +225,10 @@ namespace LivingWorld
             foreach (PurchaseOrder o in comp.purchaseOrders)
             {
                 if (PurchaseOrders.Validate(o, now) != null) continue;
-                string what = "LW_Matter_Purchase".Translate((o.merchantName ?? "?").Named("NAME"), TownLabel(o.townId, o.townName).Named("HOME"), o.count.Named("COUNT"), o.thing.label.Named("THING"),
-                    o.price.Named("PRICE")).Resolve();
-                string due = "LW_Matter_PurchaseLapses".Translate(Left(o.expiresTick - now)).Resolve();
-                Pawn merchant = Figures.ById(o.figureId)?.pawn;
-                GlobalTargetInfo target = merchant != null && merchant.Spawned ? new GlobalTargetInfo(merchant) : TownTarget(o.townId);
-                Add(list, now, MatterKind.Purchase, o.id, what, o.expiresTick, due, target);
+                OrderView view = OrderView.From(o, now);
+                var row = view.Row();
+                Add(list, now, MatterKind.Purchase, o.id, row.what, view.dueTick, row.due, view.target, view.urgent)
+                    .tradeKey = view.tradeKey;
             }
         }
 
@@ -270,20 +237,10 @@ namespace LivingWorld
             foreach (AidRequest r in comp.aidRequests)
             {
                 if (!AidRequests.IsCurrent(r, now)) continue;
-                Settlement town = LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement;
-                string separator = "LW_Notices_NumberDecimalSeparator".Translate().Resolve();
-                var numbers = new NumberFormatInfo { NumberDecimalSeparator = separator.NullOrEmpty() ? "." : separator };
-                float remaining = Mathf.Max(0f, r.wanted - r.delivered);
-                string amount = remaining > 0f && remaining < 0.01f
-                    ? "LW_Notices_AidSmallValue".Translate(0.01f.ToString("F2", numbers)).Resolve()
-                    : remaining.ToString("0.##", numbers);
-                bool pricing = LivingWorldMod.Settings.marketPrices;
-                string what = "LW_Notices2_MattersAidNeed".Translate((town?.Label ?? r.settlementName ?? "?").Named("TOWN"),
-                    (r.commodity?.label ?? "?").Named("GOOD"), amount.Named("AMOUNT")).Resolve();
-                if (!pricing) what += " · " + "LW_Notices2_MattersAidPricesOff".Translate("LW_Settings_Markets".Translate()).Resolve();
-                if (r.renewed) what = "LW_Notices2_MattersRenewed".Translate(what.Named("ACTION")).Resolve();
-                Add(list, now, MatterKind.Aid, r.id, what, r.deadlineTicks, LeftLine(r.deadlineTicks, now),
-                    TownTarget(r.settlementId), urgent: r.deadlineTicks < now).tradeKey = TradeKey(town, r.commodity);
+                OrderView view = OrderView.From(r, now);
+                var row = view.Row();
+                Add(list, now, MatterKind.Aid, r.id, row.what, view.dueTick, row.due, view.target, view.urgent)
+                    .tradeKey = view.tradeKey;
             }
         }
 
@@ -351,7 +308,7 @@ namespace LivingWorld
         // ---- Arrivals waiting outside the colony ----------------------------------------------------------------------
 
         /// <summary>A merchant or visitor party held at the colony's door by enemies of theirs on the map
-        /// (Incidents/ArrivalHolds.cs), until its wait runs out.</summary>
+        /// (Incidents/ArrivalHolds.cs), until its wait runs out; survivors who wait for your answer; the riders of a house with its heir or for him.</summary>
         private static void AddArrivals(List<Matter> list, int now)
         {
             if (!ArrivalHolds.Active) return;
@@ -359,7 +316,19 @@ namespace LivingWorld
             {
                 WorldParty p = WorldParty.All[i];
                 if (!ArrivalHolds.IsWaiting(p) || Invitations.OwnsHeldMatter(p)) continue;
-                string colony = (p.deferredParms?.target as Map)?.Parent?.Label ?? "?";
+                if (Survivors.Is(p))
+                {
+                    // They wait for an answer, whoever else is there, and have no home to go to.
+                    if (Survivors.DoorLine(p) is string door)
+                        Add(list, now, MatterKind.Arrival, p.ID, $"{p.Label}: {door}".CapitalizeFirst(), p.holdUntilTick, null, new GlobalTargetInfo(p));
+                    continue;
+                }
+                if (Wards.Is(p))
+                {
+                    if (Wards.DoorLine(p) is string riders) Add(list, now, MatterKind.Arrival, p.ID, riders, Wards.DoorUntil(p), null, new GlobalTargetInfo(p));
+                    continue;
+                }
+                string colony = (p.deferredParms?.target as Map)?.Parent?.Label ?? p.Destination?.Label ?? "?";
                 string what = "LW_Matter_Arrival".Translate(p.Label.Named("GROUP"), colony.Named("COLONY"), ArrivalHolds.BlockerText(p).Named("BLOCKER")).Resolve().CapitalizeFirst();
                 string due = "LW_Matter_ArrivalLeft".Translate(Left(p.holdUntilTick - now)).Resolve();
                 Add(list, now, MatterKind.Arrival, p.ID, what, p.holdUntilTick, due, new GlobalTargetInfo(p));

@@ -45,6 +45,7 @@ namespace LivingWorld
             soundClose = null;
             pages = new List<ChroniclePage> { new Page_News(), regionPage, new Page_Factions(), new Page_Relations(), new Page_Wars(), new Page_Settlements(), new Page_Markets(), new Page_People(), new Page_Legends() };
             regionIndex = pages.IndexOf(regionPage);
+            current = regionIndex;
         }
 
         public override Vector2 RequestedTabSize => new Vector2(1010f, 684f);
@@ -525,7 +526,10 @@ namespace LivingWorld
                 var total = totals.GetValueOrDefault(f);
                 Widgets.Label(new Rect(cx, inner.y, statsW, 22f), "LW_Faction_Settlements".Translate(CountLabel.Of("LW_Count_Settlements", total.towns), CountLabel.Of("LW_Count_People", Mathf.RoundToInt(total.population))));
                 Widgets.Label(new Rect(cx, inner.y + 20f, statsW, 22f), "LW_Faction_Strength".Translate(Mathf.RoundToInt(total.strength)));
-                Widgets.Label(new Rect(cx, inner.y + 40f, statsW, 22f), "LW_Faction_Treasury".Translate(Mathf.RoundToInt(fs.treasury)));
+                var treasuryRect = new Rect(cx, inner.y + 40f, statsW, 22f);
+                Widgets.Label(treasuryRect, "LW_Faction_Treasury".Translate(Mathf.RoundToInt(fs.treasury)));
+                if (!Tuning.Inert && Tuning.T != null && Tuning.T.courtSpendRate > 0f)
+                    TooltipHandler.TipRegion(treasuryRect, "LW_Faction_CourtSpend".Translate().Resolve());
                 if (Territory.Ready)
                 {
                     // Whose land touches this faction's (the tooltip has the length of each border).
@@ -567,7 +571,11 @@ namespace LivingWorld
                 var enemies = new List<string>();
                 foreach (FactionState o in states)
                     if (o.faction != f && f.RelationWith(o.faction, allowNull: true)?.kind == FactionRelationKind.Hostile) enemies.Add(o.faction.Name);
-                string rel = f.def.permanentEnemy ? "LW_Faction_HostileToAll".Translate().Resolve() : enemies.Count == 0 ? "LW_Faction_AtPeace".Translate().Resolve() : "LW_Faction_HostileTo".Translate(string.Join(", ", enemies)).Resolve();
+                string rel;
+                if (f.def.permanentEnemy) rel = "LW_Faction_HostileToAll".Translate().Resolve();
+                else if (enemies.Count == 0 && Page_Wars.BornEnemyFightWithinYear(comp, f))
+                    rel = "LW_Faction_BornEnemyFight".Translate().Resolve();
+                else rel = enemies.Count == 0 ? "LW_Faction_AtPeace".Translate().Resolve() : "LW_Faction_HostileTo".Translate(string.Join(", ", enemies)).Resolve();
                 float detailsBottom = row.y + detailsHeight;
                 StripRects(inner, rx, detailsBottom, button, profile, out Rect relRect, out Rect dipRect, out Rect profileRect);
                 Text.Font = GameFont.Tiny;

@@ -11,7 +11,7 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
-    public enum FigureRole : byte { Merchant, Warlord, Traveller, Freed, Kin }
+    public enum FigureRole : byte { Merchant, Warlord, Traveller, Freed, Kin, Heir }
 
     /// <summary>Gone: sold or taken away (a hostage sold to slavers, a captive kidnapped).</summary>
     public enum FigureStatus : byte { Active, Dead, Captured, Joined, Retired, Gone }
@@ -73,7 +73,17 @@ namespace LivingWorld
         public bool Available => Alive && !Couriers.Reserved(pawn) && !pawn.Spawned && pawn.Faction != null && pawn.Faction.loadID == factionId && Find.WorldPawns.Contains(pawn)
                                  && Find.WorldPawns.GetSituation(pawn) == WorldPawnSituation.Free;
 
-        public string RoleLabel => ("LW_FigureRole_" + role + (Renowned ? "_Renowned" : "")).Translate(homeName ?? "?");
+        public string RoleLabel => RoleAt(homeName ?? "?");
+
+        internal string RoleAt(string home)
+        {
+            if (role == FigureRole.Heir)
+            {
+                string house = pawn?.Name is NameTriple nt && nt.IsValid ? nt.Last : null;
+                return (status == FigureStatus.Retired ? "LW_FigureRole_HeirRetired" : "LW_FigureRole_Heir").Translate(house ?? home);
+            }
+            return ("LW_FigureRole_" + role + (Renowned ? "_Renowned" : "")).Translate(home);
+        }
 
         /// <summary>A career made: a merchant prince (5+ visits), a dread warlord (3+ raids or 5+ kills). See Careers.</summary>
         public bool Renowned => role == FigureRole.Merchant ? visits >= Careers.PrinceVisits : role == FigureRole.Warlord && (visits >= Careers.DreadRaids || kills >= Careers.DreadKills);
@@ -152,7 +162,7 @@ namespace LivingWorld
                     else if (f.pawn.Dead) f.status = FigureStatus.Dead;
                 }
                 // A label alone cannot tell us where to look for a refuge.
-                if (f.role == FigureRole.Kin && f.homeId >= 0 &&
+                if (f.role == FigureRole.Kin && f.status != FigureStatus.Joined && f.homeId >= 0 &&
                     LivingWorldComponent.WorldObjectById(f.homeId) is not Settlement { Spawned: true })
                     f.homeId = -1;
             }
@@ -172,6 +182,23 @@ namespace LivingWorld
             foreach (Figure f in List)
                 if (f.pawn == p) return f;
             return null;
+        }
+
+        /// <summary>An heir the colony never had to do with: no visit, trade, fight or deed with it, not followed, never its captive or guest
+        /// or on a map with it. Reads only.</summary>
+        internal static bool UnmetHeir(LivingWorldComponent comp, Figure f)
+        {
+            if (f.role != FigureRole.Heir || f.status is FigureStatus.Captured or FigureStatus.Joined or FigureStatus.Gone
+                || f.visits > 0 || f.firstColonyVisitAbs >= 0 || f.lastColonyVisitAbs >= 0 || f.tradedSilver > 0f || f.kills > 0
+                || f.friends.Count > 0 || f.avenges != null || Follows.Is(FollowKind.Figure, f.id)) return false;
+            foreach (int id in f.deeds)
+                if (comp.chronicle.Get(id) is { involvesPlayer: true }) return false;
+            if (f.pawn is not { } pawn) return true;
+            if (pawn.MapHeld != null || pawn.HostFaction == Faction.OfPlayer || pawn.Faction == Faction.OfPlayer) return false;
+            // The game marks whoever stood on a map as seen, but also every leader it picks: the mark tells nothing of an heir who came to rule.
+            if (pawn.Faction?.leader == pawn) return comp.ExistingStateFor(pawn.Faction) is not { } fs
+                || fs.rulerThingId != pawn.thingIDNumber || fs.rulerFriends.Count == 0;
+            return f.status != FigureStatus.Active || pawn.relations?.everSeenByPlayer != true;
         }
 
         public static Figure FindFor(int homeId, FigureRole role)
@@ -222,11 +249,19 @@ namespace LivingWorld
             return keep.Contains(p);
         }
 
+        private static int CapCount(LivingWorldComponent comp)
+        {
+            int count = 0;
+            foreach (Figure f in comp.figures)
+                if (f.role != FigureRole.Heir || f.status != FigureStatus.Active) count++;
+            return count;
+        }
+
         public static Figure Register(Pawn p, FigureRole role, Settlement home)
         {
             if (!LivingWorldMod.Settings.figures || p == null || Of(p) != null || home == null) return null;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (comp.figures.Count >= MaxFigures) PruneOld(comp);
+            if (CapCount(comp) >= MaxFigures) PruneOld(comp);
             var f = new Figure
             {
                 id = comp.NextId(),
@@ -247,20 +282,23 @@ namespace LivingWorld
         private static bool HeldCaptive(Figure f) => f.status == FigureStatus.Captured && f.pawn != null && !f.pawn.Dead && !f.pawn.Destroyed && !f.pawn.Discarded;
 
         private static bool Pending(Figure f) =>
-            f.commissionDef != null || f.commissionPrice > 0 || Bounties.For(f) != null || f.pawn != null && Prisoners.RecordOf(f.pawn) != null;
+            f.commissionDef != null || f.commissionPrice > 0 || Bounties.For(f) != null || f.pawn != null && Prisoners.RecordOf(f.pawn) != null
+            || f.pawn is { Dead: false, Destroyed: false } && WorldParty.All.Any(p => Survivors.Is(p) && !p.Destroyed && p.Passengers.Contains(f.pawn));
 
         private static void PruneOld(LivingWorldComponent comp)
         {
             // Forget the dead first, then the least remarkable.
             // (A retiree whose heir carries on stays: they are the heir's parent.)
-            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && f.deeds.Count < 2 && f.id != PruneProtectId && !HasLivingSuccessor(comp, f) && !HeldCaptive(f) && !Pending(f));
-            while (comp.figures.Count >= MaxFigures)
+            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && f.deeds.Count < 2 && f.id != PruneProtectId
+                && (f.role == FigureRole.Heir || !HasLivingSuccessor(comp, f)) && !HeldCaptive(f) && !Pending(f));
+            while (CapCount(comp) >= MaxFigures)
             {
                 Figure least = null;
                 foreach (Figure f in comp.figures)
                 {
-                    if (f.Alive && (f.FeudOpen || f.role == FigureRole.Kin)) continue; // a sworn avenger or a colonist's parent stays
-                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && HasLivingSuccessor(comp, f) || HeldCaptive(f) || Riders.Riding(f) || Pending(f)) continue;
+                    if (f.Alive && (f.FeudOpen || f.role == FigureRole.Kin || f.role == FigureRole.Heir)) continue; // a sworn avenger, a colonist's parent or a house's heir stays
+                    if (f.id == PruneProtectId || f.status == FigureStatus.Retired && f.role != FigureRole.Heir && HasLivingSuccessor(comp, f)
+                        || HeldCaptive(f) || Riders.Riding(f) || Pending(f)) continue;
                     if (least == null || f.visits + f.deeds.Count < least.visits + least.deeds.Count) least = f;
                 }
                 if (least == null) break;
@@ -608,11 +646,12 @@ namespace LivingWorld
                 }
             }
             Figure f = Of(p);
-            if (f == null) return;
+            if (f == null || Wards.Notify_Died(p, f, dinfo, exactCulprit)) return;
             bool deathGrudge = false;
             int vendettaCause = -1;
             try
             {
+                if (f.role == FigureRole.Heir && f.status == FigureStatus.Retired) f.status = FigureStatus.Dead;
                 if (f.status != FigureStatus.Active) return;
                 f.status = FigureStatus.Dead;
                 Commissions.End(f);
@@ -622,6 +661,8 @@ namespace LivingWorld
                 Settlement home = Commissions.IssuerTown(f.homeId, faction);
                 // The colony's doing: its blow, its home, or a colonist downed them and they died of it (anywhere: a caravan's fight too).
                 Pawn slayer = Feuds.SlayerOf(f, dinfo);
+                // A death on the colony's map is deliberately credited to the colony even without a player instigator.
+                // A player can therefore read a natural death there as the colony's doing.
                 bool byPlayer = dinfo?.Instigator?.Faction == Faction.OfPlayer || (p.MapHeld != null && p.MapHeld.IsPlayerHome) || slayer != null;
                 ChronicleEventDef def = f.role == FigureRole.Warlord ? LWChronicleDefOf.LW_WarlordFell : LWChronicleDefOf.LW_FigureDied;
                 string where = p.MapHeld?.Parent?.Label ?? "LW_Figure_FarAway".Translate().Resolve();
@@ -671,6 +712,7 @@ namespace LivingWorld
         {
             if (LivingWorldComponent.Instance is not { preparedForRemoval: false } || LivingWorldMod.PreparingForRemoval) return;
             Invitations.Notify_FactionOrGuestChanged(p);
+            if (Wards.IsGuest(p)) return; // he joins for a season and goes home again: his figure stays the active heir
             Figure f = Of(p);
             if (f == null) return;
             if (f.status == FigureStatus.Captured && p.Faction != null && p.Faction.loadID == f.factionId && !p.IsPrisoner)
@@ -743,6 +785,8 @@ namespace LivingWorld
             __state = null;
             try { __state = Prisoners.DeathRecordAtEntry(__instance); }
             catch (Exception e) { LWLog.ErrorOnce("prisoner death: " + e, 0x4c570c05); }
+            try { Wards.Notify_Falling(__instance); }
+            catch (Exception e) { LWLog.ErrorOnce("guest heir death: " + e, 0x4c570e0b); }
         }
 
         internal static void Postfix(Pawn __instance, DamageInfo? dinfo, Hediff exactCulprit, PrisonerRecord __state)
@@ -759,6 +803,9 @@ namespace LivingWorld
 
             try { Figures.Notify_Died(__instance, dinfo, exactCulprit); }
             catch (Exception e) { LWLog.ErrorOnce("figure death: " + e, 0x4c570c06); }
+
+            try { Mourners.Notify_Died(__instance); }
+            catch (Exception e) { LWLog.ErrorOnce("mourner death: " + e, 0x4c574d01); }
         }
     }
 

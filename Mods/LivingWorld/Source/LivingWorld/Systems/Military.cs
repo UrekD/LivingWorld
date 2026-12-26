@@ -67,6 +67,7 @@ namespace LivingWorld
                 if (!t.Active) continue;
                 Faction tf = t.Settlement.Faction;
                 if (tf == fs.faction || !fs.faction.HostileTo(tf)) continue;
+                if (RecentlyFought(t, fs)) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(tile, t.Settlement.Tile);
                 if (d > MaxRaidRange) continue;
                 float w = TargetWeight(fs, t, d);
@@ -77,6 +78,14 @@ namespace LivingWorld
                 }
             }
             return best;
+        }
+
+        /// <summary>A recent fight keeps a town out of NPC target choice unless the claimant or an ongoing siege exempts it.</summary>
+        private static bool RecentlyFought(CompSettlementLife t, FactionState fs)
+        {
+            if (Tuning.Inert || Tuning.T.raidRestDays <= 0 || t.lastFightTicks == FactionState.Never) return false;
+            if (Claims.ClaimantOf(t) == fs.factionId || MilitaryAid.UnderSiege(t.Settlement)) return false;
+            return FactionState.Since(SimClock.Now, t.lastFightTicks) < (long)Tuning.T.raidRestDays * GenDate.TicksPerDay;
         }
 
         /// <summary>How much a band of <paramref name="fs"/> wants <paramref name="t"/>, <paramref name="d"/> tiles away. Pure.</summary>
@@ -112,6 +121,7 @@ namespace LivingWorld
             if (travel)
             {
                 WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_WarBand, fs.faction, from.Settlement, target.Settlement);
+                if (Testing.BalanceCounters.On) Testing.BalanceCounters.Launch(fs.faction, target, p.ID);
                 p.strength = strength;
                 p.strengthPaid = strength;
                 if (withRider) Riders.Assign(p, from.Settlement);
@@ -178,10 +188,12 @@ namespace LivingWorld
         public static float SackSeverity(float ratio, bool captured) => captured ? 1f : Mathf.Clamp01(0.35f + 0.5f * (ratio - 1f));
 
         /// <summary>An attack on a settlement. Applies everything to the defender and the war; returns what the attacker keeps.</summary>
-        public static BattleResult Resolve(Faction attacker, Settlement origin, CompSettlementLife target, float strength)
+        public static BattleResult Resolve(Faction attacker, Settlement origin, CompSettlementLife target, float strength, int balancePartyId = -1)
         {
+            if (Testing.BalanceCounters.On) Testing.BalanceCounters.Attack(attacker, target, balancePartyId);
             if (!Military.CanAttack(attacker, target))
                 return new BattleResult { attackerSurvivors = strength, plunder = new float[Commodities.Count] };
+            if (!Tuning.Inert) target.lastFightTicks = SimClock.Now;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Settlement ts = target.Settlement;
             Faction defender = ts.Faction;
@@ -197,6 +209,7 @@ namespace LivingWorld
             LastDefence = def;
             War war = defender != null ? Diplomacy.ActiveWar(comp, attacker, defender) : null;
             var r = new BattleResult { plunder = new float[Commodities.Count] };
+            List<int> survivorKnown = null;
             HistoryTotals.Battles++;
             if (attacker.def == FactionDefOf.Empire) HistoryTotals.BattlesEmpire++;
             ChronicleEventDef ce;
@@ -221,6 +234,7 @@ namespace LivingWorld
                 {
                     r.loot = fd.treasury * 0.08f;
                     fd.treasury -= r.loot;
+                    if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("loot", r.loot);
                     Diplomacy.AddGrudge(fd, attacker, 15f, "LW_Grudge_Plundered".Translate(ts.Label).Resolve());
                 }
                 war?.AddScore(attacker.loadID, lost + 50f);
@@ -228,7 +242,7 @@ namespace LivingWorld
                 bool marauder = attacker.def.permanentEnemy || (fa != null && fa.TraitFactor(t => t.tradeVolume) < 0.5f);
                 if (!TestNoFall && SettlementOps.CanFall(ts) && ratio > 1.5f && !Tributaries.IsClient(attacker)) // a free town's army never takes a town
                 {
-                    float razeChance = marauder ? 0.12f : 0.015f;
+                    float razeChance = marauder ? 0.22f : 0.03f; // with raidRestDays a town is stormed about a quarter as often; measured: as many fall in 30 years as before the rule
                     // Big factions overreach: each town beyond the typical size makes holding a new one harder.
                     float overreach = fa == null ? 1f : 1f / (1f + 0.15f * Mathf.Max(0f, fa.settlements.Count - LivingWorldComponent.Instance.initialAvgSettlements));
                     float captureChance = attacker.def.permanentEnemy ? 0f : 0.35f * (fa?.TraitFactor(t => t.expansion) ?? 1f) * Mathf.Clamp01(ratio - 1.4f) * overreach;
@@ -241,6 +255,9 @@ namespace LivingWorld
                     else if (Rand.Chance(razeChance)) r.razed = true;
                     else if (Rand.Chance(captureChance)) r.captured = true;
                 }
+                // Capture the known ids before the fall hooks can kill or move a figure.
+                if (r.razed || r.captured)
+                    survivorKnown = Survivors.Enabled ? Survivors.SnapshotKnown(ts, defender) : new List<int>();
                 // A razed town is gone; a captured one keeps its comp, so the new owner's town shows the scars.
                 if (!r.razed) target.Notify_Sacked(SackSeverity(ratio, r.captured));
                 if (r.razed)
@@ -249,8 +266,10 @@ namespace LivingWorld
                     text = ce.text.Formatted(attacker.Name.Named("ATTACKER"), ts.Label.Named("SETTLEMENT"), defender.Name.Named("DEFENDER")).Resolve();
                     comp.chronicle.Record(ce, text, attacker, defender, ts, causeId: war?.chronicleId ?? -1);
                     HistoryTotals.Razes++;
-                    Roots.Notify(ts, HomeNews.Razed);
-                    Refugees.Notify_Disaster(ts, razed: true);
+                    Roots.Notify(ts, HomeNews.Razed, colonyDidIt: true, survivorIds: survivorKnown);
+                    Survivors.Notify_SettlementFell(ts, attacker, defender, true, survivorKnown);
+                    Kin.TellFled(ts, survivorKnown);
+                    if (!Survivors.LastLaunchSucceeded) Refugees.Notify_Disaster(ts, razed: true);
                     SettlementOps.Raze(ts, attacker);
                 }
                 else if (r.captured)
@@ -291,7 +310,9 @@ namespace LivingWorld
             if (fa != null) fa.warWeariness = Mathf.Clamp01(fa.warWeariness + (r.attackerWon ? 0.01f : 0.04f));
             if (fd != null) fd.warWeariness = Mathf.Clamp01(fd.warWeariness + (r.attackerWon ? 0.05f : 0.01f));
             Tributaries.Notify_Attacked(target, attacker, r);
-            Abroad.Notify_Battle(ts.ID, r.attackerWon);
+            Abroad.Notify_Battle(ts.ID, r.attackerWon, attacker, defender);
+            if (r.captured) Survivors.Notify_SettlementFell(ts, attacker, defender, false, survivorKnown);
+            if (Testing.BalanceCounters.On) Testing.BalanceCounters.Battle(attacker, target, r);
             return r;
         }
     }

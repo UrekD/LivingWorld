@@ -372,8 +372,8 @@ namespace LivingWorld.Testing
                 Expect(a == null, $"{c}: an aid request past its deadline was listed");
                 int lapse = lapsing.commissionDue + Commissions.DueDays * day;
                 string lapses = "LW_Matter_Lapses".Translate(Mathf.Max(0, lapse - now).ToStringTicksToPeriod(allowSeconds: false)).Resolve();
-                Expect(l1 != null && l1.due == lapses && l1.dueTick == lapse && !l1.urgent, $"{c}: a commission past its day reads '{l1?.due}' (due {l1?.dueTick}, urgent {l1?.urgent}), expected '{lapses}', due {lapse}, not urgent");
-                Expect(l2 != null && l2.due == overdue && l2.urgent && l2.dueTick == lapsed.commissionDue + Commissions.DueDays * day, $"{c}: a commission that has lapsed reads '{l2?.due}' (urgent {l2?.urgent}, due {l2?.dueTick}), expected '{overdue}', urgent, due {lapsed.commissionDue + Commissions.DueDays * day}");
+                Expect(l1 != null && Plain(l1.due).StartsWith(Plain(lapses)) && l1.dueTick == lapse && !l1.urgent, $"{c}: a commission past its day reads '{l1?.due}' (due {l1?.dueTick}, urgent {l1?.urgent}), expected '{lapses}', due {lapse}, not urgent");
+                Expect(l2 != null && Plain(l2.due).StartsWith(Plain(overdue)) && l2.urgent && l2.dueTick == lapsed.commissionDue + Commissions.DueDays * day, $"{c}: a commission that has lapsed reads '{l2?.due}' (urgent {l2?.urgent}, due {l2?.dueTick}), expected '{overdue}', urgent, due {lapsed.commissionDue + Commissions.DueDays * day}");
             }
             finally
             {
@@ -489,7 +489,9 @@ namespace LivingWorld.Testing
             int builds = page.mattersBuilds, count = page.matters.Count + page.mattersMore;
             page.Refresh(log, now, real + 5f);
             Expect(page.mattersBuilds == builds, $"{c}: the page's second draw in the same hour, with the chronicle as it was, built the matters again");
-            var extra = new AidRequest { id = comp.NextId(), settlementId = townA.ID, issuerFactionId = townA.Faction.loadID, settlementName = townA.Label, commodity = Commodities.All[0], wanted = 50f, delivered = 0f, deadlineTicks = now + 9 * GenDate.TicksPerDay };
+            // A good no open order of the town is about: a second order for one town and good joins the first one's heading.
+            CommodityDef free = Commodities.All.First(g => !OpenMatters.Build(now).Any(m => m.tradeKey is { } key && key.TownId == townA.ID && key.Commodity == g));
+            var extra = new AidRequest { id = comp.NextId(), settlementId = townA.ID, issuerFactionId = townA.Faction.loadID, settlementName = townA.Label, commodity = free, wanted = 50f, delivered = 0f, deadlineTicks = now + 9 * GenDate.TicksPerDay };
             comp.aidRequests.Add(extra);
             try
             {

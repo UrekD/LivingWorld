@@ -157,6 +157,7 @@ namespace LivingWorld
             HomeStory.KinReleased => "LW_KnownVoices_StoryKinReleased",
             HomeStory.KinExecuted => "LW_KnownVoices_StoryKinExecuted",
             HomeStory.ColonyRaided => "LW_KnownVoices_StoryColonyRaided",
+            HomeStory.Hooked => "LW_KnownVoices_StoryHooked",
             _ => null,
         };
     }

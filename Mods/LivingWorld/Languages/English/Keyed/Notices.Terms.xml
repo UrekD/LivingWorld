@@ -1,14 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Notices_NumberDecimalSeparator>.</LW_Notices_NumberDecimalSeparator>
-  <LW_Notices_AidSale>It needs {AMOUNT} silver worth of {GOOD} by {DATE}.</LW_Notices_AidSale>
   <LW_Notices_AidSmallValue>less than {0}</LW_Notices_AidSmallValue>
   <LW_Notices_AidTown>{TOWN} ({FACTION}) asks for help.</LW_Notices_AidTown>
   <LW_Notices_AidFamine>The town is starving.</LW_Notices_AidFamine>
-  <LW_Notices_AidClosure>Bring all of it, and {FACTION} will think better of you (goodwill about +{GOODWILL}). If you do nothing, nobody will blame you. The request ends early if {FACTION} lose {TOWN} or become your enemies.</LW_Notices_AidClosure>
-  <LW_Notices_AidCredit>What you sell to {TOWN} or to a trader from there counts at market value. Gifts count only when they earn goodwill. Nothing counts while Dynamic market prices are switched off.</LW_Notices_AidCredit>
   <LW_Notices_AidSellEstimate>When this letter was sent, the town paid about ×{0} the usual price.</LW_Notices_AidSellEstimate>
-  <LW_Notices_CommissionTerms>{PAWN_nameFull} of {HOME} wants to buy {COUNT} {THING} from you for {SILVER} silver, paid to you on delivery.\n\nIf you have them now, sell them right away while {PAWN_nameDef} is still here. Otherwise accept within {WINDOW} and sell them to {PAWN_objective} while {PAWN_pronoun} is here, or on {PAWN_possessive} next visit (due {DAYS} days after you accept). You can set goods aside for the order.</LW_Notices_CommissionTerms>
-  <LW_Notices_CommissionTownHandover>You can also hand them over at {HOME}: send a caravan there and choose “{ACTION}”. The town must be open to visits and still belong to {FACTION}.</LW_Notices_CommissionTownHandover>
-  <LW_Notices_CommissionTownUnavailable>You cannot hand them over at {HOME} for now. The town must be open to visits and belong to {FACTION}.</LW_Notices_CommissionTownUnavailable>
+  <LW_Order_TermsBlock>Order: {ORDER}\nPays: {PAYS}\nDue: {DUE}\nFill: {FILL}\nIf not: {IFNOT}</LW_Order_TermsBlock>
+  <LW_Order_CommissionOfferStory>{PAWN_nameFull} of {HOME} has an order for you.</LW_Order_CommissionOfferStory>
+  <LW_Order_CommissionDeliveryStory>{PAWN_nameFull} has come to collect the goods you promised.</LW_Order_CommissionDeliveryStory>
+  <LW_Order_PurchaseDeliveryStory>{NAME} has brought the goods you ordered.</LW_Order_PurchaseDeliveryStory>
+  <LW_Order_GoodsOfferStory>Offer {NAME} goods for {HOME}?</LW_Order_GoodsOfferStory>
+  <LW_Order_PurchasePlaceStory>Ask {NAME} to set aside goods from {HOME}?</LW_Order_PurchasePlaceStory>
+  <LW_Order_HandoverStory>Hand over the goods to {HOME} for {NAME}?</LW_Order_HandoverStory>
+  <LW_Order_TermsOrderSell>Sell {WHAT} to {WHO}.</LW_Order_TermsOrderSell>
+  <LW_Order_TermsOrderBuy>Buy {WHAT} from {WHO}.</LW_Order_TermsOrderBuy>
+  <LW_Order_TermsOrderSupply>Supply {WHO} with {WHAT}, {SILVER}.</LW_Order_TermsOrderSupply>
+  <LW_Order_TermsCommissionPays>{SILVER}; paid to you on delivery.</LW_Order_TermsCommissionPays>
+  <LW_Order_TermsPurchasePlacePays>You pay {SILVER}, when the goods arrive. {HOME} sets them aside now.</LW_Order_TermsPurchasePlacePays>
+  <LW_Order_TermsPurchaseDeliveryPays>You pay {SILVER}.</LW_Order_TermsPurchaseDeliveryPays>
+  <LW_Order_TermsAidPays>The town's price for each sale.</LW_Order_TermsAidPays>
+  <LW_Order_TermsCommissionOfferDue>Accept within {WINDOW}. Due {DAYS} days after that: if the merchant comes from then on and the goods are not ready, the order is off. If nobody comes, it lapses {LAPSE} days later.</LW_Order_TermsCommissionOfferDue>
+  <LW_Order_TermsGoodsOfferDue>In {DAYS} days. If the merchant comes from then on and the goods are not ready, the order is off. If nobody comes, it lapses {LAPSE} days later.</LW_Order_TermsGoodsOfferDue>
+  <LW_Order_TermsCommissionDueBefore>Due in {TIME}.</LW_Order_TermsCommissionDueBefore>
+  <LW_Order_TermsCommissionOverdue>Due now; it lapses in {TIME}.</LW_Order_TermsCommissionOverdue>
+  <LW_Order_TermsCommissionLapsePassed>Overdue.</LW_Order_TermsCommissionLapsePassed>
+  <LW_Order_TermsPurchasePlaceDue>Lasts up to {DAYS} days.</LW_Order_TermsPurchasePlaceDue>
+  <LW_Order_TermsPurchaseDue>Lapses in {TIME}.</LW_Order_TermsPurchaseDue>
+  <LW_Order_TermsPurchaseLapsed>Lapsed.</LW_Order_TermsPurchaseLapsed>
+  <LW_Order_TermsAidDue>By {DATE}.</LW_Order_TermsAidDue>
+  <LW_Order_TermsCommissionOfferFill>{ROUTES}. {REQUIREMENTS} You can set the goods aside.</LW_Order_TermsCommissionOfferFill>
+  <LW_Order_TermsGoodsOfferFill>Not on this visit. Have all of them ready in one colony, then sell them {ROUTES}. {REQUIREMENTS} Until this order ends, {NAME} asks you for no other goods for {HOME}.</LW_Order_TermsGoodsOfferFill>
+  <LW_Order_TermsCommissionDeliveryFill>Hand the goods over now while {NAME} is here.</LW_Order_TermsCommissionDeliveryFill>
+  <LW_Order_TermsHandoverFill>By caravan at {HOME}.</LW_Order_TermsHandoverFill>
+  <LW_Order_TermsPurchasePlaceFill>{NAME} brings them on a later visit; nobody can say when.</LW_Order_TermsPurchasePlaceFill>
+  <LW_Order_TermsPurchaseDeliveryFill>Pay now and take the goods on this visit.</LW_Order_TermsPurchaseDeliveryFill>
+  <LW_Order_TermsAidFill>Any part counts; sales to the town or its traders count at market value. Gifts count only when they earn goodwill. {FACTION} will think better of you (goodwill about +{GOODWILL}) when filled.</LW_Order_TermsAidFill>
+  <LW_Order_TermsAidFillOff>Nothing counts while {SETTING} is off.</LW_Order_TermsAidFillOff>
+  <LW_Order_TermsCommissionOfferIfNot>Rejecting costs nothing. If you accept, {HOME} thinks less of you when the goods are not ready in time or you send the merchant away.</LW_Order_TermsCommissionOfferIfNot>
+  <LW_Order_TermsGoodsOfferIfNot>Going back costs nothing. Once agreed, {HOME} thinks less of you if you send {NAME} away or do not have the goods in time.</LW_Order_TermsGoodsOfferIfNot>
+  <LW_Order_TermsCommissionDeliveryIfNot>If you send {NAME} away, {HOME} thinks less of you. If the order lapses while the goods lie ready in a colony, it costs nothing.</LW_Order_TermsCommissionDeliveryIfNot>
+  <LW_Order_TermsHandoverIfNot>Going back costs nothing; the order stays open. If it lapses while the goods are still with a caravan, {HOME} thinks less of you.</LW_Order_TermsHandoverIfNot>
+  <LW_Order_TermsPurchasePlaceIfNot>Going back costs nothing. Once ordered, {HOME} thinks less of you if you turn the goods away, but not if the order lapses.</LW_Order_TermsPurchasePlaceIfNot>
+  <LW_Order_TermsPurchaseDeliveryIfNot>Turning the goods away makes {HOME} think less of you. If you wait, they come again on the next visit until the order lapses.</LW_Order_TermsPurchaseDeliveryIfNot>
+  <LW_Order_TermsAidIfNot>If you do nothing, nobody will blame you. The request ends early if {FACTION} lose {HOME} or become your enemies.</LW_Order_TermsAidIfNot>
+  <LW_Order_TermsSellNowHere>now, while {NAME} is here, if you have the goods</LW_Order_TermsSellNowHere>
+  <LW_Order_TermsCaravanAfterLeft>by caravan at {HOME} once {NAME} has left</LW_Order_TermsCaravanAfterLeft>
+  <LW_Order_TermsCaravanRequirements>{HOME} must be open to visits and still belong to {FACTION}; choose “{ACTION}” there.</LW_Order_TermsCaravanRequirements>
+  <LW_Order_TermsCaravanUnavailable>No caravan can hand them over at {HOME} now: the town must be open to visits and belong to {FACTION}.</LW_Order_TermsCaravanUnavailable>
 </LanguageData>

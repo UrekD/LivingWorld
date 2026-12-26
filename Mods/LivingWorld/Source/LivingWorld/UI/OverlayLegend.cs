@@ -1231,8 +1231,11 @@ namespace LivingWorld
                     rect.height = rowH;
                     if (!repeat)
                     {
-                        tooltips.Add(!item.Jump ? null : !item.Debug ? jump :
-                            item.Kind >= MovementKind.PendingRevenge ? source : debugJump);
+                        string tip = !item.Jump ? null : !item.Debug ? jump :
+                            item.Kind >= MovementKind.PendingRevenge ? source : debugJump;
+                        if (item.Jump && snapshot.StopText(item.Index, item.Debug) is { } stop)
+                            tip = tip == null ? stop : tip + "\n" + stop;
+                        tooltips.Add(tip);
                         VisibleRows.Add(item.Text);
                         hits.Add((rect, item, snapshot.ClickAt(item.Debug, item.Index)));
                     }

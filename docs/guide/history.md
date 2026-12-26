@@ -94,7 +94,25 @@ either is true). Below, the rows fold into two groups you open as needed: **Mark
 - The town remembers your last verified caravan trade with it: the date, and what has changed since — if the town has changed hands, the owner at that exchange beside the current owner, and whether the sack damage visible then has since shown up or faded away.
 - **Later recorded here** — the most recent surviving record of a big change to the town: growth, shrinking, famine, plunder, capture, reclaiming or liberation.
 
-Select a ruin and open its **Records** tab: "Recorded at this site" shows the record of its destruction, and of a resettlement if one followed.
+Open **Story** on a town's tab or a ruin row in Legends. Each highlighted faction name opens its own card.
+Highlighted people lead to the People page. The list of your colonists from that town is plain text.
+
+Events at the same moment can share a line. Consecutive plunders, repelled attacks, famines, blights and fairs
+can each be grouped, even in the newest six lines. A change of hands breaks a run. In a long section, attacks by
+different enemies can count together, and the hard years can count repelled attacks together across other events.
+Older lines are summarized by year when at least three remain after setting aside the newest six and any opening
+founding line. A ruin's lifetime needs a founding, resettlement or arrival in the Chronicle. An arrival legend alone
+doesn't give a lifetime.
+
+Select a known ruin to see its town's name in the inspect pane. A caravan can choose **Explore the ruin** once.
+Plants can grow in the houses after two full years. Some graves may be open after five, and trees may grow after
+fifteen if the biome supports them. With major threats enabled, eligible ruins have a one-in-four chance of outlaws.
+They need a reachable house, a suitable hostile faction and an adult colonist in the caravan who can fight.
+
+After the last caravan leaves and the map closes, the Chronicle lists the goods carried away. **Already explored**
+appears as a disabled caravan option.
+
+Open the ruin's **Records** tab: "Recorded at this site" shows the record of its destruction, and of a resettlement if one followed.
 
 On the **People** page, visiting travellers and merchants show their first and last visit to your colony, their age and which of your colonists know them (with *Notable people* on, as it is by default); anyone with an open feud shows it.
 

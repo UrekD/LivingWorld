@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
@@ -63,6 +65,10 @@ namespace LivingWorld
         internal static readonly Hook Redress = new Hook(typeof(PawnGenerator), "IsValidCandidateToRedress", typeof(Patch_PawnGenerator_IsValidCandidateToRedress_Figures));
         internal static readonly Hook LordGone = new Hook(typeof(LordManager), nameof(LordManager.RemoveLord), typeof(Patch_LordManager_RemoveLord));
         internal static readonly Hook PawnLost = new Hook(typeof(Lord), nameof(Lord.Notify_PawnLost), typeof(Patch_Lord_Notify_PawnLost), prefix: true);
+        internal static readonly Hook RaidLord = new Hook(typeof(LordMaker), nameof(LordMaker.MakeNewLord), typeof(Patch_LordMaker_MakeNewLord));
+
+        /// <summary>Without it the game takes an explored ruin off the world for good when its map closes.</summary>
+        internal static readonly Hook RuinStays = new Hook(typeof(DestroyedSettlement), nameof(DestroyedSettlement.ShouldRemoveMapNow), typeof(RuinMapRetentionPatch));
 
         /// <summary>What the people of history are made by (<see cref="HistoryPeople"/>), with arguments for the question; the prefixes keep the game's method from running then.</summary>
         internal static readonly (Hook hook, object[] args)[] Past =
@@ -72,6 +78,9 @@ namespace LivingWorld
             (new Hook(typeof(PawnApparelGenerator), "ApparelWarmthNeededNow", typeof(Patch_PawnApparelGenerator_HistoryPeople), prefix: true) { errorIsSilence = true }, new object[] { null, default(PawnGenerationRequest), 0f }),
             (new Hook(typeof(JobDriver_Scarify), nameof(JobDriver_Scarify.AvailableOnNow), typeof(Patch_JobDriver_Scarify_HistoryPeople), prefix: true) { errorIsSilence = true }, new object[] { null, null }),
         };
+
+        /// <summary>Every hook the guard watches (<see cref="ReportFile"/>).</summary>
+        internal static IEnumerable<Hook> All => new[] { Keep, Redress, LordGone, PawnLost, RuinStays }.Concat(Past.Select(p => p.hook));
 
         /// <summary>Asks the hooks of <see cref="Past"/> and puts a silent one on again.</summary>
         internal static void AskPast()
@@ -87,7 +96,11 @@ namespace LivingWorld
         }
 
         /// <summary>Another game: its pawns get their own questions. The repairs stay counted for the process.</summary>
-        internal static void NewGame() => Keep.failures = Redress.failures = 0;
+        internal static void NewGame()
+        {
+            Keep.failures = Redress.failures = 0;
+            LordMadeHeard = false;
+        }
 
         /// <summary>Hooks re-applied this session; a run in which none went silent keeps it at 0 (the test contract).</summary>
         internal static int Repairs;
@@ -112,7 +125,11 @@ namespace LivingWorld
         {
             if (exitsUnheard > 0) ExitsUnheard();
             if (PassStarted(Find.WorldPawns.gc) || ticks % CleanupInterval == CleanupInterval - 1) AskKeep(comp);
-            if (ticks % RedressInterval == RedressInterval - 1) AskRedress(comp);
+            if (ticks % RedressInterval == RedressInterval - 1)
+            {
+                AskRedress(comp);
+                RuinExpeditions.AskHook(comp);
+            }
         }
 
         /// <summary>
@@ -175,6 +192,20 @@ namespace LivingWorld
             {
                 LWLog.ErrorOnce("hook guard: " + e, 0x4c570d02);
                 return false;
+            }
+        }
+
+        /// <summary>Asks whether an open ruin's map may close: a plain question of the game, it changes nothing.</summary>
+        internal static void AskRuin(DestroyedSettlement ruin)
+        {
+            if (ruin is not { HasMap: true }) return;
+            try
+            {
+                Check(RuinStays, ruin, new object[] { false });
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("hook guard: " + e, 0x4c570d04);
             }
         }
 
@@ -274,6 +305,25 @@ namespace LivingWorld
         internal static bool LordHeard { get; private set; }
 
         internal static void LordRemoved() => LordHeard = true;
+
+        /// <summary>The MakeNewLord postfix ran since the last raid began: for any lord, also of a people we don't simulate (mechanoids).</summary>
+        internal static bool LordMadeHeard { get; private set; }
+
+        internal static void LordMade() => LordMadeHeard = true;
+
+        /// <summary>Before a raid's own worker: forgets the lords made earlier. Returns the lords on the map, for <see cref="AfterRaid"/>.</summary>
+        internal static int BeforeRaid(Map map)
+        {
+            LordMadeHeard = false;
+            return map?.lordManager.lords.Count ?? 0;
+        }
+
+        /// <summary>After a raid's own worker: the map has a lord more, but the postfix stayed silent. A raid that made no lord proves nothing.</summary>
+        internal static void AfterRaid(Map map, int lordsBefore)
+        {
+            if (LordMadeHeard || map == null || map.lordManager.lords.Count <= lordsBefore || RaidLord.repairs >= MaxRepairs) return;
+            LWLog.Warning($"SILENT HOOK {RaidLord.Name}: a raid arrived without our postfix (hook silent, or an error during MakeNewLord); {Reapply(RaidLord) ?? "re-applied"}");
+        }
 
         /// <summary>After every orphan sweep: groups we saw on a map this session left (<paramref name="unheard"/>) and RemoveLord's postfix never ran in that time.</summary>
         internal static void AfterSweep(int unheard)

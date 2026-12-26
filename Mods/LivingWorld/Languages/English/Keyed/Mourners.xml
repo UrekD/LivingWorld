@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Mourner_ArrivalLabel>Mourners at {NAME}'s grave</LW_Mourner_ArrivalLabel>
+  <LW_Mourner_ArrivalText>Two people from {HOME} have come to mourn at {NAME}'s grave. If they can stay by the grave for about two hours, they leave a gift of jade.</LW_Mourner_ArrivalText>
+  <LW_Mourner_ArrivalKinText>{PARENT_nameFull}, {CHILD_nameDef}'s {PARENT_gender ? father : mother}, has come from {HOME} with a companion to mourn at {CHILD_possessive} grave. If they can stay by the grave for about two hours, they leave a gift of jade.</LW_Mourner_ArrivalKinText>
+  <LW_Mourner_Off>The settings changed. The mourners from {TOWN} end their visit to {NAME}'s grave without leaving a gift.</LW_Mourner_Off>
+  <LW_Mourner_NoRoom>The mourners from {TOWN} found no room for their gift beside {NAME}'s grave.</LW_Mourner_NoRoom>
+  <LW_Mourner_TurnedBack>The mourners from {TOWN} could not finish their visit to {NAME}'s grave and leave no gift.</LW_Mourner_TurnedBack>
+  <LW_Mourner_GraveGone>{NAME}'s grave is gone. The mourners from {TOWN} leave no gift.</LW_Mourner_GraveGone>
+  <LW_Mourner_HomeRazed>{TOWN} has fallen. The mourners at {NAME}'s grave leave no gift.</LW_Mourner_HomeRazed>
+  <LW_Mourner_Relations>{TOWN} is now hostile to you. The mourners at {NAME}'s grave leave no gift.</LW_Mourner_Relations>
+  <LW_Mourner_Resurrected>{NAME} is alive again. The mourners from {TOWN} leave no gift.</LW_Mourner_Resurrected>
+  <LW_Mourner_RemovalPending>A mourning visit could not be ended. Keep Living World enabled and prepare the save again.</LW_Mourner_RemovalPending>
+  <LW_Mourner_GraveLine>{NAME} was mourned here by people from {TOWN}.</LW_Mourner_GraveLine>
+</LanguageData>

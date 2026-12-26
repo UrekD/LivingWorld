@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- A colonist with a home town left the colony for good. Banished: you sent them away. -->
+  <LW_Left_Home>{PAWN_nameDef} has gone home to {TOWN}.</LW_Left_Home>
+  <LW_Left_Banished>{PAWN_nameDef}, sent away, has gone home to {TOWN}. The town will hear of it.</LW_Left_Banished>
+</LanguageData>

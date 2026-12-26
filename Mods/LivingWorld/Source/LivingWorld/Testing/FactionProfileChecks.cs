@@ -1081,6 +1081,18 @@ namespace LivingWorld.Testing
                 Expect(spy.InvisibleAfter("Inert") == null, "an inert name was matched to its row-mate's live button");
                 Expect(spy.InvisibleAfter("Live") == liveButton, "the live name lost its own button");
             }
+            // The largest town's name opens its story, one page however often it is asked.
+            ProfileLine seat = null;
+            foreach (Faction f in Live(comp))
+                seat ??= Card(comp, f).Present.Find(l => l.target == ProfileTargetKind.Settlement);
+            if (Precondition(seat != null, "no live faction holds a town to link to"))
+            {
+                bool opened = Dialog_FactionProfile.Activate(seat) && Dialog_FactionProfile.Activate(seat);
+                var stories = Find.WindowStack.Windows.OfType<Dialog_TownStory>().ToList();
+                Expect(opened && stories.Count == 1 && stories[0].Tile == LivingWorldComponent.WorldObjectById(seat.targetId)?.Tile, $"the town's name opened {stories.Count} stories, not its own");
+                foreach (var w in stories) Find.WindowStack.TryRemove(w, doCloseSound: false);
+                Expect(!Dialog_FactionProfile.Activate(new ProfileLine { text = "gone", target = ProfileTargetKind.Settlement, targetId = int.MaxValue }), "a town that is gone still opened something");
+            }
             // The button opens the card; a faction that is not live gets none.
             Expect(Dialog_FactionProfile.Open(s), "Open refused a live faction");
             var open = Find.WindowStack.Windows.OfType<Dialog_FactionProfile>().ToList();

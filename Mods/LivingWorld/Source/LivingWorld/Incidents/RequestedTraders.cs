@@ -73,7 +73,7 @@ namespace LivingWorld
         {
             tiles = 0f;
             CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
-            if (life == null || !life.Active || s.Faction != f || SettlementOps.Protected(s) || !Find.WorldReachability.CanReach(s.Tile, map.Tile)) return false;
+            if (life == null || !life.Active || Sickness.Shut(life) || s.Faction != f || SettlementOps.Protected(s) || !Find.WorldReachability.CanReach(s.Tile, map.Tile)) return false;
             tiles = Find.WorldGrid.ApproxDistanceInTiles(s.Tile, map.Tile);
             return tiles <= Tuning.T.traderRequestReach;
         }

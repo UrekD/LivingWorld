@@ -648,14 +648,14 @@ namespace LivingWorld.Testing
         {
             Settlement town = s.Settlement;
             CaptiveNews news = s.captiveNews;
-            var war = new War { id = -1, factionA = town.Faction.loadID, factionB = Faction.OfPlayer.loadID, nameA = town.Faction.Name, nameB = "test", startTicks = SimClock.Now };
+            int fight = s.lastFightTicks;
             Pawn visitor = null;
             try
             {
                 s.captiveNews = CaptiveNews.None;
                 (s.hunger, s.famineDays) = (0f, 0);
                 Comp.chronicle.entries.RemoveAll(e => e.worldObjectId == town.ID); // the case puts the Chronicle back
-                Comp.wars.Add(war);
+                s.lastFightTicks = SimClock.Now;
                 (s.hooked, s.hookedTold) = (20f, DrugStage.Trouble);
                 Expect(id, VisitorStories.StoryOf(Comp, town) == HomeStory.War, $"trouble in a town at war is told as {VisitorStories.StoryOf(Comp, town)}");
                 (s.hooked, s.hookedTold) = (30f, DrugStage.Epidemic);
@@ -670,8 +670,7 @@ namespace LivingWorld.Testing
             }
             finally
             {
-                s.captiveNews = news;
-                Comp.wars.Remove(war);
+                (s.captiveNews, s.lastFightTicks) = (news, fight);
                 visitor?.Destroy();
             }
         }

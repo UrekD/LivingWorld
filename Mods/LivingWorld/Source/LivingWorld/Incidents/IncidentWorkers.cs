@@ -15,6 +15,7 @@ namespace LivingWorld
     {
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
+            if (parms.questTag == Revenge.QuestTag && !Revenge.Allowed && !Bridge.BypassesDispatch(this, parms)) return false;
             if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_RaidEnemy_LW), this)) return base.TryExecuteWorker(parms);
             if (parms.questTag == Revenge.QuestTag && (!Revenge.Live || LivingWorldComponent.Instance.TributeTruce(parms.faction))) return false;
             Faction asked = parms.faction; // a vendetta's raid names its faction; the tribute truce or vanilla may put another in its place

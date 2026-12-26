@@ -52,6 +52,8 @@
   <InteractionDef ParentName="LW_VisitorNewsBase">
     <defName>LW_VisitorNewsKinReleased</defName>
     <label>thanks for a released prisoner</label>
+    <symbol>Things/Mote/SpeechSymbols/KindWords</symbol>
+    <recipientThought>LW_HeardThanks</recipientThought>
     <logRulesInitiator><rulesStrings>
       <li>r_logentry->[INITIATOR_nameDef] thanked [RECIPIENT_nameDef] for letting one of [INITIATOR_possessive] people go home.</li>
       <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] that [INITIATOR_possessive] town still talked about the prisoner the colony had freed.</li>
@@ -68,6 +70,14 @@
     </rulesStrings></logRulesInitiator>
   </InteractionDef>
   <InteractionDef ParentName="LW_VisitorNewsBase">
+    <defName>LW_VisitorNewsKinCastOut</defName>
+    <label>talk of somebody cast out</label>
+    <logRulesInitiator><rulesStrings>
+      <li>r_logentry->[INITIATOR_nameDef] asked [RECIPIENT_nameDef] why the colony had cast out one of [INITIATOR_possessive] town.</li>
+      <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] that [INITIATOR_possessive] town had taken back somebody the colony did not want.</li>
+    </rulesStrings></logRulesInitiator>
+  </InteractionDef>
+  <InteractionDef ParentName="LW_VisitorNewsBase">
     <defName>LW_VisitorNewsColonyRaided</defName>
     <label>bitterness over a raid</label>
     <symbol>Things/Mote/SpeechSymbols/Insult</symbol>
@@ -75,6 +85,16 @@
     <logRulesInitiator><rulesStrings>
       <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] how the colony's raiders had left [INITIATOR_possessive] town's defenders down.</li>
       <li>r_logentry->[INITIATOR_nameDef] spoke stiffly to [RECIPIENT_nameDef] about the raid on [INITIATOR_possessive] home town.</li>
+    </rulesStrings></logRulesInitiator>
+  </InteractionDef>
+  <InteractionDef ParentName="LW_VisitorNewsBase">
+    <defName>LW_VisitorNewsColonyHelped</defName>
+    <label>thanks for help at home</label>
+    <symbol>Things/Mote/SpeechSymbols/KindWords</symbol>
+    <recipientThought>LW_HeardThanks</recipientThought>
+    <logRulesInitiator><rulesStrings>
+      <li>r_logentry->[INITIATOR_nameDef] thanked [RECIPIENT_nameDef] for what the colony had done for [INITIATOR_possessive] town.</li>
+      <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] that people back home still spoke of the colony's help.</li>
     </rulesStrings></logRulesInitiator>
   </InteractionDef>
   <InteractionDef ParentName="LW_VisitorNewsBase">
@@ -102,6 +122,13 @@
     <logRulesInitiator><rulesStrings>
       <li>r_logentry->[INITIATOR_nameDef] lowered [INITIATOR_possessive] voice and warned [RECIPIENT_nameDef] of a blood feud sworn against the colony.</li>
       <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] what people were saying about an oath of vengeance.</li>
+    </rulesStrings></logRulesInitiator>
+  </InteractionDef>
+  <InteractionDef ParentName="LW_VisitorNewsBase">
+    <defName>LW_VisitorNewsSick</defName>
+    <label>news of sickness</label>
+    <logRulesInitiator><rulesStrings>
+      <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] about the sickness back home.</li>
     </rulesStrings></logRulesInitiator>
   </InteractionDef>
 </Defs>

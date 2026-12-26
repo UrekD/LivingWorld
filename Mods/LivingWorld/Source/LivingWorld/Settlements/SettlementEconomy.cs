@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -133,6 +134,30 @@ namespace LivingWorld
         public static float RegrowthTarget(CompSettlementLife s, FactionState fs, bool atWar, bool includePay = true) =>
             TargetGarrison(s, fs, includePay) * (atWar ? WarGarrisonFactor : 1f);
 
+        /// <summary>How far a garrison moves toward its target in a day.</summary>
+        internal static float GarrisonPerDay(float target, float pace) => Mathf.Max(5f, target * Tuning.T.garrisonRegenPerDay) * pace;
+
+        /// <summary>
+        /// The days until the garrison is as strong again as before it lost <paramref name="lost"/>, or as its target when that is less: it regrows from day to
+        /// day, and each returning group counts from the day it gets home. 0 when it is no weaker.
+        /// </summary>
+        internal static int DaysWeaker(float garrison, float target, float perDay, float lost, List<(int ticks, float strength)> returning)
+        {
+            if (!(perDay > 0f)) return 0;
+            float back = 0f;
+            foreach (var group in returning) back += group.strength;
+            float full = Mathf.Min(target, garrison + back + lost);
+            returning.Sort((a, b) => a.ticks.CompareTo(b.ticks));
+            int next = 0, days = 0;
+            while (garrison + perDay * days < full - 0.5f)
+            {
+                if (next < returning.Count && returning[next].ticks <= (long)days * GenDate.TicksPerDay)
+                    garrison += returning[next++].strength;
+                else days++;
+            }
+            return days;
+        }
+
         /// <summary>
         /// The unrest a town drifts toward: hunger, war and poverty, plus resentment of its rulers. Resentment is the stronger of the occupation and the faith
         /// (Ideology) term, never their sum: a freshly conquered town of another faith is no angrier than any occupied town. The faith term is 0 when inert,
@@ -217,7 +242,7 @@ namespace LivingWorld
             s.unrest = Mathf.Clamp01(Mathf.MoveTowards(s.unrest, unrestTarget, 0.02f * pace));
             // Garrison recovers toward its target (recruiting), or shrinks if over it.
             float gTarget = RegrowthTarget(s, fs, atWar);
-            s.garrison = Mathf.MoveTowards(s.garrison, gTarget, Mathf.Max(5f, gTarget * t.garrisonRegenPerDay) * pace);
+            s.garrison = Mathf.MoveTowards(s.garrison, gTarget, GarrisonPerDay(gTarget, pace));
             SettlementTierDef tierAfter = s.Tier;
             return tierAfter.order.CompareTo(tierBefore.order);
         }

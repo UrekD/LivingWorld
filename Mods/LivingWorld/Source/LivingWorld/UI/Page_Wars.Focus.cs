@@ -277,11 +277,11 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>Opens the place behind a repeated-attack row: the live town while it is there, the recorded tile alone
-        /// when the town is gone, and no action when nothing of it survives.</summary>
-        private static void OpenTownRecords(int townId, PlanetTile tile)
+        /// <summary>Opens the place behind a repeated-attack row: the story of the live town while it is there, the recorded
+        /// tile alone when the town is gone, and no action when nothing of it survives.</summary>
+        internal static void OpenTownRecords(int townId, PlanetTile tile)
         {
-            if (!TryRepeatedTarget(townId, tile, out GlobalTargetInfo target, out _)) return;
+            if (!TryRepeatedTarget(townId, tile, out GlobalTargetInfo target, out bool liveTown) || liveTown && TownLink.Open(target.WorldObject)) return;
             CameraJumper.TryJumpAndSelect(target);
         }
 

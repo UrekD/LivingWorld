@@ -309,7 +309,6 @@ namespace LivingWorld.Testing
             int revision = comp.chronicle.Revision;
             var lastTrade = life.LastTrade;
             var stats = (Commissions.StatDelivered, Commissions.StatDeliveredAtTown);
-            var receipts = AgencyChecks.MarketReceipts();
             Matter[] Group()
             {
                 foreach (Matter unit in OpenMatters.BuildRegionUnits(now))
@@ -332,7 +331,7 @@ namespace LivingWorld.Testing
                     const int count = 10;
                     Thing food = trade.Add(trade.Inventory, saleGood, count);
                     value = food.MarketValue * count;
-                    return trade.Run("renewed aid sale", d => d.Exchanged && trade.Stock.Contains(food),
+                    return trade.Run("renewed aid sale", d => d.Exchanged && trade.Stock.Contains(food) != LivingWorldMod.Stored.marketPrices,
                         d => d.Transfer(food, selling: true, count), records: null, report: false);
                 }
 
@@ -369,7 +368,6 @@ namespace LivingWorld.Testing
                 comp.chronicle.Restore(chronicle);
                 comp.chronicle.Revision = revision;
                 (Commissions.StatDelivered, Commissions.StatDeliveredAtTown) = stats;
-                foreach (var receipt in AgencyChecks.MarketReceipts().Except(receipts)) Find.WindowStack.TryRemove(receipt, doCloseSound: false);
             }
         }
 

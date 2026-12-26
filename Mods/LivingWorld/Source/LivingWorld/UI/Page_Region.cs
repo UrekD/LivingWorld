@@ -170,8 +170,13 @@ namespace LivingWorld
 
         private readonly List<(WorldParty party, TripStage stage, int destination, bool visible, int collector)> trips = new();
 
+        private int takenStamp;
+
         private bool MattersChanged(int now, bool record)
         {
+            int stamp = Taken.Stamp();
+            if (record) takenStamp = stamp;
+            else if (takenStamp != stamp) return true;
             if (record) marches.Clear();
             int seen = 0;
             foreach (var band in WorldParty.All)
@@ -443,6 +448,8 @@ namespace LivingWorld
             y += PagerHeight;
         }
 
+        private const float ActWidth = 90f;
+
         private void DrawMatter(ref float y, float x, float width, Matter m, int i)
         {
             if (m.target.WorldObject is WorldParty band && m.kind is MatterKind.Siege or MatterKind.Hire
@@ -453,6 +460,12 @@ namespace LivingWorld
             if (i % 2 == 0) Widgets.DrawLightHighlight(row);
             x += 8f;
             float w = width - 16f;
+            if (m.act != null)
+            {
+                // Before the row's own button, which would take the click.
+                if (Widgets.ButtonText(new Rect(row.xMax - ActWidth - 4f, row.y + (row.height - 28f) / 2f, ActWidth, 28f), m.actLabel)) m.act();
+                w = Mathf.Max(1f, w - ActWidth - 4f);
+            }
             bool wrap = WrapMatter(m);
             Text.Anchor = TextAnchor.UpperLeft;
             Widgets.Label(new Rect(x, row.y + 2f, w, action), wrap ? m.what : m.what.Truncate(w));

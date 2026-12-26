@@ -533,7 +533,7 @@ namespace LivingWorld
                 (site, best) = (r, d);
             }
             if (site != null)
-                lines.Add("LW_Legends_Now_Site".Translate(site.place, Name(site.nameB), site.year, (int)Math.Round(best), input.colony).Resolve());
+                lines.Add((site.Silent ? "LW_Silent_Site" : "LW_Legends_Now_Site").Translate(site.place, Name(site.nameB), site.year, (int)Math.Round(best), input.colony).Resolve());
 
             var grudges = new List<NowGrudge>();
             foreach (NowGrudge g in input.grudges)

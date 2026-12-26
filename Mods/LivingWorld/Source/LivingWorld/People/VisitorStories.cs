@@ -10,11 +10,12 @@ using Verse.AI.Group;
 namespace LivingWorld
 {
     /// <summary>What is going on at a group's home town, as its people carry it onto the colony map.</summary>
-    public enum HomeStory : byte { None, Sacked, Starving, War, Fair, Thriving, KinReleased, KinExecuted, ColonyRaided, Hooked }
+    // IncidentContext saves the byte. Older visits recorded a faction-wide war as 3.
+    public enum HomeStory : byte { None, Sacked, Starving, PeopleAtWar, Fair, Thriving, KinReleased, KinExecuted, ColonyRaided, Hooked, War, ColonyHelped, KinCastOut, Sick }
 
     /// <summary>
     /// Groups that walk in from a real town bring its story with them, without touching their AI: a mood thought for
-    /// what is happening at home (sacked, raided by the colony, starving, on drugs, at war, a fair, thriving), hunger when their town starves (guests
+    /// what is happening at home (sacked, raided or helped by the colony, starving, on drugs, at war, a fair, thriving), hunger when their town starves (guests
     /// then eat and buy food first), news they tell colonists they meet, and warm reunions of returning figures with
     /// colonists who know them.
     /// </summary>
@@ -29,8 +30,15 @@ namespace LivingWorld
             int now = SimClock.TicksAbs;
             // What the colony did with one of their own, in the last month: that is what they talk about.
             if (life.captiveNews != CaptiveNews.None && Find.TickManager.TicksGame - life.captiveNewsTick < GenDate.TicksPerDay * 30)
-                return life.captiveNews == CaptiveNews.Executed ? HomeStory.KinExecuted : HomeStory.KinReleased;
-            // Sacked: plundered, captured or burned in the last fortnight; or raided by the colony (a town the colony holds as a tributary has made its peace with that).
+                return life.captiveNews switch
+                {
+                    CaptiveNews.Executed => HomeStory.KinExecuted,
+                    CaptiveNews.CastOut => HomeStory.KinCastOut,
+                    _ => VisibleStory(HomeStory.KinReleased),
+                };
+            // Sacked: plundered, captured or burned in the last fortnight; or raided by the colony (a town the colony holds as a tributary has made its peace with that),
+            // or helped by it. Of the colony's own deeds the last one counts, and thanks wait while the town is in need.
+            bool helped = false;
             for (int i = comp.chronicle.entries.Count - 1; i >= 0; i--)
             {
                 ChronicleEntry e = comp.chronicle.entries[i];
@@ -38,14 +46,28 @@ namespace LivingWorld
                 if (e.worldObjectId != home.ID) continue;
                 if (e.def == LWChronicleDefOf.LW_SettlementPlundered || e.def == LWChronicleDefOf.LW_SettlementCaptured
                     || e.def == LWChronicleDefOf.LW_SettlementReclaimed) return HomeStory.Sacked;
-                if (e.def == LWChronicleDefOf.LW_ColonyRaidedTown && Tributaries.RecordFor(home.ID) == null) return HomeStory.ColonyRaided;
+                if (e.def == LWChronicleDefOf.LW_ColonyRaidedTown && !helped && Tributaries.RecordFor(home.ID) == null) return HomeStory.ColonyRaided;
+                helped |= CreditedAt(home.ID, home.Faction?.loadID ?? -1, e);
             }
+            if (Sickness.Sick(life)) return HomeStory.Sick;
             if (life.famineDays > 0 || life.hunger > 0.2f) return HomeStory.Starving;
             if (DrugTrade.Epidemic(life)) return HomeStory.Hooked;
-            if (comp.ExistingStateFor(home.Faction) is FactionState owner && comp.AtWar(owner)) return HomeStory.War;
+            if (helped) return VisibleStory(HomeStory.ColonyHelped);
+            if (WarAtHome(life)) return HomeStory.War;
             if (life.FairOn) return HomeStory.Fair;
             if (life.prosperity > 0.7f) return HomeStory.Thriving;
-            return HomeStory.None;
+            return comp.ExistingStateFor(home.Faction) is FactionState owner && comp.AtWar(owner) ? HomeStory.PeopleAtWar : HomeStory.None;
+        }
+
+        /// <summary>The war is at this very town: it was fought over in the last fortnight, or a hostile band marches on it or camps before it.</summary>
+        internal static bool WarAtHome(CompSettlementLife life)
+        {
+            if (FactionState.Since(SimClock.Now, life.lastFightTicks) <= GenDate.TicksPerDay * 15) return true;
+            Settlement town = life.Settlement;
+            int now = Find.TickManager.TicksGame;
+            foreach (WorldParty band in WorldParty.All)
+                if (band.destinationId == town.ID && Sieges.StateOf(band, now) != SiegeState.None && band.Faction?.HostileTo(town.Faction) == true) return true;
+            return false;
         }
 
         /// <summary>A group from a known town arrived on a player home map.</summary>
@@ -66,13 +88,16 @@ namespace LivingWorld
             {
                 HomeStory.Sacked => LWThoughtDefOf.LW_Visitor_HomeSacked,
                 HomeStory.Starving => LWThoughtDefOf.LW_Visitor_HomeStarving,
-                HomeStory.War => LWThoughtDefOf.LW_Visitor_HomeAtWar,
+                HomeStory.War => LWThoughtDefOf.LW_Visitor_WarAtTown,
                 HomeStory.Fair => LWThoughtDefOf.LW_Visitor_HomeFair,
                 HomeStory.Thriving => LWThoughtDefOf.LW_Visitor_HomeThriving,
                 HomeStory.KinReleased => LWThoughtDefOf.LW_Visitor_KinReleased,
                 HomeStory.KinExecuted => LWThoughtDefOf.LW_Visitor_KinExecuted,
                 HomeStory.ColonyRaided => LWThoughtDefOf.LW_Visitor_ColonyRaided,
                 HomeStory.Hooked => LWThoughtDefOf.LW_Visitor_HomeHooked,
+                HomeStory.Sick => LWThoughtDefOf.LW_Visitor_HomeSick,
+                HomeStory.ColonyHelped => LWThoughtDefOf.LW_Visitor_ColonyHelped,
+                HomeStory.KinCastOut => LWThoughtDefOf.LW_Visitor_KinCastOut,
                 _ => null,
             };
             if (thought != null) pawn.needs?.mood?.thoughts.memories.TryGainMemory(thought);
@@ -93,7 +118,7 @@ namespace LivingWorld
                 if (colonists.Count == 0) continue;
                 Reunions(comp, ctx, lord);
                 VisitorPleas.TryPlea(comp, ctx, lord);
-                if (ctx.story != (byte)HomeStory.None && ctx.newsTold < 3 && Rand.Chance(0.5f)) TellNews(ctx, lord);
+                if (ctx.newsTold < 3 && NewsInteraction(ctx) != null && Rand.Chance(0.5f)) TellNews(ctx, lord);
                 if (!ctx.warnedOfFeud && (TestWarnAlways || Rand.Chance(0.25f))) WarnOfFeud(comp, ctx, lord);
             }
         }
@@ -130,7 +155,7 @@ namespace LivingWorld
             }
         }
 
-        private static Lord FindLord(int loadId)
+        internal static Lord FindLord(int loadId)
         {
             foreach (Map m in Find.Maps)
                 foreach (Lord l in m.lordManager.lords)
@@ -138,20 +163,38 @@ namespace LivingWorld
             return null;
         }
 
-        private static void TellNews(IncidentContext ctx, Lord lord)
+        // The player can turn recollections off while a group is still visiting.
+        internal static HomeStory VisibleStory(HomeStory story) =>
+            (story is HomeStory.ColonyHelped or HomeStory.KinReleased) && !LivingWorldMod.Settings.showVisitorRecalls ? HomeStory.None : story;
+
+        internal static InteractionDef NewsInteraction(IncidentContext ctx)
         {
-            InteractionDef def = (HomeStory)ctx.story switch
+            HomeStory story = VisibleStory((HomeStory)ctx.story);
+            HomeStory thanks = VisibleStory((HomeStory)ctx.lw_thanksStory);
+            if (ctx.newsTold == 0 && thanks != HomeStory.None) story = thanks;
+            else if (story is HomeStory.ColonyHelped or HomeStory.KinReleased) return InteractionDefOf.Chitchat;
+            return story switch
             {
                 HomeStory.Sacked => LWInteractionDefOf.LW_VisitorNewsSacked,
                 HomeStory.Starving => LWInteractionDefOf.LW_VisitorNewsStarving,
-                HomeStory.War => LWInteractionDefOf.LW_VisitorNewsWar,
+                HomeStory.War or HomeStory.PeopleAtWar => LWInteractionDefOf.LW_VisitorNewsWar, // its lines speak of their people's war
                 HomeStory.Fair => LWInteractionDefOf.LW_VisitorNewsFair,
                 HomeStory.KinReleased => LWInteractionDefOf.LW_VisitorNewsKinReleased,
+                HomeStory.ColonyHelped => LWInteractionDefOf.LW_VisitorNewsColonyHelped,
                 HomeStory.KinExecuted => LWInteractionDefOf.LW_VisitorNewsKinExecuted,
                 HomeStory.ColonyRaided => LWInteractionDefOf.LW_VisitorNewsColonyRaided,
                 HomeStory.Hooked => LWInteractionDefOf.LW_VisitorNewsHooked,
+                HomeStory.Sick => LWInteractionDefOf.LW_VisitorNewsSick,
+                HomeStory.KinCastOut => LWInteractionDefOf.LW_VisitorNewsKinCastOut,
+                HomeStory.None => null,
                 _ => LWInteractionDefOf.LW_VisitorNewsThriving,
             };
+        }
+
+        private static void TellNews(IncidentContext ctx, Lord lord)
+        {
+            InteractionDef def = NewsInteraction(ctx);
+            if (def == null) return;
             foreach (Pawn teller in lord.ownedPawns)
             {
                 if (!teller.RaceProps.Humanlike || !teller.Spawned || teller.Downed || teller.interactions == null) continue;
@@ -178,6 +221,38 @@ namespace LivingWorld
         {
             if (Figures.Of(visitor) is Figure f) return f.visits >= 2 && f.friends.Contains(colonist.thingIDNumber);
             return visitor.Faction?.leader == visitor && LivingWorldComponent.Instance.ExistingStateFor(visitor.Faction) is FactionState fs && fs.rulerFriends.Contains(colonist.thingIDNumber);
+        }
+
+        // ---- Thanks, said once -----------
+
+        /// <summary>
+        /// One of a peaceful group that has just arrived thanks the colony for its last good deed at their town: once for each
+        /// deed, whoever comes first. The same accounts and the same 30 days as <see cref="ReturnMention"/>. False when there is nothing to thank for, or when
+        /// the colony raided the town or another people took it after the deed.
+        /// </summary>
+        internal static bool Thank(LivingWorldComponent comp, IncidentContext ctx)
+        {
+            if (ctx.Fights || !LivingWorldMod.Settings.showVisitorRecalls || LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home
+                || home.GetComponent<CompSettlementLife>() is not { Active: true } life || FindLord(ctx.lordId) is not { } lord
+                || StoryOf(comp, home) is HomeStory.ColonyRaided or HomeStory.KinExecuted or HomeStory.KinCastOut) return false; // no thanks to those who did that since
+            int now = SimClock.TicksAbs;
+            if (LatestCredit(comp, ctx, now, now) is not { } deed || deed.id <= life.lw_thankedDeed) return false;
+            // The story above looks back 15 days only, and a freed prisoner hides a raid from it. A tributary has made its peace with a raid, as there.
+            bool tributary = Tributaries.RecordFor(home.ID) != null;
+            if (comp.chronicle.entries.Any(e => e.id > deed.id && e.worldObjectId == home.ID && (e.def == LWChronicleDefOf.LW_ColonyRaidedTown && !tributary
+                || e.def == LWChronicleDefOf.LW_SettlementCaptured || e.def == LWChronicleDefOf.LW_SettlementReclaimed))) return false;
+            // Slaves for sale are not from the town.
+            Pawn teller = lord.ownedPawns.Find(p => p.RaceProps.Humanlike && p.Spawned && !p.Downed && p.Faction == lord.faction && p.kindDef != PawnKindDefOf.Slave);
+            if (teller == null) return false;
+            life.lw_thankedDeed = deed.id;
+            ctx.lw_thanksStory = (byte)(deed.def == LWChronicleDefOf.LW_PrisonerReleased ? HomeStory.KinReleased : HomeStory.ColonyHelped);
+            CommodityDef good = deed.def == LWChronicleDefOf.LW_AidDelivered
+                ? comp.aidRequests.FindLast(r => r.done && r.delivered >= r.wanted && r.settlementId == home.ID && r.id < deed.id)?.commodity : null;
+            string key = deed.def == LWChronicleDefOf.LW_SicknessOver ? "LW_Thanks_Medicine" : deed.def == LWChronicleDefOf.LW_ColonyBrokeSiege ? "LW_Thanks_Siege" : deed.def == LWChronicleDefOf.LW_WarDeadReturned ? "LW_Thanks_Dead"
+                : deed.def == LWChronicleDefOf.LW_PrisonerReleased ? "LW_Thanks_Freed" : deed.def == LWRoadContractDefOf.LW_RoadContractDone ? "LW_Thanks_Road"
+                : good != null ? "LW_Thanks_Goods" : "LW_Thanks_Help";
+            MessageLines.Send(key.Translate(teller.LabelShort.Named("TELLER"), home.Label.Named("HOME"), (good?.label ?? "?").Named("GOOD")).Resolve(), teller, MessageTypeDefOf.PositiveEvent);
+            return true;
         }
 
         // ---- A visitor recalls, on inspection only, a good deed credited to the colony at their town -----------
@@ -266,7 +341,7 @@ namespace LivingWorld
             ChronicleEntry best = null;
             foreach (ChronicleEntry e in comp.chronicle.entries)
             {
-                if (!CreditedAt(ctx, e)) continue;
+                if (!CreditedAt(ctx.originId, ctx.factionId, e)) continue;
                 if (e.ticksAbs > arrivalAbs || e.id >= ctx.id) continue; // predating the visit's registration, by date and by order
                 int age = nowAbs - e.ticksAbs;
                 if (age < 0 || age >= GenDate.TicksPerDay * 30) continue; // expired (or not yet entered)
@@ -275,14 +350,15 @@ namespace LivingWorld
             return best;
         }
 
-        private static bool CreditedAt(IncidentContext ctx, ChronicleEntry e)
+        /// <summary>A good deed of the colony at this town, for the people that holds it.</summary>
+        private static bool CreditedAt(int townId, int peopleId, ChronicleEntry e)
         {
-            if (e.factionA != Faction.OfPlayer.loadID || e.worldObjectId != ctx.originId) return false;
+            if (e.factionA != Faction.OfPlayer.loadID || e.worldObjectId != townId) return false;
             if (e.def == LWChronicleDefOf.LW_ColonyBrokeSiege)
-                return e.factionB != ctx.factionId; // factionB is the attacker, who may hold the town by now
-            return (e.def == LWChronicleDefOf.LW_WarDeadReturned || e.def == LWChronicleDefOf.LW_AidDelivered
+                return e.factionB != peopleId; // factionB is the attacker, who may hold the town by now
+            return (e.def == LWChronicleDefOf.LW_WarDeadReturned || e.def == LWChronicleDefOf.LW_SicknessOver || e.def == LWChronicleDefOf.LW_AidDelivered
                 || e.def == LWRoadContractDefOf.LW_RoadContractDone || e.def == LWChronicleDefOf.LW_PrisonerReleased)
-                && e.factionB == ctx.factionId;
+                && e.factionB == peopleId;
         }
 
         private sealed class ReturnMentionEntry
@@ -358,6 +434,9 @@ namespace LivingWorld
         public static InteractionDef LW_VisitorNewsKinExecuted;
         public static InteractionDef LW_VisitorNewsColonyRaided;
         public static InteractionDef LW_VisitorNewsHooked;
+        public static InteractionDef LW_VisitorNewsSick;
+        public static InteractionDef LW_VisitorNewsColonyHelped;
+        public static InteractionDef LW_VisitorNewsKinCastOut;
         public static InteractionDef LW_VisitorFeudWarning;
 
         static LWInteractionDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWInteractionDefOf));

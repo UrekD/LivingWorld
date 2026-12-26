@@ -16,7 +16,7 @@ Open the Chronicle and choose the Factions page. Every living faction has a card
 - a **Profile** button — what the world has on record of the faction: where it came from, its rulers, its wars and
   what it holds now. The diplomacy dialog carries the same button, and clicking a faction's name on a war's rows opens
   it too. In the card window, selected lines link what they name: the named part carries the link colour, and clicking
-  the line opens it — a living faction on the Factions page, a town on the world map, a war on the Wars page while it is
+  the line opens it — a living faction on the Factions page, a town's story, a war on the Wars page while it is
   still listed. Faction and war links work while the Chronicle is open; hover the line to see what the click opens;
 - a **Call on radio** button, when a powered comms console and a colonist able to work it are available: pick the
   colonist and call the faction from the Chronicle.
@@ -35,7 +35,10 @@ What causes what you see:
 - **Goals.** A ruler "wants to" something: hold what they have, conquer a named faction, take revenge on one, make their people rich, or found new towns. Goals are set when a ruler takes the throne and change as the world turns; the Chronicle records a new goal, a goal achieved, and a goal given up, and the Factions page keeps the last recorded goal and succession for each faction.
 - **Death and succession.** Rulers die of old age. An heir follows — often of the same house, one generation on. Sometimes a rival house seizes the throne instead; that is a succession crisis, and it can split the faction (below).
 - **Visits.** A ruler may visit your colony in person. A letter arrives with a proposal shaped by the ruler's goal: a trade pact, a call to march together against their enemy, permission to found a town near your colony, or simply a gift and friendship. Accepting raises standing with the faction. A gift visit offers only acceptance — there is nothing to decline; a gift left unanswered is delivered only if the sender can pay for it, and if the payment cannot go through the gift does not arrive and a note says so. A trade pact, march or settlement proposal can instead be declined politely; declining costs goodwill — six points, and the letter says how much — and letting such a ruler leave without an answer counts as declining. A ruler whose treasury cannot pay the gift still comes: a short note says the visit itself is the gift, and asks nothing. Colonists whose home towns are touched by the proposal speak up in the letter, and remember what you decided. A ruler who dies or is killed in an assault of theirs is recorded too.
-- **Vows.** A ruler who has sworn revenge on your colony sends raiders who hold on longer, and the raid message says so.
+- **Guest heirs.** If an heir you hosted goes home and later rules, you get a message. The ruler's line says
+  "was raised with you".
+- **Vows.** The scouts tell you if the ruler has sworn revenge on your colony. With *Danger from the world*
+  at *standard*, the vow makes the raiders hold out longer.
 
 **How to interact.** The ruler line and its tooltip are your window into a faction's intentions: a ruler who wants to conquer is building toward a war, one who wants to prosper is trading. Envoys (Diplomacy button) let you propose peace, call an ally to arms, pay weregild for a feud, demand tribute from a weak faction, or hire bands. Ruler visits are answered through the letter; treat the visitor well, whatever happens to them on your map is remembered.
 

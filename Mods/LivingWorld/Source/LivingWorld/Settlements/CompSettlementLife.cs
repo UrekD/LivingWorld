@@ -40,6 +40,13 @@ namespace LivingWorld
         public int famineDays;
         /// <summary>Share of food needs that went unmet yesterday (0..1).</summary>
         public float hunger;
+        internal SickKind sickKind;
+        internal int sickSince;
+        internal float sickToll, sickDead, sickShare, sickPopulation;
+        internal SickNotice sickTold;
+        internal float sickAid, sickSaved;
+        internal int waitingOwner = -1;
+        internal float waitingStrength, waitingSilver, waitingTrade;
         public bool famineAnnounced;
         /// <summary>
         /// Quiet recoveries from famine: absolute sim ticks of the first zero of real famine announcements, the four newest,
@@ -61,9 +68,11 @@ namespace LivingWorld
         public int fairUntilTicks = -1;
         /// <summary>Sim time of the last fair and of the last "fair coming" notice to the colony.</summary>
         public int lastFairTicks = FactionState.Never, fairNoticeTicks = FactionState.Never;
-        /// <summary>What the town last heard about its people held by the colony, and when (Prisoners).</summary>
+        /// <summary>What the town last heard about its people held by the colony or sent away by it, and when (Prisoners, Leavers).</summary>
         public CaptiveNews captiveNews;
         public int captiveNewsTick = FactionState.Never;
+        /// <summary>The chronicle entry of the last good deed its people thanked the colony for in person (<see cref="VisitorStories.Thank"/>).</summary>
+        public int lw_thankedDeed = -1;
         /// <summary>Last fight against the town, won or lost, in sim time; Never in old saves and before the first fight.</summary>
         public int lastFightTicks = FactionState.Never;
         /// <summary>The last attack the town lost, in sim time (<see cref="SimClock.Now"/>), and how hard it was (0..1); town maps show it as a scar that fades.</summary>
@@ -121,7 +130,7 @@ namespace LivingWorld
         public void Notify_ProfileChanged() => fairTwelfth = null;
 
         /// <summary>Big and prosperous enough to hold its yearly fair.</summary>
-        public bool HoldsFairs => Active && Tier.order >= 2 && prosperity > 0.5f;
+        public bool HoldsFairs => Active && !Sickness.Shut(this) && Tier.order >= 2 && prosperity > 0.5f;
         /// <summary>Growing conditions per twelfth relative to the yearly mean (clamped 0.25..2), and the mean of those.</summary>
         [Unsaved] public float[] seasonRatio;
         [Unsaved] public float seasonRatioMean = 1f;
@@ -140,7 +149,7 @@ namespace LivingWorld
         public Twelfth TwelfthNow => GenDate.Twelfth(SimClock.TicksAbs, Find.WorldGrid.LongLatOf(parent.Tile).x);
 
         /// <summary>A great fair is on: traders from all around, better prices for visitors.</summary>
-        public bool FairOn => fairUntilTicks > Find.TickManager.TicksGame;
+        public bool FairOn => fairUntilTicks > Find.TickManager.TicksGame && !Sickness.Shut(this);
 
         // Derived (not saved): recomputed from tile and faction.
         [Unsaved] public float[] productionPerCapita;
@@ -279,6 +288,7 @@ namespace LivingWorld
             var sb = new StringBuilder();
             sb.Append("LW_Inspect_Settlement".Translate(Tier.LabelCap, Mathf.RoundToInt(population), ProsperityLabel(prosperity)));
             if (specialty != null) sb.Append(" · ").Append(specialty.specialtyLabel ?? specialty.label);
+            if (Sickness.Shut(this)) sb.Append("\n").Append("LW_Sick_Inspect".Translate());
             if (Pollution.InspectLine(this) is string pollutionLine) sb.Append("\n").Append(pollutionLine);
             CommodityDef shortest = null;
             float worst = 1.3f;
@@ -316,6 +326,7 @@ namespace LivingWorld
             if (Commissions.TownLine(this) is string order) sb.Append("\n").Append(order);
             if (PurchaseOrders.TownLine(this) is string purchase) sb.Append("\n").Append(purchase);
             if (WarDead.TownLine(this) is string dead) sb.Append("\n").Append(dead);
+            if (Taken.TownLine(this) is string taken) sb.Append("\n").Append(taken);
             if (Survivors.TownLine(this) is string survivors) sb.Append("\n").Append(survivors);
             if (Prefs.DevMode) sb.Append($"\n[dev] garrison {garrison:F0} unrest {unrest:P0} trade {recentTrade:F0}");
             return sb.ToString();
@@ -377,6 +388,22 @@ namespace LivingWorld
             Scribe_Values.Look(ref foundedTicks, "lw_founded", -1);
             Scribe_Values.Look(ref famineDays, "lw_famineDays");
             Scribe_Values.Look(ref hunger, "lw_hunger");
+            if (Scribe.mode != LoadSaveMode.Saving || Sickness.Sick(this))
+            {
+                Scribe_Values.Look(ref sickKind, "lw_sickKind");
+                Scribe_Values.Look(ref sickSince, "lw_sickSince");
+                Scribe_Values.Look(ref sickToll, "lw_sickToll");
+                Scribe_Values.Look(ref sickShare, "lw_sickShare");
+                Scribe_Values.Look(ref sickPopulation, "lw_sickPopulation");
+                Scribe_Values.Look(ref sickDead, "lw_sickDead");
+                Scribe_Values.Look(ref sickTold, "lw_sickTold");
+                Scribe_Values.Look(ref sickSaved, "lw_sickSaved");
+                Scribe_Values.Look(ref sickAid, "lw_sickAid");
+            }
+            Scribe_Values.Look(ref waitingOwner, "lw_waitingOwner", -1);
+            Scribe_Values.Look(ref waitingStrength, "lw_waitingStrength");
+            Scribe_Values.Look(ref waitingSilver, "lw_waitingSilver");
+            Scribe_Values.Look(ref waitingTrade, "lw_waitingTrade");
             Scribe_Values.Look(ref famineAnnounced, "lw_famineAnnounced");
             // Recovery ticks: absent in old saves; coalesce and normalise on load (four newest unique, ascending).
             Scribe_Collections.Look(ref recoveryTicks, "lw_recoveryTicks", LookMode.Value);
@@ -403,6 +430,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref fairNoticeTicks, "lw_fairNotice", FactionState.Never);
             Scribe_Values.Look(ref captiveNews, "lw_captiveNews");
             Scribe_Values.Look(ref captiveNewsTick, "lw_captiveNewsTick", FactionState.Never);
+            Scribe_Values.Look(ref lw_thankedDeed, "lw_thankedDeed", -1);
             Scribe_Values.Look(ref lastFightTicks, "lw_lastFightTicks", FactionState.Never);
             Scribe_Values.Look(ref sackedTicks, "lw_sackedTicks", FactionState.Never);
             Scribe_Values.Look(ref sackSeverity, "lw_sackSeverity");

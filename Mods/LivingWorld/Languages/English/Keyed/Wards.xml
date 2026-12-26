@@ -20,6 +20,8 @@
   <LW_Ward_Back>{HEIR} is back in {SEAT} with House {HOUSE}.</LW_Ward_Back>
   <LW_Ward_Called>House {HOUSE} has lost its ruler, and {HEIR} is to follow. Riders from {SEAT} are on their way to bring {HEIR} home.</LW_Ward_Called>
   <LW_Ward_Rules>{HEIR} is home in {SEAT} and now rules as head of House {HOUSE}.</LW_Ward_Rules>
+  <!-- {HEIR} went home long ago and followed the ruler in the usual way. -->
+  <LW_Ward_RulesLater>{HEIR}, who was raised with you, now rules {FACTION}.</LW_Ward_RulesLater>
   <!-- A reason for a grudge: {0} the heir, {1} the house. -->
   <LW_Grudge_KilledHeir>killed {0}, heir of House {1}</LW_Grudge_KilledHeir>
 

@@ -243,6 +243,13 @@
     <banditTrafficReach>30</banditTrafficReach>
     <banditTrafficDays>6</banditTrafficDays>
     <banditPurseValue>200</banditPurseValue>
+    <!-- The toll of a bandit camp: the share of what a caravan carries, the least asked (and the least worth a stop), the most as a base and per point of the camp's strength, how much more goods must be worth than the silver they stand for, and the strength one fighter of the caravan makes up for (enough fighters pass free). -->
+    <banditTollShare>0.08</banditTollShare>
+    <banditTollMin>50</banditTollMin>
+    <banditTollBase>100</banditTollBase>
+    <banditTollPerStrength>4</banditTollPerStrength>
+    <banditTollGoodsFactor>1.25</banditTollGoodsFactor>
+    <banditTollPointsPerFighter>30</banditTollPointsPerFighter>
     <!-- Deep history P1 (specs/deep-history.md): ruler death, the last-town fall rule, collapse and dark ages, slow decay, eras, anti-snowball, restored peoples, legend records. -->
     <rulerDeathAt55>0.01</rulerDeathAt55>
     <rulerDeathAt80>0.12</rulerDeathAt80>

@@ -134,7 +134,11 @@ namespace LivingWorld
         // Post-generation time-lapse replay: the run's events plus the landing's opening, each with the territory
         // picture it was recorded at (Off records nothing), so the replay can drive the world map.
         private static readonly List<ChronicleEntry> replayEvents = new List<ChronicleEntry>();
-        private static readonly List<TerritorySource[]> replayPictures = new List<TerritorySource[]>();
+        // The panel's exact step boundaries depend on the final event count. Share each town's unchanged
+        // fields across revisions, keeping its position in the array and daily population tie-break exactly.
+        private static readonly List<(int source, float priority)[]> replayPictures = new();
+        private static readonly List<TerritorySource> replaySources = new();
+        private static readonly Dictionary<int, int> replayLatestSource = new();
         private static readonly List<int> replayEventPicture = new List<int>(); // shorter than replayEvents while events wait for the day after theirs
         private static TerritorySource[] replayBefore; // the towns before the first event
         private static int replayLastPictureRevision = -1;
@@ -374,6 +378,9 @@ namespace LivingWorld
             replayPanel = null;
             replayEvents.Clear();
             replayPictures.Clear();
+            replaySources.Clear();
+            replaySources.TrimExcess();
+            replayLatestSource.Clear();
             replayEventPicture.Clear();
             replayLastPictureRevision = -1;
             replayBefore = null;
@@ -454,7 +461,31 @@ namespace LivingWorld
         internal static int ReplayPictureOf(int eventIndex) => replayEventPicture[eventIndex];
 
         /// <summary>The recorded picture at an index.</summary>
-        internal static TerritorySource[] ReplayPicture(int pictureIndex) => replayPictures[pictureIndex];
+        internal static TerritorySource[] ReplayPicture(int pictureIndex)
+        {
+            var picture = replayPictures[pictureIndex];
+            var sources = new TerritorySource[picture.Length];
+            for (int i = 0; i < picture.Length; i++)
+            {
+                sources[i] = replaySources[picture[i].source];
+                sources[i].priority = picture[i].priority;
+            }
+            return sources;
+        }
+
+        private static int ReplaySource(TerritorySource source)
+        {
+            if (replayLatestSource.TryGetValue(source.objectId, out int index))
+            {
+                TerritorySource old = replaySources[index];
+                if (ReferenceEquals(old.obj, source.obj) && old.tile == source.tile && old.reach == source.reach
+                    && ReferenceEquals(old.faction, source.faction) && old.factionId == source.factionId
+                    && old.color.Equals(source.color) && old.player == source.player) return index;
+            }
+            replayLatestSource[source.objectId] = replaySources.Count;
+            replaySources.Add(source);
+            return replaySources.Count - 1;
+        }
 
         /// <summary>Records an entry for the post-generation replay: Light keeps key events, Full every recorded
         /// event, Off nothing, and nothing once Skip was pressed; each kept event gets the picture of the towns after its day (deduplicated by revision).</summary>
@@ -490,7 +521,10 @@ namespace LivingWorld
             if (snap != null && (snap.revision != replayLastPictureRevision || replayPictures.Count == 0))
             {
                 replayLastPictureRevision = snap.revision;
-                replayPictures.Add((TerritorySource[])snap.sources.Clone());
+                var picture = new (int source, float priority)[snap.sources.Length];
+                for (int i = 0; i < picture.Length; i++)
+                    picture[i] = (ReplaySource(snap.sources[i]), snap.sources[i].priority);
+                replayPictures.Add(picture);
             }
             while (replayEventPicture.Count < count)
                 replayEventPicture.Add(snap == null || TestRecordWithoutPicture ? -1 : replayPictures.Count - 1);
@@ -522,7 +556,8 @@ namespace LivingWorld
                 replayFaultsFired++;
                 throw ReplayFault;
             }
-            if (!Territory.ReplayPublish(replayPictures[pic]))
+            TerritorySource[] sources = ReplayPicture(pic);
+            if (!Territory.ReplayPublish(sources))
             {
                 replayPublishFails++;
                 ReplayFail($"the publish of event {replayCursor}'s picture was refused");
@@ -531,8 +566,8 @@ namespace LivingWorld
             replayPublished = true;
             replayPublishesDone++;
             replayShown = ReplayHeadline(replayEvents, from, replayCursor);
-            HistoryReplayMap.Show(replayShownSources ?? replayBefore, replayPictures[pic], replayEvents[replayShown]);
-            replayShownSources = replayPictures[pic];
+            HistoryReplayMap.Show(replayShownSources ?? replayBefore, sources, replayEvents[replayShown]);
+            replayShownSources = sources;
         }
 
         /// <summary>An error ends the replay and nothing else: it is a show over a finished history, and the player may land.</summary>

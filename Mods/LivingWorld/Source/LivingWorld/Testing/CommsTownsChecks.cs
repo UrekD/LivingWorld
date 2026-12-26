@@ -174,6 +174,13 @@ internal static class CommsTownsChecks
         Expect(gui.Labels.Contains("Pin a town to get its news in a letter of its own, if letters are switched on. Pinned towns are listed on the Region page."),
             "pinning text missing or different");
 
+        // A town's name opens its story; the desk stays as it was.
+        NeedTown(gui);
+        gui.ClickAt(new Vector2(10f, gui.Pins[0].y));
+        Expect(Find.WindowStack.WindowOfType<Dialog_TownStory>()?.Tile == rows[0].Town.Tile, "the first town's name did not open its story");
+        Find.WindowStack.TryRemove(typeof(Dialog_TownStory), doCloseSound: false);
+        gui.Paint();
+
         // Over the cap: the same towns listed again, in the unsaved list only.
         var list = StateOf(faction).settlements;
         var saved = list.ToList();

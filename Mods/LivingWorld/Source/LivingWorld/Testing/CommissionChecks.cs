@@ -102,6 +102,24 @@ namespace LivingWorld.Testing
             }
         }
 
+        /// <summary>Forty visits in the colony's first days, at an even chance or better each: no order. The clock is put back.</summary>
+        private static void FirstDays(Figure f, Settlement home, Map map)
+        {
+            if (home.GetComponent<CompSettlementLife>() is not { } life || Commissions.PickGood(life) == null)
+            {
+                Log.Message("[LivingWorld:test] commissions first days: SKIP the town needs nothing the colony could make");
+                return;
+            }
+            int now = Find.TickManager.TicksGame, asked = Commissions.StatOffers + Commissions.StatUnfunded;
+            try
+            {
+                Find.TickManager.DebugSetTicksGame(Mathf.Min(now, Neighbourhood.FirstDays * GenDate.TicksPerDay - 1));
+                for (int i = 0; i < 40; i++) Commissions.Notify_MerchantOnMap(f, home, map);
+            }
+            finally { Find.TickManager.DebugSetTicksGame(now); }
+            Expect(Commissions.StatOffers + Commissions.StatUnfunded == asked && Letters(f, delivery: false).Count == 0, "a merchant brought an order in the colony's first days");
+        }
+
         /// <summary>An order taken at a treasury of <see cref="Rich"/>: the letter accepted, the price (returned) set aside.</summary>
         private static int Take(Figure f, FactionState fs, Settlement home, Map map, string label)
         {
@@ -169,6 +187,7 @@ namespace LivingWorld.Testing
             Visit(poor, home, map);
             Expect(Letters(poor, delivery: false).Count == 0, "a faction with an empty treasury was offered an order");
             Expect(Commissions.StatOffers == offers && Commissions.StatUnfunded == unfunded + 1, $"the refused offer was not counted (offers {Commissions.StatOffers - offers}, unfunded {Commissions.StatUnfunded - unfunded})");
+            FirstDays(poor, home, map);
             // A faction without a state pays nobody (one the sim never gives a state: registering a merchant of a simulated faction makes its state).
             Faction stateless = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => !x.IsPlayer && !FactionState.IsSimulated(x) && comp.ExistingStateFor(x) == null && !x.defeated && x.def.humanlikeFaction && !x.def.pawnGroupMakers.NullOrEmpty());
             if (stateless != null && NewMerchant(stateless, home) is Figure outsider)

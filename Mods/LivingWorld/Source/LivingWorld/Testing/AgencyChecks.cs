@@ -1056,6 +1056,13 @@ namespace LivingWorld.Testing
                 Expect(found && better.factor >= r.factor && better.good == good && better.town != o, $"{o.Settlement.Label} has no better market for {good.defName} (found {found}, factor {better.factor:F2}, a row of {r.town.Settlement.Label} pays {r.factor:F2})");
                 if (found)
                 {
+                    if (!Sickness.Allowed(good))
+                    {
+                        var life = better.town;
+                        (life.sickKind, life.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+                        try { Expect(!TradePlanner.BetterMarket(o, good, out var open) || open.town != life, "cached suggestion through shut gates"); }
+                        finally { Sickness.Clear(life); }
+                    }
                     float prior = better.town.stock[good.index];
                     try
                     {

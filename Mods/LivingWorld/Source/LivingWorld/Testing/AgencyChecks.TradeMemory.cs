@@ -140,101 +140,78 @@ namespace LivingWorld.Testing
             return tradeProblems;
         }
 
-        internal static MarketReceipt.ReceiptDialog[] MarketReceipts() =>
-            Find.WindowStack.Windows.OfType<MarketReceipt.ReceiptDialog>().ToArray();
+        private static List<Message> LiveMessages => AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
 
-        internal static MarketReceipt.ReceiptDialog MixedMarketTrade(CompSettlementLife life, TradeMemoryFixture fixture, bool distinct, bool report)
+        /// <summary>The lines on screen that point at a town.</summary>
+        private static string[] LinesAbout(Settlement town) =>
+            LiveMessages.Where(m => m.lookTargets?.targets?.Any(t => t.WorldObject == town) == true).Select(m => m.text).ToArray();
+
+        /// <summary>The one line after a deal with a known market: the town's plea first, else the goods that moved; none where nothing was traded.</summary>
+        private static void CheckMarketLine(CompSettlementLife life, TradeMemoryFixture fixture)
         {
             var world = TraceContext.Live;
-            float[] stock = (float[])life.stock.Clone();
-            var baseline = MarketReceipts();
-            var archive = Find.Archive.ArchivablesListForReading.ToArray();
-            var activePleas = world.aidRequests;
-            var aid = new AidRequest { settlementId = life.Settlement.ID, issuerFactionId = life.Settlement.Faction.loadID,
-                deadlineTicks = Find.TickManager.TicksGame + GenDate.TicksPerDay, wanted = 1000f };
-            var messageId = AccessTools.Field(typeof(UniqueIDsManager), "nextMessageID");
-            Thing purchase = null;
-            float sold = 0f;
-            int available = 0;
-            MarketReceipt.ReceiptDialog receipt = null;
-            if (distinct)
-                foreach (ThingDef def in new[] { ThingDefOf.Cloth, ThingDefOf.MedicineIndustrial, ThingDefOf.Beer })
-                    if (fixture.Town.TraderKind.WillTrade(def) && Commodities.Of(def) != null) fixture.Add(fixture.Stock, def, 4);
-            try
+            Settlement town = life.Settlement;
+            var before = (Stock: (float[])life.stock.Clone(), life.recentTrade, life.LastTrade, world.aidRequests);
+            Message[] shown = LiveMessages.ToArray();
+            void Deal(string name, Func<DealProbe, bool> outcome, Func<string> line, Action<DealProbe> setup, bool? records = true, int hits = 0)
             {
-                world.aidRequests = new List<AidRequest> { aid };
-                int id = world.IdHighWater, chronicle = world.chronicle.Count, message = (int)messageId.GetValue(Find.UniqueIDsManager);
-                bool ok = fixture.Run("mixed mapped trade produces a transient market receipt", d =>
+                LiveMessages.Clear();
+                fixture.Run(name, d =>
                 {
-                    CommodityDef bought = Commodities.Of(purchase.def);
-                    float Into(CommodityDef good) => life.stock[good.index] - stock[good.index];
-                    var directions = new[] { aid.commodity, bought }.Distinct().Where(g => Into(g) != 0f)
-                        .OrderByDescending(g => Math.Abs(Into(g))).ThenBy(g => g.index)
-                        .Select(g => $"{(Into(g) > 0f ? "Into" : "Out of")} stock: {g.LabelCap} {Math.Abs(Into(g)):G4}");
-                    receipt = MarketReceipts().Except(baseline).SingleOrDefault();
-                    return d.Exchanged && d.SaleHeld && d.Sale.stackCount == 2 && fixture.Inventory.Contains(purchase)
-                        && fixture.Town.Goods.Where(item => item.def == d.Sale.def).Sum(item => item.stackCount) == available
-                        && aid.delivered == sold && !aid.done && receipt?.text.Resolve()
-                        == $"{life.Settlement.Label}\nSimulated market stock (units)\n{string.Join("\n", directions)}\nShortage of {aid.commodity.LabelCap}: {sold:G4} / 1000 silver delivered"
-                        && receipt.title == "Market receipt" && receipt.closeOnCancel && !receipt.forcePause
-                        && Find.Archive.ArchivablesListForReading.SequenceEqual(archive)
-                        && world.IdHighWater == id && world.chronicle.Count == chronicle && (int)messageId.GetValue(Find.UniqueIDsManager) == message
-                        && (distinct ? bought != aid.commodity && life.stock[bought.index] == 0f : bought == aid.commodity);
-                }, d =>
-                {
-                    aid.commodity = Commodities.Of(d.Sale.def);
-                    available = fixture.Stock.TotalStackCountOfDef(d.Sale.def);
-                    sold = 2f * d.Sale.MarketValue;
-                    purchase = distinct ? fixture.Stock.First(t => t.def != d.Sale.def && Commodities.Of(t.def) is { } good && good != aid.commodity)
-                        : d.Purchase;
-                    int slot = Commodities.Of(purchase.def).index;
-                    stock[slot] = life.stock[slot] = distinct ? 0.001f : 10f;
-                    d.Sell(2);
-                    d.Transfer(purchase, selling: false, 4);
-                }, records: true, report: report);
-                return ok ? receipt : null;
+                    string expected = line();
+                    return outcome(d) && (expected == null ? LinesAbout(town).Length == 0 : LinesAbout(town).SequenceEqual(new[] { expected }));
+                }, setup, records: records, hits: hits);
             }
-            finally { world.aidRequests = activePleas; }
-        }
-
-        private static void CheckMarketReceipt(CompSettlementLife life, TradeMemoryFixture fixture)
-        {
-            var before = (Stock: (float[])life.stock.Clone(), life.recentTrade, life.LastTrade);
             try
             {
                 LivingWorldMod.Settings.marketPrices = true;
-                var first = MixedMarketTrade(life, fixture, distinct: false, report: true);
-                var second = MixedMarketTrade(life, fixture, distinct: false, report: true);
-                TradeExpect(first != null && second != null && first != second && first.text.Equals(second.text),
-                    "identical deals have separate live receipts");
-                if (MixedMarketTrade(life, fixture, distinct: true, report: true) is { } card)
-                {
-                    var ownerField = AccessTools.Field(typeof(WorldObject), "factionInt");
-                    var owner = fixture.Town.Faction;
-                    var selected = Find.WorldSelector.SelectedObjects.ToArray();
-                    try { ownerField.SetValue(fixture.Town, Faction.OfPlayer); card.buttonBAction(); }
-                    finally { ownerField.SetValue(fixture.Town, owner); }
-                    TradeExpect(Find.WorldSelector.SelectedObjects.SequenceEqual(selected), "stale receipt cannot select a town after an ownership change");
-                }
-                foreach (var receipt in MarketReceipts()) receipt.Close();
-                void NoReceipt(string name, Func<DealProbe, bool> outcome, Action<DealProbe> setup, int hits = 0)
-                    => fixture.Run(name, d => outcome(d) && MarketReceipts().Length == 0, setup, records: null, hits: hits);
-
-                NoReceipt("market receipt absent for skipped original", d => d.Exchanged && d.SaleHeld,
-                    d => { d.Sell(); d.SkipDeal = true; }, hits: 1);
-                NoReceipt("market receipt absent after a foreign finalizer throws", d => d.Error == DealProbe.RowError && d.PurchaseHeld,
-                    d => { d.Buy(); d.InFinalizer = () => throw DealProbe.RowError; });
-                NoReceipt("market receipt absent after finalizer replaces session", d => d.Exchanged && d.PurchaseHeld,
-                    d => { d.Buy(); d.InFinalizer = () => TradeSession.deal = new TradeDeal(); });
+                var aid = new AidRequest { settlementId = town.ID, issuerFactionId = town.Faction.loadID,
+                    deadlineTicks = Find.TickManager.TicksGame + GenDate.TicksPerDay, wanted = 300f };
+                world.aidRequests = new List<AidRequest> { aid };
+                Deal("a sale just short of the plea still shows a shortfall", d => d.Exchanged && aid.delivered > 299.5f && !aid.done,
+                    () => "LW_MarketReceipt_PleaProgress".Translate(town.Label.Named("TOWN"), aid.commodity.label.Named("GOOD"),
+                        299.Named("DELIVERED"), 300.Named("WANTED")).Resolve(),
+                    d =>
+                    {
+                        aid.commodity = Commodities.Of(d.Sale.def);
+                        aid.delivered = 299.6f - 2 * d.Sale.MarketValue;
+                        d.Sell(2);
+                        d.Buy();
+                    });
+                world.aidRequests = new List<AidRequest>();
+                float[] stock = null;
+                CommodityDef[] goods = null;
+                int available = 0; // of the good sold: what the town got goes into use and is not for sale
+                Deal("a deal without a plea names the goods that moved", d => d.Exchanged && fixture.Town.Goods.Where(t => t.def == d.Sale.def).Sum(t => t.stackCount) == available,
+                    () => "LW_MarketReceipt_Stock".Translate(town.Label.Named("TOWN"), goods.Where(g => life.stock[g.index] != stock[g.index])
+                        .OrderByDescending(g => Math.Abs(life.stock[g.index] - stock[g.index])).ThenBy(g => g.index)
+                        .Select(g => (life.stock[g.index] > stock[g.index] ? "LW_MarketReceipt_More" : "LW_MarketReceipt_Less").Translate(g.label.Named("GOOD")).Resolve())
+                        .ToCommaList(useAnd: true).Named("CHANGES")).Resolve(),
+                    d =>
+                    {
+                        goods = new[] { d.Sale.def, d.Purchase.def }.Select(Commodities.Of).Distinct().ToArray();
+                        foreach (CommodityDef g in goods) life.stock[g.index] = 10f;
+                        stock = (float[])life.stock.Clone();
+                        available = fixture.Stock.TotalStackCountOfDef(d.Sale.def) - (d.Purchase.def == d.Sale.def ? d.Purchase.stackCount : 0);
+                        d.Sell(1);
+                        d.Buy();
+                    });
+                Deal("no line for a skipped deal", d => d.Exchanged && d.SaleHeld, () => null, d => { d.Sell(); d.SkipDeal = true; }, records: null, hits: 1);
+                LiveMessages.Clear();
+                fixture.Run("a gift gets the goodwill message and no market line", d => d.Exchanged && !d.SaleHeld && !LinesAbout(town).Any(l => l.EndsWith("in store.")),
+                    d => { d.Sell(); d.Deal.CurrencyTradeable.ForceToDestination(150); }, records: null, gift: true);
+                LivingWorldMod.Settings.marketPrices = false;
+                Deal("no line with market prices off", d => d.Exchanged && d.PurchaseHeld, () => null, d => d.Buy());
                 Patch_TradeDeal_TryExecute.Prefix(null, out var missing);
                 Patch_TradeDeal_TryExecute.Postfix(true, null, true, true);
-                TradeExpect(missing == null, "market receipt tolerates missing injected input");
+                TradeExpect(missing == null, "the market line tolerates missing injected input");
             }
             finally
             {
                 Array.Copy(before.Stock, life.stock, before.Stock.Length);
-                (life.recentTrade, life.LastTrade) = (before.recentTrade, before.LastTrade);
-                foreach (var receipt in MarketReceipts()) receipt.Close();
+                (life.recentTrade, life.LastTrade, world.aidRequests) = (before.recentTrade, before.LastTrade, before.aidRequests);
+                LiveMessages.Clear();
+                LiveMessages.AddRange(shown);
             }
         }
 
@@ -246,7 +223,7 @@ namespace LivingWorld.Testing
             fixture.Run("unaffordable purchase", d => !d.Success && !d.Traded && d.PurchaseInStock,
                 d => { d.Deal.CurrencyTradeable.thingsColony.Clear(); d.Buy(); });
             fixture.Run("gift transfers merchandise and gains goodwill", d => d.Exchanged && d.SaleInStock && fixture.Town.Faction.PlayerGoodwill > 0
-                && MarketReceipts().Length == 0 && Find.HistoryEventsManager.GetLastTicksGame(HistoryEventDefOf.GaveGift, fixture.Town.Faction) == SimClock.Now,
+                && Find.HistoryEventsManager.GetLastTicksGame(HistoryEventDefOf.GaveGift, fixture.Town.Faction) == SimClock.Now,
                 d => { d.Sell(); d.Deal.CurrencyTradeable.ForceToDestination(150); }, gift: true);
             fixture.Run("currency only", d => d.Exchanged && d.SaleHeld && d.PurchaseInStock && d.PaidSilver(3),
                 d => d.Currency = true, hits: 1);
@@ -260,8 +237,8 @@ namespace LivingWorld.Testing
             Thing merge = null;
             fixture.Run("merged purchase", d => d.Exchanged && d.Purchase.Destroyed && merge.stackCount == 6,
                 d => { merge = fixture.Add(fixture.Inventory, d.Purchase.def, 2); d.Buy(); });
-            fixture.Run("whole purchase with market prices off", d => d.Exchanged && d.PurchaseHeld && d.Purchase.stackCount == 4
-                && MarketReceipts().Length == 0, d => d.Buy(), records: true);
+            fixture.Run("whole purchase with market prices off", d => d.Exchanged && d.PurchaseHeld && d.Purchase.stackCount == 4,
+                d => d.Buy(), records: true);
             fixture.Run("mixed rows prove only purchase", d => d.Exchanged && d.SaleHeld && d.PurchaseHeld,
                 d => { d.SkipRows.Add(d.Sell()); d.Buy(); d.AtExit = () => { if (!HasReceipt(d.Sale) && HasReceipt(d.Purchase)) d.Hits++; }; },
                 records: true, hits: 2);
@@ -288,7 +265,7 @@ namespace LivingWorld.Testing
                 fixture.Run("VTE controlled replacement bypass", d => d.Exchanged && d.SaleInStock && TradeMemoryDeal.CurrentAttempt == null,
                     d => d.ExecuteInstead = () => fixture.Town.GiveSoldThingToTrader(d.Sale, d.Sale.stackCount, fixture.Carrier));
             }
-            CheckMarketReceipt(life, fixture);
+            CheckMarketLine(life, fixture);
         }
 
         private static bool HasReceipt(Thing item) => TradeMemoryDeal.CurrentAttempt?.Receipts.Any(r => r.Stack == item && r.StillHeld()) == true;
@@ -301,7 +278,7 @@ namespace LivingWorld.Testing
             {
                 TradeMemoryDeal.Prefix(attempt.Deal, out var denied);
                 TradeMemoryDeal.Finalizer(attempt.Deal, attempt, true, true, true, null);
-                return denied == null && MarketReceipt.Begin() == null && !SettlementTradeMemory.Lines(life).Any();
+                return denied == null && !SettlementTradeMemory.Lines(life).Any();
             }
             TradeExpect(Task.Run(Denied).GetAwaiter().GetResult() && attempt.IsCurrent() && GuardState(life) == before,
                 "worker leaves active receipt, RNG, IDs and Chronicle alone");
@@ -398,23 +375,22 @@ namespace LivingWorld.Testing
                 }
                 Thing silver = payments[1];
                 CommodityDef bought = Commodities.Of(fixture.BuyDef);
-                // The receipt lists the deal's stock move, and a purchase out of an empty market has none to list.
+                // The line names the deal's stock move, and a purchase out of an empty market has none to name.
                 if (origin.stock[bought.index] < 1f) origin.stock[bought.index] = 10f;
-                bool Exchange(string name, string merchant = null) => fixture.Run(name,
+                bool Exchange(string name, bool known) => fixture.Run(name,
                     d =>
                     {
-                        bool ReceiptOk() => merchant == null
-                            ? MarketReceipts().Length == 0
-                            : MarketReceipts() is [var r] && r.text.Resolve().StartsWith($"{origin.Settlement.Label} · {merchant}\n", StringComparison.Ordinal);
+                        string[] lines = LinesAbout(origin.Settlement);
                         bool tale = Find.TaleManager.AllTalesListForReading.Any(t => t.def == TaleDefOf.TradedWith && t.Concerns(trader));
                         bool ok = d.Exchanged && good.Spawned && silver.stackCount < 500 && payments[0].stackCount == 500
-                            && origin.LastTrade == before && origin.recentTrade > volume && ReceiptOk() && tale;
-                        // A failed exchange names the clause that broke, receipts included, so a world-dependent miss stays diagnosable.
-                        if (!ok) Log.Message($"[LivingWorld:trade] {name} witness failed: exchanged={d.Exchanged} goodSpawned={good.Spawned} silver={silver.stackCount} untouched={payments[0].stackCount} lastTradeUnchanged={origin.LastTrade == before} tradedMore={origin.recentTrade > volume} receipts=[{string.Join(" | ", MarketReceipts().Select(r => r?.text.Resolve()?.Replace('\n', '/') ?? "?"))}] market={origin.stock[bought.index]:G4} tale={tale}");
+                            && origin.LastTrade == before && origin.recentTrade > volume && lines.Length == (known ? 1 : 0) && tale;
+                        // A failed exchange names the clause that broke, lines included, so a world-dependent miss stays diagnosable.
+                        if (!ok) Log.Message($"[LivingWorld:trade] {name} witness failed: exchanged={d.Exchanged} goodSpawned={good.Spawned} silver={silver.stackCount} untouched={payments[0].stackCount} lastTradeUnchanged={origin.LastTrade == before} tradedMore={origin.recentTrade > volume} lines=[{string.Join(" | ", lines)}] market={origin.stock[bought.index]:G4} tale={tale}");
                         return ok;
                     },
                     d =>
                     {
+                        LiveMessages.Clear();
                         var cash = d.Deal.CurrencyTradeable.thingsColony;
                         if (!payments.All(cash.Contains)) throw new InvalidOperationException("SKIP both silver stacks must be eligible");
                         cash.RemoveAll(item => item != silver);
@@ -442,19 +418,18 @@ namespace LivingWorld.Testing
                     lord.AddPawns(new[] { trader, pack });
                     // A trade caravan offers its carrier's inventory in both cases.
                     good = fixture.Add(pack.inventory.innerContainer, fixture.BuyDef, 2);
-                    Exchange("nearest-town fallback trades without a receipt");
+                    Exchange("nearest-town fallback trades without a line", known: false);
                     good.Destroy();
                     silver.stackCount = 500;
                     good = fixture.Add(pack.inventory.innerContainer, fixture.BuyDef, 2);
                     world.contexts.Add(context);
                     world.figures.Add(figure);
-                    if (ReceiptBlocker(map, origin, trader, negotiator, lord, context, figure) is { } why)
-                        throw new InvalidOperationException($"SKIP pawn trade receipt: {why}");
-                    Exchange("Bridge-bound pawn trade names its exact active merchant", figure.name);
+                    if (LineBlocker(map, origin, trader, negotiator, lord, context, figure) is { } why)
+                        throw new InvalidOperationException($"SKIP pawn trade line: {why}");
+                    Exchange("a trade with a merchant from the town says what moved there", known: true);
                 }
                 finally
                 {
-                    foreach (var receipt in MarketReceipts()) receipt.Close();
                     world.contexts.Remove(context);
                     world.figures.Remove(figure);
                     if (map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
@@ -475,9 +450,9 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>The link that stops a pawn trade's market receipt from publishing: the receipt only appears while the
+        /// <summary>The link that stops a pawn trade's market line: it only appears while the
         /// merchant's group still is the arrival it came from, so a world without that group cannot stage the witness.</summary>
-        private static string ReceiptBlocker(Map map, CompSettlementLife origin, Pawn trader, Pawn negotiator, Lord lord,
+        private static string LineBlocker(Map map, CompSettlementLife origin, Pawn trader, Pawn negotiator, Lord lord,
             IncidentContext context, Figure figure)
         {
             if (map is not { IsPlayerHome: true }) return "the home map is not the player home";
@@ -589,8 +564,8 @@ namespace LivingWorld.Testing
                 using var fixture = new TradeMemoryFixture(life);
                 using var faults = new TradeFaults(full: false);
                 LivingWorldMod.Settings.marketPrices = true;
-                fixture.Run("removal clears both comps and discards the pending market receipt", d => d.Exchanged && d.PurchaseHeld
-                    && comp.preparedForRemoval && MarketReceipts().Length == 0
+                fixture.Run("removal clears both comps", d => d.Exchanged && d.PurchaseHeld
+                    && comp.preparedForRemoval
                     && life.LastTrade == null && inactive.LastTrade == null && TradeMemoryDeal.CurrentAttempt == null,
                     d => { d.Buy(); d.InFinalizer = LivingWorldMod.PrepareForRemoval; }, records: null);
             }

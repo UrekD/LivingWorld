@@ -543,15 +543,16 @@ namespace LivingWorld
             return (reclaim ? "LW_RulerGoal_Reclaim" : "LW_RulerGoal_" + fs.goal).Translate(name).Resolve();
         }
 
-        /// <summary>"Queen: Name, of House X — ambitious, cruel; wants to conquer Y" (null without a leader); a ruler not yet rolled has only title and name.</summary>
+        /// <summary>"Queen: Name, of House X, was raised with you — ambitious, cruel; wants to conquer Y" (null without a leader); a ruler not yet rolled has only title and name.</summary>
         public static string Line(LivingWorldComponent comp, FactionState fs)
         {
             Faction f = fs.faction;
             if (f?.leader == null) return null;
+            string raised = Oaths.RaisedRuler(comp, fs) ? ", " + "LW_Ruler_Raised".Translate().Resolve() : "";
             return fs.rulerTraits.Count > 0
-                ? "LW_Ruler_Line".Translate(f.LeaderTitle.CapitalizeFirst().Named("TITLE"), (f.leader.Name.ToStringFull + HouseLabel(fs)).Named("NAME"), TraitsLabel(fs).Named("TRAITS"),
+                ? "LW_Ruler_Line".Translate(f.LeaderTitle.CapitalizeFirst().Named("TITLE"), (f.leader.Name.ToStringFull + HouseLabel(fs) + raised).Named("NAME"), TraitsLabel(fs).Named("TRAITS"),
                     GoalLabel(comp, fs).Named("GOAL")).Resolve()
-                : $"{f.LeaderTitle.CapitalizeFirst()}: {f.leader.Name.ToStringFull}";
+                : $"{f.LeaderTitle.CapitalizeFirst()}: {f.leader.Name.ToStringFull}{raised}";
         }
     }
 

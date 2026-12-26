@@ -228,7 +228,7 @@ namespace LivingWorld
                 if (map == null) throw new InvalidOperationException("No map returned for the ruin.");
                 if (map.Parent != ruin) throw new InvalidOperationException("The ruin map parent changed.");
                 if (!record.findsSpawned) RuinMapGeneration.PrepareExistingMap(map, record);
-                Faction outlaws = RuinPeople.Settle(map, record.ruinId, caravan);
+                Faction outlaws = FindLegend(comp, ruin, record.legendId)?.Silent == true ? null : RuinPeople.Settle(map, record.ruinId, caravan);
                 if (outlaws != null) Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
                 CaravanEnterMapUtility.Enter(caravan, map, CaravanEnterMode.Edge, CaravanDropInventoryMode.DoNotDrop, draftColonists: false);
                 if (passengers.Exists(p => p.Map != map) || shuttle != null && !shuttle.Spawned)
@@ -488,7 +488,7 @@ namespace LivingWorld
                 tile: ruin.Tile, involvesPlayer: true);
         }
 
-        private static string StoryText(LivingWorldComponent comp, DestroyedSettlement ruin, RuinExpedition record, bool includeGoods)
+        internal static string StoryText(LivingWorldComponent comp, DestroyedSettlement ruin, RuinExpedition record, bool includeGoods)
         {
             LegendRecord legend = FindLegend(comp, ruin, record.legendId);
             if (legend == null) return "";
@@ -499,7 +499,9 @@ namespace LivingWorld
             if (people.NullOrEmpty()) people = "LW_Ruin_Unknown".Translate().Resolve();
             string text = (includeGoods ? "LW_Ruin_Story" : "LW_Ruin_Here").Translate(place.Named("PLACE"), people.Named("FACTION")).Resolve();
             (string destroyer, int year) = FallInfo(comp, legend);
-            if (!destroyer.NullOrEmpty() && year >= 0)
+            if (legend.Silent)
+                text += " " + "LW_Ruin_FallSilent".Translate(year.Named("YEAR")).Resolve();
+            else if (!destroyer.NullOrEmpty() && year >= 0)
                 text += " " + "LW_Ruin_Fall".Translate(destroyer.Named("DESTROYER"), year.Named("YEAR")).Resolve();
             else if (year >= 0)
                 text += " " + "LW_Ruin_FallYear".Translate(year.Named("YEAR")).Resolve();
@@ -684,7 +686,7 @@ namespace LivingWorld
                 if (legend.factionA != ruin.Faction?.loadID) return null;
                 // An older save can have lost the latest legend but kept the deed of the fall.
                 ChronicleEntry fall = comp.chronicle?.entries.FindLast(e => e.tile.tileId == ruin.Tile.tileId
-                    && e.defName is "LW_SettlementRazed" or "LW_PlayerDestroyedSettlement");
+                    && e.defName is "LW_SettlementRazed" or "LW_PlayerDestroyedSettlement" or "LW_TownSilent");
                 if (fall != null)
                 {
                     long day = (legend.year - 5500L) * GenDate.DaysPerYear + legend.day;

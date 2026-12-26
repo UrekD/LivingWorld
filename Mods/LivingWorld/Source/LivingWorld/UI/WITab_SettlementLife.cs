@@ -139,6 +139,7 @@ namespace LivingWorld
             (int? entryId, string row) memory = default;
             // A town the colony holds: its tribute controls stay in sight, never inside a fold.
             if (Tributaries.HeldFor(st) is TributaryRecord held) TributaryBlock(ref y, view.width, held, st);
+            if (Sickness.TabLine(s) is string sick) Line(ref y, view.width, sick);
             if (DrawGroupToggle(ref y, view.width, "LW_Tab_MarketGroup", "LW_Tab_MarketGroupHint", marketGroupOpen, marketToggleText)) marketGroupOpen = !marketGroupOpen;
             if (marketGroupOpen)
             {

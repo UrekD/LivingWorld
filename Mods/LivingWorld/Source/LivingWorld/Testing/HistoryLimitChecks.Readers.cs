@@ -11,20 +11,13 @@ internal static partial class HistoryLimitChecks
 {
     private const int Now = 47 * GenDate.TicksPerYear, Old = -550 * GenDate.TicksPerYear;
     private const string Marker = "HL4 visitor report";
-    private static int dispatches, reports;
+    private static int dispatches;
     private static FactionState left, right;
 
     private static bool Peace(FactionState from, FactionState to, EnvoyMission mission)
     {
         if (mission != EnvoyMission.Peace || !(from == left && to == right || from == right && to == left)) return true;
         dispatches++;
-        return false;
-    }
-
-    private static bool Message(string text)
-    {
-        if (!text.Contains(Marker)) return true;
-        reports++;
         return false;
     }
 
@@ -46,9 +39,6 @@ internal static partial class HistoryLimitChecks
             (left, right) = (sides[0], sides[1]);
             hooks.Patch(AccessTools.Method(typeof(Envoys), nameof(Envoys.Send)),
                 prefix: new HarmonyMethod(typeof(HistoryLimitChecks), nameof(Peace)));
-            hooks.Patch(AccessTools.Method(typeof(Messages), nameof(Messages.Message),
-                new[] { typeof(string), typeof(LookTargets), typeof(MessageTypeDef), typeof(bool) }),
-                prefix: new HarmonyMethod(typeof(HistoryLimitChecks), nameof(Message)));
             War Pair(int stamp) => new() { startTicks = stamp, factionA = left.factionId, factionB = right.factionId,
                 nameA = left.Name, nameB = right.Name };
             string day = GenDate.TicksPerDay.ToStringTicksToPeriod(allowSeconds: false, shortForm: true);
@@ -130,16 +120,15 @@ internal static partial class HistoryLimitChecks
     {
         var home = town.Settlement;
         var pawn = Find.CurrentMap.mapPawns.FreeColonistsSpawned.First();
-        var context = new IncidentContext { originId = home.ID, kind = ContextKind.Visit };
         var relevant = AccessTools.Method(typeof(InteractionWorker_WorldTalk), "Relevant");
-        var saved = town.captiveNews;
+        CaptiveNews saved = town.captiveNews;
         try
         {
             town.captiveNews = CaptiveNews.None;
             c.chronicle.entries.Clear();
             var fallback = VisitorStories.StoryOf(c, home);
-            Expect(fallback != HomeStory.Sacked && !context.Fights, "HL4 news control");
-            foreach (int limit in new[] { 15, 10, 20 })
+            Expect(fallback != HomeStory.Sacked, "HL4 story control");
+            foreach (int limit in new[] { 15, 10 })
             foreach (long age in new[] { limit * 60000L, limit * 60000L + 1, 2149200000L })
             {
                 bool recent = age == limit * 60000L;
@@ -147,12 +136,6 @@ internal static partial class HistoryLimitChecks
                     ticksAbs = checked((int)(SimClock.TicksAbs - age)), tile = home.Tile, worldObjectId = home.ID, factionA = home.Faction.loadID } };
                 if (limit == 15) Expect(VisitorStories.StoryOf(c, home) == (recent ? HomeStory.Sacked : fallback), $"HL4 StoryOf age={age}");
                 if (limit == 10) Expect((bool)relevant.Invoke(null, new object[] { c, TalkTopic.War, pawn }) == recent, $"HL4 WorldTalk age={age}");
-                if (limit == 20)
-                {
-                    reports = 0;
-                    PlayerDeeds.TellNews(context);
-                    Expect(reports == (recent ? 1 : 0), $"HL4 TellNews age={age} reports={reports}");
-                }
             }
         }
         finally { town.captiveNews = saved; }

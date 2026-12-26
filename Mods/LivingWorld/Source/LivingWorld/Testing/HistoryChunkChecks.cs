@@ -334,6 +334,24 @@ namespace LivingWorld.Testing
                 int all = HookGuard.Repairs, own = hook.repairs;
                 hook.repairs = 0;
                 HookGuard.AskPast();
+                if (hook.Is(typeof(Patch_PawnApparelGenerator_HistoryPeople)) || hook.Is(typeof(Patch_JobDriver_Scarify_HistoryPeople)))
+                {
+                    MethodInfo earlier = HarmonyLib.AccessTools.Method(typeof(HistoryChunkChecks), nameof(ThrowBeforeAnswer));
+                    try
+                    {
+                        harmony.Patch(hook.Target, prefix: new HarmonyLib.HarmonyMethod(earlier) { priority = HarmonyLib.Priority.First });
+                        hook.lastError = null;
+                        HookGuard.AskPast();
+                        if (hook.lastError?.Message != "history probe with pawn" || hook.failures != 1 || !HookOn(hook))
+                            problems.Add($"history-twice: {hook.Name} had no pawn or treated an earlier error as a silent hook");
+                    }
+                    finally
+                    {
+                        harmony.Unpatch(hook.Target, earlier);
+                    }
+                    HookGuard.AskPast();
+                    if (hook.failures != 0) problems.Add($"history-twice: {hook.Name} did not answer after an earlier error");
+                }
                 if (HookGuard.Repairs != all) problems.Add($"history-twice: the working hook {hook.Name} was re-applied");
                 hook.TakeOff(harmony);
                 HookGuard.AskPast();
@@ -344,6 +362,9 @@ namespace LivingWorld.Testing
                 (HookGuard.Repairs, hook.repairs) = (all, own);
             }
         }
+
+        private static void ThrowBeforeAnswer(Pawn pawn) =>
+            throw new InvalidOperationException(pawn == null ? "history probe without pawn" : "history probe with pawn");
 
         /// <summary>A request that would rather take the waiting stranger makes a new person in history, and takes the stranger outside it.</summary>
         private static void ProbeRedress(List<Pawn> made)
@@ -384,7 +405,9 @@ namespace LivingWorld.Testing
             int first = made.Count;
             for (int i = 0; i < 3; i++) made.Add(PawnGenerator.GeneratePawn(Request(PawnKindDefOf.Colonist, null, forceNew: true)));
             for (int i = made.Count - 1; i >= first; i--) Find.WorldPawns.PassToWorld(made[i], PawnDiscardDecideMode.KeepForever); // the last made comes first
-            List<Pawn> raw = PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead.ListFullCopy(), seen = SeenInHistory();
+            List<Pawn> shared = PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead;
+            List<Pawn> raw = shared.ListFullCopy(), seen = SeenInHistory();
+            if (!System.Linq.Enumerable.SequenceEqual(shared, raw)) problems.Add("history-twice: generating a pawn changed the shared pawn list");
             if (seen.Exists(p => p.thingIDNumber < HistoryPeople.FirstId)) problems.Add("a person of history is generated among people from before it (PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead hook)");
             if (!Ascending(seen)) problems.Add("a person of history is generated among people in no fixed order (PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead hook)");
             if (raw.RemoveAll(p => p.thingIDNumber < HistoryPeople.FirstId) == 0) problems.Add("history-twice: nobody was there before history, so the probe of the list of every pawn shows nothing");

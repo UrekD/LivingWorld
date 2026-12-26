@@ -7,7 +7,7 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
-    /// <summary>Visitor commands read through the selected pawn's live group.</summary>
+    /// <summary>The visitor command, read through the selected pawn's live group.</summary>
     [HarmonyPatch(typeof(Pawn), nameof(Pawn.GetGizmos))]
     internal static class KnownVoices
     {
@@ -21,25 +21,20 @@ namespace LivingWorld
         internal static void Postfix(Pawn __instance, ref IEnumerable<Gizmo> __result)
         {
             if (__result == null || !CanRead(out _) || !IsSelectedVisitor(__instance)) return;
-            __result = WithVisitorCommands(__result, __instance, Current.Game);
+            __result = WithVisitorCommand(__result, __instance, Current.Game);
         }
 
-        private static IEnumerable<Gizmo> WithVisitorCommands(IEnumerable<Gizmo> original, Pawn pawn, Game game)
+        private static IEnumerable<Gizmo> WithVisitorCommand(IEnumerable<Gizmo> original, Pawn pawn, Game game)
         {
-            bool hasReport = false, hasIntroduction = false;
+            bool hasReport = false;
             foreach (Gizmo gizmo in original)
             {
                 hasReport |= gizmo is VisitorCommand;
-                hasIntroduction |= gizmo is VisitorIntroductions.IntroductionCommand;
                 yield return gizmo;
             }
 
-            if ((hasReport && hasIntroduction) || !CanRead(out _) || !IsSelectedVisitor(pawn)
-                || !TryResolve(pawn, game, out Visit visit)) yield break;
-            if (!hasReport && TryReadReport(visit, out Report report))
-                yield return MakeCommand(report);
-            if (!hasIntroduction && VisitorIntroductions.MakeCommand(visit) is Command_Action introduction)
-                yield return introduction;
+            if (!hasReport && CanRead(out _) && IsSelectedVisitor(pawn) && TryResolve(pawn, game, out Visit visit)
+                && TryReadReport(visit, out Report report)) yield return MakeCommand(report);
         }
 
         internal static bool CanRead(out LivingWorldComponent comp)
@@ -96,7 +91,7 @@ namespace LivingWorld
 
             IncidentContext context = visit.Context;
             string story = context.createdTicks >= 0 && context.createdTicks <= Find.TickManager.TicksGame
-                ? StoryKey((HomeStory)context.story) : null;
+                ? StoryKey(VisitorStories.VisibleStory((HomeStory)context.story)) : null;
             report = new Report(visit, story, context.createdTicks);
             return true;
         }
@@ -158,6 +153,10 @@ namespace LivingWorld
             HomeStory.KinExecuted => "LW_KnownVoices_StoryKinExecuted",
             HomeStory.ColonyRaided => "LW_KnownVoices_StoryColonyRaided",
             HomeStory.Hooked => "LW_KnownVoices_StoryHooked",
+            HomeStory.Sick => "LW_KnownVoices_StorySick",
+            HomeStory.PeopleAtWar => "LW_KnownVoices_StoryPeopleAtWar",
+            HomeStory.ColonyHelped => "LW_KnownVoices_StoryColonyHelped",
+            HomeStory.KinCastOut => "LW_KnownVoices_StoryKinCastOut",
             _ => null,
         };
     }

@@ -391,8 +391,10 @@ namespace LivingWorld
                 var row = new Rect(0f, r * rowH, view.width, rowH);
                 if (r % 2 == 0) Widgets.DrawLightHighlight(row);
                 GUI.color = s.Settlement.Faction.Color;
-                Widgets.Label(new Rect(0f, row.y, nameW, rowH), s.Settlement.Label.Truncate(nameW - 4f));
+                string town = s.Settlement.Label.Truncate(nameW - 4f);
+                Widgets.Label(new Rect(0f, row.y, nameW, rowH), town);
                 GUI.color = Color.white;
+                TownLink.Over(new Rect(0f, row.y, nameW, rowH), town, s.Settlement);
                 Widgets.Label(new Rect(nameW, row.y, distW, rowH), Page_Settlements.DistanceText(home, s.Settlement));
                 if (s.HasEconomyProfile)
                 {

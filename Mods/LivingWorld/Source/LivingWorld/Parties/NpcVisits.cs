@@ -126,7 +126,7 @@ namespace LivingWorld
         {
             origins.Clear();
             foreach (CompSettlementLife s in fs.settlements)
-                if (s.Active) origins.Add(s);
+                if (s.Active && !Sickness.Shut(s)) origins.Add(s);
             for (int i = 0; i < Tuning.T.npcVisitorOriginTries && origins.Count > 0; i++)
             {
                 int at = Rand.Range(0, origins.Count);
@@ -161,7 +161,7 @@ namespace LivingWorld
             return PickDestination(comp, tile,
                 to =>
                 {
-                    if (to == null || to == origin || !to.Active)
+                    if (to == null || to == origin || !to.Active || Sickness.Shut(to))
                     {
                         StatRejectedNear++;
                         return false;
@@ -230,6 +230,7 @@ namespace LivingWorld
         /// <summary>Sends travellers from one town to another (the caller has checked the gates). Returns null when the party could not be made.</summary>
         internal static WorldParty Launch(CompSettlementLife origin, CompSettlementLife dest)
         {
+            if (Sickness.Shut(origin) || Sickness.Shut(dest)) return null;
             if (!PartyBudget.CanMake(LWPartyDefOf.LW_Visitors)) return null;
             WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Visitors, origin.Settlement.Faction, origin.Settlement, dest.Settlement, null, q =>
             {
@@ -243,6 +244,7 @@ namespace LivingWorld
         /// <summary>The party reached the town: it may walk on to one more town, then it always turns home, whatever the effects did.</summary>
         internal static bool Arrived(WorldParty p)
         {
+            if (Sickness.Shut((p.Destination as Settlement)?.GetComponent<CompSettlementLife>())) { Lost(p); return false; }
             StatArrived++;
             Settlement at = p.Destination as Settlement;
             try { Effects(p); }
@@ -279,6 +281,7 @@ namespace LivingWorld
                 if (pr.arrivals >= t.npcVisitorPairCap) return;
                 pr.arrivals++;
             }
+            PlagueTravel.Reach(p, to);
             StatCounted++;
             Fault?.Invoke(p);
             // Invariant: a +1 step from below the ceiling cannot cross vanilla's alliance threshold (75), which Diplomacy.PairDay would announce; the ceiling is clamped below it.

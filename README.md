@@ -77,8 +77,8 @@ filters) look different now. Some events and offers were staged for the tour. Se
 | Returning a warlord's body | Tracking a parent's invitation |
 | ![A trader's courier quote](docs/screenshots/courier-quote.png) | ![Asking kin to collect a body](docs/screenshots/courier-kin.png) |
 | Hiring a visiting trader to return the body | Asking kin to collect it for free |
-| ![Peace offer and faction news on the Regional desk](docs/screenshots/comms-peace-offer.png) | ![Introducing a colonist to a visitor](docs/screenshots/introduce-visitor.png) |
-| Offering peace by radio | Introducing a colonist to a merchant |
+| ![Peace offer and faction news on the Regional desk](docs/screenshots/comms-peace-offer.png) | |
+| Offering peace by radio | |
 | ![Call on radio colonist picker on a Chronicle Factions card](docs/screenshots/comms-call-on-radio.png) | ![Dated goodwill adjustments in Recent dealings on the Regional desk](docs/screenshots/comms-recent-dealings.png) |
 | Choosing a colonist to make the call | Dated goodwill adjustments |
 | ![Town memory and market advice](docs/screenshots/town-memory.png) | ![Records at a rebuilt town](docs/screenshots/place-resettled.png) |
@@ -145,6 +145,9 @@ filters) look different now. Some events and offers were staged for the tour. Se
   If no band has set out for a nearby camp by the fallback day, a pirate town can send the first one
   even when traders and visitors have filled their share of the map.
   Nearby robbery reports share the daily limit with siege messages. Towns may send a clearing party.
+  Bandits stop your caravan one tile before their camp and ask for a toll: pay, fight or turn back for free. Enough people
+  who can fight, or nothing worth taking, and it passes. The camp's text names the price for the caravan you selected
+  last, and you are warned when you send a caravan through a camp.
   Use *Attack the bandit camp* with a caravan. Loot appears when battle starts, even if you retreat.
   Breaking the camp earns a deed. *Bandit camp frequency* adjusts both launch chances and camp limits from 0× to 3×.
 - **Expansion.** Settlers found towns and rebuild ruins. With borders on, they seek unclaimed land or their own
@@ -232,7 +235,8 @@ filters) look different now. Some events and offers were staged for the tour. Se
     and those that ended within three years.
   - *Wars:* names, causes, battles and who's winning. A previous war can show its ending or just its end date. Hover a war for its cause, its declaration date and what each side now holds against the other;
     a grudge war says why ("an old grudge against X (most recently, they plundered Y)").
-  - *Settlements:* sortable table.
+  - *Settlements:* sortable table. A town's name opens its story here, among the *Markets* prices, on a faction's card,
+    in the town list of the radio desk and in a war's list of towns attacked again.
   - *Markets* shows local stock pressure. *Routes* estimates relative prices, profit and travel time from
     observed markets. Stock, access, title requirements and prices can change.
   - *People:* notable figures, including the dates you first and last saw a merchant or traveller where recorded,
@@ -257,7 +261,7 @@ filters) look different now. Some events and offers were staged for the tour. Se
   - *Prosperity* shades each town's land from destitute to thriving and marks famine.
   - *Shortage* covers all goods or one commodity.
   - With Ideology, *Faith of each town's land* shows local faiths.
-- World news comes as a periodic digest. It groups plunders of the same town, names the attackers and marks a
+- World news comes as a periodic digest of six lines at most; the rest is in the Chronicle. It groups plunders of the same town, names the attackers and marks a
   new raid on a town it covered before; a raid row can link to the dated report while the Chronicle keeps it.
   When a caravan comes home after five days or more, messages tell of up to two important events it missed.
 
@@ -267,8 +271,9 @@ filters) look different now. Some events and offers were staged for the tour. Se
   stop the raid before the fight is decided, even if you lose.
 - Survivors may walk back to a town their faction still owns. Returns can settle immediately when travel is off
   or full. Raid and military aid losses cost strength. Civilian visits can affect proceeds or reputation.
-  Verified native trader arrival letters name the town. Live merchant dispatches announce the ETA for
-  trips estimated at six hours or more.
+  Verified native trader arrival letters name the town. A message announces the ETA of merchants you wait for (a caravan
+  you requested, or one from a town you have an open order with) when they are six hours away or more. Other groups
+  on the road to you are in the Chronicle and on the world map.
 - **Military aid.** An ally can answer a call for help or send reinforcements from a nearby town. It sends
   at most three quarters of its garrison and keeps a reserve. Its strength recovers as survivors return.
   Nearby tribal allies can come on foot. Calling up fighters from a free town you hold raises its unrest.
@@ -279,8 +284,8 @@ filters) look different now. Some events and offers were staged for the tour. Se
 - **Markets.** With *Dynamic market prices* on, silver prices for goods the market tracks reflect local supply,
   fame and fairs. Honor is unaffected. The tooltip explains the adjustments. A town's *Living world* tab can
   suggest what to bring or buy when prices stand out. In the Form Caravan window, once a town is the destination,
-  a line counts the goods you have that it pays well for; hover it for the goods. A *Market receipt* after a qualifying trade shows up to
-  two stock changes, any aid progress and a button to show the market.
+  a line counts the goods you have that it pays well for; hover it for the goods. After a sale or a
+  purchase at a town, a message says how far it helped the town's plea or what the market now has more and less of.
 - **Town memory:** the *Living world* tab remembers the last verified caravan exchange at the town. It can show
   changes in ownership or sack damage since the exchange and the latest surviving record of a later local change.
 - **Arms to the front.** Completed sales and gifts to a town at war can strengthen its defence by up to 20%.
@@ -295,6 +300,7 @@ filters) look different now. Some events and offers were staged for the tour. Se
   nearby where you are well known send merchants and visitors of their own accord.
 - **Colonists have roots:** a recruit remembers their home town and is shaken when it is razed, conquered or
   plundered, and glad when you help it. Colonists talk about the wars, prices, famines and their home towns.
+  The colonist's inspect pane says where they are from and whether that town is gone, held by others or sick; so does a prisoner's.
 - **Quarrelling neighbours:** merchants or visitors who reach your colony while a group of their enemies is on your map
   wait outside for up to a day. A letter tells you who is in the way and lets you send them home.
   Select the group to see who is blocking them and how much longer they will wait, even after reloading.
@@ -313,18 +319,19 @@ filters) look different now. Some events and offers were staged for the tour. Se
   *Recent dealings* view lists dated goodwill adjustments RimWorld recorded with that faction.
   On the Regional desk, **Towns** lists the faction's Surface towns nearest your home, with a pin to follow one.
   From *Factions*, **Call on radio** sends a colonist to a stock comms console at your current Surface home.
-- **Yearly fairs:** prosperous towns can hold a week-long warm-season fair. A nearby non-hostile town may give
-  an estimated opening date. A fair refreshes stock. With *Dynamic market prices* on, goods the market tracks
+- **Yearly fairs:** prosperous towns can hold a week-long warm-season fair. The digest gives the
+  estimated opening date of one at a nearby non-hostile town. A fair refreshes stock. With *Dynamic market prices* on, goods the market tracks
   receive a 10% fair adjustment in your favour before other limits.
 - **Visitors bring their world with them.** Visitors may share one story about home. A sack, hunger or war can
-  leave them shaken. Starving visitors arrive hungry. A fair can lift their spirits. Old friends may greet each
+  leave them shaken. War at home means their own town: a band marches on it or besieges it, or it was fought over in the
+  last 15 days. Only then may they ask to hire a fighter. Starving visitors arrive hungry. A fair can lift their spirits. Old friends may greet each
   other. At +60 goodwill or above, a ruler who meets the visit conditions has a 30% chance to join with a proposal.
   They may offer a pact, a joint campaign, a nearby settlement with expansion enabled, or a gift.
 - **Known voices:** on an eligible merchant's or traveller's first visit, *Ask about home* gives a dated report
-  when available. *Ask where they're from* gives their hometown. *Introduce colonist…* lets an eligible colonist
-  attempt a greeting. A visiting figure can also recall by name a return of the dead credited to their town
+  when available. *Ask where they're from* gives their hometown.
+  A visiting figure can also recall by name a return of the dead credited to their town
   when you inspect them (experimental, off by default — *Visitor recollections* in the settings).
-- **Prisoners have a home:** a captured raider is from a real town. Their faction may offer a ransom; set them
+- **Prisoners have a home:** a captured raider is from a real town, which the Chronicle names. Their faction may offer a ransom; set them
   free and that town remembers it kindly, let them die in your cells and it holds a grudge. Their next visitors
   say so to your colonists, and a captive you freed may come back one day with a gift, looking for the colonists
   who were kind to them.
@@ -336,6 +343,20 @@ filters) look different now. Some events and offers were staged for the tour. Se
   A prisoner who walks off the map without being released counts as an escape. A sold or kidnapped prisoner
   leaves your custody. The Chronicle keeps captive figures while you hold them. Peace through an envoy can
   call off a queued revenge raid.
+- **Kidnapped colonists.** A colonist whom raiders carry off is held in the town the raid came from. A message
+  names it, and *Region* lists the captive as an open matter. On the third day the town asks a ransom of 1.2 times
+  the colonist's market value, pirates and savage tribes too. The price never changes. You have 42 days to pay it
+  with the silver of one of your homes on the planet, where the colonist then arrives, from the letter or from *Region*,
+  and no comms console is needed. After a last word 15 days
+  before the end, a colonist nobody paid for stays there for good as one of the town's people. Nobody changes sides
+  unheard before that. While you have no home on the planet the days stand still.
+  If an enemy of yours takes the town, the captors move the colonist to their next one, and price
+  and days stay. The colonist comes home for nothing when anyone else takes it, when the captors make peace with you or
+  lose their last town. Attack the town yourself, and the captive stands among your people once its last defenders fall.
+- **Leaving the colony.** A colonist with a home town who is banished, gives up or is left behind goes home, if the town
+  still belongs to the same people. After a banishing its visitors hold it against you for 30 days.
+- **The end.** Under the credits of an ending stand up to twelve lines on the world that day, a colonist still held in a
+  town among them.
 - **Colonists abroad.** Use *Send abroad* for a healthy adult's trip to a reachable friendly town at +25 goodwill
   or above. Another adult must stay home. Only one teaching or study trip per faction can be active. A teacher
   with Intellectual or Crafting 6 or higher can spend ten days helping a less advanced town learn, gaining goodwill
@@ -367,7 +388,9 @@ filters) look different now. Some events and offers were staged for the tour. Se
   can invite a known parent to visit a colonist at their surface home. The invitation is open for 15 days while
   you wait for the town's ordinary visitors to set out. Departure starts a 20-day wait before another invitation
   to that parent. A reunion restarts the wait and gives the usual family memories.
-- **Commissions.** A visiting merchant may offer a commission even on the first visit. The offer names the
+- **Your first 15 days are quiet:** no merchant brings an order of their own, no town offers a road contract and nobody
+  posts a bounty. You can still offer or order goods yourself.
+- **Commissions.** A visiting merchant may offer a commission even on their first visit. The offer names the
   bundle, fixed payout, acceptance window and delivery period. Town handover requires the merchant's faction
   to still hold the town and the town to be open to visits. You can sell the bundle immediately when offered
   that choice. Delivery helps the town's shortage and your standing there. A merchant heir may honour an open
@@ -394,7 +417,7 @@ filters) look different now. Some events and offers were staged for the tour. Se
 - **Raiders' morale follows the world:** war-weary raiders or men whose home town fell break sooner; a ruler's
   sworn vengeance makes them hold on.
 - **Your deeds are remembered:** destroy a settlement and it goes into the chronicle. Its colonists grieve, and its
-  faction swears revenge. Visitors bring news from their region.
+  faction swears revenge.
 - **Blood feuds:** kill a warlord and their child (or a sworn comrade) may swear to kill the colonist who did it. The
   avenger takes over that town's war bands and comes for the slayer once they can bring a proper war band, up to twice. Kill or
   capture them to end it, or send an envoy with a blood price. The hunted colonist feels it until it's over, and
@@ -424,7 +447,7 @@ filters) look different now. Some events and offers were staged for the tour. Se
   When asked, you may stand with the client, stand aside or pay defenders. You can hold up to six towns.
 - **Tribute and loyalty.** Tribute falls due after 15 simulated days of payments accruing at the current world
   pace. This requires the economy and an active paying tenure. A convoy carries silver and surplus goods, with
-  drop pods as a fallback. Use *Tribute* to suspend payment or set a light, normal or heavy rate. Rate changes
+  drop pods as a fallback. The Chronicle lists each payment; a message comes only when one falls short. Use *Tribute* to suspend payment or set a light, normal or heavy rate. Rate changes
   also have a cooldown of 15 simulated days. A heavier rate brings in more and stirs more unrest.
   *Send a gift* calms it, and a road to your colony helps a little. A restless town warns you; past that it
   may rise, going back to its old masters or breaking free. *Release town* lets it go on good terms. The town's *Goods*
@@ -449,9 +472,12 @@ and camps. Rulers, basic prisoner tracking, demands and aid have no individual s
   Party icons remain on the map when the overlay is off. The Development mode layer starts off and clears when
   you leave Movement or reload.
 - **Arrivals wait out a quarrel.** Turn this off to let arriving groups enter without waiting for their enemies to leave.
+- **Danger from the world.** *Standard* or *as vanilla*. As vanilla, the world adds nothing to the storyteller's raids: no
+  raids of revenge or rescue, no tribute demands, no better weapons for raiders whose people learned new ages, no extra
+  fighters for a dread warlord. Raids still come from real towns, and war bands can still meet your caravans.
 - **Bandit camps.** The *Bandit camp frequency* slider runs from 0× to 3× in 0.25× steps. The default 1×
   allows two bands near colonies and six worldwide. The first overdue nearby camp can use a slot beyond the peaceful traffic limit, up to the overall party cap.
-  At 0× new launches stop and existing bands continue. Uncheck *Bandit camps* to send them home.
+  At 0× there are no camps, and those standing go home.
   Storyteller raids keep their own schedule.
 - **Following towns.** Follow a town to see robberies near your colony reported while followed in the last
   seven days. With Movement selected, a jump from Region to a siege briefly highlights the band on the map.
@@ -640,11 +666,15 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `ages` | raider weapons of a faction's learned age, a faction advancing and its old ways splitting off, a new people arriving, a deposed house leading a breakaway, a frozen faction not advancing (day, capture, teaching), the tech reset and its population clamp |
 | `faction-profile` | the faction card on staged records: origins, rulers (order, a new house after a fall), the foremost enemy and its window, wars, legend rows and their dedupe, reads that draw nothing, the grudge cause, the button strip and the card's guard, and the cards across a save and reload |
 | `war-focus` | the focus of one war, reached by clicking the button on a real war row: the events the chronicle keeps in order, towns attacked more than once, the claim beside the current owner, relief the colony is credited for, the gap where the war counts battles no entry shows, and a war whose end account did not survive saying so |
+| `silent` | Town plague, closed gates, medicine, travellers, the silent ruin, history, save and removal |
 | `drugs` | hard drugs sold to a town: which count, what a deal adds, recovery, the work lost, the texts against the effect, the trouble message, the epidemic (letter, goodwill, ban, guards, unrest, its end), the cure by medicine and its price, what the addicts use, the story at home, the addicts among arrivals, the setting, save/load, removal |
 | `rising` | silver for the founders of an occupied town: when it is offered, the day told against the day it rises, addicts who recover meanwhile, what is paid and earned, the silver running out, the switch, save/load |
 | `pollution` | waste brought to a town's land (Biotech): food, plague, what the town was used to, the peoples who do not mind it, the switch |
 | `oath` | colonists sworn to a ruling house by a title, friends of a house, what they feel when it falls |
 | `ward` | the heir of a house living with the colony: the offer, the road, the season, the way home, and every way it can end |
+| `taken` | a kidnapped colonist held in the town the raid came from: who gets a record, what is shown, the price, the ransom and what it moves, the last word and the term, the game's own dice kept off, a town that falls to an enemy or a friend, peace, the captors' last town, the colony's own attack, a colony with a second home or none, save/load and removal |
+| `leavers` | colonists who go home when they leave the colony, and who does not |
+| `credits` | the world's lines under the credits of an ending |
 | `diplomacy` | the colony's envoys: peace, tribute, call to arms (forced answers), and one envoy walking there and back; ruling houses; hiring a war band |
 | `life` | a month on Peaceful with nothing forced (colonists kept fed): what visits, orders and pleas happen on their own |
 | `townmaps` | real maps of one town in several states: size by tier, defenders, loot, sacked and starving, a faded scar |

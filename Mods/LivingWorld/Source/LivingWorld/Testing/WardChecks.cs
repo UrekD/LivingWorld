@@ -79,6 +79,7 @@ namespace LivingWorld.Testing
             running = "reload";
             Expect(reloaded, "the reload case did not run");
             Case("goes home", GoesHome);
+            Case("rules later", RulesLater);
             Case("dies", Dies);
             Case("banished", Banished);
             Case("executed", () => Death(true, (w, killer) => ExecutionUtility.DoExecutionByCut(killer, w.pawn)));
@@ -545,9 +546,37 @@ namespace LivingWorld.Testing
             var row = new Page_People().RulerRows(Comp).Single(r => r.State == fs);
             Expect(row.Heir == null && row.Since?.def == LWChronicleDefOf.LW_GuestHeirRules && row.Since.figures?.Contains(w.figureId) == true,
                 "the People page missed the returning heir's coronation");
-            Narrative.FactionDay(fs);
-            Day();
+            Expect(Recorded(LWChronicleDefOf.LW_GuestHeirRules, Figures.ById(w.figureId)), "the Chronicle does not say that he rules");
+            Expect(!Messages(() =>
+            {
+                Narrative.FactionDay(fs);
+                Day();
+            }).Contains("LW_Ward_RulesLater".Translate(w.pawn.LabelShort.Named("HEIR"), fs.faction.Name.Named("FACTION")).Resolve()), "the accession was told twice");
             Expect(fs.faction.leader == w.pawn && fs.rulerThingId == w.pawn.thingIDNumber && Houses.For(fs) is { } house && house.heirId != w.figureId, "a day later he is no ruler, or still his own heir");
+        }
+
+        /// <summary>They went home as the heir and later follow the ruler from there: told once, and the ruler's row says so, also after the house has a new heir.</summary>
+        private static void RulesLater()
+        {
+            FactionState fs = People();
+            WardRecord w = Place(fs);
+            GoHome(w);
+            IsHome(w);
+            Narrative.FactionDay(fs); // whatever this people had to tell before
+            string raised = "LW_Ruler_Raised".Translate().Resolve(), line = "LW_Ward_RulesLater".Translate(w.pawn.LabelShort.Named("HEIR"), fs.faction.Name.Named("FACTION")).Resolve();
+            Expect(Rulers.Line(Comp, fs)?.Contains(raised) == false, "the row says that the old ruler was raised here: " + Rulers.Line(Comp, fs));
+            used.Add(fs.factionId);
+            Houses.Crown(fs.faction, w.pawn);
+            List<string> told = Messages(() =>
+            {
+                Narrative.FactionDay(fs);
+                Day();
+                Narrative.FactionDay(fs);
+                Day();
+            });
+            Expect(fs.faction.leader == w.pawn && fs.house == w.house && !fs.pendingNewHouse, "the heir did not follow as the head of the house: the case proves nothing");
+            Expect(told.Count(t => t == line) == 1, $"want once \"{line}\", got " + string.Join(" | ", told));
+            Expect(Rulers.Line(Comp, fs)?.Contains(raised) == true, "the ruler's row does not say where they were raised: " + Rulers.Line(Comp, fs));
         }
 
         private static void RulerDiesOffered()
@@ -845,6 +874,14 @@ namespace LivingWorld.Testing
             w.untilTick = Find.TickManager.TicksGame;
             fs.treasury = 1000f;
             int goodwill = fs.faction.PlayerGoodwill;
+            var seat = Houses.SeatTown(Comp, Houses.For(fs)).GetComponent<CompSettlementLife>();
+            (seat.sickKind, seat.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+            try
+            {
+                Day();
+                Expect(PartyOf(w) == null && w.pawn.Spawned, "riders left a shut seat");
+            }
+            finally { Sickness.Clear(seat); }
             List<string> told = Messages(Day);
             WorldParty riders = PartyOf(w);
             if (riders == null) throw new InvalidOperationException("no riders set out after the season");

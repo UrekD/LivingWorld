@@ -472,7 +472,15 @@ namespace LivingWorld.Testing
             }
             FactionState fs = comp.StateFor(f);
             fs.treasury = System.Math.Max(fs.treasury, 5000f);
+            int archived = Find.Archive.ArchivablesListForReading.Count, written = comp.chronicle.Count, renown = comp.chronicle.RenownScore();
             Pawn ransomed = Capture(f, map), dying = Capture(f, map), freed = Capture(f, map);
+            // Ordinary raiders are written down, one line each with their town, and nothing pops up.
+            List<ChronicleEntry> taken = comp.chronicle.entries.Skip(written).Where(e => e.def == LWChronicleDefOf.LW_PrisonerTaken).ToList();
+            if (taken.Count != 3 || !taken[0].text.Contains(Prisoners.RecordOf(ransomed)?.homeName ?? "?")) problems.Add($"three captives gave {taken.Count} Chronicle entries: {string.Join(" | ", taken.Select(e => e.text))}");
+            if (!taken.All(Page_News.PassesPlayerFilter)) problems.Add("capture missing from Involving you");
+            if (taken.Any(e => !e.text.Contains("may offer a ransom"))) problems.Add("an ordinary capture left out the possible ransom");
+            if (Find.Archive.ArchivablesListForReading.Skip(archived).OfType<Message>().Any(m => m.lookTargets?.PrimaryTarget.Thing == ransomed)) problems.Add("an ordinary captive gave a message");
+            if (comp.chronicle.RenownScore() != renown) problems.Add("captives raised the colony's renown");
             if (comp.prisoners.Count != 3) problems.Add($"captives recorded: {comp.prisoners.Count} of 3");
             Prisoners.TestOfferNow = true;
             int letters = Find.LetterStack.LettersListForReading.Count;
@@ -503,6 +511,7 @@ namespace LivingWorld.Testing
             Pleas(comp, map);
             WoundCheck();
             RaidStoryChecks(comp);
+            HomeChecks(comp, map, f);
             FeudChecks(comp, map, f);
             FeudLetterPileChecks(comp, map, f);
             FeudClosedFeudChecks(comp, map, f);
@@ -938,12 +947,15 @@ namespace LivingWorld.Testing
                 Log.Message("[LivingWorld:test] feud: conquered-home check skipped (needs two towns and another faction)");
                 return;
             }
-            Settlement lost = towns[0];
+            Settlement lost = towns.FirstOrDefault(t => Commissions.IssuerTown(t.ID, f) != null) ?? towns[0];
             var request = new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, fixedBiologicalAge: 50f, fixedChronologicalAge: 50f);
             Pawn old = PawnGenerator.GeneratePawn(request);
             Find.WorldPawns.PassToWorld(old);
             Figure fallen = Figures.Register(old, FigureRole.Warlord, lost);
+            Prisoners.SetNews(new PrisonerRecord { homeId = lost.ID, factionId = f.loadID }, CaptiveNews.Released);
+            if (VisitorStories.StoryOf(comp, lost) != HomeStory.KinReleased) problems.Add("prisoners: the old owners missed the release");
             SettlementOps.Capture(lost, other);
+            if (VisitorStories.StoryOf(comp, lost) == HomeStory.KinReleased) problems.Add("prisoners: the new owners inherited the release");
             old.Kill(new DamageInfo(DamageDefOf.Cut, 500f, instigator: slayer));
             Figure avenger = comp.figures.LastOrDefault(x => x.FeudOpen && x.avenges == fallen?.name);
             Settlement at = avenger == null ? null : LivingWorldComponent.WorldObjectById(avenger.homeId) as Settlement;
@@ -1515,7 +1527,18 @@ namespace LivingWorld.Testing
                 if (refuge.asker?.Faction != Faction.OfPlayer) problems.Add("plea: the refugee did not join");
                 else KinChecks(comp, map, refuge.asker);
             }
+            var calm = Group((HomeStory)3, out IncidentContext c4); // saved before local fighting had its own story
+            int pleas = VisitorPleas.StatPleas;
+            VisitorPleas.TryPlea(comp, c4, calm);
+            if ((HomeStory)c4.story != HomeStory.PeopleAtWar || c4.pleaAsked || VisitorPleas.StatPleas != pleas)
+                problems.Add("plea: an old faction war was treated as fighting at the town");
             var warring = Group(HomeStory.War, out IncidentContext c3);
+            Pawn witness = warring.ownedPawns.FirstOrDefault(p => p.needs?.mood != null);
+            if (witness != null) VisitorStories.ApplyArrivalStory(witness, c3.story);
+            var oldWar = LWThoughtDefOf.LW_Visitor_HomeAtWar.stages[0];
+            if (witness?.needs.mood.thoughts.memories.Memories.Any(m => m.def.defName == "LW_Visitor_WarAtTown") != true
+                || (oldWar.untranslatedLabel ?? oldWar.label) != "my people are at war")
+                problems.Add("plea: local fighting and older war memories need distinct thoughts");
             VisitorPleas.TryPlea(comp, c3, warring);
             ChoiceLetter_VisitorPlea merc = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_VisitorPlea>().LastOrDefault(l => l.kind == PleaKind.Mercenary);
             if (merc == null) problems.Add("plea: visitors from a town at war did not ask for a fighter");

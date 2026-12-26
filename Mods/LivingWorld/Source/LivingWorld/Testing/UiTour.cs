@@ -685,7 +685,6 @@ namespace LivingWorld.Testing
                     seededFeud = Feuds.HasOpenFeud(feudFaction);
                 }
             }));
-            steps.Add(("introduce-visitor", IntroduceVisitorTour));
             string[] pages = { "news", "region", "factions", "relations", "wars", "settlements", "markets", "people", "legends" };
             for (int i = 0; i < pages.Length; i++)
             {
@@ -955,57 +954,6 @@ namespace LivingWorld.Testing
             AddUxSmallFixesTour();
             AddLandingHistoryTourSteps();
             AddRuinTourSteps();
-        }
-
-        private static void IntroduceVisitorTour()
-        {
-            if (!AutoTest.BridgeFiredForTour || !KnownVoices.CanRead(out var comp))
-            {
-                nextFrame = IntroduceVisitorTour;
-                return;
-            }
-            Map home = Find.CurrentMap;
-            object[] selected = Find.Selector.SelectedObjectsListForReading.ToArray();
-            TimeSpeed speed = Find.TickManager.CurTimeSpeed;
-            TourVisit fixture = null;
-            Lord lord = null;
-            FloatMenu menu = null;
-            HoldTraceFixture(() =>
-            {
-                if (menu != null) Find.WindowStack.TryRemove(menu, doCloseSound: false);
-                if (lord != null)
-                {
-                    comp.contexts.Remove(Bridge.ContextOf(lord));
-                    home.lordManager.RemoveLord(lord);
-                }
-                fixture?.End();
-                Find.Selector.ClearSelection();
-                foreach (object obj in selected) Find.Selector.Select(obj, playSound: false);
-                Find.TickManager.CurTimeSpeed = speed;
-            });
-            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
-            fixture = MakeVisit(home, _ => true) ?? throw new System.InvalidOperationException("No town for the introduction tour");
-            PutOnMap(fixture);
-            Pawn visitor = fixture.figure.pawn;
-            fixture.figure.visits = 1;
-            IncidentContext previous = Bridge.Scope;
-            try
-            {
-                Bridge.Scope = new IncidentContext
-                {
-                    kind = ContextKind.Trade, originId = fixture.Town.ID, originName = fixture.Town.Label,
-                    factionId = visitor.Faction.loadID, createdTicks = Find.TickManager.TicksGame,
-                };
-                lord = LordMaker.MakeNewLord(visitor.Faction, new LordJob_TradeWithColony(visitor.Faction, visitor.Position), home, new[] { visitor });
-            }
-            finally { Bridge.Scope = previous; }
-            Pawn colonist = KnownVoicesChecks.PositionForIntroduction(home, visitor);
-            CameraJumper.TryJumpAndSelect(visitor);
-            if (!KnownVoices.TryResolve(visitor, Current.Game, out var arrival) || arrival.Town != fixture.Town || arrival.Lord != lord)
-                throw new System.InvalidOperationException("Introduction tour arrival is not bound to its town and group");
-            var option = KnownVoicesChecks.OpenIntroduction(visitor, colonist, out menu);
-            menu.vanishIfMouseDistant = false;
-            Log.Message($"[LivingWorld:ui] introduce visitor {visitor.LabelShort} with {option.Label}");
         }
 
         private static void RegisterMarketAdviceTour() => AddTraceStep("town-market-advice", () =>

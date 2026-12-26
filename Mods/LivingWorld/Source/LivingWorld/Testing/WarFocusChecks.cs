@@ -691,6 +691,9 @@ internal static class WarFocusFeature
             "L1: a razed town did not fall back to the tile its record keeps.");
         Check(Page_Wars.TryRepeatedTarget(fx.RealTown.ID, fx.RealTown.Tile, out GlobalTargetInfo rt, out bool liveTown)
             && liveTown && rt.HasWorldObject && rt.WorldObject == fx.RealTown, "WF-R5: a repeated row did not open the live town's place.");
+        Page_Wars.OpenTownRecords(fx.RealTown.ID, fx.RealTown.Tile);
+        Check(Find.WindowStack.WindowOfType<Dialog_TownStory>()?.Tile == fx.RealTown.Tile, "WF-R5: a repeated row did not open the live town's story.");
+        Find.WindowStack.TryRemove(typeof(Dialog_TownStory), doCloseSound: false);
         int gone = fx.RealTown.ID + 900007;
         Check(Page_Wars.TryRepeatedTarget(gone, fx.RealTown.Tile, out GlobalTargetInfo gt, out bool goneTown) && !goneTown && !gt.HasWorldObject
                 && gt.Tile == fx.RealTown.Tile,

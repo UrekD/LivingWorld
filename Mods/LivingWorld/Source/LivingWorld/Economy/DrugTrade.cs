@@ -307,6 +307,7 @@ namespace LivingWorld
         private static string CureLine(CompSettlementLife s, Dictionary<ThingDef, int> given)
         {
             float medicine = Medicine(TradeSession.deal?.AllTradeables);
+            medicine -= Sickness.ReserveValue(s, medicine);
             if (medicine <= 0f) return null;
             int cured = Mathf.RoundToInt(Cured(s, given, medicine));
             return (cured > 0 ? "LW_Drug_TipCureDeal".Translate(AddictsText(cured).Named("CURED")) : "LW_Drug_TipCureDealFew".Translate()).Resolve();
@@ -319,7 +320,8 @@ namespace LivingWorld
             {
                 if (!Cures(s, traderFaction) || Addicts(s) == 0) return null;
                 string cure = "LW_Drug_TipCure".Translate(s.Settlement.Label.Named("TOWN"), AddictsText(Addicts(s)).Named("ADDICTS"), Tuning.T.drugCureSilver.Named("SILVER")).Resolve();
-                return CureLine(s, Counts(s, traderFaction) ? Given(TradeSession.deal?.AllTradeables) : null) is string cures ? cure + "\n" + cures : cure;
+                if (CureLine(s, Counts(s, traderFaction) ? Given(TradeSession.deal?.AllTradeables) : null) is string cures) return cure + "\n" + cures;
+                return Sickness.Sick(s) && Medicine(TradeSession.deal?.AllTradeables) > 0f ? null : cure;
             }
             float chance = HookChance(def);
             if (chance <= 0f || !Counts(s, traderFaction)) return null;
@@ -357,10 +359,11 @@ namespace LivingWorld
     {
         public static void Postfix(Tradeable __instance, ref bool __result)
         {
-            if (!__result || !DrugTrade.On) return;
+            if (!__result || !(DrugTrade.On || Sickness.Any)) return;
             try
             {
-                if (DrugTrade.HookChance(__instance.ThingDef) > 0f && DrugTrade.Epidemic(MarketTrade.CurrentOrigin())) __result = false;
+                if (Sickness.Any && Sickness.Shut(MarketTrade.CurrentOrigin()) && !Sickness.Allowed(__instance)) __result = false;
+                else if (DrugTrade.On && DrugTrade.HookChance(__instance.ThingDef) > 0f && DrugTrade.Epidemic(MarketTrade.CurrentOrigin())) __result = false;
             }
             catch (Exception e) { LWLog.ErrorOnce("drug ban: " + e, 0x4c57a206); }
         }

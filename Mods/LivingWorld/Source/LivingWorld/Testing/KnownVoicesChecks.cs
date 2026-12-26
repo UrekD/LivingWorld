@@ -128,8 +128,7 @@ namespace LivingWorld.Testing
                     KnownVoices.Postfix(pawn, ref result);
                     var composed = result.ToArray();
                     Require(draws == 1 && composed.First() == first && composed.Last() == last
-                        && composed.OfType<KnownVoices.VisitorCommand>().Count() == 1
-                        && composed.OfType<VisitorIntroductions.IntroductionCommand>().Count() == 1, "original gizmo composition");
+                        && composed.OfType<KnownVoices.VisitorCommand>().Count() == 1, "original gizmo composition");
                 });
                 Case("null or off-thread entry", () =>
                 {
@@ -183,7 +182,7 @@ namespace LivingWorld.Testing
                 if (hospitality) Case("Hospitality guest controls", () => VerifyHospitalityGuest(map, pawn));
                 else Log.Message("[LivingWorld:test] known voices SKIP Hospitality guest controls: Hospitality inactive");
 
-                Case("native introduction and lasting acquaintance", () => CheckIntroduction(map, pawn, figure));
+                Case("lasting acquaintance", () => CheckAcquaintance(map, pawn, figure));
                 if (!hospitality) Case("story-free returning traveller", () =>
                 {
                     Pawn traveller = Arrive(map, IncidentDefOf.VisitorGroup, ContextKind.Visit, out var visit, trackedTraveller: true);
@@ -192,18 +191,20 @@ namespace LivingWorld.Testing
                     tracked.visits = 2;
                     Select(traveller);
                     Require(!traveller.GetGizmos().OfType<KnownVoices.VisitorCommand>().Any(), "returning traveller received a first-visit report");
-                    CheckIntroduction(map, traveller, tracked);
+                    CheckAcquaintance(map, traveller, tracked);
                 });
                 Select(pawn);
                 Case("actual Prepare for Removal", () =>
                 {
                     var command = Command(pawn);
-                    var introduction = Introduction(pawn);
+                    // The social log of an older save can hold the greeting of the command that went in 0.12.
+                    Find.PlayLog.Add(new PlayLogEntry_Interaction(DefDatabase<InteractionDef>.GetNamed("LW_VisitorIntroduction"),
+                        PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists.First(), pawn, null));
                     WithCard(command, card =>
                     {
                         LivingWorldMod.PrepareForRemoval();
                         Require(comp.preparedForRemoval, "removal preparation did not complete");
-                        AssertInert(() => { command.action(); card.buttonBAction(); introduction?.action(); });
+                        AssertInert(() => { command.action(); card.buttonBAction(); });
                         Require(Find.PlayLog.AllEntries.OfType<PlayLogEntry_Interaction>().All(e =>
                             Traverse.Create(e).Field("intDef").GetValue<InteractionDef>()?.defName != "LW_VisitorIntroduction"),
                             "removal left the introduction in the native log");
@@ -332,155 +333,20 @@ namespace LivingWorld.Testing
             return found.pawn;
         }
 
-        internal static Command_Action Introduction(Pawn pawn) => pawn.GetGizmos().OfType<Command_Action>()
-            .SingleOrDefault(c => c.defaultLabel == "Introduce colonist…");
-
-        internal static Pawn PositionForIntroduction(Map map, Pawn visitor, bool wake = false)
+        // Trading or talking with a visitor makes the acquaintance (Figures.Befriend); no command does.
+        private static void CheckAcquaintance(Map map, Pawn visitor, Figure figure)
         {
-            foreach (Pawn colonist in map.mapPawns.FreeColonistsSpawned.OrderByDescending(p => p.Awake()))
-            {
-                if (colonist.Name == null || colonist.Downed || colonist.Drafted || colonist.InMentalState
-                    || colonist.interactions == null || colonist.interactions.InteractedTooRecentlyToInteract()
-                    || Figures.Of(visitor).friends.Contains(colonist.thingIDNumber)) continue;
-                if (wake && !colonist.Awake()) RestUtility.WakeUp(colonist, startNewJob: false);
-                if (!SocialInteractionUtility.CanInitiateInteraction(colonist)) continue;
-                foreach (IntVec3 cell in GenAdj.CellsAdjacent8Way(colonist))
-                {
-                    if (!cell.InBounds(map) || !cell.Standable(map) || cell.GetFirstPawn(map) != null
-                        || !SocialInteractionUtility.IsGoodPositionForInteraction(colonist.Position, cell, map)) continue;
-                    visitor.Position = cell;
-                    Require(colonist.interactions.CanInteractNowWith(visitor), "native pair eligibility fixture");
-                    return colonist;
-                }
-            }
-            throw new InvalidOperationException("no nearby cell for a native-eligible unacquainted colonist");
-        }
-
-        internal static FloatMenuOption OpenIntroduction(Pawn visitor, Pawn colonist, out FloatMenu menu)
-        {
-            menu = null;
-            Command_Action command = Introduction(visitor);
-            Require(command is { Disabled: false }, "the selected visitor has no enabled introduction");
-            var stack = Find.WindowStack;
-            var previous = stack.Windows.OfType<FloatMenu>().ToArray();
-            command.action();
-            menu = stack.Windows.OfType<FloatMenu>().LastOrDefault(m => !previous.Contains(m));
-            var choices = menu == null ? null : Traverse.Create(menu).Field("options").GetValue<List<FloatMenuOption>>();
-            var option = choices?.SingleOrDefault(o => o.Label == colonist.LabelShort);
-            Require(option is { Disabled: false }, "the nearby colonist is missing from the picker");
-            return option;
-        }
-
-        private static void CheckTraderCombat(Pawn visitor, Pawn colonist, ref FloatMenu menu)
-        {
-            Job job = visitor.CurJob;
-            Thing target = visitor.mindState.enemyTarget;
-            Faction enemy = Find.FactionManager.AllFactionsListForReading.First(f => !f.IsPlayer && f.HostileTo(visitor.Faction));
-            Pawn threat = TestPeople.New(PawnKindDefOf.Colonist, enemy);
-            try
-            {
-                Map map = visitor.Map;
-                GenSpawn.Spawn(threat, CellFinder.RandomClosewalkCellNear(visitor.Position, map, 8, c => c.GetFirstPawn(map) == null), map);
-                visitor.jobs.curJob = JobMaker.MakeJob(JobDefOf.Wait_Combat);
-                visitor.mindState.enemyTarget = null;
-                var option = OpenIntroduction(visitor, colonist, out menu);
-                visitor.mindState.enemyTarget = threat;
-                Require(Introduction(visitor) == null, "active combat with a third faction offered an introduction");
-                option.Chosen(false, menu);
-            }
-            finally
-            {
-                if (menu != null) Find.WindowStack.TryRemove(menu, doCloseSound: false);
-                visitor.jobs.curJob = job;
-                visitor.mindState.enemyTarget = target;
-                threat.Destroy();
-            }
-        }
-
-        private static int skippedGreetings;
-
-        private static bool SkipGreeting(ref bool __result)
-        {
-            skippedGreetings++;
-            __result = true;
-            return false;
-        }
-
-        private static void CheckSkippedGreeting(FloatMenu menu, FloatMenuOption option)
-        {
-            var harmony = new Harmony("urekd.livingworld.test.introduction");
-            var originalMethod = AccessTools.Method(typeof(Pawn_InteractionsTracker), nameof(Pawn_InteractionsTracker.TryInteractWith));
-            var probe = AccessTools.Method(typeof(KnownVoicesChecks), nameof(SkipGreeting));
-            skippedGreetings = 0;
-            harmony.Patch(originalMethod, prefix: new HarmonyMethod(probe));
-            try
-            {
-                option.Chosen(false, menu);
-                Require(skippedGreetings == 1, "skipped-original probe did not intercept one greeting");
-            }
-            finally { harmony.Unpatch(originalMethod, probe); }
-        }
-
-        private static void CheckIntroduction(Map map, Pawn visitor, Figure figure)
-        {
-            IntVec3 original = visitor.Position;
-            Pawn colonist = PositionForIntroduction(map, visitor, wake: true);
+            Pawn colonist = map.mapPawns.FreeColonistsSpawned.First(p => p.Name != null && !figure.friends.Contains(p.thingIDNumber));
             var comp = LivingWorldComponent.Instance;
-            var before = (comp.IdHighWater, comp.chronicle.Revision, figure.visits, visitor.Faction.PlayerGoodwill, visitor.Faction.PlayerRelationKind);
-            int logCount = Find.PlayLog.AllEntries.Count, friends = figure.friends.Count;
-            FloatMenu menu = null;
-            try
-            {
-                var option = OpenIntroduction(visitor, colonist, out menu);
-                Find.WindowStack.TryRemove(menu, doCloseSound: false);
-                option.Chosen(false, menu);
-                option = OpenIntroduction(visitor, colonist, out menu);
-                IntVec3 nearby = visitor.Position;
-                visitor.Position = !original.InHorDistOf(colonist.Position, 6f) ? original : map.AllCells.First(c => c.Standable(map)
-                    && !c.InHorDistOf(colonist.Position, 6f) && c.GetFirstPawn(map) == null);
-                option.Chosen(false, menu);
-                visitor.Position = nearby;
-                Find.WindowStack.TryRemove(menu, doCloseSound: false);
-
-                if (figure.role == FigureRole.Merchant) CheckTraderCombat(visitor, colonist, ref menu);
-                option = OpenIntroduction(visitor, colonist, out menu);
-                var tracker = visitor.interactions;
-                try
-                {
-                    visitor.interactions = null;
-                    Require(Introduction(visitor) == null, "visitor without an interaction tracker offered an introduction");
-                    option.Chosen(false, menu);
-                }
-                finally { visitor.interactions = tracker; }
-                CheckSkippedGreeting(menu, option);
-                Require(Find.PlayLog.AllEntries.Count == logCount && figure.friends.Count == friends, "an invalid or skipped choice greeted the visitor");
-
-                var addedIds = Enumerable.Range(-8, VisitorIntroductions.MaxAcquaintances - friends).ToArray();
-                figure.friends.AddRange(addedIds);
-                Require(Introduction(visitor) is { Disabled: true }, "full acquaintance list must disable introduction");
-                figure.friends.RemoveRange(friends, addedIds.Length);
-                option.Chosen(false, menu);
-                Require(Find.PlayLog.AllEntries.FirstOrDefault() is PlayLogEntry_Interaction entry
-                    && entry.Concerns(colonist) && entry.Concerns(visitor) && Find.PlayLog.AllEntries.Count == logCount + 1
-                    && colonist.interactions.LastInteractionDef?.defName == "LW_VisitorIntroduction", "native greeting did not log the pair");
-                Require(figure.friends.Count == friends + 1 && figure.friends.Count(id => id == colonist.thingIDNumber) == 1,
-                    "native greeting did not record exactly one acquaintance");
-                option.Chosen(false, menu);
-                Find.WindowStack.TryRemove(menu, doCloseSound: false);
-                Require(Find.PlayLog.AllEntries.Count == logCount + 1 && figure.friends.Count == friends + 1, "replayed choice greeted twice");
-                Require(before == (comp.IdHighWater, comp.chronicle.Revision, figure.visits, visitor.Faction.PlayerGoodwill, visitor.Faction.PlayerRelationKind),
-                    "introduction changed Chronicle, IDs, visit counts or goodwill");
-                if (figure.role == FigureRole.Traveller)
-                {
-                    visitor.DeSpawn();
-                    CheckDepartedPeopleRow(map, figure, colonist, comp);
-                }
-            }
-            finally
-            {
-                if (menu != null) Find.WindowStack.TryRemove(menu, doCloseSound: false);
-                if (visitor.Spawned) visitor.Position = original;
-            }
+            var before = (comp.IdHighWater, comp.chronicle.Revision, figure.visits);
+            Figures.Befriend(figure, colonist);
+            Figures.Befriend(figure, colonist);
+            Require(figure.friends.Count(id => id == colonist.thingIDNumber) == 1 && figure.friends.Count <= Figures.MaxFriends,
+                "meeting twice did not record exactly one acquaintance");
+            Require(before == (comp.IdHighWater, comp.chronicle.Revision, figure.visits), "an acquaintance changed Chronicle, IDs or visit counts");
+            if (figure.role != FigureRole.Traveller) return;
+            visitor.DeSpawn();
+            CheckDepartedPeopleRow(map, figure, colonist, comp);
         }
 
         private static void CheckDepartedPeopleRow(Map map, Figure figure, Pawn colonist, LivingWorldComponent comp)
@@ -813,7 +679,7 @@ namespace LivingWorld.Testing
                 var native = guest.GetGizmos().Select(GizmoIdentity).ToArray();
                 LivingWorldMod.Stored.figures = figuresEnabled;
                 var shown = guest.GetGizmos().ToArray();
-                Require(!shown.Any(g => g is KnownVoices.VisitorCommand or VisitorIntroductions.IntroductionCommand),
+                Require(!shown.Any(g => g is KnownVoices.VisitorCommand),
                     "unbound Hospitality guest received a visitor command");
                 Require(shown.Select(GizmoIdentity).SequenceEqual(native), "guest's original gizmos or actions changed");
                 Log.Message($"[LivingWorld:test] known voices Hospitality pawn={guest.thingIDNumber} group={context.lordId} controls={shown.Length}");

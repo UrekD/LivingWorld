@@ -183,6 +183,7 @@ namespace LivingWorld
             if (home == null || home.Parent is not Settlement) return Cannot("LW_Abroad_NoColony".Translate());
             CompSettlementLife life = town?.GetComponent<CompSettlementLife>();
             Faction f = town?.Faction;
+            if (Sickness.Shut(life)) return Cannot("LW_Sick_Inspect".Translate());
             if (life == null || !life.Active || f == null || f.IsPlayer || f.defeated || !f.HasGoodwill || f.HostileTo(Faction.OfPlayer) || f.PlayerGoodwill < T.abroadMinGoodwill)
                 return Cannot("LW_Abroad_Goodwill".Translate(f?.Name ?? "?", T.abroadMinGoodwill));
             if (!town.Tile.Valid || town.Tile.Layer != home.Tile.Layer || !Find.WorldReachability.CanReach(home.Tile, town.Tile)) return Cannot("LW_Abroad_NoRoute".Translate());
@@ -221,7 +222,7 @@ namespace LivingWorld
             bool guard = m == EnvoyMission.PlayerHomeguard;
             Map map = p.Map;
             Faction owner = town.Faction;
-            if (!CanSend(p, guard) || !Spare(p) || map?.Parent is not Settlement colony || !town.Spawned || owner == null || owner.IsPlayer || !Reaches(p, town))
+            if (Sickness.Shut(town.GetComponent<CompSettlementLife>()) || !CanSend(p, guard) || !Spare(p) || map?.Parent is not Settlement colony || !town.Spawned || owner == null || owner.IsPlayer || !Reaches(p, town))
             {
                 CannotMessage(p);
                 return null;
@@ -322,7 +323,7 @@ namespace LivingWorld
             if (p.lw_abroadSince < 0)
             {
                 // First arrival: the town may have changed while they walked.
-                if (town == null || guest == null)
+                if (town == null || guest == null || Sickness.Shut(town.GetComponent<CompSettlementLife>()))
                 {
                     if (guest != null) MessageLines.Send("LW_Abroad_TurnedBack".Translate(guest.Named("PAWN"), TownLabel(p, guest).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                     p.TurnBack();
@@ -334,6 +335,7 @@ namespace LivingWorld
                     MessageLines.Send("LW_Abroad_Arrived".Translate(guest.Named("PAWN"), town.Label.Named("TOWN"), Days(StayTicks(m)).Named("DAYS")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                 return;
             }
+            if (guest != null && Sickness.Shut(town?.GetComponent<CompSettlementLife>())) return;
             if (m == EnvoyMission.PlayerHomeguard)
             {
                 GuardStep(p, guest, town, now);
@@ -508,7 +510,7 @@ namespace LivingWorld
             if (band.kind != LWPartyDefOf.LW_WarBand || band.phase != PartyPhase.Outbound || band.lw_calledHome || band.Faction == null) return;
             Settlement town = life.Settlement;
             Faction owner = town.Faction;
-            if (!life.Active || owner == null || owner.IsPlayer || owner.HostileTo(Faction.OfPlayer) || !band.Faction.HostileTo(owner)) return;
+            if (!life.Active || Sickness.Shut(life) || owner == null || owner.IsPlayer || owner.HostileTo(Faction.OfPlayer) || !band.Faction.HostileTo(owner)) return;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             bool rooted = false;
             Pawn best = null;
@@ -581,6 +583,7 @@ namespace LivingWorld
             if (Moot(l)) return "LW_CallHome_Safe".Translate(l.townName ?? "?").Resolve();
             var town = (Settlement)LivingWorldComponent.WorldObjectById(l.townId);
             CompSettlementLife life = town.GetComponent<CompSettlementLife>();
+            if (Sickness.Shut(life)) return "LW_Sick_Inspect".Translate().Resolve();
             if (life == null || !InTimeFor(p, town, BandOf(l), life, out _, out _)) return "LW_CallHome_TooLate".Translate(p.LabelShort).Resolve();
             return null;
         }

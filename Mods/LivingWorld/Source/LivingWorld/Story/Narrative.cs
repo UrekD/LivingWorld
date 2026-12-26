@@ -72,6 +72,7 @@ namespace LivingWorld
                 ChronicleEventDef def = LWChronicleDefOf.LW_LeaderChanged;
                 Log.Record(def, def.text.Formatted(f.Name.Named("FACTION"), (fs.lastLeaderName ?? "?").Named("OLD"), leader.Name.ToStringFull.Named("NEW"),
                     f.LeaderTitle.Named("TITLE"), Rulers.HouseLabel(fs).Named("HOUSE")).Resolve(), f, silent: true);
+                Wards.Notify_Succession(comp, fs);
             }
             fs.lastLeaderThingId = id;
             fs.lastLeaderName = leader?.Name?.ToStringFull;

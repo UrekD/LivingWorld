@@ -1221,6 +1221,29 @@ namespace LivingWorld.Testing
             }
             string peaceLabel = "LW_HostagePeaceAccept".Translate(r.name).Resolve();
 
+            var difficulty = Find.Storyteller.difficulty;
+            var prior = (LivingWorldMod.Stored.worldDanger, difficulty.allowBigThreats);
+            var pending = new PendingRevenge { factionId = x.f.loadID, lw_rescuePawn = w.pawn.thingIDNumber };
+            x.comp.revenge.Add(pending);
+            try
+            {
+                foreach (var (danger, threats) in new[] { (WorldDanger.Standard, true), (WorldDanger.AsVanilla, true), (WorldDanger.Standard, false) })
+                {
+                    (LivingWorldMod.Stored.worldDanger, difficulty.allowBigThreats) = (danger, threats);
+                    bool expected = danger == WorldDanger.Standard && threats;
+                    offer.RefreshWarning();
+                    Matter matter = OpenMatters.Build(HNow).Single(m => m.kind == MatterKind.Hostage && m.sortId == w.pawn.thingIDNumber);
+                    HExpect("h10", matter.urgent == expected && (matter.due != null) == expected
+                        && offer.Text.Resolve().Contains("may send a war band") == expected && offer.Choices.Count() == 4,
+                        $"rescue warning or choices with danger {danger}, big threats {threats}");
+                }
+            }
+            finally
+            {
+                x.comp.revenge.Remove(pending);
+                (LivingWorldMod.Stored.worldDanger, difficulty.allowBigThreats) = prior;
+            }
+
             int amount = offer.amount, captured = offer.captured;
             offer.captured = r.capturedTick + 1;
             List<DiaOption> other = offer.Choices.ToList();
@@ -1672,6 +1695,7 @@ namespace LivingWorld.Testing
             x.comp.revenge.Add(new PendingRevenge { factionId = x.f.loadID, homeId = x.k.ID, fireTicks = HNow + GenDate.TicksPerDay * 6, lw_rescuePawn = w.pawn.thingIDNumber });
             int released = HChronicle(x.comp, "LW_PrisonerReleased");
             RecruitUtility.Recruit(w.pawn, Faction.OfPlayer);
+            HExpect("h20", Prisoners.RecordOf(w.pawn) == null, "the recruit is still recorded as a prisoner until tomorrow");
             Prisoners.DailyCheck(x.comp);
             HExpect("h20", w.status == FigureStatus.Joined, $"the recruited warlord's figure is {w.status}");
             HExpect("h20", Prisoners.RecordOf(w.pawn) == null && HChronicle(x.comp, "LW_PrisonerReleased") == released, "a recruit was credited as a release or kept a record");
@@ -1680,6 +1704,7 @@ namespace LivingWorld.Testing
             Figure s = HWarlord(x, x.k);
             HCapture(x, s.pawn);
             s.pawn.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Slave);
+            HExpect("h20", Prisoners.RecordOf(s.pawn) == null, "the enslaved pawn is still recorded as a prisoner until tomorrow");
             Prisoners.DailyCheck(x.comp);
             HExpect("h20", s.status == FigureStatus.Joined, $"the enslaved warlord's figure is {s.status}");
             HExpect("h20", Prisoners.RecordOf(s.pawn) == null && HChronicle(x.comp, "LW_PrisonerReleased") == released, "an enslaved prisoner was credited as a release or kept a record");
@@ -1885,12 +1910,23 @@ namespace LivingWorld.Testing
                 {
                     var info = new ActiveTransporterInfo();
                     if (!info.innerContainer.TryAdd(w.pawn)) throw new HSkip("the pod did not take the prisoner");
-                    FactionGiftUtility.GiveGift(new List<ActiveTransporterInfo> { info }, x.l);
+                    var pods = new List<ActiveTransporterInfo> { info };
+                    Patch_FactionGiftUtility_GiveGift_Prisoners.Prefix(pods, x.l, out var gift);
+                    HExpect("h26", gift?.Count == 1, "the gift did not identify the prisoner");
+                    Patch_FactionGiftUtility_GiveGift_Prisoners.Postfix(gift, __runOriginal: false);
+                    Patch_FactionGiftUtility_GiveGift_Prisoners.Postfix(gift, __runOriginal: true);
+                    HExpect("h26", w.pawn.IsPrisonerOfColony && Prisoners.RecordOf(w.pawn) != null
+                        && HChronicle(x.comp, "LW_PrisonerReleased") == released, "released while still in the pod");
+                    FactionGiftUtility.GiveGift(pods, x.l);
                 }
                 else
                 {
                     // What the town's trader does with a gift of the caravan (Settlement_TraderTracker.GiveSoldThingToTrader).
                     Find.WorldPawns.PassToWorld(w.pawn);
+                    Patch_Pawn_PreTraded_Prisoners.Prefix(w.pawn, TradeAction.PlayerSells, x.l, out var trade);
+                    Patch_Pawn_PreTraded_Prisoners.Postfix(trade, __runOriginal: false);
+                    HExpect("h26", trade != null && w.pawn.IsPrisonerOfColony && Prisoners.RecordOf(w.pawn) == trade
+                        && HChronicle(x.comp, "LW_PrisonerReleased") == released, "released after a cancelled trade");
                     w.pawn.PreTraded(TradeAction.PlayerSells, colonist, x.l);
                 }
                 Prisoners.DailyCheck(x.comp);
@@ -1915,8 +1951,14 @@ namespace LivingWorld.Testing
             try
             {
                 RecruitUtility.Recruit(w.pawn, Faction.OfPlayer);
+                int released = HChronicle(x.comp, "LW_PrisonerReleased");
                 PawnRoot root = Roots.Of(w.pawn);
                 HExpect("h27", root != null && root.settlementId == x.l.ID, $"the recruit comes from {root?.settlementName ?? "nowhere"}, expected {x.l.Label} (the nearest is {near?.Label})");
+                PawnBanishUtility.Banish(w.pawn, giveThoughts: false);
+                w.pawn.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
+                Prisoners.DailyCheck(x.comp);
+                HExpect("h27", w.pawn.Faction == x.f && HChronicle(x.comp, "LW_PrisonerReleased") == released
+                    && x.l.GetComponent<CompSettlementLife>().captiveNews == CaptiveNews.CastOut, "banishment was credited as release");
             }
             finally
             {

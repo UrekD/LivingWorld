@@ -151,6 +151,24 @@ internal static class AuditDChecks
                         || captive.lw_rescues != (consumed ? 1 : 0) || !queue.Any(x => x.FiringIncident.parms == outsider))
                         errors.Add($"D4 rescue quota consumed={consumed}");
                 }
+                WorldDanger danger = LivingWorldMod.Stored.worldDanger;
+                try
+                {
+                    LivingWorldMod.Stored.worldDanger = WorldDanger.AsVanilla;
+                    foreach (bool waiting in new[] { true, false })
+                    {
+                        cause.queued = true;
+                        cause.rescueCounted = false;
+                        cause.fireTicks = captive.lw_rescueDue = now;
+                        captive.lw_rescues = 1;
+                        if (waiting) Find.Storyteller.incidentQueue.Add(IncidentDefOf.RaidEnemy, now + 10, parms);
+                        Revenge.ReconcileDanger(comp);
+                        if (captive.lw_rescues != (waiting ? 0 : 1) || captive.lw_rescueDue != (waiting ? -1 : now))
+                            errors.Add($"D4 rescue withdrawal waiting={waiting}");
+                        comp.revenge.Add(cause);
+                    }
+                }
+                finally { LivingWorldMod.Stored.worldDanger = danger; }
             }
             finally { comp.prisoners.Remove(captive); }
             var unrelated = new IncidentParms { faction = faction, target = home };

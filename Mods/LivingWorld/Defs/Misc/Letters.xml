@@ -70,4 +70,9 @@
     <letterClass>LivingWorld.ChoiceLetter_WardOffer</letterClass>
     <color>(130, 170, 220)</color>
   </LetterDef>
+  <LetterDef ParentName="CustomChoiceLetterBase">
+    <defName>LW_TakenRansom</defName>
+    <letterClass>LivingWorld.ChoiceLetter_TakenRansom</letterClass>
+    <color>(200, 90, 60)</color>
+  </LetterDef>
 </Defs>

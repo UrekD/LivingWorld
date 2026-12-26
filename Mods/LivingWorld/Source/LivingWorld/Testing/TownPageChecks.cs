@@ -59,7 +59,7 @@ internal static class TownPageChecks
         var life = (town.originalFactionId, town.occupiedSinceTicks, town.sackedTicks, town.sackSeverity, town.famineDays);
         try
         {
-            foreach (Action fixture in new Action[] { HardPast, LongPast, Siege, Raids, Swings, Ruin, RuinStory, RuinCull, YouRazed, OnlyLegends, Rebuilt, Quiet, OnlyYou, PeopleAndColony, JoinedAndDied, ParentOnTheRoad, Links, OpenTwice, Export })
+            foreach (Action fixture in new Action[] { HardPast, LongPast, Siege, Raids, Swings, Ruin, RuinStory, RuinCull, YouRazed, OnlyLegends, Rebuilt, Quiet, OnlyYou, PeopleAndColony, JoinedAndDied, ParentOnTheRoad, Links, NamesLead, OpenTwice, Export })
             {
                 (comp.chronicle, comp.legends, comp.figures, comp.roots) = (new ChronicleLog(), new List<LegendRecord>(), new List<Figure>(), new List<PawnRoot>());
                 (town.originalFactionId, town.occupiedSinceTicks, town.sackedTicks, town.sackSeverity, town.famineDays) = (-1, -1, FactionState.Never, 0f, 0);
@@ -460,6 +460,36 @@ internal static class TownPageChecks
                 $"the two names share a click target at width {width}: {foe.loadID}/{owner.loadID}, {string.Join("; ", runs.Select(r => $"{r.text} {r.rect} -> {r.link?.targetId}"))}");
         }
         Expect(renamed is { target: ProfileTargetKind.None }, "a line that does not name the people links to it");
+    }
+
+    /// <summary>A town's name in the Settlements table and among the Markets prices opens its story.</summary>
+    private static void NamesLead()
+    {
+        var view = Page_Markets.View;
+        Page_Markets.View = Page_Markets.MarketsView.Prices;
+        try
+        {
+            // Each page is drawn that much higher, so that its list starts at the top: the replayed click knows no scroll view's place.
+            Leads(new Page_Settlements(), -26f, "the Settlements table");
+            Leads(new Page_Markets(), -78f, "the Markets prices");
+        }
+        finally { Page_Markets.View = view; }
+
+        void Leads(ChroniclePage page, float top, string what)
+        {
+            CloseStories();
+            Text.Font = GameFont.Small;
+            void Draw() => page.Draw(new Rect(0f, top, 930f, 4000f));
+            using var spy = new UiTour.ProfileGuiSpy();
+            spy.Render(Draw);
+            var link = spy.Events.Find(e => e.kind == "invisible" && e.text != null && comp.activeSettlements.Exists(t => t.Settlement.Label == e.text));
+            Expect(link.text != null, what + " have no town's name to click");
+            if (link.text == null) return;
+            spy.ClickAt(link.rect, Draw);
+            var open = Find.WindowStack.Windows.OfType<Dialog_TownStory>().ToList();
+            Expect(open.Count == 1 && comp.activeSettlements.Exists(t => t.Settlement.Label == link.text && t.Settlement.Tile == open[0].Tile), $"{link.text} in {what} opened {open.Count} stories, not its own");
+            CloseStories();
+        }
     }
 
     private static void OpenTwice()

@@ -14,6 +14,9 @@ namespace LivingWorld
         public int settlementId = -1;
         public string settlementName;
         public int factionId = -1;
+        /// <summary>The colony banished them and they have not left its map yet (<see cref="Leavers"/>).</summary>
+        public bool castOut;
+        internal bool waiting;
 
         public void ExposeData()
         {
@@ -21,10 +24,12 @@ namespace LivingWorld
             Scribe_Values.Look(ref settlementId, "settlement", -1);
             Scribe_Values.Look(ref settlementName, "settlementName");
             Scribe_Values.Look(ref factionId, "faction", -1);
+            Scribe_Values.Look(ref castOut, "castOut");
+            Scribe_Values.Look(ref waiting, "lw_waiting");
         }
     }
 
-    public enum HomeNews : byte { Razed, Conquered, Plundered, Helped, Hooked }
+    public enum HomeNews : byte { Razed, Conquered, Plundered, Helped, Hooked, Silent }
 
     /// <summary>
     /// Colonists recruited from a faction remember their home settlement; what happens to it reaches them as
@@ -147,10 +152,11 @@ namespace LivingWorld
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null || comp.preparedForRemoval || LivingWorldMod.PreparingForRemoval || s == null || SimClock.InHistory) return; // a prepared save gains no memory of the mod (nor loses a parent to it)
-            if (news == HomeNews.Razed) Kin.Notify_HomeRazed(s, survivorIds);
+            if (news is HomeNews.Razed or HomeNews.Silent) Kin.Notify_HomeRazed(s, survivorIds, news == HomeNews.Silent);
             ThoughtDef def = news switch
             {
                 HomeNews.Razed => LWThoughtDefOf.LW_HomeRazed,
+                HomeNews.Silent => LWThoughtDefOf.LW_HomeSilent,
                 HomeNews.Conquered => LWThoughtDefOf.LW_HomeConquered,
                 HomeNews.Plundered => LWThoughtDefOf.LW_HomePlundered,
                 HomeNews.Hooked => LWThoughtDefOf.LW_HomeHookedByUs,
@@ -175,6 +181,7 @@ namespace LivingWorld
     public static class LWThoughtDefOf
     {
         public static ThoughtDef LW_HomeRazed;
+        public static ThoughtDef LW_HomeSilent;
         public static ThoughtDef LW_HomeConquered;
         public static ThoughtDef LW_HomePlundered;
         public static ThoughtDef LW_HomeHelped;
@@ -183,12 +190,16 @@ namespace LivingWorld
         public static ThoughtDef LW_Visitor_HomeSacked;
         public static ThoughtDef LW_Visitor_HomeStarving;
         public static ThoughtDef LW_Visitor_HomeAtWar;
+        public static ThoughtDef LW_Visitor_WarAtTown;
         public static ThoughtDef LW_Visitor_HomeFair;
         public static ThoughtDef LW_Visitor_HomeThriving;
         public static ThoughtDef LW_Visitor_KinReleased;
         public static ThoughtDef LW_Visitor_KinExecuted;
         public static ThoughtDef LW_Visitor_ColonyRaided;
         public static ThoughtDef LW_Visitor_HomeHooked;
+        public static ThoughtDef LW_Visitor_HomeSick;
+        public static ThoughtDef LW_Visitor_ColonyHelped;
+        public static ThoughtDef LW_Visitor_KinCastOut;
         public static ThoughtDef LW_HostedRuler;
         public static ThoughtDef LW_BetrayedHome;
         public static ThoughtDef LW_StoodUpForHome;
@@ -218,12 +229,15 @@ namespace LivingWorld
 
         public static void Postfix(Pawn __instance, Faction newFaction, (Pawn pawn, Faction prior, Lord lord) __state)
         {
+            Leavers.Notify_OtherFate(__instance);
             if (Current.ProgramState != ProgramState.Playing || __instance == null || __instance != __state.pawn
                 || newFaction == null || newFaction != Faction.OfPlayerSilentFail || __instance.Faction != newFaction
                 || __state.prior == null || __state.prior.IsPlayer || !FactionState.IsSimulated(__state.prior)) return;
             try
             {
                 Roots.Notify_Joined(__instance, __state.prior, __state.lord);
+                if (!__instance.IsPrisonerOfColony && Prisoners.RecordOf(__instance) is { } held && held.factionId == __state.prior.loadID)
+                    Prisoners.Drop(LivingWorldComponent.Instance, held, __state.prior, held.enslaving || __instance.IsSlave ? HostageEnd.Enslaved : HostageEnd.Joined);
             }
             catch (System.Exception e)
             {

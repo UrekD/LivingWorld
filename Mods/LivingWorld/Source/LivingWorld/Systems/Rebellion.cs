@@ -67,7 +67,7 @@ namespace LivingWorld
 
         /// <summary>A town no rising can take from its owner now.</summary>
         internal static bool TiedDown(Settlement s, Faction owner) =>
-            owner.def.permanentEnemy || Tributaries.HeldFor(s) != null || SettlementOps.Protected(s) || !SettlementOps.CanFall(s);
+            owner.def.permanentEnemy || Sickness.Shut(s.GetComponent<CompSettlementLife>()) || Tributaries.HeldFor(s) != null || SettlementOps.Protected(s) || !SettlementOps.CanFall(s);
 
         /// <summary>The founders of an occupied town still live and are the occupier's enemies: a rising gives it back to them.</summary>
         internal static bool CanTakeBack(Faction founders, Faction occupier) =>

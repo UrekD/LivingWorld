@@ -123,7 +123,8 @@ internal static class SettingsChecks
         if (!SearchApi()) return;
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Roads", "road" }), "type: 'road' misses Roads");
         Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Roads", "qzxv" }), "type: noise matches Roads");
-        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCamps", "pirate" }), "alias: 'pirate' misses Bandit camps");
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", "pirate" }), "alias: 'pirate' misses Bandit camps");
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Danger", "reprisal" }), "alias: 'reprisal' misses Danger from the world");
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Faiths", "ideology" }), "alias: 'ideology' misses Faiths");
         string[] keys = (string[])SearchKeys.Invoke(null, null);
         int count = (int)SearchMatchCount.Invoke(null, new object[] { "" });
@@ -176,14 +177,13 @@ internal static class SettingsChecks
             Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "digest every 6" }), "a stale digest value still matches");
         }
         finally { LivingWorldMod.Stored.digestDays = savedDigest; }
-        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCamps", "bandit camp frequency" }), "the bandit-camp child label is missed");
+        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", "bandit camp frequency" }), "the bandit-camp label is missed");
         if (Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null)
             Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_MaxParties", "(now" }), "the live party-cap label is missed");
         // A formatted row matches its live text and aliases only — the cached '{0}' placeholder is never a match.
         Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "0" }), "the digest template's {0} placeholder matches a digit query");
         Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "{0}" }), "the placeholder itself matches a query");
         Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_MaxParties", "{0}" }), "the party-cap template's placeholder matches a query");
-        Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCamps", "bandit camps" }), "the camp parent label is lost");
         // A translated label word no alias carries must still match the row (labels, not only aliases).
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Tributaries", "conquered" }), "a label word with no alias does not match Tributasies");
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_QuestsReadWorld", "world" }), "a label word with no alias does not match QuestsReadWorld");
@@ -226,10 +226,6 @@ internal static class SettingsChecks
         Expect(!((string)SearchReasonText.Invoke(null, new object[] { "LW_Settings_DigestDays", s, true, true, false })).NullOrEmpty(), "DigestDays reason missing");
         s.letterPolicy = LetterPolicy.Digest;
         Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_DigestDays", s, true, true, false }) == 0, "DigestDays gated while letters are on");
-        s.banditCamps = false;
-        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", s, true, true, false }) == 3, "frequency with camps off is not Superseded");
-        s.banditCamps = true;
-        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", s, true, true, false }) == 0, "frequency gated while camps are on");
         // The digest queue is cleared under both non-digest policies, and the reason shows the actual policy.
         s.letterPolicy = LetterPolicy.All;
         Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_DigestDays", s, true, true, false }) == 3, "DigestDays under All is not Superseded");
@@ -241,6 +237,7 @@ internal static class SettingsChecks
                  {
                      ("LW_Settings_QuestsReadWorld", "simulateEconomy", (x, on) => x.simulateEconomy = on),
                      ("LW_Settings_DrugEpidemics", "simulateEconomy", (x, on) => x.simulateEconomy = on),
+                     ("LW_Settings_SilentTowns", "simulateEconomy", (x, on) => x.simulateEconomy = on),
                      ("LW_Settings_PurchaseOrders", "simulateEconomy", (x, on) => x.simulateEconomy = on),
                      ("LW_Settings_PurchaseOrders", "figures", (x, on) => x.figures = on),
                      ("LW_Settings_Bounties", "figures", (x, on) => x.figures = on),
@@ -289,26 +286,6 @@ internal static class SettingsChecks
         Expect(SearchStoredChoice.Invoke(null, new object[] { "LW_Settings_Faiths", s, true, true, false }) == null, "stored choice shown while the gate is open");
         s.faiths = false;
         Expect(!((string)SearchStoredChoice.Invoke(null, new object[] { "LW_Settings_Faiths", s, false, true, false })).NullOrEmpty(), "the stored off choice is hidden behind the DLC gate");
-        // The reason must fit the 22 px rectangle the slider reserves; a wrapping translation is ellipsized (the full
-        // text goes to the tooltip), never overflowed into the row below.
-        MethodInfo fit = AccessTools.Method(typeof(LivingWorldMod), "FitReason");
-        Expect(fit != null, "missing LivingWorldMod.FitReason");
-        if (fit != null)
-        {
-            GameFont font = Text.Font;
-            Text.Font = GameFont.Tiny;
-            try
-            {
-                var rect = new Rect(0f, 0f, 300f, 22f);
-                string shortReason = "Bandit camps: Off";
-                Expect((string)fit.Invoke(null, new object[] { shortReason, rect }) == shortReason, "a reason that fits is truncated");
-                string longReason = string.Join(" ", Enumerable.Repeat("unusually-long-translation-word", 12));
-                Expect(Text.CalcHeight(longReason, rect.width) > rect.height, "control: the long reason does not overflow the rectangle");
-                string fitted = (string)fit.Invoke(null, new object[] { longReason, rect });
-                Expect(fitted != longReason && Text.CalcHeight(fitted, rect.width) <= rect.height, $"a wrapping reason overflows the rectangle: '{fitted}'");
-            }
-            finally { Text.Font = font; }
-        }
     }
 
     // The note reuses the cached conflict lines; presence alone proves no conflict, no new warning is added.
@@ -375,7 +352,7 @@ internal static class SettingsChecks
     }
 
     // A clean redraw must not allocate: the pipeline measured here is exactly what the window's draw loop consumes
-    // per redraw (count + per-row match + note + reasons + fitted reason), cached per search revision + language.
+    // per redraw (count + per-row match + note + reasons), cached per search revision + language.
     private static void SearchAlloc()
     {
         if (!SearchApi()) return;
@@ -383,17 +360,11 @@ internal static class SettingsChecks
         var (ideology, biotech, classic) = SettingsSearch.WindowFlags();
         string[] keys = (string[])SearchKeys.Invoke(null, null);
         var emptyLines = new List<string>();
-        const string LongReason = "an unusually long reason line that must be measured against the reserved rectangle";
-        var rect = new Rect(0f, 0f, 300f, 22f);
         var matches = (Func<string, string, bool>)Delegate.CreateDelegate(typeof(Func<string, string, bool>), SearchMatches);
         var matchCount = (Func<string, int>)Delegate.CreateDelegate(typeof(Func<string, int>), SearchMatchCount);
         var integration = (Func<List<string>, string>)Delegate.CreateDelegate(typeof(Func<List<string>, string>), SearchIntegrationNote);
         var reasonText = (Func<string, LivingWorldSettings, bool, bool, bool, string>)Delegate.CreateDelegate(typeof(Func<string, LivingWorldSettings, bool, bool, bool, string>), SearchReasonText);
         var storedChoice = (Func<string, LivingWorldSettings, bool, bool, bool, string>)Delegate.CreateDelegate(typeof(Func<string, LivingWorldSettings, bool, bool, bool, string>), SearchStoredChoice);
-        MethodInfo fit = AccessTools.Method(typeof(LivingWorldMod), "FitReason");
-        Expect(fit != null, "missing LivingWorldMod.FitReason");
-        if (fit == null) return;
-        var fitReason = (Func<string, Rect, string>)Delegate.CreateDelegate(typeof(Func<string, Rect, string>), fit);
         bool roadsSaved = s.roads;
         GameFont font = Text.Font;
         Text.Font = GameFont.Tiny;
@@ -410,7 +381,6 @@ internal static class SettingsChecks
                     storedChoice(key, s, ideology, biotech, classic);
                 }
                 integration(emptyLines);
-                fitReason(LongReason, rect);
             }
             for (int i = 0; i < 3; i++) Pipeline("road"); // warm: caches built, JIT done
             long before = GC.GetAllocatedBytesForCurrentThread();
@@ -617,8 +587,34 @@ internal static class SettingsChecks
                 var old = From("<npcVisitors>False</npcVisitors><historyYears>30</historyYears><maxParties>120</maxParties><worldTraffic>Bustling</worldTraffic><overlayMode>1</overlayMode>"
                     + (off ? "<banditCamps>False</banditCamps>" : ""));
                 Expect(!old.npcVisitors && old.historyYears == 30 && old.maxParties == 120 && old.worldTraffic == WorldTraffic.Bustling
-                    && old.overlayMode == WorldOverlayMode.Borders && old.banditCamps != off && Raw(old) == 1 && Value(old) == 1, $"v0.2.0 defaults, off={off}");
+                    && old.overlayMode == WorldOverlayMode.Borders && Raw(old) == (off ? 0 : 1) && Value(old) == Raw(old), $"v0.2.0 defaults, camps switched off={off}");
             }
+            foreach (string fields in new[] { "<banditCamps>False</banditCamps>",
+                "<banditCampFrequency>2</banditCampFrequency><banditCamps>False</banditCamps>",
+                "<banditCamps>True</banditCamps><banditCampFrequency>2.1</banditCampFrequency>" })
+                Expect(UpgradeChecks.ExpectedCampFrequency(XElement.Parse($"<ModSettings>{fields}</ModSettings>")) == Raw(From(fields)),
+                    $"the upgrade check disagrees with camp migration for {fields}");
+            // A file with the switch off and the slider moved: off wins, and the switch is not written again.
+            var both = From("<banditCamps>False</banditCamps><banditCampFrequency>2</banditCampFrequency>");
+            Expect(Raw(both) == 0 && Raw(From("<banditCamps>True</banditCamps><banditCampFrequency>2</banditCampFrequency>")) == 2, "the old camp switch is not read into the slider");
+            Scribe.saver.InitSaving(path, "SettingsBlock");
+            try { Scribe_Deep.Look(ref both, "ModSettings"); }
+            finally { Scribe.saver.FinalizeSaving(); }
+            Expect(!File.ReadAllText(path).Contains("<banditCamps>") && Raw(Read(path)) == 0, "the camps came back after a save");
+            // Danger: a file from before the choice keeps today's rules, whichever of the old switches near it were off, and those switches stay as they were.
+            foreach (bool people in new[] { true, false })
+            foreach (bool learn in new[] { true, false })
+            {
+                var before = From((people ? "" : "<figures>False</figures>") + (learn ? "" : "<factionsLearn>False</factionsLearn>"));
+                Expect(before.worldDanger == WorldDanger.Standard && before.AddsDanger && before.figures == people && before.factionsLearn == learn,
+                    $"an old file (people {people}, learning {learn}) reads danger {before.worldDanger}, people {before.figures}, learning {before.factionsLearn}");
+            }
+            var calm = From("<worldDanger>AsVanilla</worldDanger>");
+            Expect(calm.worldDanger == WorldDanger.AsVanilla && !calm.AddsDanger, "danger as vanilla is not read");
+            Scribe.saver.InitSaving(path, "SettingsBlock");
+            try { Scribe_Deep.Look(ref calm, "ModSettings"); }
+            finally { Scribe.saver.FinalizeSaving(); }
+            Expect(Read(path).worldDanger == WorldDanger.AsVanilla, "danger as vanilla lost on round trip");
             // The additive display keys keep their own defaults; explicit values survive a round trip.
             var missingKeys = From("");
             Expect(!missingKeys.showRobberyReports && !missingKeys.showRoadHistory && missingKeys.showVisitorRecalls, "display defaults changed");
@@ -791,7 +787,7 @@ internal static class SettingsChecks
         c.RebuildIndexes(seedMissing: true);
         Require(Camps.Enabled && Settings.worldParties && PartyBudget.CanLaunchPeaceful(LWPartyDefOf.LW_WarBand), "camps, workers or peaceful slot unavailable");
         Require(Camps.CountBands() == 0 && Camps.TrafficTiles == 0 && !Camps.TestNoColony && Camps.TestRefusedTiles.Count == 0 && Camps.TestColonyDays == null, "dirty camps, traffic or test overrides");
-        var original = (c.campEver, c.campClockStartTick, Settings.figures, Settings.banditCamps, Settings.maxParties, Raw(Settings));
+        var original = (c.campEver, c.campClockStartTick, Settings.figures, Settings.maxParties, Raw(Settings));
         var tuning = (Tune.banditSpawnChanceNear, Tune.banditSpawnChanceFar, Tune.banditClearChance, Tune.banditNearRadius);
         var counters = (Camps.StatSpawned, Camps.StatPity, Camps.StatPursed, Camps.StatReleased, Camps.StatRoams, Camps.StatMessages, Camps.StatChronicled);
         var launched = new Dictionary<string, int>(WorldParty.StatLaunchedBy);
@@ -814,8 +810,8 @@ internal static class SettingsChecks
                 && c.chronicle.entries.SequenceEqual(saved.entries), "fixture generated a letter, message or Chronicle event");
             c.chronicle.Restore(saved);
             foreach (var pair in garrisons) pair.Key.garrison = pair.Value;
-            (c.campEver, c.campClockStartTick, Settings.figures, Settings.banditCamps, Settings.maxParties, _) = original;
-            Set(original.Item6);
+            (c.campEver, c.campClockStartTick, Settings.figures, Settings.maxParties, _) = original;
+            Set(original.Item5);
             (Tune.banditSpawnChanceNear, Tune.banditSpawnChanceFar, Tune.banditClearChance, Tune.banditNearRadius) = tuning;
             (Camps.StatSpawned, Camps.StatPity, Camps.StatPursed, Camps.StatReleased, Camps.StatRoams, Camps.StatMessages, Camps.StatChronicled) = counters;
             WorldParty.StatLaunchedBy.Clear();
@@ -965,7 +961,7 @@ internal static class SettingsChecks
         Territory.PassableWithin(f.Source.Tile, 5, pool);
         var from = pool.FirstOrDefault(t => Camps.TileOk(t) && Camps.DistanceToColony(t) >= 8 && !f.near.Contains(t), PlanetTile.Invalid);
         Require(from.Valid, "no free dwell outside the radius");
-        foreach (var (n, m, here, allow) in new (int, float, bool, bool)[] { (1,1,false,true), (1,.5f,false,false), (2,1.25f,false,true), (2,1,false,false), (0,0,false,false), (0,0,true,true) })
+        foreach (var (n, m, here, allow) in new (int, float, bool, bool)[] { (1,1,false,true), (1,.5f,false,false), (2,1.25f,false,true), (2,1,false,false), (0,0,false,false), (0,0,true,false) })
         {
             Set(m);
             for (int i = 0; i < n; i++) f.Stage(f.near[i], i);
@@ -1011,20 +1007,17 @@ internal static class SettingsChecks
             f.Trial($"flag cleared {m}", true, day, pity: true);
             f.Clear();
         }
-        Set(0);
-        f.comp.campEver = false;
-        f.Trial("zero fallback", false, 40);
-        f.Clear();
         Chances(1, 0);
-        f.comp.campEver = true;
-        f.Trial("zero ordinary", false, 40);
-        f.Clear();
+        Set(0);
         f.comp.campClockStartTick = -1;
         f.comp.campEver = false;
+        f.Trial("zero", false, daily: true);
+        Expect(!Camps.Enabled && f.comp.campClockStartTick == -1, "zero started the clock");
+        Set(1);
+        Chances(0, 0);
         f.Trial("start clock", false, daily: true);
         int start = f.comp.campClockStartTick;
-        Expect(Camps.Enabled && start == Now, "zero did not start clock");
-        Set(1);
+        Expect(Camps.Enabled && start == Now, "the clock did not start");
         Camps.TestColonyDays = 12;
         Chances(0, 0);
         var band = f.Trial("resume clock", true, pity: true, daily: true);
@@ -1033,21 +1026,15 @@ internal static class SettingsChecks
         {
             Set(0);
             band.Tile = band.destinationTile;
-            int id = band.ID, until = band.campUntilTick = Now + GenDate.TicksPerDay;
+            band.campUntilTick = Now + GenDate.TicksPerDay;
             Invalidate.Invoke(null, null);
             f.Trial("zero with existing camp", false, daily: true);
-            Camps.Step(band, Now);
-            Expect(!band.Destroyed && band.ID == id && band.campUntilTick == until && Camps.Live == 1, "zero ended dwell");
             band.campEngagedTick = Now;
             Camps.Step(band, Now);
-            Expect(band.campEngagedTick == Now && band.Camping, "zero ended fight");
-            Settings.banditCamps = false;
-            Camps.Step(band, Now);
-            Expect(band.campEngagedTick == Now && band.Camping && !band.Destroyed, "checkbox ended fight");
+            Expect(band.campEngagedTick == Now && band.Camping && !band.Destroyed, "zero ended fight");
             band.campEngagedTick = -1;
             Camps.Step(band, Now);
             Expect(!band.Destroyed && !band.Camping && band.phase == PartyPhase.Returning && band.Origin == f.Source, "failed to release");
-            Settings.banditCamps = true;
         }
         f.Clear();
         Set(Maximum);
@@ -1101,7 +1088,7 @@ internal static class SettingsChecks
     private static readonly Dictionary<int, Day> ambush = new();
     private static readonly List<double> launches = new(), idle = new();
     private static float requested, initial;
-    private static int firstDay, homeTile, hourly, daily, beforeReload, firstNear = -1;
+    private static int firstDay, homeTile, initialCampClock, hourly, daily, beforeReload, firstNear = -1;
     private static (int near, int world) dailyPeak, hourlyPeak, launchPeak;
     private static Harmony observers;
 
@@ -1111,6 +1098,7 @@ internal static class SettingsChecks
         AutoTest.OnBegin.Add(() =>
         {
             initial = Raw(Settings);
+            initialCampClock = LivingWorldComponent.Instance.campClockStartTick;
             Set(requested);
             firstDay = GenDate.DaysPassed;
             homeTile = Neighbourhood.Home?.Tile.tileId ?? -1;
@@ -1143,7 +1131,8 @@ internal static class SettingsChecks
         float actual = Value(LivingWorldMod.Settings);
         Record($"{phase} requested={requested} effective={actual}");
         Expect(actual == requested, $"{phase} effective {actual} expected {requested}");
-        Expect(Neighbourhood.Home != null && Camps.Enabled, phase + " missing home or camps disabled");
+        Expect(Neighbourhood.Home != null && Camps.Enabled == (requested > 0), phase + " missing home or wrong camp state");
+        if (requested == 0) Expect(LivingWorldComponent.Instance.campClockStartTick == initialCampClock, phase + " disabled camp clock changed");
     }
 
     private static bool Survive(Pawn __instance) => !(__instance.Faction == Faction.OfPlayer && __instance.RaceProps.Humanlike);
@@ -1162,7 +1151,9 @@ internal static class SettingsChecks
         bool launched = Camps.StatSpawned > __state.count;
         (launched ? launches : idle).Add(ms);
         if (launched) Observe(ref launchPeak);
-        Expect(Camps.Enabled && LivingWorldComponent.Instance.campClockStartTick >= 0, "inactive live step");
+        int clock = LivingWorldComponent.Instance.campClockStartTick;
+        if (requested == 0) Expect(!Camps.Enabled && !launched && clock == initialCampClock, "disabled camps ran");
+        else Expect(Camps.Enabled && clock >= 0, "inactive live step");
         Record($"day={GenDate.DaysPassed} step={ms:F4} launch={launched} near={Camps.CountNear()} world={Camps.CountBands()}");
     }
 
@@ -1188,7 +1179,7 @@ internal static class SettingsChecks
                 && launches.Count + idle.Count == 30 && launches.Count == Camps.StatSpawned, "missing steps or occupancy samples");
             foreach (var peak in new[] { dailyPeak, hourlyPeak, launchPeak })
                 Expect(peak.near <= 2 * requested && peak.world <= 6 * requested, $"peak {peak} exceeds limits");
-            Expect(requested == 0 ? Camps.StatSpawned == 0 && Camps.StatPity == 0 && Camps.CountBands() == 0 && c.campClockStartTick >= 0
+            Expect(requested == 0 ? Camps.StatSpawned == 0 && Camps.StatPity == 0 && Camps.CountBands() == 0 && !Camps.Enabled && c.campClockStartTick == initialCampClock
                 : Camps.StatSpawned > 0 && ambush.Values.Any(a => a.tries > 0) && ambush.Values.Any(a => a.all > 0), "unexpected launches or missing ambush calls");
             Report("daily", launches.Concat(idle).ToList());
             Report("launch", launches, false);

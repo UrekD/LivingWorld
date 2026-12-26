@@ -113,7 +113,7 @@ namespace LivingWorld
         }
 
         /// <summary>The nearest living town of the same people, by Kin's raze rule (null when there is none).</summary>
-        internal static Settlement NearestOwnTown(PlanetTile from, PlanetLayer layer, int excludedId, Faction people)
+        internal static Settlement NearestOwnTown(PlanetTile from, PlanetLayer layer, int excludedId, Faction people, bool requireOpen = true)
         {
             if (people == null || !from.Valid || layer == null) return null;
             Settlement refuge = null;
@@ -123,6 +123,7 @@ namespace LivingWorld
             {
                 if (town.ID == excludedId || town.Tile.Layer != layer || town.Faction != people ||
                     Commissions.IssuerTown(town.ID, people) != town) continue;
+                if (requireOpen && Sickness.Shut(town.GetComponent<CompSettlementLife>())) continue;
                 float distance = Find.WorldGrid.ApproxDistanceInTiles(from, town.Tile);
                 if (refuge == null || distance < nearest || distance == nearest && town.ID < refuge.ID)
                 {
@@ -133,8 +134,19 @@ namespace LivingWorld
             return refuge;
         }
 
+        internal static Settlement FindRefuge(Figure f, PlanetTile from, int excludedId, Faction people)
+        {
+            PlanetLayer layer = Territory.LayerOf(from);
+            Settlement home = NearestOwnTown(from, layer, excludedId, people);
+            f.waitingFrom = home == null && NearestOwnTown(from, layer, excludedId, people, requireOpen: false) != null
+                ? from : PlanetTile.Invalid;
+            f.homeId = home?.ID ?? -1;
+            if (home != null) f.homeName = home.Label;
+            return home;
+        }
+
         /// <summary>The kin's town was razed: they die there, or flee to another town of their people.</summary>
-        public static void Notify_HomeRazed(Settlement s, IEnumerable<int> survivorIds = null)
+        public static void Notify_HomeRazed(Settlement s, IEnumerable<int> survivorIds = null, bool silent = false)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval) return;
@@ -150,15 +162,15 @@ namespace LivingWorld
                     if (child?.needs?.mood != null && !child.needs.mood.thoughts.memories.Memories.Any(m => m.otherPawn == f.pawn && m.def.defName.Contains("Died"))
                         && PawnRelationDefOf.Parent.GetGenderSpecificDiedThought(f.pawn) is ThoughtDef grief)
                         child.needs.mood.thoughts.memories.TryGainMemory(grief, f.pawn);
-                    if (child != null)
+                    if (child != null && silent)
+                        MessageLines.Send("LW_Silent_Kin".Translate(f.pawn.Named("PARENT"), child.Named("CHILD"), s.Label.Named("HOME")).Resolve(),
+                            child, MessageTypeDefOf.NegativeEvent);
+                    else if (child != null)
                         Find.LetterStack.ReceiveLetter("LW_KinDiedLabel".Translate(child.LabelShort), "LW_KinDiedText".Translate(f.pawn.Named("PARENT"), child.Named("CHILD"), s.Label.Named("HOME")),
                             LetterDefOf.NegativeEvent, child);
                     continue;
                 }
-                Settlement refuge = NearestOwnTown(s.Tile, s.Tile.Layer, s.ID, f.pawn.Faction);
-                f.homeId = refuge?.ID ?? -1;
-                if (refuge == null) continue;
-                f.homeName = refuge.Label;
+                if (FindRefuge(f, s.Tile, s.ID, f.pawn.Faction) is not { } refuge) continue;
                 if (survivorIds == null || !survivorIds.Contains(f.id)) SayFled(f, child, s, refuge);
             }
         }

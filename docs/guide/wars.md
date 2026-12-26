@@ -71,14 +71,36 @@ once. A neighbouring town may send a band to clear a camp on its own.
 You learn of a camp from a message or by looking at it: roughly where it stands (in some direction of a town),
 since when, and about how strong it is.
 
-You can break one yourself. Bring a caravan onto the camp's tile and use **Attack the bandit camp**. Leave less
+**The toll.** With major threats on, bandits can stop your caravan one tile before their camp. Pay, fight if
+you can, or choose **Turn back** for free. The caravan stops where it stands and cancels any road it was
+building. You can then give it a new route.
+
+- The price is 8% of what the packs are worth, at least 50 silver and at most 100 plus 4 per point of the
+  camp's displayed strength, rounded to the nearest 10. For every 100 silver missing they look for 125 silver
+  worth of goods. Check the list before you agree.
+- They spare people, animals, worn or wielded gear, food, medicine, drugs needed for a chemical dependency
+  and anything with a quality.
+- A caravan that paid may pass that camp both ways for as long as it stands. The pass goes with its people: after a map,
+  a split or a merge, one person who paid is enough. Anyone who attacks that camp loses their pass.
+- They let a caravan pass when enough people in it can fight: one for every 30 points of the camp's strength.
+  Adult colonists and slaves count if they can fight and are neither downed nor in a mental break. If the
+  payment the bandits can put together comes to less than 50 silver, you pass free too.
+- Select your caravan, then the camp: the camp's text says how many people pass free and what it would ask of that caravan.
+- When you give a caravan a route, the warning names the first visible camp that would stop you, estimates
+  its toll and counts any more behind it. You can also see it when packing or reforming a caravan.
+- A caravan already on its way when the camp sets up passes on that walk.
+- Pods landing on the camp pay nothing. While one caravan fights the camp, others walk through unasked.
+
+What you paid lies in the camp until the bandits go home. Break the camp and you win back its worth in silver and
+goods, though not the same things.
+
+You can break one yourself. Bring a caravan next to the camp and use **Attack the bandit camp**. Leave less
 than about the stated fraction of the camp's strength standing, or put the bandits to flight, and the camp is
 broken: what they took lies on the ground for your colony. Fall back, and the camp goes on with whoever is left.
 
-Settings: **Bandit camps** on or off, and **Bandit camp frequency**, a slider from 0× to 3× that changes how often
+Setting: **Bandit camp frequency**, a slider from 0× to 3× that changes how often
 camps launch and the limits on how many can stand (the tooltip names the limits at the current setting). At 0×
-new camps stop and existing ones carry on; unchecking *Bandit camps* sends standing camps home. Neither touches
-the storyteller's raid schedule.
+there are no camps, and those standing go home. It does not touch the storyteller's raid schedule.
 
 ## Sieges
 
@@ -112,11 +134,15 @@ A caravan of yours that runs into the band on the world map fights it there — 
 A warlord of that town may lead the band in person; the letter says so, and warns that killing or capturing them
 will be felt back home. If a faction's ruler has sworn revenge on your colony, the letter says that too.
 
-If the band is turned back or held back, a message says so; a band beaten at the colony ends there and its survivors
-go home. The fighters who
-do reach your colony are tied to their home settlement and go home afterwards.
+If the band is turned back or held back, a message says so. After a raid at your colony the survivors go home.
+If the raid cost its town part of the garrison, a message gives the loss and the strength left. The estimate
+of how long the town will be weaker takes returning fighters into account.
 
 ## Revenge
+
+Revenge raids, rescues by force and tribute demands need *Danger from the world* at *standard* and major
+threats on. Turning either off recalls outstanding demands and cancels raids that have yet to set out.
+Bands on the road march on. Grudges and feuds stay, and an avenger can still lead a raid the storyteller sends.
 
 Factions remember. Killing their warlord, destroying or taking their towns, a blood feud, a hostage held in your
 cells, a refused tribute demand, or a ruler's vow of vengeance — each can bring warriors knocking later. Lesser
@@ -131,11 +157,32 @@ against your colonists can be ended with a blood price offered through the diplo
 hunt any one colonist at a time.
 
 Holding a warlord, ruler or close kin of a faction in your cells keeps their town's war bands away from you (their
-raids come from other towns instead). While they hold a hostage, their people renew the ransom offer, offer peace
-for the person's return, and in time come to free them by force. Setting: **Hostages**.
+raids come from other towns instead). While at war with you, their people renew the ransom offer, offer peace
+for the person's return and may come to free them by force. Setting: **Hostages**.
 
 When someone of a faction you know by name dies and leaves a body, their people may ask you to bring it home. A
 raid to avenge the dead can be called off before it sets out. Setting: **Return the war dead**.
+
+## Kidnapped colonists
+
+When raiders from a known town carry off a colonist, a message names the town. Its inspect pane and story
+list the captives. The guest heir and lodgers staying for a quest are exempt. **Hostages** concerns people
+in your cells, so you can still ransom your own people with it off.
+
+After three days the town asks 1.2 times the colonist's market value, rounded to the nearest 50 silver
+with a minimum of 50. Pay in the letter or choose **Pay** under **Region → Open matters**. Keep the whole
+sum unforbidden at one home on the planet. That is where the colonist comes back.
+
+You have 42 days from the letter. The last reminder gives you 15 days at the same price. If nobody pays,
+the colonist joins the town's people. While you have no home on the planet the town waits to send its first
+offer, any time left to pay stands still and anyone set free waits for a home to come to.
+
+If the town burns or falls to your enemy, the captors move the colonist to their nearest other town at the
+same price and with the same time left. The colonist goes free if the captors have nowhere left to hold
+them, make peace with you or lose the town to a friend or a neutral faction.
+
+You can also attack the town. When its last defenders fall, the captive stands free among your people.
+Take them with you when you reform the caravan. Leaving them behind can put them back in captivity.
 
 ## Joining a side
 
@@ -156,11 +203,11 @@ relations:
 
 Other ways wars touch you:
 
-- **War requests**: an ally at war may ask you to destroy one of their enemy's towns within a number of days, for
-  silver and their remembered favour. If the town is no longer in the enemy's hands the request lapses; if you do
-  nothing, they will remember. It is listed under *Open matters*.
-- **Tribute demands**: a strong hostile faction may send a messenger: pay, and they leave your colony alone for a
-  season. Refuse — or fall silent past the wait — and their warriors come.
+- **War requests** — A friendly faction may ask you to destroy an enemy town within 30 days for silver and
+  goodwill. Look under *Open matters*. If the town changes hands or you let the time pass, you lose nothing.
+- **Tribute demands** — With *Danger from the world* at *standard* and major threats on, a strong enemy can
+  demand tribute after your first 30 days. You have five days to pay for a season's truce. Refusing or
+  letting the time pass risks a raid.
 - **Hired bands**: pay a faction that is not your enemy, and is at war with one of yours, to send a band against
   one of that enemy's towns. You are told how it ended: razed, taken, plundered, or beaten back. Setting:
   *Hire war bands*.
@@ -172,7 +219,7 @@ Other ways wars touch you:
   fighters come home, and those who fall do not. A held town's levy stirs unrest.
 - **Bounties**: a faction at war may put a price on a named warlord of its enemy who threatens you. Kill them when
   they raid you or when a caravan meets their band, or take them alive and hand them over, and the poster pays.
-  The offer stands a number of days. Setting: *Bounties*.
+  The offer stands a number of days, and none comes in your first 15 days. Setting: *Bounties*.
 
 ## Taking and holding towns
 
@@ -201,7 +248,7 @@ All of these are on by default, and all can be switched off in the mod settings:
 - **Warfare between factions** — factions at war send war bands against each other's settlements.
 - **Raids come from real settlements** — a raid marches from a real town instead of appearing at once.
 - **Parties on the world map** — war bands, merchants and envoys travel visibly.
-- **Bandit camps** and **Bandit camp frequency**.
+- **Bandit camp frequency**.
 - **Sieges and relief**.
 - **Hold conquered towns**.
 - **Wars to take back lost towns**.
@@ -212,4 +259,5 @@ All of these are on by default, and all can be switched off in the mod settings:
 - **Notable people** — leaders, warlords and merchants with their own history, who lead bands and come back to
   your colony.
 - **Hostages**.
+- **Danger from the world** — not a switch but a choice: standard, or as vanilla.
 - **Return the war dead**.

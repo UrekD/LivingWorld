@@ -170,7 +170,7 @@ internal static class AuditBChecks
             && !s.Faction.HostileTo(Faction.OfPlayer) && s.Faction.HasGoodwill && !s.Faction.defeated
             && c.ExistingStateFor(s.Faction)?.rulerTraits.Count > 0 && Find.GoodwillSituationManager.GetMaxGoodwill(s.Faction) >= 25
             && Find.WorldReachability.CanReach(Neighbourhood.Home.Tile, s.Tile)
-            && VisitorStories.StoryOf(c, s) is HomeStory.None or HomeStory.Fair or HomeStory.Thriving or HomeStory.War);
+            && VisitorStories.StoryOf(c, s) is HomeStory.None or HomeStory.Fair or HomeStory.Thriving or HomeStory.War or HomeStory.PeopleAtWar);
         var f = town.Faction;
         var original = c.factionStates.ToList();
         var living = c.livingStates.ToList();
@@ -234,7 +234,7 @@ internal static class AuditBChecks
                         c.figures.Remove(merchant);
                     }
                     var story = VisitorStories.StoryOf(c, town);
-                    Check(story is HomeStory.None or HomeStory.Fair or HomeStory.Thriving or HomeStory.War, $"B2 early story {story}");
+                    Check(story is HomeStory.None or HomeStory.Fair or HomeStory.Thriving or HomeStory.War or HomeStory.PeopleAtWar, $"B2 early story {story}");
                     var offer = Abroad.Offer(town);
                     var command = town.GetComponent<CompSettlementLife>().GetGizmos().OfType<Command_Action>()
                         .SingleOrDefault(g => g.defaultLabel == "LW_Abroad_Gizmo".Translate().Resolve());

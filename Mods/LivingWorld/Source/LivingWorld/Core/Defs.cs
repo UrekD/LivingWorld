@@ -133,6 +133,8 @@ namespace LivingWorld
         public LetterDef letterDef;
         /// <summary>Events that involve the player get their own letter (otherwise they only go to the digest).</summary>
         public bool letterWhenPlayerInvolved = true;
+        /// <summary>Counts for the colony's renown when it involves the player. Off for what others did to the colony.</summary>
+        public bool renown = true;
     }
 
     /// <summary>All numeric tuning of the simulation, in one def (LW_Tuning) so balance needs no recompile.</summary>
@@ -164,7 +166,7 @@ namespace LivingWorld
         public float maxPriceFactor = 2.5f;
         // Chronicle
         public int maxMinorEntries = 1500;
-        public int digestMaxLines = 12;
+        public int digestMaxLines = 6;
         // News (Story/NewsRelevance.cs, Follows.cs): what reaches the player first, what the player follows, and how much of the chronicle is kept
         /// <summary>Notable and Major entries kept at most (the oldest unprotected quarter goes when it is passed; minor ones have maxMinorEntries).</summary>
         public int maxMajorEntries = 3000;
@@ -445,6 +447,11 @@ namespace LivingWorld
         /// <summary>The cumulative sales to one side of a war (counted silver) that the chronicle notes, and what each side must have bought for "armed both sides".</summary>
         public List<float> armsChronicleThresholds = new List<float> { 1000f, 5000f, 15000f };
         public float armsBothSidesMin = 500f;
+        public float plagueChance = 0.00025f;
+        public int sickDays = 18;
+        public int sickCureSilver = 40;
+        public float silentShare = 0.5f;
+
         // Drug epidemics (Economy/DrugTrade.cs)
         /// <summary>One addict in this many recovers each day; at most this share of a town's people can be hooked; the work a town loses per share hooked.</summary>
         public float drugRecoveryDays = 60f;
@@ -651,6 +658,13 @@ namespace LivingWorld
         public float banditTrafficReach = 30f;
         public int banditTrafficDays = 6;
         public float banditPurseValue = 200f;
+        /// <summary>The toll of a bandit camp (Parties/Tolls.cs): the share of what a caravan carries, the least it asks (and the least worth a stop), the most as a base and per point of the camp's strength, how much more goods must be worth than the silver they stand for, and the camp's strength one fighter of the caravan makes up for.</summary>
+        public float banditTollShare = 0.08f;
+        public int banditTollMin = 50;
+        public float banditTollBase = 100f;
+        public float banditTollPerStrength = 4f;
+        public float banditTollGoodsFactor = 1.25f;
+        public float banditTollPointsPerFighter = 30f;
     }
 
     [DefOf]
@@ -706,8 +720,13 @@ namespace LivingWorld
         public static ChronicleEventDef LW_GuestHeirKilled;
         public static ChronicleEventDef LW_GuestHeirDied;
         public static ChronicleEventDef LW_GuestHeirRules;
+        public static ChronicleEventDef LW_ColonistTaken;
+        public static ChronicleEventDef LW_ColonistRansomed;
+        public static ChronicleEventDef LW_ColonistStayed;
+        public static ChronicleEventDef LW_ColonistFreed;
         public static ChronicleEventDef LW_MournerVisited;
         public static ChronicleEventDef LW_FigureJoined;
+        public static ChronicleEventDef LW_ColonistWentHome;
         public static ChronicleEventDef LW_FigureCaptured;
         public static ChronicleEventDef LW_GuestsPraised;
         public static ChronicleEventDef LW_GuestsComplained;
@@ -717,8 +736,15 @@ namespace LivingWorld
         public static ChronicleEventDef LW_ArmedPartyIntercepted;
         public static ChronicleEventDef LW_AidDelivered;
         public static ChronicleEventDef LW_Plague;
+        public static ChronicleEventDef LW_SicknessBegan, LW_SicknessOver;
+        public static ChronicleEventDef LW_TownSilent;
         public static ChronicleEventDef LW_Blight;
         public static ChronicleEventDef LW_GreatFair;
+        public static ChronicleEventDef LW_FairPlanned;
+        public static ChronicleEventDef LW_MerchantsSetOut;
+        public static ChronicleEventDef LW_VisitorsSetOut;
+        public static ChronicleEventDef LW_PrisonerTaken;
+        public static ChronicleEventDef LW_TributeCame;
         public static ChronicleEventDef LW_Rebellion;
         public static ChronicleEventDef LW_TownLiberated;
         public static ChronicleEventDef LW_RisingBacked;
@@ -774,6 +800,7 @@ namespace LivingWorld
         public static ChronicleEventDef LW_FeudLaidToRest;
         public static ChronicleEventDef LW_BanditCamp;
         public static ChronicleEventDef LW_BanditCampBroken;
+        public static ChronicleEventDef LW_TollPaid;
         public static ChronicleEventDef LW_RulerDied;
         public static ChronicleEventDef LW_FactionCollapsed;
         public static ChronicleEventDef LW_TechLost;

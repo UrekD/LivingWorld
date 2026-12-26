@@ -65,6 +65,21 @@ internal static partial class HistoryLimitChecks
             Expect(shown, "a founding's own picture does not have its town");
             var opening = (TerritorySource[])AccessTools.Field(typeof(WorldHistory), "replayBefore").GetValue(null);
             Expect(opening != null && opening.All(s => s.objectId != id), "the picture before the first event already has the town it founds");
+
+            var next = (TerritorySource[])full.Clone();
+            next[town].factionId++;
+            next[town].reach++;
+            for (int i = 0; i < next.Length; i++) next[i].priority = i + 0.125f;
+            Array.Reverse(next);
+            AccessTools.Method(typeof(WorldHistory), "ReplayRecordAt").Invoke(null, new object[] { founding, HistoryTimeLapseMode.Full });
+            Expect(Territory.ReplayPublish(next), "the changed picture was refused");
+            AccessTools.Method(typeof(WorldHistory), "ReplayAttachPicture").Invoke(null, new object[] { 2 });
+            Expect(PreLandingChain.SamePicture(full, WorldHistory.ReplayPicture(WorldHistory.ReplayPictureOf(0)), out string firstWhy),
+                $"the first picture changed after the second was recorded: {firstWhy}");
+            Expect(PreLandingChain.SamePicture(next, WorldHistory.ReplayPicture(WorldHistory.ReplayPictureOf(1)), out string nextWhy),
+                $"the second picture lost a source or its priority: {nextWhy}");
+            var stored = AccessTools.Field(typeof(WorldHistory), "replaySources")?.GetValue(null) as List<TerritorySource>;
+            Expect(stored?.Count == full.Length + 1, $"two pictures with one changed town kept {stored?.Count} full sources, expected {full.Length + 1}");
         }
         finally
         {

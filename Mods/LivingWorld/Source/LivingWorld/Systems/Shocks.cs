@@ -21,11 +21,7 @@ namespace LivingWorld
                 // Plague: crowded, wet places suffer most.
                 if (Rand.Chance(PlagueChance(s, pace, wet, pollution)))
                 {
-                    float lost = s.population * Rand.Range(0.08f, 0.18f);
-                    s.population = Mathf.Max(Tuning.T.minPopulation, s.population - lost);
-                    s.prosperity = Mathf.Clamp01(s.prosperity - 0.12f);
-                    s.garrison *= 0.85f;
-                    Record(comp, LWChronicleDefOf.LW_Plague, st, Mathf.RoundToInt(lost), pollution);
+                    Plague(comp, s, Rand.Range(0.08f, 0.18f), pollution);
                 }
                 // Blight: fields fail, food stores rot.
                 else if (Rand.Chance(0.0004f * pace * (0.3f + wet)))
@@ -45,9 +41,23 @@ namespace LivingWorld
             }
         }
 
+        internal static void Plague(LivingWorldComponent comp, CompSettlementLife s, float share, float pollution)
+        {
+            if (Sickness.On)
+            {
+                Sickness.Begin(s, share, pollution: pollution);
+                return;
+            }
+            float lost = s.population * share;
+            s.population = Mathf.Max(Tuning.T.minPopulation, s.population - lost);
+            s.prosperity = Mathf.Clamp01(s.prosperity - 0.12f);
+            s.garrison *= 0.85f;
+            Record(comp, LWChronicleDefOf.LW_Plague, s.Settlement, Mathf.RoundToInt(lost), pollution);
+        }
+
         /// <summary>The daily plague chance after tile pollution.</summary>
         internal static float PlagueChance(CompSettlementLife s, float pace, float wet, float pollution) =>
-            0.00025f * pace * (0.5f + s.Tier.order * 0.5f) * (0.5f + wet) * Pollution.PlagueFactor(s, pollution);
+            Tuning.T.plagueChance * pace * (0.5f + s.Tier.order * 0.5f) * (0.5f + wet) * Pollution.PlagueFactor(s, pollution);
 
         public const float FairInviteRange = 20f;
 
@@ -72,7 +82,7 @@ namespace LivingWorld
                 GenDate.DateFullStringAt(GenTicks.TicksAbs, Find.WorldGrid.LongLatOf(st.Tile)).Named("DATE"), 7.Named("DAYS"), Mathf.RoundToInt((1f - FairPriceMultiplier(true)) * 100f).Named("PCT")), LetterDefOf.PositiveEvent, st, st.Faction);
         }
 
-        /// <summary>Give the colony one preview of a nearby friendly town's fair.</summary>
+        /// <summary>Advance notice of a nearby friendly town's fair.</summary>
         private static void AnnounceFair(LivingWorldComponent comp, CompSettlementLife s, Twelfth fair)
         {
             Settlement st = s.Settlement;
@@ -85,12 +95,11 @@ namespace LivingWorld
             int gameTicks = GenTicks.TicksGame;
             long absTicks = GenTicks.TicksAbs;
             Vector2 longLat = Find.WorldGrid.LongLatOf(st.Tile);
-            if (ExpectedFairCheck(gameTicks, absTicks, comp.lastDailyTick, s.lastFairTicks, longLat.x, fair) is not long check) return;
+            if (ExpectedFairCheck(gameTicks, absTicks, comp.lastDailyTick, s.lastFairTicks, longLat.x, fair) is not long check || Sickness.ShutAt(s, check)) return;
             long openingAbs = absTicks + (check - gameTicks);
-            var town = st.Label.Named("SETTLEMENT");
-            var faction = st.Faction.Name.Named("FACTION");
-            var text = "LW_FairPreviewDate".Translate(town, faction, GenDate.DateFullStringAt(openingAbs, longLat).Named("DATE"));
-            MessageLines.Send(text, st, MessageTypeDefOf.NeutralEvent);
+            ChronicleEventDef def = LWChronicleDefOf.LW_FairPlanned;
+            comp.chronicle.RecordIfAvailable(def, def.text.Formatted(st.Label.Named("SETTLEMENT"), st.Faction.Name.Named("FACTION"),
+                GenDate.DateFullStringAt(openingAbs, longLat).Named("DATE")).Resolve(), st.Faction, wo: st, fairOpeningTick: check);
         }
 
         internal static long? ExpectedFairCheck(int gameTicks, long absTicks, int lastDailyTick, int lastFairTicks, float longitude, Twelfth fair)

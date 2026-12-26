@@ -18,10 +18,10 @@ namespace LivingWorld.Testing
     /// crosses a tile a camp may stand on) and gives back what it changed, or SKIPs loudly with the reason; the real hooks are driven (a party's own TickInterval walks it through the camp's tile).
     /// Plan "banditsaccept" is the tuning acceptance run (30 days; the colony is kept alive and the world's own camps are counted).
     /// </summary>
-    internal static class CampChecks
+    internal static partial class CampChecks
     {
         private const string T = "[LivingWorld:test] camps ";
-        private const int Expected = 13;
+        private const int Expected = 16;
         private static readonly List<string> problems = new List<string>();
         private static int cases;
         private static bool ran;
@@ -237,11 +237,12 @@ namespace LivingWorld.Testing
         /// <summary>Gives back what a case made and changed.</summary>
         private static void Clean(X x)
         {
+            CloseQuestions();
             Camps.TestRoll = null;
             Camps.TestNoColony = false;
             Camps.TestRefusedTiles.Clear();
             Interception.TestNoMap = false;
-            LivingWorldMod.Stored.banditCamps = true;
+            LivingWorldMod.Stored.banditCampFrequency = 1f;
             LivingWorldMod.Stored.maxParties = x.maxParties;
             LivingWorldTuningDef t = x.tuning;
             t.banditSpawnChanceNear = x.chanceNear;
@@ -433,7 +434,10 @@ namespace LivingWorld.Testing
             Case(x, "c10", () => C10(x));
             Case(x, "c12", () => C12(x));
             Case(x, "c13", () => C13(x));
-            Log.Message($"{T}cases={cases}/{Expected} (c11 is the last check, c7 counts across the reload, c12 is traffic placement and the purse, c13 one deed per event)");
+            Case(x, "c14", () => C14(x));
+            Case(x, "c15", () => C15(x));
+            Case(x, "c16", () => C16(x));
+            Log.Message($"{T}cases={cases}/{Expected} (c11 is the last check, c7 counts across the reload, c12 is traffic placement and the purse, c13 one deed per event, c14 the toll, c15 a toll in goods and what becomes of it, c16 what is told of the toll beforehand)");
         }
 
         /// <summary>c1: spawn, pity, the first days, the caps, the budget, and what refuses a tile.</summary>
@@ -709,7 +713,7 @@ namespace LivingWorld.Testing
             }
             else SkipNote($"{T}c2: SKIP (visitors: their path does not cross the camp)");
             // The setting off: the same merchants walk through and arrive.
-            LivingWorldMod.Stored.banditCamps = false;
+            LivingWorldMod.Stored.banditCampFrequency = 0f;
             m = Merchants(x, units: 0f);
             ambushed = Camps.StatAmbushed;
             Camps.TestRoll = 0f;
@@ -717,7 +721,7 @@ namespace LivingWorld.Testing
             Expect("c2", Camps.StatAmbushed == ambushed, "a camp stopped merchants with the setting off");
             Expect("c2", !m.Destroyed && m.Tile == x.d.Settlement.Tile && m.phase == PartyPhase.Returning, $"with the setting off the merchants did not arrive (destroyed {m.Destroyed}, phase {m.phase})");
             // Setting back on: with no camp live the hook returns at once (nothing counted), and the fixed chance is the formula's.
-            LivingWorldMod.Stored.banditCamps = true;
+            LivingWorldMod.Stored.banditCampFrequency = 1f;
             WorldParty strong = Merchants(x, strength: 400f);
             Expect("c2", Mathf.Abs(Camps.RobChance(strong, camp) - Mathf.Clamp(camp.strength / (camp.strength + 400f), 0.15f, 0.9f)) < 1e-5f, "the chance is not strength over strength plus escort");
             WorldParty weak = Merchants(x, strength: 1f);
@@ -890,10 +894,13 @@ namespace LivingWorld.Testing
             Camps.LootPlan plan = Camps.PlanLoot(camp);
             Expect("c5", plan.silver == 400 && Mathf.Abs(plan.units[0] - 2f) < 1e-3f, $"the plan for a small purse: silver {plan.silver}, units {plan.units[0]}");
             float silverOnMap = x.map.listerThings.ThingsOfDef(ThingDefOf.Silver).Sum(s => s.stackCount);
-            List<Thing> placed = Camps.PlaceLoot(plan, camp.Faction, x.map, x.map.Center);
+            List<Thing> placed = Camps.MoveLootToMap(camp, x.map, x.map.Center);
             x.things.AddRange(placed);
             float after = x.map.listerThings.ThingsOfDef(ThingDefOf.Silver).Sum(s => s.stackCount);
-            Expect("c5", Mathf.Abs(after - silverOnMap - plan.silver) < 0.5f, $"silver on the map {silverOnMap} -> {after}, the plan {plan.silver}");
+            // Goods lie there in whole pieces, and the rest of their worth as silver.
+            float goodsWorth = plan.units[0] * Commodities.All[0].silverPerUnit;
+            int coins = plan.silver + Mathf.FloorToInt(goodsWorth - TributeGoods.Plan(Commodities.All[0], goodsWorth, KnowHow.Effective(camp.Faction)).madeValue + 0.001f);
+            Expect("c5", Mathf.Abs(after - silverOnMap - coins) < 0.5f, $"silver on the map {silverOnMap} -> {after}, expected {coins} (the plan {plan.silver} and what is left of goods worth {goodsWorth})");
             foreach (Thing th in placed.ToArray())
                 if (!th.Destroyed) th.Destroy();
             x.things.Clear();
@@ -921,7 +928,7 @@ namespace LivingWorld.Testing
             camp.campEngagedTick = Now;
             List<Thing> lootOnMap = Camps.MoveLootToMap(camp, x.map, x.map.Center);
             float onMap = x.map.listerThings.ThingsOfDef(ThingDefOf.Silver).Sum(s => s.stackCount) - startSilver;
-            Expect("c5", lootOnMap.Count > 0 && Mathf.Abs(onMap - 400f) < 0.5f && camp.silver < 0.5f, $"the loot moved to the map: {lootOnMap.Count} things, {onMap} silver on the map, {camp.silver} left in the ledger");
+            Expect("c5", Mathf.Abs(onMap - 400f) < 0.5f && camp.silver < 0.5f, $"the loot moved to the map: {lootOnMap.Count} things, {onMap} silver on the map, {camp.silver} left in the ledger");
             Camps.EndAttack(camp, ctx, heldPower: 20f, colonists, routed: false);
             Reclaim(lootOnMap);
             Expect("c5", Camps.StatBroken == broken + 1, $"broken {broken} -> {Camps.StatBroken}");
@@ -938,9 +945,12 @@ namespace LivingWorld.Testing
             camp.campEngagedTick = Now;
             int held = Camps.StatHeld;
             lootOnMap = Camps.MoveLootToMap(camp, x.map, x.map.Center);
-            Expect("c5", lootOnMap.Count > 0 && camp.silver < 0.5f, $"the held camp's loot did not leave its ledger: {camp.silver}");
+            Expect("c5", camp.silver < 0.5f && x.map.listerThings.ThingsOfDef(ThingDefOf.Silver).Sum(s => s.stackCount) == startSilver + 400f, $"the held camp's loot did not leave its ledger: {camp.silver}");
             ctx = new IncidentContext { id = comp.NextId(), kind = ContextKind.Raid, campPartyId = camp.ID, partyId = camp.ID, factionId = camp.Faction.loadID, generatedPower = 100f, exitedPower = 30f, exitedSilver = 50f };
+            // With nobody left on the map, the list for deeds can include a bystander on the same tile.
+            camp.tollPaid = new List<int> { colonist.thingIDNumber };
             Camps.EndAttack(camp, ctx, heldPower: 50f, colonists, routed: false);
+            Expect("c5", Tolls.HasPaid(camp, colonists), "a bystander lost their pass when the camp held");
             Expect("c5", Camps.StatHeld == held + 1 && camp.Camping && !camp.Destroyed && camp.campEngagedTick < 0 && Mathf.Abs(camp.silver - 50f) < 0.5f && Mathf.Abs(camp.strength - 80f) < 0.01f,
                 $"held {held} -> {Camps.StatHeld}, camping {camp.Camping}, silver {camp.silver} (the 50 raiders carried off, not the 400 on the map), strength {camp.strength}");
             // The second attack on a held camp finds only what its ledger holds now (the 50 carried off), never the 400 that lay on the map before.
@@ -973,6 +983,10 @@ namespace LivingWorld.Testing
             IncidentContext made = Bridge.ContextOf(lord);
             if (made == null) throw new Skip("the pirate lord got no context (Bridge.Notify_LordMade did not attribute it)");
             Expect("c5", made.campPartyId == camp.ID && made.generatedPower > 0f, $"the lord's context: camp party {made.campPartyId}, power {made.generatedPower}");
+            camp.tollPaid = new List<int> { colonist.thingIDNumber };
+            GenSpawn.Spawn(colonist, CellFinder.RandomSpawnCellForPawnNear(x.map.Center, x.map), x.map);
+            Expect("c5", !Tolls.HasPaid(camp, colonists), "a reinforcement kept their pass on entering the camp fight");
+            colonist.DeSpawn();
             broken = Camps.StatBroken;
             int returns = Bridge.StatReturns;
             raidEnded = comp.chronicle.entries.Count(e => e.defName == "LW_RaidEnded");
@@ -1333,7 +1347,7 @@ namespace LivingWorld.Testing
             x.made.Add(marching);
             marching.mission = Camps.Camp;
             marching.strength = marching.strengthPaid = 90f;
-            LivingWorldMod.Stored.banditCamps = false;
+            LivingWorldMod.Stored.banditCampFrequency = 0f;
             int released = Camps.StatReleased, called = Camps.StatCalledOff;
             Drive(live); // its own step: the dwell branch
             Expect("c6", Camps.StatReleased == released + 1 && !live.Camping && live.phase == PartyPhase.Returning && live.silver == 200f && Mathf.Abs(live.strength - 120f) < 0.01f, $"released {released} -> {Camps.StatReleased}, phase {live.phase}, silver {live.silver}, strength {live.strength}");
@@ -1342,7 +1356,7 @@ namespace LivingWorld.Testing
             float garrison = x.pirateTown.garrison;
             live.kind.Worker.ArrivedHome(live);
             Expect("c6", Mathf.Abs(x.pirateTown.garrison - garrison - 120f) < 0.01f, "the released band's strength did not come home");
-            LivingWorldMod.Stored.banditCamps = true;
+            LivingWorldMod.Stored.banditCampFrequency = 1f;
             // The setting turned off in the middle of a fight: the band is not turned back under it (the fight ends through its lord), and the survivors of a broken camp go home with what they have.
             Pawn fighter = RoadChecks.TempColonist();
             x.pawns.Add(fighter);
@@ -1352,13 +1366,13 @@ namespace LivingWorld.Testing
             fight.campEngagedTick = Now;
             var fightCtx = new IncidentContext { id = comp.NextId(), kind = ContextKind.Raid, campPartyId = fight.ID, partyId = fight.ID, factionId = x.pirate.loadID, generatedPower = 100f, createdTicks = Now };
             comp.contexts.Add(fightCtx);
-            LivingWorldMod.Stored.banditCamps = false;
+            LivingWorldMod.Stored.banditCampFrequency = 0f;
             released = Camps.StatReleased;
             Camps.Step(fight, Now + 100);
             Expect("c6", Camps.StatReleased == released && fight.Camping && fight.phase == PartyPhase.Outbound && fight.campEngagedTick >= 0, $"a camp in a fight was released by the setting going off: released {released} -> {Camps.StatReleased}, phase {fight.phase}, engaged {fight.campEngagedTick}");
             Camps.EndAttack(fight, fightCtx, heldPower: 10f, fighters, routed: true);
             Expect("c6", !fight.Destroyed && fight.phase == PartyPhase.Returning && Mathf.Abs(fight.silver - 100f) < 0.01f, $"the survivors of a camp broken with the setting off: destroyed {fight.Destroyed}, phase {fight.phase}, silver {fight.silver}");
-            LivingWorldMod.Stored.banditCamps = true;
+            LivingWorldMod.Stored.banditCampFrequency = 1f;
             // A band already walking home when its fight ends broken (turned back by something else) is not removed by the end of the camp.
             WorldParty homeBound = Camp(x, x.cross, 100f);
             homeBound.silver = 77f;
@@ -1425,9 +1439,9 @@ namespace LivingWorld.Testing
             Camps.TestNoColony = true;
             Expect("c8", RowOf(camp) == null, "a camp far from every colony has a Region row");
             Camps.TestNoColony = false;
-            LivingWorldMod.Stored.banditCamps = false;
+            LivingWorldMod.Stored.banditCampFrequency = 0f;
             Expect("c8", RowOf(camp) == null, "a Region row is listed with the setting off");
-            LivingWorldMod.Stored.banditCamps = true;
+            LivingWorldMod.Stored.banditCampFrequency = 1f;
         }
 
         private static Matter RowOf(WorldParty camp) => OpenMatters.Build(Now).Find(m => m.kind == MatterKind.BanditCamp && m.target.HasWorldObject && m.target.WorldObject == camp);
@@ -1650,10 +1664,10 @@ namespace LivingWorld.Testing
             using (SimClock.History(-GenDate.TicksPerDay))
                 Camps.DailyStep(comp);
             Expect("c10", RandState() == before && Camps.StatSpawned == spawned, "the daily step in history changed the random state or made a camp");
-            LivingWorldMod.Stored.banditCamps = false;
+            LivingWorldMod.Stored.banditCampFrequency = 0f;
             Camps.DailyStep(comp);
             Expect("c10", RandState() == before && Camps.StatSpawned == spawned, "the daily step with the setting off changed the random state or made a camp");
-            LivingWorldMod.Stored.banditCamps = true;
+            LivingWorldMod.Stored.banditCampFrequency = 1f;
             foreach (CompSettlementLife s in x.garrisons.Keys) s.garrison = 0f; // nothing with men to spare
             Camps.DailyStep(comp);
             Expect("c10", RandState() == before && Camps.StatSpawned == spawned, "the daily step with nothing eligible changed the random state or made a camp");
@@ -1693,7 +1707,7 @@ namespace LivingWorld.Testing
         private static readonly Dictionary<string, string> saved = new Dictionary<string, string>();
 
         private static string Describe(WorldParty p) =>
-            $"{p.campUntilTick}/{p.campEngagedTick}/{p.campSeenTick}/{p.campMsgTick}/{p.strength:F2}/{p.silver:F2}/{p.cargo[0]:F2}/{p.mission}/{p.phase}/{p.Tile.tileId}/{p.originId}/{p.lw_figureId}";
+            $"{p.campUntilTick}/{p.campEngagedTick}/{p.campSeenTick}/{p.campMsgTick}/{p.strength:F2}/{p.silver:F2}/{p.cargo[0]:F2}/{p.mission}/{p.phase}/{p.Tile.tileId}/{p.originId}/{p.lw_figureId}/{(p.tollPasses == null ? "none" : string.Join(",", p.tollPasses.Select(k => k.Key + ":" + k.Value)))}/{(p.tollPaid == null ? "none" : string.Join(",", p.tollPaid))}/{p.tollSilver:F2}/{p.tollCargo?[0] ?? 0f:F2}";
 
         private static int poolCalls;
         private static void CountPoolCall() => poolCalls++;
@@ -1761,6 +1775,11 @@ namespace LivingWorld.Testing
                 camp.silver = 321f;
                 camp.cargo[0] = 12f;
                 camp.campEngagedTick = Now; // a fight open
+                camp.tollPasses[987654321] = x.cross.tileId;
+                camp.tollPaid = new List<int> { 987654321 }; // who paid keeps the pass over the load
+                camp.tollSilver = 120f;
+                camp.tollCargo = new float[camp.cargo.Length];
+                camp.tollCargo[0] = 4f;
                 var ctx = new IncidentContext { id = comp.NextId(), kind = ContextKind.Raid, campPartyId = camp.ID, partyId = camp.ID, factionId = x.pirate.loadID, generatedPower = 75f };
                 comp.contexts.Add(ctx);
                 WorldParty orphan = WorldParty.Launch(LWPartyDefOf.LW_WarBand, x.pirate, x.pirateTown.Settlement, null, x.cross);

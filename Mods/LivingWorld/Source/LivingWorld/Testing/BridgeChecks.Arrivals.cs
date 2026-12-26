@@ -138,14 +138,14 @@ namespace LivingWorld.Testing
         {
             (int held, int entered, int gaveUp, int sentHome, int lost) = (ArrivalHolds.StatHeld, ArrivalHolds.StatEntered, ArrivalHolds.StatGaveUp, ArrivalHolds.StatSentHome, ArrivalHolds.StatLost);
             (int visits, int lords) = (Bridge.StatVisitsArrived, Bridge.StatVisitLords);
-            var pending = new Dictionary<int, (int originId, int tick)>(Bridge.PendingVisitOrigin);
+            var pending = new Dictionary<int, (int originId, int tick, bool exposed)>(Bridge.PendingVisitOrigin);
             bool setting = LivingWorldMod.Settings.arrivalHolds, figures = LivingWorldMod.Settings.figures;
             arrUndo.Add(() =>
             {
                 (ArrivalHolds.StatHeld, ArrivalHolds.StatEntered, ArrivalHolds.StatGaveUp, ArrivalHolds.StatSentHome, ArrivalHolds.StatLost) = (held, entered, gaveUp, sentHome, lost);
                 (Bridge.StatVisitsArrived, Bridge.StatVisitLords) = (visits, lords);
                 Bridge.PendingVisitOrigin.Clear();
-                foreach (KeyValuePair<int, (int originId, int tick)> kv in pending) Bridge.PendingVisitOrigin[kv.Key] = kv.Value;
+                foreach (KeyValuePair<int, (int originId, int tick, bool exposed)> kv in pending) Bridge.PendingVisitOrigin[kv.Key] = kv.Value;
                 LivingWorldMod.Settings.arrivalHolds = setting;
                 LivingWorldMod.Settings.figures = figures;
                 Bridge.TestFailNextTrade = false;

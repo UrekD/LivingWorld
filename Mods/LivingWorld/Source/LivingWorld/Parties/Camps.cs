@@ -40,7 +40,7 @@ namespace LivingWorld
         /// <summary>A scope seed mixed with the world's seed text, so the same day rolls differently in each game and the same in every load of one save. Reads no random number.</summary>
         internal static int Salted(int seed) => Gen.HashCombineInt(seed, GenText.StableStringHash(Find.World?.info?.seedString ?? ""));
 
-        public static bool Enabled => LivingWorldMod.Settings.banditCamps && Tuning.T != null && LWPartyDefOf.LW_WarBand != null && LWPartyDefOf.LW_Merchants != null;
+        public static bool Enabled => LivingWorldMod.Settings.BanditCampFrequency > 0f && Tuning.T != null && LWPartyDefOf.LW_WarBand != null && LWPartyDefOf.LW_Merchants != null;
 
         public static bool IsCamp(WorldParty p) => p != null && p.mission == Camp && p.kind == LWPartyDefOf.LW_WarBand;
 
@@ -145,7 +145,7 @@ namespace LivingWorld
         // ---- The daily step --------------------------------------------------------------------------------------
 
         /// <summary>
-        /// The last call of the component's daily step (game time only). Returns first in history, with the setting off or without tuning. The clock of the pity camp and of the
+        /// The last call of the component's daily step (game time only). Returns first in history, with the setting at 0 or without tuning. The clock of the pity camp and of the
         /// first days starts at the first live day this version ran on the save.
         /// </summary>
         internal static void DailyStep(LivingWorldComponent comp)
@@ -213,7 +213,6 @@ namespace LivingWorld
         {
             LivingWorldTuningDef t = Tuning.T;
             float m = LivingWorldMod.Settings.BanditCampFrequency;
-            if (m == 0f) return; // DailyStep still advances the clock, prunes traffic and checks clearing.
             int worldCap = ScaledCampCap(t.banditMaxWorld, m);
             int nearCap = ScaledCampCap(t.banditMaxCamps, m);
             if (days < NoCampDays || CountBands() >= worldCap || !PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_WarBand)) return;
@@ -509,6 +508,7 @@ namespace LivingWorld
             band.campEngagedTick = -1;
             band.campSeenTick = now;
             InvalidateLive();
+            Tolls.CampSetUp(band);
             Announce(band, now);
             AmbushAll(band);
             return false;
@@ -561,7 +561,11 @@ namespace LivingWorld
                 Release(band);
                 return;
             }
-            if (now < band.campUntilTick) return;
+            if (now < band.campUntilTick)
+            {
+                Tolls.Step(band);
+                return;
+            }
             EndDwell(band, now);
         }
 
@@ -621,6 +625,7 @@ namespace LivingWorld
                 band.campMsgTick = now;
                 StatMessages++;
                 LastMessage = "LW_Camp_Message".Translate(band.Faction.Name.Named("FACTION"), place.Named("PLACE"), Approx(band.strength).Named("STRENGTH")).Resolve();
+                if (TollWarnings.Line(band) is string toll) LastMessage += " " + toll;
                 MessageLines.Send(LastMessage, new LookTargets(band), MessageTypeDefOf.ThreatSmall);
             }
             ChronicleEventDef def = LWChronicleDefOf.LW_BanditCamp;
@@ -639,13 +644,14 @@ namespace LivingWorld
 
         internal static Color TintOf(Color faction) => Color.Lerp(faction, new Color(0.95f, 0.6f, 0.2f), 0.4f);
 
-        /// <summary>The inspect line of a camp band: what the colony saw and when, and about how many (never a tile or an exact count).</summary>
+        /// <summary>The inspect line of a camp band: what the colony saw and when, and about how many (never a tile or an exact count). A standing camp's second line says whom it stops and what that costs.</summary>
         internal static string InspectLine(WorldParty band)
         {
             string faction = band.Faction?.Name ?? "?";
             if (band.phase == PartyPhase.Returning) return "LW_Camp_InspectHome".Translate(faction.Named("FACTION"), Approx(band.strength).Named("STRENGTH")).Resolve();
             if (!band.Camping) return "LW_Camp_InspectRoaming".Translate(faction.Named("FACTION"), Approx(band.strength).Named("STRENGTH")).Resolve();
-            return "LW_Camp_Inspect".Translate(Place(band.Tile).Named("PLACE"), DateOf(band.campSeenTick).Named("DATE"), Approx(band.strength).Named("STRENGTH")).Resolve();
+            string seen = "LW_Camp_Inspect".Translate(Place(band.Tile).Named("PLACE"), DateOf(band.campSeenTick).Named("DATE"), Approx(band.strength).Named("STRENGTH")).Resolve();
+            return TollWarnings.DrawnLine(band) is string toll ? seen + "\n" + toll : seen;
         }
 
         /// <summary>The date of a game tick as the rest of the mod shows one ("5th of Aprimay, 5500").</summary>
@@ -990,6 +996,8 @@ namespace LivingWorld
                 p.silver += camp.silver; // the camp's purse and goods go home with the town's band
                 for (int i = 0; i < camp.cargo.Length && i < p.cargo.Length; i++) p.cargo[i] += camp.cargo[i];
                 camp.silver = 0f;
+                camp.tollSilver = 0f;
+                camp.tollCargo = null;
                 Array.Clear(camp.cargo, 0, camp.cargo.Length);
                 WriteBrokenChronicle(camp, p.Faction, involvesPlayer: false);
                 EndCamp(camp);
@@ -1104,7 +1112,13 @@ namespace LivingWorld
                 MessageLines.Send(why, MessageTypeDefOf.RejectInput, historical: false);
                 return false;
             }
-            if (Interception.Encounter(band, caravan, null, camp: true)) return true;
+            var attackers = new List<Pawn>(caravan.PawnsListForReading); // the caravan can be gone once the map is made
+            if (Interception.Encounter(band, caravan, null, camp: true))
+            {
+                band.tollPasses?.Remove(caravan.ID);
+                Tolls.EndPasses(band, attackers);
+                return true;
+            }
             if (Testing.AutoTest.Active) LWLog.Message($"[camps] attack on {band.Label}: no group could be made to meet the caravan");
             MessageLines.Send("LW_Camp_NoBattle".Translate(Place(band.Tile).Named("PLACE")), MessageTypeDefOf.RejectInput, historical: false);
             return false;
@@ -1116,30 +1130,39 @@ namespace LivingWorld
         internal static void Notify_AttackMapMade(WorldParty band, Map map, List<Pawn> enemies, Caravan caravan, int strength)
         {
             Pawn near = enemies.FirstOrDefault(e => e.Spawned);
-            List<Thing> placed = MoveLootToMap(band, map, near?.Position ?? map.Center);
+            MoveLootToMap(band, map, near?.Position ?? map.Center);
             Faction f = band.Faction;
             Find.LetterStack.ReceiveLetter("LW_Camp_AttackLabel".Translate(), "LW_Camp_AttackText".Translate(caravan.Label.Named("CARAVAN"), f.Name.Named("FACTION"), Place(band.Tile).Named("PLACE"),
                 Approx(strength).Named("STRENGTH"), Approx(Sieges.BrokenLine(strength)).Named("LINE")), LetterDefOf.ThreatBig, enemies, f);
         }
 
-        /// <summary>
-        /// A camp's loot exists once: on the map or in the band's ledger. When the fight's map is made the planned loot leaves the ledger and lies on the map; what the colony does not take is lost to the camp (a hold
-        /// keeps no loot, so a second attack finds none of it again), and what raiders carried off the map is credited back by <see cref="EndAttack"/>.
-        /// </summary>
+        /// <summary>Debit only what reached the map, including merges. Return only newly spawned stacks so cleanup never destroys a stack that was already there.</summary>
         internal static List<Thing> MoveLootToMap(WorldParty band, Map map, IntVec3 near)
         {
-            LootPlan plan = PlanLoot(band);
-            List<Thing> placed = plan.Any ? PlaceLoot(plan, band.Faction, map, near) : new List<Thing>();
-            if (placed.Count > 0)
+            var placed = new List<Thing>();
+            int Place(Thing t)
             {
-                band.silver = Mathf.Max(0f, band.silver - plan.silver);
-                for (int i = 0; i < band.cargo.Length && i < plan.units.Length; i++) band.cargo[i] = Mathf.Max(0f, band.cargo[i] - plan.units[i]);
+                int count = 0;
+                GenPlace.TryPlaceThing(t, near, map, ThingPlaceMode.Near, (_, n) => count += n);
+                if (t.Spawned) placed.Add(t);
+                else if (!t.Destroyed && t.stackCount > 0 && t.holdingOwner == null) t.Destroy();
+                return count;
             }
-            if (Testing.AutoTest.Active) LWLog.Message($"[camps] attack on {band.Label}: {placed.Count} loot things on the map ({plan.value:F0} in value), {band.silver:F0} silver and {band.cargo.Sum():F0} goods left in the ledger");
+            LootPlan plan = PlanLoot(band);
+            if (!plan.Any) return placed;
+            LootPlan moved = PlaceLoot(plan, band.Faction, Place);
+            band.silver = Mathf.Max(0f, band.silver - moved.silver);
+            band.tollSilver = Mathf.Max(0f, band.tollSilver - moved.silver);
+            for (int i = 0; i < band.cargo.Length; i++)
+            {
+                band.cargo[i] = Mathf.Max(0f, band.cargo[i] - moved.units[i]);
+                if (band.tollCargo != null) band.tollCargo[i] = Mathf.Max(0f, band.tollCargo[i] - moved.units[i]);
+            }
+            if (Testing.AutoTest.Active) LWLog.Message($"[camps] attack on {band.Label}: {moved.value:F0} in loot on the map, {band.silver:F0} silver and {band.cargo.Sum():F0} goods left in the ledger");
             return placed;
         }
 
-        /// <summary>What lies on the map of an attack: the band's silver and goods, scaled down to <see cref="LivingWorldTuningDef.banditLootMax"/> when they are worth more. Pure: the ledger changes in <see cref="MoveLootToMap"/>.</summary>
+        /// <summary>The tolls in full, plus the band's other loot up to <see cref="LivingWorldTuningDef.banditLootMax"/>. The ledger changes in <see cref="MoveLootToMap"/>.</summary>
         internal struct LootPlan
         {
             internal int silver;
@@ -1150,41 +1173,67 @@ namespace LivingWorld
 
         internal static LootPlan PlanLoot(WorldParty band)
         {
-            float worth = band.CargoValue;
-            float scale = worth <= 0f ? 0f : Mathf.Min(1f, Tuning.T.banditLootMax / worth);
-            var plan = new LootPlan { silver = Mathf.FloorToInt(band.silver * scale), units = new float[band.cargo.Length] };
+            float other = band.silver - band.tollSilver;
+            for (int i = 0; i < band.cargo.Length && i < Commodities.Count; i++)
+                other += (band.cargo[i] - (band.tollCargo?[i] ?? 0f)) * Commodities.All[i].silverPerUnit;
+            float scale = other <= Tuning.T.banditLootMax ? 1f : Tuning.T.banditLootMax / other;
+            float Share(float total, float paid) => paid + (total - paid) * scale;
+            var plan = new LootPlan { silver = Mathf.FloorToInt(Share(band.silver, band.tollSilver)), units = new float[band.cargo.Length] };
             plan.value = plan.silver;
             for (int i = 0; i < band.cargo.Length && i < Commodities.Count; i++)
             {
-                plan.units[i] = band.cargo[i] * scale;
+                plan.units[i] = Share(band.cargo[i], band.tollCargo?[i] ?? 0f);
                 plan.value += plan.units[i] * Commodities.All[i].silverPerUnit;
             }
             return plan;
         }
 
-        /// <summary>Puts the plan's silver and goods (the existing cargo-to-things path of tribute goods, at the band's faction's tech) on the map near the cell; returns what stands there.</summary>
-        internal static List<Thing> PlaceLoot(LootPlan plan, Faction faction, Map map, IntVec3 near)
+        /// <summary>
+        /// The plan's silver and goods as things (the existing cargo-to-things path of tribute goods, at the band's faction's tech). Goods come in whole pieces: what is left of their worth lies there as
+        /// silver, so nothing the colony paid is lost when it wins it back.
+        /// </summary>
+        internal static LootPlan PlaceLoot(LootPlan plan, Faction faction, Func<Thing, int> place)
         {
-            var things = new List<Thing>();
-            for (int left = plan.silver; left > 0;)
-            {
-                Thing coins = ThingMaker.MakeThing(ThingDefOf.Silver);
-                coins.stackCount = Mathf.Min(left, coins.def.stackLimit);
-                left -= coins.stackCount;
-                things.Add(coins);
-            }
+            var moved = new LootPlan { units = new float[plan.units.Length] };
+            var change = new float[plan.units.Length];
+            float rest = 0f;
             TechLevel tech = faction != null ? KnowHow.Effective(faction) : TechLevel.Industrial;
             foreach (CommodityDef c in Commodities.All)
             {
                 if (c.index >= plan.units.Length || plan.units[c.index] <= 0.0001f) continue;
-                TributeGoods.GoodsPlan goods = TributeGoods.Plan(c, plan.units[c.index] * c.silverPerUnit, tech);
-                if (goods.Any) things.AddRange(TributeGoods.Make(goods));
+                float worth = plan.units[c.index] * c.silverPerUnit;
+                TributeGoods.GoodsPlan goods = TributeGoods.Plan(c, worth, tech);
+                if (goods.Any)
+                {
+                    int count = 0;
+                    foreach (Thing t in TributeGoods.Make(goods)) count += place(t);
+                    float value = count * (goods.madeValue / goods.count);
+                    moved.units[c.index] = value / c.silverPerUnit;
+                    moved.value += value;
+                }
+                change[c.index] = Mathf.Max(0f, worth - goods.madeValue);
+                rest += change[c.index];
             }
-            var placed = new List<Thing>();
-            foreach (Thing t in things)
-                if (GenPlace.TryPlaceThing(t, near, map, ThingPlaceMode.Near) && t.Spawned) placed.Add(t);
-                else if (!t.Spawned && !t.Destroyed && t.stackCount > 0 && t.holdingOwner == null) t.Destroy(); // joined a stack (gone) or had no room (not kept)
-            return placed;
+            int silver = 0;
+            for (int left = plan.silver + Mathf.FloorToInt(rest + 0.001f); left > 0;)
+            {
+                Thing coins = ThingMaker.MakeThing(ThingDefOf.Silver);
+                coins.stackCount = Mathf.Min(left, coins.def.stackLimit);
+                left -= coins.stackCount;
+                silver += place(coins);
+            }
+            moved.value += silver;
+            moved.silver = Mathf.Min(plan.silver, silver);
+            // Silver beyond the purse came from fractions of goods. Charge those fractions only as far as the coins fit.
+            float extra = silver - moved.silver;
+            for (int i = 0; i < change.Length && extra > 0f; i++)
+            {
+                if (change[i] <= 0f) continue;
+                float used = Mathf.Min(extra, change[i]);
+                moved.units[i] += used / Commodities.All[i].silverPerUnit;
+                extra -= used;
+            }
+            return moved;
         }
 
         /// <summary>The attack's lord is gone (called from <see cref="Bridge.Notify_LordRemoved"/>, once: the context is removed first).</summary>
@@ -1280,12 +1329,13 @@ namespace LivingWorld
             candidates.Clear();
             townBuffer.Clear();
             trafficSeen.Clear();
+            Tolls.ResetStatics();
         }
 
         public static void Notify_PreparedForRemoval(LivingWorldComponent comp) => ResetStatics();
 
         /// <summary>The daily metrics line (the tuning acceptance run reads it).</summary>
         public static string MetricsLine() =>
-            $"camps live={Live} near={CountNear()} bands={CountBands()} spawned={StatSpawned} pity={StatPity} ambushed={StatAmbushed} robbed={StatRobbed} escaped={StatEscaped} cleared={StatClearedByNpc} robbedVisitors={StatRobbedVisitors} robberyMsgs={StatRobberyMessages} msgs={StatMessages} pursed={StatPursed} trafficTiles={trafficSeen.Count} trafficPicks={StatTrafficPicks}";
+            $"camps live={Live} near={CountNear()} bands={CountBands()} spawned={StatSpawned} pity={StatPity} ambushed={StatAmbushed} robbed={StatRobbed} escaped={StatEscaped} cleared={StatClearedByNpc} robbedVisitors={StatRobbedVisitors} robberyMsgs={StatRobberyMessages} msgs={StatMessages} pursed={StatPursed} trafficTiles={trafficSeen.Count} trafficPicks={StatTrafficPicks} {Tolls.Metrics()}";
     }
 }

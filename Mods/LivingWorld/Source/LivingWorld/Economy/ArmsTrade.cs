@@ -16,7 +16,7 @@ namespace LivingWorld
         private static readonly List<string> tipNames = new List<string>();
 
         /// <summary>The counted value of one deal, in silver: weapons bought back in the same deal net out, medicine counts at its weight; other goods nothing.</summary>
-        internal static float CountedValue(List<(CommodityDef c, float sold, float bought)> moves)
+        internal static float CountedValue(List<(CommodityDef c, float sold, float bought)> moves, float reserved = 0f)
         {
             float soldW = 0f, boughtW = 0f, soldM = 0f, boughtM = 0f;
             foreach ((CommodityDef c, float sold, float bought) in moves)
@@ -32,7 +32,7 @@ namespace LivingWorld
                     boughtM += bought;
                 }
             }
-            return Mathf.Max(0f, soldW - boughtW) + Tuning.T.armsMedicineWeight * Mathf.Max(0f, soldM - boughtM);
+            return Mathf.Max(0f, soldW - boughtW) + Tuning.T.armsMedicineWeight * Mathf.Max(0f, soldM - boughtM - reserved);
         }
 
         /// <summary>
@@ -166,13 +166,13 @@ namespace LivingWorld
         /// A finished deal (or gift) with a trader of <paramref name="origin"/>'s market. Counts only at war: supply on the town,
         /// the wars' ledgers, grudge and goodwill with the buyer's enemies, and the chronicle.
         /// </summary>
-        public static void Notify_Deal(CompSettlementLife origin, Faction traderFaction, List<(CommodityDef, float, float)> moves, Pawn negotiator)
+        public static void Notify_Deal(CompSettlementLife origin, Faction traderFaction, List<(CommodityDef, float, float)> moves, Pawn negotiator, float reserved = 0f)
         {
             if (!LivingWorldMod.Settings.armsTrade || SimClock.InHistory || origin == null || !origin.Active) return;
             Faction buyer = Buyer(origin, traderFaction);
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (buyer == null || comp == null) return;
-            float w = CountedValue(moves);
+            float w = CountedValue(moves, reserved);
             if (w < Tuning.T.armsMinValue) return;
             // Call-local lists: a goodwill callback (a hostility flip) can end contracts or change relations while they are walked.
             var wars = new List<War>();
@@ -310,6 +310,11 @@ namespace LivingWorld
             Faction buyer = Buyer(origin, traderFaction);
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (buyer == null || comp == null) return null;
+            if (c == LWDefOf.LW_Medicine && Sickness.Sick(origin))
+            {
+                float medicine = DrugTrade.Medicine(TradeSession.deal?.AllTradeables);
+                if (medicine <= Sickness.ReserveValue(origin, medicine)) return null;
+            }
             QualifyingWars(comp, buyer, tipWars);
             if (tipWars.Count == 0) return null;
             string town = origin.Settlement.Label;

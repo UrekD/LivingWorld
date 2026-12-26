@@ -125,11 +125,15 @@ public partial class Dialog_Diplomacy
             string text = row.Distance is float distance
                 ? "LW_Towns_Row".Translate(row.Label.Named("TOWN"), Mathf.RoundToInt(distance).Named("DISTANCE")).Resolve() : row.Label;
             var pin = new Rect(width - TownPinSize, y + (TownRowHeight - TownPinSize) / 2f, TownPinSize, TownPinSize);
-            if (CanPinTown(stack, snapshot, row))
-                FollowButton.Draw(pin, FollowKind.Town, row.Id, row.Label, doMouseoverSound: false);
+            var name = new Rect(0f, y, pin.xMin - gap, TownRowHeight);
             Text.Anchor = TextAnchor.MiddleLeft;
-            Widgets.Label(new Rect(0f, y, pin.xMin - gap, TownRowHeight), text);
+            Widgets.Label(name, text);
             Text.Anchor = TextAnchor.UpperLeft;
+            if (CanPinTown(stack, snapshot, row))
+            {
+                FollowButton.Draw(pin, FollowKind.Town, row.Id, row.Label, doMouseoverSound: false);
+                TownLink.Over(name, text, row.Town);
+            }
             y += TownRowHeight;
         }
         if (tail != null) Widgets.Label(new Rect(0f, y, width, tailHeight - gap), tail);

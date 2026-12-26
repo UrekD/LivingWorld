@@ -39,11 +39,11 @@
   <LW_Settings_FriendsInside>Friends inside the walls</LW_Settings_FriendsInside>
   <LW_Settings_FriendsInsideDesc>Captives you set free who live in a hostile town keep part of its defence away from the gate when you attack it ({0} weaker for each, at most {1}), and send word when its map is made. Needs Town maps. Colonists with family or a home in a town you attack take it hard, and harder if their family dies when the colony destroys it.</LW_Settings_FriendsInsideDesc>
   <LW_Settings_Hostages>Hostages</LW_Settings_Hostages>
-  <LW_Settings_HostagesDesc>A warlord, ruler or ruler's close kin held in your cells keeps their town's war bands away: they come from its other towns instead (never fewer raids). While at war with you, their people renew the ransom offer, offer peace for their return, and in time come to free them. One hostage per faction counts.</LW_Settings_HostagesDesc>
+  <LW_Settings_HostagesDesc>A warlord, ruler or ruler's close kin held in your cells keeps their town's war bands away: they come from its other towns instead (never fewer raids). While at war with you, their people renew the ransom offer, offer peace for their return, and in time come to free them (not when "Danger from the world" is as vanilla). One hostage per faction counts.</LW_Settings_HostagesDesc>
   <LW_Settings_Abroad>Colonists abroad</LW_Settings_Abroad>
   <LW_Settings_AbroadDesc>Send a colonist to teach at a friendly town that knows less than your colony (goodwill and a better name there) or to learn at one that knows more (skill). A colonist whose home town is attacked may ask to go and defend it.</LW_Settings_AbroadDesc>
   <LW_Settings_Bounties>Bounties</LW_Settings_Bounties>
-  <LW_Settings_BountiesDesc>A faction at war may put a price on a named warlord of its enemy who threatens you: kill them, or take them alive and hand them over, and it pays. A town's warlord rides out with one of its war bands at a time, and the band shows who leads it.</LW_Settings_BountiesDesc>
+  <LW_Settings_BountiesDesc>A faction at war may put a price on a named warlord of its enemy who threatens you: kill them, or take them alive and hand them over, and it pays. A town's warlord rides out with one of its war bands at a time, and the band shows who leads it. No price is offered in your first 15 days.</LW_Settings_BountiesDesc>
   <LW_Settings_WarDead>Return the war dead</LW_Settings_WarDead>
   <LW_Settings_WarDeadDesc>When someone of another faction you know by name dies and leaves a body, their people may ask you to bring it home. Take your own caravan, ask kin at peace, or hire a visiting trader (needs "Parties on the world map"). They remember the return and may offer goodwill when the death was outside your responsibility. A raid to avenge them can be called off before it sets out, and an oath sworn for them may be laid down. Mourners for your own dead only come with this on.</LW_Settings_WarDeadDesc>
   <LW_Settings_Dlc>Expansions</LW_Settings_Dlc>
@@ -55,7 +55,7 @@
   <LW_Settings_Roads>Roads</LW_Settings_Roads>
   <LW_Settings_RoadsDesc>Towns that trade a lot build roads between them (neglected roads can decay if builders or endpoints disappear or turn hostile), and your caravans can build roads. A road joins your colony to the towns along it: their merchants and visitors come more often and think better of you. Built roads stay when this is switched off.</LW_Settings_RoadsDesc>
   <LW_Settings_RoadContracts>Road contracts</LW_Settings_RoadContracts>
-  <LW_Settings_RoadContractsDesc>Towns near your colony that trade a lot but cannot build a road may offer your colony silver to build it for them (needs Roads and the economy). At most one offer is open at a time, and offers come at most once a month.</LW_Settings_RoadContractsDesc>
+  <LW_Settings_RoadContractsDesc>Towns near your colony that trade a lot but cannot build a road may offer your colony silver to build it for them (needs Roads and the economy). At most one offer is open at a time, and offers come at most once a month, none in your first 15 days.</LW_Settings_RoadContractsDesc>
   <LW_Settings_Presentation>News</LW_Settings_Presentation>
   <LW_Settings_Letters>World news letters</LW_Settings_Letters>
   <LW_LetterPolicy_Off>off (chronicle only)</LW_LetterPolicy_Off>
@@ -119,6 +119,10 @@
   <LW_Overlay_NeedsEconomy>Needs settlement economies — see Settings: Settlement economies</LW_Overlay_NeedsEconomy>
   <LW_Overlay_Prepared>This save is prepared for removing the mod</LW_Overlay_Prepared>
   <LW_Settings_Scale>Scale</LW_Settings_Scale>
+  <LW_Settings_Danger>Danger from the world</LW_Settings_Danger>
+  <LW_Settings_DangerDesc>What the world adds to the storyteller's raids.\n\nStandard: peoples send raids of their own, for a warlord you killed, a town you destroyed or took, a hostage who died, tribute you refused, a feud, or to free a hostage. Strong neighbours demand tribute. Raiders whose people have learned new ages may carry better weapons, a dread warlord brings more fighters, and raiders whose ruler swore revenge flee later.\n\nAs vanilla: none of this. The storyteller's raids still come from real towns, and raids already on the road still arrive. War bands can still meet your caravans on the road.</LW_Settings_DangerDesc>
+  <LW_WorldDanger_AsVanilla>as vanilla</LW_WorldDanger_AsVanilla>
+  <LW_WorldDanger_Standard>standard</LW_WorldDanger_Standard>
   <LW_Settings_HistoryYears>History before landing: {0} years</LW_Settings_HistoryYears>
   <LW_Settings_HistoryYearsDesc>When a new game starts, the world lives through this many years first, so it already has wars, ruins and legends. Choose 0 to skip history. Large worlds and long histories take longer to generate. Over the years rulers die, peoples fall and rise, and ages come and go.</LW_Settings_HistoryYearsDesc>
   <LW_Settings_HistoryYearsDev>Exact years, 0–{0}. Long histories can take several minutes.</LW_Settings_HistoryYearsDev>
@@ -446,6 +450,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_People_Status_Retired>retired</LW_People_Status_Retired>
   <LW_Career_PrinceSilver>{PAWN_nameDef}, merchant prince of {HOME}, brings a heavy purse: {SILVER} more silver to trade with.</LW_Career_PrinceSilver>
   <LW_FigureRole_Freed>freed captive from {0}</LW_FigureRole_Freed>
+  <LW_FigureRole_FormerColonist>once of your colony, now in {0}</LW_FigureRole_FormerColonist>
   <LW_FigureRole_Kin>a colonist's family, in {0}</LW_FigureRole_Kin>
   <LW_FigureRole_Heir>heir of House {0}</LW_FigureRole_Heir>
   <LW_FigureRole_HeirRetired>once heir of House {0}</LW_FigureRole_HeirRetired>
@@ -519,7 +524,6 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_People_Status_Captured>your prisoner</LW_People_Status_Captured>
   <LW_People_Status_Joined>joined you</LW_People_Status_Joined>
   <LW_People_Status_Gone>taken away</LW_People_Status_Gone>
-  <LW_VisitorsOnTheWay>Travellers from {ORIGIN} ({FACTION}) are on their way to visit {COLONY}. They will arrive in about {ETA}.</LW_VisitorsOnTheWay>
   <LW_Fame_Line>Your name in {TOWN}: {FAME}.</LW_Fame_Line>
   <LW_Fame_Good> There you pay {PCT} less and get {PCT} more for market goods (before scarcity and fairs).</LW_Fame_Good>
   <LW_Fame_Bad> There you pay {PCT} more and get {PCT} less for market goods (before scarcity and fairs).</LW_Fame_Bad>
@@ -568,7 +572,16 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_TradeWithPartyDesc>These merchants are on the road. They will wait a few hours for you to trade.</LW_TradeWithPartyDesc>
   <LW_Inspect_Occupied>Occupied: its people still feel they belong to {0}</LW_Inspect_Occupied>
   <LW_Grudge_DestroyedTown>destroyed our town {0}</LW_Grudge_DestroyedTown>
-  <LW_NewsFromVisitors>Travellers from {0} bring news:</LW_NewsFromVisitors>
+  <!-- When a raid is over. {LOST} and {NOW} are garrison, as on the town's tab; {TIME} "6 days". -->
+  <LW_RaidCost>The raid cost {ORIGIN} {LOST} of its garrison. It stands at {NOW} now, and the town is weaker for about {TIME}.</LW_RaidCost>
+  <LW_RaidCost_NoWeaker>The raid cost {ORIGIN} {LOST} of its garrison. It stands at {NOW} now, as many as the town needs.</LW_RaidCost_NoWeaker>
+  <!-- Said by a visitor on arrival, once for each deed: {TELLER} the visitor, {HOME} their town, {GOOD} "medicine". -->
+  <LW_Thanks_Siege>{TELLER} from {HOME}: "You broke the siege of our town. Thank you."</LW_Thanks_Siege>
+  <LW_Thanks_Goods>{TELLER} from {HOME}: "You sent us {GOOD} when we asked for help. Thank you."</LW_Thanks_Goods>
+  <LW_Thanks_Help>{TELLER} from {HOME}: "You helped us when we asked. Thank you."</LW_Thanks_Help>
+  <LW_Thanks_Freed>{TELLER} from {HOME}: "You held one of ours and let them go home. Thank you."</LW_Thanks_Freed>
+  <LW_Thanks_Dead>{TELLER} from {HOME}: "You brought our dead home. Thank you."</LW_Thanks_Dead>
+  <LW_Thanks_Road>{TELLER} from {HOME}: "You built us a road. Thank you."</LW_Thanks_Road>
   <LW_TravellerReturns>{PAWN_nameDef} from {HOME} has come to visit again (visit {VISITS}).</LW_TravellerReturns>
   <LW_Tab_SettlementLife>Living world</LW_Tab_SettlementLife>
   <LW_Tab_Garrison>Garrison {0}, unrest {1}</LW_Tab_Garrison>
@@ -746,6 +759,8 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Ruler_TheColony>your colony</LW_Ruler_TheColony>
   <LW_Ruler_House>of House {0} ({1} of the line)</LW_Ruler_House>
   <LW_Ruler_HouseFounder>founder of House {0}</LW_Ruler_HouseFounder>
+  <!-- After the name and house of a ruler who lived with the colony as an heir. -->
+  <LW_Ruler_Raised>was raised with you</LW_Ruler_Raised>
   <LW_Ruler_Line>{TITLE}: {NAME} — {TRAITS}; wants to {GOAL}</LW_Ruler_Line>
   <LW_WarCause_Usurper>House {0}'s claim against the usurping House {1}</LW_WarCause_Usurper>
   <LW_WarCause_Succession>a contested succession</LW_WarCause_Succession>
@@ -940,21 +955,29 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Fame_Short>your name in {TOWN}: {FAME}</LW_Fame_Short>
   <LW_Fame_ShortGood> (market prices {PCT} better)</LW_Fame_ShortGood>
   <LW_Fame_ShortBad> (market prices {PCT} worse)</LW_Fame_ShortBad>
+  <!-- After "From (town)" on a colonist or prisoner -->
+  <LW_Inspect_Home_Fallen>the town is no more</LW_Inspect_Home_Fallen>
+  <LW_Inspect_Home_Held>held by {0} now</LW_Inspect_Home_Held>
+  <LW_Inspect_Home_Plague>plague at home</LW_Inspect_Home_Plague>
   <LW_Inspect_Figure>{0}, visit {1}</LW_Inspect_Figure>
   <LW_Inspect_Traded>traded {0} silver with you</LW_Inspect_Traded>
   <LW_Inspect_Knows>Knows: {0}</LW_Inspect_Knows>
+  <LW_Inspect_KnowsMore>{0} and {1} more</LW_Inspect_KnowsMore>
   <LW_Inspect_Order>Wants to buy {0} {1} from you for {3} silver (due in {2})</LW_Inspect_Order>
   <LW_Inspect_Purchase>Bringing your order from {HOME}: {COUNT} {THING} for {SILVER} silver (lapses in {LEFT})</LW_Inspect_Purchase>
   <LW_Inspect_TownPurchase>Set aside for your order with {NAME}: {COUNT} {THING}</LW_Inspect_TownPurchase>
   <LW_Inspect_Ruler>Ruler: {0}; wants to {1}</LW_Inspect_Ruler>
   <LW_Inspect_Story_Sacked>home was sacked</LW_Inspect_Story_Sacked>
   <LW_Inspect_Story_Starving>hunger at home</LW_Inspect_Story_Starving>
-  <LW_Inspect_Story_War>their people are at war</LW_Inspect_Story_War>
+  <LW_Inspect_Story_War>war at home</LW_Inspect_Story_War>
+  <LW_Inspect_Story_PeopleAtWar>their people are at war</LW_Inspect_Story_PeopleAtWar>
   <LW_Inspect_Story_Fair>fair at home</LW_Inspect_Story_Fair>
   <LW_Inspect_Story_Thriving>home is thriving</LW_Inspect_Story_Thriving>
   <LW_Inspect_Story_KinReleased>you freed one of theirs</LW_Inspect_Story_KinReleased>
   <LW_Inspect_Story_KinExecuted>one of theirs died your prisoner</LW_Inspect_Story_KinExecuted>
+  <LW_Inspect_Story_KinCastOut>you cast out one of theirs</LW_Inspect_Story_KinCastOut>
   <LW_Inspect_Story_ColonyRaided>you raided their town</LW_Inspect_Story_ColonyRaided>
+  <LW_Inspect_Story_ColonyHelped>you helped their town</LW_Inspect_Story_ColonyHelped>
   <LW_Inspect_Story_Hooked>home town on drugs</LW_Inspect_Story_Hooked>
   <LW_Tab_Legends>Legends</LW_Tab_Legends>
   <LW_Legends_Renown>{0}: {2} (renown {1})</LW_Legends_Renown>
@@ -1343,7 +1366,6 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Tributary_RevoltedLabel>{0} has risen</LW_Tributary_RevoltedLabel>
   <LW_Tributary_RevoltedText>The people of {TOWN}, the free town you held, have risen against you. {FACTION} will not answer to your colony any more, and is hostile to it now.</LW_Tributary_RevoltedText>
   <LW_Grudge_TributaryRevolt>rose against the colony that held {0}</LW_Grudge_TributaryRevolt>
-  <LW_Tribute_Arrived>Tribute from {0} has come: {1}.</LW_Tribute_Arrived>
   <LW_Tribute_Silver>{0} silver</LW_Tribute_Silver>
   <LW_Tribute_SilverAndGoods>{0} silver and {1}</LW_Tribute_SilverAndGoods>
   <LW_Tribute_Short>{0} could not pay what was asked of it: its treasury ran short.</LW_Tribute_Short>
@@ -1457,7 +1479,14 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Conflict_RimPacts>RimPacts: a second world simulation. It runs its own world wars, conquests and vassals, and its treaties and ceasefires stop raids and war bands.</LW_Conflict_RimPacts>
   <LW_Conflict_Worker>{MOD} replaced the {DEF} incident: those arrivals don't travel the world.</LW_Conflict_Worker>
   <LW_FirstRun_LetterLabel>Your world is running</LW_FirstRun_LetterLabel>
-  <LW_FirstRun_LetterText>Your colony has landed in a living world.\n\nMerchants and war bands are real groups travelling the map: they trade, raid and conquer whether you watch them or not. The Chronicle (the book button on the bottom bar) records what happens across the world, and the world map's overlay menu shows factions, trade and war at a glance.\n\nMost of this needs nothing from you. Now and then someone asks for help or demands silver. Those letters wait only a few days, and sometimes giving no answer has a price.</LW_FirstRun_LetterText>
+  <LW_FirstRun_LetterText>Your colony has landed in a living world.{NEAR}\n\nMerchants and war bands are real groups travelling the map: they trade, raid and conquer whether you watch them or not. The Chronicle (the book button on the bottom bar) records what happens across the world, and the world map's overlay menu shows factions, trade and war at a glance.\n\nMost of this needs nothing from you. Now and then someone asks for help or demands silver. Those letters wait only a few days, and sometimes giving no answer has a price.</LW_FirstRun_LetterText>
+  <LW_FirstRun_Near>\n\nThe towns nearest to you:</LW_FirstRun_Near>
+  <LW_FirstRun_Town>\n  - {TOWN}, {DISTANCE} away. Its people, {FACTION}, are {STANDING}.</LW_FirstRun_Town>
+  <LW_FirstRun_Tiles>{0} tiles</LW_FirstRun_Tiles>
+  <LW_FirstRun_Tiles_One>{0} tile</LW_FirstRun_Tiles_One>
+  <LW_FirstRun_Enemies>your enemies</LW_FirstRun_Enemies>
+  <LW_FirstRun_Friends>your friends</LW_FirstRun_Friends>
+  <LW_FirstRun_Neither>neither friends nor enemies</LW_FirstRun_Neither>
   <LW_FirstRun_OpenChronicle>Open the Chronicle</LW_FirstRun_OpenChronicle>
   <LW_FirstRun_OpenWorldMap>Open the world map</LW_FirstRun_OpenWorldMap>
   <LW_Settings_RuntimeCompat>Record runtime compatibility diagnostics</LW_Settings_RuntimeCompat>

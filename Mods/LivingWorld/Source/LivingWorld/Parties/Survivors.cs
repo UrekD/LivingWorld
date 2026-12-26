@@ -60,7 +60,7 @@ namespace LivingWorld
         }
 
         internal static void Notify_SettlementFell(Settlement town, Faction attacker, Faction people, bool razed,
-            IEnumerable<int> knownIds = null)
+            IEnumerable<int> knownIds = null, bool silent = false)
         {
             LastLaunchSucceeded = false;
             WorldParty party = null;
@@ -69,8 +69,8 @@ namespace LivingWorld
             {
                 if (SimClock.InHistory || LivingWorldMod.PreparingForRemoval || Current.ProgramState != ProgramState.Playing) return;
                 LivingWorldComponent comp = LivingWorldComponent.Instance;
-                if (comp == null || comp.preparedForRemoval || !Enabled || town == null || attacker == null || people == null
-                    || attacker.IsPlayer || people.IsPlayer || !town.Tile.Valid) return;
+                if (comp == null || comp.preparedForRemoval || !Enabled || town == null || !silent && attacker == null || people == null
+                    || attacker?.IsPlayer == true || people.IsPlayer || !town.Tile.Valid) return;
                 if (LWPartyDefOf.LW_Survivors == null || LWChronicleDefOf.LW_SurvivorsSent == null || LWArrivalDefOf.LW_ArrivalHold == null) return;
                 Map home = Neighbourhood.Home;
                 if (home?.Parent is not Settlement colony || colony.Faction?.IsPlayer != true || !home.Tile.Valid) return;
@@ -94,8 +94,10 @@ namespace LivingWorld
                 }
                 ChronicleEventDef def = LWChronicleDefOf.LW_SurvivorsSent;
                 string fall = (razed ? "LW_Survivors_Razed" : "LW_Survivors_Captured").Translate().Resolve();
-                string text = def.text.Formatted(attacker.Name.Named("ATTACKER"), fall.Named("FALL"), town.Label.Named("TOWN"),
-                    (known.Count + others.Count).Named("COUNT")).Resolve();
+                string text = silent
+                    ? "LW_Silent_Survivors".Translate(town.Label.Named("TOWN"), selected.Count.Named("COUNT")).Resolve()
+                    : def.text.Formatted(attacker.Name.Named("ATTACKER"), fall.Named("FALL"), town.Label.Named("TOWN"),
+                        selected.Count.Named("COUNT")).Resolve();
                 ChronicleEntry entry = comp.chronicle.Record(def, text, attacker, people, town, town.Tile, true, true, -1);
                 if (entry == null)
                 {
@@ -106,6 +108,7 @@ namespace LivingWorld
                 foreach (Figure f in known)
                 {
                     // The kin rule has already moved a parent on: until the journey ends, they are of the fallen town.
+                    f.waitingFrom = PlanetTile.Invalid;
                     f.homeId = town.ID;
                     f.homeName = town.Label;
                 }
@@ -314,20 +317,60 @@ namespace LivingWorld
             }
             if (now < p.holdCheckTick) return;
             p.holdCheckTick = now + ArrivalHolds.CheckTicks;
+            if (e.factionA < 0)
+            {
+                if (p.contextId < 0)
+                {
+                    AskAtDoor(p, e);
+                    p.contextId = LivingWorldComponent.Instance.NextId();
+                }
+                return;
+            }
+            RefreshDoorLetter(p, e, Barrier(p, map));
+        }
+
+        private static string Barrier(WorldParty p, Map map)
+        {
             Faction blocker = null;
             bool blocked = p.Faction != null && ArrivalHolds.Blocked(map, p.Faction, out blocker);
             p.holdBlockerId = blocker?.loadID ?? -1;
             p.holdBlockerName = blocker?.Name;
-            string barrier = p.Faction?.HostileTo(Faction.OfPlayer) == true ? "LW_Survivors_DoorHostile".Translate().Resolve()
+            return p.Faction?.HostileTo(Faction.OfPlayer) == true ? "LW_Survivors_DoorHostile".Translate().Resolve()
                 : GenHostility.AnyHostileActiveThreatToPlayer(map) ? "LW_Survivors_DoorRaid".Translate().Resolve()
                 : blocked ? "LW_Survivors_DoorBlocked".Translate(ArrivalHolds.BlockerText(p).Named("BLOCKER")).Resolve() : null;
-            RefreshDoorLetter(p, e, barrier);
         }
 
         private static ChoiceLetter_ArrivalHold FindLetter(int partyId)
         {
             if (Find.LetterStack == null) return null;
             return Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_ArrivalHold>().FirstOrDefault(l => l.partyId == partyId);
+        }
+
+        internal static IEnumerable<DiaOption> DoorChoices(WorldParty p, ChronicleEntry e)
+        {
+            yield return new DiaOption(TakeChoice(p, e))
+            {
+                action = () => Choose(p.ID, SurvivorAnswer.Taken), resolveTree = true,
+            };
+            yield return new DiaOption(FeedChoice(p))
+            {
+                action = () => Choose(p.ID, SurvivorAnswer.Fed), resolveTree = true,
+            };
+            yield return new DiaOption("LW_Survivors_Refuse".Translate().Resolve())
+            {
+                action = () => Choose(p.ID, SurvivorAnswer.Refused), resolveTree = true,
+            };
+        }
+
+        // A silent town already had its gate and fall notices. Keep the same choice at
+        // the door without a third letter. The party command also works after reload.
+        internal static void AskAtDoor(WorldParty p, ChronicleEntry e)
+        {
+            if (!CanChoose(p)) return;
+            var node = new DiaNode(DoorText(p, e, Barrier(p, DoorMap(p))));
+            node.options.AddRange(DoorChoices(p, e));
+            node.options.Add(new DiaOption("LW_Arrival_Wait".Translate()) { resolveTree = true });
+            Find.WindowStack.Add(new Dialog_NodeTree(node, title: "LW_Survivors_Label".Translate(e.placeName).Resolve().CapitalizeFirst()));
         }
 
         private static void RefreshDoorLetter(WorldParty p, ChronicleEntry e, string barrier)
@@ -476,7 +519,8 @@ namespace LivingWorld
                 return false;
             }
             if (p.Faction == null || town.Faction?.IsPlayer == true || Tuning.T == null
-                || town.GetComponent<CompSettlementLife>()?.Active != true || !NpcVisits.Friendly(LivingWorldComponent.Instance, p.Faction, town.Faction))
+                || town.GetComponent<CompSettlementLife>() is not { Active: true } life || Sickness.Shut(life)
+                || !NpcVisits.Friendly(LivingWorldComponent.Instance, p.Faction, town.Faction))
             {
                 DestinationLost(p);
                 return false;
@@ -509,9 +553,7 @@ namespace LivingWorld
                 {
                     if (!known) continue;
                     Faction people = pawn.Faction ?? comp.FactionById(f.factionId);
-                    Settlement home = Kin.NearestOwnTown(e.tile, Territory.LayerOf(e.tile), e.worldObjectId, people);
-                    f.homeId = home?.ID ?? -1;
-                    if (home != null) f.homeName = home.Label;
+                    Kin.FindRefuge(f, e.tile, e.worldObjectId, people);
                 }
             }
         }

@@ -40,7 +40,7 @@ namespace LivingWorld
             float factor = 1f - 0.5f * fs.warWeariness;
             bool homeLost = LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home || home.Destroyed || home.Faction != lord.faction;
             if (homeLost) factor *= 0.7f;
-            bool sworn = fs.goal == RulerGoalKind.Avenge && fs.goalTargetId == Faction.OfPlayer.loadID;
+            bool sworn = fs.goal == RulerGoalKind.Avenge && fs.goalTargetId == Faction.OfPlayer.loadID && LivingWorldMod.Settings.AddsDanger;
             if (sworn) factor *= 1.3f;
             if (Mathf.Abs(factor - 1f) < 0.05f) return;
             int changed = 0;

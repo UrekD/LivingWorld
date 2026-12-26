@@ -2,7 +2,8 @@ using Verse;
 
 namespace LivingWorld
 {
-    public enum ContextKind : byte { Raid, Trade, Visit, Aid }
+    /// <summary>What a group on the map came for. Passing: the game's travellers, who cross the map and go on. Saved by name.</summary>
+    public enum ContextKind : byte { Raid, Trade, Visit, Aid, Passing }
 
     /// <summary>
     /// Where a group on the player's map came from and what became of it: tied to the group's Lord (by loadID) when
@@ -22,6 +23,8 @@ namespace LivingWorld
         /// <summary>Strength the home settlement already paid when the party set out (0 when it did not travel).</summary>
         public float strengthPaid;
         internal bool originUnlinked, raidShareAssigned;
+        /// <summary>What the raid cost its town's garrison so far; a group that is settled while others of the raid still stand passes it on to one of them.</summary>
+        internal float lw_raidLost;
         [Unsaved] internal System.Collections.Generic.List<(IncidentContext context, Verse.AI.Group.Lord lord)> raidLords;
         [Unsaved] internal bool awaitingRaidShare, removedBeforeShare;
         /// <summary>The group's lord while the game keeps it in memory, for a group whose lord vanished without the RemoveLord hook reaching us.
@@ -32,12 +35,15 @@ namespace LivingWorld
         public float exitedPower;
         public float exitedSilver;
         public int createdTicks;
+        internal int sickDue = -1; // 0 until the roster settles, then the tick of exposure
         public string mapLabel;
         public int goodwillAtStart;
         public int silverAtStart;
         /// <summary>What is going on at home (VisitorStories.HomeStory), how often they told it, whether old friends met.</summary>
         public byte story;
         public int newsTold;
+        /// <summary>Only the group that thanked the colony on arrival may pass that thanks to a listener, on its first talk.</summary>
+        internal byte lw_thanksStory;
         /// <summary>This group already warned the colony of a blood feud (People/VisitorStories.WarnOfFeud).</summary>
         public bool warnedOfFeud;
         public bool reunited;
@@ -95,11 +101,13 @@ namespace LivingWorld
             Scribe_Values.Look(ref exitedPower, "exitedPower");
             Scribe_Values.Look(ref exitedSilver, "exitedSilver");
             Scribe_Values.Look(ref createdTicks, "created");
+            Scribe_Values.Look(ref sickDue, "lw_sickDue", -1);
             Scribe_Values.Look(ref mapLabel, "mapLabel");
             Scribe_Values.Look(ref goodwillAtStart, "goodwillAtStart");
             Scribe_Values.Look(ref silverAtStart, "silverAtStart");
             Scribe_Values.Look(ref story, "story");
             Scribe_Values.Look(ref newsTold, "newsTold");
+            Scribe_Values.Look(ref lw_thanksStory, "lw_thanksStory");
             Scribe_Values.Look(ref warnedOfFeud, "warnedOfFeud");
             Scribe_Values.Look(ref reunited, "reunited");
             Scribe_Values.Look(ref questGroup, "lw_questGroup", false);
@@ -111,6 +119,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref campPartyId, "campParty", -1);
             Scribe_Values.Look(ref originUnlinked, "lw_originUnlinked", false);
             Scribe_Values.Look(ref raidShareAssigned, "raidShareAssigned", false);
+            Scribe_Values.Look(ref lw_raidLost, "lw_raidLost");
         }
     }
 }

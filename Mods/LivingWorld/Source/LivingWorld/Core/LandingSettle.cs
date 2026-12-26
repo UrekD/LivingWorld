@@ -30,6 +30,19 @@ namespace LivingWorld
             }
         }
 
+        [HarmonyPostfix, HarmonyPatch(typeof(Game), nameof(Game.InitNewGame))]
+        private static void AfterLanding()
+        {
+            try
+            {
+                ChoiceLetter_FirstRun.Notify_Landed();
+            }
+            catch (System.Exception e)
+            {
+                LWLog.Warning("welcome letter: " + e);
+            }
+        }
+
         /// <summary>Moves the past to <paramref name="startAbs"/>, the tick the colony starts at, and takes back the faith part when
         /// the player chose the classic mode after it had run, or chose it and left it again: its ideoligions are gone either way.</summary>
         internal static void Settle(LivingWorldComponent comp, int startAbs)

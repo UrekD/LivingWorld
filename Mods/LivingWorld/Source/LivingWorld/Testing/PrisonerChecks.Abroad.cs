@@ -545,6 +545,9 @@ namespace LivingWorld.Testing
             Abroad.TestColonyTech = ATech(x, 1);
             AbroadOffer o = Abroad.Offer(x.t);
             AExpect("a1", o.kind == AbroadKind.Teach && o.gap == 1 && o.cannot == null, $"colony one age above: {o.kind} gap {o.gap} cannot '{o.cannot}'");
+            (x.tl.sickKind, x.tl.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+            try { AExpect("a1", Abroad.Offer(x.t).kind == AbroadKind.None, "teaching offered behind shut gates"); }
+            finally { Sickness.Clear(x.tl); }
             Abroad.TestColonyTech = ATech(x, -1);
             o = Abroad.Offer(x.t);
             AExpect("a1", o.kind == AbroadKind.Learn && o.gap == 1 && o.skill != null, $"colony one age below: {o.kind} gap {o.gap}");

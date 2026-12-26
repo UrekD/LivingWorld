@@ -20,12 +20,16 @@ Nothing is switched off for you.
 
 ## World simulation
 
-The big list of checkboxes. Everything here starts ticked except *Frontier expeditions* (experimental, off by
-default). Turning one off stops that part of the simulation; the rest carries on.
+The big list of checkboxes, and one slider. Everything here starts ticked except *Frontier expeditions*
+(experimental, off by default). Turning one off stops that part of the simulation; the rest carries on.
 
 - **Settlement economies** — Towns grow, produce and consume goods, and starve or prosper. Much of the
   simulation leans on this one: with it off, towns stand still where they are, and the trade, prosperity and
   shortage world overlays become unavailable (the menu says they need the economy simulation).
+- **Sickness in towns** — On by default with settlement economies. Plague lasts 18 days. Hunger and a shortage of medicine each double the daily toll. Switching it off ends current outbreaks and restores instant plagues.
+  After three days only food and medicine pass the gates. Every 40 silver of medicine sold or given in the trade window saves a life. Save a third of those at risk for 12 goodwill.
+  A group that left before the gates shut can take plague one town farther. Let them in and your colonists risk catching it after 12 hours. Send them home to avoid it.
+  With conquest on, a town that loses more than half its people falls silent. Capitals, last towns, towns with a map and towns protected by a quest survive. A caravan can explore the ruin once.
 - **Faction diplomacy** — Factions form alliances, declare war and make peace with each other.
 - **Warfare between factions** — Factions at war send war bands against each other's settlements.
 - **Conquest and razing** — Settlements can be captured or destroyed, and factions can be wiped out.
@@ -47,11 +51,11 @@ default). Turning one off stops that part of the simulation; the rest carries on
   before it storms, and the town eats into its food meanwhile. A caravan of yours can attack the camp and break
   the band. You are told when an enemy marches on a friend's town near you, or on a town or faction you follow.
   Off: bands storm when they arrive, as before.
-- **Bandit camps** — Bandits from a pirate town camp on a tile near a colony or a road, stop a travelling
-  merchant that enters it, and can be attacked by a caravan.
-- **Bandit camp frequency** (slider under *Bandit camps*, 0–3×) — How often new camps launch and how many may
-  exist; the tip shows the limits at the chosen value. At 0 new launches stop and existing bands keep moving.
-  Vanilla storyteller raids use their own schedule and are unaffected. Greyed out while *Bandit camps* is off.
+- **Bandit camp frequency** (slider, 0–3×) — Bandits from a pirate town camp on a tile near a colony or a road, stop
+  a travelling merchant that enters it, and can be attacked by a caravan. They ask your own caravans for a toll; see
+  [Bandit camps](wars.md#bandit-camps). The slider sets how often new camps
+  launch and how many may exist; the tip shows the limits at the chosen value. At 0 there are no camps, and those
+  standing go home. Vanilla storyteller raids use their own schedule and are unaffected.
 - **Wars to take back lost towns** — A faction that lost towns it founded wants them back from whoever holds
   them now, including a town you hold as a free town. Relations sour, rulers vow to take them back, wars are
   declared for their return, and war bands prefer those towns. This changes how the world's history unfolds.
@@ -93,7 +97,7 @@ default). Turning one off stops that part of the simulation; the rest carries on
   off.
 - **Road contracts** — Towns near your colony that trade a lot but cannot build a road may offer your colony
   silver to build it for them. Needs *Roads* and the economy. At most one offer is open at a time, and offers
-  come at most once a month.
+  come at most once a month, none in your first 15 days.
 - **Town maps follow the world** — When you attack a town, its map reflects the town's state in the simulation:
   bigger towns have larger grounds, defenders follow how full its garrison is, and loot follows its wealth. Quest
   settlements keep vanilla maps. Off: vanilla maps; maps already generated stay as they are.
@@ -102,12 +106,12 @@ default). Turning one off stops that part of the simulation; the rest carries on
   maps*. Colonists with family or a home in a town you attack take it hard.
 - **Hostages** — A warlord, ruler or ruler's close kin held in your cells keeps their town's war bands away: they
   come from its other towns instead (never fewer raids). While at war with you, their people renew the ransom
-  offer, offer peace for their return, and in time come to free them. One hostage per faction counts.
+  offer, offer peace for their return, and in time come to free them (only with standard danger). One hostage per faction counts.
 - **Colonists abroad** — Send a colonist to teach at a friendly town that knows less (goodwill and fame) or to
   learn at one that knows more (skill). A colonist whose home town is attacked may ask to go and defend it.
 - **Bounties** — A faction at war may put a price on a named warlord of its enemy who threatens you: kill them,
   or take them alive and hand them over, and it pays. A town's warlord rides out with one of its war bands at a
-  time, and the band shows who leads it.
+  time, and the band shows who leads it. No price is offered in your first 15 days.
 - **Return the war dead** — When someone of another faction you know by name dies and leaves a body, their people
   may ask you to bring it home — with your own caravan, kin at peace, or a hired trader (needs *Parties on the
   world map*). They remember the return. A raid to avenge them can be called off before it sets out.
@@ -159,8 +163,16 @@ How much of the world's news reaches you, and what the world map shows.
 
 ## Scale
 
-How big, fast and populated the world is.
+How dangerous, big, fast and populated the world is.
 
+- **Danger from the world** — A button opening a menu of two choices (default standard), the current one ticked.
+  - **standard** — With major threats on, strong neighbours may demand tribute and peoples can send raids of
+    revenge or come to free a hostage. Raiders whose people have learned new ages may carry better weapons,
+    a dread warlord can bring more fighters and raiders whose ruler swore revenge flee later.
+  - **as vanilla** — Turns off those additions, withdraws tribute demands and calls off revenge and rescue
+    raids that have yet to set out. Turning off major threats also withdraws those demands and raids.
+    Bands already marching go on. The storyteller can still send raids from real towns led by a warlord or
+    an avenger. War bands can still meet your caravans on the road. Bandit camps have their own slider.
 - **History before landing** (slider, 0–100 years, default 30) — When a new game starts, the world lives through
   this many years first, so it already has wars, ruins and legends. Over the years rulers die, peoples fall and
   rise, and ages come and go. Large worlds and long histories take longer to generate. 0 skips it. Only new
@@ -195,14 +207,16 @@ How big, fast and populated the world is.
 
 ## Experimental
 
-Three off-by-default switches for extra displays. None costs anything noticeable in play, and the recording behind
-them runs whether the switch is on or off, so turning one on shows what was gathered in the meantime.
+Robbery reports and dated road history start off. You can turn them on later to see what the towns have recorded.
 
 - **Robbery reports on followed towns** — A followed town remembers robberies near your colony over the last seven days.
 - **Dated road history rows** — A town's Living world tab separates goods actually delivered along its roads from
   merchants who merely arrived there.
-- **Visitor recollections** — A visitor recalls by name a return of the dead credited to their town when you inspect
-  them.
+- **Visitor recollections** (on by default) — A visitor may thank you on arrival for the latest help you gave
+  their town in the last 30 days. Breaking a siege, returning the dead, freeing a prisoner, filling a plea
+  and building a road for the town all count. Inspect a visitor to read the account. The town gives thanks
+  once per deed. The first colonist thanked in conversation gets a mood boost and likes the visitor more
+  for five days. Turning this off also stops those conversations.
 
 ## Diagnostics
 

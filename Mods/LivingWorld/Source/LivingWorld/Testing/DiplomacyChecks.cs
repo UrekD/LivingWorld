@@ -5877,6 +5877,7 @@ namespace LivingWorld.Testing
             {
                 War join = Diplomacy.StartWar(comp, a, b, "LW_WarCause_Alliance".Translate(b.Name).Resolve(), ancient: false, announce: false);
                 if (join == null) { yield return "sweep-exclusions: the join fixture could not start"; yield break; }
+                join.causeKind = WarCauseKind.Legacy;
                 join.startTicks = aged;
                 SweepUntil(comp, join, 5);
                 if (!join.Active) yield return "sweep-exclusions: the sweep ended an alliance-join war";
@@ -5893,6 +5894,7 @@ namespace LivingWorld.Testing
 
                 War recon = Diplomacy.StartWar(comp, a, b, "LW_WarCause_Reconquest".Translate("Test Town").Resolve(), ancient: false, announce: false);
                 if (recon == null) { yield return "sweep-exclusions: the reconquest fixture could not start"; yield break; }
+                recon.causeKind = WarCauseKind.Legacy;
                 recon.startTicks = aged;
                 SweepUntil(comp, recon, 5);
                 if (!recon.Active) yield return "sweep-exclusions: the sweep ended a reconquest war";
@@ -5970,11 +5972,23 @@ namespace LivingWorld.Testing
             int days = TuningDays("warStalemateDays");
             if (days <= 0) { yield return "stalemate-playercall: the build has no war-stalemate tuning"; yield break; }
             Faction a = aside.a, b = aside.b;
-            War w = Diplomacy.DeclareWar(comp, a, b, "LW_WarCause_PlayerCall".Translate(Faction.OfPlayer.Name).Resolve(), idsForCaller: 1);
+            War w = Diplomacy.DeclareWar(comp, a, b, "LW_WarCause_PlayerCall".Translate(Faction.OfPlayer.Name).Resolve(), idsForCaller: 1, causeKind: WarCauseKind.PlayerCall);
             if (w == null) { yield return "stalemate-playercall: the call-to-arms war could not start"; yield break; }
             w.startTicks = (int)(SimClock.Now - (long)(days + 1) * GenDate.TicksPerDay);
+            w.cause = "Aux armes, voisins !";
             SweepUntil(comp, w, 60);
-            if (!w.Active) yield return "stalemate-playercall: the sweep ended a war the player called";
+            if (!w.Active) yield return "stalemate-playercall: the sweep ignored the saved cause kind";
+            w.causeKind = WarCauseKind.Legacy;
+            SweepUntil(comp, w, 5);
+            if (!w.Active) yield return "stalemate-playercall: the sweep ended a war in an unknown language";
+            w.causeKind = WarCauseKind.Legacy;
+            w.cause = "a call to arms from Old Colony";
+            SweepUntil(comp, w, 5);
+            if (!w.Active || w.causeKind != WarCauseKind.PlayerCall) yield return "stalemate-playercall: lost the old English cause";
+            w.causeKind = WarCauseKind.Legacy;
+            w.cause = "a border dispute";
+            SweepUntil(comp, w, 60);
+            if (w.Active) yield return "stalemate-playercall: an ordinary old war escaped the sweep";
         }
 
         /// <summary>An ancient war's end entry belongs to the live era.</summary>

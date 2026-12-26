@@ -636,6 +636,9 @@ namespace LivingWorld.Testing
                     var r = MakeAsk(Town,true);
                     Corpse body = WarDead.BodyOf(r);
                     Require(!r.byColony && r.eases && f.PlayerGoodwill == 0 && WarDead.AcceptsAt(r,Town), "SKIP outside attribution");
+                    (life.sickKind, life.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+                    try { Require(!WarDead.AcceptsAt(r,Town) && WarDead.Validate(r) == null, "closed gates accepted a body or ended the request"); }
+                    finally { Sickness.Clear(life); }
                     state.grievances = new() { new Grievance { otherFactionId = player.loadID, amount = 40 } };
                     int count = Receipts, stat = WarDead.StatReturned, before = Comp.deeds.Count;
                     int gain = mode == ReturnMode.Personal ? 10 : mode == ReturnMode.Kin ? 7 : 4;
@@ -1812,13 +1815,13 @@ namespace LivingWorld.Testing
                 camp.campEngagedTick = Now;
                 Require(!Camps.Victim(p,camp), "engaged camp attacked");
                 camp.campEngagedTick = -1;
-                bool enabled = LivingWorldMod.Stored.banditCamps;
+                float frequency = LivingWorldMod.Stored.banditCampFrequency;
                 try
                 {
-                    LivingWorldMod.Stored.banditCamps = false;
+                    LivingWorldMod.Stored.banditCampFrequency = 0f;
                     Require(!Camps.Victim(p,camp), "disabled camp attacked");
                 }
-                finally { LivingWorldMod.Stored.banditCamps = enabled; }
+                finally { LivingWorldMod.Stored.banditCampFrequency = frequency; }
                 Camps.TestRoll = escape ? 1f : 0f;
                 Camps.Begin(camp);
                 Require(camp.Camping && camp.Tile == p.Tile && Camps.StatAmbushed == before + 1 && p.silver == 0 && camp.silver == 0,

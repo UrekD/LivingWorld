@@ -118,6 +118,7 @@ namespace LivingWorld
             if (town is not { Spawned: true } || town.Tile.Layer != p.Tile.Layer || town.Faction?.loadID != c.requesterId ||
                 !Valid(town.Faction) || Comp.FactionById(c.requesterId) != town.Faction || !c.Kin && !Peace(town.Faction,p.Faction)) return false;
             if (Record(p) is WarDeadRecord r) return WarDead.AcceptsAt(r,town);
+            if (Sickness.Shut(town.GetComponent<CompSettlementLife>())) return false;
             return town.ID == c.originalHomeId || LivingWorldComponent.WorldObjectById(c.originalHomeId) is not Settlement { Spawned: true } home ||
                 home.Faction != town.Faction;
         }

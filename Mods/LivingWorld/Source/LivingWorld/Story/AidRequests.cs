@@ -20,7 +20,7 @@ namespace LivingWorld
         public bool done;
         public bool expiredByDeadline, renewed;
 
-        public bool Expired => !done && Find.TickManager.TicksGame > deadlineTicks;
+        public bool Expired => !done && Find.TickManager.TicksGame > deadlineTicks && !AidRequests.Paused(this);
 
         public void ExposeData()
         {
@@ -51,8 +51,23 @@ namespace LivingWorld
             && LivingWorldComponent.WorldObjectById(r.settlementId) is Settlement { Faction: { } owner } town
             && owner.loadID == r.issuerFactionId && WorldParty.Owned(town, owner) && !owner.HostileTo(Faction.OfPlayer);
 
+        internal static bool Paused(AidRequest r) =>
+            !Sickness.Allowed(r.commodity) && LivingWorldComponent.WorldObjectById(r.settlementId) is Settlement town
+            && town.GetComponent<CompSettlementLife>() is { } s && Sickness.Shut(s) && r.deadlineTicks >= Sickness.ShutSince(s);
+
+        // A request cannot start during the closure. Its original deadline and the town's
+        // outbreak date give the exact time to restore, even after a reload.
+        internal static void Resume(CompSettlementLife s, int closed)
+        {
+            if (LivingWorldComponent.Instance?.aidRequests is not { } requests) return;
+            foreach (AidRequest r in requests)
+                if (!r.done && r.settlementId == s.Settlement.ID && r.issuerFactionId == s.Settlement.Faction?.loadID
+                    && !Sickness.Allowed(r.commodity) && r.deadlineTicks >= closed)
+                    r.deadlineTicks += SimClock.Now - closed;
+        }
+
         internal static bool IsCurrent(AidRequest r, int now) =>
-            r is { done: false } && now <= r.deadlineTicks && ValidIssuer(r);
+            r is { done: false } && now <= r.deadlineTicks && ValidIssuer(r) && !Paused(r);
 
         public static AidRequest ActiveFor(int settlementId)
         {
@@ -67,7 +82,8 @@ namespace LivingWorld
             for (int i = comp.aidRequests.Count - 1; i >= 0; i--)
             {
                 AidRequest r = comp.aidRequests[i];
-                if (!r.done && !IsCurrent(r, now))
+                if (!r.done && ValidIssuer(r) && (now <= r.deadlineTicks || Paused(r))) continue;
+                if (!r.done)
                 {
                     r.done = true;
                     r.expiredByDeadline = now > r.deadlineTicks && ValidIssuer(r);
@@ -96,7 +112,7 @@ namespace LivingWorld
                 if (d > range) continue;
                 foreach (CommodityDef c in Commodities.All)
                 {
-                    if (DrugTrade.Demand(s, c) > 0f) continue; // what addicts crave is no call for help
+                    if (!Sickness.CanTrade(s, c) || DrugTrade.Demand(s, c) > 0f) continue; // what addicts crave is no call for help
                     float need = s.PriceFactor(c) * (c.essential && s.hunger > 0.2f ? 1.5f : 1f) / (d + 5f);
                     if (s.PriceFactor(c) >= 1.9f && need > bestNeed)
                     {

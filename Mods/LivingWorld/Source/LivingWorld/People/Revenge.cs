@@ -51,6 +51,14 @@ namespace LivingWorld
         internal static bool Live => LivingWorldComponent.Instance is { CanAllocate: true, preparedForRemoval: false, historyFailed: false }
             && !LivingWorldMod.PreparingForRemoval;
 
+        /// <summary>The world may send raids of its own (setting "Danger from the world").</summary>
+        internal static bool Allowed => LivingWorldMod.Settings.AddsDanger && Find.Storyteller.difficulty.allowBigThreats;
+
+        internal static void DangerChanged()
+        {
+            if (Current.ProgramState == ProgramState.Playing && Live) ReconcileDanger(LivingWorldComponent.Instance);
+        }
+
         private static bool Tagged(QueuedIncident q) => q?.FiringIncident?.def == IncidentDefOf.RaidEnemy
             && q?.FiringIncident?.parms?.questTag == QuestTag;
 
@@ -76,14 +84,22 @@ namespace LivingWorld
         internal static void DeferForTruce(LivingWorldComponent comp, Faction f, int until)
         {
             if (!Live || comp != LivingWorldComponent.Instance || f == null || until <= Find.TickManager.TicksGame) return;
-            var queue = (List<QueuedIncident>)QueueField.GetValue(Find.Storyteller.incidentQueue);
-            bool Match(QueuedIncident q) => Tagged(q) && q.FiringIncident.parms.faction == f;
-            int withdrawn = queue.RemoveAll(Match);
-            int queued = comp.revenge.Count(r => r.factionId == f.loadID && r.queued);
+            WithdrawQueued(comp, f.loadID);
             foreach (var r in comp.revenge)
             {
                 if (r.factionId != f.loadID) continue;
-                if (r.queued && r.lw_rescuePawn >= 0)
+                r.queued = false;
+                r.fireTicks = System.Math.Max(until, r.fireTicks);
+            }
+        }
+
+        private static void WithdrawQueued(LivingWorldComponent comp, int factionId)
+        {
+            int withdrawn = RemoveQueuedRaid(factionId);
+            int queued = comp.revenge.Count(r => r.factionId == factionId && r.queued);
+            foreach (var r in comp.revenge)
+            {
+                if (r.factionId == factionId && r.queued && r.lw_rescuePawn >= 0)
                 {
                     var records = comp.prisoners.Where(x => x.pawn?.thingIDNumber == r.lw_rescuePawn && x.factionId == r.factionId).ToList();
                     if (withdrawn == 1 && queued == 1 && records.Count == 1 && !r.rescueCounted
@@ -94,14 +110,12 @@ namespace LivingWorld
                     }
                     else r.rescueCounted = true;
                 }
-                r.queued = false;
-                r.fireTicks = System.Math.Max(until, r.fireTicks);
             }
         }
 
         public static bool Schedule(Faction f, int homeId, int causeId, int figureId = -1)
         {
-            if (!Live || f == null || f.def.permanentEnemy && !f.HostileTo(Faction.OfPlayer)) return false;
+            if (!Live || !Allowed || f == null || f.def.permanentEnemy && !f.HostileTo(Faction.OfPlayer)) return false;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp.revenge.Count >= MaxPending) return false; // a young colony should not face every grudge at once
             foreach (PendingRevenge r in comp.revenge)
@@ -190,11 +204,28 @@ namespace LivingWorld
             RemoveQueuedRaid(f.loadID);
         }
 
+        /// <summary>Danger was set to "as vanilla": every raid of the world's own that has not set out is called off. A band on the road marches on.</summary>
+        internal static void ReconcileDanger(LivingWorldComponent comp)
+        {
+            if (Allowed) return;
+            Demands.WithdrawTribute();
+            foreach (var r in comp.revenge)
+                if (r.queued && r.lw_rescuePawn >= 0) WithdrawQueued(comp, r.factionId);
+            var queue = (List<QueuedIncident>)QueueField.GetValue(Find.Storyteller.incidentQueue);
+            queue.RemoveAll(Tagged);
+            for (int i = comp.revenge.Count - 1; i >= 0; i--)
+            {
+                PendingRevenge r = comp.revenge[i];
+                comp.revenge.RemoveAt(i);
+                ReturnUnspent(r.figureId);
+            }
+        }
+
         /// <summary>One vendetta per faction at a time (Schedule), so the faction's queued LW_Revenge raid is the one of the entry just removed.</summary>
-        private static void RemoveQueuedRaid(int factionId)
+        private static int RemoveQueuedRaid(int factionId)
         {
             var queue = (List<QueuedIncident>)QueueField.GetValue(Find.Storyteller.incidentQueue);
-            queue.RemoveAll(q => Tagged(q) && q.FiringIncident.parms.faction?.loadID == factionId);
+            return queue.RemoveAll(q => Tagged(q) && q.FiringIncident.parms.faction?.loadID == factionId);
         }
 
         /// <summary>The faction's queued vendetta (the war band dispatch reads where from), or null. The entry stays until the raid is consumed (<see cref="Forget"/>): a dispatch that fails leaves the raid in the storyteller's queue to be tried again, and release or peace must still find it.</summary>
@@ -285,6 +316,11 @@ namespace LivingWorld
         public static void DailyCheck(LivingWorldComponent comp)
         {
             if (!Live) return;
+            if (!Allowed)
+            {
+                ReconcileDanger(comp);
+                return;
+            }
             ReconcileTruces(comp);
             int now = Find.TickManager.TicksGame;
             for (int i = comp.revenge.Count - 1; i >= 0; i--)
@@ -349,5 +385,11 @@ namespace LivingWorld
                 if (r.lw_rescuePawn >= 0 && !r.rescueCounted) Hostages.Notify_RescueQueued(r.lw_rescuePawn);
             }
         }
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(Page_SelectStorytellerInGame), nameof(Page_SelectStorytellerInGame.PreClose))]
+    internal static class Patch_StorytellerDanger
+    {
+        private static void Postfix() => Revenge.DangerChanged();
     }
 }

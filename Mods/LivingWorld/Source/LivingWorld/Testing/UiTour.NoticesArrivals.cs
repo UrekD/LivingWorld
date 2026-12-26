@@ -89,8 +89,10 @@ namespace LivingWorld.Testing
             });
             Find.TickManager.Pause();
             using var random = Rand.Block(0);
-            if (!NoticesChecks.DispatchPreferred(IncidentDefOf.TraderCaravanArrival, parms, town))
-                throw new InvalidOperationException("The merchant ETA tour could not dispatch a caravan");
+            // Only a caravan the colony waits for sends a message.
+            using (NoticesChecks.OrderAt(town))
+                if (!NoticesChecks.DispatchPreferred(IncidentDefOf.TraderCaravanArrival, parms, town))
+                    throw new InvalidOperationException("The merchant ETA tour could not dispatch a caravan");
             Bridge.StatMerchants--; // Exclude the fixture before other caravans set out during the tour.
             party = WorldParty.All.Single(p => p.deferredParms == parms);
             receipt = NoticesChecks.DepartureMessages(party).Single();

@@ -107,6 +107,8 @@ namespace LivingWorld
         public int siegeUntilTick = -1, siegeFactionId = -1, siegeDrainTick = -1, siegeEngagedTick = -1;
         /// <summary>A merchant or visitor party waiting at the colony's door while enemies of theirs are on its map (Incidents/ArrivalHolds.cs): where it stands, the tick it gives up and the next recheck (absolute), and the blocking faction as it was last seen.</summary>
         public ArrivalHold holdState;
+        internal int sickFrom = -1;
+        internal float sickShare;
         public int holdUntilTick = -1, holdCheckTick = -1, holdBlockerId = -1;
         public string holdBlockerName;
         /// <summary>A colonist abroad on a trip of the colony (Story/Abroad.cs): the tick they reached the town and the tick the stay ends (-1: not there yet), the skill they study, the battle at the town while they were there (the call home), and the war band that was called against (it sends one call).</summary>
@@ -127,6 +129,15 @@ namespace LivingWorld
         public int lw_figureId = -1;
         /// <summary>A bandit camp (Parties/Camps.cs): the tick it breaks camp (-1: not camped), the tick the colony's attack on it began (-1: no fight open), the tick it was last told to the colony, the tick it set up.</summary>
         public int campUntilTick = -1, campEngagedTick = -1, campMsgTick = -1, campSeenTick = -1;
+        /// <summary>The colony's caravans a bandit camp lets through on their present walk (Parties/Tolls.cs), by id, with the tile the caravan was walking to. Null: not looked at yet (an old save).</summary>
+        internal Dictionary<int, int> tollPasses;
+        /// <summary>Caravans already told they are strong enough or carry too little on this walk. Only the message is suppressed.</summary>
+        internal Dictionary<int, int> tollNotices;
+        /// <summary>The people (thingIDNumber) who paid this camp's toll: a caravan with one of them passes for as long as the camp stands. Null: nobody paid.</summary>
+        internal List<int> tollPaid;
+        /// <summary>The part of silver and cargo collected as tolls, carried with the band even when it moves camp.</summary>
+        internal float tollSilver;
+        internal float[] tollCargo;
 
         // Trade with player caravans (merchants only): stock generated on first contact.
         private ThingOwner<Thing> stock;
@@ -180,7 +191,7 @@ namespace LivingWorld
         private bool CanTravel => !BlocksPreparation && !encounterPending && retryRemovalAt < 0 && LivingWorldComponent.Instance?.CanAllocate == true && kind?.UsableWorker == true;
         public bool Besieging => siegeUntilTick >= 0;
         public bool Camping => campUntilTick >= 0;
-        public bool Holding => holdState == ArrivalHold.Waiting || holdState == ArrivalHold.SendHome;
+        public bool Holding => holdState is ArrivalHold.Waiting or ArrivalHold.SendHome or ArrivalHold.Screening;
 
         public Settlement Origin => LivingWorldComponent.WorldObjectById(originId) as Settlement;
         public WorldObject Destination => destinationId < 0 ? null : LivingWorldComponent.WorldObjectById(destinationId);
@@ -446,6 +457,11 @@ namespace LivingWorld
             p.departedTicks = Find.TickManager.TicksGame;
             p.Tile = origin?.Tile ?? tile ?? PlanetTile.Invalid;
             beforeSpawn?.Invoke(p);
+            // The bridge also constructs parties for the walk back from the colony.
+            // Only an outward journey with a real destination leaves a town here.
+            if (destination != null && (kind == LWPartyDefOf.LW_Merchants || kind == LWPartyDefOf.LW_Visitors
+                || kind?.workerClass == typeof(PartyWorker_WarBand) && destination is Settlement { Faction.IsPlayer: false }))
+                PlagueTravel.Depart(p, origin?.GetComponent<CompSettlementLife>());
             Find.WorldObjects.Add(p);
             if (kind != null) StatLaunchedBy[kind.defName] = StatLaunchedBy.TryGetValue(kind.defName, out int n) ? n + 1 : 1;
             return p;
@@ -1621,6 +1637,10 @@ namespace LivingWorld
                 if (HasPassengerStock) arrivingPassengers = new PassengerTransfer(registeredWorld ?? Find.World, stock);
                 if (phase == PartyPhase.Returning)
                 {
+                    // A returning party waits outside. Its cargo and people still belong to it.
+                    if ((kind == LWPartyDefOf.LW_Merchants || kind == LWPartyDefOf.LW_Visitors || kind == LWPartyDefOf.LW_HeirRiders
+                        || kind?.workerClass == typeof(PartyWorker_WarBand))
+                        && Sickness.Shut(ReturnTown?.GetComponent<CompSettlementLife>())) return;
                     if (Unpaid && !TrySettleBalance(out _)) return;
                     try { kind.Worker.ArrivedHome(this); }
                     catch (Exception e) when (e is not CustodyException)
@@ -1858,6 +1878,18 @@ namespace LivingWorld
         public override IEnumerable<Gizmo> GetGizmos()
         {
             foreach (Gizmo g in base.GetGizmos()) yield return g;
+            if (Survivors.Is(this) && Survivors.CanChoose(this) && Survivors.ForParty(this) is { factionA: -1 } sent)
+                yield return new Command_Action
+                {
+                    defaultLabel = "LW_Sick_Decide".Translate(), defaultDesc = Survivors.DoorLine(this),
+                    icon = LWIcons.BringHome, action = () => Survivors.AskAtDoor(this, sent),
+                };
+            if (holdState == ArrivalHold.Screening && PlagueTravel.Marked(this))
+                yield return new Command_Action
+                {
+                    defaultLabel = "LW_Sick_Decide".Translate(), defaultDesc = PlagueTravel.Door(this),
+                    icon = LWIcons.BringHome, action = () => PlagueTravel.Ask(this),
+                };
             if (courier != null)
             {
                 if (courier.Local) yield return CourierOffers.CallOff(this);
@@ -1944,6 +1976,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref siegeDrainTick, "siegeDrain", -1);
             Scribe_Values.Look(ref siegeEngagedTick, "siegeEngaged", -1);
             Scribe_Values.Look(ref holdState, "holdState");
+            Scribe_Values.Look(ref sickFrom, "lw_sickFrom", -1);
+            Scribe_Values.Look(ref sickShare, "lw_sickShare");
             Scribe_Values.Look(ref holdUntilTick, "holdUntil", -1);
             Scribe_Values.Look(ref holdCheckTick, "holdCheck", -1);
             Scribe_Values.Look(ref holdBlockerId, "holdBlocker", -1);
@@ -1960,11 +1994,16 @@ namespace LivingWorld
             Scribe_Values.Look(ref campEngagedTick, "campEngaged", -1);
             Scribe_Values.Look(ref campMsgTick, "campMsg", -1);
             Scribe_Values.Look(ref campSeenTick, "campSeen", -1);
+            if (Scribe.mode != LoadSaveMode.Saving || Camping && tollPasses != null) Scribe_Collections.Look(ref tollPasses, "tollPasses", LookMode.Value, LookMode.Value);
+            if (Scribe.mode != LoadSaveMode.Saving || Camping && tollNotices?.Count > 0) Scribe_Collections.Look(ref tollNotices, "tollNotices", LookMode.Value, LookMode.Value);
+            if (Scribe.mode != LoadSaveMode.Saving || Camping && tollPaid?.Count > 0) Scribe_Collections.Look(ref tollPaid, "tollPaid", LookMode.Value);
             Scribe_Values.Look(ref prevTile, "prevTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref nextTile, "nextTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref costLeft, "costLeft");
             Scribe_Values.Look(ref costTotal, "costTotal", 1f);
             CommodityScribe.Look(ref cargo, "cargo");
+            Scribe_Values.Look(ref tollSilver, "tollSilver");
+            if (mission == Camps.Camp) CommodityScribe.Look(ref tollCargo, "tollCargo");
             Scribe_Deep.Look(ref stock, "stock", this);
             Scribe_Defs.Look(ref traderKind, "traderKind");
             Scribe_Values.Look(ref waitedTicks, "waitedTicks");

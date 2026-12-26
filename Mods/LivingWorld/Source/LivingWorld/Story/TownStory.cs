@@ -114,7 +114,7 @@ internal sealed class TownStory
             if (!r.place.NullOrEmpty()) names.Add((ticks, r.place));
             bool ruin = r.kind == LegendKind.Ruin, arrival = r.detail == "arrival";
             if (told.Exists(e => Math.Abs(e.ticks - ticks) <= 2 * GenDate.TicksPerDay && (ruin
-                    ? e.defName is "LW_SettlementRazed" or "LW_PlayerDestroyedSettlement"
+                    ? e.defName is "LW_SettlementRazed" or "LW_PlayerDestroyedSettlement" or "LW_TownSilent"
                     : e.defName is "LW_Rebellion" or "LW_FactionRestored" or "LW_NewPeopleArrive"))) continue;
             string unknown = "LW_Profile_Unknown".Translate().Resolve();
             string place = !r.place.NullOrEmpty() ? r.place : names.Count > 0 ? names[^1].name : "LW_TownStory_Nameless".Translate().Resolve();
@@ -122,8 +122,8 @@ internal sealed class TownStory
             {
                 ticks = ticks, year = r.year, factionA = ruin ? r.factionB : r.factionA, factionB = ruin ? r.factionA : r.factionB,
                 razedBy = ruin ? r.nameB : null,
-                defName = ruin ? "LW_SettlementRazed" : arrival ? "LW_NewPeopleArrive" : "LW_Rebellion",
-                text = ruin
+                defName = r.Silent ? "LW_TownSilent" : ruin ? "LW_SettlementRazed" : arrival ? "LW_NewPeopleArrive" : "LW_Rebellion",
+                text = r.Silent ? "LW_Silent_Place".Translate(place.Named("TOWN")).Resolve() : ruin
                     ? LWChronicleDefOf.LW_SettlementRazed.text.Formatted((r.nameB ?? unknown).Named("ATTACKER"), place.Named("SETTLEMENT"), (r.nameA ?? unknown).Named("DEFENDER")).Resolve()
                     : (arrival ? "LW_TownStory_Arrived" : "LW_TownStory_Rose").Translate(r.nameA ?? unknown).Resolve(),
             });

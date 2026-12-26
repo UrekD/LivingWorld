@@ -138,4 +138,14 @@
       </li>
     </stages>
   </ThoughtDef>
+  <ThoughtDef>
+    <defName>LW_HomeSilent</defName>
+    <durationDays>30</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages><li>
+      <label>my home town fell silent</label>
+      <description>The streets I grew up on are empty. I keep thinking of the people I knew there.</description>
+      <baseMoodEffect>-10</baseMoodEffect>
+    </li></stages>
+  </ThoughtDef>
 </Defs>

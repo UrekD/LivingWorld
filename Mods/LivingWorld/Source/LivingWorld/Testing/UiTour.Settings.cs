@@ -32,7 +32,7 @@ public static partial class UiTour
         private readonly Harmony hooks = new("urekd.livingworld.tour.settings");
         private readonly Dictionary<FieldInfo, object> snapshot = typeof(LivingWorldSettings).GetFields(BindingFlags.Instance | BindingFlags.Public)
             .ToDictionary(f => f, f => f.GetValue(Stored));
-        private readonly bool originalEnabled = Stored.banditCamps, originalRuntime = Stored.runtimeCompatProbe;
+        private readonly bool originalRuntime = Stored.runtimeCompatProbe;
         private readonly float originalFrequency = Raw;
         private readonly List<string> errors = new(), calls = new();
         private readonly List<double> samples = new();
@@ -43,7 +43,7 @@ public static partial class UiTour
         private Dialog_ModSettings dialog;
         private Vector2 savedScroll, screenPoint;
         private Rect viewport, body, slider;
-        private float height, expected = 1, enabledGap;
+        private float height, expected = 1;
         private float savedHeight;
         private string savedBuffer;
         private bool synthetic, dragging, closing, inside, painted, installed, final, dragConsumed;
@@ -51,7 +51,7 @@ public static partial class UiTour
         private bool sampling;
         private string inject;
         private long stamp;
-        private (float value, bool enabled) before;
+        private float before;
         private Vector2 Scroll
         {
             get => Traverse.Create(mod).Field("settingsScroll").GetValue<Vector2>();
@@ -85,8 +85,8 @@ public static partial class UiTour
                 new("HireBands", s => ref s.hireWarBands),
                 new("ArmsTrade", s => ref s.armsTrade),
                 new("DrugEpidemics", s => ref s.drugEpidemics),
+                new("SilentTowns", s => ref s.silentTowns),
                 new("Sieges", s => ref s.sieges),
-                new("BanditCamps", s => ref s.banditCamps),
                 new("ReclaimWars", s => ref s.reclaimWars),
                 new("Expansion", s => ref s.allowExpansion),
                 new("Frontier", s => ref s.frontierExpeditions), // v0.5 F1: frontier expeditions, experimental, drawn inside the Simulation group
@@ -206,7 +206,7 @@ public static partial class UiTour
                 string file = (string)AccessTools.Method(typeof(LoadedModManager), "GetSettingsFilename").Invoke(null, new object[] { mod.Content.FolderName, mod.GetType().Name });
                 Check(System.IO.File.Exists(file), "config missing after close");
                 var config = LoadedModManager.ReadModSettings<LivingWorldSettings>(mod.Content.FolderName, mod.GetType().Name);
-                Check(config.banditCamps == originalEnabled && (float)(Frequency?.GetValue(config) ?? 1f) == originalFrequency, "persisted probe values");
+                Check((float)(Frequency?.GetValue(config) ?? 1f) == originalFrequency, "persisted probe values");
                 if (errors.Count != 0) throw new InvalidOperationException(string.Join(" / ", errors.Distinct()));
             }
             finally
@@ -238,7 +238,7 @@ public static partial class UiTour
             if (!a.synthetic && !ExpectsTraceRepaint(a.dialog)) return;
             a.inside = true;
             a.viewport = inRect;
-            a.before = (Raw, Stored.banditCamps);
+            a.before = Raw;
             a.rows.Clear();
             a.slider = default;
             a.stamp = Stopwatch.GetTimestamp();
@@ -254,7 +254,7 @@ public static partial class UiTour
             if (a.sampling && a.measured++ >= 5)
                 a.samples.Add(Stopwatch.GetElapsedTime(a.stamp, end).TotalMilliseconds);
             if (a.synthetic) return;
-            if (a.name == "settings-bandit-frequency") a.Check(a.before == (Raw, Stored.banditCamps), "idle write");
+            if (a.name == "settings-bandit-frequency") a.Check(a.before == Raw, "idle write");
             a.height = Traverse.Create(a.mod).Field("settingsHeight").GetValue<float>();
         }
 
@@ -306,7 +306,7 @@ public static partial class UiTour
             {
                 key = "frequency";
                 string tip = "LW_Settings_BanditCampFrequencyDesc".Translate((int)Math.Ceiling(2 * a.expected), (int)Math.Ceiling(6 * a.expected));
-                a.Check(label == $"Bandit camp frequency ({a.expected:0.##}×)" && tipSignal?.text == tip && (GUI.color == Color.gray) == !Stored.banditCamps,
+                a.Check(label == $"Bandit camp frequency ({a.expected:0.##}×)" && tipSignal?.text == tip && GUI.color != Color.gray,
                     $"frequency label, color or tip for {a.expected} got {label} {tipSignal?.text}");
             }
             a.rows.Add((key, __result));
@@ -492,11 +492,11 @@ public static partial class UiTour
             Check(actual.Select(k => Array.FindIndex(groups, g => g.Any(t => t.key == k))).SequenceEqual(groups.SelectMany((g,i) => g.Select(_ => i))), phase + " group boundaries");
             if (name == "settings-order")
             {
-                int i = rows.FindIndex(r => r.key == "BanditCamps");
-                Check(Stored.banditCamps && i >= 0 && i + 2 < rows.Count && rows[i+1].key == "frequency" && rows[i+2].key == "rail"
+                int i = rows.FindIndex(r => r.key == "frequency");
+                Check(i >= 0 && i + 1 < rows.Count && rows[i+1].key == "rail"
                     && rows.Count(r => r.key == "frequency") == 1 && rows.Count(r => r.key == "rail") == 1
-                    && rows[i+1].rect.yMin >= rows[i].rect.yMax && slider.yMin >= rows[i+1].rect.yMax && slider.width > 0,
-                    phase + " frequency label or rail detached from Bandit camps");
+                    && slider.yMin >= rows[i].rect.yMax && slider.width > 0,
+                    phase + " camp frequency label or rail detached");
                 Status(phase, phase == "substituted" || originalRuntime);
             }
             Check(rows.Count(r => r.key == "LW_Report_Button".Translate().Resolve()) == 1, phase + " report button");
@@ -512,7 +512,7 @@ public static partial class UiTour
             {
                 if (name == "settings-order")
                 {
-                    Replace("BanditCamps", "Zulu");
+                    Replace("Sieges", "Zulu");
                     Replace("Warfare", "Alpha");
                     Replace("PerfLog", "Zulu");
                     Replace("RuntimeCompat", "Alpha");
@@ -538,25 +538,18 @@ public static partial class UiTour
         private int phase;
         private void FrequencyProbe()
         {
-            int i = rows.FindIndex(r => r.key == "BanditCamps");
-            bool on = Stored.banditCamps;
-            if (i < 0 || rows.Count <= i + 2 || rows[i+1].key != "frequency" || (slider.width > 0) != on)
+            int i = rows.FindIndex(r => r.key == "frequency");
+            if (i < 0 || rows.Count <= i + 1 || rows[i+1].key != "rail")
             {
-                Fail("missing frequency label, tip or frequency slider under Bandit camps");
+                Fail("missing camp frequency label, tip or slider");
                 return;
             }
-            float gap = rows[i + (on ? 3 : 2)].rect.y - rows[i].rect.y;
-            if (on)
-            {
-                Check(rows[i+2].key == "rail" && slider.yMin >= rows[i+1].rect.yMax && Visible(slider), "rail detached or clipped");
-                rail = slider;
-                enabledGap = gap;
-            }
-            else Check(Math.Abs(gap - enabledGap) < .1f && rows.All(r => r.key != "rail"), "off layout or active rail");
+            Check(slider.yMin >= rows[i].rect.yMax && Visible(slider), "rail detached or clipped");
+            rail = slider;
             if (final) return;
             if (phase == 0)
             {
-                Check(on && Raw == 1, "initial frequency");
+                Check(Raw == 1, "initial frequency");
                 Frequency.SetValue(Stored, 1.13f);
                 expected = 1.25f;
                 phase++;
@@ -569,18 +562,16 @@ public static partial class UiTour
                 phase++;
             }
             else if (targets.Count > 0) Drag(rail, targets.Dequeue());
-            else if (phase == 2) { ToggleOnce("BanditCamps"); Check(!Stored.banditCamps && Raw == Maximum, "off lost value"); phase++; }
-            else if (phase == 3) { Drag(rail, 0, false); ToggleOnce("BanditCamps"); Check(Stored.banditCamps && Raw == Maximum, "on lost value"); phase++; }
-            else if (phase == 4) { Drag(rail, 1); phase++; }
+            else if (phase == 2) { Drag(rail, 1); phase++; }
             else { Restore(); final = true; }
         }
 
         private bool Visible(Rect rect) => rect.width > 0 && rect.Overlaps(new Rect(Scroll, viewport.size));
         private string[] VisibleTargets() => name switch
         {
-            "settings-order" => new[] { "LW_Settings_Simulation".Translate().Resolve(), "BanditCamps" },
+            "settings-order" => new[] { "LW_Settings_Simulation".Translate().Resolve(), "frequency" },
             "settings-expansions" => new[] { "Faiths", "Xenotypes", "LW_Settings_ResetTech".Translate().Resolve(), "LW_Settings_PrepareRemoval".Translate().Resolve() },
-            _ => new[] { "BanditCamps", "frequency", "rail" }
+            _ => new[] { "frequency", "rail" }
         };
 
         private void Advance()
@@ -630,7 +621,7 @@ public static partial class UiTour
             var visible = rows.Where(r => Visible(r.rect)).Select(r => r.key).ToArray();
             Check(name != "settings-expansions" || Math.Abs(Scroll.y - (height - viewport.height)) < 1, "bottom scroll missed");
             Check(VisibleTargets().All(visible.Contains), "missing visible controls at " + Scroll + " " + string.Join(",", visible));
-            Check(Stored.banditCamps == originalEnabled && Raw == originalFrequency && replacements.Count == 0, "stale capture");
+            Check(Raw == originalFrequency && replacements.Count == 0, "stale capture");
             if (errors.Count != 0) Fail("probe failed");
             else TraceRepaint(dialog, visible);
         }
@@ -647,6 +638,7 @@ public static partial class UiTour
             "LW_Settings_MapDetail".Translate().Resolve(),
             "LW_Settings_RelationMarks".Translate().Resolve(),
             "LW_Settings_WorldTraffic".Translate().Resolve(),
+            "LW_Settings_Danger".Translate().Resolve(),
         };
         private static readonly Type[] LabeledPctArgs = { typeof(string), typeof(string), typeof(float), typeof(TextAnchor), typeof(string), typeof(string), typeof(Texture2D) };
         private static readonly Type[] ButtonArgs = { typeof(Rect), typeof(string), typeof(bool), typeof(bool), typeof(bool), typeof(TextAnchor?) };
@@ -661,6 +653,7 @@ public static partial class UiTour
         private MapDetailLevel mapWas;
         private RelationMarkStyle marksWas, marksLastWas;
         private WorldTraffic trafficWas;
+        private WorldDanger dangerWas;
         private Dialog_ModSettings dialog;
         private Rect body, viewport;
         private Vector2 savedScroll, screenPoint, savedMouse;
@@ -683,6 +676,7 @@ public static partial class UiTour
             marksWas = Stored.relationMarks;
             marksLastWas = Stored.relationMarksLast;
             trafficWas = Stored.worldTraffic;
+            dangerWas = Stored.worldDanger;
             savedScroll = Scroll;
             savedMouse = Input.mousePosition;
             savedHeight = Traverse.Create(mod).Field("settingsHeight").GetValue<float>();
@@ -711,6 +705,7 @@ public static partial class UiTour
             Stored.relationMarks = marksWas;
             Stored.relationMarksLast = marksLastWas;
             Stored.worldTraffic = trafficWas;
+            Stored.worldDanger = dangerWas;
         }
 
         private void Check(bool ok, string why) { if (!ok) errors.Add(why); }
@@ -838,15 +833,14 @@ public static partial class UiTour
 
         private bool Visible(Rect rect) => rect.width > 0 && rect.Overlaps(new Rect(Scroll, viewport.size));
 
-        // The shot needs the rows it can show: letters and marks sit above the digest-note shift, the
-        // other two rows were proven by their menu logs.
+        // The shot needs the rows it can show: letters and danger; the menu of the traffic row stays open over the rest.
         private static bool ShotShows(IReadOnlyList<string> visible) =>
             visible.Contains(RowLabels[0]) && visible.Contains(RowLabels[2]);
 
         private void Advance()
         {
             if (final) return;
-            // All four rows fit the viewport at scroll 0 (1280x720); the click path is proven at scroll 0 only.
+            // All rows fit the viewport at scroll 0 (1280x720); the click path is proven at scroll 0 only.
             var missing = RowLabels.Where(l => !rows.Any(r => r.label == l && Visible(r.rect))).ToArray();
             Check(missing.Length == 0, "rows not visible at scroll 0: " + string.Join(",", missing) + " at " + Scroll);
             ProbeRows();
@@ -958,6 +952,15 @@ public static partial class UiTour
                     $"marks Off pick stored {Stored.relationMarks}/{Stored.relationMarksLast}, expected Off/{landed}");
             }
             Log.Message(Tag + $"marks landed {landed}, Off-remember path checked");
+
+            WorldDanger[] danger = (WorldDanger[])System.Enum.GetValues(typeof(WorldDanger));
+            int di = System.Array.IndexOf(danger, Stored.worldDanger);
+            int dnext = (di + 1) % danger.Length;
+            menu = OpenMenu(RowLabels[4]);
+            AssertMenu(menu, MenuLabels("LW_WorldDanger_", danger), di, "danger");
+            Pick(menu, dnext);
+            Check(Stored.worldDanger == danger[dnext], $"danger pick stored {Stored.worldDanger}, expected {danger[dnext]}");
+            Log.Message(Tag + $"danger picked {danger[dnext]} (stored)");
 
             WorldTraffic[] traffic = (WorldTraffic[])System.Enum.GetValues(typeof(WorldTraffic));
             int ti = System.Array.IndexOf(traffic, Stored.worldTraffic);

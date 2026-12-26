@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Under the game's own text when a game is won (Story/EndCredits.cs): each line stands only when there is something to say. -->
+  <LW_End_Heading>The world, on this day</LW_End_Heading>
+  <!-- {PERIOD} "3 years" or "42 days". -->
+  <LW_End_Stood>{COLONY} stood for {PERIOD} in a world whose record begins in year {YEAR}.</LW_End_Stood>
+  <LW_End_Known_1>{COLONY} was known to its neighbours.</LW_End_Known_1>
+  <LW_End_Known_2>{COLONY} was known across the region.</LW_End_Known_2>
+  <LW_End_Known_3>{COLONY} was renowned.</LW_End_Known_3>
+  <LW_End_Known_4>{COLONY} was a legend in its own time.</LW_End_Known_4>
+  <!-- {NAME} one of your colonists, {TOWN} the town they came from. -->
+  <LW_End_HomeStands>{TOWN}, where {NAME} came from, still stands under {PEOPLE}.</LW_End_HomeStands>
+  <LW_End_HomeRuin>{TOWN}, where {NAME} came from, has been a ruin since year {YEAR}.</LW_End_HomeRuin>
+  <LW_End_Captive>{NAME} is still held in {TOWN}.</LW_End_Captive>
+  <LW_End_Settled>{NAME} lives in {TOWN}, as one of {PEOPLE}.</LW_End_Settled>
+  <LW_End_Friends_One>{0} person of the towns called you friend.</LW_End_Friends_One>
+  <LW_End_Friends>{0} people of the towns called you friend.</LW_End_Friends>
+  <LW_End_Towns>You held {TOWNS}.</LW_End_Towns>
+  <LW_End_TownsMore>You held {TOWNS} and {REST} more.</LW_End_TownsMore>
+  <LW_End_Ruins_One>{0} town lies in ruins by your hand.</LW_End_Ruins_One>
+  <LW_End_Ruins>{0} towns lie in ruins by your hand.</LW_End_Ruins>
+  <LW_End_Feud>The feud with {PEOPLE} was never settled.</LW_End_Feud>
+  <LW_End_War>{A} and {B} are at war.</LW_End_War>
+  <LW_End_Fell>Peoples that fell in your years: {DURING}. Before you came: {BEFORE}.</LW_End_Fell>
+  <!-- The last line: after an ending that takes the colony away, and after one it lives on from. -->
+  <LW_End_GoesOn>The world goes on without you.</LW_End_GoesOn>
+  <LW_End_Stays>The world goes on, and you are in it.</LW_End_Stays>
+</LanguageData>

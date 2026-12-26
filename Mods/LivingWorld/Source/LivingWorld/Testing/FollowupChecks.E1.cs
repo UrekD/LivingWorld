@@ -78,6 +78,7 @@ namespace LivingWorld.Testing
             ECase("E01s", EDisplayGate); // v0.4 X: OFF hides the mention, ON shows it
             ECase("E01t", EGoodDeeds);
             ECase("E01u", ESiegeDeed);
+            ECase("E01v", EThanks);
             // v0.4 N1 (review 09): both hooks are registered in every variant. EMark re-arms before the save (before the
             // variant's preparation, which is registered last), so the fixture's lord, contexts and figure are still live
             // after the reload and must be put back. Only the reload READS are variant-gated: the preparation cleared the
@@ -90,7 +91,7 @@ namespace LivingWorld.Testing
         // v0.4 review 26: the E01 constituents are witnessed individually; the aggregate below fails on any that did
         // not execute clean, so a skipped or absent constituent can never report success. v0.4 X adds E01s (the display gate).
         internal static readonly string[] e1Constituents =
-            System.Linq.Enumerable.Range(0, 21).Select(i => "E01" + (char)('a' + i)).ToArray(); // E01a–E01u
+            System.Linq.Enumerable.Range(0, 22).Select(i => "E01" + (char)('a' + i)).ToArray(); // E01a–E01v
         internal static readonly HashSet<string> e1Executed = new HashSet<string>();
         internal static readonly HashSet<string> e1Skipped = new HashSet<string>();
         internal static readonly HashSet<string> e1Failed = new HashSet<string>();
@@ -671,6 +672,159 @@ namespace LivingWorld.Testing
             ecomp.chronicle.Revision++;
             string latest = EMention(ecomp, evisitor, SimClock.TicksAbs);
             Expect(bad, "E01u", latest == MentionText(evisitor, aid) && !latest.Contains(siege.text), "more than one deed was thanked or the latest was not chosen");
+            return bad;
+        }
+
+        /// <summary>The first group from the town that arrives after a good deed thanks the colony for that very deed, in place of its news, without a letter; the
+        /// next one brings the news. What visitors tell follows the last deed, good or bad, and hunger at home comes before it. A raid by the colony or a change of
+        /// hands after the deed ends the thanks; one before it does not. The same news is told once, and newer news again.</summary>
+        private static List<string> EThanks()
+        {
+            var bad = Bad();
+            const string id = "E01v", news = "Thanks test: the wells of the town ran dry.";
+            bool wasRecalls = LivingWorldMod.Stored.showVisitorRecalls, wasFigures = LivingWorldMod.Stored.figures;
+            var was = (etown.captiveNews, etown.captiveNewsTick, etown.famineDays, etown.hunger, etown.hooked);
+            Settlement home = etown.Settlement;
+            var asked = new List<AidRequest>();
+
+            ChronicleEntry Deed(string def, int other, string text = "Thanks test: a deed.", int daysAgo = 0)
+            {
+                bool theirs = def is "LW_Famine" or "LW_SettlementCaptured" or "LW_SettlementReclaimed";
+                var e = new ChronicleEntry
+                {
+                    id = ecomp.NextId(), ticksAbs = SimClock.TicksAbs - daysAgo * GenDate.TicksPerDay, defName = def, text = text, tile = home.Tile,
+                    factionA = theirs ? efaction.loadID : Faction.OfPlayer.loadID, factionB = other, worldObjectId = etownId, involvesPlayer = !theirs,
+                };
+                ecomp.chronicle.entries.Add(e);
+                ecomp.chronicle.Revision++;
+                return e;
+            }
+
+            (List<string> told, string teller, bool glad, IncidentContext ctx) Arrive()
+            {
+                Messages.Clear(); // the game takes no message whose words still stand on the screen
+                var before = new HashSet<IArchivable>(Find.Archive.ArchivablesListForReading);
+                Pawn p = EFreshPawn(efaction);
+                GenSpawn.Spawn(p, ECell(), emap);
+                Bridge.Scope = EVisitTemplate(partyId: ecomp.NextId());
+                Lord lord = null;
+                try
+                {
+                    lord = LordMaker.MakeNewLord(efaction, new LordJob_VisitColony(efaction, ECell()), emap, new List<Pawn> { p });
+                    List<IArchivable> came = Find.Archive.ArchivablesListForReading.Where(a => !before.Contains(a)).ToList();
+                    Expect(bad, id, !came.OfType<Letter>().Any(), "the group's arrival sent a letter");
+                    bool glad = p.needs?.mood?.thoughts.memories.Memories.Any(m => m.def.defName == "LW_Visitor_ColonyHelped") == true;
+                    return (came.OfType<Message>().Select(m => m.text).ToList(), p.LabelShort, glad, Bridge.ContextOf(lord));
+                }
+                finally
+                {
+                    Bridge.Scope = null;
+                    ERemoveLord(lord);
+                    EDropPawn(p);
+                }
+            }
+
+            try
+            {
+                LivingWorldMod.Stored.showVisitorRecalls = true;
+                LivingWorldMod.Stored.figures = false; // no known person takes the visitor's place
+                (etown.captiveNews, etown.famineDays, etown.hunger, etown.hooked) = (CaptiveNews.None, 0, 0f, 0f);
+                foreach ((string def, string key, CommodityDef good) in new (string, string, CommodityDef)[]
+                {
+                    ("LW_ColonyBrokeSiege", "LW_Thanks_Siege", null), ("LW_AidDelivered", "LW_Thanks_Goods", LWDefOf.LW_Food), ("LW_AidDelivered", "LW_Thanks_Goods", LWDefOf.LW_Medicine),
+                    ("LW_AidDelivered", "LW_Thanks_Help", null), ("LW_PrisonerReleased", "LW_Thanks_Freed", null), ("LW_WarDeadReturned", "LW_Thanks_Dead", null),
+                    ("LW_RoadContractDone", "LW_Thanks_Road", null),
+                })
+                {
+                    string what = def + (good == null ? "" : " " + good.label);
+                    ecomp.aidRequests.RemoveAll(asked.Contains);
+                    asked.Clear();
+                    ecomp.chronicle.entries.RemoveAll(e => e.worldObjectId == etownId);
+                    if (good != null)
+                    {
+                        asked.Add(new AidRequest { id = ecomp.NextId(), settlementId = etownId, issuerFactionId = efaction.loadID, settlementName = home.Label, commodity = good, wanted = 300f, delivered = 300f, done = true });
+                        ecomp.aidRequests.AddRange(asked);
+                    }
+                    Deed("LW_Famine", -1, news);
+                    Deed(def, def == "LW_ColonyBrokeSiege" ? eotherLoadId : efaction.loadID);
+                    string Thanks(string teller) => key.Translate(teller.Named("TELLER"), home.Label.Named("HOME"), (good?.label ?? "?").Named("GOOD")).Resolve();
+                    Expect(bad, id, VisitorStories.StoryOf(ecomp, home).ToString() == "ColonyHelped", $"{what}: visitors tell of {VisitorStories.StoryOf(ecomp, home)}");
+                    var first = Arrive();
+                    Expect(bad, id, first.told.Count(t => t == Thanks(first.teller)) == 1, $"{what}: want once \"{Thanks(first.teller)}\", got " + string.Join(" | ", first.told));
+                    Expect(bad, id, !first.told.Any(t => t.Contains(news)), $"{what}: the news was told on top of the thanks");
+                    Expect(bad, id, first.glad, $"{what}: the visitor is not glad of it");
+                    InteractionDef reward = VisitorStories.NewsInteraction(first.ctx);
+                    Expect(bad, id, reward?.recipientThought?.defName == "LW_HeardThanks", $"{what}: no thanks for the first listener");
+                    byte story = first.ctx.story;
+                    first.ctx.story = (byte)HomeStory.None;
+                    Expect(bad, id, VisitorStories.NewsInteraction(first.ctx) == reward, $"{what}: no personal thanks without general news");
+                    first.ctx.story = story;
+                    LivingWorldMod.Stored.showVisitorRecalls = false;
+                    Expect(bad, id, VisitorStories.NewsInteraction(first.ctx) == null, $"{what}: thanks after switching recollections off");
+                    LivingWorldMod.Stored.showVisitorRecalls = true;
+                    first.ctx.newsTold++;
+                    Expect(bad, id, VisitorStories.NewsInteraction(first.ctx) == InteractionDefOf.Chitchat, $"{what}: second listener gets thanks");
+                    var second = Arrive();
+                    Expect(bad, id, VisitorStories.NewsInteraction(second.ctx) == InteractionDefOf.Chitchat, $"{what}: next group gives thanks again");
+                    Expect(bad, id, !second.told.Contains(Thanks(second.teller)) && !second.told.Any(t => t.Contains(news)), $"{what}: the next group thanks again, or announces news of the world: " + string.Join(" | ", second.told));
+                }
+
+                Deed("LW_ColonyRaidedTown", efaction.loadID);
+                Expect(bad, id, VisitorStories.StoryOf(ecomp, home) == HomeStory.ColonyRaided, "a raid after the help is not what they tell of");
+                Deed("LW_WarDeadReturned", efaction.loadID);
+                Expect(bad, id, VisitorStories.StoryOf(ecomp, home).ToString() == "ColonyHelped", "help after a raid is not what they tell of");
+                LivingWorldMod.Stored.showVisitorRecalls = false;
+                var silent = Arrive();
+                Expect(bad, id, !silent.glad && VisitorStories.NewsInteraction(silent.ctx) == null, "help was recalled with recollections off");
+                Expect(bad, id, !silent.told.Contains("LW_Thanks_Dead".Translate(silent.teller.Named("TELLER"), home.Label.Named("HOME")).Resolve()), "thanks were said with the setting off");
+                LivingWorldMod.Stored.showVisitorRecalls = true;
+                etown.famineDays = 1;
+                Expect(bad, id, VisitorStories.StoryOf(ecomp, home) == HomeStory.Starving, "thanks hide the hunger at home");
+                var hungry = Arrive();
+                Expect(bad, id, hungry.told.Contains("LW_Thanks_Dead".Translate(hungry.teller.Named("TELLER"), home.Label.Named("HOME")).Resolve()), "hungry visitors forgot their thanks: " + string.Join(" | ", hungry.told));
+                etown.famineDays = 0;
+
+                void After(string what, string key, bool thanked)
+                {
+                    var group = Arrive();
+                    string thanks = key.Translate(group.teller.Named("TELLER"), home.Label.Named("HOME"), "?".Named("GOOD")).Resolve();
+                    Expect(bad, id, group.told.Contains(thanks) == thanked, $"{what}: {(thanked ? "no thanks" : "thanks")}: " + string.Join(" | ", group.told));
+                    ecomp.chronicle.entries.RemoveAll(e => e.worldObjectId == etownId);
+                }
+
+                ecomp.chronicle.entries.RemoveAll(e => e.worldObjectId == etownId);
+                Deed("LW_AidDelivered", efaction.loadID, daysAgo: 25);
+                Deed("LW_ColonyRaidedTown", efaction.loadID, daysAgo: 20);
+                After("help 25 days ago, a raid 20 days ago", "LW_Thanks_Help", thanked: false);
+                (etown.captiveNews, etown.captiveNewsTick) = (CaptiveNews.Released, Find.TickManager.TicksGame);
+                Deed("LW_PrisonerReleased", efaction.loadID);
+                var freed = Arrive();
+                Expect(bad, id, VisitorStories.NewsInteraction(freed.ctx) == LWInteractionDefOf.LW_VisitorNewsKinReleased
+                    && VisitorStories.NewsInteraction(Arrive().ctx) == InteractionDefOf.Chitchat, "release thanks did not end after one group");
+                Deed("LW_PrisonerReleased", efaction.loadID);
+                Deed("LW_ColonyRaidedTown", efaction.loadID);
+                After("a prisoner freed, then a raid", "LW_Thanks_Freed", thanked: false);
+                etown.captiveNews = CaptiveNews.None;
+                foreach (string taken in new[] { "LW_SettlementCaptured", "LW_SettlementReclaimed" })
+                {
+                    Deed("LW_ColonyBrokeSiege", eotherLoadId);
+                    Deed(taken, eotherLoadId);
+                    After("a siege broken, then " + taken, "LW_Thanks_Siege", thanked: false);
+                    Deed(taken, eotherLoadId);
+                    Deed("LW_ColonyBrokeSiege", eotherLoadId);
+                    After(taken + ", then a siege broken", "LW_Thanks_Siege", thanked: true);
+                }
+                Deed("LW_ColonyRaidedTown", efaction.loadID);
+                Deed("LW_AidDelivered", efaction.loadID);
+                After("a raid, then help", "LW_Thanks_Help", thanked: true);
+            }
+            finally
+            {
+                LivingWorldMod.Stored.showVisitorRecalls = wasRecalls;
+                LivingWorldMod.Stored.figures = wasFigures;
+                (etown.captiveNews, etown.captiveNewsTick, etown.famineDays, etown.hunger, etown.hooked) = was;
+                ecomp.aidRequests.RemoveAll(asked.Contains);
+            }
             return bad;
         }
 

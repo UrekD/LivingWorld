@@ -229,7 +229,7 @@ namespace LivingWorld.Testing
             Camps.TestRoll = null;
             Camps.ResetStatics();
             Sieges.ResetStatics();
-            LivingWorldMod.Settings.banditCamps = true;
+            LivingWorldMod.Settings.banditCampFrequency = 1f;
             foreach (WorldParty p in WorldParty.All.ToArray())
                 if (!f.partiesBefore.Contains(p) && !p.Destroyed) p.Destroy();
             foreach (FollowKey k in f.followed)
@@ -707,7 +707,7 @@ namespace LivingWorld.Testing
         /// <summary>
         /// D02 (specs/v04-plan.md §6, review 57af43c5092c F3): the robbery memory is identical at every bandit-camp frequency
         /// the slider allows — one standing local camp shared by the paces, a fresh followed origin per pace, a forced eligible
-        /// loss: StatRobbed +1, summary count +1, dated text at each of 0×/1×/3×, and the pair expires on read seven days on.
+        /// loss: StatRobbed +1, summary count +1, dated text at each of 0.25×/1×/3×, and the pair expires on read seven days on.
         /// Recording runs in the ambush path, which the frequency slider does not touch (it scales camp spawning only).
         /// </summary>
         private static void RobberyPaceMatrix(F f)
@@ -722,19 +722,19 @@ namespace LivingWorld.Testing
             {
                 for (int i = 0; i < 3; i++)
                 {
-                    float pace = i == 0 ? 0f : i == 1 ? 1f : 3f;
+                    float pace = i == 0 ? 0.25f : i == 1 ? 1f : 3f; // at 0 there are no camps
                     LivingWorldMod.Settings.banditCampFrequency = pace;
-                    CompSettlementLife origin = Town(f, f.facA, tiles[2 + i], $"Pace {pace:0} origin");
+                    CompSettlementLife origin = Town(f, f.facA, tiles[2 + i], $"Pace {pace:0.##} origin");
                     FollowKey key = Follow(f, origin);
                     int robbed = Camps.StatRobbed;
                     WorldParty party = Merchants(f, origin, dest, f.facA);
                     party.Tile = tiles[0];
-                    Expect("D02", Camps.TryAmbush(party) && Camps.StatRobbed == robbed + 1, $"the {pace:0}x pace did not rob the forced loss (StatRobbed {robbed} -> {Camps.StatRobbed})");
-                    Expect("D02", key.robberyDays is { Count: 1 } && key.robberyCounts is { Count: 1 } && key.robberyCounts[0] == 1, $"the {pace:0}x pace noted {key.robberyCounts?.Count ?? 0} robbery pairs, want 1");
+                    Expect("D02", Camps.TryAmbush(party) && Camps.StatRobbed == robbed + 1, $"the {pace:0.##}x pace did not rob the forced loss (StatRobbed {robbed} -> {Camps.StatRobbed})");
+                    Expect("D02", key.robberyDays is { Count: 1 } && key.robberyCounts is { Count: 1 } && key.robberyCounts[0] == 1, $"the {pace:0.##}x pace noted {key.robberyCounts?.Count ?? 0} robbery pairs, want 1");
                     string line = Follows.RobberyLine(key, SimClock.TicksAbs);
                     int mid = (int)((long)(SimClock.TicksAbs / GenDate.TicksPerDay) * GenDate.TicksPerDay + GenDate.TicksPerDay / 2);
-                    Expect("D02", line != null && line.Contains(origin.Settlement.Label) && line.Contains(GenDate.DateFullStringAt(mid, Vector2.zero)), $"the {pace:0}x pace has no dated summary line: {line}");
-                    Expect("D02", Follows.RobberyLine(key, SimClock.TicksAbs + 7 * GenDate.TicksPerDay) == null, $"the {pace:0}x pace summary did not expire seven days on");
+                    Expect("D02", line != null && line.Contains(origin.Settlement.Label) && line.Contains(GenDate.DateFullStringAt(mid, Vector2.zero)), $"the {pace:0.##}x pace has no dated summary line: {line}");
+                    Expect("D02", Follows.RobberyLine(key, SimClock.TicksAbs + 7 * GenDate.TicksPerDay) == null, $"the {pace:0.##}x pace summary did not expire seven days on");
                 }
             }
             finally

@@ -548,7 +548,7 @@ internal static class SurvivorChecks
     }
 
     private static Dictionary<int, int> NearestHomes(ChronicleEntry e) => e.figures.ToDictionary(id => id, id =>
-        Kin.NearestOwnTown(e.tile, Territory.LayerOf(e.tile), e.worldObjectId, Figures.ById(id).pawn.Faction)?.ID ?? -1);
+        Kin.NearestOwnTown(e.tile, Territory.LayerOf(e.tile), e.worldObjectId, Figures.ById(id).pawn.Faction, requireOpen: true)?.ID ?? -1);
 
     private static void RefugeLost(Fixture f)
     {
@@ -565,9 +565,13 @@ internal static class SurvivorChecks
         Expect(!p.Destroyed && p.Destination == second, "the group did not look for a second refuge after the first was lost");
         Expect(Said(Told("LW_Survivors_Onward", e.placeName, second)), "the walk to the second refuge was not told");
         Expect(!Said(lost), "the group was said to have scattered while it walked on");
-        second.Destroy();
+        CompSettlementLife life = second.GetComponent<CompSettlementLife>();
+        life.sickKind = SickKind.Plague;
+        life.sickSince = SimClock.Now - 3 * GenDate.TicksPerDay;
         Dictionary<int, int> expected = NearestHomes(e);
-        OnlyTowns(() => p.StepForTest());
+        OnlyTowns(() => ArriveAtGoal(p));
+        Expect(!Said(Told("LW_Survivors_Arrived", e.placeName, second)), "survivors entered a shut refuge");
+        Sickness.Clear(life);
         Expect(p.Destroyed, "the group stayed on the map after the second refuge was lost");
         Expect(Said(lost), "the end of the group was not told");
         foreach (int id in e.figures)
@@ -781,7 +785,7 @@ internal static class SurvivorChecks
         foreach (string problem in Problems) yield return problem;
     }
 
-    private sealed class SettingsPin : IDisposable
+    internal sealed class SettingsPin : IDisposable
     {
         private readonly LivingWorldSettings settings = LivingWorldMod.Stored;
         private readonly (bool figures, bool parties, int cap, bool conquest) old;
@@ -830,7 +834,7 @@ internal static class SurvivorChecks
         }
     }
 
-    private sealed class Fixture : IDisposable
+    internal sealed class Fixture : IDisposable
     {
         private readonly LivingWorldComponent comp = LivingWorldComponent.Instance;
         private readonly List<Figure> figuresBefore;
@@ -1140,7 +1144,7 @@ internal static class SurvivorChecks
             return p;
         }
 
-        private void TrackParty(WorldParty p)
+        internal void TrackParty(WorldParty p)
         {
             parties.Add(p);
             foreach (Pawn pawn in p.Passengers)

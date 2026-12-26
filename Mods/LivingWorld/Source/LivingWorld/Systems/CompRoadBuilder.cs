@@ -284,6 +284,7 @@ namespace LivingWorld
             if (!batch || !ReferenceEquals(announcedDeparture, contract))
                 MessageLines.Send(Counted("LW_Roads_Started", route.Count - 1, c.LabelCap, def.label, route.Count - 1), c, MessageTypeDefOf.TaskCompletion, historical: false);
             if (batch) announcedDeparture = contract;
+            TollWarnings.OrderedRoad(c, route);
             return true;
         }
 

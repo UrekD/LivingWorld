@@ -52,6 +52,8 @@ namespace LivingWorld.Testing
             var clock = Find.TickManager;
             int boundary = GenDate.TicksPerYear + (int)life.FairTwelfth * GenDate.TicksPerTwelfth;
             long openingAbs = boundary - GenDate.LocalTicksOffsetFromLongitude(longLat.x) + day - 1;
+            var policy = LivingWorldMod.Stored.letterPolicy;
+            int days = LivingWorldMod.Stored.digestDays;
             var oldTime = (clock.TicksGame, clock.gameStartAbsTick, clock.CurTimeSpeed, comp.lastDailyTick);
             var oldTown = (life.population, life.prosperity, life.recentTrade, life.lastFairTicks, life.fairUntilTicks, life.fairNoticeTicks, town.trader);
             var active = comp.activeSettlements.ToArray();
@@ -75,6 +77,8 @@ namespace LivingWorld.Testing
             {
                 comp.activeSettlements.Clear();
                 comp.activeSettlements.Add(life);
+                LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
+                comp.chronicle.PendingDigest.Clear();
                 life.population = DefDatabase<SettlementTierDef>.AllDefsListForReading.First(t => t.order == 2).minPopulation;
                 life.prosperity = 0.8f;
                 life.lastFairTicks = life.fairNoticeTicks = FactionState.Never;
@@ -84,27 +88,45 @@ namespace LivingWorld.Testing
                 clock.DebugSetTicksGame(previewTick);
                 comp.lastDailyTick = previewTick + GenDate.TicksPerTwelfth;
                 Shocks.DailyStep(comp, 0f);
-                if (life.fairNoticeTicks != previewTick || archive.Except(archived).OfType<Message>().Any())
+                if (life.fairNoticeTicks != previewTick || comp.chronicle.Count != chronicle.entries.Count)
                     throw new InvalidOperationException("an empty forecast must still stamp the one-shot notice gate: " +
                         $"stamp {life.fairNoticeTicks} expected {previewTick}, now {life.TwelfthNow} fair {life.FairTwelfth} holds={life.HoldsFairs} on={life.FairOn}, " +
-                        $"distance {Find.WorldGrid.ApproxDistanceInTiles(home, town.Tile):F1} of {Neighbourhood.Radius(home, Shocks.FairInviteRange):F1}, archived {archive.Except(archived).OfType<Message>().Count()}");
+                        $"distance {Find.WorldGrid.ApproxDistanceInTiles(home, town.Tile):F1} of {Neighbourhood.Radius(home, Shocks.FairInviteRange):F1}, entries {comp.chronicle.Count - chronicle.entries.Count}");
                 life.fairNoticeTicks = FactionState.Never;
                 comp.lastDailyTick = previewTick;
+                LivingWorldMod.Stored.digestDays = 15;
+                comp.chronicle.ForceDigest();
                 Shocks.DailyStep(comp, 0f);
                 if (life.fairNoticeTicks != previewTick || life.FairOn) throw new InvalidOperationException("preview must stamp at the daily check without opening the fair");
-                var preview = archive.Except(archived).OfType<Message>().SingleOrDefault(m =>
-                    m.def == MessageTypeDefOf.NeutralEvent && m.lookTargets.PrimaryTarget.WorldObject == town);
+                ChronicleEntry planned = comp.chronicle.Count == chronicle.entries.Count + 1 ? comp.chronicle.entries[^1] : null;
+                if (planned?.def != LWChronicleDefOf.LW_FairPlanned || planned.worldObjectId != town.ID || planned.fairOpeningTick != previewTick + day
+                    || comp.chronicle.PendingDigest.Contains(planned.id))
+                    throw new InvalidOperationException("a preview for tomorrow waited for a 15-day digest");
+                var preview = letters.Except(lettersBefore).OfType<ChoiceLetter>().SingleOrDefault(l => l.Text.Resolve().Contains(planned.text));
+                foreach (Letter letter in letters.Except(lettersBefore).ToArray()) Find.LetterStack.RemoveLetter(letter);
 
+                LivingWorldMod.Stored.letterPolicy = LetterPolicy.All;
+                comp.chronicle.Announce(planned);
+                var own = letters.Except(lettersBefore).SingleOrDefault();
+                if (own?.def != LetterDefOf.NeutralEvent || own.lookTargets.PrimaryTarget.WorldObject != town
+                    || comp.chronicle.PendingDigest.Contains(planned.id))
+                    throw new InvalidOperationException("every notable event missed the fair preview");
+                Find.LetterStack.RemoveLetter(own);
+                LivingWorldMod.Stored.letterPolicy = LetterPolicy.Digest;
+
+                // A previously queued forecast must also be dropped if the issue slips to opening day.
+                comp.chronicle.PendingDigest.Add(planned.id);
                 life.prosperity = 0.4f;
                 clock.DebugSetTicksGame(comp.lastDailyTick = previewTick + day);
                 Shocks.DailyStep(comp, 0f);
+                comp.chronicle.ForceDigest();
                 if (life.FairOn || life.lastFairTicks != FactionState.Never || !letters.SequenceEqual(lettersBefore))
                     throw new InvalidOperationException("the fair must skip its forecast date when the town loses prosperity");
 
-                string expected = $"Expected to open {GenDate.DateFullStringAt(openingAbs, longLat)} if the town remains prosperous and its faction retains control.";
-                Log.Message($"[LivingWorld:test] notices fairs preview: {preview?.text ?? "(missing)"}");
-                if (preview == null || !archive.Contains(preview) || !preview.text.Contains(expected))
-                    throw new InvalidOperationException("missing conditional forecast in the Archive: " + expected);
+                string expected = GenDate.DateFullStringAt(openingAbs, longLat);
+                Log.Message($"[LivingWorld:test] notices fairs preview: {planned.text}");
+                if (preview == null || !planned.text.Contains(expected))
+                    throw new InvalidOperationException($"the preview does not tell of the fair on {expected}: {planned.text}");
 
                 life.prosperity = 0.8f;
                 clock.DebugSetTicksGame(comp.lastDailyTick = previewTick + 2 * day);
@@ -120,7 +142,7 @@ namespace LivingWorld.Testing
                     || fair.Text.Resolve().Contains("%")) throw new InvalidOperationException("M2: undated fair or unconditional price promise");
                 if (opening?.def != LetterDefOf.PositiveEvent || opening.lookTargets.PrimaryTarget.WorldObject != town
                     || life.lastFairTicks != previewTick + 2 * day || life.fairUntilTicks != previewTick + 9 * day
-                    || life.fairNoticeTicks != previewTick || comp.chronicle.Count != chronicle.entries.Count + 1)
+                    || life.fairNoticeTicks != previewTick || comp.chronicle.Count != chronicle.entries.Count + 2)
                     throw new InvalidOperationException("opening must retain the Core letter, town jump, Chronicle entry and seven-day duration");
 
                 observe?.Invoke(fair);
@@ -132,6 +154,8 @@ namespace LivingWorld.Testing
                 comp.activeSettlements.Clear();
                 comp.activeSettlements.AddRange(active);
                 comp.chronicle.Restore(chronicle);
+                LivingWorldMod.Stored.letterPolicy = policy;
+                LivingWorldMod.Stored.digestDays = days;
                 nextId(comp) = oldId;
                 clock.DebugSetTicksGame(oldTime.TicksGame);
                 (clock.gameStartAbsTick, clock.CurTimeSpeed, comp.lastDailyTick) = (oldTime.gameStartAbsTick, oldTime.CurTimeSpeed, oldTime.lastDailyTick);

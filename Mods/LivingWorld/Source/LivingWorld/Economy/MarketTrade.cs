@@ -71,7 +71,8 @@ namespace LivingWorld
             return Scarcity(origin, commodity);
         }
 
-        private static float Scarcity(CompSettlementLife origin, CommodityDef c) => Soften(origin.PriceFactor(c));
+        private static float Scarcity(CompSettlementLife origin, CommodityDef c) =>
+            c == LWDefOf.LW_Medicine && Sickness.Sick(origin) ? Mathf.Min(1f, Soften(origin.PriceFactor(c))) : Soften(origin.PriceFactor(c));
 
         private static float Soften(float priceFactor) => Mathf.Pow(priceFactor, 0.75f);
 
@@ -131,17 +132,47 @@ namespace LivingWorld
         }
 
         /// <summary>Things (silver value) moved by a finished deal into or out of the home market.</summary>
-        public static void ApplyDeal(CompSettlementLife origin, List<(CommodityDef c, float soldToTrader, float boughtFromTrader)> moves)
+        public static void ApplyDeal(CompSettlementLife origin, List<(CommodityDef c, float soldToTrader, float boughtFromTrader)> moves, float reserved = 0f)
         {
-            float volume = 0f;
+            float volume = 0f, medicine = -reserved;
             foreach ((CommodityDef c, float sold, float bought) in moves)
             {
                 if (sold > 0f) AidRequests.Notify_Sold(origin, c, sold);
-                float units = (sold - bought) / c.silverPerUnit;
-                origin.stock[c.index] = Mathf.Max(0f, origin.stock[c.index] + units);
                 volume += (sold + bought) / c.silverPerUnit;
+                // Net all grades before clamping stock. A purchase row can precede the sale.
+                if (reserved > 0f && c == LWDefOf.LW_Medicine) medicine += sold - bought;
+                else origin.stock[c.index] = Mathf.Max(0f, origin.stock[c.index] + (sold - bought) / c.silverPerUnit);
+            }
+            if (reserved > 0f)
+            {
+                CommodityDef med = LWDefOf.LW_Medicine;
+                origin.stock[med.index] += Mathf.Max(0f, medicine) / med.silverPerUnit;
             }
             origin.recentTrade += volume;
+        }
+
+        /// <summary>One line after a finished deal: how far it met the town's plea, else what the market now has more and less of (the two biggest moves).
+        /// Only at the town itself or with a merchant known to come from it, and not for a gift.</summary>
+        internal static void Report(CompSettlementLife origin, float[] before, AidRequest plea, float delivered)
+        {
+            Settlement town = origin.Settlement;
+            if (TradeSession.giftMode || TradeSession.trader != town
+                && !(TradeSession.trader is Pawn merchant && Bridge.ContextOf(merchant.GetLord()) != null)) return;
+            string text;
+            if (plea != null && plea.delivered > delivered)
+                text = plea.done
+                    ? "LW_MarketReceipt_PleaComplete".Translate(town.Label.Named("TOWN"), plea.commodity.label.Named("GOOD"))
+                    : "LW_MarketReceipt_PleaProgress".Translate(town.Label.Named("TOWN"), plea.commodity.label.Named("GOOD"),
+                        Mathf.FloorToInt(plea.delivered).Named("DELIVERED"), Mathf.RoundToInt(plea.wanted).Named("WANTED"));
+            else
+            {
+                List<string> changes = Commodities.All.Select(c => (good: c, units: origin.stock[c.index] - before[c.index])).Where(x => x.units != 0f)
+                    .OrderByDescending(x => Mathf.Abs(x.units)).ThenBy(x => x.good.index).Take(2)
+                    .Select(x => (x.units > 0f ? "LW_MarketReceipt_More" : "LW_MarketReceipt_Less").Translate(x.good.label.Named("GOOD")).Resolve()).ToList();
+                if (changes.Count == 0) return;
+                text = "LW_MarketReceipt_Stock".Translate(town.Label.Named("TOWN"), changes.ToCommaList(useAnd: true).Named("CHANGES"));
+            }
+            MessageLines.Send(text, town, MessageTypeDefOf.SilentInput, historical: false);
         }
 
         /// <summary>Scales a trader's stack sizes by the home market (scarce goods are kept back, plentiful ones offered).</summary>
@@ -194,6 +225,7 @@ namespace LivingWorld
                 catch (Exception e) { LWLog.ErrorOnce("arms tooltip: " + e, 0x4c57a202); }
                 try
                 {
+                    if (Sickness.Any && Sickness.Tooltip(MarketTrade.CurrentOrigin(), __instance.ThingDef) is string cure) __result += "\n\n" + cure;
                     if (DrugTrade.TooltipLines(MarketTrade.CurrentOrigin(), TradeSession.trader?.Faction, __instance.ThingDef) is string drugs) __result += "\n\n" + drugs;
                 }
                 catch (Exception e) { LWLog.ErrorOnce("drug tooltip: " + e, 0x4c57a204); }
@@ -227,8 +259,15 @@ namespace LivingWorld
     [HarmonyPatch(typeof(TradeDeal), nameof(TradeDeal.TryExecute))]
     internal static class CheckPartyDeal
     {
-        private static bool Prefix(ref bool actuallyTraded)
+        private static bool Prefix(TradeDeal __instance, ref bool actuallyTraded)
         {
+            if (Sickness.Any && Sickness.Shut(MarketTrade.CurrentOrigin())
+                && __instance.AllTradeables.Any(row => row.CountToTransfer != 0 && !Sickness.Allowed(row)))
+            {
+                actuallyTraded = false;
+                MessageLines.Send("LW_Sick_Inspect".Translate().Resolve(), MessageTypeDefOf.RejectInput, historical: false);
+                return false;
+            }
             if (TradeSession.trader is not WorldParty party || party.CanTradeNow) return true;
             actuallyTraded = false;
             return false;
@@ -238,10 +277,11 @@ namespace LivingWorld
     [HarmonyPatch(typeof(TradeDeal), nameof(TradeDeal.TryExecute))]
     public static class Patch_TradeDeal_TryExecute
     {
-        internal sealed record CapturedRows(List<(CommodityDef, float, float)> Moves, MarketReceipt Receipt = null, int TownId = -1, int OwnerId = -1, WorldParty Merchant = null,
+        internal sealed record CapturedRows(List<(CommodityDef, float, float)> Moves, int TownId = -1, int OwnerId = -1, WorldParty Merchant = null,
             Dictionary<ThingDef, int> Drugs = null, float Medicine = 0f)
         {
             internal ITrader Seller;
+            internal bool Relief, MarketCredited, FoodCredited, MedicineCredited;
             internal Dictionary<Thing, int> Before;
             internal HashSet<ThingDef> Delivered;
         }
@@ -250,9 +290,8 @@ namespace LivingWorld
         internal static void Prefix(TradeDeal __instance, out CapturedRows __state)
         {
             __state = null;
-            var dialog = __instance != null ? MarketReceipt.Begin() : null;
             if (__instance?.AllTradeables is not { } rows || LivingWorldMod.Settings is not { } settings
-                || !(settings.marketPrices || settings.armsTrade || DrugTrade.On) || MarketTrade.CurrentOrigin() is not { } origin) return;
+                || !(settings.marketPrices || settings.armsTrade || DrugTrade.On || Sickness.Any) || MarketTrade.CurrentOrigin() is not { } origin) return;
             var moves = new List<(CommodityDef, float, float)>();
             foreach (Tradeable t in rows)
             {
@@ -263,16 +302,17 @@ namespace LivingWorld
                 if (t.ActionToDo == TradeAction.PlayerSells) moves.Add((c, value, 0f));
                 else if (t.ActionToDo == TradeAction.PlayerBuys) moves.Add((c, 0f, value));
             }
-            __state = new CapturedRows(moves, moves.Count > 0 ? MarketReceipt.Capture(__instance, origin, dialog) : null,
-                origin.Settlement.ID, origin.Settlement.Faction.loadID, TradeSession.trader as WorldParty,
+            bool relief = Sickness.Accepts(origin, TradeSession.trader?.Faction);
+            __state = new CapturedRows(moves, origin.Settlement.ID, origin.Settlement.Faction.loadID, TradeSession.trader as WorldParty,
                 DrugTrade.Counts(origin, TradeSession.trader?.Faction) ? DrugTrade.Given(rows) : null,
-                DrugTrade.Cures(origin, TradeSession.trader?.Faction) ? DrugTrade.Medicine(rows) : 0f);
+                DrugTrade.Cures(origin, TradeSession.trader?.Faction) || relief ? DrugTrade.Medicine(rows) : 0f)
+                { Relief = relief };
 
             // Towns and road parties keep the split stacks. Visiting traders can merge them.
             if (SimClock.InHistory || TradeSession.trader is not (Settlement or WorldParty or Pawn)) return;
             foreach (Tradeable row in rows)
                 if (row is { IsCurrency: false, ActionToDo: TradeAction.PlayerSells } && Commodities.Of(row.ThingDef) is { } good
-                    && (settings.marketPrices || good == LWDefOf.LW_Medicine && __state.Medicine > 0f))
+                    && (settings.marketPrices || relief && good == LWDefOf.LW_Food || good == LWDefOf.LW_Medicine && __state.Medicine > 0f))
                     (__state.Delivered ??= new()).Add(row.ThingDef);
             if (__state.Delivered is not { } delivered) return;
             __state.Seller = TradeSession.trader;
@@ -284,15 +324,16 @@ namespace LivingWorld
         // Once trade memory has verified the transfer, put the delivered quantities into town
         // use. Only the trader's old stock can be resold, including after a save and reload.
         [HarmonyPriority(Priority.Last)]
-        internal static void Finalizer(CapturedRows __state, bool __runOriginal, bool __result, bool actuallyTraded, Exception __exception)
+        internal static void Finalizer(CapturedRows __state, bool __runOriginal, bool __result, Exception __exception)
         {
             if (__exception != null || !__runOriginal || !__result || __state?.Before == null
-                || !actuallyTraded && !(__state.Medicine > 0f && TradeSession.giftMode)
                 || TradeSession.trader != __state.Seller || MarketTrade.CurrentOrigin()?.Settlement.ID != __state.TownId) return;
             foreach (Thing item in TradeSession.trader.Goods.ToList())
             {
-                if (item is Pawn || !__state.Delivered.Contains(item.def)
-                    || !(actuallyTraded && LivingWorldMod.Settings.marketPrices) && Commodities.Of(item.def) != LWDefOf.LW_Medicine) continue;
+                if (item is Pawn || !__state.Delivered.Contains(item.def)) continue;
+                CommodityDef good = Commodities.Of(item.def);
+                if (!__state.MarketCredited && !(__state.FoodCredited && good == LWDefOf.LW_Food)
+                    && !(__state.MedicineCredited && good == LWDefOf.LW_Medicine)) continue;
                 __state.Before.TryGetValue(item, out int kept);
                 if (item.stackCount > kept) item.SplitOff(item.stackCount - kept).Destroy();
             }
@@ -304,22 +345,39 @@ namespace LivingWorld
                 || __state.TownId < 0 || __state.OwnerId < 0 || __state.Merchant != (TradeSession.trader as WorldParty)) return;
             CompSettlementLife origin = MarketTrade.CurrentOrigin();
             if (origin?.Settlement.ID != __state.TownId || origin.Settlement.Faction?.loadID != __state.OwnerId) return;
+            bool relief = (actuallyTraded || TradeSession.giftMode) && __state.Relief && Sickness.Accepts(origin, TradeSession.trader?.Faction);
+            float reserved = relief && __state.Medicine > 0f ? Sickness.Aid(origin, __state.Medicine) : 0f;
             if (actuallyTraded && moves.Count > 0 && LivingWorldMod.Settings?.marketPrices == true)
             {
-                MarketReceipt receipt = __state.Receipt;
-                var before = receipt?.BeforeStock(origin, moves);
-                MarketTrade.ApplyDeal(origin, moves);
-                if (before != null) receipt.AfterStock(before);
+                AidRequest plea = AidRequests.ActiveFor(origin.Settlement.ID);
+                float delivered = plea?.delivered ?? 0f;
+                var before = (float[])origin.stock.Clone();
+                MarketTrade.ApplyDeal(origin, moves, reserved);
+                __state.MarketCredited = true;
+                try { MarketTrade.Report(origin, before, plea, delivered); }
+                catch (Exception e) { LWLog.ErrorOnce("market line: " + e, 0x4c57a220); }
             }
+            else if (relief)
+            {
+                // Even with market prices off, and for gifts below a goodwill point,
+                // the town receives the food and medicine handed over at its gate.
+                CommodityDef food = LWDefOf.LW_Food;
+                foreach (var (good, sold, bought) in moves)
+                    if (good == food) origin.stock[food.index] = Mathf.Max(0f, origin.Stock(food) + (sold - bought) / food.silverPerUnit);
+                __state.FoodCredited = true;
+                CommodityDef med = LWDefOf.LW_Medicine;
+                origin.stock[med.index] += (__state.Medicine - reserved) / med.silverPerUnit;
+            }
+            __state.MedicineCredited = (actuallyTraded || TradeSession.giftMode) && __state.Medicine > 0f && (relief || DrugTrade.On);
             // A gift hands the things over whatever goodwill it buys (vanilla's actuallyTraded is false for a gift that buys none).
             if ((actuallyTraded || TradeSession.giftMode) && LivingWorldMod.Settings?.armsTrade == true)
             {
-                try { ArmsTrade.Notify_Deal(origin, TradeSession.trader?.Faction, moves, TradeSession.playerNegotiator); }
+                try { ArmsTrade.Notify_Deal(origin, TradeSession.trader?.Faction, moves, TradeSession.playerNegotiator, reserved); }
                 catch (Exception e) { LWLog.ErrorOnce("arms deal: " + e, 0x4c57a201); }
             }
             if ((actuallyTraded || TradeSession.giftMode) && (__state.Drugs != null || __state.Medicine > 0f))
             {
-                try { DrugTrade.Notify_Deal(origin, __state.Drugs, __state.Medicine); }
+                try { DrugTrade.Notify_Deal(origin, __state.Drugs, __state.Medicine - reserved); }
                 catch (Exception e) { LWLog.ErrorOnce("drug deal: " + e, 0x4c57a205); }
             }
         }

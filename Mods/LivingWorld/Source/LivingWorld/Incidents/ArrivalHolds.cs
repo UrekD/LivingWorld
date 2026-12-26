@@ -8,7 +8,7 @@ using Verse.AI.Group;
 namespace LivingWorld
 {
     /// <summary>Where a merchant or visitor party stands at the colony's door. Saved by name on <see cref="WorldParty"/>: never rename or reorder.</summary>
-    public enum ArrivalHold : byte { None = 0, Waiting = 1, SendHome = 2, Used = 3 }
+    public enum ArrivalHold : byte { None = 0, Waiting = 1, SendHome = 2, Used = 3, Screening = 4 }
 
     /// <summary>What the arrival gate tells a worker. Never saved.</summary>
     public enum ArrivalGate : byte { Enter, Wait, GaveUp, SentHome, Lost }
@@ -69,14 +69,26 @@ namespace LivingWorld
 
         internal static ArrivalGate Gate(WorldParty p, IncidentWorker worker)
         {
+            if (p.holdState == ArrivalHold.Screening)
+            {
+                if (PlagueTravel.Marked(p)) return PlagueTravel.Screen(p, p.deferredParms?.target as Map);
+                PlagueTravel.Forget(p);
+            }
+            ArrivalGate gate = OrdinaryGate(p, worker);
+            if (gate != ArrivalGate.Enter || p.holdState == ArrivalHold.Used || !PlagueTravel.Marked(p)) return gate;
+            return PlagueTravel.Screen(p, p.deferredParms?.target as Map);
+        }
+
+        private static ArrivalGate OrdinaryGate(WorldParty p, IncidentWorker worker)
+        {
             if (worker == null) return ArrivalGate.Lost;
             IncidentParms parms = p.deferredParms;
             if (parms == null) return ArrivalGate.Enter;
             bool canHold = worker.GetType() == typeof(IncidentWorker_TraderCaravanArrival_LW)
                 || (p.deferredDef == IncidentDefOf.VisitorGroup && worker.GetType() == typeof(IncidentWorker_VisitorGroup_LW));
-            if (p.kind == LWPartyDefOf.LW_Visitors && p.Holding && !canHold)
+            if (p.kind == LWPartyDefOf.LW_Visitors && p.holdState == ArrivalHold.Waiting && !canHold)
             {
-                Release(p);
+                if (!PlagueTravel.Marked(p)) Release(p);
                 return ArrivalGate.Enter;
             }
             Map map = parms.target as Map;
@@ -225,6 +237,7 @@ namespace LivingWorld
         /// <summary>The ETA line's replacement while the party waits (or turns back from the door); null otherwise. Reads only.</summary>
         public static string InspectLine(WorldParty p)
         {
+            if (p.holdState == ArrivalHold.Screening) return PlagueTravel.Door(p);
             Map map = p.deferredParms?.target as Map;
             if (p.holdState == ArrivalHold.Waiting)
                 return "LW_Arrival_Inspect".Translate(ColonyLabel(map).Named("COLONY"), BlockerText(p).Named("BLOCKER"),
@@ -267,18 +280,7 @@ namespace LivingWorld
                         yield break;
                     }
                     ChronicleEntry e = Survivors.ForParty(p);
-                    yield return new DiaOption(Survivors.TakeChoice(p, e))
-                    {
-                        action = () => Survivors.Choose(partyId, SurvivorAnswer.Taken), resolveTree = true,
-                    };
-                    yield return new DiaOption(Survivors.FeedChoice(p))
-                    {
-                        action = () => Survivors.Choose(partyId, SurvivorAnswer.Fed), resolveTree = true,
-                    };
-                    yield return new DiaOption("LW_Survivors_Refuse".Translate().Resolve())
-                    {
-                        action = () => Survivors.Choose(partyId, SurvivorAnswer.Refused), resolveTree = true,
-                    };
+                    foreach (DiaOption option in Survivors.DoorChoices(p, e)) yield return option;
                     yield return Option_Postpone;
                     yield break;
                 }

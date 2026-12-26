@@ -502,7 +502,7 @@ namespace LivingWorld
             foreach (PurchaseOrder o in LivingWorldComponent.Instance.purchaseOrders)
             {
                 if (o.ownerFactionId != f.loadID || Validate(o, now) != null || Figures.ById(o.figureId) is not Figure m || !m.Available) continue;
-                if (LivingWorldComponent.WorldObjectById(o.townId) is not Settlement s || !Find.WorldReachability.CanReach(s.Tile, map.Tile)) continue;
+                if (LivingWorldComponent.WorldObjectById(o.townId) is not Settlement s || Sickness.Shut(s.GetComponent<CompSettlementLife>()) || !Find.WorldReachability.CanReach(s.Tile, map.Tile)) continue;
                 StatRouted++;
                 return s;
             }

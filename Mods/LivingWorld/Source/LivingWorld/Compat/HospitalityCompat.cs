@@ -1098,7 +1098,7 @@ namespace LivingWorld
                     Bridge.CountInviteVisit(visit);
                     if (visit.context != null)
                     {
-                        Invitations.Present(() => PlayerDeeds.TellNews(visit.context));
+                        Invitations.Present(() => VisitorStories.Thank(visit.comp, visit.context));
                         foreach (Pawn pawn in visit.lord.ownedPawns.ToArray())
                             if (pawn != null) Invitations.Present(() => VisitorStories.ApplyArrivalStory(pawn, visit.context.story));
                     }

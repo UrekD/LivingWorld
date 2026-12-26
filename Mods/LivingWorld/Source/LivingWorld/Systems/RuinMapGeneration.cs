@@ -135,6 +135,11 @@ namespace LivingWorld
             record.findsSpawned = true;
             SpawnFinds(map, record, houseCells);
             AddDetails(map, houseCells, damaged, years);
+            if (legend?.Silent == true)
+            {
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                RuinPeople.DigGraves(map, comp, legend, comp.FactionById(legend.factionA), houseCells);
+            }
         }
 
         internal static void ForgetMap(DestroyedSettlement ruin)

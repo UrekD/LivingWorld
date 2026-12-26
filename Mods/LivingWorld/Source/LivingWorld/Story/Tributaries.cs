@@ -508,7 +508,9 @@ namespace LivingWorld
                 takenTicks = SimClock.Now,
                 resubmit = IsResubmission(s),
             };
-            if (map != null) r.raiders.AddRange(map.mapPawns.FreeColonistsSpawned);
+            if (map != null)
+                foreach (Pawn p in map.mapPawns.FreeColonistsSpawned)
+                    if (Taken.Of(p) is not { found: true }) r.raiders.Add(p); // whom they freed there did not attack
             comp.tributaries.Add(r);
             Notify("LW_Hold_YieldedLabel".Translate(), "LW_Hold_YieldedText".Translate(s.Label.Named("TOWN"), old.NameColored.Named("FACTION")), LetterDefOf.PositiveEvent, s);
             LWLog.Message($"tributary: {s.Label} of {old.Name} yielded (record {r.id}{(r.resubmit ? ", submits again" : "")})");
@@ -1102,7 +1104,12 @@ namespace LivingWorld
         private static void StageWar(LivingWorldComponent comp, TributaryRecord r, Faction old, Faction client)
         {
             if (!comp.CanAllocate || r.resubmit || old == null || old.defeated || Diplomacy.BornEnemy(old, client) || !old.HostileTo(client)) return;
-            War w = Diplomacy.ActiveWar(comp, client, old) ?? Diplomacy.StartWar(comp, client, old, "LW_WarCause_Reconquest".Translate(r.townName).Resolve(), ancient: false, announce: false);
+            War w = Diplomacy.ActiveWar(comp, client, old);
+            if (w == null)
+            {
+                w = Diplomacy.StartWar(comp, client, old, "LW_WarCause_Reconquest".Translate(r.townName).Resolve(), ancient: false, announce: false);
+                w.causeKind = WarCauseKind.Reconquest;
+            }
             if (w.chronicleId < 0) w.chronicleId = r.chronicleId;
             r.reconquestWarId = w.id;
         }
@@ -1572,8 +1579,9 @@ namespace LivingWorld
 
         /// <summary>A payment falls due: the silver in tens, the goods out of the town's stock, a message when it fell short, then
         /// on its way.</summary>
-        private static void Pay(LivingWorldComponent comp, TributaryRecord r, Settlement town, CompSettlementLife life, Faction client)
+        internal static void Pay(LivingWorldComponent comp, TributaryRecord r, Settlement town, CompSettlementLife life, Faction client)
         {
+            if (Sickness.Shut(life)) return;
             float avgShare = r.accrualDays > 0f ? r.shareDays / r.accrualDays : 0f;
             int silver = Mathf.FloorToInt(r.accruedSilver / 10f) * 10;
             bool fellShort = silver < 0.5f * (silver + r.arrears);
@@ -1658,17 +1666,13 @@ namespace LivingWorld
             if (things.Count == 0) return;
             IntVec3 spot = DropCellFinder.TradeDropSpot(map);
             var byPod = viaPods ? things : new List<Thing>();
-            var placed = new List<Thing>();
             float delivered = 0f; // what already stands on the map when a pod fails to land
             if (!viaPods)
                 foreach (Thing t in things)
                 {
                     float worth = t.def == ThingDefOf.Silver ? t.stackCount : t.MarketValue * t.stackCount;
                     if (!TestPlaceFails && GenPlace.TryPlaceThing(t, spot, map, ThingPlaceMode.Near, extraValidator: c => t.def != ThingDefOf.Silver || Commissions.PayCell(c, map)))
-                    {
                         delivered += worth;
-                        if (t.Spawned) placed.Add(t); // silver that joined a stack is gone
-                    }
                     else byPod.Add(t);
                 }
             if (byPod.Count > 0)
@@ -1698,7 +1702,9 @@ namespace LivingWorld
                 r.lastPaymentTick = SimClock.Now;
             }
             string what = silver > 0 && goodsText != null ? "LW_Tribute_SilverAndGoods".Translate(silver, goodsText).Resolve() : silver > 0 ? "LW_Tribute_Silver".Translate(silver).Resolve() : goodsText;
-            MessageLines.Send("LW_Tribute_Arrived".Translate(town?.Label ?? r?.townName ?? "?", what), placed.Count > 0 ? new LookTargets(placed) : new LookTargets(map.Parent), MessageTypeDefOf.PositiveEvent, historical: false);
+            ChronicleEventDef def = LWChronicleDefOf.LW_TributeCame;
+            LivingWorldComponent.Instance.chronicle.RecordIfAvailable(def, def.text.Formatted((town?.Label ?? r?.townName ?? "?").Named("TOWN"), map.Parent.Label.Named("COLONY"),
+                what.Named("WHAT")).Resolve(), client, tile: map.Tile, silent: true); // not the colony's own entry: renown counts those
         }
 
         /// <summary>A rough look at the next payment: what has accrued plus the days left at today's rate, and the goods the

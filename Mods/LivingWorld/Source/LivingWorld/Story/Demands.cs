@@ -63,9 +63,9 @@ namespace LivingWorld
             if (TributeDue(comp, now) && Rand.Chance(0.06f)) TryTributeDemand(comp, home, now);
         }
 
-        /// <summary>Thirty days between two demands, and as many after the landing: a young colony could not pay. None where the difficulty sends no raid to back it up.</summary>
+        /// <summary>Thirty days between two demands, and as many after the landing: a young colony could not pay. None where no raid would back it up: the difficulty sends none, or danger is "as vanilla".</summary>
         internal static bool TributeDue(LivingWorldComponent comp, int now) =>
-            Find.Storyteller.difficulty.allowBigThreats && now - Mathf.Max(comp.lastTributeTick, 0) > GenDate.TicksPerDay * 30;
+            Revenge.Allowed && now - Mathf.Max(comp.lastTributeTick, 0) > GenDate.TicksPerDay * 30;
 
         internal static bool Requested(LivingWorldComponent comp, int targetId)
         {
@@ -186,9 +186,12 @@ namespace LivingWorld
         public static void TakeColonySilver(Map map, int amount) => TakeColonySilverCounted(map, amount);
 
         // Same order and split/destroy loop. Only the new caller requires evidence of every destroyed piece.
-        internal static int TakeColonySilverCounted(Map map, int amount)
+        internal static int TakeColonySilverCounted(Map map, int amount) => TakeColonySilverCounted(map, amount, out _);
+
+        // A return already made stands even on a short payment. Keep the verified part separate from the all-or-nothing receipt.
+        internal static int TakeColonySilverCounted(Map map, int amount, out int counted)
         {
-            int counted = 0;
+            counted = 0;
             bool ambiguous = false;
             foreach (Thing t in map.listerThings.ThingsOfDef(ThingDefOf.Silver).ToArray())
             {
@@ -205,6 +208,15 @@ namespace LivingWorld
                 amount -= take;
             }
             return ambiguous ? -1 : counted;
+        }
+
+        internal static void WithdrawTribute()
+        {
+            foreach (var demand in Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_TributeDemand>().ToList())
+            {
+                demand.answered = true; // removal would otherwise count as refusal
+                Find.LetterStack.RemoveLetter(demand);
+            }
         }
 
         public static ChoiceLetter_TributeDemand ForceTribute(Faction f, Settlement near, int amount) =>
@@ -269,7 +281,7 @@ namespace LivingWorld
 
         public override bool CanDismissWithRightClick => false;
 
-        private bool Live => Hostages.EntryAllowed && !LivingWorldMod.PreparingForRemoval &&
+        private bool Live => Revenge.Allowed && Hostages.EntryAllowed && !LivingWorldMod.PreparingForRemoval &&
             faction is { defeated: false, def: not null } && LivingWorldComponent.Instance.FactionById(faction.loadID) == faction &&
             Find.FactionManager.AllFactionsListForReading.Contains(faction) && faction.HostileTo(Faction.OfPlayer);
 
@@ -290,7 +302,7 @@ namespace LivingWorld
         {
             get
             {
-                if (ArchivedOnly || answered)
+                if (ArchivedOnly || answered || !Revenge.Allowed)
                 {
                     yield return Option_Close;
                     yield break;
@@ -365,6 +377,7 @@ namespace LivingWorld
         public static LetterDef LW_BountyHandOver;
         public static LetterDef LW_FirstRun;
         public static LetterDef LW_WardOffer;
+        public static LetterDef LW_TakenRansom;
 
         static LWLetterDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWLetterDefOf));
     }

@@ -28,17 +28,16 @@ namespace LivingWorld
             internal int repairs;
             /// <summary>Questions in a row that ended in an error before our turn; an answer sets it back to 0.</summary>
             internal int failures;
-            /// <summary>An error before our turn counts as silence: the question's empty arguments are harmless only while our prefix keeps the game's method from running.</summary>
-            internal bool errorIsSilence;
             /// <summary>The error the last question ended in (tests).</summary>
             internal Exception lastError;
 
-            internal Hook(Type type, string method, Type patch, bool prefix = false)
+            internal Hook(Type type, string method, Type patch, bool prefix = false, bool finalizer = false)
             {
                 this.type = type;
                 this.method = method;
                 this.patch = patch;
                 this.prefix = prefix;
+                if (finalizer) Finalizer = AccessTools.DeclaredMethod(patch, "Finalizer") ?? throw new MissingMethodException(patch.Name, "Finalizer");
             }
 
             internal string Name => type.Name + "." + method;
@@ -46,12 +45,19 @@ namespace LivingWorld
             internal MethodInfo Target => AccessTools.DeclaredMethod(type, method);
             internal MethodInfo Ours => AccessTools.DeclaredMethod(patch, prefix ? "Prefix" : "Postfix");
 
-            internal void TakeOff(Harmony harmony) => harmony.Unpatch(Target, Ours);
+            internal readonly MethodInfo Finalizer;
+            internal bool HasFinalizer => Harmony.GetPatchInfo(Target)?.Finalizers.Any(p => p.PatchMethod == Finalizer) == true;
+
+            internal void TakeOff(Harmony harmony)
+            {
+                harmony.Unpatch(Target, Ours);
+                if (Finalizer != null) harmony.Unpatch(Target, Finalizer);
+            }
 
             internal void PutOn(Harmony harmony)
             {
                 var ours = new HarmonyMethod(Ours);
-                harmony.Patch(Target, prefix: prefix ? ours : null, postfix: prefix ? null : ours);
+                harmony.Patch(Target, prefix: prefix ? ours : null, postfix: prefix ? null : ours, finalizer: Finalizer == null ? null : new HarmonyMethod(Finalizer));
             }
         }
 
@@ -67,16 +73,21 @@ namespace LivingWorld
         internal static readonly Hook PawnLost = new Hook(typeof(Lord), nameof(Lord.Notify_PawnLost), typeof(Patch_Lord_Notify_PawnLost), prefix: true);
         internal static readonly Hook RaidLord = new Hook(typeof(LordMaker), nameof(LordMaker.MakeNewLord), typeof(Patch_LordMaker_MakeNewLord));
 
+        /// <summary>Without it the game's dice can make a captive one of the captors before the day the player was told.</summary>
+        internal static readonly Hook CaptiveRoll = new Hook(typeof(KidnappedPawnsTracker), nameof(KidnappedPawnsTracker.KidnappedPawnsTrackerTick), typeof(Patch_KidnappedPawnsTracker_KidnappedPawnsTrackerTick_Taken), prefix: true, finalizer: true);
+
         /// <summary>Without it the game takes an explored ruin off the world for good when its map closes.</summary>
         internal static readonly Hook RuinStays = new Hook(typeof(DestroyedSettlement), nameof(DestroyedSettlement.ShouldRemoveMapNow), typeof(RuinMapRetentionPatch));
 
         /// <summary>What the people of history are made by (<see cref="HistoryPeople"/>), with arguments for the question; the prefixes keep the game's method from running then.</summary>
-        internal static readonly (Hook hook, object[] args)[] Past =
+        internal static readonly (Hook hook, Func<Pawn, object[]> args)[] Past =
         {
-            (new Hook(typeof(PawnsFinder), "get_" + nameof(PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead), typeof(Patch_PawnsFinder_HistoryPeople)), Array.Empty<object>()),
-            (new Hook(typeof(PawnBioAndNameGenerator), nameof(PawnBioAndNameGenerator.TryGetRandomUnusedSolidName), typeof(Patch_PawnBioAndNameGenerator_HistoryPeople), prefix: true) { errorIsSilence = true }, new object[] { Gender.Male, null, false }),
-            (new Hook(typeof(PawnApparelGenerator), "ApparelWarmthNeededNow", typeof(Patch_PawnApparelGenerator_HistoryPeople), prefix: true) { errorIsSilence = true }, new object[] { null, default(PawnGenerationRequest), 0f }),
-            (new Hook(typeof(JobDriver_Scarify), nameof(JobDriver_Scarify.AvailableOnNow), typeof(Patch_JobDriver_Scarify_HistoryPeople), prefix: true) { errorIsSilence = true }, new object[] { null, null }),
+            (new Hook(typeof(PawnsFinder), "get_" + nameof(PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead), typeof(Patch_PawnsFinder_HistoryPeople)), _ => Array.Empty<object>()),
+            (new Hook(typeof(PawnBioAndNameGenerator), nameof(PawnBioAndNameGenerator.TryGetRandomUnusedSolidName), typeof(Patch_PawnBioAndNameGenerator_HistoryPeople), prefix: true), _ => new object[] { Gender.Male, null, false }),
+            (new Hook(typeof(PawnApparelGenerator), "ApparelWarmthNeededNow", typeof(Patch_PawnApparelGenerator_HistoryPeople), prefix: true),
+                p => p == null ? null : new object[] { p, new PawnGenerationRequest(p.kindDef, p.Faction, allowDowned: true), 0f }),
+            (new Hook(typeof(JobDriver_Scarify), nameof(JobDriver_Scarify.AvailableOnNow), typeof(Patch_JobDriver_Scarify_HistoryPeople), prefix: true),
+                p => p == null ? null : new object[] { p, null }),
         };
 
         /// <summary>Every hook the guard watches (<see cref="ReportFile"/>).</summary>
@@ -87,7 +98,16 @@ namespace LivingWorld
         {
             try
             {
-                foreach ((Hook hook, object[] args) in Past) Check(hook, null, (object[])args.Clone()); // the call writes its out argument back
+                // Earlier prefixes can read the pawn before we answer. Skip pawn questions until a leader is available.
+                Pawn subject = null;
+                foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
+                    if (f?.leader is { kindDef: not null, def: not null, health: not null, Discarded: false, Dead: false } leader && leader.RaceProps?.Humanlike == true)
+                    {
+                        subject = leader;
+                        break;
+                    }
+                foreach (var (hook, args) in Past)
+                    if (args(subject) is object[] question) Check(hook, null, question);
             }
             catch (Exception e)
             {
@@ -100,6 +120,7 @@ namespace LivingWorld
         {
             Keep.failures = Redress.failures = 0;
             LordMadeHeard = false;
+            foreach (var (hook, _) in Past) hook.failures = 0;
         }
 
         /// <summary>Hooks re-applied this session; a run in which none went silent keeps it at 0 (the test contract).</summary>
@@ -107,7 +128,12 @@ namespace LivingWorld
 
         // Per thread: a question on the main thread must not switch the hook off for a pawn generated on another one.
         [ThreadStatic] private static Hook asking;
-        [ThreadStatic] private static bool answered;
+        [ThreadStatic] private static bool answered, finalized;
+
+        internal static void RollFinished()
+        {
+            if (asking == CaptiveRoll) finalized = true;
+        }
 
         /// <summary>First line of the hooks that can be asked: true when only the guard asks, and then the hook has nothing else to do.</summary>
         internal static bool Asked(Type patch)
@@ -129,6 +155,7 @@ namespace LivingWorld
             {
                 AskRedress(comp);
                 RuinExpeditions.AskHook(comp);
+                if (comp.lw_taken != null) AskCaptiveRoll();
             }
         }
 
@@ -209,6 +236,19 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>Asks with a list of nobody's captives, on which a roll does nothing.</summary>
+        internal static void AskCaptiveRoll()
+        {
+            try
+            {
+                Check(CaptiveRoll, new KidnappedPawnsTracker(null));
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("hook guard: " + e, 0x4c570d05);
+            }
+        }
+
         /// <summary>A figure among the world pawns, or any world pawn: the hooks answer for each. Passes over the first <paramref name="skip"/>, with which the question failed.</summary>
         private static Pawn Subject(LivingWorldComponent comp, int skip)
         {
@@ -245,7 +285,7 @@ namespace LivingWorld
         /// <summary>Calls the game's method and sees whether our postfix ran. An error from the game or another mod before our turn proves nothing (null); after several in a row the hook is left alone.</summary>
         private static bool? Runs(Hook hook, object instance, object[] args)
         {
-            answered = false;
+            answered = finalized = false;
             asking = hook;
             try
             {
@@ -256,7 +296,6 @@ namespace LivingWorld
                 hook.lastError = e.InnerException ?? e;
                 if (!answered)
                 {
-                    if (hook.errorIsSilence) return false;
                     if (++hook.failures == MaxFailures)
                         LWLog.Warning($"hook guard: {hook.Name} could not be asked {MaxFailures} times in a row and is no longer watched: {e.InnerException ?? e}");
                     return null;
@@ -267,7 +306,7 @@ namespace LivingWorld
                 asking = null;
             }
             hook.failures = 0;
-            return answered;
+            return answered && (hook.Finalizer == null || finalized && hook.HasFinalizer);
         }
 
         /// <summary>Takes only this hook off and puts it on again; null when that went through.</summary>

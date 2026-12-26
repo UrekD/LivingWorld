@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 using RimWorld;
+using RimWorld.Planet;
 using Verse;
 
 namespace LivingWorld.Testing
@@ -32,6 +33,11 @@ namespace LivingWorld.Testing
 
         internal static void Register()
         {
+            if (AutoTest.Plan == "history-prelanding") // the letter is written on the site page there and learns its place at the landing
+            {
+                AutoTest.OnBegin.Add(LandingText);
+                AutoTest.Checks.Add(() => errors);
+            }
             if (AutoTest.Plan is not ("history" or "normal" or "secondslot")) return;
             AutoTest.OnBegin.Add(OnBegin);
             AutoTest.BeforeSave.Add(BeforeSave);
@@ -64,8 +70,47 @@ namespace LivingWorld.Testing
         private static void OnBegin()
         {
             firstRunLettersAtBegin = LettersWithLabel("LW_FirstRun_LetterLabel");
+            LandingText();
             noHistory = LivingWorldMod.Settings.historyYears <= 0;
             Log.Message($"[LivingWorld:test] F1 at begin: {firstRunLettersAtBegin} first-run letters in the stack");
+        }
+
+        /// <summary>The letter names the nearest towns in order, each with its distance, its people and how they stand to the colony, and opens the Region page.</summary>
+        private static void LandingText()
+        {
+            var letter = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_FirstRun>().FirstOrDefault();
+            Map home = Neighbourhood.Home;
+            if (letter == null || home == null)
+            {
+                errors.Add($"F6 letter {letter != null}, colony {home != null}: the landing text was not checked");
+                return;
+            }
+            string text = letter.Text.Resolve();
+            float Tiles(Settlement s) => Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Tile);
+            List<Settlement> near = Find.WorldObjects.Settlements.Where(s => s.GetComponent<CompSettlementLife>()?.Active == true && s.Tile.Layer == home.Tile.Layer)
+                .OrderBy(Tiles).ThenBy(s => s.ID).Take(3).ToList();
+            if (near.Count < 3) errors.Add($"F6 only {near.Count} towns near the colony");
+            string expected = "LW_FirstRun_Near".Translate().Resolve();
+            foreach (Settlement s in near)
+            {
+                string standing = s.Faction.PlayerRelationKind switch
+                {
+                    FactionRelationKind.Hostile => "your enemies",
+                    FactionRelationKind.Ally => "your friends",
+                    _ => "neither friends nor enemies",
+                };
+                int tiles = UnityEngine.Mathf.RoundToInt(Tiles(s));
+                expected += $"\n  - {s.Label}, {tiles} {(tiles == 1 ? "tile" : "tiles")} away. Its people, {s.Faction.Name}, are {standing}.";
+            }
+            if (!text.Contains(expected, StringComparison.OrdinalIgnoreCase)) errors.Add($"F6 the welcome letter does not say where the colony landed: '{text}', expected '{expected}'");
+            if (text.Contains("{NEAR}")) errors.Add("F6 the welcome letter shows an unfilled place");
+
+            var tab = DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle").TabWindow as MainTabWindow_Chronicle;
+            var region = HarmonyLib.Traverse.Create(tab).Field("regionPage").GetValue<Page_Region>();
+            tab.SelectPage<Page_News>();
+            letter.Choices.First().action();
+            if (region == null || !tab.IsShowing(region)) errors.Add("F6 the welcome letter does not open the Region page");
+            Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
         }
 
         /// <summary>Diagnostic: every letter of ours in the stack, the queue and the archive (the run log shows when one goes).</summary>

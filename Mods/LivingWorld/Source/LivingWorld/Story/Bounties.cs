@@ -277,6 +277,7 @@ namespace LivingWorld
 
         private static void TryPostNew(LivingWorldComponent comp, int now)
         {
+            if (!TestPostNow && Neighbourhood.InFirstDays(now)) return;
             if (comp.bounties.Count >= T.bountyMaxOpen || now - comp.lastBountyTick < T.bountyGapDays * GenDate.TicksPerDay) return;
             Map home = Home;
             if (home == null) return;

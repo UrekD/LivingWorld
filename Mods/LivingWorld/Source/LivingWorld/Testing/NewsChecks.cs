@@ -779,7 +779,7 @@ namespace LivingWorld.Testing
             LivingWorldComponent comp = Comp;
             ChronicleLog log = Chronicle;
             int lastId = log.entries.Count == 0 ? -1 : log.entries.Max(e => e.id);
-            int Counted() => log.entries.Where(e => e.involvesPlayer).Sum(e => e.def.importance == ChronicleImportance.Major ? 3 : e.def.importance == ChronicleImportance.Notable ? 2 : 1);
+            int Counted() => log.entries.Where(e => e.involvesPlayer).Sum(e => !e.def.renown ? 0 : e.def.importance == ChronicleImportance.Major ? 3 : e.def.importance == ChronicleImportance.Notable ? 2 : 1);
             void Same(string when) => Expect(Legends.Renown(comp) == Counted(), $"renown: {Legends.Renown(comp)} {when}, the entries give {Counted()}");
             try
             {
@@ -789,6 +789,8 @@ namespace LivingWorld.Testing
                 Rec(LWChronicleDefOf.LW_RulerVow, "renown notable", silent: true, player: true);
                 Rec(LWChronicleDefOf.LW_WarDeclared, "renown major", silent: true, player: true);
                 Rec(LWChronicleDefOf.LW_WarDeclared, "renown of others", silent: true);
+                Rec(LWChronicleDefOf.LW_TollPaid, "a toll paid", silent: true, player: true); // no fame for that
+                Rec(LWChronicleDefOf.LW_ColonistTaken, "a colonist carried off", silent: true, player: true); // no fame for that
                 Expect(Legends.Renown(comp) == before + 6, $"renown: went from {before} to {Legends.Renown(comp)} by a minor, a notable and a major deed, expected +6");
                 Same("after recording");
                 log.entries.Remove(minor);

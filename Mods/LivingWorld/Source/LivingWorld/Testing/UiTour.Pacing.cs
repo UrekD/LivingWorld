@@ -86,7 +86,7 @@ namespace LivingWorld.Testing
             DeclareSettle("hold-dialog", MapLoadSettle);
             foreach (string name in new[]
             {
-                "introduce-visitor", "world-warband", "world-warband-select", "world-siege", "world-siege-tab",
+                "world-warband", "world-warband-select", "world-siege", "world-siege-tab",
                 "world-settlement", "world-settlement-peoples", "world-friends-inside", "arms-tab", "world-borders",
                 "world-overlay-prosperity", "world-overlay-shortage", "world-overlay-war", "world-overlay-trade",
                 "world-overlay-faiths", "world-road-gizmo", "world-road-built", "world-road-contract",

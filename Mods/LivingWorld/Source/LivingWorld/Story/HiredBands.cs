@@ -284,7 +284,7 @@ namespace LivingWorld
             if (es == null) return null;
             foreach (CompSettlementLife t in es.settlements)
             {
-                if (t?.Active != true || t.Settlement.Faction != enemy || SettlementOps.Protected(t.Settlement)
+                if (Sickness.Shut(t) || t?.Active != true || t.Settlement.Faction != enemy || SettlementOps.Protected(t.Settlement)
                     || (preview ? !PlayerDiplomacy.LivePreviewTown(t.Settlement, enemy) : t.Settlement.Tile.Layer != home.Tile.Layer)) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(home.Tile, t.Settlement.Tile);
                 if (d < bestD)
@@ -308,7 +308,7 @@ namespace LivingWorld
             {
                 if (s == null || (only != null && s.Settlement != only)) continue;
                 if (preview && !PlayerDiplomacy.LivePreviewTown(s.Settlement, hirer)) continue;
-                if (!s.Active || s.Settlement.Faction != hirer || s.garrison < 120f || (best != null && s.garrison <= best.garrison)) continue;
+                if (Sickness.Shut(s) || !s.Active || s.Settlement.Faction != hirer || s.garrison < 120f || (best != null && s.garrison <= best.garrison)) continue;
                 PlanetTile tile = s.Settlement.Tile;
                 if (tile.Layer != at.Layer || tile.Layer != home.Tile.Layer || Find.WorldGrid.ApproxDistanceInTiles(tile, at) > Range) continue;
                 if (!Find.WorldReachability.CanReach(tile, at) || !Find.WorldReachability.CanReach(home.Tile, tile)) continue;
@@ -411,7 +411,7 @@ namespace LivingWorld
             if (!hirer.HostileTo(enemy)) return "LW_Hire_Why_Peace";
             if (target == null) return "LW_Hire_Why_TargetGone";
             if (target.Settlement.Faction != enemy) return "LW_Hire_Why_TargetHands";
-            if (!target.Active || SettlementOps.Protected(target.Settlement)) return "LW_Hire_Why_TargetProtected";
+            if (Sickness.Shut(target) || !target.Active || SettlementOps.Protected(target.Settlement)) return "LW_Hire_Why_TargetProtected";
             if (!Military.CanLaunchBand(hirer, source, target) || source.garrison < 0.6f * c.quotedStrength) return "LW_Hire_Why_SourceShort";
             return null;
         }

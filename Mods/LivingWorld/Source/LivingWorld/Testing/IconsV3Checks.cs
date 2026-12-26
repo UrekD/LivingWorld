@@ -33,7 +33,6 @@ namespace LivingWorld.Testing
             ("Gift", () => LWIcons.Gift, "LivingWorld/Commands/Gift"),
             ("ReleaseTown", () => LWIcons.ReleaseTown, "LivingWorld/Commands/ReleaseTown"),
             ("AskHome", () => LWIcons.AskHome, "LivingWorld/Commands/AskHome"),
-            ("Introduce", () => LWIcons.Introduce, "LivingWorld/Commands/Introduce"),
             ("OrderGoods", () => LWIcons.OrderGoods, "LivingWorld/Commands/OrderGoods"),
             ("SellNow", () => LWIcons.SellNow, "LivingWorld/Commands/SellNow"),
             ("ReturnBody", () => LWIcons.ReturnBody, "LivingWorld/Commands/ReturnBody"),

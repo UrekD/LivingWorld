@@ -46,12 +46,12 @@ internal static partial class RoundsChecks
         CompSettlementLife stopLife = stop.GetComponent<CompSettlementLife>();
         Expect(stopLife != null, "the extra town has no settlement life component");
 
-        bool oldCamps = LivingWorldMod.Stored.banditCamps;
+        float oldCamps = LivingWorldMod.Stored.banditCampFrequency;
         bool oldNoColony = Camps.TestNoColony;
         float? oldRoll = Camps.TestRoll;
         try
         {
-            LivingWorldMod.Stored.banditCamps = true;
+            LivingWorldMod.Stored.banditCampFrequency = 1f;
             Camps.TestNoColony = true;
             WorldParty camp = MakeCamp(visit, stop);
             float campSilver = camp.silver, treasury = visit.Treasury;
@@ -76,7 +76,7 @@ internal static partial class RoundsChecks
         {
             Camps.TestRoll = oldRoll;
             Camps.TestNoColony = oldNoColony;
-            LivingWorldMod.Stored.banditCamps = oldCamps;
+            LivingWorldMod.Stored.banditCampFrequency = oldCamps;
         }
     }
 

@@ -315,6 +315,47 @@ internal static class AuditHChecks
             finally { difficulty.allowBigThreats = threats; }
             count++;
 
+            Check(Neighbourhood.InFirstDays(0) && Neighbourhood.InFirstDays(15 * GenDate.TicksPerDay - 1) && !Neighbourhood.InFirstDays(15 * GenDate.TicksPerDay),
+                "H3 the colony's first days are not the first fifteen");
+
+            // Danger "as vanilla": no demand, no raid of the world's own, and what was planned is called off.
+            WorldDanger danger = LivingWorldMod.Stored.worldDanger;
+            try
+            {
+                difficulty.allowBigThreats = true;
+                comp.revenge.Clear();
+                LivingWorldMod.Stored.worldDanger = WorldDanger.Standard;
+                Check(Revenge.Schedule(issuer, town.ID, -1) && comp.revenge.Count == 1, "H3 no reprisal can be planned with standard danger");
+                comp.revenge.Single().queued = true;
+                var raid = new IncidentParms { faction = issuer, target = map, questTag = Revenge.QuestTag };
+                Find.Storyteller.incidentQueue.Add(IncidentDefOf.RaidEnemy, Find.TickManager.TicksGame + 10, raid);
+                var postponed = Demands.SendTributeDemand(issuer, town, 10, timed: true);
+                var open = Demands.SendTributeDemand(issuer, town, 10, timed: true);
+                var payNow = open.Choices.First().action;
+                LivingWorldMod.Stored.worldDanger = WorldDanger.AsVanilla;
+                payNow();
+                Check(balance == Demands.ColonySilver(map) && fs.treasury == 10000 && !comp.TributeTruce(issuer),
+                    "H3 an open demand took silver after danger changed");
+                Check(!Demands.TributeDue(comp, 40 * GenDate.TicksPerDay), "H3 tribute is demanded with danger as vanilla");
+                Revenge.DangerChanged();
+                Check(postponed.answered && !Find.LetterStack.LettersListForReading.Contains(postponed),
+                    "H3 a postponed demand survived the danger change");
+                foreach (QueuedIncident queued in Find.Storyteller.incidentQueue)
+                    Check(queued.FiringIncident.parms != raid, "H3 a queued reprisal survived the danger change");
+                Check(comp.revenge.Count == 0, "H3 a planned reprisal outlived the change to danger as vanilla");
+                Check(!Revenge.Schedule(issuer, town.ID, -1) && !Revenge.ScheduleRescue(issuer, town.ID, 1) && comp.revenge.Count == 0, "H3 a reprisal or a rescue was planned with danger as vanilla");
+                Check(Hostages.NextRescueTick(new PrisonerRecord { lw_since = 0 }) == -1, "H3 a rescue is announced with danger as vanilla");
+                LivingWorldMod.Stored.worldDanger = WorldDanger.Standard;
+                difficulty.allowBigThreats = false;
+                Check(!Revenge.Schedule(issuer, town.ID, -1), "H3 a reprisal was planned without big threats");
+            }
+            finally
+            {
+                LivingWorldMod.Stored.worldDanger = danger;
+                difficulty.allowBigThreats = threats;
+                comp.revenge.Clear();
+            }
+
             var a = sides[1].faction;
             var b = sides[2].faction;
             Stance(a, 40);

@@ -63,6 +63,7 @@ run settings 3 settings .work/savedata
 run diplomacy 5 diplomacy .work/savedata
 run balance 2 balance .work/savedata
 run drugs 2 drugs .work/savedata
+run silent 2 silent .work/savedata
 run commshub 1 commshub .work/savedata
 run commshub-nodlc 1 commshub .work/savedata-nodlc
 run comms-access-dealings 1 comms-access-dealings .work/savedata
@@ -86,6 +87,9 @@ run oath-nodlc 2 oath .work/savedata-nodlc # without Royalty nobody is sworn, fr
 run pollution 1 pollution .work/savedata
 run pollution-nodlc 1 pollution .work/savedata-nodlc
 run ward 2 ward .work/savedata
+run taken 2 taken .work/savedata
+run credits 1 credits .work/savedata
+run leavers 2 leavers .work/savedata
 run deephistory 1 deephistory .work/savedata
 run bridge 3 bridge .work/savedata
 run secondslot 3 secondslot .work/savedata

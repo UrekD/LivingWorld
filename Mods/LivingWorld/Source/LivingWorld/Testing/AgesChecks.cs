@@ -48,6 +48,10 @@ namespace LivingWorld.Testing
                 if (RaidGear.Odds(4, ages) > 0f) problems.Add($"raid gear: four raiders of a people {ages} ages up swap their weapons");
                 if (RaidGear.Odds(5, ages) is not (> 0f and < 0.46f)) problems.Add($"raid gear: five raiders {ages} ages up swap with a chance of {RaidGear.Odds(5, ages)}");
             }
+            WorldDanger danger = LivingWorldMod.Stored.worldDanger;
+            LivingWorldMod.Stored.worldDanger = WorldDanger.AsVanilla;
+            if (RaidGear.Odds(20, 2) != 0f) problems.Add("raid gear: raiders swap their weapons with danger as vanilla");
+            LivingWorldMod.Stored.worldDanger = danger;
             // Advance + old ways.
             FactionState big = comp.factionStates.Where(fs => fs.faction != null && !fs.faction.def.permanentEnemy && Rebellion.CanSplit(fs.faction.def) && fs.settlements.Count >= 5)
                 .OrderByDescending(fs => fs.settlements.Count).FirstOrDefault();

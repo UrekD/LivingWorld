@@ -22,8 +22,8 @@ landed skips prehistory, and the world starts recording from then on.
 
 **Mods → Mod settings → Living World** (also reachable from the pause menu). Toggles sort A–Z by translated name
 within each group, and each has a tooltip explaining it. A **Search settings** box at the top filters the rows as
-you type; *clear* removes the filter. Rulers, basic prisoner tracking, demands and aid have no
-individual switch.
+you type; *clear* removes the filter. Rulers, basic prisoner tracking and aid have no individual switch.
+To stop demands for tribute, set **Danger from the world** to **as vanilla**.
 
 ### What if I have both the Workshop version and a local copy?
 
@@ -42,7 +42,7 @@ envoy balances, recovers travelling colonists to a home, caravan or world custod
 invitations, disbands every party on the world map, removes the mod's letters, colonist memories and social log
 lines, and switches the whole simulation off *in this save only*. Wait for the confirmation message
 ("Living World is off: …"), save the game, then disable or unsubscribe. Other saves keep your settings and their
-simulation.
+simulation. Kidnapped colonists stay on the game's own list of captives. The town's ransom offer ends.
 
 ### What if preparation stops?
 
@@ -106,7 +106,7 @@ The cost is the world simulation itself and the number of groups on the map. Lev
   merchant and traveller launches stop at 24 while war bands, settlers and envoys keep reserved slots).
 - **World traffic** — *quiet* and *normal* send fewer merchants and travellers between towns than the default
   *busy*.
-- **Bandit camp frequency** — 0× stops new camps; existing bands finish.
+- **Bandit camp frequency** — 0× means no camps; those standing go home.
 - **History before landing** — only affects world generation: long histories take minutes to generate (the dev-mode
   limit is 550 years; ordinary play caps at 100).
 
@@ -122,18 +122,18 @@ almost nothing and stays on until you switch it off and restart.
 ## Settings at a glance
 
 One line each, in the order the settings window shows them. The in-game tooltips are the full story. The choice
-rows (world news letters, world map overlay, map detail, group relation marks, world traffic) open a menu of their
+rows (world news letters, world map overlay, map detail, group relation marks, danger from the world, world traffic) open a menu of their
 choices with the current one ticked; a **Glossary** button under the search box explains the numbers and terms.
 
-**World simulation** (checkboxes, A–Z):
+**World simulation** (checkboxes and one slider, A–Z):
 
 - **Arms to the front** — weapons (and medicine, at half value) you sell or give a town whose faction is at war
   strengthen its defence by up to 20%; its enemies may hold it against you.
 - **Arrivals wait out a quarrel** — merchants or visitors whose enemies are on your map wait outside up to a day
   instead of entering; a letter lets you send them home.
-- **Bandit camps** — pirates from a pirate town camp near colonies and roads, rob or turn back travellers, and can
-  be attacked by a caravan; plus the **Bandit camp frequency** slider (0×–3× in 0.25× steps) setting launch chances
-  and limits (default 1×: two bands near colonies, six worldwide).
+- **Bandit camp frequency** — pirates from a pirate town camp near colonies and roads, rob or turn back travellers, ask
+  your caravans for a toll, and can be attacked by a caravan. The slider (0×–3× in 0.25× steps) sets launch chances and limits (default 1×: two
+  bands near colonies, six worldwide); at 0× there are no camps.
 - **Bounties** — a faction at war may pay for the head (or capture) of a named enemy warlord threatening you; a
   town's warlord sometimes rides out with one of its war bands.
 - **Colonists abroad** — a colonist can teach at a friendly town that knows less, or learn at one that knows more,
@@ -157,7 +157,7 @@ choices with the current one ticked; a **Glossary** button under the search box 
 - **Hold conquered towns** — winning an assault on a settlement offers a choice: raze it, or hold it as a free town
   allied to you that pays tribute and may be asked to stand with you in war.
 - **Hostages** — a warlord, ruler or ruler's kin in your cells keeps their town's war bands away; their people
-  renew ransom offers, offer peace and eventually send a rescue band.
+  renew ransom offers and offer peace. Sending a rescue band needs *standard* danger and major threats on.
 - **Military aid from real towns** — an ally answers a call for aid from a town near you (part of its garrison,
   never its last defenders) instead of from nowhere.
 - **New settlements** — prosperous factions send settlers to found new towns.
@@ -196,7 +196,7 @@ choices with the current one ticked; a **Glossary** button under the search box 
 **News**:
 
 - **World news letters** — off (chronicle only), digest, or every notable event.
-- **How often the digest arrives** — every 1–15 days; the default is 5.
+- **Digest every … days** — every 1–15 days, with up to six items per digest. The default is 5 days.
 - **World map overlay** — off, faction territory, war fronts, trade routes, prosperity, shortage (all goods or one
   commodity), faiths *(Ideology)*, or *groups on the move*.
 - **Map detail** — how much extra the world map draws: current (every mark, the default and what the reset
@@ -206,6 +206,9 @@ choices with the current one ticked; a **Glossary** button under the search box 
 
 **Scale**:
 
+- **Danger from the world** — *standard* by default. Choose *as vanilla* to stop new revenge and rescue raids,
+  withdraw tribute demands and remove the advantages of better weapons, dread warlords and rulers' vows.
+  Raids can still come from real towns and bands already on the road march on. Camps have their own slider.
 - **History before landing** — years a new world simulates before you arrive (default 30, up to 100; 550 with
   developer mode and an exact entry field). 0 skips history.
 - **Generate the history while choosing the landing site** — default on; off runs history after landing.
@@ -225,15 +228,14 @@ choices with the current one ticked; a **Glossary** button under the search box 
 - **Planned merchant travel limit in hours, excluding stops** — the planned walking time cap for merchants heading
   to you (6–120, default 48).
 
-**Experimental** (all off by default; display only — the data behind them keeps recording while hidden, so turning
-one on shows the history gathered so far):
+**Experimental**
 
 - **Robbery reports on followed towns** — a followed town remembers robberies near your colony over the last seven
   days.
 - **Dated road history rows** — a town's tab separates goods actually delivered along its roads from merchants who
   merely arrived there.
-- **Visitor recollections** — a visitor recalls by name a return of the dead credited to their town when you
-  inspect them.
+- **Visitor recollections** — on by default. Visitors can thank you for helping their town. Inspect a visitor
+  to read what you did.
 
 **Also in the *Experimental* group, sorted with those switches**:
 
@@ -245,11 +247,16 @@ one on shows the history gathered so far):
 
 ## Common questions
 
+### Why have I had no orders, road contracts or bounties?
+
+None are offered in your first 15 days. You can still offer goods to visiting merchants and place orders yourself.
+
 ### Why don't traders come anymore?
 
 Merchants are real caravans now: they set out from a friendly town of the trading faction and walk to you on the
-world map — up to the planned merchant travel limit (default 48 hours), with a departure message for trips of six
-hours or more and an arrival letter naming the town. If Living World cannot dispatch at all (parties off, the map
+world map, up to the planned merchant travel limit (default 48 hours). Only caravans you requested or towns
+with an open order give word of departure, and only for trips of at least six hours. Otherwise look under
+**News → Involving you** for the expected arrival. If Living World cannot dispatch at all (parties off, the map
 full, the faction not simulated or hostile to you, no fit town), the caravan arrives the vanilla way, so traders
 never stop entirely. When none seem to come, check:
 
@@ -280,6 +287,18 @@ generating a new one). The parent:
 What befalls the town befalls them: if it is razed, the parent may die there — the colonist gets the usual grief —
 or flee to another town of their people. Colonists also remember their home town on their own: a razed, conquered
 or plundered home shakes them, and helping one makes them glad.
+
+### Can I bring a kidnapped colonist home?
+
+If a message names the town that took them, check **Chronicle → Region → Open matters**. After three days
+the town asks a fixed price. Pay there or in the letter within 42 days, or [rescue them](guide/wars.md#kidnapped-colonists).
+If nobody pays or frees them, they join the town's people.
+
+### Where do colonists go when they leave?
+
+If their people still hold their home town, colonists who give up, are banished or are left behind can go
+back there. Look for them on **People** with *Notable people* on. Visitors may remember a banishment for
+up to 30 days.
 
 ### Does my ideoligion spread to other towns?
 
@@ -361,19 +380,18 @@ for the full list.
 
 ### Can my caravan be attacked on the world map?
 
-Yes — by war bands and raiding parties, not by bandit camps. A hostile war band or raiding party strong enough (strength 30 or more, with big threats
+Yes — by war bands and raiding parties. A hostile war band or raiding party strong enough (strength 30 or more, with big threats
 allowed by the storyteller) that steps onto the tile your caravan stands on fights you there, as a vanilla caravan
 ambush; a raid stopped this way never reaches your colony. Bandit camps rob the passing merchants, settlers and
-visitors on their own tile — they do not attack your caravans. Nobody deliberately hunts your caravan yet;
-bandits robbing caravans on the road is a wishlist idea, not scheduled.
+visitors on their own tile. With major threats on, a camp may ask your caravan for a [toll](guide/wars.md#bandit-camps)
+one tile away. Pay, fight if you can, or turn back for free. Enough fighters can get you through for free too.
 
 ### What are the experimental settings?
 
-Three off-by-default toggles under **Experimental** in the mod settings, all display only: **Robbery reports on
-followed towns**, **Dated road history rows** and **Visitor recollections** (a visitor recalls by name a return of
-the dead credited to their town when you inspect them; within thirty days, Hospitality guests included). The recording runs whether the switch is on or off, so turning one
-on later shows what was recorded meanwhile — from the moment the save runs v0.4; nothing is backfilled from older
-versions.
+**Robbery reports on followed towns** and **Dated road history rows** start off. Turn either on to see
+what the towns have recorded. **Visitor recollections** starts on. Visitors, including Hospitality guests,
+can thank you once for the latest help you gave their town in the last 30 days. The first colonist thanked
+in conversation feels better and likes the visitor more for five days.
 
 ## Factions and technology
 
@@ -399,8 +417,8 @@ What else you should know:
 Yes: **Reset faction tech levels**, next to *Prepare this save for removing the mod* in the mod settings (open from a
 running game). After a confirmation it sets every faction back to its kind's tech level and clears its progress toward
 the next age. A faction's kind (its FactionDef) never changes: what the mod changes is the faction's *effective*
-level, which raises its towns' production, its strength in battles and diplomacy, and the weapons its raiders bring
-(some raiders swap their weapon for one of the new age).
+level, which raises its towns' production and its strength in battles and diplomacy. With *Danger from the world*
+at *standard*, some raiders may also bring a weapon of the new age.
 
 What happens:
 - Towns that grew on the higher age can carry fewer people at the lower one. Each such town comes down to the size it
@@ -414,12 +432,11 @@ What happens:
 
 ### Is there a bandit frequency setting?
 
-Yes. Open **Mod settings → Living World** and look under *Bandit camps*. The *Bandit camp frequency* slider
+Yes. Open **Mod settings → Living World** and look for the *Bandit camp frequency* slider. It
 runs from 0× to 3× in quarter steps. It changes launch chances and the limits on active bands. At the default
 1×, the limits are two near colonies and six worldwide. Available towns and party slots also matter.
 
-Choose **0×** to stop new launches while existing bands continue. Uncheck *Bandit camps* to send them home.
-Neither setting changes the storyteller's raid schedule.
+Choose **0×** for no camps at all: those standing go home. The setting does not change the storyteller's raid schedule.
 
 ## Territory, renown and deeds
 
@@ -435,9 +452,11 @@ the founding limits and goes back to rivalry by distance alone.
 ### How is renown counted, and what does it do?
 
 Renown sums the chronicle entries about your colony, weighted by importance: major 3 points, notable 2, minor 1.
+Paying a toll, losing a colonist to kidnappers or getting them back earns no renown. Neither do quiet entries
+about departures, ordinary prisoners, tribute received or colonists who went home.
 The tiers: under 10 unknown; 10–29 known to neighbours; 30–69 known in the region; 70–149 renowned; 150 and above
 legendary. Renown widens your colony's territory reach, makes neighbouring towns send merchants and visitors more
-often (+10% per tier), and raises how often towns offer your colony commissions (a base 50%, +5% per tier).
+often (+10% per tier), and raises how often towns offer your colony commissions (a base 50%, +5% per tier; none in the first 15 days).
 
 ### What counts as a deed?
 

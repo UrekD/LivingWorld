@@ -210,11 +210,11 @@ namespace LivingWorld
         private static (string summary, string full) AcquaintanceText(Figure figure, IReadOnlyDictionary<int, string> names)
         {
             var known = new List<string>();
-            for (int i = 0; i < Math.Min(figure.friends.Count, VisitorIntroductions.MaxAcquaintances); i++)
+            for (int i = 0; i < Math.Min(figure.friends.Count, Figures.MaxFriends); i++)
                 if (names.TryGetValue(figure.friends[i], out string name)) known.Add(name);
             if (known.Count == 0) return default;
             string latest = known[^1];
-            string summary = known.Count == 1 ? latest : "LW_Introduction_More".Translate(latest, known.Count - 1).Resolve();
+            string summary = known.Count == 1 ? latest : "LW_Inspect_KnowsMore".Translate(latest, known.Count - 1).Resolve();
             return ("LW_Inspect_Knows".Translate(summary).Resolve(), "LW_Inspect_Knows".Translate(string.Join(", ", known)).Resolve());
         }
 

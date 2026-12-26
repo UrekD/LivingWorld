@@ -136,7 +136,8 @@ namespace LivingWorld
         /// or held by another, any town of theirs.</summary>
         public static bool AcceptsAt(WarDeadRecord r, Settlement town)
         {
-            return r != null && TownOf(r, town) && (town.ID == r.homeId || StandingHome(r) == null);
+            return r != null && TownOf(r, town) && !Sickness.Shut(town.GetComponent<CompSettlementLife>())
+                && (town.ID == r.homeId || StandingHome(r) == null);
         }
 
         /// <summary>Why the caravan cannot hand the body over at this town now (resolved text), or null.</summary>
@@ -151,6 +152,7 @@ namespace LivingWorld
         private static string HandoverRefusal(WarDeadRecord r, Settlement town, Caravan caravan, Pawn owner)
         {
             if (owner == null) return "LW_WarDead_NotCarried".Translate().Resolve();
+            if (Sickness.Shut(town?.GetComponent<CompSettlementLife>())) return "LW_Sick_Inspect".Translate().Resolve();
             if (!AcceptsAt(r, town) || !caravan.Spawned || caravan.Tile != town.Tile || !caravan.IsPlayerControlled)
                 return NotHere(r, HomeLabel(r));
             return StopReason(r, town, caravan);

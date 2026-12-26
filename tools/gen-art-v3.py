@@ -151,14 +151,6 @@ def ask(c):
     c.disk(78, 60, 5, INK)
 
 
-def introduce(c):
-    bust(c, 33, 54, 19, 110, 26, 247)
-    bust(c, 95, 54, 19, 110, 26, 213)
-    for colour, width in [(INK, 19), (GOLD, 9)]:
-        c.line(colour, width, (64,15), (64,34))
-        c.line(colour, width, (54,25), (74,25))
-
-
 def order(c):
     parcel(c)
     arrow(c, 116, 95, 43)
@@ -452,7 +444,6 @@ GROUPS = {
         ('Gift', 'Send a gift', gift, 'GatherSpotActive'),
         ('ReleaseTown', 'Release town', release, 'ClearPrioritizedWork'),
         ('AskHome', 'Ask about home', ask, 'Info'),
-        ('Introduce', 'Introduce colonist', introduce, 'Info'),
         ('OrderGoods', 'Order goods', order, 'FulfillTradeRequest'),
         ('SellNow', 'Sell now', sell, 'FulfillTradeRequest'),
         ('ReturnBody', 'Return a body', repatriate, 'FulfillTradeRequest'),

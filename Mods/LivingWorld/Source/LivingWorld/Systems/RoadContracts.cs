@@ -268,7 +268,7 @@ namespace LivingWorld
                 st.nextContractTick = now + t.roadCheckDays * GenDate.TicksPerDay;
                 return null;
             }
-            if (!force && now < st.nextContractTick) return null;
+            if (!force && (now < st.nextContractTick || Neighbourhood.InFirstDays(now))) return null;
             Candidates(comp, st, home, RangeFor(home), now);
             int attempts = 0;
             RoadContract made = null;

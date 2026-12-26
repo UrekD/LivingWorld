@@ -36,11 +36,14 @@ internal static class TownTale
         ["LW_PlayerTookTown"] = (Part.Held, "Changed"),
         ["LW_RulerFell"] = (Part.Held, null),
         ["LW_SettlementRazed"] = (Part.Held, "Razed"),
+        ["LW_TownSilent"] = (Part.Held, "Razed"),
         ["LW_PlayerDestroyedSettlement"] = (Part.Held, "Razed"),
         ["LW_SettlementPlundered"] = (Part.Hard, "Plundered"),
         ["LW_AttackRepelled"] = (Part.Hard, "Repelled"),
         ["LW_Famine"] = (Part.Hard, "Famine"),
         ["LW_Plague"] = (Part.Hard, "Plague"),
+        ["LW_SicknessBegan"] = (Part.Hard, "Plague"),
+        ["LW_SicknessOver"] = (Part.Better, null),
         ["LW_Blight"] = (Part.Hard, "Blight"),
         ["LW_SettlementShrank"] = (Part.Hard, "Shrank"),
         ["LW_SettlementGrew"] = (Part.Better, "Grew"),
@@ -107,12 +110,15 @@ internal static class TownTale
         var good = new List<ProfileLine>();
         Growth(comp, story, good, hard);
         Tell(comp, story, good, better.FindAll(e => KindOf(e).kind != "Grew"), Spans);
+        TownEvent end = story.Ruin ? held.FindLast(Turns) : null;
+        if (end?.defName == "LW_TownSilent") held.Remove(end);
         Add("LW_TownStory_Head_Held", Held(comp, story, held, hard));
         Add("LW_TownStory_Head_Hard", Hard(comp, story, held, hard));
         Add("LW_TownStory_Head_Better", good);
         Add("LW_TownStory_Head_People", People(story, parents));
         Add("LW_TownStory_Head_Colony", colony);
         Add("LW_TownStory_Head_Today", Today(story));
+        if (end?.defName == "LW_TownSilent") Add(null, new List<ProfileLine> { Moment(comp, story, new List<TownEvent> { end }) });
         return sections;
     }
 
@@ -177,6 +183,7 @@ internal static class TownTale
         int last = held.FindLastIndex(Turns);
         if (last < 0 || KindOf(held[last]).kind != "Razed") return Plain("LW_TownStory_Open_Ruin".Translate(story.Name).Resolve());
         TownEvent fall = held[last];
+        if (fall.defName == "LW_TownSilent") return Plain("LW_Silent_Place".Translate(story.Name.Named("TOWN")).Resolve());
         Faction foe = comp.FactionById(fall.factionA);
         string by = foe?.Name ?? fall.razedBy, at = story.At(fall);
         bool yours = foe is { IsPlayer: true };
@@ -350,6 +357,7 @@ internal static class TownTale
         if (life.sackedTicks != FactionState.Never && life.sackSeverity > 0f)
             lines.Add(Plain((life.Scar() >= CompSettlementLife.ScarVisible ? "LW_TownStory_SackedScars" : "LW_TownStory_Sacked")
                 .Translate(story.At(LegendsExport.SimToAbs(life.sackedTicks))).Resolve()));
+        if (Taken.TownLine(life) is { } taken) lines.Add(Plain(taken));
         return lines;
     }
 

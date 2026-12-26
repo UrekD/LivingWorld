@@ -34,6 +34,10 @@ Merchants also come to your colony to trade. Two settings shape those visits:
 - **Orders from visiting merchants**: while trading with a visiting merchant you can order cloth, components or medicine from their town's spare stores. The merchant brings the goods on a later visit, and you pay a premium when they arrive. With the setting off, open orders are called off and any goods already sent go back to the town.
 - **Arrivals wait out a quarrel**: if a group of the merchant's enemies is on your map when they arrive, they wait nearby for up to a day, or you can send them home from the letter. With it off, they come in at once.
 
+If you requested a caravan or have an open order with its town, the merchants give word when they set out
+on a journey of at least six hours. For other departures, look under **News → Involving you** for the expected
+day and hour of arrival. The game's own letter comes when the caravan arrives.
+
 **One command for orders.** Select a visiting merchant with a name and choose *Orders with …*. The menu sells the goods of an open order, offers goods and orders goods. If one of them cannot be done now, the menu says why. When you can fill an open order at once, the command names the goods.
 
 **Offering goods to a merchant.** Choose *Offer goods…* in that menu to agree on a fixed price for something your colony will make, such as cloth, meals or medicine. The town sets the silver aside.
@@ -41,6 +45,7 @@ Merchants also come to your colony to trade. Two settings shape those visits:
 - The merchant does not take the goods on that visit. Have them ready for a later one, or bring them to the town by caravan once the merchant has left.
 - For the merchant, keep all the goods in one colony on the planet's surface. If you have several colonies, the merchant is sent to one that has them. Rotten goods are not taken, for these deals or for a town's own order.
 - The deal is due in 20 days and lapses 20 days after that. You can only call it off when the merchant comes for the goods. If you do, or do not have them in time, the town thinks a little less of you.
+- In your first 15 days no merchant asks you for goods. You can still offer and order them.
 - Each merchant has one deal at a time. If they have asked you for goods, answer that letter first; until your own deal ends, they bring no order from their town.
 - The price is usually a little above what an average negotiator gets for the same goods, and no more than what the best negotiator would pay to buy them there. Like the price of every order it is rounded to the nearest 5 silver.
 
@@ -58,7 +63,9 @@ With **Dynamic market prices** on, each settlement's prices follow its supply an
 
 - Hovering a good shows the market there — for example a factor over the usual price, with *scarce* or *plentiful*, and a note when a great fair is on (better prices).
 - The **Living world** tab of any town that is not yours and not at war with you suggests what to trade there: *Consider buying medicine here (usual buy price ×0.80)* or *Consider selling medicine here (usual sell price ×1.30)*, or *No clear buy or sell suggestion right now.*
-- After a completed deal with a town, a **Market receipt** dialog may appear: the town's simulated stock before and after the deal (units into and out of stock), who you traded with, progress on any shortage plea, and a **Show market** button that jumps to the town and opens its Living world tab.
+- After a trade at a town or with a merchant visiting from it, a message shows progress on a plea you helped
+  fill. Otherwise it shows the two biggest changes in the town's stores, if any. Click it to jump to the town.
+  Gifts give no such message.
 
 The simple rule the colours follow: a town short of a good pays more for it (sell there), and a town with plenty sells cheap (buy there).
 
@@ -98,7 +105,7 @@ contract was between.
 Building a road yourself:
 
 - Select a caravan and use **Build road…**. Colonists with the relevant skill work one world tile at a time while the caravan stands still, paying the materials, then lay the link and move on.
-- **Road contracts** (a separate switch, needs Roads and the economy): towns near your colony that trade a lot but cannot build may offer silver to whoever joins two towns by road within a set number of days. At most one offer is open at a time, and offers come at most once a month. Accept, send a caravan with builders, and the payer delivers the silver by drop pod when the work is done — both towns think better of you. The offer is void if the towns end up joined without your builders' work, or if a town is gone or changes hands.
+- **Road contracts** (a separate switch, needs Roads and the economy): towns near your colony that trade a lot but cannot build may offer silver to whoever joins two towns by road within a set number of days. At most one offer is open at a time, and offers come at most once a month, none in your first 15 days. Accept, send a caravan with builders, and the payer delivers the silver by drop pod when the work is done — both towns think better of you. The offer is void if the towns end up joined without your builders' work, or if a town is gone or changes hands.
 
 Tips:
 

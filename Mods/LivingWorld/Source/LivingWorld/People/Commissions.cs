@@ -50,7 +50,7 @@ namespace LivingWorld
                 Deliver(f, home, map);
                 return;
             }
-            if (TestAlways || Rand.Chance(0.5f + 0.05f * Legends.Tier(Legends.Renown(LivingWorldComponent.Instance)))) Offer(f, home);
+            if (TestAlways || !Neighbourhood.InFirstDays(Find.TickManager.TicksGame) && Rand.Chance(0.5f + 0.05f * Legends.Tier(Legends.Renown(LivingWorldComponent.Instance)))) Offer(f, home);
         }
 
         /// <summary>The commodity the town needs most (with goods the colony could make), and one concrete good for it.</summary>

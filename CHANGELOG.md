@@ -3,6 +3,156 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
+## [0.16.0]
+
+Living World 0.16 lets a sick town shut its gates, recover with your help or fall silent.
+Saves from 0.15 load as they are.
+
+### Sickness in towns
+- Plague now lasts 18 days. A town short of food or medicine loses more people. Its tab shows how many are still at risk.
+- After three days the gates shut. You can still sell or give food and medicine. Visitors remember the lives you saved.
+- Travellers can bring plague to the next town or to your door. You can turn them away.
+- If more than half the town dies, the rest leave. People you know may come to you. You can explore the empty town once.
+
+### Repairs
+- Cancelling a gift by drop pod or caravan no longer frees a prisoner you meant to send home.
+- Changing languages no longer makes a war you called, an ally's war or a war to win back a town end after thirty quiet days.
+- Generating a world's history no longer hides pawns from other mods that reuse the same list.
+- Long world histories use less memory for the map replay while showing the same towns and borders.
+- An error in another mod during world creation no longer triggers false warnings that Living World had to repair itself.
+
+## [0.15.0]
+
+Living World 0.15 lets you bring kidnapped colonists home and tells you where those who leave settle.
+Saves from 0.14 load as they are.
+
+### Kidnapped colonists
+- When raiders from a town carry off a colonist, a message names the town. Its inspect pane and its story
+  name the people of your colony held there.
+- After three days the town asks a ransom of 1.2 times the colonist's market value, rounded to the nearest
+  50 silver and at least 50. The price stays the same.
+- Pay from the letter or from "Open matters" on the Region page. The colonist comes home to the colony
+  that has the silver.
+- You have 42 days from the letter to pay. The town asks once more with 15 days left. If nobody pays,
+  the colonist stays in the town as one of its people.
+- While you have no home on the planet, the town waits to name a price, the time to pay stands still and
+  anyone set free waits for a home to come to.
+- If the town falls to an enemy of yours or burns down, the captors take the colonist to their nearest
+  other town. The price and the time left to pay go with them.
+- The colonist goes free if the captors make peace with you, have nowhere left to hold them or lose the
+  town to someone who is not your enemy.
+- Attack the town yourself and the captive joins your people on the map when the last defenders fall.
+  Take them home with the caravan.
+
+### Those who leave
+- Colonists you banish or leave behind and those who give up can go home if their town still belongs
+  to their people. A message and the Chronicle tell you where they went.
+- For up to 30 days visitors from the town may tell your colonists that you cast out one of theirs.
+- With "Notable people" on, the People page and the legends you export can tell you where a former
+  colonist lives, whether they went home or stayed with their captors.
+
+### The end credits
+- When you win, "The world, on this day" adds up to twelve lines to the credits if there are at least
+  two things to tell.
+- You may hear what became of your colonists' home towns, who still lives away or is held captive, how
+  far your name travelled and which towns you held or ruined.
+- The credits can name an unsettled feud and a war still being fought, and count the peoples that fell
+  before you came and in your time.
+
+## [0.14.0]
+
+Living World 0.14 lets bandits ask your caravans for a toll.
+Saves from 0.13 load as they are.
+
+### Bandits on the road
+- With major threats on, bandits can stop your caravan one tile before their camp. Pay, refuse and fight
+  if you can, or turn back for free. Turning back stops the caravan and calls off any road it was building.
+- A camp says how many fighters pass free. Select a caravan and the camp can tell you what it would ask
+  of that caravan.
+- When you send a caravan through camps you can see, a warning gives the first toll you face and how many
+  more camps would stop you. You can see it while packing or reforming the caravan too.
+- One fighter for every 30 points of the camp's strength is enough to pass free. Adult colonists and
+  slaves who can fight count unless they are downed or in a mental break.
+- A caravan already on its way when the camp goes up passes free on that journey.
+
+### What the bandits take
+- Bandits ask 8 percent of the value of the packs, at least 50 silver and at most 100 plus 4 for each
+  point of the camp's strength, rounded to the nearest 10 silver.
+- When silver runs short they ask for goods worth a quarter more than the shortfall. You see the list
+  before you pay. They spare food, medicine and drugs a traveller depends on.
+- If what they would take is worth less than 50 silver, they let you pass.
+- Pay once and any caravan with one of the people who paid can pass that camp both ways for as long
+  as it stands. Anyone who attacks the camp loses their pass.
+- The Chronicle says what you paid. Attack the camp before the bandits go home and you can win back
+  its worth in silver and goods.
+
+## [0.13.0]
+
+Living World 0.13 brings word of what your colony has done for other towns and what a raid cost its home town.
+Saves from 0.12 load as they are.
+
+### Visitors remember
+- A visitor may thank you on arrival for breaking a siege, sending goods a town asked for, freeing a prisoner,
+  bringing the dead home or building a road for the town.
+- The town thanks you once for the latest such deed in the last 30 days. If the town changed hands
+  since then, no thanks come.
+- The first colonist they thank in person feels better and likes the visitor more for five days.
+- "Visitor recollections" also lets you read of the deed when you inspect a visitor.
+- Travellers just passing through can bring news of their town too. One of them may be a traveller
+  your colonists know.
+- "War at home" means a hostile band is marching on the town or besieging it, or there was a fight there
+  in the last 15 days. Visitors can worry about their town even when the fighting there is over.
+
+### Word from home
+- Inspect a colonist or prisoner to see where they came from, if known. The line can name a new owner or
+  say the town is gone. It also tells of a recent plague or a drug epidemic at home.
+- When a raid that marched from a town costs it part of its garrison, a message says how much it lost,
+  how much is left and about how long the town will be weaker.
+- When an heir who lived with you goes home and later comes to rule, a message tells you. The ruler's
+  line says "was raised with you".
+
+### Finding a town
+- The welcome letter names the nearest towns, up to three, how far away they are and how their people
+  stand with you. "Open the Chronicle" takes you to the Region page.
+- A town's name opens its story on the Settlements and Markets pages, in diplomacy and in a people's
+  profile. A town attacked more than once in a war has the same link under "Focus".
+
+## [0.12.0]
+
+Living World 0.12 gives you a quieter start and a choice of how much danger the world adds to raids.
+Saves from 0.11 load as they are.
+
+### The first 15 days
+- No merchant asks you to fill an order, and nobody offers a road contract or a bounty. You can still
+  offer goods and place orders of your own.
+
+### Danger from the world
+- The new setting "Danger from the world" starts at "standard". With major threats on, peoples can demand
+  tribute, send raids of revenge and come to free a hostage as before.
+- Choose "as vanilla" to call off those raids before they set out and withdraw demands for tribute.
+  Bands already on the road march on.
+- At "as vanilla" raiders get no better weapons from learning a new age, a dread warlord brings no extra
+  fighters and a ruler's vow of revenge no longer makes raiders stand their ground longer.
+- The storyteller can still send raids from real towns. War bands can still meet your caravans on the road.
+
+### Quieter news
+- Only merchants you requested or whose town has an open order with you give word when they set out,
+  and only for a journey of at least six hours.
+- Other merchants and visitors bound for your colony leave their expected day and hour of arrival in
+  the Chronicle. Visitors no longer announce a piece of local news when they arrive.
+- "Involving you" on the News page includes those departures, ordinary prisoners you took and the tribute
+  your towns paid you.
+- The digest carries up to six items.
+- Plans for a nearby fair go into the world news. With the digest on, a fair gets its own letter if the
+  next issue would come too late.
+
+### Three things gone
+- A short message takes the place of the market receipt window after a deal. It tells how much of a plea
+  you have filled or which goods the town has more or less of, up to two kinds.
+- Visitors no longer have an "Introduce colonist…" command. They still get to know colonists in conversation.
+- The separate switch for bandit camps is gone. Set "Bandit camp frequency" to 0× and the camps go home.
+  If you had switched them off, the slider starts at 0×.
+
 ## [0.11.0]
 
 Living World 0.11 ties the colony to the world's ruling houses and lets you harm or free a town.

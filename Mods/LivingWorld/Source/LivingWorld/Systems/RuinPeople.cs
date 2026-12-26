@@ -40,10 +40,21 @@ namespace LivingWorld
         {
             if (ruin == null || people == null || people.IsPlayer || !people.def.humanlikeFaction || houseCells.Count == 0) return;
             long fallAbs = (ruin.year - 5500L) * GenDate.TicksPerYear + (long)ruin.day * GenDate.TicksPerDay;
-            List<IntVec3> plot = Plot(map, houseCells, Rand.RangeInclusive(3, 6));
+            Dead named = NamedDead(comp, map.Tile, ruin);
+            int count = Rand.RangeInclusive(3, 6);
+            if (ruin.Silent)
+            {
+                var rooms = houseCells.Where(c => c.InBounds(map) && c.Standable(map) && c.GetFirstItem(map) == null).ToList();
+                rooms.Shuffle();
+                foreach (IntVec3 cell in rooms.Take(count))
+                    if (Body(people, null, fallAbs, map.Tile) is Corpse corpse)
+                        GenSpawn.Spawn(corpse, cell, map);
+                if (named == null) return;
+                count = 1;
+            }
+            List<IntVec3> plot = Plot(map, houseCells, count);
             plot.Shuffle();
             int opened = RuinMapGeneration.AgeYears(ruin, SimClock.TicksAbs) < OldYears ? 0 : Math.Min(plot.Count - 1, Math.Max(1, plot.Count / 3));
-            Dead named = NamedDead(comp, map.Tile, ruin);
             for (int i = 0; i < plot.Count; i++)
             {
                 bool full = i < plot.Count - opened;
@@ -123,7 +134,7 @@ namespace LivingWorld
                 if (e.def == LWChronicleDefOf.LW_RulerFell && e.tile == tile && e.factionA == ruin.factionA && e.placeName == ruin.place && FallenRuler(e, ruin) is string name)
                     return new Dead { name = name, diedAbs = e.ticksAbs };
             }
-            ChronicleEntry razed = entries.FindLast(e => e.tile == tile && (e.def == LWChronicleDefOf.LW_SettlementRazed || e.def == LWChronicleDefOf.LW_PlayerDestroyedSettlement));
+            ChronicleEntry razed = entries.FindLast(e => e.tile == tile && (e.def == LWChronicleDefOf.LW_SettlementRazed || e.def == LWChronicleDefOf.LW_TownSilent || e.def == LWChronicleDefOf.LW_PlayerDestroyedSettlement));
             if (razed == null) return null;
             foreach (Figure f in comp.figures)
                 if (f.role == FigureRole.Kin && f.status == FigureStatus.Dead && f.factionId == ruin.factionA && f.homeName == ruin.place && !f.name.NullOrEmpty() && f.pawn?.Corpse == null

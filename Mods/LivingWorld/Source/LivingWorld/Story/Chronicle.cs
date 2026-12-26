@@ -16,6 +16,8 @@ namespace LivingWorld
     {
         public int id;
         public int ticksAbs;
+        internal long fairOpeningTick = -1;
+        internal bool ExpiredPreview => def == LWChronicleDefOf.LW_FairPlanned && fairOpeningTick <= GenTicks.TicksGame;
         /// <summary>Stored by name so entries survive the removal of their def.</summary>
         public string defName;
         public string text;
@@ -72,6 +74,7 @@ namespace LivingWorld
         {
             Scribe_Values.Look(ref id, "id");
             Scribe_Values.Look(ref ticksAbs, "t");
+            Scribe_Values.Look(ref fairOpeningTick, "fairOpeningTick", -1L);
             Scribe_Values.Look(ref defName, "def");
             Scribe_Values.Look(ref causeId, "cause", -1);
             Scribe_Values.Look(ref text, "text");
@@ -139,11 +142,11 @@ namespace LivingWorld
 
         /// <summary>Records optional news and returns null when no ID can be issued.</summary>
         internal ChronicleEntry RecordIfAvailable(ChronicleEventDef def, string text, Faction a = null, Faction b = null, WorldObject wo = null,
-            PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1) =>
-            Record(false, def, text, a, b, wo, tile, involvesPlayer, silent, causeId, null);
+            PlanetTile? tile = null, bool involvesPlayer = false, bool silent = false, int causeId = -1, long fairOpeningTick = -1) =>
+            Record(false, def, text, a, b, wo, tile, involvesPlayer, silent, causeId, null, fairOpeningTick);
 
         internal ChronicleEntry Record(bool required, ChronicleEventDef def, string text, Faction a, Faction b, WorldObject wo,
-            PlanetTile? tile, bool involvesPlayer, bool silent, int causeId, int? ticksAbs = null)
+            PlanetTile? tile, bool involvesPlayer, bool silent, int causeId, int? ticksAbs = null, long fairOpeningTick = -1)
         {
             var owner = LivingWorldComponent.Instance;
             if (!required && owner?.CanAllocate != true)
@@ -155,6 +158,7 @@ namespace LivingWorld
             var e = new ChronicleEntry
             {
                 ticksAbs = ticksAbs ?? SimClock.TicksAbs,
+                fairOpeningTick = fairOpeningTick,
                 def = def,
                 text = text,
                 factionA = a?.loadID ?? -1,
@@ -202,10 +206,28 @@ namespace LivingWorld
             return ownLetter && e.def.letterDef != null;
         }
 
+        internal void CancelFair(int townId)
+        {
+            foreach (ChronicleEntry e in entries)
+                if (e.worldObjectId == townId && e.def == LWChronicleDefOf.LW_FairPlanned && !e.ExpiredPreview)
+                    e.fairOpeningTick = -1;
+        }
+
         internal void Announce(ChronicleEntry e)
         {
             LetterPolicy policy = LivingWorldMod.Settings.letterPolicy;
             if (policy == LetterPolicy.Off) return;
+            if (policy == LetterPolicy.Digest && e.def == LWChronicleDefOf.LW_FairPlanned)
+            {
+                if (e.ExpiredPreview) return;
+                long nextIssue = (lastDigestTick < 0 ? GenTicks.TicksGame : lastDigestTick)
+                    + (long)LivingWorldMod.Settings.digestDays * GenDate.TicksPerDay;
+                if (nextIssue >= e.fairOpeningTick)
+                {
+                    Find.LetterStack.ReceiveLetter(e.def.LabelCap, Roots.Display(e), LetterDefOf.NeutralEvent, new LookTargets(e.Target));
+                    return;
+                }
+            }
             if (GetsOwnLetter(e, policy))
             {
                 Find.LetterStack.ReceiveLetter(e.def.LabelCap, Roots.Display(e), e.def.letterDef, new LookTargets(e.Target));
@@ -242,7 +264,7 @@ namespace LivingWorld
             for (int i = start; i < entries.Count; i++)
             {
                 ChronicleEntry e = entries[i];
-                if (e.def.importance < ChronicleImportance.Notable) continue;
+                if (e.def.importance < ChronicleImportance.Notable || e.ExpiredPreview) continue;
                 int queued = pendingDigest.IndexOf(e.id);
                 if (queued < 0 && !followCandidates.Contains(e.id)) continue;
                 if (!Follows.Matches(e, out FollowKey key)) continue;
@@ -275,7 +297,7 @@ namespace LivingWorld
             if (pendingDigest.Count == 0) return;
             var news = new List<ChronicleEntry>(pendingDigest.Count);
             foreach (int id in pendingDigest)
-                if (Get(id) is ChronicleEntry e) news.Add(e);
+                if (Get(id) is ChronicleEntry e && !e.ExpiredPreview) news.Add(e);
             pendingDigest.Clear();
             if (news.Count == 0) return;
             NewsRelevance.Sort(news, NewsRelevance.Build());
@@ -511,7 +533,8 @@ namespace LivingWorld
             return renownScore;
         }
 
-        private static int RenownWeight(ChronicleEntry e) => e.def.importance == ChronicleImportance.Major ? 3
+        private static int RenownWeight(ChronicleEntry e) => !e.def.renown ? 0
+            : e.def.importance == ChronicleImportance.Major ? 3
             : e.def.importance == ChronicleImportance.Notable ? 2 : 1;
 
         private void RecountRenown()

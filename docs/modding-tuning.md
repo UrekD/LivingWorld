@@ -101,6 +101,12 @@ Change single values with a patch file in your own mod (`Patches/AnyName.xml`). 
 | `banditStrengthMax` | 160 | Pirate bands can be stronger before the garrison cap limits them. |
 | `banditCampDaysMin` | 6 | Camps last longer, so merchants are stopped for more days. |
 | `banditCampDaysMax` | 10 | Camps can last longer before merchants are released. |
+| `banditTollShare` | 0.08 | Camps ask a larger part of what a caravan carries. |
+| `banditTollMin` | 50 | The smallest toll is higher, and caravans carrying less than this pass free. |
+| `banditTollBase` | 100 | The highest toll of any camp is higher. |
+| `banditTollPerStrength` | 4 | The highest toll grows faster with the camp's strength. |
+| `banditTollGoodsFactor` | 1.25 | Camps take more in goods for the silver a caravan lacks. |
+| `banditTollPointsPerFighter` | 30 | Fewer fighters are enough to pass a camp free. |
 
 ## Trade
 
@@ -218,7 +224,7 @@ Change single values with a patch file in your own mod (`Patches/AnyName.xml`). 
 |---|---|---|
 | `chronicle.importance` | Minor unless the event XML sets Notable or Major | Higher importance gives the event more weight in news, letters and renown. |
 | `maxMinorEntries` | 1500 | More minor chronicle entries are kept before pruning. |
-| `digestMaxLines` | 12 | A chronicle digest can show more lines. |
+| `digestMaxLines` | 6 | A chronicle digest can show more lines. |
 | `maxMajorEntries` | 3000 | More Notable and Major entries are kept before pruning. |
 | `newsProtectDays` | 60 | Newer chronicle entries are protected from pruning for longer. |
 | `newsMajorWeight` | 2 | Major entries have more relevance in the news ranking. |

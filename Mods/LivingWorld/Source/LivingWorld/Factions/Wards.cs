@@ -192,6 +192,7 @@ namespace LivingWorld
 
         private static Settlement SeatInReach(LivingWorldComponent comp, HouseRecord house, PlanetTile from) =>
             Houses.SeatTown(comp, house) is { } seat && WorldParty.Owned(seat, seat.Faction) && seat.Tile.Layer == from.Layer
+            && !Sickness.Shut(seat.GetComponent<CompSettlementLife>())
             && Find.WorldReachability.CanReach(from, seat.Tile) ? seat : null;
 
         internal static WardRecord Ask(LivingWorldComponent comp, HouseRecord house)
@@ -351,6 +352,7 @@ namespace LivingWorld
         /// <summary>Riders take him along when he is there and fit and no enemy is about, also out of a cell or from slavery, and then without a gift. Else they wait a day, go home and come again later; nothing is lost.</summary>
         private static void Fetch(LivingWorldComponent comp, WardRecord w, WorldParty p, Map map)
         {
+            if (Sickness.Shut(p.OwnedOrigin?.GetComponent<CompSettlementLife>())) { TurnHome(p); return; }
             bool held = w.pawn.IsPrisoner || w.pawn.IsSlave;
             if (Unfit(w.pawn, map) == null && !Danger(map, p.Faction) && p.Board(w.pawn))
             {
@@ -669,6 +671,15 @@ namespace LivingWorld
             End(comp, w);
         }
 
+        /// <summary>A new ruler, found by the daily look at the rulers. An heir who once lived here and followed from home is told of here; one called home by <see cref="Rule"/>.</summary>
+        internal static void Notify_Succession(LivingWorldComponent comp, FactionState fs)
+        {
+            if (!Oaths.RaisedRuler(comp, fs)) return;
+            Settlement seat = SettlementOps.CapitalOf(fs.faction);
+            MessageLines.Send("LW_Ward_RulesLater".Translate(fs.faction.leader.LabelShort.Named("HEIR"), fs.faction.Name.Named("FACTION")).Resolve(),
+                seat != null ? new LookTargets(seat) : LookTargets.Invalid, MessageTypeDefOf.PositiveEvent);
+        }
+
         // ---- His death ----
 
         private static void Record(LivingWorldComponent comp, ChronicleEventDef def, WardRecord w, Faction people, bool silent)
@@ -804,7 +815,7 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>Before the game picks a random people for a colonist who left for the world.</summary>
+    /// <summary>Before the game picks a random people for a colonist who left for the world: the guest heir first, then anyone with a home town (People/Leavers.cs).</summary>
     [HarmonyPatch(typeof(Pawn), nameof(Pawn.Notify_PassedToWorld))]
     public static class Patch_Pawn_Notify_PassedToWorld_Wards
     {
@@ -812,6 +823,8 @@ namespace LivingWorld
         {
             try { Wards.Notify_PassingToWorld(__instance); }
             catch (Exception e) { LWLog.ErrorOnce("guest heir leaves the map: " + e, 0x4c570e0d); }
+            try { Leavers.Notify_PassingToWorld(__instance); }
+            catch (Exception e) { LWLog.ErrorOnce("colonist leaves for home: " + e, 0x4c570f13); }
         }
     }
 

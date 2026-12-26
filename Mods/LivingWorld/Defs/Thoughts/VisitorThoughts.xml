@@ -30,6 +30,14 @@
     </li></stages>
   </ThoughtDef>
   <ThoughtDef ParentName="LW_VisitorHomeBase">
+    <defName>LW_Visitor_WarAtTown</defName>
+    <stages><li>
+      <label>war at home</label>
+      <description>The war has come to my town. I worry about the ones I left behind.</description>
+      <baseMoodEffect>-4</baseMoodEffect>
+    </li></stages>
+  </ThoughtDef>
+  <ThoughtDef ParentName="LW_VisitorHomeBase">
     <defName>LW_Visitor_HomeFair</defName>
     <stages><li>
       <label>fair at home</label>
@@ -62,6 +70,14 @@
     </li></stages>
   </ThoughtDef>
   <ThoughtDef ParentName="LW_VisitorHomeBase">
+    <defName>LW_Visitor_KinCastOut</defName>
+    <stages><li>
+      <label>they cast out one of ours</label>
+      <description>One of my town lived with this colony, and the colony sent them away. I wonder what my welcome is worth.</description>
+      <baseMoodEffect>-4</baseMoodEffect>
+    </li></stages>
+  </ThoughtDef>
+  <ThoughtDef ParentName="LW_VisitorHomeBase">
     <defName>LW_Visitor_ColonyRaided</defName>
     <stages><li>
       <label>they raided my town</label>
@@ -75,6 +91,14 @@
       <label>home town on drugs</label>
       <description>Half my street lives for the next dose.</description>
       <baseMoodEffect>-6</baseMoodEffect>
+    </li></stages>
+  </ThoughtDef>
+  <ThoughtDef ParentName="LW_VisitorHomeBase">
+    <defName>LW_Visitor_ColonyHelped</defName>
+    <stages><li>
+      <label>they helped my town</label>
+      <description>This colony helped my town when it could have looked away. I will remember that.</description>
+      <baseMoodEffect>4</baseMoodEffect>
     </li></stages>
   </ThoughtDef>
   <ThoughtDef>
@@ -157,6 +181,19 @@
     </li></stages>
   </ThoughtDef>
   <ThoughtDef>
+    <defName>LW_HeardThanks</defName>
+    <thoughtClass>Thought_MemorySocial</thoughtClass>
+    <durationDays>5</durationDays>
+    <stackLimit>3</stackLimit>
+    <stackLimitForSameOtherPawn>1</stackLimitForSameOtherPawn>
+    <stages><li>
+      <label>thanked by a visitor</label>
+      <description>A visitor thanked us for what we did for their town.</description>
+      <baseMoodEffect>2</baseMoodEffect>
+      <baseOpinionOffset>10</baseOpinionOffset>
+    </li></stages>
+  </ThoughtDef>
+  <ThoughtDef>
     <defName>LW_ReunionThought</defName>
     <thoughtClass>Thought_MemorySocial</thoughtClass>
     <durationDays>30</durationDays>
@@ -167,6 +204,14 @@
       <description>Good to see a familiar face.</description>
       <baseMoodEffect>4</baseMoodEffect>
       <baseOpinionOffset>8</baseOpinionOffset>
+    </li></stages>
+  </ThoughtDef>
+  <ThoughtDef ParentName="LW_VisitorHomeBase">
+    <defName>LW_Visitor_HomeSick</defName>
+    <stages><li>
+      <label>sickness at home</label>
+      <description>People are sick back home. I don't know who's still alive.</description>
+      <baseMoodEffect>-6</baseMoodEffect>
     </li></stages>
   </ThoughtDef>
 </Defs>

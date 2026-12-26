@@ -359,7 +359,7 @@ namespace LivingWorld
         internal static InviteBlock TownBlock(Figure figure, Map map, InviteReadSnapshot snapshot, out CompSettlementLife town)
         {
             town = snapshot == null ? LiveTown(figure.homeId) : snapshot.TownById(figure.homeId);
-            if (!TownIdentity(town, figure.factionId) || town.Settlement.Faction != figure.pawn.Faction) return InviteBlock.TownGone;
+            if (Sickness.Shut(town) || !TownIdentity(town, figure.factionId) || town.Settlement.Faction != figure.pawn.Faction) return InviteBlock.TownGone;
             return snapshot != null ? snapshot.WalkingBlock(town, map) : CheckWalking(town, map, null);
         }
 
@@ -456,7 +456,7 @@ namespace LivingWorld
             if (!ValidShape(inv)) return InviteEnd.Unavailable;
             if (inv.state == InviteState.Dispatched && !WorkerMatches(inv)) return InviteEnd.Unsupported;
             town = LiveTown(inv.townId);
-            if (!TownIdentity(town, inv.factionId) || !Peaceful(town.Settlement.Faction)) return InviteEnd.TownLost;
+            if (inv.state == InviteState.Pending && Sickness.Shut(town) || !TownIdentity(town, inv.factionId) || !Peaceful(town.Settlement.Faction)) return InviteEnd.TownLost;
             figure = LiveFigure(inv.figureId);
             if (!KinIdentity(figure) || figure.homeId != inv.townId || figure.factionId != inv.factionId
                 || figure.kinOfId != inv.childId || figure.pawn.Faction != town.Settlement.Faction || Captive(figure.pawn)

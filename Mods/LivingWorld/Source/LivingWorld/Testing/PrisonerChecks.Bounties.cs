@@ -629,6 +629,20 @@ namespace LivingWorld.Testing
             BExpect("b3", party != null && party.lw_figureId == w.id, $"the free warlord did not lead the raid ({party?.lw_figureId}, {w.id})");
             BExpect("b3", System.Math.Abs(raid.points - 500f * Careers.DreadWarlordPoints) < 1f, $"a dread warlord's raid has {raid.points} points");
             party?.Disband();
+            // Danger as vanilla: he still leads, with the storyteller's points and no more.
+            WorldDanger danger = LivingWorldMod.Stored.worldDanger;
+            try
+            {
+                LivingWorldMod.Stored.worldDanger = WorldDanger.AsVanilla;
+                raid = BRaid(x);
+                Bridge.PreferredSource[x.f.loadID] = x.t.ID;
+                sent = Bridge.TryDispatchRaid(IncidentDefOf.RaidEnemy, raid);
+                if (!sent) throw new BSkip("no war band could set out the third time");
+                party = WorldParty.All.FirstOrDefault(p => p.deferredParms == raid);
+                BExpect("b3", party?.lw_figureId == w.id && System.Math.Abs(raid.points - 500f) < 1f, $"danger as vanilla: led by {party?.lw_figureId}, {raid.points} points");
+                party?.Disband();
+            }
+            finally { LivingWorldMod.Stored.worldDanger = danger; }
         }
 
         /// <summary>b4: no retirement on the road.</summary>
@@ -795,6 +809,20 @@ namespace LivingWorld.Testing
             int oracle = Mathf.FloorToInt(Mathf.Min(Mathf.Clamp(StorytellerUtility.DefaultThreatPointsNow(x.map) * t.bountyThreatFactor * 1.2f, 50f, 100000f), 0.3f * treasury) / 50f) * 50;
             HashSet<Letter> letters = new HashSet<Letter>(Find.LetterStack.LettersListForReading);
             int now = BNow, posted = Bounties.StatPosted;
+            // The same warlord and poster with a certain roll: nobody asks in the colony's first days.
+            float chance = t.bountyChancePerDay;
+            try
+            {
+                t.bountyChancePerDay = 1f;
+                Find.TickManager.DebugSetTicksGame(Neighbourhood.FirstDays * GenDate.TicksPerDay - 1);
+                Bounties.DailyCheck(x.comp);
+                BExpect("b7", x.comp.bounties.Count == 0 && Bounties.StatPosted == posted, "a bounty was posted in the colony's first days");
+            }
+            finally
+            {
+                t.bountyChancePerDay = chance;
+                Find.TickManager.DebugSetTicksGame(now);
+            }
             Bounties.TestPostNow = true;
             Bounties.DailyCheck(x.comp);
             Bounty b = Bounties.For(w);

@@ -23,7 +23,7 @@ public static partial class UiTour
     private static readonly string[] SearchToggleKeys =
     {
         "LW_Settings_Economy", "LW_Settings_Diplomacy", "LW_Settings_Warfare", "LW_Settings_Conquest", "LW_Settings_Tributaries",
-        "LW_Settings_HireBands", "LW_Settings_ArmsTrade", "LW_Settings_DrugEpidemics", "LW_Settings_Sieges", "LW_Settings_BanditCamps", "LW_Settings_ReclaimWars",
+        "LW_Settings_HireBands", "LW_Settings_ArmsTrade", "LW_Settings_DrugEpidemics", "LW_Settings_SilentTowns", "LW_Settings_Sieges", "LW_Settings_ReclaimWars",
         "LW_Settings_Expansion", "LW_Settings_Frontier", "LW_Settings_FactionsLearn", "LW_Settings_Parties", "LW_Settings_WarBands", "LW_Settings_AidFromTowns",
         "LW_Settings_RequestedCaravansWalk", "LW_Settings_ArrivalHolds", "LW_Settings_Markets", "LW_Settings_Figures", "LW_Settings_QuestsReadWorld",
         "LW_Settings_PurchaseOrders", "LW_Settings_Borders", "LW_Settings_Roads", "LW_Settings_RoadContracts", "LW_Settings_TownMaps",
@@ -199,7 +199,7 @@ public static partial class UiTour
         Log.Message("[LivingWorld:ui] settings-search filtered query=road roadsOff=1 drawn=0");
     }
 
-    // A query matching only the live formatted child label — no alias, no substring of the cached label.
+    // A query matching only the live formatted label — no alias, and the cached label carries a placeholder.
     private static void ShowSearchLabelMatch()
     {
         Expect(searchDialog?.IsOpen == true, "the search dialog did not survive the filtered capture hold");
@@ -291,7 +291,7 @@ public static partial class UiTour
         }
         else if (phase == SearchLabelMatchStep)
         {
-            expected.Add("LW_Settings_BanditCamps".Translate().Resolve());
+            expected.Add("LW_Settings_BanditCampFrequency".Translate(s.BanditCampFrequency.ToString("0.##")).Resolve());
         }
         else if (phase == SearchExactLabelStep)
         {

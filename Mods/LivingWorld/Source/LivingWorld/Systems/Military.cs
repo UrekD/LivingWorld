@@ -54,7 +54,7 @@ namespace LivingWorld
 
         /// <summary>The town has men to spare: the garrison threshold a war band (and a bandit camp) is drawn from. Pure.</summary>
         internal static bool HasSurplus(CompSettlementLife s, FactionState fs) =>
-            s.garrison >= 120f && s.garrison >= SettlementEconomy.TargetGarrison(s, fs) * 0.6f;
+            !Sickness.Shut(s) && s.garrison >= 120f && s.garrison >= SettlementEconomy.TargetGarrison(s, fs) * 0.6f;
 
         internal static CompSettlementLife PickTarget(LivingWorldComponent comp, FactionState fs, CompSettlementLife from)
         {
@@ -64,7 +64,7 @@ namespace LivingWorld
             comp.spatial.Near(tile, MaxRaidRange, near);
             foreach (CompSettlementLife t in near)
             {
-                if (!t.Active) continue;
+                if (!t.Active || Sickness.Shut(t)) continue;
                 Faction tf = t.Settlement.Faction;
                 if (tf == fs.faction || !fs.faction.HostileTo(tf)) continue;
                 if (RecentlyFought(t, fs)) continue;
@@ -100,11 +100,11 @@ namespace LivingWorld
         internal static bool CanAttack(Faction attacker, CompSettlementLife target) =>
             attacker is { defeated: false } && FactionState.IsSimulated(attacker)
             && Find.FactionManager.AllFactionsListForReading.Contains(attacker)
-            && target?.Settlement is { } town && WorldParty.Owned(town, town.Faction)
+            && !Sickness.Shut(target) && target?.Settlement is { } town && WorldParty.Owned(town, town.Faction)
             && town.Faction != attacker && attacker.HostileTo(town.Faction);
 
         internal static bool CanLaunchBand(Faction attacker, CompSettlementLife from, CompSettlementLife target) =>
-            WorldParty.Owned(from?.Settlement, attacker) && CanAttack(attacker, target);
+            !Sickness.Shut(from) && WorldParty.Owned(from?.Settlement, attacker) && CanAttack(attacker, target);
 
         public static void Attack(LivingWorldComponent comp, FactionState fs, CompSettlementLife from, CompSettlementLife target, float strength) =>
             LaunchBand(comp, fs, from, target, strength, withRider: true);

@@ -7,6 +7,8 @@ The world doesn't start when you land. Kingdoms rise and fall, towns are built a
 - **Town memory** — what individual places remember about you.
 
 Open the whole thing with the **chronicle** button on the main toolbar while on the world map.
+After landing, the welcome letter lists up to three of the nearest towns, their distances and how their people
+stand with you. Choose **Open the Chronicle** in the letter to see the **Region** page.
 
 ## The Chronicle
 
@@ -35,11 +37,18 @@ The feed keeps the recent years. Very old, unimportant entries can drop out of t
 World news reaches you as letters. In the mod settings you choose the policy:
 
 - **World news letters** — *off* (chronicle only), *digest* (the default), or *every notable event*.
-- **How often the digest arrives** — every 1–15 days; the default is 5.
+- **Digest every … days** — choose from 1 to 15 days. The default is 5.
 
-The digest is headed "Travellers and radio chatter bring news from across the world". It lists the most relevant events first. If several towns were raided the same period, repeated raids on one town are grouped into a single line naming the attacker, and a new raid on a town notes when it was last reported. A raid line offers a **View raid** choice naming the town and the date, which opens that town's incident history — every recorded raid, attack, capture, reclaim and razing there, each one clickable to jump to the place.
+The digest is headed "Travellers and radio chatter bring news from across the world". It lists the most relevant events first, six at most, and says how many more wait in the Chronicle. If several towns were raided the same period, repeated raids on one town are grouped into a single line naming the attacker, and a new raid on a town notes when it was last reported. A raid line offers a **View raid** choice naming the town and the date, which opens that town's incident history — every recorded raid, attack, capture, reclaim and razing there, each one clickable to jump to the place.
 
 You can **follow** factions, towns and people (the pin button next to their names — on faction cards, on town rows in the diplomacy dialog, on the People page, and on the Region page). With the digest on, notable news matching a followed target gets its own letter instead of waiting for the digest — three per day at most; other notable news stays in the digest, and smaller news is in the Chronicle only. With letters off, following sends none. There's a limit on how many things you can follow; the game tells you when you hit it.
+
+Plans for a nearby fair follow **World news letters**. If the next digest would arrive on or after the expected
+opening, you get a separate letter in time to set out.
+
+Choose **Involving you** or **Everything** to find the quieter news. The Chronicle gives the expected arrival
+of merchants and visitors who set out without a message, the home towns of ordinary prisoners you take and
+the tribute your towns paid you.
 
 ### Region
 
@@ -94,7 +103,9 @@ either is true). Below, the rows fold into two groups you open as needed: **Mark
 - The town remembers your last verified caravan trade with it: the date, and what has changed since — if the town has changed hands, the owner at that exchange beside the current owner, and whether the sack damage visible then has since shown up or faded away.
 - **Later recorded here** — the most recent surviving record of a big change to the town: growth, shrinking, famine, plunder, capture, reclaiming or liberation.
 
-Open **Story** on a town's tab or a ruin row in Legends. Each highlighted faction name opens its own card.
+Open **Story** on a town's tab or a ruin row in Legends. You can also click a town's name on the **Settlements**
+and **Markets** pages, in diplomacy or in a faction profile. Under **Wars → Focus**, click a town attacked more
+than once to read its story while it still stands. Each highlighted faction name opens its own card.
 Highlighted people lead to the People page. The list of your colonists from that town is plain text.
 
 Events at the same moment can share a line. Consecutive plunders, repelled attacks, famines, blights and fairs
@@ -115,6 +126,21 @@ appears as a disabled caravan option.
 Open the ruin's **Records** tab: "Recorded at this site" shows the record of its destruction, and of a resettlement if one followed.
 
 On the **People** page, visiting travellers and merchants show their first and last visit to your colony, their age and which of your colonists know them (with *Notable people* on, as it is by default); anyone with an open feud shows it.
+
+Inspect a colonist or prisoner to see their home town, if known. The line can name a new owner, say the town
+has fallen or tell of plague in the last 15 days or a drug epidemic. Even travellers passing through can bring
+news from home. **War at home** means a hostile band is marching on the town or besieging it, or a battle
+was fought there in the last 15 days.
+
+Colonists who give up, are left behind or are banished can return to a home town their people still hold.
+With *Notable people* on, look on **People** for former colonists, including those who stayed with their captors.
+Visitors may speak of someone you banished for up to 30 days.
+
+## The end credits
+
+When you win, **The world, on this day** follows the game's own words if there are at least two things to tell.
+In up to twelve lines you can read what became of your colonists' home towns, who is still away, how far your
+name travelled, what towns you held or ruined, and which feuds and wars outlasted the game.
 
 ## History before landing
 

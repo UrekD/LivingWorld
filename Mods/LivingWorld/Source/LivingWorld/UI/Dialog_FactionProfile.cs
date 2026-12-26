@@ -69,7 +69,7 @@ public class Dialog_FactionProfile : Window
             tip = line.target switch
             {
                 ProfileTargetKind.Faction => "LW_Profile_LinkFaction".Translate(line.targetName).Resolve(),
-                ProfileTargetKind.Settlement => "LW_Profile_LinkTown".Translate(line.targetName).Resolve(),
+                ProfileTargetKind.Settlement => TownLink.Tip(line.targetName),
                 ProfileTargetKind.War => "LW_Profile_LinkWar".Translate().Resolve(),
                 ProfileTargetKind.Person => "LW_Profile_LinkPerson".Translate(line.targetName).Resolve(),
                 _ => string.Empty,
@@ -221,7 +221,7 @@ public class Dialog_FactionProfile : Window
         if (painted != null) Testing.UiTour.TraceRepaint(this, painted);
     }
 
-    /// <summary>What a line's link does (a faction page, a map jump, a war's focus view); false when the target is
+    /// <summary>What a line's link does (a faction page, a town's story, a war's focus view); false when the target is
     /// gone or no window can take it.</summary>
     internal static bool Activate(ProfileLine line)
     {
@@ -230,7 +230,7 @@ public class Dialog_FactionProfile : Window
             case ProfileTargetKind.Faction:
                 return Page_Legends.FollowFactionLink(line.targetId);
             case ProfileTargetKind.Settlement:
-                return JumpToSettlement(line.targetId);
+                return TownLink.Open(LivingWorldComponent.WorldObjectById(line.targetId));
             case ProfileTargetKind.War:
                 return OpenWarsPage(line.targetId);
             case ProfileTargetKind.Person:
@@ -267,22 +267,6 @@ public class Dialog_FactionProfile : Window
         // The page's own Focus button toggles; the link only ever focuses, so a second click leaves it focused.
         if (wars.FocusOf(comp)?.id != war.id) wars.ToggleFocus(war);
         return true;
-    }
-
-    /// <summary>Jumps the map camera to the live settlement with this world id (false when it is gone).</summary>
-    private static bool JumpToSettlement(int id)
-    {
-        if (id < 0 || Find.WorldObjects?.Settlements == null) return false;
-        foreach (Settlement settlement in Find.WorldObjects.Settlements)
-            if (settlement != null && settlement.ID == id)
-            {
-                // CameraJumper's world transition plays a sound that can advance the simulation RNG, so inside a block.
-                using var random = Rand.Block(0);
-                Find.MainTabsRoot?.EscapeCurrentTab(playSound: false); // an open Chronicle would cover the town on the world map
-                CameraJumper.TryJumpAndSelect(settlement);
-                return true;
-            }
-        return false;
     }
 
     private const float HeadHeight = 24f;

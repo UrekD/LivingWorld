@@ -352,7 +352,7 @@ namespace LivingWorld
             }
             if (!ally.HostileTo(enemy))
             {
-                if (Diplomacy.DeclareWar(comp, ally, enemy, "LW_WarCause_PlayerCall".Translate(Faction.OfPlayer.Name).Resolve(), idsForCaller: 1) == null)
+                if (Diplomacy.DeclareWar(comp, ally, enemy, "LW_WarCause_PlayerCall".Translate(Faction.OfPlayer.Name).Resolve(), idsForCaller: 1, causeKind: WarCauseKind.PlayerCall) == null)
                 {
                     Letter(p, "LW_Dipl_CallMootLabel", "LW_Dipl_CallMootText", ally, LetterDefOf.NeutralEvent, 0, enemy);
                     return;

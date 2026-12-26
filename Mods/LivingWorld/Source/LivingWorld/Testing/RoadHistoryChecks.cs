@@ -34,7 +34,8 @@ namespace LivingWorld.Testing
         private static HashSet<WorldParty> partiesBefore;
         private static HashSet<Letter> lettersBefore;
         private static ChronicleLog.State chronicle;
-        private static int wasMaxParties, wasRoads, wasBanditCamps, wasWorldParties;
+        private static int wasMaxParties, wasRoads, wasWorldParties;
+        private static float wasBanditCamps;
 
         private sealed class Skip : Exception
         {
@@ -193,7 +194,7 @@ namespace LivingWorld.Testing
             LivingWorldSettings s = LivingWorldMod.Settings;
             wasMaxParties = s.maxParties;
             wasRoads = s.roads ? 1 : 0;
-            wasBanditCamps = s.banditCamps ? 1 : 0;
+            wasBanditCamps = s.banditCampFrequency;
             wasWorldParties = s.worldParties ? 1 : 0;
             Case("F01", F01);
             Case("F02", F02);
@@ -251,7 +252,7 @@ namespace LivingWorld.Testing
             LivingWorldSettings s = LivingWorldMod.Settings;
             s.maxParties = wasMaxParties;
             s.roads = wasRoads == 1;
-            s.banditCamps = wasBanditCamps == 1;
+            s.banditCampFrequency = wasBanditCamps;
             s.worldParties = wasWorldParties == 1;
             if (chronicle != null) comp.chronicle.Restore(chronicle);
             foreach (Letter l in Find.LetterStack.LettersListForReading.ToArray())
@@ -269,7 +270,7 @@ namespace LivingWorld.Testing
             LivingWorldSettings s = LivingWorldMod.Settings;
             if (!s.simulateEconomy) throw new Skip("the economy is not simulated");
             s.worldParties = true;
-            s.banditCamps = false;
+            s.banditCampFrequency = 0f;
 
             // The buyer must be at peace with the seller: a hostile buyer turns every moving merchant back
             // (ArrivedAtDestination unloads only a non-hostile destination), so no moving delivery would record.
@@ -423,7 +424,7 @@ namespace LivingWorld.Testing
                 today = RoadHistory.DayOf(SimClock.TicksAbs);
                 RoadDay delivered = Row();
                 Expect(bad, "F01", delivered != null && delivered.arrivals >= 1, "the returning-leg merchant never delivered");
-                s.banditCamps = true;
+                s.banditCampFrequency = 1f;
                 PlanetTile campTile = tiles[3];
                 WorldParty camp = WorldParty.Launch(LWPartyDefOf.LW_WarBand, buyer, a.Settlement, null, campTile);
                 camp.mission = Camps.Camp;
@@ -468,7 +469,7 @@ namespace LivingWorld.Testing
                     "the returning robbery undid the delivery");
                 p4.Destroy();
                 camp.Destroy();
-                s.banditCamps = false;
+                s.banditCampFrequency = 0f;
 
                 s.maxParties = 0; // pinned: the instant path reaches the guard directly
                 RoadDay histBefore = Row();
@@ -510,7 +511,7 @@ namespace LivingWorld.Testing
                 StockBack();
                 s.maxParties = wasMaxParties;
                 s.roads = wasRoads == 1;
-                s.banditCamps = wasBanditCamps == 1;
+                s.banditCampFrequency = wasBanditCamps;
                 Camps.TestRoll = null;
             }
             return bad;

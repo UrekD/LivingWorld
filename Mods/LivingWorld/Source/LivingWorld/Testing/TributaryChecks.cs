@@ -346,7 +346,7 @@ namespace LivingWorld.Testing
             foreach (string p in Tributaries.TestProblems) problems.Add($"{c}: {p}");
         }
 
-        private static Pawn SpawnThreat(Assault a, Faction f)
+        internal static Pawn SpawnThreat(Assault a, Faction f)
         {
             PawnKindDef kind = f.def.basicMemberKind ?? f.RandomPawnKind();
             // A new pawn: for a leader kind vanilla may take the faction's real leader, and the cases destroy or discard the threat.

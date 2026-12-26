@@ -72,7 +72,7 @@ namespace LivingWorld
             {
                 ChronicleEntry entry = log.entries[i];
                 if (entry == null) continue;
-                bool destroyed = entry.defName is "LW_SettlementRazed" or "LW_PlayerDestroyedSettlement";
+                bool destroyed = entry.defName is "LW_SettlementRazed" or "LW_PlayerDestroyedSettlement" or "LW_TownSilent";
                 bool rebuilt = !ruin && entry.defName == "LW_RuinResettled" && entry.worldObjectId == id;
                 if ((!destroyed && !rebuilt) || Territory.LayerOf(entry.tile) != selection.Layer || entry.tile.tileId != selection.TileIndex)
                     continue;

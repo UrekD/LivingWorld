@@ -197,8 +197,8 @@ namespace LivingWorld.Testing
             ExpectTraceRepaint(factions, shown => shown.Contains("focus:" + enemyId) && Page_Factions.pendingFocus == -1 && ProfileLinkRepaint());
         }
 
-        /// <summary>The largest-town line's link jumps the map camera to the town and closes the card with it (the card
-        /// would otherwise sit on top of the town it centred).</summary>
+        /// <summary>The largest-town line's link opens the town's story and closes the card with it (the card would otherwise
+        /// sit on top of the story).</summary>
         private static void ShowProfileTownLink()
         {
             profileLinkRepaints = 0;
@@ -215,9 +215,10 @@ namespace LivingWorld.Testing
                 Rect row = LinkRowOver(spy, "Largest town:", "the largest-town line has no link");
                 spy.ClickAt(row, () => profileWindow.DoWindowContents(rect));
             }
-            if (Find.WindowStack.IsOpen(profileWindow)) throw new InvalidOperationException("the card stayed open over the town the link centred");
-            Log.Message("[LivingWorld:ui] town link: the map jumped and the card closed with it");
-            // The card repaints once to satisfy the step's trace, then steps aside so the shot shows the jumped map.
+            if (Find.WindowStack.IsOpen(profileWindow)) throw new InvalidOperationException("the card stayed open over the story the link opened");
+            if (!Find.WindowStack.TryRemove(typeof(Dialog_TownStory), doCloseSound: false)) throw new InvalidOperationException("the link did not open the town's story");
+            Log.Message("[LivingWorld:ui] town link: the town's story opened and the card closed with it");
+            // The card repaints once to satisfy the step's trace, then steps aside.
             Find.WindowStack.Add(profileWindow);
             ExpectTraceRepaint(profileWindow, rows =>
             {

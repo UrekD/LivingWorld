@@ -8,7 +8,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>What an open matter is about (the tie-break after the sort tick, in this order); never saved.</summary>
-    public enum MatterKind : byte { Siege, Commission, Aid, Road, WarRequest, Hire, Envoy, Feud, Tribute, Purchase, Hostage, Arrival, Abroad, Bounty, WarDead, Invite, BanditCamp }
+    public enum MatterKind : byte { Siege, Commission, Aid, Road, WarRequest, Hire, Envoy, Feud, Tribute, Purchase, Hostage, Arrival, Abroad, Bounty, WarDead, Invite, BanditCamp, Taken }
 
     internal readonly record struct TradeMatterKey(int TownId, CommodityDef Commodity);
 
@@ -31,6 +31,9 @@ namespace LivingWorld
         internal List<Matter> groupedAfter;
         /// <summary>Where a click goes; invalid when the thing it names is gone.</summary>
         public GlobalTargetInfo target;
+        /// <summary>What can be done about it here, on a button of its own; null: nothing.</summary>
+        internal string actLabel;
+        internal System.Action act;
     }
 
     /// <summary>Everything the colony has on its plate, derived from the authoritative records each time it is asked:
@@ -61,6 +64,7 @@ namespace LivingWorld
             AddHostages(list, comp, now);
             foreach (Matter m in Bounties.Matters(now)) list.Add(m);
             foreach (Matter m in WarDead.Matters(now)) list.Add(m);
+            foreach (Matter m in Taken.Matters(now)) list.Add(m);
             list.Sort(Compare);
             return list;
         }

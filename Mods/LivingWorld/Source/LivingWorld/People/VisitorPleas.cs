@@ -26,7 +26,7 @@ namespace LivingWorld
         /// <summary>Hourly, for each visiting group with a story: asks once, a few hours after arriving.</summary>
         public static void TryPlea(LivingWorldComponent comp, IncidentContext ctx, Lord lord)
         {
-            if (ctx.pleaAsked || ctx.Fights || Find.TickManager.TicksGame - ctx.createdTicks < GenDate.TicksPerHour * 3) return;
+            if (ctx.pleaAsked || ctx.Fights || ctx.kind == ContextKind.Passing || Find.TickManager.TicksGame - ctx.createdTicks < GenDate.TicksPerHour * 3) return;
             var story = (HomeStory)ctx.story;
             if (story != HomeStory.Starving && story != HomeStory.Sacked && story != HomeStory.War) return;
             ctx.pleaAsked = true;
@@ -45,7 +45,7 @@ namespace LivingWorld
             }
             else if (story == HomeStory.War)
             {
-                // Their town is at war: they would hire the colony's best fighter for a few days.
+                // The war is at their town: they would hire the colony's best fighter for a few days.
                 Pawn fighter = Mercenaries.BestFighter(map);
                 if (fighter != null) Send(PleaKind.Mercenary, lord, ctx, fighter, Mercenaries.PayFor(map));
             }

@@ -156,8 +156,8 @@ namespace LivingWorld
                 Faction a = comp.FactionById(w.factionA), b = comp.FactionById(w.factionB);
                 if (a == null || b == null || a.IsPlayer || b.IsPlayer) continue;
                 if (Tributaries.IsClient(a) || Tributaries.IsClient(b) || Tributaries.WasClient(a) || Tributaries.WasClient(b)) continue;
-                if (IsJoinWar(w) || IsReconquestWar(comp, w)) continue;
-                if (CauseIs(w, "LW_WarCause_PlayerCall")) continue; // a war the player called stays the player's
+                if (w.causeKind == WarCauseKind.Legacy) w.causeKind = LegacyCause(comp, w);
+                if (w.causeKind != WarCauseKind.Ordinary || comp.tributaries.Exists(r => r.reconquestWarId == w.id)) continue;
                 // The colony has a paid band or an open bounty on this pair: its deal is not cut short.
                 if (ColonyDeal(comp, w)) continue;
                 if (Besieged(a) || Besieged(b) || MarchingAt(a, b)) continue;
@@ -194,21 +194,38 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>Whether the war is an ally joining a declaration against its target: alliance wars stay out of the sweep.</summary>
-        private static bool IsJoinWar(War w) => CauseIs(w, "LW_WarCause_Alliance");
-
-        /// <summary>Whether the war is a tributary reconquest, by its cause or by the record that points at it.</summary>
-        private static bool IsReconquestWar(LivingWorldComponent comp, War w)
+        // Old saves have only the rendered label. Only a recognised ordinary cause may make peace by timeout.
+        private static WarCauseKind LegacyCause(LivingWorldComponent comp, War w)
         {
-            if (CauseIs(w, "LW_WarCause_Reconquest")) return true;
-            foreach (TributaryRecord r in comp.tributaries)
-                if (r.reconquestWarId == w.id) return true;
-            return false;
-        }
+            if (comp.tributaries.Exists(r => r.reconquestWarId == w.id)) return WarCauseKind.Reconquest;
+            if (FactionProfile.IsJoinWar(comp, w)) return WarCauseKind.Alliance;
+            if (w.ancient) return WarCauseKind.Ordinary;
+            if (w.cause.NullOrEmpty()) return WarCauseKind.Unrecognised;
 
-        /// <summary>Whether the war's cause is this key's label with its subject filled in (fixed template sides identify it).</summary>
-        private static bool CauseIs(War w, string key) =>
-            w != null && !w.cause.NullOrEmpty() && FitsTemplate(w.cause, key.Translate("\u0001").Resolve());
+            bool Matches(string key) => MatchesLabel(LanguageDatabase.defaultLanguage, key) || MatchesLabel(LanguageDatabase.activeLanguage, key);
+            bool MatchesLabel(LoadedLanguage language, string key)
+            {
+                if (!language.TryGetTextFromKey(key, out TaggedString label)) return false;
+                string template = label.ToString().Replace("{0}", "\u0001").Replace("{1}", "\u0001");
+                int first = template.IndexOf('\u0001'), last = template.LastIndexOf('\u0001');
+                if (first < 0) return w.cause == template;
+                if (first == last) return FitsTemplate(w.cause, template);
+                string middle = template.Substring(first + 1, last - first - 1);
+                return w.cause.StartsWith(template.Substring(0, first), System.StringComparison.Ordinal)
+                    && w.cause.EndsWith(template.Substring(last + 1), System.StringComparison.Ordinal)
+                    && middle.Length > 0 && w.cause.Contains(middle);
+            }
+
+            if (Matches("LW_WarCause_PlayerCall")) return WarCauseKind.PlayerCall;
+            if (Matches("LW_WarCause_Alliance")) return WarCauseKind.Alliance;
+            if (Matches("LW_WarCause_Reconquest")) return WarCauseKind.Reconquest;
+            return Matches("LW_WarCause_Unknown") || Matches("LW_WarCause_Border") || Matches("LW_WarCause_Land")
+                || Matches("LW_WarCause_Escalation") || Matches("LW_WarCause_Grudge") || Matches("LW_WarCause_GrudgeBecause")
+                || Matches("LW_WarCause_Rebellion") || Matches("LW_WarCause_Inherited") || Matches("LW_WarCause_OldWays")
+                || Matches("LW_WarCause_Reclaim") || Matches("LW_WarCause_ReclaimMany") || Matches("LW_WarCause_Succession")
+                || Matches("LW_WarCause_Usurper") || Matches("LW_WarCause_RulerVow")
+                ? WarCauseKind.Ordinary : WarCauseKind.Unrecognised;
+        }
 
         /// <summary>A band camps before one of the faction's towns: the war is being fought, however quietly.</summary>
         private static bool Besieged(Faction f)
@@ -557,13 +574,14 @@ namespace LivingWorld
         public static War DeclareWar(LivingWorldComponent comp, Faction aggressor, Faction target, string cause) =>
             DeclareWar(comp, aggressor, target, cause, 0);
 
-        internal static War DeclareWar(LivingWorldComponent comp, Faction aggressor, Faction target, string cause, int idsForCaller)
+        internal static War DeclareWar(LivingWorldComponent comp, Faction aggressor, Faction target, string cause, int idsForCaller, WarCauseKind causeKind = WarCauseKind.Ordinary)
         {
             if (BornEnemy(aggressor, target)) return null;
             if (!comp.HasIds(2 + idsForCaller)) return null;
             aggressor.TryAffectGoodwillWith(target, aggressor.GoodwillToMakeHostile(target), canSendMessage: false, canSendHostilityLetter: false);
             if (!aggressor.HostileTo(target)) return null; // vanilla refused (quest lock, defeated, …)
             War w = StartWar(comp, aggressor, target, cause, ancient: false, announce: true);
+            w.causeKind = causeKind;
             AddGrudge(comp.StateFor(target), aggressor, 30f, "LW_Grudge_DeclaredWar".Translate().Resolve());
             // Allies of the attacked keep their word, depending on their honour.
             foreach (FactionState ally in comp.factionStates)
@@ -576,6 +594,7 @@ namespace LivingWorld
                 ally.faction.TryAffectGoodwillWith(aggressor, ally.faction.GoodwillToMakeHostile(aggressor), canSendMessage: false, canSendHostilityLetter: false);
                 if (!ally.faction.HostileTo(aggressor)) continue;
                 War jw = StartWar(comp, ally.faction, aggressor, "LW_WarCause_Alliance".Translate(target.Name).Resolve(), ancient: false, announce: false);
+                jw.causeKind = WarCauseKind.Alliance;
                 ChronicleEventDef jd = LWChronicleDefOf.LW_JoinedWar;
                 comp.chronicle.Record(jd, jd.text.Formatted(ally.faction.Name.Named("ALLY"), target.Name.Named("FRIEND"), aggressor.Name.Named("ENEMY")).Resolve(),
                     ally.faction, aggressor, causeId: w?.chronicleId ?? -1);
@@ -596,6 +615,7 @@ namespace LivingWorld
                 nameB = b.Name,
                 startTicks = SimClock.Now,
                 cause = cause,
+                causeKind = WarCauseKind.Ordinary,
                 ancient = ancient,
             };
             comp.wars.Add(w);

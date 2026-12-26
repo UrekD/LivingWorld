@@ -17,6 +17,7 @@ namespace LivingWorld
         public LegendKind kind;
         public int factionA = -1, factionB = -1;
         public int tile = -1;
+        internal bool Silent => kind == LegendKind.Ruin && detail == nameof(FallCause.Silent);
         public string nameA, nameB, place, detail;
         /// <summary>The outgoing and incoming rulers of a new house (name snapshots; null: none known); only the dynasty
         /// detail shows them.</summary>
@@ -209,6 +210,7 @@ namespace LivingWorld
             string a = Name(r.nameA), b = Name(r.nameB), detail = RenderDetail(r, a, b);
             string place = r.place.NullOrEmpty() ? "?" : r.place;
             if (r.kind == LegendKind.Rise) place = r.place.NullOrEmpty() ? "" : "LW_Legend_RiseAt".Translate(r.place).Resolve();
+            if (r.Silent) return "LW_Silent_Legend".Translate(place.Named("TOWN"), a.Named("FACTION"), r.year.Named("YEAR")).Resolve();
             string text = def.text.Formatted(r.year.Named("YEAR"), a.Named("A"), b.Named("B"), place.Named("PLACE"), detail.Named("DETAIL")).Resolve();
             return text.NullOrEmpty() ? $"{r.kind} {r.year}" : text;
         }

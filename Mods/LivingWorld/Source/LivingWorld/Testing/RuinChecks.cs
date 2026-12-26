@@ -444,7 +444,7 @@ namespace LivingWorld.Testing
             return f;
         }
 
-        private static Caravan MakeCaravan(DestroyedSettlement ruin, int people = 1)
+        internal static Caravan MakeCaravan(DestroyedSettlement ruin, int people = 1)
         {
             List<Pawn> pawns = Enumerable.Range(0, people).Select(_ => TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer)).ToList();
             if (pawns.Contains(null)) throw new InvalidOperationException("could not generate a test colonist");

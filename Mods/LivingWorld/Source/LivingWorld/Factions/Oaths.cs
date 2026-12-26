@@ -139,6 +139,10 @@ namespace LivingWorld
             Make(comp, HouseTieKind.Raised, p, record);
         }
 
+        /// <summary>The ruler of this people is an heir who lived with the colony once.</summary>
+        internal static bool RaisedRuler(LivingWorldComponent comp, FactionState fs) =>
+            Shown(comp) && fs?.faction?.leader is { } ruler && comp.lw_ties.Exists(t => t.kind == HouseTieKind.Raised && t.pawn == ruler);
+
         private static bool Shown(LivingWorldComponent comp) => Active && comp is { preparedForRemoval: false, lw_ties: not null };
 
         /// <summary>The lines on the colonist, null without a tie to a house that rules now.</summary>

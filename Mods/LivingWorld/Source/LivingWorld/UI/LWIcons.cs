@@ -46,8 +46,6 @@ namespace LivingWorld
         internal static Texture2D ReleaseTown => Get("LivingWorld/Commands/ReleaseTown");
         /// <summary>People/KnownVoices.cs ask-a-visitor-about-home command.</summary>
         internal static Texture2D AskHome => Get("LivingWorld/Commands/AskHome");
-        /// <summary>People/VisitorIntroductions.cs introduce-a-colonist command.</summary>
-        internal static Texture2D Introduce => Get("LivingWorld/Commands/Introduce");
         /// <summary>People/MerchantOrders.cs orders command, and the order-goods line of its menu.</summary>
         internal static Texture2D OrderGoods => Get("LivingWorld/Commands/OrderGoods");
         /// <summary>People/MerchantOrders.cs orders command when the open order can be filled now, and the sell and offer lines of its menu.</summary>

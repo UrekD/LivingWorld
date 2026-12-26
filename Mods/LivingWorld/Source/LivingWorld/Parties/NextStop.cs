@@ -71,7 +71,7 @@ namespace LivingWorld
                 to =>
                 {
                     StatInRange++;
-                    if (to == null || !to.Active || !to.Settlement.HasName) { StatRejectedInactive++; return false; }
+                    if (to == null || !to.Active || Sickness.Shut(to) || !to.Settlement.HasName) { StatRejectedInactive++; return false; }
                     if (to.Settlement == owned || home != null && to.Settlement == home) { StatRejectedOwnHome++; return false; }
                     if (to.Settlement == cameFrom?.Settlement) { StatRejectedCameFrom++; return false; }
                     if (requiredFaction != null && to.Settlement.Faction != requiredFaction) { StatRejectedFriend++; return false; }
@@ -118,6 +118,7 @@ namespace LivingWorld
             CompSettlementLife stop = Pick(p, cameFrom);
             if (stop == null) return false;
             p.lw_stopsLeft = -1;
+            if (NpcVisits.Is(p)) PlagueTravel.Depart(p, cameFrom);
             p.Retarget(stop.Settlement);
             p.phase = PartyPhase.Outbound;
             return true;

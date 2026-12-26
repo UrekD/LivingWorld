@@ -138,7 +138,7 @@ namespace LivingWorld.Testing
             internal readonly HashSet<Lord> beforeLords;
             internal readonly List<IncidentContext> contexts;
             internal readonly List<Figure> figuresBefore;
-            internal readonly Dictionary<int, (int originId, int tick)> origins;
+            internal readonly Dictionary<int, (int originId, int tick, bool exposed)> origins;
             internal readonly List<QueuedIncident> queue;
             internal readonly Map activeMap;
             internal readonly bool chanceKin = Kin.TestAlways;
@@ -173,7 +173,7 @@ namespace LivingWorld.Testing
                 activeMap = Current.Game.CurrentMap;
                 contexts = comp.contexts.ToList();
                 figuresBefore = comp.figures.ToList();
-                origins = new Dictionary<int, (int originId, int tick)>(Bridge.PendingVisitOrigin);
+                origins = new Dictionary<int, (int originId, int tick, bool exposed)>(Bridge.PendingVisitOrigin);
                 queue = QueueList.ToList();
                 foreach (Map loaded in Find.Maps)
                     clocks.Add((loaded.StoryState, new Dictionary<IncidentDef, int>(loaded.StoryState.lastFireTicks)));
@@ -1826,8 +1826,20 @@ namespace LivingWorld.Testing
             };
             ObserveCoreHooks(probe, roster: true, letter: true);
             probe.Patch(AccessTools.DeclaredMethod(typeof(IncidentWorker_NeutralGroup), "SpawnPawns"), nameof(InviteObserveCoreSpawn));
+            var saved = (f.comp.chronicle, f.town.lw_thankedDeed, f.town.captiveNews, LivingWorldMod.Stored.showVisitorRecalls);
             try
             {
+                if (control == "solo")
+                {
+                    LivingWorldMod.Stored.showVisitorRecalls = true;
+                    f.town.captiveNews = CaptiveNews.None;
+                    f.comp.chronicle = new ChronicleLog();
+                    f.comp.chronicle.entries.Add(new ChronicleEntry
+                    {
+                        id = f.comp.NextId(), ticksAbs = SimClock.TicksAbs, def = LWChronicleDefOf.LW_WarDeadReturned,
+                        worldObjectId = f.town.Settlement.ID, factionA = Faction.OfPlayer.loadID, factionB = f.Faction.loadID, involvesPlayer = true
+                    });
+                }
                 RunVisit(party);
                 result.Check(protectedPawn != null && letters == 1 && party.Destroyed, $"{control}: one actual Core letter and ordinary arrival");
                 bool reunites = control is "solo" or "trader and stock";
@@ -1852,7 +1864,13 @@ namespace LivingWorld.Testing
                         && !HasFamilyMemory(f.child, f.parent) && !HasFamilyMemory(f.parent, f.child) && KinLetter(f.parent, f.child) == null,
                         $"NoPlace retains only the parent's original world ownership, relation and cooldown ({details})");
                 }
-                if (control == "solo") result.Check(target == f.parent && f.parent.lord?.ownedPawns.Count == 1, "real solo letter names and targets the invited parent");
+                if (control == "solo")
+                {
+                    result.Check(target == f.parent && f.parent.lord?.ownedPawns.Count == 1, "real solo letter names and targets the invited parent");
+                    string thanks = "LW_Thanks_Dead".Translate(f.parent.LabelShort.Named("TELLER"), f.town.Settlement.Label.Named("HOME")).Resolve();
+                    result.Check(Find.Archive.ArchivablesListForReading.OfType<Message>().Count(m => m.text == thanks && TargetsPawn(m, f.parent)) == 1,
+                        "the invited parent gives thanks after taking the only place");
+                }
                 if (listFault) result.Check(expectedSlots != null && probe.parms.storeGeneratedNeutralPawns == afterEdit
                     && afterEdit.SequenceEqual(expectedSlots) && !afterEdit.Contains(f.parent),
                     $"{control}: production refuses the exact mutated native output and leaves foreign edits untouched");
@@ -1865,6 +1883,7 @@ namespace LivingWorld.Testing
             }
             finally
             {
+                (f.comp.chronicle, f.town.lw_thankedDeed, f.town.captiveNews, LivingWorldMod.Stored.showVisitorRecalls) = saved;
                 if (borrowingQuest != null) Find.QuestManager.Remove(borrowingQuest);
                 if (control == "incoming relation" && protectedPawn != null) f.child.relations.RemoveDirectRelation(PawnRelationDefOf.Parent, protectedPawn);
                 if (stock != null && !stock.Spawned && !stock.Destroyed && !Find.WorldPawns.Contains(stock)) Find.WorldPawns.PassToWorld(stock);

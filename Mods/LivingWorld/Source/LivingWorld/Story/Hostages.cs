@@ -250,18 +250,18 @@ namespace LivingWorld
         // ---- Rescue ----
 
         /// <summary>When the next rescue band is due: the clock runs from when this hostage began to count, one rescue after
-        /// another; -1: none (all sent, or not counting).</summary>
+        /// another; -1: none (all sent, not counting, or danger is "as vanilla").</summary>
         public static int NextRescueTick(PrisonerRecord r)
         {
             LivingWorldTuningDef t = Tuning.T;
-            if (r.lw_since < 0 || r.lw_rescues >= t.hostageRescueMax) return -1;
+            if (!Revenge.Allowed || r.lw_since < 0 || r.lw_rescues >= t.hostageRescueMax) return -1;
             return r.lw_since + t.hostageRescueDays * GenDate.TicksPerDay * (r.lw_rescues + 1);
         }
 
         /// <summary>A rescue of this hostage waits (not yet queued) or is queued with the storyteller.</summary>
         public static bool RescuePending(PrisonerRecord r)
         {
-            if (r.pawn == null) return false;
+            if (!Revenge.Allowed || r.pawn == null) return false;
             foreach (PendingRevenge e in Comp.revenge)
                 if (e.lw_rescuePawn == r.pawn.thingIDNumber) return true;
             return false;

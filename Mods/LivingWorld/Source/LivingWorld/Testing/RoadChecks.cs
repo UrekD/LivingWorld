@@ -2329,6 +2329,10 @@ namespace LivingWorld.Testing
                 int candidates0 = RoadContracts.StatCandidates;
                 Chk(bad, id, RoadContracts.TryOffer(c, now, force: false) == null && st.nextContractTick == now + t.roadCheckDays * GenDate.TicksPerDay && RoadContracts.StatCandidates == candidates0,
                     "the first search did not only set the grace");
+                // Due, but still in the colony's first days: no search, and the offer stays due.
+                st.nextContractTick = 0;
+                Chk(bad, id, RoadContracts.TryOffer(c, Neighbourhood.FirstDays * GenDate.TicksPerDay - 1, force: false) == null && st.nextContractTick == 0 && RoadContracts.StatCandidates == candidates0,
+                    "a road contract was looked for in the colony's first days");
             }
             contractCases++;
         }
@@ -3235,6 +3239,7 @@ namespace LivingWorld.Testing
                 Lower();
                 RoadContracts.TestRange = 1000f;
                 RoadContracts.TestOnlyPair = fw.pair;
+                Neighbourhood.TestSettledIn = true; // the run is over long before the colony's first days are
                 second.Block();
                 st.nextContractTick = now;
                 secondPair = fw.pair;
@@ -3341,6 +3346,7 @@ namespace LivingWorld.Testing
                 }
                 finally
                 {
+                    Neighbourhood.TestSettledIn = false;
                     second?.Dispose();
                     second = null;
                     first?.Dispose();

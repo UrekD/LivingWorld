@@ -583,13 +583,13 @@ namespace LivingWorld
             for (int i = 0; i < n; i++)
             {
                 CommodityDef good = Commodities.All[i];
-                if (filter != null && filter != good) continue;
+                if (filter != null && filter != good || !Sickness.CanTrade(t.town, good)) continue;
                 if (t.sell[i] >= minSell && t.info.buyMask[i] != 0 && DrugTrade.Demand(t.town, good) <= 0f && (!onlyHave || have[i] > 0)) sellPool.Add(new SellItem { town = t, good = i });
                 if (t.titled) continue;
                 for (int k = 0; k < t.slot; k++)
                 {
                     Candidate u = near[k];
-                    if (u.titled) continue;
+                    if (u.titled || !Sickness.CanTrade(u.town, good)) continue;
                     AddRoute(u, t, i, minProfit);
                     AddRoute(t, u, i, minProfit);
                 }
@@ -691,6 +691,7 @@ namespace LivingWorld
             for (int k = 0; k < sellPool.Count; k++)
             {
                 SellItem it = sellPool[k];
+                if (!Sickness.CanTrade(it.town.town, Commodities.All[it.good])) continue;
                 it.ticks = it.town.homeTicks;
                 it.exact = it.town.homeExact;
                 float days = it.ticks / (float)GenDate.TicksPerDay;
@@ -701,6 +702,7 @@ namespace LivingWorld
             for (int k = 0; k < routePool.Count; k++)
             {
                 RouteItem it = routePool[k];
+                if (!Sickness.CanTrade(it.buy.town, Commodities.All[it.good]) || !Sickness.CanTrade(it.sell.town, Commodities.All[it.good])) continue;
                 it.ticksOnward = it.buy.approx[it.sell.slot];
                 it.exact = it.buy.homeExact;
                 float days = RouteDays(it.buy.homeTicks, it.ticksOnward);
@@ -921,13 +923,13 @@ namespace LivingWorld
             bool removed = false;
             for (int i = sell.Count - 1; i >= 0; i--)
             {
-                if (!Stale(sell[i].town)) continue;
+                if (!Stale(sell[i].town, sell[i].good)) continue;
                 sell.RemoveAt(i);
                 removed = true;
             }
             for (int i = routes.Count - 1; i >= 0; i--)
             {
-                if (!Stale(routes[i].buyAt) && !Stale(routes[i].sellAt)) continue;
+                if (!Stale(routes[i].buyAt, routes[i].good) && !Stale(routes[i].sellAt, routes[i].good)) continue;
                 routes.RemoveAt(i);
                 removed = true;
             }
@@ -940,9 +942,9 @@ namespace LivingWorld
         }
 
         /// <summary>The town is not fit now, or its owner or trader kind (what the row's masks and factors came from) is not the one the rows were built with. A new owner can follow the kind and the market.</summary>
-        private static bool Stale(CompSettlementLife town)
+        private static bool Stale(CompSettlementLife town, CommodityDef good)
         {
-            if (CandidateFault(town, homeMap) != null) return true;
+            if (!Sickness.CanTrade(town, good) || CandidateFault(town, homeMap) != null) return true;
             Settlement s = town.Settlement;
             return candidateOf.TryGetValue(town, out Candidate c) && (s.TraderKind != c.kind || s.Faction != c.faction);
         }
@@ -967,7 +969,7 @@ namespace LivingWorld
             for (int i = 0; i < sell.Count && i < SellShown; i++)
             {
                 SellRow r = sell[i];
-                if (r.good != c || r.town == here || Stale(r.town)) continue;
+                if (r.good != c || r.town == here || Stale(r.town, c)) continue;
                 r.factor = MarketTrade.PlayerFactorAt(r.town, c, playerBuys: false);
                 if (r.factor < need) continue;
                 if (found && !(r.factor > best.factor || (r.factor == best.factor && (r.ticks < best.ticks || (r.ticks == best.ticks && r.town.Settlement.ID < best.town.Settlement.ID))))) continue;

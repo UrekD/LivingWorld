@@ -260,6 +260,11 @@ namespace LivingWorld
         internal static bool PassesNotableFilter(ChronicleEntry entry) =>
             entry?.def is ChronicleEventDef def && (def.importance != ChronicleImportance.Minor || entry.involvesPlayer);
 
+        // Quiet records concern the player without earning renown.
+        internal static bool PassesPlayerFilter(ChronicleEntry e) => e.involvesPlayer
+            || e.def == LWChronicleDefOf.LW_MerchantsSetOut || e.def == LWChronicleDefOf.LW_VisitorsSetOut
+            || e.def == LWChronicleDefOf.LW_PrisonerTaken || e.def == LWChronicleDefOf.LW_TributeCame;
+
         private int ChipCount(Filter chip) => chip switch { Filter.All => allCount, Filter.Notable => notableCount, _ => playerCount };
 
         private void Rebuild(ChronicleLog log)
@@ -272,7 +277,7 @@ namespace LivingWorld
                 if (e == null) continue;
                 allCount++;
                 bool notable = PassesNotableFilter(e);
-                bool player = e.involvesPlayer;
+                bool player = PassesPlayerFilter(e);
                 if (notable) notableCount++;
                 if (player) playerCount++;
                 if (filter == Filter.Notable && !notable) continue;
@@ -762,8 +767,10 @@ namespace LivingWorld
                 {
                     if (c == 1) GUI.color = s.Settlement.Faction.Color;
                     var cell = new Rect(cx, row.y, cols[c], rowH);
-                    Widgets.Label(cell, vals[c].Truncate(cols[c] - 4f));
+                    string shown = vals[c].Truncate(cols[c] - 4f);
+                    Widgets.Label(cell, shown);
                     GUI.color = Color.white;
+                    if (c == 0) TownLink.Over(cell, shown, s.Settlement);
                     if (c == 6 && vals[c] == NoDistance) TooltipHandler.TipRegion(cell, distTip);
                     cx += cols[c];
                 }

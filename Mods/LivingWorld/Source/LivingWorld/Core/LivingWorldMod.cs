@@ -13,6 +13,10 @@ namespace LivingWorld
     /// <summary>How busy the peaceful roads are: a factor on the merchants' and NPC travellers' launch chances (<see cref="PartyBudget.TrafficFactor"/>).</summary>
     public enum WorldTraffic : byte { Quiet, Normal, Busy, Bustling }
 
+    /// <summary>What the world adds to the storyteller's raids. <see cref="AsVanilla"/>: nothing; its raids still come from real towns. <see cref="Standard"/>: reprisals and rescues
+    /// (<see cref="Revenge"/>), tribute demands (<see cref="Demands"/>), better weapons (<see cref="RaidGear"/>), a dread warlord's extra points and a sworn ruler's stubborn raiders.</summary>
+    public enum WorldDanger : byte { AsVanilla, Standard }
+
     /// <summary>What the world map overlay shows (one at a time). Saved as an int, so the order is a format: append only.</summary>
     public enum WorldOverlayMode : byte { Off, Borders, WarFronts, Trade, Prosperity, Shortage, Faiths, Movement = 7 }
 
@@ -52,11 +56,11 @@ namespace LivingWorld
         public bool armsTrade = true;
         /// <summary>Hard drugs the colony sells or gives a town hook some of its people, who work less until they recover (Economy/DrugTrade.cs); needs the economy too.</summary>
         public bool drugEpidemics = true;
+        public bool silentTowns = true;
         /// <summary>A war band camps before a village or bigger for a day or two before it storms, the colony is told of marches on friends, and a caravan can attack the camp (Parties/Sieges.cs).</summary>
         public bool sieges = true;
-        /// <summary>Bandits from a pirate town camp on a tile near a colony or a road, stop a travelling merchant party that enters it, and can be attacked by a caravan (Parties/Camps.cs).</summary>
-        public bool banditCamps = true;
-        /// <summary>Multiplier for new camp launches and admission limits. Existing bands keep moving at zero.</summary>
+        /// <summary>Bandits from a pirate town camp on a tile near a colony or a road, stop a travelling merchant party that enters it, and can be attacked by a caravan (Parties/Camps.cs).
+        /// Multiplier for new camp launches and admission limits; at zero there are no camps, and those standing go home.</summary>
         public float banditCampFrequency = 1f;
         /// <summary>A faction that lost towns it founded has a claim on them: relations with the holder sour, rulers vow to take them back, wars are declared for their return, and war bands prefer those towns (Factions/Claims.cs).</summary>
         public bool reclaimWars = true;
@@ -94,6 +98,9 @@ namespace LivingWorld
         public bool faiths = true;
         /// <summary>Every town keeps a mix of xenotypes that its group generation uses (Biotech only; Settlements/Peoples.cs).</summary>
         public bool xenotypes = true;
+        /// <summary>Standard for a file without the key: that is what every game had before 0.12, whatever else was switched off.</summary>
+        public WorldDanger worldDanger = WorldDanger.Standard;
+        internal bool AddsDanger => worldDanger == WorldDanger.Standard;
         // Presentation
         public LetterPolicy letterPolicy = LetterPolicy.Digest;
         public int digestDays = 5;
@@ -270,8 +277,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref hireWarBands, "hireWarBands", true);
             Scribe_Values.Look(ref armsTrade, "armsTrade", true);
             Scribe_Values.Look(ref drugEpidemics, "drugEpidemics", true);
+            Scribe_Values.Look(ref silentTowns, "silentTowns", true);
             Scribe_Values.Look(ref sieges, "sieges", true);
-            Scribe_Values.Look(ref banditCamps, "banditCamps", true);
             Scribe_Values.Look(ref reclaimWars, "reclaimWars", true);
             Scribe_Values.Look(ref worldParties, "worldParties", true);
             Scribe_Values.Look(ref raidsAsWarBands, "raidsAsWarBands", true);
@@ -291,6 +298,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref abroad, "abroad", true);
             Scribe_Values.Look(ref bounties, "bounties", true);
             Scribe_Values.Look(ref warDead, "warDead", true);
+            Scribe_Values.Look(ref worldDanger, "worldDanger", WorldDanger.Standard);
             Scribe_Values.Look(ref faiths, "faiths", true);
             Scribe_Values.Look(ref xenotypes, "xenotypes", true);
             Scribe_Values.Look(ref letterPolicy, "letterPolicy", LetterPolicy.Digest);
@@ -340,7 +348,13 @@ namespace LivingWorld
             Scribe_Values.Look(ref perfLog, "perfLog");
             Scribe_Values.Look(ref runtimeCompatProbe, "runtimeCompatProbe");
             Scribe_Values.Look(ref banditCampFrequency, "banditCampFrequency", 1f);
-            if (Scribe.mode == LoadSaveMode.LoadingVars) banditCampFrequency = NormalizeBanditCampFrequency(banditCampFrequency);
+            if (Scribe.mode == LoadSaveMode.LoadingVars)
+            {
+                // Up to 0.11 the camps had a switch of their own beside the slider: switched off is 0 now.
+                bool camps = true;
+                Scribe_Values.Look(ref camps, "banditCamps", true);
+                banditCampFrequency = camps ? NormalizeBanditCampFrequency(banditCampFrequency) : 0f;
+            }
         }
     }
 
@@ -351,9 +365,9 @@ namespace LivingWorld
         /// <summary>Everything switched off: what a save prepared for removing the mod runs with.</summary>
         private static readonly LivingWorldSettings Off = new LivingWorldSettings
         {
-            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, drugEpidemics = false, sieges = false, banditCamps = false, reclaimWars = false,
+            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, drugEpidemics = false, silentTowns = false, sieges = false, banditCampFrequency = 0f, reclaimWars = false,
             worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
-            showVisitorRecalls = false,
+            showVisitorRecalls = false, worldDanger = WorldDanger.AsVanilla,
             overlayModeRaw = (int)WorldOverlayMode.Off,
             relationMarksRaw = (int)RelationMarkStyle.Off,
             historyBeforeLanding = false, historyEta = false, historyTimeLapseRaw = (int)HistoryTimeLapseMode.Off, historyTimeLapseYears = 5,
@@ -556,6 +570,7 @@ namespace LivingWorld
             foreach (IArchivable a in Find.Archive.ArchivablesListForReading.ToArray())
                 if (a.GetType().Assembly == typeof(LivingWorldMod).Assembly) Find.Archive.Remove(a);
             RemovalAccess.LetterQueue(Find.LetterStack).RemoveAll(l => l is ChoiceLetter_ArrivalHold);
+            Taken.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // the kidnapped stay on the game's own list; not before the parties are gone, for the mod goes on when one stays
             Tributaries.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             Commissions.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             PurchaseOrders.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
@@ -564,6 +579,7 @@ namespace LivingWorld
             Sieges.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             ArmsTrade.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             DrugTrade.Notify_PreparedForRemoval();
+            Sickness.Reset();
             Camps.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             Bounties.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open bounties end and refund their escrow
             WarDead.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open requests for a body end silently
@@ -714,81 +730,16 @@ namespace LivingWorld
             var label = "LW_Settings_BanditCampFrequency".Translate(shown.ToString("0.##"));
             string tip = Tuning.T == null ? string.Empty : "LW_Settings_BanditCampFrequencyDesc".Translate(
                 Camps.ScaledCampCap(Tuning.T.banditMaxCamps, shown), Camps.ScaledCampCap(Tuning.T.banditMaxWorld, shown));
-            if (!s.banditCamps)
-            {
-                Color color = GUI.color;
-                GUI.color = Color.gray;
-                list.Label(label, tooltip: tip);
-                // The reason is drawn inside the rectangle the slider reserves (the same height as
-                // Listing_Standard.Slider, without its input handler), so the next row keeps its position when the camps are toggled.
-                string reason = SettingsSearch.ReasonText("LW_Settings_BanditCampFrequency", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
-                Rect sliderRect = list.GetRect(22f); // the space a Listing_Standard.Slider would take, reserved either way
-                if (reason != null)
-                {
-                    Text.Font = GameFont.Tiny;
-                    // Measure the reason against the reserved rectangle — a translation that wraps is
-                    // truncated with an ellipsis (full text on the tooltip), never overflowed into the next row.
-                    string fitted = FitReason(reason, sliderRect);
-                    Widgets.Label(sliderRect, fitted);
-                    if (fitted != reason) TooltipHandler.TipRegion(sliderRect, new TipSignal(reason));
-                    Text.Font = GameFont.Small;
-                }
-                GUI.color = color;
-                list.Gap(list.verticalSpacing); // the rest of what Slider reserves.
-                return;
-            }
             list.Label(label, tooltip: tip);
             float edited = list.Slider(shown, 0f, LivingWorldSettings.BanditCampFrequencyMax);
             if (edited != shown) s.banditCampFrequency = LivingWorldSettings.NormalizeBanditCampFrequency(edited);
         }
 
-        private static string fitReasonCached, fitReasonFitted;
-        private static float fitReasonWidth = -1f;
-
-        /// <summary>A clean redraw passes the same cached reason instance at the same width — return the
-        /// fitted text without re-splitting and re-measuring it.</summary>
-        internal static string FitReason(string reason, Rect rect)
-        {
-            if (ReferenceEquals(reason, fitReasonCached) && rect.width == fitReasonWidth) return fitReasonFitted;
-            string fitted = FitReasonMeasured(reason, rect);
-            fitReasonCached = reason;
-            fitReasonWidth = rect.width;
-            fitReasonFitted = fitted;
-            return fitted;
-        }
-
-        /// <summary>The reason must not overflow the rectangle it is drawn in (22 px at Tiny font): measure
-        /// with the drawn font and truncate at a word boundary with an ellipsis when a translation wraps past it; the
-        /// caller carries the full text on the tooltip. The font must already be set (the draw sets Tiny first).</summary>
-        private static string FitReasonMeasured(string reason, Rect rect)
-        {
-            if (string.IsNullOrEmpty(reason) || Text.CalcHeight(reason, rect.width) <= rect.height) return reason;
-            const string Ellipsis = "…";
-            var kept = new List<string>();
-            string best = Ellipsis;
-            foreach (string word in reason.Split(' '))
-            {
-                string candidate = string.Join(" ", kept) + (kept.Count == 0 ? "" : " ") + word + Ellipsis;
-                if (Text.CalcHeight(candidate, rect.width) > rect.height) break;
-                kept.Add(word);
-                best = candidate;
-            }
-            if (kept.Count == 0)
-            {
-                // Even the first word plus the ellipsis is too tall: hard-cut at a character boundary.
-                for (int n = reason.Length - 1; n > 0; n--)
-                {
-                    string cut = reason.Substring(0, n) + Ellipsis;
-                    if (Text.CalcHeight(cut, rect.width) <= rect.height) return cut;
-                }
-                return Ellipsis;
-            }
-            return best;
-        }
-
         /// <summary>Called when the mod settings dialog closes: drop the transient history numeric buffer so a reopen starts clean (the stored value is already saved).</summary>
         public override void WriteSettings()
         {
+            if (Current.ProgramState == ProgramState.Playing && !Sickness.On && LivingWorldComponent.Instance?.world == Find.World)
+                Sickness.Reset();
             try { base.WriteSettings(); }
             finally { historyBuffer = null; lapseYearsBuffer = null; historyDevMode = null; settingsSearch = null; }
         }
@@ -909,12 +860,9 @@ namespace LivingWorld
             Add("LW_Settings_HireBands", text => list.CheckboxLabeled(text, ref s.hireWarBands, "LW_Settings_HireBandsDesc".Translate()));
             Add("LW_Settings_ArmsTrade", text => list.CheckboxLabeled(text, ref s.armsTrade, "LW_Settings_ArmsTradeDesc".Translate()));
             Add("LW_Settings_DrugEpidemics", text => list.CheckboxLabeled(text, ref s.drugEpidemics, "LW_Settings_DrugEpidemicsDesc".Translate()));
+            Add("LW_Settings_SilentTowns", text => list.CheckboxLabeled(text, ref s.silentTowns, "LW_Settings_SilentTownsDesc".Translate()));
             Add("LW_Settings_Sieges", text => list.CheckboxLabeled(text, ref s.sieges, "LW_Settings_SiegesDesc".Translate()));
-            Add("LW_Settings_BanditCamps", text =>
-            {
-                list.CheckboxLabeled(text, ref s.banditCamps, "LW_Settings_BanditCampsDesc".Translate());
-                DrawBanditCampFrequency(list, s);
-            });
+            Add("LW_Settings_BanditCampFrequency", _ => DrawBanditCampFrequency(list, s));
             Add("LW_Settings_ReclaimWars", text => list.CheckboxLabeled(text, ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate()));
             Add("LW_Settings_Expansion", text => list.CheckboxLabeled(text, ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate()));
             Add("LW_Settings_Frontier", text =>
@@ -1035,6 +983,11 @@ namespace LivingWorld
                 s.ResetLegendPlacement();
             list.Gap();
             if (!filtering || matched > 0) list.Label("LW_Settings_Scale".Translate());
+            if (SettingsSearch.Shown("LW_Settings_Danger", query))
+            {
+                if (list.ButtonTextLabeled("LW_Settings_Danger".Translate(), ChoiceLabel("LW_WorldDanger_", s.worldDanger), tooltip: "LW_Settings_DangerDesc".Translate()))
+                    Find.WindowStack.Add(ChoiceMenu("LW_WorldDanger_", s.worldDanger, v => { s.worldDanger = v; Revenge.DangerChanged(); }));
+            }
             if (SettingsSearch.Shown("LW_Settings_HistoryYears", query))
             {
                 bool devHistory = Prefs.DevMode;

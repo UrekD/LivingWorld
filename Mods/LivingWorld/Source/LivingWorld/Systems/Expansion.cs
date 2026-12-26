@@ -94,7 +94,7 @@ namespace LivingWorld
             float farthest = -1f;
             foreach (CompSettlementLife s in fs.settlements)
             {
-                if (!Rebellion.OwnedTown(s, fs.faction)) continue;
+                if (Sickness.Shut(s) || !Rebellion.OwnedTown(s, fs.faction)) continue;
                 if (!(s.population > s.populationCapacity * 0.45f && s.prosperity > 0.38f && s.famineDays == 0)) continue;
                 if (!outward)
                 {

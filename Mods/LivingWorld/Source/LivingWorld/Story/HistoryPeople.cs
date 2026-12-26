@@ -209,7 +209,7 @@ namespace LivingWorld
             nextThingId.SetValue(ids, (NextId() / step + 1) * step);
         }
 
-        /// <summary>Vanilla's list of every pawn, cut down to the people history may know and ordered by id. The list is refilled on every read, so this one read changes.</summary>
+        /// <summary>Filter a private copy. Other callers may still hold the list the getter returned.</summary>
         internal static void OnlyHistorys(List<Pawn> pawns)
         {
             pawns.RemoveAll(Outsider);
@@ -258,7 +258,7 @@ namespace LivingWorld
     [HarmonyPatch(typeof(PawnsFinder), nameof(PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead), MethodType.Getter)]
     public static class Patch_PawnsFinder_HistoryPeople
     {
-        internal static void Postfix(List<Pawn> __result)
+        internal static void Postfix(ref List<Pawn> __result)
         {
             if (HookGuard.Asked(typeof(Patch_PawnsFinder_HistoryPeople))) return;
             if (HistoryPeople.Generating == 0)
@@ -267,6 +267,7 @@ namespace LivingWorld
                 return;
             }
             HistoryPeople.CountPeople();
+            __result = new List<Pawn>(__result);
             HistoryPeople.OnlyHistorys(__result);
             if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Trace("people", __result);
         }

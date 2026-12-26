@@ -29,7 +29,7 @@ namespace LivingWorld
 
         private static readonly ConditionalWeakTable<Dialog_FormCaravan, Cache> Caches = new();
 
-        private static readonly AccessTools.FieldRef<Dialog_FormCaravan, PlanetTile> DestinationTile =
+        internal static readonly AccessTools.FieldRef<Dialog_FormCaravan, PlanetTile> DestinationTile =
             AccessTools.FieldRefAccess<Dialog_FormCaravan, PlanetTile>("destinationTile");
 
         /// <summary>The ready-world guard the other dialog patches use (TradeOrderChoice.cs): live play, defs ready, no removal.</summary>

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Text;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
@@ -9,7 +8,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>What the colony does to the world is remembered: destroying a settlement (vanilla assault) is chronicled,
-    /// grieved by colonists from there and avenged by its faction, and visitors bring news of their region.</summary>
+    /// grieved by colonists from there and avenged by its faction.</summary>
     public static class PlayerDeeds
     {
         public static void Notify_SettlementDestroyedByPlayer(Settlement s, Faction victim, string name, PlanetTile tile)
@@ -77,28 +76,6 @@ namespace LivingWorld
             string text = "LW_Camp_Deed".Translate(place.Named("PLACE")).Resolve();
             Legends.AddEvent(colonists, text);
         }
-
-        /// <summary>A group from a settlement arrived: they tell what happened lately around their home.</summary>
-        public static void TellNews(IncidentContext ctx)
-        {
-            if (ctx.Fights || LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return;
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
-            int now = SimClock.TicksAbs;
-            PlanetLayer layer = Territory.LayerOf(home.Tile);
-            if (layer == null) return;
-            var news = new List<string>();
-            for (int i = comp.chronicle.entries.Count - 1; i >= 0 && news.Count < 1; i--)
-            {
-                ChronicleEntry e = comp.chronicle.entries[i];
-                if ((long)now - e.ticksAbs > GenDate.TicksPerDay * 20) break;
-                if (e.involvesPlayer || e.def.importance == ChronicleImportance.Minor || Territory.LayerOf(e.tile) != layer) continue;
-                if (Find.WorldGrid.ApproxDistanceInTiles(e.tile, home.Tile) > 25f) continue;
-                news.Add(e.text);
-            }
-            if (news.Count == 0) return;
-            // One line: the message stack does not make room for multi-line messages.
-            MessageLines.Send("LW_NewsFromVisitors".Translate(home.Label).Resolve() + " " + news[0], home, MessageTypeDefOf.NeutralEvent);
-        }
     }
 
     [HarmonyPatch(typeof(SettlementDefeatUtility), nameof(SettlementDefeatUtility.CheckDefeated))]
@@ -124,6 +101,8 @@ namespace LivingWorld
             __state = null;
             if (LivingWorldMod.PreparingForRemoval || LivingWorldComponent.Instance?.preparedForRemoval == true
                 || factionBase == null || factionBase.Destroyed || !factionBase.HasMap) return true;
+            try { Taken.Notify_DefendersFell(factionBase); }
+            catch (System.Exception e) { LWLog.ErrorOnce("captives of a fallen town: " + e, 0x4c570f06); }
             try
             {
                 Faction faction = factionBase.Faction;

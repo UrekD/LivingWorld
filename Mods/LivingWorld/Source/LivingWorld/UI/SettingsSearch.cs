@@ -16,8 +16,7 @@ namespace LivingWorld
         /// the live formatted label, evaluated once per search revision into the snapshot.</summary>
         internal sealed record Row(string Key, string Binding, string Label, string[] Aliases, Func<string> Live = null);
 
-        /// <summary>The inventory: every searchable control of the window; the bandit-camp frequency is not a row of its own
-        /// (it draws inside the Bandit camps row) but keeps a gate entry below.</summary>
+        /// <summary>The inventory: every searchable control of the window.</summary>
         private static readonly (string Key, string Binding, string[] Aliases)[] Inventory =
         {
             ("LW_Settings_Economy", "simulateEconomy", new[] { "settlements", "food", "goods", "production" }),
@@ -28,8 +27,9 @@ namespace LivingWorld
             ("LW_Settings_HireBands", "hireWarBands", new[] { "war bands", "mercenaries", "hire" }),
             ("LW_Settings_ArmsTrade", "armsTrade", new[] { "weapons", "arms" }),
             ("LW_Settings_DrugEpidemics", "drugEpidemics", new[] { "flake", "addiction", "epidemic" }),
+            ("LW_Settings_SilentTowns", "silentTowns", new[] { "plague", "sickness", "medicine" }),
             ("LW_Settings_Sieges", "sieges", new[] { "camps", "storm", "marches" }),
-            ("LW_Settings_BanditCamps", "banditCamps", new[] { "bandits", "pirates", "camps", "frequency" }),
+            ("LW_Settings_BanditCampFrequency", "banditCampFrequency", new[] { "bandits", "pirates", "camps", "frequency" }),
             ("LW_Settings_ReclaimWars", "reclaimWars", new[] { "claims", "reclaim", "taken towns" }),
             ("LW_Settings_Expansion", "allowExpansion", new[] { "settlers", "founding", "new towns" }),
             // The four visible settings the index missed: drawn rows whose keys were never indexed vanished under search
@@ -73,6 +73,7 @@ namespace LivingWorld
             ("LW_Settings_LegendReset", "legendDX", new[] { "legend", "position", "reset", "move" }),
             ("LW_Settings_HistoryYears", "historyYears", new[] { "history", "years", "legends", "records" }),
             ("LW_Settings_MaxParties", "maxParties", new[] { "cap", "limit", "parties", "count" }),
+            ("LW_Settings_Danger", "worldDanger", new[] { "difficulty", "raids", "revenge", "reprisals", "tribute", "weapons", "vanilla" }),
             ("LW_Settings_WorldTraffic", "worldTraffic", new[] { "traffic", "merchants", "travellers" }),
             ("LW_Settings_Pace", "pace", new[] { "speed", "game speed" }),
             ("LW_Settings_WarBandHours", "warBandMaxHours", new[] { "war band", "travel time" }),
@@ -89,8 +90,8 @@ namespace LivingWorld
 
         /// <summary>The settings fields the gates and the stored choices read, exactly.</summary>
         private readonly record struct GateState(bool Economy, bool Diplomacy, bool Warfare, bool Parties, bool Roads,
-            bool Figures, LetterPolicy Letters, bool BanditCamps, bool Faiths, bool Xenotypes, bool HireBands,
-            bool RoadContracts, bool QuestsReadWorld, bool DrugEpidemics, bool PurchaseOrders, bool Bounties, bool WarDead, bool Abroad,
+            bool Figures, LetterPolicy Letters, bool Faiths, bool Xenotypes, bool HireBands,
+            bool RoadContracts, bool QuestsReadWorld, bool DrugEpidemics, bool SilentTowns, bool PurchaseOrders, bool Bounties, bool WarDead, bool Abroad,
             bool NpcVisitors, bool RaidsAsWarBands, bool RequestedCaravansWalk, bool Ideology, bool Biotech, bool Classic);
 
         /// <summary>One match pass: the rows of the index with their live labels resolved once, the keys matching the
@@ -152,8 +153,8 @@ namespace LivingWorld
 
         private static GateState GateNow(LivingWorldSettings s, bool ideology, bool biotech, bool classic) =>
             new(s.simulateEconomy, s.simulateDiplomacy, s.simulateWarfare, s.worldParties, s.roads, s.figures,
-                s.letterPolicy, s.banditCamps, s.faiths, s.xenotypes, s.hireWarBands, s.roadContracts,
-                s.questsReadWorld, s.drugEpidemics, s.purchaseOrders, s.bounties, s.warDead, s.abroad, s.npcVisitors,
+                s.letterPolicy, s.faiths, s.xenotypes, s.hireWarBands, s.roadContracts,
+                s.questsReadWorld, s.drugEpidemics, s.silentTowns, s.purchaseOrders, s.bounties, s.warDead, s.abroad, s.npcVisitors,
                 s.raidsAsWarBands, s.requestedCaravansWalk, ideology, biotech, classic);
 
         private static List<Row> Index()
@@ -188,7 +189,7 @@ namespace LivingWorld
             "LW_Settings_MaxParties" => () => Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null
                 ? "LW_Settings_MaxPartiesLive".Translate(WorldParty.All.Count, LivingWorldMod.Stored.maxParties)
                 : "LW_Settings_MaxParties".Translate(LivingWorldMod.Stored.maxParties),
-            "LW_Settings_BanditCamps" => () => "LW_Settings_BanditCampFrequency".Translate(LivingWorldMod.Stored.BanditCampFrequency.ToString("0.##")),
+            "LW_Settings_BanditCampFrequency" => () => "LW_Settings_BanditCampFrequency".Translate(LivingWorldMod.Stored.BanditCampFrequency.ToString("0.##")),
             "LW_Settings_HistoryYears" => () => "LW_Settings_HistoryYears".Translate(Mathf.Min(LivingWorldMod.Stored.historyYears,
                 Prefs.DevMode ? WorldHistory.MaxYears : WorldHistory.NormalHistoryYears)),
             "LW_Settings_Pace" => () => "LW_Settings_Pace".Translate(LivingWorldMod.Stored.pace.ToStringPercent()),
@@ -303,10 +304,10 @@ namespace LivingWorld
             "LW_Settings_HireBands" => s.simulateDiplomacy && s.worldParties && s.simulateWarfare ? GateNone : GatePrerequisite,
             "LW_Settings_RoadContracts" => s.roads && s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_DigestDays" => s.letterPolicy == LetterPolicy.Digest ? GateNone : GateSuperseded,
-            "LW_Settings_BanditCampFrequency" => s.banditCamps ? GateNone : GateSuperseded,
             // The prerequisites the subsystems themselves check (TradeRequests, PurchaseOrders, Riders/Bounties, WarDead).
             "LW_Settings_QuestsReadWorld" => s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_DrugEpidemics" => s.simulateEconomy ? GateNone : GatePrerequisite,
+            "LW_Settings_SilentTowns" => s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_PurchaseOrders" => s.figures && s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_Bounties" => s.figures ? GateNone : GatePrerequisite,
             "LW_Settings_WarDead" => s.figures ? GateNone : GatePrerequisite,
@@ -336,6 +337,7 @@ namespace LivingWorld
                     return Needs("LW_Settings_Roads", "LW_Settings_Economy");
                 case "LW_Settings_QuestsReadWorld":
                 case "LW_Settings_DrugEpidemics":
+                case "LW_Settings_SilentTowns":
                     return Needs("LW_Settings_Economy");
                 case "LW_Settings_PurchaseOrders":
                     return Needs("LW_Settings_Figures", "LW_Settings_Economy");
@@ -353,8 +355,6 @@ namespace LivingWorld
                 case "LW_Settings_DigestDays":
                     // Show the actual policy: the digest queue is cleared under both non-digest policies.
                     return Label("LW_Settings_Letters") + ": " + Label("LW_LetterPolicy_" + s.letterPolicy);
-                case "LW_Settings_BanditCampFrequency":
-                    return Label("LW_Settings_BanditCamps") + ": " + Label("LW_Settings_Off");
                 default:
                     return null;
             }
@@ -390,9 +390,6 @@ namespace LivingWorld
                 string stored = StoredChoiceCore(key, s, ideology, biotech, classic);
                 if (stored != null) cache.Stored[key] = stored;
             }
-            // The bandit-camp frequency is a gate key that is not an inventory row (it draws inside the camps row).
-            string banditReason = ReasonTextCore("LW_Settings_BanditCampFrequency", s, ideology, biotech, classic);
-            if (banditReason != null) cache.Reasons["LW_Settings_BanditCampFrequency"] = banditReason;
             return reasons = cache;
         }
 
@@ -440,6 +437,7 @@ namespace LivingWorld
                 "LW_Settings_RoadContracts" => s.roadContracts,
                 "LW_Settings_QuestsReadWorld" => s.questsReadWorld,
                 "LW_Settings_DrugEpidemics" => s.drugEpidemics,
+                "LW_Settings_SilentTowns" => s.silentTowns,
                 "LW_Settings_PurchaseOrders" => s.purchaseOrders,
                 "LW_Settings_Bounties" => s.bounties,
                 "LW_Settings_WarDead" => s.warDead,

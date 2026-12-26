@@ -825,9 +825,15 @@ namespace LivingWorld.Testing
                 Expect(c, p.Faction == ClientOf(r) && p.Origin == x.town && p.Destination == colony.Parent && p.recordId == r.id && r.convoyPartyId == p.ID, "the convoy is not the client's from the town to the colony");
                 int silverBefore = Count(colony, ThingDefOf.Silver);
                 var before = wanted.ToDictionary(w => w.def, w => Count(colony, w.def));
-                int pods = Pods(colony);
+                int pods = Pods(colony), told = Chronicle(LWChronicleDefOf.LW_TributeCame), renown = Comp.chronicle.RenownScore(), archived = Find.Archive.ArchivablesListForReading.Count;
                 Arrive(p);
                 Expect(c, p.Destroyed, "the convoy is still there after it arrived");
+                ChronicleEntry came = Comp.chronicle.entries.LastOrDefault(e => e.def == LWChronicleDefOf.LW_TributeCame);
+                Expect(c, Chronicle(LWChronicleDefOf.LW_TributeCame) == told + 1 && came.text.Contains(silver.ToString()), $"the tribute is not one Chronicle entry with its silver: '{came?.text}'");
+                Expect(c, came != null && Page_News.PassesPlayerFilter(came), "tribute missing from Involving you");
+                Expect(c, came != null && came.text.Contains(colony.Parent.Label) && came.Target.Tile == colony.Tile,
+                    "the receipt does not name and point to the receiving colony");
+                Expect(c, Comp.chronicle.RenownScore() == renown && Find.Archive.ArchivablesListForReading.Count == archived, "the tribute raised renown or gave a message");
                 Expect(c, Count(colony, ThingDefOf.Silver) - silverBefore == silver, $"the colony's silver is up by {Count(colony, ThingDefOf.Silver) - silverBefore}, the convoy carried {silver}");
                 foreach ((ThingDef def, int count) in wanted) Expect(c, Count(colony, def) - before[def] == count, $"{def.defName} is up by {Count(colony, def) - before[def]}, the convoy carried {count}");
                 Expect(c, Pods(colony) == pods, "pods came with a convoy that was delivered");

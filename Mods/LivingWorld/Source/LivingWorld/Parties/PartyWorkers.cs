@@ -32,7 +32,7 @@ namespace LivingWorld
             // A camped band storms only from Sieges.Step; anything else that arrives it (the dev gizmo) does nothing.
             if (p.Besieging) return false;
             // Against another faction's settlement.
-            if (p.Destination is not Settlement ts || !ts.Spawned || p.Faction == null)
+            if (p.Destination is not Settlement ts || !ts.Spawned || p.Faction == null || Sickness.Shut(ts.GetComponent<CompSettlementLife>()))
             {
                 CallOff(p, "LW_Hire_Why_TargetGone");
                 return false;
@@ -50,6 +50,7 @@ namespace LivingWorld
             if (!hired && ts.Faction == p.Faction)
             {
                 // Taken by friends meanwhile: reinforce it.
+                PlagueTravel.Reach(p, life);
                 if (life != null) life.garrison += p.strength;
                 return true;
             }
@@ -59,6 +60,7 @@ namespace LivingWorld
                 return false;
             }
             if (!hired && Sieges.TryBegin(p, ts, life)) return false; // camps before the walls first
+            PlagueTravel.Reach(p, life);
             BattleResult r;
             try { r = Battle.Resolve(p.Faction, p.OwnedOrigin, life, p.strength, p.ID); }
             catch
@@ -112,6 +114,7 @@ namespace LivingWorld
         {
             CompSettlementLife life = home.GetComponent<CompSettlementLife>();
             if (life == null || !life.initialized) return;
+            if (Sickness.WaitOutside(life, strength, silver)) return;
             life.garrison += strength;
             FactionState fs = LivingWorldComponent.Instance.StateFor(home.Faction);
             if (fs != null) fs.treasury += silver;
@@ -155,8 +158,9 @@ namespace LivingWorld
             if (p.Destination is Settlement ts && ts.Spawned && p.Faction != null && !p.Faction.HostileTo(ts.Faction))
             {
                 CompSettlementLife buyer = ts.GetComponent<CompSettlementLife>();
-                if (buyer != null && buyer.Active)
+                if (buyer != null && buyer.Active && !Sickness.Shut(buyer))
                 {
+                    PlagueTravel.Reach(p, buyer);
                     LivingWorldComponent comp = LivingWorldComponent.Instance;
                     Settlement seller = p.OwnedOrigin;
                     // Consumed first: a failure after this must not sell the same load again on the next tick.
@@ -219,8 +223,12 @@ namespace LivingWorld
                 for (int i = 0; i < p.cargo.Length && i < life.stock.Length; i++) life.stock[i] += p.cargo[i];
         }
 
-        public override void ArrivedHomeInstant(Settlement home, float strength, float silver) =>
-            Trade.Earn(LivingWorldComponent.Instance, home, silver, silver * 0.5f + 50f);
+        public override void ArrivedHomeInstant(Settlement home, float strength, float silver)
+        {
+            float volume = silver * 0.5f + 50f;
+            if (!Sickness.WaitOutside(home.GetComponent<CompSettlementLife>(), 0f, silver, volume))
+                Trade.Earn(LivingWorldComponent.Instance, home, silver, volume);
+        }
 
         public override string InspectExtra(WorldParty p)
         {

@@ -42,7 +42,7 @@ namespace LivingWorld
             float traffic = PartyBudget.TrafficFactor(); // exactly 1 in history and at Normal: the roll below is bit-identical to what it was
             foreach (CompSettlementLife s in comp.activeSettlements)
             {
-                if (!s.Active) continue;
+                if (!s.Active || Sickness.Shut(s)) continue;
                 FactionState fs = comp.StateFor(s.Settlement.Faction);
                 if (fs == null || s.Settlement.Faction.def.permanentEnemy) continue;
                 float chance = DayChance(fs, s, pace, traffic);
@@ -68,6 +68,7 @@ namespace LivingWorld
             best = null;
             bestGood = null;
             bestAmount = 0f;
+            if (Sickness.Shut(from)) return false;
             float bestScore = 0f;
             Faction f = from.Settlement.Faction;
             PlanetTile tile = from.Settlement.Tile;
@@ -76,7 +77,7 @@ namespace LivingWorld
             float range = Candidates(comp, from, near);
             foreach (CompSettlementLife to in near)
             {
-                if (to == from || !to.Active) continue;
+                if (to == from || !to.Active || Sickness.Shut(to)) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(tile, to.Settlement.Tile);
                 if (d > range) continue;
                 Faction tf = to.Settlement.Faction;
@@ -131,6 +132,7 @@ namespace LivingWorld
 
         internal static void Send(LivingWorldComponent comp, CompSettlementLife from, CompSettlementLife to, CommodityDef good, float amount)
         {
+            if (Sickness.Shut(from) || Sickness.Shut(to)) return;
             bool travel = PartyBudget.CanLaunchPeaceful(LWPartyDefOf.LW_Merchants);
             from.stock[good.index] -= amount;
             if (travel)

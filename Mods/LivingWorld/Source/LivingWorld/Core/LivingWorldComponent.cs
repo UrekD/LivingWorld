@@ -31,6 +31,7 @@ namespace LivingWorld
         public ChronicleLog chronicle = new ChronicleLog();
         /// <summary>Groups on player maps and where they came from (see <see cref="Bridge"/>).</summary>
         public List<IncidentContext> contexts = new List<IncidentContext>();
+        internal readonly List<IncidentContext> exposedGroups = new();
         public List<War> wars = new List<War>();
         public List<PairValue> tradeLinks = new List<PairValue>();
         /// <summary>NPC visits per pair of factions this quarter (Parties/NpcVisits.cs), and the quarter's count of Chronicle entries they wrote.</summary>
@@ -91,6 +92,8 @@ namespace LivingWorld
         public List<HouseTie> lw_ties;
         /// <summary>The heir of a ruling house who lives with the colony for a season (Factions/Wards.cs), one at a time. Additive key, absent means none.</summary>
         public List<WardRecord> lw_ward;
+        /// <summary>Kidnapped colonists and the towns that hold them (Story/Taken.cs). Additive key, absent means none.</summary>
+        public List<TakenRecord> lw_taken;
         /// <summary>Frontier expeditions in flight (Systems/Frontier.cs): additive key, missing = inert. Lazily
         /// allocated — a world that never enabled the feature keeps it null and writes no key.</summary>
         public List<FrontierExpedition> lw_frontierExpeditions;
@@ -139,6 +142,7 @@ namespace LivingWorld
 
         // Derived indexes (not saved).
         private readonly Dictionary<int, FactionState> stateById = new Dictionary<int, FactionState>();
+        internal readonly List<CompSettlementLife> sickTowns = new();
         public readonly List<CompSettlementLife> activeSettlements = new List<CompSettlementLife>();
         /// <summary>The factions' states that had not fallen when the indexes were last built (state order), plus those made since: for the scans over every pair of factions. A faction that falls today is still in it until tomorrow, so loops check <c>defeated</c> as before.</summary>
         public readonly List<FactionState> livingStates = new List<FactionState>();
@@ -318,14 +322,21 @@ namespace LivingWorld
             if (sweepAfterLoad)
             {
                 sweepAfterLoad = false;
+                if (!Sickness.On) Sickness.Reset();
+                foreach (IncidentContext ctx in contexts) PlagueTravel.Register(this, ctx);
                 Bridge.SweepOrphanedContexts();
             }
             HookGuard.Tick(this, ticks);
             Couriers.Tick(this);
             Mourners.Tick(this);
             DrugTrade.Tick(this);
+            if (exposedGroups.Count > 0) PlagueTravel.Tick(this, ticks);
             RoadContracts.TickCheck(this); // a link the player laid for an open road contract is judged at once
-            if (ticks % 250 == 0) Tributaries.TickSafe(this); // yielded towns whose maps are gone, and the held ones' identity
+            if (ticks % 250 == 0)
+            {
+                Tributaries.TickSafe(this); // yielded towns whose maps are gone, and the held ones' identity
+                Taken.TickCheck(this); // after it: whose town changed hands is known by then
+            }
             if (ticks % GenDate.TicksPerHour != 7) return;
             if (Territory.PlayerHomesChanged()) Territory.Rebuild(this); // a colony landed, left or moved
             if (!SimClock.InHistory)
@@ -531,6 +542,7 @@ namespace LivingWorld
                 MarkRest(sw, "aid", ref restLast);
                 Run("arms", () => ArmsTrade.DailyStep(this, pace));
                 MarkRest(sw, "arms", ref restLast);
+                if (sickTowns.Count > 0) Run("sickness", () => Sickness.DailyStep(this));
                 Run("drugs", () => DrugTrade.DailyStep(this, pace));
                 MarkRest(sw, "drugs", ref restLast);
                 Run("refugees", () => Refugees.DailyCheck(this));
@@ -559,6 +571,9 @@ namespace LivingWorld
                 MarkRest(sw, "oaths", ref restLast);
                 Run("wards", () => Wards.DailyStep(this));
                 MarkRest(sw, "wards", ref restLast);
+                Run("taken", () => Taken.DailyCheck(this));
+                Run("homes", () => Leavers.RetryHomes(this));
+                MarkRest(sw, "taken", ref restLast);
                 Run("neighbours", () => Neighbours.DailyCheck(this));
                 MarkRest(sw, "neighbours", ref restLast);
                 Run("contexts", PruneContexts);
@@ -764,6 +779,7 @@ namespace LivingWorld
             Figures.RepairLoadedLinks(this);
             Rulers.RepairMissingLeaders(this);
             Roads.ReconcileClaims(roadState);
+            Revenge.ReconcileDanger(this);
             Revenge.ReconcileTruces(this);
         }
 
@@ -801,6 +817,7 @@ namespace LivingWorld
                 if (f?.def != null && !EmpireCompat.IsForeignFaction(f)) StateFor(f);
             RebuildFactionIndex(Find.FactionManager.AllFactionsListForReading);
             activeSettlements.Clear();
+            sickTowns.Clear();
             foreach (Settlement st in Find.WorldObjects.Settlements)
             {
                 CompSettlementLife s = st?.GetComponent<CompSettlementLife>();
@@ -812,6 +829,7 @@ namespace LivingWorld
                 }
                 else if (s.productionPerCapita == null) SettlementEconomy.RecomputeProfile(s);
                 activeSettlements.Add(s);
+                if (s.sickKind != SickKind.None) sickTowns.Add(s);
                 FactionState fs = StateFor(st.Faction);
                 if (fs == null) continue;
                 fs.settlements.Add(s);
@@ -932,6 +950,8 @@ namespace LivingWorld
                 Scribe_Collections.Look(ref lw_ties, "lw_ties", LookMode.Deep);
             if (lw_ward != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_ward, "lw_ward", LookMode.Deep);
+            if (lw_taken != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_taken, "lw_taken", LookMode.Deep);
             // Saving a null list would write an empty element: only the loaded/allocated list is ever saved. A save
             // made while the setting is off never carries the key at all (while off: absent, not empty).
             bool frontierOn = LivingWorldMod.Settings?.frontierExpeditions ?? true;
@@ -1002,6 +1022,8 @@ namespace LivingWorld
                     Wards.FreeSeat(this, w);
                     return true;
                 });
+                lw_taken?.RemoveAll(r => r?.pawn == null);
+                if (lw_taken is { Count: 0 }) lw_taken = null;
                 lw_frontierExpeditions?.RemoveAll(r => r == null); // no allocation: a missing key stays missing
                 lw_ruinExpeditions?.RemoveAll(r => r == null || r.ruinId < 0);
                 warDead.RemoveAll(r => r?.pawn == null);

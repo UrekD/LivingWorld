@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Defs>
+  <!-- The greeting of the command Introduce colonist… (up to 0.11). Nothing uses it any more: the social log of an older save names it. -->
   <InteractionDef>
     <defName>LW_VisitorIntroduction</defName>
     <label>introduction</label>

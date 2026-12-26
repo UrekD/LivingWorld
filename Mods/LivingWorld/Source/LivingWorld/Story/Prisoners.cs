@@ -12,6 +12,8 @@ namespace LivingWorld
     public class PrisonerRecord : IExposable
     {
         public Pawn pawn;
+        // SetGuestStatus changes faction before the game sets IsSlave.
+        [Unsaved] internal bool enslaving;
         public int factionId = -1;
         public int homeId = -1;
         public string homeName;
@@ -43,8 +45,8 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>What a town last heard about its people held by the colony (visitors bring it up).</summary>
-    public enum CaptiveNews : byte { None, Released, Ransomed, Executed }
+    /// <summary>What a town last heard about its people held by the colony, or sent away by it (visitors bring it up). Saved by name.</summary>
+    public enum CaptiveNews : byte { None, Released, Ransomed, Executed, CastOut }
 
     /// <summary>Prisoners and the reckoning: a captured raider or visitor belongs to a real town whose faction offers a
     /// ransom after a few days; release is remembered kindly, a death in colony hands brings a grudge.</summary>
@@ -101,6 +103,13 @@ namespace LivingWorld
             {
                 r.lw_since = r.capturedTick;
                 MessageLines.Send(key.Translate(p.Named("PAWN"), Hostages.KindLabel(r).Named("KIND"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
+            }
+            else if (Figures.Of(p) == null)
+            {
+                // Mention the possible ransom before the player decides whether to keep them.
+                ChronicleEventDef def = LWChronicleDefOf.LW_PrisonerTaken;
+                LivingWorldComponent.Instance.chronicle.RecordIfAvailable(def, def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), r.name.Named("NAME"), r.homeName.Named("HOME"),
+                    faction.Name.Named("FACTION")).Resolve(), faction, tile: p.MapHeld?.Tile, silent: true);
             }
             else MessageLines.Send("LW_PrisonerFrom".Translate(p.Named("PAWN"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
             Bounties.Notify_Captured(r);
@@ -171,6 +180,24 @@ namespace LivingWorld
             return Mathf.RoundToInt(Mathf.Clamp(Mathf.Min(worth, treasury * 0.3f), 0f, 5000f) / 10f) * 10;
         }
 
+        internal static TaggedString HostageText(PrisonerRecord r, Faction f, int amount, bool peace)
+        {
+            NamedArgument faction = f.NameColored.Named("FACTION"), home = r.homeName.Named("HOME"), pawn = r.pawn.Named("PAWN");
+            NamedArgument kind = Hostages.KindLabel(r).Named("KIND");
+            TaggedString text = amount > 0 ? "LW_HostageOfferText".Translate(home, faction, pawn, kind, amount.Named("AMOUNT")) : "LW_HostageOfferNoSilver".Translate(home, faction, pawn, kind);
+            if (peace) text += "LW_HostageOfferPeace".Translate(faction, pawn);
+            bool counting = Hostages.CountingFor(f) == r;
+            if (counting && Hostages.ShieldWorks(f)) text += "LW_HostageOfferShield".Translate(home, pawn);
+            int rescue = Hostages.RescuePending(r) ? Find.TickManager.TicksGame : Hostages.NextRescueTick(r);
+            if (counting && rescue >= 0 && f.HostileTo(Faction.OfPlayer))
+            {
+                int left = rescue - Find.TickManager.TicksGame;
+                text += left > 0 ? "LW_HostageOfferRescue".Translate(faction, pawn, left.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"))
+                    : "LW_HostageOfferRescueSoon".Translate(faction, pawn);
+            }
+            return text;
+        }
+
         private static void OfferRansom(LivingWorldComponent comp, PrisonerRecord r, Faction f)
         {
             bool counting = Hostages.CountingFor(f) == r;
@@ -189,19 +216,8 @@ namespace LivingWorld
             var letter = (ChoiceLetter_Ransom)LetterMaker.MakeLetter(LWLetterDefOf.LW_RansomOffer);
             if (counting)
             {
-                NamedArgument faction = f.NameColored.Named("FACTION"), home = r.homeName.Named("HOME"), pawn = r.pawn.Named("PAWN");
-                NamedArgument kind = Hostages.KindLabel(r).Named("KIND");
-                letter.Label = "LW_HostageOfferLabel".Translate(r.name, faction);
-                TaggedString text = amount > 0 ? "LW_HostageOfferText".Translate(home, faction, pawn, kind, amount.Named("AMOUNT")) : "LW_HostageOfferNoSilver".Translate(home, faction, pawn, kind);
-                if (peace) text += "LW_HostageOfferPeace".Translate(faction, pawn);
-                if (Hostages.ShieldWorks(f)) text += "LW_HostageOfferShield".Translate(home, pawn);
-                if (Hostages.NextRescueTick(r) is int rescue and >= 0 && f.HostileTo(Faction.OfPlayer))
-                {
-                    int left = rescue - Find.TickManager.TicksGame;
-                    text += left > 0 ? "LW_HostageOfferRescue".Translate(faction, pawn, left.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"))
-                        : "LW_HostageOfferRescueSoon".Translate(faction, pawn);
-                }
-                letter.Text = text;
+                letter.Label = "LW_HostageOfferLabel".Translate(r.name, f.NameColored.Named("FACTION"));
+                letter.Text = HostageText(r, f, amount, peace);
             }
             else
             {
@@ -344,10 +360,11 @@ namespace LivingWorld
             Record(comp, LWChronicleDefOf.LW_PrisonerReleased, r, f, 0);
         }
 
-        internal static void SetNews(PrisonerRecord r, CaptiveNews news)
+        internal static void SetNews(PrisonerRecord r, CaptiveNews news) => SetNews(r.homeId, LivingWorldComponent.Instance.FactionById(r.factionId), news);
+
+        internal static void SetNews(int homeId, Faction f, CaptiveNews news)
         {
-            Faction f = LivingWorldComponent.Instance.FactionById(r.factionId);
-            if (Commissions.IssuerTown(r.homeId, f)?.GetComponent<CompSettlementLife>() is not CompSettlementLife home) return;
+            if (Commissions.IssuerTown(homeId, f)?.GetComponent<CompSettlementLife>() is not CompSettlementLife home) return;
             home.captiveNews = news;
             home.captiveNewsTick = Find.TickManager.TicksGame;
         }
@@ -367,6 +384,26 @@ namespace LivingWorld
         /// -1: an older letter, not checked).</summary>
         public bool peace;
         public int captured = -1;
+
+        internal void RefreshWarning()
+        {
+            if (ArchivedOnly || !Hostages.EntryAllowed || prisoner == null || relatedFaction == null
+                || Prisoners.RecordOf(prisoner) is not { lw_offers: > 0 } r || r.factionId != relatedFaction.loadID
+                || captured >= 0 && r.capturedTick != captured) return;
+            Text = Prisoners.HostageText(r, relatedFaction, amount, peace) + "LW_RansomWaits".Translate(Prisoners.OfferDays.Named("DAYS"));
+        }
+
+        public override void OpenLetter()
+        {
+            RefreshWarning();
+            base.OpenLetter();
+        }
+
+        protected override string GetMouseoverText()
+        {
+            RefreshWarning();
+            return base.GetMouseoverText();
+        }
 
         public override IEnumerable<DiaOption> Choices
         {
@@ -430,6 +467,24 @@ namespace LivingWorld
             Scribe_Values.Look(ref amount, "amount");
             Scribe_Values.Look(ref peace, "lw_peace");
             Scribe_Values.Look(ref captured, "lw_captured", -1);
+        }
+    }
+
+    [HarmonyPatch(typeof(Pawn_GuestTracker), nameof(Pawn_GuestTracker.SetGuestStatus))]
+    internal static class Patch_GuestTracker_Enslaving
+    {
+        public static void Prefix(Pawn ___pawn, GuestStatus guestStatus, Faction newHost, out PrisonerRecord __state)
+        {
+            __state = null;
+            if (guestStatus != GuestStatus.Slave || !Hostages.EntryAllowed || newHost != Faction.OfPlayerSilentFail) return;
+            if (Prisoners.RecordOf(___pawn) is not { enslaving: false } r) return;
+            __state = r;
+            r.enslaving = true;
+        }
+
+        public static void Finalizer(PrisonerRecord __state)
+        {
+            if (__state != null) __state.enslaving = false;
         }
     }
 
@@ -502,6 +557,7 @@ namespace LivingWorld
             if (action != TradeAction.PlayerSells || !Hostages.EntryAllowed) return;
             try
             {
+                Leavers.Notify_OtherFate(__instance);
                 if (trader?.Faction is Faction to && __instance.Faction == to && Prisoners.RecordOf(__instance) is PrisonerRecord r && r.factionId == to.loadID) __state = r;
                 else Prisoners.Notify_Sold(__instance);
             }
@@ -511,9 +567,9 @@ namespace LivingWorld
             }
         }
 
-        public static void Postfix(PrisonerRecord __state)
+        public static void Postfix(PrisonerRecord __state, bool __runOriginal)
         {
-            if (__state == null) return;
+            if (!__runOriginal || __state == null) return;
             try
             {
                 Prisoners.Notify_GivenBack(__state);
@@ -529,7 +585,7 @@ namespace LivingWorld
     [HarmonyPatch(typeof(FactionGiftUtility), nameof(FactionGiftUtility.GiveGift), typeof(List<ActiveTransporterInfo>), typeof(Settlement))]
     public static class Patch_FactionGiftUtility_GiveGift_Prisoners
     {
-        public static void Prefix(List<ActiveTransporterInfo> pods, Settlement giveTo, out List<PrisonerRecord> __state)
+        public static void Prefix(List<ActiveTransporterInfo> pods, Settlement giveTo, out List<(PrisonerRecord record, ThingOwner source)> __state)
         {
             __state = null;
             try
@@ -538,7 +594,7 @@ namespace LivingWorld
                 foreach (ActiveTransporterInfo pod in pods)
                     for (int i = 0; i < pod.innerContainer.Count; i++)
                         if (pod.innerContainer[i] is Pawn p && p.Faction == to && p.IsPrisonerOfColony && Prisoners.RecordOf(p) is PrisonerRecord r && r.factionId == to.loadID)
-                            (__state ??= new List<PrisonerRecord>()).Add(r);
+                            (__state ??= new()).Add((r, pod.innerContainer));
             }
             catch (System.Exception e)
             {
@@ -546,13 +602,13 @@ namespace LivingWorld
             }
         }
 
-        public static void Postfix(List<PrisonerRecord> __state)
+        public static void Postfix(List<(PrisonerRecord record, ThingOwner source)> __state, bool __runOriginal)
         {
-            if (__state == null) return;
-            foreach (PrisonerRecord r in __state)
+            if (!__runOriginal || __state == null) return;
+            foreach (var (record, source) in __state)
                 try
                 {
-                    Prisoners.Notify_GivenBack(r);
+                    if (record.pawn != null && !source.Contains(record.pawn)) Prisoners.Notify_GivenBack(record);
                 }
                 catch (System.Exception e)
                 {

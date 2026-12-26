@@ -217,7 +217,7 @@ namespace LivingWorld
             // launches. That is the one-party rule, not a stall.
             Settlement town = LivingWorldComponent.WorldObjectById(r.senderTownId) as Settlement;
             CompSettlementLife life = town?.GetComponent<CompSettlementLife>();
-            if (town == null || life == null || !Rebellion.OwnedTown(life, f)
+            if (town == null || life == null || Sickness.Shut(life) || !Rebellion.OwnedTown(life, f)
                 || !(life.population > life.populationCapacity * 0.45f && life.prosperity > 0.38f && life.famineDays == 0))
             {
                 comp.lw_frontierExpeditions.Remove(r); // the sender degraded: the attempt ends

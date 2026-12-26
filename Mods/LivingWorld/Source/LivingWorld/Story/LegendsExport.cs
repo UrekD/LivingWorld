@@ -583,7 +583,7 @@ namespace LivingWorld
                     ("LW_Export_Figures_Warlords", new[] { FigureRole.Warlord }),
                     ("LW_Export_Figures_Merchants", new[] { FigureRole.Merchant }),
                     ("LW_Export_Figures_Kin", new[] { FigureRole.Kin }),
-                    ("LW_Export_Figures_Others", new[] { FigureRole.Traveller, FigureRole.Freed, FigureRole.Heir }),
+                    ("LW_Export_Figures_Others", new[] { FigureRole.Traveller, FigureRole.Freed, FigureRole.Heir, FigureRole.FormerColonist }),
                 };
                 foreach ((string key, FigureRole[] roles) in groups)
                 {

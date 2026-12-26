@@ -331,7 +331,7 @@ namespace LivingWorld
             CompSettlementLife life = ts?.GetComponent<CompSettlementLife>();
             // No battle is possible: exactly the arrival code's own guards before Resolve (it reinforces or calls off).
             if (ts == null || !ts.Spawned || band.Faction == null || ts.Faction == null || ts.Faction == band.Faction || !band.Faction.HostileTo(ts.Faction)
-                || life == null || !life.Active)
+                || life == null || !life.Active || Sickness.Shut(life))
             {
                 End(band, allowNewSiege: false);
                 return;

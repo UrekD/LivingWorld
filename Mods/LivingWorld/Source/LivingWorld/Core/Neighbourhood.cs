@@ -19,6 +19,17 @@ namespace LivingWorld
         private static float cachedReach;
         private static readonly List<float> distances = new List<float>();
 
+        /// <summary>How many days after the landing nobody asks the colony for anything it would have to build, make or fight for.</summary>
+        internal const int FirstDays = 15;
+        /// <summary>Tests: the first days are over.</summary>
+        internal static bool TestSettledIn;
+
+        /// <summary>
+        /// The colony's first days: no merchant brings an order of their own, no town offers a road contract and nobody posts a bounty. Counted from the start of the game, so
+        /// a second colony, or a save that adds the mod later, is past them.
+        /// </summary>
+        internal static bool InFirstDays(int now) => !TestSettledIn && now < FirstDays * GenDate.TicksPerDay;
+
         /// <summary>The colony the world deals with: the first player home on the planet's surface (not orbit or space).</summary>
         public static Map Home
         {

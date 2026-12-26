@@ -10,7 +10,7 @@ namespace LivingWorld;
 internal enum ProfileSource : byte { Chronicle, Legend, War, Live }
 
 /// <summary>What a card line links to when drawn: a faction (its loadID: opens the Factions page on it), a settlement
-/// (its world id: jumps the map camera to it), a war (opens the Wars page) or a known person (opens the People page on
+/// (its world id: opens its story), a war (opens the Wars page) or a known person (opens the People page on
 /// them). None: the line is plain text.</summary>
 internal enum ProfileTargetKind : byte { None, Faction, Settlement, War, Person }
 
@@ -576,7 +576,7 @@ internal sealed class FactionProfile
         Present.Add(Line("LW_Faction_Strength".Translate(Mathf.RoundToInt(garrison)).Resolve(), ProfileSource.Live));
         if (largest != null)
         {
-            // The link jumps the map camera to the town itself.
+            // The link opens the town's story.
             var line = Line("LW_Profile_Largest".Translate(largest.Settlement.Label, CountLabel.Of("LW_Count_People", Mathf.RoundToInt(largest.population))).Resolve(),
                 ProfileSource.Live, target: ProfileTargetKind.Settlement, targetId: largest.Settlement.ID);
             Name(line, largest.Settlement.Label);

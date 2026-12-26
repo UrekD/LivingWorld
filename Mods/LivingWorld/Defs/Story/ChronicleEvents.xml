@@ -197,12 +197,50 @@
     <text>{NAME}, heir of House {HOUSE}, came home and now rules {FACTION}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonistTaken</defName>
+    <label>colonist carried off</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <renown>false</renown>
+    <text>Raiders of {FACTION} carried off {NAME} to {TOWN}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonistRansomed</defName>
+    <label>colonist ransomed</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <renown>false</renown>
+    <text>{COLONY} paid {SILVER} silver to {TOWN} for {NAME}, who came home.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonistStayed</defName>
+    <label>colonist stayed with the captors</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <renown>false</renown>
+    <text>Nobody paid for {NAME}, who stayed in {TOWN} and became one of {FACTION}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonistFreed</defName>
+    <label>colonist freed</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <renown>false</renown>
+    <text>{NAME}, whom {FACTION} held in {TOWN}, is free again.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_FigureJoined</defName>
     <label>notable joined you</label>
     <category>People</category>
     <importance>Notable</importance>
     <letterDef>PositiveEvent</letterDef>
     <text>{NAME}, {ROLE}, has joined you.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonistWentHome</defName>
+    <label>colonist went home</label>
+    <category>People</category>
+    <text>{NAME} left {COLONY} and went home to {TOWN} of {FACTION}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_FigureCaptured</defName>
@@ -351,6 +389,43 @@
     <category>Economy</category>
     <importance>Minor</importance>
     <text>A great fair in {SETTLEMENT} ({FACTION}) draws merchants from far and wide.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_FairPlanned</defName>
+    <label>fair planned</label>
+    <letterDef>NeutralEvent</letterDef>
+    <category>Economy</category>
+    <importance>Notable</importance>
+    <text>{SETTLEMENT} ({FACTION}) plans a great fair. It should open on {DATE}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <!-- The next four are only written here: they send no message and no letter, and the digest leaves them out. -->
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_MerchantsSetOut</defName>
+    <label>merchants on the road</label>
+    <category>Economy</category>
+    <importance>Minor</importance>
+    <text>A trade caravan of {FACTION} set out from {ORIGIN} for {COLONY}. They should arrive around {ETA}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_VisitorsSetOut</defName>
+    <label>visitors on the road</label>
+    <category>People</category>
+    <importance>Minor</importance>
+    <text>Travellers of {FACTION} set out from {ORIGIN} to visit {COLONY}. They should arrive around {ETA}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_PrisonerTaken</defName>
+    <label>prisoner taken</label>
+    <category>People</category>
+    <importance>Minor</importance>
+    <text>{COLONY} took {NAME} of {HOME} ({FACTION}) prisoner. Their people may offer a ransom.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_TributeCame</defName>
+    <label>tribute received</label>
+    <category>Economy</category>
+    <importance>Minor</importance>
+    <text>{TOWN} paid {COLONY} its tribute: {WHAT}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_Rebellion</defName>
@@ -844,6 +919,14 @@
     <importance>Notable</importance>
     <text>{BREAKER} broke the bandit camp of {FACTION} {PLACE}.</text>
   </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_TollPaid</defName>
+    <label>toll paid to bandits</label>
+    <category>War</category>
+    <importance>Minor</importance>
+    <renown>false</renown>
+    <text>{COLONY} paid bandits of {FACTION} {PRICE} to pass their camp {PLACE}.</text>
+  </LivingWorld.ChronicleEventDef>
 
   <!-- Deep history (specs/deep-history.md P1): the events the world's long history adds. -->
   <LivingWorld.ChronicleEventDef>
@@ -968,5 +1051,26 @@
     <category>People</category>
     <importance>Notable</importance>
     <text>People from {TOWN} mourned {NAME} at the grave.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_SicknessBegan</defName>
+    <label>sickness</label>
+    <category>Disaster</category>
+    <importance>Minor</importance>
+    <text>Sickness broke out in {SETTLEMENT} of {FACTION}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_SicknessOver</defName>
+    <label>recovery</label>
+    <category>Disaster</category>
+    <importance>Minor</importance>
+    <text>The sickness in {SETTLEMENT} ended. The death toll was {COUNT}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_TownSilent</defName>
+    <label>town fell silent</label>
+    <category>Disaster</category>
+    <importance>Minor</importance>
+    <text>{SETTLEMENT} of {FACTION} fell silent. Sickness took {COUNT} people and the rest left.</text>
   </LivingWorld.ChronicleEventDef>
 </Defs>

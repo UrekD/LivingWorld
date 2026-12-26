@@ -138,19 +138,28 @@ namespace LivingWorld
         /// the capture sees the new owner and does not apply them twice). Everything else is the same.</param>
         public static void Capture(Settlement s, Faction conqueror, bool ownershipFirst = false)
         {
-            Peoples.Notify_Capturing(s.GetComponent<CompSettlementLife>());
+            CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+            Peoples.Notify_Capturing(life);
             Faction loser = s.Faction;
+            void ChangeOwner()
+            {
+                s.SetFaction(conqueror);
+                if (life != null && s.Faction != loser)
+                {
+                    Sickness.ChangedOwner(life);
+                    (life.captiveNews, life.captiveNewsTick) = (CaptiveNews.None, FactionState.Never);
+                }
+            }
             bool capital = loser != null && !loser.IsPlayer && CapitalOf(loser) == s;
-            if (ownershipFirst) s.SetFaction(conqueror);
+            if (ownershipFirst) ChangeOwner();
             if (capital) Notify_CapitalFell(s, loser, conqueror);
             Rulers.Notify_Captured(LivingWorldComponent.Instance, conqueror, loser);
             KnowHow.Notify_Captured(LivingWorldComponent.Instance, conqueror, loser);
-            if (!ownershipFirst) s.SetFaction(conqueror);
+            if (!ownershipFirst) ChangeOwner();
             ClearTintCaches(s);
             s.trader?.TryDestroyStock();
             s.previouslyGeneratedInhabitants.Clear();
             Find.World.renderer.Notify_StaticWorldObjectPosChanged();
-            CompSettlementLife life = s.GetComponent<CompSettlementLife>();
             if (life != null && life.initialized)
             {
                 life.unrest = Mathf.Clamp01(life.unrest + 0.5f);
@@ -171,7 +180,7 @@ namespace LivingWorld
             expandingMat(town) = null;
         }
 
-        public static void Raze(Settlement s, Faction destroyer)
+        public static DestroyedSettlement Raze(Settlement s, Faction destroyer, FallCause cause = FallCause.Razed)
         {
             Faction loser = s.Faction;
             if (loser != null && !loser.IsPlayer && CapitalOf(loser) == s) Notify_CapitalFell(s, loser, destroyer);
@@ -185,9 +194,10 @@ namespace LivingWorld
             LegendRecord legend = null;
             if (!Tuning.Inert && loser != null)
                 legend = LegendRecords.Add(LivingWorldComponent.Instance, LegendKind.Ruin, loser, destroyer,
-                    tile.tileId, s.Label, detail: FallCause.Razed.ToString());
+                    tile.tileId, s.Label, detail: cause.ToString());
             RuinExpeditions.RecordRaze(LivingWorldComponent.Instance, ruin, legend, finds);
-            CheckDefeated(loser, destroyer, FallCause.Razed);
+            CheckDefeated(loser, destroyer, cause);
+            return ruin;
         }
 
         /// <summary>No settlement left on any layer: the faction is defeated (vanilla only does this for player attacks).</summary>
@@ -202,6 +212,10 @@ namespace LivingWorld
         internal static FactionState StateAtDefeat(LivingWorldComponent comp, Faction loser) =>
             comp.ExistingStateFor(loser) ?? comp.factionStates.FindLast(s => s?.factionId == loser.loadID);
 
+        internal static string DefeatText(Faction loser, Faction by) => by == null && !SimClock.InHistory
+            ? "LW_Silent_Defeat".Translate(loser.Name.Named("FACTION")).Resolve()
+            : LWChronicleDefOf.LW_FactionDefeated.text.Formatted(loser.Name.Named("FACTION"), (by?.Name ?? "?").Named("BY")).Resolve();
+
         /// <summary>The caller observed the transition to defeated, including vanilla's last-base victory.</summary>
         internal static void RecordFall(Faction loser, Faction by, FallCause cause)
         {
@@ -210,7 +224,7 @@ namespace LivingWorld
             foreach (War w in comp.wars)
                 if (w.Active && w.Involves(loser.loadID)) Diplomacy.EndWar(w, "LW_WarEnd_Destroyed".Translate(loser.Name).Resolve());
             ChronicleEventDef def = LWChronicleDefOf.LW_FactionDefeated;
-            comp.chronicle.RecordIfAvailable(def, def.text.Formatted(loser.Name.Named("FACTION"), (by?.Name ?? "?").Named("BY")).Resolve(), loser, by);
+            comp.chronicle.RecordIfAvailable(def, DefeatText(loser, by), loser, by);
             if (Tuning.Inert) return;
             // A fallen people's ruler is no longer kept in the world forever; the fall is a legend, and ends the claims and the liberation of its towns (both need a living claimant).
             if (loser.leader != null) Find.WorldPawns.ForcefullyKeptPawns.Remove(loser.leader);
@@ -225,5 +239,5 @@ namespace LivingWorld
     }
 
     /// <summary>How a faction came to fall (a <see cref="LegendKind.Fall"/> record's detail).</summary>
-    public enum FallCause : byte { Conquered, Razed, Absorbed, Collapsed }
+    public enum FallCause : byte { Conquered, Razed, Absorbed, Collapsed, Silent }
 }

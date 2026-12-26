@@ -55,6 +55,7 @@ namespace LivingWorld
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "history-twice") Testing.HistoryChunkChecks.Register(); // the other checks keep state of one world, this plan makes two
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "pollution") Testing.PollutionChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "balance") Testing.BalanceRuleChecks.Register(); // the three balance rules, with their own save/reload fixtures
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "silent") Testing.SilentTownChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "drugs") Testing.DrugTradeChecks.Register(); // its own plan only
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "followups" or "followups-census" or "followups-visits")
             {
@@ -75,6 +76,7 @@ namespace LivingWorld
             {
                 Testing.WorldChecks.Register();
                 if (!Testing.SplitChecks.Isolated) Testing.BridgeChecks.Register();
+                Testing.AnswerChecks.Register(); // plan bridge only
                 Testing.CompatChecks.Register();
                 Testing.EmpireCompatChecks.Register(); // Empire Refactored player colonies stay alone (staged fixtures, self-cleaning)
                 Testing.DiplomacyChecks.Register();
@@ -90,6 +92,9 @@ namespace LivingWorld
                 Testing.SeatChecks.Register(); // plan seats only
                 Testing.OathChecks.Register(); // plan oath only
                 Testing.WardChecks.Register(); // plan ward only
+                Testing.TakenChecks.Register(); // plan taken only
+                Testing.EndCreditsChecks.Register(); // plan credits only
+                Testing.LeaverChecks.Register(); // plan leavers only
                 Testing.RoadChecks.Register();
                 Testing.FaithChecks.Register();
                 Testing.XenoChecks.Register();

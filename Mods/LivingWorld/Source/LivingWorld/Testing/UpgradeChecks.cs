@@ -226,6 +226,14 @@ internal static partial class UpgradeChecks
         return Convert.ChangeType(text, t, System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    internal static float ExpectedCampFrequency(XElement settings)
+    {
+        if (settings.Element("banditCamps") is XElement enabled && !bool.Parse(enabled.Value)) return 0f;
+        float frequency = settings.Element("banditCampFrequency") is XElement slider
+            ? float.Parse(slider.Value, System.Globalization.CultureInfo.InvariantCulture) : 1f;
+        return LivingWorldSettings.NormalizeBanditCampFrequency(frequency);
+    }
+
     // Keys of the file are compared with what the game resolved; every other key must be the default of this build (the file keeps only
     // what differs from it).
     private static void CheckSettings(LivingWorldComponent comp)
@@ -240,6 +248,18 @@ internal static partial class UpgradeChecks
         foreach (XElement e in settingsXml?.Elements() ?? Enumerable.Empty<XElement>())
         {
             string key = e.Name.LocalName;
+            if (key is "banditCamps" or "banditCampFrequency")
+            {
+                if (!fileKeys.Add(nameof(LivingWorldSettings.banditCampFrequency))) continue;
+                compared++;
+                try
+                {
+                    float expected = ExpectedCampFrequency(settingsXml);
+                    if (expected != s.banditCampFrequency) wrong.Add($"camp frequency: expected {expected}, game {s.banditCampFrequency}");
+                }
+                catch (FormatException) { wrong.Add("unreadable camp switch or frequency"); }
+                continue;
+            }
             fileKeys.Add(key);
             FieldInfo f = SettingsField(key);
             if (f != null) fileKeys.Add(f.Name); // a key saved under another name (mapDetail -> mapDetailRaw) is in the file too
@@ -259,7 +279,7 @@ internal static partial class UpgradeChecks
                 wrong.Add($"{key}: file value {e.Value} unreadable ({ex.GetType().Name})");
             }
         }
-        // Keys not in the file are this build's defaults, whatever they are (new keys such as worldTraffic, banditCamps, npcVisitors
+        // Keys not in the file are this build's defaults, whatever they are (new keys such as worldTraffic, npcVisitors
         // included). The overlay and the presentation keys the game keeps in step are left out.
         LivingWorldSettings fresh = new();
         var skip = new HashSet<string> { nameof(LivingWorldSettings.showBorders), nameof(LivingWorldSettings.overlayModeRaw), nameof(LivingWorldSettings.overlayCommodity), nameof(LivingWorldSettings.historyTimeLapseRaw) };
@@ -272,7 +292,7 @@ internal static partial class UpgradeChecks
         }
         Case("settings-values", wrong.Count == 0 && inEffect, $"{compared} file keys equal the game's value, {defaults} other keys are this build's default; Settings is Stored={inEffect}{(wrong.Count > 0 ? "; wrong: " + string.Join("; ", wrong) : "")}");
         if (dropped.Count > 0) Info("settings-dropped", $"dropped key, ignored on read: {string.Join(", ", dropped)} (this build has no such setting)");
-        Info("settings-new", $"worldTraffic={s.worldTraffic} (factor {PartyBudget.TrafficFactor()}) banditCamps={s.banditCamps} npcVisitors={s.npcVisitors}");
+        Info("settings-new", $"worldTraffic={s.worldTraffic} (factor {PartyBudget.TrafficFactor()}) banditCampFrequency={s.banditCampFrequency} npcVisitors={s.npcVisitors}");
         // Deep history has no setting of its own: the years setting above and the tuning def, which carries the ruler death chances and the
         // collapse numbers.
         LivingWorldTuningDef t = Tuning.T;
@@ -544,7 +564,7 @@ internal static partial class UpgradeChecks
             Case("bandits", PityLaunched(successfulPity, pity, comp.campEver), $"due near launches={successfulPity} opportunities={opportunities} {facts}");
         else
         {
-            string why = !Camps.Enabled || LivingWorldMod.Settings.BanditCampFrequency == 0 ? "disabled" :
+            string why = !Camps.Enabled ? "disabled" :
                 campEverAtLoad ? "already had a near camp" : !clockStarted ? "clock not started" :
                 !pityInRun ? "not due" : nearRefusals > 0 ? "no tile" : comp.campEver ? "ordinary near launch" : "source or capacity unavailable";
             Info("bandits", $"{why}, near refusals={nearRefusals}, opportunities={opportunities}");

@@ -8,11 +8,14 @@
   <LW_KnownVoices_ShowTown>Show town</LW_KnownVoices_ShowTown>
   <LW_KnownVoices_StorySacked>The town was recently sacked.</LW_KnownVoices_StorySacked>
   <LW_KnownVoices_StoryStarving>Food is short at home.</LW_KnownVoices_StoryStarving>
-  <LW_KnownVoices_StoryWar>Their faction is at war.</LW_KnownVoices_StoryWar>
+  <LW_KnownVoices_StoryWar>The war has come to the town.</LW_KnownVoices_StoryWar>
+  <LW_KnownVoices_StoryPeopleAtWar>Their people are at war.</LW_KnownVoices_StoryPeopleAtWar>
   <LW_KnownVoices_StoryFair>A fair was underway at home.</LW_KnownVoices_StoryFair>
   <LW_KnownVoices_StoryThriving>The town has been prospering.</LW_KnownVoices_StoryThriving>
   <LW_KnownVoices_StoryKinReleased>Someone from home was released by your colony.</LW_KnownVoices_StoryKinReleased>
   <LW_KnownVoices_StoryKinExecuted>Someone from home died in your colony's custody.</LW_KnownVoices_StoryKinExecuted>
+  <LW_KnownVoices_StoryKinCastOut>Your colony sent away someone from home.</LW_KnownVoices_StoryKinCastOut>
   <LW_KnownVoices_StoryColonyRaided>Your colony recently raided the town.</LW_KnownVoices_StoryColonyRaided>
+  <LW_KnownVoices_StoryColonyHelped>Your colony helped the town.</LW_KnownVoices_StoryColonyHelped>
   <LW_KnownVoices_StoryHooked>Many people at home are hooked on drugs.</LW_KnownVoices_StoryHooked>
 </LanguageData>

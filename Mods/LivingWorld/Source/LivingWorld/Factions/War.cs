@@ -3,6 +3,8 @@ using Verse;
 
 namespace LivingWorld
 {
+    internal enum WarCauseKind { Legacy, Ordinary, PlayerCall, Alliance, Reconquest, Unrecognised }
+
     /// <summary>
     /// A war between two NPC factions. The relation itself is vanilla goodwill; this record keeps what vanilla does not:
     /// when and why it started, battles, score, and how it ended (reconciled daily against the real relation).
@@ -19,6 +21,7 @@ namespace LivingWorld
         public float score;
         public int battles;
         public string cause;
+        internal WarCauseKind causeKind;
         /// <summary>True for hostilities that predate the simulation (worldgen feuds).</summary>
         public bool ancient;
         public int chronicleId = -1;
@@ -66,6 +69,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref score, "score");
             Scribe_Values.Look(ref battles, "battles");
             Scribe_Values.Look(ref cause, "cause");
+            Scribe_Values.Look(ref causeKind, "causeKind", WarCauseKind.Legacy);
             Scribe_Values.Look(ref ancient, "ancient");
             Scribe_Values.Look(ref chronicleId, "chronicleId", -1);
             Scribe_Values.Look(ref armsA, "armsA");

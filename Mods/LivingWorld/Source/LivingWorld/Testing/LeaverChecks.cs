@@ -214,6 +214,7 @@ namespace LivingWorld.Testing
             mine.Add(visitor);
             VisitorStories.ApplyArrivalStory(visitor, (byte)HomeStory.KinCastOut);
             Expect(visitor.needs.mood.thoughts.memories.GetFirstMemoryOfDef(LWThoughtDefOf.LW_Visitor_KinCastOut) != null, "the visitors carry no thought of it");
+            Expect(LWThoughtDefOf.LW_Visitor_KinCastOut.stages[0].description.Contains("someone from my town"), "the thought does not explain who was sent away");
             Expect("LW_Inspect_Story_KinCastOut".CanTranslate() && "LW_KnownVoices_StoryKinCastOut".CanTranslate() && "LW_FigureRole_FormerColonist".CanTranslate(), "the story or the role has no words");
             Expect(LWInteractionDefOf.LW_VisitorNewsKinCastOut != null, "visitors have no words for it when they talk");
         }

@@ -93,6 +93,8 @@ namespace LivingWorld.Testing
                 return lord;
             }
             bool AboutTown(string text) => text.Contains(town.Label) && text.Contains("garrison");
+            string noEstimate = "LW_RaidCost_NoWeaker".Translate(town.Label.Named("ORIGIN"), 12.Named("LOST"), 25.Named("NOW")).Resolve();
+            Expect(noEstimate.Contains("12 garrison strength") && noEstimate.Contains("25") && !noEstimate.Contains("as many"), "a raid without a recovery estimate: " + noEstimate);
             void Fall(Lord lord)
             {
                 foreach (Pawn p in lord.ownedPawns.ToList()) p.Destroy();

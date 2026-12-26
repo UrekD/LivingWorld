@@ -133,6 +133,7 @@ namespace LivingWorld
         internal Dictionary<int, int> tollPasses;
         /// <summary>Caravans already told they are strong enough or carry too little on this walk. Only the message is suppressed.</summary>
         internal Dictionary<int, int> tollNotices;
+        internal Dictionary<int, Tolls.EmptyLoad> emptyLoads; // only during the approach, never saved
         /// <summary>The people (thingIDNumber) who paid this camp's toll: a caravan with one of them passes for as long as the camp stands. Null: nobody paid.</summary>
         internal List<int> tollPaid;
         /// <summary>The part of silver and cargo collected as tolls, carried with the band even when it moves camp.</summary>
@@ -485,6 +486,8 @@ namespace LivingWorld
 
         private void CustodyTest(Pawn pawn, CustodyBoundary boundary) => Testing.PrisonerChecks.CustodyFault?.Invoke(this, pawn, boundary);
 
+        internal static int StatPassengerTransfers;
+
         private sealed class PassengerTransfer
         {
             internal readonly World World;
@@ -497,6 +500,7 @@ namespace LivingWorld
 
             internal PassengerTransfer(World world, ThingOwner source)
             {
+                StatPassengerTransfers++;
                 World = world;
                 Source = source;
                 if (source == null) return;
@@ -520,6 +524,7 @@ namespace LivingWorld
             RemovalCleaned = false;
             if (!All.Contains(this)) All.Add(this);
             Couriers.Track(this);
+            LivingWorldComponent.Instance?.PartyChanged(this);
             _ = kind?.UsableWorker; // Also prime the read-only visibility check on a paused load.
             needsPath = true;
         }
@@ -551,6 +556,7 @@ namespace LivingWorld
                 {
                     if (!All.Contains(this)) All.Add(this);
                     Couriers.Track(this);
+                    LivingWorldComponent.Instance?.PartyChanged(this);
                 }
             }
             return failure is CustodyException ? failure : CustodyFailure("removal", null, failure);
@@ -584,6 +590,7 @@ namespace LivingWorld
                     GuardRemoval();
                 }
                 All.Remove(this);
+                LivingWorldComponent.Instance?.PartyChanged(this, removed: true);
                 if (postRemove) Attempt(base.PostRemove, ref transfer.Failure);
                 if (Testing.PrisonerChecks.CustodyFault is { } fault)
                     Attempt(() => fault(this, transfer.Manifest.FirstOrDefault().pawn, CustodyBoundary.RemovalNotification), ref transfer.Failure);
@@ -605,6 +612,7 @@ namespace LivingWorld
                 Couriers.Untrack(this);
                 if (Survivors.Is(this) || Wards.Is(this)) Survivors.ClearKeptPassengers(transfer.Manifest.Select(x => x.pawn));
                 Wards.Notify_PartyRemoved(this);
+                if (Camps.IsCamp(this)) Camps.CampGone(this);
                 RemovalCleaned = true;
                 pendingRemoval = null;
             }
@@ -1160,6 +1168,7 @@ namespace LivingWorld
         {
             destinationId = destination?.ID ?? -1;
             destinationTile = destination?.Tile ?? PlanetTile.Invalid;
+            LivingWorldComponent.Instance?.PartyChanged(this);
             needsPath = true;
             nextTile = PlanetTile.Invalid;
         }
@@ -1169,6 +1178,7 @@ namespace LivingWorld
         {
             destinationId = -1;
             destinationTile = tile;
+            LivingWorldComponent.Instance?.PartyChanged(this);
             needsPath = true;
             nextTile = PlanetTile.Invalid;
         }
@@ -1625,6 +1635,12 @@ namespace LivingWorld
             return true;
         }
 
+        internal void SnapshotArrival()
+        {
+            if (Bridge.ArrivingParty == this && HasPassengerStock)
+                arrivingPassengers ??= new PassengerTransfer(registeredWorld ?? Find.World, stock);
+        }
+
         private void Arrive()
         {
             if (BlocksPreparation || encounterPending) return;
@@ -1634,13 +1650,13 @@ namespace LivingWorld
             Bridge.ArrivingParty = this;
             try
             {
-                if (HasPassengerStock) arrivingPassengers = new PassengerTransfer(registeredWorld ?? Find.World, stock);
                 if (phase == PartyPhase.Returning)
                 {
                     // A returning party waits outside. Its cargo and people still belong to it.
                     if ((kind == LWPartyDefOf.LW_Merchants || kind == LWPartyDefOf.LW_Visitors || kind == LWPartyDefOf.LW_HeirRiders
                         || kind?.workerClass == typeof(PartyWorker_WarBand))
                         && Sickness.Shut(ReturnTown?.GetComponent<CompSettlementLife>())) return;
+                    SnapshotArrival();
                     if (Unpaid && !TrySettleBalance(out _)) return;
                     try { kind.Worker.ArrivedHome(this); }
                     catch (Exception e) when (e is not CustodyException)
@@ -1651,7 +1667,12 @@ namespace LivingWorld
                     }
                     if (retryRemovalAt < 0) retryRemovalAt = 0;
                 }
-                else if (kind.Worker.ArrivedAtDestination(this) && retryRemovalAt < 0) retryRemovalAt = 0;
+                else
+                {
+                    // Door workers can wait for days. They snapshot at handover, or removal takes its own manifest.
+                    if (!Survivors.Is(this) && !Wards.Is(this)) SnapshotArrival();
+                    if (kind.Worker.ArrivedAtDestination(this) && retryRemovalAt < 0) retryRemovalAt = 0;
+                }
                 if (retryRemovalAt >= 0) RetryArrivalRemoval();
             }
             catch (CustodyException failure) { DeferArrivalRemoval(failure); }

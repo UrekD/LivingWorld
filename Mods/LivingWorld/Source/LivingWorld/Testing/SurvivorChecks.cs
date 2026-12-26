@@ -144,6 +144,7 @@ internal static class SurvivorChecks
         }
         finally { comp.figures = original; }
         p.Disband();
+        Expect(comp.survivorParty == null, "removed survivors still held by the world");
         Expect(p.Destroyed && Survivors.TownLine(f.Life) == null, "the captured town still tells of survivors who are gone");
     }
 
@@ -232,6 +233,9 @@ internal static class SurvivorChecks
         Expect(!p.Destroyed, "the party was destroyed instead of waiting at the door");
         Expect(p.holdState == ArrivalHold.Waiting, $"the party did not wait at the door ({p.holdState})");
         Expect(Survivors.CanChoose(p), "the waiting party cannot offer its choices");
+        int transfers = WorldParty.StatPassengerTransfers;
+        ArriveMethod.Invoke(p, null);
+        Expect(WorldParty.StatPassengerTransfers == transfers, "waiting at the door copied the passengers");
     }
 
     private static void Choice(Fixture f, SurvivorAnswer answer)
@@ -244,7 +248,15 @@ internal static class SurvivorChecks
         Expect(e != null && f.Known.Any(x => e.figures.Contains(x.id)), "the door letter lost the known figure");
         if (answer == SurvivorAnswer.Fed) f.MakeRefuge(f.People);
         int passengers = p.Passengers.Count();
-        if (answer == SurvivorAnswer.Fed) SpawnMeals(f, passengers);
+        if (answer == SurvivorAnswer.Fed)
+        {
+            string choice = Survivors.FeedChoice(p);
+            Expect(choice.Contains(passengers + (passengers == 1 ? " meal " : " meals ")) && choice.Contains("may earn goodwill"), "the meal choice: " + choice);
+            Expect(CountLabel.Of("LW_Survivors_Meals", 1) == "1 meal" && CountLabel.Of("LW_Survivors_Meals", 2) == "2 meals", "meal count");
+            string refusal = "LW_Survivors_NoFood".Translate().Resolve();
+            Expect(refusal.Contains("full meal") && refusal.Contains("not forbidden"), "the food refusal omits the meal requirements: " + refusal);
+            SpawnMeals(f, passengers);
+        }
         float mealsBefore = VisitorPleas.ColonyMeals(f.Map).Sum(t => t.stackCount);
         int goodwillBefore = f.People.RelationWith(Faction.OfPlayer).baseGoodwill;
         Survivors.Choose(p.ID, answer);
@@ -715,6 +727,7 @@ internal static class SurvivorChecks
             {
                 WorldParty p = WorldParty.All.FirstOrDefault(x => x.ID == stagedPartyId && Survivors.Is(x));
                 Expect(p != null, "the road party did not survive the reload");
+                Expect(LivingWorldComponent.Instance.survivorParty == p, "the road party was not indexed on reload");
                 ChronicleEntry e = Survivors.ForParty(p);
                 Expect(e != null && e.figures != null && e.figures.Count > 0,
                     "the road chronicle link did not survive");

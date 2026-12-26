@@ -620,7 +620,8 @@ namespace LivingWorld.Testing
             if (d == null) return;
             string confirmation = d.text.Resolve().StripTags(); // the game colours "60 days"
             Expect(confirmation.Contains("Order: ") && confirmation.Contains("\nPays") && confirmation.Contains("\nDue")
-                && confirmation.Contains("\nFill") && confirmation.Contains("\nIf not") && confirmation.Contains($"Lasts up to {OrderDays} days.") && confirmation.Contains("You pay ") && confirmation.Contains("Going back costs nothing"),
+                && confirmation.Contains("\nFill") && confirmation.Contains("\nIf not") && confirmation.Contains($"Lasts up to {OrderDays} days.")
+                && confirmation.Contains($"You pay {q.price} silver, fixed.") && confirmation.Contains("full sum ready at the colony") && confirmation.Contains("Going back costs nothing"),
                 $"O3: the placement confirmation must end with the five terms lines and the order duration: {confirmation}");
             Confirm(d);
             Expect(Comp.purchaseOrders.Count == 1, $"O3: {Comp.purchaseOrders.Count} orders after confirming");
@@ -730,6 +731,7 @@ namespace LivingWorld.Testing
             if (letter == null) return;
             Expect(letter.Choices.Count() == 3 && Traverse.Create(letter.Choices.First()).Field("text").GetValue<string>() == "LW_Purchase_Pay".Translate(price).Resolve(), "O5: the delivery letter's choices are not Pay, Reject, Postpone");
             string deliveryText = letter.Text.Resolve();
+            Expect(deliveryText.Contains("up to 5 points") && deliveryText.Contains("Another visit is not certain"), "O5: the letter omits the cost of rejection or promises another visit");
             Expect(deliveryText.Contains("Order: ") && deliveryText.Contains("\nPays") && deliveryText.Contains("\nDue")
                 && deliveryText.Contains("\nFill") && deliveryText.Contains("\nIf not"), "O5: the purchase delivery letter must end with the five terms lines");
             Silver(map, price + 7);

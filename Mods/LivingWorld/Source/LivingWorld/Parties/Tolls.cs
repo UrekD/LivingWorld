@@ -38,20 +38,25 @@ namespace LivingWorld
         {
             band.tollPasses = new Dictionary<int, int>();
             band.tollNotices = null;
+            band.emptyLoads = null;
             band.tollPaid = null;
             foreach (Caravan c in Find.WorldObjects.Caravans)
                 if (c.IsPlayerControlled && c.pather.Moving) band.tollPasses[c.ID] = c.pather.Destination.tileId;
         }
 
         /// <summary>The passes for one walk whose walk is over (arrived, stopped, sent elsewhere, gone) end.</summary>
-        private static void EndWalks(Dictionary<int, int> walks)
+        private static void EndWalks(Dictionary<int, int> walks, Dictionary<int, EmptyLoad> loads = null)
         {
             if (walks == null) return;
             List<int> over = null;
             foreach (KeyValuePair<int, int> pass in walks)
                 if (!StillWalking(pass.Key, pass.Value)) (over ??= new List<int>()).Add(pass.Key);
             if (over == null) return;
-            foreach (int id in over) walks.Remove(id);
+            foreach (int id in over)
+            {
+                walks.Remove(id);
+                loads?.Remove(id);
+            }
         }
 
         private static bool StillWalking(int caravanId, int tileId)
@@ -139,6 +144,7 @@ namespace LivingWorld
         /// <summary>Everything in the packs of a caravan, silver included: nothing worn or wielded, no people, no animals.</summary>
         internal static List<ThingCount> Packs(Caravan caravan)
         {
+            StatPacks++;
             var packs = new List<ThingCount>();
             foreach (Thing t in CaravanInventoryUtility.AllInventoryItems(caravan)) packs.Add(new ThingCount(t, t.stackCount));
             return packs;
@@ -236,6 +242,11 @@ namespace LivingWorld
         {
             demand = null;
             if (TooStrong(Fighters(people), strength)) return Verdict.TooStrong;
+            return JudgePacks(people, packs, strength, out demand);
+        }
+
+        private static Verdict JudgePacks(List<Pawn> people, List<ThingCount> packs, int strength, out Demand demand)
+        {
             demand = DemandOf(people, packs, strength);
             return demand.Worth < Tuning.T.banditTollMin ? Verdict.Nothing : Verdict.Stopped;
         }
@@ -244,12 +255,46 @@ namespace LivingWorld
 
         // ---- The stop --------------------------------------------------------------------------------------------
 
+        internal static int StatPacks;
+
+        // A free passage notice lasts the walk. Its verdict lasts only while the same people carry the same load.
+        internal sealed class EmptyLoad
+        {
+            private readonly List<int> people = new();
+            private readonly List<(int id, int count, int hp, RotStage rot, bool protectedGoods)> stacks = new();
+            private readonly int strength;
+
+            private static (int, int, int, RotStage, bool) State(Thing t, List<Pawn> pawns) =>
+                (t.thingIDNumber, t.stackCount, t.HitPoints, t.GetRotStage(), !t.questTags.NullOrEmpty() || NeededOnRoad(t, pawns));
+
+            internal EmptyLoad(List<Pawn> pawns, List<ThingCount> packs, int strength)
+            {
+                this.strength = strength;
+                foreach (Pawn p in pawns) people.Add(p.thingIDNumber);
+                foreach (ThingCount stack in packs) stacks.Add(State(stack.Thing, pawns));
+            }
+
+            internal bool Matches(List<Pawn> pawns, int currentStrength)
+            {
+                if (strength != currentStrength || people.Count != pawns.Count) return false;
+                int index = 0;
+                for (int i = 0; i < pawns.Count; i++)
+                {
+                    if (people[i] != pawns[i].thingIDNumber) return false;
+                    var items = pawns[i].inventory.innerContainer;
+                    for (int j = items.Count - 1; j >= 0; j--)
+                        if (index >= stacks.Count || stacks[index++] != State(items[j], pawns)) return false;
+                }
+                return index == stacks.Count;
+            }
+        }
+
         /// <summary>A camp's look at the road (from <see cref="Camps.Step"/> while it stands and no fight is open).</summary>
         internal static void Step(WorldParty band)
         {
             if (band.tollPasses == null) CampSetUp(band);
             EndWalks(band.tollPasses);
-            EndWalks(band.tollNotices);
+            EndWalks(band.tollNotices, band.emptyLoads);
             if (!Asks(band)) return;
             List<Caravan> caravans = Find.WorldObjects.Caravans;
             for (int i = 0; i < caravans.Count; i++)
@@ -276,7 +321,20 @@ namespace LivingWorld
         private static bool Meet(WorldParty band, Caravan c)
         {
             int strength = Camps.Approx(band.strength);
-            Verdict verdict = Judge(c.PawnsListForReading, Packs(c), strength, out Demand demand);
+            List<Pawn> people = c.PawnsListForReading;
+            Verdict verdict = Verdict.TooStrong;
+            Demand demand = null;
+            if (!TooStrong(Fighters(people), strength))
+            {
+                // The pather enters on the update after its cost reaches zero. Always price that last step live.
+                if (c.pather.nextTileCostLeft > 0f && band.emptyLoads != null && band.emptyLoads.TryGetValue(c.ID, out EmptyLoad load)
+                    && load.Matches(people, strength)) return false;
+                List<ThingCount> packs = Packs(c);
+                verdict = JudgePacks(people, packs, strength, out demand);
+                if (verdict == Verdict.Nothing)
+                    (band.emptyLoads ??= new())[c.ID] = new EmptyLoad(people, packs, strength);
+            }
+            if (verdict != Verdict.Nothing) band.emptyLoads?.Remove(c.ID);
             if (verdict != Verdict.Stopped)
             {
                 band.tollNotices ??= new Dictionary<int, int>();
@@ -321,7 +379,7 @@ namespace LivingWorld
         {
             string text = "LW_Toll_Text".Translate(band.Faction.Name.Named("FACTION"), c.Label.Named("CARAVAN"), Camps.Place(band.Tile).Named("PLACE"), strength.Named("STRENGTH")).Resolve();
             if (Riders.RiderOf(band) is Figure leader) text += " " + "LW_Toll_Leader".Translate(leader.name.Named("NAME")).Resolve();
-            text += "\n\n" + (demand.goods.Count > 0 ? (demand.silver > 0 ? "LW_Toll_TextGoods" : "LW_Toll_TextOnlyGoods").Translate(demand.price.Named("TOLL"), demand.silver.Named("SILVER"), GoodsList(demand).Named("GOODS"))
+            text += "\n\n" + (demand.goods.Count > 0 ? (demand.silver > 0 ? "LW_Toll_TextGoods" : "LW_Toll_TextOnlyGoods").Translate(demand.price.Named("TOLL"), demand.silver.Named("SILVER"), GoodsList(demand).Named("GOODS"), Mathf.RoundToInt(demand.goodsWorth).Named("VALUE"))
                 : demand.silver >= demand.price ? "LW_Toll_Want".Translate(demand.price.Named("TOLL"))
                 : "LW_Toll_WantShort".Translate(demand.price.Named("TOLL"), demand.silver.Named("SILVER"))).Resolve();
             return text + "\n\n" + "LW_Toll_Pass".Translate().Resolve();

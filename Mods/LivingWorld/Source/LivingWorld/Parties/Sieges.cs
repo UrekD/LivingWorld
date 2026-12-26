@@ -747,9 +747,8 @@ namespace LivingWorld
             if (life == null) return null;
             int now = Find.TickManager.TicksGame, shown = 0, more = 0;
             var sb = new System.Text.StringBuilder();
-            for (int i = 0; i < WorldParty.All.Count; i++)
+            foreach (WorldParty band in LivingWorldComponent.Instance?.PartiesFor(life.parent.ID, now) ?? WorldParty.All)
             {
-                WorldParty band = WorldParty.All[i];
                 if (!band.Besieging || band.Destroyed || band.destinationId != life.parent.ID) continue;
                 if (shown >= TownLineMax)
                 {

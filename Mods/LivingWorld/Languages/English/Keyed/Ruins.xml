@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Ruin_Explore>Explore the ruin</LW_Ruin_Explore>
+  <LW_Ruin_Defended>Explore the ruin (may be defended)</LW_Ruin_Defended>
   <LW_Ruin_Approaching>On its way to explore the ruin</LW_Ruin_Approaching>
   <LW_Ruin_Busy>Another caravan is already on its way to this ruin</LW_Ruin_Busy>
   <LW_Ruin_Unavailable>This ruin cannot be explored</LW_Ruin_Unavailable>

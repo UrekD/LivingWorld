@@ -16,7 +16,7 @@
   <LW_Order_TermsOrderBuy>Buy {WHAT} from {WHO}.</LW_Order_TermsOrderBuy>
   <LW_Order_TermsOrderSupply>Supply {WHO} with {WHAT}, {SILVER}.</LW_Order_TermsOrderSupply>
   <LW_Order_TermsCommissionPays>{SILVER}; paid to you on delivery.</LW_Order_TermsCommissionPays>
-  <LW_Order_TermsPurchasePlacePays>You pay {SILVER}, when the goods arrive. {HOME} sets them aside now.</LW_Order_TermsPurchasePlacePays>
+  <LW_Order_TermsPurchasePlacePays>{HOME} sets the goods aside now. You pay {SILVER}. Have the full sum ready at the colony the merchant visits.</LW_Order_TermsPurchasePlacePays>
   <LW_Order_TermsPurchaseDeliveryPays>You pay {SILVER}.</LW_Order_TermsPurchaseDeliveryPays>
   <LW_Order_TermsAidPays>The town's price for each sale.</LW_Order_TermsAidPays>
   <LW_Order_TermsCommissionOfferDue>Accept within {WINDOW}. Due {DAYS} days after that: if the merchant comes from then on and the goods are not ready, the order is off. If nobody comes, it lapses {LAPSE} days later.</LW_Order_TermsCommissionOfferDue>
@@ -29,8 +29,8 @@
   <LW_Order_TermsPurchaseLapsed>Lapsed.</LW_Order_TermsPurchaseLapsed>
   <LW_Order_TermsAidDue>By {DATE}.</LW_Order_TermsAidDue>
   <LW_Order_TermsCommissionOfferFill>{ROUTES}. {REQUIREMENTS} You can set the goods aside.</LW_Order_TermsCommissionOfferFill>
-  <LW_Order_TermsGoodsOfferFill>Not on this visit. Have all of them ready in one colony, then sell them {ROUTES}. {REQUIREMENTS} Until this order ends, {NAME} asks you for no other goods for {HOME}.</LW_Order_TermsGoodsOfferFill>
-  <LW_Order_TermsCommissionDeliveryFill>Hand the goods over now while {NAME} is here.</LW_Order_TermsCommissionDeliveryFill>
+  <LW_Order_TermsGoodsOfferFill>Not on this visit. Sell them {ROUTES}. For collection, keep the full order in one colony. {REQUIREMENTS} While the order is open, {NAME} asks you for no other goods for {HOME}.</LW_Order_TermsGoodsOfferFill>
+  <LW_Order_TermsCommissionDeliveryFill>Hand the goods over now to {NAME}, forbidden ones too.</LW_Order_TermsCommissionDeliveryFill>
   <LW_Order_TermsHandoverFill>By caravan at {HOME}.</LW_Order_TermsHandoverFill>
   <LW_Order_TermsPurchasePlaceFill>{NAME} brings them on a later visit; nobody can say when.</LW_Order_TermsPurchasePlaceFill>
   <LW_Order_TermsPurchaseDeliveryFill>Pay now and take the goods on this visit.</LW_Order_TermsPurchaseDeliveryFill>
@@ -39,9 +39,9 @@
   <LW_Order_TermsCommissionOfferIfNot>Rejecting costs nothing. If you accept, {HOME} thinks less of you when the goods are not ready in time or you send the merchant away.</LW_Order_TermsCommissionOfferIfNot>
   <LW_Order_TermsGoodsOfferIfNot>Going back costs nothing. Once agreed, {HOME} thinks less of you if you send {NAME} away or do not have the goods in time.</LW_Order_TermsGoodsOfferIfNot>
   <LW_Order_TermsCommissionDeliveryIfNot>If you send {NAME} away, {HOME} thinks less of you. If the order lapses while the goods lie ready in a colony, it costs nothing.</LW_Order_TermsCommissionDeliveryIfNot>
-  <LW_Order_TermsHandoverIfNot>Going back costs nothing; the order stays open. If it lapses while the goods are still with a caravan, {HOME} thinks less of you.</LW_Order_TermsHandoverIfNot>
+  <LW_Order_TermsHandoverIfNot>Going back costs nothing. The order stays open. If it lapses without a full set in one surface colony, your name in {HOME} falls by up to 5 points.</LW_Order_TermsHandoverIfNot>
   <LW_Order_TermsPurchasePlaceIfNot>Going back costs nothing. Once ordered, {HOME} thinks less of you if you turn the goods away, but not if the order lapses.</LW_Order_TermsPurchasePlaceIfNot>
-  <LW_Order_TermsPurchaseDeliveryIfNot>Turning the goods away makes {HOME} think less of you. If you wait, they come again on the next visit until the order lapses.</LW_Order_TermsPurchaseDeliveryIfNot>
+  <LW_Order_TermsPurchaseDeliveryIfNot>Reject the goods and the order ends. Your name in {HOME} falls by up to 5 points. Postpone to keep the order open. Another visit is not certain.</LW_Order_TermsPurchaseDeliveryIfNot>
   <LW_Order_TermsAidIfNot>If you do nothing, nobody will blame you. The request ends early if {FACTION} lose {HOME} or become your enemies.</LW_Order_TermsAidIfNot>
   <LW_Order_TermsSellNowHere>now, while {NAME} is here, if you have the goods</LW_Order_TermsSellNowHere>
   <LW_Order_TermsCaravanAfterLeft>by caravan at {HOME} once {NAME} has left</LW_Order_TermsCaravanAfterLeft>

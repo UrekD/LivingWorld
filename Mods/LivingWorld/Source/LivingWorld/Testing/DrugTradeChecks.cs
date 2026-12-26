@@ -392,7 +392,7 @@ namespace LivingWorld.Testing
             Expect(id, Entries(LWChronicleDefOf.LW_DrugEpidemic, s) == entries + 1, "the epidemic is not in the Chronicle exactly once");
             string text = letters.Count == 0 ? "" : letters[0].Text.Resolve();
             Expect(id, text.Contains("30 of the 300 people") && text.Contains($"falls by {loss}.") && text.Contains(CountLabel.Days(DrugTrade.DaysLeft(s)))
-                && text.Contains($"Every {Tuning.T.drugCureSilver} silver"), $"the letter lacks a number:\n{text}");
+                && text.Contains("Plague patients come first") && text.Contains($"every {Tuning.T.drugCureSilver} silver"), $"the letter lacks a number:\n{text}");
             DrugTrade.Notify_Deal(s, Doses(Flake, 600));
             Expect(id, EpidemicLetters(s).Count == 1 && goodwill - f.PlayerGoodwill == loss && Near(Grudge(f) - grudge, Tuning.T.drugGrudge)
                 && Entries(LWChronicleDefOf.LW_DrugEpidemic, s) == entries + 1, "a sale in the epidemic was told or paid for again");
@@ -516,7 +516,7 @@ namespace LivingWorld.Testing
             Window(id, s, false, () =>
             {
                 string tip = Row(Flake).GetPriceTooltip(TradeAction.PlayerSells);
-                Expect(id, tip.Contains("Trouble shows at 5") && !tip.Contains("blames you"), $"a place of 40, too small for 12 addicts, is threatened with an epidemic:\n{tip}");
+                Expect(id, tip.Contains("Trouble shows at 5") && !tip.Contains("bears a grudge"), $"a place of 40, too small for 12 addicts, is threatened with an epidemic:\n{tip}");
             }, execute: false, new[] { (Flake, 100) });
             DrugTrade.Notify_Deal(s, Doses(Flake, 5000));
             Expect(id, Near(s.hooked, 10f) && s.hookedTold == DrugStage.Trouble, $"5000 flake for 40 people: {s.hooked} addicts, stage {s.hookedTold}");
@@ -528,7 +528,7 @@ namespace LivingWorld.Testing
             Window(id, s, false, () =>
             {
                 string tip = Row(Flake).GetPriceTooltip(TradeAction.PlayerSells);
-                Expect(id, tip.Contains("At 30,") && tip.Contains($"falls by {DrugTrade.GoodwillLoss(f)}."), $"the tooltip lacks the epidemic's mark or price:\n{tip}");
+                Expect(id, tip.Contains("30 addicts in all after treatment") && tip.Contains("bears a grudge") && tip.Contains($"falls by {DrugTrade.GoodwillLoss(f)}."), $"the tooltip lacks the epidemic's mark or price:\n{tip}");
             }, execute: false, new[] { (Flake, 100) });
             (s.hooked, s.hookedTold) = (30f, DrugStage.Epidemic);
             string line = DrugTrade.TabLine(s);
@@ -849,7 +849,9 @@ namespace LivingWorld.Testing
                 Pawn first = lord.ownedPawns[0];
                 Expect(id, Bridge.ContextOf(lord)?.originId == s.Settlement.ID && !lord.ownedPawns.Any(Addicted), "the group has no home town, or its addicts were chosen before its trader");
                 first.mindState.wantsToTradeWithColony = true; // as vanilla does after the lord is made
+                Expect(id, Comp.drugArrivals.Any(a => a.lord == lord && a.ctx == Bridge.ContextOf(lord)), "arrival missing from its world");
                 DrugTrade.Tick(Comp);
+                Expect(id, Comp.drugArrivals.Count == 0, "drained arrivals still held by the world");
                 Expect(id, !Addicted(first) && lord.ownedPawns.Count(Addicted) == 1, $"{lord.ownedPawns.Count(Addicted)} of 3 are addicts, the trader is one: {Addicted(first)}");
             });
         }

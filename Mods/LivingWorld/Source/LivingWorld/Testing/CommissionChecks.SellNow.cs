@@ -723,7 +723,8 @@ namespace LivingWorld.Testing
                     Expect(chain.OfType<MerchantOrders.OrdersCommand>().Count() == 1, $"sell order: a replay ({(wrapped ? "around a foreign wrapper" : "direct")}) gave {chain.OfType<MerchantOrders.OrdersCommand>().Count()} orders commands");
             }
             List<Command_Action> shown = pawn.GetGizmos().OfType<Command_Action>().ToList();
-            string readyLabel = "LW_Orders_GizmoReady".Translate(g.name.Named("NAME"), count.Named("COUNT"), Commissions.Goods(def, count)).Resolve();
+            const string readyLabel = "Orders (ready)";
+            Expect(shown.OfType<MerchantOrders.OrdersCommand>().Single().defaultDesc == Commissions.SellCommand(pawn).defaultDesc, "the ready command lost the sale details");
             Expect(shown.Count(c => SameText(c.defaultLabel, readyLabel)) == 1, $"sell order: with the goods in stock no command reads '{readyLabel}': {string.Join(" | ", shown.Select(c => c.defaultLabel))}");
             Expect(!shown.Any(c => SameText(c.defaultLabel, SellCommandLabel(def, count, price)) || SameText(c.defaultLabel, "LW_Offer_Gizmo".Translate().Resolve())
                 || SameText(c.defaultLabel, "LW_Purchase_Gizmo".Translate().Resolve())), "sell order: one of the three old commands stands beside the orders command");

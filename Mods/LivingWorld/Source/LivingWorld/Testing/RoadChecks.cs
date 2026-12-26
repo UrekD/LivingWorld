@@ -2473,7 +2473,7 @@ namespace LivingWorld.Testing
                             string label = "LW_RoadContract_DoneLabel".Translate(forfeit.payerTownName.Named("A"), forfeit.otherTownName.Named("B")).Resolve();
                             string lost = "LW_RoadContract_DoneLostText".Translate(forfeit.payerTownName.Named("A"), forfeit.otherTownName.Named("B"), forfeit.payerName.Named("PAYER"),
                                 forfeit.amount.Named("SILVER"), player.Name.Named("COLONY")).CapitalizeFirst().Resolve();
-                            Chk(bad, id + "b", Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>().Any(l => l.Label.Resolve() == label && l.Text.Resolve() == lost), "no forfeit letter on the stack");
+                            Chk(bad, id + "b", Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>().Any(l => l.Label.Resolve() == label && l.Text.Resolve().StripTags() == lost.StripTags()), "no forfeit letter on the stack");
                             Chk(bad, id + "b", DeedsWith(c, deedText) == deeds0 + 1 && c.deeds.Any(d => d.text == deedText && d.pawn == p.PawnsListForReading[0]) && !c.deeds.Any(d => d.text == deedText && d.pawn == q.PawnsListForReading[0]),
                                 "the deed did not go to the builder of the necessary link");
                         }

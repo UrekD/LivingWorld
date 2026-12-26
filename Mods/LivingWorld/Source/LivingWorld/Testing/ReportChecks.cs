@@ -100,7 +100,7 @@ internal static class ReportChecks
             expect(text.Contains(label + value + Environment.NewLine), $"the world part does not say {label}{value}");
             expect(!menu.Contains(label), "the main menu's report tells of a world: " + label);
         }
-        expect(text.Contains(Text("LW_Report_Peoples") + ": ") && text.Contains(Text("LW_Report_Cost") + ": "), "the peoples or the cost of the days are missing");
+        expect(text.Contains(Text("LW_Report_Peoples") + ": ") && text.Contains("Simulation time per day in milliseconds, newest last: "), "the people or daily simulation times are missing");
         expect(menu.Contains(Text("LW_Report_NoGame")) && !text.Contains(Text("LW_Report_NoGame")), "the main menu's report does not say that no game is running, or the colony's does");
         bool past = comp.chronicle.entries.Any(e => e.defName == "LW_StoryBegins");
         expect(!past || ReportFile.WorldDays(comp) >= GenDate.DaysPassed + GenDate.DaysPerYear, "the age of the world leaves out its history");
@@ -159,19 +159,23 @@ internal static class ReportChecks
             expect(File.ReadAllText(path).Contains("== " + Text("LW_Report_Errors") + " =="), "a written file is not whole: " + Path.GetFileName(path));
     }
 
-    /// <summary>The button without the folder's window: a message with the file, and on a failure one line in the log and another message.</summary>
+    /// <summary>The button without opening a folder shows the selectable file name. A write failure logs one line and gives a message.</summary>
     private static void Button(string folder, Action<bool, string> expect)
     {
         var live = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
         List<Message> old = live.ToList();
-        int archived = Find.Archive.ArchivablesListForReading.Count, files = Directory.GetFiles(folder).Length;
+        int archived = Find.Archive.ArchivablesListForReading.Count;
+        string[] files = Directory.GetFiles(folder);
+        ReportFile.PathWindow window = null;
         int Failures() => Log.Messages.Where(m => m.text.Contains("the report could not be written")).Sum(m => m.repeats);
         try
         {
             live.Clear();
             ReportFile.WriteAndShow(folder, open: false);
             string[] now = Directory.GetFiles(folder);
-            expect(now.Length == files + 1 && live.Any(m => now.Any(f => m.text.Contains(Path.GetFullPath(f)))), "the button writes no file or does not say where: " + string.Join(" | ", live.Select(m => m.text)));
+            window = Find.WindowStack.WindowOfType<ReportFile.PathWindow>();
+            expect(now.Length == files.Length + 1 && window?.file == Path.GetFullPath(now.Except(files).Single()), "the button did not show the full new file path");
+            expect(!live.Any(m => m.text.Contains(folder)) && !Text("LW_Report_Done").Contains("{FILE}"), "the report path is still in a single-line message");
 
             live.Clear();
             int failures = Failures();
@@ -185,6 +189,7 @@ internal static class ReportChecks
         {
             live.Clear();
             live.AddRange(old);
+            window?.Close(doCloseSound: false);
         }
     }
 

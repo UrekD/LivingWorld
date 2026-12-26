@@ -172,8 +172,16 @@ namespace LivingWorld.Testing
             Expect(letters[0].lookTargets?.PrimaryTarget.Thing is Thing shown && shown == c.grave, "M3 the letter does not point at the grave");
         }
 
+        private static void ExpectNoVisitors(MourningRecord record)
+        {
+            foreach (var field in HarmonyLib.AccessTools.GetDeclaredFields(typeof(MourningRecord)))
+                if (field.GetValue(record) is IEnumerable<Pawn> visitors)
+                    Expect(!visitors.Any(), "a finished visit kept its visitors");
+        }
+
         private static void CheckCompletion()
         {
+            ExpectNoVisitors(MainRecord);
             Expect(MainRecord.effectsDone, "M3 the visit ended without a gift" + Where(MainRecord, MainParty));
             Expect(GiftCount(main) == 1, $"M3 the visit left {GiftCount(main)} stacks of jade instead of one");
             float value = Gifts(main).Sum(t => t.def.BaseMarketValue * t.stackCount);
@@ -429,8 +437,10 @@ namespace LivingWorld.Testing
             Run("M5 grave gone at the visit", MakeCase(), c =>
             {
                 if (!Walk(c, "M5")) return;
+                Advance(1);
                 c.grave.Destroy();
                 Advance(1);
+                ExpectNoVisitors(c.record);
                 Expect(c.record.state == MourningState.Done && !c.record.effectsDone, "M5 the visit went on without its grave" + Where(c.record, c.party));
             });
             Run("M6 switched off", MakeCase(), SwitchedOff);

@@ -31,19 +31,19 @@ Tips:
 
 Merchants also come to your colony to trade. Two settings shape those visits:
 
-- **Orders from visiting merchants**: while trading with a visiting merchant you can order cloth, components or medicine from their town's spare stores. The merchant brings the goods on a later visit, and you pay a premium when they arrive. With the setting off, open orders are called off and any goods already sent go back to the town.
+- **Orders from visiting merchants**: while trading with a visiting merchant you can order cloth, components or medicine from their town's spare stores. The merchant brings the goods on a later visit, and you pay a premium when they arrive. Keep the whole price in unforbidden silver at the colony they visit. With the setting off, open orders are called off and any goods already sent go back to the town.
 - **Arrivals wait out a quarrel**: if a group of the merchant's enemies is on your map when they arrive, they wait nearby for up to a day, or you can send them home from the letter. With it off, they come in at once.
 
 If you requested a caravan or have an open order with its town, the merchants give word when they set out
 on a journey of at least six hours. For other departures, look under **News → Involving you** for the expected
 day and hour of arrival. The game's own letter comes when the caravan arrives.
 
-**One command for orders.** Select a visiting merchant with a name and choose *Orders with …*. The menu sells the goods of an open order, offers goods and orders goods. If one of them cannot be done now, the menu says why. When you can fill an open order at once, the command names the goods.
+**One command for orders.** Select a visiting merchant with a name and choose *Orders with …*. The menu sells the goods of an open order, offers goods and orders goods. If one of them cannot be done now, the menu says why. When you can fill an open order at once, the command reads *Orders (ready)*. Its tooltip names the goods and price.
 
 **Offering goods to a merchant.** Choose *Offer goods…* in that menu to agree on a fixed price for something your colony will make, such as cloth, meals or medicine. The town sets the silver aside.
 
 - The merchant does not take the goods on that visit. Have them ready for a later one, or bring them to the town by caravan once the merchant has left.
-- For the merchant, keep all the goods in one colony on the planet's surface. If you have several colonies, the merchant is sent to one that has them. Rotten goods are not taken, for these deals or for a town's own order.
+- For the merchant, keep all the goods in one colony on the planet's surface. If you have several colonies, the merchant is sent to one that has them. Merchants can take forbidden goods. Rotten goods are not taken, for these deals or for a town's own order.
 - The deal is due in 20 days and lapses 20 days after that. You can only call it off when the merchant comes for the goods. If you do, or do not have them in time, the town thinks a little less of you.
 - In your first 15 days no merchant asks you for goods. You can still offer and order them.
 - Each merchant has one deal at a time. If they have asked you for goods, answer that letter first; until your own deal ends, they bring no order from their town.

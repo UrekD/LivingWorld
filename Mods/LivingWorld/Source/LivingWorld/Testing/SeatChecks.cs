@@ -67,7 +67,19 @@ namespace LivingWorld.Testing
         private static void StripHousesOnLoad()
         {
             if (Scribe.mode != LoadSaveMode.LoadingVars) return;
-            if (Scribe.loader?.curXmlParent?["lw_houses"] is XmlElement list) list.ParentNode.RemoveChild(list);
+            foreach (string key in new[] { "lw_houses", "lw_heirDay", "lw_heirAttempts", "lw_nextHeirIndex" })
+                if (Scribe.loader?.curXmlParent?[key] is XmlElement node) node.ParentNode.RemoveChild(node);
+        }
+
+        // Some fixtures use up several generations without advancing the game clock.
+        internal static void PrepareHeirs(LivingWorldComponent comp)
+        {
+            for (int day = 0; day <= comp.factionStates.Count; day++)
+            {
+                comp.heirDay = int.MinValue;
+                Houses.Reconcile(comp);
+                if (comp.heirAttempts < 2) break;
+            }
         }
 
         private static void Initial()
@@ -81,6 +93,7 @@ namespace LivingWorld.Testing
             Houses.Reconcile(comp);
             int count = comp.lw_houses?.Count ?? -1;
             Houses.Reconcile(comp);
+            Expect(comp.heirAttempts <= 2 && comp.lw_houses.Count(r => r.HeirFigure(comp) != null) <= 2, "more than two heirs on the first day");
             Expect(comp.lw_houses?.Count == count, "reconciliation made a house more than once");
             FactionState fs = comp.factionStates.FirstOrDefault(s =>
                 s?.faction?.leader?.Name is NameTriple { IsValid: true } && !string.IsNullOrEmpty(s.house)
@@ -114,11 +127,11 @@ namespace LivingWorld.Testing
                 return;
             }
             Houses.Reconcile(comp);
-            Expect(comp.housesCatchUpUsed <= 5, "old-save heir catch-up exceeded five houses in one day");
+            Expect(comp.heirAttempts <= 2, "old-save heir catch-up exceeded two attempts in one day");
             int count = comp.lw_houses?.Count ?? -1;
-            int used = comp.housesCatchUpUsed;
+            int used = comp.heirAttempts;
             Houses.Reconcile(comp);
-            Expect(comp.housesCatchUpUsed == used, "old-save heir catch-up ran twice in one day");
+            Expect(comp.heirAttempts == used, "old-save heir catch-up ran twice in one day");
             Expect(comp.lw_houses?.Count == count, "an old save made duplicate houses");
             Expect(comp.lw_houses?.GroupBy(r => r.id).Count() == comp.lw_houses?.Count, "house ids are not unique");
             FactionState fs = comp.ExistingStateFor(comp.FactionById(pageFactionId));
@@ -194,6 +207,7 @@ namespace LivingWorld.Testing
         private static IEnumerable<string> Finish()
         {
             Expect(reloaded, "the reload case did not run");
+            PrepareHeirs(LivingWorldComponent.Instance);
             Case("heir and usurper", SuccessionCases);
             Case("real child", RealChild);
             Case("Empire heir", EmpireKind);
@@ -270,7 +284,7 @@ namespace LivingWorld.Testing
                 fs.faction.def.basicMemberKind = oldKind;
                 if (oldHeir != null) oldHeir.status = FigureStatus.Retired;
                 record.heirId = -1;
-                Houses.Reconcile(comp);
+                PrepareHeirs(comp);
                 made = record.HeirFigure(comp);
                 Expect(made?.pawn?.kindDef == stellarch, "the Empire heir did not keep the ruler's stellarch kind");
                 Expect(made?.pawn?.royalty?.MostSeniorTitle == null, "forbidAnyTitle gave the Empire heir a title");
@@ -398,7 +412,7 @@ namespace LivingWorld.Testing
                 foreach (FactionState fs in comp.factionStates.Where(x => !x.faction.IsPlayer).ToList())
                 {
                     if (realDeaths >= 12) break;
-                    Houses.Reconcile(comp);
+                    PrepareHeirs(comp);
                     if (!CanStage(fs)) continue;
                     if (round == 0) peoples++;
                     switch ((realDeaths + round) % 4)
@@ -633,7 +647,7 @@ namespace LivingWorld.Testing
                 if (!Find.WorldPawns.Contains(child)) Find.WorldPawns.PassToWorld(child);
                 if (oldHeir != null) oldHeir.status = FigureStatus.Retired;
                 record.heirId = -1;
-                Houses.Reconcile(comp);
+                PrepareHeirs(comp);
                 Figure made = record.HeirFigure(comp);
                 Expect(made?.Alive == true && made.pawn != child, "the ruler's real child was adopted as the heir");
             }
@@ -909,7 +923,10 @@ namespace LivingWorld.Testing
                 failingFaction = bad.faction;
                 failureHook = new Harmony("urekd.livingworld.test.seats.failure");
                 failureHook.Patch(generate, prefix: new HarmonyMethod(typeof(SeatChecks), nameof(ThrowForFailingPeople)));
+                comp.heirDay = int.MinValue;
+                comp.nextHeirIndex = comp.factionStates.IndexOf(bad);
                 Houses.Reconcile(comp);
+                Expect(comp.heirAttempts == 2, "the failed pawn generation did not cost an attempt");
                 Expect(badRecord.HeirFigure(comp) == null, "the faulty people unexpectedly made an heir");
                 Expect(goodRecord.HeirFigure(comp)?.Alive == true, "one faulty people stopped the next people");
             }

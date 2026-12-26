@@ -100,7 +100,7 @@ public static partial class UiTour
         return line;
     }
 
-    /// <summary>The same merchant with an open order for those goods, selected: the orders command names them and its menu is open, the sale on
+    /// <summary>The same merchant with an open order for those goods, selected: the orders command says the sale is ready and its menu is open, the sale on
     /// top; nothing is chosen.</summary>
     private static void SellNowMerchant()
     {

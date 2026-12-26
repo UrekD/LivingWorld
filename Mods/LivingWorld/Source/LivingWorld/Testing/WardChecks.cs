@@ -165,7 +165,7 @@ namespace LivingWorld.Testing
         /// <summary>A people with a ruling house, a seat and an heir at home.</summary>
         private static FactionState People(int towns = 1, bool friendly = false)
         {
-            Houses.Reconcile(Comp);
+            SeatChecks.PrepareHeirs(Comp);
             return Comp.factionStates.Where(s => s.faction is { defeated: false, IsPlayer: false, leader: not null } && !s.pendingNewHouse
                     && Houses.For(s) is { } r && Houses.SeatTown(Comp, r) != null && Houses.HeirAlive(Comp, r) && r.HeirFigure(Comp).Available
                     && (!friendly || s.faction.HasGoodwill && !s.faction.def.permanentEnemy)
@@ -187,7 +187,7 @@ namespace LivingWorld.Testing
         /// <summary>A people whose house may ask, at peace with the colony for the case.</summary>
         private static FactionState Asker(ICollection<int> except = null)
         {
-            Houses.Reconcile(Comp);
+            SeatChecks.PrepareHeirs(Comp);
             foreach (FactionState fs in Comp.factionStates.OrderBy(s => used.Contains(s.factionId) ? 1 : 0).ToList())
             {
                 if (fs.faction is not { defeated: false, IsPlayer: false, leader: not null } || except?.Contains(fs.factionId) == true || Houses.For(fs) is not { } house) continue;
@@ -803,8 +803,9 @@ namespace LivingWorld.Testing
             int goodwill = fs.faction.PlayerGoodwill;
             WardRecord w = Wards.Ask(Comp, Houses.For(fs));
             Expect(LetterOf(w) != null && Comp.lw_ward.Contains(w), "no letter, or no record of the offer");
-            string text = LetterOf(w)?.Text.Resolve() ?? "";
-            Expect(text.Contains("by your own hand") && text.Contains("not blamed on you"), "the offer does not say what his death would mean: " + text);
+            string text = (LetterOf(w)?.Text.Resolve() ?? "").StripTags();
+            Expect(text.Contains("3 days") && text.Contains("one of your colonists for 15 days") && text.Contains("sooner"), "the offer omits the terms of the stay: " + text);
+            Expect(text.Contains("starve in captivity") && text.Contains("50 goodwill") && text.Contains("no blame"), "the offer omits the consequences of a death: " + text);
             Expect(!text.Contains("{") && text.Contains(w.pawn.Name.ToStringFull) && text.Contains(w.house), "the offer does not name the heir and the house: " + text);
             Wards.DailyStep(Comp);
             Expect(Comp.lw_ward.Contains(w) && LetterOf(w) != null, "the offer was gone before its time");
@@ -844,6 +845,12 @@ namespace LivingWorld.Testing
             Expect(told.Contains(Text("LW_Ward_Arrived", w, p.originName)), "his arrival was not told: " + string.Join(" | ", told));
             Expect(!p.Destroyed && p.phase == PartyPhase.Returning && !p.Passengers.Any(), "the riders who brought him did not turn home");
             StillHeir(w, "after his arrival");
+            var comp = Comp;
+            HouseRecord house = Houses.For(fs);
+            bool matches = Wards.IsHeirOf(comp, w.pawn, house);
+            long before = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) matches &= Wards.IsHeirOf(comp, w.pawn, house);
+            Expect(matches && System.GC.GetAllocatedBytesForCurrentThread() == before, "the ward lookup missed the heir or allocated on repeated reads");
             string pane = w.pawn.GetInspectString(), guest = Text("LW_Ward_Pawn", w, Houses.SeatTown(Comp, Houses.For(fs)).Label);
             Expect(pane.Contains(guest), $"his pane lacks \"{guest}\": {pane}");
             Expect(w.pawn.GetGizmos().OfType<Command_Action>().Count(c => c.defaultLabel == "LW_Ward_Send".Translate(w.pawn.LabelShort.Named("HEIR")).Resolve()) == 1, "no command to send him home");
@@ -910,6 +917,14 @@ namespace LivingWorld.Testing
             Arrive(PartyOf(w));
             int goodwill = fs.faction.PlayerGoodwill;
             float grudge = Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
+            ((Command_Action)Wards.Button(w.pawn)).action();
+            var confirm = Find.WindowStack.WindowOfType<Dialog_MessageBox>();
+            try
+            {
+                string text = confirm.text.Resolve();
+                Expect(text.Contains("wear and carry") && text.Contains("no gift"), "the early return omits the equipment or gift: " + text);
+            }
+            finally { confirm?.Close(doCloseSound: false); }
             Wards.SendHome(w);
             WorldParty p = PartyOf(w);
             Expect(w.state == WardState.GoingHome && p?.phase == PartyPhase.Returning && p.Tile == Home.Tile && p.Passengers.Contains(w.pawn), $"he did not set out for home ({w.state})");

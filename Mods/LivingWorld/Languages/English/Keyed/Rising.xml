@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Rising_Option>Back the rising of {TOWN} ({SILVER} silver)</LW_Rising_Option>
-  <LW_Rising_Line>{TOWN} rises against {OCCUPIER} the day its unrest reaches {LINE} (now {NOW}).</LW_Rising_Line>
-  <LW_Rising_Preview>{TOWN} rises against {OCCUPIER} the day its unrest reaches {LINE} (now {NOW}): in about {DAYS} with your silver, as things stand today. If it has not risen {LIMIT} after your envoy arrives, the silver is gone. {OUTCOME} {FOUNDERS} will remember it: goodwill {GAIN}.</LW_Rising_Preview>
-  <LW_Rising_Loss>{OCCUPIER} will learn who paid. Goodwill changes by {LOSS}.</LW_Rising_Loss>
+  <LW_Rising_Line>{TOWN} may rise against {OCCUPIER} at {LINE} unrest (now {NOW}).</LW_Rising_Line>
+  <LW_Rising_Preview>With your silver, {TOWN} may rise against {OCCUPIER} at {LINE} unrest (now {NOW}), in about {DAYS}. Closed gates can delay it. If the town has not risen within {LIMIT} of delivery, the silver is lost. If it rises, the occupiers bear a grudge and goodwill with {FOUNDERS} changes by {GAIN}. {OUTCOME}</LW_Rising_Preview>
+  <LW_Rising_Loss>If the town rises, goodwill with {OCCUPIER} changes by {LOSS}.</LW_Rising_Loss>
   <LW_Rising_Fall>If the rising succeeds, {OCCUPIER} will lose their last settlement and fall.</LW_Rising_Fall>
-  <LW_Rising_Sure>They will take the silver.</LW_Rising_Sure>
+  <LW_Rising_Sure>They will decide on arrival. If they refuse, the silver comes back.</LW_Rising_Sure>
   <LW_Rising_NoHope>{TOWN} is too calm to rise. Silver would change nothing.</LW_Rising_NoHope>
   <LW_Rising_Already>Your silver is already at work in {TOWN}.</LW_Rising_Already>
   <LW_Rising_PaidLabel>Rising backed: {0}</LW_Rising_PaidLabel>
-  <LW_Rising_PaidText>At {HOST}, {FOUNDERS} took your {SILVER} silver. {TOWN} rises against {OCCUPIER} the day its unrest reaches {LINE} (now {NOW}): in about {DAYS}, as things stand today. If it has not risen within {LIMIT}, the silver is gone.</LW_Rising_PaidText>
+  <LW_Rising_PaidText>At {HOST}, {FOUNDERS} took your {SILVER} silver. {TOWN} may rise against {OCCUPIER} at {LINE} unrest (now {NOW}), in about {DAYS}. Closed gates can delay it. If it has not risen within {LIMIT}, the silver is lost.</LW_Rising_PaidText>
   <LW_Rising_MootLabel>No rising to back: {0}</LW_Rising_MootLabel>
-  <LW_Rising_MootText>By the time your envoy reached {TOWN}, your silver could no longer raise the town you had named to {FACTION}. The {SILVER} silver comes home.</LW_Rising_MootText>
+  <LW_Rising_MootText>At {TOWN}, {FACTION} could no longer back the rising in {TARGET}. Your envoy is bringing back {SILVER} silver.</LW_Rising_MootText>
+  <LW_Rising_MootGone>At {TOWN}, {FACTION} could no longer back the rising. Your envoy is bringing back {SILVER} silver.</LW_Rising_MootGone>
   <LW_Envoy_Mission_PlayerBackRising>Carrying silver to {0} to back a rising against {1}.</LW_Envoy_Mission_PlayerBackRising>
   <LW_Dipl_MissionShort_PlayerBackRising>silver for a rising</LW_Dipl_MissionShort_PlayerBackRising>
   <LW_Grudge_BackedRising>paid for the rising of {0}</LW_Grudge_BackedRising>

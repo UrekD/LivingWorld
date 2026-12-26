@@ -114,6 +114,8 @@ internal static class SilentTownChecks
         s.sickSince -= 3 * GenDate.TicksPerDay - 1;
         Check(!Sickness.Shut(s), "early closure");
         s.sickSince--;
+        string notice = Sickness.ShutText(s).Resolve();
+        Check(notice.Contains(CountLabel.Days(Tuning.T.sickDays - 3)) && notice.Contains("can save a life"), "closure letter: " + notice);
         Check(Sickness.Shut(s) && !Trade.FindDeal(World, s, out _, out _, out _)
             && Bridge.PickSource(town.Faction, town.Tile, false, float.MaxValue, t => t == s) == null, "party left shut gates");
         CompSettlementLife other = World.activeSettlements.First(t => t != s && !town.Faction.HostileTo(t.Settlement.Faction));
@@ -176,8 +178,20 @@ internal static class SilentTownChecks
             try
             {
                 Tradeable Row(ThingDef def) => TradeSession.deal.AllTradeables.First(t => t.ThingDef == def);
-                Check(!Row(ThingDefOf.Steel).TraderWillTrade && Row(medicine).TraderWillTrade && Row(ThingDefOf.MealSurvivalPack).TraderWillTrade,
-                    $"gate rows, gift {gift}");
+                TradeListOrigin.Prefix(out var prior);
+                try
+                {
+                    Check(!Row(ThingDefOf.Steel).TraderWillTrade && Row(medicine).TraderWillTrade && Row(ThingDefOf.MealSurvivalPack).TraderWillTrade,
+                        $"gate rows, gift {gift}");
+                    MarketTrade.TestOrigins.Add(town, null);
+                    try
+                    {
+                        Check(!Row(ThingDefOf.Steel).TraderWillTrade && MarketTrade.CurrentOrigin() == null, "row and execution lookup scopes");
+                    }
+                    finally { MarketTrade.TestOrigins.Remove(town); }
+                }
+                finally { TradeListOrigin.Finalizer(prior); }
+                Check(TradeListOrigin.ForRow() == s, "trade origin after the draw");
                 float before = s.sickAid;
                 float food = s.Stock(LWDefOf.LW_Food);
                 Row(ThingDefOf.MealSurvivalPack).ForceToDestination(1);
@@ -189,7 +203,7 @@ internal static class SilentTownChecks
                 s.stock[med.index] = 0f;
                 s.sickToll = (before + value / 40f) / 2f;
                 TradeSession.deal.UpdateCurrencyCount();
-                Check(value > 0 && Sickness.Tooltip(s, medicine) != null && TradeSession.deal.TryExecute(out _) && Near(s.sickAid - before, value / 40f),
+                Check(value > 0 && Sickness.Tooltip(s, medicine)?.Contains("at market") == true && TradeSession.deal.TryExecute(out _) && Near(s.sickAid - before, value / 40f),
                     $"medicine through gate, gift {gift}");
                 Check(Near(s.Stock(med), 0f), "reserved medicine on the market");
                 s.sickToll = toll;
@@ -262,6 +276,7 @@ internal static class SilentTownChecks
                 p.holdState = ArrivalHold.None;
                 PlagueTravel.Depart(p, s);
                 Check(PlagueTravel.Screen(p, map, prompt: false) == ArrivalGate.Wait && PlagueTravel.Door(p).Contains(town.Label), "door");
+                Check(PlagueTravel.Door(p, prompt: true).Contains("Closing this window") && !PlagueTravel.Door(p).Contains("Closing this window"), "closing warning outside the question");
                 PlagueTravel.Decide(p, admit);
                 Check(ArrivalHolds.Gate(p) == (admit ? ArrivalGate.Enter : ArrivalGate.SentHome)
                     && PlagueTravel.Marked(p) == admit, $"door decision {admit}");

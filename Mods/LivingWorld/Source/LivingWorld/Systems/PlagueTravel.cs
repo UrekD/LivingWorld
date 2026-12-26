@@ -36,8 +36,9 @@ internal static class PlagueTravel
         Sickness.Begin(town, share * 0.5f, imported: true);
     }
 
-    internal static string Door(WorldParty p) =>
-        "LW_Sick_Door".Translate(p.Label.Named("GROUP"), (p.originName ?? "?").Named("TOWN")).Resolve();
+    internal static string Door(WorldParty p, bool prompt = false) =>
+        "LW_Sick_Door".Translate(p.Label.Named("GROUP"), (p.originName ?? "?").Named("TOWN")).Resolve()
+        + (prompt ? " " + "LW_Sick_Close".Translate().Resolve() : "");
 
     internal static void Decide(WorldParty p, bool admit)
     {
@@ -49,7 +50,7 @@ internal static class PlagueTravel
     internal static void Ask(WorldParty p)
     {
         void Refuse() => Decide(p, false);
-        Find.WindowStack.Add(new Dialog_MessageBox(Door(p), "LW_Arrival_SendHome".Translate(), Refuse,
+        Find.WindowStack.Add(new Dialog_MessageBox(Door(p, prompt: true), "LW_Arrival_SendHome".Translate(), Refuse,
             "LW_Sick_Admit".Translate(), () => Decide(p, true), cancelAction: Refuse));
     }
 

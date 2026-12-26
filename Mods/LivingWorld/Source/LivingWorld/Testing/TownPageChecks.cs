@@ -385,6 +385,10 @@ internal static class TownPageChecks
         Expect(page.FindIndex(s => s.lines.Any(l => l.text.Contains("TOOK."))) < page.FindIndex(s => s.lines.Any(l => l.text.Contains("Mara Voss"))), "the figures come before the story");
         foreach (string status in Enum.GetNames(typeof(FigureStatus)).Where(s => s != nameof(FigureStatus.Active)))
             Expect(("LW_TownStory_Now_" + status).CanTranslate(), "no words for the status " + status);
+        trader.status = FigureStatus.Retired;
+        Expect(Section(Page(), "LW_TownStory_Head_People").Single().Contains("No longer in that role"), "retirement assumes old age");
+        trader.status = FigureStatus.Gone;
+        Expect(Section(Page(), "LW_TownStory_Head_People").Single().Contains("Whereabouts unknown"), "a missing person is described as taken away");
         foreach (string kind in TownTale.CountWords)
             Expect(("LW_TownStory_Times_" + kind).CanTranslate(), "no words to count " + kind);
     }

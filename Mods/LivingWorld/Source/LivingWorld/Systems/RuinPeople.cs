@@ -163,18 +163,28 @@ namespace LivingWorld
         /// <summary>One ruin of four, always the same ones.</summary>
         internal static bool Inhabited(int ruinId) => (Gen.HashCombineInt(ruinId, 0x53515541) & int.MaxValue) % 4 == 0;
 
+        private static bool OutlawsAllowed(int ruinId) => TestOutlaws ?? (Inhabited(ruinId) && Find.Storyteller.difficulty.allowBigThreats);
+
+        private static bool Fighter(Pawn p) => p.IsFreeColonist && !p.Downed && p.ageTracker.Adult && !p.WorkTagIsDisabled(WorkTags.Violent);
+
+        private static IEnumerable<Faction> Bands(Faction owner) => Find.FactionManager.AllFactionsListForReading.Where(f =>
+            f != owner && !f.defeated && !f.temporary && Camps.QualifiesDef(f.def) && f.HostileTo(Faction.OfPlayer) && PoorKinds(f).Count > 0);
+
+        // A reachable house can only be checked once the map exists.
+        internal static bool MayDefend(DestroyedSettlement ruin, Caravan caravan) =>
+            OutlawsAllowed(ruin.ID) && caravan.PawnsListForReading.Any(Fighter) && Bands(ruin.Faction).Any();
+
         /// <summary>Outlaws in one of the houses, before the caravan walks in: they defend it and never come out to hunt. Returns their faction, or null when nobody lives there.</summary>
         internal static Faction Settle(Map map, int ruinId, Caravan caravan)
         {
-            if (!(TestOutlaws ?? (Inhabited(ruinId) && Find.Storyteller.difficulty.allowBigThreats))) return null;
+            if (!OutlawsAllowed(ruinId)) return null;
             var made = new List<Pawn>();
             try
             {
                 TraverseParms way = TraverseParms.For(TraverseMode.PassDoors);
                 List<IntVec3> cells = RuinMapGeneration.HouseCells?.Where(c => c.Standable(map) && map.reachability.CanReachMapEdge(c, way)).ToList();
                 if (cells.NullOrEmpty()) return null;
-                if (!Find.FactionManager.AllFactionsListForReading.Where(f => f != map.ParentFaction && !f.defeated && !f.temporary && Camps.QualifiesDef(f.def)
-                        && f.HostileTo(Faction.OfPlayer) && PoorKinds(f).Count > 0).TryRandomElement(out Faction outlaws)) return null;
+                if (!Bands(map.ParentFaction).TryRandomElement(out Faction outlaws)) return null;
                 // Under a roof if there is one, and out of gunshot from where the caravan comes in.
                 IntVec3 home = cells.RandomElementByWeight(c => (c.Roofed(map) ? 10f : 1f) * (c.DistanceToEdge(map) >= 45 ? 10f : 1f));
                 foreach (PawnKindDef kind in Draw(outlaws, caravan))
@@ -205,7 +215,7 @@ namespace LivingWorld
         private static List<PawnKindDef> Draw(Faction outlaws, Caravan caravan)
         {
             var drawn = new List<PawnKindDef>();
-            int fighters = caravan.PawnsListForReading.Count(p => p.IsFreeColonist && !p.Downed && p.ageTracker.Adult && !p.WorkTagIsDisabled(WorkTags.Violent));
+            int fighters = caravan.PawnsListForReading.Count(Fighter);
             if (fighters == 0) return drawn;
             List<PawnKindDef> kinds = PoorKinds(outlaws);
             float left = ShareOfPoints * StorytellerUtility.DefaultThreatPointsNow(caravan);

@@ -25,8 +25,10 @@ namespace LivingWorld
             Scribe_Values.Look(ref thingDefName, "thing");
             Scribe_Values.Look(ref count, "count", 0);
             Scribe_Values.Look(ref commodityIndex, "commodity", -1);
-            Scribe_Collections.Look(ref thingIds, "things", LookMode.Value);
-            Scribe_Collections.Look(ref quantities, "quantities", LookMode.Value);
+            if (thingIds != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref thingIds, "things", LookMode.Value);
+            if (quantities != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref quantities, "quantities", LookMode.Value);
             Scribe_Values.Look(ref taken, "taken", 0);
         }
     }
@@ -140,7 +142,8 @@ namespace LivingWorld
                 yield break;
             }
             if (!CanOffer(caravan, ruin)) yield break;
-            FloatMenuOption option = new FloatMenuOption("LW_Ruin_Explore".Translate().Resolve(), () =>
+            bool risk = RuinPeople.MayDefend(ruin, caravan) && FindLegend(LivingWorldComponent.Instance, ruin, existing?.legendId ?? -1)?.Silent != true;
+            FloatMenuOption option = new FloatMenuOption((risk ? "LW_Ruin_Defended" : "LW_Ruin_Explore").Translate().Resolve(), () =>
             {
                 RuinExpedition record = Begin(caravan, ruin);
                 if (record == null) return;
@@ -575,6 +578,7 @@ namespace LivingWorld
                     RuinMapGeneration.ForgetFinds(record);
                 }
             comp.lw_ruinExpeditions.RemoveAll(r => r != null && r.ruinId == ruin.ID);
+            comp.ruinInspection = null;
         }
 
         internal static void DailyStep(LivingWorldComponent comp)
@@ -594,6 +598,7 @@ namespace LivingWorld
                     StopOutbound(record);
                     RuinMapGeneration.ForgetFinds(record);
                     comp.lw_ruinExpeditions.RemoveAt(i);
+                    comp.ruinInspection = null;
                     continue;
                 }
                 // Only a journey needs a destination check. A neighbouring settlement
@@ -698,13 +703,27 @@ namespace LivingWorld
             return null;
         }
 
+        internal readonly record struct SiteKey(DestroyedSettlement Site, int Id, PlanetTile Tile, Faction Owner,
+            List<RuinExpedition> Records, int RecordsCount, List<LegendRecord> Legends, int LegendCount, int NextLegend,
+            ChronicleLog Log, int Revision, int Entries);
+
+        internal sealed record Inspection(SiteKey Key, RuinExpedition Record, int Binding, LegendRecord Legend);
+
         /// <summary>The town's name a legend kept for this ruin, else null; a read, no random.</summary>
         internal static string KnownPlace(LivingWorldComponent comp, DestroyedSettlement ruin)
         {
-            if (ruin == null) return null;
-            RuinExpedition record = FindRecord(comp, ruin.ID);
-            LegendRecord legend = FindLegend(comp, ruin, record?.legendId ?? -1);
-            return legend == null || legend.place.NullOrEmpty() ? null : legend.place;
+            if (comp == null || ruin == null) return null;
+            Inspection cached = comp.ruinInspection;
+            ChronicleLog log = comp.chronicle;
+            var key = new SiteKey(ruin, ruin.ID, ruin.Tile, ruin.Faction, comp.lw_ruinExpeditions, comp.lw_ruinExpeditions?.Count ?? 0,
+                comp.legends, comp.legends?.Count ?? 0, comp.nextLegendId, log, log?.Revision ?? 0, log?.Count ?? 0);
+            if (cached == null || cached.Key != key || cached.Binding != (cached.Record?.legendId ?? -1))
+            {
+                RuinExpedition record = FindRecord(comp, ruin.ID);
+                int binding = record?.legendId ?? -1;
+                comp.ruinInspection = cached = new Inspection(key, record, binding, FindLegend(comp, ruin, binding));
+            }
+            return cached.Legend?.place.NullOrEmpty() == false ? cached.Legend.place : null;
         }
     }
 

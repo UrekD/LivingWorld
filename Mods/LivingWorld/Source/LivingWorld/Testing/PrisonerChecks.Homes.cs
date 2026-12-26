@@ -69,7 +69,11 @@ public static partial class PrisonerChecks
             var plague = new ChronicleEntry { id = 1, defName = "LW_Plague", text = "PLAGUE.", ticksAbs = SimClock.TicksAbs - 14 * GenDate.TicksPerDay, tile = town.Tile, worldObjectId = town.ID };
             comp.chronicle.entries.Add(plague);
             Shows(from + " · " + "LW_Inspect_Home_Plague".Translate().Resolve(), "a plague two weeks ago");
+            int searches = comp.chronicle.PlagueSearches;
+            HomeExpect(!comp.chronicle.RecentPlague(town.ID, SimClock.TicksAbs + 2 * GenDate.TicksPerDay)
+                && searches == comp.chronicle.PlagueSearches, "plague expiry required a second news search");
             plague.ticksAbs -= 2 * GenDate.TicksPerDay;
+            comp.chronicle.Revision++;
             Shows(from, "a plague of 16 days ago");
             comp.chronicle.entries.Clear();
             life.hookedTold = DrugStage.Epidemic;
@@ -79,7 +83,16 @@ public static partial class PrisonerChecks
             root.factionId = other.loadID;
             Shows(FromLine(town.Label, other) + " · " + "LW_Inspect_Home_Held".Translate(owner.Name).Resolve(), "a town others hold now");
             (root.factionId, root.settlementId) = (owner.loadID, int.MaxValue);
-            Shows(FromLine("Ashford", owner) + " · " + "LW_Inspect_Home_Fallen".Translate().Resolve(), "a town that is gone");
+            string fallen = FromLine("Ashford", owner) + " · " + "LW_Inspect_Home_Fallen".Translate().Resolve();
+            Shows(fallen, "a town that is gone");
+            int builds = LivingWorldComponent.ObjectIndexBuilds, tick = Find.TickManager.TicksGame;
+            try
+            {
+                Find.TickManager.DebugSetTicksGame(tick + 1);
+                Shows(fallen, "a fallen town on the next tick");
+                HomeExpect(builds == LivingWorldComponent.ObjectIndexBuilds, "a fallen town rebuilt the object index");
+            }
+            finally { Find.TickManager.DebugSetTicksGame(tick); }
         }
         finally
         {
@@ -133,6 +146,12 @@ public static partial class PrisonerChecks
         try
         {
             Tells(HomeStory.War, "a band that marches on the town");
+            int scans = comp.DestinationScans;
+            Tells(HomeStory.War, "a second look at the march");
+            HomeExpect(scans == comp.DestinationScans, "inspecting the same march searched every party again");
+            band.Retarget(from);
+            Tells(HomeStory.PeopleAtWar, "the march changed direction");
+            band.Retarget(town);
             band.siegeUntilTick = Find.TickManager.TicksGame + GenDate.TicksPerDay;
             Tells(HomeStory.War, "a siege of the town");
             band.siegeUntilTick = -1;

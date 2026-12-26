@@ -65,7 +65,7 @@ namespace LivingWorld
             if (FactionState.Since(SimClock.Now, life.lastFightTicks) <= GenDate.TicksPerDay * 15) return true;
             Settlement town = life.Settlement;
             int now = Find.TickManager.TicksGame;
-            foreach (WorldParty band in WorldParty.All)
+            foreach (WorldParty band in LivingWorldComponent.Instance?.PartiesFor(town.ID, now) ?? WorldParty.All)
                 if (band.destinationId == town.ID && Sieges.StateOf(band, now) != SiegeState.None && band.Faction?.HostileTo(town.Faction) == true) return true;
             return false;
         }

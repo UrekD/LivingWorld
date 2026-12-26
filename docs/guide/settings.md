@@ -27,8 +27,8 @@ The big list of checkboxes, and one slider. Everything here starts ticked except
   simulation leans on this one: with it off, towns stand still where they are, and the trade, prosperity and
   shortage world overlays become unavailable (the menu says they need the economy simulation).
 - **Sickness in towns** — On by default with settlement economies. Plague lasts 18 days. Hunger and a shortage of medicine each double the daily toll. Switching it off ends current outbreaks and restores instant plagues.
-  After three days only food and medicine pass the gates. Every 40 silver of medicine sold or given in the trade window saves a life. Save a third of those at risk for 12 goodwill.
-  A group that left before the gates shut can take plague one town farther. Let them in and your colonists risk catching it after 12 hours. Send them home to avoid it.
+  After three days only food and medicine pass the gates. Medicine worth 40 silver at market can save a life. Plague patients get medicine before anyone with an addiction. Save a third of those at risk for 12 goodwill.
+  A group that left before the gates shut can take plague one town farther. Let them in and your colonists risk catching it after 12 hours. Closing the question sends them home. They leave after a day without an answer.
   With conquest on, a town that loses more than half its people falls silent. Capitals, last towns, towns with a map and towns protected by a quest survive. A caravan can explore the ruin once.
 - **Faction diplomacy** — Factions form alliances, declare war and make peace with each other.
 - **Warfare between factions** — Factions at war send war bands against each other's settlements.
@@ -216,7 +216,7 @@ Robbery reports and dated road history start off. You can turn them on later to 
   their town in the last 30 days. Breaking a siege, returning the dead, freeing a prisoner, filling a plea
   and building a road for the town all count. Inspect a visitor to read the account. The town gives thanks
   once per deed. The first colonist thanked in conversation gets a mood boost and likes the visitor more
-  for five days. Turning this off also stops those conversations.
+  for five days. Turning this off stops new thanks and the mood and opinion boosts they give.
 
 ## Diagnostics
 
@@ -234,7 +234,7 @@ For reporting problems to the mod author. Neither costs anything noticeable in p
 
 The button **Write a report** below them writes one text file for a bug report: the versions of the mod and the game, your
 mod package IDs, changed settings, world counts and recognized error types and methods. It leaves out paths, your user name
-and the names of saves, colonies and people. Windows opens the folder. Linux and macOS show its path. Nothing is sent.
+and the names of saves, colonies and people. Windows opens the folder. On Linux and macOS, or if opening the folder fails, a window shows the full file path. You can select and copy it. Nothing is sent.
 
 ## Looking after a save
 

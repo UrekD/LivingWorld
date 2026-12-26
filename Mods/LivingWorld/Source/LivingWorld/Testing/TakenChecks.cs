@@ -171,6 +171,7 @@ namespace LivingWorld.Testing
         private static void WalkOff(Pawn carrier, Pawn victim)
         {
             victim.DeSpawn();
+            carrier.carryTracker.DestroyCarriedThing(); // a raider can hold a dose they are about to take
             if (!carrier.carryTracker.innerContainer.TryAdd(victim)) throw new InvalidOperationException($"the carrier did not take the victim up: hands {carrier.carryTracker.CarriedThing}, spawned {carrier.Spawned}, dead {carrier.Dead}, victim held by {victim.ParentHolder}, spawned {victim.Spawned}, dead {victim.Dead}");
             carrier.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
             if (carrier.Faction?.kidnapped.KidnappedPawnsListForReading.Contains(victim) != true) throw new InvalidOperationException("the game did not count it as a kidnapping: the case proves nothing");
@@ -433,6 +434,7 @@ namespace LivingWorld.Testing
                     Expect(r != null && Taken.Of(r.pawn) == r && r.townId == next.ID && r.townName == next.Label && r.tile == next.Tile && Kept(r.pawn, foe), $"held in {r?.townName ?? "no town"}, not in {next.Label}, or the game lost them");
                 Expect(asked.price == price && asked.end == end && asked.sinceTick == since && LetterOf(asked.pawn) == letter, "price, days or letter did not stay as they were");
                 Expect(letter.Text.Resolve().Contains(next.Label) && !letter.Text.Resolve().Contains(town.Label) && letter.Text.Resolve().Contains(price.ToString()), "the letter still names the fallen town: " + letter.Text.Resolve());
+                Expect(Rows(asked.pawn).Single().what.Contains("taken on " + Camps.DateOf(since)), "relocation left the capture date attached to the new town");
                 Expect(Rows(asked.pawn).Single().target.WorldObject == next && Taken.Stamp() != stamp, "the open matter does not lead to the new town");
                 Expect(Messages(() => { Look(); Look(); }).Count == 0, "told a second time");
                 asked.townId = int.MaxValue - 5; // burned down: nothing stands there any more
@@ -756,6 +758,14 @@ namespace LivingWorld.Testing
 
         private static ChoiceLetter_TakenRansom LetterOf(Pawn p) => Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_TakenRansom>().SingleOrDefault(l => l.captive == p);
 
+        private static string ReadOffer(ChoiceLetter_TakenRansom letter)
+        {
+            letter.OpenLetter();
+            var window = Find.WindowStack.WindowOfType<Dialog_NodeTreeWithFactionInfo>();
+            try { return ((DiaNode)AccessTools.Field(typeof(Dialog_NodeTree), "curNode").GetValue(window)).text.Resolve(); }
+            finally { window?.Close(doCloseSound: false); }
+        }
+
         private static DiaOption Option(ChoiceLetter letter, string label) =>
             letter.Choices.FirstOrDefault(o => (string)AccessTools.Field(typeof(DiaOption), "text").GetValue(o) == label) ?? throw new InvalidOperationException($"the letter has no choice \"{label}\"");
 
@@ -812,6 +822,10 @@ namespace LivingWorld.Testing
             p.health.AddHediff(HediffDefOf.Carcinoma, p.health.hediffSet.GetNotMissingParts().First(b => b.def == BodyPartDefOf.Heart));
             Day();
             Expect(LetterOf(p) == letter && r.price == price && r.end == end, "a day later there is another letter, price or term");
+            r.end -= DayTicks;
+            string opened = ReadOffer(letter);
+            Expect(opened.Contains(OpenMatters.Left(41 * DayTicks)) && opened.Contains("first home") && opened.Contains("pay in full"), "price and payment terms on opening: " + opened);
+            r.end = end;
             Option(letter, "LW_Taken_Later".Translate().Resolve()).action();
             Expect(LetterOf(p) == null && Rows(p).Count == 1 && Rows(p)[0].act != null, "with \"Not now\" the letter stays, or the offer is gone");
         }
@@ -1008,6 +1022,8 @@ namespace LivingWorld.Testing
                     List<string> told = Messages(() => { Look(); Day(); Day(); });
                     Expect(told.Count == 0 && r.told == TakenTold.Price && early.told == TakenTold.Nothing && Kept(p, foe), $"without a home the days went on ({r.told}, {early.told}): " + string.Join(" | ", told));
                     Matter row = Rows(p).Single();
+                    string text = ReadOffer(LetterOf(p));
+                    Expect(text.Contains(OpenMatters.Left(end - now)) && text.Contains("days stand still"), "the letter kept counting without a home: " + text);
                     Expect(row.dueTick == end + 50 * DayTicks && row.due == "LW_Taken_MatterPriceNoHome".Translate(r.price, OpenMatters.Left(end - now)).Resolve(), "the open matter does not say that the days stand still: " + row.due);
                 });
                 Day();
@@ -1129,9 +1145,19 @@ namespace LivingWorld.Testing
             Day();
             ChoiceLetter_TakenRansom word = LetterOf(p); // one letter: the first offer is gone
             Day();
-            Expect(word != null && word != price && LetterOf(p) == word && word.Text.Resolve() == last, "the last word is not told by one letter in place of the first: " + word?.Text.Resolve());
+            Expect(word != null && word != price && LetterOf(p) == word && word.Text.Resolve().StripTags() == last.StripTags(), "the last word is not told by one letter in place of the first: " + word?.Text.Resolve());
             Expect(Option(word, "LW_Taken_Pay".Translate(r.price).Resolve()) != null, "the last word does not offer to pay");
             Expect(r.told == TakenTold.LastWord && r.end == Find.TickManager.TicksGame + 15 * DayTicks && Kept(p, foe), $"after the last word there are not 15 days left ({r.told}, {r.end})");
+            r.end -= 10 * DayTicks;
+            Expect(ReadOffer(word).Contains(OpenMatters.Left(5 * DayTicks)), "the last word kept the original term");
+            CompSettlementLife life = town.GetComponent<CompSettlementLife>();
+            var prior = (life.sickKind, life.sickSince);
+            try
+            {
+                (life.sickKind, life.sickSince) = (SickKind.Plague, SimClock.Now - 3 * DayTicks);
+                Expect(ReadOffer(word).Contains("days stand still") && word.Choices.Count() == 1, "the last word does not explain the closed gates");
+            }
+            finally { (life.sickKind, life.sickSince) = prior; }
             r.end = Find.TickManager.TicksGame + 1;
             Day();
             Expect(Kept(p, foe), "the captive stayed a tick early");

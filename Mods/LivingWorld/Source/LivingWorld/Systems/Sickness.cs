@@ -41,10 +41,15 @@ internal static class Sickness
         Settlement town = s.Settlement;
         if (!Warn(town)) return;
         Find.LetterStack.ReceiveLetter("LW_Sick_ShutLabel".Translate(town.Label.Named("TOWN")),
-            "LW_Sick_ShutText".Translate(town.Label.Named("TOWN"), town.Faction.NameColored.Named("FACTION"),
-                Mathf.RoundToInt(s.sickDead).Named("DEAD"), Mathf.RoundToInt(s.sickPopulation).Named("POP"),
-                Tuning.T.sickCureSilver.Named("SILVER")), LetterDefOf.NegativeEvent, town, town.Faction);
+            ShutText(s), LetterDefOf.NegativeEvent, town, town.Faction);
     }
+
+    private static int DaysLeft(CompSettlementLife s) => Mathf.Max(0, Tuning.T.sickDays - Age(s));
+
+    internal static TaggedString ShutText(CompSettlementLife s) =>
+        "LW_Sick_ShutText".Translate(s.Settlement.Label.Named("TOWN"), s.Settlement.Faction.NameColored.Named("FACTION"),
+            Mathf.RoundToInt(s.sickDead).Named("DEAD"), Mathf.RoundToInt(s.sickPopulation).Named("POP"),
+            Tuning.T.sickCureSilver.Named("SILVER"), CountLabel.Days(DaysLeft(s)).Named("DAYS"));
 
     internal static bool Allowed(CommodityDef c) => c == LWDefOf.LW_Medicine || c == LWDefOf.LW_Food;
     internal static bool Allowed(Tradeable row) => row.IsCurrency || Allowed(Commodities.Of(row.ThingDef));
@@ -216,7 +221,7 @@ internal static class Sickness
 
     internal static string TabLine(CompSettlementLife s) => !Sick(s) ? null :
         (Shut(s) ? "LW_Sick_ShutTab" : "LW_Sick_Tab").Translate(Mathf.RoundToInt(s.sickDead).Named("DEAD"), Mathf.RoundToInt(Remaining(s)).Named("TOLL"),
-            Mathf.Max(0, Tuning.T.sickDays - Age(s)).Named("DAYS")).Resolve();
+            DaysLeft(s).Named("DAYS")).Resolve();
 
     internal static void Clear(CompSettlementLife s)
     {

@@ -243,8 +243,13 @@ namespace LivingWorld
             Find.LetterStack.ReceiveLetter(letter);
         }
 
-        private static TaggedString OfferText(TakenRecord r, Settlement town) => Words(r.told == TakenTold.LastWord ? "LW_Taken_LastWord" : "LW_Taken_PriceText", r, town,
-            Mathf.Max(1, Mathf.CeilToInt((r.EndAt(Now) - Now) / (float)GenDate.TicksPerDay)));
+        internal static TaggedString OfferText(TakenRecord r, Settlement town)
+        {
+            TaggedString text = Words(r.told == TakenTold.LastWord ? "LW_Taken_LastWord" : "LW_Taken_PriceText", r, town, OpenMatters.Left(r.EndAt(Now) - Now));
+            if (r.noHomeSince >= 0 || Sickness.Shut(town.GetComponent<CompSettlementLife>()) || HomeFor(0) == null)
+                text += "\n\n" + "LW_Taken_Paused".Translate();
+            return text;
+        }
 
         /// <summary>What the game's own roll does to a captive, on a day that was named twice, and told.</summary>
         private static void Stay(LivingWorldComponent comp, TakenRecord r, Settlement town)
@@ -269,13 +274,13 @@ namespace LivingWorld
         private static List<ChoiceLetter_TakenRansom> LettersOf(TakenRecord r) =>
             Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_TakenRansom>().Where(l => l.captive == r.pawn).ToList();
 
-        private static TaggedString Words(string key, TakenRecord r, Settlement town, int days = 0) => Words(key, r, town.Label, town.Faction, days);
+        private static TaggedString Words(string key, TakenRecord r, Settlement town, string days = "") => Words(key, r, town.Label, town.Faction, days);
 
-        private static TaggedString Words(string key, TakenRecord r, string town, Faction people, int days = 0) => key.Translate(r.pawn.Named("PAWN"), town.Named("TOWN"),
-            people.Name.Named("FACTION"), r.price.Named("AMOUNT"), CountLabel.Days(days).Named("DAYS"));
+        private static TaggedString Words(string key, TakenRecord r, string town, Faction people, string days = "") => key.Translate(r.pawn.Named("PAWN"), town.Named("TOWN"),
+            people.Name.Named("FACTION"), r.price.Named("AMOUNT"), days.Named("DAYS"));
 
-        private static void Tell(string key, TakenRecord r, Settlement town, LookTargets at, MessageTypeDef type, int days = 0) =>
-            MessageLines.Send(Words(key, r, town, days).Resolve(), at, type);
+        private static void Tell(string key, TakenRecord r, Settlement town, LookTargets at, MessageTypeDef type) =>
+            MessageLines.Send(Words(key, r, town).Resolve(), at, type);
 
         /// <summary><paramref name="town"/>: null when it is gone.</summary>
         private static ChronicleEntry Record(LivingWorldComponent comp, ChronicleEventDef def, TakenRecord r, Faction people, Settlement town) =>
@@ -615,6 +620,15 @@ namespace LivingWorld
         public Pawn captive;
         /// <summary>The tick they were taken, which tells this captivity from an earlier one.</summary>
         public int since = -1;
+
+        // ChoiceLetter copies Text into the dialogue before it asks for Choices.
+        public override void OpenLetter()
+        {
+            if (!ArchivedOnly && Taken.Of(captive) is { } r && r.sinceTick == since
+                && Taken.Holder(LivingWorldComponent.Instance, r) is { } town)
+                Text = Taken.OfferText(r, town);
+            base.OpenLetter();
+        }
 
         public override IEnumerable<DiaOption> Choices
         {

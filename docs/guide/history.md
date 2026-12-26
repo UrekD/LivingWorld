@@ -116,6 +116,7 @@ founding line. A ruin's lifetime needs a founding, resettlement or arrival in th
 doesn't give a lifetime.
 
 Select a known ruin to see its town's name in the inspect pane. A caravan can choose **Explore the ruin** once.
+The order reads **Explore the ruin (may be defended)** if outlaws could be there. Silent towns have none.
 Plants can grow in the houses after two full years. Some graves may be open after five, and trees may grow after
 fifteen if the biome supports them. With major threats enabled, eligible ruins have a one-in-four chance of outlaws.
 They need a reachable house, a suitable hostile faction and an adult colonist in the caravan who can fight.

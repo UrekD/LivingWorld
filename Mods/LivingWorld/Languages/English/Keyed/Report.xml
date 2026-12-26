@@ -3,7 +3,8 @@
   <!-- The button in the settings and its messages. -->
   <LW_Report_Desc>For a bug report: versions, mods, settings and errors in one text file. Nothing is sent.</LW_Report_Desc>
   <LW_Report_Button>Write a report</LW_Report_Button>
-  <LW_Report_Done>The report is written. You find it here: {FILE}</LW_Report_Done>
+  <LW_Report_Done>The report is written. Its folder is open now.</LW_Report_Done>
+  <LW_Report_Path>The report is written. You can copy its path below.</LW_Report_Path>
   <LW_Report_Failed>The report could not be written. The game's log says why.</LW_Report_Failed>
   <LW_Report_NotOpened>The report is written, but its folder could not be opened.</LW_Report_NotOpened>
   <!-- The file itself. -->
@@ -23,7 +24,7 @@
   <LW_Report_Towns>Towns</LW_Report_Towns>
   <LW_Report_Groups>Groups on the road</LW_Report_Groups>
   <LW_Report_Entries>Chronicle entries</LW_Report_Entries>
-  <LW_Report_Cost>Cost of the last days in milliseconds, newest last</LW_Report_Cost>
+  <LW_Report_Cost>Simulation time per day in milliseconds, newest last</LW_Report_Cost>
   <LW_Report_Prepared>This save is prepared for removing the mod.</LW_Report_Prepared>
   <LW_Report_Hooks>Hooks that were put back, and how often</LW_Report_Hooks>
   <LW_Report_Errors>Last errors and warnings of this mod</LW_Report_Errors>

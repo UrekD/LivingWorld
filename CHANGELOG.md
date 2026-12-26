@@ -31,10 +31,11 @@ Saves from 0.14 load as they are.
   name the people of your colony held there.
 - After three days the town asks a ransom of 1.2 times the colonist's market value, rounded to the nearest
   50 silver and at least 50. The price stays the same.
-- Pay from the letter or from "Open matters" on the Region page. The colonist comes home to the colony
-  that has the silver.
+- Pay from the letter or from "Open matters" on the Region page. The colonist comes home to the first colony
+  that can pay in full.
 - You have 42 days from the letter to pay. The town asks once more with 15 days left. If nobody pays,
-  the colonist stays in the town as one of its people.
+  the colonist stays in the town as one of its people. Both letters show the time left when opened.
+  The countdown pauses while the gates are shut.
 - While you have no home on the planet, the town waits to name a price, the time to pay stands still and
   anyone set free waits for a home to come to.
 - If the town falls to an enemy of yours or burns down, the captors take the colonist to their nearest
@@ -66,7 +67,7 @@ Saves from 0.13 load as they are.
 
 ### Bandits on the road
 - With major threats on, bandits can stop your caravan one tile before their camp. Pay, refuse and fight
-  if you can, or turn back for free. Turning back stops the caravan and calls off any road it was building.
+  if you can, or choose "Stop here" for free. Stopping cancels any road job.
 - A camp says how many fighters pass free. Select a caravan and the camp can tell you what it would ask
   of that caravan.
 - When you send a caravan through camps you can see, a warning gives the first toll you face and how many
@@ -174,8 +175,8 @@ Saves from 0.10 load as they are.
 - A hooked town works less and grows restless; from an epidemic on, fewer of its people stand guard too.
 - At an epidemic the town blames you: goodwill with its people falls, it trades no hard drugs with you until
   the epidemic is over, and a letter says so.
-- Medicine sold or given to the town cures one addict for every 40 silver of it, at market value; the tooltip
-  says how many the medicine in a deal cures.
+- Plague patients get medicine first. Every 40 silver of medicine left, at market value, cures one addict.
+  The tooltip estimates how many the medicine in a deal cures.
 - Some of the people who come to you from a hooked town are addicts too; your own colonists from there learn
   of it, get a thought of their own, and visitors from there speak of it.
 - The setting "Drugs sold to a town can hook it" switches this; off, sales hook nobody.
@@ -183,10 +184,9 @@ Saves from 0.10 load as they are.
 ### Backing a rising
 - In the diplomacy window of a people that lost a town to an occupier, an option reads "Back the rising of <town> (<silver>
   silver)", priced at 1000 silver plus 3 per person of the town.
-- It shows the day the town would rise at its unrest line of 60 percent, whether that comes within the 60 days
-  you pay for, and the goodwill it costs and earns.
-- Your envoy carries the silver to the town's founders; the day the town's unrest reaches 60 percent it rises,
-  takes the town back from its occupier, and the chronicle says the colony paid for the rising.
+- It estimates when unrest will reach 60 percent and shows the goodwill at stake. Closed gates can delay the rising.
+- Your envoy carries the silver to the town's founders. If the town rises, it returns to them, the occupiers bear a
+  grudge and the chronicle says the colony paid for the rising.
 - If the occupier would lose its last town by it, the option says so.
 - If the town has not risen within the 60 days, the silver is gone and nobody hears of it; if the founders
   cannot take the town back when the envoy arrives, the silver comes home.
@@ -200,10 +200,10 @@ Saves from 0.10 load as they are.
 - A friendly ruling house asks by letter whether its heir may live with the colony for a season: "Welcome
   <heir>" or "Not now"; no answer means no, and nothing is lost.
 - The heir joins the colony as one of your own, and riders from the house's town come when the season
-  is over, leaving the house's thanks and a little silver.
-- You may send the heir home early with a button, at no cost.
-- Only a death by your own hand is blamed: the house mourns any other death and does not blame you; a death by
-  your hand costs goodwill and starts a grudge.
+  is over. They may leave a little silver in thanks.
+- You may send the heir home early at no cost, but the riders leave no gift.
+- Deliberate killing, fatal organ harvesting or starvation in captivity can cost 50 goodwill and start a grudge.
+  The house mourns other deaths without blaming you.
 - An heir who walks off your map goes home to the house.
 - When the house loses its ruler, the heir is called home and rules in the ruler's place; a house that has lost
   its town keeps the heir with the colony for good.
@@ -231,6 +231,7 @@ Living World 0.10 keeps long histories in balance and gives every ruling house a
 ### Orders
 - A visiting merchant you know by name has one command, "Orders with ...", in place of several. Its menu sells the goods of an open
   order, offers goods you will make and orders goods from the town. When something cannot be done now, the menu says why.
+  When the sale is ready, the command reads "Orders (ready)" and the tooltip gives the details.
 - Every order letter ends with the same five lines: what is ordered, what it pays, when it is due, how it is filled and what happens if
   it is not.
 - Order prices are rounded to 5 silver.
@@ -249,7 +250,7 @@ Living World 0.9 lets you walk through the past of your world. Saves from 0.8 lo
 
 ### Ruins to explore
 - A caravan can explore the ruin of a town the world remembers: choose "Explore the ruin" on it, and the caravan enters a map of
-  the fallen town when it arrives.
+  the fallen town when it arrives. Where outlaws may be waiting, the order reads "Explore the ruin (may be defended)".
 - The map shows what is left: broken walls, open roofs and no working turrets or traps. After two full years plants can grow in
   the houses. After fifteen years trees can grow there if the biome supports them.
 - Up to four kinds of goods lie in the houses. They come from what the town had in store when it fell; in a ruin from an older
@@ -289,7 +290,8 @@ Living World 0.9 lets you walk through the past of your world. Saves from 0.8 lo
 - You know a colonist's parent, a prisoner you set free, and a merchant or traveller who came to you or traded with you.
   Warlords and sworn avengers do not come.
 - At your colony they wait for up to a day. A letter names them and gives you three answers: take in the people you know, give
-  each of them a meal and send them on, or send them on with nothing.
+  each of them a full meal and send them on, or send them on with nothing. Forbidden meals do not count.
+  Feeding them can earn goodwill with the people who take them in.
 - The people you take in join the colony when they step onto your map, and keep the fallen town as their home town.
 - The others walk on to a friendly town nearby, a town of their own people first, and settle there. When there is none they
   scatter.
@@ -321,7 +323,7 @@ Living World 0.9 lets you walk through the past of your world. Saves from 0.8 lo
 
 ### Reporting a problem
 - A button at the bottom of the mod settings, "Write a report", writes a text file even at the main menu.
-  Windows opens the folder. Linux and macOS show its path.
+  Windows opens the folder. Otherwise a window shows the full file path for copying.
 - The file holds the versions, mod package IDs, changed settings, world counts and error types and methods. It
   leaves out paths, your user name and the names of saves, colonies and people. Nothing is sent.
 

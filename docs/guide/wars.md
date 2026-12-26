@@ -72,7 +72,7 @@ You learn of a camp from a message or by looking at it: roughly where it stands 
 since when, and about how strong it is.
 
 **The toll.** With major threats on, bandits can stop your caravan one tile before their camp. Pay, fight if
-you can, or choose **Turn back** for free. The caravan stops where it stands and cancels any road it was
+you can, or choose **Stop here** for free. The caravan stops where it stands and cancels any road it was
 building. You can then give it a new route.
 
 - The price is 8% of what the packs are worth, at least 50 silver and at most 100 plus 4 per point of the
@@ -171,11 +171,12 @@ in your cells, so you can still ransom your own people with it off.
 
 After three days the town asks 1.2 times the colonist's market value, rounded to the nearest 50 silver
 with a minimum of 50. Pay in the letter or choose **Pay** under **Region → Open matters**. Keep the whole
-sum unforbidden at one home on the planet. That is where the colonist comes back.
+sum unforbidden at one home on the planet. The first home that can pay in full gets the colonist back.
 
 You have 42 days from the letter. The last reminder gives you 15 days at the same price. If nobody pays,
 the colonist joins the town's people. While you have no home on the planet the town waits to send its first
-offer, any time left to pay stands still and anyone set free waits for a home to come to.
+offer, any time left to pay stands still and anyone set free waits for a home to come to. The countdown also
+pauses while the town's gates are shut. Both letters show the time left when you open them.
 
 If the town burns or falls to your enemy, the captors move the colonist to their nearest other town at the
 same price and with the same time left. The colonist goes free if the captors have nowhere left to hold
@@ -197,9 +198,10 @@ relations:
 - **Weaker factions**: demand tribute. Paying or not, they resent it.
 - **Feuds against your colonists**: offer a blood price to end them.
 - **Peoples who lost a town**: pay for its rising, when the town's founders still live and are enemies of those who hold it.
-  Your silver makes the town angrier for 60 days, and it goes back to its founders the day its unrest reaches 60%. The offer
-  shows that day before you pay. A town too calm to get there cannot be backed. When it rises, the occupiers learn who paid:
-  you lose goodwill with them and gain some with the founders. If it does not rise in time, the silver is gone.
+  The founders decide when your envoy arrives. If they refuse, the silver comes back. Otherwise it increases unrest
+  for 60 days. The offer estimates when unrest will reach 60%. Closed gates can delay the rising. A town too calm
+  to reach 60% cannot be backed. If the town rises, it returns to its founders and you gain goodwill with them.
+  The occupiers bear a grudge and you lose goodwill with them. If the town does not rise in time, the silver is gone.
 
 Other ways wars touch you:
 

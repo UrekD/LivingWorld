@@ -163,6 +163,8 @@ namespace LivingWorld.Testing
             string text = node.text.Resolve();
             Expect("c14", price >= 80 && node.options.Count == 3 && node.options.All(o => !o.disabled) && text.Contains(price.ToString()) && text.Contains(camp.Faction.Name) && text.Contains(Camps.Place(camp.Tile)),
                 $"the question: {node.options.Count} answers, disabled {node.options.Count(o => o.disabled)}, price {price}, text: {text}");
+            Expect("c14", Traverse.Create(node.options[2]).Field("text").GetValue<string>() == "Stop here" && text.Contains("cancels any road job") && text.Contains("loses their pass"),
+                "the toll does not explain stopping or attacking: " + text);
             // One question, not one at every step; and nothing is kept while it is open, so a game saved now asks again after the load (the window is gone then).
             int stops = Tolls.StatStopped;
             Camps.Step(camp, Now);
@@ -257,11 +259,12 @@ namespace LivingWorld.Testing
             WorldParty camp = Camp(x, x.cross, 60f);
             Caravan strong = Travellers(x, edge, 2, silver: 1000);
             WalkIn("c14", x, strong);
-            int letBy = Tolls.StatLetBy;
+            int letBy = Tolls.StatLetBy, packs = Tolls.StatPacks;
             Expect("c14", !Asked(camp) && Tolls.StatLetBy == letBy + 1 && Tolls.LastMessage == "LW_Toll_LetBy".Translate(Camps.Place(camp.Tile).Named("PLACE"), strong.Label.Named("CARAVAN")).Resolve(),
                 $"two fighters before a camp of 60: let by {letBy} -> {Tolls.StatLetBy}, message {Tolls.LastMessage}");
             Camps.Step(camp, Now);
             Expect("c14", Tolls.StatLetBy == letBy + 1 && SilverOf(strong) == 1000 && strong.pather.Moving, "a strong caravan was told twice, paid or was held up");
+            Expect("c14", Tolls.StatPacks == packs, "priced the packs of a strong caravan");
             Pawn leaving = strong.PawnsListForReading[1];
             strong.RemovePawn(leaving);
             x.caravans.Add(RoadChecks.MakeCaravan(edge, leaving));
@@ -272,6 +275,13 @@ namespace LivingWorld.Testing
             WalkIn("c14", x, empty);
             int nothing = Tolls.StatNothing;
             Expect("c14", !Asked(camp) && Tolls.StatNothing == nothing + 1 && empty.pather.Moving, $"a caravan with only its food: counted {nothing} -> {Tolls.StatNothing}");
+            packs = Tolls.StatPacks;
+            float left = empty.pather.nextTileCostLeft;
+            empty.pather.nextTileCostLeft = 100f;
+            Expect("c14", !Asked(camp) && Tolls.StatPacks == packs, "priced the same empty packs again");
+            empty.pather.nextTileCostLeft = 0f;
+            Expect("c14", !Asked(camp) && Tolls.StatPacks == packs + 1, "did not check the packs at the crossing");
+            empty.pather.nextTileCostLeft = left;
             RoadChecks.Give(empty.PawnsListForReading[0], ThingDefOf.Silver, 500);
             Expect("c14", Asked(camp), "a caravan loaded with silver on the same walk still passed for empty");
             CloseQuestions();
@@ -571,10 +581,13 @@ namespace LivingWorld.Testing
             Expect("c15", price > 30 && demand.price == price && demand.silver == 30 && demand.goods.Count > 0 && demand.goods.All(g => g.Thing.def == ThingDefOf.Plasteel),
                 $"asked {price}: {demand.silver} silver and {string.Join(", ", demand.goods.Select(g => g.Count + " " + g.Thing.def.defName))}");
             Expect("c15", demand.goodsWorth > need - each / 2f - 0.01f && demand.goodsWorth < need + each + 0.01f, $"for {price - 30} missing silver goods worth {demand.goodsWorth} are taken, expected {need}, half a piece less to one more");
+            string warning = TollWarnings.Text(TollWarnings.Of(car), new List<WorldParty> { camp });
+            Expect("c15", warning.Contains((factor - 1f).ToStringPercent()), "the toll estimate omits the extra cost of goods: " + warning);
             WalkIn("c15", x, car);
             Expect("c15", Asked(camp), "a caravan with goods and little silver was not asked");
             if (Question() == null) return;
             string text = NodeOf(Question()).text.Resolve();
+            Expect("c15", text.Contains("all 30 silver") && text.Contains("worth about " + Mathf.RoundToInt(demand.goodsWorth)), "the question omits silver or goods value: " + text);
             int pieces = demand.goods.Sum(g => g.Count), chronicle = x.comp.chronicle.entries.Count(e => e.def == LWChronicleDefOf.LW_TollPaid), renown = Legends.Renown(x.comp);
             Expect("c15", text.Contains(GenLabel.ThingLabel(ThingDefOf.Plasteel, null, pieces), StringComparison.OrdinalIgnoreCase), $"the question does not name the goods ({pieces} plasteel): {text}");
             int people = car.PawnsListForReading.Count, meals = CountOf(car, ThingDefOf.MealSimple), worn = carrier.apparel.WornApparelCount;
@@ -786,8 +799,13 @@ namespace LivingWorld.Testing
             Expect("c16", Left(Now - GenDate.TicksPerDay) == 0, "a caravan that took a day to pack was warned again when it left");
             Expect("c16", Left(null) == 1, "one confirmation kept two caravans from being warned");
             Expect("c16", Left(Now - 3 * GenDate.TicksPerDay) == 1, "a confirmation of three days ago swallowed the warning");
+            TollWarnings.agreed[(camp.ID, edge)] = Now - 2 * GenDate.TicksPerDay;
+            TollWarnings.ConfirmPacking(new List<WorldParty> { camp }, x.cross);
+            Expect("c16", !TollWarnings.agreed.ContainsKey((camp.ID, edge)) && TollWarnings.agreed.ContainsKey((camp.ID, x.cross)),
+                "confirming a new route kept an expired confirmation or lost the new one");
             car.pather.StopDead();
             camp.Destroy();
+            Expect("c16", !TollWarnings.agreed.ContainsKey((camp.ID, x.cross)), "a disbanded camp kept its confirmation");
         }
 
         private static void WarnedLines(X x, PlanetTile edge, Difficulty difficulty)

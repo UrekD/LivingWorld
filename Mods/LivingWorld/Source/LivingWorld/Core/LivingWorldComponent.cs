@@ -31,8 +31,10 @@ namespace LivingWorld
         public ChronicleLog chronicle = new ChronicleLog();
         /// <summary>Groups on player maps and where they came from (see <see cref="Bridge"/>).</summary>
         public List<IncidentContext> contexts = new List<IncidentContext>();
+        [Unsaved] internal readonly List<(Verse.AI.Group.Lord lord, IncidentContext ctx)> drugArrivals = new();
         internal readonly List<IncidentContext> exposedGroups = new();
         public List<War> wars = new List<War>();
+        [Unsaved] internal Page_Wars.BornCache bornEnemies;
         public List<PairValue> tradeLinks = new List<PairValue>();
         /// <summary>NPC visits per pair of factions this quarter (Parties/NpcVisits.cs), and the quarter's count of Chronicle entries they wrote.</summary>
         public List<NpcVisitPair> npcVisits = new List<NpcVisitPair>();
@@ -99,6 +101,7 @@ namespace LivingWorld
         public List<FrontierExpedition> lw_frontierExpeditions;
         /// <summary>Ruin caravan expeditions (Systems/Ruins.cs): nullable additive key, missing = inert.</summary>
         public List<RuinExpedition> lw_ruinExpeditions;
+        [Unsaved] internal RuinExpeditions.Inspection ruinInspection;
         public int lastWarRequestTick = FactionState.Never, lastTributeTick = FactionState.Never, lastNeighbourVisitTick = FactionState.Never;
         /// <summary>"Prepare this save for removing the mod" was used: the simulation is off in this save.</summary>
         public bool preparedForRemoval;
@@ -130,9 +133,8 @@ namespace LivingWorld
         /// <summary>This component was made for a new world, not loaded from a save (not saved): the first-run letter
         /// goes only to a new world, never to a loaded one whose history still has to run.</summary>
         [Unsaved] internal bool bornNew;
-        // Old saves reconstruct missing heirs five at a time; this is session state, not a save key.
-        [Unsaved] internal bool housesCatchUpStarted, housesCatchUp;
-        [Unsaved] internal int housesCatchUpDay = int.MinValue, housesCatchUpUsed;
+        // A reload on the same day must not grant two more attempts.
+        internal int heirDay = int.MinValue, heirAttempts, nextHeirIndex;
         /// <summary>The conflict set the player acknowledged (a normalized, sorted join of the conflict tokens, never a
         /// hash - string.GetHashCode differs per process); null when nothing was acknowledged yet.</summary>
         public string conflictAck;
@@ -143,6 +145,36 @@ namespace LivingWorld
         // Derived indexes (not saved).
         private readonly Dictionary<int, FactionState> stateById = new Dictionary<int, FactionState>();
         internal readonly List<CompSettlementLife> sickTowns = new();
+        [Unsaved] internal WorldParty survivorParty;
+        private readonly List<WorldParty> destinationParties = new();
+        private int inspectedDestination = -1, destinationTick;
+        internal int DestinationScans;
+
+        internal void PartyChanged(WorldParty party, bool removed = false)
+        {
+            inspectedDestination = -1;
+            destinationParties.Clear();
+            if (removed)
+            {
+                if (survivorParty == party) survivorParty = null;
+            }
+            else if (Survivors.Is(party)) survivorParty = party;
+        }
+
+        // Cache only candidates. Phase, siege, ownership and hostility are checked by the reader.
+        internal List<WorldParty> PartiesFor(int townId, int now)
+        {
+            if (townId != inspectedDestination || now < destinationTick || now - destinationTick >= 30)
+            {
+                DestinationScans++;
+                destinationParties.Clear();
+                foreach (WorldParty p in WorldParty.All)
+                    if (p.destinationId == townId) destinationParties.Add(p);
+                inspectedDestination = townId;
+                destinationTick = now;
+            }
+            return destinationParties;
+        }
         public readonly List<CompSettlementLife> activeSettlements = new List<CompSettlementLife>();
         /// <summary>The factions' states that had not fallen when the indexes were last built (state order), plus those made since: for the scans over every pair of factions. A faction that falls today is still in it until tomorrow, so loops check <c>defeated</c> as before.</summary>
         public readonly List<FactionState> livingStates = new List<FactionState>();
@@ -247,10 +279,6 @@ namespace LivingWorld
         {
             Instance = this;
             bornNew = !fromLoad;
-            housesCatchUpStarted = false;
-            housesCatchUp = false;
-            housesCatchUpDay = int.MinValue;
-            housesCatchUpUsed = 0;
             // The abort marker is per game: clear the session static on every game init, so loading any other save
             // after one abort does not inherit the blocked simulation.
             WorldHistory.ResetFailed();
@@ -860,20 +888,27 @@ namespace LivingWorld
         /// World object by id. The index is rebuilt when the world changes, when any object comes or goes (the count alone
         /// misses a ruin replaced in the same tick, and history never advances the tick), or when a lookup misses.
         /// </summary>
-        public static WorldObject WorldObjectById(int id)
+        public static WorldObject WorldObjectById(int id) => LookupObject(id, retryMiss: true);
+
+        // A fallen home is a normal inspect result. Membership notifications invalidate misses too.
+        internal static WorldObject InspectObjectById(int id) => LookupObject(id, retryMiss: false);
+
+        private static WorldObject LookupObject(int id, bool retryMiss)
         {
             if (id < 0) return null;
             List<WorldObject> all = Find.WorldObjects.AllWorldObjects;
             int now = Find.TickManager.TicksGame;
             if (objectIndexWorld != Find.World || objectIndexCount != all.Count || objectIndexDirty) RebuildObjectIndex(all, now);
             if (objectById.TryGetValue(id, out WorldObject o) && !o.Destroyed) return o;
-            if (objectIndexTick == now) return null; // already rebuilt this tick: really gone
+            if (!retryMiss || objectIndexTick == now) return null;
             RebuildObjectIndex(all, now);
             return objectById.TryGetValue(id, out o) && !o.Destroyed ? o : null;
         }
 
+        internal static int ObjectIndexBuilds;
         private static void RebuildObjectIndex(List<WorldObject> all, int now)
         {
+            ObjectIndexBuilds++;
             objectById.Clear();
             foreach (WorldObject wo in all) objectById[wo.ID] = wo;
             objectIndexTick = now;
@@ -944,6 +979,9 @@ namespace LivingWorld
             Scribe_Collections.Look(ref warDead, "lw_warDead", LookMode.Deep);
             if (lw_mournings != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_mournings, "lw_mournings", LookMode.Deep);
+            Scribe_Values.Look(ref heirDay, "lw_heirDay", int.MinValue);
+            Scribe_Values.Look(ref heirAttempts, "lw_heirAttempts");
+            Scribe_Values.Look(ref nextHeirIndex, "lw_nextHeirIndex");
             if (lw_houses != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_houses, "lw_houses", LookMode.Deep);
             if (lw_ties != null || Scribe.mode != LoadSaveMode.Saving)

@@ -48,17 +48,46 @@ namespace LivingWorld
                 Fail("LW_Report_Failed", "the report could not be written", e);
                 return;
             }
-            // The path goes in after the text is resolved, which would capitalise it (as DuplicateInstall).
-            MessageLines.Send("LW_Report_Done".Translate().Resolve().Replace("{FILE}", path), MessageTypeDefOf.TaskCompletion, historical: false);
-            if (!open) return;
-            try
+            if (open && LegendsExport.CanOpenFolder)
             {
-                if (LegendsExport.CanOpenFolder) Application.OpenURL(folder);
-                else Find.WindowStack.Add(new Dialog_MessageBox(Path.GetFullPath(folder)));
+                try
+                {
+                    Application.OpenURL(folder);
+                    MessageLines.Send("LW_Report_Done".Translate().Resolve(), MessageTypeDefOf.TaskCompletion, historical: false);
+                    return;
+                }
+                catch (Exception e)
+                {
+                    Fail("LW_Report_NotOpened", "the report's folder could not be opened", e);
+                }
             }
-            catch (Exception e)
+            Find.WindowStack.Add(new PathWindow(path));
+        }
+
+        // Keep the exact file name out of translation, rich text and single-line messages.
+        internal sealed class PathWindow : Window
+        {
+            internal readonly string file;
+            private Vector2 scroll;
+
+            internal PathWindow(string path)
             {
-                Fail("LW_Report_NotOpened", "the report's folder could not be opened", e);
+                file = path;
+                optionalTitle = "LW_Report_Path".Translate().Resolve();
+                doCloseButton = forcePause = absorbInputAroundWindow = true;
+            }
+
+            public override Vector2 InitialSize => new Vector2(640f, 260f);
+
+            public override void DoWindowContents(Rect inRect)
+            {
+                inRect.height -= CloseButSize.y + 10f;
+                float width = inRect.width - 16f;
+                float height = Text.CurTextAreaReadOnlyStyle.CalcHeight(new GUIContent(file), width);
+                var view = new Rect(0f, 0f, width, Mathf.Max(inRect.height, height));
+                Widgets.BeginScrollView(inRect, ref scroll, view);
+                Widgets.TextArea(view, file, readOnly: true);
+                Widgets.EndScrollView();
             }
         }
 

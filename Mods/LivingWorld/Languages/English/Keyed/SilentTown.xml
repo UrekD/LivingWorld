@@ -7,12 +7,13 @@
   <LW_Sick_Inspect>Gates shut against sickness</LW_Sick_Inspect>
   <LW_Sick_ShutTab>Gates shut · Dead {DEAD}, about {TOLL} more at risk. Days left {DAYS}. Only food and medicine can pass.</LW_Sick_ShutTab>
   <LW_Sick_ShutLabel>{TOWN} has shut its gates</LW_Sick_ShutLabel>
-  <LW_Sick_ShutText>Sickness has closed the gates of {TOWN} of {FACTION}. Of its {POP} people, {DEAD} have died. Nobody goes in or out. You can still trade food and medicine at the gate. Every {SILVER} silver worth of medicine saves a life.</LW_Sick_ShutText>
-  <LW_Sick_TipCure>{TOWN} is sick. Every {SILVER} silver worth of medicine saves a life. This deal could save about {N}.</LW_Sick_TipCure>
+  <LW_Sick_ShutText>Plague in {TOWN} ({FACTION}) has killed {DEAD} of its {POP} people. The gates may stay shut for another {DAYS}. Nobody goes in or out. You can still trade food and medicine at the gate. Medicine worth {SILVER} silver at market can save a life.</LW_Sick_ShutText>
+  <LW_Sick_TipCure>Plague in {TOWN}. Medicine worth {SILVER} silver at market can save one life. This deal may save about {N}.</LW_Sick_TipCure>
   <LW_Sick_OverMsg>The sickness in {TOWN} is over. The death toll was {COUNT}.</LW_Sick_OverMsg>
   <LW_Sick_OverThanks>Your medicine saved about {SAVED}. {FACTION} will remember it.</LW_Sick_OverThanks>
   <LW_Thanks_Medicine>{TELLER} from {HOME} says, "Your medicine saved lives back home. Thank you."</LW_Thanks_Medicine>
-  <LW_Sick_Door>{GROUP} came from {TOWN}, where people are sick. They may bring plague into the colony. If they stay for half a day, your people may catch it.</LW_Sick_Door>
+  <LW_Sick_Door>{GROUP} came from {TOWN}, where people have plague. If a sick traveller is still here after half a day, your people may catch it. The group waits up to a day for an answer.</LW_Sick_Door>
+  <LW_Sick_Close>Closing this window sends them home.</LW_Sick_Close>
   <LW_Sick_Admit>Let them in</LW_Sick_Admit>
   <LW_Sick_Decide>Answer the travellers</LW_Sick_Decide>
   <LW_Sick_Brought>Travellers from {TOWN} brought plague. {N} of your people caught it.</LW_Sick_Brought>
@@ -22,7 +23,7 @@
   <LW_Silent_Text>Nobody answers at {TOWN} of {FACTION}. More than half the town died of sickness. The rest left. A caravan can explore the empty town once.</LW_Silent_Text>
   <LW_Ruin_FallSilent>It fell silent in {YEAR}. The dead still lie in the houses.</LW_Ruin_FallSilent>
   <LW_Silent_Legend>In {YEAR}, {TOWN} of {FACTION} fell silent after a plague.</LW_Silent_Legend>
-  <LW_Silent_Site>{0} fell silent in {2}. Its ruins lie {3} tiles from {4}.</LW_Silent_Site>
+  <LW_Silent_Site>{0} fell silent in {2}. Its ruins lie {3} from {4}.</LW_Silent_Site>
   <LW_Silent_Place>{TOWN} fell silent after a plague.</LW_Silent_Place>
   <LW_Silent_Defeat>{FACTION} lost its last town.</LW_Silent_Defeat>
   <LW_FallCause_Silent>fell silent after a plague</LW_FallCause_Silent>

@@ -618,6 +618,8 @@ internal static class SettingsChecks
             // The additive display keys keep their own defaults; explicit values survive a round trip.
             var missingKeys = From("");
             Expect(!missingKeys.showRobberyReports && !missingKeys.showRoadHistory && missingKeys.showVisitorRecalls, "display defaults changed");
+            string recalls = "LW_Settings_ShowVisitorRecallsDesc".Translate().Resolve();
+            Expect(recalls.Contains("thank you") && recalls.Contains("Turning this off") && recalls.Contains("mood and opinion"), "the visitor switch omits its effects: " + recalls);
             var picked = From("<showRobberyReports>True</showRobberyReports><showRoadHistory>True</showRoadHistory><showVisitorRecalls>False</showVisitorRecalls>");
             Expect(picked.showRobberyReports && picked.showRoadHistory && !picked.showVisitorRecalls, "experimental display keys not read");
             Scribe.saver.InitSaving(path, "SettingsBlock");

@@ -250,7 +250,7 @@ namespace LivingWorld.Testing
             option.action();
             Dialog_MessageBox dialog = Find.WindowStack.Windows.OfType<Dialog_MessageBox>().LastOrDefault();
             ExpectText(dialog?.text.Resolve(), "the confirmation", f.name, f.homeName, q.price.ToString(), q.count.ToString(),
-                Commissions.DueDays.ToString(), "Going back costs nothing", $"send {f.name} away", "Not on this visit", "asks you for no other goods");
+                Commissions.DueDays.ToString(), "Going back costs nothing", $"send {f.name} away", "Not on this visit", "For collection", "asks you for no other goods");
             Expect(BooksOf(r, f, def).Equals(before), "offers: opening the confirmation moved something");
             using var scope = new MessageScope();
             Confirm(dialog);
@@ -298,6 +298,7 @@ namespace LivingWorld.Testing
                 Expect(Mathf.Abs(GoodsOffers.FameFor(f, 500) - 0.1f) < 1e-6f, "offers: 500 silver did not reach the 0.1 fame cap");
                 Expect(Mathf.Abs(GoodsOffers.FameFor(f, 1000) - 0.1f) < 1e-6f, "offers: fame exceeded the 0.1 cap");
                 string reason = "LW_Offer_NextVisit".Translate(f.name.Named("NAME"), f.homeName.Named("HOME")).Resolve();
+                Expect(Commissions.TownLine(r.Life)?.Contains("check caravan options") == true, "offers: the town promises handover during the same visit");
                 ExpectText(reason, "the wait for the next visit", f.name, f.homeName);
                 foreach (int arrival in new[] { SimClock.TicksAbs, -1 })
                 {

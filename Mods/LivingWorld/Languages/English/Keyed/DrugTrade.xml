@@ -10,7 +10,7 @@
   <LW_Drug_TipDeal>This deal adds about {NEW}.</LW_Drug_TipDeal>
   <LW_Drug_TipDealFew>This deal adds less than one addict.</LW_Drug_TipDealFew>
   <LW_Drug_TipTrouble>Trouble shows at {LOW} addicts.</LW_Drug_TipTrouble>
-  <LW_Drug_TipEpidemic>At {HIGH}, {TOWN} blames you and trades no hard drugs with you until it has recovered.</LW_Drug_TipEpidemic>
+  <LW_Drug_TipEpidemic>At {HIGH} addicts in all after treatment, {TOWN} stops trading hard drugs with you until it recovers. Its faction bears a grudge.</LW_Drug_TipEpidemic>
   <LW_Drug_Goodwill>Goodwill with {FACTION} falls by {GOODWILL}.</LW_Drug_Goodwill>
   <LW_Drug_TipCure>{TOWN} has {ADDICTS}. Every {SILVER} silver of medicine, at market value, cures one.</LW_Drug_TipCure>
   <LW_Drug_TipCureDeal>The medicine in this deal cures about {CURED}.</LW_Drug_TipCureDeal>
@@ -20,7 +20,7 @@
   <LW_Drug_TroubleMsg>Drugs from {COLONY} are causing trouble in {TOWN}: {ADDICTS} people are hooked.</LW_Drug_TroubleMsg>
   <LW_Drug_EpidemicLabel>Addiction epidemic: {TOWN}</LW_Drug_EpidemicLabel>
   <LW_Drug_EpidemicText>{ADDICTS} of the {POP} people of {TOWN} are hooked on drugs from your colony. {FACTION} knows where they came from.</LW_Drug_EpidemicText>
-  <LW_Drug_EpidemicBan>{TOWN} trades no hard drugs with you until the epidemic is over. Until then its people work less, fewer of them stand guard, and unrest grows. It ends by itself in about {DAYS}. Medicine sold or given to {TOWN} ends it sooner. Every {SILVER} silver of it, at market value, cures one addict.</LW_Drug_EpidemicBan>
+  <LW_Drug_EpidemicBan>{TOWN} trades no hard drugs with you during the epidemic. Work slows, fewer people stand guard and unrest grows. It should end in about {DAYS}. Sell or give medicine to help. Plague patients come first. Of the medicine left, every {SILVER} silver at market value cures one addict.</LW_Drug_EpidemicBan>
   <LW_Drug_OverMsg>The addiction epidemic in {TOWN} is over.</LW_Drug_OverMsg>
   <LW_Drug_OverTrade>The town trades hard drugs with you again.</LW_Drug_OverTrade>
   <LW_Grudge_Drugs>hooked {0} on drugs</LW_Grudge_Drugs>

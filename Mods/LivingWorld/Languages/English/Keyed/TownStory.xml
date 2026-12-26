@@ -96,8 +96,8 @@
   <LW_TownStory_Now_Dead>Dead now.</LW_TownStory_Now_Dead>
   <LW_TownStory_Now_Captured>Your prisoner now.</LW_TownStory_Now_Captured>
   <LW_TownStory_Now_Joined>One of your own now.</LW_TownStory_Now_Joined>
-  <LW_TownStory_Now_Retired>Grown old, and done with the work.</LW_TownStory_Now_Retired>
-  <LW_TownStory_Now_Gone>Taken away, far from here.</LW_TownStory_Now_Gone>
+  <LW_TownStory_Now_Retired>No longer in that role.</LW_TownStory_Now_Retired>
+  <LW_TownStory_Now_Gone>Whereabouts unknown.</LW_TownStory_Now_Gone>
 
   <LW_TownStory_HomeOf>{0} came to you from here.</LW_TownStory_HomeOf>
   <LW_TownStory_HomeOfMore>{0} and {1} more came to you from here.</LW_TownStory_HomeOfMore>

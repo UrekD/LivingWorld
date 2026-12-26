@@ -301,6 +301,7 @@ namespace LivingWorld.Testing
                 && d.royalAid is { pawnKindDef: not null, favorCost: > 0 } && (d.faction == null || d.faction == empire.def));
             p.royalty.AddPermit(def, empire);
             string line = "LW_Oath_Call".Translate(Houses.For(Empire).Lord(Comp), p.LabelShort).Resolve();
+            Expect(line.StartsWith("Fighters of "), "the call should include all fighters: " + line);
             Comp.lw_ties.RemoveAll(t => t.pawn == p);
             (string group, int cost) plain = default, sworn = default;
             List<IArchivable> before = News(() => plain = CallAid(p, def, empire));
@@ -445,7 +446,7 @@ namespace LivingWorld.Testing
             for (int round = 0; round < 4; round++)
                 foreach (FactionState fs in Comp.factionStates.ToList())
                 {
-                    Houses.Reconcile(Comp);
+                    SeatChecks.PrepareHeirs(Comp);
                     Pawn first = fs.faction?.leader;
                     if (first == null || fs.faction.defeated || !Rulers.Mortal(first, false, fs)
                         || Houses.For(fs) is not { } record || !Houses.HeirAlive(Comp, record)) continue;

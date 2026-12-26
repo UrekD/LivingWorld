@@ -162,6 +162,8 @@ internal static class RisingChecks
         Expect(row != null && CommsHubChecks.Field<string>(row, "disabled") == null, "the envoy screen has no row to send for the occupied town: " + (row == null ? "no row" : CommsHubChecks.Field<string>(row, "disabled")));
         if (offer == null || row == null) return;
         string text = CommsHubChecks.Field<string>(row, "desc");
+        Expect(text.Contains("Closed gates") && text.Contains("grudge") && CommsHubChecks.Field<string>(row, "sure").Contains("silver comes back"),
+            "the preview omits a delay, the grudge or the refund: " + text);
         Expect(text == Rising.Describe(offer), "the row does not show the offer: " + text);
         foreach (string told in new[] { CountLabel.Days(offer.Days), CountLabel.Days(Tuning.T.risingDays), f.Town.unrest.ToStringPercent(), Rebellion.RiseUnrest.ToStringPercent(),
             Rising.GoodwillChange(f.Occupier, Tuning.T.risingOccupierGoodwill).ToStringWithSign(), Rising.GoodwillChange(f.Founders, Tuning.T.risingFounderGoodwill).ToStringWithSign() })
@@ -181,6 +183,7 @@ internal static class RisingChecks
         Expect(envoy.silver == 0f && Mathf.Abs(f.FoundersState.treasury - treasury - offer.Price) <= 0.5f, "the founders do not hold the silver");
         Expect(f.Town.risingUntil == SimClock.Now + Tuning.T.risingDays * GenDate.TicksPerDay && Rising.UnrestTerm(f.Town) == Tuning.T.risingUnrest, "the silver is not at work in the town");
         Expect(Find.LetterStack.LettersListForReading.Count == letters + 1, "the answer did not come as one letter");
+        Expect(Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>().Any(l => l.Text.Resolve().Contains("Closed gates can delay it")), "the payment letter promises an immediate rising");
         Expect(f.Offer()?.Refusal == "LW_Rising_Already".Translate(f.Town.Settlement.Label.Named("TOWN")).Resolve(), "a town already paid for is offered again");
     }
 
@@ -305,9 +308,12 @@ internal static class RisingChecks
         WorldParty envoy = offer == null ? null : Rising.Send(f.Comp, offer);
         Expect(envoy != null, $"the envoy was not sent: {offer}, {PlayerDiplomacy.CannotSend(f.Founders)}");
         if (envoy == null) return;
+        var before = Find.LetterStack.LettersListForReading.ToList();
         f.Town.originalFactionId = f.Occupier.loadID;
         float treasury = f.FoundersState.treasury;
         PlayerDiplomacy.Answer(envoy);
+        Expect(Find.LetterStack.LettersListForReading.Except(before).OfType<ChoiceLetter>().Any(l => l.Text.Resolve().Contains("rising in " + f.Town.Settlement.Label)),
+            "the refusal does not name the intended rising");
         Expect(Mathf.RoundToInt(envoy.silver) == offer.Price && f.FoundersState.treasury == treasury && f.Town.risingUntil == -1 && envoy.phase == PartyPhase.Returning, "the silver for a rising that cannot be does not come home");
     }
 

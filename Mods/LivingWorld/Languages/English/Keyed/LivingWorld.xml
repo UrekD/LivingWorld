@@ -83,7 +83,7 @@
   <LW_Settings_ShowRoadHistory>Dated road history rows</LW_Settings_ShowRoadHistory>
   <LW_Settings_ShowRoadHistoryDesc>Experimental, off by default.</LW_Settings_ShowRoadHistoryDesc>
   <LW_Settings_ShowVisitorRecalls>Visitor recollections</LW_Settings_ShowVisitorRecalls>
-  <LW_Settings_ShowVisitorRecallsDesc>On by default; uncheck to hide visitor thanks.</LW_Settings_ShowVisitorRecallsDesc>
+  <LW_Settings_ShowVisitorRecallsDesc>On by default. Visitors may remember your help or a prisoner you released and thank you. Turning this off stops the thanks and the mood and opinion boosts they give.</LW_Settings_ShowVisitorRecallsDesc>
   <LW_Overlay_Toggle>World overlay: {0}</LW_Overlay_Toggle>
   <LW_Overlay_Mode_Off>off</LW_Overlay_Mode_Off>
   <LW_Overlay_Mode_Borders>faction territory and borders</LW_Overlay_Mode_Borders>
@@ -574,7 +574,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Grudge_DestroyedTown>destroyed our town {0}</LW_Grudge_DestroyedTown>
   <!-- When a raid is over. {LOST} and {NOW} are garrison, as on the town's tab; {TIME} "6 days". -->
   <LW_RaidCost>The raid cost {ORIGIN} {LOST} of its garrison. It stands at {NOW} now, and the town is weaker for about {TIME}.</LW_RaidCost>
-  <LW_RaidCost_NoWeaker>The raid cost {ORIGIN} {LOST} of its garrison. It stands at {NOW} now, as many as the town needs.</LW_RaidCost_NoWeaker>
+  <LW_RaidCost_NoWeaker>{ORIGIN} lost {LOST} garrison strength in the raid. Its garrison now stands at {NOW}.</LW_RaidCost_NoWeaker>
   <!-- Said by a visitor on arrival, once for each deed: {TELLER} the visitor, {HOME} their town, {GOOD} "medicine". -->
   <LW_Thanks_Siege>{TELLER} from {HOME}: "You broke the siege of our town. Thank you."</LW_Thanks_Siege>
   <LW_Thanks_Goods>{TELLER} from {HOME}: "You sent us {GOOD} when we asked for help. Thank you."</LW_Thanks_Goods>
@@ -614,7 +614,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
 
   <!-- Demands -->
   <LW_WarRequestLabel>Call to arms: {0}</LW_WarRequestLabel>
-  <LW_WarRequestText>{ASKER} are at war with {ENEMY} and ask for your help.\n\nDestroy their settlement {TARGET} within {DAYS} days, and {ASKER} will send you {REWARD} silver and remember the favour. If you do nothing, nothing is lost.</LW_WarRequestText>
+  <LW_WarRequestText>{ASKER} ask you to destroy {TARGET} within {DAYS} days, while {ENEMY} still hold it. If the town changes hands, the request ends.\n\n{ASKER} offer {REWARD} silver and about 25 goodwill. If you do nothing, nothing is lost.</LW_WarRequestText>
   <LW_TributeLabel>Tribute demanded: {0}</LW_TributeLabel>
   <LW_TributePay>Pay {0} silver</LW_TributePay>
   <LW_TributeNoSilver>Not enough silver in your stores (unforbidden, on the home map)</LW_TributeNoSilver>
@@ -907,7 +907,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Commission_Missing>{PAWN_nameDef} came for {COUNT} {THING}, but your stores do not have them. The order is off, and {HOME} thinks a little less of you.</LW_Commission_Missing>
   <LW_Commission_OtherColony>{PAWN_nameDef} came for {COUNT} {THING}, but they are at {COLONY}. {PAWN_pronoun} will come for them there.</LW_Commission_OtherColony>
   <LW_Orders_Gizmo>Orders with {NAME}…</LW_Orders_Gizmo>
-  <LW_Orders_GizmoReady>Orders with {NAME}: sell {COUNT} {THING} now…</LW_Orders_GizmoReady>
+  <LW_Orders_GizmoReady>Orders (ready)</LW_Orders_GizmoReady>
   <LW_Orders_GizmoDesc>Sell {NAME} of {HOME} the goods of an open order, offer goods your colony will make, or order goods from the town. If something cannot be done now, the menu says why.</LW_Orders_GizmoDesc>
   <LW_Orders_NotNow>{ACTION}\n{REASON}</LW_Orders_NotNow>
   <LW_Offer_Gizmo>Offer goods…</LW_Offer_Gizmo>
@@ -927,7 +927,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Handover_NotTheirs>{HOME} no longer belongs to {FACTION}. {NAME} will come to your colony for the goods instead.</LW_Handover_NotTheirs>
   <LW_Handover_Gone>The order is no longer open.</LW_Handover_Gone>
   <LW_Handover_Done>{HOME} took the {COUNT} {THING} agreed with {NAME} and paid {SILVER} silver.</LW_Handover_Done>
-  <LW_Inspect_TownOrder>Your order with {NAME}: {COUNT} {THING}, {SILVER} silver (a caravan can hand it over here)</LW_Inspect_TownOrder>
+  <LW_Inspect_TownOrder>Order for {NAME} — {COUNT} {THING} for {SILVER} silver (check caravan options)</LW_Inspect_TownOrder>
   <LW_TradeRequest_Restocked>{TOWN} restocks its {GOOD} with your delivery, and your name rises there.</LW_TradeRequest_Restocked>
   <LW_Purchase_Gizmo>Order goods…</LW_Purchase_Gizmo>
   <LW_Purchase_GizmoDesc>Ask {NAME} to bring goods from {HOME}'s spare stores on a later visit. You pay when they arrive, more than a trader asks. Nobody can say when that will be; the order lapses after {DAYS} days.</LW_Purchase_GizmoDesc>
@@ -958,7 +958,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <!-- After "From (town)" on a colonist or prisoner -->
   <LW_Inspect_Home_Fallen>the town is no more</LW_Inspect_Home_Fallen>
   <LW_Inspect_Home_Held>held by {0} now</LW_Inspect_Home_Held>
-  <LW_Inspect_Home_Plague>plague at home</LW_Inspect_Home_Plague>
+  <LW_Inspect_Home_Plague>recent plague</LW_Inspect_Home_Plague>
   <LW_Inspect_Figure>{0}, visit {1}</LW_Inspect_Figure>
   <LW_Inspect_Traded>traded {0} silver with you</LW_Inspect_Traded>
   <LW_Inspect_Knows>Knows: {0}</LW_Inspect_Knows>
@@ -1485,7 +1485,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_FirstRun_Tiles>{0} tiles</LW_FirstRun_Tiles>
   <LW_FirstRun_Tiles_One>{0} tile</LW_FirstRun_Tiles_One>
   <LW_FirstRun_Enemies>your enemies</LW_FirstRun_Enemies>
-  <LW_FirstRun_Friends>your friends</LW_FirstRun_Friends>
+  <LW_FirstRun_Friends>your allies</LW_FirstRun_Friends>
   <LW_FirstRun_Neither>neither friends nor enemies</LW_FirstRun_Neither>
   <LW_FirstRun_OpenChronicle>Open the Chronicle</LW_FirstRun_OpenChronicle>
   <LW_FirstRun_OpenWorldMap>Open the world map</LW_FirstRun_OpenWorldMap>
@@ -1565,7 +1565,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Legends_Now_War>A war between {0} and {1} ended in year {2} ({3}).</LW_Legends_Now_War>
   <LW_Legends_Now_Held>{0} was formerly held by {1}. {2} has held it since year {3}.</LW_Legends_Now_Held>
   <LW_Legends_Now_HeldFell>{0} was formerly held by {1}. {2} has held it since year {3}. {1} fell in year {4} and {5}.</LW_Legends_Now_HeldFell>
-  <LW_Legends_Now_Site>{0} was razed by {1} in year {2}; the site is {3} tiles from {4}.</LW_Legends_Now_Site>
+  <LW_Legends_Now_Site>{0} was razed by {1} in year {2}; the site is {3} from {4}.</LW_Legends_Now_Site>
   <LW_Legends_Now_Grudge>{0}'s grievance against {1} dates from year {2}; most recent entry: {3}.</LW_Legends_Now_Grudge>
   <LW_Legends_Now_GrudgeSee>{0}'s grievance against {1} dates from year {2}; most recent entry: {3} (see year {4}).</LW_Legends_Now_GrudgeSee>
 </LanguageData>

@@ -91,7 +91,13 @@ namespace LivingWorld
             return null;
         }
 
-        private static WardRecord Of(LivingWorldComponent comp, Pawn p) => p == null ? null : comp?.lw_ward?.Find(w => w.pawn == p);
+        private static WardRecord Of(LivingWorldComponent comp, Pawn p)
+        {
+            if (p == null || comp?.lw_ward == null) return null;
+            foreach (WardRecord ward in comp.lw_ward)
+                if (ward.pawn == p) return ward;
+            return null;
+        }
 
         /// <summary>The guest heir on the road or with the colony. What happens to him is this record's matter, not that of a foreign figure.</summary>
         internal static bool IsGuest(Pawn p) => Of(LivingWorldComponent.Instance, p) is { state: not WardState.Offered };
@@ -338,6 +344,7 @@ namespace LivingWorld
                 Wait(p);
                 return;
             }
+            p.SnapshotArrival();
             p.Disembark(map, new[] { w.pawn });
             if (!w.pawn.Spawned || w.pawn.Map != map || !Join(w))
             {
@@ -354,7 +361,9 @@ namespace LivingWorld
         {
             if (Sickness.Shut(p.OwnedOrigin?.GetComponent<CompSettlementLife>())) { TurnHome(p); return; }
             bool held = w.pawn.IsPrisoner || w.pawn.IsSlave;
-            if (Unfit(w.pawn, map) == null && !Danger(map, p.Faction) && p.Board(w.pawn))
+            bool canBoard = Unfit(w.pawn, map) == null && !Danger(map, p.Faction);
+            if (canBoard) p.SnapshotArrival();
+            if (canBoard && p.Board(w.pawn))
             {
                 HandBack(comp, w);
                 int silver = held ? 0 : Gift(comp, w, map);

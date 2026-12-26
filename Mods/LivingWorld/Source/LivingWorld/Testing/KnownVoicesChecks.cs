@@ -403,6 +403,11 @@ namespace LivingWorld.Testing
                 {
                     float contentWidth = width - 16f;
                     float height = Page_People.RulerRowHeight(contentWidth);
+                    float heirHeight = Page_People.RulerRowHeight(contentWidth, true);
+                    float[] offsets = { 0f, height, height + heirHeight, 2 * height + heirHeight };
+                    Require(Page_People.VisibleRulers(offsets, height, heirHeight) == (1, 2)
+                        && Page_People.VisibleRulers(offsets, height - 5f, heirHeight + 6f) == (0, 3),
+                        $"offscreen or partly visible ruler at {width} pixels");
                     var hits = Page_People.RulerHitRects(new Rect(0f, 0f, contentWidth, height), contentWidth);
                     Require(hits.person.width > 0f && hits.home.width > 0f
                         && hits.person.yMax <= height && hits.home.yMax <= height
@@ -574,6 +579,7 @@ namespace LivingWorld.Testing
             foreach (bool open in new[] { false, true })
             {
                 Traverse.Create(page).Field("rulersOpen").SetValue(open);
+                if (open) page.ScrollToFigure(heir.id); // The last heir may be below the scroll window.
                 var drawn = Drawn(page);
                 var hints = drawn.Where(e => e.kind == "label" && e.text == hint).ToList();
                 var titles = drawn.Where(e => e.kind == "label" && e.text != null && e.text.EndsWith(title, StringComparison.Ordinal)).ToList();

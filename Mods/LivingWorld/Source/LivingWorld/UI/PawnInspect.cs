@@ -62,8 +62,8 @@ namespace LivingWorld
             Lord lord = p.GetLord();
             if (lord != null)
                 foreach (IncidentContext ctx in comp.contexts)
-                    if (ctx.lordId == lord.loadID && LivingWorldComponent.WorldObjectById(ctx.originId) is Settlement s) return s;
-            return Figures.Of(p) is Figure f ? LivingWorldComponent.WorldObjectById(f.homeId) as Settlement : null;
+                    if (ctx.lordId == lord.loadID && LivingWorldComponent.InspectObjectById(ctx.originId) is Settlement s) return s;
+            return Figures.Of(p) is Figure f ? LivingWorldComponent.InspectObjectById(f.homeId) as Settlement : null;
         }
 
         private static string Join(string a, string b) => a == null ? b : b == null ? a : a + "\n" + b;
@@ -71,29 +71,17 @@ namespace LivingWorld
         /// <summary>"From Silverbrook (Delthaquaus)" for a recorded home, and what matters there today: it is gone, others hold it, it is sick.</summary>
         private static string HomeLine(LivingWorldComponent comp, int townId, string townName, int peopleId)
         {
-            var town = LivingWorldComponent.WorldObjectById(townId) as Settlement;
+            var town = LivingWorldComponent.InspectObjectById(townId) as Settlement;
             string name = town?.Label ?? townName;
             if (name.NullOrEmpty() || name == "?") return null; // nobody wrote it down
             Faction people = comp.FactionById(peopleId);
             var sb = new StringBuilder("LW_Inspect_From".Translate(name, people?.Name ?? "?").Resolve());
             if (town == null) return sb.Append(" · ").Append("LW_Inspect_Home_Fallen".Translate().Resolve()).ToString();
             if (people != null && town.Faction != null && town.Faction != people) sb.Append(" · ").Append("LW_Inspect_Home_Held".Translate(town.Faction.Name).Resolve());
-            if (PlagueAt(comp, town)) sb.Append(" · ").Append("LW_Inspect_Home_Plague".Translate().Resolve());
+            if (comp.chronicle.RecentPlague(town.ID, SimClock.TicksAbs)) sb.Append(" · ").Append("LW_Inspect_Home_Plague".Translate().Resolve());
             else if (Sickness.Sick(town.GetComponent<CompSettlementLife>())) sb.Append(" · ").Append(StoryLabel(HomeStory.Sick));
             else if (DrugTrade.Epidemic(town.GetComponent<CompSettlementLife>())) sb.Append(" · ").Append(StoryLabel(HomeStory.Hooked));
             return sb.ToString();
-        }
-
-        /// <summary>A plague struck the town in the last fortnight, as long as visitors speak of a sack.</summary>
-        private static bool PlagueAt(LivingWorldComponent comp, Settlement town)
-        {
-            for (int i = comp.chronicle.entries.Count - 1; i >= 0; i--)
-            {
-                ChronicleEntry e = comp.chronicle.entries[i];
-                if ((long)SimClock.TicksAbs - e.ticksAbs > GenDate.TicksPerDay * 15) return false;
-                if (e.worldObjectId == town.ID && e.def == LWChronicleDefOf.LW_Plague) return true;
-            }
-            return false;
         }
 
         private static string StoryLabel(HomeStory story) => story == HomeStory.None ? null : ("LW_Inspect_Story_" + story).Translate().Resolve();

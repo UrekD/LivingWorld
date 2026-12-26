@@ -2,7 +2,9 @@
 <LanguageData>
   <LW_Survivors_Ask>Survivors stand outside your colony and ask for shelter. The people you know would join you; the others walk on. If you do not answer within {LEFT}, they all walk on.</LW_Survivors_Ask>
   <LW_Survivors_Take>Take in {NAMES} (they join the colony)</LW_Survivors_Take>
-  <LW_Survivors_Feed>Give each of them a meal ({COUNT}) and send them on</LW_Survivors_Feed>
+  <LW_Survivors_Meals_One>{0} meal</LW_Survivors_Meals_One>
+  <LW_Survivors_Meals>{0} meals</LW_Survivors_Meals>
+  <LW_Survivors_Feed>Send them on with {COUNT} (may earn goodwill)</LW_Survivors_Feed>
   <LW_Survivors_Refuse>Send them on with nothing</LW_Survivors_Refuse>
   <LW_Survivors_Label>Survivors from {0}</LW_Survivors_Label>
   <LW_Survivors_KnownLine>{NAME}: {REASON}.</LW_Survivors_KnownLine>
@@ -27,6 +29,6 @@
   <LW_Survivors_Razed>razed</LW_Survivors_Razed>
   <LW_Survivors_Captured>captured</LW_Survivors_Captured>
   <LW_Survivors_BlockedChoice>They cannot come in yet. Answer again when the way is clear.</LW_Survivors_BlockedChoice>
-  <LW_Survivors_NoFood>The colony does not have a meal for each of them.</LW_Survivors_NoFood>
+  <LW_Survivors_NoFood>The colony needs one full meal, not forbidden, for each of them.</LW_Survivors_NoFood>
   <LW_Survivors_TakeFailed>They could not enter the colony just now.</LW_Survivors_TakeFailed>
 </LanguageData>

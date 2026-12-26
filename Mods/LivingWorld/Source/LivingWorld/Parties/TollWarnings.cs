@@ -132,7 +132,8 @@ namespace LivingWorld
         private static bool Passes(WorldParty band, Travellers who) => who.caravan != null ? Tolls.HasPass(band, who.caravan) : Tolls.HasPaid(band, who.people);
 
         private static string Price(Travellers who, Tolls.Demand demand) =>
-            (demand.goods.Count > 0 ? "LW_Toll_QuoteGoods" : "LW_Toll_Quote").Translate(who.name.Named("CARAVAN"), demand.Cost.Named("TOLL")).Resolve();
+            (demand.goods.Count > 0 ? "LW_Toll_QuoteGoods" : "LW_Toll_Quote").Translate(who.name.Named("CARAVAN"), demand.Cost.Named("TOLL"),
+                (Tuning.T.banditTollGoodsFactor - 1f).ToStringPercent().Named("EXTRA")).Resolve();
 
         // ---- The way ---------------------------------------------------------------------------------------------
 
@@ -211,6 +212,21 @@ namespace LivingWorld
             using (WorldPath path = dialog.CurrentTile.Layer.Pather.FindPath(dialog.CurrentTile, goal, null))
                 stops = Stopping(who, Ahead(path, dialog.CurrentTile));
             return stops.Count == 0 ? null : Text(who, stops) + "\n\n" + Stops(Camps.Approx(stops[0].strength)) + "\n\n" + "CaravanAreYouSure".Translate().Resolve();
+        }
+
+        internal static void ConfirmPacking(List<WorldParty> stops, PlanetTile goal)
+        {
+            int now = Find.TickManager.TicksGame;
+            foreach (var entry in agreed)
+                if (now - entry.Value >= AgreedTicks) agreed.Remove(entry.Key);
+            foreach (WorldParty band in stops)
+                if (!band.Destroyed && band.Camping) agreed[(band.ID, goal)] = now;
+        }
+
+        internal static void ForgetCamp(int campId)
+        {
+            foreach (var key in agreed.Keys)
+                if (key.camp == campId) agreed.Remove(key);
         }
 
         internal static void ResetStatics()
@@ -322,8 +338,7 @@ namespace LivingWorld
                     confirmed = null;
                     reforming = null;
                 }
-                if (!Reform(dialog))
-                    foreach (WorldParty band in stops) agreed[(band.ID, CaravanPackingAdvice.DestinationTile(dialog))] = Find.TickManager.TicksGame;
+                if (!Reform(dialog)) ConfirmPacking(stops, CaravanPackingAdvice.DestinationTile(dialog));
                 dialog.Close(doCloseSound: false);
             }
         }

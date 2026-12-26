@@ -15,7 +15,8 @@ namespace LivingWorld
             Rising.Offer offer = Rising.OfferFor(comp, founders, town, travelTicks: 0);
             if (fs == null || offer == null || offer.Refusal != null || offer.Occupier.loadID != p.secondFactionId)
             {
-                Letter(p, "LW_Rising_MootLabel", "LW_Rising_MootText", founders, LetterDefOf.NeutralEvent, silver);
+                string target = town?.Settlement.Label;
+                Letter(p, "LW_Rising_MootLabel", target == null ? "LW_Rising_MootGone" : "LW_Rising_MootText", founders, LetterDefOf.NeutralEvent, silver, town: target);
                 return;
             }
             p.silver = 0f;

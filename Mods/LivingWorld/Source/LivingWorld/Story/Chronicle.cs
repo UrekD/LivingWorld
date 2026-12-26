@@ -124,6 +124,35 @@ namespace LivingWorld
             || entries?.Exists(e => e != null && (e.id >= next || e.causeId >= next || e.figures?.Exists(id => id >= next) == true)) == true
             || pendingDigest?.Exists(id => id >= next) == true || followCandidates?.Exists(id => id >= next) == true;
 
+        private readonly Dictionary<int, ChronicleEntry> latestPlague = new();
+        private List<ChronicleEntry> plagueEntries;
+        private int plagueCount, plagueRevision;
+        internal int PlagueSearches;
+
+        internal bool RecentPlague(int townId, int now)
+        {
+            const int span = 15 * GenDate.TicksPerDay;
+            if (plagueEntries != entries || plagueRevision != Revision || plagueCount != Count)
+            {
+                latestPlague.Clear();
+                plagueEntries = entries;
+                plagueRevision = Revision;
+                plagueCount = Count;
+            }
+            if (!latestPlague.TryGetValue(townId, out ChronicleEntry plague))
+            {
+                PlagueSearches++;
+                for (int i = Count - 1; i >= 0; i--)
+                {
+                    ChronicleEntry e = entries[i];
+                    if ((long)now - e.ticksAbs > span) break;
+                    if (e.worldObjectId == townId && e.def == LWChronicleDefOf.LW_Plague) { plague = e; break; }
+                }
+                latestPlague[townId] = plague;
+            }
+            return plague != null && (long)now - plague.ticksAbs <= span;
+        }
+
         public int Count => entries.Count;
         /// <summary>Minor entries (the ones maxMinorEntries caps).</summary>
         internal int MinorCount => minorCount;

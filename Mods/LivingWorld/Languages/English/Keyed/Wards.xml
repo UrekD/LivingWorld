@@ -3,7 +3,7 @@
   <!-- The heir of a ruling house lives with the colony for a season. {HEIR} is the short name, {HOUSE} the surname of the house, {SEAT} the town it rules from. -->
   <LW_Ward_OfferLabel>House {HOUSE} asks a favour</LW_Ward_OfferLabel>
   <!-- {LORD} "stellarch Theophas Choumnos of House Choumnos" or only "House Choumnos", {FULL} the heir's full name. -->
-  <LW_Ward_OfferText>{LORD} asks whether {FULL}, heir of the house, may live with you for a season.\n\n{HEIR} would be one of your colonists until riders from {SEAT} come to bring {HEIR} home. You decide what {HEIR} does, and whether {HEIR} fights.\n\nIf {HEIR} dies by your own hand, the house will hold it against you. Any other death will be mourned and not blamed on you.\n\nYou may send {HEIR} home early at no cost. No answer means no, and nothing is lost.</LW_Ward_OfferText>
+  <LW_Ward_OfferText>{LORD} asks you to host {FULL}, heir of the house. You have 3 days to answer. No answer means no, and nothing is lost.\n\n{HEIR} would be one of your colonists for 15 days. You choose their work and whether they fight. Riders from {SEAT} will come to bring them home, sooner if the ruler dies.\n\nDeliberate killing, fatal organ harvesting or letting them starve in captivity can cost you 50 goodwill and start a grudge. Other deaths carry no blame.\n\nYou may send them home early at no cost.</LW_Ward_OfferText>
   <LW_Ward_Accept>Welcome {HEIR}</LW_Ward_Accept>
   <LW_Ward_Decline>Not now</LW_Ward_Decline>
 
@@ -36,7 +36,7 @@
 
   <LW_Ward_Send>Send {HEIR} home</LW_Ward_Send>
   <LW_Ward_SendDesc>Send {HEIR} home now. The house will not mind.</LW_Ward_SendDesc>
-  <LW_Ward_SendConfirm>{HEIR} will leave at once, with everything {HEIR} wears and carries. The house will not mind.\n\nSend {HEIR} home?</LW_Ward_SendConfirm>
+  <LW_Ward_SendConfirm>{HEIR} will leave at once with everything they wear and carry. The house will not mind, but there will be no gift from the riders.\n\nSend {HEIR} home?</LW_Ward_SendConfirm>
   <LW_Ward_SentHome>{HEIR} sets out for home in {SEAT}.</LW_Ward_SentHome>
   <!-- Why {HEIR} cannot leave now. -->
   <LW_Ward_NotHere>{HEIR} can only set out from your colony.</LW_Ward_NotHere>

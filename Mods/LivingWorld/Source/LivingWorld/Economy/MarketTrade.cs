@@ -66,7 +66,7 @@ namespace LivingWorld
             if (!LivingWorldMod.Settings.marketPrices) return 1f;
             commodity = Commodities.Of(def);
             if (commodity == null) return 1f;
-            origin = CurrentOrigin();
+            origin = TradeListOrigin.ForRow();
             if (origin == null) return 1f;
             return Scarcity(origin, commodity);
         }
@@ -188,6 +188,41 @@ namespace LivingWorld
                 float scale = f > 1.4f ? 0.4f : f < 0.75f ? 1.6f : 1f;
                 if (scale != 1f) t.stackCount = Mathf.Clamp(Mathf.RoundToInt(t.stackCount * scale), 1, t.def.stackLimit * 3);
             }
+        }
+    }
+
+    // Only the list draw and sort share a lookup. Deal checks always call CurrentOrigin directly.
+    [HarmonyPatch]
+    internal sealed class TradeListOrigin
+    {
+        private static TradeListOrigin current;
+        private ITrader trader;
+        private CompSettlementLife origin;
+
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(Dialog_Trade), "FillMainRect");
+            yield return AccessTools.Method(typeof(Dialog_Trade), "CacheTradeables");
+        }
+
+        internal static void Prefix(out TradeListOrigin __state)
+        {
+            __state = current;
+            current = new TradeListOrigin();
+        }
+
+        internal static void Finalizer(TradeListOrigin __state) => current = __state;
+
+        internal static CompSettlementLife ForRow()
+        {
+            if (current == null) return MarketTrade.CurrentOrigin();
+            if (current.trader != TradeSession.trader)
+            {
+                var home = MarketTrade.CurrentOrigin();
+                current.trader = TradeSession.trader;
+                current.origin = home;
+            }
+            return current.origin;
         }
     }
 

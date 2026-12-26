@@ -297,6 +297,9 @@ namespace LivingWorld.Testing
             Expect(lines.Contains("Hale's grievance against Testcolony dates from year 5520; most recent entry: Raided a caravan (see year 5519)."), "the grievance line with a war of the pair: " + string.Join(" | ", lines));
             Expect(LegendRecords.Render(war).StripTags().Contains(LegendNow.WarDetail(war).StripTags()) && LegendRecords.Render(fall).StripTags().Contains(LegendNow.FallCause(fall).StripTags()), "the panel's war detail or fall cause differs from the record's own text");
             Expect(LegendRecords.Render(Rec(5, 5530, LegendKind.War, 10, 11, "A", "B", detail: "years:4")).StripTags().Contains(LegendNow.WarDetail(Rec(5, 5530, LegendKind.War, detail: "years:4")).StripTags()), "the years detail of a war differs from the record's text");
+            ruin.detail = nameof(FallCause.Silent);
+            input.siteDistance = r => r.id == 3 ? 1.2f : -1f;
+            Expect(LegendNow.Lines(records, input).Contains("Ashford fell silent in 5521. Its ruins lie 1 tile from Testcolony."), "a silent town one tile away has the wrong distance");
             input.isLive = _ => false;
             Expect(!LegendNow.Lines(records, input).Any(l => l.StartsWith("A war")), "a war of peoples that are gone is in the panel");
             input.isLive = id => true;

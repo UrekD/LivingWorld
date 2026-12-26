@@ -188,23 +188,21 @@ namespace LivingWorld
 
         private static ChemicalDef ChemicalOf(ThingDef drug) => drug.GetCompProperties<CompProperties_Drug>().chemical;
 
-        // Vanilla picks the small trader of a visiting group only after its lord is made, so the addicts are chosen when the arrival is over.
-        private static readonly List<(LivingWorldComponent comp, Lord lord, IncidentContext ctx)> arrivals = new List<(LivingWorldComponent, Lord, IncidentContext)>();
-
-        /// <summary>A group with a home town arrived on a colony map.</summary>
+        /// <summary>Vanilla picks the trader after the lord is made. Wait for the end of the arrival in this world.</summary>
         internal static void Notify_GroupArrived(Lord lord, IncidentContext ctx)
         {
-            if (On) arrivals.Add((LivingWorldComponent.Instance, lord, ctx));
+            if (On) LivingWorldComponent.Instance?.drugArrivals.Add((lord, ctx));
         }
 
         /// <summary>Every tick: the groups whose arrival is over get their addicts.</summary>
         internal static void Tick(LivingWorldComponent comp)
         {
+            var arrivals = comp.drugArrivals;
             if (arrivals.Count == 0) return;
-            foreach (var (world, lord, ctx) in arrivals)
+            foreach (var (lord, ctx) in arrivals)
                 try
                 {
-                    if (world == comp && comp.contexts.Contains(ctx)) HookArrivals(lord, ctx);
+                    if (comp.contexts.Contains(ctx)) HookArrivals(lord, ctx);
                 }
                 catch (Exception e) { LWLog.ErrorOnce("addicts among arrivals: " + e, 0x4c57a207); }
             arrivals.Clear();
@@ -295,6 +293,7 @@ namespace LivingWorld
 
         public static void Notify_PreparedForRemoval()
         {
+            LivingWorldComponent.Instance?.drugArrivals.Clear();
             foreach (Settlement town in Find.WorldObjects.Settlements)
                 if (town.GetComponent<CompSettlementLife>() is { } life) (life.hooked, life.hookedTold, life.hookedOn) = (0f, DrugStage.None, null);
         }
@@ -362,8 +361,11 @@ namespace LivingWorld
             if (!__result || !(DrugTrade.On || Sickness.Any)) return;
             try
             {
-                if (Sickness.Any && Sickness.Shut(MarketTrade.CurrentOrigin()) && !Sickness.Allowed(__instance)) __result = false;
-                else if (DrugTrade.On && DrugTrade.HookChance(__instance.ThingDef) > 0f && DrugTrade.Epidemic(MarketTrade.CurrentOrigin())) __result = false;
+                bool drug = DrugTrade.On && DrugTrade.HookChance(__instance.ThingDef) > 0f;
+                if (!Sickness.Any && !drug) return;
+                var origin = TradeListOrigin.ForRow();
+                if (Sickness.Any && Sickness.Shut(origin) && !Sickness.Allowed(__instance)) __result = false;
+                else if (drug && DrugTrade.Epidemic(origin)) __result = false;
             }
             catch (Exception e) { LWLog.ErrorOnce("drug ban: " + e, 0x4c57a206); }
         }

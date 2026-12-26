@@ -73,7 +73,7 @@
     <defName>LW_Visitor_KinCastOut</defName>
     <stages><li>
       <label>they cast out one of ours</label>
-      <description>One of my town lived with this colony, and the colony sent them away. I wonder what my welcome is worth.</description>
+      <description>This colony sent someone from my town away. I wonder how welcome I am.</description>
       <baseMoodEffect>-4</baseMoodEffect>
     </li></stages>
   </ThoughtDef>

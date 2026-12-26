@@ -33,7 +33,7 @@ namespace LivingWorld
             return new OrdersCommand
             {
                 defaultLabel = (ready
-                    ? "LW_Orders_GizmoReady".Translate(name, f.commissionCount.Named("COUNT"), Commissions.Goods(f.commissionDef, f.commissionCount))
+                    ? "LW_Orders_GizmoReady".Translate()
                     : "LW_Orders_Gizmo".Translate(name)).Resolve(),
                 defaultDesc = ready ? sale.defaultDesc : "LW_Orders_GizmoDesc".Translate(name, (f.homeName ?? "?").Named("HOME")).Resolve(),
                 icon = ready ? LWIcons.SellNow : LWIcons.OrderGoods,

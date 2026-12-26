@@ -85,6 +85,19 @@ namespace LivingWorld.Testing
             Expect("R1", !RuinExpeditions.CanVisit(null, null), "null caravan/ruin was accepted");
             Expect("R1", !RuinExpeditions.Options(null, null).Any(), "null component offered an action");
             Expect("R1", (comp.lw_ruinExpeditions?.Count ?? 0) == before, "refusal changed expedition records");
+
+            string path = System.IO.Path.Combine(GenFilePaths.ConfigFolderPath, $"lw-find-{Guid.NewGuid():N}.xml");
+            try
+            {
+                var find = new RuinFind { thingDefName = "Steel", count = 5 };
+                Scribe.saver.InitSaving(path, "Find");
+                try { find.ExposeData(); }
+                finally { Scribe.saver.FinalizeSaving(); }
+                string xml = System.IO.File.ReadAllText(path);
+                Expect("R1", xml.Contains("<thing>Steel</thing>") && !xml.Contains("<things") && !xml.Contains("<quantities"),
+                    "inactive find wrote empty tracking lists");
+            }
+            finally { System.IO.File.Delete(path); }
         }
 
         private static void R2()
@@ -100,7 +113,21 @@ namespace LivingWorld.Testing
             Expect("R2", !map.listerThings.AllThings.Any(Prohibited), "turret, trap, or power content remains");
             string place = RuinExpeditions.KnownPlace(LivingWorldComponent.Instance, fixture.ruin);
             Expect("R2", !place.NullOrEmpty(), "a razed town left no name for its ruin: the inspect pane cannot say whose ruins these are");
+            LivingWorldComponent world = LivingWorldComponent.Instance;
+            var cached = world.ruinInspection;
             Expect("R2", fixture.ruin.GetInspectString().Contains(place), $"the ruin's inspect pane does not show the town's name ({place}): look at Patch_WorldObject_GetInspectString_RuinName");
+
+            Expect("R2", ReferenceEquals(cached, world.ruinInspection), "a second inspection searched the legends again");
+            int binding = record.legendId;
+            try
+            {
+                record.legendId = int.MaxValue;
+                Expect("R2", RuinExpeditions.KnownPlace(world, fixture.ruin) == null, "kept the old name after rebinding");
+                cached = world.ruinInspection;
+                Expect("R2", RuinExpeditions.KnownPlace(world, fixture.ruin) == null && ReferenceEquals(cached, world.ruinInspection), "did not cache a missing legend");
+            }
+            finally { record.legendId = binding; }
+            Expect("R2", RuinExpeditions.KnownPlace(world, fixture.ruin) == place, "kept a miss after restoring the binding");
 
             var finds = new HashSet<int>(record.finds.Where(f => f.thingIds != null).SelectMany(f => f.thingIds));
             Expect("R2", !map.listerThings.AllThings.Any(t => t.def == ThingDefOf.Silver && !finds.Contains(t.thingIDNumber)), "the town's own silver is still there");
@@ -386,6 +413,9 @@ namespace LivingWorld.Testing
                 }
                 Caravan caravan = CaravanMaker.MakeCaravan(Enumerable.Range(0, people).Select(_ => Visitor()).ToList(),
                     Faction.OfPlayer, tile, addToWorldPawnsIfNotAlready: true);
+                if (RuinPeople.TestOutlaws == true)
+                    Expect("R8", RuinExpeditions.Options(ruin.GetComponent<RuinExpeditionComp>(), caravan).Any(o => o.Label.Contains("may be defended")),
+                        "no warning before entering the outlaw ruin");
                 RuinExpeditions.Enter(caravan, ruin);
                 if (ruin.HasMap) return ruin;
                 Log.Message($"[LivingWorld:test] ruins: {ruin.Label} could not be entered (visit allowed: {RuinExpeditions.CanVisit(caravan, ruin)})");
@@ -572,7 +602,7 @@ namespace LivingWorld.Testing
                 RuinExpeditionComp component = f.ruin.AllComps.OfType<RuinExpeditionComp>().FirstOrDefault();
                 List<FloatMenuOption> movingOptions = RuinExpeditions.Options(component, first).ToList();
                 Expect("R10", movingOptions.Count == 1 && !movingOptions[0].Disabled
-                    && movingOptions[0].Label == "LW_Ruin_Explore".Translate().Resolve(),
+                    && movingOptions[0].Label == (RuinPeople.MayDefend(f.ruin, first) ? "LW_Ruin_Defended" : "LW_Ruin_Explore").Translate().Resolve(),
                     "a caravan already moving toward the ruin did not get the explore option");
                 List<FloatMenuOption> options = RuinExpeditions.Options(component, second).ToList();
                 Expect("R10", options.Count == 1 && options[0].Disabled && options[0].Label == "LW_Ruin_Busy".Translate().Resolve(),
@@ -929,6 +959,7 @@ namespace LivingWorld.Testing
             if (ruin == null || record == null || caravan == null) return;
             Expect("R4", record.State == RuinExpeditionState.Exploring && record.findsSpawned, "mid-exploration state was not retained");
             Expect("R4", ThingCount(record.finds) == savedThingCount, "spawned thing IDs changed across reload");
+            Expect("R4", record.finds.All(f => f.thingIds?.Count == f.quantities?.Count), "open ruin lost the quantities paired with its IDs");
 
             int before = ChronicleCount(comp, ruin.ID);
             RuinExpeditions.CaravanFormed(comp, ruin, caravan);

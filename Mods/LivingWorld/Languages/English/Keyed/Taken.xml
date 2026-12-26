@@ -3,7 +3,8 @@
   <!-- A colonist whom raiders carried off is held in the town the raid came from. {TOWN} is that town, {FACTION} its people, {AMOUNT} a sum of silver, {DAYS} "42 days". -->
   <LW_Taken_Now>{PAWN_nameDef} is being taken to {TOWN} ({FACTION}). The town will name a price.</LW_Taken_Now>
   <LW_Taken_PriceLabel>Ransom for {PAWN_nameDef}</LW_Taken_PriceLabel>
-  <LW_Taken_PriceText>{TOWN} holds {PAWN_nameDef} and asks {AMOUNT} silver. The price will not change.\n\nIf nobody has paid within {DAYS}, {PAWN_nameDef} will stay there for good as one of {FACTION}.\n\nYou need not decide now: until then you can also pay from the open matters on the Region page.</LW_Taken_PriceText>
+  <LW_Taken_PriceText>{TOWN} holds {PAWN_nameDef} and asks {AMOUNT} silver. The price is fixed. Pay now to bring them to the first home on the planet that can pay in full.\n\nPay within {DAYS} or they join {FACTION} for good. You can check the time left or pay later under Open matters on the Region page.</LW_Taken_PriceText>
+  <LW_Taken_Paused>The days stand still while the gates are shut or you have no home on the planet.</LW_Taken_Paused>
   <LW_Taken_Pay>Pay {0} silver</LW_Taken_Pay>
   <LW_Taken_Later>Not now</LW_Taken_Later>
   <LW_Taken_PayConfirm>Pay {AMOUNT} silver to {TOWN} and bring {PAWN_nameDef} home?</LW_Taken_PayConfirm>
@@ -12,7 +13,7 @@
   <LW_Taken_NoHome>You have no home on the planet that {PAWN_nameDef} could come to.</LW_Taken_NoHome>
   <LW_Taken_NoSilver>None of your homes has {AMOUNT} silver in its stores (unforbidden).</LW_Taken_NoSilver>
   <LW_Taken_LastWordLabel>Last word on {PAWN_nameDef}</LW_Taken_LastWordLabel>
-  <LW_Taken_LastWord>{TOWN} asks a last time: {AMOUNT} silver for {PAWN_nameDef}, within {DAYS}. After that {PAWN_nameDef} stays there for good as one of {FACTION}.</LW_Taken_LastWord>
+  <LW_Taken_LastWord>{TOWN} asks a last time for {AMOUNT} silver for {PAWN_nameDef}. Pay within {DAYS} or they join {FACTION} for good. You can also pay under Open matters on the Region page.</LW_Taken_LastWord>
   <LW_Taken_Home>{TOWN} took {AMOUNT} silver and let {PAWN_nameDef} go.</LW_Taken_Home>
   <LW_Taken_StayedLabel>{PAWN_nameDef} stays in {TOWN}</LW_Taken_StayedLabel>
   <LW_Taken_Stayed>Nobody paid for {PAWN_nameDef}, who now lives in {TOWN} as one of {FACTION}.</LW_Taken_Stayed>
@@ -33,7 +34,7 @@
   <LW_Taken_Died>{PAWN_nameDef} died in {TOWN}, a captive of {FACTION}.</LW_Taken_Died>
 
   <!-- An open matter on the Region page: {0} the name, {1} the town, {2} a date such as "5th of Aprimay, 5500". Below it one of the next two, and a button. -->
-  <LW_Taken_Matter>{0} has been held in {1} since {2}.</LW_Taken_Matter>
+  <LW_Taken_Matter>{0}, taken on {2}, is now in {1}.</LW_Taken_Matter>
   <!-- {0} the town. -->
   <LW_Taken_MatterWait>{0} will name a price</LW_Taken_MatterWait>
   <LW_Taken_MatterWaitNoHome>{0} will name a price once you have a home on the planet</LW_Taken_MatterWaitNoHome>

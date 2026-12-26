@@ -23,5 +23,5 @@
   <LW_Oath_Ended>{0} is no longer sworn to House {1}.</LW_Oath_Ended>
   <LW_Oath_EndedMany>{0} are no longer sworn to House {1}.</LW_Oath_EndedMany>
   <!-- A permit called fighters: {0} one of the first two lines, {1} the colonist who called. -->
-  <LW_Oath_Call>The men of {0} answer {1}'s call.</LW_Oath_Call>
+  <LW_Oath_Call>Fighters of {0} answer {1}'s call.</LW_Oath_Call>
 </LanguageData>

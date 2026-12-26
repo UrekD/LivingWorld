@@ -96,7 +96,7 @@ namespace LivingWorld.Testing
                 string standing = s.Faction.PlayerRelationKind switch
                 {
                     FactionRelationKind.Hostile => "your enemies",
-                    FactionRelationKind.Ally => "your friends",
+                    FactionRelationKind.Ally => "your allies",
                     _ => "neither friends nor enemies",
                 };
                 int tiles = UnityEngine.Mathf.RoundToInt(Tiles(s));

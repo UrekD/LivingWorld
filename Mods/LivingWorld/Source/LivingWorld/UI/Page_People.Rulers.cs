@@ -162,6 +162,15 @@ public partial class Page_People
         return RulerHeaderHeight + Mathf.Min(Mathf.Max(RulerMaxBodyHeight, freeHeight), body);
     }
 
+    internal static (int first, int end) VisibleRulers(float[] offsets, float top, float height)
+    {
+        int first = 0, count = offsets.Length - 1;
+        while (first < count && offsets[first + 1] - 4f <= top) first++;
+        int end = first;
+        while (end < count && offsets[end] < top + height) end++;
+        return (first, end);
+    }
+
     private void DrawRulers(Rect rect, IReadOnlyList<RulerRow> rows)
     {
         string heading = (rulersOpen ? "− " : "+ ") + "LW_People_Rulers".Translate().Resolve();
@@ -178,7 +187,8 @@ public partial class Page_People
         Rect body = new(rect.x, rect.y + RulerHeaderHeight, rect.width, rect.height - RulerHeaderHeight);
         rulerScroll.y = Mathf.Clamp(rulerScroll.y, 0f, Mathf.Max(0f, view.height - body.height));
         Widgets.BeginScrollView(body, ref rulerScroll, view);
-        for (int i = 0; i < rows.Count; i++)
+        var (first, end) = VisibleRulers(offsets, rulerScroll.y, body.height);
+        for (int i = first; i < end; i++)
         {
             DrawRulerRow(new Rect(0f, offsets[i], width, offsets[i + 1] - offsets[i] - 4f), width, rows[i]);
         }

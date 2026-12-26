@@ -27,7 +27,6 @@ namespace LivingWorld
             var ended = comp.wars.Where(w => w?.ended == true).OrderByDescending(w => w.endTicks).Take(15).ToList();
             var titles = WarTitles.Shown(comp); // earned war names, kept between GUI events
             var bornPairs = BornEnemyPairs(comp);
-            var bornTokens = BornEnemyTokens(bornPairs);
             const float historyGap = 6f;
             float width = rect.width - 16f;
             float innerWidth = width - 12f;
@@ -52,7 +51,8 @@ namespace LivingWorld
                 float height = MetadataTop + metadataHeight + 4f + (ending == null ? 0f : endingHeight + historyGap);
                 return (war: w, metadata, metadataHeight, ending, endingHeight, height);
             }).ToArray();
-            float bornHeight = BornEnemyHeight(innerWidth, bornTokens);
+            var bornTokens = BornLayout(comp.bornEnemies, innerWidth);
+            float bornHeight = comp.bornEnemies.height;
             float bornGap = bornTokens.Count == 0 ? 0f : 4f;
             float height = 32f + (ended.Count > 0 ? 38f : 0f) + rows.Sum(r => r.height) + bornGap + bornHeight;
             // The focus of one war sits under the rows: it is drawn inside the body, never below the list's floor, and scrolls
@@ -125,38 +125,42 @@ namespace LivingWorld
             }
         }
 
-        private sealed class BornPair
+        internal sealed class BornPair(int first, string firstName, int second, string secondName)
         {
-            internal Faction a, b;
+            internal readonly int a = first, b = second;
+            internal readonly string nameA = firstName, nameB = secondName;
             internal int fights;
             internal bool recent;
-            internal BornPair(Faction a, Faction b, int fights, bool recent)
-            {
-                this.a = a; this.b = b; this.fights = fights; this.recent = recent;
-            }
         }
 
-        private readonly record struct BornToken(string text, int factionId);
+        internal readonly record struct BornToken(string text, int factionId, Rect rect = default);
 
-        // One chronicle pass serves every pair; the day also advances the one-year recency window.
-        private static readonly System.WeakReference<LivingWorldComponent> bornCacheComp = new(null);
-        private static readonly System.WeakReference<ChronicleLog> bornCacheLog = new(null);
-        private static int bornCacheRevision = -1, bornCacheDay = -1;
-        private static List<BornPair> bornCache = new();
+        // Owned by this world. A new pair list also discards its measured tokens.
+        internal sealed class BornCache
+        {
+            internal ChronicleLog log;
+            internal int revision, day, entries, states, wars, warChanges;
+            internal List<BornPair> pairs;
+            internal List<BornToken> tokens;
+            internal float width, height;
+            internal object language;
+        }
 
         /// <summary>Born-enemy pairs are not saved as wars; their chronicle fights still belong on the Wars page.</summary>
         private static List<BornPair> BornEnemyPairs(LivingWorldComponent comp)
         {
-            ChronicleLog log = comp?.chronicle;
+            ChronicleLog log = comp.chronicle;
             int revision = log?.Revision ?? -1;
             int day = SimClock.TicksAbs / GenDate.TicksPerDay;
-            if (bornCacheComp.TryGetTarget(out LivingWorldComponent cachedComp) && ReferenceEquals(cachedComp, comp)
-                && bornCacheLog.TryGetTarget(out ChronicleLog cachedLog) && ReferenceEquals(cachedLog, log)
-                && bornCacheRevision == revision && bornCacheDay == day) return bornCache;
+            BornCache cache = comp.bornEnemies;
+            if (cache != null && cache.log == log && cache.revision == revision && cache.day == day
+                && cache.entries == log?.Count && cache.states == comp.factionStates.Count
+                && cache.wars == comp.wars.Count && cache.warChanges == WorldOverlay.LastWarSetChanges
+                && NamesMatch(comp, cache.pairs)) return cache.pairs;
 
             var pairs = new List<BornPair>();
             var byPair = new Dictionary<long, BornPair>();
-            if (comp?.factionStates != null && log?.entries != null)
+            if (log?.entries != null)
             {
                 for (int i = 0; i < comp.factionStates.Count; i++)
                 {
@@ -167,7 +171,7 @@ namespace LivingWorld
                         Faction b = comp.factionStates[j].faction;
                         if (!Diplomacy.Diplomatic(b) || !FactionState.IsSimulated(b) || !Diplomacy.BornEnemy(a, b) || !a.HostileTo(b)
                             || Diplomacy.ActiveWar(comp, a, b) != null) continue;
-                        var pair = new BornPair(a, b, 0, false);
+                        var pair = new BornPair(a.loadID, a.Name, b.loadID, b.Name);
                         pairs.Add(pair);
                         byPair.Add(Diplomacy.Key(a.loadID, b.loadID), pair);
                     }
@@ -181,20 +185,28 @@ namespace LivingWorld
                 }
             }
             pairs.Sort((x, y) => x.fights != y.fights ? y.fights.CompareTo(x.fights)
-                : x.a.loadID != y.a.loadID ? x.a.loadID.CompareTo(y.a.loadID) : x.b.loadID.CompareTo(y.b.loadID));
-            bornCacheComp.SetTarget(comp);
-            bornCacheLog.SetTarget(log);
-            bornCacheRevision = revision;
-            bornCacheDay = day;
-            bornCache = pairs;
+                : x.a != y.a ? x.a.CompareTo(y.a) : x.b.CompareTo(y.b));
+            comp.bornEnemies = new BornCache { log = log, revision = revision, day = day, pairs = pairs,
+                entries = log?.Count ?? 0, states = comp.factionStates.Count, wars = comp.wars.Count, warChanges = WorldOverlay.LastWarSetChanges };
             return pairs;
+        }
+
+        private static bool NamesMatch(LivingWorldComponent comp, List<BornPair> pairs)
+        {
+            for (int i = 0; i < Mathf.Min(6, pairs.Count); i++)
+            {
+                BornPair pair = pairs[i];
+                Faction a = comp.FactionById(pair.a), b = comp.FactionById(pair.b);
+                if (!Diplomacy.Diplomatic(a) || !Diplomacy.Diplomatic(b) || a.Name != pair.nameA || b.Name != pair.nameB || !a.HostileTo(b)) return false;
+            }
+            return true;
         }
 
         internal static bool BornEnemyFightWithinYear(LivingWorldComponent comp, Faction faction)
         {
-            if (faction == null) return false;
+            if (comp == null || faction == null) return false;
             foreach (BornPair pair in BornEnemyPairs(comp))
-                if (pair.recent && (pair.a.loadID == faction.loadID || pair.b.loadID == faction.loadID)) return true;
+                if (pair.recent && (pair.a == faction.loadID || pair.b == faction.loadID)) return true;
             return false;
         }
 
@@ -208,48 +220,51 @@ namespace LivingWorld
             {
                 if (i > 0) tokens.Add(new BornToken(", ", -1));
                 BornPair pair = pairs[i];
-                tokens.Add(new BornToken(pair.a.Name, pair.a.loadID));
+                tokens.Add(new BornToken(pair.nameA, pair.a));
                 tokens.Add(new BornToken("LW_Wars_BornEnemyAnd".Translate().Resolve(), -1));
-                tokens.Add(new BornToken(pair.b.Name, pair.b.loadID));
+                tokens.Add(new BornToken(pair.nameB, pair.b));
             }
             if (pairs.Count > shown)
                 tokens.Add(new BornToken("LW_Wars_BornEnemyMore".Translate(pairs.Count - shown).Resolve(), -1));
             return tokens;
         }
 
-        private static float BornEnemyHeight(float width, List<BornToken> tokens)
+        internal static List<BornToken> BornLayout(BornCache cache, float width)
         {
-            if (tokens.Count == 0) return 0f;
-            float x = 0f;
-            int lines = 1;
-            foreach (BornToken token in tokens)
+            if (cache.tokens != null && cache.width == width && ReferenceEquals(cache.language, LanguageDatabase.activeLanguage))
+                return cache.tokens;
+            var tokens = BornEnemyTokens(cache.pairs);
+            float x = 0f, y = 0f;
+            for (int i = 0; i < tokens.Count; i++)
             {
-                float tokenWidth = Text.CalcSize(token.text.Truncate(width)).x;
-                if (x > 0f && x + tokenWidth > width) { lines++; x = 0f; }
+                BornToken token = tokens[i];
+                string text = token.text.Truncate(width);
+                float tokenWidth = Text.CalcSize(text).x;
+                if (x > 0f && x + tokenWidth > width) { y += 22f; x = 0f; }
+                tokens[i] = new BornToken(text, token.factionId, new Rect(x, y, tokenWidth, 22f));
                 x += tokenWidth;
             }
-            return lines * 22f;
+            cache.height = tokens.Count == 0 ? 0f : y + 22f;
+            cache.width = width;
+            cache.language = LanguageDatabase.activeLanguage;
+            return cache.tokens = tokens;
         }
 
         private static void DrawBornEnemyTokens(Rect rect, List<BornToken> tokens)
         {
             bool oldWrap = Text.WordWrap;
             Text.WordWrap = false;
-            float x = rect.x, y = rect.y;
             foreach (BornToken token in tokens)
             {
-                string text = token.text.Truncate(rect.width);
-                float tokenWidth = Text.CalcSize(text).x;
-                if (x > rect.x && x + tokenWidth > rect.xMax) { x = rect.x; y += 22f; }
-                var tokenRect = new Rect(x, y, tokenWidth, 22f);
-                Widgets.Label(tokenRect, text);
+                Rect tokenRect = token.rect;
+                tokenRect.position += rect.position;
+                Widgets.Label(tokenRect, token.text);
                 if (token.factionId >= 0)
                 {
                     if (Mouse.IsOver(tokenRect)) Widgets.DrawHighlight(tokenRect);
                     if (Widgets.ButtonInvisible(tokenRect, doMouseoverSound: false))
                         Page_Legends.FollowFactionLink(token.factionId);
                 }
-                x += tokenWidth;
             }
             Text.WordWrap = oldWrap;
         }

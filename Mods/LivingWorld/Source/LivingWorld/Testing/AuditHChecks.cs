@@ -560,7 +560,7 @@ internal static class AuditHChecks
             if (comp.warRequests.Count == 0) { Check(false, "war request: no enemy town in range"); return; }
             var request = comp.warRequests.Single();
             string call = letters.OfType<ChoiceLetter>().Single().Text.Resolve().StripTags();
-            Check(LivingWorldComponent.WorldObjectById(request.targetId) is Settlement asked && call.Contains($"Destroy their settlement {asked.Label} within 30 days")
+            Check(LivingWorldComponent.WorldObjectById(request.targetId) is Settlement asked && call.Contains($"destroy {asked.Label} within 30 days")
                 && call.Contains($"{request.reward} silver") && request.deadlineTicks == now + 30 * GenDate.TicksPerDay, $"H6 war request differs from its text: {call}");
             int left = f.PlayerGoodwill;
             comp.lastWarRequestTick = comp.lastTributeTick = now;

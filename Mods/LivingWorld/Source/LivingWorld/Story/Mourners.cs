@@ -24,8 +24,6 @@ namespace LivingWorld
         public int bodyId = -1, graveId = -1, partyId = -1;
         /// <summary>Ticks spent by the grave so far; -1 before they step onto the map.</summary>
         public int visitStartedTick = -1;
-        /// <summary>Who came to the grave, for the log when the group is gone.</summary>
-        [Unsaved] internal List<Pawn> people;
         public Pawn pawn;
         public string name, townName;
         public IntVec3 graveCell = IntVec3.Invalid;
@@ -473,7 +471,7 @@ namespace LivingWorld
             {
                 problem = "LW_Mourner_TurnedBack";
                 LWLog.Message($"[mourners] turned back after {r.visitStartedTick} ticks at the grave, group {lord?.CurLordToil?.GetType().Name ?? "gone"}: "
-                    + string.Join("; ", (r.people ?? lord?.ownedPawns ?? new List<Pawn>()).Select(State))
+                    + string.Join("; ", lord?.ownedPawns.Select(State) ?? Enumerable.Empty<string>())
                     + (grave == null ? "" : ". Near the grave: " + string.Join("; ", grave.Map.mapPawns.AllPawnsSpawned.Where(p => p.Position.InHorDistOf(grave.Position, 20f))
                         .Select(p => $"{p.LabelShort} ({p.kindDef.defName}, {p.Faction?.Name ?? "wild"}, {p.MentalStateDef?.defName ?? p.CurJobDef?.defName})"))));
             }
@@ -483,7 +481,6 @@ namespace LivingWorld
                 Cancel(r, problem);
                 return;
             }
-            r.people = lord.ownedPawns.Union(r.people ?? new List<Pawn>()).ToList();
             if (!lord.ownedPawns.Any(p => Able(p) && p.Awake() && !p.InMentalState && p.Position.InHorDistOf(grave.Position, NearGrave))) return;
             r.visitStartedTick = Math.Max(0, r.visitStartedTick) + CheckTicks;
             if (r.visitStartedTick >= VisitTicks) CompleteVisit(r, grave);

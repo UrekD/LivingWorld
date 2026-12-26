@@ -73,6 +73,13 @@ namespace LivingWorld
 
         private static void InvalidateLive() => liveTick = -1;
 
+        internal static void CampGone(WorldParty band)
+        {
+            InvalidateLive();
+            band.emptyLoads = null;
+            TollWarnings.ForgetCamp(band.ID);
+        }
+
         /// <summary>Every camp-mission band of the world (marching, camped or going home) counts against the world cap.</summary>
         internal static int CountBands()
         {
@@ -535,7 +542,7 @@ namespace LivingWorld
             StatCalledOff++;
             band.campUntilTick = band.campEngagedTick = -1;
             if (band.strengthPaid > 0f) band.strength = Mathf.Max(band.strength, band.strengthPaid);
-            InvalidateLive();
+            CampGone(band);
             band.TurnBack();
         }
 
@@ -546,7 +553,7 @@ namespace LivingWorld
             if (band.phase != PartyPhase.Outbound)
             {
                 band.campUntilTick = band.campEngagedTick = -1; // something outside turned the band back: it walks home
-                InvalidateLive();
+                CampGone(band);
                 return;
             }
             // A fight that is open ends through its own lord (the survivors then go home), also with the setting off: the band is not turned back under it.
@@ -574,14 +581,14 @@ namespace LivingWorld
         {
             StatReleased++;
             band.campUntilTick = band.campEngagedTick = -1;
-            InvalidateLive();
+            CampGone(band);
             band.TurnBack();
         }
 
         private static void EndDwell(WorldParty band, int now)
         {
             band.campUntilTick = -1;
-            InvalidateLive();
+            CampGone(band);
             bool roam;
             Rand.PushState(Gen.HashCombineInt(Gen.HashCombineInt(band.ID, now), Salted(RoamSeed)));
             try
@@ -1012,7 +1019,7 @@ namespace LivingWorld
         private static void EndCamp(WorldParty camp)
         {
             camp.campUntilTick = camp.campEngagedTick = -1;
-            InvalidateLive();
+            CampGone(camp);
             if (camp.strength < 5f) camp.Disband();
             else if (camp.phase == PartyPhase.Outbound) camp.TurnBack(); // one already walking home (the setting went off mid-fight) is not turned back again: that would remove it
         }

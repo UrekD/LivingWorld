@@ -47,8 +47,7 @@ namespace LivingWorld
 
         private static bool CanLaunch(LivingWorldComponent comp)
         {
-            foreach (WorldParty p in WorldParty.All)
-                if (Is(p) && !p.Destroyed) return false;
+            if (comp.survivorParty is { Destroyed: false }) return false;
             bool any = false;
             int last = -1;
             foreach (ChronicleEntry e in Entries(comp))
@@ -294,7 +293,7 @@ namespace LivingWorld
         }
 
         internal static string FeedChoice(WorldParty p) =>
-            "LW_Survivors_Feed".Translate((p == null ? 0 : p.Passengers.Count()).Named("COUNT")).Resolve();
+            "LW_Survivors_Feed".Translate(CountLabel.Of("LW_Survivors_Meals", p == null ? 0 : p.Passengers.Count()).Named("COUNT")).Resolve();
 
         internal static void AtDoor(WorldParty p, ChronicleEntry e, Map map)
         {
@@ -534,6 +533,7 @@ namespace LivingWorld
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (p == null || e?.figures == null || comp == null || comp.preparedForRemoval || LivingWorldMod.PreparingForRemoval) return;
+            p.SnapshotArrival();
             foreach (Pawn pawn in p.Passengers.ToList())
             {
                 if (pawn == null || pawn.Dead || pawn.Destroyed || pawn.Discarded || pawn.Faction?.IsPlayer == true) continue;
@@ -689,9 +689,8 @@ namespace LivingWorld
         {
             if (life?.Settlement == null) return null;
             // The entry says who set out for the colony: news of the town only until they walk on from the door.
-            foreach (WorldParty p in WorldParty.All)
-                if (Is(p) && !p.Destroyed && p.lw_stopsLeft == 0 && ForParty(p) is ChronicleEntry e && e.worldObjectId == life.Settlement.ID) return e.text;
-            return null;
+            WorldParty p = LivingWorldComponent.Instance?.survivorParty;
+            return p is { Destroyed: false, lw_stopsLeft: 0 } && ForParty(p) is ChronicleEntry e && e.worldObjectId == life.Settlement.ID ? e.text : null;
         }
     }
 

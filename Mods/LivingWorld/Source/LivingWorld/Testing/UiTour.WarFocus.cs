@@ -327,12 +327,26 @@ namespace LivingWorld.Testing
         /// <summary>The page sees the fixture only while drawing: wars, log and credit ledger are swapped for the draw.</summary>
         private sealed class WarFocusPreview(List<War> wars, ChronicleLog log, List<SiegeCredit> credits) : Page_Wars
         {
+            private bool checkedLayout;
+
             public override void Draw(Rect rect)
             {
                 var comp = LivingWorldComponent.Instance;
                 var saved = (comp.wars, comp.chronicle, comp.siegeCredits);
                 (comp.wars, comp.chronicle, comp.siegeCredits) = (wars, log, credits);
-                try { base.Draw(rect); }
+                try
+                {
+                    base.Draw(rect);
+                    if (checkedLayout) return;
+                    var cache = new BornCache { pairs = new() };
+                    for (int i = 0; i < 7; i++) cache.pairs.Add(new BornPair(i, "Hill League", i + 10, "River Compact"));
+                    var wide = BornLayout(cache, 800f);
+                    if (wide.Count != 25 || !ReferenceEquals(wide, BornLayout(cache, 800f))
+                        || ReferenceEquals(wide, BornLayout(cache, 220f))
+                        || cache.tokens.Any(t => t.rect.yMax > cache.height || t.rect.xMax > cache.width + 0.1f))
+                        throw new InvalidOperationException("war focus: enemy link reuse or wrapping failed");
+                    checkedLayout = true;
+                }
                 finally { (comp.wars, comp.chronicle, comp.siegeCredits) = saved; }
             }
         }

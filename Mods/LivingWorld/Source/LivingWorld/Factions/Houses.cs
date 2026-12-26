@@ -77,7 +77,7 @@ namespace LivingWorld
     /// <summary>Live seat and heir records, reconciled after the other daily systems.</summary>
     public static class Houses
     {
-        private const int CatchUpHeirLimit = 5;
+        private const int DailyHeirAttempts = 2;
 
         /// <summary>The record of this exact house episode, or null.</summary>
         public static HouseRecord For(FactionState fs)
@@ -144,17 +144,11 @@ namespace LivingWorld
         {
             if (comp == null || comp.preparedForRemoval || SimClock.InHistory || Tuning.Inert
                 || !LivingWorldStartup.SimulationReady) return;
-            if (!comp.housesCatchUpStarted)
+            if (comp.heirDay != GenDate.DaysPassed)
             {
-                comp.housesCatchUpStarted = true;
-                comp.housesCatchUp = !comp.bornNew;
+                comp.heirDay = GenDate.DaysPassed;
+                comp.heirAttempts = 0;
             }
-            if (comp.housesCatchUp && comp.housesCatchUpDay != GenDate.DaysPassed)
-            {
-                comp.housesCatchUpDay = GenDate.DaysPassed;
-                comp.housesCatchUpUsed = 0;
-            }
-            bool missingHeir = false;
             comp.lw_houses?.RemoveAll(r =>
             {
                 if (r == null) return true;
@@ -163,10 +157,13 @@ namespace LivingWorld
                 RetireHeir(comp, r);
                 return true;
             });
-            for (int i = 0; i < comp.factionStates.Count; i++)
+            // Resume after the last attempt, including a failure. Still check every seat and succession today.
+            int count = comp.factionStates.Count;
+            int start = comp.nextHeirIndex >= 0 && comp.nextHeirIndex < count ? comp.nextHeirIndex : 0;
+            for (int offset = 0; offset < count; offset++)
             {
+                int i = (start + offset) % count;
                 FactionState fs = comp.factionStates[i];
-                bool canMake = false;
                 try
                 {
                     if (fs?.faction == null || fs.faction.defeated)
@@ -208,26 +205,17 @@ namespace LivingWorld
                     if (!HeirAlive(comp, record))
                     {
                         if (!rulerWasHeir) RetireHeir(comp, record);
-                        if (comp.housesCatchUp)
-                        {
-                            canMake = CanMakeHeir(comp, fs, record);
-                            if (comp.housesCatchUpUsed >= CatchUpHeirLimit)
-                            {
-                                if (canMake) missingHeir = true;
-                                continue;
-                            }
-                        }
-                        Figure next = MakeHeir(comp, fs, record);
-                        record.heirId = next?.id ?? -1;
-                        if (next != null && comp.housesCatchUp) comp.housesCatchUpUsed++;
-                        if (next == null && canMake) missingHeir = true;
+                        record.heirId = -1;
+                        if (comp.heirAttempts >= DailyHeirAttempts || !CanMakeHeir(comp, fs, record)) continue;
+                        comp.heirAttempts++;
+                        comp.nextHeirIndex = (i + 1) % count;
+                        record.heirId = MakeHeir(comp, fs, record)?.id ?? -1;
                     }
                     else if (previous.homeId != seat && LivingWorldComponent.WorldObjectById(seat) is Settlement home)
                         (previous.homeId, previous.homeName) = (seat, home.Label); // the court moves with the seat
                 }
                 catch (System.Exception e)
                 {
-                    if (comp.housesCatchUp && canMake) missingHeir = true;
                     LWLog.ErrorOnce($"the seat of {fs?.faction?.Name} failed, the others go on: {e}",
                         Gen.HashCombineInt(0x4c570e06, fs?.factionId ?? 0));
                 }
@@ -240,7 +228,6 @@ namespace LivingWorld
                 foreach (Figure figure in comp.figures)
                     if (figure?.role == FigureRole.Heir && figure.status == FigureStatus.Active
                         && !namedHeirs.Contains(figure.id)) figure.status = FigureStatus.Retired;
-            if (comp.housesCatchUp && !missingHeir) comp.housesCatchUp = false;
         }
 
         private static bool EnsureHouseId(LivingWorldComponent comp, FactionState fs)
@@ -344,7 +331,6 @@ namespace LivingWorld
         /// <summary>Make a same-surname Figure inside this house's own seeded random scope.</summary>
         private static Figure MakeHeir(LivingWorldComponent comp, FactionState fs, HouseRecord record)
         {
-            if (!CanMakeHeir(comp, fs, record)) return null;
             Pawn leader = fs.faction.leader;
             PawnKindDef kind = leader.kindDef;
             Settlement seat = LivingWorldComponent.WorldObjectById(record.seatId) as Settlement;
@@ -424,6 +410,8 @@ namespace LivingWorld
         {
             if (comp == null) return;
             comp.lw_houses = null;
+            comp.heirDay = int.MinValue;
+            comp.heirAttempts = comp.nextHeirIndex = 0;
             comp.figures?.RemoveAll(f => f != null && f.role == FigureRole.Heir);
             Figures.ResetCache();
         }

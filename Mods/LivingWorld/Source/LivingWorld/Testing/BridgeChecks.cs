@@ -858,7 +858,6 @@ namespace LivingWorld.Testing
             int lastRulerVisit = state.lastRulerVisitTick;
             int visitLords = Bridge.StatVisitLords, visitors = Bridge.StatVisitors, arrivals = Bridge.StatVisitsArrived, returns = Bridge.StatReturns;
             bool hadPreferred = Bridge.PreferredVisitSource.TryGetValue(faction.loadID, out int preferred);
-            bool hadPending = Bridge.PendingVisitOrigin.TryGetValue(faction.loadID, out var pending);
             var questTick = AccessTools.Field(typeof(Storyteller), "lastQuestGiverTraderTick");
             object previousQuestTick = questTick.GetValue(Find.Storyteller);
             List<Figure> figures = comp.figures.ToList();
@@ -1002,8 +1001,6 @@ namespace LivingWorld.Testing
                 Bridge.StatReturns = returns;
                 if (hadPreferred) Bridge.PreferredVisitSource[faction.loadID] = preferred;
                 else Bridge.PreferredVisitSource.Remove(faction.loadID);
-                if (hadPending) Bridge.PendingVisitOrigin[faction.loadID] = pending;
-                else Bridge.PendingVisitOrigin.Remove(faction.loadID);
                 questTick.SetValue(Find.Storyteller, previousQuestTick);
                 comp.figures.RemoveAll(f => !figures.Contains(f));
                 Figures.ResetCache();

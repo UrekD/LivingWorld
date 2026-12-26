@@ -68,8 +68,8 @@ public partial class Page_Factions
     internal static string CurrentRulerLine(LivingWorldComponent comp, FactionState state)
     {
         var leader = state.faction.leader;
-        if (leader?.Name == null) return null;
+        if (leader == null) return null;
         return state.rulerThingId == leader.thingIDNumber ? Rulers.Line(comp, state)
-            : $"{state.faction.LeaderTitle.CapitalizeFirst()}: {leader.Name.ToStringFull}";
+            : $"{state.faction.LeaderTitle.CapitalizeFirst()}: {Rulers.DisplayName(leader)}";
     }
 }

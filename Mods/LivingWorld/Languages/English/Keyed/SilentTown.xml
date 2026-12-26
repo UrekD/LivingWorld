@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Settings_SilentTowns>Sickness in towns</LW_Settings_SilentTowns>
-  <LW_Settings_SilentTownsDesc>Plague lasts 18 days. Hunger and a lack of medicine each double the toll. After three days only food and medicine pass the gates. Travellers can bring plague to the next town or to your door. If more than half the town dies, the rest leave and the town falls silent. Turning this off ends current outbreaks. Future plagues take their toll at once.</LW_Settings_SilentTownsDesc>
+  <LW_Settings_SilentTownsDesc>Plague lasts 18 days. After landing, outbreaks are twice as likely near your colonies. Hunger and a lack of medicine each double the toll. After three days only food and medicine pass the gates. Travellers can bring plague to the next town or to your door. Disabling plague in your scenario protects your colony. If more than half the town dies, the rest leave and the town falls silent. Turning this off ends current outbreaks. Future plagues take their toll at once.</LW_Settings_SilentTownsDesc>
   <LW_SicknessPollution>Sickness broke out in {SETTLEMENT} of {FACTION}, whose land has been polluted.</LW_SicknessPollution>
   <LW_Sick_Tab>Sickness · Dead {DEAD}, about {TOLL} more at risk. Days left {DAYS}.</LW_Sick_Tab>
   <LW_Sick_Inspect>Gates shut against sickness</LW_Sick_Inspect>

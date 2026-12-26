@@ -222,7 +222,7 @@
          the same pair cannot begin a new announced war within this many days of one ending (0 = off). -->
     <warStalemateDays>30</warStalemateDays>
     <warRedeclareDays>15</warRedeclareDays>
-    <!-- Bandit camps (specs/bandits.md): spawn chance per day per pirate town with surplus (near a colony / far), the pity day, caps near a colony and in the world, the near radius in tiles, strength in raid points, days camped, ambush escort floor and weight, least loot worth a stop, the most loot on a camp map, and the clearing band's reach and daily chance. -->
+    <!-- Bandit camps (specs/bandits.md): spawn chance per day per colony nearby and per pirate town with surplus farther away, the pity day, caps near a colony and in the world, the near radius in tiles, strength in raid points, days camped, ambush escort floor and weight, least loot worth a stop, the most loot on a camp map, and the clearing band's reach and daily chance. -->
     <banditSpawnChanceNear>0.10</banditSpawnChanceNear>
     <banditSpawnChanceFar>0.003</banditSpawnChanceFar>
     <banditPityDay>12</banditPityDay>

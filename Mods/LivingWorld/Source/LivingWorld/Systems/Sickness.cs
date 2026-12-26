@@ -22,12 +22,14 @@ internal static class Sickness
     internal static bool ShutAt(CompSettlementLife s, long tick) =>
         Sick(s) && tick >= ShutSince(s) && tick <= s.sickSince + (long)Tuning.T.sickDays * GenDate.TicksPerDay;
 
-    internal static bool Concerns(Settlement town)
+    internal static bool Concerns(Settlement town) => Nearby(town) || Roots.HomesOf(town.ID, out _) != null;
+
+    internal static bool Nearby(Settlement town)
     {
         foreach (Map map in Find.Maps)
             if (Neighbourhood.OnSurface(map) && Find.WorldGrid.ApproxDistanceInTiles(map.Tile, town.Tile)
                 <= Neighbourhood.Radius(map.Tile, Shocks.FairInviteRange)) return true;
-        return Roots.HomesOf(town.ID, out _) != null;
+        return false;
     }
 
     internal static bool Warn(Settlement town) => LivingWorldMod.Settings.letterPolicy != LetterPolicy.Off && Concerns(town);
@@ -254,10 +256,6 @@ internal static class Sickness
         if (LivingWorldComponent.Instance is not { } comp) return;
         foreach (IncidentContext ctx in comp.contexts) ctx.sickDue = -1;
         comp.exposedGroups.Clear();
-        foreach (int faction in new System.Collections.Generic.List<int>(Bridge.PendingVisitOrigin.Keys))
-        {
-            var pending = Bridge.PendingVisitOrigin[faction];
-            Bridge.PendingVisitOrigin[faction] = (pending.originId, pending.tick, false);
-        }
+        foreach (var pending in Bridge.PendingVisitOrigin) pending.Value.Visit.sickDue = -1;
     }
 }

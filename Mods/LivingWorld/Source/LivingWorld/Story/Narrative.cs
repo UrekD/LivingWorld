@@ -62,7 +62,7 @@ namespace LivingWorld
             {
                 fs.pendingNewHouse = false;
                 ChronicleEventDef nh = LWChronicleDefOf.LW_NewHouse;
-                Log.Record(nh, nh.text.Formatted(fs.house.Named("HOUSE"), f.Name.Named("FACTION"), leader.Name.ToStringFull.Named("NAME"), fs.pendingOldHouse.Named("OLD"),
+                Log.Record(nh, nh.text.Formatted(fs.house.Named("HOUSE"), f.Name.Named("FACTION"), Rulers.DisplayName(leader).Named("NAME"), fs.pendingOldHouse.Named("OLD"),
                     fs.pendingOldGenerations.Named("GENERATIONS")).Resolve(), f);
                 LegendRecords.AddRulers(comp, LegendKind.Dynasty, f, detail: fs.house, nameB: fs.pendingOldHouse, outgoingRuler: fs.pendingOutgoing, incomingRuler: fs.pendingIncoming);
                 fs.pendingOutgoing = fs.pendingIncoming = null; // episode consumed even when the record came back null (inert, no ids)
@@ -70,12 +70,12 @@ namespace LivingWorld
             if (succession)
             {
                 ChronicleEventDef def = LWChronicleDefOf.LW_LeaderChanged;
-                Log.Record(def, def.text.Formatted(f.Name.Named("FACTION"), (fs.lastLeaderName ?? "?").Named("OLD"), leader.Name.ToStringFull.Named("NEW"),
+                Log.Record(def, def.text.Formatted(f.Name.Named("FACTION"), (fs.lastLeaderName ?? "?").Named("OLD"), Rulers.DisplayName(leader).Named("NEW"),
                     f.LeaderTitle.Named("TITLE"), Rulers.HouseLabel(fs).Named("HOUSE")).Resolve(), f, silent: true);
                 Wards.Notify_Succession(comp, fs);
             }
             fs.lastLeaderThingId = id;
-            fs.lastLeaderName = leader?.Name?.ToStringFull;
+            fs.lastLeaderName = Rulers.DisplayName(leader);
             // A new ruler (or one never seen: old saves, new factions) gets a temperament and a goal, after the succession entry.
             if (leader != null && fs.rulerThingId != id) Rulers.Notify_Leader(comp, fs, leader, succession, newHouse);
             Rulers.AgeStep(comp, fs);

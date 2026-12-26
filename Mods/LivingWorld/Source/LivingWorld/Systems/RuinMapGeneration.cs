@@ -19,7 +19,6 @@ namespace LivingWorld
     internal static class RuinMapGeneration
     {
         private static readonly IntVec3 MapSize = new IntVec3(120, 1, 120);
-        private static readonly Dictionary<int, int> GeneratedMaps = new Dictionary<int, int>();
         /// <summary>In silver, what the finds of a ruin are worth at the least.</summary>
         private const float LeastFinds = 150f;
 
@@ -56,8 +55,6 @@ namespace LivingWorld
             if (comp == null || map?.Parent is not DestroyedSettlement ruin) return;
             RuinExpedition record = RuinExpeditions.FindRecord(comp, ruinId);
             if (record == null || record.ruinId != ruin.ID) return;
-            GeneratedMaps[ruin.ID] = map.uniqueID;
-            CleanupProhibited(map);
 
             LegendRecord legend = RuinExpeditions.FindLegend(comp, ruin, record.legendId);
             Faction former = comp.FactionById(legend?.factionA ?? -1);
@@ -80,9 +77,14 @@ namespace LivingWorld
                 catch (Exception e) { LWLog.Warning("ruin town: " + e.GetBaseException().Message); }
                 settlementBuilt = map.listerThings.GetThingsOfType<Building>().Any(b => !before.Contains(b.thingIDNumber));
                 // Some peoples put dead slaves on show in their towns: the game makes them fresh, and nobody has kept them so since the town fell.
-                // A cage that is destroyed drops its body, so the cages are emptied first.
+                // Vanishing a casket destroys its contents. Protect occupied caskets along with the earlier buildings.
                 foreach (Building_Casket cage in map.listerThings.GetThingsOfType<Building_Casket>().ToList())
-                    if (!before.Contains(cage.thingIDNumber)) cage.GetDirectlyHeldThings().ClearAndDestroyContents();
+                {
+                    if (before.Contains(cage.thingIDNumber)) continue;
+                    ThingOwner contents = cage.GetDirectlyHeldThings();
+                    if (contents.Any(t => t is Pawn)) before.Add(cage.thingIDNumber);
+                    else foreach (Corpse corpse in contents.OfType<Corpse>().ToList()) corpse.Destroy();
+                }
                 foreach (Thing body in map.listerThings.ThingsInGroup(ThingRequestGroup.Corpse).ToList())
                     if (!before.Contains(body.thingIDNumber) && body is Corpse { InnerPawn.RaceProps.Humanlike: true }) body.Destroy();
             }
@@ -109,8 +111,8 @@ namespace LivingWorld
             List<IntVec3> damaged = RuinTown(map, houseCells, settlementBuilt, before, years);
             foreach (Thing item in map.listerThings.AllThings.Where(t => t.def.category == ThingCategory.Item && !before.Contains(t.thingIDNumber)).ToList())
                 if (!item.Destroyed) item.Destroy(DestroyMode.Vanish);
+            CleanupProhibited(map, before);
             LandLost = kept - land.Count(t => !t.Destroyed);
-            CleanupProhibited(map);
 
             // Mark before spawning: an exception can never make a second batch on a later visit.
             record.findsSpawned = true;
@@ -124,14 +126,11 @@ namespace LivingWorld
         internal static void PrepareExistingMap(Map map, RuinExpedition record)
         {
             if (map?.Parent is not DestroyedSettlement ruin || record == null || record.findsSpawned) return;
-            GeneratedMaps[ruin.ID] = map.uniqueID;
-            CleanupProhibited(map);
             List<IntVec3> houseCells = CaptureInteriorCells(map);
             if (houseCells.Count == 0) houseCells = CaptureRoofedCells(map);
             LegendRecord legend = RuinExpeditions.FindLegend(LivingWorldComponent.Instance, ruin, record.legendId);
             int years = AgeYears(legend, SimClock.TicksAbs);
-            List<IntVec3> damaged = RuinTown(map, houseCells, false, null, years);
-            CleanupProhibited(map);
+            var damaged = new List<IntVec3>();
             record.findsSpawned = true;
             SpawnFinds(map, record, houseCells);
             AddDetails(map, houseCells, damaged, years);
@@ -140,18 +139,6 @@ namespace LivingWorld
                 LivingWorldComponent comp = LivingWorldComponent.Instance;
                 RuinPeople.DigGraves(map, comp, legend, comp.FactionById(legend.factionA), houseCells);
             }
-        }
-
-        internal static void ForgetMap(DestroyedSettlement ruin)
-        {
-            if (ruin != null) GeneratedMaps.Remove(ruin.ID);
-        }
-
-        internal static void CleanupIfRuin(Map map)
-        {
-            if (map?.Parent is not DestroyedSettlement ruin) return;
-            if (GeneratedMaps.TryGetValue(ruin.ID, out int uniqueID) && uniqueID == map.uniqueID)
-                CleanupProhibited(map);
         }
 
         private static List<IntVec3> CaptureInteriorCells(Map map)
@@ -309,14 +296,12 @@ namespace LivingWorld
 
         internal static bool WildAnimal(Pawn pawn) => pawn.RaceProps.Animal && pawn.Faction == null;
 
-        internal static void CleanupProhibited(Map map)
+        // The settlement step requests no pawns. Any living occupants belong to someone else.
+        private static void CleanupProhibited(Map map, HashSet<int> before)
         {
-            if (map == null) return;
-            foreach (Pawn pawn in map.mapPawns.AllPawnsSpawned.ToList())
-                if (!pawn.Destroyed && !WildAnimal(pawn)) pawn.Destroy(DestroyMode.Vanish);
             foreach (Thing thing in map.listerThings.AllThings.ToList())
             {
-                if (thing == null || thing.Destroyed) continue;
+                if (thing == null || thing.Destroyed || thing is Pawn || before.Contains(thing.thingIDNumber)) continue;
                 bool powered = thing is ThingWithComps comps && comps.GetComp<CompPower>() != null;
                 if (thing is Building_Turret || thing is Building_Trap || powered)
                     thing.Destroy(DestroyMode.Vanish);
@@ -404,12 +389,6 @@ namespace LivingWorld
                 if (tracked.Count != 0) MoveShare(other, __instance, __state - other.stackCount);
             }
         }
-    }
-
-    [HarmonyPatch(typeof(MapGenerator), nameof(MapGenerator.GenerateMap))]
-    public static class RuinMapGenerationCleanupPatch
-    {
-        public static void Postfix(Map __result) => RuinMapGeneration.CleanupIfRuin(__result);
     }
 
     [HarmonyPatch(typeof(DestroyedSettlement), nameof(DestroyedSettlement.ShouldRemoveMapNow))] // lint-ok map-removal-hook: the guard that keeps an explored ruin on the world

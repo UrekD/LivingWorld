@@ -96,6 +96,8 @@ namespace LivingWorld
                 ran && receiver != null && receiver == town && receiver.Destroyed && credited.TryAdd(receiver, marker);
         }
 
+        // Empire skips the initial check and calls back once the player chooses. Release captives on that call.
+        [HarmonyAfter("com.Matathias.Empire")]
         public static bool Prefix(Settlement factionBase, out DefeatState __state)
         {
             __state = null;

@@ -3,7 +3,7 @@
   <!-- A colonist whom raiders carried off is held in the town the raid came from. {TOWN} is that town, {FACTION} its people, {AMOUNT} a sum of silver, {DAYS} "42 days". -->
   <LW_Taken_Now>{PAWN_nameDef} is being taken to {TOWN} ({FACTION}). The town will name a price.</LW_Taken_Now>
   <LW_Taken_PriceLabel>Ransom for {PAWN_nameDef}</LW_Taken_PriceLabel>
-  <LW_Taken_PriceText>{TOWN} holds {PAWN_nameDef} and asks {AMOUNT} silver. The price is fixed. Pay now to bring them to the first home on the planet that can pay in full.\n\nPay within {DAYS} or they join {FACTION} for good. You can check the time left or pay later under Open matters on the Region page.</LW_Taken_PriceText>
+  <LW_Taken_PriceText>{TOWN} holds {PAWN_nameDef} and asks {AMOUNT} silver. This is the only ransom. The price is fixed. Pay now to bring them to the first home on the planet that can pay in full.\n\nPay within {DAYS} or they join {FACTION} for good. You can check the time left or pay later under Open matters on the Region page.</LW_Taken_PriceText>
   <LW_Taken_Paused>The days stand still while the gates are shut or you have no home on the planet.</LW_Taken_Paused>
   <LW_Taken_Pay>Pay {0} silver</LW_Taken_Pay>
   <LW_Taken_Later>Not now</LW_Taken_Later>

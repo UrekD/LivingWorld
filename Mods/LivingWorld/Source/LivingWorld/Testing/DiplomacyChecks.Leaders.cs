@@ -67,6 +67,24 @@ namespace LivingWorld.Testing
                         bad.Add($"lost leader: the day after the repair chronicled {e.defName}: {e.text}");
                 if (fs.rulerThingId != heir.thingIDNumber) bad.Add("lost leader: the new leader got no temperament and goal");
 
+                Name name = heir.Name;
+                Rand.PushState(72344);
+                try
+                {
+                    heir.Name = null;
+                    fs.lastLeaderThingId = old.thingIDNumber;
+                    fs.rulerRollTick = SimClock.Now;
+                    Narrative.FactionDay(fs);
+                    if (fs.lastLeaderThingId != heir.thingIDNumber || fs.lastLeaderName != heir.LabelShort
+                        || !Rulers.Line(comp, fs).Contains(heir.LabelShort, System.StringComparison.OrdinalIgnoreCase) || Rulers.HouseLabel(fs) != "") // the game writes a capital after a colon
+                        bad.Add($"lost leader: an unnamed successor lost their label or gained a surname: {fs.lastLeaderName} / {heir.LabelShort} / {Rulers.Line(comp, fs)} / {Rulers.HouseLabel(fs)}");
+                }
+                finally
+                {
+                    heir.Name = name;
+                    Rand.PopState();
+                }
+
                 f.leader = null;
                 float plain = NextRandom(null), after = NextRandom(comp);
                 if (f.leader == null) bad.Add("lost leader: a second loss was not repaired");

@@ -39,7 +39,7 @@
   <LW_Settings_FriendsInside>Friends inside the walls</LW_Settings_FriendsInside>
   <LW_Settings_FriendsInsideDesc>Captives you set free who live in a hostile town keep part of its defence away from the gate when you attack it ({0} weaker for each, at most {1}), and send word when its map is made. Needs Town maps. Colonists with family or a home in a town you attack take it hard, and harder if their family dies when the colony destroys it.</LW_Settings_FriendsInsideDesc>
   <LW_Settings_Hostages>Hostages</LW_Settings_Hostages>
-  <LW_Settings_HostagesDesc>A warlord, ruler or ruler's close kin held in your cells keeps their town's war bands away: they come from its other towns instead (never fewer raids). While at war with you, their people renew the ransom offer, offer peace for their return, and in time come to free them (not when "Danger from the world" is as vanilla). One hostage per faction counts.</LW_Settings_HostagesDesc>
+  <LW_Settings_HostagesDesc>A warlord, ruler or ruler's close kin held in your cells keeps their town's war bands away: they come from its other towns instead (never fewer raids). While at war with you, their people renew the ransom offer, offer peace for their return, and in time come to free them (not when "Danger from the world" is as vanilla). At their highest price they wait 30 days between offers. One hostage per faction counts.</LW_Settings_HostagesDesc>
   <LW_Settings_Abroad>Colonists abroad</LW_Settings_Abroad>
   <LW_Settings_AbroadDesc>Send a colonist to teach at a friendly town that knows less than your colony (goodwill and a better name there) or to learn at one that knows more (skill). A colonist whose home town is attacked may ask to go and defend it.</LW_Settings_AbroadDesc>
   <LW_Settings_Bounties>Bounties</LW_Settings_Bounties>
@@ -120,7 +120,7 @@
   <LW_Overlay_Prepared>This save is prepared for removing the mod</LW_Overlay_Prepared>
   <LW_Settings_Scale>Scale</LW_Settings_Scale>
   <LW_Settings_Danger>Danger from the world</LW_Settings_Danger>
-  <LW_Settings_DangerDesc>What the world adds to the storyteller's raids.\n\nStandard: peoples send raids of their own, for a warlord you killed, a town you destroyed or took, a hostage who died, tribute you refused, a feud, or to free a hostage. Strong neighbours demand tribute. Raiders whose people have learned new ages may carry better weapons, a dread warlord brings more fighters, and raiders whose ruler swore revenge flee later.\n\nAs vanilla: none of this. The storyteller's raids still come from real towns, and raids already on the road still arrive. War bands can still meet your caravans on the road.</LW_Settings_DangerDesc>
+  <LW_Settings_DangerDesc>What the world adds to the storyteller's raids.\n\nStandard: peoples send raids of their own, for a warlord you killed, a town you destroyed or took, a hostage who died, tribute you refused, a feud, or to free a hostage. These raids set out at least eight days apart for the same home. Strong neighbours demand tribute only while they can send a raid. Lowering threat scale below 100% does not let weaker neighbours demand tribute. Raiders whose people have learned new ages may carry better weapons, a dread warlord brings more fighters, and raiders whose ruler swore revenge flee later.\n\nAs vanilla: none of this. The storyteller's raids still come from real towns, and raids already on the road still arrive. War bands can still meet your caravans on the road.</LW_Settings_DangerDesc>
   <LW_WorldDanger_AsVanilla>as vanilla</LW_WorldDanger_AsVanilla>
   <LW_WorldDanger_Standard>standard</LW_WorldDanger_Standard>
   <LW_Settings_HistoryYears>History before landing: {0} years</LW_Settings_HistoryYears>
@@ -701,7 +701,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Dipl_Call>Ask them to march against {0}</LW_Dipl_Call>
   <LW_Dipl_CallDesc>As your allies, they may declare war (if not at war already) and attack the town of {0} nearest to you.</LW_Dipl_CallDesc>
   <LW_Dipl_Tribute>Demand {0} silver in tribute</LW_Dipl_Tribute>
-  <LW_Dipl_TributeDesc>They are weaker than you. Paying or not, they will resent it (goodwill falls, more if they refuse).</LW_Dipl_TributeDesc>
+  <LW_Dipl_TributeDesc>They are weaker than you. Payment depends on the silver they have when your envoy arrives. Paying or not, they will resent it (goodwill falls, more if they refuse).</LW_Dipl_TributeDesc>
   <LW_Dipl_NoOptions>There is nothing to ask of them now (a goodwill limit may keep them hostile). Peace can be offered to enemies, allies can be called to arms, and weaker factions can be made to pay tribute.</LW_Dipl_NoOptions>
   <LW_Dipl_Off>Diplomacy or world parties are switched off in this save</LW_Dipl_Off>
   <LW_Dipl_NoColony>No colony on the planet's surface to send an envoy from</LW_Dipl_NoColony>
@@ -1117,8 +1117,8 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_HostageOfferNoSilver>A messenger from {HOME} comes for {PAWN_nameFull}, {KIND}. {FACTION} cannot pay a ransom.</LW_HostageOfferNoSilver>
   <LW_HostageOfferPeace>\n\n{FACTION} are at war with you. They will make peace for {PAWN_possessive} return instead.</LW_HostageOfferPeace>
   <LW_HostageOfferShield>\n\nWhile {PAWN_pronoun} is in your hands, {HOME}'s war bands go elsewhere.</LW_HostageOfferShield>
-  <LW_HostageOfferRescue>\n\nIf you keep {PAWN_objective}, {FACTION} may send a war band to free {PAWN_objective} in about {ETA}.</LW_HostageOfferRescue>
-  <LW_HostageOfferRescueSoon>\n\nIf you keep {PAWN_objective}, {FACTION} may send a war band to free {PAWN_objective} any day now.</LW_HostageOfferRescueSoon>
+  <LW_HostageOfferRescue>\n\nIf you keep {PAWN_objective}, {FACTION} may send a war band to free {PAWN_objective} in about {ETA}. If able, the hostage has a 50% chance to try to escape when the rescuers arrive.</LW_HostageOfferRescue>
+  <LW_HostageOfferRescueSoon>\n\nIf you keep {PAWN_objective}, {FACTION} may send a war band to free {PAWN_objective} any day now. If able, the hostage has a 50% chance to try to escape when the rescuers arrive.</LW_HostageOfferRescueSoon>
   <LW_RansomAskedOnce>\n\nThey wait {DAYS} days for your answer and will not ask again.</LW_RansomAskedOnce>
   <LW_RansomWaits>\n\nThey wait {DAYS} days for your answer.</LW_RansomWaits>
   <LW_HostagePeaceAccept>Peace for {0}'s return</LW_HostagePeaceAccept>
@@ -1129,7 +1129,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_HostagePeaceBlocked>{FACTION} cannot make peace now. {PAWN_nameDef} stays in your hands.</LW_HostagePeaceBlocked>
   <LW_RansomNotHere>The prisoner must be in your cells at home to be handed over</LW_RansomNotHere>
   <LW_Grudge_HostageSold>{0} was sold to slavers</LW_Grudge_HostageSold>
-  <LW_HostageRescueIntro>{0} have come for {NAME}. Warriors from {ORIGIN} mean to free {NAME} from your cells.</LW_HostageRescueIntro>
+  <LW_HostageRescueIntro>{0} have come for {NAME}. Warriors from {ORIGIN} mean to free {NAME} from your cells. If {NAME} can join a prison break when they arrive, there is a 50% chance of an attempt.</LW_HostageRescueIntro>
   <LW_HostageBreakout>As the war band from {FACTION} arrives, {PAWN_nameDef} makes a break for it.</LW_HostageBreakout>
   <LW_Grudge_PrisonerReleased>they set {0} free</LW_Grudge_PrisonerReleased>
   <!-- Roads -->

@@ -207,9 +207,12 @@ namespace LivingWorld
                         if (!rulerWasHeir) RetireHeir(comp, record);
                         record.heirId = -1;
                         if (comp.heirAttempts >= DailyHeirAttempts || !CanMakeHeir(comp, fs, record)) continue;
+                        Pawn leader = fs.faction.leader;
+                        if (!HeirLimits(leader.kindDef, leader.ageTracker.AgeBiologicalYearsFloat, fs.faction.ideos?.PrimaryIdeo?.SupremeGender,
+                            out FloatRange ages, out Gender? gender)) continue;
                         comp.heirAttempts++;
                         comp.nextHeirIndex = (i + 1) % count;
-                        record.heirId = MakeHeir(comp, fs, record)?.id ?? -1;
+                        record.heirId = MakeHeir(comp, fs, record, ages, gender)?.id ?? -1;
                     }
                     else if (previous.homeId != seat && LivingWorldComponent.WorldObjectById(seat) is Settlement home)
                         (previous.homeId, previous.homeName) = (seat, home.Label); // the court moves with the seat
@@ -313,7 +316,7 @@ namespace LivingWorld
         {
             Figure heir = record.HeirFigure(comp);
             if (heir != null && Wards.HeirAway(comp, record)) return true;
-            return heir != null && heir.role == FigureRole.Heir && heir.Alive && !heir.pawn.IsMutant
+            return heir != null && heir.role == FigureRole.Heir && heir.Alive && !heir.pawn.IsMutant && heir.pawn.DevelopmentalStage.Adult()
                 && heir.pawn.Faction != null && heir.pawn.Faction.loadID == record.factionId
                 && (heir.pawn.Spawned || Find.WorldPawns.Contains(heir.pawn))
                 && heir.pawn.Name is NameTriple { IsValid: true } name && name.Last == record.house;
@@ -328,22 +331,47 @@ namespace LivingWorld
                 && seat.Faction == fs.faction && !seat.Destroyed;
         }
 
+        // Fixed ages bypass the generator's kind and life-stage checks. Keep the house's usual age range within both.
+        internal static bool HeirLimits(PawnKindDef kind, float rulerAge, Gender? preferred, out FloatRange ages, out Gender? gender)
+        {
+            ages = default;
+            gender = null;
+            if (kind?.race?.race is not { } race || race.lifeStageAges == null) return false;
+            Gender? required = !race.hasGenders ? Gender.None : race.forceGender == Gender.None ? null : race.forceGender;
+            if (required.HasValue && kind.fixedGender.HasValue && kind.fixedGender != required) return false;
+            gender = kind.fixedGender ?? required ?? (preferred == Gender.None ? null : preferred);
+
+            float min = UnityEngine.Mathf.Max(18f, kind.minGenerationAge);
+            float max = UnityEngine.Mathf.Min(UnityEngine.Mathf.Max(19f, rulerAge - 18f), kind.maxGenerationAge);
+            for (int i = 0; i < race.lifeStageAges.Count; i++)
+            {
+                LifeStageAge stage = race.lifeStageAges[i];
+                if (stage?.def == null || !stage.def.developmentalStage.Adult()) continue;
+                float start = UnityEngine.Mathf.Max(min, stage.minAge);
+                float next = i + 1 == race.lifeStageAges.Count ? float.PositiveInfinity : race.lifeStageAges[i + 1].minAge;
+                if (start > max || start >= next) continue;
+                ages = new FloatRange(start, UnityEngine.Mathf.Min(max, next));
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>Make a same-surname Figure inside this house's own seeded random scope.</summary>
-        private static Figure MakeHeir(LivingWorldComponent comp, FactionState fs, HouseRecord record)
+        private static Figure MakeHeir(LivingWorldComponent comp, FactionState fs, HouseRecord record, FloatRange ages, Gender? fixedGender)
         {
             Pawn leader = fs.faction.leader;
             PawnKindDef kind = leader.kindDef;
             Settlement seat = LivingWorldComponent.WorldObjectById(record.seatId) as Settlement;
-            Gender? fixedGender = fs.faction.ideos?.PrimaryIdeo?.SupremeGender;
-            if (fixedGender == Gender.None) fixedGender = null;
             Rand.PushState(Rulers.TraitSeed(fs, leader));
             try
             {
                 Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, fs.faction, PawnGenerationContext.NonPlayer,
                     forceGenerateNewPawn: true, canGeneratePawnRelations: false, forbidAnyTitle: true,
                     fixedGender: fixedGender,
-                    fixedBiologicalAge: Rand.Range(18f, UnityEngine.Mathf.Max(19f, leader.ageTracker.AgeBiologicalYearsFloat - 18f))));
-                if (pawn == null || pawn.Dead || pawn.Discarded || pawn.Faction != fs.faction) return null;
+                    fixedBiologicalAge: ages.RandomInRange));
+                if (pawn == null || pawn.Dead || pawn.Discarded || pawn.Destroyed || pawn.Faction != fs.faction
+                    || pawn.kindDef != kind || pawn.def != kind.race || pawn.ageTracker == null || !pawn.DevelopmentalStage.Adult()
+                    || !ages.Includes(pawn.ageTracker.AgeBiologicalYearsFloat) || fixedGender.HasValue && pawn.gender != fixedGender) return null;
                 string full = pawn.Name?.ToStringFull;
                 if (full.NullOrEmpty()) return null;
                 if (pawn.Name is NameTriple generated)

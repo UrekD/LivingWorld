@@ -305,6 +305,19 @@ internal static class AuditHChecks
             bool threats = difficulty.allowBigThreats;
             try
             {
+                float scale = difficulty.threatScale;
+                try
+                {
+                    foreach (float testScale in new[] { 0f, 0.3f, 1.55f })
+                    {
+                        difficulty.threatScale = Math.Max(1f, testScale);
+                        float expected;
+                        using (Rand.Block(71)) expected = StorytellerUtility.DefaultThreatPointsNow(map);
+                        difficulty.threatScale = testScale;
+                        using (Rand.Block(71)) Check(Demands.TributePoints(map) == expected && difficulty.threatScale == testScale, "H3 tribute threat scale " + testScale);
+                    }
+                }
+                finally { difficulty.threatScale = scale; }
                 comp.lastTributeTick = FactionState.Never;
                 difficulty.allowBigThreats = true;
                 Check(!Demands.TributeDue(comp, 5 * GenDate.TicksPerDay), "H3 a colony of five days can be asked for tribute");
@@ -325,13 +338,23 @@ internal static class AuditHChecks
                 difficulty.allowBigThreats = true;
                 comp.revenge.Clear();
                 LivingWorldMod.Stored.worldDanger = WorldDanger.Standard;
+                var crowded = Demands.ForceTribute(issuer, town, 10);
+                var stalePay = crowded.Choices.First().action;
+                comp.revenge.Add(new PendingRevenge { factionId = -2 });
+                comp.revenge.Add(new PendingRevenge { factionId = -3 });
+                stalePay();
+                Check(crowded.answered && Demands.ColonySilver(map) == balance && !comp.TributeTruce(issuer), "H3 paid with both raid slots taken");
+                comp.revenge.Clear();
+                var waiting = Demands.ForceTribute(issuer, town, 10);
                 Check(Revenge.Schedule(issuer, town.ID, -1) && comp.revenge.Count == 1, "H3 no reprisal can be planned with standard danger");
-                comp.revenge.Single().queued = true;
-                var raid = new IncidentParms { faction = issuer, target = map, questTag = Revenge.QuestTag };
-                Find.Storyteller.incidentQueue.Add(IncidentDefOf.RaidEnemy, Find.TickManager.TicksGame + 10, raid);
+                Check(waiting.answered && !Find.LetterStack.LettersListForReading.Contains(waiting), "H3 demand survived its issuer scheduling another raid");
+                comp.revenge.Clear();
                 var postponed = Demands.SendTributeDemand(issuer, town, 10, timed: true);
                 var open = Demands.SendTributeDemand(issuer, town, 10, timed: true);
                 var payNow = open.Choices.First().action;
+                comp.revenge.Add(new PendingRevenge { factionId = issuer.loadID, queued = true });
+                var raid = new IncidentParms { faction = issuer, target = map, questTag = Revenge.QuestTag };
+                Find.Storyteller.incidentQueue.Add(IncidentDefOf.RaidEnemy, Find.TickManager.TicksGame + 10, raid);
                 LivingWorldMod.Stored.worldDanger = WorldDanger.AsVanilla;
                 payNow();
                 Check(balance == Demands.ColonySilver(map) && fs.treasury == 10000 && !comp.TributeTruce(issuer),

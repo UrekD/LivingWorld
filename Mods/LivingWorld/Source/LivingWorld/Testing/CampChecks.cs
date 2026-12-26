@@ -434,9 +434,15 @@ namespace LivingWorld.Testing
             Case(x, "c10", () => C10(x));
             Case(x, "c12", () => C12(x));
             Case(x, "c13", () => C13(x));
-            Case(x, "c14", () => C14(x));
-            Case(x, "c15", () => C15(x));
-            Case(x, "c16", () => C16(x));
+            bool settled = Neighbourhood.TestSettledIn;
+            try
+            {
+                Neighbourhood.TestSettledIn = true;
+                Case(x, "c14", () => C14(x));
+                Case(x, "c15", () => C15(x));
+                Case(x, "c16", () => C16(x));
+            }
+            finally { Neighbourhood.TestSettledIn = settled; }
             Log.Message($"{T}cases={cases}/{Expected} (c11 is the last check, c7 counts across the reload, c12 is traffic placement and the purse, c13 one deed per event, c14 the toll, c15 a toll in goods and what becomes of it, c16 what is told of the toll beforehand)");
         }
 

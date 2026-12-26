@@ -156,6 +156,10 @@ namespace LivingWorld.Testing
             Caravan car = Travellers(x, edge, 1, silver: 1000);
             Expect("c14", !Asked(camp) && Question() == null, "a caravan at rest beside the camp was asked");
             WalkIn("c14", x, car);
+            Neighbourhood.TestSettledIn = false;
+            if (Neighbourhood.InFirstDays(Find.TickManager.TicksGame))
+                Expect("c14", !Asked(camp) && !Tolls.Asks(camp), "a camp asked during the quiet days");
+            Neighbourhood.TestSettledIn = true;
             Expect("c14", Asked(camp), "a caravan about to step into the camp was not asked");
             if (Question() == null) return;
             int price = Tolls.Price(Tolls.Carried(car), 100);
@@ -439,7 +443,7 @@ namespace LivingWorld.Testing
             return c;
         }
 
-        /// <summary>The pass goes with the people who paid: over a map, a split and a merge, for as long as one of them is in the caravan, none of them attacks and the camp stands.</summary>
+        /// <summary>The pass goes with the people who paid: over a map, a split and a merge, while at least half the colony people have passes.</summary>
         private static void TollPaidPeople(X x, PlanetTile edge)
         {
             bool Stopped(WorldParty by, Caravan c)
@@ -472,7 +476,8 @@ namespace LivingWorld.Testing
             Caravan bigger = Travellers(x, edge, 2, silver: 1000);
             Expect("c14", Stopped(camp, bigger), "a caravan with nobody who paid was not asked");
             AccessTools.Method(typeof(CaravanMergeUtility), "MergeCaravans").Invoke(null, new object[] { new List<Caravan> { part, bigger } });
-            Expect("c14", part.Destroyed && bigger.ContainsPawn(other) && !Stopped(camp, bigger), "a bigger caravan joined by somebody who paid was asked");
+            Expect("c14", part.Destroyed && bigger.ContainsPawn(other) && Stopped(camp, bigger), "one pass covered three people");
+            Expect("c14", Tolls.HasPaid(camp, new List<Pawn> { other, bigger.PawnsListForReading.First(p => p != other) }), "one pass failed to cover two people");
             bigger.RemovePawn(other);
             part = RoadChecks.MakeCaravan(edge, other);
             x.caravans.Add(part);

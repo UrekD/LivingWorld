@@ -57,9 +57,18 @@ namespace LivingWorld
         private bool RunVanilla(IncidentParms parms, Faction asked)
         {
             int lords = HookGuard.BeforeRaid(parms.target as Map);
-            bool ran = base.TryExecuteWorker(parms);
+            bool direct = !Bridge.BypassesDispatch(this, parms);
+            int? previous = Hostages.DirectRescue;
+            bool ran;
+            try
+            {
+                if (direct) Hostages.DirectRescue = parms.questTag == Revenge.QuestTag && asked != null
+                    ? Revenge.PeekQueued(asked)?.lw_rescuePawn ?? -1 : -1;
+                ran = base.TryExecuteWorker(parms);
+            }
+            finally { Hostages.DirectRescue = previous; }
             HookGuard.AfterRaid(parms.target as Map, lords);
-            if (ran && !Bridge.BypassesDispatch(this, parms)) Revenge.Notify_RaidFiredByVanilla(parms, asked);
+            if (ran && direct) Revenge.Notify_RaidFiredByVanilla(parms, asked);
             return ran;
         }
 

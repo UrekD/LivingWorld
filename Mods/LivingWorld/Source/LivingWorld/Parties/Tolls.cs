@@ -66,17 +66,22 @@ namespace LivingWorld
             return false;
         }
 
-        /// <summary>Somebody who paid here is in the caravan, or it is still on the walk it was let pass for.</summary>
+        /// <summary>At least half the colony people paid here, or it is still on the walk it was let pass for.</summary>
         internal static bool HasPass(WorldParty band, Caravan c) =>
             HasPaid(band, c.PawnsListForReading) || band.tollPasses != null && band.tollPasses.TryGetValue(c.ID, out int goal) && StillWalking(c.ID, goal);
 
-        /// <summary>One of these people paid here. By people, not by caravan: a map, a split or a merge makes another caravan of them.</summary>
+        /// <summary>By people, not by caravan: a map, a split or a merge makes another caravan of them.</summary>
         internal static bool HasPaid(WorldParty band, List<Pawn> people)
         {
             if (band.tollPaid == null) return false;
+            int total = 0, paid = 0;
             foreach (Pawn p in people)
-                if (band.tollPaid.Contains(p.thingIDNumber)) return true;
-            return false;
+            {
+                if (!OfColony(p)) continue;
+                total++;
+                if (band.tollPaid.Contains(p.thingIDNumber)) paid++;
+            }
+            return total > 0 && paid * 2 >= total;
         }
 
         private static void PassForAll(WorldParty band, List<Pawn> people)
@@ -308,7 +313,8 @@ namespace LivingWorld
         }
 
         /// <summary>The camp takes a toll at all: camps are on and major threats are allowed.</summary>
-        internal static bool Asks(WorldParty band) => Camps.Enabled && band.Camping && Find.Storyteller.difficulty.allowBigThreats;
+        internal static bool Asks(WorldParty band) => Camps.Enabled && band.Camping && Find.Storyteller.difficulty.allowBigThreats
+            && !Neighbourhood.InFirstDays(Find.TickManager.TicksGame);
 
         /// <summary>Tests: a caravan of another plan's test, which nothing here may touch (see <see cref="TestAnswer"/>).</summary>
         internal static bool LeftAlone(Caravan c) => Testing.AutoTest.Active && TestAnswer == null && Testing.RoadChecks.IsTestCaravan(c);

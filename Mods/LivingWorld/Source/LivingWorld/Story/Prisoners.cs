@@ -211,7 +211,8 @@ namespace LivingWorld
             }
             // A broke faction is not asked yet: leave the offer due so a later treasury can answer it.
             r.offered = true;
-            if (counting) Hostages.Notify_Offered(r, Find.TickManager.TicksGame);
+            if (counting) Hostages.Notify_Offered(r, Find.TickManager.TicksGame,
+                amount > 0 && amount == RansomFor(comp, r, f, Tuning.T.hostageRansomMaxFactor));
             StatOffers++;
             var letter = (ChoiceLetter_Ransom)LetterMaker.MakeLetter(LWLetterDefOf.LW_RansomOffer);
             if (counting)

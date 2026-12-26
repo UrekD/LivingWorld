@@ -43,6 +43,17 @@ internal static class SilentTownChecks
         try
         {
             town.stock = (float[])town.stock.Clone();
+            var medicine = new ThingDef { defName = "TestRemedy", category = ThingCategory.Item,
+                statBases = ThingDefOf.MedicineIndustrial.statBases, thingCategories = new() { new ThingCategoryDef() } };
+            var meal = new ThingDef { defName = "TestMeal", category = ThingCategory.Item, ingestible = ThingDefOf.MealSurvivalPack.ingestible };
+            var raw = new ThingDef { defName = "TestRaw", category = ThingCategory.Item, ingestible = ThingDefOf.RawPotatoes.ingestible };
+            Check(Commodities.Of(medicine) == LWDefOf.LW_Medicine && Commodities.Of(meal) == LWDefOf.LW_Food
+                && Commodities.Of(raw) == null, "relief outside the usual categories");
+            var local = World.activeSettlements.First(s => Sickness.Nearby(s.Settlement));
+            float baseline = Tuning.T.plagueChance * (0.5f + local.Tier.order * 0.5f);
+            Check(Mathf.Approximately(Shocks.PlagueChance(local, 1f, 0.5f, 0f), 2f * baseline), "local plague chance");
+            using (SimClock.History(-GenDate.TicksPerDay))
+                Check(Mathf.Approximately(Shocks.PlagueChance(local, 1f, 0.5f, 0f), baseline), "plague chance in history");
             Course(town);
             Gates(town);
             Travel(town);
@@ -271,6 +282,17 @@ internal static class SilentTownChecks
             p.Tile = map.Tile;
             p.deferredDef = IncidentDefOf.VisitorGroup;
             p.deferredParms = new IncidentParms { target = map, faction = town.Faction };
+            var disabled = new ScenPart_DisableIncident();
+            HarmonyLib.AccessTools.Field(typeof(ScenPart_IncidentBase), "incident").SetValue(disabled, DefDatabase<IncidentDef>.GetNamed("Disease_Plague"));
+            var parts = HarmonyLib.Traverse.Create(Find.Scenario).Field("parts").GetValue<List<ScenPart>>();
+            parts.Add(disabled);
+            try
+            {
+                PlagueTravel.Depart(p, s);
+                Check(PlagueTravel.Screen(p, map, prompt: false) == ArrivalGate.Enter && !PlagueTravel.Marked(p), "disabled plague blocked entry");
+                Check(PlagueTravel.Infect(map.mapPawns.FreeColonistsSpawned, 5).Count == 0, "scenario allowed visitor plague");
+            }
+            finally { parts.Remove(disabled); }
             foreach (bool admit in new[] { false, true })
             {
                 p.holdState = ArrivalHold.None;
@@ -301,6 +323,7 @@ internal static class SilentTownChecks
         var plague = HediffDefOf.Plague;
         bool Ill(Pawn p) => p.health.hediffSet.HasHediff(plague);
         Lord lord = null;
+        var question = new IncidentParms { faction = f, target = map };
         try
         {
             for (int i = 0; i < 3; i++)
@@ -310,10 +333,20 @@ internal static class SilentTownChecks
                 GenSpawn.Spawn(pawn, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
             }
             int now = SimClock.Now;
-            Bridge.PendingVisitOrigin[f.loadID] = (s.Settlement.ID, now, true);
-            lord = LordMaker.MakeNewLord(f, new LordJob_VisitColony(f, map.Center), map, visitors);
+            Bridge.PendingVisitOrigin.Add(question, new(map, new IncidentContext { kind = ContextKind.Visit,
+                factionId = f.loadID, originId = s.Settlement.ID, originName = s.Settlement.Label, sickDue = 0 }));
+            Bridge.SpawnGuests(new IncidentParms { faction = f, target = map }, map, () =>
+            {
+                Check(Bridge.Scope?.sickDue != 0, "another visit inherited the mark");
+                return true;
+            });
+            Bridge.SpawnGuests(question, map, () =>
+            {
+                lord = LordMaker.MakeNewLord(f, new LordJob_VisitColony(f, map.Center), map, visitors);
+                return true;
+            });
             IncidentContext ctx = Bridge.ContextOf(lord);
-            Check(ctx?.sickDue == 0 && !Bridge.PendingVisitOrigin.ContainsKey(f.loadID), "delayed visitor lost the mark");
+            Check(ctx?.sickDue == 0 && !Bridge.PendingVisitOrigin.TryGetValue(question, out _), "delayed visitor lost the mark");
             Check(ctx != null && s.lw_thankedDeed == medicineDeed && ctx.lw_thanksStory == (byte)HomeStory.ColonyHelped
                 && !VisitorStories.Thank(World, ctx), "visitors did not give thanks exactly once");
             PlagueTravel.Tick(World, now);
@@ -330,7 +363,7 @@ internal static class SilentTownChecks
         }
         finally
         {
-            Bridge.PendingVisitOrigin.Remove(f.loadID);
+            Bridge.PendingVisitOrigin.Remove(question);
             if (lord != null) World.contexts.RemoveAll(c => c.lordId == lord.loadID);
             foreach (Pawn pawn in visitors)
             {

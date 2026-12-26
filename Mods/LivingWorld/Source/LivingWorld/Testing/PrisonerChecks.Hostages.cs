@@ -905,6 +905,7 @@ namespace LivingWorld.Testing
             else
             {
                 HExpect("h8", d.band.originId == x.k.ID, "the rescue did not come from K");
+                HExpect("h8", Revenge.TakeRescue(d.parms) == w.pawn.thingIDNumber, "the band lost its hostage");
                 string intro = "LW_HostageRescueIntro".Translate(x.f.NameColored, (Prisoners.RecordOf(w.pawn)?.name ?? w.pawn.Name.ToStringShort).Named("NAME"), x.k.Label.Named("ORIGIN")).Resolve();
                 Letter last = Find.LetterStack.LettersListForReading.LastOrDefault();
                 HExpect("h8", (last as ChoiceLetter)?.Text.Resolve().Contains(intro) == true, $"the rescue's letter lacks its intro: {(last as ChoiceLetter)?.Text.Resolve()}");
@@ -1160,6 +1161,7 @@ namespace LivingWorld.Testing
             offers = HOffers(w.pawn);
             int third = offers.Count > 2 ? offers[2].amount : 0;
             int expected = HOracle(x, w.pawn, 1.5f, x.fs.treasury);
+            HExpect("h9", r.lw_nextOffer == now + 30 * GenDate.TicksPerDay, "a capped offer did not wait thirty days");
             HExpect("h9", offers.Count == 3 && third == expected, $"third offer {third}, expected {expected} (the treasury cap)");
             HStance(x.f, false);
             r.lw_nextOffer = now;
@@ -1436,6 +1438,16 @@ namespace LivingWorld.Testing
             if (Find.Maps.Count(m => m.IsPlayerHome) < 2) Log.Message($"{HT}h14: one home map: the target check cannot tell the hostage's map from home");
             HExpect("h14", qi != null && qi.FiringIncident.parms.target == w2.pawn.MapHeld, "the queued raid does not target the hostage's map");
             HExpect("h14", r.lw_rescues == 1 && r.lw_rescueDue == now, $"lw_rescues {r.lw_rescues}, lw_rescueDue {r.lw_rescueDue} (now {now})");
+            Faction other = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => f != x.f && !f.defeated
+                && FactionState.IsSimulated(f) && f.HostileTo(Faction.OfPlayer));
+            if (other != null && x.map == Neighbourhood.Home)
+            {
+                var second = new PendingRevenge { factionId = other.loadID, fireTicks = now };
+                x.comp.revenge.Add(second);
+                Revenge.DailyCheck(x.comp);
+                HExpect("h14", !second.queued && second.fireTicks > now && HQueuedRevenge(other) == 0, "two raids queued for one home");
+                HPurgeRevenge(x.comp, other);
+            }
             // A hostage on the road: the rescue waits three days.
             HPurgeRevenge(x.comp, x.f);
             HCaravan(x, w2.pawn);
@@ -1489,14 +1501,22 @@ namespace LivingWorld.Testing
             int breakouts = Hostages.StatBreakouts;
             r.lw_rescueDue = HNow;
             HRaidLord(x, x.f, x.map);
+            HExpect("h16", calls == 0 && r.lw_rescueDue == HNow, "an unrelated raid used the rescue");
+            void Rescue(Pawn pawn)
+            {
+                Bridge.Scope = new IncidentContext { kind = ContextKind.Raid, originId = x.k.ID, factionId = x.f.loadID, rescuePawn = pawn.thingIDNumber };
+                try { HRaidLord(x, x.f, x.map); }
+                finally { Bridge.Scope = null; }
+            }
+            Rescue(w3.pawn);
             HExpect("h16", calls == 1, $"{calls} breakouts for the first raid lord");
             HExpect("h16", r.lw_rescueDue == -1, $"the due stays ({r.lw_rescueDue})");
             HExpect("h16", Hostages.StatBreakouts == breakouts + 1, "no breakout message");
-            HRaidLord(x, x.f, x.map);
+            Rescue(w3.pawn);
             HExpect("h16", calls == 1, "a second raid lord started another breakout");
             r.lw_rescueDue = HNow;
             HCaravan(x, w3.pawn);
-            HRaidLord(x, x.f, x.map);
+            Rescue(w3.pawn);
             HExpect("h16", calls == 1 && r.lw_rescueDue >= 0, $"a breakout with the hostage away (calls {calls}, due {r.lw_rescueDue})");
             HClean(x);
             Figure w4 = HWarlord(x, x.k);
@@ -1506,7 +1526,7 @@ namespace LivingWorld.Testing
             calls = 0;
             breakouts = Hostages.StatBreakouts;
             if (r4 != null) r4.lw_rescueDue = HNow;
-            HRaidLord(x, x.f, x.map);
+            Rescue(w4.pawn);
             HExpect("h16", calls == 1 && Hostages.StatBreakouts == breakouts, $"nobody escaped: calls {calls}, breakouts {Hostages.StatBreakouts - breakouts}");
             // Another hostile faction's raid: no breakout. Its lord's removal at clean-up must not bill its origin town.
             Faction g = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(y => y != x.f && !y.IsPlayer && FactionState.IsSimulated(y) && y.HostileTo(Faction.OfPlayer) && x.comp.StateFor(y)?.settlements.Count > 0);
@@ -1557,7 +1577,7 @@ namespace LivingWorld.Testing
                 };
                 escapes = true;
                 r5.lw_rescueDue = HNow;
-                var band = new IncidentContext { kind = ContextKind.Raid, originId = x.k.ID, originName = x.k.Label, factionId = x.f.loadID, createdTicks = HNow, mapLabel = x.map.Parent?.Label };
+                var band = new IncidentContext { kind = ContextKind.Raid, rescuePawn = w5.pawn.thingIDNumber, originId = x.k.ID, originName = x.k.Label, factionId = x.f.loadID, createdTicks = HNow, mapLabel = x.map.Parent?.Label };
                 Bridge.Scope = band;
                 try
                 {

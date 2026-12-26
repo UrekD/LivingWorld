@@ -158,7 +158,7 @@ namespace LivingWorld
 
         internal static bool CanVisit(Caravan caravan, DestroyedSettlement ruin)
         {
-            if (Find.WorldObjects == null || caravan == null || ruin == null || !caravan.IsPlayerControlled
+            if (Find.WorldObjects == null || caravan == null || ruin == null || VehiclesCompat.IsVehicleCaravan(caravan) || !caravan.IsPlayerControlled
                 || !caravan.Spawned || caravan.Destroyed || !caravan.Tile.Valid || !ruin.Spawned || ruin.Destroyed || !ruin.Tile.Valid || ruin.HasMap
                 || Current.Game.FindMap(ruin.Tile) != null) return false;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -278,7 +278,6 @@ namespace LivingWorld
             record.caravanId = -1;
             record.findsSpawned = false;
             RuinMapGeneration.ForgetFinds(record);
-            RuinMapGeneration.ForgetMap(ruin);
         }
 
         private static RuinExpedition EnsureRecord(LivingWorldComponent comp, DestroyedSettlement ruin)
@@ -556,7 +555,6 @@ namespace LivingWorld
             }
             record.State = RuinExpeditionState.Known;
             record.caravanId = -1;
-            RuinMapGeneration.ForgetMap(ruin);
         }
 
         private static void StopOutbound(RuinExpedition record)
@@ -652,8 +650,11 @@ namespace LivingWorld
             if (comp == null) return;
             if (Find.WorldObjects != null)
                 foreach (WorldObject worldObject in Find.WorldObjects.AllWorldObjects)
-                    if (worldObject is Caravan caravan && caravan.pather?.ArrivalAction is RuinCaravanArrivalAction)
-                        caravan.pather.StopDead();
+                    if (worldObject is Caravan caravan)
+                    {
+                        if (VehiclesCompat.IsVehicleCaravan(caravan)) VehiclesCompat.StopRuinOrder(caravan);
+                        if (caravan.pather?.ArrivalAction is RuinCaravanArrivalAction) caravan.pather.StopDead();
+                    }
             // Re-enabling this save must not restock a ruin or discard its original stock.
             if (comp.lw_ruinExpeditions == null) return;
             foreach (RuinExpedition record in comp.lw_ruinExpeditions)
@@ -677,7 +678,8 @@ namespace LivingWorld
 
         internal static LegendRecord FindLegend(LivingWorldComponent comp, DestroyedSettlement ruin, int legendId)
         {
-            if (comp?.legends == null || ruin == null || !ruin.Tile.Valid) return null;
+            // Legends store surface tile numbers only. A matching number on another layer has no claim on the town.
+            if (comp?.legends == null || ruin == null || Territory.LayerOf(ruin.Tile)?.IsRootSurface != true) return null;
             if (legendId >= 0)
             {
                 foreach (LegendRecord legend in comp.legends)
@@ -690,8 +692,8 @@ namespace LivingWorld
                 if (legend == null || legend.kind != LegendKind.Ruin || legend.tile != ruin.Tile.tileId) continue;
                 if (legend.factionA != ruin.Faction?.loadID) return null;
                 // An older save can have lost the latest legend but kept the deed of the fall.
-                ChronicleEntry fall = comp.chronicle?.entries.FindLast(e => e.tile.tileId == ruin.Tile.tileId
-                    && e.defName is "LW_SettlementRazed" or "LW_PlayerDestroyedSettlement" or "LW_TownSilent");
+                ChronicleEntry fall = comp.chronicle?.entries.FindLast(e => e.defName is ("LW_SettlementRazed" or "LW_PlayerDestroyedSettlement" or "LW_TownSilent")
+                    && Territory.LayerOf(e.tile) != null && e.tile == ruin.Tile);
                 if (fall != null)
                 {
                     long day = (legend.year - 5500L) * GenDate.DaysPerYear + legend.day;

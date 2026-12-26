@@ -421,7 +421,23 @@ namespace LivingWorld.Testing
             {
                 // An empty outpost abandons itself on its first tick; the occupant is added through VOE's own AddPawn.
                 Pawn pawn = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
+                LivingWorldComponent world = LivingWorldComponent.Instance;
+                var saved = world.lw_ward;
+                var ward = new WardRecord { state = WardState.Staying, pawn = pawn };
+                try
+                {
+                    world.lw_ward = new List<WardRecord> { ward };
+                    object[] args = { null, pawn, null };
+                    var check = OutpostsCompat.OutpostType.Assembly.GetType("Outposts.Utils").GetMethod("CanAddPawn");
+                    if ((bool)check.Invoke(null, args) || args[2] as string != "LW_Ward_NoOutpost".Translate().Resolve())
+                        bad.Add("a guest heir was not refused with a reason");
+                }
+                finally { world.lw_ward = saved; }
                 if (!(bool)AccessTools.Method(OutpostsCompat.OutpostType, "AddPawn").Invoke(o, new object[] { pawn })) bad.Add("VOE refused the outpost's occupant");
+                ward.house = "Test";
+                var fetch = AccessTools.Method(typeof(Wards), "SendRiders");
+                fetch.Invoke(null, new object[] { world, ward, null });
+                if (ward.warnedOutpost != o.ID || ward.partyId >= 0) bad.Add("pickup did not identify the occupied outpost");
             }
             return o;
         }

@@ -2,7 +2,7 @@
 <LanguageData>
   <!-- Bandit camps (specs/bandits.md). Player text says what was seen and when, and about how strong (never a head count: it is raid points); never a tile, an exact count, a route or a claim about trade. The one exception is the way of the player's own caravan (LW_Toll_Warn). -->
   <LW_Settings_BanditCampFrequency>Bandit camp frequency ({0}×)</LW_Settings_BanditCampFrequency>
-  <LW_Settings_BanditCampFrequencyDesc>Bandits of a pirate town camp near a colony or beside a road for a week or so. Merchants and travellers that walk onto a camp may be robbed or turned back, a town may send a band to clear it, and a caravan of the colony can attack it: what the camp holds lies on the ground. A caravan of the colony about to walk into a camp is stopped and asked for a toll, unless enough people in it can fight or it carries nothing they want; it can pay, fight or turn back for free. This sets how often bandits set out: at most {0} camps near colonies and {1} worldwide. At 0× there are none, and camps already standing go home. Raids of the storyteller keep their own schedule.</LW_Settings_BanditCampFrequencyDesc>
+  <LW_Settings_BanditCampFrequencyDesc>Bandits of a pirate town camp near a colony or beside a road for a week or so. Merchants and travellers that walk onto a camp may be robbed or turned back, a town may send a band to clear it, and a caravan of the colony can attack it: what the camp holds lies on the ground. After your first 15 days, a caravan of the colony about to walk into a camp is stopped and asked for a toll, unless enough people in it can fight or it carries nothing they want; it can pay, fight or turn back for free. This sets how often bandits set out: at most {0} camps near colonies and {1} worldwide. At 0× there are none, and camps already standing go home. Raids of the storyteller keep their own schedule.</LW_Settings_BanditCampFrequencyDesc>
 
   <LW_Camp_Label>Bandit camp</LW_Camp_Label>
   <LW_Camp_LabelRoaming>Bandits</LW_Camp_LabelRoaming>
@@ -48,7 +48,7 @@
   <LW_Toll_WantShort>They want {TOLL} silver. The caravan has {SILVER}, and they settle for that.</LW_Toll_WantShort>
   <LW_Toll_TextGoods>They want {TOLL} silver. They will take all {SILVER} silver and goods worth about {VALUE} silver.\n\n{GOODS}</LW_Toll_TextGoods>
   <LW_Toll_TextOnlyGoods>They want {TOLL} silver. The caravan has none, so they will take goods worth about {VALUE} silver.\n\n{GOODS}</LW_Toll_TextOnlyGoods>
-  <LW_Toll_Pass>Pay and the people here may pass both ways while the camp stands. Anyone who attacks it loses their pass. The loot stays in camp until the bandits go home. Stopping here cancels any road job.</LW_Toll_Pass>
+  <LW_Toll_Pass>Payment covers everyone here. While the camp stands, you can pass both ways if at least half your people have paid. Anyone who attacks it loses their pass. The loot stays in camp until the bandits go home. Stopping here cancels any road job.</LW_Toll_Pass>
   <LW_Toll_Pay>Pay {TOLL} silver and pass</LW_Toll_Pay>
   <LW_Toll_PayGoods>Hand it over and pass</LW_Toll_PayGoods>
   <LW_Toll_Fight>Refuse and fight</LW_Toll_Fight>

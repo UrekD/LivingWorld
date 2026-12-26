@@ -75,9 +75,30 @@ namespace LivingWorld
         /// <summary>A failed raid attempt is tried again at most this many times with a fresh group (cleared seed).</summary>
         public const int MaxGroupRerolls = 2;
 
-        /// <summary>Faction loadID → (origin settlement id, tick, plague exposure) of a visit just delivered whose lord may be made later
-        /// (Hospitality creates it in a dialog callback, after our scope ended).</summary>
-        public static readonly Dictionary<int, (int originId, int tick, bool exposed)> PendingVisitOrigin = new();
+        // Only Hospitality's safety question can defer this spawn. A dismissed dialog must not keep the map alive.
+        internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IncidentParms, GuestQuestion> PendingVisitOrigin = new();
+
+        internal sealed record GuestQuestion(Map Map, IncidentContext Visit);
+
+        internal static bool RememberGuestQuestion(IncidentWorker worker, IncidentParms parms, Map map)
+        {
+            if (deferredWorker == null || deferredWorker.Worker != worker || deferredWorker.Parms != parms || parms?.target != map
+                || Scope is not { kind: ContextKind.Visit } visit || visit.factionId != parms.faction?.loadID) return false;
+            PendingVisitOrigin.AddOrUpdate(parms, new GuestQuestion(map, visit));
+            return true;
+        }
+
+        internal static bool SpawnGuests(IncidentParms parms, Map map, Func<bool> spawn)
+        {
+            if (parms == null || !PendingVisitOrigin.TryGetValue(parms, out GuestQuestion question)) return spawn();
+            PendingVisitOrigin.Remove(parms);
+            IncidentContext visit = question.Visit;
+            if (question.Map != map || parms.target != map || parms.faction?.loadID != visit.factionId) return spawn();
+            IncidentContext previous = Scope;
+            Scope = visit;
+            try { return spawn(); }
+            finally { Scope = previous; }
+        }
 
         /// <summary>Counters for the autotest (not saved).</summary>
         public static int StatWarBands, StatMerchants, StatVisitors, StatRaidsArrived, StatTradesArrived, StatVisitsArrived, StatReturns, StatVisitLords;
@@ -240,7 +261,7 @@ namespace LivingWorld
                     : "LW_RevengeIntro".Translate(parms.faction.NameColored, source.Label.Named("ORIGIN"))) + "\n\n" + text;
             FactionState raiders = LivingWorldComponent.Instance.StateFor(parms.faction);
             if (raiders != null && raiders.goal == RulerGoalKind.Avenge && raiders.goalTargetId == Faction.OfPlayer.loadID && parms.faction.leader != null)
-                text += "\n\n" + "LW_WarBandRulerVengeance".Translate(parms.faction.leader.Name.ToStringFull.Named("NAME"));
+                text += "\n\n" + "LW_WarBandRulerVengeance".Translate(Rulers.DisplayName(parms.faction.leader).Named("NAME"));
             // A known warlord at its head: say so now, not with a second letter when they arrive.
             if (rides)
                 text += "\n\n" + (warlord.FeudOpen
@@ -560,6 +581,7 @@ namespace LivingWorld
                 mapLabel = map.Parent.Label,
                 lw_figureId = p.lw_figureId,
                 avengerId = avengerId,
+                rescuePawn = kind == ContextKind.Raid ? Revenge.TakeRescue(parms) : -1,
             };
             if (kind == ContextKind.Raid) context.raidLords = new();
             Scope = context;
@@ -604,12 +626,7 @@ namespace LivingWorld
                     StatRaidsArrived++;
                 }
                 if (ok && kind == ContextKind.Trade) StatTradesArrived++;
-                if (ok && kind == ContextKind.Visit)
-                {
-                    StatVisitsArrived++;
-                    if (p.Faction != null && !LivingWorldComponent.Instance.contexts.Any(c => c.partyId == p.ID))
-                        PendingVisitOrigin[p.Faction.loadID] = (p.originId, Find.TickManager.TicksGame, context.sickDue == 0);
-                }
+                if (ok && kind == ContextKind.Visit) StatVisitsArrived++;
                 if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} arrived: {kind} executed={ok} ({outcome})");
                 if (ok) NameArrival(arrivalNotice, p, context);
                 return ok;
@@ -864,15 +881,6 @@ namespace LivingWorld
                 ContextKind? kind = KindOf(lord);
                 if (kind == null || (kind == ContextKind.Visit && comp.preparedForRemoval)) return;
                 Settlement origin = null;
-                int pendingId = -1;
-                bool exposed = false;
-                if (kind == ContextKind.Visit && PendingVisitOrigin.TryGetValue(lord.faction.loadID, out var pending) && Find.TickManager.TicksGame - pending.tick < GenDate.TicksPerDay)
-                {
-                    PendingVisitOrigin.Remove(lord.faction.loadID);
-                    pendingId = pending.originId;
-                    exposed = pending.exposed;
-                    origin = LivingWorldComponent.WorldObjectById(pending.originId) as Settlement;
-                }
                 // A vanilla caravan (parties off or full, or one that came without a dispatch) also brings an open order's merchant: the ordering town, no draw.
                 if (kind == ContextKind.Trade && directTrade is { townId: >= 0 } direct
                     && direct.faction == lord.faction && direct.target == map)
@@ -889,15 +897,14 @@ namespace LivingWorld
                     }
                 }
                 if (kind == ContextKind.Trade) origin ??= PurchaseOrders.OriginFor(lord.faction, map);
-                if (pendingId < 0) origin ??= NearestSettlement(lord.faction, map.Tile);
-                if (origin == null && pendingId < 0) return;
+                origin ??= NearestSettlement(lord.faction, map.Tile);
+                if (origin == null) return;
                 ctx = new IncidentContext
                 {
                     id = comp.NextId(),
                     kind = kind.Value,
                     mayStop = kind is ContextKind.Trade or ContextKind.Visit,
-                    originId = origin?.ID ?? pendingId,
-                    sickDue = exposed ? 0 : -1,
+                    originId = origin.ID,
                     originName = origin?.Label,
                     factionId = lord.faction.loadID,
                     lordId = lord.loadID,
@@ -936,7 +943,7 @@ namespace LivingWorld
                 {
                     RaidMorale.Notify_RaidLordMade(lord, ctx);
                     RaidGear.Notify_RaidLordMade(lord);
-                    Hostages.Notify_RaidLordMade(lord, map);
+                    Hostages.Notify_RaidLordMade(lord, map, Hostages.DirectRescue ?? ctx.rescuePawn);
                 }
             }
             // Trade caravans carry what their home market can spare.

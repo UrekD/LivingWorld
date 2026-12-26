@@ -56,8 +56,11 @@ namespace LivingWorld
         }
 
         /// <summary>The daily plague chance after tile pollution.</summary>
-        internal static float PlagueChance(CompSettlementLife s, float pace, float wet, float pollution) =>
-            Tuning.T.plagueChance * pace * (0.5f + s.Tier.order * 0.5f) * (0.5f + wet) * Pollution.PlagueFactor(s, pollution);
+        internal static float PlagueChance(CompSettlementLife s, float pace, float wet, float pollution)
+        {
+            float chance = Tuning.T.plagueChance * pace * (0.5f + s.Tier.order * 0.5f) * (0.5f + wet) * Pollution.PlagueFactor(s, pollution);
+            return Sickness.On && Sickness.Nearby(s.Settlement) ? 2f * chance : chance;
+        }
 
         public const float FairInviteRange = 20f;
 

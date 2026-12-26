@@ -2,15 +2,16 @@
 <LanguageData>
   <!-- Drug epidemics (Economy/DrugTrade.cs). "Hard drugs" are those that can hook a user with the first dose: flake, yayo, go-juice, wake-up. -->
   <LW_Settings_DrugEpidemics>Drugs sold to a town can hook it</LW_Settings_DrugEpidemics>
-  <LW_Settings_DrugEpidemicsDesc>Hard drugs you sell or give to a town in the trade window (flake, yayo, go-juice, wake-up) hook some of its people, and a hooked town works less and grows restless. When too many are hooked it is an epidemic. The town blames you then, and trades no hard drugs with you until it is over. Some of the people who come to you from there are addicts too. The addicts recover by themselves, slowly, once you stop. Medicine you sell or give to the town cures them at once. The price tooltip tells you what a deal will do. What merchants bring hooks nobody and cures nobody, and neither do gifts by transport pod. Drugs given to a hostile town do not count, medicine does. Off: sales hook nobody, and addicts already there change nothing (their number is kept until it is on again).</LW_Settings_DrugEpidemicsDesc>
+  <LW_Settings_DrugEpidemicsDesc>Hard drugs you sell or give to a town in the trade window (flake, yayo, go-juice, wake-up) hook some of its people, and a hooked town works less and grows restless. When too many are hooked it is an epidemic. The town blames you then, and trades no hard drugs with you until it is over. Some of the people who come to you from there are addicts too. The addicts recover by themselves, slowly, once you stop. Medicine you sell or give to the town cures them at once. The town counts all doses sold or given that day together. It uses them up even with market prices off. The price tooltip tells you what a deal will do. What merchants bring hooks nobody and cures nobody, and neither do gifts by transport pod. Drugs given to a hostile town do not count, medicine does. Off: sales hook nobody, and addicts already there change nothing (their number is kept until it is on again).</LW_Settings_DrugEpidemicsDesc>
   <LW_Drug_Addicts>{0} addicts</LW_Drug_Addicts>
   <LW_Drug_Addicts_One>{0} addict</LW_Drug_Addicts_One>
   <LW_Drug_Addicts_None>no addicts</LW_Drug_Addicts_None>
   <LW_Drug_Tip>{DRUG} hooks about 1 user in {N}. {TOWN} has {POP} people and {ADDICTS}.</LW_Drug_Tip>
-  <LW_Drug_TipDeal>This deal adds about {NEW}.</LW_Drug_TipDeal>
-  <LW_Drug_TipDealFew>This deal adds less than one addict.</LW_Drug_TipDealFew>
+  <LW_Drug_TipDeal>After this deal and treatment, the town will have {TOTAL}.</LW_Drug_TipDeal>
+  <LW_Drug_TipBan>This deal will start a ban on hard drugs.</LW_Drug_TipBan>
   <LW_Drug_TipTrouble>Trouble shows at {LOW} addicts.</LW_Drug_TipTrouble>
   <LW_Drug_TipEpidemic>At {HIGH} addicts in all after treatment, {TOWN} stops trading hard drugs with you until it recovers. Its faction bears a grudge.</LW_Drug_TipEpidemic>
+  <LW_Drug_Banned>{TOWN} refuses hard drugs during the epidemic. Remove them from the deal.</LW_Drug_Banned>
   <LW_Drug_Goodwill>Goodwill with {FACTION} falls by {GOODWILL}.</LW_Drug_Goodwill>
   <LW_Drug_TipCure>{TOWN} has {ADDICTS}. Every {SILVER} silver of medicine, at market value, cures one.</LW_Drug_TipCure>
   <LW_Drug_TipCureDeal>The medicine in this deal cures about {CURED}.</LW_Drug_TipCureDeal>

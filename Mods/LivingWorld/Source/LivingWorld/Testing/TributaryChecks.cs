@@ -517,6 +517,13 @@ namespace LivingWorld.Testing
             }));
         }
 
+        private static class CaptureTracker
+        {
+            public static readonly HashSet<PlanetTile> razeApproved = new();
+            internal static PlanetTile capture = PlanetTile.Invalid;
+            public static bool HasPendingCapture(PlanetTile tile) => tile == capture;
+        }
+
         /// <summary>Raze keeps vanilla exactly: a ruin and the existing chronicle entry, no record.</summary>
         private static void Raze()
         {
@@ -529,6 +536,23 @@ namespace LivingWorld.Testing
             }
             int destroyed = Chronicle(LWChronicleDefOf.LW_PlayerDestroyedSettlement), records = Comp.tributaries.Count;
             Assault a = Attack(s);
+            EmpireCompat.InjectedCaptureTracker = typeof(CaptureTracker);
+            Tributaries.TestChoice = HoldChoice.Hold;
+            try
+            {
+                CaptureTracker.razeApproved.Add(s.Tile);
+                Expect(c, Tributaries.BeforeDefeatCheck(s), "Empire's raze was stopped for a hold decision");
+                CaptureTracker.razeApproved.Clear();
+                CaptureTracker.capture = s.Tile;
+                Expect(c, Tributaries.BeforeDefeatCheck(s), "Empire's capture was stopped for a hold decision");
+            }
+            finally
+            {
+                CaptureTracker.razeApproved.Clear();
+                CaptureTracker.capture = PlanetTile.Invalid;
+                Tributaries.TestChoice = null;
+                EmpireCompat.InjectedCaptureTracker = null;
+            }
             Defeat(c, s, HoldChoice.Raze);
             Expect(c, s.Destroyed && Find.WorldObjects.AnyDestroyedSettlementAt(s.Tile), "razing left the town standing, or made no ruin");
             Expect(c, Chronicle(LWChronicleDefOf.LW_PlayerDestroyedSettlement) == destroyed + 1, "the destroyed town was not chronicled once");
@@ -1249,6 +1273,7 @@ namespace LivingWorld.Testing
             FactionState fs = Comp.StateFor(client);
             fs.strength = 0f;
             fs.lastPlayerTributeTick = FactionState.Never;
+            fs.treasury = 100f;
             Expect(c, !PlayerDiplomacy.CanDemandTribute(client), "tribute can be demanded from a neutral free town of the colony");
             Tributaries.Release(x.record);
             Expect(c, PlayerDiplomacy.CanDemandTribute(client), "tribute cannot be demanded from the released town (the case cannot tell)");

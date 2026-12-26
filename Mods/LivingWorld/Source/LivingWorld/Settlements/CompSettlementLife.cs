@@ -90,6 +90,9 @@ namespace LivingWorld
         public int armsFactionId = -1;
         /// <summary>How many of the town's people are hooked on drugs the colony sold (<see cref="DrugTrade"/>).</summary>
         public float hooked;
+        // The day's deals share a starting count, exposure and cures, even across a reload.
+        internal float drugOpening, drugCured;
+        internal double drugExposure;
         /// <summary>What the colony was last told of it. From the epidemic letter until it is over the town trades no hard drugs with the colony.</summary>
         public DrugStage hookedTold;
         /// <summary>The chemical (ChemicalDef name) that hooked most of them, null without addicts. A plain string: it survives the loss of the mod that made the drug.</summary>
@@ -440,6 +443,9 @@ namespace LivingWorld
             Scribe_Values.Look(ref armsSupplied, "lw_arms");
             Scribe_Values.Look(ref armsFactionId, "lw_armsFaction", -1);
             Scribe_Values.Look(ref hooked, "lw_hooked");
+            Scribe_Values.Look(ref drugOpening, "lw_drugOpening");
+            Scribe_Values.Look(ref drugExposure, "lw_drugExposure");
+            Scribe_Values.Look(ref drugCured, "lw_drugCured");
             Scribe_Values.Look(ref hookedTold, "lw_hookedTold");
             Scribe_Values.Look(ref hookedOn, "lw_hookedOn");
             // Stock and flows follow commodity names when defs change. Missing imports mean zero.

@@ -82,8 +82,28 @@ namespace LivingWorld.Testing
             }
         }
 
+        private static void HeirLimits()
+        {
+            var race = new RaceProperties();
+            race.lifeStageAges.Add(new LifeStageAge { def = new LifeStageDef { developmentalStage = DevelopmentalStage.Child } });
+            race.lifeStageAges.Add(new LifeStageAge { minAge = 30, def = new LifeStageDef { developmentalStage = DevelopmentalStage.Adult } });
+            var kind = new PawnKindDef { race = new ThingDef { race = race }, fixedGender = Gender.Female, maxGenerationAge = 36 };
+            Expect(!Houses.HeirLimits(kind, 35, Gender.Male, out _, out _), "a young ruler could have a child heir");
+            Expect(Houses.HeirLimits(kind, 60, Gender.Male, out var ages, out var gender)
+                && ages.min == 30 && ages.max == 36 && gender == Gender.Female, "heir age or kind gender ignored");
+            kind.fixedGender = null;
+            kind.minGenerationAge = 33;
+            race.hasGenders = false;
+            Expect(Houses.HeirLimits(kind, 60, Gender.Male, out ages, out gender)
+                && ages.min == 33 && gender == Gender.None, "a genderless heir took the ideology's preference");
+            race.hasGenders = true;
+            race.forceGender = Gender.Female;
+            Expect(Houses.HeirLimits(kind, 60, Gender.Male, out _, out gender) && gender == Gender.Female, "forced race gender ignored");
+        }
+
         private static void Initial()
         {
+            HeirLimits();
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null)
             {

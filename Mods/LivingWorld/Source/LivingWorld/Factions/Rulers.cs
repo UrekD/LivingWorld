@@ -144,7 +144,7 @@ namespace LivingWorld
         internal static void Die(LivingWorldComponent comp, FactionState fs, Pawn leader)
         {
             Faction f = fs.faction;
-            string name = leader.Name?.ToStringFull ?? leader.LabelShort;
+            string name = DisplayName(leader);
             string title = f.LeaderTitle;
             int years = Mathf.FloorToInt(AgeDays(fs, leader, SimClock.Now) / (float)GenDate.DaysPerYear);
             int oldId = leader.thingIDNumber;
@@ -170,7 +170,7 @@ namespace LivingWorld
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerDied;
             // The colony hears of a ruler it had ties to in one message; as its own matter the entry brings no follow letter as well.
             ChronicleEntry told = comp.chronicle.Record(def, def.text.Formatted(name.Named("NAME"), title.Named("TITLE"), f.Name.Named("FACTION"), years.Named("AGE"),
-                ((Wards.CalledHeir(fs) ?? f.leader)?.Name?.ToStringFull ?? "?").Named("HEIR")).Resolve(), f, involvesPlayer: tied, silent: true);
+                (DisplayName(Wards.CalledHeir(fs) ?? f.leader) ?? "?").Named("HEIR")).Resolve(), f, involvesPlayer: tied, silent: true);
             if (tied) MessageLines.Send(told.text, MessageTypeDefOf.NeutralEvent);
             fs.lastLeaderThingId = oldId;
             fs.lastLeaderName = name;
@@ -238,8 +238,11 @@ namespace LivingWorld
         /// </summary>
         private static bool Knows(Pawn kin, bool history) => kin.IsColonist || kin.IsPrisonerOfColony || (kin.Spawned && !history) || Figures.Of(kin) != null;
 
+        internal static string DisplayName(Pawn leader) => leader?.Name?.ToStringFull ?? leader?.LabelShort;
+
         /// <summary>", of House Vane (3rd of the line)"; the founder is "founder of House Vane". Empty for one who only holds the seat for the heir.</summary>
-        public static string HouseLabel(FactionState fs) => fs.house == null || Wards.CalledHeir(fs) != null ? ""
+        public static string HouseLabel(FactionState fs) => fs.house == null || fs.faction?.leader?.Name is not NameTriple { IsValid: true }
+            || Wards.CalledHeir(fs) != null ? ""
             : ", " + (fs.houseGenerations >= 2 ? "LW_Ruler_House".Translate(fs.house, Find.ActiveLanguageWorker.OrdinalNumber(fs.houseGenerations)) : "LW_Ruler_HouseFounder".Translate(fs.house)).Resolve();
 
         /// <summary>Faction leader changed (or seen for the first time): roll the newcomer's temperament and goal.</summary>
@@ -259,7 +262,7 @@ namespace LivingWorld
             if (!succession && !InvolvesPlayer(fs)) return;
             Faction f = fs.faction;
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerVow;
-            comp.chronicle.Record(def, def.text.Formatted(leader.Name.ToStringFull.Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
+            comp.chronicle.Record(def, def.text.Formatted(DisplayName(leader).Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
                 TraitsLabel(fs).Named("TRAITS"), GoalLabel(comp, fs).Named("GOAL")).Resolve(), f, comp.FactionById(fs.goalTargetId), silent: !InvolvesPlayer(fs));
             if (succession) TrySuccessionWar(comp, fs, newHouse);
         }
@@ -270,7 +273,7 @@ namespace LivingWorld
             FactionState fs = comp.StateFor(f);
             if (fs == null || f.leader == null) return;
             fs.lastLeaderThingId = f.leader.thingIDNumber;
-            fs.lastLeaderName = f.leader.Name?.ToStringFull;
+            fs.lastLeaderName = DisplayName(f.leader);
             Succeed(fs, f.leader, succession: false);
             Notify_Leader(comp, fs, f.leader, succession: false);
         }
@@ -313,7 +316,7 @@ namespace LivingWorld
                 }
                 // The daily check takes the newcomer for a ruler seen for the first time: a temperament and a goal, no succession entry.
                 fs.lastLeaderThingId = f.leader.thingIDNumber;
-                fs.lastLeaderName = f.leader.Name?.ToStringFull;
+                fs.lastLeaderName = DisplayName(f.leader);
                 fs.pendingNewHouse = false;
                 fs.pendingOldHouse = null;
                 fs.pendingOldGenerations = 0;
@@ -464,7 +467,7 @@ namespace LivingWorld
             Pawn leader = f.leader;
             Faction target = comp.FactionById(fs.goalTargetId);
             ChronicleEventDef def = achieved ? LWChronicleDefOf.LW_RulerGoalDone : LWChronicleDefOf.LW_RulerGoalAbandoned;
-            comp.chronicle.Record(def, def.text.Formatted(leader.Name.ToStringFull.Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
+            comp.chronicle.Record(def, def.text.Formatted(DisplayName(leader).Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
                 GoalLabel(comp, fs).Named("GOAL")).Resolve(), f, target, silent: !InvolvesPlayer(fs));
             if (achieved) fs.warWeariness = Mathf.Clamp01(fs.warWeariness - 0.15f);
             NewGoal(comp, fs);
@@ -477,7 +480,7 @@ namespace LivingWorld
             if (fs.goal == RulerGoalKind.Hold) return;
             Faction f = fs.faction;
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerNewGoal;
-            comp.chronicle.Record(def, def.text.Formatted(f.leader.Name.ToStringFull.Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
+            comp.chronicle.Record(def, def.text.Formatted(DisplayName(f.leader).Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
                 GoalLabel(comp, fs).Named("GOAL")).Resolve(), f, comp.FactionById(fs.goalTargetId), silent: !InvolvesPlayer(fs) && !NearColony(fs));
         }
 
@@ -550,9 +553,9 @@ namespace LivingWorld
             if (f?.leader == null) return null;
             string raised = Oaths.RaisedRuler(comp, fs) ? ", " + "LW_Ruler_Raised".Translate().Resolve() : "";
             return fs.rulerTraits.Count > 0
-                ? "LW_Ruler_Line".Translate(f.LeaderTitle.CapitalizeFirst().Named("TITLE"), (f.leader.Name.ToStringFull + HouseLabel(fs) + raised).Named("NAME"), TraitsLabel(fs).Named("TRAITS"),
+                ? "LW_Ruler_Line".Translate(f.LeaderTitle.CapitalizeFirst().Named("TITLE"), (DisplayName(f.leader) + HouseLabel(fs) + raised).Named("NAME"), TraitsLabel(fs).Named("TRAITS"),
                     GoalLabel(comp, fs).Named("GOAL")).Resolve()
-                : $"{f.LeaderTitle.CapitalizeFirst()}: {f.leader.Name.ToStringFull}{raised}";
+                : $"{f.LeaderTitle.CapitalizeFirst()}: {DisplayName(f.leader)}{raised}";
         }
     }
 

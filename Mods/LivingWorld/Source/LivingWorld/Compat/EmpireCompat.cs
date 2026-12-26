@@ -30,6 +30,16 @@ namespace LivingWorld
         /// name. Internal to this assembly and cleared when the checks finish; never set in play.
         /// </summary>
         internal static Type InjectedColonyClass;
+        internal static Type InjectedCaptureTracker;
+
+        // Empire approves a raze only for the nested defeat check. A capture stays pending until map removal.
+        internal static bool ApprovedDefeat(PlanetTile tile)
+        {
+            Type tracker = InjectedCaptureTracker ?? ColonyClassType?.Assembly.GetType("FactionColonies.SettlementCaptureTracker");
+            if (tracker == null) return false;
+            return (tracker.GetField("razeApproved")?.GetValue(null) is System.Collections.Generic.HashSet<PlanetTile> razes && razes.Contains(tile))
+                || tracker.GetMethod("HasPendingCapture", new[] { typeof(PlanetTile) })?.Invoke(null, new object[] { tile }) is true;
+        }
 
         /// <summary>Empire's colony class, resolved once by name; null when the mod (or its class) is absent.</summary>
         public static Type ColonyClassType

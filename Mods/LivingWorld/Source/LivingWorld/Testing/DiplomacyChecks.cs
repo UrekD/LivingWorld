@@ -154,12 +154,17 @@ namespace LivingWorld.Testing
             ws.treasury = 2000f;
             foreach (CompSettlementLife s in ws.settlements) s.garrison = 1f;
             comp.RebuildIndexes(seedMissing: false);
+            ws.treasury = 49f;
+            if (PlayerDiplomacy.CanDemandTribute(weak) || PlayerDiplomacy.TributeAmount(weak) != 0) problems.Add("unfunded tribute");
+            ws.treasury = 2000f;
             if (!PlayerDiplomacy.CanDemandTribute(weak)) problems.Add($"cannot demand tribute from a weak faction (strength {ws.strength:F0})");
             else
             {
                 WorldParty tribute = PlayerDiplomacy.Send(weak, EnvoyMission.PlayerTribute);
+                ws.treasury = 99f;
                 int amount = PlayerDiplomacy.TributeAmount(weak);
                 PlayerDiplomacy.Answer(tribute);
+                if (amount != 50 || ws.treasury != 49f || tribute.silver != 50f) problems.Add("tribute exceeded the treasury at arrival");
                 int before = Demands.ColonySilver(map);
                 PlayerDiplomacy.Notify_Home(tribute);
                 Log.Message($"[LivingWorld:test] diplomacy: tribute {amount} from {weak.Name}, colony silver {before}->{Demands.ColonySilver(map)}");

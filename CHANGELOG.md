@@ -15,11 +15,35 @@ Saves from 0.15 load as they are.
 - If more than half the town dies, the rest leave. People you know may come to you. You can explore the empty town once.
 
 ### Repairs
+- Towns use up the drug doses they count, even with dynamic prices off. You cannot buy those doses back.
+- A saved deal containing banned drugs now stops before any goods change hands.
+- Selling the same quantity of drugs to a town in several deals on one day now has the same effect as one sale.
+- The trade window shows the final number of people affected after treatment and warns when a deal will start a drug ban.
+- A town holding a kidnapped colonist now sets the only ransom and deadline for that person.
+- Lowering threat scale below 100% no longer lets weaker enemies demand tribute.
+- Enemies withdraw tribute demands without taking silver if they can no longer send a reprisal.
+- Your envoy can bring back only as much tribute as the faction can pay.
+- Only the band sent for a hostage can trigger their escape attempt. The warning gives the odds.
+- Two factions can no longer send reprisals to the same home at once. The second waits for the usual eight-day gap.
+- With sickness in towns on, plague is twice as likely to start nearby after landing.
+- When your scenario disables plague, travellers can enter without bringing it to your colony.
+- Once a faction offers its highest ransom for a hostage, it waits 30 days before asking again.
+- Bandits ask no toll for the first 15 days of a game.
+- A caravan needs passes for at least half your people to get through a bandit camp after a merge.
 - Cancelling a gift by drop pod or caravan no longer frees a prisoner you meant to send home.
 - Changing languages no longer makes a war you called, an ally's war or a war to win back a town end after thirty quiet days.
 - Generating a world's history no longer hides pawns from other mods that reuse the same list.
 - Long world histories use less memory for the map replay while showing the same towns and borders.
 - An error in another mod during world creation no longer triggers false warnings that Living World had to repair itself.
+
+### Other mods
+- Hospitality: guests you turn away at the door no longer pass their plague on to a later group of the same people.
+- Empire: when you defeat a town, only Empire asks what to do with it.
+- Vehicle Framework: vehicle caravans can no longer be sent into a ruin, where the order was lost on the way.
+- Vanilla Outposts Expanded: a guest heir cannot be sent to an outpost.
+- Medicine and meals from other mods count as medicine and food in towns even when they sit in a category of their own.
+- People and buildings another mod puts on the map of a ruin stay there.
+- Heirs follow the age and gender rules of their race, and a ruler without a name no longer stops the succession.
 
 ## [0.15.0]
 
@@ -82,7 +106,7 @@ Saves from 0.13 load as they are.
 - When silver runs short they ask for goods worth a quarter more than the shortfall. You see the list
   before you pay. They spare food, medicine and drugs a traveller depends on.
 - If what they would take is worth less than 50 silver, they let you pass.
-- Pay once and any caravan with one of the people who paid can pass that camp both ways for as long
+- Pay once and a caravan where at least half your people have paid can pass that camp both ways for as long
   as it stands. Anyone who attacks the camp loses their pass.
 - The Chronicle says what you paid. Attack the camp before the bandits go home and you can win back
   its worth in silver and goods.

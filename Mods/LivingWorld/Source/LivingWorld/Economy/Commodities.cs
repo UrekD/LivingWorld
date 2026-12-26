@@ -34,12 +34,16 @@ namespace LivingWorld
             // Explicit thing lists win over categories (gold is a luxury although it is a raw resource).
             foreach (CommodityDef c in All)
                 if (c.thingDefs.Contains(def)) return c;
-            if (def.thingCategories == null) return null;
             // The most specific category wins: walk up from each of the thing's categories.
-            foreach (ThingCategoryDef cat in def.thingCategories)
-                for (ThingCategoryDef k = cat; k != null; k = k.parent)
-                    foreach (CommodityDef c in All)
-                        if (c.thingCategories.Contains(k)) return c;
+            if (def.thingCategories != null)
+                foreach (ThingCategoryDef cat in def.thingCategories)
+                    for (ThingCategoryDef k = cat; k != null; k = k.parent)
+                        foreach (CommodityDef c in All)
+                            if (c.thingCategories.Contains(k)) return c;
+            if (def.category != ThingCategory.Item) return null;
+            if (def.IsMedicine) return LWDefOf.LW_Medicine;
+            if (def.ingestible is { HumanEdible: true, IsMeal: true } && !def.IsDrug && def.IsNutritionGivingIngestible)
+                return LWDefOf.LW_Food;
             return null;
         }
     }

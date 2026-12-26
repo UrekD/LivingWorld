@@ -57,6 +57,7 @@ namespace LivingWorld
                     MessageLines.Send("LW_WarRequestExpired".Translate(asker.Name, r.targetName), MessageTypeDefOf.NeutralEvent);
                 }
             comp.warRequests.RemoveAll(r => r.done || now > r.deadlineTicks);
+            WithdrawTribute(onlyUnbacked: true);
             Map home = Neighbourhood.Home;
             if (home == null) return;
             if (comp.warRequests.Count == 0 && now - comp.lastWarRequestTick > GenDate.TicksPerDay * 15 && Rand.Chance(0.15f)) TryWarRequest(comp, home, now);
@@ -210,10 +211,18 @@ namespace LivingWorld
             return ambiguous ? -1 : counted;
         }
 
-        internal static void WithdrawTribute()
+        internal static bool CanThreaten(Faction f, int origin) =>
+            Hostages.EntryAllowed && Revenge.CanSchedule(f) && !f.defeated && f.HostileTo(Faction.OfPlayer)
+            && !LivingWorldComponent.Instance.TributeTruce(f) && Neighbourhood.Home is { Disposed: false }
+            && Commissions.IssuerTown(origin, f) != null && CeCompat.CanRaid(f)
+            && IncidentWorkers.Read(IncidentDefOf.RaidEnemy) != null
+            && !Find.Scenario.AllParts.Any(p => p is ScenPart_DisableIncident d && d.Incident == IncidentDefOf.RaidEnemy);
+
+        internal static void WithdrawTribute(bool onlyUnbacked = false)
         {
             foreach (var demand in Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_TributeDemand>().ToList())
             {
+                if (onlyUnbacked && (demand.answered || CanThreaten(demand.faction, demand.homeId))) continue;
                 demand.answered = true; // removal would otherwise count as refusal
                 Find.LetterStack.RemoveLetter(demand);
             }
@@ -251,9 +260,23 @@ namespace LivingWorld
                 : "LW_TributeDemandUntimedText".Translate(silver, town, issuer, reprisal);
         }
 
+        // Apply the floor before vanilla clamps the points. Dividing the result fails at low or zero threat scales.
+        internal static float TributePoints(Map home)
+        {
+            Difficulty difficulty = Find.Storyteller.difficulty;
+            float scale = difficulty.threatScale;
+            if (scale >= 1f) return StorytellerUtility.DefaultThreatPointsNow(home);
+            try
+            {
+                difficulty.threatScale = 1f;
+                return StorytellerUtility.DefaultThreatPointsNow(home);
+            }
+            finally { difficulty.threatScale = scale; }
+        }
+
         private static void TryTributeDemand(LivingWorldComponent comp, Map home, int now)
         {
-            float colonyPoints = StorytellerUtility.DefaultThreatPointsNow(home);
+            float colonyPoints = TributePoints(home);
             foreach (FactionState fs in comp.factionStates)
             {
                 Faction f = fs.faction;
@@ -263,6 +286,7 @@ namespace LivingWorld
                 Settlement near = Bridge.NearestSettlement(f, home.Tile);
                 if (near == null || Find.WorldGrid.ApproxDistanceInTiles(near.Tile, home.Tile) > Neighbourhood.Radius(home.Tile, Range)) continue;
                 int amount = Mathf.RoundToInt(Mathf.Clamp(home.wealthWatcher.WealthTotal * 0.02f, 200f, 3000f) / 50f) * 50;
+                if (!CanThreaten(f, near.ID)) continue;
                 comp.lastTributeTick = now;
                 SendTributeDemand(f, near, amount, timed: true);
                 return;
@@ -281,15 +305,13 @@ namespace LivingWorld
 
         public override bool CanDismissWithRightClick => false;
 
-        private bool Live => Revenge.Allowed && Hostages.EntryAllowed && !LivingWorldMod.PreparingForRemoval &&
-            faction is { defeated: false, def: not null } && LivingWorldComponent.Instance.FactionById(faction.loadID) == faction &&
-            Find.FactionManager.AllFactionsListForReading.Contains(faction) && faction.HostileTo(Faction.OfPlayer);
+        private bool Live => Demands.CanThreaten(faction, homeId);
 
         public void Refuse()
         {
             if (answered) return;
             answered = true;
-            if (Live) Revenge.Schedule(faction, Commissions.IssuerTown(homeId, faction)?.ID ?? -1, -1);
+            if (Live) Revenge.Schedule(faction, homeId, -1);
         }
 
         public override void Removed()
@@ -302,7 +324,7 @@ namespace LivingWorld
         {
             get
             {
-                if (ArchivedOnly || answered || !Revenge.Allowed)
+                if (ArchivedOnly || answered || !Live)
                 {
                     yield return Option_Close;
                     yield break;

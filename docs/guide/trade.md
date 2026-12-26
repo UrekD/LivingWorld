@@ -4,6 +4,12 @@ How trade works in Living World: who sends the merchants, what moves prices, wha
 
 Most of this needs **Settlement economies** in the mod settings; roads have their own switch, and couriers need **Return the war dead**.
 
+## Hard drugs and medicine
+
+When drug epidemics are on, selling or giving hard drugs to a friendly town can cause an epidemic.
+The selling price tooltip shows the total number of people affected after treatment and warns if the deal will start a ban.
+Each town counts the day’s sales and gifts together, even across several traders. The town uses up the doses it counts, even with dynamic prices off. Medicine treats plague first, then addiction. During a ban the town refuses hard drugs in sales, purchases and gifts, including saved deals.
+
 ## Merchants on the road
 
 Towns send merchants out along their trade routes. On the world map they appear as small parties moving between towns. Switch the world overlay to *trade routes and merchants* and they are marked as merchants travelling, with the routes drawn between towns — wider lines are busier routes.

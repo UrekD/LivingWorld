@@ -518,7 +518,7 @@ namespace LivingWorld
             {
                 VisitExecution previous = spawnOwner;
                 spawnOwner = null;
-                try { return (bool)Invoke(nativeSpawnGroup, worker, parms, map); }
+                try { return Bridge.SpawnGuests(parms, map, () => (bool)Invoke(nativeSpawnGroup, worker, parms, map)); }
                 finally { spawnOwner = previous; }
             }
             if (visit.guest.entered) return false;
@@ -839,9 +839,15 @@ namespace LivingWorld
             VisitExecution visit = Matching(worker, parms, map);
             if (visit == null || nativeWorker?.visit != visit)
             {
+                bool delayed = Bridge.RememberGuestQuestion(worker, parms, map);
+                void Decline()
+                {
+                    Bridge.PendingVisitOrigin.Remove(parms);
+                    refuse();
+                }
                 AskFrame prior = askFrame;
                 askFrame = null;
-                try { Invoke(nativeAsk, worker, parms, map, reason, allow, refuse, dontAsk); }
+                try { Invoke(nativeAsk, worker, parms, map, reason, allow, delayed ? (Action)Decline : refuse, dontAsk); }
                 finally { askFrame = prior; }
                 return;
             }

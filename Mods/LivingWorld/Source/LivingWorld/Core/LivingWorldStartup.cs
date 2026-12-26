@@ -42,6 +42,7 @@ namespace LivingWorld
                 PatchAllSafely(harmony, types);
                 Step("military aid hooks", () => MilitaryAid.CheckPatched(harmony));
                 Step("requested trader hooks", () => RequestedTraders.CheckPatched(harmony));
+                Step("outpost guests", () => OutpostsCompat.Init(harmony));
                 Step("Hospitality adapter", () => HospitalityCompat.Init(harmony));
                 Step("storyteller workers", Bridge.VerifyWorkers);
                 Step("aid worker", MilitaryAid.VerifyWorker);

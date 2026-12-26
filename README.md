@@ -145,7 +145,8 @@ filters) look different now. Some events and offers were staged for the tour. Se
   If no band has set out for a nearby camp by the fallback day, a pirate town can send the first one
   even when traders and visitors have filled their share of the map.
   Nearby robbery reports share the daily limit with siege messages. Towns may send a clearing party.
-  Bandits stop your caravan one tile before their camp and ask for a toll: pay, fight or turn back for free. Enough people
+  After your first 15 days, bandits can ask for a toll one tile before camp. Pay, fight or turn back for free.
+  You can pass both ways while the camp stands if at least half your people have paid. Enough people
   who can fight, or nothing worth taking, and it passes. The camp's text names the price for the caravan you selected
   last, and you are warned when you send a caravan through a camp.
   Use *Attack the bandit camp* with a caravan. Loot appears when battle starts, even if you retreat.
@@ -308,7 +309,8 @@ filters) look different now. Some events and offers were staged for the tour. Se
 - **Requests and demands:**
   - A friendly faction at +40 goodwill or above may offer silver and goodwill for destroying or holding a hostile
     town within 30 days. Letting a valid request expire costs five goodwill.
-  - A strong, warlike neighbour gives you five days to pay tribute and offers a truce for a season in exchange. If you refuse, a reprisal may follow after at least five days.
+  - A strong, warlike neighbour gives you five days to pay tribute for a season’s truce. If you refuse, a
+    reprisal may follow after at least five days. If they can no longer send one, the demand lapses.
   - With Royalty, refugees from a nearby disaster may seek lodging through a vanilla quest that names their town.
 - **Your own diplomacy:** open *Diplomacy* from *Factions* or an eligible town's map gizmo. Eligible greetings on
   powered comms offer *Regional desk* with news and a follow button. With a route, the peace preview estimates
@@ -338,8 +340,9 @@ filters) look different now. Some events and offers were staged for the tour. Se
 - **Hostages:** a warlord, a ruler or a ruler's close kin in your cells is a hostage, one per faction.
   For walking raids on your colony, their faction prefers another source town when one exists. Rescue and feud
   missions are exceptions. While at war with you, the faction may renew ransom offers and propose peace.
-  Up to two rescue attempts can follow at 30-day intervals. The first raid from that faction on the hostage's map
-  during a rescue window may trigger a breakout (setting *Hostages*).
+  Once the ransom reaches its cap they wait 30 days between offers. Up to two rescue attempts can follow at
+  30-day intervals. Only the rescuers can trigger a breakout. The chance is 50% if the hostage can take part
+  (setting *Hostages*).
   A prisoner who walks off the map without being released counts as an escape. A sold or kidnapped prisoner
   leaves your custody. The Chronicle keeps captive figures while you hold them. Peace through an envoy can
   call off a queued revenge raid.
@@ -389,7 +392,7 @@ filters) look different now. Some events and offers were staged for the tour. Se
   you wait for the town's ordinary visitors to set out. Departure starts a 20-day wait before another invitation
   to that parent. A reunion restarts the wait and gives the usual family memories.
 - **Your first 15 days are quiet:** no merchant brings an order of their own, no town offers a road contract and nobody
-  posts a bounty. You can still offer or order goods yourself.
+  posts a bounty. Bandits ask no toll. You can still offer or order goods yourself.
 - **Commissions.** A visiting merchant may offer a commission even on their first visit. The offer names the
   bundle, fixed payout, acceptance window and delivery period. Town handover requires the merchant's faction
   to still hold the town and the town to be open to visits. You can sell the bundle immediately when offered

@@ -58,6 +58,30 @@ namespace LivingWorld
             return given;
         }
 
+        // A trader may merge or repack the delivery. Keep at least the previous total of each drug,
+        // never take more than the net sale, and credit only the doses actually used.
+        internal static void Consume(Dictionary<ThingDef, int> given, Dictionary<Thing, int> before, List<Thing> stock)
+        {
+            foreach (ThingDef def in given.Keys.ToList())
+            {
+                if (given[def] <= 0) continue;
+                int old = before.Where(pair => pair.Key.def == def).Sum(pair => pair.Value);
+                var stacks = stock.Where(t => t is not Pawn && !t.Destroyed && t.def == def).Distinct().ToList();
+                int left = Mathf.Min(given[def], stacks.Sum(t => t.stackCount) - old);
+                given[def] = 0;
+                foreach (Thing item in stacks)
+                {
+                    if (left <= 0) break;
+                    before.TryGetValue(item, out int kept);
+                    int take = Mathf.Min(left, item.stackCount - kept);
+                    if (take <= 0) continue;
+                    item.SplitOff(take).Destroy();
+                    given[def] += take;
+                    left -= take;
+                }
+            }
+        }
+
         /// <summary>The market value of the medicine the rows of a deal give the town; what the colony buys back counts against it.</summary>
         internal static float Medicine(List<Tradeable> rows)
         {
@@ -78,16 +102,27 @@ namespace LivingWorld
             return hooks;
         }
 
-        /// <summary>The addicts a deal adds: fewer the more there are already, and never past the most a town can have.</summary>
-        internal static float NewAddicts(CompSettlementLife s, Dictionary<ThingDef, int> given)
+        internal readonly record struct Outcome(float Added, float Cured, float Total, int Count, bool StartsBan,
+            float Opening, double Exposure);
+
+        // Apply saturation to all doses since recovery, then deduct only actual cures. Spare medicine
+        // does not prevent later addictions. Plague treatment has already been set aside.
+        internal static Outcome Project(CompSettlementLife s, Dictionary<ThingDef, int> given, float medicine)
         {
+            float opening = s.drugExposure > 0 || s.drugCured > 0f ? s.drugOpening : s.hooked;
+            double exposure = s.drugExposure + Hooks(given);
             float most = Tuning.T.drugShareMax * s.population;
-            return s.hooked >= most ? 0f : Mathf.Min(Hooks(given) * (1f - s.hooked / most), most - s.hooked);
+            float Cases(double doses) => opening >= most ? 0f : Mathf.Min((float)doses * (1f - opening / most), most - opening);
+            float cases = Cases(exposure);
+            float added = cases - Cases(s.drugExposure);
+            float before = Mathf.Max(0f, opening + cases - s.drugCured);
+            float cured = Mathf.Min(before, medicine / Tuning.T.drugCureSilver);
+            float total = before - cured;
+            int count = Mathf.RoundToInt(total);
+            return new(added, cured, total, count, added > cured && !Epidemic(s) && count >= EpidemicAt(s), opening, exposure);
         }
 
-        /// <summary>The addicts medicine of this market value cures in a deal: those the town has and those the same deal hooks, no more.</summary>
-        internal static float Cured(CompSettlementLife s, Dictionary<ThingDef, int> given, float medicine) =>
-            Mathf.Min(s.hooked + NewAddicts(s, given), medicine / Tuning.T.drugCureSilver);
+        internal static void ResetDay(CompSettlementLife s) => (s.drugOpening, s.drugExposure, s.drugCured) = (0f, 0d, 0f);
 
         /// <summary>The share of the town's people who are hooked, 0 to <c>drugShareMax</c>: every effect follows it.</summary>
         internal static float Share(CompSettlementLife s) =>
@@ -111,6 +146,9 @@ namespace LivingWorld
 
         /// <summary>From the letter until the epidemic is over. The town trades no counted drug with the colony then.</summary>
         internal static bool Epidemic(CompSettlementLife s) => s != null && s.hookedTold == DrugStage.Epidemic && On;
+
+        internal static bool Banned(CompSettlementLife town, Tradeable row) =>
+            Epidemic(town) && HookChance(row.ThingDef) > 0f;
 
         /// <summary>The addicts' term of the town's unrest target.</summary>
         public static float UnrestTerm(CompSettlementLife s) => Mathf.Min(Tuning.T.drugUnrestMax, Tuning.T.drugUnrest * Share(s));
@@ -156,15 +194,19 @@ namespace LivingWorld
         internal static void Notify_Deal(CompSettlementLife s, Dictionary<ThingDef, int> given, float medicine = 0f)
         {
             if (!On || SimClock.InHistory || s?.Active != true) return;
-            float added = NewAddicts(s, given), cured = Cured(s, given, medicine);
+            Outcome result = Project(s, given, medicine);
+            float added = result.Added, cured = result.Cured;
             if (added <= 0f && cured <= 0f) return;
             if (added > 0f) NoteChemical(s, given, added);
-            s.hooked = Mathf.Max(0f, s.hooked + added - cured);
+            s.drugOpening = result.Opening;
+            s.drugExposure = result.Exposure;
+            s.drugCured += cured;
+            s.hooked = result.Total;
             if (s.hooked <= 0f) s.hookedOn = null;
             if (Testing.AutoTest.Active) Log.Message($"[LivingWorld:drugs] deal {s.Settlement.Label}: +{added:F2} addicts, {cured:F2} cured, {s.hooked:F2} of {s.population:F0}");
             if (added <= cured) return;
-            int addicts = Addicts(s);
-            if (s.hookedTold != DrugStage.Epidemic && addicts >= EpidemicAt(s)) Begin(s);
+            int addicts = result.Count;
+            if (result.StartsBan) Begin(s);
             else if (s.hookedTold == DrugStage.None && addicts >= TroubleAt(s))
             {
                 s.hookedTold = DrugStage.Trouble;
@@ -277,11 +319,12 @@ namespace LivingWorld
         /// <summary>Daily: some addicts recover, and an epidemic with few left is over. Does nothing with the setting off.</summary>
         public static void DailyStep(LivingWorldComponent comp, float pace)
         {
-            if (!On) return;
-            float kept = Mathf.Pow(1f - 1f / Tuning.T.drugRecoveryDays, pace);
+            bool on = On;
+            float kept = on ? Mathf.Pow(1f - 1f / Tuning.T.drugRecoveryDays, pace) : 1f;
             foreach (CompSettlementLife s in comp.activeSettlements)
             {
-                if (s.hooked <= 0f && s.hookedTold == DrugStage.None || !s.Active) continue;
+                ResetDay(s);
+                if (!on || s.hooked <= 0f && s.hookedTold == DrugStage.None || !s.Active) continue;
                 s.hooked = Mathf.Min(s.hooked * kept, Tuning.T.drugShareMax * s.population);
                 if (s.hooked < 0.1f) (s.hooked, s.hookedOn) = (0f, null);
                 if (s.hookedTold == DrugStage.None || s.hooked >= Tuning.T.drugOverShare * s.population) continue;
@@ -295,44 +338,47 @@ namespace LivingWorld
         {
             LivingWorldComponent.Instance?.drugArrivals.Clear();
             foreach (Settlement town in Find.WorldObjects.Settlements)
-                if (town.GetComponent<CompSettlementLife>() is { } life) (life.hooked, life.hookedTold, life.hookedOn) = (0f, DrugStage.None, null);
+                if (town.GetComponent<CompSettlementLife>() is { } life)
+                {
+                    ResetDay(life);
+                    (life.hooked, life.hookedTold, life.hookedOn) = (0f, DrugStage.None, null);
+                }
         }
 
         private static string AddictsText(int count) => count == 0 ? "LW_Drug_Addicts_None".Translate().Resolve() : CountLabel.Of("LW_Drug_Addicts", count);
 
         private static int Percent(float share) => Mathf.RoundToInt(share * 100f);
 
-        /// <summary>What the medicine now set in the trade window cures; null when there is none.</summary>
-        private static string CureLine(CompSettlementLife s, Dictionary<ThingDef, int> given)
+        private static string DealLine(Outcome result, float medicine)
         {
-            float medicine = Medicine(TradeSession.deal?.AllTradeables);
-            medicine -= Sickness.ReserveValue(s, medicine);
-            if (medicine <= 0f) return null;
-            int cured = Mathf.RoundToInt(Cured(s, given, medicine));
-            return (cured > 0 ? "LW_Drug_TipCureDeal".Translate(AddictsText(cured).Named("CURED")) : "LW_Drug_TipCureDealFew".Translate()).Resolve();
+            string line = "LW_Drug_TipDeal".Translate(AddictsText(result.Count).Named("TOTAL")).Resolve();
+            if (result.StartsBan) line += " " + "LW_Drug_TipBan".Translate().Resolve();
+            if (medicine <= 0f) return line;
+            int cured = Mathf.RoundToInt(result.Cured);
+            return line + " " + (cured > 0 ? "LW_Drug_TipCureDeal".Translate(AddictsText(cured).Named("CURED")) : "LW_Drug_TipCureDealFew".Translate()).Resolve();
         }
 
-        /// <summary>What a sale of this drug or medicine does to the town, for the price tooltip: from the counts now set in the trade window. Null for goods that do neither.</summary>
         public static string TooltipLines(CompSettlementLife s, Faction traderFaction, ThingDef def)
         {
-            if (Commodities.Of(def) == LWDefOf.LW_Medicine)
-            {
-                if (!Cures(s, traderFaction) || Addicts(s) == 0) return null;
-                string cure = "LW_Drug_TipCure".Translate(s.Settlement.Label.Named("TOWN"), AddictsText(Addicts(s)).Named("ADDICTS"), Tuning.T.drugCureSilver.Named("SILVER")).Resolve();
-                if (CureLine(s, Counts(s, traderFaction) ? Given(TradeSession.deal?.AllTradeables) : null) is string cures) return cure + "\n" + cures;
-                return Sickness.Sick(s) && Medicine(TradeSession.deal?.AllTradeables) > 0f ? null : cure;
-            }
+            bool remedy = Commodities.Of(def) == LWDefOf.LW_Medicine;
             float chance = HookChance(def);
-            if (chance <= 0f || !Counts(s, traderFaction)) return null;
+            bool counts = Counts(s, traderFaction);
+            if (remedy ? !Cures(s, traderFaction) : chance <= 0f || !counts) return null;
+            var rows = TradeSession.deal?.AllTradeables;
+            var given = counts ? Given(rows) : null;
+            float medicine = Medicine(rows);
+            medicine -= Sickness.ReserveValue(s, medicine);
+            Outcome result = Project(s, given, medicine);
+            if (remedy)
+            {
+                if (Addicts(s) == 0 && result.Added == 0f) return null;
+                string cure = "LW_Drug_TipCure".Translate(s.Settlement.Label.Named("TOWN"), AddictsText(Addicts(s)).Named("ADDICTS"), Tuning.T.drugCureSilver.Named("SILVER")).Resolve();
+                if (medicine > 0f) return cure + "\n" + DealLine(result, medicine);
+                return Sickness.Sick(s) && Medicine(rows) > 0f ? null : cure;
+            }
             string text = "LW_Drug_Tip".Translate(def.label.CapitalizeFirst().Named("DRUG"), Mathf.RoundToInt(1f / chance).Named("N"), s.Settlement.Label.Named("TOWN"),
                 Mathf.RoundToInt(s.population).Named("POP"), AddictsText(Addicts(s)).Named("ADDICTS")).Resolve();
-            Dictionary<ThingDef, int> given = Given(TradeSession.deal?.AllTradeables);
-            if (Hooks(given) > 0f)
-            {
-                int added = Mathf.RoundToInt(NewAddicts(s, given));
-                text += "\n" + (added > 0 ? "LW_Drug_TipDeal".Translate(AddictsText(added).Named("NEW")) : "LW_Drug_TipDealFew".Translate()).Resolve();
-                if (CureLine(s, given) is string cures) text += " " + cures;
-            }
+            if (Hooks(given) > 0f) text += "\n" + DealLine(result, medicine);
             if (!CanReach(s, TroubleAt(s))) return text;
             text += "\n" + "LW_Drug_TipTrouble".Translate(TroubleAt(s).Named("LOW")).Resolve();
             if (!CanReach(s, EpidemicAt(s))) return text;
@@ -365,7 +411,7 @@ namespace LivingWorld
                 if (!Sickness.Any && !drug) return;
                 var origin = TradeListOrigin.ForRow();
                 if (Sickness.Any && Sickness.Shut(origin) && !Sickness.Allowed(__instance)) __result = false;
-                else if (drug && DrugTrade.Epidemic(origin)) __result = false;
+                else if (DrugTrade.Banned(origin, __instance)) __result = false;
             }
             catch (Exception e) { LWLog.ErrorOnce("drug ban: " + e, 0x4c57a206); }
         }

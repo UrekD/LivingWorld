@@ -56,14 +56,46 @@ namespace LivingWorld.Testing
             }
             Case("D1 which drugs count", town, CountedDrugs);
             Case("D2 a sale", town, Sale);
+            Case("D2 split sale", town, (id, s) =>
+            {
+                s.population = 100f;
+                Deal(id, s, false, null, (Flake, 120));
+                Deal(id, s, true, () => Expect(id, Row(Flake).GetPriceTooltip(TradeAction.PlayerSells).Contains("will have 12 addicts"),
+                    "second sale ignored the first"), (Flake, 120));
+                Expect(id, Near(s.hooked, 12f) && DrugTrade.Epidemic(s), "splitting 240 flake avoided the epidemic");
+                DrugTrade.DailyStep(Comp, 1f);
+                Expect(id, s.drugExposure == 0 && s.hooked < 12f, "exposure survived recovery");
+            });
             Case("D3 beer and luciferium", town, OthersHookNobody);
             Case("D4 bought back", town, BoughtBack);
+            Case("D4 counted stock", town, (id, s) =>
+            {
+                Thing old = ThingMaker.MakeThing(Flake), merged = ThingMaker.MakeThing(Flake);
+                old.stackCount = 60;
+                merged.stackCount = 65;
+                var doses = Doses(Flake, 20);
+                DrugTrade.Consume(doses, new() { [old] = 60 }, new() { merged });
+                Expect(id, merged.stackCount == 60 && doses[Flake] == 5, "a repacked sale consumed old doses or credited missing ones");
+                old.Destroy();
+                merged.Destroy();
+            });
             Case("D5 the most", town, TheMost);
             Case("D6 recovery", town, Recovery);
             Case("D7 work", town, Work);
             Case("D8 merchants", town, Merchants);
             Case("D9 setting off", town, SettingOff);
             Case("D10 the tooltip tells what the deal does", town, Tooltip);
+            Case("D10 rounded epidemic", town, (id, s) =>
+            {
+                s.population = 100f;
+                s.hooked = 4.4f;
+                Deal(id, s, false, () =>
+                {
+                    string tip = Row(Flake).GetPriceTooltip(TradeAction.PlayerSells);
+                    Expect(id, tip.Contains("will have 12 addicts") && tip.Contains("LW_Drug_TipBan".Translate().Resolve()), "missing ban at 11.816");
+                }, (Flake, 180));
+                Expect(id, DrugTrade.Addicts(s) == 12 && DrugTrade.Epidemic(s), "ban disagrees with preview");
+            });
             Case("D11 a gift", town, Gift);
             Case("D12 who counts", town, WhoCounts);
             Case("E1 marks", town, Marks);
@@ -93,6 +125,7 @@ namespace LivingWorld.Testing
             int before = problems.Count;
             LivingWorldSettings set = LivingWorldMod.Stored;
             var settings = (set.drugEpidemics, set.simulateEconomy, set.marketPrices, set.armsTrade);
+            var exposure = (s.drugOpening, s.drugExposure, s.drugCured);
             var numbers = (s.population, s.prosperity, s.garrison, s.unrest, s.recentTrade, s.famineDays, s.hunger, s.growthState, s.originalFactionId, s.occupiedSinceTicks, s.hooked, s.hookedTold, s.hookedOn);
             float[] stock = (float[])s.stock.Clone(), imports = (float[])s.importsDaily?.Clone(), produced = (float[])s.producedDaily?.Clone();
             Faction owner = s.Settlement.Faction;
@@ -108,6 +141,7 @@ namespace LivingWorld.Testing
             {
                 set.drugEpidemics = set.simulateEconomy = true;
                 s.population = People;
+                DrugTrade.ResetDay(s);
                 (s.hooked, s.hookedTold, s.hookedOn) = (0f, DrugStage.None, null);
                 set.pace = 1f;
                 SetGoodwill(owner, 0);
@@ -123,6 +157,7 @@ namespace LivingWorld.Testing
                 if (TradeSession.Active) TradeSession.Close();
                 (set.drugEpidemics, set.simulateEconomy, set.marketPrices, set.armsTrade) = settings;
                 (s.population, s.prosperity, s.garrison, s.unrest, s.recentTrade, s.famineDays, s.hunger, s.growthState, s.originalFactionId, s.occupiedSinceTicks, s.hooked, s.hookedTold, s.hookedOn) = numbers;
+                (s.drugOpening, s.drugExposure, s.drugCured) = exposure;
                 (s.stock, s.importsDaily, s.producedDaily) = (stock, imports, produced);
                 (Tuning.T.drugShareMax, set.pace) = (most, pace);
                 if (s.Settlement.Faction != owner) s.Settlement.SetFaction(owner);
@@ -166,7 +201,11 @@ namespace LivingWorld.Testing
                 TradeSession.deal.UpdateCurrencyCount();
                 look?.Invoke();
                 if (!execute) return;
+                var doses = DrugTrade.Counts(s, s.Settlement.Faction) ? DrugTrade.Given(TradeSession.deal.AllTradeables) : null;
+                int old = fixture.Stock.TotalStackCountOfDef(Flake);
                 bool ok = TradeSession.deal.TryExecute(out bool traded);
+                if (doses != null && doses.TryGetValue(Flake, out int sold) && sold > 0)
+                    Expect(id, fixture.Stock.TotalStackCountOfDef(Flake) == old, "counted flake can be bought back");
                 Expect(id, ok && (traded || gift), $"the deal did not go through (executed {ok}, traded {traded})");
             }
             finally { TradeSession.Close(); }
@@ -189,7 +228,7 @@ namespace LivingWorld.Testing
             Deal(id, s, false, null, (Flake, 20));
             Expect(id, Near(s.hooked, 1f), $"20 flake hooked {s.hooked}, expected 1");
             Deal(id, s, false, null, (Flake, 200));
-            Expect(id, Near(s.hooked, 1f + 10f * (1f - 1f / 75f)), $"200 more made {s.hooked}");
+            Expect(id, Near(s.hooked, 11f), $"200 more made {s.hooked}");
         }
 
         private static void OthersHookNobody(string id, CompSettlementLife s)
@@ -219,7 +258,7 @@ namespace LivingWorld.Testing
         private static void TheMost(string id, CompSettlementLife s)
         {
             s.hooked = 37.5f;
-            Expect(id, Near(DrugTrade.NewAddicts(s, Doses(Flake, 20)), 0.5f), $"half way to the most, 20 flake add {DrugTrade.NewAddicts(s, Doses(Flake, 20))}, expected 0.5");
+            Expect(id, Near(DrugTrade.Project(s, Doses(Flake, 20), 0f).Added, 0.5f), "half way to the most, 20 flake should add 0.5");
             Deal(id, s, false, null, (Flake, 5000));
             Expect(id, Near(s.hooked, 75f), $"5000 flake hooked {s.hooked} of 300, expected a quarter");
             DrugTrade.Notify_Deal(s, Doses(Flake, 5000));
@@ -302,8 +341,8 @@ namespace LivingWorld.Testing
             Deal(id, s, false, () =>
             {
                 string tip = Row(Flake).GetPriceTooltip(TradeAction.PlayerSells);
-                expected = DrugTrade.NewAddicts(s, DrugTrade.Given(TradeSession.deal.AllTradeables));
-                string adds = "LW_Drug_TipDeal".Translate(CountLabel.Of("LW_Drug_Addicts", Mathf.RoundToInt(expected)).Named("NEW")).Resolve();
+                expected = DrugTrade.Project(s, DrugTrade.Given(TradeSession.deal.AllTradeables), 0f).Added;
+                string adds = "LW_Drug_TipDeal".Translate(CountLabel.Of("LW_Drug_Addicts", Mathf.RoundToInt(4f + expected)).Named("TOTAL")).Resolve();
                 Expect(id, tip.Contains("1 user in 20") && tip.Contains("300 people and 4 addicts") && tip.Contains(adds), $"the tooltip lacks a number (deal line '{adds}'):\n{tip}");
                 Expect(id, tip.Contains("LW_Drug_TipTrouble".Translate(9.Named("LOW")).Resolve()), $"the tooltip lacks the mark of 9 addicts:\n{tip}");
                 Expect(id, !Row(Flake).GetPriceTooltip(TradeAction.PlayerBuys).Contains("addict"), "the buying price warns");
@@ -317,7 +356,7 @@ namespace LivingWorld.Testing
             Deal(id, s, false, () =>
             {
                 string tip = Row(Flake).GetPriceTooltip(TradeAction.PlayerSells);
-                Expect(id, tip.Contains("LW_Drug_TipDealFew".Translate().Resolve()), $"5 flake: the tooltip lacks the line for less than one addict:\n{tip}");
+                Expect(id, tip.Contains("will have 10 addicts"), $"5 flake: the tooltip lacks the final total:\n{tip}");
             }, (Flake, 5));
         }
 
@@ -408,6 +447,13 @@ namespace LivingWorld.Testing
                     Expect(id, Row(Flake).TraderWillTrade == flake, $"{when}, gift {gift}: the colony's flake is tradeable: {!flake}");
                     if (!gift) Expect(id, Row(Drug("Yayo")).TraderWillTrade == flake, $"{when}: the town's yayo is tradeable: {!flake}");
                     Expect(id, Row(Drug("Beer")).TraderWillTrade, $"{when}, gift {gift}: beer is refused");
+                    if (flake) return;
+                    Expect(id, !TradeSession.deal.TryExecute(out bool traded) && !traded, $"a preset bypassed the ban, gift {gift}");
+                    if (!gift)
+                    {
+                        Row(Flake).ForceToDestination(0);
+                        Expect(id, !TradeSession.deal.TryExecute(out traded) && !traded, "a preset bought banned yayo");
+                    }
                 }, execute: false, rows);
             }
             s.hooked = 29f;
@@ -557,12 +603,15 @@ namespace LivingWorld.Testing
             Expect(id, s.hooked == left, $"medicine bought from the town moved the addicts from {left} to {s.hooked}");
             Deal(id, s, false, null, (Medicine, 300));
             Expect(id, s.hooked == 0f, $"more medicine than the addicts need left {s.hooked}");
+            DrugTrade.ResetDay(s);
             Deal(id, s, false, null, (Flake, 400), (Medicine, 20));
             Expect(id, Near(s.hooked, 20f - CuredBy(20), 0.01f) && s.hookedTold == DrugStage.Trouble, $"400 flake and 20 medicine in one deal made {s.hooked}, stage {s.hookedTold}");
             (s.hooked, s.hookedTold) = (0f, DrugStage.None);
+            DrugTrade.ResetDay(s);
             DrugTrade.Notify_Deal(s, Doses(Flake, 600), 40f);
             Expect(id, Near(s.hooked, 29f) && s.hookedTold == DrugStage.Trouble && EpidemicLetters(s).Count == 0, $"600 flake with medicine for one: {s.hooked} addicts, stage {s.hookedTold}");
             (s.hooked, s.hookedTold) = (30f, DrugStage.Epidemic);
+            DrugTrade.ResetDay(s);
             DrugTrade.Notify_Deal(s, null, 1040f);
             Expect(id, Near(s.hooked, 4f), $"1040 silver of medicine left {s.hooked} of 30, expected 4");
             int entries = Entries(LWChronicleDefOf.LW_DrugEpidemicOver, s);
@@ -584,11 +633,12 @@ namespace LivingWorld.Testing
             foreach (bool gift in new[] { false, true })
             {
                 s.hooked = 12f;
+                DrugTrade.ResetDay(s);
                 float cured = 0f;
                 Deal(id, s, gift, () =>
                 {
                     string tip = Row(Medicine).GetPriceTooltip(TradeAction.PlayerSells);
-                    cured = DrugTrade.Cured(s, null, DrugTrade.Medicine(TradeSession.deal.AllTradeables));
+                    cured = DrugTrade.Project(s, null, DrugTrade.Medicine(TradeSession.deal.AllTradeables)).Cured;
                     string line = "LW_Drug_TipCureDeal".Translate(CountLabel.Of("LW_Drug_Addicts", Mathf.RoundToInt(cured)).Named("CURED")).Resolve();
                     Expect(id, tip.Contains("12 addicts") && tip.Contains("40 silver") && tip.Contains(line), $"gift {gift}: the medicine's tooltip lacks a number (deal line '{line}'):\n{tip}");
                     Expect(id, !Row(Medicine).GetPriceTooltip(TradeAction.PlayerBuys).Contains("addict"), "the buying price speaks of the cure");
@@ -596,6 +646,7 @@ namespace LivingWorld.Testing
                 Expect(id, Near(cured, CuredBy(20), 0.01f) && Near(12f - s.hooked, cured, 0.01f), $"gift {gift}: the deal cured {12f - s.hooked}, the tooltip said {cured}");
             }
             s.hooked = 12f;
+            DrugTrade.ResetDay(s);
             Window(id, s, false, () =>
             {
                 string tip = Row(Medicine).GetPriceTooltip(TradeAction.PlayerSells), flake = Row(Flake).GetPriceTooltip(TradeAction.PlayerSells);
@@ -861,6 +912,7 @@ namespace LivingWorld.Testing
             CompSettlementLife s = PickTown();
             if (s == null) return;
             savedTown = s.Settlement.ID;
+            (s.drugOpening, s.drugExposure, s.drugCured) = (0f, 43.5d, 1f);
             (s.hooked, s.hookedTold, s.hookedOn) = (SavedHooked, DrugStage.Epidemic, Psychite.defName);
         }
 
@@ -871,6 +923,7 @@ namespace LivingWorld.Testing
             foreach (CompSettlementLife s in Comp.activeSettlements.Concat(new[] { Saved() }).Where(x => x != null).Distinct())
             {
                 bool saved = s.Settlement.ID == savedTown;
+                if (saved) Expect("D20", s.drugExposure == 43.5d && s.drugCured == 1f, "daily exposure lost on reload");
                 Expect("D20", s.hooked == (saved ? SavedHooked : 0f) && s.hookedTold == (saved ? DrugStage.Epidemic : DrugStage.None) && s.hookedOn == (saved ? Psychite.defName : null),
                     $"{s.Settlement.Label} came back with {s.hooked} addicts, stage {s.hookedTold}, hooked on '{s.hookedOn}'");
             }

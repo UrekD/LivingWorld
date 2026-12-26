@@ -173,7 +173,7 @@ namespace LivingWorld
             return Mathf.Min(t.hostageRansomMaxFactor, 1f + t.hostageRansomGrowth * r.lw_offers);
         }
 
-        /// <summary>The first offer after three days (as every prisoner's); later ones every <c>hostageOfferDays</c>, only while
+        /// <summary>The first offer after three days (as every prisoner's); later ones every 30 days at the cap or <c>hostageOfferDays</c> otherwise, only while
         /// they are at war with the colony (no farming at peace).</summary>
         internal static bool OfferDue(PrisonerRecord r, Faction f, int now)
         {
@@ -183,10 +183,10 @@ namespace LivingWorld
             return r.lw_nextOffer >= 0 && now >= r.lw_nextOffer && f.HostileTo(Faction.OfPlayer);
         }
 
-        internal static void Notify_Offered(PrisonerRecord r, int now)
+        internal static void Notify_Offered(PrisonerRecord r, int now, bool capped)
         {
             r.lw_offers++;
-            r.lw_nextOffer = now + Tuning.T.hostageOfferDays * GenDate.TicksPerDay;
+            r.lw_nextOffer = now + (capped ? 30 : Tuning.T.hostageOfferDays) * GenDate.TicksPerDay;
             StatOffers++;
         }
 
@@ -291,15 +291,16 @@ namespace LivingWorld
             StatRescues++;
         }
 
-        /// <summary>A raid lord of the faction came to the hostage's map while a rescue is due: the first one consumes the due
-        /// and may start a prison break.</summary>
-        internal static void Notify_RaidLordMade(Lord lord, Map map)
+        // A queued rescue can run immediately without a marching party. Only its worker may supply this ID.
+        [System.ThreadStatic] internal static int? DirectRescue;
+
+        internal static void Notify_RaidLordMade(Lord lord, Map map, int rescuePawn)
         {
             try
             {
                 if (!Active || lord?.faction == null || map == null) return;
                 PrisonerRecord r = CountingFor(lord.faction);
-                if (r == null || r.lw_rescueDue < 0) return;
+                if (r == null || r.lw_rescueDue < 0 || r.pawn?.thingIDNumber != rescuePawn) return;
                 Pawn p = r.pawn;
                 if (!p.Spawned || p.Map != map || !PrisonBreakUtility.CanParticipateInPrisonBreak(p)) return;
                 r.lw_rescueDue = -1;

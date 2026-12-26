@@ -85,6 +85,9 @@ namespace LivingWorld
 
         internal static TakenRecord Of(Pawn p) => p == null ? null : LivingWorldComponent.Instance?.lw_taken?.Find(r => r.pawn == p);
 
+        internal static bool HandlesRansom(Pawn pawn) =>
+            Of(pawn) is { } r && (r.freed || DaysCount && Captive(LivingWorldComponent.Instance, r));
+
         private static bool Listed(LivingWorldComponent comp, TakenRecord r) =>
             comp.FactionById(r.factionId)?.kidnapped.KidnappedPawnsListForReading.Contains(r.pawn) == true;
 
@@ -141,6 +144,7 @@ namespace LivingWorld
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             var r = new TakenRecord { pawn = pawn, factionId = captor.loadID, townId = town.ID, townName = town.Label, tile = town.Tile, sinceTick = Now };
             (comp.lw_taken ??= new List<TakenRecord>()).Add(r);
+            WithdrawDemand(pawn);
             Record(comp, LWChronicleDefOf.LW_ColonistTaken, r, captor, town);
             Tell("LW_Taken_Now", r, town, town, MessageTypeDefOf.NeutralEvent);
         }
@@ -232,6 +236,7 @@ namespace LivingWorld
         /// <summary>The letter that names the price, or says the last word in its place.</summary>
         private static void Offer(TakenRecord r, Settlement town)
         {
+            WithdrawDemand(r.pawn);
             foreach (ChoiceLetter_TakenRansom old in LettersOf(r)) Find.LetterStack.RemoveLetter(old);
             var letter = (ChoiceLetter_TakenRansom)LetterMaker.MakeLetter(LWLetterDefOf.LW_TakenRansom);
             letter.captive = r.pawn;
@@ -298,6 +303,7 @@ namespace LivingWorld
                 {
                     if (Captive(comp, r))
                     {
+                        if (DaysCount) WithdrawDemand(r.pawn);
                         Follow(comp, r, out bool blocked);
                         DaysRun(r, blocked);
                     }
@@ -366,11 +372,18 @@ namespace LivingWorld
             MessageLines.Send((r.inactiveSince != -1 ? "LW_Taken_Relocated" : "LW_Taken_Moved").Translate(r.pawn.Named("PAWN"), old.Named("OLDTOWN"), next.Label.Named("TOWN"), next.Faction.Name.Named("FACTION")).Resolve(), next, MessageTypeDefOf.NeutralEvent);
         }
 
+        private static void WithdrawDemand(Pawn pawn)
+        {
+            var letters = Find.LetterStack.LettersListForReading;
+            for (int i = letters.Count - 1; i >= 0; i--)
+                if (letters[i] is ChoiceLetter_RansomDemand demand && demand.kidnapped == pawn)
+                    Find.LetterStack.RemoveLetter(demand);
+        }
+
         /// <summary>Home at once, and nobody is paid.</summary>
         private static void Free(LivingWorldComponent comp, TakenRecord r, Faction captors, string key, Faction by)
         {
-            foreach (ChoiceLetter_RansomDemand demand in Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_RansomDemand>().Where(l => l.kidnapped == r.pawn).ToList())
-                Find.LetterStack.RemoveLetter(demand);
+            WithdrawDemand(r.pawn);
             if (HomeFor(0) is not { } home)
             {
                 if (r.freed) return;
@@ -530,12 +543,17 @@ namespace LivingWorld
 
         // ---- The game's dice ----
 
+        private static bool CanRestore(Pawn p) => p is { Dead: false, Destroyed: false, Spawned: false, holdingOwner: null }
+            && Find.WorldPawns.Contains(p);
+
         /// <summary>Takes those with a record out of the captors' list for the length of the roll. Null when there are none.</summary>
         internal static List<TakenRecord> KeepOffRoll(KidnappedPawnsTracker captors)
         {
             if (LivingWorldComponent.Instance is not { lw_taken: { } records } comp || !DaysCount) return null;
             List<Pawn> captives = captors.KidnappedPawnsListForReading;
-            List<TakenRecord> kept = records.FindAll(r => comp.FactionById(r.factionId)?.kidnapped == captors && captives.Contains(r.pawn));
+            List<TakenRecord> kept = records.FindAll(r => comp.FactionById(r.factionId)?.kidnapped == captors && captives.Contains(r.pawn)
+                && CanRestore(r.pawn) && !Find.FactionManager.AllFactionsListForReading.Exists(f =>
+                    f.kidnapped != captors && f.kidnapped.KidnappedPawnsListForReading.Contains(r.pawn)));
             if (kept.Count == 0) return null;
             captives.RemoveAll(p => kept.Exists(r => r.pawn == p));
             return kept;
@@ -548,7 +566,7 @@ namespace LivingWorld
             {
                 Pawn p = r.pawn;
                 if (Of(p) != r || LivingWorldComponent.Instance.FactionById(r.factionId)?.kidnapped != captors) continue;
-                if (!p.Dead && !p.Spawned && p.holdingOwner == null && Find.WorldPawns.Contains(p) && !PawnUtility.IsKidnappedPawn(p))
+                if (CanRestore(p) && !PawnUtility.IsKidnappedPawn(p))
                     captors.KidnappedPawnsListForReading.Add(p);
             }
         }
@@ -661,16 +679,16 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>The game still lists a freed pawn until there is a way home. If it picked them, draw again among the remaining captives without a demand.</summary>
+    /// <summary>If the game picked someone whose return the town handles, draw again among the remaining captives without a demand.</summary>
     [HarmonyPatch(typeof(IncidentWorker_RansomDemand), "RandomKidnappedColonist")]
     internal static class Patch_RansomDemand_Freed
     {
         public static void Postfix(ref Pawn __result)
         {
-            if (Taken.Of(__result)?.freed != true) return;
+            if (!Taken.HandlesRansom(__result)) return;
             var offered = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_RansomDemand>().Select(l => l.kidnapped).ToHashSet();
             __result = Find.FactionManager.AllFactionsListForReading.SelectMany(f => f.kidnapped.KidnappedPawnsListForReading)
-                .Where(p => p.Faction == Faction.OfPlayer && p.RaceProps.Humanlike && Taken.Of(p)?.freed != true && !offered.Contains(p))
+                .Where(p => p.Faction == Faction.OfPlayer && p.RaceProps.Humanlike && !Taken.HandlesRansom(p) && !offered.Contains(p))
                 .RandomElementWithFallback();
         }
     }
@@ -681,10 +699,10 @@ namespace LivingWorld
     {
         public static void Postfix(ChoiceLetter_RansomDemand __instance, ref IEnumerable<DiaOption> __result)
         {
-            if (Taken.Of(__instance.kidnapped) == null || __instance.ArchivedOnly) return;
+            if (__instance.ArchivedOnly) return;
             var options = __result.ToList();
             if (options.FirstOrDefault()?.action is { } accept)
-                options[0].action = () => { if (!__instance.ArchivedOnly && Taken.Of(__instance.kidnapped)?.freed != true) accept(); };
+                options[0].action = () => { if (!__instance.ArchivedOnly && !Taken.HandlesRansom(__instance.kidnapped)) accept(); };
             __result = options;
         }
     }

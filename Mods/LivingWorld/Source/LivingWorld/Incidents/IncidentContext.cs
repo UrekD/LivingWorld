@@ -68,7 +68,7 @@ namespace LivingWorld
         /// <summary>The figure (Figures id) that rides with the band that brought this group (People/Riders.cs): -1 for none. Not saved: it is read only while the lord is made.</summary>
         public int lw_figureId = -1;
         // The raid's own return tag also identifies its avenger when bounty riders are off.
-        [Unsaved] internal int avengerId = -1;
+        [Unsaved] internal int avengerId = -1, rescuePawn = -1;
 
         /// <summary>A group that fights on the map (a raid, or allies come to aid), as opposed to a peaceful one.</summary>
         public bool Fights => kind == ContextKind.Raid || kind == ContextKind.Aid;

@@ -54,9 +54,17 @@ internal static class PlagueTravel
             "LW_Sick_Admit".Translate(), () => Decide(p, true), cancelAction: Refuse));
     }
 
+    private static bool PlagueDisabled() => Find.Scenario.AllParts.Any(part =>
+        part is ScenPart_DisableIncident disabled && disabled.Incident?.defName == "Disease_Plague");
+
     internal static ArrivalGate Screen(WorldParty p, Map map, bool prompt = true)
     {
         if (map == null || !map.IsPlayerHome || !Find.Maps.Contains(map) || p.Tile != map.Tile) return ArrivalGate.Lost;
+        if (PlagueDisabled())
+        {
+            Forget(p);
+            return ArrivalGate.Enter;
+        }
         if (p.holdState != ArrivalHold.Screening)
         {
             ArrivalHolds.Release(p);
@@ -105,6 +113,7 @@ internal static class PlagueTravel
 
     internal static List<Pawn> Infect(IEnumerable<Pawn> people, int divisor)
     {
+        if (PlagueDisabled()) return new();
         IncidentDef plague = DefDatabase<IncidentDef>.GetNamed("Disease_Plague");
         var candidates = people.Where(p => p.Spawned && !p.Dead && p.RaceProps.Humanlike && p.kindDef != PawnKindDefOf.Slave
             && plague.diseaseDevelopmentStage.Has(p.DevelopmentalStage)

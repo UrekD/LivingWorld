@@ -178,13 +178,15 @@ namespace LivingWorld
         {
             FactionState fs = LivingWorldComponent.Instance.ExistingStateFor(f);
             return fs != null && !Tributaries.IsClient(f) && f.PlayerRelationKind != FactionRelationKind.Ally && fs.strength < ColonyPoints() * 1.5f
-                   && Find.TickManager.TicksGame - fs.lastPlayerTributeTick >= TributeCooldownTicks;
+                   && Find.TickManager.TicksGame - fs.lastPlayerTributeTick >= TributeCooldownTicks && TributeAmount(f) > 0;
         }
 
         public static int TributeAmount(Faction f)
         {
             FactionState fs = LivingWorldComponent.Instance.ExistingStateFor(f);
-            return fs == null ? 0 : Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.15f, 100f, 2000f) / 50f) * 50;
+            if (fs == null || fs.treasury < 50f) return 0;
+            int steps = Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.15f, 100f, 2000f) / 50f);
+            return Mathf.Min(steps, Mathf.FloorToInt(fs.treasury / 50f)) * 50;
         }
 
         public static float TributeChance(Faction f)
@@ -203,7 +205,7 @@ namespace LivingWorld
         public static WorldParty Send(Faction f, EnvoyMission mission, int gift = 0, Faction enemy = null, Settlement dest = null, int recordId = -1)
         {
             Map home = Neighbourhood.Home;
-            if (CannotSend(f) != null) return null;
+            if (CannotSend(f) != null || mission == EnvoyMission.PlayerTribute && !CanDemandTribute(f)) return null;
             dest ??= Destination(f, home);
             if (!WorldParty.Owned(dest, f) || !PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_Envoy)) return null;
             if (gift > 0)
@@ -428,7 +430,7 @@ namespace LivingWorld
             int amount = TributeAmount(f);
             if (Roll(TributeChance(f)))
             {
-                fs.treasury = Mathf.Max(0f, fs.treasury - amount);
+                fs.treasury -= amount;
                 p.silver += amount;
                 f.TryAffectGoodwillWith(Faction.OfPlayer, -15, canSendMessage: false, reason: LWHistoryDefOf.LW_DemandedTribute);
                 Diplomacy.AddGrudge(fs, Faction.OfPlayer, 15f, "LW_Grudge_Tribute".Translate().Resolve());

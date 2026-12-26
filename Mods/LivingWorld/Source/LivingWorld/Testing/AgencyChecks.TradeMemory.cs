@@ -196,6 +196,18 @@ namespace LivingWorld.Testing
                         d.Sell(1);
                         d.Buy();
                     });
+                foreach (bool skip in new[] { false, true })
+                    fixture.Run("repacked stock, skipped sale " + skip, d => d.Exchanged
+                        && fixture.Stock.TotalStackCountOfDef(d.Sale.def) == (skip ? 3 : 1), d =>
+                    {
+                        d.Sell(2);
+                        d.SkipEndpoint = skip;
+                        d.AtExit = () =>
+                        {
+                            foreach (Thing item in fixture.Stock.Where(t => t.def == d.Sale.def).ToList()) item.Destroy();
+                            fixture.Add(fixture.Stock, d.Sale.def, 3);
+                        };
+                    }, records: null, hits: skip ? 1 : 0);
                 Deal("no line for a skipped deal", d => d.Exchanged && d.SaleHeld, () => null, d => { d.Sell(); d.SkipDeal = true; }, records: null, hits: 1);
                 LiveMessages.Clear();
                 fixture.Run("a gift gets the goodwill message and no market line", d => d.Exchanged && !d.SaleHeld && !LinesAbout(town).Any(l => l.EndsWith("in store.")),

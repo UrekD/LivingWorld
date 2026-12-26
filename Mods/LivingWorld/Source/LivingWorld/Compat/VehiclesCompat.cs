@@ -42,6 +42,14 @@ namespace LivingWorld
             return false;
         }
 
+        // Older saves can have a ruin order on the vehicle follower even when the vanilla follower is idle.
+        internal static void StopRuinOrder(object caravan)
+        {
+            object follower = caravan.GetType().GetField("vehiclePather")?.GetValue(caravan);
+            if (follower?.GetType().GetProperty("ArrivalAction")?.GetValue(follower) is RuinCaravanArrivalAction)
+                follower.GetType().GetMethod("StopDead", Type.EmptyTypes)?.Invoke(follower, null);
+        }
+
         public static bool IsVehicleCaravan(WorldObject o) => Active && o != null && caravanType.IsInstanceOfType(o);
     }
 }

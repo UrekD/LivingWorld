@@ -138,7 +138,6 @@ namespace LivingWorld.Testing
             internal readonly HashSet<Lord> beforeLords;
             internal readonly List<IncidentContext> contexts;
             internal readonly List<Figure> figuresBefore;
-            internal readonly Dictionary<int, (int originId, int tick, bool exposed)> origins;
             internal readonly List<QueuedIncident> queue;
             internal readonly Map activeMap;
             internal readonly bool chanceKin = Kin.TestAlways;
@@ -173,7 +172,6 @@ namespace LivingWorld.Testing
                 activeMap = Current.Game.CurrentMap;
                 contexts = comp.contexts.ToList();
                 figuresBefore = comp.figures.ToList();
-                origins = new Dictionary<int, (int originId, int tick, bool exposed)>(Bridge.PendingVisitOrigin);
                 queue = QueueList.ToList();
                 foreach (Map loaded in Find.Maps)
                     clocks.Add((loaded.StoryState, new Dictionary<IncidentDef, int>(loaded.StoryState.lastFireTicks)));
@@ -372,8 +370,6 @@ namespace LivingWorld.Testing
                     Figures.ResetCache();
                     comp.contexts.Clear();
                     comp.contexts.AddRange(contexts);
-                    Bridge.PendingVisitOrigin.Clear();
-                    foreach (var origin in origins) Bridge.PendingVisitOrigin.Add(origin.Key, origin.Value);
                     QueueList.Clear();
                     QueueList.AddRange(queue);
                     foreach (var (state, ticks) in clocks)
@@ -2163,7 +2159,6 @@ namespace LivingWorld.Testing
             int oldGoodwill = relation.baseGoodwill;
             relation.baseGoodwill = 0;
             f.comp.inviteCooldowns.Remove(f.parent.thingIDNumber);
-            Bridge.PendingVisitOrigin.Remove(f.Faction.loadID);
             WorldParty party = f.DispatchFixture();
             WorldParty disjoint = WorldParty.Launch(LWPartyDefOf.LW_Visitors, f.Faction, f.town.Settlement, f.map.Parent);
             disjoint.Tile = f.map.Tile;
@@ -2212,7 +2207,7 @@ namespace LivingWorld.Testing
             result.Check(Bridge.StatVisitLords == lords + 2 && Bridge.StatVisitsArrived == visits + 2 && Kin.StatVisits == kin + 1,
                 "two real deliveries and one reunion with no double counting from replay");
             IncidentContext context = Bridge.ContextOf(arrived);
-            result.Check(context?.partyId == party.ID && !Bridge.PendingVisitOrigin.ContainsKey(f.Faction.loadID),
+            result.Check(context?.partyId == party.ID && !Bridge.PendingVisitOrigin.TryGetValue(ordinaryParms, out _),
                 "exact visit context keeps its party and leaves no delayed origin");
             result.Check(context?.silverAtStart == arrived.ownedPawns.Sum(Bridge.SilverOf),
                 "the only change to the original purse baseline is the stand-in to parent delta");
@@ -2843,7 +2838,6 @@ namespace LivingWorld.Testing
         private static void GuestNestedArrival(InviteCaseResult result, InviteFixture f)
         {
             using var policy = new GuestPolicy(f.map, askForSafety: false);
-            Bridge.PendingVisitOrigin.Remove(f.Faction.loadID);
             WorldParty invited = f.DispatchFixture();
             WorldParty ordinary = WorldParty.Launch(LWPartyDefOf.LW_Visitors, f.Faction, f.town.Settlement, f.map.Parent);
             ordinary.Tile = f.map.Tile;
@@ -2866,7 +2860,7 @@ namespace LivingWorld.Testing
             RunVisit(invited);
             result.Check(hit == 1 && invited.Destroyed && ordinaryContext != null && ordinaryContext.partyId != invited.ID
                 && Bridge.ContextOf(f.parent.lord)?.partyId == invited.ID && Bridge.StatVisitsArrived == arrived + 2
-                && Bridge.StatVisitLords == lords + 2 && !Bridge.PendingVisitOrigin.ContainsKey(f.Faction.loadID),
+                && Bridge.StatVisitLords == lords + 2 && !Bridge.PendingVisitOrigin.TryGetValue(parms, out _),
                 "both extant Hospitality lords and their exact arrivals are accounted independently");
         }
 

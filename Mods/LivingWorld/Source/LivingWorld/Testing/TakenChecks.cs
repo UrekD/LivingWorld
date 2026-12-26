@@ -1092,7 +1092,10 @@ namespace LivingWorld.Testing
             Pawn p = CarryOff(town);
             var pick = AccessTools.Method(typeof(IncidentWorker_RansomDemand), "RandomKidnappedColonist");
             Pawn Pick() => (Pawn)pick.Invoke(new IncidentWorker_RansomDemand(), null);
-            Expect(Pick() == p, "the game cannot ask for an actual captive");
+            Expect(Pick() == null, "the game offered a second ransom before the town named its price");
+            TakenRecord record = Taken.Of(p);
+            Comp.lw_taken.Remove(record);
+            Expect(Pick() == p, "the game cannot ask for an untracked captive");
             var letter = (ChoiceLetter_RansomDemand)LetterMaker.MakeLetter("Ransom", "Ransom", DefDatabase<LetterDef>.GetNamed("RansomDemand"));
             letter.map = Home;
             letter.faction = town.Faction;
@@ -1102,12 +1105,19 @@ namespace LivingWorld.Testing
             try
             {
                 Action accept = letter.Choices.First().action;
+                Comp.lw_taken.Add(record);
+                record.sinceTick -= 3 * DayTicks;
+                Day();
+                Expect(letter.ArchivedOnly && LetterOf(p) != null && Pick() == null, "two ransom processes for one person");
+                accept();
+                Expect(Kept(p, town.Faction), "an earlier demand bypassed the town price");
                 Relate(town.Faction, FactionRelationKind.Neutral, 0);
                 OwnedBy(Home, town.Faction, landed: false, Look);
                 Expect(letter.ArchivedOnly && Pick() == null, "the game can still demand silver after release");
                 if (letter.ArchivedOnly) accept();
                 Expect(Kept(p, town.Faction) && Taken.Of(p)?.freed == true, "an open demand took the free return");
                 Pawn other = CarryOff(Town(of: f => f != town.Faction));
+                Comp.lw_taken.Remove(Taken.Of(other));
                 Expect(Pick() == other, "the free pawn blocked a ransom for another captive");
             }
             finally { if (!letter.ArchivedOnly) Find.LetterStack.RemoveLetter(letter); }
@@ -1248,18 +1258,24 @@ namespace LivingWorld.Testing
             Settlement town = Town();
             Faction other = Other(town.Faction, hostile: true);
             KidnappedPawnsTracker captors = town.Faction.kidnapped;
-            Pawn taken = CarryOff(town), flying = CarryOff(town);
-            var kept = Taken.KeepOffRoll(captors);
+            Pawn taken = CarryOff(town), flying = CarryOff(town), aboard = CarryOff(town);
             var pod = new ActiveTransporterInfo();
             try
             {
+                Expect(pod.innerContainer.TryAdd(aboard), "the first passenger never boarded");
+                var kept = Taken.KeepOffRoll(captors);
+                Expect(captors.KidnappedPawnsListForReading.Contains(aboard), "an earlier passenger was taken off the list");
                 other.kidnapped.Kidnap(taken, null);
                 Expect(pod.innerContainer.TryAdd(flying), "the passenger never boarded");
                 Taken.PutBack(captors, kept);
                 Expect(Kept(taken, other) && !captors.KidnappedPawnsListForReading.Contains(taken), "two factions hold the same captive");
                 Expect(!PawnUtility.IsKidnappedPawn(flying), "the passenger was put back on the list");
             }
-            finally { pod.innerContainer.Remove(flying); }
+            finally
+            {
+                pod.innerContainer.Remove(aboard);
+                pod.innerContainer.Remove(flying);
+            }
         }
 
         /// <summary>Another mod brings a captive home while the game rolls: they are not put on the captors' list again.</summary>

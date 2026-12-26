@@ -41,6 +41,7 @@ namespace LivingWorld.Testing
             ran = true;
             Case("R1", R1);
             Case("R2", R2);
+            Case("existing map", ExistingMap);
             Case("R3", R3);
             Case("R6", R6);
             Case("R7", R7);
@@ -78,10 +79,22 @@ namespace LivingWorld.Testing
             if (!ok) problems.Add($"{id}: {message}");
         }
 
+        private sealed class VehicleFixture
+        {
+            public VehicleFixture vehiclePather;
+            public CaravanArrivalAction ArrivalAction { get; set; }
+            public int stops;
+            public void StopDead() { stops++; ArrivalAction = null; }
+        }
+
         private static void R1()
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             int before = comp.lw_ruinExpeditions?.Count ?? 0;
+            var vehicle = new VehicleFixture { vehiclePather = new VehicleFixture { ArrivalAction = new RuinCaravanArrivalAction() } };
+            VehiclesCompat.StopRuinOrder(vehicle);
+            VehiclesCompat.StopRuinOrder(vehicle);
+            Expect("R1", vehicle.vehiclePather.stops == 1 && vehicle.vehiclePather.ArrivalAction == null, "vehicle order was not cleared exactly once");
             Expect("R1", !RuinExpeditions.CanVisit(null, null), "null caravan/ruin was accepted");
             Expect("R1", !RuinExpeditions.Options(null, null).Any(), "null component offered an action");
             Expect("R1", (comp.lw_ruinExpeditions?.Count ?? 0) == before, "refusal changed expedition records");
@@ -98,6 +111,24 @@ namespace LivingWorld.Testing
                     "inactive find wrote empty tracking lists");
             }
             finally { System.IO.File.Delete(path); }
+        }
+
+        private static void ExistingMap()
+        {
+            Fixture f = MakeFixture();
+            try
+            {
+                Map map = f.map;
+                ThingDef lamp = DefDatabase<ThingDef>.GetNamed("StandingLamp");
+                IntVec3 cell = map.AllCells.First(c => c.Standable(map) && c.GetThingList(map).Count == 0
+                    && GenSpawn.CanSpawnAt(lamp, c, map, Rot4.North, canWipeEdifices: false));
+                Thing building = GenSpawn.Spawn(lamp, cell, map);
+                Pawn pawn = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
+                GenSpawn.Spawn(pawn, CellFinder.RandomClosewalkCellNear(cell, map, 5), map);
+                RuinMapGeneration.PrepareExistingMap(map, new RuinExpedition { ruinId = f.ruin.ID });
+                Expect("existing map", pawn.Spawned && building.Spawned, "a prior occupant or powered building vanished");
+            }
+            finally { CleanupFixture(f); }
         }
 
         private static void R2()
@@ -592,6 +623,20 @@ namespace LivingWorld.Testing
                 f = MakeUnopenedFixture();
                 first = MakeCaravan(f.ruin);
                 second = MakeCaravan(f.ruin);
+                var active = AccessTools.Field(typeof(VehiclesCompat), "active");
+                var type = AccessTools.Field(typeof(VehiclesCompat), "caravanType");
+                object wasActive = active.GetValue(null), wasType = type.GetValue(null);
+                try
+                {
+                    active.SetValue(null, true);
+                    type.SetValue(null, first.GetType());
+                    Expect("R10", RuinExpeditions.Begin(first, f.ruin) == null, "vehicle caravan reserved a ruin");
+                }
+                finally
+                {
+                    active.SetValue(null, wasActive);
+                    type.SetValue(null, wasType);
+                }
                 int people = second.PawnsListForReading.Count;
                 RuinExpedition order = RuinExpeditions.Begin(first, f.ruin);
                 Expect("R10", order != null && order.State == RuinExpeditionState.Outbound, "the first caravan did not get the order");
@@ -872,6 +917,21 @@ namespace LivingWorld.Testing
             if (fixture?.record == null) throw new InvalidOperationException("R2 fixture is unavailable");
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             LegendRecord legend = RuinExpeditions.FindLegend(comp, fixture.ruin, fixture.record.legendId);
+            int tile = fixture.ruin.Tile.tileId;
+            int layer = Find.WorldGrid.PlanetLayers.Values.FirstOrDefault(l => !l.IsRootSurface && l.TilesCount > tile)?.LayerID ?? int.MaxValue;
+            var elsewhere = new PlanetTile(tile, layer);
+            var other = new DestroyedSettlement { def = fixture.ruin.def };
+            AccessTools.Field(typeof(WorldObject), "tile").SetValue(other, elsewhere);
+            other.SetFaction(fixture.ruin.Faction);
+            Expect("R3", legend != null && RuinExpeditions.FindLegend(comp, other, legend.id) == null
+                && RuinExpeditions.KnownPlace(comp, other) == null, "another layer inherited the town");
+            var fall = new ChronicleEntry { tile = elsewhere, defName = "LW_SettlementRazed", ticksAbs = int.MaxValue };
+            comp.chronicle.entries.Add(fall);
+            try
+            {
+                Expect("R3", RuinExpeditions.FindLegend(comp, fixture.ruin, -1) == legend, "a fall off the surface hid the town");
+            }
+            finally { comp.chronicle.entries.Remove(fall); }
             List<RuinFind> first = RuinExpeditions.FallbackFinds(comp, legend, fixture.ruin.ID);
             List<RuinFind> second = RuinExpeditions.FallbackFinds(comp, legend, fixture.ruin.ID);
             Expect("R3", Signature(first) == Signature(second), "same ruin id produced different fallback finds");

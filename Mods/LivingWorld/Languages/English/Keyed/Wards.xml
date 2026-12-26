@@ -39,6 +39,8 @@
   <LW_Ward_SendConfirm>{HEIR} will leave at once with everything they wear and carry. The house will not mind, but there will be no gift from the riders.\n\nSend {HEIR} home?</LW_Ward_SendConfirm>
   <LW_Ward_SentHome>{HEIR} sets out for home in {SEAT}.</LW_Ward_SentHome>
   <!-- Why {HEIR} cannot leave now. -->
+  <LW_Ward_NoOutpost>A guest heir cannot join an outpost.</LW_Ward_NoOutpost>
+  <LW_Ward_AtOutpost>It is time for {HEIR} to go home. Bring them back from {SEAT} so the riders can collect them.</LW_Ward_AtOutpost>
   <LW_Ward_NotHere>{HEIR} can only set out from your colony.</LW_Ward_NotHere>
   <LW_Ward_NotFit>{HEIR} cannot travel now.</LW_Ward_NotFit>
   <LW_Ward_Alone>{HEIR} is your last colonist and cannot leave.</LW_Ward_Alone>

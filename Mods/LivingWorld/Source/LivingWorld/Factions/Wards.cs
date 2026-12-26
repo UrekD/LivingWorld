@@ -32,6 +32,7 @@ namespace LivingWorld
         /// <summary>As he was when he fell: the game clears both before it says that he died.</summary>
         [Unsaved] internal bool raging, held;
         internal int downingInjuryId = -1;
+        [Unsaved] internal int warnedOutpost = -1;
 
         /// <summary>He is on the road or with the colony, alive and its own while he stays, or of his own people again until the daily step sees it: his house counts him although he is not at home. What an expansion made of him it does not.</summary>
         internal bool Away => state != WardState.Offered && pawn is { Dead: false, Discarded: false, Destroyed: false }
@@ -303,6 +304,16 @@ namespace LivingWorld
 
         private static void SendRiders(LivingWorldComponent comp, WardRecord w, HouseRecord house)
         {
+            if (w.pawn.MapHeld == null && OutpostsCompat.Holding(w.pawn) is { } outpost)
+            {
+                if (w.warnedOutpost != outpost.ID)
+                {
+                    Tell("LW_Ward_AtOutpost", w, outpost.Label, outpost, MessageTypeDefOf.NeutralEvent);
+                    w.warnedOutpost = outpost.ID;
+                }
+                return;
+            }
+            w.warnedOutpost = -1;
             // Away with a caravan, at war or without a road there is nobody to fetch now: asked again tomorrow.
             if (w.pawn.MapHeld is not { } map || !Neighbourhood.OnSurface(map) || comp.FactionById(w.factionId).HostileTo(Faction.OfPlayer)
                 || !PartyBudget.CanMake(LWPartyDefOf.LW_HeirRiders) || SeatInReach(comp, house, map.Tile) is not { } seat) return;

@@ -142,6 +142,7 @@ namespace LivingWorld.Testing
             float expected = 0.00025f * (0.5f + s.Tier.order * 0.5f) * (0.5f + 0.5f);
             Expect(bad, Pollution.TileValue(s) == 0f, "the gate-off tile value is not zero");
             Expect(bad, Near(SettlementEconomy.FoodOutput(s, 100f), 100f), "the gate-off food output changed");
+            if (Sickness.On && Sickness.Nearby(s.Settlement)) expected *= 2f;
             Expect(bad, Near(chance, expected), "the gate-off plague chance changed");
             Expect(bad, Pollution.InspectLine(s) == null, "the gate-off pollution line is shown");
             Expect(bad, !Shocks.PlagueText(s.Settlement, 2, 1f).Contains("has been polluted"), "the gate-off plague text names pollution");

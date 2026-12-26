@@ -435,6 +435,7 @@ namespace LivingWorld
             if (HeldFor(s) != null) Reconcile(comp); // a held town the colony attacked: hostile by now, so ended
             Faction f = s.Faction;
             if (f == null || f.IsPlayer || !SettlementDefeatUtility.IsDefeated(s.Map, f)) return true;
+            if (EmpireCompat.ApprovedDefeat(s.Tile)) return true;
             if (pendingChoice.Contains(s.ID)) return false;
             if (razeChosen.Remove(s.ID)) return true;
             if (!Offerable(s)) return true;

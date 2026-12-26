@@ -26,9 +26,9 @@ The big list of checkboxes, and one slider. Everything here starts ticked except
 - **Settlement economies** — Towns grow, produce and consume goods, and starve or prosper. Much of the
   simulation leans on this one: with it off, towns stand still where they are, and the trade, prosperity and
   shortage world overlays become unavailable (the menu says they need the economy simulation).
-- **Sickness in towns** — On by default with settlement economies. Plague lasts 18 days. Hunger and a shortage of medicine each double the daily toll. Switching it off ends current outbreaks and restores instant plagues.
+- **Sickness in towns** — On by default with settlement economies. Plague lasts 18 days. With this setting on, outbreaks are twice as likely near your colonies after landing. Hunger and a shortage of medicine each double the daily toll. Switching it off ends current outbreaks and restores instant plagues.
   After three days only food and medicine pass the gates. Medicine worth 40 silver at market can save a life. Plague patients get medicine before anyone with an addiction. Save a third of those at risk for 12 goodwill.
-  A group that left before the gates shut can take plague one town farther. Let them in and your colonists risk catching it after 12 hours. Closing the question sends them home. They leave after a day without an answer.
+  A group that left before the gates shut can take plague one town farther. Let them in and your colonists risk catching it after 12 hours. Disabling plague in the scenario skips the question and protects your colony. Closing the question sends them home. They leave after a day without an answer.
   With conquest on, a town that loses more than half its people falls silent. Capitals, last towns, towns with a map and towns protected by a quest survive. A caravan can explore the ruin once.
 - **Faction diplomacy** — Factions form alliances, declare war and make peace with each other.
 - **Warfare between factions** — Factions at war send war bands against each other's settlements.

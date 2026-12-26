@@ -43,6 +43,7 @@ namespace LivingWorld
         public const string QuestTag = "LW_Revenge";
         /// <summary>The tag of a marching raid that is a feud's return: the avenger's figure id follows. Vanilla saves it with the raid; it is taken off before the raid runs.</summary>
         private const string ReturnTag = QuestTag + ":";
+        private const string RescueTag = QuestTag + "/rescue/";
         internal const int MinDelayDays = 5;
         private const int MinGapTicks = GenDate.TicksPerDay * 8;
         public const int MaxPending = 2;
@@ -113,13 +114,20 @@ namespace LivingWorld
             }
         }
 
-        public static bool Schedule(Faction f, int homeId, int causeId, int figureId = -1)
+        internal static bool CanSchedule(Faction f)
         {
             if (!Live || !Allowed || f == null || f.def.permanentEnemy && !f.HostileTo(Faction.OfPlayer)) return false;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp.revenge.Count >= MaxPending) return false; // a young colony should not face every grudge at once
             foreach (PendingRevenge r in comp.revenge)
                 if (r.factionId == f.loadID) return false; // one vendetta per faction at a time
+            return true;
+        }
+
+        public static bool Schedule(Faction f, int homeId, int causeId, int figureId = -1)
+        {
+            if (!CanSchedule(f)) return false;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
             comp.revenge.Add(new PendingRevenge
             {
                 factionId = f.loadID,
@@ -128,6 +136,7 @@ namespace LivingWorld
                 causeId = causeId,
                 figureId = figureId,
             });
+            Demands.WithdrawTribute(onlyUnbacked: true);
             return true;
         }
 
@@ -259,9 +268,18 @@ namespace LivingWorld
         /// <summary>The queued vendetta's band set out. A feud's return is marked on its raid until it is settled (<see cref="TakeReturn"/>); one that left without the avenger is given back at once.</summary>
         internal static void Notify_BandLeft(PendingRevenge q, IncidentParms parms, bool avengerAboard)
         {
+            if (Hostages.IsRescueFor(q)) parms.questTag = RescueTag + q.lw_rescuePawn;
             if (q == null || q.figureId < 0 || !LivingWorldMod.Settings.figures) return;
             if (avengerAboard) parms.questTag = ReturnTag + q.figureId;
             else ReturnUnspent(q.figureId);
+        }
+
+        internal static int TakeRescue(IncidentParms parms)
+        {
+            if (parms.questTag?.StartsWith(RescueTag, System.StringComparison.Ordinal) != true) return -1;
+            string id = parms.questTag.Substring(RescueTag.Length);
+            parms.questTag = QuestTag;
+            return int.TryParse(id, out int pawnId) ? pawnId : -1;
         }
 
         /// <summary>Whose return this raid is (figure id), or -1. The mark comes off, so a return is settled once.</summary>
@@ -367,8 +385,10 @@ namespace LivingWorld
                     GiveBack(r);
                     continue;
                 }
-                // Not on the heels of another big threat.
-                if (now - map.StoryState.LastThreatBigTick < MinGapTicks)
+                // The storyteller records the gap only on success. Its queue holds the home until then or retry expiry.
+                var queue = (List<QueuedIncident>)QueueField.GetValue(Find.Storyteller.incidentQueue);
+                if (now - map.StoryState.LastThreatBigTick < MinGapTicks
+                    || queue.Any(q => Tagged(q) && q.FiringIncident.parms.target == map))
                 {
                     r.fireTicks = now + GenDate.TicksPerDay * 3;
                     comp.revenge.Add(r);

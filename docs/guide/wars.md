@@ -71,7 +71,7 @@ once. A neighbouring town may send a band to clear a camp on its own.
 You learn of a camp from a message or by looking at it: roughly where it stands (in some direction of a town),
 since when, and about how strong it is.
 
-**The toll.** With major threats on, bandits can stop your caravan one tile before their camp. Pay, fight if
+**The toll.** Your caravans pay no tolls for the first 15 days. After that, with major threats on, bandits can stop your caravan one tile before their camp. Pay, fight if
 you can, or choose **Stop here** for free. The caravan stops where it stands and cancels any road it was
 building. You can then give it a new route.
 
@@ -81,7 +81,7 @@ building. You can then give it a new route.
 - They spare people, animals, worn or wielded gear, food, medicine, drugs needed for a chemical dependency
   and anything with a quality.
 - A caravan that paid may pass that camp both ways for as long as it stands. The pass goes with its people: after a map,
-  a split or a merge, one person who paid is enough. Anyone who attacks that camp loses their pass.
+  a split or a merge, at least half the colony’s people in the caravan must have paid. Anyone who attacks that camp loses their pass.
 - They let a caravan pass when enough people in it can fight: one for every 30 points of the camp's strength.
   Adult colonists and slaves count if they can fight and are neither downed nor in a mental break. If the
   payment the bandits can put together comes to less than 50 silver, you pass free too.
@@ -147,7 +147,7 @@ Bands on the road march on. Grudges and feuds stay, and an avenger can still lea
 Factions remember. Killing their warlord, destroying or taking their towns, a blood feud, a hostage held in your
 cells, a refused tribute demand, or a ruler's vow of vengeance — each can bring warriors knocking later. Lesser
 offences (plundering a town, demanding tribute, handing over one of their people) leave grudges that sour
-relations. A revenge raid announces itself: the aggrieved faction wants revenge, and warriors have sworn to avenge their
+relations. Only one such raid can be queued for a home at a time. After a major threat, the next waits at least eight days to set out. A revenge raid announces itself: the aggrieved faction wants revenge, and warriors have sworn to avenge their
 fallen. A faction whose ruler holds a grudge may swear revenge on your colony in the ruler's own name.
 
 Individuals remember too. A warlord whose kin you have killed can ride out as an avenger in person — you are
@@ -158,7 +158,7 @@ hunt any one colonist at a time.
 
 Holding a warlord, ruler or close kin of a faction in your cells keeps their town's war bands away from you (their
 raids come from other towns instead). While at war with you, their people renew the ransom offer, offer peace
-for the person's return and may come to free them by force. Setting: **Hostages**.
+for the person's return and may come to free them by force. Only the rescuers can trigger a prison break. If the hostage can take part, the chance is 50%. Once they offer all they can pay, they wait 30 days before asking again. Setting: **Hostages**.
 
 When someone of a faction you know by name dies and leaves a body, their people may ask you to bring it home. A
 raid to avenge the dead can be called off before it sets out. Setting: **Return the war dead**.
@@ -169,7 +169,7 @@ When raiders from a known town carry off a colonist, a message names the town. I
 list the captives. The guest heir and lodgers staying for a quest are exempt. **Hostages** concerns people
 in your cells, so you can still ransom your own people with it off.
 
-After three days the town asks 1.2 times the colonist's market value, rounded to the nearest 50 silver
+Only the town can ask for this ransom. After three days it asks 1.2 times the colonist's market value, rounded to the nearest 50 silver
 with a minimum of 50. Pay in the letter or choose **Pay** under **Region → Open matters**. Keep the whole
 sum unforbidden at one home on the planet. The first home that can pay in full gets the colonist back.
 
@@ -195,7 +195,7 @@ relations:
 - **Enemies**: offer peace, with a gift or without. Weary, honourable factions with few grudges against you are
   most willing. If they refuse, they keep half the gift — treacherous hosts may keep all of it, and the envoy.
 - **Allies**: ask them to march against the enemy town nearest you. They may declare war if they are not already.
-- **Weaker factions**: demand tribute. Paying or not, they resent it.
+- **Weaker factions**: demand tribute if they have at least 50 silver. They pay in multiples of 50 from their treasury when the envoy arrives. Paying or not, they resent it.
 - **Feuds against your colonists**: offer a blood price to end them.
 - **Peoples who lost a town**: pay for its rising, when the town's founders still live and are enemies of those who hold it.
   The founders decide when your envoy arrives. If they refuse, the silver comes back. Otherwise it increases unrest
@@ -208,8 +208,8 @@ Other ways wars touch you:
 - **War requests** — A friendly faction may ask you to destroy an enemy town within 30 days for silver and
   goodwill. Look under *Open matters*. If the town changes hands or you let the time pass, you lose nothing.
 - **Tribute demands** — With *Danger from the world* at *standard* and major threats on, a strong enemy can
-  demand tribute after your first 30 days. You have five days to pay for a season's truce. Refusing or
-  letting the time pass risks a raid.
+  demand tribute after your first 30 days. Their strength is judged at a threat scale of at least 100%. Raids still use your settings. You have five days to pay for a season's truce. Refusing or
+  letting the time pass risks a raid. If they can no longer send one, the demand lapses without payment.
 - **Hired bands**: pay a faction that is not your enemy, and is at war with one of yours, to send a band against
   one of that enemy's towns. You are told how it ended: razed, taken, plundered, or beaten back. Setting:
   *Hire war bands*.

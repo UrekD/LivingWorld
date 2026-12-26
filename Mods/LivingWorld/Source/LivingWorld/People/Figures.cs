@@ -490,7 +490,7 @@ namespace LivingWorld
             if (fs != null) fs.lastRulerVisitTick = Find.TickManager.TicksGame;
             RulerAudience.Open(ruler, f, home); // the visit comes with a proposal shaped by the ruler's goal
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerVisited;
-            LivingWorldComponent.Instance.chronicle.Record(def, def.text.Formatted(ruler.Name.ToStringFull.Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
+            LivingWorldComponent.Instance.chronicle.Record(def, def.text.Formatted(Rulers.DisplayName(ruler).Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
                 Faction.OfPlayer.Name.Named("COLONY")).Resolve(), f, Faction.OfPlayer, silent: true);
             return true;
         }

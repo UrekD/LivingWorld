@@ -170,6 +170,7 @@ namespace LivingWorld.Testing
                 people.AddRange(group);
                 return LordMaker.MakeNewLord(f, new LordJob_TravelAndExit(CellFinder.RandomEdgeCell(map)), map, group);
             }
+            var question = new IncidentParms { faction = f, target = map };
             try
             {
                 standing.Force(FactionRelationKind.Neutral, 0);
@@ -181,7 +182,7 @@ namespace LivingWorld.Testing
                 known.visits = 1;
                 const string news = "Answers test: the wells of the town ran dry.";
                 comp.chronicle.Record(LWChronicleDefOf.LW_Famine, news, f, wo: home, silent: true);
-                Bridge.PendingVisitOrigin[f.loadID] = (home.ID, Find.TickManager.TicksGame, false);
+                Bridge.PendingVisitOrigin.Add(question, new(map, new IncidentContext { originId = home.ID }));
                 float garrison = life.garrison, fame = life.fame;
 
                 List<Pawn> group = Spawn(f, 3, map);
@@ -196,7 +197,7 @@ namespace LivingWorld.Testing
                 Expect(told.Count(t => t.Contains(news)) == 1, "the travellers did not bring the news of their town once: " + string.Join(" | ", told));
                 Expect(friend.Spawned && lord.ownedPawns.Contains(friend) && group.Contains(friend) && known.visits == 2, "the traveller known from the town is not one of them");
                 Expect(first.Spawned && group[0] == first, "the one the game's message shows was replaced");
-                Expect(Bridge.PendingVisitOrigin.ContainsKey(f.loadID), "they took the town that waits for a guest group");
+                Expect(Bridge.PendingVisitOrigin.TryGetValue(question, out _), "they took the town that waits for a guest group");
 
                 ctx.story = (byte)HomeStory.War;
                 ctx.createdTicks -= GenDate.TicksPerHour * 4;
@@ -219,7 +220,7 @@ namespace LivingWorld.Testing
             finally
             {
                 VisitorPleas.TestAlways = always;
-                Bridge.PendingVisitOrigin.Remove(f.loadID);
+                Bridge.PendingVisitOrigin.Remove(question);
                 if (quest != null) Find.QuestManager.Remove(quest);
                 foreach (Pawn p in people)
                     if (p.Spawned) p.Destroy();

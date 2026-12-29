@@ -86,6 +86,13 @@ namespace LivingWorld.Testing
         /// <summary>Successive new leaders of one faction: each is of the ruling house (renamed heir) or founds a new one.</summary>
         private static void Houses(LivingWorldComponent comp)
         {
+            foreach (string method in new[] { nameof(Faction.Notify_LeaderDied), nameof(Faction.Notify_LeaderLost) })
+            {
+                var hooks = Harmony.GetPatchInfo(AccessTools.DeclaredMethod(typeof(Faction), method));
+                if (hooks?.Prefixes.Count(p => p.PatchMethod.DeclaringType == typeof(Patch_Faction_LeaderReplacement_Houses)) != 1
+                    || hooks.Finalizers.Count(p => p.PatchMethod.DeclaringType == typeof(Patch_Faction_LeaderReplacement_Houses)) != 1)
+                    problems.Add($"houses: missing or duplicate succession hooks on {method}");
+            }
             FactionState fs = comp.factionStates.FirstOrDefault(x => x.faction != null && !x.faction.defeated && x.faction.leader?.Name is NameTriple && x.faction.def.humanlikeFaction);
             if (fs == null)
             {
@@ -109,6 +116,27 @@ namespace LivingWorld.Testing
             }
             Log.Message($"[LivingWorld:test] houses: {f.Name} now {f.leader.Name.ToStringFull}{Rulers.HouseLabel(fs)}; same house {renamed}, new houses {founded}");
             if (renamed + founded == 0) problems.Add("houses: no new leader could be made");
+        }
+
+        // Simulate a split that leaves the silver on the ground. It must neither be destroyed nor credited.
+        private static bool KeepSilver(Thing __instance, ref Thing __result)
+        {
+            if (__instance.def != ThingDefOf.Silver) return true;
+            __result = __instance;
+            return false;
+        }
+
+        internal static void BlockSilverSplit(Action action)
+        {
+            var harmony = new Harmony("LivingWorld.Testing.Silver");
+            var target = AccessTools.Method(ThingDefOf.Silver.thingClass, nameof(Thing.SplitOff));
+            var block = AccessTools.Method(typeof(DiplomacyChecks), nameof(KeepSilver));
+            try
+            {
+                harmony.Patch(target, prefix: new HarmonyMethod(block));
+                action();
+            }
+            finally { harmony.Unpatch(target, block); }
         }
 
         private static void Begin()
@@ -135,6 +163,12 @@ namespace LivingWorld.Testing
             GenPlace.TryPlaceThing(silver, map.Center, map, ThingPlaceMode.Near);
             int had = Demands.ColonySilver(map), gift = PlayerDiplomacy.SuggestedGift();
             string cannot = PlayerDiplomacy.CannotSend(foe);
+            int last = comp.StateFor(foe).lastPlayerEnvoyTick;
+            BlockSilverSplit(() =>
+            {
+                if (PlayerDiplomacy.Send(foe, EnvoyMission.PlayerPeace, gift) != null || Demands.ColonySilver(map) != had
+                    || comp.StateFor(foe).lastPlayerEnvoyTick != last) problems.Add("an uncollected gift cost silver or sent an envoy");
+            });
             WorldParty peace = PlayerDiplomacy.Send(foe, EnvoyMission.PlayerPeace, gift);
             if (peace == null)
             {
@@ -245,7 +279,7 @@ namespace LivingWorld.Testing
                 bool ok = l.proposal switch
                 {
                     AudienceProposal.TradePact => fs.tradePactUntil > Find.TickManager.TicksGame,
-                    AudienceProposal.MarchWithUs => comp.warRequests.Count > requests,
+                    AudienceProposal.MarchWithUs => comp.warRequests.Count > requests && comp.warRequests[comp.warRequests.Count - 1].promised,
                     AudienceProposal.SettleNearby => fs.settlements.Count > towns,
                     _ => Demands.ColonySilver(map) == silver + l.giftSilver, // exactly the promised gift
                 };
@@ -783,6 +817,18 @@ namespace LivingWorld.Testing
             // Off: nothing is sent, and no slot is taken.
             HireOffer fresh = OfferAgainst(h, hTarget);
             int contracts = hComp.hires.Count;
+            var target = LifeOf(hTarget);
+            var prior = (target.sickKind, target.sickSince);
+            int silver = Demands.ColonySilver(hMap), last = hComp.StateFor(h).lastPlayerEnvoyTick;
+            try
+            {
+                (target.sickKind, target.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+                HExpect("shut target", OfferAgainst(h, hTarget).cannot == "LW_Sick_Inspect".Translate().Resolve()
+                    && HiredBands.Send(fresh) == null && hComp.hires.Count == contracts
+                    && Demands.ColonySilver(hMap) == silver && hComp.StateFor(h).lastPlayerEnvoyTick == last,
+                    "a shut target allowed an offer or charged for an envoy");
+            }
+            finally { (target.sickKind, target.sickSince) = prior; }
             LivingWorldMod.Stored.hireWarBands = false;
             HExpect("reason: setting off", !HiredBands.Enabled && HiredBands.Send(fresh) == null && hComp.hires.Count == contracts, "an offer was sent with the setting off");
             HExpect("reason: setting off", HiredBands.Offers(h).Count == 0, "the plain list (the diplomacy dialog) offers hires with the setting off");
@@ -1094,6 +1140,10 @@ namespace LivingWorld.Testing
         private static void CallOffCases()
         {
             Faction third = hHirers[1];
+            var target = LifeOf(hTarget);
+            var prior = (target.sickKind, target.sickSince);
+            CallOffRow("shut gate", () => (target.sickKind, target.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay),
+                () => (target.sickKind, target.sickSince) = prior, "LW_Hire_Why_TargetShut");
             CallOffRow("town changed hands", () => hTarget.SetFaction(third), () => hTarget.SetFaction(hEnemy), "LW_Hire_Why_TargetHands");
             // A band never reinforces: the town now belongs to the hirer itself.
             float garrison = 0f;
@@ -2608,19 +2658,19 @@ namespace LivingWorld.Testing
                 {
                     AExpect(c, MarketTrade.CurrentOrigin() == null && MarketTrade.PlayerPriceFactor(ThingDefOf.Gold, out _, out _) == 1f,
                         "I3 favor prices changed by an active market");
-                    Patch_TradeDeal_TryExecute.Postfix(true, rows, true, true);
+                    Patch_TradeDeal_TryExecute.Finalizer(true, rows, true, true, null);
                     AExpect(c, aT.armsSupplied == 0f && aT.stock.SequenceEqual(stock), "I3 favor trade credited a silver market");
                 }
                 finally { tr.TradeCurrency = TradeCurrency.Silver; }
-                Patch_TradeDeal_TryExecute.Postfix(true, rows with { OwnerId = Faction.OfPlayer.loadID }, true, true);
+                Patch_TradeDeal_TryExecute.Finalizer(true, rows with { OwnerId = Faction.OfPlayer.loadID }, true, true, null);
                 AExpect(c, aT.armsSupplied == 0f && aT.stock.SequenceEqual(stock), "I4 changed owner received supply");
-                Patch_TradeDeal_TryExecute.Postfix(false, rows, false, false);
+                Patch_TradeDeal_TryExecute.Finalizer(false, rows, false, false, null);
                 AExpect(c, aT.armsSupplied == 0f, "I1 veto granted supply");
                 ArmsReset();
-                Patch_TradeDeal_TryExecute.Postfix(true, rows, false, true);
+                Patch_TradeDeal_TryExecute.Finalizer(true, rows, false, true, null);
                 AExpect(c, aT.armsSupplied == 0f && aT.stock.SequenceEqual(stock), "I1 skipped successful trade posted");
                 ArmsReset();
-                Patch_TradeDeal_TryExecute.Postfix(false, rows, true, true);
+                Patch_TradeDeal_TryExecute.Finalizer(false, rows, true, true, null);
             }
             finally
             {
@@ -2633,7 +2683,7 @@ namespace LivingWorld.Testing
             TradeSession.SetupWith(NewTrader(aT, aB), aNegotiator, giftMode: false);
             try
             {
-                Patch_TradeDeal_TryExecute.Postfix(actuallyTraded: false, new(Moves(600f)), __runOriginal: false, __result: false);
+                Patch_TradeDeal_TryExecute.Finalizer(actuallyTraded: false, new(Moves(600f)), __runOriginal: false, __result: false, __exception: null);
             }
             finally
             {
@@ -5573,6 +5623,9 @@ namespace LivingWorld.Testing
             Diplomacy.EndWar(w, "LW_WarEnd_Relations".Translate().Resolve());
             List<ChronicleEntry> ends = EntriesSince(mark, LWChronicleDefOf.LW_WarEnded).Where(e => e.factionA == a.loadID && e.factionB == b.loadID).ToList();
             if (ends.Count != 1) { yield return $"war-end-sentence: the town end wrote {ends.Count} entries, expected 1"; yield break; }
+            // A war as long as only a generated past has them: its length goes into other texts, which colour it themselves.
+            string longWar = new War { startTicks = -GenDate.TicksPerYear }.DurationText(int.MaxValue);
+            if (longWar.Contains('<')) yield return $"war-end-sentence: the length of a long war comes coloured: '{longWar}'";
             string took = townKey.Translate("Test Town", w.DurationText(w.endTicks, shortForm: false)).Resolve();
             if (!ends[0].text.EndsWith(took, StringComparison.Ordinal))
                 yield return $"war-end-sentence: the town end does not end with '{took}': '{ends[0].text}'";

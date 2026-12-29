@@ -43,7 +43,7 @@ namespace LivingWorld
         /// <summary>The tiles whose towns the step on the map changed.</summary>
         internal static int ChangeCount => changes.Count;
 
-        /// <summary>false once the player took the view over: the replay leaves it alone from then on.</summary>
+        /// <summary>false once the player took the view over: the replay leaves it alone until a step by hand.</summary>
         internal static bool Following => following;
 
         /// <summary>true while the view is on its way to the event.</summary>
@@ -61,6 +61,13 @@ namespace LivingWorld
             shownEvent = e;
             turnAsked = true;
             if (first) RedrawTownMeshes();
+        }
+
+        /// <summary>A step by hand takes the view back to the events, from wherever the player left it.</summary>
+        internal static void FollowAgain()
+        {
+            following = true;
+            lastLook = null;
         }
 
         /// <summary>The towns that appeared, fell or changed hands between two pictures, by tile.</summary>
@@ -183,8 +190,8 @@ namespace LivingWorld
             return true;
         }
 
-        /// <summary>Turns the view to an event outside the middle of the screen. A drag or a tile picked by the player ends that for the
-        /// rest of the replay: the player is choosing a site.</summary>
+        /// <summary>Turns the view to an event outside the middle of the screen. A drag or a tile picked by the player ends that until
+        /// a step by hand: the player is choosing a site.</summary>
         private static void FollowEvent(PlanetLayer surface)
         {
             float now = Time.realtimeSinceStartup, dt = Mathf.Min(now - lastDrawAt, 0.1f);
@@ -240,6 +247,17 @@ namespace LivingWorld
             flat = flat.sqrMagnitude > 1e-6f ? flat.normalized : Vector3.forward;
             flat *= Mathf.Sqrt(1f - MaxSinLatitude * MaxSinLatitude);
             return new Vector3(flat.x, Mathf.Sign(dir.y) * MaxSinLatitude, flat.z);
+        }
+    }
+
+    /// <summary>The left and right arrow keys step the open replay, so they do not turn the world as well; A and D still do.</summary>
+    [HarmonyPatch(typeof(WorldCameraDriver), nameof(WorldCameraDriver.WorldCameraDriverOnGUI))]
+    internal static class Patch_WorldCameraDriver_ReplayArrows
+    {
+        private static void Postfix(ref Vector2 ___desiredRotation)
+        {
+            if (WorldHistory.ReplayPanel != null && HistoryReplayPanel.TakesKeys && (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.RightArrow)))
+                ___desiredRotation.x = 0f;
         }
     }
 }

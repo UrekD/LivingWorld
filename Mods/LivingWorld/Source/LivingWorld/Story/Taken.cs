@@ -67,6 +67,7 @@ namespace LivingWorld
     /// While the colony has no home on the planet nobody could pay, and the days stand still.
     /// When the town falls to an enemy of the colony, the captors take them along to their next one. They are free when it falls to anyone else, when
     /// the captors have no town left or make peace, and when its last defenders fall to the colony.
+    /// Other mods bring captives home too and tell nobody. Where the pawn is decides: with the colony again, the claim is over (<see cref="CameHome"/>).
     /// </summary>
     public static class Taken
     {
@@ -86,7 +87,7 @@ namespace LivingWorld
         internal static TakenRecord Of(Pawn p) => p == null ? null : LivingWorldComponent.Instance?.lw_taken?.Find(r => r.pawn == p);
 
         internal static bool HandlesRansom(Pawn pawn) =>
-            Of(pawn) is { } r && (r.freed || DaysCount && Captive(LivingWorldComponent.Instance, r));
+            Hostages.EntryAllowed && pawn != null && Elsewhere(pawn) || Of(pawn) is { } r && (r.freed || DaysCount && Claimed(LivingWorldComponent.Instance, r));
 
         private static bool Listed(LivingWorldComponent comp, TakenRecord r) =>
             comp.FactionById(r.factionId)?.kidnapped.KidnappedPawnsListForReading.Contains(r.pawn) == true;
@@ -94,8 +95,23 @@ namespace LivingWorld
         private static Settlement TownOf(LivingWorldComponent comp, TakenRecord r) => Commissions.IssuerTown(r.townId, comp.FactionById(r.factionId));
 
         /// <summary>Alive, one of the colony's, and on the captors' list.</summary>
-        private static bool Captive(LivingWorldComponent comp, TakenRecord r) =>
+        private static bool Claimed(LivingWorldComponent comp, TakenRecord r) =>
             r.pawn is { Dead: false, Destroyed: false, Discarded: false } p && p.Faction == Faction.OfPlayer && Listed(comp, r);
+
+        /// <summary>Claimed, and in no other place.</summary>
+        private static bool Captive(LivingWorldComponent comp, TakenRecord r) => Claimed(comp, r) && !Elsewhere(r.pawn);
+
+        /// <summary>On a map or on the way with somebody, so not with the captors: whom they hold is only among the world's pawns, in no place and in nobody's hands.</summary>
+        private static bool Elsewhere(Pawn p) => p.SpawnedOrAnyParentSpawned || p.holdingOwner != null || Aboard(p);
+
+        /// <summary>In the colony's gravship under way, which holds its passengers in no owner. Who is still among the world's pawns is not.</summary>
+        private static bool Aboard(Pawn p) => Find.CurrentGravship?.ContainsPawn(p) == true && !Find.WorldPawns.Contains(p);
+
+        /// <summary>Alive, one of the colony's, and on a map of the colony, in its caravan or aboard its gravship.</summary>
+        private static bool AtHome(Pawn p) => p?.Faction == Faction.OfPlayer && WithColony(p);
+
+        private static bool WithColony(Pawn p) => p is { Dead: false, Destroyed: false, Discarded: false }
+            && (p.MapHeld is { } map ? map.IsPlayerHome || map.ParentFaction == Faction.OfPlayer : p.GetCaravan() is { IsPlayerControlled: true } || Aboard(p));
 
         /// <summary>The town that holds them now. Null when nobody does: home, dead, one of the captors, or the town is gone or has changed hands and what
         /// becomes of them is not decided yet (<see cref="TickCheck"/>).</summary>
@@ -118,6 +134,9 @@ namespace LivingWorld
         /// <summary>Before the game puts the pawn on the list: the raid that carries them off, null when there is nothing to record. Asked first because the quest of a lodger can end in the kidnapping.</summary>
         internal static IncidentContext RaidOf(Pawn pawn, Pawn kidnapper, Faction captor)
         {
+            // Back unseen: the game would refuse to take somebody who is on the same list already, and two peoples would hold who is on another's.
+            if (Hostages.EntryAllowed && pawn != null && (pawn.Faction == Faction.OfPlayer || Of(pawn) != null)
+                && (CanRestore(pawn) ? ListedByOther(pawn, captor?.kidnapped) : PawnUtility.IsKidnappedPawn(pawn))) LetGo(pawn);
             if (!DaysCount || pawn == null || captor == null) return null;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             IncidentContext raid = kidnapper == null ? null : Bridge.ExitingContext(kidnapper);
@@ -157,6 +176,43 @@ namespace LivingWorld
             if (comp.FactionById(r.factionId)?.kidnapped == tracker && !Listed(comp, r)) End(comp, r);
         }
 
+        // ---- Home by another way ----
+
+        /// <summary>Off the list of whoever has them, which ends the record too, and out of the game's own demand.</summary>
+        private static void LetGo(Pawn p)
+        {
+            foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
+                if (f.kidnapped.KidnappedPawnsListForReading.Contains(p)) f.kidnapped.RemoveKidnappedPawn(p);
+            WithdrawDemand(p);
+            LivingWorldComponent.Instance?.lw_removalWaits?.Remove(p.thingIDNumber);
+        }
+
+        /// <summary>Not through us or the game, and nobody told us: the claim ends without a word and unpaid, also when they died there since.
+        /// A former slave can be the colony's prisoner by then, and of their old people. Whoever was found in the fallen town has a rule of their own (<see cref="StillThere"/>).</summary>
+        private static bool CameHome(LivingWorldComponent comp, TakenRecord r)
+        {
+            if (r.found || !AtHome(r.pawn) && !(r.pawn is { IsPrisonerOfColony: true } && WithColony(r.pawn)) && r.pawn is not { Dead: true, Corpse: not null }) return false;
+            End(comp, r);
+            LetGo(r.pawn);
+            return true;
+        }
+
+        /// <summary>Everybody who is home by another way, also those whom only the game's list has. Asked at load too: older saves can hold such claims.</summary>
+        /// <param name="only">The captors who are asked; null for all.</param>
+        internal static void SettleReturns(LivingWorldComponent comp, KidnappedPawnsTracker only = null)
+        {
+            if (!Hostages.EntryAllowed) return;
+            try
+            {
+                foreach (TakenRecord r in comp.lw_taken?.ToArray() ?? Array.Empty<TakenRecord>())
+                    if (only == null || comp.FactionById(r.factionId)?.kidnapped == only) CameHome(comp, r);
+                foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
+                    if ((only == null || f.kidnapped == only) && f.kidnapped.KidnappedPawnsListForReading.Exists(AtHome))
+                        foreach (Pawn p in f.kidnapped.KidnappedPawnsListForReading.FindAll(AtHome)) LetGo(p);
+            }
+            catch (Exception e) { LWLog.ErrorOnce("captives home by another way: " + e, 0x4c570f0a); }
+        }
+
         // ---- The days after ----
 
         internal static void DailyCheck(LivingWorldComponent comp)
@@ -169,6 +225,7 @@ namespace LivingWorld
 
         private static void Step(LivingWorldComponent comp, TakenRecord r)
         {
+            if (CameHome(comp, r)) return;
             if (Captive(comp, r))
             {
                 Settlement holder = Follow(comp, r, out bool blocked);
@@ -180,6 +237,8 @@ namespace LivingWorld
                 if (!StillThere(r)) End(comp, r);
                 return;
             }
+            // On the way with somebody: neither held nor home yet.
+            if (Claimed(comp, r) || Listed(comp, r) && r.pawn is { Dead: false, Destroyed: false, IsPrisonerOfColony: true }) return;
             Settlement town = TownOf(comp, r);
             // Who dies as a captive leaves no body; who came home unseen and died there does.
             if (r.pawn is { Dead: true, Corpse: null } && comp.FactionById(r.factionId) is { } captors)
@@ -264,6 +323,7 @@ namespace LivingWorld
             if (r.pawn.Faction != people) return; // still held: try again tomorrow
             people.kidnapped.KidnappedPawnsListForReading.Remove(r.pawn);
             End(comp, r);
+            FaithSpread.CameHome(r.pawn, town, since: null);
             Figure known = Figures.RegisterFormer(r.pawn, town);
             Figures.AddDeed(known, Record(comp, LWChronicleDefOf.LW_ColonistStayed, r, people, town));
             Find.LetterStack.ReceiveLetter(Words("LW_Taken_StayedLabel", r, town), Words("LW_Taken_Stayed", r, town), LetterDefOf.NegativeEvent, town, people);
@@ -294,9 +354,10 @@ namespace LivingWorld
 
         // ---- The world moves ----
 
-        /// <summary>Soon after a town fell or a peace was made: by then the new masters are friend or foe for good. Costs nothing while nobody is held.</summary>
+        /// <summary>Soon after a town fell or a peace was made: by then the new masters are friend or foe for good. Costs next to nothing while nobody is held.</summary>
         internal static void TickCheck(LivingWorldComponent comp)
         {
+            SettleReturns(comp);
             if (comp.lw_taken == null || !Hostages.EntryAllowed) return;
             foreach (TakenRecord r in comp.lw_taken.ToArray())
                 try
@@ -431,7 +492,7 @@ namespace LivingWorld
         {
             if (!Hostages.EntryAllowed || Of(captive) is not { told: not TakenTold.Nothing, freed: false } r || r.sinceTick != since) return null;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (!Captive(comp, r)) return null;
+            if (accepting && CameHome(comp, r) || !Captive(comp, r)) return null;
             Faction captors = comp.FactionById(r.factionId);
             Settlement town = TownOf(comp, r);
             if (Sickness.Shut(town?.GetComponent<CompSettlementLife>())) return null;
@@ -470,9 +531,7 @@ namespace LivingWorld
                 return OfferResult.Retry;
             }
             End(comp, r);
-            int paid = 0;
-            try { Demands.TakeColonySilverCounted(home, r.price, out paid); }
-            catch (Exception e) { LWLog.ErrorOnce($"collecting the ransom for pawn {captive.thingIDNumber}: {e}", Gen.HashCombineInt(0x4c570f09, captive.thingIDNumber)); }
+            int paid = Demands.TakeColonySilver(home, r.price).Verified;
             if (paid > 0 && comp.StateFor(people) is { } fs) fs.treasury += paid;
             r.price = paid; // the closed record now supplies the amount for both accounts
             Record(comp, paid > 0 ? LWChronicleDefOf.LW_ColonistRansomed : LWChronicleDefOf.LW_ColonistFreed, r, people, town);
@@ -546,27 +605,36 @@ namespace LivingWorld
         private static bool CanRestore(Pawn p) => p is { Dead: false, Destroyed: false, Spawned: false, holdingOwner: null }
             && Find.WorldPawns.Contains(p);
 
-        /// <summary>Takes those with a record out of the captors' list for the length of the roll. Null when there are none.</summary>
-        internal static List<TakenRecord> KeepOffRoll(KidnappedPawnsTracker captors)
+        /// <summary>Takes those with a record out of the captors' list for the length of the roll, and of the colony's people also those without one who are on the way (away):
+        /// the captors do not have them. Null when there are none.</summary>
+        internal static List<(Pawn pawn, TakenRecord record, bool away)> KeepOffRoll(KidnappedPawnsTracker captors)
         {
-            if (LivingWorldComponent.Instance is not { lw_taken: { } records } comp || !DaysCount) return null;
+            if (LivingWorldComponent.Instance is not { } comp || !Hostages.EntryAllowed) return null;
             List<Pawn> captives = captors.KidnappedPawnsListForReading;
-            List<TakenRecord> kept = records.FindAll(r => comp.FactionById(r.factionId)?.kidnapped == captors && captives.Contains(r.pawn)
-                && CanRestore(r.pawn) && !Find.FactionManager.AllFactionsListForReading.Exists(f =>
-                    f.kidnapped != captors && f.kidnapped.KidnappedPawnsListForReading.Contains(r.pawn)));
+            var kept = new List<(Pawn pawn, TakenRecord record, bool away)>();
+            foreach (Pawn p in captives)
+            {
+                if (p == null) continue;
+                TakenRecord r = Of(p);
+                if (Elsewhere(p) ? r != null || p.Faction == Faction.OfPlayer
+                    : r != null && DaysCount && comp.FactionById(r.factionId)?.kidnapped == captors && CanRestore(p) && !ListedByOther(p, captors))
+                    kept.Add((p, r, Elsewhere(p)));
+            }
             if (kept.Count == 0) return null;
-            captives.RemoveAll(p => kept.Exists(r => r.pawn == p));
+            captives.RemoveAll(p => kept.Exists(k => k.pawn == p));
             return kept;
         }
 
-        /// <summary>Not who came home or died meanwhile: other mods can act during the roll.</summary>
-        internal static void PutBack(KidnappedPawnsTracker captors, List<TakenRecord> kept)
+        private static bool ListedByOther(Pawn p, KidnappedPawnsTracker captors) => Find.FactionManager.AllFactionsListForReading.Exists(f =>
+            f.kidnapped != captors && f.kidnapped.KidnappedPawnsListForReading.Contains(p));
+
+        /// <summary>Not who came home, boarded or died meanwhile: other mods can act during the roll. Who was on the way already is claimed as before.</summary>
+        internal static void PutBack(KidnappedPawnsTracker captors, List<(Pawn pawn, TakenRecord record, bool away)> kept)
         {
-            foreach (TakenRecord r in kept)
+            foreach ((Pawn p, TakenRecord r, bool away) in kept)
             {
-                Pawn p = r.pawn;
-                if (Of(p) != r || LivingWorldComponent.Instance.FactionById(r.factionId)?.kidnapped != captors) continue;
-                if (CanRestore(p) && !PawnUtility.IsKidnappedPawn(p))
+                if (Of(p) != r || r != null && LivingWorldComponent.Instance.FactionById(r.factionId)?.kidnapped != captors) continue;
+                if ((CanRestore(p) || away && p is { Dead: false, Destroyed: false } && !AtHome(p)) && !PawnUtility.IsKidnappedPawn(p))
                     captors.KidnappedPawnsListForReading.Add(p);
             }
         }
@@ -625,10 +693,66 @@ namespace LivingWorld
             return names.Count == 0 ? null : "LW_Taken_Town".Translate(names.ToCommaList(useAnd: true)).Resolve();
         }
 
-        /// <summary>The save goes on without the mod: they are on the game's own list, and only the record goes.</summary>
-        internal static void Notify_PreparedForRemoval(LivingWorldComponent comp)
+        // The game still counts them as kidnapped: whoever is on the way, with a record or without, and whoever is free but still held. Only this mod takes them off the
+        // captors' list, and only while the simulation may act: else waiting would never end.
+        private static List<Pawn> Returning(LivingWorldComponent comp)
         {
+            if (!Hostages.EntryAllowed) return new List<Pawn>();
+            return Find.FactionManager.AllFactionsListForReading.SelectMany(f => f.kidnapped.KidnappedPawnsListForReading)
+                .Where(p => p is { Dead: false, Destroyed: false, Discarded: false } && Elsewhere(p) && (p.Faction == Faction.OfPlayer || Of(p) != null))
+                .Concat((comp.lw_taken ?? new List<TakenRecord>()).Where(r => r is { freed: true } && Claimed(comp, r)).Select(r => r.pawn))
+                .Distinct().ToList();
+        }
+
+        /// <summary>So long a preparation waits for each of them, counted from the first one that was refused.</summary>
+        internal const int RemovalWaitTicks = 3 * GenDate.TicksPerDay;
+
+        /// <summary>Whom the preparation still waits for, and how long at most; null when it can go on.</summary>
+        /// <param name="notHome">Those it no longer waits for: the time is up, or whoever held them is gone. Whoever of them is seen on the way leaves the captors' list with the preparation (<see cref="Notify_PreparedForRemoval"/>).</param>
+        internal static Pawn PendingReturn(LivingWorldComponent comp, out int ticksLeft, out List<Pawn> notHome)
+        {
+            ticksLeft = 0;
+            notHome = new List<Pawn>();
+            List<Pawn> returning = Returning(comp);
+            if (returning.Count == 0) return null;
+            int now = Find.TickManager.TicksGame;
+            Dictionary<int, int> waits = comp.lw_removalWaits ??= new Dictionary<int, int>();
+            Pawn waiting = null;
+            foreach (Pawn p in returning)
+            {
+                if (!waits.TryGetValue(p.thingIDNumber, out int since)) waits[p.thingIDNumber] = since = now;
+                int left = since + RemovalWaitTicks - now;
+                if (left <= 0 || HolderGone(p)) notHome.Add(p);
+                else if (left > ticksLeft) (waiting, ticksLeft) = (p, left);
+            }
+            return waiting;
+        }
+
+        /// <summary>In somebody's hands that are neither on a map nor in the world any more: nothing brings them home.</summary>
+        private static bool HolderGone(Pawn p) => p.holdingOwner != null && !p.SpawnedOrAnyParentSpawned && !Aboard(p) && Carrier(p) == null;
+
+        /// <summary>What carries them over the world; null when nothing does.</summary>
+        private static WorldObject Carrier(Pawn p)
+        {
+            for (IThingHolder h = p.ParentHolder; h != null; h = h.ParentHolder)
+                if (h is WorldObject { Spawned: true } carrier) return carrier;
+            return null;
+        }
+
+        /// <summary>Certainly not with the captors: on a map, aboard the colony's gravship, or in a caravan, pod or shuttle over the world.</summary>
+        private static bool SeenOnTheWay(Pawn p) => p.SpawnedOrAnyParentSpawned || Aboard(p) || Carrier(p) is Caravan or TravellingTransporters or { Faction.IsPlayer: true };
+
+        /// <summary>The save goes on without the mod. Whom the captors hold is on the game's own list, and only the record goes. Whoever it no longer waited for and is on the way
+        /// leaves that list too: nobody would take them off it later, and the game could ask silver for them or give them to the captors at home.</summary>
+        /// <returns>Those of <paramref name="notHome"/> whom the game still counts as kidnapped.</returns>
+        internal static List<Pawn> Notify_PreparedForRemoval(LivingWorldComponent comp, List<Pawn> notHome)
+        {
+            foreach (Pawn p in notHome.Where(SeenOnTheWay))
+                try { LetGo(p); }
+                catch (Exception e) { LWLog.ErrorOnce($"pawn {p.thingIDNumber}, on the way home, could not be taken off the captors' list: {e}", Gen.HashCombineInt(0x4c570f0b, p.thingIDNumber)); }
             if (comp != null) comp.lw_taken = null;
+            if (comp != null) comp.lw_removalWaits = null;
+            return notHome.FindAll(PawnUtility.IsKidnappedPawn);
         }
     }
 
@@ -707,20 +831,21 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>The game rolls in silence whether a captive joins the captors. Those with a record have a day of their own for that.</summary>
+    /// <summary>The game rolls in silence whether a captive joins the captors. Those with a record have a day of their own for that, and nobody joins them on the way home.</summary>
     [HarmonyPatch(typeof(KidnappedPawnsTracker), nameof(KidnappedPawnsTracker.KidnappedPawnsTrackerTick))]
     public static class Patch_KidnappedPawnsTracker_KidnappedPawnsTrackerTick_Taken
     {
-        public static void Prefix(KidnappedPawnsTracker __instance, out List<TakenRecord> __state)
+        public static void Prefix(KidnappedPawnsTracker __instance, out List<(Pawn pawn, TakenRecord record, bool away)> __state)
         {
             __state = null;
             if (HookGuard.Asked(typeof(Patch_KidnappedPawnsTracker_KidnappedPawnsTrackerTick_Taken)) || Find.TickManager.TicksGame % Taken.RollInterval != 0) return;
+            if (LivingWorldComponent.Instance is { } comp) Taken.SettleReturns(comp, __instance); // else the game rolls for who is home
             try { if (HookGuard.CaptiveRoll.HasFinalizer) __state = Taken.KeepOffRoll(__instance); }
             catch (Exception e) { LWLog.ErrorOnce("captives kept off the roll: " + e, 0x4c570f05); }
         }
 
         /// <summary>Also when the roll threw: nobody may be missing from the list after it.</summary>
-        public static void Finalizer(KidnappedPawnsTracker __instance, List<TakenRecord> __state)
+        public static void Finalizer(KidnappedPawnsTracker __instance, List<(Pawn pawn, TakenRecord record, bool away)> __state)
         {
             HookGuard.RollFinished();
             if (__state != null) Taken.PutBack(__instance, __state);
@@ -739,6 +864,8 @@ namespace LivingWorld
 
         public static void Postfix(Pawn pawn, Faction ___faction, IncidentContext __state)
         {
+            try { Wards.Notify_Kidnapped(pawn, ___faction); }
+            catch (Exception e) { LWLog.ErrorOnce("guest heir carried off: " + e, 0x4c570e09); }
             try { Taken.Notify_Kidnapped(pawn, ___faction, __state); }
             catch (Exception e) { LWLog.ErrorOnce("colonist held: " + e, 0x4c570f03); }
         }

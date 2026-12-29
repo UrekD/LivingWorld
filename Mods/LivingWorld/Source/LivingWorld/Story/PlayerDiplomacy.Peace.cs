@@ -21,7 +21,7 @@ namespace LivingWorld
             return cap;
         }
 
-        public static int SuggestedGift() => SuggestedGift(Neighbourhood.Home);
+        public static int SuggestedGift() => SuggestedGift(DeskHome());
 
         internal static int SuggestedGift(Map home)
         {
@@ -33,7 +33,7 @@ namespace LivingWorld
         {
             FactionState fs = LivingWorldComponent.Instance.StateFor(f);
             if (fs == null || !f.HostileTo(Faction.OfPlayer) || PeaceCapped(f)) return 0f;
-            Map home = Neighbourhood.Home;
+            Map home = DeskHome();
             return PeaceChance(fs, home, gift, gift > 0 ? SuggestedGift(home) : 0);
         }
 

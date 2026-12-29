@@ -60,7 +60,7 @@ namespace LivingWorld.Testing
 
                     string keeper = WITab_LocalTraces.RoadSupport(ledger, edge, edge.WrittenDef);
                     if (!(named ? keeper.Contains(town) : keeper.Contains((string)"LW_Traces_RoadPlayer".Translate()))) continue;
-                    string expected = "LW_Traces_RoadLink".Translate(edge.WrittenDef.LabelCap, neighbor, keeper);
+                    string expected = WITab_LocalTraces.RoadLinkRow(selection, neighbor, edge.WrittenDef, keeper);
                     CameraJumper.TryJump(tile);
                     Find.WorldCameraDriver.ResetAltitude();
                     nextFrame = () =>

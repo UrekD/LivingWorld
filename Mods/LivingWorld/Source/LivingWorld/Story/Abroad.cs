@@ -323,9 +323,10 @@ namespace LivingWorld
             if (p.lw_abroadSince < 0)
             {
                 // First arrival: the town may have changed while they walked.
-                if (town == null || guest == null || Sickness.Shut(town.GetComponent<CompSettlementLife>()))
+                bool shut = Sickness.Shut(town?.GetComponent<CompSettlementLife>());
+                if (town == null || guest == null || shut)
                 {
-                    if (guest != null) MessageLines.Send("LW_Abroad_TurnedBack".Translate(guest.Named("PAWN"), TownLabel(p, guest).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+                    if (guest != null) MessageLines.Send((shut ? "LW_Abroad_GatesShut" : "LW_Abroad_TurnedBack").Translate(guest.Named("PAWN"), TownLabel(p, guest).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
                     p.TurnBack();
                     return;
                 }
@@ -350,6 +351,19 @@ namespace LivingWorld
             if (m == EnvoyMission.PlayerTeach) FinishTeach(p, guest, town);
             else FinishLearn(p, guest, town, StayTicks(m) / (float)GenDate.TicksPerDay, full: true);
             p.TurnBack();
+        }
+
+        /// <summary>The town shut its gates with colonists of ours inside: who cannot leave, and for how long (null: nobody is there).</summary>
+        internal static string HeldAt(Settlement town, int days)
+        {
+            string text = null;
+            foreach (WorldParty p in WorldParty.All)
+            {
+                if (p.Destroyed || p.phase != PartyPhase.Outbound || p.lw_abroadSince < 0 || p.Destination != town || !Is(p) || Guest(p) is not Pawn guest) continue;
+                string line = "LW_Abroad_Held".Translate(guest.Named("PAWN"), town.Label.Named("TOWN"), CountLabel.Days(days).Named("DAYS")).Resolve();
+                text = text == null ? line : text + " " + line;
+            }
+            return text;
         }
 
         /// <summary>The stay ends early (the town is gone or turned on the colony): a student keeps the days studied,
@@ -822,7 +836,8 @@ namespace LivingWorld
             else
             {
                 key = m == EnvoyMission.PlayerTeach ? "LW_Matter_AbroadTeach" : m == EnvoyMission.PlayerLearn ? "LW_Matter_AbroadLearn" : "LW_Matter_AbroadGuard";
-                back = Mathf.Max(0, p.lw_abroadUntil - now) + p.TicksToArrive();
+                // Nobody leaves a town behind shut gates, not even at the end of the stay.
+                back = Mathf.Max(0, p.lw_abroadUntil - now, Sickness.OpensIn((p.Destination as Settlement)?.GetComponent<CompSettlementLife>())) + p.TicksToArrive();
             }
             due = "LW_Matter_AbroadDue".Translate(back.ToStringTicksToPeriod(allowSeconds: false)).Resolve();
             dueTick = now + back;

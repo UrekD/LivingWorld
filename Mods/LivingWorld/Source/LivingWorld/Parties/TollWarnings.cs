@@ -71,10 +71,10 @@ namespace LivingWorld
 
         // ---- The camp's own lines --------------------------------------------------------------------------------
 
-        /// <summary>Whom the camp stops, and what it would ask of the caravan that is being packed or was selected last. Null when it takes no toll.</summary>
+        /// <summary>Whom the camp stops, and what it would ask of the caravan that is being packed or was selected last; in the colony's first days, when that begins. Null when it takes no toll.</summary>
         internal static string Line(WorldParty band)
         {
-            if (!Tolls.Asks(band)) return null;
+            if (!Tolls.Asks(band)) return Tolls.WouldAsk(band) ? Later() : null;
             int strength = Camps.Approx(band.strength);
             string text = Stops(strength);
             Travellers who = Concerned(band);
@@ -96,6 +96,12 @@ namespace LivingWorld
                 drawnUntil = now + 0.5f;
             }
             return drawn.text;
+        }
+
+        private static string Later()
+        {
+            float left = Neighbourhood.FirstDays - (float)Find.TickManager.TicksGame / GenDate.TicksPerDay;
+            return "LW_Toll_Later".Translate(CountLabel.Days(Mathf.CeilToInt(left)).Named("DAYS")).Resolve();
         }
 
         private static string Stops(int strength)

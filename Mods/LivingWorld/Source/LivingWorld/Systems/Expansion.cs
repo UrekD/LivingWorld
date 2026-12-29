@@ -21,10 +21,9 @@ namespace LivingWorld
             // Frontier off-resolution comes before the expansion gate: an off world must drop its rows even
             // while expansion is off, or re-enabling frontier would revive a pre-OFF report. A never-enabled
             // world has a null list and stays outside the frontier code.
-            if (!LivingWorldMod.Settings.frontierExpeditions && comp.lw_frontierExpeditions != null) Frontier.ResolveOutstanding(comp);
-            if (!LivingWorldMod.Settings.allowExpansion) return;
-            // Frontier expeditions: the setting gate — the daily pass below is the feature's entry when on.
-            if (LivingWorldMod.Settings.frontierExpeditions) Frontier.StepColumns(comp);
+            bool expand = LivingWorldMod.Settings.allowExpansion;
+            if (comp.lw_frontierExpeditions != null) Frontier.StepColumns(comp, expand);
+            if (!expand) return;
             foreach (FactionState fs in comp.factionStates)
             {
                 Faction f = fs.faction;
@@ -63,7 +62,7 @@ namespace LivingWorld
             // Frontier expeditions: the feature's own ordered pass (loadID order, fresh eligibility checks),
             // after the ordinary loop — a failed ordinary roll or search never skips a faction's frontier attempt.
             // Off -> never reached, zero draws.
-            if (LivingWorldMod.Settings.frontierExpeditions) Frontier.DailyPass(comp, pace);
+            if (Frontier.Enabled) Frontier.DailyPass(comp, pace);
         }
 
         /// <summary>How many towns a faction may found up to: the world's starting faction size, scaled by its temperament.</summary>
@@ -236,7 +235,7 @@ namespace LivingWorld
 
         // partyOnSite: an arriving settler party stands on the site; its presence must not block its own founding
         // (Frontier.TileValidForFounding). Callers without a party on the site keep the vanilla check.
-        internal static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people, string originName, bool partyOnSite)
+        internal static Settlement Settle(LivingWorldComponent comp, Faction f, Settlement origin, PlanetTile site, float people, string originName, bool partyOnSite, bool frontier = false)
         {
             // Land can change hands while settlers walk: check again on arrival, before the ruin is touched.
             if (!site.Valid || !Territory.CanFound(f, site) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(site))
@@ -259,11 +258,14 @@ namespace LivingWorld
             }
             Settlement s = SettlementOps.Found(f, site, people);
             StatSettled++;
+            if (!SimClock.InHistory) Testing.FrontierYears.Current?.Founded(s, frontier);
             Faiths.Notify_Founded(s.GetComponent<CompSettlementLife>(), origin?.GetComponent<CompSettlementLife>());
             Peoples.Notify_Founded(s.GetComponent<CompSettlementLife>(), origin?.GetComponent<CompSettlementLife>());
             Rulers.Notify_Founded(comp, f);
             ChronicleEventDef def = ruin != null ? LWChronicleDefOf.LW_RuinResettled : LWChronicleDefOf.LW_SettlementFounded;
-            comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), s.Label.Named("SETTLEMENT"), (origin?.Label ?? originName ?? "?").Named("ORIGIN")).Resolve(), f, wo: s);
+            string story = def.text.Formatted(f.Name.Named("FACTION"), s.Label.Named("SETTLEMENT"), (origin?.Label ?? originName ?? "?").Named("ORIGIN")).Resolve();
+            if (frontier) story = "LW_FrontierNews".Translate().Resolve() + ". " + story;
+            comp.chronicle.Record(def, story, f, wo: s);
             return s;
         }
     }
@@ -278,9 +280,10 @@ namespace LivingWorld
         public override bool ArrivedAtDestination(WorldParty p)
         {
             if (p.mission == Frontier.ScoutMission) return Frontier.OnScoutArrived(p);
+            if (p.mission == Frontier.ColumnMission && Frontier.LostOnArrival(p)) return true;
             if (p.Faction == null || p.Faction.defeated) return true;
             if (p.mission == Frontier.ColumnMission && !Frontier.OnColumnArrival(p)) return false; // off, corrupt or unverified: turned back, no founding
-            Settlement s = Expansion.Settle(LivingWorldComponent.Instance, p.Faction, p.OwnedOrigin, p.Tile, p.population, p.originName ?? p.Origin?.Label, true);
+            Settlement s = Expansion.Settle(LivingWorldComponent.Instance, p.Faction, p.OwnedOrigin, p.Tile, p.population, p.originName ?? p.Origin?.Label, true, p.mission == Frontier.ColumnMission);
             if (s != null)
             {
                 if (p.mission == Frontier.ColumnMission) Frontier.OnColumnSettled(p);

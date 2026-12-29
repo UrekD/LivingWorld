@@ -564,10 +564,10 @@ namespace LivingWorld.Testing
                 List<string> fromB = RoadHistory.Lines(st, b.Settlement, ticks).ToList();
                 Expect(bad, "L1", fromB.Count == 2, $"Lines from B returned {fromB.Count} rows, expected 2");
 
-                // An arrival-only row (zero units, which NormalizeHistory keeps) reads "0 stock units", never "0.0000 stock units".
+                // An arrival-only row (zero units, which NormalizeHistory keeps) reads "0 units of goods", never "0.0000 units of goods".
                 SetRows(st, new List<RoadDay> { new RoadDay { pair = pairAB, day = today, units = 0, arrivals = 1 } });
                 lines = RoadHistory.Lines(st, a.Settlement, ticks).ToList();
-                Expect(bad, "L1b", lines.Count == 1 && lines[0].Contains("— 0 stock units") && !lines[0].Contains("0.0000"),
+                Expect(bad, "L1b", lines.Count == 1 && lines[0].Contains("— 0 units of goods") && !lines[0].Contains("0.0000"),
                     $"the arrival-only row does not read plain zero: [{string.Join(" | ", lines)}]");
 
                 SetRows(st, new List<RoadDay>

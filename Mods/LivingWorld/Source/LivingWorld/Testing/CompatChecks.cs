@@ -136,6 +136,12 @@ namespace LivingWorld.Testing
                     silver.stackCount = 400;
                     GenPlace.TryPlaceThing(silver, map.Center, map, ThingPlaceMode.Near);
                     int had = Demands.ColonySilver(map);
+                    float treasury = comp.StateFor(enemy).treasury;
+                    var interrupted = Demands.ForceTribute(enemy, near, 300).Choices.First();
+                    DiplomacyChecks.BlockSilverSplit(() => interrupted.action());
+                    interrupted.action();
+                    if (comp.TributeTruce(enemy) || comp.StateFor(enemy).treasury != treasury || Demands.ColonySilver(map) != had)
+                        problems.Add("interrupted tribute was credited or collected again");
                     ChoiceLetter_TributeDemand paid = Demands.ForceTribute(enemy, near, 300);
                     DiaOption pay = paid.Choices.ToList()[0];
                     if (pay.disabled) problems.Add("tribute: pay disabled with " + had + " silver on the map");

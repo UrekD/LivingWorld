@@ -78,6 +78,8 @@ namespace LivingWorld
                 q.refusal = Say("LW_Offer_CannotTalk", name);
                 return q;
             }
+            q.refusal = GreyOutbreak.BanReason(life, thing, TradeAction.PlayerSells);
+            if (!q.Ok) return q;
             NamedArgument home = life.Settlement.Label.Named("HOME");
             // The targets are rebuilt at the first tick after a load: until then every good reads as scarce as any other.
             if (life.consumptionPerCapita == null)

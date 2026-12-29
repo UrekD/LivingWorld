@@ -32,7 +32,7 @@ namespace LivingWorld
             // A camped band storms only from Sieges.Step; anything else that arrives it (the dev gizmo) does nothing.
             if (p.Besieging) return false;
             // Against another faction's settlement.
-            if (p.Destination is not Settlement ts || !ts.Spawned || p.Faction == null || Sickness.Shut(ts.GetComponent<CompSettlementLife>()))
+            if (p.Destination is not Settlement ts || !ts.Spawned || p.Faction == null)
             {
                 CallOff(p, "LW_Hire_Why_TargetGone");
                 return false;
@@ -47,6 +47,11 @@ namespace LivingWorld
             }
             bool hired = hire != null && hire.phase == HirePhase.Marching;
             CompSettlementLife life = ts.GetComponent<CompSettlementLife>();
+            if (!hired && Sickness.Shut(life))
+            {
+                CallOff(p);
+                return false;
+            }
             if (!hired && ts.Faction == p.Faction)
             {
                 // Taken by friends meanwhile: reinforce it.

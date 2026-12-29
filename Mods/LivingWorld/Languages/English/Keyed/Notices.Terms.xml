@@ -5,7 +5,7 @@
   <LW_Notices_AidTown>{TOWN} ({FACTION}) asks for help.</LW_Notices_AidTown>
   <LW_Notices_AidFamine>The town is starving.</LW_Notices_AidFamine>
   <LW_Notices_AidSellEstimate>When this letter was sent, the town paid about ×{0} the usual price.</LW_Notices_AidSellEstimate>
-  <LW_Order_TermsBlock>Order: {ORDER}\nPays: {PAYS}\nDue: {DUE}\nFill: {FILL}\nIf not: {IFNOT}</LW_Order_TermsBlock>
+  <LW_Order_TermsBlock>Order: {ORDER}\nPayment: {PAYS}\nDue: {DUE}\nFill: {FILL}\nIf not: {IFNOT}</LW_Order_TermsBlock>
   <LW_Order_CommissionOfferStory>{PAWN_nameFull} of {HOME} has an order for you.</LW_Order_CommissionOfferStory>
   <LW_Order_CommissionDeliveryStory>{PAWN_nameFull} has come to collect the goods you promised.</LW_Order_CommissionDeliveryStory>
   <LW_Order_PurchaseDeliveryStory>{NAME} has brought the goods you ordered.</LW_Order_PurchaseDeliveryStory>
@@ -19,10 +19,10 @@
   <LW_Order_TermsPurchasePlacePays>{HOME} sets the goods aside now. You pay {SILVER}. Have the full sum ready at the colony the merchant visits.</LW_Order_TermsPurchasePlacePays>
   <LW_Order_TermsPurchaseDeliveryPays>You pay {SILVER}.</LW_Order_TermsPurchaseDeliveryPays>
   <LW_Order_TermsAidPays>The town's price for each sale.</LW_Order_TermsAidPays>
-  <LW_Order_TermsCommissionOfferDue>Accept within {WINDOW}. Due {DAYS} days after that: if the merchant comes from then on and the goods are not ready, the order is off. If nobody comes, it lapses {LAPSE} days later.</LW_Order_TermsCommissionOfferDue>
+  <LW_Order_TermsCommissionOfferDue>{DAYS} days after you accept, and you must accept within {WINDOW}. If the merchant comes from then on and the goods are not ready, the order is off. If nobody comes, it lapses {LAPSE} days later.</LW_Order_TermsCommissionOfferDue>
   <LW_Order_TermsGoodsOfferDue>In {DAYS} days. If the merchant comes from then on and the goods are not ready, the order is off. If nobody comes, it lapses {LAPSE} days later.</LW_Order_TermsGoodsOfferDue>
-  <LW_Order_TermsCommissionDueBefore>Due in {TIME}.</LW_Order_TermsCommissionDueBefore>
-  <LW_Order_TermsCommissionOverdue>Due now; it lapses in {TIME}.</LW_Order_TermsCommissionOverdue>
+  <LW_Order_TermsCommissionDueBefore>In {TIME}.</LW_Order_TermsCommissionDueBefore>
+  <LW_Order_TermsCommissionOverdue>Now; it lapses in {TIME}.</LW_Order_TermsCommissionOverdue>
   <LW_Order_TermsCommissionLapsePassed>Overdue.</LW_Order_TermsCommissionLapsePassed>
   <LW_Order_TermsPurchasePlaceDue>Lasts up to {DAYS} days.</LW_Order_TermsPurchasePlaceDue>
   <LW_Order_TermsPurchaseDue>Lapses in {TIME}.</LW_Order_TermsPurchaseDue>
@@ -30,11 +30,11 @@
   <LW_Order_TermsAidDue>By {DATE}.</LW_Order_TermsAidDue>
   <LW_Order_TermsCommissionOfferFill>{ROUTES}. {REQUIREMENTS} You can set the goods aside.</LW_Order_TermsCommissionOfferFill>
   <LW_Order_TermsGoodsOfferFill>Not on this visit. Sell them {ROUTES}. For collection, keep the full order in one colony. {REQUIREMENTS} While the order is open, {NAME} asks you for no other goods for {HOME}.</LW_Order_TermsGoodsOfferFill>
-  <LW_Order_TermsCommissionDeliveryFill>Hand the goods over now to {NAME}, forbidden ones too.</LW_Order_TermsCommissionDeliveryFill>
+  <LW_Order_TermsCommissionDeliveryFill>{NAME} takes the cheapest suitable goods first, forbidden ones last.</LW_Order_TermsCommissionDeliveryFill>
   <LW_Order_TermsHandoverFill>By caravan at {HOME}.</LW_Order_TermsHandoverFill>
   <LW_Order_TermsPurchasePlaceFill>{NAME} brings them on a later visit; nobody can say when.</LW_Order_TermsPurchasePlaceFill>
   <LW_Order_TermsPurchaseDeliveryFill>Pay now and take the goods on this visit.</LW_Order_TermsPurchaseDeliveryFill>
-  <LW_Order_TermsAidFill>Any part counts; sales to the town or its traders count at market value. Gifts count only when they earn goodwill. {FACTION} will think better of you (goodwill about +{GOODWILL}) when filled.</LW_Order_TermsAidFill>
+  <LW_Order_TermsAidFill>Sales to the town or its traders count at market value. Buying the same kind of goods from them reduces your progress. Gifts count only when they earn goodwill. {FACTION} will think better of you (goodwill about +{GOODWILL}) when filled.</LW_Order_TermsAidFill>
   <LW_Order_TermsAidFillOff>Nothing counts while {SETTING} is off.</LW_Order_TermsAidFillOff>
   <LW_Order_TermsCommissionOfferIfNot>Rejecting costs nothing. If you accept, {HOME} thinks less of you when the goods are not ready in time or you send the merchant away.</LW_Order_TermsCommissionOfferIfNot>
   <LW_Order_TermsGoodsOfferIfNot>Going back costs nothing. Once agreed, {HOME} thinks less of you if you send {NAME} away or do not have the goods in time.</LW_Order_TermsGoodsOfferIfNot>

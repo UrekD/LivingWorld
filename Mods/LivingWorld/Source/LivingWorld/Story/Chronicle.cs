@@ -49,7 +49,9 @@ namespace LivingWorld
 
         public string DateString => DateStringAt(ticksAbs);
 
-        internal string DateStringAt(int tick)
+        internal string DateStringAt(int tick) => DateStringAt(tick, tile);
+
+        internal static string DateStringAt(int tick, PlanetTile tile)
         {
             Vector2 ll = Territory.LayerOf(tile) != null ? Find.WorldGrid.LongLatOf(tile) : Vector2.zero;
             return GenDate.DateFullStringAt(tick, ll);
@@ -124,6 +126,10 @@ namespace LivingWorld
             || entries?.Exists(e => e != null && (e.id >= next || e.causeId >= next || e.figures?.Exists(id => id >= next) == true)) == true
             || pendingDigest?.Exists(id => id >= next) == true || followCandidates?.Exists(id => id >= next) == true;
 
+        // Keep the entry so a shift to the landing clock also moves its date.
+        private ChronicleEntry lastSilent;
+        internal bool RecentSilent(int now) => lastSilent != null && (long)now - lastSilent.ticksAbs < 30 * GenDate.TicksPerDay;
+
         private readonly Dictionary<int, ChronicleEntry> latestPlague = new();
         private List<ChronicleEntry> plagueEntries;
         private int plagueCount, plagueRevision;
@@ -184,6 +190,7 @@ namespace LivingWorld
                 return null;
             }
             bool history = SimClock.InHistory;
+            Testing.NestedTags.Look("Chronicle entry", text);
             var e = new ChronicleEntry
             {
                 ticksAbs = ticksAbs ?? SimClock.TicksAbs,
@@ -206,6 +213,7 @@ namespace LivingWorld
             }
             e.id = owner.NextId();
             entries.Add(e);
+            if (e.defName == "LW_TownSilent") lastSilent = e;
             Revision++;
             RenownRecorded(e);
             if (history) WorldHistory.ReplayRecord(e);
@@ -355,7 +363,7 @@ namespace LivingWorld
             int hidden = news.Count;
             var visiblePlunders = new List<ChronicleEntry>();
             List<int> incidentKeys = null;
-            var sb = new StringBuilder("LW_DigestIntro".Translate().Resolve());
+            var sb = new StringBuilder((Neighbourhood.HasRadio ? "LW_DigestIntroRadio" : "LW_DigestIntro").Translate().Resolve());
             for (int i = 0; i < rows.Count && i < max; i++)
             {
                 var (latest, plunders) = rows[i];
@@ -548,6 +556,7 @@ namespace LivingWorld
 
         private void Recount()
         {
+            lastSilent = entries.FindLast(e => e.defName == "LW_TownSilent");
             minorCount = 0;
             MajorCount = 0;
             foreach (ChronicleEntry e in entries)
@@ -665,6 +674,7 @@ namespace LivingWorld
         {
             entries.Clear(); // in place: pages and layers hold this list
             entries.AddRange(s.entries);
+            lastSilent = entries.FindLast(e => e.defName == "LW_TownSilent");
             pendingDigest.Clear();
             pendingDigest.AddRange(s.pending);
             followCandidates.Clear();

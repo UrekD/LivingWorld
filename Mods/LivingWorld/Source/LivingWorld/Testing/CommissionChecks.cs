@@ -269,8 +269,12 @@ namespace LivingWorld.Testing
             Figure dying = NewMerchant(fs.faction, home);
             if (Take(dying, fs, home, map, "death") > 0)
             {
+                string off = "LW_Commission_MerchantGone".Translate(dying.name.Named("NAME"), dying.commissionCount.Named("COUNT"),
+                    Commissions.Goods(dying.commissionDef, dying.commissionCount)).Resolve().StripTags();
+                using var scope = new MessageScope();
                 dying.pawn.Kill(null);
                 Expect(dying.commissionDef == null && fs.treasury == Rich, $"the merchant's death left the treasury at {fs.treasury} of {Rich}");
+                Expect(scope.Seen.Count(m => m.text.StripTags() == off) == 1, $"the merchant's death was told as {Describe(scope.Seen)}, expected once '{off}'");
             }
 
             // 7. The faction falls: the silver goes back (the state stays).
@@ -556,6 +560,49 @@ namespace LivingWorld.Testing
             return l;
         }
 
+        private static void CheckRifles(Map map, Caravan caravan)
+        {
+            ThingDef rifle = DefDatabase<ThingDef>.GetNamed("Gun_BoltActionRifle");
+            int before = Commissions.CountOn(map, rifle);
+            var guns = new List<Thing>();
+            Thing Place(QualityCategory quality = QualityCategory.Normal)
+            {
+                Thing gun = MakeGood(rifle, 1, quality);
+                guns.Add(gun);
+                if (!PlaceGoods(gun, map)) throw new InvalidOperationException("H5e: no room for a rifle");
+                gun.SetForbidden(false, warnOnFail: false); // PlaceGoods sets them aside
+                return gun;
+            }
+            try
+            {
+                Thing best = Place(QualityCategory.Excellent);
+                Thing damaged = Place();
+                damaged.HitPoints = Mathf.CeilToInt(0.9f * damaged.MaxHitPoints) - 1;
+                Thing bound = Place();
+                bound.TryGetComp<CompBiocodable>().CodeFor(caravan.PawnsListForReading[0]);
+                Thing kept = Place();
+                kept.SetForbidden(true, warnOnFail: false);
+                Thing cheap = Place();
+                cheap.HitPoints = Mathf.CeilToInt(0.9f * cheap.MaxHitPoints);
+                Expect(Commissions.CountOn(map, rifle) == before + 3, "H5e: map preview counted damaged or bound rifles, or not the forbidden one");
+                Expect(Handover.CheapestFirst(guns).SequenceEqual(new[] { cheap, best, kept }), "H5e: a forbidden rifle goes before one that is free, or the best before the cheapest");
+                foreach (Thing gun in guns.Where(g => g != kept))
+                {
+                    gun.DeSpawn();
+                    CaravanInventoryUtility.GiveThing(caravan, gun);
+                }
+                Expect(Handover.Count(caravan, rifle) == 2 && !Handover.Has(caravan, rifle, 3)
+                    && Handover.Count(caravan, rifle, tradeRequest: true) == 4, "H5e: wrong commission or vanilla preview");
+                Handover.Take(caravan, rifle, 1);
+                Expect(cheap.Destroyed && !best.Destroyed && !bound.Destroyed && !damaged.Destroyed && kept.Spawned
+                    && Handover.Count(caravan, rifle) == 1, "H5e: did not take just the cheapest eligible rifle");
+            }
+            finally
+            {
+                foreach (Thing gun in guns) if (!gun.Destroyed) gun.Destroy();
+            }
+        }
+
         private static void HandoverCases(LivingWorldComponent comp, Map map, List<FactionState> factions)
         {
             if (factions.Count == 0)
@@ -641,6 +688,18 @@ namespace LivingWorld.Testing
                     float treasury = t.fs.treasury, stock = t.life.Stock(Commodities.Of(Parka)), recent = t.life.recentTrade;
                     int silver = CaravanSilver(c2), delivered = Commissions.StatDelivered, atTown = Commissions.StatDeliveredAtTown, entries = Delivered(comp, "LW_CommissionDelivered");
                     float units = Handover.Units(Parka, 2, out CommodityDef apparel);
+                    var health = (t.life.sickKind, t.life.sickSince);
+                    try
+                    {
+                        (t.life.sickKind, t.life.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+                        Expect(!Commissions.TownHandoverOpen(h2, Parka, out _, out _) && Commissions.TownHandoverOpen(h2, ThingDefOf.MealSimple, out _, out _)
+                            && OpenMatters.RouteFor(h2, t.town) != OpenMatters.Collection.Town && CommandFor(t.life, c2, h2)?.Disabled == true,
+                            "H2: the shut gate should accept meals but refuse parkas");
+                        Expect(!Commissions.DeliverAtTown(h2.id, orderId, c2, t.town) && Handover.Count(c2, Parka) == 3
+                            && CaravanSilver(c2) == silver && h2.commissionPrice == silverPrice && t.fs.treasury == treasury,
+                            "H2: a refused handover changed the goods or payment");
+                    }
+                    finally { (t.life.sickKind, t.life.sickSince) = health; }
                     bool ok = Commissions.DeliverAtTown(h2.id, orderId, c2, t.town);
                     Expect(ok, "H2: DeliverAtTown refused an order with the goods in the caravan");
                     Expect(Handover.Count(c2, Parka) == 1, $"H2: {3 - Handover.Count(c2, Parka)} parkas were taken of 2");
@@ -753,7 +812,7 @@ namespace LivingWorld.Testing
                     try
                     {
                         t.town.SetFaction(other);
-                        string why = "LW_Handover_NotTheirs".Translate(t.town.Label.Named("HOME"), owner.Name.Named("FACTION"), h4.name.Named("NAME")).Resolve();
+                        string why = "LW_Handover_NotTheirs".Translate(t.town.Label.Named("HOME"), owner.Name.Named("FACTION")).Resolve();
                         var disabled = CommandFor(t.life, c4, h4);
                         Expect(disabled is { Disabled: true } && disabled.disabledReason == why, "H4: changed-owner command not disabled with reason");
                         Expect(Commissions.WhyNotAtTown(h4, t.town, c4) == why, "H4: missing changed-owner reason");
@@ -777,29 +836,36 @@ namespace LivingWorld.Testing
                     {
                         GiveGoods(poor, Parka, 2, QualityCategory.Poor);
                         Command_Action cmd = CommandFor(t.life, poor, h5);
-                        Expect(cmd != null && cmd.Disabled && cmd.disabledReason != null && cmd.disabledReason.Contains(parkaLabel), "H5a: two Poor parkas did not disable the command for lacking the goods");
-                        Expect(!Commissions.DeliverAtTown(h5.id, h5.commissionId, poor, t.town) && h5.commissionDef != null, "H5a: two Poor parkas were handed over");
+                        Expect(cmd != null && cmd.Disabled && Handover.Count(poor, Parka) == 0 && Handover.Count(poor, Parka, tradeRequest: true) == 0,
+                            "H5a: Poor parkas counted towards an order");
                     }
-                    Caravan mixed = Make();
+                    Figure mixedOrder = ParkaOrder(t, map, "H5b");
+                    Caravan mixed = mixedOrder == null ? null : Make();
                     if (mixed != null)
                     {
                         GiveGoods(mixed, Parka, 1, QualityCategory.Poor);
                         GiveGoods(mixed, Parka, 2, QualityCategory.Normal);
-                        bool ok = Commissions.DeliverAtTown(h5.id, h5.commissionId, mixed, t.town);
-                        List<Thing> left = CaravanInventoryUtility.AllInventoryItems(mixed).Where(x => x.def == Parka).ToList();
-                        Expect(ok && left.Count == 1 && left[0].TryGetComp<CompQuality>()?.Quality == QualityCategory.Poor, $"H5b: of a Poor and two Normal parkas {left.Count} stayed (delivered {ok}); the Poor one must be the one left");
+                        bool ok = Commissions.DeliverAtTown(mixedOrder.id, mixedOrder.commissionId, mixed, t.town);
+                        Expect(ok && Handover.Count(mixed, Parka) == 0 && CaravanInventoryUtility.AllInventoryItems(mixed).Count(x => x.def == Parka) == 1, "H5b: the mixed delivery did not take exactly two parkas");
                     }
+                    Commissions.End(mixedOrder);
                     Commissions.End(h5);
                 }
                 Apparel worn = (Apparel)MakeGood(Parka, 1, QualityCategory.Normal);
-                worn.WornByCorpse = true;
                 Thing rotting = ThingMaker.MakeThing(ThingDefOf.MealSimple);
-                CompRottable rot = rotting.TryGetComp<CompRottable>();
-                if (rot != null) rot.RotProgress = rot.PropsRot.TicksToRotStart + 100f;
-                Expect(!Handover.CanGive(worn) && rot != null && !Handover.CanGive(rotting), "H5c: a parka worn by a corpse or a rotting meal can be given");
-                Expect(Handover.CanGive(MakeGood(Parka, 1, QualityCategory.Normal)), "H5c: a Normal parka cannot be given");
-                worn.Destroy();
-                rotting.Destroy();
+                try
+                {
+                    Expect(Handover.CanGive(worn), "H5c: a Normal parka cannot be given");
+                    worn.WornByCorpse = true;
+                    CompRottable rot = rotting.TryGetComp<CompRottable>();
+                    if (rot != null) rot.RotProgress = rot.PropsRot.TicksToRotStart + 100f;
+                    Expect(!Handover.CanGive(worn) && !Handover.CanFillRequest(worn) && rot != null && !Handover.CanGive(rotting), "H5c: wrong rule for corpse-worn apparel or rotting food");
+                }
+                finally
+                {
+                    worn.Destroy();
+                    rotting.Destroy();
+                }
                 Caravan payee = Make();
                 if (payee != null)
                 {
@@ -808,6 +874,8 @@ namespace LivingWorld.Testing
                     Expect(CaravanSilver(payee) - before == owed && CaravanInventoryUtility.AllInventoryItems(payee).Where(x => x.def == ThingDefOf.Silver).All(x => x.stackCount <= x.def.stackLimit), "H5d: Pay paid the wrong amount or built a stack above the limit");
                 }
                 handoverCases++;
+
+                if (Make() is Caravan rifles) CheckRifles(map, rifles);
 
                 // H6 the colony route restocks the town as well.
                 Figure h6 = ParkaOrder(t, map, "H6");

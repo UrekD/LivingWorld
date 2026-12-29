@@ -256,7 +256,7 @@ public static partial class UiTour
         WhenReplayDrawn(panel =>
         {
             List<ChronicleEntry> events = WorldHistory.ReplayEvents;
-            int perStep = WorldHistory.ReplayEventsPerStep(events.Count), longest = -1;
+            int perStep = WorldHistory.ReplayEventsPerStep(events, WorldHistory.LastReplayMode), longest = -1;
             for (int from = 1; from < events.Count; from += perStep)
             {
                 int named = WorldHistory.ReplayHeadline(events, from, Math.Min(from + perStep, events.Count) - 1);

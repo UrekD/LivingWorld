@@ -48,17 +48,43 @@ namespace LivingWorld
             Faction mapFaction = map.ParentFaction ?? Faction.OfPlayer;
             List<Lord> lords = map.lordManager.lords;
             for (int i = 0; i < lords.Count; i++)
-            {
-                Faction lf = lords[i].faction;
-                if (lf == null || lf == f || lf == mapFaction || !lords[i].AnyActivePawn) continue;
-                LordJob job = lords[i].LordJob;
-                if ((job == null || job.CanBlockHostileVisitors) && job is not LordJob_VoluntarilyJoinable && lf.HostileTo(f) && !lf.HostileTo(mapFaction))
+                if (Blocks(lords[i], f, mapFaction))
                 {
-                    blocker = lf;
+                    blocker = lords[i].faction;
                     break;
                 }
-            }
             return true;
+        }
+
+        private static bool Blocks(Lord lord, Faction f, Faction mapFaction)
+        {
+            Faction lf = lord.faction;
+            if (lf == null || lf == f || lf == mapFaction || !HospitalRoster.HasBlocker(lord)) return false;
+            LordJob job = lord.LordJob;
+            return (job == null || job.CanBlockHostileVisitors) && job is not LordJob_VoluntarilyJoinable && lf.HostileTo(f) && !lf.HostileTo(mapFaction);
+        }
+
+        /// <summary>How the player can ask the named blockers to leave; empty when a group of theirs cannot be asked (the game's plain visitors).</summary>
+        private static string AskText(WorldParty p, Map map, Faction f)
+        {
+            string text = "";
+            foreach (Lord lord in map.lordManager.lords)
+            {
+                if (lord.faction?.loadID != p.holdBlockerId || !Blocks(lord, f, map.ParentFaction ?? Faction.OfPlayer)) continue;
+                string way = AskText(lord.LordJob, TraderCaravanUtility.FindTrader(lord), BlockerText(p));
+                if (way == "") return "";
+                if (!text.Contains(way)) text += way;
+            }
+            return text;
+        }
+
+        internal static string AskText(LordJob job, Pawn trader, string blocker)
+        {
+            if (job is LordJob_TradeWithColony && trader != null && !trader.mindState.traderDismissed)
+                return "LW_Arrival_AskTrader".Translate(blocker.Named("BLOCKER"), "DismissTrader".Translate().Named("OPTION")).Resolve();
+            if (HospitalityCompat.IsGuestJob(job) && "SendAway".CanTranslate())
+                return "LW_Arrival_AskGuests".Translate(blocker.Named("BLOCKER"), "TabGuest".Translate().Named("TAB"), "SendAway".Translate().Named("OPTION")).Resolve();
+            return "";
         }
 
         /// <summary>
@@ -105,7 +131,7 @@ namespace LivingWorld
                     p.holdCheckTick = now + CheckTicks;
                     Snapshot(p, blocker);
                     StatHeld++;
-                    SendLetter(p, map);
+                    SendLetter(p, map, f);
                     Log("held", p);
                     return ArrivalGate.Wait;
                 case ArrivalHold.Waiting:
@@ -159,11 +185,13 @@ namespace LivingWorld
 
         private static string ColonyLabel(Map map) => map?.Parent?.Label ?? "?";
 
-        private static void SendLetter(WorldParty p, Map map)
+        private static void SendLetter(WorldParty p, Map map, Faction f)
         {
             var letter = (ChoiceLetter_ArrivalHold)LetterMaker.MakeLetter(LWArrivalDefOf.LW_ArrivalHold);
             letter.Label = "LW_Arrival_HoldLabel".Translate(p.Label.Named("GROUP")).Resolve().CapitalizeFirst();
-            letter.Text = "LW_Arrival_HoldText".Translate(p.Label.Named("GROUP"), ColonyLabel(map).Named("COLONY"), BlockerText(p).Named("BLOCKER"), WaitTicks.ToStringTicksToPeriod(allowSeconds: false).Named("WAIT")).Resolve().CapitalizeFirst();
+            letter.Text = "LW_Arrival_HoldText".Translate(p.Label.Named("GROUP"), f.Name.Named("PEOPLE"), ColonyLabel(map).Named("COLONY"), BlockerText(p).Named("BLOCKER"),
+                WaitTicks.ToStringTicksToPeriod(allowSeconds: false).Named("WAIT"), AskText(p, map, f).Named("ASK")).Resolve().CapitalizeFirst()
+                + TraderKinds.Paragraph(p);
             letter.lookTargets = new LookTargets(p);
             letter.relatedFaction = p.Faction;
             letter.partyId = p.ID;

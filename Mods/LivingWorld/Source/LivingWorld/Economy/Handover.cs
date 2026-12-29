@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -15,8 +16,20 @@ namespace LivingWorld
     {
         private static Texture2D icon;
 
+        // Vanilla requests have no HP floor. A fixed-price order requires the full-value part of the market health curve.
+        public static bool CanGive(Thing t) => t.def.category == ThingCategory.Item && CanFillRequest(t)
+            && !CompBiocodable.IsBiocoded(t) && (!t.def.useHitPoints || t.HitPoints >= 0.9f * t.MaxHitPoints)
+            && t.MarketValue > 0f;
+
+        /// <summary>Forbidden goods count too, but go last: forbidding is how the colony keeps ordered meals from being eaten until the merchant comes.</summary>
+        internal static IEnumerable<Thing> CheapestFirst(IEnumerable<Thing> goods) =>
+            goods.Where(CanGive).OrderBy(t => t.Spawned && t.IsForbidden(Faction.OfPlayer)).ThenBy(t => t.MarketValue).ThenBy(t => t.thingIDNumber);
+
+        private static IEnumerable<Thing> Available(Caravan c, ThingDef def) =>
+            CheapestFirst(CaravanInventoryUtility.AllInventoryItems(c).Where(t => t.def == def));
+
         /// <summary>Vanilla's rule for what a trade request takes: fresh, not worn by a corpse, quality Normal or better.</summary>
-        public static bool CanGive(Thing t)
+        internal static bool CanFillRequest(Thing t)
         {
             if (t.GetRotStage() != RotStage.Fresh) return false;
             if (t is Apparel { WornByCorpse: true }) return false;
@@ -24,30 +37,27 @@ namespace LivingWorld
             return q == null || (int)q.Quality >= (int)QualityCategory.Normal;
         }
 
-        public static bool Has(Caravan c, ThingDef def, int count) => CaravanInventoryUtility.HasThings(c, def, count, CanGive);
+        public static bool Has(Caravan c, ThingDef def, int count) => Count(c, def) >= count;
 
         /// <summary>Units of <paramref name="def"/> in the caravan that <see cref="CanGive"/> accepts.</summary>
-        public static int Count(Caravan c, ThingDef def)
+        public static int Count(Caravan c, ThingDef def, bool tradeRequest = false)
         {
             if (c == null || def == null) return 0;
-            int n = 0;
-            foreach (Thing t in CaravanInventoryUtility.AllInventoryItems(c))
-                if (t.def == def && CanGive(t)) n += t.stackCount;
-            return n;
+            if (tradeRequest)
+                return CaravanInventoryUtility.AllInventoryItems(c).Where(t => t.def == def && CanFillRequest(t)).Sum(t => t.stackCount);
+            return Available(c, def).Sum(t => t.stackCount);
         }
 
         /// <summary>Takes and destroys <paramref name="count"/> givable units (the caller checked <see cref="Has"/>).</summary>
         public static void Take(Caravan c, ThingDef def, int count)
         {
-            int remaining = count;
-            List<Thing> taken = CaravanInventoryUtility.TakeThings(c, t =>
+            foreach (Thing t in Available(c, def).ToList())
             {
-                if (t.def != def || !CanGive(t)) return 0;
-                int n = Mathf.Min(remaining, t.stackCount);
-                remaining -= n;
-                return n;
-            });
-            foreach (Thing t in taken) t.Destroy();
+                if (count <= 0) break;
+                int take = Mathf.Min(count, t.stackCount);
+                t.holdingOwner.Take(t, take).Destroy();
+                count -= take;
+            }
         }
 
         /// <summary>Silver into the caravan, in stacks no taller than the stack limit.</summary>

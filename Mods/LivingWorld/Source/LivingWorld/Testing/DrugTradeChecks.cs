@@ -795,7 +795,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>Runs a body with a group of this many people of the town's faction on the colony's map, and takes the group apart after it.</summary>
-        private static void WithGroup(CompSettlementLife s, int count, IncidentContext scope, Action<Lord> body)
+        internal static void WithGroup(CompSettlementLife s, int count, IncidentContext scope, Action<Lord> body)
         {
             Map map = Neighbourhood.Home ?? throw new InvalidOperationException("no colony map");
             Faction f = s.Settlement.Faction;

@@ -661,6 +661,7 @@ namespace LivingWorld.Testing
                 string item = $"{p.plan.count} {p.plan.def?.label}";
                 List<string> lines = Tributaries.GoodsLines(r, x.town);
                 Expect(c, lines.Any(l => l.Contains(item)), $"no line says '{item}': {string.Join(" / ", lines)}");
+                Expect(c, !lines.Any(NestedTags.In), $"a colour inside the same colour: {string.Join(" / ", lines)}");
                 Expect(c, lines.Contains("LW_Tab_Tribute_GoodsAsked".Translate(f.med.label).Resolve()), $"no line names the ask: {string.Join(" / ", lines)}");
                 Days(x, 1);
                 WorldParty convoy = Convoy(r);
@@ -1709,6 +1710,10 @@ namespace LivingWorld.Testing
                 float treasury = fs.treasury;
                 life.unrest = 0.5f;
                 int stores = Demands.ColonySilver(colony);
+                int lastGift = r.lastGiftTick;
+                DiplomacyChecks.BlockSilverSplit(() => Tributaries.SendGift(r));
+                Expect(c, Demands.ColonySilver(colony) == stores && fs.treasury == treasury && life.unrest == 0.5f && r.lastGiftTick == lastGift,
+                    "a blocked payment sent a gift or started its cooldown");
                 Tributaries.SendGift(r);
                 Expect(c, stores - Demands.ColonySilver(colony) == price, $"the colony paid {stores - Demands.ColonySilver(colony)} silver, expected {price}");
                 Expect(c, Math.Abs(fs.treasury - treasury - price) <= 0.01f, "the gift did not reach the client's treasury");

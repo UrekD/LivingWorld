@@ -108,6 +108,7 @@ namespace LivingWorld
         /// <summary>A merchant or visitor party waiting at the colony's door while enemies of theirs are on its map (Incidents/ArrivalHolds.cs): where it stands, the tick it gives up and the next recheck (absolute), and the blocking faction as it was last seen.</summary>
         public ArrivalHold holdState;
         internal int sickFrom = -1;
+        internal bool greySurvivors;
         internal float sickShare;
         public int holdUntilTick = -1, holdCheckTick = -1, holdBlockerId = -1;
         public string holdBlockerName;
@@ -306,6 +307,11 @@ namespace LivingWorld
                 if (courier != null && courier.stage != TripStage.Homeward) return Couriers.Label(this);
                 if (kind == null) return base.Label;
                 if (Camps.IsCamp(this)) return Camps.LabelOf(this);
+                if (kind == LWPartyDefOf.LW_Settlers)
+                {
+                    if (mission == Frontier.ScoutMission) return "LW_FrontierScouts".Translate();
+                    if (mission == Frontier.ColumnMission) return "LW_FrontierColumn".Translate();
+                }
                 if (Survivors.Is(this) && originName != null)
                 {
                     string road = phase == PartyPhase.Returning && !kind.labelReturning.NullOrEmpty() ? kind.labelReturning : kind.labelOutbound;
@@ -1154,6 +1160,7 @@ namespace LivingWorld
                 else Disband();
                 return;
             }
+            Testing.FrontierYears.Current?.TurnBack(this);
             MarkReturning();
         }
 
@@ -1654,7 +1661,7 @@ namespace LivingWorld
                 {
                     // A returning party waits outside. Its cargo and people still belong to it.
                     if ((kind == LWPartyDefOf.LW_Merchants || kind == LWPartyDefOf.LW_Visitors || kind == LWPartyDefOf.LW_HeirRiders
-                        || kind?.workerClass == typeof(PartyWorker_WarBand))
+                        || kind?.workerClass == typeof(PartyWorker_WarBand) || Mourners.Is(this))
                         && Sickness.Shut(ReturnTown?.GetComponent<CompSettlementLife>())) return;
                     SnapshotArrival();
                     if (Unpaid && !TrySettleBalance(out _)) return;
@@ -1874,7 +1881,10 @@ namespace LivingWorld
                 if (Holding && retryRemovalAt < 0 && kind?.WorkerReady == true && phase == PartyPhase.Outbound
                     && deferredParms?.target is Map map && ValidHome(Find.World, map) && map.Tile == Tile
                     && map.Parent == Destination && VisibleOnLayer(this) && VisibleOnLayer(map.Parent))
+                {
                     Line(ArrivalHolds.InspectLine(this));
+                    Line(TraderKinds.Line(this));
+                }
                 if (Riders.RiderOf(this) is { } rider && Bounties.For(rider) is { phase: BountyPhase.Open } bounty)
                     Line((Riders.MeansToLead(this, rider) ? "LW_Audit_RiderAvenger" : "LW_Audit_Rider").Translate(rider.name, bounty.reward, bounty.posterName ?? "?"));
                 return sb.ToString();
@@ -1884,10 +1894,11 @@ namespace LivingWorld
             string destLabel = dest?.Label ?? (phase == PartyPhase.Returning ? originName : null) ?? "LW_Party_Somewhere".Translate().Resolve();
             string stopLine = NextStop.InspectLine(this);
             if (stopLine != null) Line(stopLine);
-            else Line((phase == PartyPhase.Returning ? "LW_Party_ReturningTo" : "LW_Party_HeadingTo").Translate(destLabel));
+            else if (!Besieging) Line((phase == PartyPhase.Returning ? "LW_Party_ReturningTo" : "LW_Party_HeadingTo").Translate(destLabel));
             if (phase == PartyPhase.Outbound && PublicOrigin && originName != null) Line("LW_Party_From".Translate(originName));
             if (PlayerEnvoy && CargoValue > 1f) Line("LW_Party_Cargo".Translate(Mathf.RoundToInt(CargoValue)));
             Line(Besieging ? Sieges.InspectLine(this) : ArrivalHolds.InspectLine(this) ?? "LW_Party_ETA".Translate(TicksToArrive().ToStringTicksToPeriod()).Resolve());
+            if (phase == PartyPhase.Outbound) Line(TraderKinds.Line(this));
             if (stopLine == null && (PlayerEnvoy || PublicOrigin))
             {
                 if (!ownLine) Line(kind.Worker.InspectExtra(this));
@@ -1997,6 +2008,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref siegeDrainTick, "siegeDrain", -1);
             Scribe_Values.Look(ref siegeEngagedTick, "siegeEngaged", -1);
             Scribe_Values.Look(ref holdState, "holdState");
+            Scribe_Values.Look(ref greySurvivors, "lw_greySurvivors");
             Scribe_Values.Look(ref sickFrom, "lw_sickFrom", -1);
             Scribe_Values.Look(ref sickShare, "lw_sickShare");
             Scribe_Values.Look(ref holdUntilTick, "holdUntil", -1);

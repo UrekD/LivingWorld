@@ -545,6 +545,8 @@ public static partial class UiTour
         Find.PlaySettings.showImportantExpandingIcons = DebugViewSettings.drawWorldObjects = true;
         CameraJumper.TryShowWorld();
         Find.WorldSelector.ClearSelection();
+        // A tab an earlier step left open would come back with the town the jump step selects and cover the map's left half.
+        Find.World.UI.inspectPane.OpenTabType = null;
         PlanetLayer.Selected = Find.WorldGrid.Surface;
         BuildTourWorld();
         void Stage()
@@ -653,6 +655,7 @@ public static partial class UiTour
         // audit-debug drives the same checks as movement-debug under its own manifest name.
         int observedStep = step;
         int phase = 0, last = -1;
+        jumpParked = false;
         jumpPhase0Tries = 0;
         jumpPhase3Tries = 0;
         jumpPhase4Set = 0;
@@ -1003,6 +1006,7 @@ public static partial class UiTour
     private static bool Centred(WorldObject obj) =>
         (GenWorldUI.WorldToUIPosition(obj.DrawPos) - new Vector2(UI.screenWidth, UI.screenHeight) / 2).magnitude < 4;
 
+    private static bool jumpParked; // the jump step has moved the pointer off the windows
     private static int jumpDiag, jumpPhase0Tries, jumpPhase3Tries, jumpPhase4Set, jumpPhase5Tries;
 
     // Private legend internals for the tour's own diagnostics (offset + the Covered gate of the wheel handler).
@@ -1037,7 +1041,18 @@ public static partial class UiTour
         var list = layer.Snapshot.Legend;
         var driver = Find.WorldCameraDriver;
         var selector = Find.WorldSelector;
-        if (Find.WindowStack.GetWindowAt(UI.MousePositionOnUIInverted) != null) return false;
+        // The legend takes no input while the pointer rests on a window, and the step before may have left it anywhere.
+        if (Find.WindowStack.GetWindowAt(UI.MousePositionOnUIInverted) is { } covering)
+        {
+            tourPendingReason = $"the pointer at {UI.MousePositionOnUIInverted} resting on {covering.GetType().Name} {covering.windowRect}";
+            if (!jumpParked)
+            {
+                jumpParked = true;
+                ParkMouseForShot();
+            }
+            return false;
+        }
+        tourPendingReason = null;
         Require(selector.SingleSelectedObject == selected && !Find.WorldInterface.inspectPane.windowRect.Overlaps(panel), "selection or inspect overlap");
         int target = layer.Snapshot.IndexOf(focus, false);
         if (phase == 0)

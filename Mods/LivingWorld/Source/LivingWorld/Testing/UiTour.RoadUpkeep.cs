@@ -87,7 +87,7 @@ namespace LivingWorld.Testing
                 if (!visibleLink)
                     throw new InvalidOperationException($"road-upkeep FAIL: the selected tile {selection.TileIndex} shows no visible link to tile {neighbor}");
                 string expected = WITab_LocalTraces.RoadUpkeepLine(comp, selection.TileIndex, neighbor);
-                string linkLine = "LW_Traces_RoadLink".Translate(liveDef.LabelCap, neighbor,
+                string linkLine = WITab_LocalTraces.RoadLinkRow(selection, neighbor, liveDef,
                     WITab_LocalTraces.RoadSupport(ledger, ledger.Edge(Roads.EdgeKey(selection.TileIndex, neighbor)), liveDef));
                 if (string.IsNullOrEmpty(expected))
                     Log.Message("[LivingWorld:ui] road-upkeep: no stretch in this world carries a fact the link line lacks; verifying the single quiet line");

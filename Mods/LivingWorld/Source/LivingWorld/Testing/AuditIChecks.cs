@@ -88,7 +88,7 @@ internal static class AuditIChecks
             if (!party.CanTradeNow || !party.Goods.Contains(buy) || MarketTrade.CurrentOrigin() != life
                 || capture?.Moves.Count != 1 || capture.Moves[0].Item3 <= 0 || deal.CurrencyTradeable.CountToTransfer == 0)
                 throw new System.InvalidOperationException("I4 no priced purchase");
-            void Post() => Patch_TradeDeal_TryExecute.Postfix(true, capture, true, true);
+            void Post() => Patch_TradeDeal_TryExecute.Finalizer(true, capture, true, true, null);
             Post();
             if (life.recentTrade <= old.Item2) errors.Add("I4 valid control not credited");
             float credited = life.recentTrade;

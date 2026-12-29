@@ -60,7 +60,7 @@ namespace LivingWorld
             float worst = 1.15f;
             foreach (CommodityDef c in Commodities.All)
             {
-                if (c.commissionGoods.NullOrEmpty()) continue;
+                if (c.commissionGoods.NullOrEmpty() || GreyOutbreak.Banned(life, c, TradeAction.PlayerSells)) continue;
                 float f = life.PriceFactor(c);
                 if (f > worst)
                 {
@@ -68,7 +68,7 @@ namespace LivingWorld
                     need = c;
                 }
             }
-            if (need == null && TestAlways) need = Commodities.All.FirstOrDefault(c => !c.commissionGoods.NullOrEmpty());
+            if (need == null && TestAlways) need = Commodities.All.FirstOrDefault(c => !c.commissionGoods.NullOrEmpty() && !GreyOutbreak.Banned(life, c, TradeAction.PlayerSells));
             return need?.commissionGoods.Where(g => g.thing != null && WtlCompat.AllowsWorld(g.thing)).RandomElementWithFallback();
         }
 
@@ -117,6 +117,9 @@ namespace LivingWorld
             !(f.commissionPrice > 0 && f.commissionDef == null) &&
             IssuerTown(f.homeId, LivingWorldComponent.Instance.FactionById(f.factionId)) != null;
 
+        private static string BanReason(Figure f, ThingDef thing) =>
+            GreyOutbreak.BanReason(LivingWorldComponent.WorldObjectById(f.homeId)?.GetComponent<CompSettlementLife>(), thing, TradeAction.PlayerSells);
+
         // Only mutation paths may end an order. An invalid order has no disappointed customer.
         private static bool CheckOrder(Figure f)
         {
@@ -137,13 +140,13 @@ namespace LivingWorld
         }
 
         /// <summary>Whether a caravan of the colony can hand this merchant's order over at their town: the town is theirs, open to visits, alive and not hostile.</summary>
-        internal static bool TownHandoverOpen(Figure f, out Faction owner, out Settlement town)
+        internal static bool TownHandoverOpen(Figure f, ThingDef thing, out Faction owner, out Settlement town)
         {
             owner = LivingWorldComponent.Instance.FactionById(f.factionId);
             town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
             return CanCollect(f) && owner != null && town is { Spawned: true, Visitable: true } && town.Faction == owner
-                && !owner.HostileTo(Faction.OfPlayer) && town.GetComponent<CompSettlementLife>() != null
-                && Find.WorldObjects.SettlementBases.Contains(town);
+                && !owner.HostileTo(Faction.OfPlayer) && town.GetComponent<CompSettlementLife>() is { } life
+                && Sickness.CanTrade(life, Commodities.Of(thing), TradeAction.PlayerSells) && Find.WorldObjects.SettlementBases.Contains(town);
         }
 
         /// <summary>Mass goods that no plural fits when the stuff test does not catch them ("10 pemmican", "3 tribalwear", "5 formal wear").</summary>
@@ -194,6 +197,17 @@ namespace LivingWorld
             f.ClearCommission();
         }
 
+        /// <summary>The merchant died, was captured or joined the colony: their order ends, and the player hears it, as the colony may be making the goods.</summary>
+        internal static void EndGone(Figure f)
+        {
+            ThingDef def = f.commissionDef;
+            int count = f.commissionCount;
+            End(f);
+            if (def != null && f.commissionDef == null)
+                MessageLines.Send("LW_Commission_MerchantGone".Translate(f.name.Named("NAME"), count.Named("COUNT"), Goods(def, count)),
+                    LivingWorldComponent.WorldObjectById(f.homeId), MessageTypeDefOf.NegativeEvent);
+        }
+
         /// <summary>Preparing the save for removal: every open order ends with its silver back in the treasury (nothing runs it afterwards).</summary>
         public static void Notify_PreparedForRemoval(LivingWorldComponent comp)
         {
@@ -227,6 +241,8 @@ namespace LivingWorld
                 Refused(MootReason(f));
                 return true;
             }
+            if (l.delivery && !IsCurrent(l, f)) return true;
+            if (BanReason(f, l.thing) is string ban) return Refused(ban);
             if (!l.delivery)
             {
                 // An order is open already (a second offer left unanswered): taking this one too would lose the silver set aside for the first.
@@ -247,9 +263,6 @@ namespace LivingWorld
                     DueDays.Named("DAYS"), TakenRoutes(f).Named("ROUTES")), f.pawn, MessageTypeDefOf.PositiveEvent);
                 return true;
             }
-            // The order is gone already (it lapsed or ended while the letter waited, its silver is back in the treasury, or a new order of the same goods
-            // replaced it, or the town route settled it): nothing to pay.
-            if (!IsCurrent(l, f)) return true;
             Map map = CollectionMap(f, l.thing, l.count);
             if (map == null || CountOn(map, l.thing) < l.count)
             {
@@ -280,7 +293,7 @@ namespace LivingWorld
             var routes = new List<string>(3);
             if (SellingMap(f) != null && !GoodsOffers.SameVisit(f)) routes.Add("LW_Commission_RouteHere".Translate(f.pawn.Named("PAWN")).Resolve());
             routes.Add("LW_Commission_RouteVisit".Translate(f.pawn.Named("PAWN")).Resolve());
-            if (TownHandoverOpen(f, out _, out Settlement town)) routes.Add("LW_Commission_RouteCaravan".Translate((f.homeName ?? town.Label).Named("HOME")).Resolve());
+            if (TownHandoverOpen(f, f.commissionDef, out _, out Settlement town)) routes.Add("LW_Commission_RouteCaravan".Translate((f.homeName ?? town.Label).Named("HOME")).Resolve());
             return routes.ToCommaListOr();
         }
 
@@ -378,7 +391,7 @@ namespace LivingWorld
                 },
                 resolveTree = true,
             };
-            if (Shortage(map, l.thing, l.count) is string why)
+            if ((BanReason(f, l.thing) ?? Shortage(map, l.thing, l.count)) is string why)
             {
                 option.disabled = true;
                 option.disabledReason = why;
@@ -403,7 +416,7 @@ namespace LivingWorld
             if (SellingMap(f) is not Map map) return Refused((SellingOn(LivingWorldComponent.Instance) ? "LW_Commission_SellNowGone".Translate(name) : "LW_Commission_SellNowOff".Translate()).Resolve());
             if (f.commissionDef != null) return Refused("LW_Commission_SellNowBusy".Translate(name).Resolve());
             if (!CanFund(f, l.price)) return Refused("LW_Commission_SellNowUnfunded".Translate(name, l.count.Named("COUNT"), Goods(l.thing, l.count)).Resolve());
-            if (Shortage(map, l.thing, l.count) is string why) return Refused(why);
+            if ((BanReason(f, l.thing) ?? Shortage(map, l.thing, l.count)) is string why) return Refused(why);
             if (!PaySilver(map, l.price)) return NoRoom(l.price);
             PayerOf(f).treasury -= l.price;
             Take(map, l.thing, l.count);
@@ -424,7 +437,7 @@ namespace LivingWorld
             return Handover.Command("LW_Commission_SellGizmo".Translate(goods, thing, silver).Resolve(),
                 "LW_Commission_SellGizmoDesc".Translate(f.name.Named("NAME"), (f.homeName ?? "?").Named("HOME"), goods, thing, silver).Resolve(),
                 "LW_Commission_SellConfirm".Translate(f.name.Named("NAME"), goods, thing, silver).Resolve(),
-                () => SellOrder(figureId, orderId), GoodsOffers.WhyNotYet(f) ?? Shortage(map, def, count), LWIcons.SellNow);
+                () => SellOrder(figureId, orderId), BanReason(f, def) ?? GoodsOffers.WhyNotYet(f) ?? Shortage(map, def, count), LWIcons.SellNow);
         }
 
         internal static Command_Action SellCommandSafe(Pawn p)
@@ -453,7 +466,7 @@ namespace LivingWorld
             if (map == null) return Refused("LW_Commission_SellNowGone".Translate(f.name.Named("NAME")).Resolve());
             ThingDef def = f.commissionDef;
             int count = f.commissionCount, price = f.commissionPrice;
-            if ((GoodsOffers.WhyNotYet(f) ?? Shortage(map, def, count)) is string why) return Refused(why);
+            if ((BanReason(f, def) ?? GoodsOffers.WhyNotYet(f) ?? Shortage(map, def, count)) is string why) return Refused(why);
             if (!PaySilver(map, price)) return NoRoom(price);
             Take(map, def, count);
             Settled(f, def, count, price);
@@ -492,6 +505,11 @@ namespace LivingWorld
 
         private static void Deliver(Figure f, Settlement home, Map map)
         {
+            if (BanReason(f, f.commissionDef) is string ban)
+            {
+                Refused(ban);
+                return;
+            }
             if (CountOn(map, f.commissionDef) < f.commissionCount)
             {
                 // Early (the order is not due yet): they will come back for it, no harm done.
@@ -531,7 +549,8 @@ namespace LivingWorld
         private static void Disappoint(Figure f)
         {
             if (!CheckOrder(f)) return;
-            if (LivingWorldComponent.WorldObjectById(f.homeId)?.GetComponent<CompSettlementLife>() is CompSettlementLife home)
+            if (LivingWorldComponent.WorldObjectById(f.homeId)?.GetComponent<CompSettlementLife>() is CompSettlementLife home
+                && !GreyOutbreak.Banned(home, Commodities.Of(f.commissionDef), TradeAction.PlayerSells))
                 home.fame = Mathf.Clamp(home.fame - 0.05f, -1f, 1f);
             End(f);
         }
@@ -584,8 +603,11 @@ namespace LivingWorld
             if (!f.Alive || f.commissionDef == null) return "LW_Handover_Gone".Translate().Resolve();
             if (town.Destroyed || town.ID != f.homeId) return "LW_Handover_Gone".Translate().Resolve();
             if (town.Faction == null || town.Faction.loadID != f.factionId)
-                return "LW_Handover_NotTheirs".Translate(town.Label.Named("HOME"), (LivingWorldComponent.Instance.FactionById(f.factionId)?.Name ?? "?").Named("FACTION"), f.name.Named("NAME")).Resolve();
+                return "LW_Handover_NotTheirs".Translate(town.Label.Named("HOME"), (LivingWorldComponent.Instance.FactionById(f.factionId)?.Name ?? "?").Named("FACTION")).Resolve();
             if (!CanCollect(f) || town.Faction.HostileTo(Faction.OfPlayer)) return "LW_Handover_Gone".Translate().Resolve();
+            var life = town.GetComponent<CompSettlementLife>();
+            if (!Sickness.CanTrade(life, Commodities.Of(f.commissionDef), TradeAction.PlayerSells))
+                return GreyOutbreak.BanReason(life, f.commissionDef, TradeAction.PlayerSells) ?? "LW_Sick_Inspect".Translate().Resolve();
             if (GoodsOffers.WhyNotYet(f) is string early) return early;
             if (!Handover.Has(caravan, f.commissionDef, f.commissionCount)) return "LW_Handover_Lacking".Translate(TradeRequestUtility.RequestedThingLabel(f.commissionDef, f.commissionCount)).Resolve();
             return null;
@@ -699,6 +721,9 @@ namespace LivingWorld
                 if (now - f.commissionSummoned < GenDate.TicksPerDay * 5 || !f.Available) continue;
                 Faction fac = f.pawn.Faction;
                 if (fac == null || fac.loadID != f.factionId || fac.HostileTo(Faction.OfPlayer)) continue;
+                // Nobody leaves a town with shut gates: the merchant is sent for when they open.
+                var issuer = IssuerTown(f.homeId, fac)?.GetComponent<CompSettlementLife>();
+                if (Sickness.Shut(issuer) || GreyOutbreak.Banned(issuer, Commodities.Of(f.commissionDef), TradeAction.PlayerSells)) continue;
                 f.commissionSummoned = now;
                 var result = Neighbours.Send(IncidentDefOf.TraderCaravanArrival, Bridge.PreferredTradeSource, fac, f.homeId, ready ?? home, notifyStoryteller: false);
                 if (Testing.AutoTest.Active) LWLog.Message($"[commissions] {f.name} of {f.homeName} sent for the order: {result}");
@@ -716,13 +741,9 @@ namespace LivingWorld
         /// <summary>The map an order's goods are taken from: where the merchant is, else the colony that has them, else the one the merchant is sent to.</summary>
         internal static Map CollectionMap(Figure f, ThingDef def, int count) => f.pawn?.MapHeld ?? ColonyWith(def, count) ?? Neighbourhood.Home;
 
-        /// <summary>The goods on the map, forbidden ones too: forbidding is how the colony keeps an order from being used up
-        /// (colonists eat ordered meals) until the merchant comes. Nothing rotten, as at the town (<see cref="Handover.CanGive"/>).</summary>
-        private static IEnumerable<Thing> Available(Map map, ThingDef def)
-        {
-            foreach (Thing t in map.listerThings.ThingsOfDef(def))
-                if (t.Spawned && !t.Position.Fogged(map) && (t.Faction == null || t.Faction == Faction.OfPlayer) && t.GetRotStage() == RotStage.Fresh) yield return t;
-        }
+        private static IEnumerable<Thing> Available(Map map, ThingDef def) =>
+            Handover.CheapestFirst(map.listerThings.ThingsOfDef(def).Where(t =>
+                t.Spawned && !t.Position.Fogged(map) && (t.Faction == null || t.Faction == Faction.OfPlayer)));
 
         public static int CountOn(Map map, ThingDef def) => CountOn(map, def, int.MaxValue);
 

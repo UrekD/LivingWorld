@@ -120,7 +120,7 @@ namespace LivingWorld
         private static readonly Dictionary<TraderKindDef, KindInfo> kinds = new Dictionary<TraderKindDef, KindInfo>();
         private static List<ThingDef>[] reps;
         private static float[][] repSellFactor;
-        private static int[] have = new int[0];
+        private static int[] have = new int[0], hardDrugs = new int[0];
         private static bool[] counted = new bool[0];
 
         private static Status status;
@@ -129,7 +129,7 @@ namespace LivingWorld
         private static CommodityDef filter;
         private static bool onlyHave, dirty = true;
         private static int builtDay = -1, builtRoads = -1, stampRoads = -1, stampBucket = -1, probeIndex, reachable, lastStepFrame = -1;
-        private static bool builtPrices;
+        private static bool builtPrices, builtDrugs;
         private static CaravanOptionsCompat.Snapshot caravanOptions = CaravanOptionsCompat.Absent;
         private static float negotiatorGain;
         private static string negotiatorName;
@@ -251,7 +251,7 @@ namespace LivingWorld
             CaravanOptionsCompat.Bind();
             CaravanOptionsCompat.Snapshot options = CaravanOptionsCompat.Read();
             bool sameWorld = !dirty && home == homeMap && home != null && home.Tile == homeTile && DayNow == builtDay
-                             && RoadsNow == builtRoads && LivingWorldMod.Settings.marketPrices == builtPrices && options == caravanOptions;
+                             && RoadsNow == builtRoads && LivingWorldMod.Settings.marketPrices == builtPrices && DrugTrade.On == builtDrugs && options == caravanOptions;
             if (sameWorld && goodFilter == filter && haveOnly == onlyHave) return false;
             if (sameWorld) Refilter(goodFilter, haveOnly);
             else Rebuild(home, goodFilter, haveOnly, options);
@@ -312,6 +312,7 @@ namespace LivingWorld
             builtDay = DayNow;
             builtRoads = RoadsNow;
             builtPrices = LivingWorldMod.Settings.marketPrices;
+            builtDrugs = DrugTrade.On;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (home == null || comp == null) status = Status.NoColony;
             else if (!builtPrices) status = Status.PricesOff;
@@ -409,9 +410,11 @@ namespace LivingWorld
             if (have.Length != n)
             {
                 have = new int[n];
+                hardDrugs = new int[n];
                 counted = new bool[n];
             }
             System.Array.Clear(have, 0, n);
+            System.Array.Clear(hardDrugs, 0, n);
             System.Array.Clear(counted, 0, n);
             foreach (KeyValuePair<ThingDef, int> kv in home.resourceCounter.AllCountedAmounts)
             {
@@ -419,6 +422,7 @@ namespace LivingWorld
                 if (c == null) continue;
                 counted[c.index] = true;
                 have[c.index] += kv.Value;
+                if (kv.Value > 0 && DrugTrade.HookChance(kv.Key) > 0f) hardDrugs[c.index] += kv.Value;
             }
         }
 
@@ -500,21 +504,34 @@ namespace LivingWorld
             return info;
         }
 
-        /// <summary>The first representative of the good that the buying town can sell and the selling town will take (null: none, no route).</summary>
-        internal static ThingDef RouteRep(TraderKindDef buyAtKind, TraderKindDef sellAtKind, CommodityDef c)
+        private static int HaveAt(CompSettlementLife town, int i) => have[i] - (DrugTrade.Epidemic(town) ? hardDrugs[i] : 0);
+
+        // A trader's mask describes its usual stock. A closed gate or an epidemic can narrow it today.
+        private static int FirstAllowed(int mask, CommodityDef good, CompSettlementLife buyAt = null, CompSettlementLife sellAt = null)
         {
-            KindInfo b = InfoOf(buyAtKind), a = InfoOf(sellAtKind);
-            int mask = b.sellMask[c.index] & a.buyMask[c.index];
-            if (mask == 0) return null;
-            int bit = 0;
-            while ((mask & (1 << bit)) == 0) bit++;
-            return RepsOf(c)[bit];
+            if (mask == 0 || !Sickness.CanTrade(buyAt, good, TradeAction.PlayerBuys)
+                || !Sickness.CanTrade(sellAt, good, TradeAction.PlayerSells)) return -1;
+            for (int bit = 0; mask != 0; bit++, mask >>= 1)
+            {
+                if ((mask & 1) == 0) continue;
+                ThingDef item = reps[good.index][bit];
+                if (!DrugTrade.Banned(buyAt, item) && !DrugTrade.Banned(sellAt, item)) return bit;
+            }
+            return -1;
         }
 
-        /// <summary>A kind's mask over the good's representatives (tests).</summary>
-        internal static bool SellsAny(TraderKindDef kind, CommodityDef c) => InfoOf(kind).sellMask[c.index] != 0;
+        internal static ThingDef RouteRep(TraderKindDef buyAtKind, TraderKindDef sellAtKind, CommodityDef c,
+            CompSettlementLife buyAt = null, CompSettlementLife sellAt = null)
+        {
+            int bit = FirstAllowed(InfoOf(buyAtKind).sellMask[c.index] & InfoOf(sellAtKind).buyMask[c.index], c, buyAt, sellAt);
+            return bit < 0 ? null : reps[c.index][bit];
+        }
 
-        internal static bool BuysAny(TraderKindDef kind, CommodityDef c) => InfoOf(kind).buyMask[c.index] != 0;
+        internal static bool SellsAny(TraderKindDef kind, CommodityDef c, CompSettlementLife town = null) =>
+            FirstAllowed(InfoOf(kind).sellMask[c.index], c, buyAt: town) >= 0;
+
+        internal static bool BuysAny(TraderKindDef kind, CommodityDef c, CompSettlementLife town = null) =>
+            FirstAllowed(InfoOf(kind).buyMask[c.index], c, sellAt: town) >= 0;
 
         /// <summary>
         /// What selling a thing at market A brings against buying it at B, by vanilla's rules (buy ×1.4, sell ×0.6, the trader's
@@ -583,13 +600,14 @@ namespace LivingWorld
             for (int i = 0; i < n; i++)
             {
                 CommodityDef good = Commodities.All[i];
-                if (filter != null && filter != good || !Sickness.CanTrade(t.town, good)) continue;
-                if (t.sell[i] >= minSell && t.info.buyMask[i] != 0 && DrugTrade.Demand(t.town, good) <= 0f && (!onlyHave || have[i] > 0)) sellPool.Add(new SellItem { town = t, good = i });
+                if (filter != null && filter != good) continue;
+                if (t.sell[i] >= minSell && (!onlyHave || HaveAt(t.town, i) > 0) && BuysAny(t.kind, good, t.town))
+                    sellPool.Add(new SellItem { town = t, good = i });
                 if (t.titled) continue;
                 for (int k = 0; k < t.slot; k++)
                 {
                     Candidate u = near[k];
-                    if (u.titled || !Sickness.CanTrade(u.town, good)) continue;
+                    if (u.titled) continue;
                     AddRoute(u, t, i, minProfit);
                     AddRoute(t, u, i, minProfit);
                 }
@@ -604,9 +622,8 @@ namespace LivingWorld
         private static void AddRoute(Candidate buyAt, Candidate sellAt, int i, float minProfit)
         {
             int mask = buyAt.info.sellMask[i] & sellAt.info.buyMask[i];
-            if (mask == 0) return;
-            int bit = 0;
-            while ((mask & (1 << bit)) == 0) bit++;
+            int bit = FirstAllowed(mask, Commodities.All[i], buyAt.town, sellAt.town);
+            if (bit < 0) return;
             int at = i * MaxReps + bit;
             float est = Estimate(repSellFactor[i][bit], buyAt.info.buyPrice[at], buyAt.buy[i], sellAt.sell[i], negotiatorGain, tradeLoss, sellAt.info.buyPrice[at], sellAt.buy[i]);
             if (est < minProfit) return;
@@ -691,7 +708,7 @@ namespace LivingWorld
             for (int k = 0; k < sellPool.Count; k++)
             {
                 SellItem it = sellPool[k];
-                if (!Sickness.CanTrade(it.town.town, Commodities.All[it.good])) continue;
+                if (!BuysAny(it.town.kind, Commodities.All[it.good], it.town.town) || onlyHave && HaveAt(it.town.town, it.good) <= 0) continue;
                 it.ticks = it.town.homeTicks;
                 it.exact = it.town.homeExact;
                 float days = it.ticks / (float)GenDate.TicksPerDay;
@@ -702,7 +719,8 @@ namespace LivingWorld
             for (int k = 0; k < routePool.Count; k++)
             {
                 RouteItem it = routePool[k];
-                if (!Sickness.CanTrade(it.buy.town, Commodities.All[it.good]) || !Sickness.CanTrade(it.sell.town, Commodities.All[it.good])) continue;
+                if (!Allowed(it.buy.town, Commodities.All[it.good], it.rep, TradeAction.PlayerBuys)
+                    || !Allowed(it.sell.town, Commodities.All[it.good], it.rep, TradeAction.PlayerSells)) continue;
                 it.ticksOnward = it.buy.approx[it.sell.slot];
                 it.exact = it.buy.homeExact;
                 float days = RouteDays(it.buy.homeTicks, it.ticksOnward);
@@ -714,7 +732,7 @@ namespace LivingWorld
                 Candidate c = it.town;
                 sell.Add(new SellRow
                 {
-                    town = c.town, good = Commodities.All[it.good], factor = c.sell[it.good], have = counted[it.good] ? have[it.good] : -1, ticks = it.ticks, exact = it.exact,
+                    town = c.town, good = Commodities.All[it.good], factor = c.sell[it.good], have = counted[it.good] ? HaveAt(c.town, it.good) : -1, ticks = it.ticks, exact = it.exact,
                     road = RoadOf(c), note = c.note,
                 });
             }
@@ -923,13 +941,15 @@ namespace LivingWorld
             bool removed = false;
             for (int i = sell.Count - 1; i >= 0; i--)
             {
-                if (!Stale(sell[i].town, sell[i].good)) continue;
+                SellRow row = sell[i];
+                if (!Stale(row.town, row.good, TradeAction.PlayerSells) && (row.have < 0 || row.have == HaveAt(row.town, row.good.index))) continue;
                 sell.RemoveAt(i);
                 removed = true;
             }
             for (int i = routes.Count - 1; i >= 0; i--)
             {
-                if (!Stale(routes[i].buyAt, routes[i].good) && !Stale(routes[i].sellAt, routes[i].good)) continue;
+                if (!Stale(routes[i].buyAt, routes[i].good, TradeAction.PlayerBuys, routes[i].rep)
+                    && !Stale(routes[i].sellAt, routes[i].good, TradeAction.PlayerSells, routes[i].rep)) continue;
                 routes.RemoveAt(i);
                 removed = true;
             }
@@ -941,12 +961,16 @@ namespace LivingWorld
             dirty = true;
         }
 
+        private static bool Allowed(CompSettlementLife town, CommodityDef good, ThingDef item, TradeAction action) =>
+            Sickness.CanTrade(town, good, action) && !DrugTrade.Banned(town, item);
+
         /// <summary>The town is not fit now, or its owner or trader kind (what the row's masks and factors came from) is not the one the rows were built with. A new owner can follow the kind and the market.</summary>
-        private static bool Stale(CompSettlementLife town, CommodityDef good)
+        private static bool Stale(CompSettlementLife town, CommodityDef good, TradeAction action, ThingDef item = null)
         {
-            if (!Sickness.CanTrade(town, good) || CandidateFault(town, homeMap) != null) return true;
+            if (CandidateFault(town, homeMap) != null) return true;
             Settlement s = town.Settlement;
-            return candidateOf.TryGetValue(town, out Candidate c) && (s.TraderKind != c.kind || s.Faction != c.faction);
+            if (!candidateOf.TryGetValue(town, out Candidate c) || s.TraderKind != c.kind || s.Faction != c.faction) return true;
+            return item == null ? !BuysAny(c.kind, good, town) : !Allowed(town, good, item, action);
         }
 
         // ---- A better-paying known market (read-only: for the price tooltip) ----
@@ -954,13 +978,13 @@ namespace LivingWorld
         /// <summary>The shown sell rows match this colony, day, roads and settings. Checking them does no rebuild or search.</summary>
         public static bool SellRowsFresh(Map home) =>
             status == Status.Ready && !dirty && home != null && home == homeMap && home.Tile == homeTile && DayNow == builtDay && RoadsNow == builtRoads
-            && LivingWorldMod.Settings.marketPrices == builtPrices && caravanOptions == CaravanOptionsCompat.Read();
+            && LivingWorldMod.Settings.marketPrices == builtPrices && DrugTrade.On == builtDrugs && caravanOptions == CaravanOptionsCompat.Read();
 
         /// <summary>
         /// A shown row for the same good at another town that pays at least <see cref="LivingWorldTuningDef.marketBetterMargin"/> more
         /// than this market (highest factor, then fewer ticks, then town id), whose town is still as the row was built.
         /// </summary>
-        public static bool BetterMarket(CompSettlementLife here, CommodityDef c, out SellRow best)
+        public static bool BetterMarket(CompSettlementLife here, CommodityDef c, out SellRow best, ThingDef item = null)
         {
             best = default;
             if (here == null || c == null || !SellRowsFresh(Neighbourhood.Home)) return false;
@@ -969,7 +993,8 @@ namespace LivingWorld
             for (int i = 0; i < sell.Count && i < SellShown; i++)
             {
                 SellRow r = sell[i];
-                if (r.good != c || r.town == here || Stale(r.town, c)) continue;
+                if (r.good != c || r.town == here || Stale(r.town, c, TradeAction.PlayerSells, item)) continue;
+                if (item != null && !WillBuy(r.town.Settlement.TraderKind, item)) continue;
                 r.factor = MarketTrade.PlayerFactorAt(r.town, c, playerBuys: false);
                 if (r.factor < need) continue;
                 if (found && !(r.factor > best.factor || (r.factor == best.factor && (r.ticks < best.ticks || (r.ticks == best.ticks && r.town.Settlement.ID < best.town.Settlement.ID))))) continue;

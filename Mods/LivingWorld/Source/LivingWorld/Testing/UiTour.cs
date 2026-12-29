@@ -141,7 +141,7 @@ namespace LivingWorld.Testing
         /// <summary>The clean-up runs when the next step begins, or, with <paramref name="throughStep"/>, when the step after that one begins.</summary>
         private static void HoldTraceFixture(System.Action cleanup, string throughStep = null)
         {
-            if (traceCleanup != null) throw new System.InvalidOperationException("A trace tour fixture is already active");
+            if (traceCleanup != null) throw new System.InvalidOperationException($"A trace tour fixture is already active (held through {keepTraceThrough ?? "its own step"})");
             traceCleanup = cleanup ?? throw new System.ArgumentNullException(nameof(cleanup));
             keepTraceThrough = throughStep;
         }
@@ -161,6 +161,32 @@ namespace LivingWorld.Testing
             traceCleanup = null;
             keepTraceThrough = null;
             cleanup?.Invoke();
+        }
+
+        /// <summary>The steps that go on with the windows of the step before them: the landing's own pages and panels, and the settings window the
+        /// traffic steps scroll (closing it would save the level they show). Any other step that needs an earlier window holds a fixture for it.</summary>
+        private static bool GoesOnWithWindows(string name) =>
+            (name.StartsWith("prelanding-", System.StringComparison.Ordinal) && name != "prelanding-chain")
+            || name.StartsWith("traffic-", System.StringComparison.Ordinal);
+
+        // The game opens and closes these itself, with the selection or on every repaint.
+        private static bool GameOwnsWindow(Window window) => window is ImmediateWindow or WorldInspectPane or MainTabWindow_Inspect;
+
+        /// <summary>A step begins without the windows, the open inspect tab and the tooltips of the steps before it, however they ended: a window a
+        /// real click opened belongs to no fixture and would cover every later picture.</summary>
+        private static void CloseEarlierWindows(string next)
+        {
+            if (traceCleanup != null || GoesOnWithWindows(next)) return;
+            WindowStack stack = Find.WindowStack;
+            // Twice: a dialog can open another one as it closes.
+            for (int pass = 0; pass < 2; pass++)
+                foreach (Window window in stack.Windows.Where(w => !GameOwnsWindow(w)).ToList())
+                    stack.TryRemove(window, doCloseSound: false);
+            var left = stack.Windows.Where(w => !GameOwnsWindow(w)).Select(w => w.GetType().Name).ToList();
+            if (left.Count > 0) Log.Error($"[LivingWorld] ui tour: step {step} {next} begins with windows that would not close: {string.Join(", ", left)}");
+            if (Find.World?.UI?.inspectPane is { } pane) pane.OpenTabType = null; // it would come back with the next selected place
+            // A tip draws once more after its window is gone, and its text may read what the clean-up has just taken away.
+            ((Dictionary<int, ActiveTip>)TooltipActiveTips.GetValue(null)).Clear();
         }
 
         /// <summary>The step declares the repaint grace its settle needs beyond RepaintTimeout (the largest declaration wins) and the
@@ -195,8 +221,20 @@ namespace LivingWorld.Testing
             if (Event.current?.type != EventType.Repaint) return;
             stepRepaints++;
             lastOnGuiFrame = Time.frameCount;
+            bool drawn = true;
+            if (tourPage != null && waitingForRepaint)
+            {
+                // The windows of a frame draw behind this postfix, so the rows here are those of the repaint before.
+                // A page that keeps the pointer has no parking frame between: it waits for one repaint at rest.
+                bool parks = ShouldParkMouse(steps[step].name);
+                drawn = parks || tourPage.AtRest;
+                if (nextFrame == null && (parks ? parkedStep == step : drawn))
+                    tourPage.CheckPaint();
+                tourPage.AtRest = nextFrame == null;
+                tourPage.ClearPaint();
+            }
             // Parked trace steps also finish from this postfix after their pointer frame has drawn.
-            if (waitingForRepaint && nextFrame == null && (!IsTraceStep || parkedStep == step))
+            if (waitingForRepaint && nextFrame == null && drawn && (!IsTraceStep || parkedStep == step))
                 MarkReady();
         }
 
@@ -278,6 +316,32 @@ namespace LivingWorld.Testing
             protected override void SetInitialSizeAndPosition() => windowRect = testRect;
         }
 
+        /// <summary>A window an earlier step left is closed as the next one begins, unless a held fixture or the step's own name keeps it.</summary>
+        private static void WindowCloseTest()
+        {
+            if (Find.UIRoot == null) throw new System.InvalidOperationException("window closing test has no UI root");
+            WindowStack savedStack = Find.UIRoot.windows;
+            try
+            {
+                Find.UIRoot.windows = new WindowStack();
+                var window = new PointerParkWindow(new Rect(0f, 0f, 100f, 100f), "Title");
+                Find.WindowStack.Add(window);
+                CloseEarlierWindows("prelanding-land");
+                MovementChecks.Require(window.IsOpen, "a step that goes on with the window before it lost it");
+                HoldTraceFixture(() => { });
+                CloseEarlierWindows("after");
+                MovementChecks.Require(window.IsOpen, "a held fixture lost its window");
+                traceCleanup = null;
+                CloseEarlierWindows("after");
+                MovementChecks.Require(!window.IsOpen, "a window of an earlier step stayed open");
+            }
+            finally
+            {
+                traceCleanup = null;
+                Find.UIRoot.windows = savedStack;
+            }
+        }
+
         /// <summary>Exercise pointer parking with no window, a half-screen window, and a window over every candidate.</summary>
         private static void PointerParkTest()
         {
@@ -345,7 +409,7 @@ namespace LivingWorld.Testing
             if (finished) return;
             try
             {
-                if (!repaintGateTested) { repaintGateTested = true; RepaintGateTest(); FixtureHoldTest(); PointerParkTest(); }
+                if (!repaintGateTested) { repaintGateTested = true; RepaintGateTest(); FixtureHoldTest(); WindowCloseTest(); PointerParkTest(); }
                 if (digestTourGame != null && !InDigestTourGame)
                     throw new System.InvalidOperationException("The tour left the game holding the plunder fixture");
                 if (steps.Count == 0)
@@ -443,6 +507,7 @@ namespace LivingWorld.Testing
                 PerfLog.DumpFinal();
                 step++;
                 ReleaseTraceFixture(steps[step].name);
+                CloseEarlierWindows(steps[step].name);
                 expectedTracePanel = null;
                 expectedTraceRows = null;
                 tourRepaintGrace = 0f;
@@ -461,6 +526,16 @@ namespace LivingWorld.Testing
             }
             catch (System.Exception e)
             {
+                if (tourPage != null)
+                {
+                    tourPage.Fail(e.Message);
+                    nextFrame = null;
+                    pace = Pace.Idle;
+                    waitingForRepaint = false;
+                    nextAt = 0f;
+                    ReleaseTraceFixture();
+                    return;
+                }
                 Log.Error($"[LivingWorld] ui tour failed: {e}");
                 FinishTour(failed: true);
             }
@@ -505,7 +580,20 @@ namespace LivingWorld.Testing
 
         private static ref bool LogCanAutoOpen => ref AccessTools.StaticFieldRefAccess<bool>(typeof(EditWindow_Log), "canAutoOpen");
 
-        private static bool SkipMessageDrawing() => false;
+        private static bool SkipMessageDrawing()
+        {
+            if (tourPage?.Notices is { } notices)
+            {
+                int y = (int)Messages.MessagesTopLeftStandard.y;
+                for (int i = notices.Count - 1; i >= 0; i--)
+                {
+                    notices[i].ResetTimer();
+                    notices[i].Draw((int)Messages.MessagesTopLeftStandard.x, y);
+                    y += 26;
+                }
+            }
+            return false;
+        }
 
         /// <summary>The resting tooltips a shot may carry: the tour's own awaited tip, or the courier step's own region.</summary>
         private static bool TourOwnsTooltip(TipSignal tip)
@@ -620,8 +708,9 @@ namespace LivingWorld.Testing
 
         private static (int hour, int revision) MattersClock => (Find.TickManager.TicksGame / GenDate.TicksPerHour, LivingWorldComponent.Instance.chronicle?.Revision ?? -1);
 
+        // The tab's own page, open or closed: the step after the Region page logs what that one showed.
         private static Page_Region RegionPage() =>
-            Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() is { } w ? Traverse.Create(w).Field("pages").GetValue<List<ChroniclePage>>()?.OfType<Page_Region>().FirstOrDefault() : null;
+            Traverse.Create(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle").TabWindow).Field("pages").GetValue<List<ChroniclePage>>()?.OfType<Page_Region>().FirstOrDefault();
 
         /// <summary>Called when a step has just opened the Region page: the tab's badge builds the same rows while any other page shows,
         /// so only the builds from here on are the page's.</summary>
@@ -952,6 +1041,7 @@ namespace LivingWorld.Testing
             RegisterCaravanPackingAdviceTour();
             AddGlossaryTourSteps();
             AddUxSmallFixesTour();
+            AddRecentPages();
             AddLandingHistoryTourSteps();
             AddRuinTourSteps();
         }
@@ -961,7 +1051,13 @@ namespace LivingWorld.Testing
             var life = TownMarketAdviceChecks.Pick();
             var tab = TownMarketAdviceChecks.Tab;
             var old = (life.consumptionPerCapita, life.fame, life.fairUntilTicks, tab.TradeTourScroll, tab.marketGroupOpen);
-            HoldTraceFixture(() => (life.consumptionPerCapita, life.fame, life.fairUntilTicks, tab.TradeTourScroll, tab.marketGroupOpen) = old);
+            HoldTraceFixture(() =>
+            {
+                // The open tab would come back, over the left half of the map, with the next town a later step selects.
+                Find.World.UI.inspectPane.OpenTabType = null;
+                Find.WorldSelector.ClearSelection();
+                (life.consumptionPerCapita, life.fame, life.fairUntilTicks, tab.TradeTourScroll, tab.marketGroupOpen) = old;
+            });
             bool quiet = System.Environment.GetEnvironmentVariable("LIVINGWORLD_UI_TOUR_MARKET_QUIET") == "1";
             if (quiet) (life.consumptionPerCapita, life.fame, life.fairUntilTicks) = (null, 0, -1);
             var expected = quiet ? new[] { TownMarketAdviceChecks.Quiet } : TownMarketAdviceChecks.Expected(life);

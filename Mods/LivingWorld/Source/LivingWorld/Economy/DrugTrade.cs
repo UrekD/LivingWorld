@@ -147,8 +147,8 @@ namespace LivingWorld
         /// <summary>From the letter until the epidemic is over. The town trades no counted drug with the colony then.</summary>
         internal static bool Epidemic(CompSettlementLife s) => s != null && s.hookedTold == DrugStage.Epidemic && On;
 
-        internal static bool Banned(CompSettlementLife town, Tradeable row) =>
-            Epidemic(town) && HookChance(row.ThingDef) > 0f;
+        internal static bool Banned(CompSettlementLife town, ThingDef item) =>
+            Epidemic(town) && HookChance(item) > 0f;
 
         /// <summary>The addicts' term of the town's unrest target.</summary>
         public static float UnrestTerm(CompSettlementLife s) => Mathf.Min(Tuning.T.drugUnrestMax, Tuning.T.drugUnrest * Share(s));
@@ -173,9 +173,11 @@ namespace LivingWorld
         }
 
         /// <summary>The goodwill to ask of vanilla: few enough that the loss itself (vanilla adds up to a quarter) stays within <c>drugGoodwill</c>.</summary>
-        private static int GoodwillRequest(Faction f)
+        private static int GoodwillRequest(Faction f) => GoodwillRequest(f, Tuning.T.drugGoodwill);
+
+        internal static int GoodwillRequest(Faction f, int most)
         {
-            int most = Tuning.T.drugGoodwill, ask = most;
+            int ask = most;
             while (ask > 1 && -f.CalculateAdjustedGoodwillChange(Faction.OfPlayer, -ask) > most) ask--;
             return ask;
         }
@@ -278,7 +280,7 @@ namespace LivingWorld
             p.RaceProps.IsFlesh && p.DevelopmentalStage.Adult() && !p.IsTeetotaler() && (p.genes == null || p.genes.AddictionChanceFactor(chemical) > 0f);
 
         /// <summary>The trader, and anyone the player may know: a figure, a ruler, a quest's person, a former colonist, a colonist's relative.</summary>
-        private static bool Known(Pawn p) =>
+        internal static bool Known(Pawn p) =>
             p.TraderKind != null || p.kindDef.trader || p.mindState?.wantsToTradeWithColony == true || p.Faction?.leader == p || Figures.Of(p) != null
             || Invitations.QuestReserved(p) || PawnUtility.EverBeenColonistOrTameAnimal(p) || PawnRelationUtility.GetMostImportantColonyRelative(p) != null;
 
@@ -404,14 +406,22 @@ namespace LivingWorld
     {
         public static void Postfix(Tradeable __instance, ref bool __result)
         {
-            if (!__result || !(DrugTrade.On || Sickness.Any)) return;
+            if (!__result || !(DrugTrade.On || Sickness.Any || GreyOutbreak.Any)) return;
             try
             {
                 bool drug = DrugTrade.On && DrugTrade.HookChance(__instance.ThingDef) > 0f;
-                if (!Sickness.Any && !drug) return;
+                bool food = GreyOutbreak.Any && !__instance.IsCurrency && Commodities.Of(__instance.ThingDef) == LWDefOf.LW_Food;
+                if (!Sickness.Any && !drug && !food) return;
                 var origin = TradeListOrigin.ForRow();
                 if (Sickness.Any && Sickness.Shut(origin) && !Sickness.Allowed(__instance)) __result = false;
-                else if (DrugTrade.Banned(origin, __instance)) __result = false;
+                else if (DrugTrade.Banned(origin, __instance.ThingDef)) __result = false;
+                else if (food)
+                {
+                    // A shared row must stay editable so the player can buy or undo a sale.
+                    var action = !TradeSession.giftMode && __instance.CountHeldBy(Transactor.Trader) > 0
+                        ? TradeAction.PlayerBuys : TradeAction.PlayerSells;
+                    if (GreyOutbreak.Banned(origin, LWDefOf.LW_Food, action)) __result = false;
+                }
             }
             catch (Exception e) { LWLog.ErrorOnce("drug ban: " + e, 0x4c57a206); }
         }

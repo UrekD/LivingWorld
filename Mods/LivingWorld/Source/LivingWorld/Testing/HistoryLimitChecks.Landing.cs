@@ -15,21 +15,54 @@ internal static partial class HistoryLimitChecks
 {
     private static int stepDelayMs; // slows every simulated day, so that a frame budget shows on any machine
 
-    // A replay fits its time whatever the number of events, a step stays long enough to read it, and it names the weightiest event.
+    // A step stays long enough for a slow reader whatever the number of events, back and forward meet the same steps, and each names its weightiest event.
     private static void ReplayPlans()
     {
         foreach ((int years, int total, int step) in new[] { (10, 60, 7), (1, 6000, 60), (10, 1800, 225), (0, 6000, 60), (10, 4, 1) })
             Expect(HistoryTimeLapse.LightStepDays(years, total) == step,
                 $"Light redraws every {HistoryTimeLapse.LightStepDays(years, total)} days of {total} at {years} years, expected {step}");
+        var minor = new ChronicleEventDef { defName = "LWTest_Replay" };
+        List<ChronicleEntry> Told(int events, int words) => Enumerable.Range(0, events)
+            .Select(_ => new ChronicleEntry { def = minor, tile = PlanetTile.Invalid, text = string.Join(" ", Enumerable.Repeat("word", words)) }).ToList();
         foreach ((int events, int perStep) in new[] { (1, 1), (2, 1), (21, 1), (22, 2), (41, 2), (42, 3) })
-            Expect(WorldHistory.ReplayEventsPerStep(events) == perStep, $"{events} events play {WorldHistory.ReplayEventsPerStep(events)} a step, expected {perStep}");
-        for (int n = 1; n <= 2000; n++)
         {
-            int perStep = WorldHistory.ReplayEventsPerStep(n), steps = 1 + (n - 1 + perStep - 1) / perStep;
-            float seconds = WorldHistory.ReplayStepSeconds(n);
-            if (steps <= 21 && seconds is >= 1.2f and <= 2.5f && steps * seconds <= 26f) continue;
-            Expect(false, $"a replay of {n} events plays {steps} steps of {seconds:F2} s");
+            int light = WorldHistory.ReplayEventsPerStep(Told(events, 10), HistoryTimeLapseMode.Light);
+            Expect(light == perStep, $"{events} key events play {light} a step, expected {perStep}");
+        }
+        // Ten words stay 5 seconds: sixty such events fill the five minutes.
+        foreach ((int events, int words, int perStep) in new[] { (1, 10, 1), (60, 10, 1), (61, 10, 2), (119, 10, 2), (120, 10, 3), (300, 10, 6), (4000, 10, 68), (75, 1, 1), (76, 1, 2), (60, 20, 2) })
+        {
+            List<ChronicleEntry> told = Told(events, words);
+            int full = WorldHistory.ReplayEventsPerStep(told, HistoryTimeLapseMode.Full);
+            float seconds = WorldHistory.ReplayTotalSeconds(told, full);
+            Expect(full == perStep && seconds <= 300f, $"{events} recorded events of {words} words play {full} a step for {seconds:F0} s, expected {perStep} a step and at most 300 s");
+        }
+        foreach ((int words, float seconds) in new[] { (0, 4f), (1, 4f), (7, 4f), (10, 5f), (20, 8.5f), (40, 15.5f) })
+        {
+            float stays = WorldHistory.ReplaySeconds(string.Join(" ", Enumerable.Repeat("word", words)));
+            Expect(Math.Abs(stays - seconds) < 0.01f, $"a text of {words} words stays {stays:F2} s, expected {seconds:F2}");
+        }
+        for (int n = 1; n <= 200; n++)
+        {
+            int perStep = WorldHistory.ReplayEventsPerStep(Told(n, 1), HistoryTimeLapseMode.Light), steps = 1;
+            var stops = new List<int> { 0 };
+            while (stops[^1] < n - 1 && steps++ <= n) stops.Add(WorldHistory.ReplayNext(stops[^1], perStep, n));
+            bool same = WorldHistory.ReplayNext(n - 1, perStep, n) == n - 1 && WorldHistory.ReplayPrevious(0, perStep) == 0 && stops.Count <= 21;
+            for (int i = 1; i < stops.Count; i++) same &= WorldHistory.ReplayPrevious(stops[i], perStep) == stops[i - 1];
+            if (same && stops[^1] == n - 1) continue;
+            Expect(false, $"back does not meet the steps of a replay of {n} events ({string.Join(", ", stops)})");
             break;
+        }
+        // English fits the smallest row; a longer label widens its own button and the row, and no button covers the next.
+        float[] small = HistoryReplayPanel.ButtonWidths(_ => 60f), wide = HistoryReplayPanel.ButtonWidths(label => label == "LW_HistoryReplayPlay".Translate() ? 140.2f : 60f);
+        Expect(small.All(w => w == 82f) && HistoryReplayPanel.RowWidth(small) == 434f, $"short labels make a row of {HistoryReplayPanel.RowWidth(small)}");
+        Expect(wide[1] == 157f && HistoryReplayPanel.RowWidth(wide) == 509f, $"a label of 140 has a button of {wide[1]} in a row of {HistoryReplayPanel.RowWidth(wide)}");
+        var content = new Rect(0f, 0f, 600f, 200f);
+        for (int i = 0; i < wide.Length; i++)
+        {
+            Rect button = HistoryReplayPanel.ButtonRect(content, i, wide);
+            float next = i + 1 < wide.Length ? HistoryReplayPanel.ButtonRect(content, i + 1, wide).x - 6f : content.width;
+            Expect(button.width == wide[i] && Math.Abs(button.xMax - next) < 0.01f, $"button {i} ends at {button.xMax}, the next place begins at {next}");
         }
         ChronicleEventDef Weight(ChronicleImportance importance) => new() { defName = "LWTest_" + importance, importance = importance };
         PlanetTile place = Find.WorldObjects.Settlements[0].Tile;

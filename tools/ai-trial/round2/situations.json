@@ -1,0 +1,4587 @@
+{
+  "seed": 1227,
+  "sources": [
+    "7d77a10240a41d4c9cfad80c4d094558599c03ea1eeee30d3f3a9ba1c0b2a284",
+    "ee038cc0ec1f0a883b4169d46e4335e98c11d21e16e16c53cac70ab43fc290cd",
+    "21cebe1e61668920fb3ab3bf79a5918630ad74db2d24ebc1a5bb52bc4cac5b46",
+    "c63c328ae7cf731aecabef6edc2245d6dfe7b4b66b0cee4ba5dcb25f79914d65",
+    "689561e7870210ad01810c99e10f105ff7b2a5e2bd0f73ffbb7d8d52fd625322",
+    "6253452f3eb39d39a9d2c164b21e5fb3b9eaaff3d81673dddc925523a5220404",
+    "72b1b9c90e4b8ea392353ef41bfc6b7109c1283af7e8462a9a41876dd09e02f7",
+    "5ae7df8d83e7c9b32674d3db4d489c9ec00430dd9c1ca61fb02ef07ce9537ec2",
+    "5f835327b10c5c51face6e6a2b0e05bc30243762ccda0eca91bf9f572b527374",
+    "230085004a867247f2107718cb7f9c6abda4a951030490994cb8f1ae195bec3e",
+    "486ef2d06871174fac69adf9f7625b72f8d88a7e967198aff1cd3253b741726e",
+    "d8559f8faa0c12a79b96a98cc38c6d2b431d2b60bdd20c7554f4b9c217d2ff8c",
+    "21b6825747d69968eef958119e7261bd209e5441a63a5ddcc09a2b7793a6b76e",
+    "338ac1ba2cb7676bb50b7f7eb95e74c519a115a0d2007d11d71388e66b75955c",
+    "6950aabebafe311bb41dc09ac200fcc83d012a067d11da6613878043c3606515",
+    "e1903c19499a725a1994e0ac58b989b387ada69cd8bc77a00e79f08fac355a66",
+    "add0b99d190d8c96b5f5bb1267c7408606c4517d8aae2f367cff7bd4e1dee230",
+    "dcb48261de601444d322dc972c7e2ff69a2b18b7341bfa8ec886fe9cb477d217",
+    "e68429d6609820a37fb52034036823b309955430b4ed818a8e8c85e06fc4b76f",
+    "837f3a0381f196c94b201f0c5f793288e8efc2a168bfcd9eff017c95de0604ee",
+    "299c3ace3b3b2a0e8dbadceda95b642b4b0ed6d443990a3784310bb8e62ca116",
+    "e9ecfea96f7cc95a01c35998e584918478432baf59e8fd0764a745eb97743041",
+    "7cf1f420b20680a3a7a4be506d8ad5dc55ae242857fd78958ca91486bf63b134",
+    "abfa0a55d233e88eab3d88dddc61af353bfc9eea2a67bca542132963c435e395"
+  ],
+  "A": [
+    {
+      "colony": "Colony",
+      "season": "Decembary 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "Plague",
+          "fields": {
+            "a": "Gasqusqua",
+            "place": "Ke-Moikmopp"
+          },
+          "text": "Plague sweeps through Ke-Moikmopp of Gasqusqua; 78 people die.",
+          "date": "10 Decembary 5500",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Gopwag"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "date": "11 Decembary 5500",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Squobwug"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Squobwug.",
+          "date": "14 Decembary 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A01"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Venom Gang",
+            "place": "Shelwuwott"
+          },
+          "text": "Hobarytt drove off an attack by Venom Gang on Shelwuwott.",
+          "date": "3 Aprimay 5500",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Venom Gang",
+            "place": "Shelwuwott"
+          },
+          "text": "Hobarytt drove off an attack by Venom Gang on Shelwuwott.",
+          "date": "6 Aprimay 5500",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Delthaquaus",
+            "place": "Deshelko"
+          },
+          "text": "Hobarytt drove off an attack by Delthaquaus on Deshelko.",
+          "date": "13 Aprimay 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A02"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "The Blue Rock Union",
+            "place": "Canxossen"
+          },
+          "text": "A war band of The Blue Rock Union marched out of Canxossen against Colony.",
+          "date": "14 Aprimay 5501",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "The Blue Rock Union",
+            "place": "Canxossen"
+          },
+          "text": "1 warriors of The Blue Rock Union from Canxossen attacked Colony; 0 of them did not come back.",
+          "date": "15 Aprimay 5501",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "The Blue Rock Union",
+            "place": "Dacamcai"
+          },
+          "text": "Dacamcai of The Blue Rock Union has grown into a village.",
+          "date": "15 Aprimay 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        }
+      ],
+      "id": "A03"
+    },
+    {
+      "colony": "Colony",
+      "season": "Septober 5502",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Delthaquaus",
+            "place": "Safety Basin"
+          },
+          "text": "Safety Basin of Delthaquaus has grown into a city.",
+          "date": "11 Septober 5502",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Delthaquaus",
+            "place": "Deshelko"
+          },
+          "text": "Hobarytt drove off an attack by Delthaquaus on Deshelko.",
+          "date": "11 Septober 5502",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Delthaquaus",
+            "b": "Sezha",
+            "place": "Vidozken"
+          },
+          "text": "Delthaquaus drove off an attack by Sezha on Vidozken.",
+          "date": "11 Septober 5502",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A04"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "CommissionDelivered",
+          "fields": {
+            "b": "Erussia Treaty",
+            "place": "Vinegarroon"
+          },
+          "text": "New Arrivals delivered 30 jade that Rose Dyer had ordered for Vinegarroon.",
+          "date": "1 Jugust 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Gwu-Poimow"
+          },
+          "text": "A war band of Pwumowpog marched out of Gwu-Poimow against Colony.",
+          "date": "1 Jugust 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "The Shattered Empire",
+            "b": "Pwumowpog",
+            "place": "Cherson"
+          },
+          "text": "The Shattered Empire drove off an attack by Pwumowpog on Cherson.",
+          "date": "1 Jugust 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A05"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Rin's Missiles",
+            "place": "Areson"
+          },
+          "text": "A war band of Rin's Missiles marched out of Areson against Colony.",
+          "date": "12 Aprimay 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Rin's Missiles",
+            "place": "Areson"
+          },
+          "text": "1 warriors of Rin's Missiles from Areson attacked Colony; 0 of them did not come back.",
+          "date": "13 Aprimay 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Rin's Missiles",
+            "place": "Victory Town"
+          },
+          "text": "Victory Town of Rin's Missiles has grown into a city.",
+          "date": "14 Aprimay 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A06"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Blight Partners",
+            "place": "Pest Town"
+          },
+          "text": "A war band of Blight Partners marched out of Pest Town against Colony.",
+          "date": "2 Jugust 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Blight Partners",
+            "place": "Pest Town"
+          },
+          "text": "1 warriors of Blight Partners from Pest Town attacked Colony; 1 of them did not come back.",
+          "date": "3 Jugust 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "RoadContractDone",
+          "fields": {
+            "b": "The Exodus Empire",
+            "place": "Ineari"
+          },
+          "text": "Colony built the road that joins Ineari and Orange Stone, paid by The Exodus Empire.",
+          "date": "6 Jugust 5500",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A07"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5501",
+      "trigger": "F6",
+      "facts": [
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "The Trobo Alliance",
+            "place": "Reña Brook"
+          },
+          "text": "Reña Brook of The Trobo Alliance has grown into a town.",
+          "date": "2 Aprimay 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Flamehome of Vovozoz",
+            "b": "Flulursud",
+            "place": "Kecu"
+          },
+          "text": "Flamehome of Vovozoz drove off an attack by Flulursud on Kecu.",
+          "date": "3 Aprimay 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "The Trobo Alliance",
+            "place": "Cababoa Bramble"
+          },
+          "text": "Cababoa Bramble of The Trobo Alliance has grown into a town.",
+          "date": "9 Aprimay 5501",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Oyberg Pack",
+            "b": "Flamehome of Vovozoz",
+            "place": "Hyssytt"
+          },
+          "text": "Oyberg Pack drove off an attack by Flamehome of Vovozoz on Hyssytt.",
+          "date": "10 Aprimay 5501",
+          "player": false,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Oyberg Pack",
+            "b": "The Trobo Alliance",
+            "place": "Shofyytt"
+          },
+          "text": "Oyberg Pack drove off an attack by The Trobo Alliance on Shofyytt.",
+          "date": "13 Aprimay 5501",
+          "player": false,
+          "id": "F5",
+          "order": 5
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "The Trobo Alliance",
+            "b": "Flamehome of Vovozoz",
+            "place": "Goabe"
+          },
+          "text": "The Trobo Alliance drove off an attack by Flamehome of Vovozoz on Goabe.",
+          "date": "14 Aprimay 5501",
+          "player": false,
+          "id": "F6",
+          "order": 6
+        }
+      ],
+      "id": "A08"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Sezha",
+            "b": "Duston",
+            "place": "Ceichs"
+          },
+          "text": "Sezha drove off an attack by Duston on Ceichs.",
+          "date": "4 Aprimay 5500",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Gopwag"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "date": "4 Aprimay 5500",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Sezha",
+            "place": "Moppgamur"
+          },
+          "text": "Gasqusqua drove off an attack by Sezha on Moppgamur.",
+          "date": "8 Aprimay 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A09"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Wasouslick"
+          },
+          "text": "A war band of Pwumowpog marched out of Wasouslick against Colony.",
+          "date": "15 Aprimay 5501",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "GreatFair",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Pik-Born"
+          },
+          "text": "A great fair in Pik-Born (Pwumowpog) draws merchants from far and wide.",
+          "date": "11 Aprimay 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Erussia Treaty",
+            "b": "Pwumowpog",
+            "place": "Tipawick"
+          },
+          "text": "Erussia Treaty drove off an attack by Pwumowpog on Tipawick.",
+          "date": "11 Aprimay 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        }
+      ],
+      "id": "A10"
+    },
+    {
+      "colony": "Colony",
+      "season": "Decembary 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Rin's Missiles",
+            "place": "Farareand"
+          },
+          "text": "A war band of Rin's Missiles marched out of Farareand against Colony.",
+          "date": "12 Decembary 5501",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Rin's Missiles",
+            "place": "Farareand"
+          },
+          "text": "1 warriors of Rin's Missiles from Farareand attacked Colony; 0 of them did not come back.",
+          "date": "13 Decembary 5501",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Rin's Missiles",
+            "b": "Tribe of Bidueiro",
+            "place": "Areson"
+          },
+          "text": "Rin's Missiles drove off an attack by Tribe of Bidueiro on Areson.",
+          "date": "13 Decembary 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        }
+      ],
+      "id": "A11"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "AllianceFormed",
+          "fields": {
+            "a": "The Refugee Empire",
+            "b": "Confederacy of Toan"
+          },
+          "text": "The Refugee Empire and Confederacy of Toan sealed an alliance.",
+          "date": "2 Aprimay 5500",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AllianceFormed",
+          "fields": {
+            "a": "Gulou League",
+            "b": "Confederacy of Toan"
+          },
+          "text": "Gulou League and Confederacy of Toan sealed an alliance.",
+          "date": "5 Aprimay 5500",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Confederacy of Toan",
+            "place": "Notheas"
+          },
+          "text": "Notheas of Confederacy of Toan has grown into a village.",
+          "date": "15 Aprimay 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A12"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5502",
+      "trigger": "F4",
+      "facts": [
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gulou League",
+            "b": "Delthaquaus",
+            "place": "Bidueiro"
+          },
+          "text": "Gulou League drove off an attack by Delthaquaus on Bidueiro.",
+          "date": "9 Aprimay 5502",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Venom Gang",
+            "b": "Delthaquaus",
+            "place": "Teroson"
+          },
+          "text": "Venom Gang drove off an attack by Delthaquaus on Teroson.",
+          "date": "11 Aprimay 5502",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gulou League",
+            "b": "Delthaquaus",
+            "place": "Bidueiro"
+          },
+          "text": "Gulou League drove off an attack by Delthaquaus on Bidueiro.",
+          "date": "14 Aprimay 5502",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Delthaquaus",
+            "b": "Sezha",
+            "place": "Vidozken"
+          },
+          "text": "Delthaquaus drove off an attack by Sezha on Vidozken.",
+          "date": "15 Aprimay 5502",
+          "player": false,
+          "id": "F4",
+          "order": 4
+        }
+      ],
+      "id": "A13"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Gulou League",
+            "place": "Trogo"
+          },
+          "text": "Trogo of Gulou League has grown into a town.",
+          "date": "2 Jugust 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Confederacy of Toan",
+            "b": "Gulou League",
+            "place": "Community Campsite"
+          },
+          "text": "Confederacy of Toan drove off an attack by Gulou League on Community Campsite.",
+          "date": "4 Jugust 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Confederacy of Toan",
+            "b": "Gulou League",
+            "place": "Community Campsite"
+          },
+          "text": "Confederacy of Toan drove off an attack by Gulou League on Community Campsite.",
+          "date": "7 Jugust 5501",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A14"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F4",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Pollution Abattoir"
+          },
+          "text": "A war band of Venom Gang marched out of Pollution Abattoir against Colony.",
+          "date": "1 Aprimay 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Pollution Abattoir"
+          },
+          "text": "3 warriors of Venom Gang from Pollution Abattoir attacked Colony; 0 of them did not come back.",
+          "date": "2 Aprimay 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "CommissionDelivered",
+          "fields": {
+            "b": "Delthaquaus",
+            "place": "Itden"
+          },
+          "text": "New Arrivals delivered 30 jade that Oleg Rosario had ordered for Itden.",
+          "date": "4 Aprimay 5500",
+          "player": true,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Delthaquaus",
+            "b": "Sezha",
+            "place": "Vidozken"
+          },
+          "text": "Delthaquaus drove off an attack by Sezha on Vidozken.",
+          "date": "4 Aprimay 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A15"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Flamehome of Vovozoz",
+            "place": "Haztha"
+          },
+          "text": "A war band of Flamehome of Vovozoz marched out of Haztha against Colony.",
+          "date": "6 Aprimay 5501",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Flamehome of Vovozoz",
+            "place": "Haztha"
+          },
+          "text": "1 warriors of Flamehome of Vovozoz from Haztha attacked Colony; 0 of them did not come back.",
+          "date": "8 Aprimay 5501",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Flamehome of Vovozoz",
+            "b": "Flulursud",
+            "place": "Kecu"
+          },
+          "text": "Flamehome of Vovozoz drove off an attack by Flulursud on Kecu.",
+          "date": "4 Aprimay 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        }
+      ],
+      "id": "A16"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5500",
+      "trigger": "F5",
+      "facts": [
+        {
+          "kind": "CommissionDelivered",
+          "fields": {
+            "b": "Coalition of Waistan",
+            "place": "Thawood"
+          },
+          "text": "New Arrivals delivered 30 jade that Charles 'Kairos' Simon had ordered for Thawood.",
+          "date": "1 Jugust 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Covenant of Gobeve",
+            "place": "Trado"
+          },
+          "text": "A war band of Covenant of Gobeve marched out of Trado against Colony.",
+          "date": "2 Jugust 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Covenant of Gobeve",
+            "place": "Trado"
+          },
+          "text": "1 warriors of Covenant of Gobeve from Trado attacked Colony; 0 of them did not come back.",
+          "date": "4 Jugust 5500",
+          "player": true,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "The Red Emu Lecho",
+            "b": "Covenant of Gobeve",
+            "place": "Llolotrosca Cove"
+          },
+          "text": "The Red Emu Lecho drove off an attack by Covenant of Gobeve on Llolotrosca Cove.",
+          "date": "3 Jugust 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Concord of Arcauia",
+            "b": "Covenant of Gobeve",
+            "place": "Love Village"
+          },
+          "text": "Concord of Arcauia drove off an attack by Covenant of Gobeve on Love Village.",
+          "date": "5 Jugust 5500",
+          "player": false,
+          "id": "F5",
+          "order": 5
+        }
+      ],
+      "id": "A17"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5502",
+      "trigger": "F5",
+      "facts": [
+        {
+          "kind": "Plague",
+          "fields": {
+            "a": "Oyberg Pack",
+            "place": "Fadede"
+          },
+          "text": "Plague sweeps through Fadede of Oyberg Pack; 73 people die.",
+          "date": "2 Jugust 5502",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Oyberg Pack",
+            "b": "Flamehome of Vovozoz",
+            "place": "Hyssytt"
+          },
+          "text": "Oyberg Pack drove off an attack by Flamehome of Vovozoz on Hyssytt.",
+          "date": "5 Jugust 5502",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Flamehome of Vovozoz",
+            "b": "Flulursud",
+            "place": "Kecu"
+          },
+          "text": "Flamehome of Vovozoz drove off an attack by Flulursud on Kecu.",
+          "date": "14 Jugust 5502",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Oyberg Pack",
+            "place": "Debytt"
+          },
+          "text": "Debytt of Oyberg Pack has grown into a city.",
+          "date": "14 Jugust 5502",
+          "player": false,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Oyberg Pack",
+            "b": "Flamehome of Vovozoz",
+            "place": "Hyssytt"
+          },
+          "text": "Oyberg Pack drove off an attack by Flamehome of Vovozoz on Hyssytt.",
+          "date": "15 Jugust 5502",
+          "player": false,
+          "id": "F5",
+          "order": 5
+        }
+      ],
+      "id": "A18"
+    },
+    {
+      "colony": "Colony",
+      "season": "Septober 5503",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Delthaquaus",
+            "place": "Henbanton-by-the-Mesa"
+          },
+          "text": "Henbanton-by-the-Mesa of Delthaquaus has grown into a city.",
+          "date": "2 Septober 5503",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Delthaquaus",
+            "place": "Deshelko"
+          },
+          "text": "Hobarytt drove off an attack by Delthaquaus on Deshelko.",
+          "date": "3 Septober 5503",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Venom Gang",
+            "b": "Delthaquaus",
+            "place": "Teroson"
+          },
+          "text": "Venom Gang drove off an attack by Delthaquaus on Teroson.",
+          "date": "6 Septober 5503",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A19"
+    },
+    {
+      "colony": "Colony",
+      "season": "Septober 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Gulou League",
+            "place": "Kinkott"
+          },
+          "text": "Hobarytt drove off an attack by Gulou League on Kinkott.",
+          "date": "2 Septober 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Delthaquaus",
+            "b": "Gulou League",
+            "place": "Mountainhurst"
+          },
+          "text": "Delthaquaus drove off an attack by Gulou League on Mountainhurst.",
+          "date": "5 Septober 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Gulou League",
+            "place": "Orange Boulder"
+          },
+          "text": "Orange Boulder of Gulou League has grown into a town.",
+          "date": "9 Septober 5501",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A20"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "GreatFair",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Pollution Abattoir"
+          },
+          "text": "A great fair in Pollution Abattoir (Venom Gang) draws merchants from far and wide.",
+          "date": "1 Jugust 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Alan"
+          },
+          "text": "Alan of Venom Gang has grown into a town.",
+          "date": "14 Jugust 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Shoshototh"
+          },
+          "text": "Shoshototh of Venom Gang has grown into a town.",
+          "date": "15 Jugust 5501",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A21"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5501",
+      "trigger": "F4",
+      "facts": [
+        {
+          "kind": "GreatFair",
+          "fields": {
+            "a": "Gasqusqua",
+            "place": "Lu-La"
+          },
+          "text": "A great fair in Lu-La (Gasqusqua) draws merchants from far and wide.",
+          "date": "1 Jugust 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "GreatFair",
+          "fields": {
+            "a": "Gasqusqua",
+            "place": "Guk-Poilop"
+          },
+          "text": "A great fair in Guk-Poilop (Gasqusqua) draws merchants from far and wide.",
+          "date": "1 Jugust 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Sezha",
+            "place": "Moinmug"
+          },
+          "text": "Gasqusqua drove off an attack by Sezha on Moinmug.",
+          "date": "2 Jugust 5501",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Gopwag"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "date": "3 Jugust 5501",
+          "player": false,
+          "id": "F4",
+          "order": 4
+        }
+      ],
+      "id": "A22"
+    },
+    {
+      "colony": "Colony",
+      "season": "Septober 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "SettlementRazed",
+          "fields": {
+            "a": "Venom Gang",
+            "b": "Gulou League",
+            "place": "Hinthebin"
+          },
+          "text": "Venom Gang razed Hinthebin of Gulou League to the ground.",
+          "date": "3 Septober 5500",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Gulou League",
+            "place": "Miñoca"
+          },
+          "text": "Miñoca of Gulou League has grown into a town.",
+          "date": "7 Septober 5500",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Gulou League",
+            "place": "Orange Cave"
+          },
+          "text": "Orange Cave of Gulou League has grown into a town.",
+          "date": "13 Septober 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A23"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5502",
+      "trigger": "F4",
+      "facts": [
+        {
+          "kind": "GreatFair",
+          "fields": {
+            "a": "Gasqusqua",
+            "place": "Lu-La"
+          },
+          "text": "A great fair in Lu-La (Gasqusqua) draws merchants from far and wide.",
+          "date": "1 Jugust 5502",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "GreatFair",
+          "fields": {
+            "a": "Gasqusqua",
+            "place": "Guk-Poilop"
+          },
+          "text": "A great fair in Guk-Poilop (Gasqusqua) draws merchants from far and wide.",
+          "date": "1 Jugust 5502",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Gopwag"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "date": "11 Jugust 5502",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Gopwag"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "date": "12 Jugust 5502",
+          "player": false,
+          "id": "F4",
+          "order": 4
+        }
+      ],
+      "id": "A24"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "SettlementRazed",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "The Refugee Empire",
+            "place": "Malaca"
+          },
+          "text": "Hobarytt razed Malaca of The Refugee Empire to the ground.",
+          "date": "4 Aprimay 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "Famine",
+          "fields": {
+            "a": "Hobarytt",
+            "place": "Deshelko"
+          },
+          "text": "Famine grips Deshelko of Hobarytt. Its people go hungry, and food fetches high prices there.",
+          "date": "5 Aprimay 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Venom Gang",
+            "place": "Shelwuwott"
+          },
+          "text": "Hobarytt drove off an attack by Venom Gang on Shelwuwott.",
+          "date": "7 Aprimay 5501",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A25"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Wasouslick"
+          },
+          "text": "A war band of Pwumowpog marched out of Wasouslick against Colony.",
+          "date": "12 Aprimay 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Wasouslick"
+          },
+          "text": "3 warriors of Pwumowpog from Wasouslick attacked Colony; 0 of them did not come back.",
+          "date": "13 Aprimay 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "The Shattered Empire",
+            "b": "Pwumowpog",
+            "place": "Cherson"
+          },
+          "text": "The Shattered Empire drove off an attack by Pwumowpog on Cherson.",
+          "date": "14 Aprimay 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A26"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Erussia Treaty",
+            "place": "Casa Piedra"
+          },
+          "text": "Casa Piedra of Erussia Treaty has grown into a town.",
+          "date": "3 Aprimay 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "GreatFair",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Pik-Born"
+          },
+          "text": "A great fair in Pik-Born (Pwumowpog) draws merchants from far and wide.",
+          "date": "11 Aprimay 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Erussia Treaty",
+            "b": "Pwumowpog",
+            "place": "Tipawick"
+          },
+          "text": "Erussia Treaty drove off an attack by Pwumowpog on Tipawick.",
+          "date": "11 Aprimay 5501",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A27"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F6",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Pollution Abattoir"
+          },
+          "text": "A war band of Venom Gang marched out of Pollution Abattoir against Colony.",
+          "date": "4 Aprimay 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Pollution Abattoir"
+          },
+          "text": "3 warriors of Venom Gang from Pollution Abattoir attacked Colony; 0 of them did not come back.",
+          "date": "5 Aprimay 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Miasma Base"
+          },
+          "text": "1 warriors of Venom Gang from Miasma Base attacked Colony; 0 of them did not come back.",
+          "date": "8 Aprimay 5500",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Pollution Abattoir"
+          },
+          "text": "A war band of Venom Gang marched out of Pollution Abattoir against Colony.",
+          "date": "12 Aprimay 5500",
+          "player": true,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Pollution Abattoir"
+          },
+          "text": "1 warriors of Venom Gang from Pollution Abattoir attacked Colony; 0 of them did not come back.",
+          "date": "13 Aprimay 5500",
+          "player": true,
+          "id": "F5",
+          "order": 5
+        },
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Thahizoun"
+          },
+          "text": "A war band of Venom Gang marched out of Thahizoun against Colony.",
+          "date": "15 Aprimay 5500",
+          "player": true,
+          "id": "F6",
+          "order": 6
+        }
+      ],
+      "id": "A28"
+    },
+    {
+      "colony": "Colony",
+      "season": "Septober 5502",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Venom Gang",
+            "place": "Shelwuwott"
+          },
+          "text": "Hobarytt drove off an attack by Venom Gang on Shelwuwott.",
+          "date": "6 Septober 5502",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Delthaquaus",
+            "place": "Safety Basin"
+          },
+          "text": "Safety Basin of Delthaquaus has grown into a city.",
+          "date": "11 Septober 5502",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Delthaquaus",
+            "place": "Deshelko"
+          },
+          "text": "Hobarytt drove off an attack by Delthaquaus on Deshelko.",
+          "date": "11 Septober 5502",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A29"
+    },
+    {
+      "colony": "Colony",
+      "season": "Decembary 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Wasouslick"
+          },
+          "text": "A war band of Pwumowpog marched out of Wasouslick against Colony.",
+          "date": "1 Decembary 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Miasma Chokers",
+            "place": "Miasma Port"
+          },
+          "text": "A war band of Miasma Chokers marched out of Miasma Port against Colony.",
+          "date": "13 Decembary 5500",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Miasma Chokers",
+            "b": "Pwumowpog",
+            "place": "Coven"
+          },
+          "text": "Miasma Chokers drove off an attack by Pwumowpog on Coven.",
+          "date": "1 Decembary 5500",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        }
+      ],
+      "id": "A30"
+    },
+    {
+      "colony": "Colony",
+      "season": "Decembary 5500",
+      "trigger": "F4",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Covenant of Gobeve",
+            "place": "Quero Quarry"
+          },
+          "text": "A war band of Covenant of Gobeve marched out of Quero Quarry against Colony.",
+          "date": "3 Decembary 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "The Red Emu Lecho",
+            "place": "Ler River"
+          },
+          "text": "1 warriors of The Red Emu Lecho from Ler River attacked Colony; 0 of them did not come back.",
+          "date": "3 Decembary 5500",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Covenant of Gobeve",
+            "place": "Quero Quarry"
+          },
+          "text": "1 warriors of Covenant of Gobeve from Quero Quarry attacked Colony; 0 of them did not come back.",
+          "date": "5 Decembary 5500",
+          "player": true,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Concord of Arcauia",
+            "b": "Covenant of Gobeve",
+            "place": "Cauliflowerroon"
+          },
+          "text": "Concord of Arcauia drove off an attack by Covenant of Gobeve on Cauliflowerroon.",
+          "date": "2 Decembary 5500",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        }
+      ],
+      "id": "A31"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "SettlementRazed",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "The Refugee Empire",
+            "place": "Malaca"
+          },
+          "text": "Hobarytt razed Malaca of The Refugee Empire to the ground.",
+          "date": "1 Aprimay 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Gulou League",
+            "place": "Deshelko"
+          },
+          "text": "Hobarytt drove off an attack by Gulou League on Deshelko.",
+          "date": "1 Aprimay 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Venom Gang",
+            "place": "Shelwuwott"
+          },
+          "text": "Hobarytt drove off an attack by Venom Gang on Shelwuwott.",
+          "date": "1 Aprimay 5501",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A32"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "CommissionDelivered",
+          "fields": {
+            "b": "Erussia Treaty",
+            "place": "Intimacy Township"
+          },
+          "text": "New Arrivals delivered 60 pemmican that Kevin 'Fleetie' Franco had ordered for Intimacy Township.",
+          "date": "1 Jugust 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Wasouslick"
+          },
+          "text": "A war band of Pwumowpog marched out of Wasouslick against Colony.",
+          "date": "1 Jugust 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Wasouslick"
+          },
+          "text": "2 warriors of Pwumowpog from Wasouslick attacked Colony; 0 of them did not come back.",
+          "date": "2 Jugust 5500",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A33"
+    },
+    {
+      "colony": "Colony",
+      "season": "Septober 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Kinship of Asmibra",
+            "b": "Coalition of Waistan",
+            "place": "Banzo"
+          },
+          "text": "Kinship of Asmibra drove off an attack by Coalition of Waistan on Banzo.",
+          "date": "5 Septober 5500",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Coalition of Waistan",
+            "b": "Kinship of Asmibra",
+            "place": "Lonandare"
+          },
+          "text": "Coalition of Waistan drove off an attack by Kinship of Asmibra on Lonandare.",
+          "date": "6 Septober 5500",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Kinship of Asmibra",
+            "place": "Purple Brook"
+          },
+          "text": "Purple Brook of Kinship of Asmibra has grown into a town.",
+          "date": "7 Septober 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A34"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5500",
+      "trigger": "F6",
+      "facts": [
+        {
+          "kind": "GreatFair",
+          "fields": {
+            "a": "Gasqusqua",
+            "place": "Lu-La"
+          },
+          "text": "A great fair in Lu-La (Gasqusqua) draws merchants from far and wide.",
+          "date": "1 Jugust 5500",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "GreatFair",
+          "fields": {
+            "a": "Gasqusqua",
+            "place": "Guk-Poilop"
+          },
+          "text": "A great fair in Guk-Poilop (Gasqusqua) draws merchants from far and wide.",
+          "date": "1 Jugust 5500",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AllianceFormed",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Confederacy of Toan"
+          },
+          "text": "Gasqusqua and Confederacy of Toan sealed an alliance.",
+          "date": "8 Jugust 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Gopwag"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "date": "9 Jugust 5500",
+          "player": false,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Sezha",
+            "place": "Moppgamur"
+          },
+          "text": "Gasqusqua drove off an attack by Sezha on Moppgamur.",
+          "date": "12 Jugust 5500",
+          "player": false,
+          "id": "F5",
+          "order": 5
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Gopwag"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "date": "15 Jugust 5500",
+          "player": false,
+          "id": "F6",
+          "order": 6
+        }
+      ],
+      "id": "A35"
+    },
+    {
+      "colony": "Colony",
+      "season": "Septober 5501",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Gopwag"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "date": "5 Septober 5501",
+          "player": false,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Squobwug"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Squobwug.",
+          "date": "13 Septober 5501",
+          "player": false,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Gasqusqua",
+            "b": "Jullaltz Runship",
+            "place": "Gopwag"
+          },
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "date": "15 Septober 5501",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A36"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F3",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Pollution Abattoir"
+          },
+          "text": "A war band of Venom Gang marched out of Pollution Abattoir against Colony.",
+          "date": "1 Aprimay 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Venom Gang",
+            "place": "Pollution Abattoir"
+          },
+          "text": "3 warriors of Venom Gang from Pollution Abattoir attacked Colony; 0 of them did not come back.",
+          "date": "2 Aprimay 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Hobarytt",
+            "b": "Venom Gang",
+            "place": "Shelwuwott"
+          },
+          "text": "Hobarytt drove off an attack by Venom Gang on Shelwuwott.",
+          "date": "4 Aprimay 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        }
+      ],
+      "id": "A37"
+    },
+    {
+      "colony": "Colony",
+      "season": "Jugust 5500",
+      "trigger": "F6",
+      "facts": [
+        {
+          "kind": "CommissionDelivered",
+          "fields": {
+            "b": "Erussia Treaty",
+            "place": "Vinegarroon"
+          },
+          "text": "New Arrivals delivered 30 jade that Rose Dyer had ordered for Vinegarroon.",
+          "date": "1 Jugust 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Gwu-Poimow"
+          },
+          "text": "A war band of Pwumowpog marched out of Gwu-Poimow against Colony.",
+          "date": "1 Jugust 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Pwumowpog",
+            "place": "Gwu-Poimow"
+          },
+          "text": "3 warriors of Pwumowpog from Gwu-Poimow attacked Colony; 0 of them did not come back.",
+          "date": "2 Jugust 5500",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Miasma Chokers",
+            "place": "Outox"
+          },
+          "text": "A war band of Miasma Chokers marched out of Outox against Colony.",
+          "date": "2 Jugust 5500",
+          "player": true,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Miasma Chokers",
+            "place": "Gabonnot"
+          },
+          "text": "1 warriors of Miasma Chokers from Gabonnot attacked Colony; 0 of them did not come back.",
+          "date": "10 Jugust 5500",
+          "player": true,
+          "id": "F5",
+          "order": 5
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Miasma Chokers",
+            "b": "Pwumowpog",
+            "place": "Coven"
+          },
+          "text": "Miasma Chokers drove off an attack by Pwumowpog on Coven.",
+          "date": "12 Jugust 5500",
+          "player": false,
+          "id": "F6",
+          "order": 6
+        }
+      ],
+      "id": "A38"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F5",
+      "facts": [
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Tribe of Fooman",
+            "place": "Bedfwethen"
+          },
+          "text": "A war band of Tribe of Fooman marched out of Bedfwethen against Colony.",
+          "date": "6 Aprimay 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Tribe of Fooman",
+            "place": "Bedfwethen"
+          },
+          "text": "2 warriors of Tribe of Fooman from Bedfwethen attacked Colony; 0 of them did not come back.",
+          "date": "7 Aprimay 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "CommissionDelivered",
+          "fields": {
+            "b": "Ereeraoulna",
+            "place": "Rovel"
+          },
+          "text": "New Arrivals delivered 30 jade that Ayano Robles had ordered for Rovel.",
+          "date": "10 Aprimay 5500",
+          "player": true,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Byttkott Roarclan",
+            "b": "Ereeraoulna",
+            "place": "Kinfywush"
+          },
+          "text": "Byttkott Roarclan drove off an attack by Ereeraoulna on Kinfywush.",
+          "date": "8 Aprimay 5500",
+          "player": false,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "SettlementGrew",
+          "fields": {
+            "a": "Ereeraoulna",
+            "place": "Lagoron"
+          },
+          "text": "Lagoron of Ereeraoulna has grown into a city.",
+          "date": "11 Aprimay 5500",
+          "player": false,
+          "id": "F5",
+          "order": 5
+        }
+      ],
+      "id": "A39"
+    },
+    {
+      "colony": "Colony",
+      "season": "Aprimay 5500",
+      "trigger": "F6",
+      "facts": [
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Tribe of Fooman",
+            "place": "Bedfwethen"
+          },
+          "text": "2 warriors of Tribe of Fooman from Bedfwethen attacked Colony; 0 of them did not come back.",
+          "date": "7 Aprimay 5500",
+          "player": true,
+          "id": "F1",
+          "order": 1
+        },
+        {
+          "kind": "CommissionDelivered",
+          "fields": {
+            "b": "Ereeraoulna",
+            "place": "Rovel"
+          },
+          "text": "New Arrivals delivered 30 jade that Ayano Robles had ordered for Rovel.",
+          "date": "10 Aprimay 5500",
+          "player": true,
+          "id": "F2",
+          "order": 2
+        },
+        {
+          "kind": "GuestsPraised",
+          "fields": {
+            "a": "Ereeraoulna",
+            "place": "Mercy Mire"
+          },
+          "text": "Travellers back home in Mercy Mire speak warmly of their stay at Colony. Your name is good among Ereeraoulna.",
+          "date": "11 Aprimay 5500",
+          "player": true,
+          "id": "F3",
+          "order": 3
+        },
+        {
+          "kind": "WarBandMarches",
+          "fields": {
+            "a": "Blight Partners",
+            "place": "Garbage Tank"
+          },
+          "text": "A war band of Blight Partners marched out of Garbage Tank against Colony.",
+          "date": "11 Aprimay 5500",
+          "player": true,
+          "id": "F4",
+          "order": 4
+        },
+        {
+          "kind": "RaidEnded",
+          "fields": {
+            "a": "Blight Partners",
+            "place": "Garbage Tank"
+          },
+          "text": "1 warriors of Blight Partners from Garbage Tank attacked Colony; 0 of them did not come back.",
+          "date": "12 Aprimay 5500",
+          "player": true,
+          "id": "F5",
+          "order": 5
+        },
+        {
+          "kind": "AttackRepelled",
+          "fields": {
+            "a": "Accord of Pwobaloog",
+            "b": "Tribe of Fooman",
+            "place": "Poil-Ga-Gle"
+          },
+          "text": "Accord of Pwobaloog drove off an attack by Tribe of Fooman on Poil-Ga-Gle.",
+          "date": "14 Aprimay 5500",
+          "player": false,
+          "id": "F6",
+          "order": 6
+        }
+      ],
+      "id": "A40"
+    }
+  ],
+  "B": [
+    {
+      "colony": "Colony",
+      "as_of": "Day 98",
+      "facts": [
+        {
+          "date": "Day 74",
+          "text": "Welbop and Thufoo'kis are joined by a stone road.",
+          "player": false
+        },
+        {
+          "date": "Day 75",
+          "text": "Meniño Pact and The Refugee Empire sealed an alliance.",
+          "player": false
+        },
+        {
+          "date": "Day 81",
+          "text": "Settlers of Bopmoppmm Compact from Lu-Gewoog rebuilt the ruins as Pobille.",
+          "player": false
+        },
+        {
+          "date": "Day 82",
+          "text": "Mukgle-Wen and Ko-Pigsqui are joined by a stone road.",
+          "player": false
+        },
+        {
+          "date": "Day 83",
+          "text": "Delthaquaus and Meniño Pact made peace. An envoy of Delthaquaus brought the peace to Meniño Pact.",
+          "player": false
+        },
+        {
+          "date": "Day 87",
+          "text": "The Xetox Alliance and Bopmoppmm Compact made peace.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 98",
+          "text": "Howanesh razed Welbop of Pugboo Confederation to the ground.",
+          "kind": "SettlementRazed",
+          "day": 98,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 95",
+          "text": "Delthaquaus and The Xetox Alliance made peace.",
+          "kind": "PeaceMade",
+          "day": 95,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 92",
+          "text": "Pugboo Confederation and Meniño Pact made peace.",
+          "kind": "PeaceMade",
+          "day": 92,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 96",
+          "text": "Settlers of Bopmoppmm Compact from Bupolgwu rebuilt the ruins as Ko-Pik-Wig.",
+          "kind": "RuinResettled",
+          "day": 96,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B01"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "5 Aprimay 5501",
+      "facts": [
+        {
+          "date": "10 Septober 5500",
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "player": false
+        },
+        {
+          "date": "11 Septober 5500",
+          "text": "Hobarytt drove off an attack by Delthaquaus on Deshelko.",
+          "player": false
+        },
+        {
+          "date": "3 Decembary 5500",
+          "text": "A war band of Hobarytt from Bakfashe stormed Malaca of The Refugee Empire and carried off its goods.",
+          "player": false
+        },
+        {
+          "date": "8 Decembary 5500",
+          "text": "Blight ruins the harvest of Behdet (The Refugee Empire). Food will be dear there.",
+          "player": false
+        },
+        {
+          "date": "11 Decembary 5500",
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Gopwag.",
+          "player": false
+        },
+        {
+          "date": "14 Decembary 5500",
+          "text": "Gasqusqua drove off an attack by Jullaltz Runship on Squobwug.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "10 Decembary 5500",
+          "text": "Plague sweeps through Ke-Moikmopp of Gasqusqua; 78 people die.",
+          "kind": "Plague",
+          "day": 54,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "4 Aprimay 5501",
+          "text": "Hobarytt razed Malaca of The Refugee Empire to the ground.",
+          "kind": "SettlementRazed",
+          "day": 63,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "5 Aprimay 5501",
+          "text": "Famine grips Deshelko of Hobarytt. Its people go hungry, and food fetches high prices there.",
+          "kind": "Famine",
+          "day": 64,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "1 Aprimay 5501",
+          "text": "Confederacy of Toan, once a people of the industrial age, have learned the ways of the ultra age.",
+          "kind": "KnowHowGained",
+          "day": 60,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B02"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 8",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Blue Rat, chief of Bringa Coalition, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 6",
+          "text": "Butder broke the bandit camp of The Poison Dinosaurs south-east of Colony.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 3",
+          "text": "Hindo conquered Vasla, taking it from Bringa Coalition.",
+          "kind": "SettlementCaptured",
+          "day": 3,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 8",
+          "text": "Bringa Coalition and Hindo made peace.",
+          "kind": "PeaceMade",
+          "day": 8,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 2",
+          "text": "Coland and Oceanhurst are joined by a stone road.",
+          "kind": "RoadJoined",
+          "day": 2,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 2",
+          "text": "Bringa Coalition and Butder made peace.",
+          "kind": "PeaceMade",
+          "day": 2,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B03"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 20",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Blue Rat, chief of Bringa Coalition, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 2",
+          "text": "Bringa Coalition and Butder made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 3",
+          "text": "Hindo conquered Vasla, taking it from Bringa Coalition.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 8",
+          "text": "Settlers of Hindo from Roulette's Village founded Menquahad.",
+          "kind": "SettlementFounded",
+          "day": 8,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 20",
+          "text": "Settlers of Hindo from Tulsa founded Ouloulston.",
+          "kind": "SettlementFounded",
+          "day": 20,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 18",
+          "text": "Settlers of Hindo from Quatole founded Lonted.",
+          "kind": "SettlementFounded",
+          "day": 18,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 8",
+          "text": "Bringa Coalition and Hindo made peace.",
+          "kind": "PeaceMade",
+          "day": 8,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B04"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 19",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Minoru 'Pansy' Hensley, prime councilor of Kostorunt, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Robert 'Gnugfur' Krondorfer, prime councilor of South Thiin, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 9",
+          "text": "South Thiin broke the bandit camp of The Vampire Dragons east of Decency's Expanse.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 18",
+          "text": "League of Carencur and Kostorunt made peace.",
+          "kind": "PeaceMade",
+          "day": 18,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 5",
+          "text": "Plague sweeps through Hened of The Vampire Dragons; 80 people die.",
+          "kind": "Plague",
+          "day": 5,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 19",
+          "text": "Settlers of Kostorunt from Hypnotist's Village founded Ithmenbrad.",
+          "kind": "SettlementFounded",
+          "day": 19,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 10",
+          "text": "Kostorunt declared war on South Thiin (hunger for land).",
+          "kind": "WarDeclared",
+          "day": 10,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B05"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 16",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Bebel Covenant and Trade Exchange made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 6",
+          "text": "North Nauay conquered Nohaho, taking it from Flamehome of Holijul.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 10",
+          "text": "Flamehome of Holijul razed Flusul of Bebel Covenant to the ground.",
+          "kind": "SettlementRazed",
+          "day": 10,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 14",
+          "text": "Settlers of Pack of Oshkolbytt from Oshbug founded Oshsytt.",
+          "kind": "SettlementFounded",
+          "day": 14,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 16",
+          "text": "Settlers of Pack of Oshkolbytt from Wyshkysbak founded Yeryshwoo.",
+          "kind": "SettlementFounded",
+          "day": 16,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 7",
+          "text": "Settlers of Pack of Oshkolbytt from Wyshkysbak founded Hodurytt.",
+          "kind": "SettlementFounded",
+          "day": 7,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B06"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 174",
+      "facts": [
+        {
+          "date": "Day 133",
+          "text": "Settlers of Szeth from Jemi founded Viaz.",
+          "player": false
+        },
+        {
+          "date": "Day 134",
+          "text": "The Refugee Empire broke the bandit camp of Poison Organization south-east of Asborcar.",
+          "player": false
+        },
+        {
+          "date": "Day 136",
+          "text": "Szeth razed Omi of Meniño Pact to the ground.",
+          "player": false
+        },
+        {
+          "date": "Day 140",
+          "text": "Meniño Pact and Delthaquaus made peace. An envoy of Meniño Pact brought the peace to Delthaquaus.",
+          "player": false
+        },
+        {
+          "date": "Day 145",
+          "text": "Delthaquaus razed Pivel of Szeth to the ground.",
+          "player": false
+        },
+        {
+          "date": "Day 166",
+          "text": "Famine grips Kysbakdu of Howanesh. Its people go hungry, and food fetches high prices there.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 168",
+          "text": "Settlers of Szeth from Kazlala founded Cuveonss.",
+          "kind": "SettlementFounded",
+          "day": 168,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 172",
+          "text": "Famine grips Psyck Tank of Poison Organization. Its people go hungry, and food fetches high prices there.",
+          "kind": "Famine",
+          "day": 172,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 174",
+          "text": "Andhadare and Toe's Thicket are joined by a stone road.",
+          "kind": "RoadJoined",
+          "day": 174,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 173",
+          "text": "Famine grips Wukys of Howanesh. Its people go hungry, and food fetches high prices there.",
+          "kind": "Famine",
+          "day": 173,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B07"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 2",
+      "facts": [
+        {
+          "date": "Day 2",
+          "text": "Orbital Corporation and Koul'bog made peace.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 0",
+          "text": "Kinship of Sodsul and Orbital Corporation made peace.",
+          "kind": "PeaceMade",
+          "day": 0,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 2",
+          "text": "Meniño Pact took up arms for its ally Kinship of Sodsul against Pugboo Confederation.",
+          "kind": "JoinedWar",
+          "day": 2,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 1",
+          "text": "Pugboo Confederation and Orbital Corporation made peace.",
+          "kind": "PeaceMade",
+          "day": 1,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 2",
+          "text": "Pugboo Confederation declared war on Kinship of Sodsul (a border dispute).",
+          "kind": "WarDeclared",
+          "day": 2,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B08"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 14",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Roño Netre, Root Chief of Confederacy of Nalou, set out to make their people rich — and did.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 2",
+          "text": "Settlers of Confederacy of Nalou from Gray Grassland founded Toxos.",
+          "kind": "SettlementFounded",
+          "day": 2,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 14",
+          "text": "Plague sweeps through Blue Iochosencam of Confederacy of Nalou; 10 people die.",
+          "kind": "Plague",
+          "day": 14,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 9",
+          "text": "Dubyttko Roarclan razed Lándoa of Confederacy of Nalou to the ground.",
+          "kind": "SettlementRazed",
+          "day": 9,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 12",
+          "text": "Settlers of Confederacy of Nalou from Blue Iochosencam founded Green Mardue.",
+          "kind": "SettlementFounded",
+          "day": 12,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B09"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 25",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Fotar 'Glenn' McGee, prime councilor of Painor, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Badger Lorrocacroi, chief of The Xosgoto Kinship, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 6",
+          "text": "The Xosgoto Kinship declared war on Painor (a border dispute).",
+          "player": false
+        },
+        {
+          "date": "Day 13",
+          "text": "Forium broke the bandit camp of The Ash Lions north-west of Green Mesa.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 14",
+          "text": "Forium declared war on The Xosgoto Kinship (a border dispute).",
+          "kind": "WarDeclared",
+          "day": 14,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 18",
+          "text": "Plague sweeps through Salt Flat of Painor; 78 people die.",
+          "kind": "Plague",
+          "day": 18,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 25",
+          "text": "Forium declared war on The Trebo Union (a border dispute).",
+          "kind": "WarDeclared",
+          "day": 25,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 15",
+          "text": "Steve and Léca are joined by a stone road.",
+          "kind": "RoadJoined",
+          "day": 15,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B10"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 12",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Bane Uloo, First Chief of Cervexa Kinship, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 11",
+          "text": "Cervexa Kinship broke the bandit camp of Rafasytt Family south-east of Age.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 6",
+          "text": "Gas Crew razed Thspithe of Flamehome of Mifasu to the ground.",
+          "kind": "SettlementRazed",
+          "day": 6,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 0",
+          "text": "Sulwegsoud and Voidborn Syndicate made peace.",
+          "kind": "PeaceMade",
+          "day": 0,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 12",
+          "text": "Settlers of Cervexa Kinship from Laña Basin founded White Plateau.",
+          "kind": "SettlementFounded",
+          "day": 12,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 1",
+          "text": "Gwu-Boopo and Voidborn Syndicate made peace.",
+          "kind": "PeaceMade",
+          "day": 1,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B11"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "4 Jugust 5500",
+      "facts": [
+        {
+          "date": "7 Aprimay 5500",
+          "text": "2 warriors of Tribe of Fooman from Bedfwethen attacked Colony; 0 of them did not come back.",
+          "player": true
+        },
+        {
+          "date": "2 Jugust 5500",
+          "text": "A war band of Blight Partners marched out of Pest Town against Colony.",
+          "player": true
+        },
+        {
+          "date": "2 Jugust 5500",
+          "text": "A war band of Byttkott Roarclan from Wokonbyon stormed Gray Enco of The Gray Cliff Union and carried off its goods.",
+          "player": false
+        },
+        {
+          "date": "2 Jugust 5500",
+          "text": "A war band of Byttkott Roarclan from Woowak stormed Thysdrus of The Exodus Empire and carried off its goods.",
+          "player": false
+        },
+        {
+          "date": "3 Jugust 5500",
+          "text": "Byttkott Roarclan drove off an attack by The Gray Cliff Union on Woowak.",
+          "player": false
+        },
+        {
+          "date": "3 Jugust 5500",
+          "text": "1 warriors of Blight Partners from Pest Town attacked Colony; 1 of them did not come back.",
+          "player": true
+        }
+      ],
+      "options": [
+        {
+          "date": "7 Aprimay 5500",
+          "text": "Plague sweeps through Kinfywush of Byttkott Roarclan; 55 people die.",
+          "kind": "Plague",
+          "day": 6,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "4 Jugust 5500",
+          "text": "Settlers of Byttkott Roarclan from Deoykel rebuilt the ruins as Wandyra.",
+          "kind": "RuinResettled",
+          "day": 18,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "15 Aprimay 5500",
+          "text": "Hormus and Serdica are joined by a stone road.",
+          "kind": "RoadJoined",
+          "day": 14,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "15 Aprimay 5500",
+          "text": "Tribe of Fooman and Accord of Pwobaloog made peace. The losers pay 466 silver in tribute.",
+          "kind": "PeaceMade",
+          "day": 14,
+          "own": true,
+          "id": "D"
+        }
+      ],
+      "id": "B12"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "12 Aprimay 5501",
+      "facts": [
+        {
+          "date": "7 Aprimay 5501",
+          "text": "Molug Poilgukub, Divine Guide of Gasqusqua, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "7 Aprimay 5501",
+          "text": "Molug Poilgukub, Divine Guide of Gasqusqua, now means to make their people rich.",
+          "player": false
+        },
+        {
+          "date": "7 Aprimay 5501",
+          "text": "Hobarytt drove off an attack by Venom Gang on Shelwuwott.",
+          "player": false
+        },
+        {
+          "date": "8 Aprimay 5501",
+          "text": "A war band of Venom Gang from Miasma Base stormed Taupydocalpolis of The Refugee Empire and carried off its goods.",
+          "player": false
+        },
+        {
+          "date": "11 Aprimay 5501",
+          "text": "A great fair in Metphoopium (The Refugee Empire) draws merchants from far and wide.",
+          "player": false
+        },
+        {
+          "date": "11 Aprimay 5501",
+          "text": "A war band of The Refugee Empire from Phonosium stormed Gole of Duston and carried off its goods.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "12 Aprimay 5501",
+          "text": "Plague sweeps through Gol-Squ of Gasqusqua; 95 people die.",
+          "kind": "Plague",
+          "day": 71,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "1 Aprimay 5501",
+          "text": "Confederacy of Toan, once a people of the industrial age, have learned the ways of the ultra age.",
+          "kind": "KnowHowGained",
+          "day": 60,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "4 Aprimay 5501",
+          "text": "Hobarytt razed Malaca of The Refugee Empire to the ground.",
+          "kind": "SettlementRazed",
+          "day": 63,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "5 Aprimay 5501",
+          "text": "Famine grips Deshelko of Hobarytt. Its people go hungry, and food fetches high prices there.",
+          "kind": "Famine",
+          "day": 64,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B13"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 122",
+      "facts": [
+        {
+          "date": "Day 92",
+          "text": "Meniño Pact took up arms for its ally The Xetox Alliance against Delthaquaus.",
+          "player": false
+        },
+        {
+          "date": "Day 107",
+          "text": "Thsrov Varach, Divine Chief of Szeth, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 109",
+          "text": "Meniño Pact and The Refugee Empire sealed an alliance.",
+          "player": false
+        },
+        {
+          "date": "Day 112",
+          "text": "Mukgle-Wen and Ko-Pigsqui are joined by a stone road.",
+          "player": false
+        },
+        {
+          "date": "Day 115",
+          "text": "Thsrov Varach, Divine Chief of Szeth, died aged 74. Zechkonav Julith follows.",
+          "player": false
+        },
+        {
+          "date": "Day 116",
+          "text": "Szeth has a new Divine Chief: Zechkonav Julith, founder of House Julith succeeds Thsrov Varach.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 115",
+          "text": "Pugboo Confederation and Meniño Pact made peace. An envoy of Pugboo Confederation brought the peace to Meniño Pact.",
+          "kind": "PeaceMade",
+          "day": 115,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 122",
+          "text": "Delthaquaus and The Xetox Alliance made peace.",
+          "kind": "PeaceMade",
+          "day": 122,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 116",
+          "text": "House Julith seizes the rule of Szeth: Zechkonav Julith ends the line of House Varach after 1 rulers.",
+          "kind": "NewHouse",
+          "day": 116,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 117",
+          "text": "The Xetox Alliance and Bopmoppmm Compact made peace.",
+          "kind": "PeaceMade",
+          "day": 117,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B14"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 7",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Bebel Covenant and Trade Exchange made peace.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 3",
+          "text": "Gwugleoink League and Trade Exchange made peace.",
+          "kind": "PeaceMade",
+          "day": 3,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 7",
+          "text": "Settlers of Pack of Oshkolbytt from Wyshkysbak founded Hodurytt.",
+          "kind": "SettlementFounded",
+          "day": 7,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 6",
+          "text": "North Nauay conquered Nohaho, taking it from Flamehome of Holijul.",
+          "kind": "SettlementCaptured",
+          "day": 6,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 2",
+          "text": "Settlers of North Nauay from Pyote founded Hamlet-at-the-Prairie.",
+          "kind": "SettlementFounded",
+          "day": 2,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B15"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 21",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Konnor 'Strange' Cornelius, prime councilor of Quativein, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Vesa Lion, chief of One Coalition, set out to found new towns — and did.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 21",
+          "text": "One Coalition and Faristan Pact made peace. The losers pay 107 silver in tribute.",
+          "kind": "PeaceMade",
+          "day": 21,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 12",
+          "text": "War began between Quativein and One Coalition (tensions that boiled over).",
+          "kind": "WarBegan",
+          "day": 12,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 17",
+          "text": "Plague sweeps through Suffering's Township of Georgette's Beasts; 76 people die.",
+          "kind": "Plague",
+          "day": 17,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 7",
+          "text": "War began between Faristan Pact and One Coalition (tensions that boiled over).",
+          "kind": "WarBegan",
+          "day": 7,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B16"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 176",
+      "facts": [
+        {
+          "date": "Day 108",
+          "text": "Settlers of Pugboo Confederation from Moi-Lupoi founded Polpgumolp.",
+          "player": false
+        },
+        {
+          "date": "Day 125",
+          "text": "Delthaquaus and Kinship of Sodsul made peace. An envoy of Delthaquaus brought the peace to Kinship of Sodsul.",
+          "player": false
+        },
+        {
+          "date": "Day 142",
+          "text": "Pugboo Confederation declared war on Meniño Pact (tensions that boiled over).",
+          "player": false
+        },
+        {
+          "date": "Day 142",
+          "text": "The Xetox Alliance took up arms for its ally Meniño Pact against Pugboo Confederation.",
+          "player": false
+        },
+        {
+          "date": "Day 163",
+          "text": "Meniño Pact razed Vofo of Szeth to the ground.",
+          "player": false
+        },
+        {
+          "date": "Day 166",
+          "text": "Duldurmoor and Lothaaten are joined by a stone road.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 172",
+          "text": "Pugboo Confederation and Meniño Pact made peace.",
+          "kind": "PeaceMade",
+          "day": 172,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 169",
+          "text": "Pugboo Confederation took up arms for its ally Kinship of Sodsul against Delthaquaus.",
+          "kind": "JoinedWar",
+          "day": 169,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 169",
+          "text": "Delthaquaus declared war on Kinship of Sodsul (hunger for land).",
+          "kind": "WarDeclared",
+          "day": 169,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 176",
+          "text": "Moin-Mur and Komoppsquo are joined by a stone road.",
+          "kind": "RoadJoined",
+          "day": 176,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B17"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 11",
+      "facts": [
+        {
+          "date": "Day 2",
+          "text": "Benfweg Coalition took up arms for its ally Kinship of Sodsul against Pugboo Confederation.",
+          "player": false
+        },
+        {
+          "date": "Day 2",
+          "text": "The Refugee Empire conquered Sooflomoor, taking it from Kinship of Sodsul.",
+          "player": false
+        },
+        {
+          "date": "Day 6",
+          "text": "Allistia declared war on Kinship of Sodsul (hunger for land).",
+          "player": false
+        },
+        {
+          "date": "Day 6",
+          "text": "Koul'bog took up arms for its ally Kinship of Sodsul against Allistia.",
+          "player": false
+        },
+        {
+          "date": "Day 6",
+          "text": "Pact of Ronalego took up arms for its ally Kinship of Sodsul against Allistia.",
+          "player": false
+        },
+        {
+          "date": "Day 11",
+          "text": "Szlitch and Kilmun are joined by a stone road.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 9",
+          "text": "Settlers of Kinship of Sodsul from Jezoz founded Kilfwo.",
+          "kind": "SettlementFounded",
+          "day": 9,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 6",
+          "text": "Benfweg Coalition took up arms for its ally Kinship of Sodsul against Allistia.",
+          "kind": "JoinedWar",
+          "day": 6,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 7",
+          "text": "Settlers of Szeth from Kazfasez rebuilt the ruins as Vedtchsz.",
+          "kind": "RuinResettled",
+          "day": 7,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 11",
+          "text": "Kinship of Sodsul took Sooflomoor back from The Refugee Empire.",
+          "kind": "SettlementReclaimed",
+          "day": 11,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B18"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 18",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Union of Thulo'ils and Trade Federation made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 1",
+          "text": "Poilamm and Trade Federation made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 3",
+          "text": "Trade Federation and Squi-Mo made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 3",
+          "text": "Settlers of Union of Thulo'ils from Bedus rebuilt the ruins as Foosod'ten.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 18",
+          "text": "Union of Thulo'ils took up arms for its ally Poilamm against Northwest Waeror.",
+          "kind": "JoinedWar",
+          "day": 18,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 18",
+          "text": "Squi-Mo took up arms for its ally Poilamm against Northwest Waeror.",
+          "kind": "JoinedWar",
+          "day": 18,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 18",
+          "text": "Northwest Waeror declared war on Poilamm (a border dispute).",
+          "kind": "WarDeclared",
+          "day": 18,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 11",
+          "text": "Irgo Confederation and Northwest Waeror made peace. An envoy of Irgo Confederation brought the peace to Northwest Waeror.",
+          "kind": "PeaceMade",
+          "day": 11,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B19"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 166",
+      "facts": [
+        {
+          "date": "Day 121",
+          "text": "Kachizz and Malaca are joined by a stone road.",
+          "player": false
+        },
+        {
+          "date": "Day 125",
+          "text": "Delthaquaus and Kinship of Sodsul made peace. An envoy of Delthaquaus brought the peace to Kinship of Sodsul.",
+          "player": false
+        },
+        {
+          "date": "Day 132",
+          "text": "The Xetox Alliance declared war on Bopmoppmm Compact (tensions that boiled over).",
+          "player": false
+        },
+        {
+          "date": "Day 142",
+          "text": "Pugboo Confederation declared war on Meniño Pact (tensions that boiled over).",
+          "player": false
+        },
+        {
+          "date": "Day 142",
+          "text": "The Xetox Alliance took up arms for its ally Meniño Pact against Pugboo Confederation.",
+          "player": false
+        },
+        {
+          "date": "Day 143",
+          "text": "Settlers of Bopmoppmm Compact from Lu-Gewoog rebuilt the ruins as Pug-Welg.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 162",
+          "text": "The Xetox Alliance and Bopmoppmm Compact made peace.",
+          "kind": "PeaceMade",
+          "day": 162,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 163",
+          "text": "Meniño Pact razed Vofo of Szeth to the ground.",
+          "kind": "SettlementRazed",
+          "day": 163,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 166",
+          "text": "Duldurmoor and Lothaaten are joined by a stone road.",
+          "kind": "RoadJoined",
+          "day": 166,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 165",
+          "text": "Famine grips Odessos of The Refugee Empire. Its people go hungry, and food fetches high prices there.",
+          "kind": "Famine",
+          "day": 165,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B20"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 10",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Keilt Confederacy and Voidborn Federation made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Kyn 'Kynnar' Nar, First Guide of Treaty of Binwacaor, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Exorus 'Huntsman' Hawke, Tirth Chief of The Olángogua League, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 1",
+          "text": "Plague sweeps through Winkler of Treaty of Binwacaor; 44 people die.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 8",
+          "text": "Settlers of Treaty of Binwacaor from Hurra founded Antioch.",
+          "kind": "SettlementFounded",
+          "day": 8,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 2",
+          "text": "Settlers of The Olángogua League from Carro Creek founded Crouca.",
+          "kind": "SettlementFounded",
+          "day": 2,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 10",
+          "text": "Plague sweeps through Girba of The Orange Dominion; 80 people die.",
+          "kind": "Plague",
+          "day": 10,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 5",
+          "text": "Settlers of Keilt Confederacy from Soo'kik founded Thuu'benbel.",
+          "kind": "SettlementFounded",
+          "day": 5,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B21"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 11",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Union of Thulo'ils and Trade Federation made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 1",
+          "text": "Poilamm and Trade Federation made peace.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 2",
+          "text": "Trade Federation and Lalok made peace.",
+          "kind": "PeaceMade",
+          "day": 2,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 3",
+          "text": "Trade Federation and Squi-Mo made peace.",
+          "kind": "PeaceMade",
+          "day": 3,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 11",
+          "text": "Irgo Confederation and Northwest Waeror made peace. An envoy of Irgo Confederation brought the peace to Northwest Waeror.",
+          "kind": "PeaceMade",
+          "day": 11,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 3",
+          "text": "Settlers of Union of Thulo'ils from Bedus rebuilt the ruins as Foosod'ten.",
+          "kind": "RuinResettled",
+          "day": 3,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B22"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 57",
+      "facts": [
+        {
+          "date": "Day 30",
+          "text": "Bachecrou Ibi, Spirit Chief of The Xetox Alliance, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 37",
+          "text": "Kinship of Sodsul and Meniño Pact made peace. An envoy of Kinship of Sodsul brought the peace to Meniño Pact.",
+          "player": false
+        },
+        {
+          "date": "Day 39",
+          "text": "Golobb 'Cob' Mug-Molpoin, merchant of Ge-Grab, has grown old and handed on the work to Booork Gebalap.",
+          "player": false
+        },
+        {
+          "date": "Day 39",
+          "text": "Settlers of Bopmoppmm Compact from Lu-Gewoog rebuilt the ruins as Squgol.",
+          "player": false
+        },
+        {
+          "date": "Day 42",
+          "text": "Bopmoppmm Compact and Delthaquaus made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 53",
+          "text": "Loowo and Flodurboo are joined by a stone road.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 57",
+          "text": "The Xetox Alliance declared war on Bopmoppmm Compact (tensions that boiled over).",
+          "kind": "WarDeclared",
+          "day": 57,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 44",
+          "text": "Settlers of Szeth from Kazfasez founded Fofavas.",
+          "kind": "SettlementFounded",
+          "day": 44,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 52",
+          "text": "Famine grips Berdospolis of The Refugee Empire. Its people go hungry, and food fetches high prices there.",
+          "kind": "Famine",
+          "day": 52,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 57",
+          "text": "Kinship of Sodsul took up arms for its ally Bopmoppmm Compact against The Xetox Alliance.",
+          "kind": "JoinedWar",
+          "day": 57,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B23"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 22",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Konnor 'Strange' Cornelius, prime councilor of Quativein, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Vesa Lion, chief of One Coalition, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 7",
+          "text": "War began between Faristan Pact and One Coalition (tensions that boiled over).",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 21",
+          "text": "One Coalition and Faristan Pact made peace. The losers pay 107 silver in tribute.",
+          "kind": "PeaceMade",
+          "day": 21,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 12",
+          "text": "War began between Quativein and One Coalition (tensions that boiled over).",
+          "kind": "WarBegan",
+          "day": 12,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 22",
+          "text": "One Coalition declared war on Kinship of Bargo (hunger for land).",
+          "kind": "WarDeclared",
+          "day": 22,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 17",
+          "text": "Plague sweeps through Suffering's Township of Georgette's Beasts; 76 people die.",
+          "kind": "Plague",
+          "day": 17,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B24"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 22",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Minoru 'Pansy' Hensley, prime councilor of Kostorunt, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 10",
+          "text": "Kostorunt declared war on South Thiin (hunger for land).",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 18",
+          "text": "League of Carencur and Kostorunt made peace.",
+          "kind": "PeaceMade",
+          "day": 18,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 22",
+          "text": "Plague sweeps through Eaome of Kostorunt; 45 people die.",
+          "kind": "Plague",
+          "day": 22,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 21",
+          "text": "Settlers of Kostorunt from Eaome founded Hinor.",
+          "kind": "SettlementFounded",
+          "day": 21,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 19",
+          "text": "Settlers of Kostorunt from Hypnotist's Village founded Ithmenbrad.",
+          "kind": "SettlementFounded",
+          "day": 19,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B25"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 4",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Union of Welgaton and Spacer's Federation made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 4",
+          "text": "Flint and Wushbarg are joined by a stone road.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 1",
+          "text": "Moneraia Treaty declared war on Koobedmoor Kinship (hunger for land).",
+          "kind": "WarDeclared",
+          "day": 1,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 0",
+          "text": "Tedda Federation declared war on The Exodus Empire (hunger for land).",
+          "kind": "WarDeclared",
+          "day": 0,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 4",
+          "text": "Gwu-Poin and Spacer's Federation made peace.",
+          "kind": "PeaceMade",
+          "day": 4,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 1",
+          "text": "Gwu-Poin took up arms for its ally Koobedmoor Kinship against Moneraia Treaty.",
+          "kind": "JoinedWar",
+          "day": 1,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B26"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 92",
+      "facts": [
+        {
+          "date": "Day 69",
+          "text": "News from the frontier. Settlers of Szeth from Kazfasez rebuilt the ruins as Pivel.",
+          "player": false
+        },
+        {
+          "date": "Day 80",
+          "text": "News from the frontier. Settlers of Szeth from Kazlala rebuilt the ruins as Cuizz.",
+          "player": false
+        },
+        {
+          "date": "Day 84",
+          "text": "Pugboo Confederation and Delthaquaus made peace. An envoy of Pugboo Confederation brought the peace to Delthaquaus.",
+          "player": false
+        },
+        {
+          "date": "Day 86",
+          "text": "Szeth razed White Grassland of Meniño Pact to the ground.",
+          "player": false
+        },
+        {
+          "date": "Day 87",
+          "text": "War began between Meniño Pact and Pugboo Confederation (tensions that boiled over).",
+          "player": false
+        },
+        {
+          "date": "Day 91",
+          "text": "Settlers of Bopmoppmm Compact from Lu-Gewoog rebuilt the ruins as Pogwel.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 92",
+          "text": "Meniño Pact took up arms for its ally The Xetox Alliance against Delthaquaus.",
+          "kind": "JoinedWar",
+          "day": 92,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 87",
+          "text": "War began between The Xetox Alliance and Bopmoppmm Compact (tensions that boiled over).",
+          "kind": "WarBegan",
+          "day": 87,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 90",
+          "text": "Szeth razed Ketzsuoch of Meniño Pact to the ground.",
+          "kind": "SettlementRazed",
+          "day": 90,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 92",
+          "text": "Delthaquaus declared war on The Xetox Alliance (hunger for land).",
+          "kind": "WarDeclared",
+          "day": 92,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B27"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 23",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Minoru 'Pansy' Hensley, prime councilor of Kostorunt, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Tasca Trobo, chief of Pact of Lervas, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 10",
+          "text": "Kostorunt declared war on South Thiin (hunger for land).",
+          "player": false
+        },
+        {
+          "date": "Day 18",
+          "text": "League of Carencur and Kostorunt made peace.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 22",
+          "text": "Plague sweeps through Eaome of Kostorunt; 45 people die.",
+          "kind": "Plague",
+          "day": 22,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 19",
+          "text": "Settlers of Kostorunt from Hypnotist's Village founded Ithmenbrad.",
+          "kind": "SettlementFounded",
+          "day": 19,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 21",
+          "text": "Settlers of Kostorunt from Eaome founded Hinor.",
+          "kind": "SettlementFounded",
+          "day": 21,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 23",
+          "text": "Settlers of Pact of Lervas from Tranca founded Aloirocóbi.",
+          "kind": "SettlementFounded",
+          "day": 23,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B28"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 3",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Union of Thulo'ils and Trade Federation made peace.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 3",
+          "text": "Trade Federation and Squi-Mo made peace.",
+          "kind": "PeaceMade",
+          "day": 3,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 1",
+          "text": "Poilamm and Trade Federation made peace.",
+          "kind": "PeaceMade",
+          "day": 1,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 3",
+          "text": "Settlers of Union of Thulo'ils from Bedus rebuilt the ruins as Foosod'ten.",
+          "kind": "RuinResettled",
+          "day": 3,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 2",
+          "text": "Trade Federation and Lalok made peace.",
+          "kind": "PeaceMade",
+          "day": 2,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B29"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "1 Aprimay 5501",
+      "facts": [
+        {
+          "date": "9 Septober 5500",
+          "text": "Plague sweeps through Virus Town of Venom Gang; 33 people die.",
+          "player": false
+        },
+        {
+          "date": "13 Septober 5500",
+          "text": "A war band of Venom Gang from Miasma Base stormed Taupydocalpolis of The Refugee Empire and carried off its goods.",
+          "player": false
+        },
+        {
+          "date": "14 Septober 5500",
+          "text": "A war band of Venom Gang from Miasma Fort stormed Kycaskas of The Refugee Empire and carried off its goods.",
+          "player": false
+        },
+        {
+          "date": "2 Decembary 5500",
+          "text": "Hobarytt drove off an attack by Gulou League on Kinkott.",
+          "player": false
+        },
+        {
+          "date": "6 Decembary 5500",
+          "text": "A war band of Hobarytt from Bakfashe stormed Malaca of The Refugee Empire and carried off its goods.",
+          "player": false
+        },
+        {
+          "date": "9 Decembary 5500",
+          "text": "Atvor of Venom Gang has grown into a town.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "11 Decembary 5500",
+          "text": "Settlers of Venom Gang from Koallmin rebuilt the ruins as Aror.",
+          "kind": "RuinResettled",
+          "day": 55,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "1 Aprimay 5501",
+          "text": "Hobarytt razed Malaca of The Refugee Empire to the ground.",
+          "kind": "SettlementRazed",
+          "day": 60,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "1 Aprimay 5501",
+          "text": "Confederacy of Toan, once a people of the industrial age, have learned the ways of the ultra age.",
+          "kind": "KnowHowGained",
+          "day": 60,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "10 Decembary 5500",
+          "text": "Famine grips Deshelko of Hobarytt. Its people go hungry, and food fetches high prices there.",
+          "kind": "Famine",
+          "day": 54,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B30"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 29",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Vesa Lion, chief of One Coalition, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 7",
+          "text": "War began between Faristan Pact and One Coalition (tensions that boiled over).",
+          "player": false
+        },
+        {
+          "date": "Day 12",
+          "text": "War began between Quativein and One Coalition (tensions that boiled over).",
+          "player": false
+        },
+        {
+          "date": "Day 21",
+          "text": "One Coalition and Faristan Pact made peace. The losers pay 107 silver in tribute.",
+          "player": false
+        },
+        {
+          "date": "Day 23",
+          "text": "Zero 'Maker' Tachikoma, prime councilor of Faristan Pact, died aged 78. Peter 'Pete' Marshall follows.",
+          "player": false
+        },
+        {
+          "date": "Day 24",
+          "text": "Faristan Pact has a new prime councilor: Peter 'Pete' Marshall, founder of House Marshall succeeds Zero 'Maker' Tachikoma.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 24",
+          "text": "House Marshall seizes the rule of Faristan Pact: Peter 'Pete' Marshall ends the line of House Tachikoma after 1 rulers.",
+          "kind": "NewHouse",
+          "day": 24,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 26",
+          "text": "Plague sweeps through Langtry of Faristan Pact; 65 people die.",
+          "kind": "Plague",
+          "day": 26,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 29",
+          "text": "Faristan Pact declared war on Quativein (a border dispute).",
+          "kind": "WarDeclared",
+          "day": 29,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 22",
+          "text": "One Coalition declared war on Kinship of Bargo (hunger for land).",
+          "kind": "WarDeclared",
+          "day": 22,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B31"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 1",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Menler 'Salamander' Gosenlazo, Tirth Chief of Wenflu'bog, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Molpup 'Slob' Boogopopp, First Steersman of Covenant of Polp-Pi, set out to make their people rich — and did.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 0",
+          "text": "Settlers of Covenant of Polp-Pi from Moipig founded Pog-Squ.",
+          "kind": "SettlementFounded",
+          "day": 0,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 1",
+          "text": "Covenant of Polp-Pi and Trade Guild made peace.",
+          "kind": "PeaceMade",
+          "day": 1,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 1",
+          "text": "Settlers of Wenflu'bog from Dulsil founded Fwole.",
+          "kind": "SettlementFounded",
+          "day": 1,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 0",
+          "text": "Wenflu'bog and Trade Guild made peace.",
+          "kind": "PeaceMade",
+          "day": 0,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B32"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 145",
+      "facts": [
+        {
+          "date": "Day 123",
+          "text": "Pugboo Confederation took up arms for its ally Kinship of Sodsul against Delthaquaus.",
+          "player": false
+        },
+        {
+          "date": "Day 123",
+          "text": "The Xetox Alliance took up arms for its ally Kinship of Sodsul against Delthaquaus.",
+          "player": false
+        },
+        {
+          "date": "Day 128",
+          "text": "Settlers of Meniño Pact from Green Grassland rebuilt the ruins as Omi.",
+          "player": false
+        },
+        {
+          "date": "Day 129",
+          "text": "Settlers of Szeth from Sossess founded Szthz.",
+          "player": false
+        },
+        {
+          "date": "Day 131",
+          "text": "Casnus and Struggle Township are joined by a stone road.",
+          "player": false
+        },
+        {
+          "date": "Day 132",
+          "text": "Settlers of Szeth from Kazfasez rebuilt the ruins as Jisovel.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 133",
+          "text": "Settlers of Szeth from Jemi founded Viaz.",
+          "kind": "SettlementFounded",
+          "day": 133,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 140",
+          "text": "Meniño Pact and Delthaquaus made peace. An envoy of Meniño Pact brought the peace to Delthaquaus.",
+          "kind": "PeaceMade",
+          "day": 140,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 136",
+          "text": "Szeth razed Omi of Meniño Pact to the ground.",
+          "kind": "SettlementRazed",
+          "day": 136,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 145",
+          "text": "Delthaquaus razed Pivel of Szeth to the ground.",
+          "kind": "SettlementRazed",
+          "day": 145,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B33"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 12",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Nation of Lurig and Space Consortium made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Roño Netre, Root Chief of Confederacy of Nalou, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Fauna 'Furr' Wells, Dark Minister of Gle-Pwu, set out to make their people rich — and did.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 2",
+          "text": "Settlers of Confederacy of Nalou from Gray Grassland founded Toxos.",
+          "kind": "SettlementFounded",
+          "day": 2,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 9",
+          "text": "Dubyttko Roarclan razed Lándoa of Confederacy of Nalou to the ground.",
+          "kind": "SettlementRazed",
+          "day": 9,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 12",
+          "text": "Settlers of Confederacy of Nalou from Blue Iochosencam founded Green Mardue.",
+          "kind": "SettlementFounded",
+          "day": 12,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 1",
+          "text": "Gle-Pwu and Space Consortium made peace.",
+          "kind": "PeaceMade",
+          "day": 1,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B34"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 27",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Mushinto Takamu, prime councilor of Hiheba Confederation, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Stephen 'Wedge' Eckman, boss of The Facebeaters, set out to found new towns — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 4",
+          "text": "Settlers of Hiheba Confederation from Hisos founded Antehis.",
+          "player": false
+        },
+        {
+          "date": "Day 26",
+          "text": "Higowitler broke the bandit camp of The Facebeaters south-west of Thidel.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 13",
+          "text": "Settlers of Hiheba Confederation from Grube founded Theing.",
+          "kind": "SettlementFounded",
+          "day": 13,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 20",
+          "text": "Plague sweeps through Hatchet Sound of The Facebeaters; 74 people die.",
+          "kind": "Plague",
+          "day": 20,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 27",
+          "text": "Plague sweeps through Toxo of Borbiacer Union; 11 people die.",
+          "kind": "Plague",
+          "day": 27,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 25",
+          "text": "Settlers of Hiheba Confederation from Flint founded Wasfar.",
+          "kind": "SettlementFounded",
+          "day": 25,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B35"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 2",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Kyn 'Kynnar' Nar, First Guide of Treaty of Binwacaor, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Exorus 'Huntsman' Hawke, Tirth Chief of The Olángogua League, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Paul Paulson, Divine Pope of Federation of Kupop, set out to make their people rich — and did.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 2",
+          "text": "Settlers of The Olángogua League from Carro Creek founded Crouca.",
+          "kind": "SettlementFounded",
+          "day": 2,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 1",
+          "text": "Plague sweeps through Winkler of Treaty of Binwacaor; 44 people die.",
+          "kind": "Plague",
+          "day": 1,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 1",
+          "text": "Federation of Kupop and Voidborn Federation made peace.",
+          "kind": "PeaceMade",
+          "day": 1,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 0",
+          "text": "Keilt Confederacy and Voidborn Federation made peace.",
+          "kind": "PeaceMade",
+          "day": 0,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B36"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 2",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Ian 'Boozi' Norton, Moral Leader of Youen Nation, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Ian 'Boozi' Norton, Moral Leader of Youen Nation, died aged 75. Saburo Owen follows.",
+          "player": false
+        },
+        {
+          "date": "Day 1",
+          "text": "Youen Nation has a new Moral Leader: Saburo Owen, founder of House Owen succeeds Ian 'Boozi' Norton.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 1",
+          "text": "House Owen seizes the rule of Youen Nation: Saburo Owen ends the line of House Norton after 1 rulers.",
+          "kind": "NewHouse",
+          "day": 1,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 1",
+          "text": "Squmopp and Trade Coalition made peace.",
+          "kind": "PeaceMade",
+          "day": 1,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 2",
+          "text": "Youen Nation and Moikmugpig Accord made peace.",
+          "kind": "PeaceMade",
+          "day": 2,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 0",
+          "text": "Alliance of Kisthen and Trade Coalition made peace.",
+          "kind": "PeaceMade",
+          "day": 0,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B37"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 87",
+      "facts": [
+        {
+          "date": "Day 13",
+          "text": "Meniño Pact and Kinship of Sodsul made peace. An envoy of Meniño Pact brought the peace to Kinship of Sodsul.",
+          "player": false
+        },
+        {
+          "date": "Day 20",
+          "text": "Settlers of Szeth from Jemi founded Cuvkoeth.",
+          "player": false
+        },
+        {
+          "date": "Day 58",
+          "text": "Bopmoppmm Compact and Delthaquaus made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 59",
+          "text": "Lave Monkey, Spirit Chief of Meniño Pact, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 62",
+          "text": "War began between Delthaquaus and Kinship of Sodsul (tensions that boiled over).",
+          "player": false
+        },
+        {
+          "date": "Day 69",
+          "text": "News from the frontier. Settlers of Szeth from Kazfasez rebuilt the ruins as Pivel.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 86",
+          "text": "Szeth razed White Grassland of Meniño Pact to the ground.",
+          "kind": "SettlementRazed",
+          "day": 86,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 84",
+          "text": "Pugboo Confederation and Delthaquaus made peace. An envoy of Pugboo Confederation brought the peace to Delthaquaus.",
+          "kind": "PeaceMade",
+          "day": 84,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 80",
+          "text": "News from the frontier. Settlers of Szeth from Kazlala rebuilt the ruins as Cuizz.",
+          "kind": "RuinResettled",
+          "day": 80,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 87",
+          "text": "War began between Meniño Pact and Pugboo Confederation (tensions that boiled over).",
+          "kind": "WarBegan",
+          "day": 87,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B38"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 9",
+      "facts": [
+        {
+          "date": "Day 0",
+          "text": "Roño Netre, Root Chief of Confederacy of Nalou, set out to make their people rich — and did.",
+          "player": false
+        },
+        {
+          "date": "Day 0",
+          "text": "Fauna 'Furr' Wells, Dark Minister of Gle-Pwu, set out to make their people rich — and did.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 1",
+          "text": "Gle-Pwu and Space Consortium made peace.",
+          "kind": "PeaceMade",
+          "day": 1,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 2",
+          "text": "Settlers of Confederacy of Nalou from Gray Grassland founded Toxos.",
+          "kind": "SettlementFounded",
+          "day": 2,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 9",
+          "text": "Dubyttko Roarclan razed Lándoa of Confederacy of Nalou to the ground.",
+          "kind": "SettlementRazed",
+          "day": 9,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 0",
+          "text": "Nation of Lurig and Space Consortium made peace.",
+          "kind": "PeaceMade",
+          "day": 0,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B39"
+    },
+    {
+      "colony": "Colony",
+      "as_of": "Day 65",
+      "facts": [
+        {
+          "date": "Day 42",
+          "text": "Bopmoppmm Compact and Delthaquaus made peace.",
+          "player": false
+        },
+        {
+          "date": "Day 53",
+          "text": "Loowo and Flodurboo are joined by a stone road.",
+          "player": false
+        },
+        {
+          "date": "Day 57",
+          "text": "The Xetox Alliance declared war on Bopmoppmm Compact (tensions that boiled over).",
+          "player": false
+        },
+        {
+          "date": "Day 57",
+          "text": "Kinship of Sodsul took up arms for its ally Bopmoppmm Compact against The Xetox Alliance.",
+          "player": false
+        },
+        {
+          "date": "Day 57",
+          "text": "Pugboo Confederation took up arms for its ally Bopmoppmm Compact against The Xetox Alliance.",
+          "player": false
+        },
+        {
+          "date": "Day 59",
+          "text": "Lave Monkey, Spirit Chief of Meniño Pact, set out to make their people rich — and did.",
+          "player": false
+        }
+      ],
+      "options": [
+        {
+          "date": "Day 62",
+          "text": "Pugboo Confederation declared war on Meniño Pact (Paulo's vow to take revenge on Meniño Pact).",
+          "kind": "WarDeclared",
+          "day": 62,
+          "own": false,
+          "id": "A"
+        },
+        {
+          "date": "Day 65",
+          "text": "Delthaquaus declared war on The Xetox Alliance (hunger for land).",
+          "kind": "WarDeclared",
+          "day": 65,
+          "own": false,
+          "id": "B"
+        },
+        {
+          "date": "Day 61",
+          "text": "Kinship of Sodsul and Delthaquaus made peace. An envoy of Kinship of Sodsul brought the peace to Delthaquaus.",
+          "kind": "PeaceMade",
+          "day": 61,
+          "own": false,
+          "id": "C"
+        },
+        {
+          "date": "Day 65",
+          "text": "Meniño Pact took up arms for its ally The Xetox Alliance against Delthaquaus.",
+          "kind": "JoinedWar",
+          "day": 65,
+          "own": false,
+          "id": "D"
+        }
+      ],
+      "id": "B40"
+    }
+  ]
+}

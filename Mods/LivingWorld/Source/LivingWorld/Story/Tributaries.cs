@@ -840,11 +840,7 @@ namespace LivingWorld
             {
                 LogFailure($"tributary transfer of {r.townName} could not be rolled forward", e);
             }
-            if (r.state != TributaryState.Held)
-            {
-                r.state = TributaryState.Held;
-                r.heldSinceTicks = SimClock.Now;
-            }
+            if (r.state != TributaryState.Held) BeginHold(comp, r);
         }
 
         /// <summary>The transfer ends before ownership changed: a client this record made and that owns no town is defeated (it stays
@@ -1115,10 +1111,16 @@ namespace LivingWorld
             r.reconquestWarId = w.id;
         }
 
-        private static void StageCommit(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction old, Faction client)
+        internal static void BeginHold(LivingWorldComponent comp, TributaryRecord r)
         {
             r.state = TributaryState.Held;
             r.heldSinceTicks = SimClock.Now;
+            FaithSpread.Notify_Held(comp, r.settlementId);
+        }
+
+        private static void StageCommit(LivingWorldComponent comp, TributaryRecord r, Settlement s, Faction old, Faction client)
+        {
+            BeginHold(comp, r);
             bool ally = client.RelationKindWith(Faction.OfPlayer) == FactionRelationKind.Ally;
             string who = client.leader?.Name?.ToStringFull ?? "LW_Hold_NoLeader".Translate().Resolve();
             string text = "LW_Hold_HeldText".Translate(r.townName.Named("TOWN"), who.Named("LEADER"), (ally ? "LW_Hold_RelationAlly" : "LW_Hold_RelationNeutral").Translate().Named("RELATION"));
@@ -1304,7 +1306,11 @@ namespace LivingWorld
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
             FactionState fs = comp.StateFor(comp.FactionById(r.clientFactionId));
             int price = GiftPrice(life);
-            Demands.TakeColonySilver(ColonyFor(s).map, price);
+            if (!Demands.TakeColonySilver(ColonyFor(s).map, price).Full)
+            {
+                MessageLines.Send("LW_PaymentInterrupted".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
             if (fs != null) fs.treasury += price;
             life.unrest = Mathf.Clamp01(life.unrest - Mathf.Min(0.2f, price / Mathf.Max(1f, life.population * 10f)));
             r.lastGiftTick = SimClock.Now;
@@ -1404,7 +1410,7 @@ namespace LivingWorld
             if (ColonyFor(s).map == null) return "LW_Tributary_NoColony".Translate().Resolve();
             if (r.rate == TributeRate.Suspended) return "LW_Tab_Tribute_Suspended".Translate().Resolve();
             if (!Demanded(r, s)) return "LW_Tributary_NoColony".Translate().Resolve();
-            return r.goodsRequest != null ? "LW_Tributary_GoodsLocked".Translate(CountLabel.Days(DaysToPayment(r))).Resolve() : null;
+            return r.goodsRequest != null ? "LW_Tributary_GoodsLocked".Translate(PaymentWhen(r)).Resolve() : null;
         }
 
         /// <summary>Asks for one commodity (or none) in the next payment; refused, with a message and no write, while the town
@@ -1470,7 +1476,7 @@ namespace LivingWorld
                 return lines;
             }
             int silver = EstimateNextPayment(r, ask, asked, out GoodsPick pick);
-            string soon = CountLabel.Days(DaysToPayment(r));
+            string soon = PaymentWhen(r);
             lines.Add(pick.Any ? "LW_Tab_Tribute_NextGoods".Translate(soon, silver, pick.plan.count, pick.plan.def.label).Resolve() : "LW_Tab_Tribute_Next".Translate(soon, silver).Resolve());
             lines.Add(AskLine(ask, asked));
             if (ask == GoodsAsk.Commodity && pick.shortage != GoodsShort.None)
@@ -1754,6 +1760,18 @@ namespace LivingWorld
         /// not count).</summary>
         public static int DaysToPayment(TributaryRecord r) =>
             Mathf.Max(0, Mathf.CeilToInt((Tuning.T.tributeIntervalDays - r.accrualDays) / Mathf.Max(0.05f, LivingWorldMod.Settings.pace)));
+
+        /// <summary>The town's gates are shut past the day of the next payment, which waits until they open; <paramref name="ticks"/>: how long, at the latest.</summary>
+        internal static bool GatesHold(TributaryRecord r, out int ticks)
+        {
+            var life = (LivingWorldComponent.WorldObjectById(r.settlementId) as Settlement)?.GetComponent<CompSettlementLife>();
+            ticks = life == null ? 0 : Sickness.OpensIn(life);
+            return ticks > DaysToPayment(r) * GenDate.TicksPerDay;
+        }
+
+        /// <summary>When the next payment leaves, in words for another text (no colours): "in about 5 days", or "when the gates open".</summary>
+        private static string PaymentWhen(TributaryRecord r) =>
+            GatesHold(r, out _) ? "LW_Tribute_WhenGatesOpen".Translate() : "LW_Tribute_InDays".Translate(CountLabel.Days(DaysToPayment(r)));
 
         // -- Unrest, revolt --
 
@@ -2130,7 +2148,11 @@ namespace LivingWorld
                 return;
             }
             l.answered = true;
-            Demands.TakeColonySilver(colony, l.price);
+            if (!Demands.TakeColonySilver(colony, l.price).Full)
+            {
+                MessageLines.Send("LW_PaymentInterrupted".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
             CompSettlementLife life = town.GetComponent<CompSettlementLife>();
             if (life != null) life.garrison += l.needed;
             r.protectedUntilTick = Mathf.Max(r.protectedUntilTick, SimClock.Now + DefendDays * GenDate.TicksPerDay);
@@ -2165,7 +2187,7 @@ namespace LivingWorld
             if (r.state == TributaryState.Yielded) return "LW_Inspect_Yielded".Translate(ColonyLabel(s)).Resolve();
             if (!Enabled) return "LW_Inspect_Held".Translate(ColonyLabel(s)).Resolve();
             if (!Demanded(r, s)) return "LW_Inspect_HeldNoTribute".Translate(ColonyLabel(s)).Resolve();
-            return "LW_Inspect_HeldTribute".Translate(ColonyLabel(s), RateLabel(r.rate), CountLabel.Days(DaysToPayment(r))).Resolve();
+            return "LW_Inspect_HeldTribute".Translate(ColonyLabel(s), RateLabel(r.rate), PaymentWhen(r)).Resolve();
         }
 
         /// <summary>The factions page's line for a client: a free town under the colony, or what it was.</summary>

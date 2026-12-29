@@ -836,6 +836,19 @@ namespace LivingWorld.Testing
             AStep(trip);
             AExpect("a8", Mathf.Abs(AXp(p, skill) - xp0) < 0.5f && trip.phase == PartyPhase.Outbound, "experience was granted before the end of the stay");
             trip.lw_abroadUntil = ANow;
+            // Sickness shuts the gates: the student stays past the end of the stay, and the Region page counts the wait.
+            (x.tl.sickKind, x.tl.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+            try
+            {
+                AStep(trip);
+                int shut = Tuning.T.sickDays - 3;
+                string held = Abroad.HeldAt(x.t, shut);
+                Abroad.MatterText(trip, ANow, out _, out int free);
+                AExpect("a8", trip.phase == PartyPhase.Outbound && held == AText("LW_Abroad_Held", p.Named("PAWN"), x.t.Label.Named("TOWN"), CountLabel.Days(shut).Named("DAYS")), $"held behind shut gates: phase {trip.phase}, '{held}'");
+                AExpect("a8", free == ANow + shut * GenDate.TicksPerDay + trip.TicksToArrive(), $"the Region page expects the student back in {free - ANow} ticks");
+            }
+            finally { Sickness.Clear(x.tl); }
+            AExpect("a8", Abroad.HeldAt(x.u, 1) == null, "somebody is held in a town without guests");
             AStep(trip);
             int gap = Mathf.Clamp((int)KnowHow.Effective(x.f) - (int)TechLevel.Animal, 1, 3);
             float xp = ALearnXp(p, skill, gap, Tuning.T.abroadLearnDays, true);
@@ -846,6 +859,15 @@ namespace LivingWorld.Testing
             float after = AXp(p, skill);
             AHome(x, trip);
             AExpect("a8", Mathf.Abs(AXp(p, skill) - after) < 0.5f, "experience changed on the way in");
+            // The gates shut while the next one walks there: turned away, with that reason.
+            Pawn late = AGen(x, q => q.skills.GetSkill(skill).Level = 4, false, skill);
+            trip = Abroad.Send(late, x.t, EnvoyMission.PlayerLearn);
+            if (trip == null) throw new System.Exception("the second Send learn returned null");
+            (x.tl.sickKind, x.tl.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+            try { AStep(trip); }
+            finally { Sickness.Clear(x.tl); }
+            AExpect("a8", trip.phase == PartyPhase.Returning && ASaid(AMsg("LW_Abroad_GatesShut", late.Named("PAWN"), x.t.Label.Named("TOWN"))), $"turned away at shut gates: phase {trip.phase}");
+            AHome(x, trip);
         }
 
         /// <summary>Cut short.</summary>

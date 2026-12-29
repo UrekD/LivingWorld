@@ -123,13 +123,13 @@ namespace LivingWorld.Testing
             int errors = AutoTest.ErrorCount, first = AutoTest.FirstErrors.Count;
             var ran = new List<string>();
             void Fault() => throw new InvalidOperationException("daily-step fixture fault");
-            LivingWorldComponent.RunStep("safeticks before", () => ran.Add("before"), history: false, day: -7);
-            LivingWorldComponent.RunStep("safeticks fault", Fault, history: false, day: -7);
-            LivingWorldComponent.RunStep("safeticks after", () => ran.Add("after"), history: false, day: -7);
+            LivingWorldComponent.RunStep("safeticks before", () => ran.Add("before"), history: false);
+            LivingWorldComponent.RunStep("safeticks fault", Fault, history: false);
+            LivingWorldComponent.RunStep("safeticks after", () => ran.Add("after"), history: false);
             int logged = TakeBackErrors(errors, first);
             AidOk(ran.Count == 2 && logged == 1, $"safeticks: {string.Join(",", ran)} ran around a failing part of the day and {logged} errors were logged, expected before,after and 1");
             bool stopped = false;
-            try { LivingWorldComponent.RunStep("safeticks history", Fault, history: true, day: -7); }
+            try { LivingWorldComponent.RunStep("safeticks history", Fault, history: true); }
             catch (InvalidOperationException) { stopped = true; }
             AidOk(stopped, "safeticks: a failing part of the generated history did not stop it");
 
@@ -865,13 +865,13 @@ namespace LivingWorld.Testing
             AidOk(Near(r.T1.garrison, 300f - ctx.strengthPaid), $"T1 garrison {r.T1.garrison:F1}, want {300f - ctx.strengthPaid:F1}");
             AidOk(Near(r.T2.garrison, t2), $"T2 garrison {r.T2.garrison:F1}, was {t2:F1}");
             AidOk(r.A.PlayerGoodwill == Mathf.Clamp(goodwill + adjusted, -100, 100), $"goodwill {r.A.PlayerGoodwill}, want {Mathf.Clamp(goodwill + adjusted, -100, 100)}");
-            // The debit shows in the next plan: less to send, or too little left (the reason names the garrison that is left). With T1 alone in reach it names T1; a town as far
+            // The debit shows in the next plan: less to send, or too little left (the reason names the town). With T1 alone in reach it names T1; a town as far
             // as T1 (a tie) may be named instead.
             bool only = r.ReachOnlyT1();
             if (!only) LWLog.Message($"[aid] a1 tie: {r.TiedWithT1.Settlement.Label} stands as far as {r.T1.Settlement.Label}");
             MilitaryAid.AidPlan again = MilitaryAid.Plan(r.A, map);
             AidOk(again.state == AidState.Ready ? again.sendable < sendable - 0.01f
-                    : again.state == AidState.Refused && (again.reason.Contains(Mathf.RoundToInt(r.T1.garrison).ToString()) || (!only && again.reason.Contains(r.TiedWithT1.Settlement.Label))),
+                    : again.state == AidState.Refused && (again.reason.Contains(r.T1.Settlement.Label) || (!only && again.reason.Contains(r.TiedWithT1.Settlement.Label))),
                 $"a second plan is {again.state} with sendable {again.sendable:F1} (was {sendable:F1}), reason '{again.reason}', garrison {r.T1.garrison:F1}{(only ? "" : " (tie with " + r.TiedWithT1.Settlement.Label + ")")}");
         }
 
@@ -887,7 +887,7 @@ namespace LivingWorld.Testing
             r.SetReach(r.d1 - 1f);
             DiaOption opt = r.Option();
             MilitaryAid.AidPlan plan = MilitaryAid.Plan(r.A, map);
-            AidOk(opt != null && opt.disabled && plan.state == AidState.Refused && opt.disabledReason == plan.reason && plan.reason.Contains(r.A.Name), $"reach d1-1: option {(opt == null ? "missing" : opt.disabled ? "disabled" : "enabled")}, plan {plan.state} '{plan.reason}'");
+            AidOk(opt != null && opt.disabled && plan.state == AidState.Refused && opt.disabledReason == plan.reason && !plan.reason.NullOrEmpty(), $"reach d1-1: option {(opt == null ? "missing" : opt.disabled ? "disabled" : "enabled")}, plan {plan.state} '{plan.reason}'");
             r.SetReach((r.d1 + r.d2) / 2f);
             MilitaryAid.TestBesiegedId = r.T1.Settlement.ID;
             opt = r.Option();

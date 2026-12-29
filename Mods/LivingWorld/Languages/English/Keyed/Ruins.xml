@@ -4,6 +4,7 @@
   <LW_Ruin_Defended>Explore the ruin (may be defended)</LW_Ruin_Defended>
   <LW_Ruin_Approaching>On its way to explore the ruin</LW_Ruin_Approaching>
   <LW_Ruin_Busy>Another caravan is already on its way to this ruin</LW_Ruin_Busy>
+  <LW_Ruin_Vehicle>A caravan with vehicles cannot explore this ruin</LW_Ruin_Vehicle>
   <LW_Ruin_Unavailable>This ruin cannot be explored</LW_Ruin_Unavailable>
   <LW_Ruin_Story>A caravan explored the ruins of {PLACE}, once a town of {FACTION}.</LW_Ruin_Story>
   <LW_Ruin_Here>These are the ruins of {PLACE}, once a town of {FACTION}.</LW_Ruin_Here>

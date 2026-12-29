@@ -149,7 +149,7 @@ namespace LivingWorld.Testing
             {
                 try { extraCleanup?.Invoke(); Find.WindowStack.TryRemove(window, doCloseSound: false); }
                 finally { Find.TickManager.CurTimeSpeed = speed; }
-            }, toEnd ? null : ProfileWarsStep);
+            });
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             Find.WindowStack.Add(window);
             if (toEnd) window.ScrollToEnd();
@@ -161,17 +161,7 @@ namespace LivingWorld.Testing
         private static void ShowProfile() => OpenProfile(toEnd: false);
 
         // The same card, on its last section (the wars on record), for the shot of the war lines.
-        private static void ShowProfileWars()
-        {
-            // The fixture of the step before stays (the window is kept through this step); only the scroll moves.
-            if (profileWindow == null || !Find.WindowStack.IsOpen(profileWindow)) OpenProfile(toEnd: true);
-            else
-            {
-                var fx = profileFixture;
-                profileWindow.ScrollToEnd();
-                ExpectTraceRepaint(profileWindow, rows => rows.Any(r => r.Contains(fx.cause, StringComparison.OrdinalIgnoreCase)) && rows.Any(r => r.StartsWith("Against ", StringComparison.Ordinal)));
-            }
-        }
+        private static void ShowProfileWars() => OpenProfile(toEnd: true);
 
         /// <summary>The card's links: the enemy line opens the Factions page on the enemy it names, and the rulers'
         /// succession lines stay plain text (no link paints over any of them).</summary>

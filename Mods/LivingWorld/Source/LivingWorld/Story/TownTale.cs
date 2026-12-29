@@ -44,6 +44,8 @@ internal static class TownTale
         ["LW_Plague"] = (Part.Hard, "Plague"),
         ["LW_SicknessBegan"] = (Part.Hard, "Plague"),
         ["LW_SicknessOver"] = (Part.Better, null),
+        ["LW_PatientDied"] = (Part.Hard, null),
+        ["LW_PatientHome"] = (Part.Colony, null),
         ["LW_Blight"] = (Part.Hard, "Blight"),
         ["LW_SettlementShrank"] = (Part.Hard, "Shrank"),
         ["LW_SettlementGrew"] = (Part.Better, "Grew"),

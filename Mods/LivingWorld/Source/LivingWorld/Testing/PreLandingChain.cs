@@ -1,8 +1,10 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
+using UnityEngine;
 using Verse;
 
 namespace LivingWorld.Testing
@@ -345,6 +347,7 @@ namespace LivingWorld.Testing
                 Fail($"replay: it counts years {firstYear} to {lastYear} of a history of {WorldHistory.LastYearsUsed}");
                 return;
             }
+            if (ReplayByHand(opened) is { } handWhy) { WorldHistory.ReplayStop(); Fail("replay by hand: " + handWhy); return; }
             int finalRevision = Territory.Current?.revision ?? -1;
             TerritorySource[] finalSources = WorldHistory.ReplayFinalPicture;
             int publishesBefore = Territory.ReplayPublishes;
@@ -403,6 +406,72 @@ namespace LivingWorld.Testing
                 return;
             }
             LWLog.Message("[LivingWorld:prelanding] replay: every event published and the final picture is back");
+        }
+
+        /// <summary>The replay's buttons, keys and timer: back shows each step as forward did (picture, marks, text), a step by hand waits
+        /// for Play, and a text has its whole time. Leaves the replay paused at <paramref name="opened"/>; null when all of it holds.</summary>
+        private static string ReplayByHand(int opened)
+        {
+            HistoryReplayPanel panel = WorldHistory.ReplayPanel;
+            if (panel == null) return "it has no panel";
+            int last = WorldHistory.ReplayEvents.Count - 1;
+            if (last == 0) return null;
+            var changes = (Dictionary<int, TownChange>)AccessTools.Field(typeof(HistoryReplayMap), "changes").GetValue(null);
+            string Shown() => WorldHistory.ReplayCursor + " " + WorldHistory.ReplayShown?.id + " " + string.Join(",", changes.OrderBy(c => c.Key).Select(c => c.Key + ":" + c.Value));
+            string Wrong(string step)
+            {
+                if (!WorldHistory.ReplayPlaying) return step + " ended the replay";
+                if (!panel.Paused) return step + " did not pause it";
+                int at = WorldHistory.ReplayCursor;
+                return SamePicture(WorldHistory.ReplayPicture(WorldHistory.ReplayPictureOf(at)), Territory.Current?.sources, out string why) ? null : $"{step} does not show event {at}'s picture ({why})";
+            }
+            void Press(KeyCode key)
+            {
+                Event before = Event.current;
+                try { Event.current = new Event { type = EventType.KeyDown, keyCode = key }; panel.ExtraOnGUI(); }
+                finally { Event.current = before; }
+            }
+
+            while (WorldHistory.ReplayCursor > 0) panel.Back();
+            var forward = new List<string> { Shown() };
+            while (WorldHistory.ReplayPlaying && WorldHistory.ReplayCursor < last)
+            {
+                panel.Forward();
+                if (Wrong("forward") is { } why) return why;
+                forward.Add(Shown());
+            }
+            for (int i = forward.Count - 2; i >= 0; i--)
+            {
+                panel.Back();
+                if (Wrong("back") is { } why) return why;
+                if (Shown() != forward[i]) return $"back shows '{Shown()}' where forward showed '{forward[i]}'";
+            }
+            panel.ToEnd();
+            if (Wrong("to the end") is { } endWhy) return endWhy;
+            if (Shown() != forward[^1]) return $"to the end shows '{Shown()}', forward showed '{forward[^1]}'";
+
+            AccessTools.Field(typeof(HistoryReplayMap), "following").SetValue(null, false); // the player moved the map
+            Press(KeyCode.LeftArrow);
+            if (Shown() != forward[^2]) return "the left arrow does not go back";
+            if (!HistoryReplayMap.Turning) return "the view does not turn to the event after a step by hand";
+            Press(KeyCode.RightArrow);
+            if (Shown() != forward[^1]) return "the right arrow does not go forward";
+            while (WorldHistory.ReplayCursor > 0) panel.Back();
+            float now = 1000f, stays = WorldHistory.ReplaySeconds(WorldHistory.ReplayShown.text);
+            panel.Advance(now);
+            panel.Advance(now += 500f);
+            if (WorldHistory.ReplayCursor != 0) return "it played on by itself after a step by hand";
+            Press(KeyCode.Space);
+            panel.Advance(now);
+            panel.Advance(now + stays - 0.1f);
+            if (WorldHistory.ReplayCursor != 0) return $"the first text did not have its {stays:F1} s";
+            panel.Advance(now + stays + 0.1f);
+            if (Shown() != forward[1]) return "Play does not go on once the text had its time";
+            Press(KeyCode.Space);
+            if (!panel.Paused) return "the space bar does not pause";
+            WorldHistory.ReplayGoTo(opened, 1);
+            LWLog.Message($"[LivingWorld:prelanding] replay by hand: {forward.Count} steps forward and back show the same, the first text stays {stays:F1} s");
+            return null;
         }
 
         /// <summary>The first event from this one on that changes a town on the surface and lasts into its picture (null: none).</summary>

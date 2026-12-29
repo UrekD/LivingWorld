@@ -128,7 +128,7 @@ namespace LivingWorld
             var view = new Rect(0f, 0f, headW, lastHeight);
             Widgets.BeginScrollView(new Rect(outer.x, outer.y + y, outer.width, Mathf.Max(0f, outer.height - y)), ref scroll, view);
             y = 0f;
-            // Market: stock against what the town wants, and the price it pays.
+            // Market: stock against what the town wants, and how scarce that makes it (the price follows from it in MarketTrade).
             bool traceRepaint = Testing.UiTour.ExpectsTraceRepaint(this);
             // The followup steps trace their own rows; bypass trade tracing and auto-scroll.
             if (Testing.UiTour.WatchingFollowups(this)) traceRepaint = false;
@@ -139,7 +139,20 @@ namespace LivingWorld
             (int? entryId, string row) memory = default;
             // A town the colony holds: its tribute controls stay in sight, never inside a fold.
             if (Tributaries.HeldFor(st) is TributaryRecord held) TributaryBlock(ref y, view.width, held, st);
+            // What the inspect pane had no room for.
+            foreach (string row in s.InspectOverflow()) Line(ref y, view.width, row);
             if (Sickness.TabLine(s) is string sick) Line(ref y, view.width, sick);
+            if (GreyOutbreak.Banned(s)) Line(ref y, view.width, GreyOutbreak.BanLine(s));
+            if (GreyOutbreak.TabLine(s) is string risk)
+            {
+                Line(ref y, view.width, risk);
+                bool reach = GreyOutbreak.CanReach(st);
+                var warn = new Rect(0f, y, view.width, 28f);
+                if (Widgets.ButtonText(warn, GreyOutbreak.WarnLabel(st), active: reach))
+                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(GreyOutbreak.WarnText(st), () => GreyOutbreak.Warn(s)));
+                y += 32f;
+                if (!reach) Line(ref y, view.width, "LW_Grey_Need".Translate());
+            }
             if (DrawGroupToggle(ref y, view.width, "LW_Tab_MarketGroup", "LW_Tab_MarketGroupHint", marketGroupOpen, marketToggleText)) marketGroupOpen = !marketGroupOpen;
             if (marketGroupOpen)
             {
@@ -366,6 +379,7 @@ namespace LivingWorld
                 Widgets.Label(new Rect(16f, y, width - 16f, 18f), rows[i]);
                 y += 18f;
             }
+            if (FaithSpread.TabLine(s) is string preached) Line(ref y, width, preached);
             Text.Font = GameFont.Small;
             y += 8f;
         }

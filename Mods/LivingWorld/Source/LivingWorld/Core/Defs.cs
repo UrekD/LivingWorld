@@ -451,6 +451,11 @@ namespace LivingWorld
         public int sickDays = 18;
         public int sickCureSilver = 40;
         public float silentShare = 0.5f;
+        public int greyDays = 30;
+        public int greyShutDays = 10;
+        public int greyBanDays = 60;
+        public float greyShare = 0.08f;
+        public int greyMin = 12;
 
         // Drug epidemics (Economy/DrugTrade.cs)
         /// <summary>One addict in this many recovers each day; at most this share of a town's people can be hooked; the work a town loses per share hooked.</summary>
@@ -705,6 +710,7 @@ namespace LivingWorld
         public static ChronicleEventDef LW_AttackRepelled;
         public static ChronicleEventDef LW_SettlementFounded;
         public static ChronicleEventDef LW_RuinResettled;
+        public static ChronicleEventDef LW_ExpeditionLost;
         public static ChronicleEventDef LW_RuinExplored;
         public static ChronicleEventDef LW_StoryBegins;
         public static ChronicleEventDef LW_WarlordFell;
@@ -736,8 +742,8 @@ namespace LivingWorld
         public static ChronicleEventDef LW_ArmedPartyIntercepted;
         public static ChronicleEventDef LW_AidDelivered;
         public static ChronicleEventDef LW_Plague;
-        public static ChronicleEventDef LW_SicknessBegan, LW_SicknessOver;
-        public static ChronicleEventDef LW_TownSilent;
+        public static ChronicleEventDef LW_SicknessBegan, LW_SicknessOver, LW_PatientDied, LW_PatientHome;
+        public static ChronicleEventDef LW_TownSilent, LW_GreyOutbreak;
         public static ChronicleEventDef LW_Blight;
         public static ChronicleEventDef LW_GreatFair;
         public static ChronicleEventDef LW_FairPlanned;
@@ -773,6 +779,7 @@ namespace LivingWorld
         public static ChronicleEventDef LW_ColonyRoadJoined;
         public static ChronicleEventDef LW_FaithTookRoot;
         public static ChronicleEventDef LW_FaithTolerated;
+        public static ChronicleEventDef LW_ColonyFaithForbidden;
         public static ChronicleEventDef LW_PlayerTookTown;
         public static ChronicleEventDef LW_ColonyRaidedTown;
         public static ChronicleEventDef LW_FriendsInside;

@@ -375,9 +375,13 @@ namespace LivingWorld
         }
 
         /// <summary>What the ruler sets out to do, from temperament and situation.</summary>
-        public static void ChooseGoal(LivingWorldComponent comp, FactionState fs)
+        public static void ChooseGoal(LivingWorldComponent comp, FactionState fs) => ChooseGoal(comp, fs, givenUp: false);
+
+        /// <param name="givenUp">The goal the ruler still has was just given up: the same one is not the next.</param>
+        private static void ChooseGoal(LivingWorldComponent comp, FactionState fs, bool givenUp)
         {
             RulerGoalKind previous = fs.goal;
+            int previousTarget = fs.goalTargetId;
             fs.goalSince = SimClock.Now;
             fs.goalProgress = 0;
             fs.goalTargetId = -1;
@@ -415,7 +419,15 @@ namespace LivingWorld
             Faction holder = Claims.StrongestHolder(comp, fs, out int claimed);
             if (holder != null) options.Add((RulerGoalKind.Conquer, holder, Tuning.T.reclaimGoalWeight * GoalWeight(fs, t => t.conquerWeight) * Mathf.Min(2f, claimed)));
             // A ruler who just finished (or gave up) a goal rarely takes up the same one again at once.
-            if (!options.TryRandomElementByWeight(o => o.kind == previous && previous != RulerGoalKind.Hold ? o.w * 0.3f : o.w, out var pick)) pick = options[0];
+            float Weight((RulerGoalKind kind, Faction target, float w) o) => o.kind == previous && previous != RulerGoalKind.Hold ? o.w * 0.3f : o.w;
+            if (!options.TryRandomElementByWeight(Weight, out var pick)) pick = options[0];
+            // Drawn again only then: every other choice stays what it was.
+            if (givenUp && GivenUp(pick))
+            {
+                options.RemoveAll(GivenUp);
+                if (!options.TryRandomElementByWeight(Weight, out pick)) pick = options[0];
+            }
+            bool GivenUp((RulerGoalKind kind, Faction target, float w) o) => o.kind == previous && (o.target?.loadID ?? -1) == previousTarget;
             fs.goal = pick.kind;
             fs.goalTargetId = pick.target?.loadID ?? -1;
             if (holder != null && pick.kind == RulerGoalKind.Conquer && pick.target == holder) Claims.StatGoals++;
@@ -470,13 +482,13 @@ namespace LivingWorld
             comp.chronicle.Record(def, def.text.Formatted(DisplayName(leader).Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
                 GoalLabel(comp, fs).Named("GOAL")).Resolve(), f, target, silent: !InvolvesPlayer(fs));
             if (achieved) fs.warWeariness = Mathf.Clamp01(fs.warWeariness - 0.15f);
-            NewGoal(comp, fs);
+            NewGoal(comp, fs, givenUp: !achieved);
         }
 
         /// <summary>A sitting ruler picks a new goal; a real one (not "hold") is told in the chronicle.</summary>
-        private static void NewGoal(LivingWorldComponent comp, FactionState fs)
+        private static void NewGoal(LivingWorldComponent comp, FactionState fs, bool givenUp = false)
         {
-            ChooseGoal(comp, fs);
+            ChooseGoal(comp, fs, givenUp);
             if (fs.goal == RulerGoalKind.Hold) return;
             Faction f = fs.faction;
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerNewGoal;
@@ -592,25 +604,15 @@ namespace LivingWorld
         }
     }
 
-    [HarmonyLib.HarmonyPatch(typeof(Faction), nameof(Faction.Notify_LeaderDied))]
-    public static class Patch_Faction_Notify_LeaderDied_Houses
+    [HarmonyLib.HarmonyPatch]
+    public static class Patch_Faction_LeaderReplacement_Houses
     {
-        public static void Prefix(Faction __instance, out Pawn __state)
-        {
-            __state = Rulers.DeathLeader;
-            Rulers.DeathLeader = __instance.leader;
-        }
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods() =>
+        [
+            HarmonyLib.AccessTools.DeclaredMethod(typeof(Faction), nameof(Faction.Notify_LeaderDied)),
+            HarmonyLib.AccessTools.DeclaredMethod(typeof(Faction), nameof(Faction.Notify_LeaderLost))
+        ];
 
-        public static System.Exception Finalizer(Pawn __state, System.Exception __exception)
-        {
-            Rulers.DeathLeader = __state;
-            return __exception;
-        }
-    }
-
-    [HarmonyLib.HarmonyPatch(typeof(Faction), nameof(Faction.Notify_LeaderLost))]
-    public static class Patch_Faction_Notify_LeaderLost_Houses
-    {
         public static void Prefix(Faction __instance, out Pawn __state)
         {
             __state = Rulers.DeathLeader;

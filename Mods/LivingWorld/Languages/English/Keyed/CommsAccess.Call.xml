@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Radio_Action>Call on radio</LW_Radio_Action>
-  <LW_Radio_StripTip>Call {FACTION} on the radio. A colonist at your comms console places the call.</LW_Radio_StripTip>
+  <LW_Radio_StripTip>To call {FACTION}, you need a comms console with power and a colonist who can use it.</LW_Radio_StripTip>
   <LW_Radio_CallerTitle>Choose a colonist to call {FACTION} from {HOME}</LW_Radio_CallerTitle>
   <LW_Radio_Caller>{PAWN}</LW_Radio_Caller>
   <LW_Radio_CallerDuplicate>{PAWN} ({ID})</LW_Radio_CallerDuplicate>
-  <LW_Radio_NoHome>Calling from Chronicle is unavailable on this map.</LW_Radio_NoHome>
-  <LW_Radio_NoConsole>No stock comms console is available to Chronicle here.</LW_Radio_NoConsole>
-  <LW_Radio_NoPower>No stock comms console available to Chronicle has usable power.</LW_Radio_NoPower>
-  <LW_Radio_NoPair>No eligible colonist can operate a powered console available to Chronicle.</LW_Radio_NoPair>
-  <LW_Radio_UnavailableFaction>This faction is unavailable from Chronicle.</LW_Radio_UnavailableFaction>
-  <LW_Radio_UnavailableLeader>This faction's leader is unavailable.</LW_Radio_UnavailableLeader>
-  <LW_Radio_StaleChoice>This radio choice is no longer available.</LW_Radio_StaleChoice>
-  <LW_Radio_NativeVeto>The radio call is unavailable.</LW_Radio_NativeVeto>
+  <LW_Radio_NoHome>You can only call from a map of your colony.</LW_Radio_NoHome>
+  <LW_Radio_NoConsole>To call them, build a comms console on this map.</LW_Radio_NoConsole>
+  <LW_Radio_NoPower>The comms console on this map has no power.</LW_Radio_NoPower>
+  <LW_Radio_NoPair>No colonist here can use the comms console now.</LW_Radio_NoPair>
+  <LW_Radio_UnavailableFaction>This faction cannot be called.</LW_Radio_UnavailableFaction>
+  <LW_Radio_UnavailableLeader>This faction's leader cannot answer now.</LW_Radio_UnavailableLeader>
+  <LW_Radio_StaleChoice>This call is no longer possible.</LW_Radio_StaleChoice>
+  <LW_Radio_NativeVeto>The call is not possible now.</LW_Radio_NativeVeto>
 </LanguageData>

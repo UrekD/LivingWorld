@@ -15,6 +15,7 @@ namespace LivingWorld.Testing
         private static void Postfix(Message msg)
         {
             if (!AutoTest.Active || msg?.text == null) return;
+            NestedTags.Look("message", msg.text);
             string text = msg.text.StripTags();
             if (text.Length > MaxLetters || text.Contains("\n")) tooLong.Add(text);
         }

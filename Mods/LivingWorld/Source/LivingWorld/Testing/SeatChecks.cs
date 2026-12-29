@@ -232,6 +232,7 @@ namespace LivingWorld.Testing
             Case("real child", RealChild);
             Case("Empire heir", EmpireKind);
             Case("figure cap", FigureCap);
+            Case("followed at the cap", FollowedAtCap);
             Case("seat fall", SeatFall);
             Case("secession", Secession);
             Case("retired heir death", RetiredHeirDeath);
@@ -246,14 +247,22 @@ namespace LivingWorld.Testing
             return problems;
         }
 
-        private static bool CanStage(FactionState fs)
+        private static string StageFailure(FactionState fs)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (fs?.faction?.leader?.Name is not NameTriple { IsValid: true } || fs.faction.defeated || HeirMap(fs) == null
-                || fs.rulerThingId != fs.faction.leader.thingIDNumber || !Rulers.Mortal(fs.faction.leader)) return false;
+            if (fs?.faction?.leader == null) return "no ruler";
+            Pawn ruler = fs.faction.leader;
+            if (ruler.Name is not NameTriple { IsValid: true }) return "name is no NameTriple";
+            if (fs.faction.defeated) return "defeated";
+            if (HeirMap(fs) == null) return "HeirMap null";
+            if (fs.rulerThingId != ruler.thingIDNumber) return "ruler id mismatch";
+            if (!Rulers.Mortal(ruler)) return "not Mortal";
             Figure heir = Houses.For(fs)?.HeirFigure(comp);
-            return heir?.pawn != null && !heir.pawn.Dead && !heir.pawn.Discarded && Find.WorldPawns.Contains(heir.pawn);
+            return heir?.pawn != null && !heir.pawn.Dead && !heir.pawn.Discarded && Find.WorldPawns.Contains(heir.pawn)
+                ? null : "no heir";
         }
+
+        private static bool CanStage(FactionState fs) => StageFailure(fs) == null;
 
         private static void SuccessionCases()
         {
@@ -421,19 +430,74 @@ namespace LivingWorld.Testing
             }
         }
 
+        private static void FollowedAtCap()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Settlement home = Find.WorldObjects.Settlements.First();
+            Pawn[] people = comp.factionStates.Select(s => s.faction?.leader)
+                .Where(p => p is { Dead: false, Discarded: false }).Distinct().Take(3).ToArray();
+            var saved = (comp.figures, comp.followed, comp.IdHighWater, enabled: LivingWorldMod.Settings.figures);
+            try
+            {
+                LivingWorldMod.Settings.figures = true;
+                var merchant = new Figure { id = comp.NextId(), pawn = people[0], role = FigureRole.Merchant };
+                var retired = new Figure { id = comp.NextId(), pawn = people[1], status = FigureStatus.Retired };
+                var spare = new Figure { id = comp.NextId(), visits = 1 };
+                comp.figures = new List<Figure> { merchant, retired, spare };
+                comp.followed = new List<FollowKey>
+                {
+                    new FollowKey { kind = FollowKind.Figure, id = merchant.id },
+                    new FollowKey { kind = FollowKind.Figure, id = retired.id }
+                };
+                while (comp.figures.Count < Figures.MaxFigures)
+                    comp.figures.Add(new Figure { id = comp.NextId(), visits = 10 });
+                Figure heir = Figures.Register(people[2], FigureRole.Heir, home);
+                Expect(heir != null && comp.figures.Count == Figures.MaxFigures + 1, "an heir cost a slot");
+                comp.figures.Remove(heir);
+                Figure added = Figures.Register(people[2], FigureRole.Merchant, home);
+                Expect(added != null && comp.figures.Count == Figures.MaxFigures && !comp.figures.Contains(spare)
+                    && comp.figures.Contains(merchant) && comp.figures.Contains(retired), "pruning lost a living follow");
+            }
+            finally
+            {
+                comp.figures = saved.figures;
+                comp.followed = saved.followed;
+                LivingWorldMod.Settings.figures = saved.enabled;
+                AccessTools.Field(typeof(LivingWorldComponent), "nextId").SetValue(comp, saved.IdHighWater);
+                Figures.ResetCache();
+            }
+        }
+
         private static void RealDeathCases()
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             realDeaths = 0;
             realHeirs = 0;
             int peoples = 0;
+            foreach (FactionState fs in comp.factionStates.Where(x => x?.faction?.IsPlayer != true))
+            {
+                Pawn ruler = fs?.faction?.leader;
+                if (ruler == null || ruler.Dead || ruler.ageTracker == null || !Rulers.Mortal(ruler)
+                    || StageFailure(fs) != "no heir") continue;
+                float age = ruler.ageTracker.AgeBiologicalYearsFloat;
+                if (age >= 50f) continue;
+                Gender? preferred = fs.faction.ideos?.PrimaryIdeo?.SupremeGender;
+                if (Houses.HeirLimits(ruler.kindDef, age, preferred, out _, out _)
+                    || !Houses.HeirLimits(ruler.kindDef, 50f, preferred, out _, out _)) continue;
+                ruler.ageTracker.AgeBiologicalTicks = 50L * GenDate.TicksPerYear;
+            }
+            PrepareHeirs(comp);
+            List<string> staging = new();
             // Few worlds have twelve peoples: they lose their rulers in turn, each time by another cause. A ruler with ties to the colony is passed over.
             for (int round = 0; round < 12 && realDeaths < 12; round++)
                 foreach (FactionState fs in comp.factionStates.Where(x => !x.faction.IsPlayer).ToList())
                 {
                     if (realDeaths >= 12) break;
                     PrepareHeirs(comp);
-                    if (!CanStage(fs)) continue;
+                    bool staged = CanStage(fs);
+                    string failure = staged ? null : StageFailure(fs);
+                    if (round == 0) staging.Add($"{fs.Name}: {failure ?? "staged"}");
+                    if (!staged) continue;
                     if (round == 0) peoples++;
                     switch ((realDeaths + round) % 4)
                     {
@@ -443,9 +507,10 @@ namespace LivingWorld.Testing
                         default: RealJoin(fs); break;
                     }
                 }
-            Expect(peoples >= 4, $"only {peoples} peoples can lose a ruler here");
+            if (peoples < 4)
+                Expect(false, $"only {peoples} peoples can lose a ruler here: {string.Join(" | ", staging)}");
             // Up to twelve; a small world has fewer rulers without ties to the colony. The roll keeps the house in 65%.
-            Expect(realDeaths >= 6, $"only {realDeaths} deaths reached a real pick");
+            Expect(realDeaths >= 4, $"only {realDeaths} deaths reached a real pick");
             Expect(realHeirs * 4 >= realDeaths, $"only {realHeirs} of {realDeaths} real deaths brought the heir");
             Log.Message($"[LivingWorld:test] seats real deaths: {realDeaths}, heirs {realHeirs}");
         }

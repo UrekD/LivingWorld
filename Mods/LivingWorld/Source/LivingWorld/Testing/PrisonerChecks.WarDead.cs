@@ -1308,7 +1308,7 @@ namespace LivingWorld.Testing
             string line = WarDead.CorpseLine(body);
             DExpect("d15", line != null && line.Contains(r.homeName), $"the body's line: {line}");
             DExpect("d15", body.GetInspectString().Contains(line ?? "?"), "the body's inspect text lacks the line");
-            string town = x.tl.CompInspectStringExtra() ?? "";
+            string town = string.Join("\n", x.tl.InspectLines().Select(l => l.text));
             DExpect("d15", town.Contains(w.name), $"the town's inspect text lacks the name: {town}");
             Log.Message($"{DT}d15 lines: town '{WarDead.TownLine(x.tl)}', body '{line}', row '{rows.FirstOrDefault()?.what}' / '{rows.FirstOrDefault()?.due}'");
             DExpect("d15", WarDead.TownLine(x.t2l) == null, "a line at a town that is not the home");

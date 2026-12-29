@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
-  <!-- Frontier expeditions (specs/frontier-expeditions.md F1): experimental, off by default. -->
   <LW_Settings_Frontier>Frontier expeditions</LW_Settings_Frontier>
-  <LW_Settings_FrontierDesc>Experimental (off by default): prosperous factions scout far land and send settler columns to found towns 30-80 tiles away.</LW_Settings_FrontierDesc>
+  <LW_Settings_FrontierDesc>Watch scouts and settler columns travel 30–80 tiles from home on the world map. The Chronicle reports the towns they found. In a game this changes only that world. In the main menu it sets the default for new worlds.</LW_Settings_FrontierDesc>
+  <LW_FrontierScouts>frontier scouts</LW_FrontierScouts>
+  <LW_FrontierColumn>frontier settler column</LW_FrontierColumn>
+  <LW_FrontierNews>News from the frontier</LW_FrontierNews>
 </LanguageData>

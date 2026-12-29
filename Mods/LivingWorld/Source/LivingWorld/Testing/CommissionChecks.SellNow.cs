@@ -41,7 +41,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>Runs with an empty live-message list (the game keeps twelve and drops the oldest, so a count cannot tell what is new) and puts the list and the archive back.</summary>
-        private sealed class MessageScope : IDisposable
+        internal sealed class MessageScope : IDisposable
         {
             private readonly List<Message> live = LiveMessages();
             private readonly List<IArchivable> archive = Find.Archive.ArchivablesListForReading;
@@ -56,6 +56,8 @@ namespace LivingWorld.Testing
             }
 
             public List<Message> Seen => live.ToList();
+
+            internal void Clear() => live.Clear();
 
             public void Dispose()
             {
@@ -279,7 +281,7 @@ namespace LivingWorld.Testing
             int count = offer.count, price = offer.price;
             string text = offer.Text.Resolve().StripTags();
             Expect(text.Contains($"{count} {Commissions.LabelFor(def, count)}") && !text.Contains($"x{count}"), $"sell now: the terms do not name the goods as '{count} {Commissions.LabelFor(def, count)}': {text}");
-            Expect(text.Contains("Order: ") && text.Contains("\nPays") && text.Contains("\nDue") && text.Contains("\nFill") && text.Contains("\nIf not"),
+            Expect(text.Contains("Order: ") && text.Contains("\nPayment") && text.Contains("\nDue") && text.Contains("\nFill") && text.Contains("\nIf not"),
                 "sell now: the offer must end with the five terms lines");
             List<DiaOption> choices = offer.Choices.ToList();
             Expect(choices.Count > 0 && SameText(OptionLabel(choices[0]), SellNowLabel(price)) && !choices[0].disabled, $"sell now: the first choice is '{OptionLabel(choices.FirstOrDefault())}', not the enabled sale (+{price} silver)");
@@ -956,7 +958,7 @@ namespace LivingWorld.Testing
                 string said = whole;
                 Expect(said.Contains("LW_Commission_RouteVisit".Translate(taker.pawn.Named("PAWN")).Resolve()), $"take message ({(here ? "here" : "away")}): the next visit is not named: {said}");
                 Expect(said.Contains("LW_Commission_RouteHere".Translate(taker.pawn.Named("PAWN")).Resolve()) == here, $"take message ({(here ? "here" : "away")}): 'while here' is {(here ? "missing" : "there for a merchant who is not")}: {said}");
-                bool town = Commissions.TownHandoverOpen(taker, out _, out Settlement settlement);
+                bool town = Commissions.TownHandoverOpen(taker, taker.commissionDef, out _, out Settlement settlement);
                 Expect(said.Contains("LW_Commission_RouteCaravan".Translate((taker.homeName ?? settlement?.Label ?? "?").Named("HOME")).Resolve()) == town, $"take message ({(here ? "here" : "away")}): the caravan route is {(town ? "missing" : "there although the town takes no caravan")}: {said}");
                 Tidy(r, taker);
             }

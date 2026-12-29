@@ -43,6 +43,8 @@ namespace LivingWorld
                 Step("military aid hooks", () => MilitaryAid.CheckPatched(harmony));
                 Step("requested trader hooks", () => RequestedTraders.CheckPatched(harmony));
                 Step("outpost guests", () => OutpostsCompat.Init(harmony));
+                Step("Hospital patients", () => HospitalRoster.Init(harmony, AccessTools.TypeByName));
+                Step("patients from sick towns", () => TownPatients.Init(harmony, AccessTools.TypeByName));
                 Step("Hospitality adapter", () => HospitalityCompat.Init(harmony));
                 Step("storyteller workers", Bridge.VerifyWorkers);
                 Step("aid worker", MilitaryAid.VerifyWorker);
@@ -50,13 +52,17 @@ namespace LivingWorld
                 if (LivingWorldMod.Stored.perfLog)
                     Step("performance log", () => PerfLog.Enable(PerfLog.DefaultTargets, toFile: true, warnMissing: false));
             }, RuntimeCompatProbe.Prepare, RuntimeCompatProbe.Install);
-            if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "mourners") Testing.MournerChecks.Register();
+            if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "arrivals" or "normal") Testing.LocalityChecks.Register();
+            if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "locality-census") Testing.StorytellerACensus.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "locality-odds") Testing.LocalityOdds.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "mourners") Testing.MournerChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "courier-census" or "courier") Testing.CourierChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "war-focus") { Testing.WarFocusChecks.Register(); Testing.WarFocusFeature.Register(); Testing.WarTitleChecks.Register(); } // its own registrations only, like the census plans
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "history-twice") Testing.HistoryChunkChecks.Register(); // the other checks keep state of one world, this plan makes two
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "pollution") Testing.PollutionChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "balance") Testing.BalanceRuleChecks.Register(); // the three balance rules, with their own save/reload fixtures
-            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "silent") Testing.SilentTownChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is ("silent" or "silent-ano")) Testing.SilentTownChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "faith-spread") Testing.FaithSpreadChecks.Register(); // its own plan only
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "drugs") Testing.DrugTradeChecks.Register(); // its own plan only
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "followups" or "followups-census" or "followups-visits")
             {
@@ -73,6 +79,7 @@ namespace LivingWorld
                 Testing.CaravanPackingAdviceChecks.Register(); // its own plan only, like the courier and followups plans
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "ruins") Testing.RuinChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "survivors") Testing.SurvivorChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "faults") Testing.FaultChecks.Register();
             else if (Testing.AutoTest.Active)
             {
                 Testing.WorldChecks.Register();

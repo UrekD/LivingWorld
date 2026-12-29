@@ -18,6 +18,8 @@ namespace LivingWorld.Testing
         private static int followupId;
         private static string followupText;
         private static int followupStable;      // consecutive repaints with the exact row fully inside the viewport
+        private static int followupFrame;       // the frame that last painted the exact row
+        private static Rect followupView;       // the scroll view the panel began last
         private static bool followupScrolled;   // the last reported repaint had to scroll the row into view first
 
         internal static bool IsFollowupsStep => IsTraceStep && steps[step].name != null
@@ -29,19 +31,20 @@ namespace LivingWorld.Testing
             && ReferenceEquals(panel, expectedTracePanel) && Event.current?.type == EventType.Repaint;
 
         /// <summary>Tracks one painted followup row (panel, kind, id), scrolls it into view and becomes ready after two stable repaints
-        /// with the exact string inside the viewport; synthetic input never reaches it.</summary>
+        /// with the exact string inside the viewport; synthetic input never reaches it. The town's other rows come with the same kind
+        /// and ID and say nothing about this one.</summary>
         internal static void ObserveFollowup(object panel, string kind, int id, string text, Rect row, Rect viewport, ref Vector2 scroll)
         {
-            if (!WatchingFollowups(panel) || kind != followupKind || id != followupId) return;
-            bool outside = row.yMin < scroll.y || row.yMax > scroll.y + viewport.height;
-            if (text != followupText)
-            {
-                followupStable = 0;
-                return;
-            }
+            if (!WatchingFollowups(panel) || kind != followupKind || id != followupId || text != followupText) return;
+            if (followupFrame == Time.frameCount) return;
+            if (followupFrame != Time.frameCount - 1) followupStable = 0; // a repaint without the row broke the run
+            followupFrame = Time.frameCount;
+            // The settlement tab passes its whole area; the scrolled part begins below its summary lines.
+            float height = Mathf.Min(viewport.height, followupView.height);
+            bool outside = row.yMin < scroll.y || row.yMax > scroll.y + height;
             if (outside)
             {
-                scroll.y = row.yMin < scroll.y ? row.yMin : row.yMax - viewport.height; // the smallest move that shows the whole row
+                scroll.y = row.yMin < scroll.y ? row.yMin : row.yMax - height; // the smallest move that shows the whole row
                 followupScrolled = true;
                 followupStable = 0;
                 return;
@@ -62,6 +65,7 @@ namespace LivingWorld.Testing
             followupId = id;
             followupText = text;
             followupStable = 0;
+            followupFrame = -1;
             followupScrolled = false;
         }
 

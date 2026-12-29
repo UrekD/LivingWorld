@@ -81,10 +81,14 @@ namespace LivingWorld
             }
             Text.WordWrap = oldWrap;
             Vector2 longLat = Neighbourhood.Home is Map home ? Find.WorldGrid.LongLatOf(home.Tile) : Vector2.zero;
+            float bottom = scroll.y + outer.height;
             foreach ((Pawn p, string name, List<Deed> deeds) in rows)
             {
+                if (y >= bottom) break;
                 float h = PersonalHeight(deeds);
                 var row = new Rect(0f, y, view.width, h);
+                y += h + gap;
+                if (row.yMax <= scroll.y) continue;
                 Widgets.DrawMenuSection(row);
                 Rect inner = row.ContractedBy(6f);
                 if (p != null && !p.Discarded) Widgets.ThingIcon(new Rect(inner.x, inner.y, 28f, 28f), p);
@@ -93,20 +97,27 @@ namespace LivingWorld
                 Widgets.Label(new Rect(inner.x + 34f, inner.y, inner.width - 34f, 24f), !colonyRow && (p == null || p.Dead) ? "LW_Legends_Dead".Translate(label).Resolve() : label);
                 Text.Font = GameFont.Tiny;
                 float ly = inner.y + 26f;
-                if (deeds.Count == 0) Widgets.Label(new Rect(inner.x + 34f, ly, inner.width - 34f, 18f), "LW_Legends_NoDeeds".Translate());
-                foreach (Deed d in deeds)
+                if (deeds.Count == 0) Widgets.Label(new Rect(inner.x + 34f, ly, inner.width - 34f, DeedHeight), "LW_Legends_NoDeeds".Translate());
+                var (first, end) = VisibleDeeds(ly, deeds.Count, scroll.y, bottom);
+                for (int i = first; i < end; i++)
                 {
-                    Widgets.Label(new Rect(inner.x + 34f, ly, inner.width - 34f, 18f), $"{GenDate.DateFullStringAt(d.ticksAbs, longLat)}: {d.text}");
-                    ly += 18f;
+                    Deed d = deeds[i];
+                    var line = new Rect(inner.x + 34f, ly + i * DeedHeight, inner.width - 34f, DeedHeight);
+                    Widgets.Label(line, $"{GenDate.DateFullStringAt(d.ticksAbs, longLat)}: {d.text}");
                 }
                 Text.Font = GameFont.Small;
-                y += h + gap;
             }
             Widgets.EndScrollView();
             showTown?.Invoke();
         }
 
-        private static float PersonalHeight(List<Deed> deeds) => 34f + Mathf.Max(1, deeds.Count) * 18f;
+        private const float DeedHeight = 18f;
+        private static float PersonalHeight(List<Deed> deeds) => 34f + Mathf.Max(1, deeds.Count) * DeedHeight;
+
+        // Include partial lines at both edges. The end index is exclusive.
+        internal static (int first, int end) VisibleDeeds(float y, int count, float top, float bottom) =>
+            (Mathf.Clamp(Mathf.FloorToInt((top - y) / DeedHeight), 0, count),
+             Mathf.Clamp(Mathf.CeilToInt((bottom - y) / DeedHeight), 0, count));
 
         /// <summary>Who the colonists are (not just how many): a departure and an arrival the same day change it.</summary>
         private static int RosterKey(List<Pawn> colonists)

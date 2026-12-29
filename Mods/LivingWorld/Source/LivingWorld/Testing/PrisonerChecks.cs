@@ -482,6 +482,15 @@ namespace LivingWorld.Testing
             if (Find.Archive.ArchivablesListForReading.Skip(archived).OfType<Message>().Any(m => m.lookTargets?.PrimaryTarget.Thing == ransomed)) problems.Add("an ordinary captive gave a message");
             if (comp.chronicle.RenownScore() != renown) problems.Add("captives raised the colony's renown");
             if (comp.prisoners.Count != 3) problems.Add($"captives recorded: {comp.prisoners.Count} of 3");
+            // A people with an empty treasury makes no offer, so none is announced.
+            float treasury = fs.treasury;
+            fs.treasury = 0f;
+            Pawn poor = Capture(f, map);
+            fs.treasury = treasury;
+            string told = comp.chronicle.entries.LastOrDefault(e => e.def == LWChronicleDefOf.LW_PrisonerTaken)?.text ?? "";
+            if (!told.Contains(Prisoners.RecordOf(poor)?.name ?? "?") || told.Contains("ransom")) problems.Add($"the capture from a people that cannot pay reads '{told}'");
+            comp.prisoners.RemoveAll(r => r.pawn == poor);
+            poor.Destroy();
             Prisoners.TestOfferNow = true;
             int letters = Find.LetterStack.LettersListForReading.Count;
             Prisoners.DailyCheck(comp);
@@ -1501,6 +1510,10 @@ namespace LivingWorld.Testing
             PayBesideForbidden(map);
             VisitorPleas.TestAlways = true;
             Kin.TestAlways = true;
+            // The better meals lie there first: the visitors pay for simple ones and must not carry these off.
+            Thing fine = ThingMaker.MakeThing(ThingDefOf.MealFine);
+            fine.stackCount = 5;
+            GenPlace.TryPlaceThing(fine, map.Center, map, ThingPlaceMode.Near);
             Thing meals = ThingMaker.MakeThing(ThingDefOf.MealSimple);
             meals.stackCount = 12;
             GenPlace.TryPlaceThing(meals, map.Center, map, ThingPlaceMode.Near);
@@ -1511,7 +1524,10 @@ namespace LivingWorld.Testing
             if (food == null) problems.Add("plea: starving visitors did not ask for food");
             else
             {
+                int FineMeals() => VisitorPleas.ColonyMeals(map).Where(m => m.def == ThingDefOf.MealFine).Sum(m => m.stackCount);
+                int fineBefore = FineMeals();
                 food.Choices.First().action();
+                if (fineBefore < 5 || FineMeals() != fineBefore) problems.Add($"plea: fine meals {fineBefore} -> {FineMeals()}, sold at the price of simple ones");
                 Log.Message($"[LivingWorld:test] pleas: food sold for {food.silver}, silver {silver}->{Demands.ColonySilver(map)}, forbidden {forbidden}->{ForbiddenSilver(map)}");
                 if (Demands.ColonySilver(map) != silver + food.silver) problems.Add("plea: food not paid");
                 if (food.silver < VisitorPleas.Meals * 10) problems.Add($"plea: {VisitorPleas.Meals} meals priced at only {food.silver} silver");

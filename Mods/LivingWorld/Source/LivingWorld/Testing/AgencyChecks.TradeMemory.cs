@@ -175,9 +175,27 @@ namespace LivingWorld.Testing
                     {
                         aid.commodity = Commodities.Of(d.Sale.def);
                         aid.delivered = 299.6f - 2 * d.Sale.MarketValue;
+                        if (Commodities.Of(d.Purchase.def) == aid.commodity) aid.delivered += d.Purchase.MarketValue;
                         d.Sell(2);
+                        d.Purchase.stackCount = 1; // keep the whole-stack receipt with a smaller withdrawal
                         d.Buy();
                     });
+                float credited = aid.delivered, volume = life.recentTrade, bought = 0f;
+                float[] expectedStock = (float[])life.stock.Clone();
+                fixture.Run("a skipped sale earns no aid or trade volume", d => d.Exchanged && d.SaleHeld && d.PurchaseHeld
+                    && aid.delivered == credited && life.stock.SequenceEqual(expectedStock)
+                    && UnityEngine.Mathf.Approximately(life.recentTrade, volume + bought), d =>
+                {
+                    CommodityDef purchase = Commodities.Of(d.Purchase.def);
+                    float value = d.Purchase.MarketValue * d.Purchase.stackCount;
+                    if (purchase == aid.commodity) credited -= value;
+                    bought = value / purchase.silverPerUnit;
+                    expectedStock[purchase.index] = Math.Max(0f, expectedStock[purchase.index] - bought);
+                    d.SkipRows.Add(d.Sell());
+                    d.Buy();
+                }, records: true, hits: 1);
+                aid.delivered = 0f;
+                CheckPackHandoff(fixture, aid);
                 world.aidRequests = new List<AidRequest>();
                 float[] stock = null;
                 CommodityDef[] goods = null;
@@ -215,7 +233,7 @@ namespace LivingWorld.Testing
                 LivingWorldMod.Settings.marketPrices = false;
                 Deal("no line with market prices off", d => d.Exchanged && d.PurchaseHeld, () => null, d => d.Buy());
                 Patch_TradeDeal_TryExecute.Prefix(null, out var missing);
-                Patch_TradeDeal_TryExecute.Postfix(true, null, true, true);
+                Patch_TradeDeal_TryExecute.Finalizer(true, null, true, true, null);
                 TradeExpect(missing == null, "the market line tolerates missing injected input");
             }
             finally
@@ -269,7 +287,6 @@ namespace LivingWorld.Testing
                 d => { d.Sell(); d.AtExit = () => { stale = TradeMemoryDeal.CurrentAttempt; if (CheckTradeGuards(life, stale, d.Sale)) d.Hits++; }; }, hits: 1);
             fixture.Run("stale and null callbacks preserve the newer armed deal", d => d.Exchanged && d.SaleInStock && TradeMemoryDeal.CurrentAttempt == null,
                 d => { d.Sell(); d.AtExit = () => { if (CheckStaleTrade(life, stale, d.Sale)) d.Hits++; }; }, records: true, hits: 1);
-            CheckPackHandoff(fixture);
             if (TradeFaults.VteActive)
             {
                 fixture.Run("VTE observes the whole sale", d => d.Exchanged && d.SaleInStock && d.Sale.stackCount == 4,
@@ -318,7 +335,7 @@ namespace LivingWorld.Testing
             return absent == null && row == null && receipt == null && active.IsCurrent() && life.LastTrade == before && HasReceipt(sale);
         }
 
-        private static void CheckPackHandoff(TradeMemoryFixture fixture)
+        private static void CheckPackHandoff(TradeMemoryFixture fixture, AidRequest aid)
         {
             Pawn pack = PawnGenerator.GeneratePawn(new PawnGenerationRequest(DefDatabase<PawnKindDef>.GetNamed("Muffalo"), Faction.OfPlayer,
                 forceGenerateNewPawn: true, canGeneratePawnRelations: false));
@@ -326,12 +343,18 @@ namespace LivingWorld.Testing
             {
                 fixture.Caravan.AddPawn(pack, addCarriedPawnToWorldPawnsIfAny: true);
                 RoadChecks.Give(fixture.Carrier, ThingDefOf.Steel, 225);
+                Thing load = fixture.Add(pack.inventory.innerContainer, fixture.SellDef, 4);
                 if (!MassUtility.IsOverEncumbered(fixture.Carrier) || MassUtility.IsOverEncumbered(pack))
                     throw new InvalidOperationException("SKIP pack animal must be the only unencumbered carrier");
-                fixture.Run("whole purchase stays with the caravan after pack animal sale",
-                    d => d.Exchanged && d.PurchaseHeld && d.Purchase.stackCount == 4 && fixture.Stock.Contains(pack) && !fixture.Caravan.ContainsPawn(pack),
+                float expectedCredit = 0f;
+                fixture.Run("selling a loaded animal keeps the purchase and credits the partial sale once",
+                    d => d.Exchanged && d.PurchaseHeld && d.Purchase.stackCount == 4 && fixture.Stock.Contains(pack) && !fixture.Caravan.ContainsPawn(pack)
+                        && load.Destroyed && fixture.Stock.TotalStackCountOfDef(d.Sale.def) == 1 && aid.delivered == expectedCredit,
                     d =>
                     {
+                        expectedCredit = 2 * d.Sale.MarketValue;
+                        if (Commodities.Of(d.Purchase.def) == aid.commodity) expectedCredit -= d.Purchase.stackCount * d.Purchase.MarketValue;
+                        TradeExpect(d.Sell(2).thingsColony.Contains(load), "the sale includes both carriers' stacks");
                         Tradeable purchase = d.Buy();
                         d.AnimalRow = d.Transfer(pack, selling: true, 1);
                         d.Deal.AllTradeables.Remove(purchase);
@@ -439,6 +462,29 @@ namespace LivingWorld.Testing
                     if (LineBlocker(map, origin, trader, negotiator, lord, context, figure) is { } why)
                         throw new InvalidOperationException($"SKIP pawn trade line: {why}");
                     Exchange("a trade with a merchant from the town says what moved there", known: true);
+
+                    // Pay first, emptying the only carrier. The trader must take the sale in person.
+                    good.Destroy();
+                    payments[0].Destroy();
+                    good = ThingMaker.MakeThing(fixture.BuyDef);
+                    good.stackCount = 6;
+                    GenSpawn.Spawn(good, tiles[0], map);
+                    pack.inventory.innerContainer.ClearAndDestroyContents();
+                    payments[0] = fixture.Add(pack.inventory.innerContainer, ThingDefOf.Silver, 1);
+                    Thing kept = fixture.Add(trader.inventory.innerContainer, good.def, 1);
+                    float expected = origin.stock[bought.index] + 6 * good.MarketValue / bought.silverPerUnit;
+                    fixture.Run("a sale after the last silver reaches the town once", d => d.Exchanged
+                        && !pack.inventory.innerContainer.Any && good.Destroyed && kept.stackCount == 1
+                        && trader.inventory.innerContainer.TotalStackCountOfDef(good.def) == 1
+                        && UnityEngine.Mathf.Approximately(origin.stock[bought.index], expected), d =>
+                    {
+                        TradeExpect(!d.Deal.AllTradeables.Any(row => row.thingsTrader.Contains(kept)), "private goods stay off the trade list");
+                        Tradeable sale = d.Transfer(good, selling: true, 6);
+                        sale.thingsColony.RemoveAll(t => t != good);
+                        Tradeable currency = d.Deal.CurrencyTradeable;
+                        d.Deal.AllTradeables.Remove(currency);
+                        d.Deal.AllTradeables.Insert(0, currency);
+                    }, trader: trader, negotiator: negotiator);
                 }
                 finally
                 {

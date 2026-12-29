@@ -258,7 +258,7 @@ namespace LivingWorld
         {
             int count = 0;
             foreach (Figure f in comp.figures)
-                if (f.role != FigureRole.Heir || f.status != FigureStatus.Active) count++;
+                if (!(f.role == FigureRole.Heir && f.status == FigureStatus.Active) && !NeededParent(comp, f)) count++;
             return count;
         }
 
@@ -266,7 +266,9 @@ namespace LivingWorld
         {
             if (!LivingWorldMod.Settings.figures || p == null || Of(p) != null || home == null) return null;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            if (CapCount(comp) >= MaxFigures) PruneOld(comp);
+            // A new parent, like an active heir, starts outside the recurring cast.
+            if (role is not (FigureRole.Heir or FigureRole.Kin) && comp.figures.Count >= MaxFigures && CapCount(comp) >= MaxFigures)
+                PruneOld(comp);
             var f = new Figure
             {
                 id = comp.NextId(),
@@ -286,9 +288,29 @@ namespace LivingWorld
         /// <summary>A captive of the colony whose pawn lives: kept (not pruned, not reused) while held; their record and the colony's captives bound the set.</summary>
         private static bool HeldCaptive(Figure f) => f.status == FigureStatus.Captured && f.pawn != null && !f.pawn.Dead && !f.pawn.Destroyed && !f.pawn.Discarded;
 
+        private static bool FollowedAlive(Figure f) =>
+            f.pawn is { Dead: false, Discarded: false } && Follows.Is(FollowKind.Figure, f.id);
+
         private static bool JoinedParent(Figure f) =>
             f is { role: FigureRole.Kin, status: FigureStatus.Joined, pawn: { Dead: false, Destroyed: false, Discarded: false } }
             && PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists.Exists(p => p.thingIDNumber == f.kinOfId);
+
+        private static bool NeededParent(LivingWorldComponent comp, Figure f)
+        {
+            if (f.role != FigureRole.Kin || !f.Alive) return false;
+            if (f.kinOfId < 0 || comp.invitation?.figureId == f.id || f.waitingFrom.Valid) return true;
+            // A visit can close on resurrection. Only a matching pawn can confirm death.
+            Pawn child = null;
+            foreach (MourningRecord r in comp.lw_mournings)
+            {
+                if (r.pawnId != f.kinOfId) continue;
+                if (r.state != MourningState.Done || r.partyId >= 0 && WorldParty.All.Any(p => !p.Destroyed && p.ID == r.partyId)) return true;
+                if (r.pawn?.thingIDNumber == f.kinOfId) child = r.pawn;
+            }
+            child ??= comp.roots.Find(r => r.pawn?.thingIDNumber == f.kinOfId)?.pawn;
+            child ??= f.pawn.relations?.Children.FirstOrDefault(p => p.thingIDNumber == f.kinOfId);
+            return child is not { Dead: true, Discarded: false };
+        }
 
         private static bool Pending(Figure f) =>
             f.commissionDef != null || f.commissionPrice > 0 || Bounties.For(f) != null || f.pawn != null && Prisoners.RecordOf(f.pawn) != null
@@ -298,16 +320,18 @@ namespace LivingWorld
         {
             // Forget the dead first, then the least remarkable.
             // (A retiree whose heir carries on stays: they are the heir's parent.)
-            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && f.deeds.Count < 2 && f.id != PruneProtectId
+            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && f.deeds.Count < 2 && f.id != PruneProtectId && !FollowedAlive(f)
                 && (f.role == FigureRole.Heir || !HasLivingSuccessor(comp, f)) && !HeldCaptive(f) && !JoinedParent(f) && !Pending(f));
             while (CapCount(comp) >= MaxFigures)
             {
                 Figure least = null;
                 foreach (Figure f in comp.figures)
                 {
-                    if (f.Alive && (f.FeudOpen || f.role == FigureRole.Kin || f.role == FigureRole.Heir)) continue; // a sworn avenger, a colonist's parent or a house's heir stays
+                    if (f.Alive && (f.FeudOpen || f.role == FigureRole.Heir)) continue;
+                    if (f.role == FigureRole.Kin && f.Alive && (NeededParent(comp, f) || !f.Available
+                        || f.pawn.holdingOwner != null || f.pawn.GetLord() != null || f.pawn.IsPrisoner || f.pawn.IsSlave || Taken.Of(f.pawn) != null)) continue;
                     if (f.id == PruneProtectId || f.status == FigureStatus.Retired && f.role != FigureRole.Heir && HasLivingSuccessor(comp, f)
-                        || HeldCaptive(f) || JoinedParent(f) || Riders.Riding(f) || Pending(f)) continue;
+                        || FollowedAlive(f) || HeldCaptive(f) || JoinedParent(f) || Riders.Riding(f) || Pending(f)) continue;
                     if (least == null || f.visits + f.deeds.Count < least.visits + least.deeds.Count) least = f;
                 }
                 if (least == null) break;
@@ -698,7 +722,7 @@ namespace LivingWorld
                 if (f.role == FigureRole.Heir && f.status == FigureStatus.Retired) f.status = FigureStatus.Dead;
                 if (f.status != FigureStatus.Active) return;
                 f.status = FigureStatus.Dead;
-                Commissions.End(f);
+                Commissions.EndGone(f);
                 PurchaseOrders.Notify_FigureFate(f);
                 LivingWorldComponent comp = LivingWorldComponent.Instance;
                 Faction faction = comp.FactionById(f.factionId);
@@ -768,7 +792,7 @@ namespace LivingWorld
             if (p.Faction == Faction.OfPlayer) f.status = FigureStatus.Joined;
             else if (p.IsPrisonerOfColony) f.status = FigureStatus.Captured;
             else return;
-            Commissions.End(f); // they cannot deliver now (joined the colony or in its cells)
+            Commissions.EndGone(f); // they cannot deliver now (joined the colony or in its cells)
             PurchaseOrders.Notify_FigureFate(f);
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             bool feudJoin = f.FeudOpen;
@@ -847,6 +871,10 @@ namespace LivingWorld
                 try { Prisoners.MarkDeathInCaptivity(__instance, __state); }
                 catch (Exception e) { LWLog.ErrorOnce("prisoner death: " + e, 0x4c570c05); }
             }
+
+            // Whoever preached at home need not be a figure.
+            try { FaithSpread.StopPreaching(__instance); }
+            catch (Exception e) { LWLog.ErrorOnce("preacher death: " + e, 0x4c570c13); }
 
             try { Figures.Notify_Died(__instance, dinfo, exactCulprit); }
             catch (Exception e) { LWLog.ErrorOnce("figure death: " + e, 0x4c570c06); }

@@ -665,7 +665,7 @@ namespace LivingWorld
                 sa.treasury -= tribute;
                 so.treasury += tribute;
                 if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("tribute", tribute);
-                terms = "LW_PeaceTribute".Translate(Mathf.RoundToInt(tribute)).Resolve();
+                terms = "LW_PeaceTribute".Translate(asker.Name.Named("PAYER"), Mathf.RoundToInt(tribute).Named("SILVER")).Resolve();
             }
             if (sa != null) sa.warWeariness *= 0.5f;
             if (so != null) so.warWeariness *= 0.5f;

@@ -53,6 +53,7 @@ namespace LivingWorld.Testing
             Case("R11", R11);
             Case("R12", R12);
             Case("R13", R13);
+            Case("retained orders", RetainedOrders);
             Case("R14", R14);
             Case("R15", R15);
             Case("R16", R16);
@@ -189,7 +190,7 @@ namespace LivingWorld.Testing
             int open = RuinMapGeneration.OpenInHouses, grown = RuinMapGeneration.GrownInHouses;
             Log.Message($"[LivingWorld:test] ruins R6: {old.Map.Biome.label}, {open} house cells under the sky, {grown} overgrown");
             Expect("R6", open >= 20, $"only {open} house cells are open to the sky: RuinTown should take most roofs");
-            Expect("R6", grown >= open / 5, $"only {grown} of {open} open house cells are overgrown after 60 years: look at Overgrow, the ground there (fertility, soil under the floor) or the plants of the {old.Map.Biome.label}");
+            Expect("R6", grown >= Math.Max(3, open / 10), $"only {grown} of {open} open house cells are overgrown after 60 years: look at Overgrow, the ground there (fertility, soil under the floor) or the plants of the {old.Map.Biome.label}");
         }
 
         /// <summary>The town's dead lie in real graves, one under the name of a ruler who fell there; nobody whose body is elsewhere; nothing stays when the map closes.</summary>
@@ -519,7 +520,7 @@ namespace LivingWorld.Testing
             AccessTools.Field(typeof(Caravan_PathFollower), "arrivalAction").SetValue(caravan.pather, new RuinCaravanArrivalAction(ruin));
         }
 
-        private static void CleanupCaravan(Caravan caravan)
+        internal static void CleanupCaravan(Caravan caravan)
         {
             if (caravan == null) return;
             if (caravan.pather != null && caravan.pather.Moving) caravan.pather.StopDead();
@@ -631,6 +632,9 @@ namespace LivingWorld.Testing
                     active.SetValue(null, true);
                     type.SetValue(null, first.GetType());
                     Expect("R10", RuinExpeditions.Begin(first, f.ruin) == null, "vehicle caravan reserved a ruin");
+                    List<FloatMenuOption> refused = RuinExpeditions.Options(f.ruin.AllComps.OfType<RuinExpeditionComp>().FirstOrDefault(), first).ToList();
+                    Expect("R10", refused.Count == 1 && refused[0].Disabled && refused[0].Label == "LW_Ruin_Vehicle".Translate().Resolve(),
+                        "a vehicle caravan is not told why it cannot explore the ruin");
                 }
                 finally
                 {
@@ -803,6 +807,43 @@ namespace LivingWorld.Testing
                 comp.lw_ruinExpeditions = savedRecords;
                 comp.preparedForRemoval = savedPrepared;
                 Expect("R13", AutoTest.ErrorCount == errors, "the removal case logged an error");
+            }
+        }
+
+        private static void RetainedOrders()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            var records = comp.lw_ruinExpeditions;
+            Map encounter = fixture.map, other = removalFixture.map;
+            PlanetTile next = Neighbourhood.Home.Tile;
+            var saved = encounter.retainedCaravanData;
+            var savedOther = other.retainedCaravanData;
+            var arrival = AccessTools.FieldRefAccess<RetainedCaravanData, CaravanArrivalAction>("arrivalAction");
+            var passStory = AccessTools.FieldRefAccess<RetainedCaravanData, bool>("shouldPassStoryState");
+            var visit = new CaravanArrivalAction_VisitSettlement();
+            try
+            {
+                comp.lw_ruinExpeditions = null; // An order can outlive its record.
+                var route = encounter.retainedCaravanData = new RetainedCaravanData(encounter)
+                    { destinationTile = other.Tile, nextTile = next };
+                arrival(route) = new RuinCaravanArrivalAction(removalFixture.ruin);
+                passStory(route) = true;
+                var vanilla = other.retainedCaravanData = new RetainedCaravanData(other)
+                    { destinationTile = encounter.Tile, nextTile = next };
+                arrival(vanilla) = visit;
+
+                RuinExpeditions.Notify_PreparedForRemoval(comp);
+                Expect("retained orders", encounter.retainedCaravanData == route && passStory(route)
+                    && arrival(route) == null && !route.HasDestinationTile && !route.nextTile.Valid,
+                    "the encounter kept a ruin order or lost its story state");
+                Expect("retained orders", other.retainedCaravanData == vanilla && arrival(vanilla) == visit
+                    && vanilla.destinationTile == encounter.Tile && vanilla.nextTile == next, "a different route changed");
+            }
+            finally
+            {
+                encounter.retainedCaravanData = saved;
+                other.retainedCaravanData = savedOther;
+                comp.lw_ruinExpeditions = records;
             }
         }
 

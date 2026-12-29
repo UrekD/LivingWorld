@@ -8,7 +8,7 @@ namespace LivingWorld
 {
     public partial class WITab_SettlementLife
     {
-        private ((LivingWorldComponent world, Settlement town, Faction owner, TraderKindDef trader, int revision, int hour) key,
+        private ((LivingWorldComponent world, Settlement town, Faction owner, TraderKindDef trader, int revision, int hour, bool shut, bool epidemic, bool noFoodSales, bool noFoodPurchases) key,
             List<string> rows) marketAdvice;
         internal IReadOnlyList<string> MarketAdvice => marketAdvice.rows;
 
@@ -32,7 +32,10 @@ namespace LivingWorld
                 return;
             }
 
-            var key = (world, town, owner, trader, LivingWorldMod.RemovalRevision, Find.TickManager.TicksGame / GenDate.TicksPerHour);
+            var key = (world, town, owner, trader, LivingWorldMod.RemovalRevision, Find.TickManager.TicksGame / GenDate.TicksPerHour,
+                Sickness.Shut(life), DrugTrade.Epidemic(life),
+                GreyOutbreak.Banned(life, LWDefOf.LW_Food, TradeAction.PlayerSells),
+                GreyOutbreak.Banned(life, LWDefOf.LW_Food, TradeAction.PlayerBuys));
             if (marketAdvice.rows == null || marketAdvice.key != key)
                 marketAdvice = (key, MarketAdviceRows(life, trader));
 
@@ -47,12 +50,12 @@ namespace LivingWorld
             (CommodityDef good, float factor) buy = (null, 0.87f), sell = (null, 1.15f);
             foreach (CommodityDef good in Commodities.All)
             {
-                if (TradePlanner.SellsAny(trader, good))
+                if (TradePlanner.SellsAny(trader, good, life))
                 {
                     float factor = MarketTrade.PlayerFactorAt(life, good, playerBuys: true);
                     if (factor < buy.factor || (factor == buy.factor && Earlier(good, buy.good))) buy = (good, factor);
                 }
-                if (TradePlanner.BuysAny(trader, good) && DrugTrade.Demand(life, good) <= 0f) // what addicts crave the town may not buy from the colony
+                if (TradePlanner.BuysAny(trader, good, life))
                 {
                     float factor = MarketTrade.PlayerFactorAt(life, good, playerBuys: false);
                     if (factor > sell.factor || (factor == sell.factor && Earlier(good, sell.good))) sell = (good, factor);

@@ -1,32 +1,51 @@
 [h1]Living World[/h1]
+The world outside your colony lives its own life. You are part of it, not its centre.
 
-[b]AI-created mod.[/b] Living World was written by AI coding agents under the direction of one person, who set the goals, made the design calls and reviewed the results. It is a [b]proof of concept and a work in progress[/b]: tested in an automated in-game harness and a short play session, not in long campaigns. [b]Use a copy of your save.[/b]
-Source, full feature list and screenshots: [url=https://github.com/UrekD/LivingWorld]github.com/UrekD/LivingWorld[/url] · How it was made and tested: [url=https://github.com/UrekD/LivingWorld/blob/main/docs/HOW-IT-WAS-MADE.md]HOW-IT-WAS-MADE.md[/url] · Roadmap and wishlist: [url=https://github.com/UrekD/LivingWorld/blob/main/docs/ROADMAP.md]ROADMAP.md[/url]
+[i]From a test game of 0.19:[/i] on the day the colony landed, sickness broke out in a town called Pollution Fort. It lasted 18 days and killed 70 people. Five days after it ended, a war band of an old enemy stormed the town and carried off its goods. The colony had no part in any of it.
 
-A world simulation in the spirit of Dwarf Fortress for RimWorld 1.7. The world beyond your colony keeps living on its own: factions, towns, markets and people trade, fight, grow and fall. What the storyteller sends you comes from that world, and what you do feeds back into it.
+[b]This mod is made with AI.[/b] AI coding agents write the code and the texts; one person sets the goals, decides and plays. It is a work in progress, tested mostly by automatic runs of the game and only a little by hand. [b]Use a copy of your save.[/b] [url=https://github.com/UrekD/LivingWorld/blob/main/docs/HOW-IT-WAS-MADE.md]How it is made and tested[/url]
 
-[h2]A world that lives[/h2]
+For RimWorld 1.7. Requires [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077]Harmony[/url].
+
+[h2]What you will see[/h2]
 [list]
-[*]Towns grow, starve, trade and fall. Markets have real shortages, seasons and yearly fairs.
-[*]Factions go to war, make peace, split apart and advance in technology (a setting freezes that, a button resets it). War bands march, besiege and plunder; borders and trade roads show on the world map.
-[*]Rulers have temperaments and goals, and ruling houses last for generations.
-[*]Raids, caravans and visitors travel from real towns and bring their news with them.
-[*]Notable people come back: merchants, warlords, freed captives, your colonists' families.
-[*]With Ideology, towns have their own mix of faiths that spreads through rulers, trade and conquest. Your colony does not spread its ideoligion yet: a prisoner you convert and release keeps it and may visit again, but their town does not change.
+[*]A new world has 30 years behind it. You can watch them on the map while you choose where to land, and later send a caravan to explore the ruins.
+[*]Towns grow, run short of food, trade, and sometimes fall. After a blight, food is dear there.
+[*]Factions fight wars over land and old grudges. Their war bands walk the world map, besiege towns, and win or lose without you.
+[*]The raiders, traders and visitors your storyteller sends can come on foot from a town you can find on the map. A friendly town nearby sends its people a little more often.
+[*]Rulers grow old and die, and their heirs may want other things. Merchants and warlords you have met come back.
+[*]When raiders from one of the world's towns kidnap a colonist, you learn where they are held. You have 42 days to pay, or you can make peace or go and get them.
+[*]A town with plague shuts its gates. Bring food and medicine and fewer people die.
+[*]The Chronicle tab keeps the history of the world and of your colony.
 [/list]
+If you want it calmer, set [i]Danger from the world[/i] to [i]as vanilla[/i]: no tribute demands and no extra raids for revenge. Most other parts have their own switch.
 
-[h2]Your colony in that world[/h2]
-[list]
-[*]Diplomacy at the comms console: a Regional desk with news, peace offers, envoys, calls to arms and the faction's recent dealings with you. Call a faction straight from the Chronicle.
-[*]Blood feuds, bounties, ransoms, hostages, mercenary contracts, commissions, purchase orders and tribute.
-[*]Letters that say what the world asked for and when: tribute terms, dated raid reports, world-news digests.
-[*]A Chronicle tab with the world's history, your colony's legend, town memories and a yearly anniversary recap.
-[/list]
+[h2]What it costs[/h2]
+Once a day the mod works through the whole world. That took [b]5 ms on average and 49 ms at the longest[/b], on the first day after landing; after that the longest was 23 ms.
+Measured with 0.19 over 60 days on a four-core Windows laptop, on the default settings: planet coverage 30%, about 120 towns, 30 years of history, all DLCs, no other mods. Moving the groups on the map comes on top and is not in this number. The first day after loading a save takes longer: 100 ms in one test on the same laptop.
 
-[h2]Compatibility[/h2]
-Requires [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077]Harmony[/url]. Works with Hospitality and Spaceports; adapters for several other popular mods (Vanilla Expanded factions, Giddy-Up and more). Every subsystem can be switched off in the mod settings. To remove the mod from a running save, use [i]Prepare this save for removing the mod[/i] in its settings first, then save.
+[h2]Works with[/h2]
+[table]
+[tr][th]Mod or DLC[/th][th]Status[/th][/tr]
+[tr][td]DLCs[/td][td]None needed. Ideology, Biotech and Anomaly add parts of their own.[/td][/tr]
+[tr][td]Hospitality[/td][td]Yes. Its guests come from towns on the map. Partly tested with 0.19.[/td][/tr]
+[tr][td]Vanilla Expanded[/td][td]Framework and Outposts: yes, tested with 0.19. Medieval 2 and Settlers: yes, tested with 0.19 except some of the town maps. Classical, Empire and Vehicles: worked with an earlier version, not tested with this version.[/td][/tr]
+[tr][td]Combat Extended[/td][td]Yes, its 1.6 build on 1.7, tested with 0.19. Raiders get CE ammunition.[/td][/tr]
+[tr][td]World Tech Level[/td][td]Yes. Factions do not learn past your level. Partly tested with 0.19.[/td][/tr]
+[tr][td]Medieval Overhaul[/td][td]Not tested.[/td][/tr]
+[tr][td]Multiplayer[/td][td]No.[/td][/tr]
+[tr][td]Other world simulations (World Domination, Rim War, Hegemony)[/td][td]Use one per save.[/td][/tr]
+[/table]
 
-[h2]Source and feedback[/h2]
-What is planned next: [url=https://github.com/UrekD/LivingWorld/blob/main/docs/ROADMAP.md]roadmap and wishlist[/url]. Source, full feature list and screenshots: [url=https://github.com/UrekD/LivingWorld]github.com/UrekD/LivingWorld[/url]. Bug reports with the game's Player.log are welcome on [url=https://github.com/UrekD/LivingWorld/issues]GitHub[/url] or in the comments.
+[h2]Your saves[/h2]
+You can add Living World to a running save; it then starts without the 30 years of history. Updates are tested with saves from older versions.
+You can also take it out again, but prepare the save first, or you lose the people, bodies and silver travelling with its groups. In the mod settings press [i]Prepare this save for removing the mod[/i], wait for the “Living World is off” message, save under a new name, then switch the mod off.
+
+[h2]How a release is tested[/h2]
+The game runs by itself through dozens of test plans, with and without DLCs, then loads and plays saves from older versions, and opens prepared saves without the mod.
+
+[h2]Read more[/h2]
+[url=https://github.com/UrekD/LivingWorld/blob/main/docs/guide/README.md]Guide[/url] · [url=https://github.com/UrekD/LivingWorld/blob/main/docs/FAQ.md]FAQ[/url] (also: how it differs from similar mods) · [url=https://github.com/UrekD/LivingWorld/blob/main/docs/ROADMAP.md]Roadmap[/url] · [url=https://github.com/UrekD/LivingWorld]Source[/url]
+Bug reports with the game's Player.log are welcome on [url=https://github.com/UrekD/LivingWorld/issues]GitHub[/url] or in the comments.
 
 Community-made mod. Not affiliated with or endorsed by Ludeon Studios. RimWorld is © Ludeon Studios.

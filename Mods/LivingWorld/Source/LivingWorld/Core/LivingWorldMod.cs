@@ -44,8 +44,10 @@ namespace LivingWorld
         public bool simulateWarfare = true;
         public bool allowConquest = true;
         public bool allowExpansion = true;
-        /// <summary>Frontier expeditions (Systems/Frontier.cs): scouts and settler columns to far land. Experimental, off by default.</summary>
-        public bool frontierExpeditions = false;
+        /// <summary>Default for new worlds. An old settings file without the key still reads false.</summary>
+        public bool frontierExpeditions = true;
+        /// <summary>frontierExpeditions is on because this version starts so, not because the player chose it: worlds from before the switch stay off then. An old settings file has no such key, for in it the switch is on only by choice.</summary>
+        internal bool frontierByDefault = true;
         /// <summary>Factions advance in know-how (Factions/KnowHow.cs). Off freezes them: the ages already learned stay in effect, none is gained.</summary>
         public bool factionsLearn = true;
         /// <summary>After winning an assault the colony may hold the town as a free town instead of razing it (Story/Tributaries.cs).</summary>
@@ -57,6 +59,8 @@ namespace LivingWorld
         /// <summary>Hard drugs the colony sells or gives a town hook some of its people, who work less until they recover (Economy/DrugTrade.cs); needs the economy too.</summary>
         public bool drugEpidemics = true;
         public bool silentTowns = true;
+        public bool anomalyTowns = true;
+        public bool townPatients = true;
         /// <summary>A war band camps before a village or bigger for a day or two before it storms, the colony is told of marches on friends, and a caravan can attack the camp (Parties/Sieges.cs).</summary>
         public bool sieges = true;
         /// <summary>Bandits from a pirate town camp on a tile near a colony or a road, stop a travelling merchant party that enters it, and can be attacked by a caravan (Parties/Camps.cs).
@@ -96,6 +100,8 @@ namespace LivingWorld
         public bool warDead = true;
         /// <summary>Faiths spread between towns and shape relations (Ideology only; Factions/Faiths.cs).</summary>
         public bool faiths = true;
+        /// <summary>People the colony converted carry its ideoligion home (needs <see cref="faiths"/>; Factions/FaithSpread.cs).</summary>
+        public bool faithSpread = true;
         /// <summary>Every town keeps a mix of xenotypes that its group generation uses (Biotech only; Settlements/Peoples.cs).</summary>
         public bool xenotypes = true;
         /// <summary>Standard for a file without the key: that is what every game had before 0.12, whatever else was switched off.</summary>
@@ -264,6 +270,13 @@ namespace LivingWorld
             return System.MathF.Round(clamped * 4f, System.MidpointRounding.ToEven) / 4f;
         }
 
+        internal void ChooseFrontier(bool on)
+        {
+            if (on == frontierExpeditions) return;
+            frontierExpeditions = on;
+            frontierByDefault = false;
+        }
+
         public override void ExposeData()
         {
             Scribe_Values.Look(ref simulateEconomy, "simulateEconomy", true);
@@ -272,12 +285,15 @@ namespace LivingWorld
             Scribe_Values.Look(ref allowConquest, "allowConquest", true);
             Scribe_Values.Look(ref allowExpansion, "allowExpansion", true);
             Scribe_Values.Look(ref frontierExpeditions, "frontierExpeditions", false);
+            Scribe_Values.Look(ref frontierByDefault, "frontierByDefault", false);
             Scribe_Values.Look(ref factionsLearn, "factionsLearn", true);
             Scribe_Values.Look(ref tributaries, "tributaries", true);
             Scribe_Values.Look(ref hireWarBands, "hireWarBands", true);
             Scribe_Values.Look(ref armsTrade, "armsTrade", true);
             Scribe_Values.Look(ref drugEpidemics, "drugEpidemics", true);
             Scribe_Values.Look(ref silentTowns, "silentTowns", true);
+            Scribe_Values.Look(ref anomalyTowns, "anomalyTowns", true);
+            Scribe_Values.Look(ref townPatients, "townPatients", true);
             Scribe_Values.Look(ref sieges, "sieges", true);
             Scribe_Values.Look(ref reclaimWars, "reclaimWars", true);
             Scribe_Values.Look(ref worldParties, "worldParties", true);
@@ -300,6 +316,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref warDead, "warDead", true);
             Scribe_Values.Look(ref worldDanger, "worldDanger", WorldDanger.Standard);
             Scribe_Values.Look(ref faiths, "faiths", true);
+            Scribe_Values.Look(ref faithSpread, "faithSpread", true);
             Scribe_Values.Look(ref xenotypes, "xenotypes", true);
             Scribe_Values.Look(ref letterPolicy, "letterPolicy", LetterPolicy.Digest);
             Scribe_Values.Look(ref digestDays, "digestDays", 5);
@@ -365,8 +382,8 @@ namespace LivingWorld
         /// <summary>Everything switched off: what a save prepared for removing the mod runs with.</summary>
         private static readonly LivingWorldSettings Off = new LivingWorldSettings
         {
-            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, drugEpidemics = false, silentTowns = false, sieges = false, banditCampFrequency = 0f, reclaimWars = false,
-            worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
+            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, frontierExpeditions = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, drugEpidemics = false, silentTowns = false, anomalyTowns = false, townPatients = false, sieges = false, banditCampFrequency = 0f, reclaimWars = false,
+            worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, faithSpread = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
             showVisitorRecalls = false, worldDanger = WorldDanger.AsVanilla,
             overlayModeRaw = (int)WorldOverlayMode.Off,
             relationMarksRaw = (int)RelationMarkStyle.Off,
@@ -441,6 +458,9 @@ namespace LivingWorld
             public void Dispose() => PreparingForRemoval = false;
         }
 
+        private static void PreparationFailed(string reason) =>
+            MessageLines.Send(reason + "\n" + "LW_Settings_TransfersFinal".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+
         private static bool StopPreparation(WorldParty p)
         {
             TaggedString reason = p?.PaidTribute == true ? "LW_Audit_TributePending".Translate()
@@ -450,8 +470,7 @@ namespace LivingWorld
                 : p.kind?.UsableWorker != true ? "LW_Audit_Missing".Translate()
                 : p.silver > 0 ? "LW_Audit_Held".Translate(p.ID.Named("PARTY"), p.silver.Named("SILVER"))
                 : "LW_Audit_Unresolved".Translate();
-            MessageLines.Send(p == null ? reason : "LW_Audit_Blocked".Translate(p.ID.Named("PARTY"), reason.Named("REASON")),
-                MessageTypeDefOf.RejectInput, historical: false);
+            PreparationFailed(p == null ? reason : "LW_Audit_Blocked".Translate(p.ID.Named("PARTY"), reason.Named("REASON")));
             return false;
         }
 
@@ -509,6 +528,17 @@ namespace LivingWorld
         public static void PrepareForRemoval()
         {
             if (PreparingForRemoval) return;
+            if (LivingWorldComponent.Instance is { } comp) Taken.SettleReturns(comp); // after this nobody takes who is home off the captors' list
+            if (Taken.PendingReturn(LivingWorldComponent.Instance, out int ticksLeft, out System.Collections.Generic.List<Pawn> notHome) is Pawn waiting)
+            {
+                MessageLines.Send("LW_Taken_RemovalPending".Translate(waiting.Named("PAWN"), OpenMatters.Left(ticksLeft).Named("TIME")).Resolve(), MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
+            if (!Couriers.CanPrepareForRemoval(out _))
+            {
+                MessageLines.Send("LW_Courier_RemovalPending".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
             using var removal = new RemovalScope();
             var initial = WorldParty.All.ToArray();
             try
@@ -516,12 +546,12 @@ namespace LivingWorld
                 if (!TrySettleEnvoys()) return;
                 if (!Couriers.PrepareForRemoval(LivingWorldComponent.Instance))
                 {
-                    MessageLines.Send("LW_Courier_RemovalPending".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    PreparationFailed("LW_Courier_RemovalPending".Translate());
                     return;
                 }
                 if (!Mourners.PrepareForRemoval(LivingWorldComponent.Instance))
                 {
-                    MessageLines.Send("LW_Mourner_RemovalPending".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    PreparationFailed("LW_Mourner_RemovalPending".Translate());
                     return;
                 }
                 Abroad.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
@@ -570,7 +600,9 @@ namespace LivingWorld
             foreach (IArchivable a in Find.Archive.ArchivablesListForReading.ToArray())
                 if (a.GetType().Assembly == typeof(LivingWorldMod).Assembly) Find.Archive.Remove(a);
             RemovalAccess.LetterQueue(Find.LetterStack).RemoveAll(l => l is ChoiceLetter_ArrivalHold);
-            Taken.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // the kidnapped stay on the game's own list; not before the parties are gone, for the mod goes on when one stays
+            FaithSpread.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            LivingWorldComponent.Instance.lw_downed = null;
+            notHome = Taken.Notify_PreparedForRemoval(LivingWorldComponent.Instance, notHome); // whom the captors hold stays on the game's own list; not before the parties are gone, for the mod goes on when one stays
             Tributaries.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             Commissions.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             PurchaseOrders.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
@@ -589,6 +621,7 @@ namespace LivingWorld
             Follows.Revision++;
             LivingWorldComponent.Instance.pendingSplits.Clear();
             LivingWorldComponent.Instance.preparedForRemoval = true;
+            HospitalRoster.Clear();
             foreach (Settlement town in Find.WorldObjects.Settlements)
                 if (town.GetComponent<CompSettlementLife>() is { } life) { life.LastTrade = null; life.recoveryTicks?.Clear(); life.risingUntil = -1; }
             // The followup memories a prepared save must not carry, cleared alongside the last trade: famine
@@ -612,6 +645,8 @@ namespace LivingWorld
             }
             Territory.Clear();
             Roads.Notify_PreparedForRemoval();
+            if (notHome.Count > 0)
+                MessageLines.Send("LW_Taken_RemovalNotHome".Translate(notHome.Select(p => p.LabelShort).ToCommaList(useAnd: true).Named("NAMES")).Resolve(), MessageTypeDefOf.CautionInput, historical: false);
             MessageLines.Send("LW_Settings_PreparedRemoval".Translate(initial.Count(p => p.Destroyed)), MessageTypeDefOf.TaskCompletion, historical: false);
         }
 
@@ -738,8 +773,11 @@ namespace LivingWorld
         /// <summary>Called when the mod settings dialog closes: drop the transient history numeric buffer so a reopen starts clean (the stored value is already saved).</summary>
         public override void WriteSettings()
         {
-            if (Current.ProgramState == ProgramState.Playing && !Sickness.On && LivingWorldComponent.Instance?.world == Find.World)
-                Sickness.Reset();
+            if (Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance?.world == Find.World)
+            {
+                if (!Sickness.On) Sickness.Reset();
+                else if (!TaintedFood.On) TaintedFood.Reset();
+            }
             try { base.WriteSettings(); }
             finally { historyBuffer = null; lapseYearsBuffer = null; historyDevMode = null; settingsSearch = null; }
         }
@@ -860,17 +898,29 @@ namespace LivingWorld
             Add("LW_Settings_HireBands", text => list.CheckboxLabeled(text, ref s.hireWarBands, "LW_Settings_HireBandsDesc".Translate()));
             Add("LW_Settings_ArmsTrade", text => list.CheckboxLabeled(text, ref s.armsTrade, "LW_Settings_ArmsTradeDesc".Translate()));
             Add("LW_Settings_DrugEpidemics", text => list.CheckboxLabeled(text, ref s.drugEpidemics, "LW_Settings_DrugEpidemicsDesc".Translate()));
-            Add("LW_Settings_SilentTowns", text => list.CheckboxLabeled(text, ref s.silentTowns, "LW_Settings_SilentTownsDesc".Translate()));
+            Add("LW_Settings_SilentTowns", text => list.CheckboxLabeled(text, ref s.silentTowns, "LW_Settings_SilentTownsDesc".Translate(
+                PlagueTravel.SpreadKey.Translate().Named("SPREAD"))));
+            if (ModsConfig.AnomalyActive)
+                Add("LW_Settings_AnomalyTowns", text => list.CheckboxLabeled(text, ref s.anomalyTowns, "LW_Settings_AnomalyTownsDesc".Translate()));
+            if (TownPatients.Active)
+                Add("LW_Settings_TownPatients", text => list.CheckboxLabeled(text, ref s.townPatients, "LW_Settings_TownPatientsDesc".Translate()));
             Add("LW_Settings_Sieges", text => list.CheckboxLabeled(text, ref s.sieges, "LW_Settings_SiegesDesc".Translate()));
             Add("LW_Settings_BanditCampFrequency", _ => DrawBanditCampFrequency(list, s));
             Add("LW_Settings_ReclaimWars", text => list.CheckboxLabeled(text, ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate()));
             Add("LW_Settings_Expansion", text => list.CheckboxLabeled(text, ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate()));
             Add("LW_Settings_Frontier", text =>
             {
-                bool frontier = s.frontierExpeditions;
-                list.CheckboxLabeled(text, ref s.frontierExpeditions, "LW_Settings_FrontierDesc".Translate());
-                // From the main menu there is no world: the component of the last game still stands, with groups that lead nowhere.
-                if (s.frontierExpeditions != frontier && Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance?.world == Find.World) Frontier.Notify_SettingChanged(LivingWorldComponent.Instance); // M1: the live OFF transition resolves outstanding expeditions now, whatever the economy switch
+                var comp = LivingWorldComponent.Instance;
+                if (Current.ProgramState != ProgramState.Playing || comp == null || comp.world != Find.World)
+                {
+                    bool on = s.frontierExpeditions;
+                    list.CheckboxLabeled(text, ref on, "LW_Settings_FrontierDesc".Translate());
+                    s.ChooseFrontier(on);
+                    return;
+                }
+                bool previous = comp.frontierEnabled;
+                list.CheckboxLabeled(text, ref comp.frontierEnabled, "LW_Settings_FrontierDesc".Translate());
+                if (previous != comp.frontierEnabled) Frontier.Notify_SettingChanged(comp);
             });
             Add("LW_Settings_FactionsLearn", text => list.CheckboxLabeled(text, ref s.factionsLearn, "LW_Settings_FactionsLearnDesc".Translate()));
             Add("LW_Settings_Parties", text => list.CheckboxLabeled(text, ref s.worldParties, "LW_Settings_PartiesDesc".Translate()));
@@ -932,6 +982,8 @@ namespace LivingWorld
                 list.CheckboxLabeled(text, ref s.faiths, "LW_Settings_FaithsDesc".Translate());
                 if (s.faiths != faiths && Current.ProgramState == ProgramState.Playing) WorldOverlay.InvalidateAll();
             });
+            Expansion("LW_Settings_FaithSpread", ModsConfig.IdeologyActive, "Ideology",
+                text => list.CheckboxLabeled(text, ref s.faithSpread, "LW_Settings_FaithSpreadDesc".Translate()));
             Expansion("LW_Settings_Xenotypes", ModsConfig.BiotechActive, "Biotech",
                 text => list.CheckboxLabeled(text, ref s.xenotypes, "LW_Settings_XenotypesDesc".Translate()));
             DrawGroupFiltered();

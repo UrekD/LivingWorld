@@ -26,7 +26,9 @@
   <LW_Report_Entries>Chronicle entries</LW_Report_Entries>
   <LW_Report_Cost>Simulation time per day in milliseconds, newest last</LW_Report_Cost>
   <LW_Report_Prepared>This save is prepared for removing the mod.</LW_Report_Prepared>
+  <LW_Report_Partial>The generated history is partial: errors left these out on some of its days</LW_Report_Partial>
   <LW_Report_Hooks>Hooks that were put back, and how often</LW_Report_Hooks>
+  <LW_Report_Faults>Parts of the simulation that failed, and how often</LW_Report_Faults>
   <LW_Report_Errors>Last errors and warnings of this mod</LW_Report_Errors>
   <LW_Report_Error>Error</LW_Report_Error>
   <LW_Report_Warning>Warning</LW_Report_Warning>

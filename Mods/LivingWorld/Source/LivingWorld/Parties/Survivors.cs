@@ -59,7 +59,7 @@ namespace LivingWorld
         }
 
         internal static void Notify_SettlementFell(Settlement town, Faction attacker, Faction people, bool razed,
-            IEnumerable<int> knownIds = null, bool silent = false)
+            IEnumerable<int> knownIds = null, bool silent = false, bool meals = false)
         {
             LastLaunchSucceeded = false;
             WorldParty party = null;
@@ -112,6 +112,7 @@ namespace LivingWorld
                     f.homeName = town.Label;
                 }
                 party.recordId = entry.id;
+                party.greySurvivors = meals && selected.Count >= 3;
                 LastLaunchSucceeded = true;
             }
             catch (Exception ex)
@@ -305,6 +306,7 @@ namespace LivingWorld
             int now = Find.TickManager.TicksGame;
             if (p.holdState != ArrivalHold.Waiting || p.holdUntilTick < 0)
             {
+                GreyHosts.AtDoor(p, e);
                 p.holdState = ArrivalHold.Waiting;
                 p.holdUntilTick = now + ArrivalHolds.WaitTicks;
                 p.holdCheckTick = now;

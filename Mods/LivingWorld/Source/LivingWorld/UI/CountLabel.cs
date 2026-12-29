@@ -8,6 +8,7 @@ namespace LivingWorld
     {
         public static string Of(string key, int count) => (count == 1 ? key + "_One" : key).Translate(count).Resolve();
 
-        public static string Days(int days) => days == 1 ? "Period1Day".Translate().Resolve() : "PeriodDays".Translate(days).Resolve();
+        /// <summary>"1 day" / "3 days" without a colour: it always goes into another text, and the game colours every period when that text is resolved. Resolved here too, it had the tag twice.</summary>
+        public static string Days(int days) => days == 1 ? "Period1Day".Translate() : "PeriodDays".Translate(days);
     }
 }

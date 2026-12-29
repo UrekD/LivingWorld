@@ -1456,10 +1456,20 @@ namespace LivingWorld.Testing
             // The record is the garrison less the friends' cut (none: the garrison itself).
             var r = new RaidMap { town = town.Settlement, life = town, faction = town.Settlement.Faction, baseline = PawnBaseline.Take(), record = town.garrison * (1f - expectedCut) };
             ResetStaleKcsgLayout();
+            bool freshWasOn = Patch_PawnGenerator_FreshUnrelated.On;
             try
             {
-                r.map = GetOrGenerateMapUtility.GetOrGenerateMap(r.town.Tile, new IntVec3(150, 1, 150), null, extraGenSteps);
-                LongEventDrain.Drain("townmaps"); // the burst has no frames; pump what the map queued
+                // New defenders: vanilla would redress free world pawns into some, and those the case may not take down.
+                if (!freshWasOn) Patch_PawnGenerator_FreshUnrelated.Enable();
+                try
+                {
+                    r.map = GetOrGenerateMapUtility.GetOrGenerateMap(r.town.Tile, new IntVec3(150, 1, 150), null, extraGenSteps);
+                    LongEventDrain.Drain("townmaps"); // the burst has no frames; pump what the map queued
+                }
+                finally
+                {
+                    if (!freshWasOn) Patch_PawnGenerator_FreshUnrelated.Disable();
+                }
                 if (r.map == null) AftermathFail(bad, name, "no map was generated");
                 else
                     foreach (Pawn p in r.map.mapPawns.AllPawnsSpawned)
@@ -1501,7 +1511,18 @@ namespace LivingWorld.Testing
             foreach (Pawn p in r.victims.Take(count))
             {
                 if (kill) p.Kill(null);
-                else HealthUtility.DamageUntilDowned(p, allowBleedingWounds: false);
+                else
+                {
+                    HealthUtility.DamageUntilDowned(p, allowBleedingWounds: false);
+                    if (!p.Dead && !p.Downed)
+                    {
+                        // Vanilla stops short of a deadly wound, and gives up on a pawn that bears the pain and can still walk.
+                        Log.Message($"{Tag}aftermath: {p.kindDef.defName} ({p.genes?.Xenotype?.defName ?? "no xenotype"}) still stands after the damage, pain {p.health.hediffSet.PainTotal:F2} " +
+                            $"of {p.GetStatValue(StatDefOf.PainShockThreshold):F2}, injuries {p.health.hediffSet.hediffs.Count(h => h is Hediff_Injury)}, damage factor {p.GetStatValue(StatDefOf.IncomingDamageFactor):F2}, " +
+                            $"traits [{string.Join(", ", p.story?.traits?.allTraits.Select(t => t.def.defName) ?? Enumerable.Empty<string>())}]: anesthetic");
+                        p.health.AddHediff(HediffDefOf.Anesthetic);
+                    }
+                }
                 if (p.Dead || p.Downed || !p.Spawned) n++;
             }
             // The fall of half the garrison can send the rest fleeing (vanilla panic, RaidMorale), and a fleeing pawn is no threat: the

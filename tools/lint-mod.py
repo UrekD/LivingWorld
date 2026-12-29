@@ -2,9 +2,10 @@
 """lint-mod.py [checkout] | --selftest: mistakes that happened once, found in the text of the mod before anything is compiled. No build, no game, a second at most.
 Every rule tells how to repair the cause. A line that is right although a rule names it: end it with "// lint-ok <rule>: <why>" (in XML <!-- lint-ok <rule>: <why> -->).
 A new rule: add it to RULES with a bad and a good example; --selftest proves that it finds the one and leaves the other."""
-import pathlib, re, sys
+import pathlib, re, sys, xml.etree.ElementTree
 
 SRC, KEYED = 'Mods/LivingWorld/Source/LivingWorld', 'Mods/LivingWorld/Languages/English/Keyed'
+COMPONENT = SRC + '/Core/LivingWorldComponent.cs'
 
 def holes(line):
     """The expressions inside the interpolated strings of a line."""
@@ -60,6 +61,9 @@ RULES = [
  ('coloured-text', 'tests', rx(r'\.Text\.Resolve\(\)\s*==|==\s*\w+\??\.Text\.Resolve\(\)(?!\.StripTags)'),
   'the game puts colour codes round names, periods and factions, so the words differ although a player reads the same. Compare text.StripTags() on both sides.',
   'Expect(word.Text.Resolve() == last, "the last word");', 'Expect(word.Text.Resolve().StripTags() == last.StripTags(), "the last word");'),
+ ('coloured-row', 'tests', rx(r'\brows?\.(?:Any|All|Exists|Count|Find|First\w*|Single\w*)\(.*\.text\.(?:Contains|StartsWith|EndsWith)\((?!.*StripTags)'),
+  'a window draws some texts without the colour codes that the same translated text has ("3 days", names), so a row that is there is called missing. Search in row.text.StripTags() for part.StripTags().',
+  'rows.Any(r => r.whole && r.text.Contains(part, StringComparison.Ordinal))', 'rows.Any(r => r.whole && r.text.StripTags().Contains(part.StripTags(), StringComparison.Ordinal))'),
  ('bare-choice', 'all', bare_choice,
   'a "? :" inside {} of a $"..." does not compile (CS8361): the colon ends the expression. Put it in brackets: {(a ? b : c)}.',
   'Log.Message($"reads \'{n > 6 ? t : ""}\'");', 'Log.Message($"reads \'{(n > 6 ? t : "")}\' {x:F1} {a?.b ?? "none"}");'),
@@ -104,6 +108,38 @@ RULES = [
   '[HarmonyPatch(typeof(DestroyedSettlement), nameof(DestroyedSettlement.ShouldRemoveMapNow))] // lint-ok map-removal-hook: the guard that keeps an explored ruin on the world'),
 ]
 
+# The game saves the goodwill events a faction remembers by their position among all HistoryEventDefs, without a name (Verse.DefMap). This is the order of the last release;
+# at a release add the new ones at the end.
+EVENTS, RELEASED_EVENTS = 'Mods/LivingWorld/Defs', ['LW_SentAid', 'LW_FoughtOurEnemies', 'LW_IgnoredOurCall', 'LW_StoodWithTributary', 'LW_TaughtOurPeople', 'LW_DefendedOurTown',
+  'LW_MadePeace', 'LW_DemandedTribute', 'LW_AcceptedProposal', 'LW_DeclinedProposal', 'LW_TookEnemyTown', 'LW_HiredOurBand', 'LW_ArmedOurEnemy', 'LW_BuiltOurRoad', 'LW_BrokeOurSiege']
+
+def event_order(texts):
+    """The first event that does not stand where the last release had it, or None."""
+    names = [m for t in texts for m in re.findall(r'<HistoryEventDef\b[^>]*>.*?<defName>(\w+)</defName>', re.sub(r'<!--.*?-->', '', t, flags=re.S), re.S)]
+    for i, name in enumerate(RELEASED_EVENTS):
+        if names[i:i+1] != [name]: return f'place {i + 1} must be {name}, it is {names[i] if i < len(names) else "empty"}'
+
+# What the tick and the daily step may call without a guard: vanilla's own numbers, their clocks, and the lines of a slow day.
+UNGUARDED = {'ReportIdFailure', 'Mark', 'MarkRest', 'Stopwatch.StartNew', 'Faiths.TakeEffectMs', 'Peoples.TakeEffectMs', 'LWLog.Message'}
+
+def unguarded(text):
+    """Calls in the tick and the daily step of the component that one failing part before them would stop."""
+    code = re.sub(r'//[^\n]*', '', text)
+    def end(at, left, right):
+        depth = 0
+        for i in range(at, len(code)):
+            depth += (code[i] == left) - (code[i] == right)
+            if depth == 0 and code[i] == right: return i + 1
+        return len(code)
+    for name in ('WorldComponentTick', 'DailyStep'):
+        head = re.search(rf'public (?:override )?void {name}\(\)', code)
+        if not head: yield f'{name} is not there any more'; continue
+        start = code.index('{', head.end()); stop = end(start, '{', '}'); at = start
+        while call := re.compile(r'(?<![\w.])(?!(?:if|foreach|for|while|void Run) ?\()[A-Z][\w.]*\(').search(code, at, stop):
+            at = call.end(); what = call.group()[:-1]
+            if what in ('Guard', 'Run', 'RunStep'): at = end(call.end() - 1, '(', ')')
+            elif not (what.endswith('Safe') or what in UNGUARDED or re.match(r'(System|GC|Find)\.', what)): yield f'{name} calls {what}'
+
 def applies(where, path):
     p = path.replace('\\', '/')
     if where == 'any': return True
@@ -125,6 +161,12 @@ def selftest():
         if rule not in [r for _, r, _, _ in check(path, bad)]: wrong.append(f'{rule}: does not find its bad example; repair the test of the rule in RULES')
         if rule in [r for _, r, _, _ in check(path, good)]: wrong.append(f'{rule}: also names its good example; make the test of the rule in RULES narrower')
         if len(repair) < 40: wrong.append(f'{rule}: the message must say what to write instead')
+    event = '<HistoryEventDef><defName>{}</defName></HistoryEventDef>'.format
+    if event_order([''.join(map(event, RELEASED_EVENTS + ['LW_New']))]): wrong.append('event-order: also names a new event at the end')
+    if not event_order([''.join(map(event, RELEASED_EVENTS[:6] + ['LW_New'] + RELEASED_EVENTS[6:]))]): wrong.append('event-order: does not find a new event in the middle')
+    tick = 'public override void WorldComponentTick()\n{{\n{}\n}}\npublic void DailyStep()\n{{\nRun("a", () => A.DailyStep(this));\n}}'.format
+    if list(unguarded(tick('Guard("b", static (c, _) => { if (B.Due()) B.Tick(c); }, ticks);\nif (ticks % 250 == 0) C.TickSafe(this);'))): wrong.append('unguarded: also names calls that go through the guard')
+    if not list(unguarded(tick('Guard("b", static (c, _) => B.Tick(c), ticks);\nif (ticks % 250 == 0) C.Tick(this);'))): wrong.append('unguarded: does not find a call without the guard')
     print('\n'.join(wrong) or f'lint-mod selftest: {len(RULES)} rules ok'); return bool(wrong)
 
 def main():
@@ -136,5 +178,15 @@ def main():
         files += 1
         for n, rule, repair, line in check(str(path), path.read_text(encoding='utf-8-sig')):
             found += 1; print(f'{path.relative_to(root)}:{n}: [{rule}] {line[:140]}\n    repair: {repair}')
+    for path in sorted((root/'Mods/LivingWorld').rglob('*.xml')):
+        if path.is_relative_to(root/KEYED): continue
+        text = path.read_text(encoding='utf-8-sig')
+        try: xml.etree.ElementTree.fromstring(text.encode()); continue
+        except xml.etree.ElementTree.ParseError as e: why = e
+        found += 1; print(f'{path.relative_to(root)}: [broken-xml] {why}\n    repair: the game drops the whole file. After a merge look for the marks <<<<<<< and >>>>>>>, keep the right side and delete the marks.')
+    if order := event_order([p.read_text(encoding='utf-8-sig') for p in sorted((root/EVENTS).rglob('*.xml'))]):
+        found += 1; print(f'{EVENTS}: [event-order] {order}\n    repair: the game saves these events by position, so an old save would show wrong reasons for goodwill. Put a new HistoryEventDef behind the last one, never remove or move one.')
+    for what in unguarded((root/COMPONENT).read_text(encoding='utf-8-sig')):
+        found += 1; print(f'{COMPONENT}: [unguarded] {what} without a guard\n    repair: an error there would stop every part after it, the daily step too. Write Guard("name", static (c, t) => ..., ticks) in the tick, Run("name", () => ...) in the daily step.')
     print(f'lint-mod: {found} found in {files} files'); return found > 0
 sys.exit(main())

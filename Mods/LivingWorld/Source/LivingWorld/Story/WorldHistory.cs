@@ -149,7 +149,6 @@ namespace LivingWorld
         private static HistoryReplayPanel replayPanel;
         private static bool replayPreLanding; // End captures the hook's ownership before it drops
         private static int replayShown = -1; // the event the current step names: the weightiest of those it covers
-        private static TerritorySource[] replayShownSources; // the picture on the map, for what the next step changed
         private static bool replayFailed; // the last replay stopped over an error; the history itself is not touched by it
         // Test-only fault: throws from a replay publish once ReplayFaultAfterPublishes publishes succeeded.
         internal static Exception ReplayFault;
@@ -266,6 +265,7 @@ namespace LivingWorld
             runSw = Stopwatch.StartNew();
             Failed = false;
             comp.historyFailed = false;
+            comp.lw_historySkipped = null;
             runScope = null;
             runYears = years;
             runGame = Current.Game; // Begin runs inside the starting game's own tick (StartHistory)
@@ -384,7 +384,6 @@ namespace LivingWorld
             replayEventPicture.Clear();
             replayLastPictureRevision = -1;
             replayBefore = null;
-            replayShownSources = null;
             replayFinalSources = null;
             HistoryReplayMap.Clear();
         }
@@ -400,20 +399,41 @@ namespace LivingWorld
         /// <summary>The events the last run recorded, kept when the replay ends (for the checks).</summary>
         internal static int ReplayRecorded { get; private set; }
 
-        // A step is long enough to read a line of text and to follow the camera; a long history puts several events into one.
+        // A long history puts several events into one step: of the key events by their number, of all events by the time the texts take.
         private const int ReplayMaxSteps = 20; // after the first event
-        private const float ReplaySeconds = 24f, ReplayMinStepS = 1.2f, ReplayMaxStepS = 2.5f;
+        internal const float ReplayFullMaxSeconds = 300f;
+        private const float ReplayMinSeconds = 4f, ReplayLookSeconds = 1.5f, ReplaySecondsPerWord = 0.35f;
 
-        /// <summary>The events one step of the panel covers after the first event, so that a replay of this many fits its time.</summary>
-        internal static int ReplayEventsPerStep(int events) => System.Math.Max(1, (events - 2 + ReplayMaxSteps) / ReplayMaxSteps);
-
-        /// <summary>The seconds one step of the panel stays.</summary>
-        internal static float ReplayStepSeconds(int events)
+        /// <summary>The events one step of the panel covers after the first event.</summary>
+        internal static int ReplayEventsPerStep(List<ChronicleEntry> events, HistoryTimeLapseMode mode)
         {
-            int perStep = ReplayEventsPerStep(events);
-            int steps = 1 + (events - 2 + perStep) / perStep; // the first event is a step of its own
-            return System.Math.Clamp(ReplaySeconds / steps, ReplayMinStepS, ReplayMaxStepS);
+            if (mode != HistoryTimeLapseMode.Full) return System.Math.Max(1, (events.Count - 2 + ReplayMaxSteps) / ReplayMaxSteps);
+            int perStep = System.Math.Max(1, (int)(events.Count * ReplayMinSeconds / ReplayFullMaxSeconds)); // fewer never fit
+            while (perStep < events.Count && ReplayTotalSeconds(events, perStep) > ReplayFullMaxSeconds) perStep++;
+            return perStep;
         }
+
+        /// <summary>The seconds a replay plays from its first event to its end when nobody stops it.</summary>
+        internal static float ReplayTotalSeconds(List<ChronicleEntry> events, int perStep)
+        {
+            float seconds = ReplaySeconds(events[0].text);
+            for (int from = 1; from < events.Count; from += perStep)
+                seconds += ReplaySeconds(events[ReplayHeadline(events, from, System.Math.Min(from + perStep, events.Count) - 1)].text);
+            return seconds;
+        }
+
+        /// <summary>The seconds a text stays: a slow reader finishes it, however many events follow.</summary>
+        internal static float ReplaySeconds(string text)
+        {
+            int words = text?.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length ?? 0;
+            return System.Math.Max(ReplayMinSeconds, ReplayLookSeconds + ReplaySecondsPerWord * words);
+        }
+
+        /// <summary>The event the step before the cursor's ends on (the first event at the start).</summary>
+        internal static int ReplayPrevious(int cursor, int perStep) => System.Math.Max(0, (cursor - 1) / perStep * perStep);
+
+        /// <summary>The event the step after the cursor's ends on (the last event at the end).</summary>
+        internal static int ReplayNext(int cursor, int perStep, int events) => System.Math.Min((cursor / perStep + 1) * perStep, events - 1);
 
         /// <summary>The event to name out of <paramref name="from"/>..<paramref name="to"/>: the weightiest, then one with a place on the
         /// map, then the latest.</summary>
@@ -546,6 +566,17 @@ namespace LivingWorld
             catch (Exception e) { ReplayFail(e.GetBaseException().Message); }
         }
 
+        /// <summary>Shows the step that ends on this event, forward or back; the last event does not end the replay here. The view turns
+        /// to it even after the player moved the map: the step was asked for.</summary>
+        internal static void ReplayGoTo(int to, int perStep)
+        {
+            if (replayCursor < 0 || to == replayCursor || to < 0 || to >= replayEvents.Count) return;
+            replayCursor = to;
+            HistoryReplayMap.FollowAgain();
+            try { ReplayApply(to == 0 ? 0 : (to - 1) / perStep * perStep + 1); }
+            catch (Exception e) { ReplayFail(e.GetBaseException().Message); }
+        }
+
         /// <summary>Shows the world after the cursor's event; the events from <paramref name="from"/> on are this step's.</summary>
         private static void ReplayApply(int from)
         {
@@ -566,8 +597,10 @@ namespace LivingWorld
             replayPublished = true;
             replayPublishesDone++;
             replayShown = ReplayHeadline(replayEvents, from, replayCursor);
-            HistoryReplayMap.Show(replayShownSources ?? replayBefore, sources, replayEvents[replayShown]);
-            replayShownSources = sources;
+            // What the step changed, the same whichever way it was reached: against the last event before it with another picture.
+            int before = from - 1;
+            while (before >= 0 && replayEventPicture[before] == pic) before--;
+            HistoryReplayMap.Show(before >= 0 ? ReplayPicture(replayEventPicture[before]) : replayBefore, sources, replayEvents[replayShown]);
         }
 
         /// <summary>An error ends the replay and nothing else: it is a show over a finished history, and the player may land.</summary>
@@ -667,7 +700,7 @@ namespace LivingWorld
             }
             HistoryPeople.WarnSilentHooks();
             Testing.FirstRunChecks.OnLanded(comp);
-            LWLog.Message($"history: {years} years in {runSw.ElapsedMilliseconds} ms, {comp.chronicle.Count} chronicle entries");
+            LWLog.Message($"history: {years} years in {runSw.ElapsedMilliseconds} ms, {comp.chronicle.Count} chronicle entries" + (comp.lw_historySkipped == null ? "" : ", partial: a town or people was left out on some days"));
             if (Testing.AutoTest.Active) Testing.TownMapChecks.LogLanding(comp);
             Testing.HistoryChunkChecks.OnHistoryDone(comp); // gates itself: autotest or LIVINGWORLD_CHUNK_DIGEST=1
             Landed = true; // only now: a throw above routes to Abort

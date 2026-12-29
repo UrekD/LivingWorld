@@ -2817,6 +2817,8 @@ namespace LivingWorld.Testing
             if (x == null) return;
             TributaryRecord r = x.record;
             (TributeRate rate, float rateDays, int lastRate) = (r.rate, r.rateDays, r.lastRateTick);
+            float accrued = r.accrualDays;
+            var life = x.town.GetComponent<CompSettlementLife>();
             WorldParty convoy = null;
             try
             {
@@ -2832,6 +2834,18 @@ namespace LivingWorld.Testing
                     Expect(c, Plain(m.what).Contains(Plain(x.town.Label)) && !Plain(m.what).Any(char.IsDigit) && !Plain(m.what).Contains("silver") && !Plain(m.due).Contains("silver"), $"the row reads '{m.what}' / '{m.due}': it names the town and no amount");
                 }
                 Expect(c, Comp.factionStates.Count == states, $"building the matters made {Comp.factionStates.Count - states} faction states");
+                // The payment is due and shut gates hold it back: "in 0 days" would be wrong every day until they open.
+                if (Sickness.On)
+                {
+                    r.accrualDays = Tuning.T.tributeIntervalDays;
+                    (life.sickKind, life.sickSince) = (SickKind.Plague, SimClock.Now - 5 * GenDate.TicksPerDay);
+                    rows = Mine();
+                    string gates = "LW_Tribute_WhenGatesOpen".Translate().Resolve();
+                    Expect(c, rows.Count == 1 && rows[0].due.Contains(gates) && rows[0].dueTick > now && Tributaries.InspectLine(x.town).Contains(gates),
+                        $"tribute behind shut gates reads '{(rows.Count > 0 ? rows[0].due : "-")}' and '{Tributaries.InspectLine(x.town)}'");
+                    Sickness.Clear(life);
+                    r.accrualDays = accrued;
+                }
                 Map colony = ColonyOf(x);
                 convoy = WorldParty.Launch(LWPartyDefOf.LW_Tribute, ClientOf(r), x.town, colony.Parent);
                 convoy.silver = 100;
@@ -2848,6 +2862,8 @@ namespace LivingWorld.Testing
             }
             finally
             {
+                if (Sickness.Sick(life)) Sickness.Clear(life);
+                r.accrualDays = accrued;
                 r.rate = rate;
                 r.rateDays = rateDays;
                 r.lastRateTick = lastRate;
@@ -3142,6 +3158,11 @@ namespace LivingWorld.Testing
                 Expect(c, why == null, "paying for defenders during the siege is refused: " + why);
                 int stores = Demands.ColonySilver(colony);
                 float garrison = life.garrison;
+                int protection = r.protectedUntilTick;
+                DiplomacyChecks.BlockSilverSplit(() => Tributaries.PayDefenders(l));
+                Expect(c, Demands.ColonySilver(colony) == stores && life.garrison == garrison && r.protectedUntilTick == protection,
+                    "a blocked payment bought defenders or protection");
+                l.answered = false;
                 Tributaries.PayDefenders(l);
                 Expect(c, l.answered && stores - Demands.ColonySilver(colony) == l.price && Math.Abs(life.garrison - (garrison + l.needed)) < 0.01f,
                     $"paying during the siege took {stores - Demands.ColonySilver(colony)} silver of {l.price} and left the garrison at {life.garrison:F1}, expected {garrison + l.needed:F1}");

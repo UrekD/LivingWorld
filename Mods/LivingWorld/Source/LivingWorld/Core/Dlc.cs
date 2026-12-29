@@ -15,6 +15,9 @@ namespace LivingWorld
         /// <summary>Faiths: the mechanism and the setting on, in a save that is not prepared for removal (the setting is off there).</summary>
         public static bool Faiths => FaithMechanics && LivingWorldMod.Settings.faiths;
 
+        /// <summary>People carry the colony's ideoligion home: <see cref="Faiths"/> and its own setting on.</summary>
+        public static bool FaithSpread => Faiths && LivingWorldMod.Settings.faithSpread;
+
         /// <summary>Peoples: Biotech is active and the setting is on (the setting is off in a save prepared for removal).</summary>
         public static bool Xenotypes => ModsConfig.BiotechActive && LivingWorldMod.Settings.xenotypes;
 

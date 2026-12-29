@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
-  <LW_SplitDisposition_Line>Split disposition — {0}</LW_SplitDisposition_Line>
+  <LW_SplitDisposition_Line>How they expand — {0}</LW_SplitDisposition_Line>
   <LW_SplitDisposition_Homebound>Homebound</LW_SplitDisposition_Homebound>
   <LW_SplitDisposition_HomeboundDesc>When able to expand on their own, they try less often and favour land near their birthplace.</LW_SplitDisposition_HomeboundDesc>
   <LW_SplitDisposition_HomeboundSenderDesc>When able to expand on their own, they try less often and favour land near the sending town.</LW_SplitDisposition_HomeboundSenderDesc>

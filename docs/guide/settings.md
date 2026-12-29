@@ -1,18 +1,13 @@
 # Living World settings
 
-What every setting in the Living World mod settings does, what you will see in game, and what range is safe to
-use. Plain English, checked against the mod.
-
 Open it from the mods menu: **Mod settings** next to *Living World*. The window has two columns and scrolls.
 A **Search settings** box at the top filters the window as you type: matching rows stay, the rest go; *clear*
-removes the filter, and the window says so when nothing matches. A row whose prerequisite is off says why under it,
-and what you stored behind a closed gate shows too. The settings are saved with the mod and shared by all your
-saves — the one exception is *Prepare this save for removing the mod*, which belongs to a single save. Most changes
-take effect straight away and are safe mid-game; the few that are not say so below. The pre-landing history settings
-below only change what a **new** world starts with.
+removes the filter. If another setting is needed, the row tells you which one and shows your saved choice.
+Settings apply to all your saves. The buttons under [Looking after a save](#looking-after-a-save)
+affect just the game you have open. History before landing only changes new worlds.
 
 Under the search box, a **Glossary** button opens a window explaining the mod's numbers and terms — renown,
-goodwill, unrest, price factor, prosperity and strength — in plain words.
+goodwill, unrest, local scarcity, prosperity and strength — in plain words.
 
 If a mod Living World cannot work with is active, its name appears in red at the top of the window (and a letter
 names them; the letter arrives once per list of conflicting mods and comes again if the list changes).
@@ -20,101 +15,133 @@ Nothing is switched off for you.
 
 ## World simulation
 
-The big list of checkboxes, and one slider. Everything here starts ticked except *Frontier expeditions*
-(experimental, off by default). Turning one off stops that part of the simulation; the rest carries on.
+These switches start on in a fresh installation. You can turn off individual parts of the simulation.
 
-- **Settlement economies** — Towns grow, produce and consume goods, and starve or prosper. Much of the
-  simulation leans on this one: with it off, towns stand still where they are, and the trade, prosperity and
-  shortage world overlays become unavailable (the menu says they need the economy simulation).
-- **Sickness in towns** — On by default with settlement economies. Plague lasts 18 days. With this setting on, outbreaks are twice as likely near your colonies after landing. Hunger and a shortage of medicine each double the daily toll. Switching it off ends current outbreaks and restores instant plagues.
-  After three days only food and medicine pass the gates. Medicine worth 40 silver at market can save a life. Plague patients get medicine before anyone with an addiction. Save a third of those at risk for 12 goodwill.
-  A group that left before the gates shut can take plague one town farther. Let them in and your colonists risk catching it after 12 hours. Disabling plague in the scenario skips the question and protects your colony. Closing the question sends them home. They leave after a day without an answer.
-  With conquest on, a town that loses more than half its people falls silent. Capitals, last towns, towns with a map and towns protected by a quest survive. A caravan can explore the ruin once.
+- **Settlement economies** — Towns grow, produce and consume goods, and starve or prosper. Turning this off
+  also hides the trade, prosperity and shortage overlays.
+- **Sickness in towns** — Needs *Settlement economies*. Plague usually lasts 18 days. Outbreaks are twice
+  as likely near your colonies after landing. Hunger doubles the daily toll. Without medicine it doubles again.
+  Turning this off ends outbreaks in towns and restores instant plagues there.
+  The **Town** tab counts the dead, those still at risk and the days left.
+  After three days the gates shut and a red sign with a white bar marks the town on the world map. You can
+  still trade medicine. Food trade stays open unless
+  [infected meals](trade.md#infected-meals) have led to a ban. Medicine worth 40 silver at market can save a life.
+  Plague patients come first. If the town recovers and you saved at least a third of those who would have
+  died, you can earn 12 goodwill.
+  The outbreak ends early if deaths would pass half the town's starting population. With *Conquest and razing*
+  on, the town then falls silent. Capitals, last towns, towns with a map and towns protected by a quest
+  survive. You can [explore the ruins](history.md#towns-and-places-remember-you) once.
+  A group that left before the gates shut can take plague one town farther. You can turn them away. Disabling plague in the scenario skips the question and stops Living World from giving travellers plague. Closing the question sends them home. They leave after a day without an answer.
+  - **With Contagion**, that mod decides how plague spreads in your colony. Living World skips its checks at 12 and 24 hours. Travellers can spread it outdoors and before they look sick. Even a group from a healthy town can carry plague. Disabling the plague incident in your scenario does not stop Contagion from spreading it.
+  - **With Contact Tracing**, travellers can still arrive with plague. Contact Tracing handles the spread, so Living World skips its checks at 12 and 24 hours. Colonists can catch plague and pass it on to each other. Treating sick people in a room of their own helps, though carers are still at risk.
+  - **Without either mod**, only people who meet a sick traveller risk catching plague from the group. Talking, tending, operating, feeding, carrying and arresting count. Once an hour, anyone sharing a fully roofed, enclosed room of up to 60 cells with a sick traveller also counts. Passing close by outdoors is safe.
+    If a sick traveller is still here after 12 hours, the first cases can appear. A second check at 24 hours covers later contacts. The two checks together can affect up to one in five susceptible colonists, rounded to the nearest person. Even a small colony can have one case. Your colonists cannot pass it to each other.
+- **Anomaly in towns** — Shown only with Anomaly. Starts on and needs *Sickness in towns* and Anomaly
+  content in the storyteller settings. [Infected meals](trade.md#infected-meals) can cause an outbreak.
+  Travellers can bring the infection back. With major threats on, [the dead can walk](history.md#when-the-dead-walk)
+  in silent towns and reach your colony. These risks end when the monolith story ends.
+  Turning this off clears pending infections in towns, opens gates shut by these outbreaks, lifts food
+  bans and cancels pending swarms. Existing infections in people and the dead already walking stay.
+  You keep any goodwill loss or grudge already incurred. Plague still follows the rules above.
+- **Patients from sick towns** — On by default with Hospital. A friendly or neutral town nearby can send a plague patient when your hospital is open, has a free bed and accepts plague. Patients are the only people the town lets out once the gates shut. Each town can send one patient every two days, up to four per outbreak across all your colonies.
+  The same rules apply to patients as to sick travellers, including with Contagion or Contact Tracing. A colonist who tends a patient can catch plague. Each patient who goes home cured can save one life in the ongoing outbreak. Visitors may thank you later. The town records deaths in its story. Hospital handles goodwill.
+  Even with this switch off, patients and visitors who are at peace with your colony leave each other alone. Patients never make visitors wait outside. This lasts until the patient leaves the map, even after dismissal. Raiders and manhunters are still dangerous.
 - **Faction diplomacy** — Factions form alliances, declare war and make peace with each other.
 - **Warfare between factions** — Factions at war send war bands against each other's settlements.
 - **Conquest and razing** — Settlements can be captured or destroyed, and factions can be wiped out.
 - **Hold conquered towns** — When your people win an assault on a town, you may hold it as a free town allied to
   you instead of razing it. It pays you tribute (you set the rate) and may rise against you if pressed too hard.
   While it is at war you are asked whether to stand with it, and when a war band marches on it you may pay for
-  defenders. Off: a won assault destroys the town, as in vanilla. Towns you already hold stop paying tribute and
-  stop growing restless, but the world still tracks them: a held town whose faction is defeated or turns against
-  you can still be lost or revolt.
-- **Hire war bands** — Pay a faction that is not your enemy, and is already at war with one of yours, to send a
-  war band against one of that enemy's towns. Needs faction diplomacy, parties on the world map and warfare.
+  defenders. Switching this off stops new holdings. Towns you already hold pay nothing and do not rise,
+  but you can still lose one if its people fall or turn against you. See [free towns](rulers.md#tributaries-holding-conquered-towns).
+- **Hire war bands** — Pay a faction at peace with you to attack a town of a common enemy. The target's
+  gates must be open. Needs *Faction diplomacy*, *Parties on the world map* and *Warfare between factions*.
   Off: a hire whose envoy has not answered yet comes to nothing (the silver comes home); a band already marching
   still fights.
-- **Arms to the front** — Weapons you sell or give to a town whose faction is at war strengthen its defence (the
-  setting's tip shows how much; medicine counts at half its value). The arms are used up in battles and over
-  time. Its enemies who are not yet hostile to you hold it against you. Off: sales count for nothing, and arms
-  already sold stop helping until it is on again.
+- **Arms to the front** — A town at war can put weapons you sell or give it towards its defence. Medicine
+  counts at half value after plague treatment. Its enemies may hold it against you. Turning this off stops
+  new sales from counting and puts the benefit of past sales on hold.
+- **Drugs sold to a town can hook it** — Needs *Settlement economies*. Selling or giving a town hard drugs
+  can cause [an epidemic](trade.md#hard-drugs-and-medicine). Turning this off stops new addictions and
+  suspends the effects of existing ones. The town remembers how many people were hooked.
 - **Sieges and relief** — A war band that reaches a village, town or city camps before its walls for a day or two
   before it storms, and the town eats into its food meanwhile. A caravan of yours can attack the camp and break
   the band. You are told when an enemy marches on a friend's town near you, or on a town or faction you follow.
   Off: bands storm when they arrive, as before.
 - **Bandit camp frequency** (slider, 0–3×) — Bandits from a pirate town camp on a tile near a colony or a road, stop
-  a travelling merchant that enters it, and can be attacked by a caravan. They ask your own caravans for a toll; see
-  [Bandit camps](wars.md#bandit-camps). The slider sets how often new camps
+  a travelling merchant that enters it, and can be attacked by a caravan. With major threats on, they can
+  ask your caravans for a [toll](wars.md#bandit-camps) after the first 15 days. The slider sets how often camps
   launch and how many may exist; the tip shows the limits at the chosen value. At 0 there are no camps, and those
   standing go home. Vanilla storyteller raids use their own schedule and are unaffected.
 - **Wars to take back lost towns** — A faction that lost towns it founded wants them back from whoever holds
   them now, including a town you hold as a free town. Relations sour, rulers vow to take them back, wars are
   declared for their return, and war bands prefer those towns. This changes how the world's history unfolds.
 - **New settlements** — Prosperous factions send settlers to found new settlements.
-- **Frontier expeditions** (experimental, off by default) — Prosperous factions scout far land and send settler
-  columns to found towns 30–80 tiles away. With it off, they do neither.
+- **Frontier expeditions** — Two scouts look for land 30–80 tiles from home. If they return with good
+  news, a settler column can follow. Watch both parties on the map and read about the new town in the
+  Chronicle. A column can also be lost on the way, and the Chronicle tells you that too.
+  This needs settlement economies, new settlements and parties on the world map. Turning off
+  frontier expeditions calls the parties home and discards their reports. In a game you change this
+  world only. At the main menu you set the default for new worlds. After an update from before 0.17
+  it is off in a running save, unless you had it on. Turn it on inside your loaded game. Older settings
+  may also leave it off for new worlds.
 - **Factions learn new ages** — Factions can rise above their kind's tech level through prosperity, trade, taking
   advanced towns and colonists who teach them. Off freezes them where they are: ages already learned stay in
   effect, none is gained. See *Reset faction tech levels* below.
 - **Parties on the world map** — The merchants, war bands, settlers, envoys and similar groups the mod sends out
   travel visibly across the world map. Off: those groups stop travelling and the storyteller's raids arrive the
-  vanilla way; caravans you control still travel the map as usual.
-- **Raids come from real settlements** — When the storyteller sends a raid, a war band — or, when the raid is small,
-  a raiding party — sets out from a hostile settlement and travels to your colony. You get a warning and can meet it
-  on the way. Off: vanilla raids.
+  vanilla way; caravans you control still travel the map as usual. While this is on, visitors and traders also
+  [come from friendly neighbours more often](trade.md#neighbours-come-first). Hospitality chooses its own guests.
+- **Raids come from real settlements** — A raid arriving on foot can march from an enemy town.
+  You get a warning and can meet the band on the way. Quest raids and drop pods arrive as usual.
+  Needs *Parties on the world map*.
 - **Military aid from real towns** — An ally answers a call for military aid (and sends its own reinforcements)
   from one of its towns near you, with at most a share of that town's garrison and never its last defenders (the
   tip shows the share and the reach). The town is weaker until its fighters return, and those who fall do not.
   A held town's levy stirs unrest. Off: vanilla aid.
 - **Requested caravans walk from a town** — When you request a trade caravan, you pick which town sends it, and
-  it walks to you from there with that town's goods. Off: vanilla.
+  it walks to you with that town's goods. Needs *Parties on the world map*. Turn it off for vanilla requests.
 - **Arrivals wait out a quarrel** — Merchants or visitors who reach your colony while a group of their enemies is
   on your map wait nearby for up to a day, or go home if you send them away. Off: they come in at once.
   Hospitality's guests keep Hospitality's own question.
-- **Dynamic market prices** — Trade prices follow each settlement's supply and demand.
+- **Dynamic market prices** — Prices follow each town's supply and demand. Deals change its stores.
+  Towns need this on to make new pleas for goods.
 - **Notable people** — Leaders, warlords and merchants with their own history, who come back to your colony.
 - **Trade requests read the world** — Special trade requests come mostly from nearby towns that are short of
   something, and ask for what they lack. Filling one restocks that town and raises your name there. Off: vanilla
-  trade requests.
+  trade requests. Needs *Settlement economies*.
 - **Orders from visiting merchants** — A merchant who visits your colony can bring cloth, components or medicine
   from their town's spare stores on a later visit, at a premium paid when the goods arrive. Off: no new orders;
-  open ones are called off and the goods go back to the town.
+  open ones are called off and the goods go back to the town. Needs *Notable people* and *Settlement economies*.
 - **Territory and borders** — Settlements claim the land around them. Factions whose lands touch grow rivalrous
   faster, new towns are only founded on free or their own land, and nobody settles inside your colony's reach.
   Off: the older rivalry by distance alone, and founding anywhere. Several world map overlays need this on.
 - **Roads** — Towns that trade a lot build roads between them (neglected roads can decay if builders or endpoints
   disappear or turn hostile), and your caravans can build roads. A road joins your colony to the towns along it:
-  their merchants and visitors come more often and think better of you. Built roads stay when this is switched
-  off.
+  their merchants and visitors come more often and think better of you. Switching this off keeps the built roads
+  and stops any road your caravans are still building.
 - **Road contracts** — Towns near your colony that trade a lot but cannot build a road may offer your colony
   silver to build it for them. Needs *Roads* and the economy. At most one offer is open at a time, and offers
-  come at most once a month, none in your first 15 days.
+  come at least 30 days apart, none in your first 15 days.
 - **Town maps follow the world** — When you attack a town, its map reflects the town's state in the simulation:
   bigger towns have larger grounds, defenders follow how full its garrison is, and loot follows its wealth. Quest
   settlements keep vanilla maps. Off: vanilla maps; maps already generated stay as they are.
 - **Friends inside the walls** — Captives you set free who live in a hostile town keep part of its defence away
-  from the gate when you attack it (the tip shows how much), and send word when its map is made. Needs *Town
-  maps*. Colonists with family or a home in a town you attack take it hard.
-- **Hostages** — A warlord, ruler or ruler's close kin held in your cells keeps their town's war bands away: they
-  come from its other towns instead (never fewer raids). While at war with you, their people renew the ransom
-  offer, offer peace for their return, and in time come to free them (only with standard danger). One hostage per faction counts.
+  from the gate when you attack it. Needs *Town maps follow the world*. Colonists with family or a home
+  in a town you attack take it hard.
+- **Hostages** — A captive warlord, ruler or close relative of a ruler can divert raids from their town
+  to another town if one can send them. Their people may offer ransom or peace for their return.
+  Rescue raids need *standard* danger and major threats on.
+  One hostage per faction counts. This switch has no effect on [kidnapped colonists](wars.md#kidnapped-colonists).
 - **Colonists abroad** — Send a colonist to teach at a friendly town that knows less (goodwill and fame) or to
   learn at one that knows more (skill). A colonist whose home town is attacked may ask to go and defend it.
+  Needs *Faction diplomacy* and *Parties on the world map*.
 - **Bounties** — A faction at war may put a price on a named warlord of its enemy who threatens you: kill them,
   or take them alive and hand them over, and it pays. A town's warlord rides out with one of its war bands at a
-  time, and the band shows who leads it. No price is offered in your first 15 days.
-- **Return the war dead** — When someone of another faction you know by name dies and leaves a body, their people
-  may ask you to bring it home — with your own caravan, kin at peace, or a hired trader (needs *Parties on the
-  world map*). They remember the return. A raid to avenge them can be called off before it sets out.
+  time, and the band shows who leads it. Needs *Notable people*. No price is offered in your first 15 days.
+- **Return the war dead** — With *Notable people* on, a faction may ask you to bring home the body of
+  someone you knew. You can take it yourself. Kin and [couriers](trade.md#couriers-returning-the-war-dead)
+  also need *Parties on the world map*. Returning the body can prevent a revenge raid before it sets out.
 
 ## Expansions
 
@@ -125,9 +152,16 @@ Settings that need an official expansion (DLC). Without the DLC the row is greye
   behind. A town whose people mostly follow another faith than their rulers' is restless, and the faiths of two
   factions change how they feel about each other. See it in the faiths world overlay, on each town and on the
   Factions page. The data stays when this is switched off.
+- **Your ideoligion spreads** (needs Ideology, not classic mode, and *Faiths spread between towns*) — People you
+  converted, and colonists who go to live in a town, win a few people over there. Rulers of another faith may forbid
+  it unless you hold the town. See [Your ideoligion in their towns](rulers.md#your-ideoligion-in-their-towns).
+  Switched off, nobody new counts and those who still preach wait.
 - **Peoples of the towns** (needs Biotech) — Every town has a mix of xenotypes, seeded from what its faction's
   people are and its neighbours. Raiders, guards, traders and visitors from a town are its people, at the same
-  raid strength. The data stays when this is switched off.
+  raid strength. The mix stays when this is switched off. With *Settlement economies* on, a rise in pollution
+  of more than five percentage points above the level first recorded at the town cuts food production and
+  makes plague likelier. Towns where at least half the people are Wasters are spared these effects.
+  If the rise reaches 20 points, the Chronicle mentions pollution when a plague starts there.
 
 ## News
 
@@ -135,8 +169,8 @@ How much of the world's news reaches you, and what the world map shows.
 
 - **World news letters** — A button that opens a menu of the three modes; the current one is ticked:
   - **off (chronicle only)** — no letters; the news is still recorded in the Chronicle.
-  - **digest** — one combined letter every few days (see below), most relevant news first. News about things you
-    follow arrives as its own letter sooner, a few per day at most.
+  - **digest** (default) — up to six items per letter, most relevant first. News about things you
+    follow can arrive as its own letter sooner.
   - **every notable event** — a letter for each notable event as it happens.
 - **Digest every … days** (slider, 1–15, default 5) — How often the digest letter goes out. Only used while the
   letter policy is *digest*.
@@ -151,7 +185,7 @@ How much of the world's news reaches you, and what the world map shows.
   appears while another look shows) — How much extra the world
   map draws: a dashed line from each moving group to its public destination. *Current* draws that line for every
   group with a known public destination — flights and groups without one get no line; *quiet* draws none of them;
-  *colony-focused* keeps only the groups that have stopped or head somewhere near your colonies. Display only — it
+  *colony-focused* draws it only for groups that have stopped or head somewhere near your colonies. Display only — it
   never changes news, counts or the simulation. The world map's overlay button carries the same three looks and the
   reset in its menu.
 - **Group relation marks** (button opening a menu of the four styles, the current one ticked) — Which pair of marks the world map
@@ -176,28 +210,27 @@ How dangerous, big, fast and populated the world is.
 - **History before landing** (slider, 0–100 years, default 30) — When a new game starts, the world lives through
   this many years first, so it already has wars, ruins and legends. Over the years rulers die, peoples fall and
   rise, and ages come and go. Large worlds and long histories take longer to generate. 0 skips it. Only new
-  games are affected; existing saves keep the world they have.
+  games are affected. In development mode you can enter up to 550 years.
 - **Generate the history while choosing the landing site** (default on) — The site is chosen knowing the wars, ruins,
   borders, roads and rulers. Off: the history runs after the colony lands.
 - **History time-lapse** (off, light or full; default light; only with *Generate the history while
   choosing the landing site*) — The borders change on the map while the history generates, then the recorded events
-  replay on it. Light keeps the key events; full replays every one and falls back to light when the
-  map redraws slowly. Off shows a progress window only.
+  replay on it. You can pause the replay and step back and forward. Light keeps the key events; full replays all of them
+  and falls back to light when the map redraws slowly. Off shows a progress window only.
 - **Years between redraws (Light)** (1–50, default 5) — For the light time-lapse. A short history redraws more often, at
   least about eight times.
 - **Show the estimated time remaining** (default on) — The time left, next to the progress bar while the history
   generates.
-- **Parties on the map at most** (slider 0–300; above 60 it moves in steps of 5) — The cap on world-map parties.
-  While playing, the label also shows how many are on the map now. A few slots are kept for parties heading to
-  your colony, so busy NPC traffic cannot fill the map. A typed exact value is offered below the slider; above
-  300 it is experimental and untested and may cost performance. At 0 nothing launches and raids arrive the
-  vanilla way.
-- **World traffic** — A button opening a menu of the four levels (default busy), the current one ticked: how often towns send
-  traders and travellers to one another. War bands, envoys and settlers are not changed, and history generation
-  is not affected. Busier levels put more on the map — raise the cap below if you do.
+- **Parties on the map at most** (default 40) — The limit on groups Living World sends out. The slider goes
+  from 0 to 300 in steps of 5 above 60. You can type up to 5,000. Values above 300 are experimental and may
+  slow the game. At 0 nothing sets out and raids arrive the vanilla way. During play the label also shows
+  how many are out now. Some places are kept for your colony, war bands, settlers and envoys.
+- **World traffic** — How often towns send merchants and travellers to one another. Choose *quiet* (½×),
+  *normal* (1×), *busy* (2×, the default) or *bustling* (3×). War bands, envoys, settlers and history
+  generation are unaffected.
 - **Towns send travellers to each other** — Friendly towns send small groups of travellers and pilgrims to one
   another. They are seen on the world map and only nudge goodwill a little. Needs *Parties on the world map* and
-  the economy simulation.
+  the economy simulation. This also lets groups [stop at another town](movement.md#tips) on the way home.
 - **World pace** (slider, 25%–300% in steps of 5%, default 100%) — How fast the world changes: growth, trade,
   wars.
 - **War bands reach you within … hours at most** (slider, 6–120, default 48) — Distant war bands force-march so a
@@ -210,13 +243,13 @@ How dangerous, big, fast and populated the world is.
 Robbery reports and dated road history start off. You can turn them on later to see what the towns have recorded.
 
 - **Robbery reports on followed towns** — A followed town remembers robberies near your colony over the last seven days.
-- **Dated road history rows** — A town's Living world tab separates goods actually delivered along its roads from
+- **Dated road history rows** — The Town tab separates goods actually delivered along its roads from
   merchants who merely arrived there.
 - **Visitor recollections** (on by default) — A visitor may thank you on arrival for the latest help you gave
-  their town in the last 30 days. Breaking a siege, returning the dead, freeing a prisoner, filling a plea
-  and building a road for the town all count. Inspect a visitor to read the account. The town gives thanks
-  once per deed. The first colonist thanked in conversation gets a mood boost and likes the visitor more
-  for five days. Turning this off stops new thanks and the mood and opinion boosts they give.
+  their town in the last 30 days. Breaking a siege, returning the dead, freeing a prisoner, filling a plea,
+  saving lives during plague and completing a road contract for the town all count. Inspect a visitor to read the account.
+  Thanks come once per deed and stop if the town changes hands. The first colonist thanked in conversation
+  feels better and likes the visitor more for five days. Turning this off stops new thanks and their effects.
 
 ## Diagnostics
 
@@ -234,37 +267,23 @@ For reporting problems to the mod author. Neither costs anything noticeable in p
 
 The button **Write a report** below them writes one text file for a bug report: the versions of the mod and the game, your
 mod package IDs, changed settings, world counts and recognized error types and methods. It leaves out paths, your user name
-and the names of saves, colonies and people. Windows opens the folder. On Linux and macOS, or if opening the folder fails, a window shows the full file path. You can select and copy it. Nothing is sent.
+and the names of saves, colonies and people. If an error left a town or a people out of the generated history, it names them and
+the mod they come from. Windows opens the folder. On Linux and macOS, or if opening the folder fails, a window shows the full file path. You can select and copy it. Nothing is sent.
 
 ## Looking after a save
 
 Buttons at the bottom of the window, shown while a game is running.
 
-- **Prepare this save for removing the mod** — After a confirmation: disbands all parties on the world map,
-  switches the whole simulation off in this save, and removes the colonists' memories from the mod and its
-  social log lines (they do not come back). Other saves are not affected. Save the game afterwards; the save then
-  loads cleanly without Living World. A message says how many parties were disbanded.
-- **Switch Living World back on for this save** — Only appears while a save is prepared for removal; it undoes
-  the preparation and rebuilds the world state.
+- **Prepare this save for removing the mod** — Disbands Living World's parties, ends open deals and removes
+  its letters, memories and social log entries. Wait for confirmation that Living World is off, then save.
+  If preparation stops, [keep the mod enabled](../FAQ.md#what-if-preparation-stops).
+- **Switch Living World back on for this save** — Restarts the simulation in a prepared save. It cannot
+  bring back lost memories or cancelled deals.
 - **Reset faction tech levels** — After a confirmation, sets every faction back to its kind's tech level and
   clears its progress toward the next age. Towns that grew on the higher level are brought down at once. Factions
   that split off to keep the old ways, and new peoples, stay as they are. This does not change the *Factions learn
   new ages* setting. This save only, and it cannot be undone.
 - If the save's record data ever becomes invalid or exhausted, Living World pauses its simulation in that save and
   says so: you can keep playing and saving, restore an earlier save, or prepare the save for removing the mod.
-
-## Tips
-
-- Use the **Search settings** box to find a setting by name or by what it touches (*roads*, *tribute*, *overlay*);
-  a row whose prerequisite is off says why under it.
-- Settings are shared by all your saves. If you tweak one for a single playthrough, remember it applies
-  everywhere else too (the removal preparation is the only per-save exception).
-- Most settings are safe to change mid-game. The exceptions worth knowing: town maps already generated stay as
-  they are; built roads stay when *Roads* is switched off; open purchase orders are called off when *Orders from
-  visiting merchants* goes off; a hired band already marching still fights after *Hire war bands* goes off.
-- An empty world map? Raise *Parties on the map at most* and *World traffic*. A laggy world? Lower *World pace*,
-  the cap, or the traffic level.
-- Overlays need the matching simulation switched on; the menu tells you which when it is blocked.
-- The pre-landing history settings only change a new world's history; existing saves keep their world.
 
 See also: the [FAQ](../FAQ.md) for questions players have asked.

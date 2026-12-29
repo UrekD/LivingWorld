@@ -31,24 +31,17 @@ namespace LivingWorld
         internal static bool LivePreviewTown(Settlement town, Faction owner) =>
             town is { Spawned: true, Destroyed: false } && town.Faction == owner && Invitations.TrySurfaceTile(town.Tile, out _);
 
-        internal static Map DeskHome()
-        {
-            // Match the legacy selection and validate its payer before using it.
-            Map home;
-            try { home = Neighbourhood.Home; }
-            catch (KeyNotFoundException) { return null; }
-            return home?.Parent is Settlement town && LivePreviewTown(town, Faction.OfPlayer)
-                && town.Map == home && town.Tile == home.Tile ? home : null;
-        }
+        internal static Map DeskHome() => Neighbourhood.SettlementHome();
 
         /// <summary>Why the colony cannot send an envoy to this faction now (null: it can).</summary>
-        public static string CannotSend(Faction f)
+        public static string CannotSend(Faction f) => CannotSend(f, DeskHome());
+
+        private static string CannotSend(Faction f, Map home)
         {
             // Off in this save (prepared for removing the mod, or diplomacy/parties switched off): no new world parties.
             if (PartyBudget.PlayerBlocker() is string blocker) return blocker;
             if (!Enabled) return "LW_Dipl_Off".Translate();
-            Map home = Neighbourhood.Home;
-            if (home == null || home.Parent is not Settlement) return "LW_Dipl_NoColony".Translate();
+            if (home == null) return "LW_Dipl_NoColony".Translate();
             if (f == null || f.IsPlayer || f.defeated || !f.HasGoodwill || f.def.permanentEnemy) return "LW_Dipl_NoTalk".Translate();
             FactionState fs = LivingWorldComponent.Instance.ExistingStateFor(f);
             return EnvoyBlocker(f, fs) ?? (Destination(f, home) == null ? "LW_Dipl_NoRoute".Translate().Resolve() : null);
@@ -76,9 +69,9 @@ namespace LivingWorld
         /// <summary>"Your envoy (peace offer) reaches Tarn in 9 hours" / "… is coming home with 300 silver, back in 5 hours".</summary>
         public static string EnvoyStatus(WorldParty p, bool openMatters = false)
         {
-            string Fallback() => openMatters
-                ? "LW_Dipl_EnvoyStillOnTheWay".Translate((LivingWorldComponent.Instance?.FactionById(p.targetFactionId)?.Name ?? "?").Named("FACTION")).Resolve()
-                : "LW_Dipl_EnvoyAlreadyThere".Translate().Resolve();
+            string Fallback() => !openMatters ? "LW_Dipl_EnvoyAlreadyThere".Translate().Resolve()
+                : LivingWorldComponent.Instance?.FactionById(p.targetFactionId) is Faction to ? "LW_Dipl_EnvoyStillOnTheWay".Translate(to.Name.Named("FACTION")).Resolve()
+                : "LW_Dipl_EnvoyOnTheWay".Translate().Resolve();
             if (p.AwaitingPayment) return "LW_Audit_Held".Translate(p.ID.Named("PARTY"), p.silver.Named("SILVER"));
             bool returning = p.phase == PartyPhase.Returning;
             var missionKind = (EnvoyMission)p.mission;
@@ -122,7 +115,7 @@ namespace LivingWorld
 
         /// <summary>What the colony could field as other factions see it: its fighters' combat power (colonists, mechs),
         /// not the storyteller's threat points, which grow with difficulty settings and would make bullying cheaper.</summary>
-        internal static float ColonyPoints() => ColonyPoints(Neighbourhood.Home);
+        internal static float ColonyPoints() => ColonyPoints(DeskHome());
 
         private static float ColonyPoints(Map home)
         {
@@ -204,14 +197,18 @@ namespace LivingWorld
         /// <param name="recordId">The record the envoy works for (a hire contract; the town of a rising), kept on the party.</param>
         public static WorldParty Send(Faction f, EnvoyMission mission, int gift = 0, Faction enemy = null, Settlement dest = null, int recordId = -1)
         {
-            Map home = Neighbourhood.Home;
-            if (CannotSend(f) != null || mission == EnvoyMission.PlayerTribute && !CanDemandTribute(f)) return null;
+            Map home = DeskHome();
+            if (CannotSend(f, home) != null || mission == EnvoyMission.PlayerTribute && !CanDemandTribute(f)) return null;
             dest ??= Destination(f, home);
             if (!WorldParty.Owned(dest, f) || !PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_Envoy)) return null;
             if (gift > 0)
             {
                 if (Demands.ColonySilver(home) < gift) return null;
-                Demands.TakeColonySilver(home, gift);
+                if (!Demands.TakeColonySilver(home, gift).Full)
+                {
+                    MessageLines.Send("LW_PaymentInterrupted".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                    return null;
+                }
             }
             WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Envoy, Faction.OfPlayer, (Settlement)home.Parent, dest);
             p.targetFactionId = f.loadID;
@@ -361,7 +358,7 @@ namespace LivingWorld
                 }
             }
             // They march at once on the enemy town nearest the colony.
-            Map home = Neighbourhood.Home;
+            Map home = DeskHome();
             CompSettlementLife target = null, from = null;
             float best = float.MaxValue;
             foreach (CompSettlementLife t in e.settlements)

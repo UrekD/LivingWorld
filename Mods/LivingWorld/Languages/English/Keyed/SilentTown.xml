@@ -1,33 +1,74 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Settings_SilentTowns>Sickness in towns</LW_Settings_SilentTowns>
-  <LW_Settings_SilentTownsDesc>Plague lasts 18 days. After landing, outbreaks are twice as likely near your colonies. Hunger and a lack of medicine each double the toll. After three days only food and medicine pass the gates. Travellers can bring plague to the next town or to your door. Disabling plague in your scenario protects your colony. If more than half the town dies, the rest leave and the town falls silent. Turning this off ends current outbreaks. Future plagues take their toll at once.</LW_Settings_SilentTownsDesc>
+  <LW_Settings_SilentTownsDesc>Plague lasts 18 days. After landing, outbreaks are twice as likely near your colonies. Hunger and a lack of medicine each double the toll. After three days the gates shut. You can still trade food and medicine. Travellers can bring plague to the next town or to your door. {SPREAD} If more than half the town dies, the rest leave and the town falls silent. Capitals and the last town of a people always recover. Turning this off ends outbreaks in towns. Future plagues there take their toll at once.</LW_Settings_SilentTownsDesc>
+  <LW_Sick_Spread>Only colonists who meet a sick traveller can catch it. Disabling plague in your scenario protects your colony.</LW_Sick_Spread>
+  <LW_Sick_SpreadContagion>Contagion decides how plague spreads in your colony. Travellers can spread it before they look sick.</LW_Sick_SpreadContagion>
+  <LW_Sick_SpreadTracing>With Contact Tracing, colonists can pass plague on to each other. Treating sick people in a room of their own helps.</LW_Sick_SpreadTracing>
+  <LW_Settings_AnomalyTowns>Anomaly in towns</LW_Settings_AnomalyTowns>
+  <LW_Settings_AnomalyTownsDesc>Infected meals you sell or give away can cause an outbreak. Travellers can bring it back. The dead of a silent town can walk again and reach your colony. Turning this off clears the risk in towns and stops new arrivals of the dead. Needs Sickness in towns and Anomaly content in your storyteller settings.</LW_Settings_AnomalyTownsDesc>
+  <LW_Settings_TownPatients>Patients from sick towns</LW_Settings_TownPatients>
+  <LW_Settings_TownPatientsDesc>Nearby friendly and neutral towns can send plague patients to your hospital. Patients are the only people allowed out once the gates shut. Your hospital must be open, have a free bed and accept plague. Anyone who tends a patient risks catching it.</LW_Settings_TownPatientsDesc>
   <LW_SicknessPollution>Sickness broke out in {SETTLEMENT} of {FACTION}, whose land has been polluted.</LW_SicknessPollution>
   <LW_Sick_Tab>Sickness · Dead {DEAD}, about {TOLL} more at risk. Days left {DAYS}.</LW_Sick_Tab>
   <LW_Sick_Inspect>Gates shut against sickness</LW_Sick_Inspect>
-  <LW_Sick_ShutTab>Gates shut · Dead {DEAD}, about {TOLL} more at risk. Days left {DAYS}. Only food and medicine can pass.</LW_Sick_ShutTab>
+  <LW_Sick_InspectOpen>Plague in the town, gates still open</LW_Sick_InspectOpen>
+  <LW_Sick_ShutTab>Gates shut · Dead {DEAD}, about {TOLL} more at risk. Days left {DAYS}. Trade is limited to food and medicine.</LW_Sick_ShutTab>
   <LW_Sick_ShutLabel>{TOWN} has shut its gates</LW_Sick_ShutLabel>
-  <LW_Sick_ShutText>Plague in {TOWN} ({FACTION}) has killed {DEAD} of its {POP} people. The gates may stay shut for another {DAYS}. Nobody goes in or out. You can still trade food and medicine at the gate. Medicine worth {SILVER} silver at market can save a life.</LW_Sick_ShutText>
+  <LW_Sick_ShutText>Plague in {TOWN} ({FACTION}) has killed {DEAD} of its {POP} people. The gates may stay shut for another {DAYS}. You can still trade food and medicine at the gate. Medicine worth {SILVER} silver at market can save a life.</LW_Sick_ShutText>
+  <LW_Sick_ShutBanned>Plague in {TOWN} ({FACTION}) has killed {DEAD} of its {POP} people. The gates may stay shut for another {DAYS}. You can still trade medicine. Medicine worth {SILVER} silver at market can save a life.</LW_Sick_ShutBanned>
   <LW_Sick_TipCure>Plague in {TOWN}. Medicine worth {SILVER} silver at market can save one life. This deal may save about {N}.</LW_Sick_TipCure>
   <LW_Sick_OverMsg>The sickness in {TOWN} is over. The death toll was {COUNT}.</LW_Sick_OverMsg>
   <LW_Sick_OverThanks>Your medicine saved about {SAVED}. {FACTION} will remember it.</LW_Sick_OverThanks>
+  <LW_Sick_OverGoodwill>Goodwill with {FACTION} rises by {GOODWILL}.</LW_Sick_OverGoodwill>
+  <LW_PatientArrives>{NAME} from {TOWN} has arrived at your hospital with plague.</LW_PatientArrives>
+  <LW_Thanks_Patient>{TELLER} from {HOME} says, "You nursed one of us through the plague. Thank you."</LW_Thanks_Patient>
   <LW_Thanks_Medicine>{TELLER} from {HOME} says, "Your medicine saved lives back home. Thank you."</LW_Thanks_Medicine>
-  <LW_Sick_Door>{GROUP} came from {TOWN}, where people have plague. If a sick traveller is still here after half a day, your people may catch it. The group waits up to a day for an answer.</LW_Sick_Door>
+  <LW_Sick_Door>{GROUP} came from {TOWN}, where people have plague. Keep your people away from them, or treat them in a room of their own. The group waits up to a day for an answer.</LW_Sick_Door>
+  <LW_Sick_DoorContagion>{GROUP} came from {TOWN}, where people have plague. They can spread it before they look sick. Keep your distance, even outdoors. The group waits up to a day for an answer.</LW_Sick_DoorContagion>
+  <LW_Sick_DoorTracing>{GROUP} came from {TOWN}, where people have plague. Your colonists can catch it and pass it on. Treating sick travellers in a room of their own helps. The group waits up to a day for an answer.</LW_Sick_DoorTracing>
   <LW_Sick_Close>Closing this window sends them home.</LW_Sick_Close>
   <LW_Sick_Admit>Let them in</LW_Sick_Admit>
   <LW_Sick_Decide>Answer the travellers</LW_Sick_Decide>
-  <LW_Sick_Brought>Travellers from {TOWN} brought plague. {N} of your people caught it.</LW_Sick_Brought>
+  <LW_Sick_Brought>{N} of your people caught plague after meeting sick travellers from {TOWN}.</LW_Sick_Brought>
   <LW_Inspect_Story_Sick>sickness at home</LW_Inspect_Story_Sick>
   <LW_KnownVoices_StorySick>People are sick back home.</LW_KnownVoices_StorySick>
+  <LW_Inspect_Story_SilentNeighbour>the next town fell silent</LW_Inspect_Story_SilentNeighbour>
+  <LW_KnownVoices_StorySilentNeighbour>The next town fell silent.</LW_KnownVoices_StorySilentNeighbour>
   <LW_Silent_Label>{TOWN} has fallen silent</LW_Silent_Label>
-  <LW_Silent_Text>Nobody answers at {TOWN} of {FACTION}. More than half the town died of sickness. The rest left. A caravan can explore the empty town once.</LW_Silent_Text>
+  <LW_Silent_Text>Nobody answers at {TOWN} of {FACTION}. More than half the town died of sickness. The rest left. A caravan can explore the ruins once.</LW_Silent_Text>
   <LW_Ruin_FallSilent>It fell silent in {YEAR}. The dead still lie in the houses.</LW_Ruin_FallSilent>
-  <LW_Silent_Legend>In {YEAR}, {TOWN} of {FACTION} fell silent after a plague.</LW_Silent_Legend>
+  <LW_Ruin_Walkers>Something moves in the houses. You can leave at the edge of the map.</LW_Ruin_Walkers>
+  <LW_Silent_Swarm>They wear the clothes of {TOWN}.</LW_Silent_Swarm>
+  <LW_Silent_SwarmFall>What is left of the town may not stay there.</LW_Silent_SwarmFall>
+  <LW_Silent_Legend>In {YEAR}, {TOWN} of {FACTION} fell silent after an outbreak.</LW_Silent_Legend>
   <LW_Silent_Site>{0} fell silent in {2}. Its ruins lie {3} from {4}.</LW_Silent_Site>
-  <LW_Silent_Place>{TOWN} fell silent after a plague.</LW_Silent_Place>
+  <LW_Silent_Place>{TOWN} fell silent after an outbreak.</LW_Silent_Place>
   <LW_Silent_Defeat>{FACTION} lost its last town.</LW_Silent_Defeat>
-  <LW_FallCause_Silent>fell silent after a plague</LW_FallCause_Silent>
+  <LW_FallCause_Silent>fell silent after an outbreak</LW_FallCause_Silent>
   <LW_Silent_Survivors>{TOWN} fell silent. A group of {COUNT} set out for your colony.</LW_Silent_Survivors>
-  <LW_Silent_Kin>{CHILD_nameDef} lost a parent. {PARENT_nameFull} died of the sickness in {HOME}.</LW_Silent_Kin>
+  <LW_Silent_Kin>{CHILD_nameDef} lost a parent. {PARENT_nameFull} died when {HOME} fell silent.</LW_Silent_Kin>
   <LW_HomeNews_Silent>{PAWN_nameDef} learns that {PAWN_possessive} home town, {HOME}, has fallen silent.</LW_HomeNews_Silent>
+  <LW_Grey_Tab>Meals from your kitchen infected at least {N} here. They may turn in about {DAYS}.</LW_Grey_Tab>
+  <LW_Grey_Known>Meals you sent to {TOWN} were infected. You can warn the town.</LW_Grey_Known>
+  <LW_Grey_Warn>Warn {TOWN}</LW_Grey_Warn>
+  <LW_Grey_WarnText>{TOWN} will search for carriers now. Only half the carriers count, rounded up. The town can still fall. They will know the meals were yours. You could lose up to 10 goodwill.</LW_Grey_WarnText>
+  <LW_Grey_Need>You need a working comms console or a caravan at the town.</LW_Grey_Need>
+  <LW_Grey_Inspect>Gates shut after an outbreak from infected meals</LW_Grey_Inspect>
+  <LW_Grey_ShutTab>Outbreak from infected meals · Dead {DEAD}. Gates shut for another {DAYS}.</LW_Grey_ShutTab>
+  <LW_Grey_Label>Outbreak in {TOWN}</LW_Grey_Label>
+  <LW_Grey_Unknown>Something cut its way out of {N} in {TOWN}.</LW_Grey_Unknown>
+  <LW_Grey_Named>Metalhorrors cut their way out of {N} in {TOWN}.</LW_Grey_Named>
+  <LW_Grey_Held>The guards stopped the outbreak. The death toll was {DEAD}. The gates will stay shut for {DAYS}.</LW_Grey_Held>
+  <LW_Grey_Silent>The outbreak killed {DEAD}. The rest fled. A caravan can explore the ruins once.</LW_Grey_Silent>
+  <LW_Grey_Implanted>Implanted in {TOWN} before arriving</LW_Grey_Implanted>
+  <LW_Grey_Source>{FACTION} traced the outbreak to meals from {COLONY}.</LW_Grey_Source>
+  <LW_Grey_Knew>They say you knew.</LW_Grey_Knew>
+  <LW_Grey_Cost>Goodwill fell by {G}.</LW_Grey_Cost>
+  <LW_Grey_Withdraw>{TOWN} has withdrawn its request for food. It will take no food from you.</LW_Grey_Withdraw>
+  <LW_Grey_Ban>{TOWN} will neither take food from you nor sell you food for {DAYS}. You can still trade medicine.</LW_Grey_Ban>
+  <LW_Grey_BanIncoming>{TOWN} will take no food from you for {DAYS}. You can still buy food there and from its merchants.</LW_Grey_BanIncoming>
+  <LW_Grudge_Meals>Sent infected meals to {TOWN}</LW_Grudge_Meals>
+  <LW_HomeNews_GreyHeld>{PAWN_nameDef} heard that meals from your colony caused an outbreak back home in {HOME}.</LW_HomeNews_GreyHeld>
+  <LW_HomeNews_GreySilent>{PAWN_nameDef} learned that meals from your colony left {HOME} empty.</LW_HomeNews_GreySilent>
 </LanguageData>

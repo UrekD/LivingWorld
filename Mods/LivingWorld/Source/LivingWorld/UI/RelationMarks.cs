@@ -88,6 +88,22 @@ namespace LivingWorld
             private static void Postfix() => Draw();
         }
 
+        // A barred gate on the town icon, independent of the player's style for moving groups.
+        private static void DrawClosedGates(PlanetLayer layer)
+        {
+            foreach (var s in LivingWorldComponent.Instance.sickTowns)
+            {
+                var town = s.Settlement;
+                if (!Sickness.Shut(s) || !s.Active || !Invitations.TryTile(town.Tile, out var on) || on != layer
+                    || town.HiddenBehindTerrainNow()) continue;
+                Rect icon = ScreenRect(town, ExpandableWorldObjectsUtility.RawTransitionPct, GenWorldUI.CurUITileSize());
+                if (!TrySnap(new Rect(icon.xMax - 13f, icon.yMin - 3f, 16f, 16f), out Rect badge)) continue;
+                Widgets.DrawBoxSolid(badge, Color.black);
+                Widgets.DrawBoxSolid(badge.ContractedBy(1f), new Color(0.78f, 0.19f, 0.08f));
+                Widgets.DrawBoxSolid(new Rect(badge.x + 3f, badge.y + 6f, 10f, 4f), Color.white);
+            }
+        }
+
         private static void Draw()
         {
             if (!UnityData.IsInMainThread || Current.ProgramState != ProgramState.Playing) return;
@@ -95,6 +111,9 @@ namespace LivingWorld
             // once per frame and the perf counters count frames, not events.
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
             if (removal != LivingWorldMod.RemovalRevision) SyncRemoval();
+            if (Live && Sickness.Any && !HistoryReplayMap.Showing && DebugViewSettings.drawWorldObjects
+                && Scribe.mode == LoadSaveMode.Inactive && PlanetLayer.Selected is { Visible: true } selected && Find.WorldCamera != null)
+                DrawClosedGates(selected);
             RelationMarkStyle style = Style;
             if (style == RelationMarkStyle.Off || !Cells.TryGetValue(style, out var cells)) { Clear(); return; }
             if (!DebugViewSettings.drawWorldObjects || Scribe.mode != LoadSaveMode.Inactive) { Skipped++; return; }

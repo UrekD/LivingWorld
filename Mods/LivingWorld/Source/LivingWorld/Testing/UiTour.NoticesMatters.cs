@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -85,21 +86,29 @@ namespace LivingWorld.Testing
             var fixture = new NoticesChecks.MattersFixture();
             int target = Tuning.T.regionMattersMax + 5;
             var staged = new List<AidRequest>();
-            CommodityDef[] goods = Commodities.All.Where(c => c != Commodities.Of(ThingDefOf.MealSimple)).ToArray();
+            // Requests of one town for one good are one matter on the page, so every extra needs a pair of its own.
+            var pairs = new Queue<(Settlement town, CommodityDef good)>(
+                from good in Commodities.All
+                where good != Commodities.Of(ThingDefOf.MealSimple)
+                from life in comp.activeSettlements
+                where life.Active && life.Settlement.Spawned && life.Settlement.Faction != null && !life.Settlement.Faction.HostileTo(Faction.OfPlayer)
+                select (life.Settlement, good));
             bool held = false;
             try
             {
-                // Every extra differs in commodity, amount and deadline, so the shot shows distinct matters.
+                // Every extra differs in town or commodity, amount and deadline, so the shot shows distinct matters.
                 for (int round = 0; round < 3; round++)
                 {
                     int missing = target - LivingWorld.OpenMatters.BuildRegionUnits(now).Count;
                     if (missing <= 0) break;
                     for (int k = 0; k < missing; k++)
                     {
+                        if (!pairs.TryDequeue(out var pair))
+                            throw new InvalidOperationException($"No town and good left for the overflow fixture after {staged.Count} requests");
                         int n = staged.Count;
-                        var extra = new AidRequest { id = -2000 - round * 100 - k, settlementId = fixture.Town.ID,
-                            issuerFactionId = fixture.Town.Faction.loadID, settlementName = "Overflow cue fixture",
-                            commodity = goods[n % goods.Length], wanted = 120 + 45 * n, delivered = 0,
+                        var extra = new AidRequest { id = -2000 - round * 100 - k, settlementId = pair.town.ID,
+                            issuerFactionId = pair.town.Faction.loadID, settlementName = "Overflow cue fixture",
+                            commodity = pair.good, wanted = 120 + 45 * n, delivered = 0,
                             deadlineTicks = now + GenDate.TicksPerDay * (1 + n % 6) };
                         comp.aidRequests.Add(extra);
                         staged.Add(extra);

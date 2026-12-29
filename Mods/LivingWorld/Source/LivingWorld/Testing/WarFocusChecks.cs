@@ -429,7 +429,7 @@ internal static class WarFocusFeature
         WarFocus.ResetCacheForTests();
         var afterPrune = page.FocusLines(comp, quiet);
         Check(afterPrune.Any(l => l.text.Contains(deed)), "N9: the retained deed did not outlive the credit prune.");
-        Check(!afterPrune.Any(l => l.text.Contains("of this war on record")),
+        Check(!afterPrune.Any(l => l.text.Contains(" in this war.")),
             $"N9: a summary claims the pruned ledger: {string.Join(" | ", afterPrune.Select(l => l.text))}.");
     }
 
@@ -527,9 +527,11 @@ internal static class WarFocusFeature
     {
         WarFocus.ResetCacheForTests();
         var lines = new Page_Wars().FocusLines(comp, fx.Wars[0]);
-        Check(lines.Any(l => l.text.Contains("broke 2 sieges")), $"WF-R3: the credited relief is not shown beside the gap: {string.Join(" | ", lines.Select(l => l.text))}");
-        Check(lines.Any(l => l.text.Contains("counts 6 battles") && l.text.Contains("retains 5 settlement attacks")),
+        Check(lines.Any(l => l.text.Contains("credited for breaking 2 sieges")), $"WF-R3: the credited relief is not shown beside the gap: {string.Join(" | ", lines.Select(l => l.text))}");
+        Check(lines.Any(l => l.text.Contains("had 6 battles") && l.text.Contains("still tells of 5 settlement attacks")),
             $"WF-R3: the gap does not describe the two counters: {string.Join(" | ", lines.Select(l => l.text))}");
+        Check(lines.Count(l => l.text.EndsWith(": 2 recorded attacks.")) == 2 && lines.Any(l => l.text == "Ashen Ford, which is gone now: 2 recorded attacks."),
+            $"WF-R3: the towns attacked more than once are not told as records: {string.Join(" | ", lines.Select(l => l.text))}");
         Check(!lines.Any(l => l.text.Contains("does not show")),
             $"WF-R3: the panel claims what the record does not show: {string.Join(" | ", lines.Select(l => l.text))}");
     }
@@ -710,15 +712,15 @@ internal static class WarFocusFeature
         WarFocus.ResetCacheForTests();
         var mainLines = page.FocusLines(comp, fx.Wars[0]);
         Check(!mainLines.Any(l => l.text.StartsWith("Ended: ", StringComparison.Ordinal)), "WF6: an active war shows an ending.");
-        Check(!mainLines.Any(l => l.text.Contains("No end account survived")), "WF6: an active war claims a missing end account.");
-        Check(mainLines.Any(l => l.text.Contains("counts 6 battles") && l.text.Contains("retains 5 settlement attacks")),
+        Check(!mainLines.Any(l => l.text.Contains("no longer known")), "WF6: an active war claims a missing end account.");
+        Check(mainLines.Any(l => l.text.Contains("had 6 battles") && l.text.Contains("still tells of 5 settlement attacks")),
             $"WF6: the gap does not describe the two counters: {string.Join(" | ", mainLines.Select(l => l.text))}");
         WarFocus.ResetCacheForTests();
         var silentLines = page.FocusLines(comp, fx.Wars.First(x => x.id == WSilent));
-        Check(silentLines.Any(l => l.text.Contains("No end account survived")), "WF6: the silent ended war does not say so.");
+        Check(silentLines.Any(l => l.text.Contains("no longer known")), "WF6: the silent ended war does not say so.");
         WarFocus.ResetCacheForTests();
         var quietLines = page.FocusLines(comp, fx.Wars.First(x => x.id == WQuiet));
-        Check(!quietLines.Any(l => l.text.Contains("counts") && l.text.Contains("retains")), "WF6: a reconciled war prints a gap.");
+        Check(!quietLines.Any(l => l.text.Contains("still tells of")), "WF6: a reconciled war prints a gap.");
     }
 
     // ---- Reading the focus moves no clock and returns the same records on a warm read ----

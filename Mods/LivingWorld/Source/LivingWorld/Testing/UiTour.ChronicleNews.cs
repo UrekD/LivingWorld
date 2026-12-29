@@ -60,14 +60,14 @@ namespace LivingWorld.Testing
                 counts.Add(chipCount);
                 lists.Add(shown.Select(e => e.id).ToList());
             }
-            if (!(counts[0] >= counts[1] && counts[1] >= counts[2]))
-                throw new InvalidOperationException($"Chip counts are not nested: {string.Join(", ", counts)}");
-            if (!lists[1].All(lists[0].Contains) || !lists[2].All(lists[1].Contains))
+            // Quiet player records need not be notable. Both chips filter Everything independently.
+            if (counts[1] > counts[0] || counts[2] > counts[0])
+                throw new InvalidOperationException($"Filtered counts exceed Everything: {string.Join(", ", counts)}");
+            if (!lists[1].All(lists[0].Contains) || !lists[2].All(lists[0].Contains))
                 throw new InvalidOperationException("A chip's list holds an entry the wider filter does not");
-            if (counts[0] == counts[2])
+            if (counts[0] == counts[1] && counts[0] == counts[2])
                 Log.Message($"[LivingWorld:ui] news chips: this world has no minor events; all three lists coincide ({counts[0]} entries)");
-            else if (lists[0].SequenceEqual(lists[1]) || lists[1].SequenceEqual(lists[2]))
-                throw new InvalidOperationException("Two chips with different counts show the same list");
+
             // End on the widest filter: the shot then shows the full feed under the chips, matching the before pair.
             string allWord = "LW_NewsChip_All".Translate().Resolve();
             spy.Render(() => page.Draw(body));

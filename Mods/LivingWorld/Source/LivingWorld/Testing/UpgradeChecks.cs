@@ -282,6 +282,8 @@ internal static partial class UpgradeChecks
         // Keys not in the file are this build's defaults, whatever they are (new keys such as worldTraffic, npcVisitors
         // included). The overlay and the presentation keys the game keeps in step are left out.
         LivingWorldSettings fresh = new();
+        // Fresh installs opt in. An older settings file with the switch omitted means off.
+        if (settingsXml != null) fresh.frontierExpeditions = false;
         var skip = new HashSet<string> { nameof(LivingWorldSettings.showBorders), nameof(LivingWorldSettings.overlayModeRaw), nameof(LivingWorldSettings.overlayCommodity), nameof(LivingWorldSettings.historyTimeLapseRaw) };
         int defaults = 0;
         foreach (FieldInfo f in typeof(LivingWorldSettings).GetFields(BindingFlags.Public | BindingFlags.Instance))

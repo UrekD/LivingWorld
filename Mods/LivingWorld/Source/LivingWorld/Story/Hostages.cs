@@ -45,6 +45,9 @@ namespace LivingWorld
             return HostageKind.None;
         }
 
+        /// <summary>The setting is on and the prisoner is of a kind that can count.</summary>
+        internal static bool IsHostage(PrisonerRecord r) => Active && Counts(r.lw_kind);
+
         private static bool Counts(HostageKind k) => k >= HostageKind.Warlord;
 
         /// <summary>Alive, the colony's prisoner, and somewhere: on a map, in a caravan or in a pod (not
@@ -256,6 +259,14 @@ namespace LivingWorld
             LivingWorldTuningDef t = Tuning.T;
             if (!Revenge.Allowed || r.lw_since < 0 || r.lw_rescues >= t.hostageRescueMax) return -1;
             return r.lw_since + t.hostageRescueDays * GenDate.TicksPerDay * (r.lw_rescues + 1);
+        }
+
+        /// <summary>The first tick at which that band can arrive: once it is due, its raid is still <see cref="Revenge.MinDelayDays"/> days away or
+        /// more; -1: none.</summary>
+        internal static int EarliestRescueTick(PrisonerRecord r)
+        {
+            int due = NextRescueTick(r);
+            return due < 0 ? -1 : Mathf.Max(due, Find.TickManager.TicksGame) + Revenge.MinDelayDays * GenDate.TicksPerDay;
         }
 
         /// <summary>A rescue of this hostage waits (not yet queued) or is queued with the storyteller.</summary>

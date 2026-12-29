@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.Text;
+using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -40,11 +40,20 @@ namespace LivingWorld
         public int famineDays;
         /// <summary>Share of food needs that went unmet yesterday (0..1).</summary>
         public float hunger;
+        internal int grey, greySince, foodBanUntil;
+        internal bool foodBanAllowsPurchases; // Absent in older saves, where both directions were banned.
+        internal long greyUntil;
+        internal int greyDead, gateSince = int.MaxValue;
+        internal bool greyKnown;
+        internal bool greyNotified;
+        internal int greyRevealed;
+        internal List<int> greySigns;
         internal SickKind sickKind;
         internal int sickSince;
         internal float sickToll, sickDead, sickShare, sickPopulation;
         internal SickNotice sickTold;
-        internal float sickAid, sickSaved;
+        internal float sickAid, sickSaved, sickCare;
+        internal int patientsSent, lastPatient;
         internal int waitingOwner = -1;
         internal float waitingStrength, waitingSilver, waitingTrade;
         public bool famineAnnounced;
@@ -285,14 +294,61 @@ namespace LivingWorld
             return copy;
         }
 
+        /// <summary>Rows of ours the inspect pane shows without scrolling, beside the game's own, and the letters one of them holds.</summary>
+        private const int InspectRows = 5, InspectRowLetters = 58;
+
         public override string CompInspectStringExtra()
         {
             if (!Active) return null;
-            var sb = new StringBuilder();
-            sb.Append("LW_Inspect_Settlement".Translate(Tier.LabelCap, Mathf.RoundToInt(population), ProsperityLabel(prosperity)));
-            if (specialty != null) sb.Append(" · ").Append(specialty.specialtyLabel ?? specialty.label);
-            if (Sickness.Shut(this)) sb.Append("\n").Append("LW_Sick_Inspect".Translate());
-            if (Pollution.InspectLine(this) is string pollutionLine) sb.Append("\n").Append(pollutionLine);
+            var lines = InspectLines();
+            return string.Join("\n", lines.Take(InPane(lines)).Select(l => l.text));
+        }
+
+        /// <summary>What the inspect pane had no room for and the settlement tab does not tell elsewhere.</summary>
+        internal List<string> InspectOverflow()
+        {
+            var lines = InspectLines();
+            return lines.Skip(InPane(lines)).Where(l => !l.onTab).Select(l => l.text).ToList();
+        }
+
+        /// <summary>How many of the lines fit in the pane: in their order, up to the first that does not, since what matters most stands first.</summary>
+        private int InPane(List<(string text, bool onTab)> lines)
+        {
+            // The game adds a row under ours for a seat that trades with the titled only, and for a day after a caravan left its map.
+            int left = InspectRows - (Settlement.TraderKind?.TitleRequiredToTrade != null ? 1 : 0) - (Settlement.EnterCooldownBlocksEntering() ? 1 : 0), fit = 0;
+            while (fit < lines.Count && (left -= 1 + lines[fit].text.StripTags().Length / InspectRowLetters) >= 0) fit++;
+            return Mathf.Max(1, fit);
+        }
+
+        /// <summary>
+        /// Everything the inspect text can tell, a row each: what is going on in the town first, then what it is like. onTab: the
+        /// settlement tab has it in a place of its own.
+        /// </summary>
+        internal List<(string text, bool onTab)> InspectLines()
+        {
+            var lines = new List<(string, bool)>();
+            void Add(string line, bool onTab = false)
+            {
+                if (line == null) return;
+                foreach (string row in line.Split('\n')) lines.Add((row, onTab));
+            }
+
+            string kind = specialty == null ? "" : " · " + (specialty.specialtyLabel ?? specialty.label);
+            Add("LW_Inspect_Settlement".Translate(Tier.LabelCap, Mathf.RoundToInt(population), ProsperityLabel(prosperity)) + kind, onTab: true);
+            if (Sickness.Shut(this)) Add((Sickness.Outbreak(this) ? "LW_Grey_Inspect" : "LW_Sick_Inspect").Translate(), onTab: true);
+            else if (Sickness.Sick(this)) Add("LW_Sick_InspectOpen".Translate(), onTab: true);
+            Add(Taken.TownLine(this));
+            Add(Sieges.TownLine(this), onTab: true);
+            if (famineDays > 0) Add(CountLabel.Of("LW_Inspect_Famine", famineDays));
+            if (unrest >= 0.3f) Add("LW_Inspect_Restless".Translate(unrest.ToStringPercent()), onTab: true);
+            if (Occupied && LivingWorldComponent.Instance.FactionById(originalFactionId) is Faction orig)
+                Add("LW_Inspect_Occupied".Translate(orig.Name));
+            Add(Tributaries.InspectLine(Settlement), onTab: Tributaries.HeldFor(Settlement) != null);
+            Add(WarDead.TownLine(this));
+            Add(Survivors.TownLine(this));
+            Add(FriendsInside.InspectLine(this));
+            Add(Commissions.TownLine(this));
+            Add(PurchaseOrders.TownLine(this));
             CommodityDef shortest = null;
             float worst = 1.3f;
             foreach (CommodityDef c in Commodities.All)
@@ -304,35 +360,24 @@ namespace LivingWorld
                     shortest = c;
                 }
             }
-            if (Occupied && LivingWorldComponent.Instance.FactionById(originalFactionId) is Faction orig)
-                sb.Append("\n").Append("LW_Inspect_Occupied".Translate(orig.Name));
-            if (Tributaries.InspectLine(Settlement) is string held) sb.Append("\n").Append(held);
-            int territory = Territory.TileCount(parent);
-            if (territory > 0) sb.Append("\n").Append(CountLabel.Of("LW_Inspect_Territory", territory));
-            if (Roads.InspectLine(Settlement) is string road) sb.Append("\n").Append(road);
-            if (Faiths.InspectLine(this) is string faith) sb.Append("\n").Append(faith);
-            if (Peoples.InspectLine(this) is string people) sb.Append("\n").Append(people);
-            if (famineDays > 0) sb.Append("\n").Append(CountLabel.Of("LW_Inspect_Famine", famineDays));
+            AidRequest aid = AidRequests.ActiveFor(parent.ID);
+            if (aid != null) Add("LW_Inspect_Aid".Translate(aid.commodity.label, Mathf.RoundToInt(aid.wanted - aid.delivered), (aid.deadlineTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()), onTab: true);
+            else if (shortest != null) Add("LW_Inspect_ShortOf".Translate(shortest.label, worst.ToStringByStyle(ToStringStyle.FloatTwo)), onTab: true);
+            if (FairOn) Add("LW_Inspect_Fair".Translate((fairUntilTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
+            Add(TownMaps.DefendersLine(this));
             if (Scar() >= ScarVisible)
             {
                 int scarDays = FactionState.SinceDays(SimClock.Now, sackedTicks);
-                sb.Append("\n").Append(scarDays == 0 ? "LW_Inspect_Scarred_Today".Translate().Resolve() : CountLabel.Of("LW_Inspect_Scarred", scarDays));
+                Add(scarDays == 0 ? "LW_Inspect_Scarred_Today".Translate().Resolve() : CountLabel.Of("LW_Inspect_Scarred", scarDays));
             }
-            if (TownMaps.DefendersLine(this) is string defenders) sb.Append("\n").Append(defenders);
-            if (FriendsInside.InspectLine(this) is string friends) sb.Append("\n").Append(friends);
-            if (Sieges.TownLine(this) is string siege) sb.Append("\n").Append(siege);
-            if (unrest >= 0.3f) sb.Append("\n").Append("LW_Inspect_Restless".Translate(unrest.ToStringPercent()));
-            if (FairOn) sb.Append("\n").Append("LW_Inspect_Fair".Translate((fairUntilTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
-            AidRequest aid = AidRequests.ActiveFor(parent.ID);
-            if (aid != null) sb.Append("\n").Append("LW_Inspect_Aid".Translate(aid.commodity.label, Mathf.RoundToInt(aid.wanted - aid.delivered), (aid.deadlineTicks - Find.TickManager.TicksGame).ToStringTicksToPeriod()));
-            else if (shortest != null) sb.Append("\n").Append("LW_Inspect_ShortOf".Translate(shortest.label, worst.ToStringByStyle(ToStringStyle.FloatTwo)));
-            if (Commissions.TownLine(this) is string order) sb.Append("\n").Append(order);
-            if (PurchaseOrders.TownLine(this) is string purchase) sb.Append("\n").Append(purchase);
-            if (WarDead.TownLine(this) is string dead) sb.Append("\n").Append(dead);
-            if (Taken.TownLine(this) is string taken) sb.Append("\n").Append(taken);
-            if (Survivors.TownLine(this) is string survivors) sb.Append("\n").Append(survivors);
-            if (Prefs.DevMode) sb.Append($"\n[dev] garrison {garrison:F0} unrest {unrest:P0} trade {recentTrade:F0}");
-            return sb.ToString();
+            Add(Pollution.InspectLine(this), onTab: true);
+            Add(Roads.InspectLine(Settlement), onTab: true);
+            Add(Faiths.InspectLine(this), onTab: true);
+            Add(Peoples.InspectLine(this), onTab: true);
+            int territory = Territory.TileCount(parent);
+            if (territory > 0) Add(CountLabel.Of("LW_Inspect_Territory", territory), onTab: true);
+            if (Prefs.DevMode) Add($"[dev] garrison {garrison:F0} unrest {unrest:P0} trade {recentTrade:F0}");
+            return lines;
         }
 
         public override IEnumerable<Gizmo> GetGizmos()
@@ -391,8 +436,26 @@ namespace LivingWorld
             Scribe_Values.Look(ref foundedTicks, "lw_founded", -1);
             Scribe_Values.Look(ref famineDays, "lw_famineDays");
             Scribe_Values.Look(ref hunger, "lw_hunger");
-            if (Scribe.mode != LoadSaveMode.Saving || Sickness.Sick(this))
+            if (Scribe.mode != LoadSaveMode.Saving || grey > 0 && TaintedFood.On)
             {
+                Scribe_Values.Look(ref grey, "lw_grey");
+                Scribe_Values.Look(ref greySince, "lw_greySince");
+                Scribe_Values.Look(ref greyKnown, "lw_greyKnown");
+                Scribe_Values.Look(ref greyNotified, "lw_greyNotified");
+                Scribe_Values.Look(ref greyRevealed, "lw_greyRevealed");
+                if (Scribe.mode != LoadSaveMode.Saving || greySigns is { Count: > 0 })
+                    Scribe_Collections.Look(ref greySigns, "lw_greySigns", LookMode.Value);
+            }
+            if (Scribe.mode != LoadSaveMode.Saving || GreyOutbreak.Banned(this))
+            {
+                Scribe_Values.Look(ref foodBanUntil, "lw_foodBanUntil");
+                Scribe_Values.Look(ref foodBanAllowsPurchases, "lw_foodBanAllowsPurchases", false);
+            }
+            if (Scribe.mode != LoadSaveMode.Saving || Sickness.Sick(this) || Sickness.Outbreak(this))
+            {
+                Scribe_Values.Look(ref greyUntil, "lw_greyUntil");
+                Scribe_Values.Look(ref greyDead, "lw_greyDead");
+                Scribe_Values.Look(ref gateSince, "lw_gateSince", int.MaxValue);
                 Scribe_Values.Look(ref sickKind, "lw_sickKind");
                 Scribe_Values.Look(ref sickSince, "lw_sickSince");
                 Scribe_Values.Look(ref sickToll, "lw_sickToll");
@@ -402,6 +465,20 @@ namespace LivingWorld
                 Scribe_Values.Look(ref sickTold, "lw_sickTold");
                 Scribe_Values.Look(ref sickSaved, "lw_sickSaved");
                 Scribe_Values.Look(ref sickAid, "lw_sickAid");
+                Scribe_Values.Look(ref sickCare, "lw_sickCare");
+                Scribe_Values.Look(ref patientsSent, "lw_patientsSent");
+                Scribe_Values.Look(ref lastPatient, "lw_lastPatient");
+                if (Scribe.mode == LoadSaveMode.PostLoadInit && sickKind == SickKind.GreyFlesh)
+                {
+                    // The first release candidate used the plague fields for a meal closure.
+                    gateSince = sickSince;
+                    greyUntil = sickSince + (long)Tuning.T.greyShutDays * GenDate.TicksPerDay;
+                    greyDead = Mathf.RoundToInt(sickDead);
+                    sickKind = SickKind.None;
+                    sickSince = 0;
+                    sickDead = 0f;
+                    sickTold = SickNotice.None;
+                }
             }
             Scribe_Values.Look(ref waitingOwner, "lw_waitingOwner", -1);
             Scribe_Values.Look(ref waitingStrength, "lw_waitingStrength");

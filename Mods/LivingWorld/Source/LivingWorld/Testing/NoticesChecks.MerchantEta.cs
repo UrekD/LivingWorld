@@ -105,6 +105,8 @@ namespace LivingWorld.Testing
                 }
                 using (OrderAt(merchants, expired: true))
                     CheckLaunch(IncidentDefOf.TraderCaravanArrival, merchants, threshold + 1, requested: false, count: 0);
+                CheckDrawnKind();
+                CheckKnownFor();
                 CheckLaunch(IncidentDefOf.VisitorGroup, visitors, threshold - 1, requested: false, count: 0);
                 CheckLaunch(IncidentDefOf.VisitorGroup, visitors, threshold + 1, requested: false, count: 0);
                 Expect(log.RenownScore() == renown, $"groups on the road changed the colony's renown {renown} -> {log.RenownScore()}");
@@ -121,6 +123,52 @@ namespace LivingWorld.Testing
                 (settings.purchaseOrders, settings.figures, settings.simulateEconomy) = parts;
                 (settings.merchantMaxHours, Tuning.T.traderRequestReach, RequestedTraders.TestLaunchFails,
                     RequestedTraders.StatLaunched, Bridge.StatMerchants, Bridge.StatVisitors) = old;
+            }
+
+            // The storyteller's way: the game draws the kind before the group sets out, so the texts can name it.
+            void CheckDrawnKind()
+            {
+                var parms = new IncidentParms { target = map, faction = merchants.Faction, points = 300f };
+                int entries = log.Count;
+                bool ran = IncidentDefOf.TraderCaravanArrival.Worker.TryExecute(parms);
+                WorldParty party = WorldParty.All.SingleOrDefault(p => p.deferredParms == parms);
+                Expect(ran && party != null, "the trader incident sent no group");
+                if (party == null) return;
+                TraderKindDef kind = parms.traderKind;
+                Expect(kind != null && merchants.Faction.def.caravanTraderKinds.Contains(kind) && party.TraderKind == kind, $"the group set out as {kind?.defName ?? "no kind"}, on the road it trades as {party.TraderKind?.defName}");
+                Expect(kind != null && log.Count == entries + 1 && log.entries[entries].text.Contains($"Kind of trader: {kind.label}.", StringComparison.OrdinalIgnoreCase), "the Chronicle does not name the drawn kind: " + log.entries.Skip(entries).FirstOrDefault()?.text);
+                Log.Message($"[LivingWorld:test] merchant ETA: drawn {kind?.defName}, {log.entries.Skip(entries).FirstOrDefault()?.text}");
+                party.Disband();
+            }
+
+            // What a kind is said to bring is what its stock can hold, and each of the game's own caravan kinds has its line.
+            void CheckKnownFor()
+            {
+                var brings = new Dictionary<string, (string[] goods, bool slaves, bool animals)>
+                {
+                    ["Caravan_Outlander_BulkGoods"] = (new[] { "ComponentIndustrial", "Steel", "RawPotatoes" }, false, false),
+                    ["Caravan_Outlander_CombatSupplier"] = (new[] { "Gun_BoltActionRifle", "Apparel_FlakVest", "MedicineIndustrial" }, false, false),
+                    ["Caravan_Outlander_PirateMerchant"] = (new[] { "GoJuice" }, true, true),
+                    ["Caravan_Outlander_Exotic"] = (new[] { "Plasteel", "Gold", "BionicArm" }, false, false),
+                    ["Caravan_Neolithic_BulkGoods"] = (new[] { "WoodLog", "Cloth", "RawPotatoes" }, false, false),
+                    ["Caravan_Neolithic_WarMerchant"] = (new[] { "MeleeWeapon_Spear", "MedicineHerbal" }, false, true),
+                    ["Caravan_Neolithic_Slaver"] = (new[] { "Pemmican", "MedicineHerbal" }, true, false),
+                    ["Caravan_Neolithic_ShamanMerchant"] = (new[] { "PsychicSoothePulser", "Plasteel", "Gold" }, false, false),
+                    ["Empire_Caravan_TraderGeneral"] = (new[] { "ComponentIndustrial", "Steel", "MedicineUltratech" }, false, false),
+                    ["Empire_Caravan_TributeCollector"] = (new string[0], false, false),
+                };
+                foreach (TraderKindDef kind in DefDatabase<FactionDef>.AllDefs.Where(f => f.modContentPack?.IsOfficialMod == true).SelectMany(f => f.caravanTraderKinds ?? new List<TraderKindDef>()).Distinct())
+                {
+                    if (!brings.TryGetValue(kind.defName, out var said) || !(TraderKinds.KnownKey + kind.defName).TryTranslate(out _))
+                    {
+                        Expect(false, $"no text says what {kind.defName} brings");
+                        continue;
+                    }
+                    foreach (string good in said.goods)
+                        Expect(DefDatabase<ThingDef>.GetNamedSilentFail(good) is ThingDef d && TradePlanner.WillSell(kind, d), $"{kind.defName} does not sell {good}");
+                    Expect(!said.slaves || kind.stockGenerators.Any(g => g is StockGenerator_Slaves), kind.defName + " sells no slaves");
+                    Expect(!said.animals || kind.stockGenerators.Any(g => g is StockGenerator_Animals), kind.defName + " sells no animals");
+                }
             }
 
             void CheckLaunch(IncidentDef def, Settlement town, int eta, bool requested, int count)
@@ -162,6 +210,13 @@ namespace LivingWorld.Testing
                     string arrival = GenDate.DateFullStringWithHourAt((long)GenTicks.TicksAbs + eta, Find.WorldGrid.LongLatOf(map.Tile));
                     Expect(written && log.entries[entries].text.Contains(arrival), label + " lacks the local arrival date and hour");
                 }
+                if (def == IncidentDefOf.TraderCaravanArrival)
+                {
+                    string kind = $"Kind of trader: {parms.traderKind?.label ?? "not known yet"}.";
+                    Expect(receipts.Select(m => m.text).Concat(log.entries.Skip(entries).Select(e => e.text)).All(t => t.Contains(kind, StringComparison.OrdinalIgnoreCase)), $"{label} does not say '{kind}'");
+                    Expect(party.GetInspectString().Contains(kind.TrimEnd('.'), StringComparison.OrdinalIgnoreCase) || !party.PublicGoal, $"{label} the inspect pane does not say '{kind}': {party.GetInspectString()}");
+                }
+                else Expect(!log.entries.Skip(entries).Any(e => e.text.Contains("Kind of trader")), label + " calls visitors traders");
                 Expect(receipts.All(m => m.text.Contains(eta.ToStringTicksToPeriod())), label + " notice did not use the party ETA");
                 Log.Message($"[LivingWorld:test] {label} receipts={receipts.Length} {string.Join(" | ", receipts.Select(m => m.text))}");
                 party.Disband();

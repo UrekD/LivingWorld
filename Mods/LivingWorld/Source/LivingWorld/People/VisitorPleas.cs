@@ -61,6 +61,7 @@ namespace LivingWorld
         /// <summary>Tests: every eligible group asks.</summary>
         public static bool TestAlways;
 
+        /// <summary>The colony's meals, the cheapest first: visitors pay for the cheapest kind, and those are what they take.</summary>
         internal static List<Thing> ColonyMeals(Map map)
         {
             var list = new List<Thing>();
@@ -68,7 +69,7 @@ namespace LivingWorld
                 // Proper meals only (pemmican counts as a "meal" by preference but is a sliver of one).
                 if (t.def.ingestible != null && t.def.ingestible.IsMeal && t.GetStatValue(StatDefOf.Nutrition) >= 0.5f && t.Spawned && !t.IsForbidden(Faction.OfPlayer) && !t.Position.Fogged(map))
                     list.Add(t);
-            return list;
+            return list.OrderBy(t => t.def.BaseMarketValue).ToList();
         }
 
         private static void Send(PleaKind kind, Lord lord, IncidentContext ctx, Pawn asker, int silver)

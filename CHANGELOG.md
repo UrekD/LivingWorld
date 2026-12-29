@@ -3,16 +3,122 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
+## [0.19.0] - 2026-12-29
+
+### Neighbours come first
+- With any storyteller, visitors and trade caravans are usually more likely to come from a faction with a friendly
+  town in reach. A trade pact and a good name in that town improve the odds. Two near neighbours compete with each other.
+- This needs **Parties on the world map**. With Hospitality, its guests are still chosen by that mod.
+- Distant factions still come. Each faction keeps between half and one and a half times its old chance.
+  When no neighbour qualifies, the choice stays the same.
+- The storyteller keeps its usual schedule. Requested traders, invitations and deals with a particular town
+  keep their agreed origins.
+
+### Repairs
+- A kidnapped colonist whom another mod brings home is free. The ransom letter closes and nobody can be paid for them again,
+  and they no longer change sides while they stand in your colony. Saves in which this already happened are put right on loading.
+- Preparing a save for playing on without the mod waits for every kidnapped colonist who is on the way home, and names them.
+  Without the mod the game would still count them as kidnapped.
+  After 3 days it goes on without them. Whoever is seen on the way by then no longer counts as kidnapped; the others are named.
+- An error in one part of the world simulation no longer stops the parts after it or the days to come. The log names the
+  part once, and it is tried again at its next turn. **Write a report** counts how often each part failed
+  since you started or loaded the game.
+- A world saved with 0.5.2 or earlier keeps **Frontier expeditions** on if you had switched it on, also when none had set out yet.
+  The default of a fresh installation does not switch it on there.
+- Traders you hired to take a body home no longer give up when it got lighter after you booked them.
+- A town's inspect pane calls the × number local scarcity, as its **Town** tab does, and so does the glossary. The number is not the price.
+- The inspect pane of a town your caravan has just left fits without scrolling, and long buttons are no longer cut when the
+  world map has no room for another party.
+- When a hostage's home town is gone or has changed hands, the ransom offer comes from the nearest town their people have left.
+- A ruler who gives up a goal no longer takes up the same one at once.
+- The replay after a world's history gives you time to read: each text stays at least 4 seconds, longer texts longer.
+  You can pause it, go back and forward and jump to the end, also with the arrow keys and the space bar.
+  Full shows each recorded event on its own as long as the replay fits into five minutes, about 60 events.
+  With more, a step covers several and names the weightiest.
+- The world news speaks of radio chatter only while your colony has a comms console with power.
+- Merchants on their way to you or waiting outside say what kind of trader they are: in the message or News entry when they
+  set out, in the letter when they have to wait, and in their inspect pane. The letter also says what such a trader usually brings.
+- When a raid comes on foot without marching from a town, its letter says that nobody saw it coming, and why if the reason is known.
+  The log names the reason for every raid that did not march, also for raids other mods stage themselves.
+- The News entry of a new prisoner speaks of a ransom only when their people have a town to ask from and the silver to pay.
+- A peace that costs tribute says who paid it.
+- What a raid cost the town that sent it is always said in the same words.
+- The Chronicle no longer writes "1 warriors" for a raid by a single raider.
+- The terms of an order a town offers you say "Due" once.
+- The letter of merchants or visitors who wait outside names their people. When the group in their way can be asked to leave, it says how:
+  a trade caravan through its trader, guests of Hospitality on their Guest tab.
+- The buttons of the history replay fit their labels in every language.
+- One town or people with broken data, say from another mod, no longer ends the generated history. It is left out for that day;
+  the log and **Write a report** name it with its mod.
+- The ransom letter keeps its town: who asked also pays and takes the prisoner in, even if a nearer town could ask by now.
+  If that town shuts its gates against sickness before you answer, the next open one takes over and the letter names it.
+- Periods such as "3 days" are coloured once in our texts, no longer twice over.
+
+## [0.18.0]
+
+With Ideology, people you convert and send home win some of their town over to your ideoligion.
+Saves from 0.17 load as they are.
+
+### Your ideoligion spreads
+- It starts with someone you converted who goes home: a prisoner you release or ransom, a visitor, a guest heir or a patient.
+  A colonist who goes to live in a town brings it too. Someone who breaks out does not.
+- Each of them wins over about 8 people in 15 days. A known person counts double, an heir three times and a ruler four times.
+  A village turns sooner than a city, by 1% of its people a day at most. The same person never counts twice.
+- The town's tab shows the share of your ideoligion, who brought it and who still preaches it. You get a message when a tenth
+  of the town follows it and when it becomes the largest faith there.
+- If your colony changes its ideoligion, people who went home with the old one go on preaching that one.
+- Rulers of another faith may forbid yours for a year once 15% to 30% of the town follows it. That silences whoever preaches
+  there and costs 4 goodwill. Nobody is sent back to you. Rulers who share your faith are glad of each person who brings it (2 goodwill).
+  One faction's answers move goodwill by at most 12 in a year.
+- Taking a town ends any ban on your faith. Its rulers cannot forbid it while you hold the town.
+- Only towns change. A faction does not take up your ideoligion because of it, and a town won over does not change relations
+  by itself. Only the rulers' answers do.
+- **Your ideoligion spreads** is on by default and needs **Faiths spread between towns**.
+
+## [0.17.0]
+
+With Anomaly, meals from your kitchen can bring an outbreak to another town.
+A save from 0.16 starts with no infected meals counted against you.
+
+### Far settling
+- New worlds send scouts and settler columns to found towns 30 to 80 tiles from home. You see them on the map,
+  and the Chronicle tells of distant towns and lost columns.
+- After an update **Frontier expeditions** is off in a running save, unless you had it on. Turn it on in the mod settings
+  inside your loaded game. In a game the setting changes that world only.
+- At the main menu it sets the default for new worlds. Settings from an older version may leave it off.
+
+### Anomaly in towns
+- Meals you sell or give in the trade window can carry an infection. The trade window gives no warning.
+  Towns use up the meals you hand over, clean or infected. You cannot buy them back.
+- The parasite must come out before you can warn the town from a comms console or a caravan there.
+  Only half the carriers count, rounded up. You lose at most 10 goodwill. The town can still fall.
+- After 30 days, a town that received enough infected meals can fall silent even if you had no idea.
+  Capitals, last towns, towns with a map and towns protected by a quest survive, and so do all towns with
+  "Conquest and razing" off.
+  A town that fights off the outbreak shuts its gates for ten days. Without a warning, the town and
+  its merchants take no food from you for 60 days. You can still buy food unless you knew about
+  the infection when you traded.
+- A red sign with a white bar marks shut gates on the world map. Select the town to see what happened.
+- Travellers can bring the infection back. If the town falls silent after eating your meals,
+  a group of three or more survivors can also include a carrier.
+- With major threats on, the dead can walk in the ruins of a town lost to plague or infected meals, for the
+  first five years. They may reach your colony once, three to eight days after the fall. The range is
+  8 tiles, or 15 if your meals caused the fall.
+- **Anomaly in towns** starts on with Anomaly and needs **Sickness in towns**. Turning it off clears
+  the risk in towns and cancels pending swarms. Ordinary plague continues.
+
 ## [0.16.0]
 
 Living World 0.16 lets a sick town shut its gates, recover with your help or fall silent.
 Saves from 0.15 load as they are.
 
 ### Sickness in towns
-- Plague now lasts 18 days. A town short of food or medicine loses more people. Its tab shows how many are still at risk.
+- Plague usually lasts 18 days. A town short of food or medicine loses more people. Its tab shows how many are still at risk.
 - After three days the gates shut. You can still sell or give food and medicine. Visitors remember the lives you saved.
-- Travellers can bring plague to the next town or to your door. You can turn them away.
-- If more than half the town dies, the rest leave. People you know may come to you. You can explore the empty town once.
+- Travellers can bring plague to the next town or to your door. You can turn them away. By default, only colonists who meet a sick traveller can catch plague from the group.
+- If deaths would pass half the starting population, the outbreak ends early. With "Conquest and razing" on,
+  the survivors leave and people you know may come to you. You can explore the ruins once.
+  Capitals, last towns, towns with a map and towns protected by a quest always survive.
 
 ### Repairs
 - Towns use up the drug doses they count, even with dynamic prices off. You cannot buy those doses back.
@@ -26,17 +132,44 @@ Saves from 0.15 load as they are.
 - Only the band sent for a hostage can trigger their escape attempt. The warning gives the odds.
 - Two factions can no longer send reprisals to the same home at once. The second waits for the usual eight-day gap.
 - With sickness in towns on, plague is twice as likely to start nearby after landing.
-- When your scenario disables plague, travellers can enter without bringing it to your colony.
+- When your scenario disables plague, Living World lets travellers in without giving them plague.
 - Once a faction offers its highest ransom for a hostage, it waits 30 days before asking again.
 - Bandits ask no toll for the first 15 days of a game.
 - A caravan needs passes for at least half your people to get through a bandit camp after a merge.
 - Cancelling a gift by drop pod or caravan no longer frees a prisoner you meant to send home.
 - Changing languages no longer makes a war you called, an ally's war or a war to win back a town end after thirty quiet days.
+- Towns with shut gates no longer take deliveries of ordered goods other than food and medicine, and no band can be hired against them.
+- Mourners wait for a sick town to open its gates before they set out or go home.
+- An order accepts the same goods at a town gate as at your colony.
+  They must be allowed, fresh, of normal quality or better and at 90% health or more. The cheapest go first.
+- Buying one grade of a good and selling another in one deal now changes the town's stock by the difference.
+- A town only counts goods that really changed hands in a deal.
+- When a town asks for help, what you buy there counts against what you deliver. Towns no longer ask for livestock.
+- Selling the same animal to a town more than once during a fair improves relations only once.
+- Towns use the goods you sell even when you sell a loaded pack animal or a visiting trader takes the goods in person.
+- Merchants you asked for head straight home after the visit.
+- With a gravship landed, envoys, hired bands and wards use your settlement as their home.
+- A caravan needs an adult colonist of sound mind to attack a camp.
+- Trade suggestions leave out drugs a town has banned and keep the legal ones.
+- Open matters shows how much of an ordered good you have right now.
 - Generating a world's history no longer hides pawns from other mods that reuse the same list.
 - Long world histories use less memory for the map replay while showing the same towns and borders.
 - An error in another mod during world creation no longer triggers false warnings that Living World had to repair itself.
+- If you promise a ruler to destroy a town and the time runs out, you lose the goodwill the promise gave you.
+- The letter of a raid now says when it comes because you did not pay a tribute.
+- A tribute demand that is withdrawn now says so.
+- If plague shuts a town's gates while your colonist is there, the notice says so. The Region page counts the wait.
+- If the merchant who ordered goods from you dies, is captured or joins you, a message says the order is off.
+- Nobody comes for ordered goods, and no neighbours visit, from a town whose gates are shut by plague.
+- The letter about a hostage and the list of open matters name the earliest day a rescue can come. They were at least five days too early.
+- In the first 15 days, a bandit camp says that it does not take tolls yet, and for how many days.
 
 ### Other mods
+- With Hospital, nearby towns can send plague patients even after the gates shut. Your doctors can catch plague. Patients who go home cured reduce the toll, and visitors may thank you.
+- Hospital patients and peaceful visitors leave one another alone, even after dismissal. Visitors no longer wait outside because of a patient.
+- With Contagion, you still decide whether to let travellers from a sick town in. Contagion handles the spread of plague. Living World skips its checks at 12 and 24 hours.
+- With Contact Tracing, travellers and hospital patients can bring plague to your colony. Contact Tracing handles the spread, and colonists can pass it on.
+- Hospital now leaves people travelling or expected elsewhere out of mass casualty events. It also avoids sending patients into a group of their enemies.
 - Hospitality: guests you turn away at the door no longer pass their plague on to a later group of the same people.
 - Empire: when you defeat a town, only Empire asks what to do with it.
 - Vehicle Framework: vehicle caravans can no longer be sent into a ruin, where the order was lost on the way.
@@ -52,18 +185,19 @@ Saves from 0.14 load as they are.
 
 ### Kidnapped colonists
 - When raiders from a town carry off a colonist, a message names the town. Its inspect pane and its story
-  name the people of your colony held there.
-- After three days the town asks a ransom of 1.2 times the colonist's market value, rounded to the nearest
+  name the people of your colony held there. Guest heirs and quest lodgers are exempt.
+- After at least three days the town asks a ransom of 1.2 times the colonist's market value, rounded to the nearest
   50 silver and at least 50. The price stays the same.
 - Pay from the letter or from "Open matters" on the Region page. The colonist comes home to the first colony
   that can pay in full.
 - You have 42 days from the letter to pay. The town asks once more with 15 days left. If nobody pays,
   the colonist stays in the town as one of its people. Both letters show the time left when opened.
-  The countdown pauses while the gates are shut.
+- While the gates are shut, the town waits to ask for or take payment and the countdown pauses.
+  Even if you make peace, the captive waits for the gates to open.
 - While you have no home on the planet, the town waits to name a price, the time to pay stands still and
   anyone set free waits for a home to come to.
 - If the town falls to an enemy of yours or burns down, the captors take the colonist to their nearest
-  other town. The price and the time left to pay go with them.
+  open town. If all the gates are shut, the move waits. The price and time left to pay go with them.
 - The colonist goes free if the captors make peace with you, have nowhere left to hold them or lose the
   town to someone who is not your enemy.
 - Attack the town yourself and the captive joins your people on the map when the last defenders fall.
@@ -194,16 +328,16 @@ Saves from 0.10 load as they are.
 - When the oath ends, a message says the colonist is no longer sworn to the house.
 
 ### Drug epidemics
-- Hard drugs you sell or give to a town in the trade window (flake, yayo, go-juice, wake-up) hook some of its
-  people: the price tooltip tells you how many a deal will add and at how many trouble and an epidemic start.
-- A hooked town works less and grows restless; from an epidemic on, fewer of its people stand guard too.
-- At an epidemic the town blames you: goodwill with its people falls, it trades no hard drugs with you until
-  the epidemic is over, and a letter says so.
-- Plague patients get medicine first. Every 40 silver of medicine left, at market value, cures one addict.
-  The tooltip estimates how many the medicine in a deal cures.
+- Selling or giving hard drugs such as flake, yayo, go-juice or wake-up in the trade window can hook people
+  in the trader's home town. Their faction must still own the town, track goodwill and be at peace with you.
+- The price tooltip shows how many people will be hooked after treatment and when trouble or an epidemic starts.
+- A town in trouble works less and grows restless. During an epidemic fewer people stand guard, the town
+  stops trading hard drugs with you and you may lose goodwill. A letter tells you when the ban begins.
+- Medicine can help even an enemy town. Plague patients come first. Every 40 silver of medicine left,
+  at market value, cures one addict. The tooltip estimates how many the medicine in a deal cures.
 - Some of the people who come to you from a hooked town are addicts too; your own colonists from there learn
   of it, get a thought of their own, and visitors from there speak of it.
-- The setting "Drugs sold to a town can hook it" switches this; off, sales hook nobody.
+- "Drugs sold to a town can hook it" starts on and needs "Settlement economies". Switch it off and sales hook nobody.
 
 ### Backing a rising
 - In the diplomacy window of a people that lost a town to an occupier, an option reads "Back the rising of <town> (<silver>
@@ -212,13 +346,13 @@ Saves from 0.10 load as they are.
 - Your envoy carries the silver to the town's founders. If the town rises, it returns to them, the occupiers bear a
   grudge and the chronicle says the colony paid for the rising.
 - If the occupier would lose its last town by it, the option says so.
-- If the town has not risen within the 60 days, the silver is gone and nobody hears of it; if the founders
-  cannot take the town back when the envoy arrives, the silver comes home.
+- If the founders cannot take the town back when your envoy arrives, the silver comes home.
+  Once they accept, the town has 60 days to rise. After that the silver is gone.
 
 ### Polluted land
-- A town's land polluted since its people settled there feeds them less and makes plague likelier there.
-- The town's tab says how much less food it grows; a plague there names the polluted land in the Chronicle.
-- Towns whose majority people are Wasters live as if the land were not polluted. Needs the Biotech DLC.
+- With Biotech, "Peoples of the towns" and "Settlement economies", pollution can cut food production
+  and make plague likelier. It must rise by more than five percentage points above the town's starting level.
+- The town's tab shows the loss of food. A town where Wasters make up at least half the population is spared.
 
 ### The guest heir
 - A friendly ruling house asks by letter whether its heir may live with the colony for a season: "Welcome
@@ -226,25 +360,26 @@ Saves from 0.10 load as they are.
 - The heir joins the colony as one of your own, and riders from the house's town come when the season
   is over. They may leave a little silver in thanks.
 - You may send the heir home early at no cost, but the riders leave no gift.
-- Deliberate killing, fatal organ harvesting or starvation in captivity can cost 50 goodwill and start a grudge.
+- Selling them, deliberate killing, fatal organ harvesting or starvation in captivity can cost 50 goodwill and start a grudge.
   The house mourns other deaths without blaming you.
 - An heir who walks off your map goes home to the house.
 - When the house loses its ruler, the heir is called home and rules in the ruler's place; a house that has lost
   its town keeps the heir with the colony for good.
 
 ### Trade
-- Goods you sell to a town or its merchants go into use there: you cannot buy the same goods back in the next deal. What the
-  trader had before stays on offer.
+- With dynamic prices on, towns and their merchants put the market goods you sell them to use.
+  You cannot buy those goods back in the next deal. What the trader had before stays on offer.
 
 ## [0.10.0]
 
-Living World 0.10 keeps long histories in balance and gives every ruling house a home and an heir. Saves from 0.9 load as they are.
+Living World 0.10 keeps long histories in balance and lets ruling houses name heirs. Saves from 0.9 load as they are.
 
 ### Rulers, seats and heirs
-- Every ruling house has a town as its seat and a named heir. The page of the seat names both.
-- When the ruler dies, the named heir follows. A house that splits away keeps its own heir.
-- The People page has a group "Rulers and heirs" with each ruler's people, home town and heir. Heirs you never met stand there too, and
-  no longer among the people you know.
+- With "Notable people" on, a ruler who bears the house name and holds its seat can name a suitable heir.
+  The seat's page names the heir when there is one.
+- When the ruler dies, their heir can succeed them. A house that splits away keeps its own heir.
+- Under "Rulers and heirs" the People page shows rulers even when they have no heir. Heirs you have never
+  met appear there too, apart from the people you know.
 
 ### Balance in long histories
 - The court of a people spends silver it does not need, so treasuries no longer grow without end.
@@ -362,17 +497,22 @@ Living World 0.9 lets you walk through the past of your world. Saves from 0.8 lo
 
 Versions 0.6 and 0.7 were never released. Everything from them is part of 0.8.
 
-Living World 0.8 gives your world a past. Saves from 0.5 load as they are. Only a new world lives through thirty years of history before you arrive.
+Living World 0.8 gives new worlds a past. Saves from 0.5 keep the history they have.
 
 ### A world with a history
-- A new world now lives through thirty years before you land instead of two, so it starts with ruins, named wars, fallen peoples and rulers in the second generation; generation takes a few seconds longer.
+- The default history for a new world is now thirty years instead of two. You may find ruins, named wars,
+  fallen peoples and a second generation of rulers when you land.
 - While the past is generated the borders change on the world map, and afterwards the recorded events replay on the map until you skip the replay.
 - The same world seed with the same settings now gives the same history.
 
 ### Wars and their endings
-- A war in which a town changed hands, or that lasted three years or more, is named after what happened and the year it began, such as "The War for Silverbrook (5503)".
+- A war can earn a name when a town is taken or razed, such as "The War for Silverbrook (5503)".
+  A war lasting at least three years can earn a name for its length once it ends.
+  Ancient feuds and wars that end without a battle get no name.
 - The news of a war's end says which towns fell and how long the war lasted, or whose envoy brought the peace.
-- A war that never fought a battle ends in peace after thirty days.
+- After landing, with "Faction diplomacy" on, an ordinary war can end after 30 days without a single battle.
+  Both sides must be able to make peace. At most one war ends this way each day.
+  See [how wars end](docs/guide/wars.md#how-wars-end) for the exceptions.
 - The Region page opens with the state of the world: how many towns go hungry, the longest war by its name, and which peoples are in a dark age; in a quiet world one line says so.
 - A war you sent arms into shows what became of the town you armed: attacks driven off, plundered or captured.
 - The wars a breakaway takes over from its former rulers say so, instead of "reasons of its own".

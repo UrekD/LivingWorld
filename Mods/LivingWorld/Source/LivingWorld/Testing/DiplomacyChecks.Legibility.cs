@@ -46,6 +46,7 @@ namespace LivingWorld.Testing
             string inspect = Sieges.InspectLine(b), town = Sieges.TownLine(sT);
             SExpect(c, Has(inspect, phrase), $"({sub}) the band's inspect line '{inspect}' does not say '{phrase}'");
             SExpect(c, Has(town, phrase), $"({sub}) the town's line '{town}' does not say '{phrase}'");
+            SExpect(c, !NestedTags.In(inspect) && !NestedTags.In(town), $"({sub}) a colour inside the same colour: '{inspect}' / '{town}'");
             if (!gizmo) return;
             List<Gizmo> gizmos = Reliefs(car);
             SExpect(c, gizmos.Count >= 1 && gizmos.Any(g => Has(((Command)g).defaultDesc, phrase)), $"({sub}) the relief gizmo does not say '{phrase}' ({gizmos.Count} gizmos: {string.Join(" | ", gizmos.Select(g => ((Command)g).defaultDesc))})");

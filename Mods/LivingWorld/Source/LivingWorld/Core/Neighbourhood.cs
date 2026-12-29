@@ -43,8 +43,22 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>The first live colony settlement that can handle this visit. A gravship landing alone is not a settlement.</summary>
+        internal static Map SettlementHome(System.Predicate<Map> eligible = null)
+        {
+            if (Find.Maps == null) return null;
+            foreach (Map map in Find.Maps)
+                if (map?.Parent is Settlement town && Invitations.GoodHome(map) && town.Tile == map.Tile
+                    && (eligible == null || eligible(map))) return map;
+            return null;
+        }
+
         /// <summary>A player home on the planet's surface: a colony that people of the world can walk to.</summary>
         internal static bool OnSurface(Map m) => m.IsPlayerHome && m.Tile.Valid && m.Tile.Layer != null && m.Tile.Layer.IsRootSurface;
+
+        /// <summary>A comms console the colony could use right now stands on one of its home maps.</summary>
+        internal static bool HasRadio => Find.Maps.Any(m => m.IsPlayerHome && m.listerBuildings.AllBuildingsColonistOfDef(ThingDefOf.CommsConsole)
+            .Any(b => b is Building_CommsConsole { CanUseCommsNow: true }));
 
         /// <summary>The feature's base range, stretched to reach the colony's nearest few towns.</summary>
         public static float Radius(PlanetTile home, float baseRange) => Mathf.Max(baseRange, Mathf.Min(MaxRadius, Reach(home)));

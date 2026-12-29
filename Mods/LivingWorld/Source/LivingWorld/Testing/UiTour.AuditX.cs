@@ -20,7 +20,14 @@ public static partial class UiTour
         private static void Postfix()
         {
             steps.Add(("audit-guard-full", Guard));
-            steps.Add(("audit-merc", () => OpenTermsLetter(life =>
+            steps.Add(("audit-merc", MercenaryPlea));
+        }
+
+        // A plea for a fighter is no order: its text names the town, the pay and the days instead of the five terms lines.
+        private static void MercenaryPlea()
+        {
+            string home = null, pay = null, days = null;
+            OpenNoticeLetter(life =>
             {
                 var town = life.Settlement;
                 var fighter = Mercenaries.BestFighter(Neighbourhood.Home) ?? throw new InvalidOperationException("X1 no spare colonist");
@@ -36,9 +43,10 @@ public static partial class UiTour
                 int away = Mathf.RoundToInt(Abroad.PartyEta(fighter, town) / (float)GenDate.TicksPerDay);
                 plea.Text = "LW_Plea_MercenaryText".Translate(town.Label.Named("HOME"), town.Faction.NameColored.Named("FACTION"),
                     fighter.Named("PAWN"), plea.silver.Named("SILVER"), (away * 2).Named("DAYS"), away.Named("GOING"), away.Named("BACK"));
+                (home, pay, days) = (town.Label, $"{plea.silver} silver", $"{away * 2} day");
                 Find.LetterStack.ReceiveLetter(plea);
                 return plea;
-            })));
+            }, text => text.Contains(home) && text.Contains(pay) && text.Contains(days), "the mercenary letter does not name the town, the pay and the days away");
         }
 
         private static void Guard()

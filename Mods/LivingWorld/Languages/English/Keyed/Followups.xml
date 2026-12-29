@@ -17,7 +17,7 @@
   <LW_Followup_RobberyOne>Robbery near the colony affecting travellers from {TOWN} — {COUNT}. Reported while followed in the last seven days. Latest on {DATE}.</LW_Followup_RobberyOne>
   <LW_Followup_RobberyMany>Robberies near the colony affecting travellers from {TOWN} — {COUNT}. Reported while followed in the last seven days. Latest on {DATE}.</LW_Followup_RobberyMany>
   <!-- v0.4 followups F: the dated road history of the settlement tab (either endpoint; a zero-arrival row is an instant delivery). -->
-  <LW_Followup_RoadDay>{DATE} — {UNITS} stock units delivered between {A} and {B}. Observed merchant arrivals — {COUNT}.</LW_Followup_RoadDay>
+  <LW_Followup_RoadDay>{DATE} — {UNITS} units of goods delivered between {A} and {B}. Merchants seen arriving — {COUNT}.</LW_Followup_RoadDay>
   <LW_Followup_RoadHint>Some deliveries happen without a travelling merchant.</LW_Followup_RoadHint>
   <!-- A visitor recalls, on inspection only, a colony-credited good deed at their town (no letter, digest, thought or reward). -->
   <LW_Followup_ReturnMention>{VISITOR} recalls a good deed at home on {DATE} — {ACCOUNT}</LW_Followup_ReturnMention>

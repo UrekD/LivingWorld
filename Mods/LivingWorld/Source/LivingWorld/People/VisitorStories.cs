@@ -11,7 +11,7 @@ namespace LivingWorld
 {
     /// <summary>What is going on at a group's home town, as its people carry it onto the colony map.</summary>
     // IncidentContext saves the byte. Older visits recorded a faction-wide war as 3.
-    public enum HomeStory : byte { None, Sacked, Starving, PeopleAtWar, Fair, Thriving, KinReleased, KinExecuted, ColonyRaided, Hooked, War, ColonyHelped, KinCastOut, Sick }
+    public enum HomeStory : byte { None, Sacked, Starving, PeopleAtWar, Fair, Thriving, KinReleased, KinExecuted, ColonyRaided, Hooked, War, ColonyHelped, KinCastOut, Sick, SilentNeighbour }
 
     /// <summary>
     /// Groups that walk in from a real town bring its story with them, without touching their AI: a mood thought for
@@ -38,11 +38,17 @@ namespace LivingWorld
                 };
             // Sacked: plundered, captured or burned in the last fortnight; or raided by the colony (a town the colony holds as a tributary has made its peace with that),
             // or helped by it. Of the colony's own deeds the last one counts, and thanks wait while the town is in need.
-            bool helped = false;
+            bool helped = false, silentNeighbour = false;
+            bool tellOfNeighbours = TaintedFood.On && comp.chronicle.RecentSilent(now);
             for (int i = comp.chronicle.entries.Count - 1; i >= 0; i--)
             {
                 ChronicleEntry e = comp.chronicle.entries[i];
-                if ((long)now - e.ticksAbs > GenDate.TicksPerDay * 15) break;
+                long age = (long)now - e.ticksAbs;
+                if (age >= GenDate.TicksPerDay * 30 || age > GenDate.TicksPerDay * 15 && (silentNeighbour || !tellOfNeighbours)) break;
+                if (tellOfNeighbours && !silentNeighbour && e.defName == "LW_TownSilent" && e.worldObjectId != home.ID
+                    && e.tile.Valid && e.tile.Layer == home.Tile.Layer && Find.WorldGrid.ApproxDistanceInTiles(home.Tile, e.tile) <= 8f)
+                    silentNeighbour = true;
+                if (age > GenDate.TicksPerDay * 15) continue;
                 if (e.worldObjectId != home.ID) continue;
                 if (e.def == LWChronicleDefOf.LW_SettlementPlundered || e.def == LWChronicleDefOf.LW_SettlementCaptured
                     || e.def == LWChronicleDefOf.LW_SettlementReclaimed) return HomeStory.Sacked;
@@ -53,6 +59,7 @@ namespace LivingWorld
             if (life.famineDays > 0 || life.hunger > 0.2f) return HomeStory.Starving;
             if (DrugTrade.Epidemic(life)) return HomeStory.Hooked;
             if (helped) return VisibleStory(HomeStory.ColonyHelped);
+            if (silentNeighbour) return HomeStory.SilentNeighbour;
             if (WarAtHome(life)) return HomeStory.War;
             if (life.FairOn) return HomeStory.Fair;
             if (life.prosperity > 0.7f) return HomeStory.Thriving;
@@ -71,14 +78,18 @@ namespace LivingWorld
         }
 
         /// <summary>A group from a known town arrived on a player home map.</summary>
-        public static void Notify_GroupArrived(Lord lord, IncidentContext ctx)
+        public static void Notify_GroupArrived(Lord lord, IncidentContext ctx) => Notify_GroupArrived(lord, ctx, false);
+
+        internal static void Notify_GroupArrived(Lord lord, IncidentContext ctx, bool thank)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp.preparedForRemoval || LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return; // a prepared save gains no memory of the mod
             HomeStory story = StoryOf(comp, home);
+            if (thank) Thank(comp, ctx, story);
             ctx.story = (byte)story;
             foreach (Pawn p in lord.ownedPawns) ApplyArrivalStory(p, ctx.story);
             DrugTrade.Notify_GroupArrived(lord, ctx);
+            GreyHosts.Arriving(lord, ctx);
         }
 
         internal static void ApplyArrivalStory(Pawn pawn, byte story)
@@ -165,6 +176,7 @@ namespace LivingWorld
 
         // The player can turn recollections off while a group is still visiting.
         internal static HomeStory VisibleStory(HomeStory story) =>
+            story == HomeStory.SilentNeighbour && !TaintedFood.On ? HomeStory.None :
             (story is HomeStory.ColonyHelped or HomeStory.KinReleased) && !LivingWorldMod.Settings.showVisitorRecalls ? HomeStory.None : story;
 
         internal static InteractionDef NewsInteraction(IncidentContext ctx)
@@ -185,6 +197,7 @@ namespace LivingWorld
                 HomeStory.ColonyRaided => LWInteractionDefOf.LW_VisitorNewsColonyRaided,
                 HomeStory.Hooked => LWInteractionDefOf.LW_VisitorNewsHooked,
                 HomeStory.Sick => LWInteractionDefOf.LW_VisitorNewsSick,
+                HomeStory.SilentNeighbour => LWInteractionDefOf.LW_VisitorNewsSilentNeighbour,
                 HomeStory.KinCastOut => LWInteractionDefOf.LW_VisitorNewsKinCastOut,
                 HomeStory.None => null,
                 _ => LWInteractionDefOf.LW_VisitorNewsThriving,
@@ -230,11 +243,11 @@ namespace LivingWorld
         /// deed, whoever comes first. The same accounts and the same 30 days as <see cref="ReturnMention"/>. False when there is nothing to thank for, or when
         /// the colony raided the town or another people took it after the deed.
         /// </summary>
-        internal static bool Thank(LivingWorldComponent comp, IncidentContext ctx)
+        internal static bool Thank(LivingWorldComponent comp, IncidentContext ctx, HomeStory? story = null)
         {
             if (ctx.Fights || !LivingWorldMod.Settings.showVisitorRecalls || LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home
                 || home.GetComponent<CompSettlementLife>() is not { Active: true } life || FindLord(ctx.lordId) is not { } lord
-                || StoryOf(comp, home) is HomeStory.ColonyRaided or HomeStory.KinExecuted or HomeStory.KinCastOut) return false; // no thanks to those who did that since
+                || (story ?? StoryOf(comp, home)) is HomeStory.ColonyRaided or HomeStory.KinExecuted or HomeStory.KinCastOut) return false; // no thanks to those who did that since
             int now = SimClock.TicksAbs;
             if (LatestCredit(comp, ctx, now, now) is not { } deed || deed.id <= life.lw_thankedDeed) return false;
             // The story above looks back 15 days only, and a freed prisoner hides a raid from it. A tributary has made its peace with a raid, as there.
@@ -248,7 +261,8 @@ namespace LivingWorld
             ctx.lw_thanksStory = (byte)(deed.def == LWChronicleDefOf.LW_PrisonerReleased ? HomeStory.KinReleased : HomeStory.ColonyHelped);
             CommodityDef good = deed.def == LWChronicleDefOf.LW_AidDelivered
                 ? comp.aidRequests.FindLast(r => r.done && r.delivered >= r.wanted && r.settlementId == home.ID && r.id < deed.id)?.commodity : null;
-            string key = deed.def == LWChronicleDefOf.LW_SicknessOver ? "LW_Thanks_Medicine" : deed.def == LWChronicleDefOf.LW_ColonyBrokeSiege ? "LW_Thanks_Siege" : deed.def == LWChronicleDefOf.LW_WarDeadReturned ? "LW_Thanks_Dead"
+            string key = deed.def == LWChronicleDefOf.LW_PatientHome ? "LW_Thanks_Patient"
+                : deed.def == LWChronicleDefOf.LW_SicknessOver ? "LW_Thanks_Medicine" : deed.def == LWChronicleDefOf.LW_ColonyBrokeSiege ? "LW_Thanks_Siege" : deed.def == LWChronicleDefOf.LW_WarDeadReturned ? "LW_Thanks_Dead"
                 : deed.def == LWChronicleDefOf.LW_PrisonerReleased ? "LW_Thanks_Freed" : deed.def == LWRoadContractDefOf.LW_RoadContractDone ? "LW_Thanks_Road"
                 : good != null ? "LW_Thanks_Goods" : "LW_Thanks_Help";
             MessageLines.Send(key.Translate(teller.LabelShort.Named("TELLER"), home.Label.Named("HOME"), (good?.label ?? "?").Named("GOOD")).Resolve(), teller, MessageTypeDefOf.PositiveEvent);
@@ -356,7 +370,7 @@ namespace LivingWorld
             if (e.factionA != Faction.OfPlayer.loadID || e.worldObjectId != townId) return false;
             if (e.def == LWChronicleDefOf.LW_ColonyBrokeSiege)
                 return e.factionB != peopleId; // factionB is the attacker, who may hold the town by now
-            return (e.def == LWChronicleDefOf.LW_WarDeadReturned || e.def == LWChronicleDefOf.LW_SicknessOver || e.def == LWChronicleDefOf.LW_AidDelivered
+            return (e.def == LWChronicleDefOf.LW_PatientHome || e.def == LWChronicleDefOf.LW_WarDeadReturned || e.def == LWChronicleDefOf.LW_SicknessOver || e.def == LWChronicleDefOf.LW_AidDelivered
                 || e.def == LWRoadContractDefOf.LW_RoadContractDone || e.def == LWChronicleDefOf.LW_PrisonerReleased)
                 && e.factionB == peopleId;
         }
@@ -435,6 +449,7 @@ namespace LivingWorld
         public static InteractionDef LW_VisitorNewsColonyRaided;
         public static InteractionDef LW_VisitorNewsHooked;
         public static InteractionDef LW_VisitorNewsSick;
+        public static InteractionDef LW_VisitorNewsSilentNeighbour;
         public static InteractionDef LW_VisitorNewsColonyHelped;
         public static InteractionDef LW_VisitorNewsKinCastOut;
         public static InteractionDef LW_VisitorFeudWarning;

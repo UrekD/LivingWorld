@@ -267,6 +267,7 @@ namespace LivingWorld.Testing
                 Case("S8", Controls);
                 Case("performance", Benchmark);
                 Case("S6c", Gates);
+                Case("S6d", Draws);
             }
             return errors;
         }
@@ -916,6 +917,7 @@ namespace LivingWorld.Testing
             var funds = C.factionStates.ToDictionary(x => x, x => x.treasury);
             var towns = fs.settlements.ToDictionary(s => s, s => (s.population, s.prosperity, s.famineDays));
             var original = (fs.traits, fs.rulerTraits, fs.goal, Settings.worldParties, Settings.allowExpansion, Settings.simulateEconomy, Settings.maxParties);
+            var frontier = (C.frontierEnabled, C.lw_frontierExpeditions);
             try
             {
                 Require(!Settlers(fs).Any() && !Tributaries.IsClient(fs.faction) && fs.settlements.Count < Expansion.Cap(C, fs), "SKIP subject ineligible");
@@ -924,6 +926,8 @@ namespace LivingWorld.Testing
                 fs.traits = new();
                 fs.rulerTraits = new();
                 fs.goal = RulerGoalKind.Hold;
+                // Far settling (on in a new world) rolls once more after the ordinary roll these trials count (S6d has it on).
+                (C.frontierEnabled, C.lw_frontierExpeditions) = (false, null);
                 Settings.worldParties = Settings.allowExpansion = Settings.simulateEconomy = true;
                 Settings.maxParties = Math.Max(Settings.maxParties, WorldParty.All.Count + 8);
                 Require(PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Settlers), "SKIP no settler slot");
@@ -938,6 +942,8 @@ namespace LivingWorld.Testing
             finally
             {
                 (fs.traits, fs.rulerTraits, fs.goal, Settings.worldParties, Settings.allowExpansion, Settings.simulateEconomy, Settings.maxParties) = original;
+                C.frontierEnabled = frontier.frontierEnabled;
+                if (!C.preparedForRemoval) C.lw_frontierExpeditions = frontier.lw_frontierExpeditions; // S10's removal dropped the rows for good
                 foreach (var (other, silver) in funds) other.treasury = silver;
                 foreach (var (s, old) in towns) (s.population, s.prosperity, s.famineDays) = old;
                 foreach (var p in Settlers(fs).ToArray()) p.Destroy();
@@ -1158,6 +1164,84 @@ namespace LivingWorld.Testing
                 Settings.simulateEconomy = true;
                 hooks.Unpatch(AccessTools.Method(typeof(Expansion), "DailyStep"), HarmonyPatchType.Prefix, hooks.Id);
             }
+        }
+
+        private static readonly List<(uint, uint, int)> frontierDraws = new();
+        private static void AtFrontier() => frontierDraws.Add(RandomState());
+        private static void StrayDraw() => _ = Rand.Value;
+
+        /// <summary>Who draws in the daily step: the ordinary roll once, then far settling once if it is on and the settlers may travel,
+        /// and nothing else. And the trials' own witness: a draw too many in the ordinary loop fails them.</summary>
+        private static void Draws()
+        {
+            var fs = Realm(1);
+            Isolate(fs, () =>
+            {
+                var s = fs.settlements.Single();
+                int steps = 0;
+                Hook(typeof(Frontier), nameof(Frontier.DailyPass), nameof(AtFrontier), nameof(AtFrontier));
+                try
+                {
+                    foreach (bool travel in new[] { true, false })
+                    foreach (float cut in new[] { .066f, .5f })
+                    {
+                        // The seeds of S6a that found nothing in any mode.
+                        int seed = Seed(cut == .066f ? .04f : .066f, cut == .066f ? .066f : 1);
+                        for (int mode = 0; mode <= 3; mode++)
+                        {
+                            Settings.worldParties = travel;
+                            Assign(fs, mode, s.Settlement.Tile);
+                            var after = new (uint, uint, int)[3];
+                            Rand.PushState(seed);
+                            try
+                            {
+                                for (int i = 0; i < after.Length; i++, _ = Rand.Value) after[i] = RandomState();
+                            }
+                            finally { Rand.PopState(); }
+                            foreach (bool on in new[] { false, true })
+                            {
+                                string label = $"mode={mode} travel={travel} seed={seed} frontier={on}";
+                                C.frontierEnabled = on;
+                                frontierDraws.Clear();
+                                (uint, uint, int) end;
+                                Rand.PushState(seed);
+                                try
+                                {
+                                    Expansion.DailyStep(C, 1);
+                                    end = RandomState();
+                                }
+                                finally { Rand.PopState(); }
+                                C.frontierEnabled = false;
+                                steps++;
+                                var expected = on ? new[] { after[1], after[travel ? 2 : 1] } : Array.Empty<(uint, uint, int)>();
+                                Check(frontierDraws.SequenceEqual(expected) && end == after[on && travel ? 2 : 1],
+                                    $"S6d draws {label}: frontier [{string.Join(" ", frontierDraws)}] end {end}, expected {string.Join(" ", after)}");
+                                Require(fs.treasury == 1000 && !Settlers(fs).Any(), "SKIP S6d a second roll hit " + label);
+                            }
+                        }
+                    }
+                }
+                finally { hooks.Unpatch(AccessTools.Method(typeof(Frontier), nameof(Frontier.DailyPass)), HarmonyPatchType.All, hooks.Id); }
+
+                Settings.worldParties = true;
+                Assign(fs, 0, s.Settlement.Tile);
+                int before = errors.Count, quiet = Enumerable.Range(1, 1000).First(seed =>
+                {
+                    Rand.PushState(seed);
+                    try { return Rand.Value > .5f && Rand.Value > .5f; }
+                    finally { Rand.PopState(); }
+                });
+                Type[] ordinary = { typeof(PartyKindDef), typeof(Faction) };
+                Trial(fs, s, quiet, false);
+                Require(errors.Count == before, "S6d quiet trial");
+                Hook(typeof(PartyBudget), nameof(PartyBudget.CountOf), after: nameof(StrayDraw), parameters: ordinary);
+                try { Trial(fs, s, quiet, false); }
+                finally { hooks.Unpatch(AccessTools.Method(typeof(PartyBudget), nameof(PartyBudget.CountOf), ordinary), HarmonyPatchType.Postfix, hooks.Id); }
+                bool caught = errors.Count == before + 1 && errors[before].StartsWith("unexpected RNG");
+                errors.RemoveRange(before, errors.Count - before);
+                Check(caught, "S6d a stray draw in the ordinary loop went unnoticed");
+                Report($"S6d steps={steps} stray draw caught={caught}");
+            });
         }
 
         private static void Loss()

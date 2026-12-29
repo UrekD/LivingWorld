@@ -154,6 +154,7 @@ namespace LivingWorld
             HomeStory.ColonyRaided => "LW_KnownVoices_StoryColonyRaided",
             HomeStory.Hooked => "LW_KnownVoices_StoryHooked",
             HomeStory.Sick => "LW_KnownVoices_StorySick",
+            HomeStory.SilentNeighbour => "LW_KnownVoices_StorySilentNeighbour",
             HomeStory.PeopleAtWar => "LW_KnownVoices_StoryPeopleAtWar",
             HomeStory.ColonyHelped => "LW_KnownVoices_StoryColonyHelped",
             HomeStory.KinCastOut => "LW_KnownVoices_StoryKinCastOut",

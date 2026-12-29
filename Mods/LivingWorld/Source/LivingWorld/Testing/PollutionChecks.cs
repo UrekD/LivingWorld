@@ -114,7 +114,7 @@ namespace LivingWorld.Testing
             Expect(bad, Near(Shocks.PlagueChance(s, 1f, 0.5f, Pollution.TileValue(s)), cleanChance * 4f), "full pollution did not quadruple plague chance");
             string line = Pollution.InspectLine(s);
             Expect(bad, line != null && line.Contains("50% less food"), $"the full-pollution line is {line ?? "null"}");
-            Expect(bad, line != null && s.CompInspectStringExtra()?.Contains(line) == true, "the town tooltip lacks the pollution line");
+            Expect(bad, line != null && s.InspectLines().Any(l => l.text == line), "the town tooltip lacks the pollution line");
             string atThreshold = Shocks.PlagueText(s.Settlement, 2, Tuning.T.pollutionChronicle);
             string belowThreshold = Shocks.PlagueText(s.Settlement, 2, Tuning.T.pollutionChronicle - 0.01f);
             Expect(bad, atThreshold.Contains("has been polluted"), "the chronicle does not name 20% pollution");

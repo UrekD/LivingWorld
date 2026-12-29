@@ -733,7 +733,7 @@ namespace LivingWorld.Testing
                 {
                     ("LW_ColonyBrokeSiege", "LW_Thanks_Siege", null), ("LW_AidDelivered", "LW_Thanks_Goods", LWDefOf.LW_Food), ("LW_AidDelivered", "LW_Thanks_Goods", LWDefOf.LW_Medicine),
                     ("LW_AidDelivered", "LW_Thanks_Help", null), ("LW_PrisonerReleased", "LW_Thanks_Freed", null), ("LW_WarDeadReturned", "LW_Thanks_Dead", null),
-                    ("LW_RoadContractDone", "LW_Thanks_Road", null),
+                    ("LW_RoadContractDone", "LW_Thanks_Road", null), ("LW_PatientHome", "LW_Thanks_Patient", null),
                 })
                 {
                     string what = def + (good == null ? "" : " " + good.label);

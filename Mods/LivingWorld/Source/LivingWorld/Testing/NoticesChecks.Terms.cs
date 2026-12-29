@@ -76,7 +76,7 @@ namespace LivingWorld.Testing
                     string aidTerms = plain.Split("\n\n").Last();
                     Expect(Lead(plain).StartsWith(town.Label) && Lead(plain).Contains("asks for help."),
                         "who asks must come first");
-                    Expect(aidTerms.Contains("Order: ") && aidTerms.Contains("\nPays") && aidTerms.Contains("\nDue")
+                    Expect(aidTerms.Contains("Order: ") && aidTerms.Contains("\nPayment") && aidTerms.Contains("\nDue")
                         && aidTerms.Contains("\nFill") && aidTerms.Contains("\nIf not"), "the aid letter must end with five terms lines");
                     Expect(aidTerms.Contains("300 silver worth still wanted") && aidTerms.Contains($"By {localDate}."),
                         "the aid amount and local deadline must be in the terms");
@@ -120,13 +120,15 @@ namespace LivingWorld.Testing
                             ?? throw new InvalidOperationException("the original owner issued no commission offer");
                     }
                     finally { AidGood.commissionGoods = commissionGoods; }
+                    text = offer.Text.RawText;
+                    Expect(!NestedTags.In(text) && text.Contains("<color="), "a colour inside the same colour, or no colour at all: " + text);
                     text = offer.Text.Resolve().StripTags();
                     bool Has(string part) => text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
                     Expect(offer.thing == ThingDefOf.MealSimple && Has($"{offer.count} {Commissions.LabelFor(offer.thing, offer.count)}")
                         && Has($"{offer.price} silver, fixed"), "missing the counted goods or fixed payout");
-                    Expect(Has("Order: ") && Has("\nPays") && Has("\nDue") && Has("\nFill") && Has("\nIf not"), "missing the five terms lines");
-                    Expect(Has("Accept within " + day.ToStringTicksToPeriod(allowSeconds: false)) && offer.disappearAtTick == now + day, "missing one-day acceptance window");
-                    Expect(Has($"due {Commissions.DueDays} days after that") && Has("the order is off") && Has($"lapses {Commissions.DueDays} days later"), "missing due or lapse timing");
+                    Expect(Has("Order: ") && Has("\nPayment") && Has("\nDue") && Has("\nFill") && Has("\nIf not"), "missing the five terms lines");
+                    Expect(Has("accept within " + day.ToStringTicksToPeriod(allowSeconds: false)) && offer.disappearAtTick == now + day, "missing one-day acceptance window");
+                    Expect(Has($"due: {Commissions.DueDays} days after you accept") && text.Split(new[] { "due", "Due" }, StringSplitOptions.None).Length == 2 && Has("the order is off") && Has($"lapses {Commissions.DueDays} days later"), "missing due or lapse timing");
                     Expect(Has("caravan") && Has("visits") && Has("set the goods aside"), "missing handover requirements or goods reservation");
                     Log.Message("[LivingWorld:test] notices commission offer: " + text.Replace('\n', ' '));
                     comp.figures.Add(merchant);
@@ -153,7 +155,7 @@ namespace LivingWorld.Testing
                     {
                         var captured = CommissionChecks.FundedTermsOffer(life, out _, merchant);
                         Expect(captured == null, "friendly takeover produced a new offer from the former owner");
-                        Expect(!Commissions.TownHandoverOpen(merchant, out var issuer, out var target) && issuer == owner && target == town,
+                        Expect(!Commissions.TownHandoverOpen(merchant, merchant.commissionDef, out var issuer, out var target) && issuer == owner && target == town,
                             "friendly takeover left the former owner's handover open");
                     }
                     finally { town.SetFaction(owner); }

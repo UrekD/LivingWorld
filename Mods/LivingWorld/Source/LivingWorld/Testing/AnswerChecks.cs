@@ -82,9 +82,9 @@ namespace LivingWorld.Testing
             BridgeChecks.Isolation isolation = BridgeChecks.Isolation.Take(map, new[] { f });
             int returns = Bridge.StatReturns, band = comp.NextId();
             var before = new HashSet<WorldParty>(WorldParty.All);
-            Lord Group(int partyId, out IncidentContext ctx)
+            Lord Group(int partyId, out IncidentContext ctx, int count = 3)
             {
-                Lord lord = Interception.MakeEncounterLord(f, map, Spawn(f, 3, map), new IncidentContext
+                Lord lord = Interception.MakeEncounterLord(f, map, Spawn(f, count, map), new IncidentContext
                 {
                     kind = ContextKind.Raid, originId = town.ID, originName = town.Label, factionId = f.loadID, partyId = partyId, points = 150f,
                     strengthPaid = partyId < 0 ? 0f : 150f, raidShareAssigned = partyId >= 0, createdTicks = Find.TickManager.TicksGame, mapLabel = map.Parent.Label,
@@ -94,7 +94,9 @@ namespace LivingWorld.Testing
             }
             bool AboutTown(string text) => text.Contains(town.Label) && text.Contains("garrison");
             string noEstimate = "LW_RaidCost_NoWeaker".Translate(town.Label.Named("ORIGIN"), 12.Named("LOST"), 25.Named("NOW")).Resolve();
-            Expect(noEstimate.Contains("12 garrison strength") && noEstimate.Contains("25") && !noEstimate.Contains("as many"), "a raid without a recovery estimate: " + noEstimate);
+            Expect(noEstimate.Contains("12 of its garrison strength") && noEstimate.Contains("25") && !noEstimate.Contains("as many"), "a raid without a recovery estimate: " + noEstimate);
+            string estimate = "LW_RaidCost".Translate(town.Label.Named("ORIGIN"), 12.Named("LOST"), 25.Named("NOW"), "2 days".Named("TIME")).Resolve();
+            Expect(estimate.StartsWith(noEstimate), $"two wordings for the cost of a raid: {noEstimate} / {estimate}");
             void Fall(Lord lord)
             {
                 foreach (Pawn p in lord.ownedPawns.ToList()) p.Destroy();
@@ -132,6 +134,16 @@ namespace LivingWorld.Testing
                 told = Messages(() => Fall(unknown));
                 Expect(life.garrison < 499f, "the raid that did not march cost its town nothing: the case proves nothing");
                 Expect(!told.Any(AboutTown), "a raid of unknown origin was told of at a town: " + string.Join(" | ", told));
+
+                string Ended() => comp.chronicle.entries.LastOrDefault(e => e.def == LWChronicleDefOf.LW_RaidEnded)?.text?.StripTags() ?? "";
+                Fall(Group(comp.NextId(), out _, 1));
+                Expect(Ended().Contains("A warrior of ") && Ended().EndsWith(" and did not come back."), "one raider who fell: " + Ended());
+                Lord alone = Group(comp.NextId(), out _, 1);
+                foreach (Pawn p in alone.ownedPawns.ToList()) p.ExitMap(false, Rot4.Invalid);
+                if (map.lordManager.lords.Contains(alone)) map.lordManager.RemoveLord(alone);
+                Expect(Ended().Contains("A warrior of ") && Ended().EndsWith(" and got away."), "one raider who left: " + Ended());
+                Fall(Group(comp.NextId(), out _));
+                Expect(Ended().StartsWith("3 warriors of "), "three raiders who fell: " + Ended());
             }
             finally
             {
@@ -194,7 +206,8 @@ namespace LivingWorld.Testing
                 if (ctx == null) return;
                 string from = "LW_Inspect_From".Translate(home.Label, f.Name).Resolve(), pane = PawnInspect.ExtraLines(first);
                 Expect(pane?.Contains(from) == true, $"the pane lacks \"{from}\": {pane}");
-                Expect(told.Count(t => t.Contains(news)) == 1, "the travellers did not bring the news of their town once: " + string.Join(" | ", told));
+                // Since 0.12 a group tells its news in conversation (VisitorStories.TellNews), not in a message.
+                Expect(!told.Any(t => t.Contains(news)), "the travellers announced the news of their town in a message: " + string.Join(" | ", told));
                 Expect(friend.Spawned && lord.ownedPawns.Contains(friend) && group.Contains(friend) && known.visits == 2, "the traveller known from the town is not one of them");
                 Expect(first.Spawned && group[0] == first, "the one the game's message shows was replaced");
                 Expect(Bridge.PendingVisitOrigin.TryGetValue(question, out _), "they took the town that waits for a guest group");

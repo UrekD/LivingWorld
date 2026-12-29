@@ -110,9 +110,16 @@ public partial class Page_Factions
     {
         string reason = RadioFactionBlocker(faction) ?? preview.Reason;
         TooltipHandler.TipRegion(rect, "LW_Radio_StripTip".Translate(faction.Name.Named("FACTION")).Resolve());
-        if (!Widgets.ButtonText(rect, (reason ?? "LW_Radio_Action").Translate(),
-            drawBackground: reason == null, doMouseoverSound: false, active: reason == null))
+        if (reason != null)
+        {
+            GUI.color = Color.gray;
+            Text.Anchor = TextAnchor.MiddleLeft;
+            Widgets.Label(rect, reason.Translate().Resolve());
+            Text.Anchor = TextAnchor.UpperLeft;
+            GUI.color = Color.white;
             return;
+        }
+        if (!Widgets.ButtonText(rect, "LW_Radio_Action".Translate(), doMouseoverSound: false)) return;
         var stack = Find.WindowStack;
         if (stack?.currentlyDrawnWindow is not MainTabWindow_Chronicle host || !ChronicleOwnsRadio(stack, host, host.ID, radioOpening))
             return;

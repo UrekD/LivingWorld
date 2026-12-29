@@ -86,9 +86,9 @@
   <LW_Movement_Key_Pennant>A pennant marks a group returning</LW_Movement_Key_Pennant>
   <LW_Movement_Key_Labels>Traveller, visitor and pilgrim are told apart by role</LW_Movement_Key_Labels>
   <LW_Movement_Key_Scar>A scar is a past defeat that fades, not a current siege</LW_Movement_Key_Scar>
-  <LW_Movement_Key_Outpost>An outpost keeps its tile; it is never NPC stock</LW_Movement_Key_Outpost>
+  <LW_Movement_Key_Outpost>An outpost stays on its tile</LW_Movement_Key_Outpost>
   <LW_Movement_Key_PodReceipt>A pod drop is not a trip</LW_Movement_Key_PodReceipt>
-  <LW_Movement_Key_Meeting>A meeting is observed contact, not an invitation</LW_Movement_Key_Meeting>
+  <LW_Movement_Key_Meeting>A meeting is two groups seen talking, not an invitation</LW_Movement_Key_Meeting>
   <LW_Movement_Key_GExamples>Examples</LW_Movement_Key_GExamples>
   <LW_Movement_Key_Example>Rare symbols are shown as still, labelled examples</LW_Movement_Key_Example>
   <LW_Movement_Key_GTracks>Layer tracks</LW_Movement_Key_GTracks>

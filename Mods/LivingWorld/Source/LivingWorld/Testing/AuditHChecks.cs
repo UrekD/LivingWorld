@@ -348,6 +348,16 @@ internal static class AuditHChecks
                 var waiting = Demands.ForceTribute(issuer, town, 10);
                 Check(Revenge.Schedule(issuer, town.ID, -1) && comp.revenge.Count == 1, "H3 no reprisal can be planned with standard danger");
                 Check(waiting.answered && !Find.LetterStack.LettersListForReading.Contains(waiting), "H3 demand survived its issuer scheduling another raid");
+                string withdrawn = "LW_TributeWithdrawn".Translate(issuer.Name).Resolve();
+                Check(Find.Archive.ArchivablesListForReading.OfType<Message>().Any(m => m.text == withdrawn), "H3 a demand was withdrawn without a word");
+                comp.revenge.Clear();
+                Demands.ForceTribute(issuer, town, 10).Refuse();
+                string because = Bridge.RevengeIntro(comp.revenge.SingleOrDefault(), issuer, town)?.Resolve().StripTags();
+                Check(comp.revenge.Count == 1 && comp.revenge[0].lw_tribute && because?.Contains("did not pay the tribute") == true, $"H3 the raid after a refused tribute gives another reason: {because}");
+                Check(Bridge.RevengeIntro(new PendingRevenge { factionId = issuer.loadID }, issuer, town) == null, "H3 a ruler's own vengeance claims fallen people");
+                Check(Bridge.RevengeIntro(new PendingRevenge { factionId = issuer.loadID, causeId = 1 }, issuer, town)?.Resolve().StripTags().Contains("avenge their fallen") == true, "H3 a vendetta for a deed lost its reason");
+                foreach (var refused in Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_TributeDemand>().Where(l => l.answered && l.faction == issuer).ToList())
+                    Find.LetterStack.RemoveLetter(refused);
                 comp.revenge.Clear();
                 var postponed = Demands.SendTributeDemand(issuer, town, 10, timed: true);
                 var open = Demands.SendTributeDemand(issuer, town, 10, timed: true);
@@ -412,6 +422,10 @@ internal static class AuditHChecks
             Demands.AddWarRequest(a, town, 100, -1);
             Demands.DailyCheck(comp);
             Check(a.PlayerGoodwill == 40 && comp.warRequests.Count == 0, $"H4 an unanswered request cost goodwill: {a.PlayerGoodwill} of 40, {comp.warRequests.Count} left");
+            int broken = 40 + a.CalculateAdjustedGoodwillChange(Faction.OfPlayer, -RulerAudience.MarchGoodwill);
+            Demands.AddWarRequest(a, town, 100, -1).promised = true;
+            Demands.DailyCheck(comp);
+            Check(broken < 40 && a.PlayerGoodwill == broken && comp.warRequests.Count == 0, $"H4 a broken promise: goodwill {a.PlayerGoodwill}, expected {broken}");
             count++;
 
             Stance(issuer, 0);

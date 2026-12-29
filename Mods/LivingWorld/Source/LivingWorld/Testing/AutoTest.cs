@@ -271,11 +271,19 @@ namespace LivingWorld.Testing
             && stack.Contains("at RimWorld.IdeoGenerator.GenerateClassicIdeo(", StringComparison.Ordinal)
             && stack.Contains("at RimWorld.Page_ChooseIdeoPreset.PostOpen(", StringComparison.Ordinal);
 
+        /// <summary>Vanilla HediffSet.RemoveRoamMtb tests its cached value and then reads it; a pathfinding job loses the value in between when the main thread clears the cache.</summary>
+        internal static bool RoamRaceText(string text) => text.StartsWith("Job ", StringComparison.Ordinal)
+            && text.Contains("faulted with exception: System.InvalidOperationException: Nullable object must have a value.", StringComparison.Ordinal)
+            && text.Contains("at Verse.HediffSet.get_RemoveRoamMtb()", StringComparison.Ordinal)
+            && text.Contains("at Waylith.Jobs.WaylithJobRuntime.", StringComparison.Ordinal)
+            && text.IndexOf("livingworld", StringComparison.OrdinalIgnoreCase) < 0;
+
         internal static string UpstreamReason(string text, string stack)
         {
             string transition = TransitionReason(text, stack);
             if (transition != null) return transition;
             if (RitualNameText(text) && RitualNameReason(stack)) return RitualNameReasonText;
+            if (RoamRaceText(text)) return "vanilla roamer check in a pathfinding job";
             if (stack != null && VehiclePathText(text)
                 && stack.Contains("at SmashTools.ProjectSetup+RimWorldLogger+")
                 && stack.Contains("at CoreLib.Performance.UnityThread.Update()")
@@ -460,10 +468,10 @@ namespace LivingWorld.Testing
             bool survivorsLoad = Plan == "survivors" && saves.Length != 0;
             bool mournersLoad = Plan == "mourners" && saves.Length != 0;
             if (movementTour || oldCourier || historyLoad || roundsLoad || survivorsLoad || mournersLoad
-                || Plan is "upgrade" or "splits-legacy" or "splits-removal")
+                || Plan is "upgrade" or "locality-census" or "splits-legacy" or "splits-removal")
             {
                 if (saves.Length != 1 || string.IsNullOrWhiteSpace(saves[0])
-                    || historyLoad && (saves[0].Equals(SaveName, StringComparison.OrdinalIgnoreCase) ||
+                    || (historyLoad || Plan == "locality-census") && (saves[0].Equals(SaveName, StringComparison.OrdinalIgnoreCase) ||
                         System.IO.Path.GetFileName(saves[0]) != saves[0])
                     || !System.IO.File.Exists(GenFilePaths.FilePathForSavedGame(saves[0])))
                 {
@@ -492,7 +500,7 @@ namespace LivingWorld.Testing
             // The plans `traffic` and `banditsaccept` (the camps' acceptance runs at the shipping default: Busy, visitors on), `war-focus` (the v0.5 5.2 census, which supplies its own
             // 30-day Busy/visitors config below, R9) and a run that sets LIVINGWORLD_TRAFFIC or LIVINGWORLD_NPCVISITORS (the census, the stress measurement) opt out. The history golden has nothing live to
             // change, so its pin is harmless there; it also shows that history is inert (TrafficFactor 1, bonus 0, no visits, `Send` instant).
-            bool trafficRun = Plan == "courier-census" || Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Plan is "followups-census" or "followups-visits" || Plan == "war-focus" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
+            bool trafficRun = Plan == "locality-census" || Plan == "courier-census" || Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Plan is "followups-census" or "followups-visits" || Plan == "war-focus" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
             if (!trafficRun) (LivingWorldMod.Stored.worldTraffic, LivingWorldMod.Stored.npcVisitors) = (WorldTraffic.Normal, false);
             // LIVINGWORLD_TRAFFIC=quiet|normal|busy|bustling: the level for this run (in memory only), for the census and the stress measurement.
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } level && Enum.TryParse(level, true, out WorldTraffic parsed)) LivingWorldMod.Stored.worldTraffic = parsed;
@@ -528,8 +536,8 @@ namespace LivingWorld.Testing
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_SETTINGS_OFF") is { Length: > 0 } off && !ApplySettingsOff(off)) return;
             // Short tests: parties reach the colony within a day (in memory only, settings are not saved).
             // The upgrade plan plays the settings an old release's file gave, so it pins nothing.
-            if (Plan != "upgrade" && Plan != "courier-census" && Plan is not ("followups-census" or "followups-visits") &&
-                Environment.GetEnvironmentVariable("LIVINGWORLD_FRONTIER_CENSUS") != "1")
+            if (Plan != "upgrade" && Plan != "locality-census" && Plan != "courier-census" && Plan is not ("followups-census" or "followups-visits") &&
+                Environment.GetEnvironmentVariable("LIVINGWORLD_FRONTIER_CENSUS") != "1" && !FrontierYears.Requested)
             {
                 LivingWorldMod.Stored.warBandMaxHours = 24f;
                 LivingWorldMod.Stored.merchantMaxHours = 24f;
@@ -1130,6 +1138,7 @@ namespace LivingWorld.Testing
                     Metrics();
                 }
                 int elapsed = tm.TicksGame - startTick;
+                FrontierYears.Current?.Observe(elapsed);
                 bool courierSave = Plan == "courier" && CourierChecks.Step(elapsed);
                 bool mournerSave = Plan == "mourners" && MournerChecks.Step(elapsed);
                 if (Plan == "courier" && CourierChecks.Failed || Plan == "mourners" && MournerChecks.Failed)
@@ -1271,6 +1280,7 @@ namespace LivingWorld.Testing
             if (ErrorCount > 0) problems.Add($"{ErrorCount} errors logged (first: {string.Join(" | ", FirstErrors)})");
             if (lostLeaders.Count > 0) problems.Add($"leaders lost before the save: {string.Join(", ", lostLeaders)}. First look for \"Tried to discard a world pawn <name>\" in the log: a test that did not make its people with TestPeople.New got the leader and destroyed them. Without that line the mod lost them: see Figures and Bridge");
             problems.AddRange(MessageWidth.Problems());
+            problems.AddRange(NestedTags.Problems());
             // The checks run after the error count was read above: an error one of them logs (a case that catches, logs and carries on) must still fail the run.
             int errorsBeforeChecks = ErrorCount;
             foreach (Func<IEnumerable<string>> check in Checks)
@@ -1329,6 +1339,7 @@ namespace LivingWorld.Testing
         {
             if (!AutoTest.Active || let == null) return;
             string text = let is ChoiceLetter cl ? cl.Text.Resolve() : "";
+            NestedTags.LookLetter(let);
             string line = $"[LivingWorld:letter] day={GenDate.DaysPassed} {let.Label.Resolve()}: {text.Replace("\n", " ").Replace("\r", "")}";
             Log.Message(line.Length > 500 ? line.Substring(0, 500) : line);
         }
@@ -1382,7 +1393,7 @@ namespace LivingWorld.Testing
             }
             // Narrow filters (AutoTest.UpstreamReason): the text names it, the stack is read only then.
             if (text.StartsWith("Accessing TicksAbs", StringComparison.Ordinal) || AutoTest.KcsgSymbolError(text) || AutoTest.ProjectileEdgeText(text)
-                || AutoTest.CeText(text) || AutoTest.VehiclePathText(text) || AutoTest.TransitionText(text) || AutoTest.RitualNameText(text))
+                || AutoTest.CeText(text) || AutoTest.VehiclePathText(text) || AutoTest.TransitionText(text) || AutoTest.RitualNameText(text) || AutoTest.RoamRaceText(text))
             {
                 string stack = System.Environment.StackTrace;
                 string reason = AutoTest.UpstreamReason(text, stack);

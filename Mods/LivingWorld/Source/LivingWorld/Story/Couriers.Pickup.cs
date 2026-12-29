@@ -91,7 +91,7 @@ namespace LivingWorld
                 p.Faction?.loadID == c.carrierFactionId && p.Origin is { Spawned: true } origin && origin.Faction == p.Faction &&
                 LivingWorldComponent.WorldObjectById(c.townId) is Settlement town && WarDead.AcceptsAt(r,town) &&
                 Relations(town.Faction,p.Faction,c.Kin) && Comp.FactionById(c.requesterId) == town.Faction &&
-                Exact(c,body) && !body.IsForbidden(Faction.OfPlayer) && body.GetStatValue(StatDefOf.Mass) == c.massKg &&
+                Exact(c,body) && !body.IsForbidden(Faction.OfPlayer) && body.GetStatValue(StatDefOf.Mass) <= c.massKg && // a lighter body still fits
                 Colony(c) is Map map && (body.Spawned ? body.Map == map && body.Position == c.pickupCell :
                     Cargo(c) == body || Collector(c)?.carryTracker?.CarriedThing == body);
         }

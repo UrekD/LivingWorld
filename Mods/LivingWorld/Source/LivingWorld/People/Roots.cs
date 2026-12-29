@@ -17,6 +17,19 @@ namespace LivingWorld
         /// <summary>The colony banished them and they have not left its map yet (<see cref="Leavers"/>).</summary>
         public bool castOut;
         internal bool waiting;
+        /// <summary>They broke out as a prisoner or a slave, and are kept from home by its shut gates.</summary>
+        internal bool fled;
+        // Keep the faith at capture or purchase until they reach home.
+        internal string arrivalFaith;
+        internal int capturedTick = -1;
+
+        // For a slave in an older save we can only count conversions from the day of loading.
+        internal void RecordSlaveArrival()
+        {
+            if (capturedTick >= 0 || waiting || pawn?.Faction == null || !pawn.IsSlaveOfColony) return;
+            arrivalFaith = Faiths.KeyOf(pawn.Ideo);
+            capturedTick = Find.TickManager.TicksGame;
+        }
 
         public void ExposeData()
         {
@@ -26,10 +39,14 @@ namespace LivingWorld
             Scribe_Values.Look(ref factionId, "faction", -1);
             Scribe_Values.Look(ref castOut, "castOut");
             Scribe_Values.Look(ref waiting, "lw_waiting");
+            Scribe_Values.Look(ref fled, "lw_fled");
+            Scribe_Values.Look(ref arrivalFaith, "lw_arrivalFaith");
+            Scribe_Values.Look(ref capturedTick, "lw_capturedTick", -1);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit) RecordSlaveArrival();
         }
     }
 
-    public enum HomeNews : byte { Razed, Conquered, Plundered, Helped, Hooked, Silent }
+    public enum HomeNews : byte { Razed, Conquered, Plundered, Helped, Hooked, Silent, GreyHeld, GreySilent }
 
     /// <summary>
     /// Colonists recruited from a faction remember their home settlement; what happens to it reaches them as
@@ -93,6 +110,7 @@ namespace LivingWorld
         public static void Notify_Joined(Pawn p, Faction oldFaction, Lord oldLord)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
+            FaithSpread.StopPreaching(p);
             if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval || p == null || !p.RaceProps.Humanlike || oldFaction == null || !FactionState.IsSimulated(oldFaction) || p == survivor || Of(p) != null) return;
             Settlement home = null;
             IncidentContext ctx = Bridge.ContextOf(oldLord);
@@ -152,11 +170,13 @@ namespace LivingWorld
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null || comp.preparedForRemoval || LivingWorldMod.PreparingForRemoval || s == null || SimClock.InHistory) return; // a prepared save gains no memory of the mod (nor loses a parent to it)
-            if (news is HomeNews.Razed or HomeNews.Silent) Kin.Notify_HomeRazed(s, survivorIds, news == HomeNews.Silent);
+            if (news is HomeNews.Razed or HomeNews.Silent or HomeNews.GreySilent) Kin.Notify_HomeRazed(s, survivorIds, news != HomeNews.Razed);
             ThoughtDef def = news switch
             {
                 HomeNews.Razed => LWThoughtDefOf.LW_HomeRazed,
                 HomeNews.Silent => LWThoughtDefOf.LW_HomeSilent,
+                HomeNews.GreyHeld => LWThoughtDefOf.LW_HomeGreyHeld,
+                HomeNews.GreySilent => LWThoughtDefOf.LW_HomeGreySilent,
                 HomeNews.Conquered => LWThoughtDefOf.LW_HomeConquered,
                 HomeNews.Plundered => LWThoughtDefOf.LW_HomePlundered,
                 HomeNews.Hooked => LWThoughtDefOf.LW_HomeHookedByUs,
@@ -182,6 +202,7 @@ namespace LivingWorld
     {
         public static ThoughtDef LW_HomeRazed;
         public static ThoughtDef LW_HomeSilent;
+        public static ThoughtDef LW_HomeGreyHeld, LW_HomeGreySilent;
         public static ThoughtDef LW_HomeConquered;
         public static ThoughtDef LW_HomePlundered;
         public static ThoughtDef LW_HomeHelped;

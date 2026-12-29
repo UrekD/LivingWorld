@@ -95,7 +95,8 @@ namespace RemovalProbe
             if (File.Exists(info))
             {
                 Dictionary<string, int> values = ReadInfo(info);
-                if (values.ContainsKey("settlement") || !values.ContainsKey("minorFaction")) CheckHeldTown(values);
+                if (values.ContainsKey("captive")) CheckTaken(values);
+                else if (values.ContainsKey("settlement") || !values.ContainsKey("minorFaction")) CheckHeldTown(values);
                 if (values.ContainsKey("minorFaction")) CheckMinorFaith(values);
                 if (values.ContainsKey("xenoPawn")) CheckXenoPawn(values);
                 if (Original == "LW-removal") CheckInvite(values);
@@ -125,6 +126,21 @@ namespace RemovalProbe
             Save = OwnSave;
             GenScene.GoToMainMenu();
             QueueLoad();
+        }
+
+        /// <summary>The game alone has the kidnapped now: who is held is on the captors' list once, and who came home is on nobody's.</summary>
+        private static void CheckTaken(Dictionary<string, int> values)
+        {
+            step = "the kidnapped";
+            var listed = Find.FactionManager.AllFactionsListForReading.SelectMany(f => f.kidnapped.KidnappedPawnsListForReading.Select(p => (faction: f, pawn: p))).ToList();
+            var held = listed.Where(k => k.pawn?.thingIDNumber == values["captive"]).ToList();
+            Expect(held.Count == 1 && held[0].faction.loadID == values["faction"] && !held[0].pawn.Dead && held[0].pawn.Faction == Faction.OfPlayer && Find.WorldPawns.Contains(held[0].pawn),
+                "the captive is not held once, by the captors and as one of the colony");
+            Expect(!listed.Exists(k => k.pawn?.thingIDNumber == values["returned"]), "the captors list somebody who is home");
+            Expect(Find.Maps.Exists(m => m.mapPawns.FreeColonists.Exists(p => p.thingIDNumber == values["returned"])), "who came home is not in the colony");
+            step = "the game's ransom";
+            var pick = typeof(IncidentWorker_RansomDemand).GetMethod("RandomKidnappedColonist", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Expect(((Pawn)pick.Invoke(new IncidentWorker_RansomDemand(), null))?.thingIDNumber == values["captive"], "the game cannot ask a ransom for the captive, or asks for somebody else");
         }
 
         private static Dictionary<string, int> ReadInfo(string info)

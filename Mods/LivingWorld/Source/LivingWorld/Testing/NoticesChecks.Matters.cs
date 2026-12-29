@@ -146,6 +146,8 @@ namespace LivingWorld.Testing
             int max = Tuning.T.regionMattersMax, deadline = aid.deadlineTicks;
             try
             {
+                Map map = order.pawn.MapHeld;
+                second.commissionCount = Commissions.CountOn(map, second.commissionDef) + 1;
                 comp.figures.Add(second);
                 aid.deadlineTicks = now + 1;
                 Tuning.T.regionMattersMax = 1;
@@ -159,6 +161,21 @@ namespace LivingWorld.Testing
                     "the first unit must keep the sale and both handovers in deadline order with their own targets");
                 expect(page.mattersMore == all.Count - 3, "a capped group must count as one unit");
                 Log.Message($"[LivingWorld:test] notices grouping: {lead.groupHeader ?? "separate rows"} | {lead.what}");
+                Matter stock = lead.groupedAfter.Last();
+                string before = stock.what;
+                IntVec3 cell = GenRadial.RadialCellsAround(order.pawn.Position, 12f, true)
+                    .First(c => c.InBounds(map) && c.Standable(map) && !c.Fogged(map) && c.GetFirstItem(map) == null);
+                Thing meal = GenSpawn.Spawn(second.commissionDef, cell, map);
+                try
+                {
+                    page.RefreshMatters(now, 0.5f, false, comp.chronicle.Revision);
+                    expect(stock.what == before, "the stock line refreshed too soon");
+                    page.RefreshMatters(now, 1f, false, comp.chronicle.Revision);
+                    expect(page.mattersBuilds == 1 && stock.what != before && stock.what == OrderView.From(second, now).Row().what,
+                        "the grouped stock line did not refresh independently of the order list");
+                    expect(!NestedTags.In(OrderView.From(second, now).Row().due), "a colour inside the same colour: " + OrderView.From(second, now).Row().due);
+                }
+                finally { meal.Destroy(); }
                 Tuning.T.regionMattersMax = all.Count;
                 second.homeId = int.MaxValue;
                 Refresh();
@@ -229,7 +246,17 @@ namespace LivingWorld.Testing
                 for (int i = 0; i < 64; i++) AidRequests.DailyCheck(comp);
                 expect(comp.aidRequests.Count == 0, "I5 new request when pricing was off");
                 LivingWorldMod.Stored.marketPrices = true;
+                CommodityDef animals = DefDatabase<CommodityDef>.GetNamed("LW_Animals");
+                life.consumptionPerCapita[AidGood.index] = 0f;
+                life.consumptionPerCapita[animals.index] = 5f / life.population;
+                using (Rand.Block(0))
+                    for (int i = 0; i < 64; i++) AidRequests.DailyCheck(comp);
+                expect(life.PriceFactor(animals) >= 1.9f && comp.aidRequests.Count == 0,
+                    "a livestock shortage should leave the plea slot free");
+                life.consumptionPerCapita[animals.index] = 0f;
+                life.consumptionPerCapita[AidGood.index] = 5f / life.population;
                 var original = Issue();
+                expect(original.commodity == AidGood, "a food shortage should still issue a plea");
                 foreach (string scenario in new[] { "identical", "town follow", "faction follow", "changed value", "changed issuer", "changed commodity", "legacy", "fulfilled", "outside retention" })
                 {
                     var prior = new AidRequest { id = original.id, settlementId = town.ID, settlementName = town.Label,

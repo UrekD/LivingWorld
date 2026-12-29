@@ -60,7 +60,7 @@ namespace LivingWorld
         private static readonly List<CompSettlementLife> near = new List<CompSettlementLife>();
         private static readonly List<string> gainKeys = new List<string>();
         private static readonly List<float> gainValues = new List<float>();
-        private static readonly Func<string, bool> IsResolved = key => Resolve(key) != null;
+        internal static readonly Func<string, bool> IsResolved = key => Resolve(key) != null;
 
         // Towns that changed hands (battle, liberation, rising) with the faith they held then: a foreign faith that is still the same one is inherited, not spread (history logs).
         private static readonly HashSet<(int townId, string key)> heritage = new HashSet<(int, string)>();
@@ -451,7 +451,7 @@ namespace LivingWorld
             StatGainTrade[GainBucket(s.faithTradeUsed)]++;
             // 3. Faiths that no longer exist and dust go; the town keeps its few largest. The floor is far below what is shown (faithMinShare): a faith
             // that gains a little every step must be able to build up against the owner's pull, so it is not erased while it is small.
-            TownMix.Normalize(s.faithKeys, s.faithShares, t.faithDropShare, t.faithMaxPerTown, IsResolved);
+            TownMix.Normalize(s.faithKeys, s.faithShares, t.faithDropShare, t.faithMaxPerTown, IsResolved, FaithSpread.Carried(comp, s));
             if (s.faithKeys.Count == 0) EnsureMix(s);
             s.faithTradeUsed = 0f;
             // 4. A foreign faith that became the town's majority is chronicled once. A majority that was there already (a conquered town's old faith, a
@@ -755,6 +755,9 @@ namespace LivingWorld
             if (p == null) return 0f;
             LivingWorldTuningDef t = Tuning.T;
             float own = TownMix.Get(s.faithKeys, s.faithShares, KeyOf(p));
+            Ideo ruler = s.Settlement.Faction.leader?.Ideo;
+            if (ruler != null && ruler != p)
+                own += TownMix.Get(s.faithKeys, s.faithShares, KeyOf(ruler));
             return Mathf.Min(t.faithUnrest * Mathf.Clamp01((0.5f - own) / 0.5f) * Intolerance(p), t.faithUnrestMax);
         }
 

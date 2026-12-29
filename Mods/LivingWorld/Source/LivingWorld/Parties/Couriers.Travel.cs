@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
@@ -61,10 +60,7 @@ namespace LivingWorld
                     return;
                 }
                 c.debitAttempted = true;
-                int count;
-                try { count = Demands.TakeColonySilverCounted(map,c.fee); }
-                catch (Exception ex) { Warn(ex); count = -1; }
-                if (count != c.fee)
+                if (!Demands.TakeColonySilver(map, c.fee).Full)
                 {
                     Stop(p,CleanupAction.ReleaseLocal,"Incomplete");
                     return;

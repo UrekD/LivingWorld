@@ -572,8 +572,9 @@ internal sealed class FactionProfile
             garrison += town.garrison;
             if (largest == null || town.population > largest.population) largest = town;
         }
-        Present.Add(Line("LW_Faction_Settlements".Translate(CountLabel.Of("LW_Count_Settlements", towns), CountLabel.Of("LW_Count_People", Mathf.RoundToInt(population))).Resolve(), ProfileSource.Live));
-        Present.Add(Line("LW_Faction_Strength".Translate(Mathf.RoundToInt(garrison)).Resolve(), ProfileSource.Live));
+        var (holdings, strength) = ChroniclePage.HoldingLines(faction, towns, population, garrison);
+        Present.Add(Line(holdings, ProfileSource.Live));
+        Present.Add(Line(strength, ProfileSource.Live));
         if (largest != null)
         {
             // The link opens the town's story.

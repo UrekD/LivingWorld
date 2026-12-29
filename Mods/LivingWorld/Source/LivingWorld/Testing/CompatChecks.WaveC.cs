@@ -68,6 +68,7 @@ namespace LivingWorld.Testing
                 ("everywhere", "u5", () => U(5)), ("everywhere", "u6", () => U(6)), ("everywhere", "u7", () => U(7)), ("everywhere", "u8", () => U(8)), ("everywhere", "k6f", K6F),
                 ("everywhere", "p1", PerfLogForeignInvokerCase), ("everywhere", "f1", ScatterFinalizerOwnershipCase),
                 ("everywhere", "u19", VehiclePathTaskCase),
+                ("everywhere", "u20", RoamRaceCase),
                 ("everywhere", "rc1", RuntimeStartupCase), ("everywhere", "rc10a", RuntimeChronicleCase),
                 ("everywhere", "rc8", RuntimeTileCase),
                 ("everywhere", "rc3", RuntimePawnIngressCase),
@@ -564,6 +565,18 @@ namespace LivingWorld.Testing
             Reject(text, stack + "\n   at LivingWorld.Other.Run()", "our caller in the logging stack");
             Reject(text, stack.Replace("RimWorldLogger", "OtherLogger"), "another logger on the Unity thread");
             Reject(text, "at Verse.Log.Error(String text)", "an unrelated logger");
+            return null;
+        }
+
+        private static string RoamRaceCase()
+        {
+            const string text = "Job 1574232 faulted with exception: System.InvalidOperationException: Nullable object must have a value.\n[Ref A4E1DD7D]\n"
+                + "   at Verse.HediffSet.get_RemoveRoamMtb()\n   at Verse.Pawn.get_RoamMtbDays()\n   at Verse.PathGridDoorsBlockedJob.Execute()\n   at Waylith.Jobs.WaylithJobRuntime.HandleState.ExecuteRun()";
+            WChk("u20", AutoTest.UpstreamReason(text, null) != null, "the game's own roamer race was counted as ours");
+            void Reject(string message, string what) => WChk("u20", AutoTest.UpstreamReason(message, null) == null, $"the roamer filter accepted {what}");
+            Reject(text.Replace("get_RemoveRoamMtb", "get_BleedRateTotal"), "another value");
+            Reject(text.Replace("Waylith.Jobs.WaylithJobRuntime.", "Verse.TickManager."), "the same fault outside a job");
+            Reject(text + "\n   at LivingWorld.Other.Run()", "our frame in the job");
             return null;
         }
 

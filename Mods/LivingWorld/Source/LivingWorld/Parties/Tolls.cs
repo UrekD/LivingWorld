@@ -116,13 +116,15 @@ namespace LivingWorld
         /// <summary>A colonist or a slave of the colony: no prisoner, no animal.</summary>
         private static bool OfColony(Pawn p) => (CaravanUtility.IsOwner(p, Faction.OfPlayer) || p.IsSlaveOfColony) && p.RaceProps.Humanlike;
 
+        internal static bool FitToFight(Pawn p) => p.RaceProps.Humanlike && p.DevelopmentalStage.Adult()
+            && !p.Downed && !p.InMentalState && !p.WorkTagIsDisabled(WorkTags.Violent);
+
         /// <summary>Adult colonists and slaves who can stand and fight and are in their right mind (who sleeps too deeply to wake counts as downed in the game).</summary>
         internal static int Fighters(List<Pawn> people)
         {
             int n = 0;
             foreach (Pawn p in people)
-                if (OfColony(p) && p.DevelopmentalStage.Adult() && !p.Downed && !p.InMentalState
-                    && !p.WorkTagIsDisabled(WorkTags.Violent)) n++;
+                if (OfColony(p) && FitToFight(p)) n++;
             return n;
         }
 
@@ -313,8 +315,10 @@ namespace LivingWorld
         }
 
         /// <summary>The camp takes a toll at all: camps are on and major threats are allowed.</summary>
-        internal static bool Asks(WorldParty band) => Camps.Enabled && band.Camping && Find.Storyteller.difficulty.allowBigThreats
-            && !Neighbourhood.InFirstDays(Find.TickManager.TicksGame);
+        internal static bool Asks(WorldParty band) => WouldAsk(band) && !Neighbourhood.InFirstDays(Find.TickManager.TicksGame);
+
+        /// <summary><see cref="Asks"/>, but for the colony's first days, in which no camp stops anyone.</summary>
+        internal static bool WouldAsk(WorldParty band) => Camps.Enabled && band.Camping && Find.Storyteller.difficulty.allowBigThreats;
 
         /// <summary>Tests: a caravan of another plan's test, which nothing here may touch (see <see cref="TestAnswer"/>).</summary>
         internal static bool LeftAlone(Caravan c) => Testing.AutoTest.Active && TestAnswer == null && Testing.RoadChecks.IsTestCaravan(c);
@@ -373,7 +377,7 @@ namespace LivingWorld
                 node.options.Add(option);
             }
             Option((demand.goods.Count > 0 ? "LW_Toll_PayGoods".Translate() : "LW_Toll_Pay".Translate(demand.silver.Named("TOLL"))).Resolve(), Answer.Pay);
-            Option("LW_Toll_Fight".Translate().Resolve(), Answer.Fight, Camps.CannotAttack(c, band) ?? (Fighters(c) == 0 ? "LW_Camp_NoFighters".Translate().Resolve() : null));
+            Option("LW_Toll_Fight".Translate().Resolve(), Answer.Fight, Camps.CannotAttack(c, band));
             Option("LW_Toll_Back".Translate().Resolve(), Answer.Back);
             string title = "LW_Toll_Title".Translate().Resolve();
             if (!Testing.AutoTest.Active) CameraJumper.TryJumpAndSelect(c);

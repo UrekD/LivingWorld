@@ -32,7 +32,10 @@ namespace LivingWorld
         /// <summary>Groups on player maps and where they came from (see <see cref="Bridge"/>).</summary>
         public List<IncidentContext> contexts = new List<IncidentContext>();
         [Unsaved] internal readonly List<(Verse.AI.Group.Lord lord, IncidentContext ctx)> drugArrivals = new();
+        internal readonly List<IncidentContext> greyArrivals = new();
         internal readonly List<IncidentContext> exposedGroups = new();
+        internal List<TownPatient> townPatients = new();
+        internal List<SilentSwarm> silentSwarms = new();
         public List<War> wars = new List<War>();
         [Unsaved] internal Page_Wars.BornCache bornEnemies;
         public List<PairValue> tradeLinks = new List<PairValue>();
@@ -96,6 +99,16 @@ namespace LivingWorld
         public List<WardRecord> lw_ward;
         /// <summary>Kidnapped colonists and the towns that hold them (Story/Taken.cs). Additive key, absent means none.</summary>
         public List<TakenRecord> lw_taken;
+        /// <summary>Since which tick a preparation for removal waits for a kidnapped colonist on the way home (Story/Taken.cs), by pawn. Additive key, absent means none.</summary>
+        internal Dictionary<int, int> lw_removalWaits;
+        /// <summary>People who carried the colony's ideoligion home (Factions/FaithSpread.cs). Additive key, absent means none.</summary>
+        public List<PreacherRecord> lw_preachers;
+        /// <summary>What rulers answered to it within a year (Factions/FaithSpread.cs). Additive key, absent means nothing.</summary>
+        public List<FaithAnswer> lw_faithAnswers;
+        /// <summary>The home towns of people who went down on a map and were not captured yet (Story/Prisoners.cs). Additive key, absent means none.</summary>
+        public List<DownedRecord> lw_downed;
+        // A world added to an existing save never gets the new-game default.
+        internal bool frontierEnabled;
         /// <summary>Frontier expeditions in flight (Systems/Frontier.cs): additive key, missing = inert. Lazily
         /// allocated — a world that never enabled the feature keeps it null and writes no key.</summary>
         public List<FrontierExpedition> lw_frontierExpeditions;
@@ -128,6 +141,10 @@ namespace LivingWorld
         /// <summary>A history of this game aborted half way: the per-game marker of the session-wide
         /// <see cref="WorldHistory.Failed"/> static, saved so a loaded game keeps blocking its own partial history.</summary>
         public bool historyFailed;
+        /// <summary>The generated history is partial: the towns and peoples an error left out for a day of it, by name with their mod
+        /// (null: none; the first <see cref="MaxSkipped"/>). For the report, also after a load.</summary>
+        internal List<string> lw_historySkipped;
+        internal const int MaxSkipped = 20;
         /// <summary>The one-time first-run orientation letter was sent for this world (additive key, default false).</summary>
         public bool firstRunLetterSent;
         /// <summary>This component was made for a new world, not loaded from a save (not saved): the first-run letter
@@ -144,6 +161,9 @@ namespace LivingWorld
 
         // Derived indexes (not saved).
         private readonly Dictionary<int, FactionState> stateById = new Dictionary<int, FactionState>();
+        internal long nextOutbreakCheck = long.MaxValue;
+        internal int checkedSignatures;
+        internal readonly List<CompSettlementLife> greyTowns = new();
         internal readonly List<CompSettlementLife> sickTowns = new();
         [Unsaved] internal WorldParty survivorParty;
         private readonly List<WorldParty> destinationParties = new();
@@ -198,8 +218,10 @@ namespace LivingWorld
         {
             Instance = this;
             // A new world (new game or load): nothing from the previous one may leak through statics.
+            HospitalRoster.Clear();
             SimClock.Reset();
             WorldHistory.ForgetReplay();
+            Faults.Clear();
             Invitations.ResetStatics();
             HospitalityCompat.ResetInvitationStatics();
             WorldParty.All.Clear();
@@ -235,6 +257,7 @@ namespace LivingWorld
             RequestedTraders.ResetStatics();
             Feuds.Hunters.Clear();
             Hostages.ResetStatics();
+            FaithSpread.ResetStatics();
             Abroad.ResetStatics();
             Bounties.ResetStatics();
             WarDead.ResetStatics();
@@ -279,6 +302,7 @@ namespace LivingWorld
         {
             Instance = this;
             bornNew = !fromLoad;
+            if (bornNew) frontierEnabled = LivingWorldMod.Stored.frontierExpeditions;
             // The abort marker is per game: clear the session static on every game init, so loading any other save
             // after one abort does not inherit the blocked simulation.
             WorldHistory.ResetFailed();
@@ -314,7 +338,10 @@ namespace LivingWorld
 
         /// <summary>The first tick of this session built the daily lists (and did what else a load needs).</summary>
         [Unsaved] internal bool indexesBuilt;
+        /// <summary>The next try to build the lists, or to settle the visitors of a load, after one that failed.</summary>
+        [Unsaved] private int listsDue;
         [Unsaved] private bool sweepAfterLoad;
+        [Unsaved] private int sweepDue;
 
         internal static readonly bool TestNoSim = System.Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOSIM") == "1";
 
@@ -329,57 +356,139 @@ namespace LivingWorld
             if (historyFailed)
             {
                 // A loaded courier may need to wait for a safe place to put their cargo.
-                if (Find.TickManager.TicksGame % 250 == 0 && Couriers.Trips.Any()) Couriers.PrepareForRemoval(this);
+                if (Find.TickManager.TicksGame % 250 == 0)
+                    Guard("couriers of a stopped world", static (c, _) => { if (Couriers.Trips.Any()) Couriers.PrepareForRemoval(c); }, 0);
                 return;
             }
-            if (Tuning.T != null) Roads.FlushRedraw();
-            if (!LivingWorldStartup.SimulationReady) return;
+            // Every part below goes through Guard: one that fails must not stop the others, nor the clocks further down.
             int ticks = Find.TickManager.TicksGame;
-            if (!indexesBuilt)
+            if (Tuning.T != null) Guard("road drawing", static (_, _) => Roads.FlushRedraw(), ticks);
+            if (!LivingWorldStartup.SimulationReady) return;
+            if (!indexesBuilt && ticks >= listsDue)
             {
                 // Derived lists are empty after a load until rebuilt.
-                RebuildIndexes(seedMissing: false);
-                indexesBuilt = true;
-                Feuds.RebuildHunters(this); // not saved: avengers on a map with their nemesis hunt again after a load
+                indexesBuilt = Guard("town lists", static (c, _) => c.RebuildIndexes(seedMissing: false), ticks);
+                if (!indexesBuilt) listsDue = ticks + GenDate.TicksPerHour;
+                Guard("avengers", static (c, _) => Feuds.RebuildHunters(c), ticks); // not saved: avengers on a map with their nemesis hunt again after a load
             }
-            if (!historyDone) StartHistory(ticks);
+            if (!historyDone)
+            {
+                // The past is made from the lists, and nothing may touch the world before it. After the first day there is none to wait for.
+                if (!indexesBuilt && ticks <= GenDate.TicksPerDay) return;
+                Guard("history", static (c, t) => c.StartHistory(t), ticks);
+            }
             // The chunked history owns the world until it finishes: nothing else may touch it this tick or any tick
             // until the pump ends — a pre-day-0 change would desync it from the synchronous driver.
             if (SimClock.InHistory) return;
             if (WorldHistory.Failed || historyFailed) return; // an aborted history left the world half generated: never simulate it (the per-game marker survives a load)
-            if (sweepAfterLoad)
+            if (sweepAfterLoad && ticks >= sweepDue)
             {
-                sweepAfterLoad = false;
-                if (!Sickness.On) Sickness.Reset();
-                foreach (IncidentContext ctx in contexts) PlagueTravel.Register(this, ctx);
-                Bridge.SweepOrphanedContexts();
+                sweepAfterLoad = false; // a part that fails sets it again
+                sweepDue = ticks + GenDate.TicksPerHour;
+                if (!Guard("sickness after a load", static (_, _) =>
+                    {
+                        if (!Sickness.On) Sickness.Reset();
+                        else if (!TaintedFood.On) TaintedFood.Reset();
+                    }, ticks)) sweepAfterLoad = true;
+                if (!Guard("visitors after a load", static (c, _) => c.RegisterVisitors(), ticks)) sweepAfterLoad = true;
+                if (!Guard("lost visitors after a load", static (_, _) => Bridge.SweepOrphanedContexts(), ticks)) sweepAfterLoad = true;
             }
-            HookGuard.Tick(this, ticks);
-            Couriers.Tick(this);
-            Mourners.Tick(this);
-            DrugTrade.Tick(this);
-            if (exposedGroups.Count > 0) PlagueTravel.Tick(this, ticks);
-            RoadContracts.TickCheck(this); // a link the player laid for an open road contract is judged at once
+            Guard("hook watch", static (c, t) => HookGuard.Tick(c, t), ticks);
+            Guard("couriers", static (c, _) => Couriers.Tick(c), ticks);
+            Guard("mourners", static (c, _) => Mourners.Tick(c), ticks);
+            Guard("drug trade", static (c, _) => DrugTrade.Tick(c), ticks);
+            if (greyArrivals.Count > 0) Guard("hosts among arrivals", static (c, _) => GreyHosts.Tick(c, SimClock.Now), ticks);
+            if (silentSwarms.Count > 0 && (ticks >= silentSwarms[0].due || !SilentDead.Allowed))
+                Guard("silent town swarm", static (c, _) => SilentSwarm.Tick(c, SimClock.Now), ticks);
+            if (nextOutbreakCheck != long.MaxValue) Guard("outbreaks", static (c, t) => c.TickOutbreaks(t), ticks);
+            if (exposedGroups.Count > 0) Guard("exposed visitors", static (c, t) => PlagueTravel.Tick(c, t), ticks);
+            Guard("road contracts", static (c, _) => RoadContracts.TickCheck(c), ticks); // a link the player laid for an open road contract is judged at once
             if (ticks % 250 == 0)
             {
                 Tributaries.TickSafe(this); // yielded towns whose maps are gone, and the held ones' identity
-                Taken.TickCheck(this); // after it: whose town changed hands is known by then
+                Guard("taken people", static (c, _) => Taken.TickCheck(c), ticks); // after it: whose town changed hands is known by then
             }
             if (ticks % GenDate.TicksPerHour != 7) return;
-            if (Territory.PlayerHomesChanged()) Territory.Rebuild(this); // a colony landed, left or moved
+            Guard("borders", static (c, _) => { if (Territory.PlayerHomesChanged()) Territory.Rebuild(c); }, ticks); // a colony landed, left or moved
             if (!SimClock.InHistory)
             {
-                Bridge.SweepOrphanedContexts();
-                Invitations.HourlyTick(this);
-                VisitorStories.HourlyTick(this);
-                Abroad.HourlyTick(this);
-                chronicle.FollowTick(); // before the daily step, whose digest may take the entries
+                Guard("lost visitors", static (_, _) => Bridge.SweepOrphanedContexts(), ticks);
+                Guard("invitations", static (c, _) => Invitations.HourlyTick(c), ticks);
+                Guard("visitor stories", static (c, _) => VisitorStories.HourlyTick(c), ticks);
+                Guard("people abroad", static (c, _) => Abroad.HourlyTick(c), ticks);
+                Guard("followed news", static (c, _) => c.chronicle.FollowTick(), ticks); // before the daily step, whose digest may take the entries
             }
             if (lastDailyTick < 0 || ticks - lastDailyTick >= GenDate.TicksPerDay)
             {
                 lastDailyTick = ticks;
-                DailyStep();
+                Guard("daily step", static (c, _) => c.DailyStep(), ticks);
             }
+        }
+
+        /// <summary>
+        /// One part of the tick. A part that fails is logged once for each cause, the parts after it go on, and it runs again
+        /// at its next turn. Give it a static lambda: this runs every tick and must not allocate.
+        /// </summary>
+        /// <returns>False when the part failed.</returns>
+        private bool Guard(string part, Action<LivingWorldComponent, int> step, int ticks)
+        {
+            try
+            {
+                TestFault(part);
+                step(this, ticks);
+                return true;
+            }
+            catch (Exception e)
+            {
+                LogFault($"the part \"{part}\" failed, the others go on and it is tried again at its next turn", e);
+                return false;
+            }
+        }
+
+        /// <summary>A test names the parts that throw here; null in play.</summary>
+        internal static HashSet<string> TestFaults;
+
+        private static void TestFault(string part)
+        {
+            if (TestFaults != null && TestFaults.Contains(part)) throw new InvalidOperationException($"test fault in {part}");
+        }
+
+        /// <summary>How often each part failed since this game was started or loaded, for the report: the log has one line for all of them.</summary>
+        internal static readonly Dictionary<string, int> Faults = new Dictionary<string, int>();
+
+        /// <summary>One line for each part and cause: a part that fails at every tick must not flood the log.</summary>
+        private static void LogFault(string what, Exception e)
+        {
+            string part = what.Split(',')[0];
+            Faults[part] = Faults.GetValueOrDefault(part) + 1;
+            // The cause is the kind of exception. Its message can name another object each time, and its stack changes for the same fault once
+            // the runtime has inlined the methods on it.
+            LWLog.ErrorOnce($"{what}: {e}", Gen.HashCombineInt(Gen.HashCombineInt(0x4c570e05, GenText.StableStringHash(what)),
+                GenText.StableStringHash(e.GetType().FullName)));
+        }
+
+        /// <summary>What a load does not save about the visitors on the maps. It can run twice.</summary>
+        private void RegisterVisitors()
+        {
+            foreach (IncidentContext ctx in contexts)
+                try
+                {
+                    PlagueTravel.Register(this, ctx);
+                    if (ctx.greyDue >= 0 && !greyArrivals.Contains(ctx)) greyArrivals.Add(ctx);
+                }
+                catch (Exception e)
+                {
+                    LogFault("a visiting group could not be registered after the load, the others go on and it is tried again in an hour", e);
+                    sweepAfterLoad = true;
+                }
+        }
+
+        internal void TickOutbreaks(int ticks)
+        {
+            // Vanilla adds a signature at emergence, which can fall after the last daily pass.
+            if (ticks >= nextOutbreakCheck || greyTowns.Count > 0 && TaintedFood.On
+                && Find.Anomaly.emergedBiosignatures.Count > checkedSignatures)
+                GreyOutbreak.CheckDue(this);
         }
 
         /// <summary>A new game: generate the world's past first, developer mode up to <see cref="WorldHistory.MaxYears"/> years.</summary>
@@ -452,19 +561,25 @@ namespace LivingWorld
             last = now;
         }
 
-        /// <summary>One part of the day. Live, a part that fails is logged once a day and the others go on; in the generated history the error still stops the run.</summary>
-        internal static void RunStep(string name, Action step, bool history, int day)
+        /// <summary>One part of the day. Live, a part that fails is logged once for each cause and the others go on; in the generated history the error still stops the run.</summary>
+        /// <returns>False when the part failed.</returns>
+        internal static bool RunStep(string name, Action step, bool history, string then = "the rest of the day goes on")
         {
             if (history)
             {
                 step();
-                return;
+                return true;
             }
-            try { step(); }
+            try
+            {
+                TestFault(name);
+                step();
+                return true;
+            }
             catch (Exception e)
             {
-                LWLog.ErrorOnce($"the daily step {name} failed, the rest of the day goes on: {e}",
-                    Gen.HashCombineInt(Gen.HashCombineInt(0x4c570e05, GenText.StableStringHash(name)), day));
+                LogFault($"the daily step {name} failed, {then}", e);
+                return false;
             }
         }
 
@@ -472,8 +587,7 @@ namespace LivingWorld
         {
             if (!CanAllocate || !LivingWorldStartup.SimulationReady) return;
             bool history = SimClock.InHistory;
-            int day = GenDate.DaysPassed;
-            void Run(string name, Action step) => RunStep(name, step, history, day);
+            void Run(string name, Action step) => RunStep(name, step, history);
             bool diagnose = Testing.AutoTest.Active && !SimClock.InHistory;
             TimeSpan jitBefore = diagnose ? System.Runtime.JitInfo.GetCompilationTime(currentThread: true) : default;
             TimeSpan gcBefore = diagnose ? GC.GetTotalPauseDuration() : default;
@@ -483,35 +597,23 @@ namespace LivingWorld
             restParts.Clear();
             LivingWorldSettings settings = LivingWorldMod.Settings;
             float pace = settings.pace;
-            RebuildIndexes(seedMissing: true);
+            // Every part after this one reads the lists: without them the day is skipped as a whole. All the others work on the saved
+            // records, so a part that fails takes no later one with it (without new borders, those of yesterday stay).
+            if (!RunStep("daily lists", () => RebuildIndexes(seedMissing: true), history, "the rest of this day is skipped and the lists are built again in an hour"))
+            {
+                indexesBuilt = false;
+                listsDue = Find.TickManager.TicksGame + GenDate.TicksPerHour;
+                return;
+            }
             Tributaries.ReconcileSafe(this); // identity first, before anything economic or military acts on a town
-            if (initialAvgSettlements <= 0f) initialAvgSettlements = Mathf.Max(3f, AverageSettlementsPerFaction());
+            if (initialAvgSettlements <= 0f) Run("average size", () => initialAvgSettlements = Mathf.Max(3f, AverageSettlementsPerFaction()));
             Mark(sw, 0, ref last);
-            Territory.Rebuild(this); // before anything that reads territory
+            Run("territory", () => Territory.Rebuild(this)); // before anything that reads territory
             Mark(sw, 1, ref last);
             if (settings.simulateEconomy)
             {
-                // One town or people with broken data (another mod's, say) must not end the day of all the others.
-                foreach (CompSettlementLife s in activeSettlements)
-                    try
-                    {
-                        FactionState fs = StateFor(s.Settlement.Faction);
-                        int tierChange = SettlementEconomy.DailyStep(s, fs, pace, AtWar(fs));
-                        Narrative.SettlementDay(s, tierChange);
-                    }
-                    catch (Exception e)
-                    {
-                        LWLog.ErrorOnce($"the day of the town {s.parent?.LabelCap} failed, the others go on: {e}", Gen.HashCombineInt(0x4c570e01, s.parent?.ID ?? 0));
-                    }
-                foreach (FactionState fs in factionStates)
-                    try
-                    {
-                        if (fs.faction != null) FactionEconomy.DailyStep(fs, pace);
-                    }
-                    catch (Exception e)
-                    {
-                        LWLog.ErrorOnce($"the economy of {fs.faction?.Name} failed today, the others go on: {e}", Gen.HashCombineInt(0x4c570e02, fs.factionId));
-                    }
+                Run("towns", () => TownsDay(pace));
+                Run("faction economies", () => FactionEconomiesDay(pace));
                 Run("know-how", () => KnowHow.DailyStep(this, pace));
                 Mark(sw, 2, ref last);
                 Run("trade", () => Trade.DailyStep(this, pace));
@@ -526,6 +628,8 @@ namespace LivingWorld
                 Run("shocks", () => Shocks.DailyStep(this, pace));
                 Mark(sw, 5, ref last);
             }
+            else if (!history && lw_frontierExpeditions is { Count: > 0 })
+                Run("frontier", () => Frontier.StepColumns(this, canLaunch: false));
             Run("roads", () => Roads.DailyStep(this, pace));
             Mark(sw, 9, ref last);
             Run("diplomacy", () => Diplomacy.DailyStep(this, pace));
@@ -541,16 +645,7 @@ namespace LivingWorld
             MarkRest(sw, "overlay", ref restLast);
             Run("wars", PruneWars);
             MarkRest(sw, "wars", ref restLast);
-            // By index: a contested succession can create a rebel faction (and its state) during this loop.
-            for (int i = 0; i < factionStates.Count; i++)
-                try
-                {
-                    if (factionStates[i].faction != null) Narrative.FactionDay(factionStates[i]);
-                }
-                catch (Exception e)
-                {
-                    LWLog.ErrorOnce($"the day of the ruler of {factionStates[i].faction?.Name} failed, the others go on: {e}", Gen.HashCombineInt(0x4c570e03, factionStates[i].factionId));
-                }
+            Run("rulers", RulersDay);
             MarkRest(sw, "rulers", ref restLast);
             Run("splits", () => KnowHow.ProcessSplits(this));
             MarkRest(sw, "splits", ref restLast);
@@ -571,6 +666,7 @@ namespace LivingWorld
                 Run("arms", () => ArmsTrade.DailyStep(this, pace));
                 MarkRest(sw, "arms", ref restLast);
                 if (sickTowns.Count > 0) Run("sickness", () => Sickness.DailyStep(this));
+                if (greyTowns.Count > 0) Run("infected meals", () => GreyOutbreak.DailyStep(this));
                 Run("drugs", () => DrugTrade.DailyStep(this, pace));
                 MarkRest(sw, "drugs", ref restLast);
                 Run("refugees", () => Refugees.DailyCheck(this));
@@ -602,6 +698,8 @@ namespace LivingWorld
                 Run("taken", () => Taken.DailyCheck(this));
                 Run("homes", () => Leavers.RetryHomes(this));
                 MarkRest(sw, "taken", ref restLast);
+                if (lw_preachers != null) Run("faith spread", () => FaithSpread.DailyStep(this)); // after everyone who came home today
+                MarkRest(sw, "faith spread", ref restLast);
                 Run("neighbours", () => Neighbours.DailyCheck(this));
                 MarkRest(sw, "neighbours", ref restLast);
                 Run("contexts", PruneContexts);
@@ -615,12 +713,12 @@ namespace LivingWorld
             }
             Mark(sw, 8, ref last);
             lastDailyMs = sw.Elapsed.TotalMilliseconds;
-            if (!SimClock.InHistory) ReportFile.KeepCost(recentDailyMs, lastDailyMs);
+            if (!SimClock.InHistory) Run("cost report", () => ReportFile.KeepCost(recentDailyMs, lastDailyMs));
             double jitMs = diagnose ? (System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jitBefore).TotalMilliseconds : 0;
             double gcMs = diagnose ? (GC.GetTotalPauseDuration() - gcBefore).TotalMilliseconds : 0;
             lastDlcMs = dlcWatch.Elapsed.TotalMilliseconds + Faiths.TakeEffectMs() + Peoples.TakeEffectMs();
             sectionMs[10] = lastDlcMs;
-            if (!SimClock.InHistory) PerfLog.Notify_Day(this);
+            if (!SimClock.InHistory) Run("performance log", () => PerfLog.Notify_Day(this));
             if (lastDailyMs > 15 && diagnose)
             {
                 var parts = new System.Text.StringBuilder();
@@ -633,7 +731,80 @@ namespace LivingWorld
                 parts.Append($" | jit={jitMs:F1} gc={gcMs:F1}");
                 LWLog.Message($"slow daily step {lastDailyMs:F1} ms:{parts}");
             }
-            if (Testing.BalanceCounters.On) Testing.BalanceCounters.Day(this);
+            if (Testing.BalanceCounters.On) Run("balance counters", () => Testing.BalanceCounters.Day(this));
+        }
+
+        // One town or people with broken data (another mod's, say) must not end the day of all the others, nor the generated history.
+        private void TownsDay(float pace)
+        {
+            foreach (CompSettlementLife s in activeSettlements)
+                try
+                {
+                    FactionState fs = StateFor(s.Settlement.Faction);
+                    int tierChange = SettlementEconomy.DailyStep(s, fs, pace, AtWar(fs));
+                    Narrative.SettlementDay(s, tierChange);
+                }
+                catch (Exception e)
+                {
+                    LeftOut("the day of a town failed", s.parent, s.parent?.Faction, Gen.HashCombineInt(0x4c570e01, s.parent?.ID ?? 0), e);
+                }
+        }
+
+        private void FactionEconomiesDay(float pace)
+        {
+            foreach (FactionState fs in factionStates)
+                try
+                {
+                    if (fs.faction != null) FactionEconomy.DailyStep(fs, pace);
+                }
+                catch (Exception e)
+                {
+                    LeftOut("the economy of a people failed", null, fs.faction, Gen.HashCombineInt(0x4c570e02, fs.factionId), e);
+                }
+        }
+
+        private void RulersDay()
+        {
+            // By index: a contested succession can create a rebel faction (and its state) during this loop.
+            for (int i = 0; i < factionStates.Count; i++)
+                try
+                {
+                    if (factionStates[i].faction != null) Narrative.FactionDay(factionStates[i]);
+                }
+                catch (Exception e)
+                {
+                    LeftOut("the day of a ruler failed", null, factionStates[i].faction, Gen.HashCombineInt(0x4c570e03, factionStates[i].factionId), e);
+                }
+        }
+
+        /// <summary>One town (or, with <paramref name="town"/> null, one people) is left out of a part and the others go on: counted for the report, named once in
+        /// the log with the mod it comes from, and a generated history without it is marked as partial.</summary>
+        private void LeftOut(string what, WorldObject town, Faction people, int key, Exception e)
+        {
+            Faults[what] = Faults.GetValueOrDefault(what) + 1;
+            string name = NameOf(town, people);
+            if (SimClock.InHistory)
+            {
+                lw_historySkipped ??= new List<string>();
+                if (lw_historySkipped.Count < MaxSkipped && !lw_historySkipped.Contains(name)) lw_historySkipped.Add(name);
+            }
+            LWLog.ErrorOnce($"{what}, the others go on: {name}: {e}", key);
+        }
+
+        private static string NameOf(WorldObject town, Faction people)
+        {
+            string mod = "?";
+            try
+            {
+                // A town of an ordinary kind comes from the mod of its people.
+                ModContentPack pack = town?.def?.modContentPack is { IsOfficialMod: false } own ? own : people?.def?.modContentPack;
+                mod = ReportFile.PackageId(pack?.PackageIdPlayerFacing);
+                return (town == null ? people.Name : $"{town.Label}, {people.Name}") + $" ({mod})";
+            }
+            catch (Exception) // the name is broken too
+            {
+                return (town == null ? $"people {people?.loadID ?? -1}" : $"town {town.ID}") + $" ({mod})";
+            }
         }
 
         /// <summary>
@@ -778,6 +949,7 @@ namespace LivingWorld
         // indexes and missing states still wait for the first simulation tick.
         internal void ReconcileLoadedWorld()
         {
+            HospitalRoster.Refresh();
             if (preparedForRemoval) RuinExpeditions.Notify_PreparedForRemoval(this);
             else RuinExpeditions.ReconcileLoadedWorld(this);
             foreach (WorldParty party in WorldParty.All) party.CheckPassengerIds();
@@ -789,6 +961,7 @@ namespace LivingWorld
                 return;
             }
             if (!CanAllocate) return;
+            Taken.SettleReturns(this);
             if (historyFailed)
             {
                 // Older saves could take orders even though the expiry checks would never run.
@@ -801,8 +974,7 @@ namespace LivingWorld
                 if (Couriers.Trips.Any()) Couriers.PrepareForRemoval(this);
                 return;
             }
-            // An OFF load with no outstanding rows never enters the frontier code: the list is the only
-            // durable frontier state, and frontier parties live and die with their rows.
+            // An OFF load with no outstanding rows needs no cleanup.
             if (lw_frontierExpeditions != null) Frontier.ResolveOutstanding(this); // an OFF world loaded with outstanding expeditions resolves them now
             Figures.RepairLoadedLinks(this);
             Rulers.RepairMissingLeaders(this);
@@ -842,27 +1014,50 @@ namespace LivingWorld
                 // Empire Refactored's PColony faction is never LW's: a state saved by an older build must not re-enter.
                 if (fs.faction != null && !fs.faction.defeated && !EmpireCompat.IsForeignFaction(fs.faction)) livingStates.Add(fs);
             foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
-                if (f?.def != null && !EmpireCompat.IsForeignFaction(f)) StateFor(f);
+                try
+                {
+                    if (f?.def != null && !EmpireCompat.IsForeignFaction(f)) StateFor(f);
+                }
+                catch (Exception e) // a broken people is left out, the others keep their lists
+                {
+                    LeftOut("a people could not be listed", null, f, Gen.HashCombineInt(0x4c570e0e, f.loadID), e);
+                }
             RebuildFactionIndex(Find.FactionManager.AllFactionsListForReading);
             activeSettlements.Clear();
             sickTowns.Clear();
+            greyTowns.Clear();
+            nextOutbreakCheck = long.MaxValue;
             foreach (Settlement st in Find.WorldObjects.Settlements)
             {
-                CompSettlementLife s = st?.GetComponent<CompSettlementLife>();
-                if (s == null || !CompSettlementLife.IsSimulatable(st)) continue;
-                if (!s.initialized)
+                CompSettlementLife s = null;
+                try
                 {
-                    if (!seedMissing) continue;
-                    SettlementEconomy.Seed(s);
+                    s = st?.GetComponent<CompSettlementLife>();
+                    if (s == null || !CompSettlementLife.IsSimulatable(st)) continue;
+                    if (!s.initialized)
+                    {
+                        if (!seedMissing) continue;
+                        SettlementEconomy.Seed(s);
+                    }
+                    else if (s.productionPerCapita == null || s.populationCapacity <= 0f) SettlementEconomy.RecomputeProfile(s);
+                    activeSettlements.Add(s);
+                    if (s.sickKind != SickKind.None || s.greyUntil > 0) sickTowns.Add(s);
+                    if (s.grey > 0 || s.foodBanUntil > 0) greyTowns.Add(s);
+                    if (s.grey > 0 || s.greyUntil > 0) GreyOutbreak.Schedule(this, s);
+                    FactionState fs = StateFor(st.Faction);
+                    if (fs == null) continue;
+                    fs.settlements.Add(s);
+                    fs.strength += s.garrison;
+                    fs.population += s.population;
                 }
-                else if (s.productionPerCapita == null) SettlementEconomy.RecomputeProfile(s);
-                activeSettlements.Add(s);
-                if (s.sickKind != SickKind.None) sickTowns.Add(s);
-                FactionState fs = StateFor(st.Faction);
-                if (fs == null) continue;
-                fs.settlements.Add(s);
-                fs.strength += s.garrison;
-                fs.population += s.population;
+                catch (Exception e) // a broken town is left out, the others keep their lists
+                {
+                    LeftOut("a town could not be listed", st, st?.Faction, Gen.HashCombineInt(0x4c570e0f, st?.ID ?? -1), e);
+                    if (s == null) continue;
+                    activeSettlements.Remove(s);
+                    sickTowns.Remove(s);
+                    greyTowns.Remove(s);
+                }
             }
             spatial.Rebuild(activeSettlements);
         }
@@ -919,6 +1114,21 @@ namespace LivingWorld
 
         internal static void ScribeNextId(ref int value) => Scribe_Values.Look(ref value, "nextId", 1);
 
+        internal static void ScribeFrontierChoice(ref bool enabled, bool legacyOptIn) =>
+            Scribe_Values.Look(ref enabled, "lw_frontierEnabled", legacyOptIn, forceSave: true);
+
+        internal void ExposeFrontier()
+        {
+            // Saving a null list would write an empty element: only the loaded/allocated list is ever saved. A save
+            // made while the setting is off never carries the key at all (while off: absent, not empty).
+            if ((lw_frontierExpeditions != null && frontierEnabled && !preparedForRemoval) || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_frontierExpeditions, "lw_frontierExpeditions", LookMode.Deep);
+            // Before the per-world switch the mod's setting held for every world, and it was off until the player chose otherwise. A missing
+            // list does not mean off: it came with the first expedition.
+            LivingWorldSettings settings = LivingWorldMod.Stored;
+            ScribeFrontierChoice(ref frontierEnabled, settings.frontierExpeditions && (!settings.frontierByDefault || lw_frontierExpeditions != null));
+        }
+
         public override void ExposeData()
         {
             if (Scribe.mode == LoadSaveMode.LoadingVars) idValidationPending = true;
@@ -938,6 +1148,18 @@ namespace LivingWorld
                 Scribe_Collections.Look(ref pendingSplits, "lw_pendingSplits", LookMode.Value);
             Scribe_Deep.Look(ref chronicle, "chronicle");
             Scribe_Collections.Look(ref contexts, "contexts", LookMode.Deep);
+            // A patient can outstay their lord. Save only exposures whose visit has already
+            // been settled, so loading never settles it again or duplicates a live context.
+            List<IncidentContext> patients = Scribe.mode == LoadSaveMode.Saving
+                ? exposedGroups.FindAll(c => c.sickDue > 0 && !contexts.Contains(c)) : null;
+            Scribe_Collections.Look(ref patients, "lw_sickPatients", LookMode.Deep);
+            if (Scribe.mode == LoadSaveMode.LoadingVars && patients != null) exposedGroups.AddRange(patients);
+            if (Scribe.mode != LoadSaveMode.Saving || townPatients.Count > 0)
+                Scribe_Collections.Look(ref townPatients, "lw_townPatients", LookMode.Deep);
+            townPatients ??= new();
+            if (Scribe.mode != LoadSaveMode.Saving || silentSwarms.Count > 0 && !preparedForRemoval)
+                Scribe_Collections.Look(ref silentSwarms, "lw_silentSwarm", LookMode.Deep);
+            silentSwarms ??= new();
             Scribe_Collections.Look(ref wars, "wars", LookMode.Deep);
             Scribe_Collections.Look(ref tradeLinks, "tradeLinks", LookMode.Deep);
             Scribe_Collections.Look(ref npcVisits, "lw_npcVisits", LookMode.Deep);
@@ -988,13 +1210,19 @@ namespace LivingWorld
                 Scribe_Collections.Look(ref lw_ties, "lw_ties", LookMode.Deep);
             if (lw_ward != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_ward, "lw_ward", LookMode.Deep);
+            if (lw_historySkipped != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_historySkipped, "lw_historySkipped", LookMode.Value);
             if (lw_taken != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_taken, "lw_taken", LookMode.Deep);
-            // Saving a null list would write an empty element: only the loaded/allocated list is ever saved. A save
-            // made while the setting is off never carries the key at all (while off: absent, not empty).
-            bool frontierOn = LivingWorldMod.Settings?.frontierExpeditions ?? true;
-            if ((lw_frontierExpeditions != null && frontierOn) || Scribe.mode != LoadSaveMode.Saving)
-                Scribe_Collections.Look(ref lw_frontierExpeditions, "lw_frontierExpeditions", LookMode.Deep);
+            if (lw_removalWaits != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_removalWaits, "lw_removalWaits", LookMode.Value, LookMode.Value);
+            if (lw_preachers != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_preachers, "lw_preachers", LookMode.Deep);
+            if (lw_faithAnswers != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_faithAnswers, "lw_faithAnswers", LookMode.Deep);
+            if (lw_downed != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_downed, "lw_downed", LookMode.Deep);
+            ExposeFrontier();
             if (lw_ruinExpeditions != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_ruinExpeditions, "lw_ruinExpeditions", LookMode.Deep);
             Scribe_Values.Look(ref lastWarRequestTick, "lastWarRequestTick", FactionState.Never);
@@ -1062,6 +1290,16 @@ namespace LivingWorld
                 });
                 lw_taken?.RemoveAll(r => r?.pawn == null);
                 if (lw_taken is { Count: 0 }) lw_taken = null;
+                lw_preachers?.RemoveAll(r => r == null || r.pawnId < 0 || r.faith == null);
+                if (lw_preachers is { Count: 0 }) lw_preachers = null;
+                // Earlier saves can have a ban in a town the colony already holds.
+                if (lw_preachers != null)
+                    foreach (TributaryRecord r in tributaries)
+                        if (r.state == TributaryState.Held) FaithSpread.Notify_Held(this, r.settlementId);
+                lw_faithAnswers?.RemoveAll(a => a == null || a.factionId < 0);
+                if (lw_faithAnswers is { Count: 0 }) lw_faithAnswers = null;
+                lw_downed?.RemoveAll(d => d == null || d.pawnId < 0 || d.townId < 0);
+                if (lw_downed is { Count: 0 }) lw_downed = null;
                 lw_frontierExpeditions?.RemoveAll(r => r == null); // no allocation: a missing key stays missing
                 lw_ruinExpeditions?.RemoveAll(r => r == null || r.ruinId < 0);
                 warDead.RemoveAll(r => r?.pawn == null);

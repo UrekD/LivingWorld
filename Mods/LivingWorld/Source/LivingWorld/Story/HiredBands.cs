@@ -70,6 +70,7 @@ namespace LivingWorld
     {
         public Faction hirer, enemy;
         public Settlement source, target;
+        internal Map payer;
         /// <summary>The strength quoted (half the source's garrison), the odds it beats the target's defence (0..1), and the
         /// chance the hirer agrees.</summary>
         public float strength, odds, acceptChance;
@@ -239,16 +240,22 @@ namespace LivingWorld
             var o = new HireOffer { hirer = hirer, enemy = enemy };
             bool preview = goodwill.HasValue;
             string why = WhyOff() ?? HirerProblem(comp, hirer, goodwill);
-            Map home = previewHome ?? Neighbourhood.Home;
-            if (why == null && (home == null || home.Parent is not Settlement)) why = "LW_Dipl_NoColony".Translate();
+            Map home = previewHome ?? PlayerDiplomacy.DeskHome();
+            o.payer = home;
+            if (why == null && home == null) why = "LW_Dipl_NoColony".Translate();
             if (why == null && (enemy == null || enemy.defeated || !enemy.HostileTo(Faction.OfPlayer))) why = "LW_Hire_EnemyNotHostile".Translate(enemy?.Name ?? "?");
             if (why == null && !enemy.HostileTo(hirer)) why = "LW_Hire_NotAtWar".Translate(hirer.Name, enemy.Name);
             CompSettlementLife target = null, source = null;
             if (why == null)
             {
                 target = fixedTarget != null ? Life(fixedTarget) : NearestTarget(comp, enemy, home, preview);
-                if (target == null || !target.Active || target.Settlement.Faction != enemy) why = "LW_Hire_NoTarget".Translate(enemy.Name);
-                else if (SettlementOps.Protected(target.Settlement)) why = "LW_Hire_TargetProtected".Translate(target.Settlement.Label);
+                why = TargetProblem(target, enemy) switch
+                {
+                    null => null,
+                    "LW_Hire_Why_TargetShut" => "LW_Sick_Inspect".Translate().Resolve(),
+                    "LW_Hire_Why_TargetProtected" => "LW_Hire_TargetProtected".Translate(target.Settlement.Label).Resolve(),
+                    _ => "LW_Hire_NoTarget".Translate(enemy.Name).Resolve()
+                };
                 o.target = target?.Settlement;
             }
             if (why == null)
@@ -275,6 +282,15 @@ namespace LivingWorld
 
         private static CompSettlementLife Life(Settlement s) => s != null && s.Spawned ? s.GetComponent<CompSettlementLife>() : null;
 
+        private static string TargetProblem(CompSettlementLife target, Faction enemy)
+        {
+            if (target == null) return "LW_Hire_Why_TargetGone";
+            if (target.Settlement.Faction != enemy) return "LW_Hire_Why_TargetHands";
+            if (Sickness.Shut(target)) return "LW_Hire_Why_TargetShut";
+            if (!target.Active || SettlementOps.Protected(target.Settlement)) return "LW_Hire_Why_TargetProtected";
+            return null;
+        }
+
         /// <summary>The enemy's town nearest the colony that the world may touch (no map, no live quest).</summary>
         private static CompSettlementLife NearestTarget(LivingWorldComponent comp, Faction enemy, Map home, bool preview)
         {
@@ -284,7 +300,7 @@ namespace LivingWorld
             if (es == null) return null;
             foreach (CompSettlementLife t in es.settlements)
             {
-                if (Sickness.Shut(t) || t?.Active != true || t.Settlement.Faction != enemy || SettlementOps.Protected(t.Settlement)
+                if (TargetProblem(t, enemy) != null
                     || (preview ? !PlayerDiplomacy.LivePreviewTown(t.Settlement, enemy) : t.Settlement.Tile.Layer != home.Tile.Layer)) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(home.Tile, t.Settlement.Tile);
                 if (d < bestD)
@@ -360,6 +376,7 @@ namespace LivingWorld
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null || o.hirer == null || o.enemy == null || o.source == null || o.target == null) return null;
             HireOffer now = Build(comp, o.hirer, o.enemy, o.target, o.source);
+            if (now.payer != o.payer) return null;
             if (now.cannot != null)
             {
                 MessageLines.Send(now.cannot, MessageTypeDefOf.RejectInput, historical: false);
@@ -372,8 +389,7 @@ namespace LivingWorld
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(ConfirmText(now), () => Send(now)));
                 return null;
             }
-            Map home = Neighbourhood.Home;
-            if (Demands.ColonySilver(home) < now.price)
+            if (Demands.ColonySilver(now.payer) < now.price)
             {
                 MessageLines.Send("LW_Dipl_NotEnoughSilver".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                 return null;
@@ -409,9 +425,7 @@ namespace LivingWorld
             if (hirer == null || hirer.defeated || hirer.HostileTo(Faction.OfPlayer)) return "LW_Hire_Why_HirerHostile";
             if (enemy == null || enemy.defeated || !enemy.HostileTo(Faction.OfPlayer)) return "LW_Hire_Why_EnemyPeace";
             if (!hirer.HostileTo(enemy)) return "LW_Hire_Why_Peace";
-            if (target == null) return "LW_Hire_Why_TargetGone";
-            if (target.Settlement.Faction != enemy) return "LW_Hire_Why_TargetHands";
-            if (Sickness.Shut(target) || !target.Active || SettlementOps.Protected(target.Settlement)) return "LW_Hire_Why_TargetProtected";
+            if (TargetProblem(target, enemy) is string problem) return problem;
             if (!Military.CanLaunchBand(hirer, source, target) || source.garrison < 0.6f * c.quotedStrength) return "LW_Hire_Why_SourceShort";
             return null;
         }
@@ -491,11 +505,8 @@ namespace LivingWorld
             }
             var ts = band.Destination as Settlement;
             CompSettlementLife life = Life(ts);
-            string why = ts == null || life == null ? "LW_Hire_Why_TargetGone"
-                : ts.Faction != enemy ? "LW_Hire_Why_TargetHands"
-                : SettlementOps.Protected(ts) || !life.Active ? "LW_Hire_Why_TargetProtected"
-                : !hirer.HostileTo(enemy) ? "LW_Hire_Why_Peace"
-                : !enemy.HostileTo(Faction.OfPlayer) ? "LW_Hire_Why_EnemyPeace" : null;
+            string why = TargetProblem(life, enemy) ?? (!hirer.HostileTo(enemy) ? "LW_Hire_Why_Peace"
+                : !enemy.HostileTo(Faction.OfPlayer) ? "LW_Hire_Why_EnemyPeace" : null);
             if (why == null) return true;
             callOffReasonKey = why;
             refund = true;
@@ -705,6 +716,7 @@ namespace LivingWorld
             };
             string off = WhyOff();
             if (off != null) cmd.Disable(off);
+            else if (Sickness.Shut(life)) cmd.Disable("LW_Sick_Inspect".Translate());
             else if (SettlementOps.Protected(s)) cmd.Disable("LW_Hire_TargetProtected".Translate(s.Label));
             yield return cmd;
         }
@@ -712,7 +724,7 @@ namespace LivingWorld
         private static void OpenMenu(Settlement s)
         {
             List<HireOffer> offers = OffersAgainst(s);
-            Map home = Neighbourhood.Home;
+            Map home = PlayerDiplomacy.DeskHome();
             int silver = home == null ? 0 : Demands.ColonySilver(home);
             var options = new List<FloatMenuOption>();
             foreach (HireOffer offer in offers)

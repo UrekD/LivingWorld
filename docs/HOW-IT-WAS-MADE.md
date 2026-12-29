@@ -1,9 +1,9 @@
 # How Living World was made and tested
 
 Living World is a **proof of concept and a work in progress**. AI coding agents wrote the first version over about
-three days in October 2026 (16–18), directed by one person, and have gone on working on it the same way since. By
-the texts for 0.8 (26 December 2026) the repository's history holds about 2,570 commits, made on 38 days. This
-page says who did what, how it was checked, and what was not checked.
+three days in October 2026 (16–18), directed by one person, and have gone on working on it the same way since. At
+0.19.0 (29 December 2026) the repository's history holds more than 3,400 commits, made on 41 days. This page says who
+did what, how it was checked, and what was not checked.
 
 ## Who did what
 
@@ -16,12 +16,32 @@ human review.
 
 **AI agents** did the research, design, implementation, testing, reviews, icons and documentation:
 
-| Role | Work |
+| Role (first versions, to 0.5) | Work |
 |---|---|
 | Design and development | Design, implementation, bug fixes, test harness, test runs and documentation |
 | Research | Other world-simulation mods, Hospitality, Spaceports and the 1.7 game API, using isolated Git worktrees |
 | Independent reviews | The design and each batch of features |
 | Icons | `tools/gen-art-v2.py` (v0.3.0 redraw, built on the helpers of `tools/gen-art.py`) draws bold-outlined greyscale PNGs that the game tints with the faction colour; `tools/gen-art-v3.py` drew the 41 command, menu and legend icons of v0.5.0 with the same renderer |
+
+Since December 2026 the work is split differently, because one session that does everything loses track and lets
+its own mistakes pass:
+
+| Role (0.8 to 0.19) | Work |
+|---|---|
+| Coordinator | One session that talks with the maintainer, cuts the work into tasks, starts the runs, reads their reports and decides what is merged. Since 28 December it no longer writes code, reads long logs or does other long work itself |
+| Writing runs | One task each, on a branch and in a checkout of its own. The run writes the code, its tests and a report |
+| Reviewing runs | Another run than the one that wrote the change. It reads the change and names faults with file and line |
+| Second look | A model of another maker reviews what is large or risky: candidates for a release, saved data, new systems |
+| Small models | Open models on our own machines did small, clearly bounded work: text checks, analyses, simple tests |
+| Picture runs | Look at every picture of a UI tour and list what is wrong |
+
+The maintainer still chooses the features and their order, answers the questions on rules of play, and alone gives the
+word for a release. Agents do not publish a release to the Workshop on their own.
+
+**Machines.** At first the games ran without a screen on one shared Linux server. When that slowed other people's work, the
+tests moved: for some days to servers with graphics cards, since 28 December to a second Windows PC that builds the mod
+and plays test games side by side. Plans that need a real screen, and the picture tours, run on the maintainer's own PC
+when they allow it.
 
 The game's code was decompiled locally with ILSpy so the agents could read vanilla methods. The decompiled code was
 used only as reference and is not in this repository.
@@ -49,6 +69,14 @@ used only as reference and is not in this repository.
 
    Every finding was fixed or explicitly declined with a reason, and most fixes got a regression check in the
    autotest.
+
+   Those 21 reviews belong to the first version. Later each larger change got a review of its own, and after the repairs
+   one confirming look. After three rounds the coordinator decides instead of asking for a fourth.
+5. **Mistakes become checks (since 25 December).** A mistake that can come back gets a lint rule, a type that makes it
+   impossible, or a test, not only a repair.
+6. **One line of versions (since 26 December).** 0.8 to 0.19 were built one on top of the other and joined. Only the newest
+   version that passed its checks is played, and the long release checks run on that one only. Before that, about
+   21 hours of machine time went into release checks of builds that nobody was going to release.
 
 ## How it was tested
 
@@ -103,21 +131,54 @@ Since v0.3.1 (versions and dates are in the [changelog](../CHANGELOG.md): 0.4.0 
 - **Text lint (0.8).** `tools/lint-mod.py` reads the mod's source and texts for mistakes that happened once
   before, without a build or a game.
 
-This page has no release-gate numbers for versions after v0.3.1.
+**0.19 (state of 29 December 2026).** It contains everything since 0.5.2. A plan is one test game with
+its own checks. The numbers come from the reports of the test runs, which are not in the repository.
+
+| Check | Build | Result |
+|---|---|---|
+| Whole set of plans, all expansions | 0.19.0-rc2 | 91 of 93 passed: 56 of 58 in the main set, 35 of 35 variants. One of the others was a mistake in the test, one needed an unlocked screen; the second passed on the maintainer's PC with rc3 |
+| Repeats after repairs to the tests, same mod code | 0.19.0-rc3 | 9 plans on the second PC and 8 of 8 on the maintainer's PC passed |
+| Saves of 0.5.0, 0.5.1 and 0.5.2, and long-played saves | 0.19.0-rc2 | passed; of the 15 cases for 0.5.2, three only at the second try |
+| Removal check | 0.19.0-rc2 | 10 of 10 saves load and play on without the mod |
+| UI tour | 0.19.0-rc3 | 251 of 251 pictures taken and looked at, nothing that must be repaired before play |
+| Far settling, 300 days on three seeds | the 0.17 line | passed: wars unchanged, near foundings down 20 % (limit 25 %) |
+| Second look by another model | 0.19.0-rc1 | eight findings, all repaired in rc2 |
+| Second look by another model | first build of rc4 | "do not merge": the goal of a ruler's successor was wrong. That change was taken back before rc4 was finished |
+| Main set of plans | 0.19.0-rc4 | 57 of 58 passed; the plan of the courier failed there and passed on the maintainer's PC. |
+| UI tour | 0.19.0-rc4 | 253 pictures taken and looked at. One check failed because it compared colour codes; that check and three things seen in the pictures are repaired in rc5 |
+| Variants | 0.19.0-rc4 | 35 of 35 passed |
+| Main set, variants and repeats | 0.19.0-rc5 | 58 of 58 and 39 of 39 passed on the maintainer's PC, on two builds before the last; 15 of 15 on the last one |
+| UI tour | 0.19.0-rc5 | 253 of 253 pictures, all checks passed |
+| Second look by another model | 0.19.0-rc5, then the build after it | "no" twice: five findings, then four. Five and two were repaired. The other two are small, were accepted for 0.19.0 and wait for 0.19.1 |
+| Second look at those last repairs | 0.19.0 | "release: yes", one small remark for 0.19.1 |
+| Main set of plans | 0.19.0 | 58 of 58 passed on the maintainer's PC |
+| Variants | 0.19.0 | 40 of 40 passed on the maintainer's PC, one of them only at the second try, because its test mixed up two people of the same name |
+| Saves of 0.5.0, 0.5.1 and 0.5.2, and six long-played saves | 0.19.0 | all loaded and played on for 15 or 20 days without an error |
+| Removal check | 0.19.0 | the saves load and play on without the mod, no load error beyond those of a plain save |
+| UI tour | 0.19.0 | 252 of 253 pictures taken and looked at; the last one is from the build before, which differs in a test only. Two checks failed; both look like faults of the tour, not of the mod, and wait for 0.19.1 |
+
+**Tried and dropped.** Not everything that was built is in the mod:
+
+- An AI model that picks and tells the storyteller's news: two trials of 40 situations each, judged without knowing the
+  author. Free texts said something false in 24 and 31 of 40 cases, and a fixed rule picked the news as well.
+- Hand-written rules for cleverer raids: 980 test fights, then 4,200 on other seeds. The best rule gained 2.6 points where
+  5 were asked for, so none was kept.
 
 **UI tour** (`tools/uitour.sh`): a windowed run under Xvfb with software Vulkan that opens every Chronicle page,
-plus featured dialogs, letters and inspect tabs. It supplies most README screenshots. The anniversary recap
-comes from a 61-day simulation save opened in the game.
+plus featured dialogs, letters and inspect tabs. The tours of 0.19 ran on the maintainer's PC instead. They supply the
+README screenshots, except seven that are still from 0.5.
 
 ## What has not been tested
 
-- **Real play.** Apart from one short play test by the maintainer ("seemed workable"), it has only run in the
-  automated harness. It has not been played on a real long-running save. Balance (prices, war frequency, how often
-  visitors come) is tuned from automated runs only.
+- **Real play.** The maintainer played the first version briefly ("seemed workable") and some in-game weeks of later
+  releases. The maintainer played the fifth candidate of 0.19 for 28 in-game days, not every part of it. Apart from
+  that it has only run in the automated harness. Balance (prices, war frequency, how often visitors come, how much danger
+  comes from the world) is tuned from automated runs only.
 - **Large mod lists.** Pinned mod sets have been exercised together in the harness. Manual interactions and play
   on a real modded save remain open. [Compatibility results](compat-hospitality-spaceports.md)
 - **Old saves.** Adding the mod to a running save and the *Prepare this save for removing the mod* switch are covered
-  by code and the autotest, not by a real save.
+  by code and the autotest, not by a save that somebody played by hand.
 - **Multiplayer.** Not considered.
 
-Use it on a copy of your save. Every subsystem can be switched off in the mod settings.
+Use it on a copy of your save. Most parts have a switch of their own in the mod settings; rulers and basic prisoner
+tracking have none.

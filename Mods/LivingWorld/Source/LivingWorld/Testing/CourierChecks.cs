@@ -870,6 +870,9 @@ namespace LivingWorld.Testing
             Require(!Find.WorldPawns.AllPawnsAlive.Any(a => a.thingIDNumber != traderId &&
                 Party.courier.exited.Contains(a.thingIDNumber) && Couriers.Reserved(a)), "unreleased escort after loading");
             Require(Find.WorldPawns.GetSituation(f.pawn) == WorldPawnSituation.Free && f.Alive && !f.Available && Couriers.Reserved(f.pawn), "reserved trader available");
+            bool patient = true;
+            Patch_Hospital_ValidPatient.Postfix(f.pawn, ref patient);
+            Require(!patient, "Hospital took the reserved trader");
             var was = (f.commissionDef,f.commissionDue,f.commissionSummoned);
             try
             {
@@ -1444,6 +1447,7 @@ namespace LivingWorld.Testing
             booked = true;
             partyId = WorldParty.All.Single(p => p.recordId == record && Read(p,"courier") != null).ID;
             bookedJobId = (int)Read(Load, "jobId");
+            if (selector is "c01" or "suite") CheckWeight();
             if (selector == "c08" && !registration) ArmFault(body);
             if (selector == "c11") LocalBudget(Trader,"pickup-reservations");
             Trace("booked " + Snapshot());
@@ -1455,6 +1459,23 @@ namespace LivingWorld.Testing
                 Trace("staging cancelled departure: visit lord removed before the group exited");
                 Home.lordManager.RemoveLord(lord);
             }
+        }
+
+        // A body that lost weight after booking, from a bite or a missing coat, still goes. A heavier one does not.
+        private static void CheckWeight()
+        {
+            CourierLoad c = Party.courier;
+            float kg = c.massKg;
+            bool Valid() => (bool)AccessTools.Method(Service,"TermsValid").Invoke(null,new object[] { Party,null });
+            try
+            {
+                Require(Valid(), "terms invalid after booking");
+                c.massKg = kg + 1f;
+                Require(Valid(), "a lighter body ends the collection");
+                c.massKg = kg - 1f;
+                Require(!Valid(), "a heavier body is collected");
+            }
+            finally { c.massKg = kg; }
         }
 
         // The gathering switch must not end any job (the collector is already off the map); the
@@ -1646,6 +1667,10 @@ namespace LivingWorld.Testing
                 lastLordId = (int)Read(Load, "lordId");
                 CheckTripIcon("phase");
                 if (Stage == "Stopping" && !faulted && Party.courier.cleanup == CleanupAction.ReleaseLocal)
+                {
+                    CourierLoad load = Party.courier;
+                    Trace($"interrupted body spawned={body?.Spawned} at={body?.PositionHeld} picked={load.pickupCell} mass={body?.GetStatValue(StatDefOf.Mass)} was={load.massKg} " +
+                        $"forbidden={body?.IsForbidden(Faction.OfPlayer)} origin={Party.Origin?.Faction?.Name}/{Party.Faction?.Name}");
                     Trace("interrupted roster " + string.Join(" ", Party.courier.roster.Select(id =>
                     {
                         Pawn a = Home.mapPawns.AllPawnsSpawned.FirstOrDefault(x => x.thingIDNumber == id)
@@ -1653,6 +1678,7 @@ namespace LivingWorld.Testing
                         if (a == null) return $"{id}:missing";
                         return $"{id}:{a.kindDef.defName}:{a.Faction == Party.Faction}:{a.Spawned}:{a.Downed}:{a.MentalStateDef?.defName ?? "none"}:{a.IsPrisoner}";
                     })));
+                }
                 lastStage = Stage;
                 tooFew = Stage == "Stopping" && Party.courier.reasonKey == "GroupChanged";
             }
@@ -1948,8 +1974,9 @@ namespace LivingWorld.Testing
                 if (hiddenSilver.Contains(t.thingIDNumber)) t.SetForbidden(false,false);
             hiddenSilver.Clear();
         }
-        private static bool ExpectedFault(string text) => !text.StartsWith("[LivingWorld] war dead return consumption:") ||
-            !(text.Contains("test inner cleared") || text.Contains("test consumed"));
+        private static bool ExpectedFault(string text) =>
+            !(text.StartsWith("[LivingWorld] war dead return consumption:") && (text.Contains("test inner cleared") || text.Contains("test consumed")))
+            && !(text.StartsWith("[LivingWorld] collecting silver:") && text.Contains("test silver"));
 
         // The full overload, not the one-line one the mod calls: the JIT may inline that into its caller, and an inlined method skips its prefix.
         private static MethodInfo KinSpawnTarget => AccessTools.DeclaredMethod(typeof(GenSpawn),nameof(GenSpawn.Spawn),
@@ -1990,7 +2017,7 @@ namespace LivingWorld.Testing
                 observers.Patch(KinSpawnTarget, prefix:new HarmonyMethod(typeof(CourierChecks),nameof(KinSpawnFault)));
                 return;
             }
-            if (Boundary.StartsWith("destroy"))
+            if (Boundary.StartsWith("destroy") || Boundary == "silver-throw")
                 observers.Patch(AccessTools.Method(typeof(Log),nameof(Log.ErrorOnce)),prefix: new HarmonyMethod(typeof(CourierChecks),nameof(ExpectedFault)));
             if (Boundary == "destroy-inner")
             {
@@ -2274,20 +2301,81 @@ namespace LivingWorld.Testing
             Require(!p.NeedsRecovery && !p.AvailableMerchant && p.GetDirectlyHeldThings() != Hold, "courier treated as stock");
         }
 
+        // A teacher can return by caravan without a home. Neither courier blocker may end that trip.
+        private static void CheckCourierBlockers(Corpse body)
+        {
+            Map map = Home;
+            WorldParty delivery = Party;
+            var working = AccessTools.StaticFieldRefAccess<HashSet<WorldParty>>(typeof(Couriers), "working");
+            var owner = AccessTools.Field(typeof(WorldObject), "factionInt");
+            Faction faction = map.Parent.Faction;
+            var live = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
+            var savedMessages = live.ToArray();
+            int revision = LivingWorldMod.RemovalRevision;
+            string kind = LWPartyDefOf.LW_Envoy.defName;
+            bool counted = WorldParty.StatLaunchedBy.TryGetValue(kind, out int launched);
+            Pawn teacher = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
+            WorldParty trip = null;
+            try
+            {
+                trip = WorldParty.Launch(LWPartyDefOf.LW_Envoy, Faction.OfPlayer, (Settlement)map.Parent, Town);
+                trip.mission = (byte)EnvoyMission.PlayerTeach;
+                Require(trip.Board(teacher) && trip.NeedsRecovery && !trip.BlocksPreparation, "teacher could not travel");
+                void Refused(string why)
+                {
+                    live.Clear();
+                    LivingWorldMod.PrepareForRemoval();
+                    Require(!Comp.preparedForRemoval && LivingWorldMod.RemovalRevision == revision
+                        && trip.Spawned && trip.phase == PartyPhase.Outbound && trip.Passengers.Contains(teacher)
+                        && delivery.Spawned && Couriers.Cargo(delivery.courier) == body
+                        && live.Any(m => m.text == "LW_Courier_RemovalPending".Translate().Resolve()), "late courier refusal: " + why);
+                }
+
+                Require(working.Add(delivery), "courier already busy");
+                try { Refused("busy"); }
+                finally { working.Remove(delivery); }
+                owner.SetValue(map.Parent, null);
+                Require(!Find.Maps.Any(m => m.IsPlayerHome), "courier still has a receiver");
+                Refused("no home");
+            }
+            finally
+            {
+                owner.SetValue(map.Parent, faction);
+                Caravan caravan = teacher.GetCaravan();
+                if (!teacher.Spawned) teacher.holdingOwner?.Remove(teacher);
+                if (caravan is { Destroyed: false } && caravan.PawnsListForReading.Count == 0) caravan.Destroy();
+                if (trip is { Destroyed: false }) trip.Disband();
+                if (!teacher.Destroyed) teacher.Destroy();
+                if (Find.WorldPawns.Contains(teacher)) Find.WorldPawns.RemovePawn(teacher);
+                if (!teacher.Discarded) teacher.Discard(silentlyRemoveReferences: true);
+                if (counted) WorldParty.StatLaunchedBy[kind] = launched;
+                else WorldParty.StatLaunchedBy.Remove(kind);
+                live.Clear();
+                live.AddRange(savedMessages);
+            }
+        }
+
         private static void PreventRemoval(Corpse body)
         {
             Map map = Home;
             int count = WorldParty.All.Count;
+            var live = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
+            var savedMessages = live.ToArray();
             try
             {
                 if (phase is "no-home" or "closing" or "abandon" or "attach") map.Parent.SetFaction(null);
                 else Block(false);
                 Require(phase != "no-home" || !map.IsPlayerHome, "SKIP no-home fixture");
+                live.Clear();
                 LivingWorldMod.PrepareForRemoval();
                 Require(!Comp.preparedForRemoval && WorldParty.All.Count == count && Hold.Count == 1 && Hold[0] == body && body.holdingOwner == Hold, "preparation lost custody");
+                if (phase == "drop")
+                    Require(live.Any(m => m.text == "LW_Settings_TransfersFinal".Translate().Resolve()), "no warning after failed placement");
             }
             finally
             {
+                live.Clear();
+                live.AddRange(savedMessages);
                 if (phase is "no-home" or "closing" or "abandon" or "attach") map.Parent.SetFaction(Faction.OfPlayer);
                 Unblock();
             }
@@ -2308,6 +2396,7 @@ namespace LivingWorld.Testing
                     Trace($"reloaded one hold party={id.party} corpse={id.body}/{id.pawn}");
                 }
             }
+            if (suite || phase == "no-home") CheckCourierBlockers(body);
             if (phase is "drop" or "no-home" or "closing" or "abandon" or "attach") PreventRemoval(body);
             var control = MakeAsk(Town);
             Corpse buried = WarDead.BodyOf(control);

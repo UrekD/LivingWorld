@@ -476,6 +476,20 @@ namespace LivingWorld.Testing
                     Expect(!war.Active && Diplomacy.ActiveWar(comp, empire, target) == null,
                         "balance: Empire could not end the ordinary war");
                 }
+                // The side that asks for peace after losing pays, and the entry names it.
+                FactionState loser = comp.StateFor(target), winner = comp.StateFor(empire);
+                (float, float) treasuries = (loser.treasury, winner.treasury);
+                try
+                {
+                    loser.treasury = 4000f;
+                    comp.wars.Clear();
+                    var lost = new War { factionA = empire.loadID, factionB = target.loadID, score = 400f };
+                    comp.wars.Add(lost);
+                    Diplomacy.MakePeace(comp, target, empire, lost);
+                    string told = comp.chronicle.entries.LastOrDefault(e => e.def == LWChronicleDefOf.LW_PeaceMade)?.text?.StripTags() ?? "";
+                    Expect(told.Contains($"{target.Name} paid 1000 silver in tribute."), "balance: the tribute of a lost war reads: " + told);
+                }
+                finally { (loser.treasury, winner.treasury) = treasuries; }
             }
             catch (Exception e) { problems.Add("balance: Empire war threw " + e.GetBaseException().Message); }
             finally

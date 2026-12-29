@@ -1020,7 +1020,7 @@ namespace LivingWorld.Testing
         private static int commissionFigure = -1, commissionPaid = -1;
         private static string inspectText;
 
-        /// <summary>Goods as the colony would have made them, set aside (forbidden) as the order letter says.</summary>
+        /// <summary>Goods as the colony would have made them, set aside (forbidden) until the merchant comes.</summary>
         internal static void Stock(Map map, ThingDef def, int count)
         {
             while (count > 0)
@@ -1064,7 +1064,7 @@ namespace LivingWorld.Testing
         private static void CommissionStep()
         {
             Map map = Neighbourhood.Home;
-            // Keep the order in stock until the merchant comes, as a colony would: visitors on the map can eat forbidden food.
+            // Keep the order in stock until the merchant comes, as a colony would: colonists can eat the food.
             if (commissionThing != null && commissionPaid < 0 && map != null && Commissions.CountOn(map, commissionThing) < commissionCount)
                 Stock(map, commissionThing, commissionCount - Commissions.CountOn(map, commissionThing));
             ChoiceLetter_Commission l = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_Commission>().FirstOrDefault();
@@ -1752,6 +1752,7 @@ namespace LivingWorld.Testing
                     Case(map, "held back", () => AllRollsFail(map, source));
                     Case(map, "no way in", () => NoWayInControl(map, source.Faction));
                 }
+                if (AutoTest.Plan == "bridge") Case(map, "unmarched letters", () => UnmarchedLetters(map, source?.Faction));
             }
             finally
             {

@@ -25,21 +25,24 @@ namespace LivingWorld
         {
             if (RootOf(p) is not { } root) return;
             bool banished = p.Faction == null && root.castOut;
-            if ((banished || p.Faction == Faction.OfPlayer) && Free(p)) GoHome(p, root, banished);
+            if ((banished || p.Faction == Faction.OfPlayer) && Free(p)) GoHome(p, root, banished, Held(p));
         }
+
+        /// <summary>Still a prisoner or a slave when they are gone: they broke out. The game clears this for whoever is let go, and with every change of people.</summary>
+        internal static bool Held(Pawn p) => p.IsPrisoner || p.IsSlave;
 
         /// <summary>From a caravan they are gone at once. At home they still have to walk off the map, perhaps after a reload.</summary>
         internal static void Notify_Banished(Pawn p)
         {
             if (RootOf(p) is not { } root) return;
             if (p.Spawned) root.castOut = p.Faction == null;
-            else if (Free(p)) GoHome(p, root, banished: true);
+            else if (Free(p)) GoHome(p, root, banished: true, fled: false);
         }
 
         /// <summary>They have another people, or the colony sold them: it is no longer the banishing that sends them away.</summary>
         internal static void Notify_OtherFate(Pawn p)
         {
-            if (Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null && Roots.Of(p) is { } root) root.castOut = root.waiting = false;
+            if (Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null && Roots.Of(p) is { } root) root.castOut = root.waiting = root.fled = false;
         }
 
         internal static void RetryHomes(LivingWorldComponent comp)
@@ -50,14 +53,14 @@ namespace LivingWorld
             foreach (PawnRoot root in comp.roots)
             {
                 if (!root.waiting) continue;
-                bool banished = root.castOut;
-                root.waiting = root.castOut = false;
+                (bool banished, bool fled) = (root.castOut, root.fled);
+                root.waiting = root.castOut = root.fled = false;
                 if (root.pawn is { Dead: false, Discarded: false } p && p.Faction?.loadID == root.factionId && Free(p))
-                    GoHome(p, root, banished);
+                    GoHome(p, root, banished, fled);
             }
         }
 
-        private static void GoHome(Pawn p, PawnRoot root, bool banished)
+        private static void GoHome(Pawn p, PawnRoot root, bool banished, bool fled)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (Commissions.IssuerTown(root.settlementId, comp.FactionById(root.factionId)) is not { } town) return;
@@ -68,11 +71,15 @@ namespace LivingWorld
             {
                 root.waiting = true;
                 root.castOut = banished;
+                root.fled = fled;
                 Figures.ResetCache();
                 return;
             }
             if (banished) Prisoners.SetNews(town.ID, people, CaptiveNews.CastOut);
             MessageLines.Send((banished ? "LW_Left_Banished" : "LW_Left_Home").Translate(p.Named("PAWN"), town.Label.Named("TOWN")).Resolve(), town, MessageTypeDefOf.NeutralEvent);
+            if (!fled) FaithSpread.CameHome(p, town, root.capturedTick < 0 ? null : root.capturedTick, root.arrivalFaith);
+            root.arrivalFaith = null;
+            root.capturedTick = -1;
             Figure known = Figures.RegisterFormer(p, town);
             ChronicleEventDef def = LWChronicleDefOf.LW_ColonistWentHome;
             // Not an entry of the colony's own: these count as renown, and sending people away earns none.

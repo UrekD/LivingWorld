@@ -146,6 +146,13 @@
     <text>Settlers of {FACTION} from {ORIGIN} founded {SETTLEMENT}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_ExpeditionLost</defName>
+    <label>frontier expedition lost</label>
+    <category>Settlement</category>
+    <importance>Minor</importance>
+    <text>{FACTION} lost contact with the settler column from {ORIGIN}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_RuinResettled</defName>
     <label>ruins resettled</label>
     <category>Settlement</category>
@@ -293,6 +300,7 @@
     <text>The people of {SETTLEMENT} received the {GOOD} they begged for. They will remember who helped them.</text>
   </LivingWorld.ChronicleEventDef>
 
+  <!-- The game saves these by position, not by name: a new one goes behind the last, none is ever moved or removed. -->
   <HistoryEventDef>
     <defName>LW_SentAid</defName>
     <label>sent aid</label>
@@ -316,10 +324,6 @@
   <HistoryEventDef>
     <defName>LW_DefendedOurTown</defName>
     <label>defended our town</label>
-  </HistoryEventDef>
-  <HistoryEventDef>
-    <defName>LW_KilledOurHeir</defName>
-    <label>killed our heir</label>
   </HistoryEventDef>
   <HistoryEventDef>
     <defName>LW_MadePeace</defName>
@@ -350,10 +354,6 @@
     <label>armed our enemies</label>
   </HistoryEventDef>
   <HistoryEventDef>
-    <defName>LW_HookedOurTown</defName>
-    <label>hooked our town on drugs</label>
-  </HistoryEventDef>
-  <HistoryEventDef>
     <defName>LW_BuiltOurRoad</defName>
     <label>built a road for us</label>
   </HistoryEventDef>
@@ -368,6 +368,18 @@
   <HistoryEventDef>
     <defName>LW_BackedOurRising</defName>
     <label>paid for the rising of our town</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_KilledOurHeir</defName>
+    <label>killed our heir</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_SoldOurHeir</defName>
+    <label>sold our heir</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_HookedOurTown</defName>
+    <label>hooked our town on drugs</label>
   </HistoryEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_Plague</defName>
@@ -404,7 +416,7 @@
     <label>merchants on the road</label>
     <category>Economy</category>
     <importance>Minor</importance>
-    <text>A trade caravan of {FACTION} set out from {ORIGIN} for {COLONY}. They should arrive around {ETA}.</text>
+    <text>A trade caravan of {FACTION} set out from {ORIGIN} for {COLONY}. They should arrive around {ETA}. Kind of trader: {KIND}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_VisitorsSetOut</defName>
@@ -418,7 +430,7 @@
     <label>prisoner taken</label>
     <category>People</category>
     <importance>Minor</importance>
-    <text>{COLONY} took {NAME} of {HOME} ({FACTION}) prisoner. Their people may offer a ransom.</text>
+    <text>{COLONY} took {NAME} of {HOME} ({FACTION}) prisoner.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_TributeCame</defName>
@@ -905,6 +917,12 @@
     <text>{FACTION} now tolerates {FAITH}: so many of its people follow it that its rulers have made room for it beside their own faith.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonyFaithForbidden</defName>
+    <label>faith forbidden</label>
+    <category>Settlement</category>
+    <text>{FACTION} forbade {FAITH} in {SETTLEMENT}, where people sent home by {COLONY} had preached it.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_BanditCamp</defName>
     <label>bandits seen camping</label>
     <category>War</category>
@@ -1071,6 +1089,39 @@
     <label>town fell silent</label>
     <category>Disaster</category>
     <importance>Minor</importance>
-    <text>{SETTLEMENT} of {FACTION} fell silent. Sickness took {COUNT} people and the rest left.</text>
+    <text>{SETTLEMENT} of {FACTION} fell silent. {COUNT} people died and the rest left.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_PatientHome</defName>
+    <label>patient returned home</label>
+    <category>People</category>
+    <importance>Minor</importance>
+    <text>{NAME} went home to {TOWN} after recovering from plague in our hospital.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_PatientDied</defName>
+    <label>patient died</label>
+    <category>People</category>
+    <importance>Minor</importance>
+    <text>{NAME} from {TOWN} died in our hospital.</text>
+  </LivingWorld.ChronicleEventDef>
+  <HistoryEventDef>
+    <defName>LW_InfectedMeals</defName>
+    <label>sent infected meals</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_SharedOurFaith</defName>
+    <label>sent us a preacher of our faith</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_SpreadAnotherFaith</defName>
+    <label>spread another faith in our town</label>
+  </HistoryEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_GreyOutbreak</defName>
+    <label>outbreak from meals</label>
+    <category>Disaster</category>
+    <importance>Minor</importance>
+    <text>An outbreak in {SETTLEMENT} of {FACTION} killed {COUNT}. It came with meals from {COLONY}.</text>
   </LivingWorld.ChronicleEventDef>
 </Defs>

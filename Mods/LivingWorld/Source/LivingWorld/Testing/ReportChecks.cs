@@ -18,9 +18,6 @@ internal static class ReportChecks
 
     private static string Text(string key) => key.Translate().Resolve();
 
-    private static bool HasWord(string text, string word) =>
-        !word.NullOrEmpty() && Regex.IsMatch(text, @"(?<!\w)" + Regex.Escape(word) + @"(?!\w)", RegexOptions.IgnoreCase);
-
     internal static List<string> Problems()
     {
         var bad = new List<string>();
@@ -63,6 +60,7 @@ internal static class ReportChecks
             settings.digestDays = 9;
             settings.overlayModeRaw = (int)WorldOverlayMode.Trade;
             HookGuard.RuinStays.repairs = 2;
+            LivingWorldComponent.Faults["the daily step staged failed"] = 3;
             LWLog.Warning(Staged);
             text = ReportFile.Build(comp);
             menu = ReportFile.Build(null);
@@ -72,8 +70,9 @@ internal static class ReportChecks
             (settings.digestDays, settings.overlayModeRaw) = (days, overlay);
             settings.overlayCommodity = commodity;
             HookGuard.RuinStays.repairs = repairs;
+            LivingWorldComponent.Faults.Remove("the daily step staged failed");
         }
-        foreach (string key in new[] { "Versions", "Mods", "Settings", "World", "Hooks", "Errors" })
+        foreach (string key in new[] { "Versions", "Mods", "Settings", "World", "Hooks", "Faults", "Errors" })
             foreach (string report in new[] { text, menu })
                 expect(report.Contains("== " + Text("LW_Report_" + key) + " =="), "a report has no part " + key);
         expect(!text.Contains(Text("LW_Report_Unreadable")) && !menu.Contains(Text("LW_Report_Unreadable")), "a part could not be read: " + text);
@@ -105,11 +104,12 @@ internal static class ReportChecks
         bool past = comp.chronicle.entries.Any(e => e.defName == "LW_StoryBegins");
         expect(!past || ReportFile.WorldDays(comp) >= GenDate.DaysPassed + GenDate.DaysPerYear, "the age of the world leaves out its history");
         expect(text.Contains(HookGuard.RuinStays.Name + ": 2"), "a hook that was put back is missing");
+        expect(text.Contains("the daily step staged failed: 3"), "a part that failed is missing");
         expect(text.Contains(Text("LW_Report_Warning") + ": [LivingWorld] ruin expedition entry"), "a warning of the log is missing");
         foreach (string report in new[] { text, menu })
         {
             expect(!report.Contains("Zorblax") && !AnyPath.IsMatch(report) && !report.Contains(GenFilePaths.SaveDataFolderPath), "a report holds a path: " + AnyPath.Match(report).Value);
-            expect(!HasWord(report, Environment.UserName), "a report holds the user name");
+            expect(report == ReportFile.MaskUser(report, Environment.UserName), "a report holds the user name");
         }
 
         // A part that breaks says so, and nothing comes out of it.
@@ -141,6 +141,11 @@ internal static class ReportChecks
         string menu = Report("[LivingWorld] ruin expedition entry: Ada from Lakeview could not read Saves\\Private\\run.rws\n  at Mira.Loader.Run()\nMira.PrivateException: Ada");
         expect(menu.EndsWith("[LivingWorld] ruin expedition entry", StringComparison.Ordinal), "private menu text stays: " + menu);
         expect(ReportFile.PackageId(@"local.Saves\Private") == "?" && ReportFile.PackageId("local.patch") == "local.patch", "unsafe package id");
+        expect(ReportFile.MaskUser("urekd.livingworld, urekd.livingworld_steam, urekd.livingworld.patch, urekd.other, UrekD", "urekd")
+            == "urekd.livingworld, urekd.livingworld_steam, <name>.livingworld.patch, <name>.other, <name>", "our own mod's ID is masked or a user name is not");
+        foreach (string version in new[] { "0.16.0", "0.16.0-rc10", "0.16.0-rc10+b57a85ef" })
+            expect(ReportFile.Version(version) == version, "the report hides the version " + version);
+        expect(ReportFile.Version("0.16.0 by Zorblax") == "?" && ReportFile.Version(null) == "?", "the report shows a version that is none");
         names.Add("ReportFile");
         expect(!Report("[LivingWorld] x\n at LivingWorld.ReportFile.Build()").Contains("ReportFile"), "unmasked frame");
 

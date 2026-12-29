@@ -68,6 +68,8 @@ internal static class SettingsChecks
         {
             if (Frequency == null) Record("Missing banditCampFrequency, exercising legacy 1x at every requested value");
             Case("settings-config", Config);
+            Case("frontier-settings", FrontierSettings);
+            Case("frontier-old-save", FrontierOldSave);
             Case("history-years", HistoryYears);
             Case("history-before-landing", HistoryBeforeLanding);
             Case("settings-camp-rate", () => WithWorld(Rate));
@@ -86,7 +88,7 @@ internal static class SettingsChecks
         AutoTest.Checks.Add(() =>
         {
             Case("report-days", () => problems.AddRange(ReportChecks.AfterDays()));
-            foreach (string name in new[] { "report-file", "report-days", "history-years", "history-before-landing", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle", "settings-search", "settings-inactive", "settings-integration", "settings-search-alloc", "follow-census" })
+            foreach (string name in new[] { "report-file", "report-days", "frontier-settings", "frontier-old-save", "history-years", "history-before-landing", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle", "settings-search", "settings-inactive", "settings-integration", "settings-search-alloc", "follow-census" })
                 Expect(completed.Contains(name), "missing " + name);
             if (cost) Expect(completed.Contains("settings-camp-caps-cost"), "missing settings-camp-caps-cost");
             return Results();
@@ -126,7 +128,13 @@ internal static class SettingsChecks
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", "pirate" }), "alias: 'pirate' misses Bandit camps");
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Danger", "reprisal" }), "alias: 'reprisal' misses Danger from the world");
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Faiths", "ideology" }), "alias: 'ideology' misses Faiths");
+        foreach (string query in new[] { "neighbours", "neighbors", "visitors" })
+            Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Parties", query }), $"alias: '{query}' misses Parties on the world map");
         string[] keys = (string[])SearchKeys.Invoke(null, null);
+        Expect(keys.Contains("LW_Settings_AnomalyTowns") == ModsConfig.AnomalyActive && new LivingWorldSettings().anomalyTowns,
+            "Anomaly town setting missing, visible without Anomaly or off by default");
+        Expect(keys.Contains("LW_Settings_TownPatients") == TownPatients.Active, "Hospital setting in the wrong load order");
+        Expect(new LivingWorldSettings().townPatients, "patients from sick towns off by default");
         int count = (int)SearchMatchCount.Invoke(null, new object[] { "" });
         Expect(count == keys.Length, $"empty query shows {count} of {keys.Length}");
         foreach (string key in keys)
@@ -203,6 +211,8 @@ internal static class SettingsChecks
         Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Faiths", s, false, true, false }) == 1, "Faiths without Ideology is not Dlc-gated");
         Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Faiths", s, true, true, true }) == 1, "Faiths in classic mode is not Dlc-gated");
         Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Faiths", s, true, true, false }) == 0, "open Faiths is gated");
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_FaithSpread", s, false, true, false }) == 1, "FaithSpread without Ideology is not Dlc-gated");
+        Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_FaithSpread", s, true, true, true }) == 1, "FaithSpread in classic mode is not Dlc-gated");
         Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Xenotypes", s, true, false, false }) == 1, "Xenotypes without Biotech is not Dlc-gated");
         Expect((int)SearchGate.Invoke(null, new object[] { "LW_Settings_Xenotypes", s, true, true, false }) == 0, "open Xenotypes is gated");
         foreach (var (key, set) in new (string, System.Action<LivingWorldSettings, bool>)[]
@@ -238,6 +248,9 @@ internal static class SettingsChecks
                      ("LW_Settings_QuestsReadWorld", "simulateEconomy", (x, on) => x.simulateEconomy = on),
                      ("LW_Settings_DrugEpidemics", "simulateEconomy", (x, on) => x.simulateEconomy = on),
                      ("LW_Settings_SilentTowns", "simulateEconomy", (x, on) => x.simulateEconomy = on),
+                     ("LW_Settings_FaithSpread", "faiths", (x, on) => x.faiths = on),
+                     ("LW_Settings_AnomalyTowns", "simulateEconomy", (x, on) => x.simulateEconomy = on),
+                     ("LW_Settings_AnomalyTowns", "silentTowns", (x, on) => x.silentTowns = on),
                      ("LW_Settings_PurchaseOrders", "simulateEconomy", (x, on) => x.simulateEconomy = on),
                      ("LW_Settings_PurchaseOrders", "figures", (x, on) => x.figures = on),
                      ("LW_Settings_Bounties", "figures", (x, on) => x.figures = on),
@@ -501,6 +514,90 @@ internal static class SettingsChecks
         try { Scribe_Deep.Look(ref s, "ModSettings"); }
         finally { Scribe.loader.FinalizeLoading(); }
         return s;
+    }
+
+    private static void FrontierSettings()
+    {
+        Expect(new LivingWorldSettings().frontierExpeditions, "fresh settings disable expeditions");
+        Expect(new LivingWorldSettings().frontierByDefault, "fresh settings count as the player's");
+        string path = Path.GetTempFileName();
+        try
+        {
+            foreach (bool? raw in new bool?[] { null, false, true })
+            {
+                string field = raw.HasValue ? $"<frontierExpeditions>{raw}</frontierExpeditions>" : "";
+                File.WriteAllText(path, $"<SettingsBlock><ModSettings Class=\"LivingWorld.LivingWorldSettings\">{field}</ModSettings></SettingsBlock>");
+                var settings = Read(path);
+                Expect(settings.frontierExpeditions == (raw == true) && !settings.frontierByDefault, $"old settings read {raw} incorrectly");
+                settings = Written(path, settings);
+                Expect(settings.frontierExpeditions == (raw == true) && !settings.frontierByDefault, $"frontier settings round trip {raw}");
+
+                field = raw.HasValue ? $"<lw_frontierEnabled>{raw}</lw_frontierEnabled>" : "";
+                File.WriteAllText(path, $"<world>{field}</world>");
+                foreach (bool legacy in new[] { false, true })
+                {
+                    bool enabled = !(raw ?? legacy);
+                    Scribe.loader.InitLoading(path);
+                    try { LivingWorldComponent.ScribeFrontierChoice(ref enabled, legacy); }
+                    finally { Scribe.loader.FinalizeLoading(); }
+                    Expect(enabled == (raw ?? legacy), $"old world read {raw} incorrectly with legacy choice {legacy}");
+                }
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>The settings as the next start of the game reads them. Closing the window writes the file, whether or not anything was changed.</summary>
+    private static LivingWorldSettings Written(string path, LivingWorldSettings settings)
+    {
+        Scribe.saver.InitSaving(path, "SettingsBlock");
+        try { Scribe_Deep.Look(ref settings, "ModSettings"); }
+        finally { Scribe.saver.FinalizeSaving(); }
+        return Read(path);
+    }
+
+    /// <summary>A world saved before it had a switch of its own (0.5.2) keeps what the player had chosen, whether or not an expedition had started.</summary>
+    private static void FrontierOldSave()
+    {
+        LivingWorldComponent comp = LivingWorldComponent.Instance;
+        bool enabled = comp.frontierEnabled, stored = LivingWorldMod.Stored.frontierExpeditions, byDefault = LivingWorldMod.Stored.frontierByDefault;
+        var expeditions = comp.lw_frontierExpeditions;
+        string path = Path.GetTempFileName();
+        try
+        {
+            // On is the default of this version, off was that of 0.5.2: only a player who switched it opts an old world in.
+            LivingWorldSettings fresh = new(), untouched = Written(path, new LivingWorldSettings()), chosen = new(), off = new();
+            chosen.ChooseFrontier(false);
+            chosen.ChooseFrontier(true);
+            chosen = Written(path, chosen);
+            off.ChooseFrontier(false);
+            off = Written(path, off);
+            Expect(untouched.frontierExpeditions && chosen.frontierExpeditions && !off.frontierExpeditions, "a written setting is not read as it was");
+            foreach ((string saved, string name, LivingWorldSettings s, bool want) in new[]
+            {
+                ("", "chosen", chosen, true), ("", "off", off, false), ("", "fresh", fresh, false), ("", "untouched, but written", untouched, false),
+                ("<lw_frontierExpeditions />", "chosen", chosen, true), ("<lw_frontierExpeditions />", "off", off, false),
+                ("<lw_frontierEnabled>False</lw_frontierEnabled>", "chosen", chosen, false), ("<lw_frontierEnabled>True</lw_frontierEnabled>", "off", off, true)
+            })
+            {
+                File.WriteAllText(path, $"<world>{saved}</world>");
+                LivingWorldMod.Stored.frontierExpeditions = s.frontierExpeditions;
+                LivingWorldMod.Stored.frontierByDefault = s.frontierByDefault;
+                comp.frontierEnabled = !want;
+                Scribe.loader.InitLoading(path);
+                try { comp.ExposeFrontier(); }
+                finally { Scribe.loader.FinalizeLoading(); }
+                Expect(comp.frontierEnabled == want, $"a world saved with '{saved}' and the setting {name} loads with expeditions {comp.frontierEnabled}");
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+            comp.frontierEnabled = enabled;
+            comp.lw_frontierExpeditions = expeditions;
+            LivingWorldMod.Stored.frontierExpeditions = stored;
+            LivingWorldMod.Stored.frontierByDefault = byDefault;
+        }
     }
 
     private static void HistoryYears()

@@ -38,7 +38,11 @@ namespace LivingWorld.Testing
             }
         }
 
-        private static void OpenTermsLetter(Func<CompSettlementLife, ChoiceLetter> receive)
+        private static void OpenTermsLetter(Func<CompSettlementLife, ChoiceLetter> receive) =>
+            OpenNoticeLetter(receive, HasOrderTerms, "an order letter is missing the five terms lines");
+
+        /// <summary>Receives and opens a letter whose text must pass <paramref name="states"/>.</summary>
+        private static void OpenNoticeLetter(Func<CompSettlementLife, ChoiceLetter> receive, Predicate<string> states, string missing)
         {
             CloseDialogs();
             CompSettlementLife life = AgencyChecks.TradeMemoryFixture.FindTown() ?? throw new InvalidOperationException("No notices tour town");
@@ -47,8 +51,8 @@ namespace LivingWorld.Testing
             using var random = Rand.Block(0);
             ChoiceLetter letter = receive(life);
             string text = letter.Text.Resolve();
-            if (!HasOrderTerms(text)) Log.Error("[LivingWorld:ui] an order letter is missing the five terms lines");
-            Log.Message($"[LivingWorld:ui] order terms letter: {text.Replace('\n', ' ')}");
+            if (!states(text)) Log.Error("[LivingWorld:ui] " + missing);
+            Log.Message($"[LivingWorld:ui] terms letter: {text.Replace('\n', ' ')}");
             HoldTraceFixture(() =>
             {
                 CloseDialogs();
@@ -59,7 +63,7 @@ namespace LivingWorld.Testing
         }
 
         private static bool HasOrderTerms(string text) => text != null
-            && text.Contains("Order: ") && text.Contains("\nPays") && text.Contains("\nDue")
+            && text.Contains("Order: ") && text.Contains("\nPayment") && text.Contains("\nDue")
             && text.Contains("\nFill") && text.Contains("\nIf not");
     }
 }

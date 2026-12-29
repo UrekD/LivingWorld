@@ -4,7 +4,7 @@
   <author>UrekD</author>
   <url>https://github.com/UrekD/LivingWorld</url>
   <packageId>UrekD.LivingWorld</packageId>
-  <modVersion>0.16.0-rc3</modVersion>
+  <modVersion>0.19.0</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -26,7 +26,7 @@ Living World: a world simulation in the spirit of Dwarf Fortress. The world beyo
 - Towns grow, starve, trade and fall. Markets have real shortages and seasons.
 - Factions go to war, make peace, split apart and advance in technology. New peoples arrive.
 - Rulers have temperaments and goals, and ruling houses last for generations.
-- Raids, caravans and visitors travel the world map from real towns, and bring their news with them.
+- Raids, caravans and visitors can travel the world map from real towns, and bring their news with them.
 - Notable people come back: merchants, warlords, freed captives, your colonists' families.
 - Blood feuds, mercenary contracts, ransoms, commissions and envoys of your own.
 - A Chronicle tab tells the world's history and your colony's legend.

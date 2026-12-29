@@ -25,6 +25,19 @@ namespace LivingWorld
             foreach (var town in towns)
                 if (town?.GetComponent<CompSettlementLife>() is { Active: true } life) yield return life;
         }
+
+        /// <summary>The two lines about what a faction holds. Settlements in orbit take no part in the simulation: a faction with no others has a number of them, its people and strength nobody knows.</summary>
+        internal static (string holdings, string strength) HoldingLines(Faction faction, int towns, float population, float strength)
+        {
+            int orbital = 0;
+            if (towns == 0 && Find.World?.worldObjects?.Settlements is { } all)
+                foreach (var town in all)
+                    if (town != null && town.Faction == faction && Territory.LayerOf(town.Tile)?.Def.isSpace == true) orbital++;
+            return orbital > 0
+                ? (CountLabel.Of("LW_Count_SettlementsOrbit", orbital), "LW_Faction_StrengthUnknown".Translate().Resolve())
+                : ("LW_Faction_Settlements".Translate(CountLabel.Of("LW_Count_Settlements", towns), CountLabel.Of("LW_Count_People", Mathf.RoundToInt(population))).Resolve(),
+                    "LW_Faction_Strength".Translate(Mathf.RoundToInt(strength)).Resolve());
+        }
     }
 
     /// <summary>The "Chronicle" main tab: the living world at a glance (news, factions, settlements).</summary>
@@ -465,7 +478,7 @@ namespace LivingWorld
             for (int i = 0; i < states.Count; i++)
             {
                 string report = NewsFor(comp, states[i].faction);
-                var (outcome, succession) = RulerHistoryLabels(states[i].faction.loadID, ref report);
+                var (outcome, succession) = RulerHistoryLabels(comp, states[i], ref report);
                 long started = traceSplits ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 string split = SplitDispositionLine(states[i]);
                 string legacy = split == null ? null : LegacyLine(comp, states[i]);
@@ -516,7 +529,10 @@ namespace LivingWorld
                 var traits = new List<string>();
                 foreach (FactionTraitDef t in fs.traits) traits.Add(t.label);
                 GUI.color = new Color(0.8f, 0.8f, 0.8f);
-                Widgets.Label(new Rect(x, inner.y + 26f, nameW, 22f), $"{KnowHow.Label(fs)} · {string.Join(", ", traits)}");
+                var traitRect = new Rect(x, inner.y + 26f, nameW, 22f);
+                string character = $"{KnowHow.Label(fs)} · {string.Join(", ", traits)}", characterShown = character.Truncate(nameW);
+                Widgets.Label(traitRect, characterShown);
+                if (characterShown != character) TooltipHandler.TipRegion(traitRect, character);
                 if (CurrentRulerLine(comp, fs) is string ruler)
                 {
                     // Two lines for the ruler (name and temperament, then the goal); the full text in the tooltip.
@@ -529,8 +545,9 @@ namespace LivingWorld
                 GUI.color = Color.white;
                 float cx = x + nameW + 10f;
                 var total = totals.GetValueOrDefault(f);
-                Widgets.Label(new Rect(cx, inner.y, statsW, 22f), "LW_Faction_Settlements".Translate(CountLabel.Of("LW_Count_Settlements", total.towns), CountLabel.Of("LW_Count_People", Mathf.RoundToInt(total.population))));
-                Widgets.Label(new Rect(cx, inner.y + 20f, statsW, 22f), "LW_Faction_Strength".Translate(Mathf.RoundToInt(total.strength)));
+                var (holdings, strength) = HoldingLines(f, total.towns, total.population, total.strength);
+                Widgets.Label(new Rect(cx, inner.y, statsW, 22f), holdings);
+                Widgets.Label(new Rect(cx, inner.y + 20f, statsW, 22f), strength);
                 var treasuryRect = new Rect(cx, inner.y + 40f, statsW, 22f);
                 Widgets.Label(treasuryRect, "LW_Faction_Treasury".Translate(Mathf.RoundToInt(fs.treasury)));
                 if (!Tuning.Inert && Tuning.T != null && Tuning.T.courtSpendRate > 0f)

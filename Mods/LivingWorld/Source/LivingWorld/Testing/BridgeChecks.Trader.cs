@@ -215,6 +215,7 @@ namespace LivingWorld.Testing
             WorldParty p = q.party;
             AidOk(p != null && p.originId == r.T2.Settlement.ID, $"the caravan {(p == null ? "did not set out" : "comes from " + p.originName)}, not from {r.T2.Settlement.Label}");
             if (p != null) AidOk(p.deferredParms != null && p.deferredParms.forced && p.deferredParms.traderKind == q.kind, $"the request carried by the caravan: forced {p.deferredParms?.forced}, kind {p.deferredParms?.traderKind?.defName} (asked {q.kind.defName})");
+            AidOk(p?.lw_stopsLeft == 0, "a requested caravan set out with a spare stop");
             if (p != null) AidOk(p.TraderKind == q.kind, $"the caravan on the road is a {p.TraderKind?.defName} trader, asked for {q.kind.defName} (the default for its id is {DefaultKindFor(r.A, p.ID).defName})");
             AidOk(r.A.lastTraderRequestTick == Find.TickManager.TicksGame, "the cooldown was not started");
             AidOk(r.A.PlayerGoodwill == Mathf.Clamp(goodwill + adjusted, -100, 100), $"goodwill {r.A.PlayerGoodwill}, want {Mathf.Clamp(goodwill + adjusted, -100, 100)}");
@@ -237,6 +238,7 @@ namespace LivingWorld.Testing
             int mark = comp.contexts.Count;
             bool arrived = q.party.kind.Worker.ArrivedAtDestination(q.party);
             IncidentContext ctx = comp.contexts.Skip(mark).FirstOrDefault(c => c.kind == ContextKind.Trade);
+            AidOk(ctx?.mayStop == false, "a requested caravan could take another stop after arriving");
             AidOk(arrived && ctx != null && ctx.originId == r.T2.Settlement.ID, $"arrived {arrived}, trade context {(ctx == null ? "none" : "from " + ctx.originName)}");
             Lord lord = ctx == null ? null : map.lordManager.lords.FirstOrDefault(l => l.loadID == ctx.lordId);
             Pawn trader = lord?.ownedPawns.FirstOrDefault(p => p.TraderKind != null);
@@ -575,6 +577,7 @@ namespace LivingWorld.Testing
                 AidOk(p != null && p.phase == PartyPhase.Outbound && p.kind == LWPartyDefOf.LW_Merchants, $"after the reload the caravan is {(p == null ? "gone" : p.phase.ToString())}");
                 AidOk(p?.deferredParms != null && p.deferredParms.forced && p.deferredParms.traderKind?.defName == t.kindName,
                     $"the request after the reload: forced {p?.deferredParms?.forced}, kind {p?.deferredParms?.traderKind?.defName} (asked {t.kindName})");
+                AidOk(p?.lw_stopsLeft == 0, "a requested caravan gained a stop after reload");
                 AidOk(p?.TraderKind?.defName == t.kindName, $"after the reload the caravan trades as {p?.TraderKind?.defName}, asked for {t.kindName}");
             }
             catch (Exception e)

@@ -46,15 +46,23 @@ public partial class Page_Factions
     private static bool IsLater(ChronicleEntry entry, ChronicleEntry previous) =>
         previous == null || entry.ticksAbs > previous.ticksAbs || (entry.ticksAbs == previous.ticksAbs && entry.id > previous.id);
 
-    private (string outcome, string succession) RulerHistoryLabels(int factionId, ref string report)
+    private (string outcome, string succession) RulerHistoryLabels(LivingWorldComponent comp, FactionState state, ref string report)
     {
-        if (!rulerGoals.TryGetValue(factionId, out var history)) return default;
-        string outcome = HistoryLabel(history.outcome, "LW_RulerGoal_LastRecorded", ref report);
-        string succession = history.succession != null && IsLater(history.succession, history.outcome)
-            ? HistoryLabel(history.succession, "LW_RulerGoal_LastSuccession", ref report) : null;
+        if (!rulerGoals.TryGetValue(state.faction.loadID, out var history)) return default;
+        bool succeeded = history.succession != null && IsLater(history.succession, history.outcome);
+        bool former = succeeded || state.rulerThingId != state.faction.leader?.thingIDNumber;
+        string outcome = HistoryLabel(history.outcome, former ? "LW_RulerGoal_LastFormer" : "LW_RulerGoal_LastRecorded", ref report);
+        string succession = succeeded ? HistoryLabel(history.succession, "LW_RulerGoal_LastSuccession", ref report) : null;
+        // A ruler can take up again the goal they gave up: the card tells the present aim only.
+        if (!former && GaveUpPresentGoal(comp, state, history.outcome)) outcome = null;
         if ((outcome != null || succession != null) && report == FactionNews.Quiet) report = null;
         return (outcome, succession);
     }
+
+    /// <summary>The entry tells that the goal the ruler has now was given up. By its words, so only for what the card shows.</summary>
+    private static bool GaveUpPresentGoal(LivingWorldComponent comp, FactionState state, ChronicleEntry outcome) =>
+        outcome is { defName: "LW_RulerGoalAbandoned" } && outcome.factionB == (comp.FactionById(state.goalTargetId)?.loadID ?? -1)
+        && outcome.text.Contains(Rulers.GoalLabel(comp, state));
 
     private static string HistoryLabel(ChronicleEntry entry, string caption, ref string report)
     {

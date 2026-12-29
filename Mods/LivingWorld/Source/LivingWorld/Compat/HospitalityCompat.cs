@@ -23,6 +23,10 @@ namespace LivingWorld
         private static System.Reflection.MethodInfo planNewVisit;
         public static Type VisitorWorkerType { get; private set; }
 
+        /// <summary>The lord job of that mod's guest groups.</summary>
+        public static bool IsGuestJob(Verse.AI.Group.LordJob job) =>
+            Active && job != null && job.GetType() == VisitorWorkerType?.Assembly?.GetType("Hospitality.LordJob_VisitColony");
+
         public static void Init(Harmony harmony)
         {
             if (ModLister.GetActiveModWithIdentifier("Orion.Hospitality", ignorePostfix: true) == null) return;

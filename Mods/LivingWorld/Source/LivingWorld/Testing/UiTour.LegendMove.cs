@@ -199,9 +199,9 @@ public static partial class UiTour
     }
 
     // The production geometry constants the steps mirror for their expectations (OverlayLegend.cs).
-    private const float RowLine = 23f, PanelPad = 16f, GripSize = 14f, LegendMinW = 170f;
+    private const float RowLine = 23f, PanelPad = 16f, GripSize = 14f, LegendMinW = 220f;
     private static float LegendRight() => Alert.Width + 12f;
-    private static float LegendMinH() => ((Prefs.DevMode ? 3 : 2) + 2) * RowLine + PanelPad;
+    private static float LegendMinH() => ((Prefs.DevMode ? 3 : 2) + 4) * RowLine + PanelPad;
     private static float LegendMaxW() => Mathf.Max(LegendMinW, UI.screenWidth - LegendRight() - 24f);
 
     private static void LegendMoveDefault()

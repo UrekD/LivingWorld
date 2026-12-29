@@ -27,7 +27,7 @@ namespace LivingWorld
         public PlanetTile site = PlanetTile.Invalid;
         public int reportTicks = -1;
         public byte status;
-        /// <summary>The loss deadline (2x ETA + 10 days): unused until the losses slice; kept so the key set never changes again.</summary>
+        /// <summary>Outbound column deadline. A legacy column without one gets the remaining trip plus grace.</summary>
         public int deadlineTicks = -1;
 
         public void ExposeData()
@@ -51,8 +51,7 @@ namespace LivingWorld
     /// <summary>
     /// Frontier expeditions: a scout party and then a settler column on the
     /// existing <c>LW_Settlers</c> kind (mission bytes only), a far-band biome-scored deterministic site choice, and the
-    /// party budgets. Setting <c>frontierExpeditions</c> default off: with it off there are zero draws, zero launches and
-    /// nothing written beyond today's; in history generation nothing here runs at all.
+    /// party budgets. The world switch gates launches and draws. History never runs expeditions.
     /// </summary>
     public static class Frontier
     {
@@ -101,7 +100,7 @@ namespace LivingWorld
         internal static float Chance => ChanceOverride >= 0f ? ChanceOverride : ChancePerDay;
 
         /// <summary>the feature plays only in live time and only with the setting on.</summary>
-        internal static bool Enabled => LivingWorldMod.Settings.frontierExpeditions && !SimClock.InHistory;
+        internal static bool Enabled => !SimClock.InHistory && LivingWorldComponent.Instance is { frontierEnabled: true, preparedForRemoval: false };
 
         // ---- the daily attempt (Expansion.DailyStep, after the ordinary 2% roll) ------------------------------------
 
@@ -112,7 +111,10 @@ namespace LivingWorld
             Faction f = fs.faction;
             if (f.defeated || comp.FactionById(fs.factionId) != f || fs.settlements.Count == 0 || fs.treasury < 600f || Tributaries.IsClient(f)) return;
             if (fs.settlements.Count >= Expansion.Cap(comp, fs) || PartyBudget.CountOf(LWPartyDefOf.LW_Settlers, f) > 0) return;
-            if (CountLive() >= MaxParties) return;
+            if (!PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Settlers) || CountLive() >= MaxParties) return;
+            if (comp.lw_frontierExpeditions != null)
+                foreach (var report in comp.lw_frontierExpeditions)
+                    if (report.factionId == f.loadID && report.Status == FrontierStatus.ReportedGood) return;
             bool hit = ForceAttempt;
             if (!hit)
             {
@@ -123,7 +125,6 @@ namespace LivingWorld
             if (!hit) return;
             CompSettlementLife origin = Expansion.Sender(fs, policy);
             if (origin == null || !TryFindFrontierSite(fs, origin.Settlement.Tile, out PlanetTile site)) return;
-            if (!PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_Settlers)) return;
             WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Settlers, f, origin.Settlement, null, site);
             if (!p.Spawned || p.Destroyed) return;
             p.mission = ScoutMission;
@@ -138,6 +139,7 @@ namespace LivingWorld
                 site = site,
                 status = (byte)FrontierStatus.ScoutOut,
             });
+            if (Testing.FrontierYears.Current is { } year) year.scouts++;
             Note($"scout launch faction={f.Name} sender={origin.Settlement.Label} site={site.tileId} d={Find.WorldGrid.ApproxDistanceInTiles(origin.Settlement.Tile, site):F0}");
         }
 
@@ -169,11 +171,11 @@ namespace LivingWorld
         };
 
         /// <summary>Launches the columns whose scout reported good (before the faction rolls of the day); purges ended attempts.</summary>
-        internal static void StepColumns(LivingWorldComponent comp)
+        internal static void StepColumns(LivingWorldComponent comp, bool canLaunch = true)
         {
-            if (comp == null) return;
+            if (comp == null || SimClock.InHistory) return;
             if (!Enabled) { ResolveOutstanding(comp); return; } // off: outstanding records end here too, nothing launches
-            if (comp.lw_frontierExpeditions == null) return;
+            if (comp.lw_frontierExpeditions is not { Count: > 0 }) return;
             List<FrontierExpedition> snapshot = new List<FrontierExpedition>(comp.lw_frontierExpeditions);
             foreach (FrontierExpedition r in snapshot)
             {
@@ -182,24 +184,63 @@ namespace LivingWorld
                 {
                     case FrontierStatus.ScoutOut:
                     case FrontierStatus.ColumnOut:
-                        // The party is gone without finishing (defeated mid-trip, disbanded): the attempt ends..
-                        if (LivingWorldComponent.WorldObjectById(r.partyId) is not WorldParty p || p.Destroyed)
+                        if (LivingWorldComponent.WorldObjectById(r.partyId) is not WorldParty p || p.Destroyed
+                            || p.phase != PartyPhase.Outbound || p.kind != LWPartyDefOf.LW_Settlers
+                            || p.mission != (r.Status == FrontierStatus.ScoutOut ? ScoutMission : ColumnMission)
+                            || p.Faction?.loadID != r.factionId || r.senderTownId < 0 || p.originId != r.senderTownId)
                             comp.lw_frontierExpeditions.Remove(r);
-                        break;
-                    case FrontierStatus.ReportedBad:
-                        comp.lw_frontierExpeditions.Remove(r);
+                        else if (r.Status == FrontierStatus.ColumnOut && LostColumn(p, r)) p.Disband();
                         break;
                     case FrontierStatus.ReportedGood:
-                        TryLaunchColumn(comp, r);
+                        if (canLaunch) TryLaunchColumn(comp, r);
+                        break;
+                    default:
+                        comp.lw_frontierExpeditions.Remove(r);
                         break;
                 }
             }
         }
 
+        private static int Deadline(WorldParty p) => (int)System.Math.Min(int.MaxValue,
+            (long)Find.TickManager.TicksGame + 2L * p.TicksToArrive() + 10L * GenDate.TicksPerDay);
+
+        // Only a verified outbound column can be lost. The arrival worker consumes it on return
+        // from the callback. On the daily pass the caller disbands it directly.
+        internal static bool LostOnArrival(WorldParty p)
+        {
+            if (!Enabled || p.phase != PartyPhase.Outbound) return false;
+            FrontierExpedition r = FindRecord(p);
+            return r?.Status == FrontierStatus.ColumnOut && p.Faction?.loadID == r.factionId
+                && r.senderTownId >= 0 && p.originId == r.senderTownId && LostColumn(p, r);
+        }
+
+        private static bool LostColumn(WorldParty p, FrontierExpedition r)
+        {
+            if (!p.Faction.defeated)
+            {
+                if (r.deadlineTicks < 0)
+                {
+                    if (Territory.LayerOf(p.destinationTile) != Find.WorldGrid.Surface || Territory.LayerOf(p.Tile) != Find.WorldGrid.Surface) return false;
+                    r.deadlineTicks = Deadline(p);
+                }
+                if (Find.TickManager.TicksGame < r.deadlineTicks) return false;
+            }
+            RemoveRecord(r);
+            if (Testing.FrontierYears.Current is { } year) year.lostColumns++;
+            var def = LWChronicleDefOf.LW_ExpeditionLost;
+            LivingWorldComponent.Instance.chronicle.RecordIfAvailable(def,
+                def.text.Formatted(p.Faction.Name.Named("FACTION"), (p.originName ?? "?").Named("ORIGIN")).Resolve(),
+                p.Faction, tile: p.Tile);
+            return true;
+        }
+
+        internal static bool ReportCurrent(int reported, int now) =>
+            reported >= 0 && reported <= now && now - reported < GenDate.TicksPerYear;
+
         private static void TryLaunchColumn(LivingWorldComponent comp, FrontierExpedition r)
         {
             // A good report whose site did not survive the save is incomplete: end it without charging or launching.
-            if (!r.site.Valid)
+            if (!r.site.Valid || !ReportCurrent(r.reportTicks, Find.TickManager.TicksGame))
             {
                 comp.lw_frontierExpeditions.Remove(r);
                 return;
@@ -211,7 +252,7 @@ namespace LivingWorld
                 comp.lw_frontierExpeditions.Remove(r);
                 return;
             }
-            if (fs.settlements.Count >= Expansion.Cap(comp, fs) || PartyBudget.CountOf(LWPartyDefOf.LW_Settlers, f) > 0 || CountLive() >= MaxParties) return;
+            if (!HasRoom(comp, fs) || PartyBudget.CountOf(LWPartyDefOf.LW_Settlers, f) > 0 || CountLive() >= MaxParties) return;
             // Timing note: a scout still out — including one Returning home with its report — counts as the
             // faction's live settler party, so a good report waits for the scout to reach home before the column
             // launches. That is the one-party rule, not a stall.
@@ -243,6 +284,8 @@ namespace LivingWorld
             if (Testing.BalanceCounters.On) Testing.BalanceCounters.Silver("founding", -500f);
             r.partyId = p.ID;
             r.status = (byte)FrontierStatus.ColumnOut;
+            r.deadlineTicks = Deadline(p);
+            if (Testing.FrontierYears.Current is { } year) year.columns++;
             Note($"column launch faction={f.Name} sender={town.Label} site={r.site.tileId} people={people:0}");
         }
 
@@ -323,7 +366,27 @@ namespace LivingWorld
                 p.TurnBack();
                 return false;
             }
+            var comp = LivingWorldComponent.Instance;
+            if (Tributaries.IsClient(p.Faction) || !HasRoom(comp, comp.ExistingStateFor(p.Faction))
+                || !SiteStillOpen(p.Faction, p.Tile, p.OwnedOrigin.Tile))
+            {
+                Expansion.StatSettleRejected++;
+                RemoveRecord(r);
+                p.TurnBack();
+                return false;
+            }
             return true;
+        }
+
+        // A capture or split may have changed ownership since the daily faction index was built.
+        private static bool HasRoom(LivingWorldComponent comp, FactionState fs)
+        {
+            if (fs == null) return false;
+            float cap = Expansion.Cap(comp, fs);
+            int owned = 0;
+            foreach (Settlement town in Find.WorldObjects.Settlements)
+                if (town.Faction == fs.faction && CompSettlementLife.IsSimulatable(town) && ++owned >= cap) return false;
+            return owned > 0;
         }
 
         /// <summary>
@@ -382,7 +445,7 @@ namespace LivingWorld
         {
             // the OFF transition resolves now — an immediate save carries no key, re-enabling before any
             // daily step cannot revive a pre-OFF report, and the cleanup never waits for the economy switch.
-            if (LivingWorldMod.Settings.frontierExpeditions) return; // ON: the rows are live, nothing to resolve
+            if (comp.frontierEnabled) return; // ON: the rows are live, nothing to resolve
             ResolveOutstanding(comp);
         }
 
@@ -429,11 +492,15 @@ namespace LivingWorld
         /// <summary>The decision checks of the site search, at report time (the scout evaluates what it was sent to see).</summary>
         private static bool SiteStillOpen(Faction f, PlanetTile t, PlanetTile sender)
         {
+            PlanetLayer surface = Find.WorldGrid?.Surface;
+            if (surface?.IsRootSurface != true || Territory.LayerOf(sender) != surface || Territory.LayerOf(t) != surface) return Bad("layer");
+            float distance = Find.WorldGrid.ApproxDistanceInTiles(sender, t);
+            if (distance < MinTiles || distance > MaxTiles) return Bad("distance");
             if (!Territory.CanFound(f, t)) return Bad("canFound");
             DestroyedSettlement ruin = Find.WorldObjects.DestroyedSettlementAt(t);
             if (ruin != null && !ruin.HasMap)
             {
-                if (Expansion.OccupiedByOther(t, ruin)) return Bad("ruinOccupied");
+                if (RuinExpeditions.Reserved(ruin) || Expansion.OccupiedByOther(t, ruin)) return Bad("ruinOccupied");
                 if (Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t)) return Bad("ruinAdjacent");
                 if (!Find.WorldReachability.CanReach(sender, t)) return Bad("ruinReach");
                 return true;
@@ -475,8 +542,8 @@ namespace LivingWorld
         /// </summary>
         private static bool AnyNonPartyObjectAt(PlanetTile t)
         {
-            foreach (WorldObject wo in Find.WorldObjects.AllWorldObjects)
-                if (wo.Tile == t && wo is not WorldParty) return true;
+            foreach (WorldObject wo in Find.WorldObjects.ObjectsAt(t))
+                if (wo is not WorldParty) return true;
             return false;
         }
 
@@ -544,7 +611,7 @@ namespace LivingWorld
                     if (Find.WorldObjects.AnyWorldObjectAt(t) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t)
                         || !TileFinder.IsValidTileForNewSettlement(t)) continue;
                 }
-                else if (Expansion.OccupiedByOther(t, ruins[id]) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t)
+                else if (RuinExpeditions.Reserved(ruins[id]) || Expansion.OccupiedByOther(t, ruins[id]) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t)
                     || !Find.WorldReachability.CanReach(near, t)) continue;
                 passing.Add(id);
             }

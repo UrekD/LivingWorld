@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
@@ -30,6 +31,7 @@ namespace LivingWorld.Testing
 
         internal static void Register()
         {
+            if (AutoTest.Plan == "takenremoval") AutoTest.Checks.Add(RemovalSaves);
             if (AutoTest.Plan != "taken") return;
             AutoTest.OnBegin.Add(Begin);
             AutoTest.BeforeSave.Insert(0, () => Case("before the save", Stage, clear: false)); // first: a check of the history marks the world as failed just before the save
@@ -63,6 +65,21 @@ namespace LivingWorld.Testing
             Case("a colonist a quest needs", () => QuestPerson(lodger: false));
             Case("release refused", ReleaseRefused);
             Case("home by the game's ransom", HomeByGame);
+            Case("home by another way", () => HomeByOthers(caravan: false, _ => Look));
+            Case("home by another way, the old letter is answered", () => HomeByOthers(caravan: false, Answer));
+            Case("home by another way, the game rolls first", () => HomeByOthers(caravan: false, Roll));
+            Case("in a caravan by another way", () => HomeByOthers(caravan: true, _ => Look));
+            Case("in a caravan by another way, the old letter is answered", () => HomeByOthers(caravan: true, Answer));
+            Case("dead at home after another way", DeadAtHome);
+            Case("home by another way without a record", HomeWithoutRecord);
+            Case("home by another way and taken again", TakenAgain);
+            Case("on the way by another way", OnTheWay);
+            Case("on the way, the game rolls", RollOnTheWay);
+            Case("on the way, the game's own demand is accepted", DemandOnTheWay);
+            Case("handed over on the way home", HandedOver);
+            Case("aboard the colony's gravship", AboardGravship);
+            Case("a former slave, arrested on the way home", ArrestedSlave);
+            Case("removal just after a return", RemovalOnReturn);
             Case("taken twice", Twice);
             Case("dies as a captive", Dies);
             Case("the town falls to an enemy", FallsToEnemy);
@@ -87,7 +104,8 @@ namespace LivingWorld.Testing
             Case("a ship on another people's town", LandedOnTown);
             Case("the silver of a second home", SecondHome);
             Case("the days without a home", DaysWithoutHome);
-            Case("free without a home", FreeWithoutHome);
+            Case("free without a home", () => FreeWithoutHome(prepare: false));
+            Case("removal while free without a home", () => FreeWithoutHome(prepare: true));
             Case("the game's demand after release", GameDemand);
             Case("the game's ransom was paid first", GamePaidFirst);
             Case("last word and term", Term);
@@ -104,6 +122,7 @@ namespace LivingWorld.Testing
             running = "reload";
             Expect(reloaded, "the reload case did not run");
             Case("removal", Removal);
+            Case("removal after the wait", RemovalAfterWait);
             Log.Message($"[LivingWorld:test] taken: {cases} cases, {problems.Count} problems");
             return problems;
         }
@@ -127,6 +146,7 @@ namespace LivingWorld.Testing
             }
             people.Clear();
             Comp.lw_taken = null;
+            Comp.lw_removalWaits = null;
             for (int i = relations.Count - 1; i >= 0; i--)
                 (relations[i].relation.kind, relations[i].relation.baseGoodwill) = (relations[i].kind, relations[i].goodwill);
             relations.Clear();
@@ -345,6 +365,366 @@ namespace LivingWorld.Testing
             Expect(!told.Contains(Text("LW_Taken_Died", p, town, town.Faction)), "who died at home is said to have died a captive");
         }
 
+        /// <summary>What another mod does that knows nothing of the captors' list: out of the world, and there they stand.</summary>
+        private static void Return(Pawn p, Map map = null)
+        {
+            map ??= Home;
+            Find.WorldPawns.RemovePawn(p);
+            GenSpawn.Spawn(p, CellFinder.RandomClosewalkCellNear(map.Center, map, 20), map);
+        }
+
+        /// <summary>The choice to pay as an open window has it from before the return.</summary>
+        private static Action Answer(TakenRecord r) => Option(LetterOf(r.pawn), "LW_Taken_Pay".Translate(r.price).Resolve()).action;
+
+        /// <summary>The game's dice for the captors, thrown until whoever they are thrown for has joined them.</summary>
+        private static Action Roll(TakenRecord r) => () =>
+        {
+            KidnappedPawnsTracker captors = Comp.FactionById(r.factionId).kidnapped;
+            int now = Find.TickManager.TicksGame;
+            Rand.PushState(now);
+            try
+            {
+                Find.TickManager.DebugSetTicksGame((now / Taken.RollInterval + 1) * Taken.RollInterval);
+                for (int i = 0; i < 5000; i++) captors.KidnappedPawnsTrackerTick();
+            }
+            finally
+            {
+                Find.TickManager.DebugSetTicksGame(now);
+                Rand.PopState();
+            }
+        };
+
+        private static bool Shown(Pawn p, Settlement town) =>
+            Rows(p).Count > 0 || Taken.TownLine(town.GetComponent<CompSettlementLife>())?.Contains(p.LabelShort) == true;
+
+        /// <summary>No claim on them is left: no record, letter or open matter, and no captors who list them.</summary>
+        private static void NoClaim(Pawn p, Settlement town) => Expect(Taken.Of(p) == null && LetterOf(p) == null && !Shown(p, town) && !PawnUtility.IsKidnappedPawn(p),
+            $"a claim is left: record {Taken.Of(p) != null}, letter {LetterOf(p) != null}, shown {Shown(p, town)}, listed {PawnUtility.IsKidnappedPawn(p)}");
+
+        /// <summary>The letter is open when another mod brings the captive home. Whatever comes <paramref name="next"/>, the claim is over, unpaid and unsaid, and the other captive's goes on.</summary>
+        private static void HomeByOthers(bool caravan, Func<TakenRecord, Action> next)
+        {
+            Settlement town = Town();
+            Faction foe = town.Faction;
+            TakenRecord r = Asked(town), stays = Asked(town);
+            Pawn p = r.pawn;
+            int silver = Silver(r.price), goodwill = foe.PlayerGoodwill;
+            float treasury = Comp.StateFor(foe).treasury;
+            Action then = next(r), answer = Answer(r);
+            Caravan with = null;
+            try
+            {
+                if (caravan) with = RoadChecks.MakeCaravan(Home.Tile, p);
+                else Return(p);
+                bool There() => p is { Dead: false } && p.Faction == Faction.OfPlayer && (caravan ? p.GetCaravan() == with : p.Spawned && p.Map == Home);
+                if (!There() || !PawnUtility.IsKidnappedPawn(p)) throw new InvalidOperationException("not back, or not on the captors' list: the case proves nothing");
+                Expect(!Shown(p, town) && LetterOf(p).Choices.Count() == 1, "who is back is shown as held, or can still be paid for");
+                List<string> told = Messages(() => { then(); Look(); });
+                NoClaim(p, town);
+                r.end = Find.TickManager.TicksGame;
+                r.told = TakenTold.LastWord;
+                told.AddRange(Messages(() => { answer(); Day(); Look(); Roll(r)(); }));
+                NoClaim(p, town);
+                Expect(told.Count == 0, "something is told: " + string.Join(" | ", told));
+                Expect(There(), $"not simply back: {p.Faction?.Name ?? "of nobody"}, at {p.ParentHolder}");
+                Expect(Demands.ColonySilver(Home) == silver && foe.PlayerGoodwill == goodwill && Mathf.Abs(Comp.StateFor(foe).treasury - treasury) <= 0.01f, "silver or goodwill changed hands");
+                StillAsked(stays, town, silver);
+            }
+            finally
+            {
+                if (with != null)
+                {
+                    with.RemoveAllPawns();
+                    if (!with.Destroyed) with.Destroy();
+                }
+            }
+        }
+
+        /// <summary>Back by another way and dead before anyone looked: at the next look the claim is over, and nobody says that they died a captive.</summary>
+        private static void DeadAtHome()
+        {
+            Settlement town = Town();
+            Pawn p = Asked(town).pawn;
+            Return(p);
+            p.Kill(null);
+            if (p.Corpse == null) throw new InvalidOperationException("no body: the case proves nothing");
+            List<string> told = Messages(Look);
+            NoClaim(p, town);
+            told.AddRange(Messages(Day));
+            Expect(told.Count == 0, "something is told: " + string.Join(" | ", told));
+        }
+
+        /// <summary>The game alone holds them, or a save from before this lost the record: the captors' list is cleared all the same.</summary>
+        private static void HomeWithoutRecord()
+        {
+            Settlement town = Town();
+            Pawn p = Colonist(), stays = Colonist();
+            foreach (Pawn c in new[] { p, stays }) town.Faction.kidnapped.Kidnap(c, null);
+            Return(p);
+            if (Comp.lw_taken != null || !PawnUtility.IsKidnappedPawn(p)) throw new InvalidOperationException("a record, or not on the list: the case proves nothing");
+            Look();
+            Expect(!PawnUtility.IsKidnappedPawn(p) && p.Spawned && p.Faction == Faction.OfPlayer, "who stands in the colony is on the captors' list");
+            Expect(Kept(stays, town.Faction), "the other captive is not on the list once");
+        }
+
+        /// <summary>Carried off again before anyone looked: the game would refuse it for a name that is on the list already.</summary>
+        private static void TakenAgain()
+        {
+            Settlement town = Town();
+            TakenRecord old = Asked(town);
+            Pawn p = old.pawn;
+            Return(p);
+            CarryOff(town, p);
+            Expect(Comp.lw_taken?.Count == 1 && Taken.Of(p) is { told: TakenTold.Nothing } r && r != old && r.sinceTick == Find.TickManager.TicksGame, "the second captivity goes on with the price and the days of the first");
+            Expect(Kept(p, town.Faction) && LetterOf(p) == null, "the game does not have them, or the old letter stands");
+        }
+
+        /// <summary>In somebody's pod, neither held nor home: nothing is asked and nobody changes sides, and the claim goes on when they are held again.</summary>
+        private static void OnTheWay()
+        {
+            Settlement town = Town();
+            TakenRecord r = Asked(town);
+            Pawn p = r.pawn;
+            int silver = Silver(r.price);
+            r.told = TakenTold.LastWord;
+            r.end = Find.TickManager.TicksGame;
+            InPod(() =>
+            {
+                List<string> told = Messages(() => { Look(); Day(); });
+                Expect(told.Count == 0 && Taken.Of(p) == r && p.Faction == Faction.OfPlayer, "the days ended for somebody whom the town does not have");
+                Expect(!Shown(p, town) && Taken.TryPay(p, r.sinceTick) == OfferResult.Moot && Demands.ColonySilver(Home) == silver, "a passenger is shown as held, or paid for");
+            }, p);
+            r.told = TakenTold.Price;
+            StillAsked(r, town, silver);
+        }
+
+        /// <summary>They sit in somebody's pod while the body runs. Whom the world had before, the captors have again after it.</summary>
+        private static void InPod(Action body, params Pawn[] passengers)
+        {
+            var pod = new ActiveTransporterInfo();
+            try
+            {
+                foreach (Pawn p in passengers)
+                    if (!pod.innerContainer.TryAdd(p)) throw new InvalidOperationException("the passenger never boarded");
+                body();
+            }
+            finally { foreach (Pawn p in passengers) pod.innerContainer.Remove(p); }
+        }
+
+        /// <summary>Nobody joins the captors out of a pod, with a record or without, and the captors' claim outlives the roll.</summary>
+        private static void RollOnTheWay()
+        {
+            Settlement town = Town();
+            TakenRecord r = Asked(town);
+            Pawn alone = Colonist();
+            town.Faction.kidnapped.Kidnap(alone, null);
+            int silver = Silver(r.price);
+            InPod(() =>
+            {
+                Roll(r)();
+                Expect(Kept(r.pawn, town.Faction), "a passenger joined the captors, or their claim is lost");
+                Expect(Kept(alone, town.Faction), "a passenger without a record joined the captors, or the claim is lost");
+            }, r.pawn, alone);
+            StillAsked(r, town, silver);
+            Roll(r)();
+            Expect(alone.Faction == town.Faction, "held again, the captive without a record is kept off the game's dice");
+        }
+
+        /// <summary>The game alone asks for them, and the demand is open while they sit in a pod: it is not paid then, and can be when they are held again.</summary>
+        private static void DemandOnTheWay()
+        {
+            Settlement town = Town();
+            Pawn p = Colonist();
+            town.Faction.kidnapped.Kidnap(p, null);
+            InPod(() => Expect(PickForDemand() == null, "the game asks for a passenger"), p);
+            Expect(PickForDemand() == p, "the game cannot ask for a captive without a record");
+            ChoiceLetter_RansomDemand letter = Demand(town, p);
+            try
+            {
+                Action accept = letter.Choices.First().action;
+                InPod(() =>
+                {
+                    accept();
+                    Expect(Kept(p, town.Faction) && !letter.ArchivedOnly, "the game's ransom was taken for a passenger");
+                }, p);
+                if (!Kept(p, town.Faction)) return;
+                accept();
+                Expect(!PawnUtility.IsKidnappedPawn(p) && p.MapHeld == Home && p.Faction == Faction.OfPlayer, "the game's ransom does not free who is held");
+            }
+            finally { if (!letter.ArchivedOnly) Find.LetterStack.RemoveLetter(letter); }
+        }
+
+        /// <summary>The caravan they travel home with hands them to another people before anyone looked, as the game does it: only those hold them.</summary>
+        private static void HandedOver()
+        {
+            Settlement town = Town();
+            Faction other = Other(town.Faction, hostile: true);
+            Pawn p = Asked(town).pawn;
+            Caravan with = RoadChecks.MakeCaravan(Home.Tile, p);
+            try
+            {
+                with.RemovePawn(p);
+                other.kidnapped.Kidnap(p, null);
+                Expect(Kept(p, other) && !town.Faction.kidnapped.KidnappedPawnsListForReading.Contains(p), "two peoples hold the same colonist, or the new captors do not");
+                Expect(Taken.Of(p) == null && LetterOf(p) == null, "the town still asks for whom it no longer has");
+            }
+            finally { if (!with.Destroyed) with.Destroy(); }
+        }
+
+        /// <summary>A ship under way has its passengers in no holder and on no map. That is home; who is only named in it and still among the world's pawns is held.</summary>
+        private static void AboardGravship()
+        {
+            if (!ModsConfig.OdysseyActive) return;
+            Settlement town = Town();
+            TakenRecord r = Asked(town), stays = Asked(town);
+            Pawn alone = Colonist();
+            town.Faction.kidnapped.Kidnap(alone, null);
+            int silver = Silver(r.price);
+            Gravship before = Find.CurrentGravship;
+            var ship = (Gravship)Activator.CreateInstance(typeof(Gravship), true);
+            var aboard = (Dictionary<Pawn, PositionData>)AccessTools.Field(typeof(Gravship), "pawns").GetValue(ship);
+            foreach (Pawn p in new[] { r.pawn, alone, stays.pawn }) aboard.Add(p, new PositionData(IntVec3.Zero, Rot4.North));
+            foreach (Pawn p in new[] { r.pawn, alone }) Find.WorldPawns.RemovePawn(p);
+            try
+            {
+                Current.Game.Gravship = ship;
+                Expect(!Shown(r.pawn, town) && Taken.TryPay(r.pawn, r.sinceTick) == OfferResult.Moot && Demands.ColonySilver(Home) == silver, "who is aboard the ship is shown as held, or paid for");
+                Look();
+                NoClaim(r.pawn, town);
+                Expect(!PawnUtility.IsKidnappedPawn(alone), "who is aboard the ship without a record is on the captors' list");
+                StillAsked(stays, town, silver);
+            }
+            finally { Current.Game.Gravship = before; }
+        }
+
+        /// <summary>Arrested, a slave is of their old people again, and the colony's all the same. A prisoner whom the town never held is left alone.</summary>
+        private static void ArrestedSlave()
+        {
+            if (!ModsConfig.IdeologyActive) return;
+            Settlement town = Town();
+            Faction old = Other(town.Faction, hostile: true);
+            Pawn slave = Spawn(PawnKindDefOf.Colonist, old), stranger = Spawn(PawnKindDefOf.Colonist, old);
+            slave.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Slave);
+            CarryOff(town, slave);
+            town.Faction.kidnapped.Kidnap(stranger, null);
+            TakenRecord r = Taken.Of(slave) ?? throw new InvalidOperationException("a slave has no record");
+            foreach (Pawn p in new[] { slave, stranger })
+            {
+                Return(p);
+                p.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
+            }
+            if (slave.Faction != old || !slave.IsPrisonerOfColony) throw new InvalidOperationException("the arrest gave no faction back: the case proves nothing");
+            slave.DeSpawn();
+            InPod(() =>
+            {
+                Day();
+                Expect(Taken.Of(slave) == r, "the record is dropped on the way, and the captors keep their claim");
+            }, slave);
+            GenSpawn.Spawn(slave, CellFinder.RandomClosewalkCellNear(Home.Center, Home, 20), Home);
+            Look();
+            NoClaim(slave, town);
+            Expect(slave.IsPrisonerOfColony && slave.Faction == old, "the prisoner is no longer simply that");
+            Expect(PawnUtility.IsKidnappedPawn(stranger), "a prisoner without a record was taken off the list");
+        }
+
+        /// <summary>Preparing the save asks first who is back. It is refused while anybody is on the way, free or not, for nobody would take them off the list later.</summary>
+        private static void RemovalOnReturn()
+        {
+            Settlement town = Town();
+            Faction foe = town.Faction;
+            int now = Find.TickManager.TicksGame;
+            TakenRecord flies = Asked(town), home = Asked(town), stays = Asked(town), rescued = Asked(town);
+            Pawn alone = Colonist(), unknown = Colonist();
+            foreach (Pawn p in new[] { alone, unknown }) foe.kidnapped.Kidnap(p, null);
+            flies.freed = stays.freed = true; // the second is held, so that nothing is prepared in earnest here
+            Return(home.pawn);
+            Return(alone);
+            // Nobody bought the last two free, and one has no record. If they are overlooked, the message names "flies", who is free and held again, and still nothing is prepared.
+            foreach (Pawn p in new[] { flies.pawn, rescued.pawn, unknown })
+            {
+                Comp.lw_removalWaits = new Dictionary<int, int> { [flies.pawn.thingIDNumber] = now - 1, [stays.pawn.thingIDNumber] = now - 1 };
+                if (p == flies.pawn) Comp.lw_removalWaits = null;
+                InPod(() =>
+                {
+                    InTheWorld(p, () => Once(PrepareRefused(), Pending(p, Taken.RemovalWaitTicks)));
+                    // Nobody has the pod any more: the preparation waits for "stays" or "flies", not for them.
+                    Pawn waiting = Taken.PendingReturn(Comp, out _, out List<Pawn> gone);
+                    Expect(waiting != null && waiting != p && gone.Count == 1 && gone[0] == p && Kept(p, foe), $"whose holder is gone is waited for: {waiting?.LabelShort}, given up {gone.Count}");
+                }, p);
+            }
+            NoClaim(home.pawn, town);
+            Expect(!PawnUtility.IsKidnappedPawn(alone), "who stands in the colony without a record stays on the captors' list");
+            foreach (TakenRecord r in new[] { flies, stays })
+                Expect(Taken.Of(r.pawn) == r && r.freed && Kept(r.pawn, foe), "the free return is lost");
+            Expect(Taken.Of(rescued.pawn) == rescued && Kept(rescued.pawn, foe) && Kept(unknown, foe), "a refused preparation lost a claim");
+        }
+
+        private static string Pending(Pawn p, int ticksLeft) => "LW_Taken_RemovalPending".Translate(p.Named("PAWN"), OpenMatters.Left(ticksLeft).Named("TIME")).Resolve();
+
+        /// <summary>The pod they sit in flies over the world, in the game's own world object.</summary>
+        private static void InTheWorld(Pawn p, Action body)
+        {
+            var flight = (TravellingTransporters)WorldObjectMaker.MakeWorldObject(DefDatabase<WorldObjectDef>.GetNamed("TravellingTransporters"));
+            flight.Tile = flight.destinationTile = Home.Tile;
+            flight.SetFaction(Faction.OfPlayer);
+            Find.WorldObjects.Add(flight);
+            var pod = (ActiveTransporterInfo)p.ParentHolder;
+            try
+            {
+                flight.AddTransporter(pod, justLeftTheMap: false);
+                body();
+            }
+            finally
+            {
+                Find.WorldObjects.Remove(flight);
+                pod.parent = null;
+            }
+        }
+
+        /// <summary>Last of the plan, for it prepares the save in earnest: refused for three days, also over a save and a load, and then it goes on and names who is not home.
+        /// Whom the captors hold they keep. Who sits in a pod over the world or stands on a map that is not the colony's is theirs no longer, nor asked for.</summary>
+        private static void RemovalAfterWait()
+        {
+            Settlement town = Town();
+            TakenRecord r = Asked(town), flies = Asked(town);
+            Pawn p = r.pawn, lands = Colonist();
+            Map map = Home; // nobody's home while it is another's
+            town.Faction.kidnapped.Kidnap(lands, null);
+            ChoiceLetter_RansomDemand demand = Demand(town, lands);
+            int now = Find.TickManager.TicksGame;
+            r.freed = true; // and nothing brings them home before the day ends
+            Comp.lw_removalWaits = null;
+            try
+            {
+                InPod(() => InTheWorld(flies.pawn, () => OwnedBy(map, town.Faction, landed: false, () =>
+                {
+                    Return(lands, map);
+                    Once(PrepareRefused(), Pending(flies.pawn, Taken.RemovalWaitTicks));
+                    Expect(Comp.lw_removalWaits is { Count: 3 }, "the save does not remember since when it waits");
+                    Find.TickManager.DebugSetTicksGame(now + Taken.RemovalWaitTicks - GenDate.TicksPerHour);
+                    Once(PrepareRefused(), Pending(flies.pawn, GenDate.TicksPerHour));
+                    Find.TickManager.DebugSetTicksGame(now + Taken.RemovalWaitTicks);
+                    foreach (WorldParty party in WorldParty.All.ToArray()) party.Destroy();
+                    Verse.Messages.Clear();
+                    LivingWorldMod.PrepareForRemoval();
+                    List<string> told = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Verse.Messages), "liveMessages").Select(m => m.text).ToList(); // the archive does not get them
+                    string text = "LW_Taken_RemovalNotHome".Translate(p.LabelShort.Named("NAMES")).Resolve();
+                    Expect(Comp.preparedForRemoval, "after three days the save is not prepared: " + string.Join(" | ", told));
+                    Expect(MessageLines.Split(text).All(line => told.Count(t => t == line) == 1), "not only who is held is named: " + string.Join(" | ", told));
+                    Expect(Kept(p, town.Faction) && Comp.lw_taken == null && Comp.lw_removalWaits == null, "who is held left the captors' list, or a record stays");
+                    foreach (Pawn way in new[] { flies.pawn, lands })
+                        Expect(!PawnUtility.IsKidnappedPawn(way) && way.Faction == Faction.OfPlayer, $"the captors keep {way.LabelShort}, who is on the way home, in a save that nobody corrects any more");
+                    Expect(demand.ArchivedOnly && LetterOf(flies.pawn) == null, "silver is still asked for who is on the way home");
+                })), flies.pawn);
+            }
+            finally
+            {
+                Find.TickManager.DebugSetTicksGame(now);
+                if (Comp.preparedForRemoval) LivingWorldMod.ReEnable(Comp);
+                if (!demand.ArchivedOnly) Find.LetterStack.RemoveLetter(demand);
+            }
+        }
+
         /// <summary>Another mod can take them off the list without the game's own method: the old record gives way to the new one.</summary>
         private static void Twice()
         {
@@ -445,7 +825,7 @@ namespace LivingWorld.Testing
             finally { town.SetFaction(foe); }
         }
 
-        private static bool PutBack(Faction foe, List<TakenRecord> kept)
+        private static bool PutBack(Faction foe, List<(Pawn pawn, TakenRecord record, bool away)> kept)
         {
             Taken.PutBack(foe.kidnapped, kept);
             return true;
@@ -661,7 +1041,14 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>Who cannot walk is not laid down at the edge of the map.</summary>
+        private static IntVec3? babyDropSpot;
+
+        private static void ObserveBabyDrop(Map map, IntVec3 __result)
+        {
+            if (map == Home) babyDropSpot ??= __result;
+        }
+
+        /// <summary>Who cannot walk is laid down at the trade drop spot, which may itself be on the edge.</summary>
         private static void Baby()
         {
             if (!ModsConfig.BiotechActive) return;
@@ -679,8 +1066,22 @@ namespace LivingWorld.Testing
             CarryOff(town, baby);
             Expect(Taken.Of(baby) != null && baby.Downed, "a baby has no record, or can walk");
             Relate(foe, FactionRelationKind.Neutral, 0);
-            CheckFreed(baby, foe, Text("LW_Taken_FreedPeace", baby, town, foe), Look);
-            Expect(!baby.Spawned || baby.Position.DistanceToEdge(Home) > 1, "a baby lies at the edge of the map");
+            // TradeDropSpot can roll a different cell on a second call. Observe the actual release.
+            var harmony = new Harmony("LivingWorld.Testing.BabyDrop");
+            var target = AccessTools.Method(typeof(DropCellFinder), nameof(DropCellFinder.TradeDropSpot));
+            var observe = AccessTools.Method(typeof(TakenChecks), nameof(ObserveBabyDrop));
+            try
+            {
+                harmony.Patch(target, postfix: new HarmonyMethod(observe));
+                CheckFreed(baby, foe, Text("LW_Taken_FreedPeace", baby, town, foe), Look);
+                Expect(babyDropSpot is IntVec3 spot && baby.Spawned && baby.Position == spot,
+                    $"the baby was placed at {baby.Position}, expected the trade drop spot {babyDropSpot}");
+            }
+            finally
+            {
+                babyDropSpot = null;
+                harmony.Unpatch(target, observe);
+            }
         }
 
         // ---- those who stay ----
@@ -1034,7 +1435,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>A peace while there is no home: told once, shown as free, and home when there is one.</summary>
-        private static void FreeWithoutHome()
+        private static void FreeWithoutHome(bool prepare)
         {
             Settlement town = Town();
             Faction foe = town.Faction;
@@ -1047,6 +1448,7 @@ namespace LivingWorld.Testing
                 Expect(Kept(p, foe) && Taken.Of(p) == r && LetterOf(p) == null, "who is free and has no home is lost, or still asked for");
                 Expect(Rows(p).Count == 1 && Rows(p)[0].act == null && Rows(p)[0].what == "LW_Taken_MatterFree".Translate(p.LabelShort).Resolve(), "no open matter says that they are free");
                 Expect(Taken.TownLine(town.GetComponent<CompSettlementLife>()) == null, "the town still says that it holds them");
+                if (prepare) RemovalWhileFree(r, foe);
             });
             Relate(foe, FactionRelationKind.Hostile, -100);
             r.told = TakenTold.LastWord;
@@ -1072,6 +1474,9 @@ namespace LivingWorld.Testing
                 r.price = before + 50;
                 OwnedBy(attack.map, Faction.OfPlayer, landed: false, () =>
                 {
+                    OwnedBy(first, foe, landed: true, () =>
+                        Expect(Neighbourhood.Home == first && PlayerDiplomacy.DeskHome() == attack.map,
+                            "a gravship landing hid the second colony from the diplomacy desk"));
                     int silver = Silver(r.price, attack.map);
                     Expect(!Option(LetterOf(p), "LW_Taken_Pay".Translate(r.price).Resolve()).disabled, "the letter does not offer to pay with the silver of the second home");
                     Expect(Taken.TryPay(p, r.sinceTick) == OfferResult.Done && p.MapHeld == attack.map, "not home where the silver was");
@@ -1086,39 +1491,47 @@ namespace LivingWorld.Testing
             }
         }
 
-        private static void GameDemand()
+        /// <summary>Whom the game would ask a ransom for now.</summary>
+        private static Pawn PickForDemand() => (Pawn)AccessTools.Method(typeof(IncidentWorker_RansomDemand), "RandomKidnappedColonist").Invoke(new IncidentWorker_RansomDemand(), null);
+
+        /// <summary>The game's own letter, for no silver.</summary>
+        private static ChoiceLetter_RansomDemand Demand(Settlement town, Pawn p)
         {
-            Settlement town = Town();
-            Pawn p = CarryOff(town);
-            var pick = AccessTools.Method(typeof(IncidentWorker_RansomDemand), "RandomKidnappedColonist");
-            Pawn Pick() => (Pawn)pick.Invoke(new IncidentWorker_RansomDemand(), null);
-            Expect(Pick() == null, "the game offered a second ransom before the town named its price");
-            TakenRecord record = Taken.Of(p);
-            Comp.lw_taken.Remove(record);
-            Expect(Pick() == p, "the game cannot ask for an untracked captive");
             var letter = (ChoiceLetter_RansomDemand)LetterMaker.MakeLetter("Ransom", "Ransom", DefDatabase<LetterDef>.GetNamed("RansomDemand"));
             letter.map = Home;
             letter.faction = town.Faction;
             letter.kidnapped = p;
             letter.StartTimeout(DayTicks);
             Find.LetterStack.ReceiveLetter(letter);
+            return letter;
+        }
+
+        private static void GameDemand()
+        {
+            Settlement town = Town();
+            Pawn p = CarryOff(town);
+            Expect(PickForDemand() == null, "the game offered a second ransom before the town named its price");
+            TakenRecord record = Taken.Of(p);
+            Comp.lw_taken.Remove(record);
+            Expect(PickForDemand() == p, "the game cannot ask for an untracked captive");
+            ChoiceLetter_RansomDemand letter = Demand(town, p);
             try
             {
                 Action accept = letter.Choices.First().action;
                 Comp.lw_taken.Add(record);
                 record.sinceTick -= 3 * DayTicks;
                 Day();
-                Expect(letter.ArchivedOnly && LetterOf(p) != null && Pick() == null, "two ransom processes for one person");
+                Expect(letter.ArchivedOnly && LetterOf(p) != null && PickForDemand() == null, "two ransom processes for one person");
                 accept();
                 Expect(Kept(p, town.Faction), "an earlier demand bypassed the town price");
                 Relate(town.Faction, FactionRelationKind.Neutral, 0);
                 OwnedBy(Home, town.Faction, landed: false, Look);
-                Expect(letter.ArchivedOnly && Pick() == null, "the game can still demand silver after release");
+                Expect(letter.ArchivedOnly && PickForDemand() == null, "the game can still demand silver after release");
                 if (letter.ArchivedOnly) accept();
                 Expect(Kept(p, town.Faction) && Taken.Of(p)?.freed == true, "an open demand took the free return");
                 Pawn other = CarryOff(Town(of: f => f != town.Faction));
                 Comp.lw_taken.Remove(Taken.Of(other));
-                Expect(Pick() == other, "the free pawn blocked a ransom for another captive");
+                Expect(PickForDemand() == other, "the free pawn blocked a ransom for another captive");
             }
             finally { if (!letter.ArchivedOnly) Find.LetterStack.RemoveLetter(letter); }
         }
@@ -1233,8 +1646,8 @@ namespace LivingWorld.Testing
             KidnappedPawnsTracker captors = town.Faction.kidnapped;
             Pawn p = CarryOff(town), other = Colonist();
             captors.Kidnap(other, null);
-            List<TakenRecord> kept = Taken.KeepOffRoll(captors);
-            Expect(kept?.Count == 1 && kept[0] == Taken.Of(p) && !captors.KidnappedPawnsListForReading.Contains(p) && captors.KidnappedPawnsListForReading.Contains(other), "not only the one with a record is kept off the roll");
+            var kept = Taken.KeepOffRoll(captors);
+            Expect(kept?.Count == 1 && !captors.KidnappedPawnsListForReading.Contains(p) && captors.KidnappedPawnsListForReading.Contains(other), "not only the one with a record is kept off the roll");
             if (kept != null) Taken.PutBack(captors, kept);
             Expect(Kept(p, town.Faction), "after the roll the captive is not on the list once");
             int now = Find.TickManager.TicksGame;
@@ -1264,12 +1677,13 @@ namespace LivingWorld.Testing
             {
                 Expect(pod.innerContainer.TryAdd(aboard), "the first passenger never boarded");
                 var kept = Taken.KeepOffRoll(captors);
-                Expect(captors.KidnappedPawnsListForReading.Contains(aboard), "an earlier passenger was taken off the list");
+                Expect(!captors.KidnappedPawnsListForReading.Contains(aboard), "the game rolls for an earlier passenger");
                 other.kidnapped.Kidnap(taken, null);
                 Expect(pod.innerContainer.TryAdd(flying), "the passenger never boarded");
                 Taken.PutBack(captors, kept);
                 Expect(Kept(taken, other) && !captors.KidnappedPawnsListForReading.Contains(taken), "two factions hold the same captive");
                 Expect(!PawnUtility.IsKidnappedPawn(flying), "the passenger was put back on the list");
+                Expect(Kept(aboard, town.Faction), "the claim on the earlier passenger is lost with the roll");
             }
             finally
             {
@@ -1284,7 +1698,7 @@ namespace LivingWorld.Testing
             Settlement town = Town();
             KidnappedPawnsTracker captors = town.Faction.kidnapped;
             Pawn p = CarryOff(town), stays = CarryOff(town);
-            List<TakenRecord> kept = Taken.KeepOffRoll(captors);
+            var kept = Taken.KeepOffRoll(captors);
             if (kept?.Count != 2) throw new InvalidOperationException("not both are kept off the roll: the case proves nothing");
             Find.WorldPawns.RemovePawn(p);
             GenSpawn.Spawn(p, CellFinder.RandomClosewalkCellNear(Home.Center, Home, 20), Home);
@@ -1352,9 +1766,13 @@ namespace LivingWorld.Testing
             return r;
         }
 
-        /// <summary>One who waits for the price, one with a price and the letter, one after the last word, one found.</summary>
+        /// <summary>Whom another mod brought home just before the save, as in an older save where that happened long ago.</summary>
+        private static int homeBefore = -1;
+
+        /// <summary>One who waits for the price, one with a price and the letter, one after the last word, one found. One more is home by another way, and the load sees it.</summary>
         private static void Stage()
         {
+            TakenRecord home = Asked(Town());
             CarryOff(Town());
             Asked(Town());
             TakenRecord last = Asked(Town());
@@ -1362,7 +1780,11 @@ namespace LivingWorld.Testing
             Day();
             Found(Town());
             Taken.Of(CarryOff(Town())).freed = true;
+            Comp.lw_taken.Remove(home);
             saved = Told();
+            Comp.lw_taken.Add(home);
+            Return(home.pawn);
+            homeBefore = home.pawn.thingIDNumber;
         }
 
         private static string Told() => Comp.lw_taken == null ? "nothing" : string.Join("; ", Comp.lw_taken.Select(r =>
@@ -1374,12 +1796,71 @@ namespace LivingWorld.Testing
             string now = Told();
             Expect(saved != null && Comp.lw_taken?.Count == 5 && now == saved, $"the save held \"{saved}\", the load \"{now}\"");
             people.Clear(); // those of the world before the load
+            Pawn home = Home.mapPawns.AllPawnsSpawned.FirstOrDefault(p => p.thingIDNumber == homeBefore);
+            Expect(home != null && home.Faction == Faction.OfPlayer && !PawnUtility.IsKidnappedPawn(home) && Taken.Of(home) == null && LetterOf(home) == null,
+                "after the load who came home by another way is gone, or still claimed");
+            if (home != null) people.Add(home);
             foreach (TakenRecord r in Comp.lw_taken ?? new List<TakenRecord>())
             {
                 people.Add(r.pawn);
                 if (r.found) Expect(r.pawn.Spawned && r.pawn.Faction == Faction.OfPlayer && Rows(r.pawn).Count == 0, "after the load who was found is not simply there");
                 else Expect(Kept(r.pawn, Comp.FactionById(r.factionId)) && Rows(r.pawn).Count == 1, "after the load the game or the open matters do not have the captive");
             }
+        }
+
+        private static void RemovalWhileFree(TakenRecord record, Faction foe)
+        {
+            Pawn p = record.pawn;
+            Expect(record.freed && Taken.HomeFor(0) == null, "no pending return to protect");
+            Comp.lw_removalWaits = null;
+            Once(PrepareRefused(), Pending(p, Taken.RemovalWaitTicks));
+            Expect(Taken.Of(p) == record && record.freed && Kept(p, foe), "preparation lost the free return");
+        }
+
+        /// <summary>Asks to prepare the save, which somebody free and not yet home must stop. What it says.</summary>
+        private static List<string> PrepareRefused()
+        {
+            var live = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Verse.Messages), "liveMessages");
+            var savedMessages = live.ToArray();
+            int revision = LivingWorldMod.RemovalRevision;
+            bool prepared = Comp.preparedForRemoval;
+            try
+            {
+                live.Clear();
+                LivingWorldMod.PrepareForRemoval();
+                Expect(!Comp.preparedForRemoval && LivingWorldMod.RemovalRevision == revision, "preparation started");
+                return live.Select(m => m.text).ToList();
+            }
+            finally
+            {
+                Comp.preparedForRemoval = prepared;
+                live.Clear();
+                live.AddRange(savedMessages);
+            }
+        }
+
+        /// <summary>Plan "takenremoval": two saves prepared for removal, for tools/removal-probe. LW-taken-baseline has nobody carried off; LW-taken has one who is held and one whom another
+        /// mod brought home just before, and a sidecar names both.</summary>
+        private static IEnumerable<string> RemovalSaves()
+        {
+            Case("the saves for the removal probe", () =>
+            {
+                foreach (WorldParty p in WorldParty.All.ToArray()) p.Destroy();
+                LivingWorldMod.PrepareForRemoval();
+                Expect(Comp.preparedForRemoval, "the save without captives was not prepared");
+                GameDataSaveLoader.SaveGame("LW-taken-baseline");
+                LivingWorldMod.ReEnable(Comp);
+                Settlement town = Town();
+                Pawn held = Asked(town).pawn, home = Asked(town).pawn;
+                Return(home);
+                LivingWorldMod.PrepareForRemoval();
+                Expect(Comp.preparedForRemoval && Comp.lw_taken == null && LetterOf(held) == null, "the save was not prepared, or keeps a record or a letter");
+                Expect(Kept(held, town.Faction) && !PawnUtility.IsKidnappedPawn(home), "who is held is not on the captors' list, or who is home is");
+                GameDataSaveLoader.SaveGame("LW-taken");
+                File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, "LW-taken.info"), $"captive={held.thingIDNumber}\nreturned={home.thingIDNumber}\nfaction={town.Faction.loadID}\n");
+            }, clear: false);
+            if (Comp.preparedForRemoval) LivingWorldMod.ReEnable(Comp); // the other checks want the world running
+            return problems;
         }
 
         private static void Removal()
@@ -1392,7 +1873,7 @@ namespace LivingWorld.Testing
             bool prepared = Comp.preparedForRemoval;
             try
             {
-                Taken.Notify_PreparedForRemoval(Comp);
+                Taken.Notify_PreparedForRemoval(Comp, new List<Pawn>());
                 Comp.preparedForRemoval = true;
                 Expect(Comp.lw_taken == null && Kept(p, town.Faction) && Kept(waits, town.Faction) && Kept(last.pawn, town.Faction) && found.pawn.Spawned && found.pawn.Faction == Faction.OfPlayer, "removal left the record, or took the captive off the game's list");
                 Expect(LetterOf(p).Choices.Count() == 1 && Taken.TryPay(p, r.sinceTick) == OfferResult.Moot, "a save prepared for removal still takes a ransom");

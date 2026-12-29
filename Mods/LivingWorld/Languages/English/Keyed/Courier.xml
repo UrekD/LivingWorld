@@ -30,7 +30,7 @@
   <LW_Courier_NoPath>No route was found for this collection.</LW_Courier_NoPath>
   <LW_Courier_NoTime>The travel estimate exceeds the time left.</LW_Courier_NoTime>
   <LW_Courier_Off>Collection needs the settings "Notable people", "Return the war dead" and "Parties on the world map".</LW_Courier_Off>
-  <LW_Courier_Cap>No world party slot is available for this trip.</LW_Courier_Cap>
+  <LW_Courier_Cap>The limit of parties on the world map is reached.</LW_Courier_Cap>
   <LW_Courier_Retry>Let time advance, then retry on the body.</LW_Courier_Retry>
   <LW_Courier_RetryLabel>Retry collection</LW_Courier_RetryLabel>
   <LW_Courier_Changed>The terms changed. Ask for a new quote.</LW_Courier_Changed>
@@ -58,7 +58,7 @@
   <LW_Courier_TurnedBack>{CARRIER} turned back with {NAME}.</LW_Courier_TurnedBack>
   <LW_Courier_CalledOff>Pickup of {NAME} was called off.</LW_Courier_CalledOff>
   <LW_Courier_Unloaded>{CARRIER} brought {NAME} back to the colony.</LW_Courier_Unloaded>
-  <LW_Courier_RemovalPending>Collection work remains. Keep Living World enabled, provide a home map with space for the body, and retry preparation.</LW_Courier_RemovalPending>
+  <LW_Courier_RemovalPending>Preparation stopped. Keep Living World on. Let the couriers finish or provide a home with room for the body, then try again.</LW_Courier_RemovalPending>
   <LW_Courier_LostLabel>{NAME} lost on the road</LW_Courier_LostLabel>
   <LW_Courier_LostText>{CARRIER} did not deliver {NAME} to {TOWN}. {CAUSE}</LW_Courier_LostText>
   <LW_Courier_Robbery>Bandits took the body.</LW_Courier_Robbery>

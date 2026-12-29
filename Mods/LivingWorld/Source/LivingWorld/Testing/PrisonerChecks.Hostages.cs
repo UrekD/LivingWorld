@@ -657,6 +657,8 @@ namespace LivingWorld.Testing
                 HCase(x, "h26", () => H26(x));
                 HCase(x, "h27", () => H27(x));
                 HCase(x, "h28", () => H28(x));
+                HCase(x, "h29", () => H29(x));
+                HCase(x, "h30", () => H30(x));
             }
             finally
             {
@@ -694,7 +696,7 @@ namespace LivingWorld.Testing
             HQueue().Remove(x.worldIncident);
             foreach (Pawn p in HHostilePawns(map).Where(p => !hostileBefore.Contains(p)))
                 problems.Add($"hostages: a case left {p.LabelShort} ({p.Faction?.Name}, {(p.IsPrisonerOfColony ? "prisoner" : "free")}, lord {p.GetLord()?.LordJob?.GetType().Name}) hostile on the map");
-            Log.Message($"{HT}cases={hCases}/28 (h25 counts after the reload)");
+            Log.Message($"{HT}cases={hCases}/30 (h25 counts after the reload)");
         }
 
         /// <summary>h1: classify (pure).</summary>
@@ -1245,6 +1247,11 @@ namespace LivingWorld.Testing
                 x.comp.revenge.Remove(pending);
                 (LivingWorldMod.Stored.worldDanger, difficulty.allowBigThreats) = prior;
             }
+            if (Hostages.EarliestRescueTick(r) >= 0)
+            {
+                offer.RefreshWarning();
+                HExpect("h10", offer.Text.Resolve().Contains("at the earliest"), "the letter does not say when a rescue can come at the earliest");
+            }
 
             int amount = offer.amount, captured = offer.captured;
             offer.captured = r.capturedTick + 1;
@@ -1319,6 +1326,134 @@ namespace LivingWorld.Testing
                 x.k.SetFaction(x.f);
             }
             HExpect("h10", Mathf.Abs(x.kl.garrison - garrison) < 0.01f, $"the garrison of a town in other hands rose by {x.kl.garrison - garrison}");
+        }
+
+        /// <summary>h29: the hostage's town is in other hands: the offer comes from the nearest town their people have left, and is paid once;
+        /// a people without a town makes none.</summary>
+        private static void H29(HX x)
+        {
+            Figure w = HWarlord(x, x.k);
+            HStrip(w.pawn);
+            x.fs.treasury = 20000f;
+            HCapture(x, w.pawn);
+            PrisonerRecord r = Prisoners.RecordOf(w.pawn);
+            Faction third = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(y => y != x.f && !y.IsPlayer && !y.defeated && !y.Hidden && y.def.humanlikeFaction);
+            if (r == null || Hostages.CountingFor(x.f) != r) { problems.Add("h29: the warlord does not count"); return; }
+            if (third == null) throw new HSkip("no third faction");
+            x.k.SetFaction(third);
+            try
+            {
+                Prisoners.TestOfferNow = true;
+                foreach ((CompSettlementLife life, float _, bool _) in x.towns) life.initialized = false;
+                Prisoners.DailyCheck(x.comp);
+                HExpect("h29", HOffers(w.pawn).Count == 0 && !r.offered, "an offer came although their people have no active town");
+                foreach ((CompSettlementLife life, float _, bool init) in x.towns) life.initialized = init;
+                // The nearest of them is not settled in yet: the next one asks.
+                List<Settlement> open = x.towns.Select(t => t.life).Where(s => s.Active && s.Settlement.Faction == x.f && !Sickness.Shut(s) && Territory.LayerOf(s.Settlement.Tile) == Territory.LayerOf(x.map.Tile))
+                    .Select(s => s.Settlement).OrderBy(s => Find.WorldGrid.ApproxDistanceInTiles(s.Tile, x.map.Tile)).ToList();
+                CompSettlementLife nearest = null;
+                if (open.Count > 1)
+                {
+                    nearest = open[0].GetComponent<CompSettlementLife>();
+                    nearest.initialized = false;
+                    open.RemoveAt(0);
+                }
+                Settlement other = open.FirstOrDefault();
+                Prisoners.DailyCheck(x.comp);
+                List<ChoiceLetter_Ransom> offers = HOffers(w.pawn);
+                if (other == null || offers.Count != 1) { problems.Add($"h29: {offers.Count} offers after the town fell, expected one from {other?.Label ?? "no town"}"); return; }
+                ChoiceLetter_Ransom offer = offers[0];
+                string text = offer.Text.Resolve().StripTags();
+                HExpect("h29", text.Contains($"A messenger from {other.Label} "), $"the offer does not come from {other.Label}: {text}");
+                HExpect("h29", offer.amount > 0, "the offer has no silver");
+                CompSettlementLife payer = other.GetComponent<CompSettlementLife>();
+                // The nearest one could ask by now; the letter that lies there keeps its town.
+                if (nearest != null) nearest.initialized = true;
+                HExpect("h29", nearest == null || Prisoners.RansomTown(r, x.f) == nearest.Settlement, "the nearest town does not count once it is settled in");
+                offer.RefreshWarning();
+                HExpect("h29", offer.Text.Resolve().StripTags().Contains($"A messenger from {other.Label} "), $"the open letter changes its town: {offer.Text.Resolve().StripTags()}");
+                int silver = Demands.ColonySilver(x.map), amount = offer.amount;
+                float treasury = x.fs.treasury, garrison = payer.garrison;
+                System.Action accept = offer.Choices.First().action;
+                accept();
+                accept();
+                HExpect("h29", Demands.ColonySilver(x.map) == silver + amount && x.fs.treasury == treasury - amount,
+                    $"two clicks paid {Demands.ColonySilver(x.map) - silver} silver from a treasury {treasury} -> {x.fs.treasury}, expected {amount} once");
+                HExpect("h29", !w.pawn.IsPrisonerOfColony && Prisoners.RecordOf(w.pawn) == null && Mathf.Abs(payer.garrison - garrison - 10f) < 0.01f,
+                    $"the hostage did not go to {other.Label} (garrison {garrison} -> {payer.garrison})");
+            }
+            finally
+            {
+                foreach ((CompSettlementLife life, float _, bool init) in x.towns) life.initialized = init;
+                x.k.SetFaction(x.f);
+            }
+        }
+
+        /// <summary>h30: the town that asked for a hostage of lower rank shuts its gates before the answer: the letter names the next open one, which pays and takes them in.
+        /// With every gate shut nothing is paid, and the true reason is given.</summary>
+        private static void H30(HX x)
+        {
+            x.fs.treasury = 20000f;
+            Pawn ruler = HFresh(x);
+            HLeader(x, ruler);
+            HCapture(x, ruler);
+            Figure w = HWarlord(x, x.k);
+            HStrip(w.pawn);
+            HCapture(x, w.pawn);
+            PrisonerRecord r = Prisoners.RecordOf(w.pawn);
+            Faction third = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(y => y != x.f && !y.IsPlayer && !y.defeated && !y.Hidden && y.def.humanlikeFaction);
+            if (r == null || Hostages.CountingFor(x.f) is not { } first || first == r || !Hostages.IsHostage(r)) { problems.Add("h30: the warlord is no hostage of lower rank"); return; }
+            if (third == null) throw new HSkip("no third faction");
+            var shut = new List<CompSettlementLife>();
+            void Shut(Settlement s)
+            {
+                CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+                (life.sickKind, life.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+                shut.Add(life);
+                if (!Sickness.Shut(life)) throw new HSkip("sickness is off");
+            }
+            x.k.SetFaction(third);
+            try
+            {
+                Prisoners.TestOfferNow = true;
+                Prisoners.DailyCheck(x.comp);
+                Prisoners.TestOfferNow = false;
+                ChoiceLetter_Ransom offer = HOffers(w.pawn).FirstOrDefault();
+                Settlement asked = Prisoners.RansomTown(r, x.f);
+                if (offer == null || asked == null || asked == x.k) { problems.Add($"h30: no letter ({offer == null}) or no other town ({asked?.Label})"); return; }
+                string Text()
+                {
+                    offer.RefreshWarning();
+                    return offer.Text.Resolve().StripTags();
+                }
+                HExpect("h30", offer.Text.Resolve().StripTags().StartsWith($"A messenger from {asked.Label} brings"), $"the letter does not come from {asked.Label}: {offer.Text.Resolve().StripTags()}");
+                Shut(asked);
+                Settlement next = Prisoners.RansomTown(r, x.f);
+                if (next == null) throw new HSkip("no second open town");
+                HExpect("h30", next != asked && Text().StartsWith($"A messenger from {next.Label} brings"), $"with {asked.Label} shut the letter does not name {next.Label}: {Text()}");
+                int silver = Demands.ColonySilver(x.map);
+                float treasury = x.fs.treasury, before = asked.GetComponent<CompSettlementLife>().garrison, garrison = next.GetComponent<CompSettlementLife>().garrison;
+                var open = new List<Settlement>();
+                while (Prisoners.RansomTown(r, x.f) is { } more && open.Count < 1000)
+                {
+                    open.Add(more);
+                    Shut(more);
+                }
+                HExpect("h30", Prisoners.TryAcceptRansom(w.pawn, offer.amount, offer.captured) == OfferResult.Moot && Demands.ColonySilver(x.map) == silver && w.pawn.IsPrisonerOfColony,
+                    "a ransom was paid although every gate is shut");
+                HExpect("h30", Prisoners.MootReason(w.pawn, offer.captured) == "LW_Moot_Gates".Translate().Resolve(), $"not the true reason: {Prisoners.MootReason(w.pawn, offer.captured)}");
+                foreach (Settlement s in open) Sickness.Clear(s.GetComponent<CompSettlementLife>());
+                HExpect("h30", Prisoners.TryAcceptRansom(w.pawn, offer.amount, offer.captured) == OfferResult.Done && Demands.ColonySilver(x.map) == silver + offer.amount && x.fs.treasury == treasury - offer.amount,
+                    $"paid {Demands.ColonySilver(x.map) - silver} silver, expected {offer.amount}");
+                HExpect("h30", Mathf.Abs(next.GetComponent<CompSettlementLife>().garrison - garrison - 10f) < 0.01f && asked.GetComponent<CompSettlementLife>().garrison == before,
+                    $"the hostage did not go to {next.Label}, or went to {asked.Label} behind shut gates");
+            }
+            finally
+            {
+                Prisoners.TestOfferNow = false;
+                foreach (CompSettlementLife s in shut) Sickness.Clear(s);
+                x.k.SetFaction(x.f);
+            }
         }
 
         /// <summary>h11: peace for the return.</summary>
@@ -1650,6 +1785,9 @@ namespace LivingWorld.Testing
             HCapture(x, ruler);
             HCaravan(x, ruler);
             HExpect("h18", !Prisoners.EscapedNow(ruler), "a ruler in a caravan has escaped");
+            bool patient = true;
+            Patch_Hospital_ValidPatient.Postfix(ruler, ref patient);
+            HExpect("h18", !patient, "Hospital took a captive from a caravan");
             Prisoners.DailyCheck(x.comp);
             PrisonerRecord rr = Prisoners.RecordOf(ruler);
             HExpect("h18", rr != null, "the record of a hostage in a caravan was dropped");
@@ -1829,6 +1967,18 @@ namespace LivingWorld.Testing
             string name = Prisoners.RecordOf(w.pawn)?.name ?? "?";
             string expected = (works ? "LW_Matter_Hostage" : "LW_Matter_HostageHeld").Translate(name.Named("NAME"), x.k.Label.Named("HOME")).Resolve();
             HExpect("h22", rows.Count == 1 && rows[0].what == expected, $"matters: {rows.Count} rows, first '{rows.FirstOrDefault()?.what}', expected '{expected}'");
+            // A rescue that is due today still needs its days on the way: the row must not say "any day".
+            if (Prisoners.RecordOf(w.pawn) is { } captive && Hostages.NextRescueTick(captive) >= 0 && !Hostages.RescuePending(captive))
+            {
+                int since = captive.lw_since;
+                captive.lw_since -= Hostages.NextRescueTick(captive) - HNow;
+                if (captive.lw_since >= 0)
+                {
+                    rows = OpenMatters.Build(HNow).Where(m => m.kind == MatterKind.Hostage).ToList();
+                    HExpect("h22", rows.Count == 1 && !rows[0].urgent && rows[0].dueTick == HNow + Revenge.MinDelayDays * GenDate.TicksPerDay, $"a rescue due today is told for {rows.FirstOrDefault()?.dueTick} (now {HNow})");
+                }
+                captive.lw_since = since;
+            }
             foreach (CompSettlementLife s in x.fs.settlements)
                 if (s != x.kl) s.initialized = false;
             rows = OpenMatters.Build(HNow).Where(m => m.kind == MatterKind.Hostage).ToList();
@@ -2079,8 +2229,8 @@ namespace LivingWorld.Testing
             }
             hCases++;
             hPawnId = -1;
-            Log.Message($"{HT}cases={hCases}/28");
-            if (hRan && hCases != 28) problems.Add($"hostages cases={hCases}/28");
+            Log.Message($"{HT}cases={hCases}/30");
+            if (hRan && hCases != 30) problems.Add($"hostages cases={hCases}/30");
         }
     }
 }

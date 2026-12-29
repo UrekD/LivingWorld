@@ -89,7 +89,7 @@ namespace LivingWorld.Testing
                 "world-warband", "world-warband-select", "world-siege", "world-siege-tab",
                 "world-settlement", "world-settlement-peoples", "world-friends-inside", "arms-tab", "world-borders",
                 "world-overlay-prosperity", "world-overlay-shortage", "world-overlay-war", "world-overlay-trade",
-                "world-overlay-faiths", "world-road-gizmo", "world-road-built", "world-road-contract",
+                "world-overlay-faiths", "faith-tab", "world-road-gizmo", "world-road-built", "world-road-contract",
                 "tributary-tab", "tribute-goods", "town-market-advice", "movement-smallraid", "movement-map-key-open",
             })
                 DeclareSettle(name, WorldJumpSettle);
@@ -202,14 +202,18 @@ namespace LivingWorld.Testing
         private static void ParkMouseForShot()
         {
             // The queued move and Input.mousePosition share the bottom-up screen space, the GUI point does not.
-            Vector2 gui = GUIUtility.GUIToScreenPoint(FreeMapPoint());
-            Vector2 park = new Vector2(gui.x, Screen.height - gui.y);
+            // The free point is already in whole-screen units, and a trace step parks from inside its panel's window:
+            // GUIToScreenPoint would add that window's place and rest the pointer on one of its rows.
+            Vector2 point = FreeMapPoint();
+            Vector2 park = new Vector2(point.x * Prefs.UIScale, Screen.height - point.y * Prefs.UIScale);
             UnityEngine.InputSystem.InputSystem.QueueMouseMove(park);
             parkPoint = park;
             haveParkPoint = true;
             Vector3 got = Input.mousePosition;
             if (Mathf.Abs(got.x - park.x) > 1f || Mathf.Abs(got.y - park.y) > 1f)
                 throw new System.InvalidOperationException($"mouse park did not take: queued {park}, Input.mousePosition reads {got}");
+            if ((UI.MousePositionOnUIInverted - point).magnitude > 2f)
+                throw new System.InvalidOperationException($"mouse park missed the free point {point}: the UI reads {UI.MousePositionOnUIInverted}");
             Log.Message($"[LivingWorld:ui] mouse park {step} {steps[step].name}: pointer {park}");
         }
 

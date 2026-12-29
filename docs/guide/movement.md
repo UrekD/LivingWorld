@@ -1,8 +1,8 @@
 # Groups on the move
 
-*Groups on the move* is a world map overlay. It draws a dashed line from every caravan and party the
-world map can see to its destination when the destination is known — flying ships are counted and listed, but they
-never get a dash — and a list beside the map counts the groups by kind and jumps the camera to any of them.
+The *Groups on the move* overlay lists groups on the world map and lets you jump to any of them.
+At the default map detail, a dashed line points to each known destination. Flights appear in the
+list without a line.
 Relation marks (below) say at a glance which groups are friendly and which are hostile.
 
 The overlay only changes what you see. Nothing in the simulation depends on which overlay is showing.
@@ -37,11 +37,14 @@ Two things before you look at the map:
   with a dot at the far end.
 - **A ring** stays only on the one group a Region-row jump emphasises, and in the development-mode diagnostics.
 
-The icon inside the group is the group's own: a sack for merchants, a chest for tribute, crossed swords for war bands
-(dimmed for raiding parties), a masked bandit for camps, three figures for visitors and travellers, a flag for envoys,
-a tent for settlers. It is tinted with the
-faction's colour, and a bandit camp's icon is shifted toward orange. Each kind keeps its colour in the list, as the
-swatch beside its header.
+Look for a sack for merchants, a chest for tribute, a masked face for bandits, figures for visitors and
+travellers, a flag for envoys and a tent for settlers. The group's colour comes from its faction. Bandit
+camps are tinted orange. The swatch in the list shows the colour for that kind of group.
+
+War bands have a different icon when a warlord leads them. Small raiding parties and raiders returning
+home each have their own icon too. The [picture key](../FAQ.md#what-do-the-world-map-icons-mean) shows
+the three sets of icons, one for pirates and
+permanent enemies, one for tribes and medieval factions, and one for more advanced factions.
 
 ## The list
 
@@ -87,12 +90,12 @@ The kinds appear as headers in the list, each with its own colour.
 | Other caravans | pale blue | Caravans belonging to another faction. |
 | Merchants | gold | Traders on the road between towns. |
 | War bands | red | Armed bands out on campaign. |
-| Raiding parties | salmon | A raid below the war band's bar — under 3 fighters or 300 raid points — marching on your colony. The war band's crossed swords, dimmed. |
-| Raiders | salmon | Survivors of a raid on your colony on their way home, whatever the raid marched as. The war band's crossed swords. |
+| Raiding parties | salmon | A raid marching on your colony with fewer than 3 estimated fighters or fewer than 300 raid points. |
+| Raiders | salmon | Survivors heading home after a raid on your colony, whatever the size of the raid. |
 | Sieges | red | A band that has reached a town and is besieging it. |
 | Bandits | orange | War bands camping as bandits. |
-| Visitors | green | Groups visiting another town, and funeral parties carrying kin home. |
-| Travellers | green | A visiting group on its way out; the same green as Visitors. |
+| Visitors | green | Visitors, survivors, kin collecting a body and riders coming for a guest heir. |
+| Travellers | green | Visitors on their way from one town to another. |
 | Envoys | purple | Envoys carrying a message, a gift or silver — yours included. |
 | Settlers | yellow-green | A group setting off to found a new settlement. |
 | Tribute convoys | peach | The silver and goods a town you hold sends you. |
@@ -105,17 +108,17 @@ A dash is drawn only where the destination is public knowledge: your own caravan
 a hired band on its way to the target you chose, a siege under way, an envoy or a courier on your business, and
 merchants setting off for a town of their own people. Flights show no dash.
 
-A group without a dash is not hiding anything — the game simply does not treat its destination as known to you. A dash
-promises no route, no arrival and no outcome; it only says where the group is meant to turn up.
+A dash shows the destination. The route and arrival time can change. If lines are missing, check **Map detail**.
+*Quiet* hides them and *Colony-focused* keeps only those for groups that have stopped or are heading near you.
 
 Selecting a group on the map shows its own report: how strong a band is, where it is heading and where it came from, and
 how long the trip will take. A camped band instead says what your colony saw, where, when, and about how many.
 
 ## Tips
 
-- **Find a group that is off screen.** Open its kind in the list and click the row; the camera jumps to it.
-- **Groups sharing a tile.** Select a group, then click the cycle row at the top of the list to walk through the
-  groups standing on the same tile.
+- **A stop on the way home.** With *Towns send travellers to each other* on, travellers between towns and
+  merchants or visitors leaving your colony may visit one more friendly town. Look for its name in the
+  group's label. Requested traders, couriers, quest groups and parents you invited skip this extra stop.
 - **The order is stable.** Within a kind, groups keep their place as they travel, so a group does not shuffle around
   the list. The number in front of its name is only its place in the list, so it shifts when other groups arrive or
   leave.

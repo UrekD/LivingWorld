@@ -109,7 +109,7 @@ namespace LivingWorld
         internal static bool Eligible(CompSettlementLife s, Map home, float range, System.Collections.Generic.Dictionary<int, bool> able = null)
         {
             Faction f = s.Settlement.Faction;
-            if (f.HostileTo(Faction.OfPlayer) || f.def.permanentEnemy || f.PlayerGoodwill < 0) return false;
+            if (f.HostileTo(Faction.OfPlayer) || f.def.permanentEnemy || f.PlayerGoodwill < 0 || Sickness.Shut(s)) return false;
             bool can;
             if (able == null) can = CanSendAnyone(f, home);
             else if (!able.TryGetValue(f.loadID, out can)) able[f.loadID] = can = CanSendAnyone(f, home);

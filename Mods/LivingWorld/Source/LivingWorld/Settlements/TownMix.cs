@@ -69,9 +69,9 @@ namespace LivingWorld
         /// <summary>
         /// Drops entries that are not valid (null predicate: all are) or empty, orders the rest by share (largest first, the earlier one on a tie), keeps the
         /// largest and then those of at least <paramref name="minShare"/>, at most <paramref name="maxEntries"/>, and gives what is left over to the largest
-        /// so the shares sum to 1. Nothing valid left: both lists end empty.
+        /// so the shares sum to 1. Nothing valid left: both lists end empty. <paramref name="kept"/> stays whatever its share and takes none of the places.
         /// </summary>
-        public static void Normalize(List<string> keys, List<float> shares, float minShare, int maxEntries, Func<string, bool> valid)
+        public static void Normalize(List<string> keys, List<float> shares, float minShare, int maxEntries, Func<string, bool> valid, string kept = null)
         {
             for (int i = keys.Count - 1; i >= 0; i--)
                 if (float.IsNaN(shares[i]) || shares[i] <= 0f || keys[i] == null || (valid != null && !valid(keys[i]))) Remove(keys, shares, i);
@@ -91,9 +91,18 @@ namespace LivingWorld
                 keys[j + 1] = k;
                 shares[j + 1] = s;
             }
-            int keep = 1;
-            while (keep < keys.Count && keep < Math.Max(1, maxEntries) && shares[keep] >= minShare) keep++;
-            while (keys.Count > keep) Remove(keys, shares, keys.Count - 1);
+            int taken = keys[0] == kept ? 0 : 1;
+            for (int i = 1; i < keys.Count;)
+            {
+                bool own = keys[i] == kept;
+                if (!own && (taken >= Math.Max(1, maxEntries) || !(shares[i] >= minShare)))
+                {
+                    Remove(keys, shares, i);
+                    continue;
+                }
+                if (!own) taken++;
+                i++;
+            }
             float sum = 0f;
             for (int i = 0; i < shares.Count; i++) sum += shares[i];
             if (sum < 1f) shares[0] += 1f - sum;

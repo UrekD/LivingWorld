@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_ArrivalCaravanTown>A caravan from {TOWN} ({FACTION}) has arrived. They are a {KIND}.</LW_ArrivalCaravanTown>
+  <LW_Trader_Kind>Kind of trader: {KIND}</LW_Trader_Kind>
+  <LW_Trader_KindSentence>Kind of trader: {KIND}.</LW_Trader_KindSentence>
+  <LW_Trader_NotKnownYet>not known yet</LW_Trader_NotKnownYet>
+  <LW_Trader_Group>{GROUP} ({KIND})</LW_Trader_Group>
+  <LW_Trader_GroupNotKnownYet>{GROUP} (kind of trader not known yet)</LW_Trader_GroupNotKnownYet>
+  <!-- What the game's own kinds of caravan always or nearly always have, by the def name of the kind. A kind without a line shows only its name. -->
+  <LW_TraderKnown_Caravan_Outlander_BulkGoods>They usually bring components, steel and raw food.</LW_TraderKnown_Caravan_Outlander_BulkGoods>
+  <LW_TraderKnown_Caravan_Outlander_CombatSupplier>They usually bring weapons, armour and medicine.</LW_TraderKnown_Caravan_Outlander_CombatSupplier>
+  <LW_TraderKnown_Caravan_Outlander_PirateMerchant>They usually bring slaves, drugs and fighting animals.</LW_TraderKnown_Caravan_Outlander_PirateMerchant>
+  <LW_TraderKnown_Caravan_Outlander_Exotic>They usually bring plasteel, gold and artificial body parts.</LW_TraderKnown_Caravan_Outlander_Exotic>
+  <LW_TraderKnown_Caravan_Neolithic_BulkGoods>They usually bring wood, cloth and raw food.</LW_TraderKnown_Caravan_Neolithic_BulkGoods>
+  <LW_TraderKnown_Caravan_Neolithic_WarMerchant>They usually bring weapons, herbal medicine and fighting animals.</LW_TraderKnown_Caravan_Neolithic_WarMerchant>
+  <LW_TraderKnown_Caravan_Neolithic_Slaver>They usually bring slaves, pemmican and herbal medicine.</LW_TraderKnown_Caravan_Neolithic_Slaver>
+  <LW_TraderKnown_Caravan_Neolithic_ShamanMerchant>They usually bring artifacts, plasteel and gold.</LW_TraderKnown_Caravan_Neolithic_ShamanMerchant>
+  <LW_TraderKnown_Empire_Caravan_TraderGeneral>They usually bring components, steel and glitterworld medicine.</LW_TraderKnown_Empire_Caravan_TraderGeneral>
+  <LW_TraderKnown_Empire_Caravan_TributeCollector>They sell nothing. They take gold and slaves for honour.</LW_TraderKnown_Empire_Caravan_TributeCollector>
 </LanguageData>

@@ -37,7 +37,7 @@ namespace LivingWorld
         {
             long ticks = (long)throughTick - startTicks;
             return ticks > int.MaxValue
-                ? "LW_Wars_LongDuration".Translate(ticks / GenDate.TicksPerYear).Resolve()
+                ? "LW_Wars_LongDuration".Translate(ticks / GenDate.TicksPerYear).RawText
                 : ((int)ticks).ToStringTicksToPeriod(allowSeconds: false, shortForm: shortForm);
         }
 

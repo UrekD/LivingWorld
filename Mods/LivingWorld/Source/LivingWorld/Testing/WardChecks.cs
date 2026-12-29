@@ -122,6 +122,7 @@ namespace LivingWorld.Testing
                 Operate(w.pawn);
             }));
             Case("carried off for good", TakenForGood);
+            Case("sold", Sold);
             Case("carried off by his own", TakenHome);
             Case("ran off", () => RanOff(false));
             Case("ran off after a wedding", () => RanOff(true));
@@ -146,7 +147,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>The next case begins without a guest: whoever is here goes home, and no house has raised anybody.</summary>
-        private static void Clear()
+        internal static void Clear()
         {
             foreach (WardRecord w in Comp.lw_ward?.ToArray() ?? Array.Empty<WardRecord>())
             {
@@ -163,7 +164,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>A people with a ruling house, a seat and an heir at home.</summary>
-        private static FactionState People(int towns = 1, bool friendly = false)
+        internal static FactionState People(int towns = 1, bool friendly = false)
         {
             SeatChecks.PrepareHeirs(Comp);
             return Comp.factionStates.Where(s => s.faction is { defeated: false, IsPlayer: false, leader: not null } && !s.pendingNewHouse
@@ -174,7 +175,7 @@ namespace LivingWorld.Testing
                 ?? throw new InvalidOperationException($"no people with a ruling house, an heir at home and {towns} towns");
         }
 
-        private static void Relate(Faction f, FactionRelationKind kind, int goodwill)
+        internal static void Relate(Faction f, FactionRelationKind kind, int goodwill)
         {
             foreach (FactionRelation relation in new[] { f.RelationWith(Faction.OfPlayer), Faction.OfPlayer.RelationWith(f) })
             {
@@ -241,7 +242,7 @@ namespace LivingWorld.Testing
             key.Translate(w.pawn.LabelShort.Named("HEIR"), w.house.Named("HOUSE"), seat.Named("SEAT")).Resolve();
 
         /// <summary>The heir stands on the colony's map and joins, without the road there.</summary>
-        private static WardRecord Place(FactionState fs)
+        internal static WardRecord Place(FactionState fs)
         {
             HouseRecord house = Houses.For(fs);
             Figure heir = house.HeirFigure(Comp);
@@ -450,6 +451,21 @@ namespace LivingWorld.Testing
             foe.kidnapped.RemoveKidnappedPawn(w.pawn);
             w.pawn.SetFaction(foe); // as when they win him over
             IsLost(fs, w, goodwill, "won over by raiders");
+        }
+
+        private static void Sold()
+        {
+            FactionState fs = People(friendly: true);
+            Relate(fs.faction, FactionRelationKind.Neutral, 20);
+            WardRecord w = Place(fs);
+            int goodwill = fs.faction.PlayerGoodwill;
+            Wards.Notify_Sold(w.pawn, fs.faction);
+            Expect(Comp.lw_ward.Contains(w) && fs.faction.PlayerGoodwill == goodwill, "blamed for handing the heir to their own people");
+            List<string> told = Messages(() => Wards.Notify_Sold(w.pawn, null));
+            Expect(!Comp.lw_ward.Contains(w) && told.Count(t => t == Text("LW_Ward_Sold", w, "")) == 1, "a sold heir was not told of once: " + string.Join(" | ", told));
+            Expect(fs.faction.PlayerGoodwill <= Mathf.Max(-100, goodwill - 40), $"selling the heir moved goodwill from {goodwill} to {fs.faction.PlayerGoodwill}");
+            told = Messages(Day);
+            Expect(!told.Any(t => t == Text("LW_Ward_Lost", w, "")), "a sold heir was let go without blame as well");
         }
 
         private static void TakenHome()
@@ -730,7 +746,10 @@ namespace LivingWorld.Testing
             Arrive(PartyOf(w));
             Faction foe = Foe(w);
             int goodwill = fs.faction.PlayerGoodwill;
+            var hooks = Harmony.GetPatchInfo(AccessTools.DeclaredMethod(typeof(KidnappedPawnsTracker), nameof(KidnappedPawnsTracker.Kidnap)));
+            Expect(hooks?.Postfixes.Count(p => p.owner == LivingWorldStartup.HarmonyId) == 1, "expected one kidnapping notification patch");
             List<string> told = Messages(() => foe.kidnapped.Kidnap(w.pawn, null));
+            Expect(Taken.Of(w.pawn) == null, "a guest heir also received a colonist ransom record");
             Expect(told.Count(t => t == Text("LW_Ward_Taken", w, "")) == 1, "the house said nothing about the loss: " + string.Join(" | ", told));
             w.untilTick = Find.TickManager.TicksGame;
             Day();
@@ -885,8 +904,11 @@ namespace LivingWorld.Testing
             (seat.sickKind, seat.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
             try
             {
-                Day();
+                List<string> none = Messages(Day);
                 Expect(PartyOf(w) == null && w.pawn.Spawned, "riders left a shut seat");
+                Expect(none.Contains(Text("LW_Ward_NoRiders", w, "")), "nobody said that no riders can come for now: " + string.Join(" | ", none));
+                none = Messages(Day);
+                Expect(!none.Contains(Text("LW_Ward_NoRiders", w, "")), "it was said again the next day that no riders can come");
             }
             finally { Sickness.Clear(seat); }
             List<string> told = Messages(Day);

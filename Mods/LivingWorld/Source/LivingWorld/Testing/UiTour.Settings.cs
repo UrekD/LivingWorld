@@ -33,6 +33,7 @@ public static partial class UiTour
         private readonly Dictionary<FieldInfo, object> snapshot = typeof(LivingWorldSettings).GetFields(BindingFlags.Instance | BindingFlags.Public)
             .ToDictionary(f => f, f => f.GetValue(Stored));
         private readonly bool originalRuntime = Stored.runtimeCompatProbe;
+        private readonly bool originalFrontier = LivingWorldComponent.Instance.frontierEnabled;
         private readonly float originalFrequency = Raw;
         private readonly List<string> errors = new(), calls = new();
         private readonly List<double> samples = new();
@@ -66,6 +67,8 @@ public static partial class UiTour
             internal string Text => (Prefix + key).Translate().Resolve() + (Disabled ? " (" + "LW_Settings_NeedsDlc".Translate(dlc) + ")" : "");
             internal string Tip => key switch
             {
+                "SilentTowns" => "LW_Settings_SilentTownsDesc".Translate(
+                    PlagueTravel.SpreadKey.Translate().Named("SPREAD")),
                 "RuntimeCompat" => "LW_Settings_RuntimeCompatRestart".Translate(),
                 "AidFromTowns" => "LW_Settings_AidFromTownsDesc".Translate(Tuning.T.aidShare.ToStringPercent(), Tuning.T.aidReachFoot.ToString("0"), Tuning.T.aidReachAir.ToString("0")),
                 "FriendsInside" => "LW_Settings_FriendsInsideDesc".Translate(Tuning.T.friendsPerFigure.ToStringPercent(), Tuning.T.friendsMaxShare.ToStringPercent()),
@@ -86,10 +89,12 @@ public static partial class UiTour
                 new("ArmsTrade", s => ref s.armsTrade),
                 new("DrugEpidemics", s => ref s.drugEpidemics),
                 new("SilentTowns", s => ref s.silentTowns),
+                new("AnomalyTowns", s => ref s.anomalyTowns),
+                new("TownPatients", s => ref s.townPatients),
                 new("Sieges", s => ref s.sieges),
                 new("ReclaimWars", s => ref s.reclaimWars),
                 new("Expansion", s => ref s.allowExpansion),
-                new("Frontier", s => ref s.frontierExpeditions), // v0.5 F1: frontier expeditions, experimental, drawn inside the Simulation group
+                new("Frontier", s => ref LivingWorldComponent.Instance.frontierEnabled),
                 new("FactionsLearn", s => ref s.factionsLearn),
                 new("Parties", s => ref s.worldParties),
                 new("WarBands", s => ref s.raidsAsWarBands),
@@ -109,10 +114,11 @@ public static partial class UiTour
                 new("Abroad", s => ref s.abroad),
                 new("Bounties", s => ref s.bounties),
                 new("WarDead", s => ref s.warDead),
-            },
+            }.Where(t => (t.key != "AnomalyTowns" || ModsConfig.AnomalyActive) && (t.key != "TownPatients" || TownPatients.Active)).ToArray(),
             new Toggle[]
             {
                 new("Faiths", s => ref s.faiths, "Ideology"),
+                new("FaithSpread", s => ref s.faithSpread, "Ideology"),
                 new("Xenotypes", s => ref s.xenotypes, "Biotech"),
             },
             new Toggle[]
@@ -179,6 +185,7 @@ public static partial class UiTour
         private void Restore()
         {
             foreach (var kv in snapshot) kv.Key.SetValue(Stored, kv.Value);
+            LivingWorldComponent.Instance.frontierEnabled = originalFrontier;
             Traverse.Create(typeof(LivingWorldMod)).Field("capBuffer").SetValue(savedBuffer);
             foreach (var kv in replacements) LanguageDatabase.activeLanguage.keyedReplacements[kv.Key].value = kv.Value;
             replacements.Clear();

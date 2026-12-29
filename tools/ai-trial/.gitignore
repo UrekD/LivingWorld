@@ -1,0 +1,4 @@
+__pycache__/
+answers-*.jsonl
+sheet-*.md
+key-*.json

@@ -5,20 +5,12 @@
      as XML child elements and HugsLib rejects the item with "content value must be set"). -->
 <Defs>
   <HugsLib.UpdateFeatureDef>
-    <defName>LivingWorld_News_0_6_1</defName>
+    <defName>LivingWorld_News_0_19_0</defName>
     <modNameReadable>Living World</modNameReadable>
-    <assemblyVersion>0.6.1</assemblyVersion>
+    <assemblyVersion>0.19.0</assemblyVersion>
     <targetAudience>AllPlayers</targetAudience>
     <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
-    <content><![CDATA[A balance pass over wars, raids, letters and news.|Small raids (under 3 fighters or 300 raid points) now march as raiding parties: the war band's crossed swords, dimmed, with their own letter and chronicle entry. The movement legend counts them as their own kind.|A war that never fought a battle ends in peace after 30 days, and the same pair waits 15 days before declaring war again. Slaying a warlord brings one letter for the death and the feud it causes, and at most two avengers hunt one colonist. Repelled attacks on the same day group into one counted news row; a deed earned together is one legend entry naming all participants; the road and morale messages repeat less.|Letters say who asks for what, until when, and what happens if you do not answer. The Glossary gained six entries, such as free town, garrison and blood feud.|Settlers can found towns again: groups arriving at an open site were always turned away by their own presence there, a bug since the first release. In test worlds about five new towns appear per world year.]]></content>
-  </HugsLib.UpdateFeatureDef>
-  <HugsLib.UpdateFeatureDef>
-    <defName>LivingWorld_News_0_6_0</defName>
-    <modNameReadable>Living World</modNameReadable>
-    <assemblyVersion>0.6.0</assemblyVersion>
-    <targetAudience>AllPlayers</targetAudience>
-    <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
-    <content><![CDATA[Clearer screens: settings choices open menus, the current one ticked; a Glossary button explains the mod's numbers. Selected lines in a faction's card link what they name: click a faction, town or war to open it. News filters are three counted chips; Legends filters fold behind one button; a town's tab keeps a short summary on top. The map legend starts folded, showing the kind list; a key button reveals the rest of the key. Relation marks gain a one-line hint, and a new world starts with a welcome letter.]]></content>
+    <content><![CDATA[This update brings everything since 0.5.2. You can keep playing your save, and your world keeps its past. Make a copy first.|<b>Look through the mod settings once.</b> Sickness in towns, Drugs sold to a town can hook it and Visitor recollections start on, also in a running save. So do Anomaly in towns and Your ideoligion spreads if you have the DLC. Frontier expeditions (far settling) start off in a running save, unless you had them on there in 0.5. For a calmer world, set Danger from the world to as vanilla.|New worlds start with 30 years of history, which you can watch while you choose where to land. If you had changed History before landing yourself, your number stays. Open <b>Story</b> on a town's tab to read what happened there, or send a caravan to explore a ruin.|Survivors of a fallen town may ask for shelter. A friendly ruling house may ask you to host its heir. When raiders from one of the world's towns take a colonist, you learn where they are held: pay the ransom, make peace or bring them home by force.|Bandit camps can ask your caravans for a toll. Plague can shut a town's gates, and your food and medicine can save lives. You can pay an occupied town's founders to back a rising.|You now have five days to answer a demand for tribute; it was two. In a new colony the first 15 days are quieter: no tolls, bounties or road contract offers. Small raids march as raiding parties with their own look on the map, and settlers can found towns again.|Select a merchant you know by name and choose <b>Offer goods...</b> to agree on a price before you start work. While you pack a caravan, see what sells well at your destination. With dynamic market prices on, towns use up what you sell them, and you cannot buy it back.|<b>New in 0.19:</b> a friendly faction with a town near you is usually a little likelier to be the one that sends visitors or a trade caravan. Distant factions still come.|<b>Something wrong?</b> Press Write a report in the mod settings and attach the file to an issue on GitHub. Nothing is sent by itself.]]></content>
   </HugsLib.UpdateFeatureDef>
   <HugsLib.UpdateFeatureDef>
     <defName>LivingWorld_News_0_5_0</defName>

@@ -589,7 +589,7 @@ namespace LivingWorld
     {
         private const float Line = 23f;
         // v0.5: the drag handle (the title row), the resize grip (the bottom-right corner) and the size bounds.
-        private const float GripSize = 14f, MinWidth = 170f;
+        private const float GripSize = 14f, MinWidth = 220f;
         // Mark: which mark glyph the row paints (1 friendly, 2 enemy); 0 leaves the row to its kind's icon.
         private readonly record struct Item(string Text, MovementKind Kind, int Index, bool Debug, bool Header, bool Jump, bool Icon = false, bool Group = false, bool Cycle = false, int Mark = 0);
         private readonly List<Item> items = new();
@@ -1018,8 +1018,8 @@ namespace LivingWorld
             measuredWidth = width;
         }
 
-        /// <summary>The smallest sensible panel: the fixed rows (title, hint, the dev toggle), the collapse row and one item row.</summary>
-        private float MinHeight() => ((dev ? 3 : 2) + 2) * Line + 16f;
+        /// <summary>The smallest sensible panel: the fixed rows (title, hint, the dev toggle), the collapse row and three item rows.</summary>
+        private float MinHeight() => ((dev ? 3 : 2) + 4) * Line + 16f;
 
         private void Input(MovementOverlay snapshot)
         {

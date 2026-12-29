@@ -4,11 +4,12 @@ using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
 using Verse;
+using Verse.AI;
 using Verse.AI.Group;
 
 namespace LivingWorld.Testing;
 
-internal static class SilentTownChecks
+internal static partial class SilentTownChecks
 {
     private static readonly List<string> failures = new();
     private static LivingWorldComponent World => LivingWorldComponent.Instance;
@@ -17,9 +18,19 @@ internal static class SilentTownChecks
     private static int savedParty = -1;
     private static int savedRuin = -1;
     private static bool reloaded;
+    private static int savedContact, savedPatient, savedDue;
+    private static string contagion; // set when the real mod is loaded: this plan plays our own rules, except in RealContagion
 
     internal static void Register()
     {
+        if (AutoTest.Plan == "silent-ano")
+        {
+            AutoTest.OnBegin.Add(Meals);
+            AutoTest.BeforeSave.Add(SaveMeals);
+            AutoTest.AfterReload.Add(ReloadMeals);
+            AutoTest.Checks.Add(FinishMeals);
+            return;
+        }
         AutoTest.OnBegin.Add(Run);
         AutoTest.BeforeSave.Add(BeforeSave);
         AutoTest.AfterReload.Add(AfterReload);
@@ -35,6 +46,9 @@ internal static class SilentTownChecks
 
     private static void Run()
     {
+        contagion = PlagueTravel.ContagionPrefix;
+        PlagueTravel.ContagionPrefix = null;
+        PlagueTravel.UsesContactTracing = false;
         World.RebuildIndexes(seedMissing: true);
         CompSettlementLife town = AgencyChecks.TradeMemoryFixture.FindTown(t => t.TraderKind.WillTrade(ThingDefOf.MedicineIndustrial)
             && t.TraderKind.WillTrade(ThingDefOf.Steel) && t.TraderKind.WillTrade(ThingDefOf.MealSurvivalPack));
@@ -49,14 +63,23 @@ internal static class SilentTownChecks
             var raw = new ThingDef { defName = "TestRaw", category = ThingCategory.Item, ingestible = ThingDefOf.RawPotatoes.ingestible };
             Check(Commodities.Of(medicine) == LWDefOf.LW_Medicine && Commodities.Of(meal) == LWDefOf.LW_Food
                 && Commodities.Of(raw) == null, "relief outside the usual categories");
+            Check(GreyOutbreak.Threshold(80) == 12 && GreyOutbreak.Threshold(150) == 12
+                && GreyOutbreak.Threshold(151) == 13 && GreyOutbreak.Threshold(300) == 24 && GreyOutbreak.Threshold(600) == 48
+                && GreyOutbreak.Carriers(12, true) == 6 && GreyOutbreak.Carriers(11, true) == 6, "outbreak marks or rounding");
+            Check(!GreyOutbreak.Visible(town) && !GreyOutbreak.Banned(town) && town.grey == 0
+                && (ModsConfig.AnomalyActive || !TaintedFood.On), "exposure without a sale or DLC");
+            Trade.Deliver(World, World.activeSettlements.First(x => x != town).Settlement, town, LWDefOf.LW_Food.index, 1f, out _);
+            Check(town.grey == 0, "merchant delivery carried an infection");
             var local = World.activeSettlements.First(s => Sickness.Nearby(s.Settlement));
             float baseline = Tuning.T.plagueChance * (0.5f + local.Tier.order * 0.5f);
             Check(Mathf.Approximately(Shocks.PlagueChance(local, 1f, 0.5f, 0f), 2f * baseline), "local plague chance");
             using (SimClock.History(-GenDate.TicksPerDay))
-                Check(Mathf.Approximately(Shocks.PlagueChance(local, 1f, 0.5f, 0f), baseline), "plague chance in history");
+                Check(!TaintedFood.On && Mathf.Approximately(Shocks.PlagueChance(local, 1f, 0.5f, 0f), baseline), "sickness in history");
             Course(town);
             Gates(town);
             Travel(town);
+            Sickness.Clear(town);
+            Hospital(local);
             Guards();
         }
         finally
@@ -118,6 +141,30 @@ internal static class SilentTownChecks
         Check(Near(s.sickSaved, 1f), "new owner's aid lost");
     }
 
+    private static void NetMedicine(CompSettlementLife s)
+    {
+        CommodityDef med = LWDefOf.LW_Medicine;
+        var saved = (World.aidRequests, LivingWorldMod.Stored.marketPrices, s.stock[med.index], s.recentTrade, s.sickAid);
+        try
+        {
+            LivingWorldMod.Stored.marketPrices = true;
+            var plea = new AidRequest { settlementId = s.Settlement.ID, issuerFactionId = s.Settlement.Faction.loadID,
+                commodity = med, wanted = 350f, deadlineTicks = Find.TickManager.TicksGame + GenDate.TicksPerDay };
+            World.aidRequests = new() { plea };
+            MarketTrade.ApplyDeal(s, new() { (med, 300f, 0f), (med, 0f, 306f) });
+            Check(!plea.done && Near(plea.delivered, -6f), "medicine exchange credited gross sales");
+            float stock = s.Stock(med);
+            float reserved = Sickness.Aid(s, 40f);
+            MarketTrade.ApplyDeal(s, new() { (med, 0f, 40f), (med, 80f, 0f) }, reserved);
+            Check(Near(reserved, 40f) && Near(s.Stock(med), stock) && Near(plea.delivered, 34f) && !plea.done,
+                "plague treatment must count once after the earlier withdrawal");
+        }
+        finally
+        {
+            (World.aidRequests, LivingWorldMod.Stored.marketPrices, s.stock[med.index], s.recentTrade, s.sickAid) = saved;
+        }
+    }
+
     private static void Gates(CompSettlementLife s)
     {
         Start(s);
@@ -138,7 +185,7 @@ internal static class SilentTownChecks
         try
         {
             AidRequests.DailyCheck(World);
-            Check(!request.done && !request.Expired && !Sickness.CanTrade(s, steel) && Sickness.CanTrade(s, LWDefOf.LW_Food),
+            Check(!request.done && !request.Expired && !Sickness.CanTrade(s, steel, TradeAction.PlayerSells) && Sickness.CanTrade(s, LWDefOf.LW_Food, TradeAction.PlayerSells),
                 "blocked plea expired or gate accepted steel");
             AidRequests.Resume(s, Sickness.ShutSince(s));
             Check(request.deadlineTicks == now - 1 + GenDate.TicksPerDay, "lost time on a blocked plea");
@@ -173,6 +220,7 @@ internal static class SilentTownChecks
         for (int day = 1; day <= 3; day++) Sickness.Step(s, day);
         Check(fair.ExpiredPreview, "cancelled fair still waiting for the digest");
         Check(Find.LetterStack.LettersListForReading.Count == letters + (Sickness.Warn(town) ? 1 : 0), "gate notice");
+        NetMedicine(s);
         ThingDef medicine = ThingDefOf.MedicineIndustrial;
         foreach (bool gift in new[] { false, true })
         {
@@ -210,10 +258,26 @@ internal static class SilentTownChecks
                 float value = DrugTrade.Medicine(TradeSession.deal.AllTradeables);
                 float toll = s.sickToll;
                 CommodityDef med = LWDefOf.LW_Medicine;
+                if (!gift)
+                {
+                    var scarce = s.Trial();
+                    scarce.productionPerCapita = null;
+                    scarce.consumptionPerCapita = new float[Commodities.Count];
+                    scarce.consumptionPerCapita[med.index] = 1f;
+                    scarce.stock[med.index] = 1f;
+                    float paid = MarketTrade.PlayerFactorAt(scarce, med, true);
+                    scarce.stock[med.index] = 0f;
+                    Check(scarce.PriceFactorAt(med, 1f) > 1f && Near(MarketTrade.BuyFactorBefore(scarce, med, 1f), paid),
+                        "reconstructed medicine price exceeded the sickness cap");
+                }
                 float previous = s.Stock(med);
                 s.stock[med.index] = 0f;
                 s.sickToll = (before + value / 40f) / 2f;
                 TradeSession.deal.UpdateCurrencyCount();
+                Patch_TradeDeal_TryExecute.Prefix(TradeSession.deal, out var skipped);
+                Patch_TradeDeal_TryExecute.Finalizer(!gift, skipped, true, true, null);
+                Check(Near(s.sickAid, before) && Near(s.Stock(LWDefOf.LW_Food), food) && Near(s.Stock(med), 0f) && Near(s.hooked, 5f),
+                    $"a skipped delivery gave relief, gift {gift}");
                 Check(value > 0 && Sickness.Tooltip(s, medicine)?.Contains("at market") == true && TradeSession.deal.TryExecute(out _) && Near(s.sickAid - before, value / 40f),
                     $"medicine through gate, gift {gift}");
                 Check(Near(s.Stock(med), 0f), "reserved medicine on the market");
@@ -230,13 +294,26 @@ internal static class SilentTownChecks
         float volume = s.recentTrade;
         MarketTrade.ApplyDeal(s, new() { (LWDefOf.LW_Medicine, 0f, 40f), (LWDefOf.LW_Medicine, 80f, 0f) }, 40f);
         Check(Near(s.Stock(LWDefOf.LW_Medicine), 0f), "a purchase before a sale recreated reserved medicine");
+        CommodityDef meals = LWDefOf.LW_Food;
+        float onHand = s.Stock(meals);
+        foreach (bool reliefOnly in new[] { false, true })
+        {
+            s.stock[meals.index] = s.recentTrade = 0f;
+            MarketTrade.ApplyDeal(s, new() { (meals, 0f, meals.silverPerUnit), (meals, meals.silverPerUnit, 0f) }, reliefOnly: reliefOnly);
+            Check(Near(s.Stock(meals), 0f) && Near(s.recentTrade, reliefOnly ? 0f : 2f), $"food grades and gross volume, relief only {reliefOnly}");
+        }
+        s.stock[meals.index] = onHand;
         s.recentTrade = volume;
         Check(MarketTrade.PlayerFactorAt(s, LWDefOf.LW_Medicine, false) <= MarketTrade.Modifiers(s).sell, "medicine premium");
         s.stock[LWDefOf.LW_Medicine.index] = stock;
         Sickness.Aid(s, (12f - s.sickAid) * 40f);
         Faction owner = town.Faction;
         int expected = Mathf.Min(100, owner.BaseGoodwillWith(Faction.OfPlayer) + owner.CalculateAdjustedGoodwillChange(Faction.OfPlayer, 12));
+        int goodwill = owner.PlayerGoodwill;
         for (int day = 4; day <= 18; day++) Sickness.Step(s, day);
+        int gained = owner.PlayerGoodwill - goodwill;
+        string named = "LW_Sick_OverGoodwill".Translate(owner.Name.Named("FACTION"), gained.Named("GOODWILL")).Resolve();
+        Check(gained <= 0 || Find.Archive.ArchivablesListForReading.OfType<Message>().Any(m => m.text.Contains(named)), "the thanks do not name the goodwill");
         Check(Near(s.population, 276f) && !Sickness.Shut(s), "forty silver per life or reopening");
         ChronicleEntry deed = World.chronicle.entries.Last();
         Sickness.Step(s, 19);
@@ -298,12 +375,13 @@ internal static class SilentTownChecks
                 p.holdState = ArrivalHold.None;
                 PlagueTravel.Depart(p, s);
                 Check(PlagueTravel.Screen(p, map, prompt: false) == ArrivalGate.Wait && PlagueTravel.Door(p).Contains(town.Label), "door");
+                Check(PlagueTravel.Door(p, prompt: true).Contains("room of their own"), "missing advice at the door");
                 Check(PlagueTravel.Door(p, prompt: true).Contains("Closing this window") && !PlagueTravel.Door(p).Contains("Closing this window"), "closing warning outside the question");
                 PlagueTravel.Decide(p, admit);
                 Check(ArrivalHolds.Gate(p) == (admit ? ArrivalGate.Enter : ArrivalGate.SentHome)
                     && PlagueTravel.Marked(p) == admit, $"door decision {admit}");
             }
-            DelayedVisit(s, map);
+            DelayedVisit(s, map, p);
         }
         finally
         {
@@ -315,11 +393,12 @@ internal static class SilentTownChecks
     }
 
     // Hospitality can create its lord in a later callback, after the bridge scope ended.
-    private static void DelayedVisit(CompSettlementLife s, Map map)
+    private static void DelayedVisit(CompSettlementLife s, Map map, WorldParty party)
     {
         Faction f = s.Settlement.Faction;
         var visitors = new List<Pawn>();
         var locals = map.mapPawns.FreeColonistsSpawned.ToList();
+        var extra = new List<Pawn>();
         var plague = HediffDefOf.Plague;
         bool Ill(Pawn p) => p.health.hediffSet.HasHediff(plague);
         Lord lord = null;
@@ -349,22 +428,83 @@ internal static class SilentTownChecks
             Check(ctx?.sickDue == 0 && !Bridge.PendingVisitOrigin.TryGetValue(question, out _), "delayed visitor lost the mark");
             Check(ctx != null && s.lw_thankedDeed == medicineDeed && ctx.lw_thanksStory == (byte)HomeStory.ColonyHelped
                 && !VisitorStories.Thank(World, ctx), "visitors did not give thanks exactly once");
+            ContagionVisit(ctx, lord, now, party);
+            if (contagion != null)
+            {
+                RealContagion(ctx, lord, now);
+                return; // it replaces the game's way of giving a disease, which the rest relies on
+            }
+            ContactTracingVisit(ctx, lord, now, party);
             PlagueTravel.Tick(World, now);
             Check(lord.ownedPawns.Count(Ill) == 1 && ctx?.sickDue == now + 12 * GenDate.TicksPerHour, "one visitor in three");
             Pawn immune = locals.First();
             immune.health.immunity.TryAddImmunityRecord(plague, plague);
             immune.health.immunity.GetImmunityRecord(plague).immunity = 1f;
             Check(PlagueTravel.Infect(new[] { immune }, 5).Count == 0, "an immune colonist caught plague");
-            PlagueTravel.Tick(World, now + 12 * GenDate.TicksPerHour - 1);
+            Pawn patient = lord.ownedPawns.Single(Ill);
+            Pawn carer = locals[1];
+            int hour = GenDate.TicksPerHour;
+            var feed = new JobDriver_FoodFeedPatient { pawn = carer, job = new Job { targetB = patient } };
+            using (SimClock.History(-GenDate.TicksPerDay))
+            {
+                PlagueContact.Talk(patient, carer, true);
+                PlagueTravel.Tick(World, now + 12 * hour);
+                Check(ctx.sickDue == now + 12 * hour && ctx.sickContacts.Count == 0, "contact in history");
+            }
+            feed.Cleanup(JobCondition.Incompletable);
+            PlagueContact.Talk(patient, carer, false);
+            PlagueContact.Talk(carer, lord.ownedPawns.First(p => !Ill(p)), true);
+            PlagueContact.Arrest(patient, carer, false);
+            Check(ctx.sickContacts.Count == 0, "failed acts or a healthy visitor counted");
+
+            // A separate stay without a single contact must pass both checks quietly.
+            var isolated = new IncidentContext { sickDue = now + 12 * hour, sickMap = map.uniqueID,
+                sickVisitors = new() { patient.thingIDNumber }, sickContacts = new() };
+            World.exposedGroups.Add(isolated);
+            World.exposedGroups.Remove(ctx);
+            PlagueTravel.Tick(World, now + 12 * hour);
+            Check(!locals.Any(Ill) && isolated.sickDue == now + 24 * hour, "spread without contact");
+            PlagueTravel.Tick(World, now + 24 * hour);
+            Check(!locals.Any(Ill) && isolated.sickDue == -1, "isolation failed after a day");
+            PlagueTravel.Register(World, ctx);
+
+            // Nine susceptible colonists give two places across the two checks.
+            while (locals.Count < 10)
+            {
+                Pawn pawn = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
+                extra.Add(pawn);
+                GenSpawn.Spawn(pawn, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+                locals.Add(pawn);
+            }
+            PlagueContact.Talk(patient, immune, true);
+            Check(ctx.sickContacts.Remove(immune.thingIDNumber), "visitor spoke first");
+            PlagueContact.Talk(immune, patient, true);
+            feed.Cleanup(JobCondition.Succeeded);
+            Check(ctx.sickContacts.SetEquals(new[] { immune.thingIDNumber, carer.thingIDNumber }), "talk or feeding lost");
+            PlagueTravel.Tick(World, now + 12 * hour - 1);
             Check(!locals.Any(Ill), "early spread");
-            PlagueTravel.Tick(World, now + 12 * GenDate.TicksPerHour);
-            Check(!Ill(immune) && locals.Count(Ill) == Mathf.Max(1, Mathf.RoundToInt((locals.Count - 1) / 5f))
-                && ctx?.sickDue == -1, "late or repeated spread");
+            PlagueTravel.Tick(World, now + 12 * hour);
+            Check(Ill(carer) && locals.Count(Ill) == 1 && ctx.sickRemaining == 1 && ctx.sickContacts.Count == 0,
+                "missed the carer, infected a bystander or carried an old contact forward");
+            lord.RemovePawn(patient);
+            PlagueContact.Talk(carer, locals[2], true);
+            Check(ctx.sickContacts.Count == 0, "colonist spread plague");
+            SharedRoom(ctx, patient, locals[2], map, now);
+            PlagueContact.Carry(locals[3].carryTracker, patient, true);
+            Check(ctx.sickContacts.Remove(locals[3].thingIDNumber), "carried patient");
+            PlagueContact.CarryCount(locals[3].carryTracker, patient, 1);
+            Check(ctx.sickContacts.Remove(locals[3].thingIDNumber), "counted carry");
+            PlagueContact.Arrest(patient, locals[3], true);
+            Check(ctx.sickContacts.Count == 2, "arrest after the first check");
+            PlagueTravel.Tick(World, now + 24 * hour);
+            Check(!Ill(immune) && locals.Count(Ill) == 2 && (Ill(locals[2]) || Ill(locals[3]))
+                && ctx.sickDue == -1 && !World.exposedGroups.Contains(ctx), "late contact or shared limit");
         }
         finally
         {
             Bridge.PendingVisitOrigin.Remove(question);
             if (lord != null) World.contexts.RemoveAll(c => c.lordId == lord.loadID);
+            if (lord != null) World.exposedGroups.RemoveAll(c => c.lordId == lord.loadID);
             foreach (Pawn pawn in visitors)
             {
                 pawn.GetLord()?.Notify_PawnLost(pawn, PawnLostCondition.Vanished);
@@ -373,6 +513,316 @@ internal static class SilentTownChecks
             if (lord != null && map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
             foreach (Pawn pawn in locals)
                 if (pawn.health.hediffSet.GetFirstHediffOfDef(plague) is { } illness) pawn.health.RemoveHediff(illness);
+            foreach (Pawn pawn in extra) pawn.Destroy();
+        }
+    }
+
+    // Resolve these by name just like the optional mod. Keep the fake out of its namespace.
+    private sealed class ResolvedTransmissionProfile
+    {
+        public HediffDef ResolveHediffForPawn(Pawn pawn) => HediffDefOf.Plague;
+    }
+
+    private static class DiseaseProfileCache
+    {
+        public static bool TryGetResolvedProfile(HediffDef def, out ResolvedTransmissionProfile profile)
+        {
+            profile = new();
+            return def == HediffDefOf.Plague;
+        }
+    }
+
+    private static class ContagionDiseaseUtility
+    {
+        public static bool HasDiseaseOrIncubation(Pawn pawn, HediffDef def) =>
+            def == HediffDefOf.Plague && pawn == carrier;
+    }
+
+    private static Pawn allowed, carrier;
+    private static int seeds;
+
+    private static class ContagionSeedingExecutionUtility
+    {
+        public static bool IsEligiblePawn(Pawn pawn, ResolvedTransmissionProfile profile, Map map, out HediffDef blocked)
+        {
+            blocked = null;
+            return pawn == allowed && pawn.Map == map;
+        }
+
+        public static bool TrySeedArrivalCarrier(Pawn pawn, ResolvedTransmissionProfile profile, float chance, out bool visible)
+        {
+            visible = false;
+            seeds++;
+            carrier = pawn;
+            return true;
+        }
+    }
+
+    // The Workshop mod itself, not the stand-ins above: a renamed method there fails here.
+    private static void RealContagion(IncidentContext ctx, Lord lord, int now)
+    {
+        try
+        {
+            PlagueTravel.ContagionPrefix = contagion;
+            System.Reflection.MethodInfo carries = HarmonyLib.AccessTools.TypeByName(contagion + "ContagionDiseaseUtility")?.GetMethod("HasDiseaseOrIncubation");
+            int Carriers() => lord.ownedPawns.Count(p => carries?.Invoke(null, new object[] { p, HediffDefOf.Plague }) is true);
+            Check(carries != null && Carriers() == 0, "Contagion is not the version we know, or the group came sick");
+            PlagueTravel.Tick(World, now);
+            Check(Carriers() == 1 && ctx.sickDue == -1 && !World.exposedGroups.Contains(ctx), $"Contagion got {Carriers()} carriers from a sick town (want 1)");
+            Log.Message($"[LivingWorld:test] Contagion carriers: {Carriers()} of {lord.ownedPawns.Count}");
+        }
+        finally { PlagueTravel.ContagionPrefix = null; }
+    }
+
+    private static void ContagionVisit(IncidentContext ctx, Lord lord, int now, WorldParty party)
+    {
+        string prefix = PlagueTravel.ContagionPrefix;
+        Rand.PushState(76124);
+        try
+        {
+            PlagueTravel.ContagionPrefix = typeof(SilentTownChecks).FullName + "+";
+            string door = PlagueTravel.Door(party, prompt: true);
+            Check(door.Contains(party.originName) && door.Contains("before they look sick") && door.Contains("Closing this window"),
+                "Contagion advice at the door");
+            allowed = lord.ownedPawns.Last();
+            seeds = 0;
+            using (SimClock.History(-GenDate.TicksPerDay)) PlagueTravel.Tick(World, now);
+            Check(seeds == 0 && ctx.sickDue == 0, "Contagion seeded in history");
+            PlagueTravel.Tick(World, now);
+            Check(seeds == 1 && carrier == allowed && ctx.sickDue == -1 && !World.exposedGroups.Contains(ctx),
+                "Contagion did not take over the visit");
+
+            // Their incident postfix may already have left a hidden carrier in the group.
+            allowed = lord.ownedPawns.First();
+            ctx.sickDue = 0;
+            PlagueTravel.Register(World, ctx);
+            PlagueTravel.Tick(World, now);
+            Check(seeds == 1 && ctx.sickDue == -1, "Contagion group seeded twice");
+
+            carrier = allowed = null;
+            ctx.sickDue = 0;
+            PlagueTravel.Register(World, ctx);
+            PlagueTravel.Tick(World, now);
+            Check(seeds == 1 && ctx.sickDue == -1, "Contagion refusal ignored");
+
+            // Enabling Contagion on a save also retires a detached exposure before either check.
+            var old = new IncidentContext { sickDue = now + 12 * GenDate.TicksPerHour, sickMap = lord.Map.uniqueID,
+                sickVisitors = new(), sickContacts = new() };
+            World.exposedGroups.Add(old);
+            PlagueTravel.Tick(World, now + 1);
+            Check(old.sickDue == -1 && old.sickContacts == null && !World.exposedGroups.Contains(old),
+                "saved exposure survived Contagion");
+            PlagueTravel.Tick(World, now + 12 * GenDate.TicksPerHour);
+            PlagueTravel.Tick(World, now + GenDate.TicksPerDay);
+            Check(seeds == 1, "Contagion retried at a contact check");
+        }
+        finally
+        {
+            Rand.PopState();
+            PlagueTravel.ContagionPrefix = prefix;
+            carrier = allowed = null;
+            ctx.sickDue = 0;
+            PlagueTravel.Register(World, ctx);
+        }
+    }
+
+    private static void ContactTracingVisit(IncidentContext ctx, Lord lord, int now, WorldParty party)
+    {
+        bool Ill(Pawn p) => p.health.hediffSet.HasHediff(HediffDefOf.Plague);
+        Rand.PushState(76124);
+        try
+        {
+            PlagueTravel.UsesContactTracing = true;
+            string door = PlagueTravel.Door(party, prompt: true);
+            Check(door.Contains(party.originName) && door.Contains("room of their own") && door.Contains("pass it on")
+                && door.Contains("Closing this window"), "Contact Tracing advice at the door");
+            Check(PlagueTravel.SpreadKey.Translate().Resolve().Contains("Contact Tracing"), "Contact Tracing setting");
+            using (SimClock.History(-GenDate.TicksPerDay)) PlagueTravel.Tick(World, now);
+            Check(ctx.sickDue == 0 && !lord.ownedPawns.Any(Ill), "Contact Tracing visit in history");
+            PlagueTravel.Tick(World, now);
+            Check(lord.ownedPawns.Count(Ill) == 1 && ctx.sickDue == -1 && ctx.sickVisitors == null
+                && ctx.sickContacts == null && !World.exposedGroups.Contains(ctx), "Contact Tracing visit");
+
+            Pawn patient = lord.ownedPawns.FirstOrDefault(Ill);
+            if (patient == null) return;
+            Pawn carer = lord.Map.mapPawns.FreeColonistsSpawned.First();
+            int count = World.exposedGroups.Count;
+            PlagueTravel.Patient(World, lord.Map, party.originName, patient);
+            Check(World.exposedGroups.Count == count, "scheduled a Hospital check with Contact Tracing");
+
+            // A contact can happen before the first tick after loading an old save.
+            var old = new IncidentContext { sickDue = now + 12 * GenDate.TicksPerHour, sickMap = lord.Map.uniqueID,
+                sickVisitors = new() { patient.thingIDNumber }, sickContacts = new() };
+            World.exposedGroups.Add(old);
+            PlagueContact.Talk(patient, carer, true);
+            Check(old.sickContacts.Count == 0, "recorded contact with Contact Tracing");
+            old.sickContacts.Add(carer.thingIDNumber);
+            PlagueTravel.Tick(World, now + 1);
+            Check(old.sickDue == -1 && old.sickContacts == null && !World.exposedGroups.Contains(old),
+                "saved exposure survived Contact Tracing");
+            PlagueTravel.Tick(World, now + 12 * GenDate.TicksPerHour);
+            PlagueTravel.Tick(World, now + GenDate.TicksPerDay);
+            Check(!Ill(carer), "Living World spread plague with Contact Tracing");
+        }
+        finally
+        {
+            Rand.PopState();
+            PlagueTravel.UsesContactTracing = false;
+            foreach (Pawn pawn in lord.ownedPawns)
+                if (pawn.health.hediffSet.GetFirstHediffOfDef(HediffDefOf.Plague) is { } illness) pawn.health.RemoveHediff(illness);
+            ctx.sickDue = 0;
+            PlagueTravel.Register(World, ctx);
+        }
+    }
+
+    private static void SharedRoom(IncidentContext ctx, Pawn visitor, Pawn local, Map map, int now)
+    {
+        int hour = GenDate.TicksPerHour;
+        var walls = new List<Thing>();
+        var positions = (visitor.Position, local.Position);
+        CellRect room = map.AllCells.Select(c => new CellRect(c.x, c.z, 4, 3)).First(r =>
+            r.Cells.All(c => c.InBounds(map) && !c.OnEdge(map) && !c.Fogged(map) && !c.Roofed(map)
+                && c.Standable(map) && c.GetThingList(map).Count == 0));
+        CellRect inside = room.ContractedBy(1);
+        try
+        {
+            visitor.Position = inside.Min;
+            local.Position = inside.Max;
+            PlagueTravel.Tick(World, now + 13 * hour);
+            Check(ctx.sickContacts.Count == 0, "outdoor neighbours");
+            foreach (IntVec3 cell in room.EdgeCells)
+                walls.Add(GenSpawn.Spawn(ThingMaker.MakeThing(ThingDefOf.Wall, ThingDefOf.WoodLog), cell, map));
+            map.roofGrid.SetRoof(inside.Min, RoofDefOf.RoofConstructed);
+            PlagueTravel.Tick(World, now + 14 * hour);
+            Check(ctx.sickContacts.Count == 0, "open roof");
+            map.roofGrid.SetRoof(inside.Max, RoofDefOf.RoofConstructed);
+            PlagueTravel.Tick(World, now + 15 * hour);
+            Check(ctx.sickContacts.SetEquals(new[] { local.thingIDNumber }), "shared room after leaving the lord");
+        }
+        finally
+        {
+            (visitor.Position, local.Position) = positions;
+            foreach (IntVec3 cell in inside.Cells) map.roofGrid.SetRoof(cell, null);
+            foreach (Thing wall in walls) wall.Destroy();
+        }
+    }
+
+    private static void Hospital(CompSettlementLife s)
+    {
+        if (HospitalRoster.Component != null) return;
+        Map map = Neighbourhood.Home;
+        var hooks = new HarmonyLib.Harmony("LivingWorld.Test.SickTown");
+        var hospital = new FakeHospital(map);
+        var worker = new FakeHospital.Worker();
+        var relation = s.Settlement.Faction.RelationWith(Faction.OfPlayer);
+        var was = (s.population, s.prosperity, s.garrison, s.hunger, s.famineDays, s.stock, relation.kind, LivingWorldMod.Stored.townPatients);
+        var made = new List<Pawn>();
+        bool Arrive() => worker.TryExecuteWorker(new IncidentParms { target = map });
+        try
+        {
+            map.components.Add(hospital);
+            HospitalRoster.Init(hooks, FakeHospital.Resolve);
+            TownPatients.Init(hooks, FakeHospital.Resolve);
+            SettingsSearch.Invalidate();
+            Check(SettingsSearch.Matches("LW_Settings_TownPatients", "hospital")
+                && SettingsSearch.BindingOf("LW_Settings_TownPatients") == "townPatients", "Hospital switch missing from search");
+            s.stock = (float[])s.stock.Clone();
+            Start(s);
+            s.sickSince -= 4 * GenDate.TicksPerDay;
+            relation.kind = FactionRelationKind.Neutral;
+            LivingWorldMod.Stored.townPatients = true;
+            Check(TownPatients.Active && Sickness.Shut(s) && !Arrive(), "closed hospital");
+            hospital.open = true;
+            Check(!Arrive(), "no hospital bed");
+            hospital.beds = 1;
+            hospital.refusePlague = true;
+            Check(!Arrive(), "refused plague");
+            hospital.refusePlague = false;
+            hospital.refuseFaction = true;
+            Check(!Arrive(), "refused faction");
+            hospital.refuseFaction = false;
+            relation.kind = FactionRelationKind.Hostile;
+            Check(!Arrive(), "hostile town sent a patient");
+            relation.kind = FactionRelationKind.Neutral;
+            LivingWorldMod.Stored.townPatients = false;
+            Check(!Arrive(), "patients switched off");
+            LivingWorldMod.Stored.townPatients = true;
+            s.sickKind = SickKind.GreyFlesh;
+            Check(!Arrive(), "meal outbreak sent a Hospital patient");
+            s.sickKind = SickKind.Plague;
+            int goodwill = relation.baseGoodwill;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!Arrive()) { Check(false, $"patient {i + 1} missing behind shut gates"); return; }
+                Pawn p = hospital.Patients.Keys.Single();
+                made.Add(p);
+                Check(p.Faction == s.Settlement.Faction && Figures.Of(p) == null && p.health.hediffSet.HasHediff(HediffDefOf.Plague)
+                    && p.GetLord()?.LordJob is FakeHospital.PatientJob, "wrong patient, illness or lord");
+                int records = World.chronicle.entries.Count;
+                if (i == 0)
+                {
+                    Pawn doctor = map.mapPawns.FreeColonistsSpawned.First();
+                    PlagueContact.Tend(doctor, p);
+                    Check(World.exposedGroups.Any(c => c.sickVisitors?.Contains(p.thingIDNumber) == true
+                        && c.sickContacts.Contains(doctor.thingIDNumber)), "treating the patient made no contact");
+                    p.health.RemoveHediff(p.health.hediffSet.GetFirstHediffOfDef(HediffDefOf.Plague));
+                    hospital.PatientLeaves(p);
+                    HospitalRoster.Refresh();
+                    Check(Near(s.sickCare, 0f), "credited before departure");
+                    hospital.PatientLeftTheMap(p);
+                    hospital.PatientLeftTheMap(p);
+                    Check(Near(s.sickCare, 1f) && World.chronicle.entries.Count == records + 1
+                        && World.chronicle.entries.Last().def == LWChronicleDefOf.LW_PatientHome, "recovery not credited once");
+                }
+                else if (i == 1)
+                {
+                    hospital.PatientDied(p);
+                    Check(World.chronicle.entries.Count == records + 1 && World.chronicle.entries.Last().def == LWChronicleDefOf.LW_PatientDied,
+                        "missing or repeated patient death");
+                    var story = TownStory.Read(World, s.Settlement.Tile);
+                    Check(TownTale.Sections(World, story).Any(section => section.lines.Any(line =>
+                        line.text.Contains(World.chronicle.entries.Last().text))), "missing death in the town story");
+                }
+                else
+                {
+                    if (i == 2)
+                    {
+                        hospital.DismissPatient(p);
+                        p.health.RemoveHediff(p.health.hediffSet.GetFirstHediffOfDef(HediffDefOf.Plague));
+                    }
+                    hospital.PatientLeaves(p);
+                    hospital.PatientLeftTheMap(p);
+                    Check(World.chronicle.entries.Count == records, "dismissed or still sick patient credited");
+                }
+                s.lastPatient -= 2 * GenDate.TicksPerDay - 1;
+                Check(!Arrive(), "two patients in two days");
+                s.lastPatient--;
+            }
+            Check(!Arrive() && s.patientsSent == 4, "fifth patient in one outbreak");
+            Sickness.Step(s, 1);
+            Check(Near(s.sickDead, 1f) && Near(s.sickCare, 0f) && Near(s.sickSaved, 0f)
+                && goodwill == relation.baseGoodwill, "wrong toll or extra goodwill");
+            Sickness.Clear(s);
+            Check(s.patientsSent == 0, "patient limit carried to next outbreak");
+        }
+        finally
+        {
+            Sickness.Clear(s);
+            (s.population, s.prosperity, s.garrison, s.hunger, s.famineDays, s.stock, relation.kind, LivingWorldMod.Stored.townPatients) = was;
+            map.components.Remove(hospital);
+            hooks.UnpatchAll(hooks.Id);
+            HospitalRoster.Init(hooks, _ => null);
+            TownPatients.Init(hooks, _ => null);
+            SettingsSearch.Invalidate();
+            Check(!SettingsSearch.Keys().Contains("LW_Settings_TownPatients"), "Hospital setting without Hospital");
+            HospitalRoster.Refresh();
+            foreach (Pawn p in made.Concat(hospital.Patients.Keys).Distinct())
+            {
+                World.exposedGroups.RemoveAll(c => c.sickVisitors?.Contains(p.thingIDNumber) == true);
+                Lord lord = p.GetLord();
+                if (!p.Destroyed) p.Destroy();
+                if (lord != null && map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
+            }
         }
     }
 
@@ -484,12 +934,24 @@ internal static class SilentTownChecks
         Map map = Neighbourhood.Home;
         WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Visitors, s.Settlement.Faction, s.Settlement, map.Parent);
         savedParty = p.ID;
+        // A patient left in the colony after the visit was settled.
+        Pawn patient = TestPeople.New(s.Settlement.Faction.RandomPawnKind(), s.Settlement.Faction);
+        GenSpawn.Spawn(patient, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+        patient.health.AddHediff(HediffDefOf.Plague);
+        savedPatient = patient.thingIDNumber;
+        savedContact = map.mapPawns.FreeColonistsSpawned.First().thingIDNumber;
+        savedDue = SimClock.Now + 6 * GenDate.TicksPerHour;
+        World.exposedGroups.Add(new IncidentContext { sickDue = savedDue, sickRemaining = 1, sickMap = map.uniqueID,
+            sickVisitors = new() { savedPatient }, sickContacts = new() { savedContact } });
         p.Tile = map.Tile;
         p.deferredDef = IncidentDefOf.VisitorGroup;
         p.deferredParms = new IncidentParms { target = map, faction = s.Settlement.Faction };
         PlagueTravel.Screen(p, map, prompt: false);
         s.sickSince -= 4 * GenDate.TicksPerDay;
         savedSince = s.sickSince;
+        s.patientsSent = 2;
+        s.lastPatient = savedSince + GenDate.TicksPerDay;
+        World.townPatients.Add(new TownPatient { pawnId = -999, townId = savedTown, outbreak = savedSince });
         float garrison = s.garrison, volume = s.recentTrade;
         new PartyWorker_WarBand().ArrivedHomeInstant(s.Settlement, 17f, 0f);
         new PartyWorker_Merchants().ArrivedHomeInstant(s.Settlement, 0f, 24f);
@@ -499,6 +961,12 @@ internal static class SilentTownChecks
 
     private static void AfterReload()
     {
+        IncidentContext exposure = World.exposedGroups.SingleOrDefault(c => c.sickVisitors?.Contains(savedPatient) == true);
+        Check(exposure?.sickContacts?.Contains(savedContact) == true && exposure.sickRemaining == 1
+            && exposure.sickDue == savedDue && exposure.sickMap == Neighbourhood.Home.uniqueID
+            && !World.contexts.Contains(exposure), "lost contact or reopened settled visit after reload");
+        World.exposedGroups.Remove(exposure);
+        Neighbourhood.Home.mapPawns.AllPawnsSpawned.Single(pawn => pawn.thingIDNumber == savedPatient).Destroy();
         var ruin = LivingWorldComponent.WorldObjectById(savedRuin) as DestroyedSettlement;
         RuinExpedition record = RuinExpeditions.FindRecord(World, savedRuin);
         Check(ruin != null && record?.explored == true && RuinExpeditions.FindLegend(World, ruin, record.legendId)?.Silent == true,
@@ -506,6 +974,8 @@ internal static class SilentTownChecks
         CompSettlementLife s = Find.WorldObjects.Settlements.First(t => t.ID == savedTown).GetComponent<CompSettlementLife>();
         Check(Sickness.Sick(s) && Near(s.sickToll, 28f) && Near(s.sickDead, 8f) && Near(s.sickPopulation, 300f) && Near(s.sickShare, 0.12f) && Sickness.Shut(s) && s.sickTold == SickNotice.Shut && s.sickSince == savedSince,
             "course changed on reload");
+        Check(s.patientsSent == 2 && s.lastPatient == savedSince + GenDate.TicksPerDay
+            && !World.townPatients.Any(p => p.pawnId == -999), "lost outbreak limits or retained a missing patient on reload");
         WorldParty p = WorldParty.All.First(t => t.ID == savedParty);
         Check(p.sickFrom == savedTown && Near(p.sickShare, 0.12f) && p.holdState == ArrivalHold.Screening, "mark or choice lost on reload");
         PlagueTravel.Decide(p, false);

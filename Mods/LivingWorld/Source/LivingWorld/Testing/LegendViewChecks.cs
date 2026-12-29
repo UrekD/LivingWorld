@@ -105,6 +105,7 @@ namespace LivingWorld.Testing
                 NowState(comp);
                 CulledAndGapped();
                 Perf();
+                ColonyDeedLines();
                 SliderDrag();
                 Links(comp);
                 FollowupDetails();
@@ -470,6 +471,23 @@ namespace LivingWorld.Testing
                 Expect(last - first <= maxRows && inRange, $"VisibleRange at {scroll} is {first}..{last}");
             }
             Expect(LegendView.VisibleRange(new float[] { 0f }, 10f, 100f) == (0, 0) && LegendView.VisibleRange(null, 0f, 10f) == (0, 0), "VisibleRange with no rows is not empty");
+        }
+
+        private static void ColonyDeedLines()
+        {
+            // The colony and eight participants each have the same 200 deeds, below the places section.
+            const float start = 180f, stride = 34f + 200 * 18f + 4f;
+            foreach (float top in new[] { 0f, start, start + 80 * 18f, start + 4 * stride + 123.5f, start + 8 * stride + 3599f })
+            {
+                float bottom = top + 360f;
+                for (int row = 0; row < 9; row++)
+                {
+                    float y = start + row * stride;
+                    var (first, end) = Page_Legends.VisibleDeeds(y, 200, top, bottom);
+                    var visible = Enumerable.Range(0, 200).Where(i => y + i * 18f < bottom && y + (i + 1) * 18f > top);
+                    Expect(Enumerable.Range(first, end - first).SequenceEqual(visible), $"colony deed lines at {top}, row {row}: {first}..{end}");
+                }
+            }
         }
 
         /// <summary>The year slider's frame: a new filter on 3000 records (the cap) re-selects and lays out, and must not render or measure a row it knows.</summary>

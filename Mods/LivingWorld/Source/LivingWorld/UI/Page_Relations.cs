@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -17,13 +18,21 @@ namespace LivingWorld
         private readonly Dictionary<(Faction a, Faction b), (string from, string to, FactionRelationKind kind, int gw, string tip)> tips = new();
         private List<Faction> roster;
 
-        public override void Draw(Rect rect)
+        /// <summary>The player and every faction of the world that holds a settlement.</summary>
+        internal static List<Faction> Roster(LivingWorldComponent comp)
         {
             var factions = new List<Faction> { Faction.OfPlayer };
             var owners = new HashSet<Faction>();
-            foreach (var town in LiveSettlements()) owners.Add(town.Settlement.Faction);
-            foreach (FactionState fs in LivingWorldComponent.Instance.factionStates)
-                if (fs.faction != null && !fs.faction.defeated && owners.Contains(fs.faction)) factions.Add(fs.faction);
+            // Every settlement, those in orbit too: the orbital traders have no town on the surface and still fight wars.
+            foreach (Settlement town in Find.WorldObjects.Settlements) owners.Add(town?.Faction);
+            foreach (FactionState fs in comp.factionStates)
+                if (FactionNews.IsLive(comp, fs?.faction) && owners.Contains(fs.faction)) factions.Add(fs.faction);
+            return factions;
+        }
+
+        public override void Draw(Rect rect)
+        {
+            List<Faction> factions = Roster(LivingWorldComponent.Instance);
             int n = factions.Count;
             if (!ReferenceEquals(tipLanguage, LanguageDatabase.activeLanguage))
             {

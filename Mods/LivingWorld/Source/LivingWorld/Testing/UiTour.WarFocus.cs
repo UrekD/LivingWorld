@@ -185,7 +185,7 @@ namespace LivingWorld.Testing
                     case 2:
                         if (!rows.Contains(repeated)) return false;
                         if (!rows.Contains(repeatedGone)) return false;
-                        if (!rows.Any(r => r.Contains("counts 6 battles") && r.Contains("retains 5 settlement attacks"))) return false;
+                        if (!rows.Any(r => r.Contains("had 6 battles") && r.Contains("still tells of 5 settlement attacks"))) return false;
                         if (!rows.Contains(relief)) return false;
                         if (rows.Contains(none) || rows.Any(r => r.StartsWith("Ended: ", StringComparison.Ordinal))) return false;
                         if (rows.Any(r => r.Contains("does not show"))) return false;
@@ -250,7 +250,7 @@ namespace LivingWorld.Testing
                         phase = 2;
                         return false;
                     default:
-                        return rows.Any(r => r.Contains("counts 6 battles"));
+                        return rows.Any(r => r.Contains("had 6 battles"));
                 }
             });
         }
@@ -345,6 +345,9 @@ namespace LivingWorld.Testing
                         || ReferenceEquals(wide, BornLayout(cache, 220f))
                         || cache.tokens.Any(t => t.rect.yMax > cache.height || t.rect.xMax > cache.width + 0.1f))
                         throw new InvalidOperationException("war focus: enemy link reuse or wrapping failed");
+                    var line = BornLayout(cache, 800f);
+                    if (line[0].rect.y == line[1].rect.y && line[1].rect.x < Text.CalcSize(line[0].text.TrimEnd()).x + 1f)
+                        throw new InvalidOperationException("war focus: the names stick to the words before them");
                     checkedLayout = true;
                 }
                 finally { (comp.wars, comp.chronicle, comp.siegeCredits) = saved; }

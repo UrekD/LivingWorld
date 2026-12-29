@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
+using UnityEngine;
 using Verse;
 
 namespace LivingWorld.Testing
@@ -42,8 +43,31 @@ namespace LivingWorld.Testing
         private static Action<TraceSelection, List<string>> ReadRoadRows() =>
             AccessTools.Method(typeof(WITab_LocalTraces), "AppendRoads").CreateDelegate<Action<TraceSelection, List<string>>>();
 
+        // The row the selected tile shows for its road to this neighbour.
         private static string RoadRow(RoadDef def, int tile, string state) =>
-            "LW_Traces_RoadLink".Translate(def.LabelCap, tile, state);
+            TraceSelection.TryGet(out TraceSelection selection) ? WITab_LocalTraces.RoadLinkRow(selection, tile, def, state) : "no tile selected";
+
+        /// <summary>The road row names the right direction for every neighbour of the selected tile: the bearing is worked out here from longitude and latitude, not by the code that writes the row.</summary>
+        private static void Directions(List<string> bad, PlanetLayer surface, int from, RoadDef def)
+        {
+            string[] words = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+            var around = new List<PlanetTile>();
+            surface.GetTileNeighbors(from, around);
+            Vector2 a = Find.WorldGrid.LongLatOf(new PlanetTile(from, surface)) * Mathf.Deg2Rad;
+            int compared = 0;
+            foreach (PlanetTile neighbor in around)
+            {
+                Vector2 b = Find.WorldGrid.LongLatOf(new PlanetTile(neighbor.tileId, surface)) * Mathf.Deg2Rad;
+                float bearing = Mathf.Atan2(Mathf.Sin(b.x - a.x) * Mathf.Cos(b.y),
+                    Mathf.Cos(a.y) * Mathf.Sin(b.y) - Mathf.Sin(a.y) * Mathf.Cos(b.y) * Mathf.Cos(b.x - a.x)) * Mathf.Rad2Deg;
+                float sector = Mathf.Repeat(bearing, 360f) / 45f;
+                if (Mathf.Abs(sector - Mathf.Round(sector)) > 0.43f) continue; // too near the border of two directions
+                compared++;
+                string expected = $"{def.LabelCap} to the {words[Mathf.RoundToInt(sector) % 8]} — kept", row = RoadRow(def, neighbor.tileId, "kept");
+                if (row != expected) bad.Add($"roads (inspection): the row towards tile {neighbor.tileId} (bearing {Mathf.Repeat(bearing, 360f):F0}) reads '{row}', not '{expected}'");
+            }
+            if (compared == 0) bad.Add($"roads (inspection): no neighbour of tile {from} lies clear of the border of two directions");
+        }
 
         private static string RoadLinksAt(SurfaceTile tile) => tile.potentialRoads == null ? "null" :
             string.Join(",", tile.potentialRoads.Select(RoadLinkIdentity));
@@ -184,6 +208,7 @@ namespace LivingWorld.Testing
                         return;
                     }
                     ExpectRows("vanilla baseline has unknown provenance", RoadRow(dirt, to, unknown));
+                    Directions(bad, surface, from, dirt);
                     Roads.RestoreLink(from, to, null);
                 }
 
@@ -344,7 +369,7 @@ namespace LivingWorld.Testing
                 string line = WITab_LocalTraces.RoadUpkeepLine(selection.Component, selection.TileIndex, neighbor);
                 if (string.IsNullOrEmpty(line)) continue;
                 upkeep.Add(line);
-                string linkLine = "LW_Traces_RoadLink".Translate(def.LabelCap, neighbor,
+                string linkLine = WITab_LocalTraces.RoadLinkRow(selection, neighbor, def,
                     WITab_LocalTraces.RoadSupport(inspectionLedger, inspectionLedger.Edge(Roads.EdgeKey(selection.TileIndex, neighbor)), def));
                 int at = rendered.IndexOf(linkLine);
                 if (at < 0 || at + 1 >= rendered.Count || rendered[at + 1] != line)

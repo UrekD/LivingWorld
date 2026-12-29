@@ -1079,7 +1079,7 @@ namespace LivingWorld
                 {
                     defaultLabel = camps.Count == 1 ? "LW_Camp_Gizmo".Translate().Resolve() : "LW_Camp_GizmoOf".Translate(place.Named("PLACE")).Resolve(),
                     defaultDesc = "LW_Camp_GizmoDesc".Translate(band.Faction.Name.Named("FACTION"), place.Named("PLACE"), Approx(band.strength).Named("STRENGTH"), DateOf(band.campSeenTick).Named("DATE"),
-                        Approx(Sieges.BrokenLine(band.strength)).Named("LINE")),
+                        Approx(Sieges.BrokenLine(band.strength)).Named("LINE")).Resolve() + LootLine(PlanLoot(band).Any),
                     icon = Settlement.AttackCommand,
                     groupable = false,
                     action = () => StartAttack(caravan, b),
@@ -1089,6 +1089,9 @@ namespace LivingWorld
                 yield return cmd;
             }
         }
+
+        /// <summary>What an attack is told of the loot, as a paragraph of its own; empty for a camp that has none.</summary>
+        internal static string LootLine(bool any) => any ? "\n\n" + "LW_Camp_Loot".Translate().Resolve() : "";
 
         /// <summary>Why this caravan cannot attack the camp now (null: it can).</summary>
         internal static string CannotAttack(Caravan caravan, WorldParty band)
@@ -1100,7 +1103,8 @@ namespace LivingWorld
             for (int i = 0; i < pawns.Count; i++)
             {
                 Pawn p = pawns[i];
-                if (caravan.IsOwner(p) && p.RaceProps.Humanlike && !p.Downed && !p.WorkTagIsDisabled(WorkTags.Violent)) return null;
+                // Slaves count towards toll deterrence, but an owner must be able to lead the attack.
+                if (caravan.IsOwner(p) && Tolls.FitToFight(p)) return null;
             }
             return "LW_Camp_NoFighters".Translate().Resolve();
         }
@@ -1137,10 +1141,10 @@ namespace LivingWorld
         internal static void Notify_AttackMapMade(WorldParty band, Map map, List<Pawn> enemies, Caravan caravan, int strength)
         {
             Pawn near = enemies.FirstOrDefault(e => e.Spawned);
-            MoveLootToMap(band, map, near?.Position ?? map.Center);
+            bool loot = MoveLootToMap(band, map, near?.Position ?? map.Center).Count > 0;
             Faction f = band.Faction;
             Find.LetterStack.ReceiveLetter("LW_Camp_AttackLabel".Translate(), "LW_Camp_AttackText".Translate(caravan.Label.Named("CARAVAN"), f.Name.Named("FACTION"), Place(band.Tile).Named("PLACE"),
-                Approx(strength).Named("STRENGTH"), Approx(Sieges.BrokenLine(strength)).Named("LINE")), LetterDefOf.ThreatBig, enemies, f);
+                Approx(strength).Named("STRENGTH"), Approx(Sieges.BrokenLine(strength)).Named("LINE")) + LootLine(loot), LetterDefOf.ThreatBig, enemies, f);
         }
 
         /// <summary>Debit only what reached the map, including merges. Return only newly spawned stacks so cleanup never destroys a stack that was already there.</summary>

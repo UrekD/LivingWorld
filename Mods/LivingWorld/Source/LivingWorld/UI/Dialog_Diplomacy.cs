@@ -154,7 +154,7 @@ namespace LivingWorld
                 {
                     if (enabled && ID == opening && LiveContext()
                         && Find.WindowStack is WindowStack stack && stack.IsOpen(this) && stack.GetsInput(this)
-                        && PlayerDiplomacy.DeskHome() != null) send();
+                        && PlayerDiplomacy.DeskHome() == home) send();
                 };
                 list[i] = option;
             }
@@ -246,16 +246,18 @@ namespace LivingWorld
                 return;
             }
             var outer = new Rect(inRect.x, y, inRect.width, inRect.yMax - y);
-            // Each row as tall as its description needs (Tiny font, wrapped).
+            // Each row as tall as its label (Small), description and answer (Tiny) need, all wrapped.
             float descW = outer.width - 16f - 12f - 110f;
-            Text.Font = GameFont.Tiny;
-            var descH = new List<float>();
+            var heights = new List<(float label, float desc, float answer)>();
             float total = 0f;
             foreach (Option o in options)
             {
-                float h = Mathf.Max(32f, Text.CalcHeight(o.desc, descW));
-                descH.Add(h);
-                total += 54f + h + 6f;
+                Text.Font = GameFont.Small;
+                float label = Mathf.Max(22f, Text.CalcHeight(o.label, descW));
+                Text.Font = GameFont.Tiny;
+                (float label, float desc, float answer) h = (label, Mathf.Max(32f, Text.CalcHeight(o.desc, descW)), Mathf.Max(18f, Text.CalcHeight(Answer(o), descW)));
+                heights.Add(h);
+                total += h.label + h.desc + h.answer + 20f;
             }
             Text.Font = GameFont.Small;
             var view = new Rect(0f, 0f, outer.width - 16f, total);
@@ -264,19 +266,19 @@ namespace LivingWorld
             for (int oi = 0; oi < options.Count; oi++)
             {
                 Option o = options[oi];
-                float dh = descH[oi];
-                var row = new Rect(0f, y, view.width, 54f + dh);
+                (float lh, float dh, float ah) = heights[oi];
+                var row = new Rect(0f, y, view.width, lh + dh + ah + 14f);
                 Widgets.DrawMenuSection(row);
                 Rect inner = row.ContractedBy(6f);
-                Widgets.Label(new Rect(inner.x, inner.y, inner.width - 110f, 22f), o.label);
-                if (o.tip != null) TooltipHandler.TipRegion(new Rect(inner.x, inner.y, inner.width - 110f, 22f), o.tip.Translate());
+                var name = new Rect(inner.x, inner.y, inner.width - 110f, lh);
+                Widgets.Label(name, o.label);
+                if (o.tip != null) TooltipHandler.TipRegion(name, o.tip.Translate());
                 Text.Font = GameFont.Tiny;
                 GUI.color = new Color(0.8f, 0.8f, 0.8f);
-                Widgets.Label(new Rect(inner.x, inner.y + 22f, inner.width - 110f, dh), o.desc);
+                Widgets.Label(new Rect(inner.x, inner.y + lh, inner.width - 110f, dh), o.desc);
                 bool sure = o.sure != null && o.disabled == null;
                 GUI.color = sure ? new Color(0.5f, 1f, 0.5f) : o.chance < 0f ? new Color(1f, 0.6f, 0.5f) : o.chance >= 0.6f ? new Color(0.5f, 1f, 0.5f) : o.chance >= 0.3f ? Color.white : new Color(1f, 0.6f, 0.5f);
-                Widgets.Label(new Rect(inner.x, inner.y + 24f + dh, inner.width - 110f, 18f),
-                    sure ? o.sure : o.chance < 0f ? o.disabled : ("LW_Dipl_Chance".Translate(o.chance.ToStringPercent()) + (o.disabled != null ? " — " + o.disabled : "")).Resolve());
+                Widgets.Label(new Rect(inner.x, inner.y + lh + 2f + dh, inner.width - 110f, ah), Answer(o));
                 GUI.color = Color.white;
                 Text.Font = GameFont.Small;
                 var button = new Rect(inner.xMax - 100f, inner.y + 22f, 100f, 30f);
@@ -289,9 +291,14 @@ namespace LivingWorld
                     o.send();
                     Close();
                 }
-                y += 54f + dh + 6f;
+                y += lh + dh + ah + 20f;
             }
             Widgets.EndScrollView();
         }
+
+        /// <summary>The line under an option: what is sure, why it cannot be sent, or the chance.</summary>
+        private static string Answer(Option o) =>
+            o.sure != null && o.disabled == null ? o.sure : o.chance < 0f ? o.disabled ?? ""
+                : ("LW_Dipl_Chance".Translate(o.chance.ToStringPercent()) + (o.disabled != null ? " — " + o.disabled : "")).Resolve();
     }
 }

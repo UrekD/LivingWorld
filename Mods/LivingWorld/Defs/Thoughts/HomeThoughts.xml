@@ -148,4 +148,24 @@
       <baseMoodEffect>-10</baseMoodEffect>
     </li></stages>
   </ThoughtDef>
+  <ThoughtDef>
+    <defName>LW_HomeGreyHeld</defName>
+    <durationDays>20</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages><li>
+      <label>outbreak back home</label>
+      <description>People died in my home town because of meals we sent them.</description>
+      <baseMoodEffect>-8</baseMoodEffect>
+    </li></stages>
+  </ThoughtDef>
+  <ThoughtDef>
+    <defName>LW_HomeGreySilent</defName>
+    <durationDays>20</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages><li>
+      <label>our meals cost me my home</label>
+      <description>We sent food to my home town. Now the streets are empty.</description>
+      <baseMoodEffect>-12</baseMoodEffect>
+    </li></stages>
+  </ThoughtDef>
 </Defs>

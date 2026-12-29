@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -17,7 +18,7 @@ namespace LivingWorld.Testing
         private static int cases, skipped, fixtures;
         private static Dictionary<int, List<string>> beforeSave;
         private static readonly HashSet<string> completed = new();
-        private static readonly string[] FixtureNames = { "Origins", "Leaders", "Enemies", "WarList", "LegendRows", "KnownPeople", "Purity", "CauseRegression", "UiFlow" };
+        private static readonly string[] FixtureNames = { "Origins", "Leaders", "Enemies", "WarList", "LegendRows", "KnownPeople", "Purity", "Orbital", "RemovedFaction", "CauseRegression", "UiFlow" };
         private static bool reloadCompared;
         private const int Id0 = 20000;
         /// <summary>Fewer cases than this means a fixture was skipped or a case did not run.</summary>
@@ -106,7 +107,7 @@ namespace LivingWorld.Testing
                 RealWorld(comp, live);
                 Faction s = live[0], b = live[1], c = live[2];
                 foreach (Action<LivingWorldComponent, Faction, Faction, Faction> fixture in new Action<LivingWorldComponent, Faction, Faction, Faction>[]
-                    { Origins, Leaders, Enemies, WarList, LegendRows, KnownPeople, Purity, CauseRegression, UiFlow })
+                    { Origins, Leaders, Enemies, WarList, LegendRows, KnownPeople, Purity, Orbital, RemovedFaction, CauseRegression, UiFlow })
                 {
                     fixtures++;
                     comp.chronicle = new ChronicleLog();
@@ -848,6 +849,70 @@ namespace LivingWorld.Testing
                 Expect(FactionProfile.Builds == built + 1, "a new chronicle revision did not refresh the open card");
             }
             finally { (Event.current, stack2.currentlyDrawnWindow, warmed.windowRect) = saved2; }
+        }
+
+        /// <summary>A faction with settlements in orbit only: the card counts them and does not call its people and strength zero; a town on the surface brings the numbers back.</summary>
+        private static void Orbital(LivingWorldComponent comp, Faction s, Faction b, Faction c)
+        {
+            if (Find.WorldGrid.Orbit is not { } orbit)
+            {
+                Log.Message("[LivingWorld:test] faction profile: no orbit in this world, the orbital holdings are not checked");
+                return;
+            }
+            string Now() => string.Join("\n", Card(comp, c).Present.Select(l => l.text));
+            List<Settlement> all = Find.WorldObjects.Settlements;
+            var towns = ChroniclePage.LiveSettlements().Where(t => t.Settlement.Faction == c).ToList();
+            if (!Precondition(towns.Count > 0, $"{c.Name} holds no town on the surface")) return;
+            string unknown = "LW_Faction_StrengthUnknown".Translate().Resolve(), before = Now();
+            var orbital = new List<Settlement>();
+            try
+            {
+                foreach (int tile in new[] { 0, 1 })
+                {
+                    var town = (Settlement)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.Settlement);
+                    town.SetFaction(c);
+                    town.Tile = new PlanetTile(tile, orbit);
+                    orbital.Add(town);
+                }
+                all.Add(orbital[0]);
+                Expect(Now() == before, $"a settlement in orbit changed the numbers of a faction with towns: '{Now()}'");
+                foreach (CompSettlementLife town in towns) town.initialized = false;
+                Expect(Now().Contains("1 settlement in orbit") && Now().Contains(unknown), $"the card of a faction in orbit reads '{Now()}'");
+                all.Add(orbital[1]);
+                Expect(Now().Contains("2 settlements in orbit") && !Now().Contains("0 people") && !Now().Contains("LW_Faction_Strength".Translate(0).Resolve()),
+                    $"the card of a faction in orbit reads '{Now()}'");
+                all.RemoveAll(orbital.Contains);
+                Expect(Now().Contains("0 settlements, 0 people") && !Now().Contains(unknown), $"the card of a faction without any settlement reads '{Now()}'");
+            }
+            finally
+            {
+                foreach (CompSettlementLife town in towns) town.initialized = true;
+                all.RemoveAll(orbital.Contains);
+            }
+            Expect(Now() == before, "the card did not come back");
+        }
+
+        /// <summary>A faction another mod took out of the game, while a settlement and our state still name it: Relations has no row for it, whose click its card would refuse.</summary>
+        private static void RemovedFaction(LivingWorldComponent comp, Faction s, Faction b, Faction c)
+        {
+            var gone = new Faction { def = c.def, loadID = Id0 + 900, Name = "The Removed" };
+            var state = new FactionState { factionId = gone.loadID, faction = gone };
+            var town = (Settlement)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.Settlement);
+            town.SetFaction(gone);
+            List<Settlement> all = Find.WorldObjects.Settlements;
+            List<Faction> before = Page_Relations.Roster(comp);
+            Expect(before.Contains(s) && before.Contains(b) && before.Contains(c), "Relations has no row for a living faction");
+            try
+            {
+                all.Add(town);
+                comp.factionStates.Add(state);
+                Expect(Page_Relations.Roster(comp).SequenceEqual(before), "Relations has a row for a faction that is no longer in the game");
+            }
+            finally
+            {
+                comp.factionStates.Remove(state);
+                all.Remove(town);
+            }
         }
 
         private static void CauseRegression(LivingWorldComponent comp, Faction s, Faction b, Faction c)

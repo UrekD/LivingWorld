@@ -152,6 +152,8 @@ namespace LivingWorld
         private int mattersHour = -1, mattersRevision = -1;
         private float mattersAt;
         private bool mattersBuilt;
+        private readonly Dictionary<(int figure, int order), (float at, string text)> stockLines = new();
+        private float nextStockRefresh;
 
         /// <summary>How many units the pager holds in total; the Region tab's badge counts these.</summary>
         internal int MatterUnitCount => matterUnits.Count;
@@ -259,6 +261,7 @@ namespace LivingWorld
             anniversaryLog = null;
             anniversary = default;
             mattersBuilt = false;
+            stockLines.Clear();
             mattersPage = 0;
             recoveries.Clear();
             recoveryCache.Clear();
@@ -572,16 +575,43 @@ namespace LivingWorld
         internal bool RefreshMatters(int now, float realNow, bool force, int revision)
         {
             int hour = now / GenDate.TicksPerHour;
-            if (!force && mattersBuilt && !MattersChanged(now, false) && ((hour == mattersHour && revision == mattersRevision) || realNow - mattersAt < RebuildSeconds)) return false;
+            if (!force && mattersBuilt && !MattersChanged(now, false) && ((hour == mattersHour && revision == mattersRevision) || realNow - mattersAt < RebuildSeconds))
+            {
+                if (realNow >= nextStockRefresh) RefreshStock(now, realNow);
+                return false;
+            }
             MattersChanged(now, true);
-            matterUnits = OpenMatters.BuildRegionUnits(now);
+            matterUnits = OpenMatters.BuildRegionUnits(now, includeStock: false);
             TurnMattersPage(0);
+            RefreshStock(now, realNow);
             mattersHour = hour;
             mattersRevision = revision;
             mattersAt = realNow;
             mattersBuilt = true;
             mattersBuilds++;
             return true;
+        }
+
+        // The collection map can change along with its stock, even while the game is paused.
+        private void RefreshStock(int now, float realNow)
+        {
+            nextStockRefresh = realNow + 1f;
+            foreach (Matter unit in matters)
+            {
+                Update(unit);
+                if (unit.groupedAfter != null)
+                    foreach (Matter row in unit.groupedAfter) Update(row);
+            }
+
+            void Update(Matter row)
+            {
+                if (row.commission is not Figure f) return;
+                var key = (f.id, f.commissionId);
+                if (!stockLines.TryGetValue(key, out var line) || realNow >= line.at + 1f)
+                    stockLines[key] = line = (realNow, OrderView.From(f, now).Row().what);
+                row.what = line.text;
+                nextStockRefresh = Mathf.Min(nextStockRefresh, line.at + 1f);
+            }
         }
 
         internal void TurnMattersPage(int direction)
@@ -594,6 +624,7 @@ namespace LivingWorld
             matters.Clear();
             for (int i = start; i < end; i++) matters.Add(matterUnits[i]);
             mattersMore = matterUnits.Count - end;
+            nextStockRefresh = 0f;
         }
 
         /// <summary>The followed town of a row (null: not a town, gone, or out of the simulation), and its quiet recovery

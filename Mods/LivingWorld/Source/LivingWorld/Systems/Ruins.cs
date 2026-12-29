@@ -71,9 +71,44 @@ namespace LivingWorld
     /// <summary>The caravan-facing half of a DestroyedSettlement. Menu reads draw no random numbers.</summary>
     public class RuinExpeditionComp : WorldObjectComp
     {
+        internal Dictionary<int, IntVec3> houses;
+        internal List<HiddenWalker> hidden;
+
+        public override void PostExposeData()
+        {
+            if (houses != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref houses, "lw_walkerPosts", LookMode.Value, LookMode.Value);
+            if (hidden != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref hidden, "lw_hiddenWalkers", LookMode.Deep);
+        }
+
         public override IEnumerable<FloatMenuOption> GetFloatMenuOptions(Caravan caravan) => RuinExpeditions.Options(this, caravan);
         public override void PostCaravanFormed(Caravan caravan) => RuinExpeditions.CaravanFormed(LivingWorldComponent.Instance, parent as DestroyedSettlement, caravan);
-        public override void PostMyMapRemoved() => RuinExpeditions.MapRemoved(LivingWorldComponent.Instance, parent as DestroyedSettlement);
+
+        public override void CompTickInterval(int delta)
+        {
+            if (!parent.IsHashIntervalTick(30, delta) || parent is not DestroyedSettlement { Map: { } map } ruin) return;
+            SilentDead.Reveal(map, this);
+            if (!ModsConfig.AnomalyActive || map.mapPawns.SpawnedShamblers.Count == 0) return;
+            if (houses == null)
+            {
+                var world = LivingWorldComponent.Instance;
+                var record = RuinExpeditions.FindRecord(world, ruin.ID);
+                if (record?.explored != true || RuinExpeditions.FindLegend(world, ruin, record.legendId)?.Silent != true) return;
+                // Older saves did not record the starting cells.
+                houses = new();
+                foreach (Pawn pawn in map.mapPawns.SpawnedShamblers)
+                    houses[pawn.thingIDNumber] = pawn.Position;
+            }
+            SilentDead.StopPursuit(map, houses);
+        }
+
+        public override void PostMyMapRemoved()
+        {
+            hidden = null;
+            houses = null;
+            RuinExpeditions.MapRemoved(LivingWorldComponent.Instance, parent as DestroyedSettlement);
+        }
         public override void PostPostRemove() => RuinExpeditions.RemoveRuin(LivingWorldComponent.Instance, parent as DestroyedSettlement);
     }
 
@@ -141,9 +176,17 @@ namespace LivingWorld
                 yield return new FloatMenuOption("LW_Ruin_Busy".Translate().Resolve(), null);
                 yield break;
             }
+            if (VehiclesCompat.IsVehicleCaravan(caravan))
+            {
+                if (OpenTo(caravan, ruin)) yield return new FloatMenuOption("LW_Ruin_Vehicle".Translate().Resolve(), null);
+                yield break;
+            }
             if (!CanOffer(caravan, ruin)) yield break;
-            bool risk = RuinPeople.MayDefend(ruin, caravan) && FindLegend(LivingWorldComponent.Instance, ruin, existing?.legendId ?? -1)?.Silent != true;
-            FloatMenuOption option = new FloatMenuOption((risk ? "LW_Ruin_Defended" : "LW_Ruin_Explore").Translate().Resolve(), () =>
+            LegendRecord legend = FindLegend(LivingWorldComponent.Instance, ruin, existing?.legendId ?? -1);
+            bool risk = RuinPeople.MayDefend(ruin, caravan) && legend?.Silent != true;
+            bool walkers = legend?.Silent == true && SilentDead.Allowed
+                && RuinMapGeneration.AgeYears(legend, SimClock.TicksAbs) < SilentDead.MaxAge;
+            FloatMenuOption option = new FloatMenuOption((risk || walkers ? "LW_Ruin_Defended" : "LW_Ruin_Explore").Translate().Resolve(), () =>
             {
                 RuinExpedition record = Begin(caravan, ruin);
                 if (record == null) return;
@@ -156,9 +199,12 @@ namespace LivingWorld
             yield return option;
         }
 
-        internal static bool CanVisit(Caravan caravan, DestroyedSettlement ruin)
+        internal static bool CanVisit(Caravan caravan, DestroyedSettlement ruin) => OpenTo(caravan, ruin) && !VehiclesCompat.IsVehicleCaravan(caravan);
+
+        /// <summary><see cref="CanVisit"/>, but for vehicles, which cannot enter a ruin.</summary>
+        private static bool OpenTo(Caravan caravan, DestroyedSettlement ruin)
         {
-            if (Find.WorldObjects == null || caravan == null || ruin == null || VehiclesCompat.IsVehicleCaravan(caravan) || !caravan.IsPlayerControlled
+            if (Find.WorldObjects == null || caravan == null || ruin == null || !caravan.IsPlayerControlled
                 || !caravan.Spawned || caravan.Destroyed || !caravan.Tile.Valid || !ruin.Spawned || ruin.Destroyed || !ruin.Tile.Valid || ruin.HasMap
                 || Current.Game.FindMap(ruin.Tile) != null) return false;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -185,6 +231,10 @@ namespace LivingWorld
             record = FindRecord(comp, ruin.ID);
             return FindLegend(comp, ruin, record?.legendId ?? -1) != null;
         }
+
+        internal static bool Reserved(DestroyedSettlement ruin) =>
+            FindRecord(LivingWorldComponent.Instance, ruin.ID)?.State is RuinExpeditionState.Outbound or RuinExpeditionState.Exploring
+            || (!ruin.questTags.NullOrEmpty() && SettlementOps.QuestRelated(ruin.questTags, QuestLive));
 
         private static bool? QuestLive(int id)
         {
@@ -231,13 +281,15 @@ namespace LivingWorld
                 if (map == null) throw new InvalidOperationException("No map returned for the ruin.");
                 if (map.Parent != ruin) throw new InvalidOperationException("The ruin map parent changed.");
                 if (!record.findsSpawned) RuinMapGeneration.PrepareExistingMap(map, record);
-                Faction outlaws = FindLegend(comp, ruin, record.legendId)?.Silent == true ? null : RuinPeople.Settle(map, record.ruinId, caravan);
-                if (outlaws != null) Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
+                LegendRecord legend = FindLegend(comp, ruin, record.legendId);
+                Faction defenders = RuinPeople.Settle(map, record.ruinId, caravan, legend);
+                if (defenders != null) Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
                 CaravanEnterMapUtility.Enter(caravan, map, CaravanEnterMode.Edge, CaravanDropInventoryMode.DoNotDrop, draftColonists: false);
                 if (passengers.Exists(p => p.Map != map) || shuttle != null && !shuttle.Spawned)
                     throw new InvalidOperationException("Incomplete ruin transfer.");
                 MarkExplored(record);
-                SendEntryMessage(comp, ruin, record, outlaws);
+                string message = EntryText(comp, ruin, record, defenders);
+                if (!message.NullOrEmpty()) MessageLines.Send(message, ruin, MessageTypeDefOf.NeutralEvent);
             }
             catch (Exception e)
             {
@@ -464,12 +516,13 @@ namespace LivingWorld
             ? "LW_Ruin_Explored".Translate(record.exploredYear.Named("YEAR")).Resolve()
             : "LW_Ruin_ExploredUnknown".Translate().Resolve();
 
-        private static void SendEntryMessage(LivingWorldComponent comp, DestroyedSettlement ruin, RuinExpedition record, Faction outlaws)
+        internal static string EntryText(LivingWorldComponent comp, DestroyedSettlement ruin, RuinExpedition record, Faction defenders)
         {
-            if (comp == null || ruin == null || record == null) return;
             string text = StoryText(comp, ruin, record, includeGoods: false);
-            if (outlaws != null) text += " " + "LW_Ruin_Outlaws".Translate(outlaws.Name.Named("FACTION")).Resolve();
-            if (!text.NullOrEmpty()) MessageLines.Send(text, ruin, MessageTypeDefOf.NeutralEvent);
+            if (defenders == null) return text;
+            return text + " " + (FindLegend(comp, ruin, record.legendId)?.Silent == true
+                ? "LW_Ruin_Walkers".Translate().Resolve()
+                : "LW_Ruin_Outlaws".Translate(defenders.Name.Named("FACTION")).Resolve());
         }
 
         private static void WriteChronicleSafely(LivingWorldComponent comp, DestroyedSettlement ruin, RuinExpedition record)
@@ -655,6 +708,14 @@ namespace LivingWorld
                         if (VehiclesCompat.IsVehicleCaravan(caravan)) VehiclesCompat.StopRuinOrder(caravan);
                         if (caravan.pather?.ArrivalAction is RuinCaravanArrivalAction) caravan.pather.StopDead();
                     }
+            // An ambush keeps a copy of the order on the map after the caravan is gone.
+            var arrival = AccessTools.FieldRefAccess<RetainedCaravanData, CaravanArrivalAction>("arrivalAction");
+            foreach (Map map in Find.Maps)
+            {
+                if (map.retainedCaravanData is not { } route || arrival(route) is not RuinCaravanArrivalAction) continue;
+                arrival(route) = null;
+                route.destinationTile = route.nextTile = PlanetTile.Invalid;
+            }
             // Re-enabling this save must not restock a ruin or discard its original stock.
             if (comp.lw_ruinExpeditions == null) return;
             foreach (RuinExpedition record in comp.lw_ruinExpeditions)

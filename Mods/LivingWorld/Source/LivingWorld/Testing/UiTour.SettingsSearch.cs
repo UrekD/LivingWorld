@@ -28,7 +28,7 @@ public static partial class UiTour
         "LW_Settings_RequestedCaravansWalk", "LW_Settings_ArrivalHolds", "LW_Settings_Markets", "LW_Settings_Figures", "LW_Settings_QuestsReadWorld",
         "LW_Settings_PurchaseOrders", "LW_Settings_Borders", "LW_Settings_Roads", "LW_Settings_RoadContracts", "LW_Settings_TownMaps",
         "LW_Settings_FriendsInside", "LW_Settings_Hostages", "LW_Settings_Abroad", "LW_Settings_Bounties", "LW_Settings_WarDead",
-        "LW_Settings_Faiths", "LW_Settings_Xenotypes", "LW_Settings_NpcVisitors",
+        "LW_Settings_Faiths", "LW_Settings_FaithSpread", "LW_Settings_Xenotypes", "LW_Settings_NpcVisitors",
         "LW_Settings_ShowRobberyReports", "LW_Settings_ShowRoadHistory", "LW_Settings_ShowVisitorRecalls",
         "LW_Settings_PerfLog", "LW_Settings_RuntimeCompat",
     };
@@ -358,6 +358,8 @@ public static partial class UiTour
         }
         foreach (string key in SearchToggleKeys)
             if (!drawn.Contains(key.Translate().Resolve()) && !drawn.Contains(SettingsSearch.LabelOf(key))) return false;
+        if (drawn.Contains("LW_Settings_AnomalyTowns".Translate().Resolve()) != ModsConfig.AnomalyActive) return false;
+        if (drawn.Contains("LW_Settings_TownPatients".Translate().Resolve()) != TownPatients.Active) return false;
         if (!searchRects.Any(r => r.kind == "slider") || !searchRects.Any(r => r.kind == "field")) return false;
         return !drawn.Contains(SettingsSearch.NoneText("qzxv-no-such-setting"));
     }

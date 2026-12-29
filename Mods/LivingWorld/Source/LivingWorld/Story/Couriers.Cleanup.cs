@@ -370,14 +370,25 @@ namespace LivingWorld
             }
         }
 
-        internal static bool PrepareForRemoval(LivingWorldComponent comp)
+        // Check before any envoy turns back, then again at handover in case a receiver changed.
+        internal static bool CanPrepareForRemoval(out Map fallback)
         {
-            Decline();
+            fallback = null;
             if (working.Count > 0 || exits.Count > 0 || booking) return false;
             try
             {
-                Map fallback = Find.Maps.FirstOrDefault(m => !closing.Contains(m.uniqueID) && m.IsPlayerHome && m.Parent?.Spawned == true && m.Parent.Map == m);
-                if (fallback == null && bound.Any(p => p.courier.cleanup != CleanupAction.DisposeLost && Retained(p) != null)) return false;
+                fallback = Find.Maps.FirstOrDefault(m => !closing.Contains(m.uniqueID) && m.IsPlayerHome && m.Parent?.Spawned == true && m.Parent.Map == m);
+                return fallback != null || !bound.Any(p => p.courier.cleanup != CleanupAction.DisposeLost && Retained(p) != null);
+            }
+            catch (Exception e) { Warn(e); return false; }
+        }
+
+        internal static bool PrepareForRemoval(LivingWorldComponent comp)
+        {
+            Decline();
+            if (!CanPrepareForRemoval(out Map fallback)) return false;
+            try
+            {
                 foreach (WorldParty p in bound.ToArray())
                 {
                     CourierLoad c = p.courier;

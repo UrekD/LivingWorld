@@ -59,7 +59,7 @@ internal static class TownPageChecks
         var life = (town.originalFactionId, town.occupiedSinceTicks, town.sackedTicks, town.sackSeverity, town.famineDays);
         try
         {
-            foreach (Action fixture in new Action[] { HardPast, LongPast, Siege, Raids, Swings, Ruin, RuinStory, RuinCull, YouRazed, OnlyLegends, Rebuilt, Quiet, OnlyYou, PeopleAndColony, JoinedAndDied, ParentOnTheRoad, Links, NamesLead, OpenTwice, Export })
+            foreach (Action fixture in new Action[] { HardPast, LongPast, Siege, Raids, Swings, Ruin, RuinStory, RuinCull, YouRazed, OnlyLegends, Rebuilt, Quiet, OnlyYou, PeopleAndColony, JoinedAndDied, ParentOnTheRoad, Links, NamesLead, OpenTwice, Export, CrowdedPane })
             {
                 (comp.chronicle, comp.legends, comp.figures, comp.roots) = (new ChronicleLog(), new List<LegendRecord>(), new List<Figure>(), new List<PawnRoot>());
                 (town.originalFactionId, town.occupiedSinceTicks, town.sackedTicks, town.sackSeverity, town.famineDays) = (-1, -1, FactionState.Never, 0f, 0);
@@ -352,6 +352,47 @@ internal static class TownPageChecks
         town.occupiedSinceTicks = SimClock.Now - 5 * GenDate.TicksPerDay;
         page = Page();
         Expect(page[0].lines[0].text.Contains(" since the "), "a day after 'since' has no article:" + Dump(page));
+    }
+
+    /// <summary>More than the inspect pane holds: the urgent rows stay in it, the others are on the settlement tab, and a titled seat has a row less.</summary>
+    private static void CrowdedPane()
+    {
+        FactionDef def = owner.def;
+        var was = (town.unrest, town.sickKind, town.sickSince, def.baseTraderKinds, LivingWorldMod.Stored.silentTowns, LivingWorldMod.Stored.simulateEconomy);
+        var cooldown = town.Settlement.GetComponent<EnterCooldownComp>();
+        TraderKindDef titled = DefDatabase<TraderKindDef>.AllDefsListForReading.Find(k => k.TitleRequiredToTrade != null);
+        Expect(cooldown is { Active: false }, "the town has no re-entry cooldown to start");
+        Expect(titled != null || !ModsConfig.RoyaltyActive, "no trader for the titled only");
+        try
+        {
+            LivingWorldMod.Stored.silentTowns = LivingWorldMod.Stored.simulateEconomy = true;
+            (town.originalFactionId, town.occupiedSinceTicks) = (foe.loadID, SimClock.Now - GenDate.TicksPerDay);
+            (town.sackedTicks, town.sackSeverity, town.famineDays, town.unrest) = (SimClock.Now - GenDate.TicksPerDay, 1f, 3, 0.5f);
+            (town.sickKind, town.sickSince) = (SickKind.Plague, SimClock.Now - 4 * GenDate.TicksPerDay);
+            foreach (TraderKindDef kind in new[] { null, titled }.Distinct())
+            foreach (bool left in new[] { false, true })
+            {
+                if (left) cooldown.Start(1f); else cooldown.Stop();
+                int room = 5 - (kind == null ? 0 : 1) - (left ? 1 : 0);
+                def.baseTraderKinds = kind == null ? null : new List<TraderKindDef> { kind };
+                string seat = (kind == null ? "a town" : "a titled seat") + (left ? " just left" : "");
+                var lines = town.InspectLines();
+                string[] pane = town.CompInspectStringExtra().Split('\n');
+                var over = town.InspectOverflow();
+                Expect(pane.SequenceEqual(lines.Take(pane.Length).Select(l => l.text)), seat + " does not show its first rows: " + string.Join(" | ", pane));
+                Expect(pane.Sum(row => 1 + row.StripTags().Length / 58) <= room, seat + " overflows the pane: " + string.Join(" | ", pane));
+                Expect(pane.Contains("LW_Sick_Inspect".Translate().Resolve()) && (room < 4 || pane.Contains(CountLabel.Of("LW_Inspect_Famine", 3))),
+                    seat + " hides its sickness or famine: " + string.Join(" | ", pane));
+                Expect(over.SequenceEqual(lines.Skip(pane.Length).Where(l => !l.onTab).Select(l => l.text))
+                    && over.Contains("LW_Inspect_Occupied".Translate(foe.Name).Resolve()) && over.Contains(CountLabel.Of("LW_Inspect_Scarred", 1)),
+                    seat + " loses what the pane has no room for: " + string.Join(" | ", over));
+            }
+        }
+        finally
+        {
+            cooldown?.Stop();
+            (town.unrest, town.sickKind, town.sickSince, def.baseTraderKinds, LivingWorldMod.Stored.silentTowns, LivingWorldMod.Stored.simulateEconomy) = was;
+        }
     }
 
     private static void OnlyYou()

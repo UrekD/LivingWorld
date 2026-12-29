@@ -153,6 +153,11 @@ namespace LivingWorld
                 q.refusal = Say("LW_Purchase_TownClosed", (life?.parent is Settlement t ? t.Label : "?").Named("HOME"));
                 return q;
             }
+            if (GreyOutbreak.Banned(life, c, TradeAction.PlayerBuys))
+            {
+                q.refusal = GreyOutbreak.BanLine(life);
+                return q;
+            }
             NamedArgument home = life.Settlement.Label.Named("HOME");
             // The targets are rebuilt at the first tick after a load: until then the reserve reads 1.
             if (life.consumptionPerCapita == null)
@@ -399,6 +404,7 @@ namespace LivingWorld
                 End(o, why.Value);
                 return;
             }
+            if (GreyOutbreak.Banned(LifeOf(o.townId), o.commodity, TradeAction.PlayerBuys)) return;
             RemoveLetters(o.id);
             var letter = (ChoiceLetter_Purchase)LetterMaker.MakeLetter(LWPurchaseDefOf.LW_Purchase);
             letter.Label = "LW_Purchase_DeliveryLabel".Translate(f.name);
@@ -413,8 +419,7 @@ namespace LivingWorld
         }
 
         /// <summary>
-        /// Pay and take the goods. False: the letter stays (not enough silver, no room). Everything is checked first and nothing moves until the goods are on the
-        /// map; then the order closes, the silver is taken and the receipts are written (the commit places nothing, so a throw there cannot pay twice).
+        /// Keep the letter and reservation until the goods fit and the full payment is verified.
         /// </summary>
         internal static bool Accept(ChoiceLetter_Purchase l)
         {
@@ -434,6 +439,11 @@ namespace LivingWorld
                 Refuse(Say("LW_Purchase_Left", f.name.Named("NAME")));
                 return true;
             }
+            if (GreyOutbreak.BanReason(LifeOf(o.townId), o.thing, TradeAction.PlayerBuys) is string ban)
+            {
+                Refuse(ban);
+                return false;
+            }
             if (Demands.ColonySilver(map) < o.price)
             {
                 Refuse("LW_Purchase_NotEnoughSilver".Translate(o.price).Resolve());
@@ -447,9 +457,18 @@ namespace LivingWorld
                 Refuse(Say("LW_Purchase_NoRoom"));
                 return false;
             }
+            var receipt = Demands.TakeColonySilver(map, o.price);
+            if (!receipt.Full)
+            {
+                // PlaceGoods keeps this stack separate. A retry owes only the remaining balance.
+                o.price -= receipt.Verified;
+                goods[0].Destroy();
+                Refuse("LW_PaymentInterrupted".Translate().Resolve());
+                return false;
+            }
             try
             {
-                Commit(o, f, map, goods[0]);
+                Commit(o, f, goods[0]);
             }
             catch (Exception e)
             {
@@ -458,13 +477,12 @@ namespace LivingWorld
             return true;
         }
 
-        private static void Commit(PurchaseOrder o, Figure f, Map map, Thing goods)
+        private static void Commit(PurchaseOrder o, Figure f, Thing goods)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             (int price, int count, float units, ThingDef thing, int homeId) = (o.price, o.count, o.units, o.thing, o.townId);
             string home = HomeLabel(o);
             End(o, PurchaseEnd.Delivered);
-            Demands.TakeColonySilver(map, price);
             if (comp.ExistingStateFor(comp.FactionById(f.factionId)) is FactionState fs) fs.treasury += price;
             if (LifeOf(homeId) is CompSettlementLife life) life.recentTrade += units;
             f.tradedSilver += price;
@@ -502,7 +520,10 @@ namespace LivingWorld
             foreach (PurchaseOrder o in LivingWorldComponent.Instance.purchaseOrders)
             {
                 if (o.ownerFactionId != f.loadID || Validate(o, now) != null || Figures.ById(o.figureId) is not Figure m || !m.Available) continue;
-                if (LivingWorldComponent.WorldObjectById(o.townId) is not Settlement s || Sickness.Shut(s.GetComponent<CompSettlementLife>()) || !Find.WorldReachability.CanReach(s.Tile, map.Tile)) continue;
+                if (LivingWorldComponent.WorldObjectById(o.townId) is not Settlement s) continue;
+                var town = s.GetComponent<CompSettlementLife>();
+                if (Sickness.Shut(town) || GreyOutbreak.Banned(town, o.commodity, TradeAction.PlayerBuys)
+                    || !Find.WorldReachability.CanReach(s.Tile, map.Tile)) continue;
                 StatRouted++;
                 return s;
             }

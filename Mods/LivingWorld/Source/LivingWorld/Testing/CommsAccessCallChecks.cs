@@ -17,7 +17,7 @@ internal static class CommsAccessCallChecks
 {
     internal const string Plan = "comms-access-call";
     internal const string Call = "Call on radio";
-    internal const string NoPower = "No stock comms console available to Chronicle has usable power.";
+    internal const string NoPower = "The comms console on this map has no power.";
     private const int RequiredCases = 36;
     internal static string RequestedPlan => GenCommandLine.TryGetCommandLineArg("livingworld-plan", out string plan)
         && !plan.NullOrEmpty() ? plan : Environment.GetEnvironmentVariable("LIVINGWORLD_PLAN");
@@ -80,6 +80,7 @@ internal static class CommsAccessCallChecks
             {
                 if (pending != null && !pending())
                 {
+                    check.Updates++;
                     Expect(Time.realtimeSinceStartup < deadline, $"timed out waiting for {check.WaitingFor}: {check.PaintState}");
                     return false;
                 }
@@ -100,6 +101,26 @@ internal static class CommsAccessCallChecks
             Stop();
             advanceHarness = true;
             return false;
+        }
+
+        // The two steps before the window stack: the host's drawn frame, and the game's own GUI root.
+        [HarmonyPrefix, HarmonyPatch("RimWorldWaylith.Imgui.ImguiDispatch", "Draw", MethodType.Normal)]
+        private static void CountFrame() { if (Active is { } rig) rig.HostFrames++; }
+
+        [HarmonyPrefix, HarmonyPatch(typeof(Root), nameof(Root.OnGUI))]
+        private static void CountRoot()
+        {
+            if (Active is not { } rig) return;
+            rig.RootPasses++;
+            if (LongEventHandler.ShouldWaitForEvent) rig.RootWaits++;
+        }
+
+        [HarmonyPrefix, HarmonyPatch(typeof(WindowStack), nameof(WindowStack.WindowStackOnGUI))]
+        private static void CountGui()
+        {
+            if (Active is not { } rig) return;
+            rig.GuiPasses++;
+            if (Event.current?.type == EventType.Repaint) rig.GuiRepaints++;
         }
 
         [HarmonyPrefix, HarmonyPatch(typeof(Page_Factions), nameof(Page_Factions.Draw))]
@@ -770,11 +791,17 @@ internal static class CommsAccessCallChecks
         internal CompPowerTrader Power => Console.GetComp<CompPowerTrader>();
         internal readonly List<(Pawn pawn, Job job)> Orders = new();
         internal bool CardPainted { get; private set; }
+        // What the screen did while a wait ran: without repaints there is no card to see.
+        internal int Updates, HostFrames, RootPasses, RootWaits, GuiPasses, GuiRepaints, PageRepaints;
+        private readonly HashSet<string> cardNames = new();
         internal string WaitingFor { get; set; }
         internal string PaintState => $"Chronicle open={Chronicle?.IsOpen} input={Find.WindowStack.GetsInput(Chronicle)} " +
             $"card={CardPainted} enabled={EnabledPainted} picker open={picker?.IsOpen} title visible={PickerPainted} " +
             $"caller visible={CallerAt.HasValue} alternate visible={OtherAt.HasValue} click pending={ClickPending} " +
-            $"viewport={pickerView} rows={pickerRows}";
+            $"viewport={pickerView} rows={pickerRows} updates={Updates} host frames={HostFrames} root passes={RootPasses} waiting={RootWaits} gui passes={GuiPasses} repaints={GuiRepaints} " +
+            $"page repaints={PageRepaints} card names=[{string.Join(", ", cardNames)}] card view={cardView} name at={nameAt} " +
+            $"focus={Page_Factions.pendingFocus}/{Page?.focusedFaction} screen={Screen.width}x{Screen.height} scale={Prefs.UIScale} " +
+            $"mouse={Input.mousePosition} game focused={Application.isFocused}";
         internal bool EnabledPainted => CardPainted && sawAction && enabled;
         internal void OpenLifecyclePicker()
         {
@@ -961,6 +988,7 @@ internal static class CommsAccessCallChecks
 
         internal void BeginCards(Rect rect)
         {
+            PageRepaints++;
             cardView = ScreenRect(rect);
             exactCard = cardNameVisible = sawAction = sawDiplomacy = enabled = false;
             DisabledPowerPainted = false;
@@ -986,6 +1014,7 @@ internal static class CommsAccessCallChecks
                 if (Text.Font == GameFont.Medium)
                 {
                     exactCard = label == Faction?.Name;
+                    cardNames.Add(label);
                     if (exactCard)
                     {
                         Rect bounds = ScreenRect(rect);
@@ -993,6 +1022,7 @@ internal static class CommsAccessCallChecks
                         cardNameVisible = Contains(cardView, bounds);
                     }
                 }
+                if (label == NoPower && exactCard && Contains(cardView, ScreenRect(rect))) DisabledPowerPainted = true;
             }
             if (Repainting(picker) && label == Title && InPickerViewport(rect)
                 && Text.CalcHeight(label, rect.width) <= rect.height) pickerTitle = label;
@@ -1009,7 +1039,6 @@ internal static class CommsAccessCallChecks
                     var bounds = ScreenRect(rect);
                     (sawAction, enabled, CardAt) = (true, active, new Vector2(bounds.xMax - 6f, bounds.center.y));
                 }
-                if (label == NoPower && !active) DisabledPowerPainted = true;
                 if (label == "LW_Dipl_Button".Translate().Resolve() && active) sawDiplomacy = true;
             }
             if (Repainting(picker) && active)

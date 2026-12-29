@@ -12,6 +12,7 @@ namespace LivingWorld
         /// <summary>Recomputes what the settlement's land and people produce and use (derived, never saved).</summary>
         public static void RecomputeProfile(CompSettlementLife s)
         {
+            s.populationCapacity = 0f; // set last: at zero the profile is not whole and is computed again
             Settlement st = s.Settlement;
             int n = Commodities.Count;
             if (s.productionPerCapita == null || s.productionPerCapita.Length != n)

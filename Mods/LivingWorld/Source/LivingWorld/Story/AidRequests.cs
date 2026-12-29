@@ -76,6 +76,14 @@ namespace LivingWorld
             return null;
         }
 
+        internal static void WithdrawFood(Settlement town)
+        {
+            if (ActiveFor(town.ID) is not { } request || request.commodity != LWDefOf.LW_Food) return;
+            request.done = true;
+            request.deadlineTicks = SimClock.Now;
+            MessageLines.Send("LW_Grey_Withdraw".Translate(town.Label.Named("TOWN")).Resolve(), town, MessageTypeDefOf.NeutralEvent);
+        }
+
         public static void DailyCheck(LivingWorldComponent comp)
         {
             int now = Find.TickManager.TicksGame;
@@ -112,7 +120,8 @@ namespace LivingWorld
                 if (d > range) continue;
                 foreach (CommodityDef c in Commodities.All)
                 {
-                    if (!Sickness.CanTrade(s, c) || DrugTrade.Demand(s, c) > 0f) continue; // what addicts crave is no call for help
+                    if (c.defName == "LW_Animals") continue; // Pawn sales never enter the market's item receipts.
+                    if (!Sickness.CanTrade(s, c, TradeAction.PlayerSells) || DrugTrade.Demand(s, c) > 0f) continue; // what addicts crave is no call for help
                     float need = s.PriceFactor(c) * (c.essential && s.hunger > 0.2f ? 1.5f : 1f) / (d + 5f);
                     if (s.PriceFactor(c) >= 1.9f && need > bestNeed)
                     {
@@ -152,12 +161,12 @@ namespace LivingWorld
                 && previous.commodity == request.commodity && previous.wanted == request.wanted;
         }
 
-        /// <summary>The player sold goods to a settlement's market (directly or via its merchants).</summary>
+        /// <summary>Net sales to this market. Purchases while a plea is open count against later deliveries.</summary>
         public static void Notify_Sold(CompSettlementLife market, CommodityDef c, float silver)
         {
-            if (!LivingWorldMod.Settings.marketPrices || silver <= 0f || market?.Settlement == null) return;
+            if (!LivingWorldMod.Settings.marketPrices || silver == 0f || market?.Settlement == null) return;
             AidRequest r = ActiveFor(market.Settlement.ID);
-            if (r == null || r.commodity != c) return;
+            if (r == null || r.commodity != c || GreyOutbreak.Banned(market, c, TradeAction.PlayerSells)) return;
             r.delivered += silver;
             if (r.delivered < r.wanted) return;
             r.done = true;
@@ -186,12 +195,16 @@ namespace LivingWorld
         public static HistoryEventDef LW_HiredOurBand;
         public static HistoryEventDef LW_ArmedOurEnemy;
         public static HistoryEventDef LW_HookedOurTown;
+        public static HistoryEventDef LW_InfectedMeals;
         public static HistoryEventDef LW_BrokeOurSiege;
         public static HistoryEventDef LW_TaughtOurPeople;
         public static HistoryEventDef LW_DefendedOurTown;
         public static HistoryEventDef LW_PaidForRising;
         public static HistoryEventDef LW_BackedOurRising;
         public static HistoryEventDef LW_KilledOurHeir;
+        public static HistoryEventDef LW_SharedOurFaith;
+        public static HistoryEventDef LW_SpreadAnotherFaith;
+        public static HistoryEventDef LW_SoldOurHeir;
 
         static LWHistoryDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWHistoryDefOf));
     }

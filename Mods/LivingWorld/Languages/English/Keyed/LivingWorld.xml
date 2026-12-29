@@ -15,7 +15,7 @@
   <LW_Settings_Expansion>New settlements</LW_Settings_Expansion>
   <LW_Settings_ExpansionDesc>Prosperous factions send settlers to found new settlements.</LW_Settings_ExpansionDesc>
   <LW_Settings_Parties>Parties on the world map</LW_Settings_Parties>
-  <LW_Settings_PartiesDesc>Merchants, war bands, settlers and envoys travel visibly across the world map. Survivors of a fallen town and mourners for your dead only come with this on.</LW_Settings_PartiesDesc>
+  <LW_Settings_PartiesDesc>Merchants, war bands, settlers and envoys travel visibly across the world map. Survivors of a fallen town and mourners for your dead only come with this on. Visitors and traders also tend to come from friendly neighbours more often. Hospitality still chooses its own guests.</LW_Settings_PartiesDesc>
   <LW_Settings_WarBands>Raids come from real settlements</LW_Settings_WarBands>
   <LW_Settings_WarBandsDesc>When the storyteller sends a raid, a war band sets out from a hostile settlement and travels to your colony. You get a warning and can meet it on the way.</LW_Settings_WarBandsDesc>
   <LW_Settings_AidFromTowns>Military aid from real towns</LW_Settings_AidFromTowns>
@@ -50,6 +50,8 @@
   <LW_Settings_NeedsDlc>needs {0}</LW_Settings_NeedsDlc>
   <LW_Settings_Faiths>Faiths spread between towns</LW_Settings_Faiths>
   <LW_Settings_FaithsDesc>Every town has a mix of ideoligions. Its rulers' faith pulls on it, neighbouring towns and trade bring other faiths in, and conquerors leave theirs behind. A town whose people mostly follow another faith than their rulers' is restless, and the faiths of two factions change how they feel about each other. See it in the faiths world overlay, on each town and on the Factions page. Needs Ideology (and not classic mode); the data stays when this is switched off.</LW_Settings_FaithsDesc>
+  <LW_Settings_FaithSpread>Your ideoligion spreads</LW_Settings_FaithSpread>
+  <LW_Settings_FaithSpreadDesc>Anyone you convert to your main ideoligion and send home wins a few people over there for a season. So does a colonist who settles in a town. A village turns more easily than a city, and people listen more to someone they know. Rulers of another faith may forbid it and like you a little less. The town's tab shows how far it has come. Needs Ideology (and not classic mode) and "Faiths spread between towns". The data stays when this is switched off.</LW_Settings_FaithSpreadDesc>
   <LW_Settings_Xenotypes>Peoples of the towns</LW_Settings_Xenotypes>
   <LW_Settings_XenotypesDesc>Every town has a mix of xenotypes, seeded from what its faction's people are and its neighbours. Neighbours, trade, conquest and settlers move it. Raiders, guards, traders and visitors from a town are its people, at the same raid strength. Waste brought to a town's land costs it food and makes sickness more likely. Needs Biotech; the data stays when this is switched off.</LW_Settings_XenotypesDesc>
   <LW_Settings_Roads>Roads</LW_Settings_Roads>
@@ -92,7 +94,7 @@
   <LW_Overlay_Mode_Faiths>faith of each town's land</LW_Overlay_Mode_Faiths>
   <LW_Overlay_Mode_Prosperity>prosperity of each town's land</LW_Overlay_Mode_Prosperity>
   <LW_Overlay_Mode_Shortage>overall shortage of goods</LW_Overlay_Mode_Shortage>
-  <LW_Overlay_Mode_ShortageAnyTip>Each town's price factor over the goods it consumes, weighted by how much of each it consumes and never below 1: a scarce good shows in proportion to how much the town needs it.</LW_Overlay_Mode_ShortageAnyTip>
+  <LW_Overlay_Mode_ShortageAnyTip>Each town's local scarcity over the goods it consumes, weighted by how much of each it consumes and never below 1: a scarce good shows in proportion to how much the town needs it.</LW_Overlay_Mode_ShortageAnyTip>
   <LW_Overlay_Mode_ShortageOf>shortage of {0}</LW_Overlay_Mode_ShortageOf>
   <LW_Overlay_Menu_Shortage>Shortage of a good...</LW_Overlay_Menu_Shortage>
   <LW_Overlay_Menu_MapDetail>Map detail...</LW_Overlay_Menu_MapDetail>
@@ -129,7 +131,7 @@
   <LW_Settings_HistoryBeforeLanding>Generate the history while choosing the landing site</LW_Settings_HistoryBeforeLanding>
   <LW_Settings_HistoryBeforeLandingDesc>The world generates its history while you pick the landing site, so the site is chosen knowing the wars, ruins, borders, roads and rulers. Off: the history runs after the colony lands, as before.</LW_Settings_HistoryBeforeLandingDesc>
   <LW_Settings_HistoryTimeLapse>History time-lapse</LW_Settings_HistoryTimeLapse>
-  <LW_Settings_HistoryTimeLapseDesc>While the history generates before landing, the borders on the world map change with it. Afterwards the recorded events replay on the map: towns appear, fall and change hands, and the view turns to each event until you move it yourself. Roads and ruins stay as they are at the end. Skip leaves the replay out. Light keeps the key events; Full replays every recorded event and slows the live map down when a redraw costs too much. Off keeps the opaque progress window and costs nothing. Light redraws the map every few years of history, more often when the history is short.</LW_Settings_HistoryTimeLapseDesc>
+  <LW_Settings_HistoryTimeLapseDesc>While the history generates before landing, the borders on the world map change with it. Afterwards the recorded events replay on the map: towns appear, fall and change hands, and the view turns to each event until you move it yourself. Each text stays long enough to read, and you can pause or step back and forward. Roads and ruins stay as they are at the end. Skip leaves the replay out. Light keeps the key events; Full replays all recorded events, several to a step when there are many, and slows the live map down when a redraw costs too much. Off keeps the opaque progress window and costs nothing. Light redraws the map every few years of history, more often when the history is short.</LW_Settings_HistoryTimeLapseDesc>
   <LW_Settings_HistoryTimeLapseYears>Years between redraws (Light)</LW_Settings_HistoryTimeLapseYears>
   <LW_HistoryTimeLapse_Off>Off</LW_HistoryTimeLapse_Off>
   <LW_HistoryTimeLapse_Light>Light</LW_HistoryTimeLapse_Light>
@@ -162,9 +164,12 @@
   <LW_Faction_Settlements>{0}, {1}</LW_Faction_Settlements>
   <LW_Count_Settlements>{0} settlements</LW_Count_Settlements>
   <LW_Count_Settlements_One>{0} settlement</LW_Count_Settlements_One>
+  <LW_Count_SettlementsOrbit>{0} settlements in orbit</LW_Count_SettlementsOrbit>
+  <LW_Count_SettlementsOrbit_One>{0} settlement in orbit</LW_Count_SettlementsOrbit_One>
   <LW_Count_People>{0} people</LW_Count_People>
   <LW_Count_People_One>{0} person</LW_Count_People_One>
   <LW_Faction_Strength>Strength: {0}</LW_Faction_Strength>
+  <LW_Faction_StrengthUnknown>People, strength: unknown</LW_Faction_StrengthUnknown>
   <LW_Faction_Treasury>Treasury: {0} silver</LW_Faction_Treasury>
   <LW_Faction_CourtSpend>The court spends what it does not need.</LW_Faction_CourtSpend>
   <LW_Faction_Borders>Borders: {0}</LW_Faction_Borders>
@@ -179,7 +184,7 @@
   <LW_Col_Population>Size</LW_Col_Population>
   <LW_Col_Prosperity>Prosperity</LW_Col_Prosperity>
   <LW_Col_Specialty>Known for</LW_Col_Specialty>
-  <LW_Col_Garrison>Garrison</LW_Col_Garrison>
+  <LW_Col_Garrison>Strength</LW_Col_Garrison>
   <LW_Col_Distance>Distance</LW_Col_Distance>
   <LW_Col_DistanceTip>No distance: you have no colony on this town's layer.</LW_Col_DistanceTip>
   <LW_Col_Needs>Short of</LW_Col_Needs>
@@ -210,7 +215,7 @@
   <LW_Inspect_Defenders_Strong>a strong garrison</LW_Inspect_Defenders_Strong>
   <LW_Inspect_Defenders_Fortress>a fortress</LW_Inspect_Defenders_Fortress>
   <LW_Inspect_DefendersWeakened> (weakened)</LW_Inspect_DefendersWeakened>
-  <LW_Inspect_ShortOf>Short of {0} (pays ×{1})</LW_Inspect_ShortOf>
+  <LW_Inspect_ShortOf>Short of {0} (local scarcity ×{1})</LW_Inspect_ShortOf>
   <LW_Prosperity_Destitute>destitute</LW_Prosperity_Destitute>
   <LW_Prosperity_Poor>poor</LW_Prosperity_Poor>
   <LW_Prosperity_Modest>modest</LW_Prosperity_Modest>
@@ -219,7 +224,8 @@
 
   <!-- Digest -->
   <LW_DigestLabel>World news</LW_DigestLabel>
-  <LW_DigestIntro>Travellers and radio chatter bring news from across the world:</LW_DigestIntro>
+  <LW_DigestIntro>Travellers bring news from across the world:</LW_DigestIntro>
+  <LW_DigestIntroRadio>Travellers and radio chatter bring news from across the world:</LW_DigestIntroRadio>
   <LW_DigestMore>…and {0} more events (see the Chronicle).</LW_DigestMore>
 
   <!-- Caravan journey news -->
@@ -236,7 +242,7 @@
   <LW_Region_FollowedNone>Nothing followed yet. Use the pin on a faction, a town or a person to get their news in a letter of its own.</LW_Region_FollowedNone>
   <LW_Region_FollowedQuiet>No news yet.</LW_Region_FollowedQuiet>
   <LW_Region_Gone>{0} (gone)</LW_Region_Gone>
-  <LW_Region_Near>Near you, the last {0} days</LW_Region_Near>
+  <LW_Region_Near>Near you, the last {0} days, most important first</LW_Region_Near>
   <LW_Region_NearNone>Nothing worth telling has happened nearby.</LW_Region_NearNone>
   <LW_Region_Matters>Open matters</LW_Region_Matters>
   <LW_Region_MattersNone>Nothing is waiting on you.</LW_Region_MattersNone>
@@ -287,6 +293,7 @@
   <LW_Matter_Overdue>past its deadline</LW_Matter_Overdue>
   <LW_Matter_Arrives>arrives in about {0}</LW_Matter_Arrives>
   <LW_Matter_PaysIn>next payment in {0}</LW_Matter_PaysIn>
+  <LW_Matter_PaysGates>next payment when the gates open</LW_Matter_PaysGates>
   <LW_Matter_Arrival>{GROUP} wait outside {COLONY} while {BLOCKER} are there</LW_Matter_Arrival>
   <LW_Matter_ArrivalLeft>they go home in {0}</LW_Matter_ArrivalLeft>
 
@@ -319,12 +326,16 @@ You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
 They will be here in about {ETA}. Their strength is about {POINTS}.
 
 You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedText>
+  <!-- Last sentence of the letter of a raid on foot that did not march from a town. -->
+  <LW_RaidUnseenNoTown>Nobody saw them coming, because no town of {FACTION} could send them here over land.</LW_RaidUnseenNoTown>
+  <LW_RaidUnseenNoRoom>Nobody saw them coming, because the world map had no room for another party.</LW_RaidUnseenNoRoom>
+  <LW_RaidUnseen>They did not set out from a town, so nobody saw them coming.</LW_RaidUnseen>
   <LW_WarBandTurnedBack>{0} turned back.</LW_WarBandTurnedBack>
   <LW_WarBandHeldBack>{BAND} reached {COLONY} but did not attack, and turned back.</LW_WarBandHeldBack>
-  <LW_MerchantsOnTheWay>A trade caravan from {ORIGIN} ({FACTION}) is on its way to {COLONY}. It will arrive in about {ETA}.</LW_MerchantsOnTheWay>
-  <LW_MilAid_From>from {TOWN} ({TILES} tiles), up to {POINTS}</LW_MilAid_From>
-  <LW_MilAid_NoTownInReach>No town of {FACTION} within {TILES} tiles can send fighters to {COLONY}.</LW_MilAid_NoTownInReach>
-  <LW_MilAid_TooWeak>{TOWN} could spare only {POINTS} of its {GARRISON} defenders; it takes at least {MIN}.</LW_MilAid_TooWeak>
+  <LW_MerchantsOnTheWay>A trade caravan from {ORIGIN} ({FACTION}) is on its way to {COLONY}. It will arrive in about {ETA}. Kind of trader: {KIND}.</LW_MerchantsOnTheWay>
+  <LW_MilAid_From>from {TOWN} ({TILES} tiles), strength up to {POINTS}</LW_MilAid_From>
+  <LW_MilAid_NoTownInReach>No town within {TILES} tiles can send fighters</LW_MilAid_NoTownInReach>
+  <LW_MilAid_TooWeak>{TOWN} can spare a strength of only {POINTS}; {MIN} is needed</LW_MilAid_TooWeak>
   <LW_MilAid_NoWayOnFoot>{FACTION} cannot reach {COLONY} on foot.</LW_MilAid_NoWayOnFoot>
   <LW_MilAid_LetterFrom>They come from {TOWN}, {TILES} tiles away. Its garrison is {PAID} weaker until they return.</LW_MilAid_LetterFrom>
   <LW_MilAid_LetterLevy>The people of {TOWN} resent sending their fighters.</LW_MilAid_LetterLevy>
@@ -337,7 +348,9 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Arrival_People>the people of {0}</LW_Arrival_People>
   <LW_Arrival_SomeoneElse>others</LW_Arrival_SomeoneElse>
   <LW_Arrival_HoldLabel>{GROUP} wait outside</LW_Arrival_HoldLabel>
-  <LW_Arrival_HoldText>{GROUP} have reached {COLONY}, but {BLOCKER} are on your map, and the two are enemies. They will wait nearby for up to {WAIT} and come in as soon as the way is clear; if their enemies are still there then, they go home.\n\nSending them away costs this visit. Open orders keep their own deadlines, which run on while they wait.</LW_Arrival_HoldText>
+  <LW_Arrival_AskTrader> You can ask {BLOCKER} to leave: select a colonist, right-click their trader and choose "{OPTION}".</LW_Arrival_AskTrader>
+  <LW_Arrival_AskGuests> You can ask {BLOCKER} to leave: select one of them, open the {TAB} tab and choose "{OPTION}".</LW_Arrival_AskGuests>
+  <LW_Arrival_HoldText>{GROUP} ({PEOPLE}) have reached {COLONY}, but {BLOCKER} are on your map, and the two are enemies. They will wait nearby for up to {WAIT} and come in as soon as the way is clear; if their enemies are still there then, they go home.{ASK}\n\nSending them away costs this visit. Open orders keep their own deadlines, which run on while they wait.</LW_Arrival_HoldText>
   <LW_Arrival_Wait>Let them wait</LW_Arrival_Wait>
   <LW_Arrival_SendHome>Send them home</LW_Arrival_SendHome>
   <LW_Arrival_GaveUp>{GROUP} waited outside {COLONY}. Their enemies, {BLOCKER}, are still there, so they go home.</LW_Arrival_GaveUp>
@@ -359,7 +372,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_WarEnd_Relations>the fighting just stopped.</LW_WarEnd_Relations>
   <LW_Grudge_DeclaredWar>declared war on us</LW_Grudge_DeclaredWar>
   <LW_Grudge_Plundered>plundered {0}</LW_Grudge_Plundered>
-  <LW_PeaceTribute> The losers pay {0} silver in tribute.</LW_PeaceTribute>
+  <LW_PeaceTribute> {PAYER} paid {SILVER} silver in tribute.</LW_PeaceTribute>
   <LW_WarEnd_Sentence_Took> {0} fell during the war, which lasted {1}.</LW_WarEnd_Sentence_Took>
   <LW_WarEnd_Sentence_TookMany> {0} towns fell during the war, which lasted {1}.</LW_WarEnd_Sentence_TookMany>
   <LW_WarEnd_Sentence_Envoys> An envoy of {0} brought the peace to {1}.</LW_WarEnd_Sentence_Envoys>
@@ -380,12 +393,22 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_HistoryReplay>The world's history</LW_HistoryReplay>
   <LW_HistoryReplayEvent>Event {0} of {1}</LW_HistoryReplayEvent>
   <LW_HistoryReplayLight>key events</LW_HistoryReplayLight>
-  <LW_HistoryReplayFull>every recorded event</LW_HistoryReplayFull>
+  <LW_HistoryReplayFull>all recorded events</LW_HistoryReplayFull>
+  <LW_HistoryReplayBack>Back</LW_HistoryReplayBack>
+  <LW_HistoryReplayBackTip>Show the step before and pause there. Key: left arrow.</LW_HistoryReplayBackTip>
+  <LW_HistoryReplayPause>Pause</LW_HistoryReplayPause>
+  <LW_HistoryReplayPauseTip>Stay on this event. Key: space.</LW_HistoryReplayPauseTip>
+  <LW_HistoryReplayPlay>Play</LW_HistoryReplayPlay>
+  <LW_HistoryReplayPlayTip>Play on from this event. Key: space.</LW_HistoryReplayPlayTip>
+  <LW_HistoryReplayForward>Forward</LW_HistoryReplayForward>
+  <LW_HistoryReplayForwardTip>Show the next step and pause there. Key: right arrow.</LW_HistoryReplayForwardTip>
+  <LW_HistoryReplayToEnd>To the end</LW_HistoryReplayToEnd>
+  <LW_HistoryReplayToEndTip>Show the last event and pause there.</LW_HistoryReplayToEndTip>
 
   <!-- Markets -->
-  <LW_Market_Tooltip>Market in {0}: x{1} ({2})</LW_Market_Tooltip>
-  <LW_Market_Scarce>{0} is scarce there</LW_Market_Scarce>
-  <LW_Market_Plentiful>{0} is plentiful there</LW_Market_Plentiful>
+  <LW_Market_Tooltip>Market in {0}: ×{1} ({2})</LW_Market_Tooltip>
+  <LW_Market_Scarce>the town is short of {0}</LW_Market_Scarce>
+  <LW_Market_Plentiful>the town has plenty of {0}</LW_Market_Plentiful>
 
   <!-- Wars and markets pages -->
   <LW_Tab_Wars>Wars</LW_Tab_Wars>
@@ -404,7 +427,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Wars_BornEnemyMore>; and {0} more</LW_Wars_BornEnemyMore>
   <LW_Wars_ScoreTip>Who is winning: {0} (left) against {1} (right). War score {2}.</LW_Wars_ScoreTip>
   <LW_Markets_Help>Red indicates shortage, green indicates surplus. Prices may differ.</LW_Markets_Help>
-  <LW_Markets_ViewPrices>Stock pressure</LW_Markets_ViewPrices>
+  <LW_Markets_ViewPrices>Shortages</LW_Markets_ViewPrices>
   <LW_Markets_ViewRoutes>Routes</LW_Markets_ViewRoutes>
 
   <!-- Markets: the Routes view -->
@@ -515,6 +538,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_WarlordReturns>{PAWN_nameFull}, warlord of {HOME}, is here again (raid number {VISITS}).</LW_WarlordReturns>
   <LW_Grudge_KilledWarlord>killed our warlord {0}</LW_Grudge_KilledWarlord>
   <LW_RevengeIntro>{0} want revenge. Warriors from {ORIGIN} have sworn to avenge their fallen.</LW_RevengeIntro>
+  <LW_TributeRaidIntro>{0} make good their threat: you did not pay the tribute.</LW_TributeRaidIntro>
   <LW_Tab_People>People</LW_Tab_People>
   <LW_People_None>Nobody of note yet. Merchants who trade with you and warlords who raid you will be remembered here.</LW_People_None>
   <LW_People_EmptyHint>Nobody of note yet. Trade with a caravan or face a raid: the merchants and warlords you meet become figures here.</LW_People_EmptyHint>
@@ -573,8 +597,10 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Inspect_Occupied>Occupied: its people still feel they belong to {0}</LW_Inspect_Occupied>
   <LW_Grudge_DestroyedTown>destroyed our town {0}</LW_Grudge_DestroyedTown>
   <!-- When a raid is over. {LOST} and {NOW} are garrison, as on the town's tab; {TIME} "6 days". -->
-  <LW_RaidCost>The raid cost {ORIGIN} {LOST} of its garrison. It stands at {NOW} now, and the town is weaker for about {TIME}.</LW_RaidCost>
-  <LW_RaidCost_NoWeaker>{ORIGIN} lost {LOST} garrison strength in the raid. Its garrison now stands at {NOW}.</LW_RaidCost_NoWeaker>
+  <LW_RaidEnded_OneLost>A warrior of {FACTION} from {ORIGIN} attacked {COLONY} and did not come back.</LW_RaidEnded_OneLost>
+  <LW_RaidEnded_OneHome>A warrior of {FACTION} from {ORIGIN} attacked {COLONY} and got away.</LW_RaidEnded_OneHome>
+  <LW_RaidCost>{ORIGIN} lost {LOST} of its garrison strength in the raid and has {NOW} left. It is weaker for about {TIME}.</LW_RaidCost>
+  <LW_RaidCost_NoWeaker>{ORIGIN} lost {LOST} of its garrison strength in the raid and has {NOW} left.</LW_RaidCost_NoWeaker>
   <!-- Said by a visitor on arrival, once for each deed: {TELLER} the visitor, {HOME} their town, {GOOD} "medicine". -->
   <LW_Thanks_Siege>{TELLER} from {HOME}: "You broke the siege of our town. Thank you."</LW_Thanks_Siege>
   <LW_Thanks_Goods>{TELLER} from {HOME}: "You sent us {GOOD} when we asked for help. Thank you."</LW_Thanks_Goods>
@@ -583,13 +609,13 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Thanks_Dead>{TELLER} from {HOME}: "You brought our dead home. Thank you."</LW_Thanks_Dead>
   <LW_Thanks_Road>{TELLER} from {HOME}: "You built us a road. Thank you."</LW_Thanks_Road>
   <LW_TravellerReturns>{PAWN_nameDef} from {HOME} has come to visit again (visit {VISITS}).</LW_TravellerReturns>
-  <LW_Tab_SettlementLife>Living world</LW_Tab_SettlementLife>
-  <LW_Tab_Garrison>Garrison {0}, unrest {1}</LW_Tab_Garrison>
-  <LW_Tab_Garrison_Siege>Garrison {GARRISON}, unrest {UNREST} · {SIEGE}</LW_Tab_Garrison_Siege>
-  <LW_Tab_Garrison_Aid>Garrison {GARRISON}, unrest {UNREST} · {AID}</LW_Tab_Garrison_Aid>
-  <LW_Tab_Garrison_SiegeAid>Garrison {GARRISON}, unrest {UNREST} · {SIEGE} · {AID}</LW_Tab_Garrison_SiegeAid>
+  <LW_Tab_SettlementLife>Town</LW_Tab_SettlementLife>
+  <LW_Tab_Garrison>Garrison strength {0}, unrest {1}</LW_Tab_Garrison>
+  <LW_Tab_Garrison_Siege>Garrison strength {GARRISON}, unrest {UNREST} · {SIEGE}</LW_Tab_Garrison_Siege>
+  <LW_Tab_Garrison_Aid>Garrison strength {GARRISON}, unrest {UNREST} · {AID}</LW_Tab_Garrison_Aid>
+  <LW_Tab_Garrison_SiegeAid>Garrison strength {GARRISON}, unrest {UNREST} · {SIEGE} · {AID}</LW_Tab_Garrison_SiegeAid>
   <LW_Tab_KnownFor>Known for: {0}</LW_Tab_KnownFor>
-  <LW_Tab_MarketHeader>Stores, target line and stock pressure</LW_Tab_MarketHeader>
+  <LW_Tab_MarketHeader>Stores, the stock the town wants (line) and local scarcity (×)</LW_Tab_MarketHeader>
   <LW_Tab_MarketGroup>Market</LW_Tab_MarketGroup>
   <LW_Tab_MarketGroupHint>What it buys and sells</LW_Tab_MarketGroupHint>
   <LW_Tab_PeopleGroup>History &amp; people</LW_Tab_PeopleGroup>
@@ -609,17 +635,21 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Settings_PerfLogFile>Log file: {0}</LW_Settings_PerfLogFile>
   <LW_Settings_PerfLogStarted>Living World performance log started: {0}</LW_Settings_PerfLogStarted>
   <LW_Settings_PrepareRemoval>Prepare this save for removing the mod</LW_Settings_PrepareRemoval>
-  <LW_Settings_PrepareRemovalConfirm>Disband all parties on the world map and switch the whole simulation off in this save, so it can be loaded without Living World? The colonists' memories from the mod and its social log lines are removed too (they do not come back). Other saves are not affected. Save the game afterwards.</LW_Settings_PrepareRemovalConfirm>
+  <LW_Settings_PrepareRemovalConfirm>Disband Living World's parties and turn off the simulation in this save? This also permanently removes the mod's memories and social log entries. Other saves are unaffected.\n\nMake a separate backup first. Even if preparation stops, completed transfers are final. Wait for the success message, then save under a new name.</LW_Settings_PrepareRemovalConfirm>
+  <LW_Settings_TransfersFinal>Any transfers already made are final.</LW_Settings_TransfersFinal>
   <LW_Settings_PreparedRemoval>Living World is off: {0} parties disbanded. Save the game now; it can be loaded without the mod.</LW_Settings_PreparedRemoval>
 
   <!-- Demands -->
   <LW_WarRequestLabel>Call to arms: {0}</LW_WarRequestLabel>
   <LW_WarRequestText>{ASKER} ask you to destroy {TARGET} within {DAYS} days, while {ENEMY} still hold it. If the town changes hands, the request ends.\n\n{ASKER} offer {REWARD} silver and about 25 goodwill. If you do nothing, nothing is lost.</LW_WarRequestText>
   <LW_TributeLabel>Tribute demanded: {0}</LW_TributeLabel>
+  <LW_TributeWithdrawn>{0} no longer demand tribute from you.</LW_TributeWithdrawn>
   <LW_TributePay>Pay {0} silver</LW_TributePay>
+  <LW_PaymentInterrupted>Payment stopped. Check your silver.</LW_PaymentInterrupted>
   <LW_TributeNoSilver>Not enough silver in your stores (unforbidden, on the home map)</LW_TributeNoSilver>
   <LW_WarRequestMoot>{1} is no longer in enemy hands: the request from {0} lapses.</LW_WarRequestMoot>
   <LW_WarRequestExpired>{0} asked you to destroy {1}, and it still stands. The time for it is over.</LW_WarRequestExpired>
+  <LW_WarRequestBroken>You promised {0} to destroy {1}, and it still stands. They think less of you (goodwill -{2}).</LW_WarRequestBroken>
   <LW_BountyLabel>A price on {0}</LW_BountyLabel>
   <LW_BountyText>{POSTER} offer {SILVER} silver for {NAME}, {ROLE}, dead or alive.</LW_BountyText>
   <LW_BountyRides>\n\n{PAWN_pronoun} rides with the war band from {ORIGIN}, bound for {DEST}.</LW_BountyRides>
@@ -836,7 +866,9 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Abroad_SetOut>{PAWN_nameDef} sets out for {TOWN}, about {ETA} away.</LW_Abroad_SetOut>
   <LW_Abroad_Arrived>{PAWN_nameDef} reached {TOWN} and will stay {DAYS} days.</LW_Abroad_Arrived>
   <LW_Abroad_TurnedBack>{PAWN_nameDef} turned back: {TOWN} is gone, has changed hands or is no longer friendly.</LW_Abroad_TurnedBack>
+  <LW_Abroad_GatesShut>{PAWN_nameDef} turned back: {TOWN} has shut its gates against sickness.</LW_Abroad_GatesShut>
   <LW_Abroad_WayBlocked>{PAWN_nameDef} turned back: the way to {TOWN} is blocked.</LW_Abroad_WayBlocked>
+  <LW_Abroad_Held>{PAWN_nameDef} cannot leave {TOWN} until the gates open, in about {DAYS}.</LW_Abroad_Held>
   <LW_Abroad_CutShort>{PAWN_nameDef} had to leave {TOWN} early: the town is gone, has changed hands or is no longer friendly.</LW_Abroad_CutShort>
   <LW_Abroad_NothingTaught>Nothing was taught.</LW_Abroad_NothingTaught>
   <LW_Abroad_Back>{PAWN_nameDef} is back from {TOWN}.</LW_Abroad_Back>
@@ -887,7 +919,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Commission_RouteHere>while {PAWN_pronoun} is here</LW_Commission_RouteHere>
   <LW_Commission_RouteVisit>on {PAWN_possessive} next visit</LW_Commission_RouteVisit>
   <LW_Commission_RouteCaravan>by caravan at {HOME}</LW_Commission_RouteCaravan>
-  <LW_Commission_NotEnoughMap>Not enough {THING} on this map ({HAVE} of {COUNT}).</LW_Commission_NotEnoughMap>
+  <LW_Commission_NotEnoughMap>Not enough {THING} on this map ({HAVE} of {COUNT}). Goods count when they are fresh and at 90% health or better, gear also only of normal or better quality, bound to nobody and not worn by a corpse.</LW_Commission_NotEnoughMap>
   <LW_Commission_AtWar>{NAME}'s people are your enemies now. Nothing changes hands until there is peace.</LW_Commission_AtWar>
   <LW_Commission_SellNowGone>{NAME} is no longer here to take the goods.</LW_Commission_SellNowGone>
   <LW_Commission_SellNowBusy>{NAME} already has an open order with you.</LW_Commission_SellNowBusy>
@@ -901,10 +933,10 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Commission_SellGizmo>Sell the ordered goods: {COUNT} {THING} (+{SILVER} silver)</LW_Commission_SellGizmo>
   <LW_Commission_SellGizmoDesc>{NAME} of {HOME} wants to buy {COUNT} {THING} from you. Sell them now, while {NAME} is here: the goods go from this map and {NAME} pays you {SILVER} silver for them, left at your trade drop spot.</LW_Commission_SellGizmoDesc>
   <LW_Commission_SellConfirm>Sell {COUNT} {THING} to {NAME} for {SILVER} silver?</LW_Commission_SellConfirm>
-  <LW_Commission_NotEnough>Not enough {1} in your stores (needed: {0}).</LW_Commission_NotEnough>
+  <LW_Commission_NotEnough>Not enough {1} in your stores (need {0}). Goods count when they are fresh and at 90% health or better, gear also only of normal or better quality, bound to nobody and not worn by a corpse.</LW_Commission_NotEnough>
   <LW_Commission_Unfunded>{NAME}'s people can no longer afford the order; it is off.</LW_Commission_Unfunded>
-  <LW_Commission_NotYet>{PAWN_nameDef} asks after the {COUNT} {THING}; it is not due yet, and {PAWN_pronoun} will come back for it.</LW_Commission_NotYet>
-  <LW_Commission_Missing>{PAWN_nameDef} came for {COUNT} {THING}, but your stores do not have them. The order is off, and {HOME} thinks a little less of you.</LW_Commission_Missing>
+  <LW_Commission_NotYet>{PAWN_nameDef} will come back for {COUNT} {THING}. Goods count when they are fresh and at 90% health or better, gear also only of normal or better quality, bound to nobody and not worn by a corpse.</LW_Commission_NotYet>
+  <LW_Commission_Missing>{PAWN_nameDef} could not collect {COUNT} {THING}. The order is off and {HOME} thinks a little less of you. Goods count when they are fresh and at 90% health or better, gear also only of normal or better quality, bound to nobody and not worn by a corpse.</LW_Commission_Missing>
   <LW_Commission_OtherColony>{PAWN_nameDef} came for {COUNT} {THING}, but they are at {COLONY}. {PAWN_pronoun} will come for them there.</LW_Commission_OtherColony>
   <LW_Orders_Gizmo>Orders with {NAME}…</LW_Orders_Gizmo>
   <LW_Orders_GizmoReady>Orders (ready)</LW_Orders_GizmoReady>
@@ -923,8 +955,8 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Handover_Desc>{NAME} of {HOME} agreed to buy {COUNT} {THING} from your colony. Hand them over here, and {HOME} pays the {SILVER} silver set aside for them into this caravan.</LW_Handover_Desc>
   <LW_Handover_DueIn>Due in {0}.</LW_Handover_DueIn>
   <LW_Handover_LapsesIn>Overdue: {NAME} may come to your colony for it any day; it lapses in {0}.</LW_Handover_LapsesIn>
-  <LW_Handover_Lacking>The caravan does not carry {0}.</LW_Handover_Lacking>
-  <LW_Handover_NotTheirs>{HOME} no longer belongs to {FACTION}. {NAME} will come to your colony for the goods instead.</LW_Handover_NotTheirs>
+  <LW_Handover_Lacking>The caravan needs {0}. Goods must be fresh with at least 90% health. No bound or corpse-worn gear.</LW_Handover_Lacking>
+  <LW_Handover_NotTheirs>{HOME} no longer belongs to {FACTION}.</LW_Handover_NotTheirs>
   <LW_Handover_Gone>The order is no longer open.</LW_Handover_Gone>
   <LW_Handover_Done>{HOME} took the {COUNT} {THING} agreed with {NAME} and paid {SILVER} silver.</LW_Handover_Done>
   <LW_Inspect_TownOrder>Order for {NAME} — {COUNT} {THING} for {SILVER} silver (check caravan options)</LW_Inspect_TownOrder>
@@ -1033,6 +1065,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Hire_Why_HirerHostile>{0} have turned against your colony</LW_Hire_Why_HirerHostile>
   <LW_Hire_Why_EnemyPeace>{1} are no longer enemies of your colony</LW_Hire_Why_EnemyPeace>
   <LW_Hire_Why_Peace>{0} and {1} are no longer at war</LW_Hire_Why_Peace>
+  <LW_Hire_Why_TargetShut>{2} has shut its gates against sickness</LW_Hire_Why_TargetShut>
   <LW_Hire_Why_TargetGone>{2} is gone</LW_Hire_Why_TargetGone>
   <LW_Hire_Why_TargetHands>{2} has changed hands and is no longer {1}'s</LW_Hire_Why_TargetHands>
   <LW_Hire_Why_TargetProtected>{2} is tied up in a fight or a quest of its own</LW_Hire_Why_TargetProtected>
@@ -1103,6 +1136,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Deed_Refuge>came to the colony from {0}, which raiders had sacked</LW_Deed_Refuge>
   <!-- Prisoners -->
   <LW_PrisonerFrom>{PAWN_nameDef} is from {HOME} ({FACTION}). {PAWN_pronoun} may be worth a ransom to them.</LW_PrisonerFrom>
+  <LW_PrisonerTaken_Ransom>Their people may offer a ransom.</LW_PrisonerTaken_Ransom>
   <LW_RansomLabel>Ransom offered: {0}</LW_RansomLabel>
   <LW_RansomText>A messenger from {HOME} brings an offer from {FACTION}: {AMOUNT} silver for the return of {PAWN_nameFull}.\n\nIf you accept, {PAWN_pronoun} goes home and the silver is yours. What happens to prisoners is remembered in their towns — freeing them earns goodwill there, letting them die in your cells earns the opposite.</LW_RansomText>
   <LW_RansomAccept>Accept {0} silver</LW_RansomAccept>
@@ -1111,13 +1145,13 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_HostageKind_Warlord>warlord of {0}</LW_HostageKind_Warlord>
   <LW_HostageKind_Ruler>ruler of {0}</LW_HostageKind_Ruler>
   <LW_HostageKind_RulerKin>kin of the ruler of {0}</LW_HostageKind_RulerKin>
-  <LW_HostageTaken>{PAWN_nameDef}, {KIND}, is your hostage. While {PAWN_pronoun} is held, {HOME}'s war bands will come at you from other towns of {FACTION}, if it has any.</LW_HostageTaken>
+  <LW_HostageTaken>{PAWN_nameDef}, {KIND}, is your hostage. While {PAWN_pronoun} is held, {HOME}'s war bands will come at you from other towns of {FACTION}, if it has any. If {PAWN_pronoun} dies in your cells, {FACTION} may raid you for it. Selling {PAWN_objective} is held against you too.</LW_HostageTaken>
   <LW_HostageOfferLabel>{FACTION} want {0} back</LW_HostageOfferLabel>
   <LW_HostageOfferText>A messenger from {HOME} comes for {PAWN_nameFull}, {KIND}. {FACTION} offer {AMOUNT} silver for {PAWN_possessive} return.</LW_HostageOfferText>
   <LW_HostageOfferNoSilver>A messenger from {HOME} comes for {PAWN_nameFull}, {KIND}. {FACTION} cannot pay a ransom.</LW_HostageOfferNoSilver>
   <LW_HostageOfferPeace>\n\n{FACTION} are at war with you. They will make peace for {PAWN_possessive} return instead.</LW_HostageOfferPeace>
   <LW_HostageOfferShield>\n\nWhile {PAWN_pronoun} is in your hands, {HOME}'s war bands go elsewhere.</LW_HostageOfferShield>
-  <LW_HostageOfferRescue>\n\nIf you keep {PAWN_objective}, {FACTION} may send a war band to free {PAWN_objective} in about {ETA}. If able, the hostage has a 50% chance to try to escape when the rescuers arrive.</LW_HostageOfferRescue>
+  <LW_HostageOfferRescue>\n\nIf you keep {PAWN_objective}, {FACTION} may send a war band to free {PAWN_objective}, in {ETA} at the earliest. If able, the hostage has a 50% chance to try to escape when the rescuers arrive.</LW_HostageOfferRescue>
   <LW_HostageOfferRescueSoon>\n\nIf you keep {PAWN_objective}, {FACTION} may send a war band to free {PAWN_objective} any day now. If able, the hostage has a 50% chance to try to escape when the rescuers arrive.</LW_HostageOfferRescueSoon>
   <LW_RansomAskedOnce>\n\nThey wait {DAYS} days for your answer and will not ask again.</LW_RansomAskedOnce>
   <LW_RansomWaits>\n\nThey wait {DAYS} days for your answer.</LW_RansomWaits>
@@ -1315,7 +1349,9 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Tributary_Released>{0} is released. You no longer hold it.</LW_Tributary_Released>
   <LW_Inspect_Yielded>Yielded to {0}: yours when your people leave</LW_Inspect_Yielded>
   <LW_Inspect_Held>Free town under {0}</LW_Inspect_Held>
-  <LW_Inspect_HeldTribute>Free town under {0} · {1} tribute, next in ~{2}</LW_Inspect_HeldTribute>
+  <LW_Inspect_HeldTribute>Free town under {0} · {1} tribute, next {2}</LW_Inspect_HeldTribute>
+  <LW_Tribute_InDays>in about {0}</LW_Tribute_InDays>
+  <LW_Tribute_WhenGatesOpen>when the gates open</LW_Tribute_WhenGatesOpen>
   <LW_Inspect_HeldNoTribute>Free town under {0} · no tribute asked</LW_Inspect_HeldNoTribute>
   <LW_Tab_Tributary>Free town under {0}</LW_Tab_Tributary>
   <LW_Tab_Tributary_Since>Held for {0}</LW_Tab_Tributary_Since>
@@ -1324,8 +1360,8 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Tab_Tribute_Suspended>No tribute is asked of it now.</LW_Tab_Tribute_Suspended>
   <LW_Tab_Tribute_NoColony>No colony of yours it could pay: nothing accrues.</LW_Tab_Tribute_NoColony>
   <LW_Tab_Tribute_Accrued>Taken since the last payment: {0} silver</LW_Tab_Tribute_Accrued>
-  <LW_Tab_Tribute_Next>Next payment in about {0}: about {1} silver</LW_Tab_Tribute_Next>
-  <LW_Tab_Tribute_NextGoods>Next payment in about {0}: about {1} silver and {2} {3}</LW_Tab_Tribute_NextGoods>
+  <LW_Tab_Tribute_Next>Next payment {0}: about {1} silver</LW_Tab_Tribute_Next>
+  <LW_Tab_Tribute_NextGoods>Next payment {0}: about {1} silver and {2} {3}</LW_Tab_Tribute_NextGoods>
   <LW_Tab_Tribute_Paid>Paid so far: {0} in value over {1} payments, {2} fell short</LW_Tab_Tribute_Paid>
   <LW_Tab_Tribute_Restless>The people are restless ({0}): it may rise against you.</LW_Tab_Tribute_Restless>
   <LW_Tab_Tribute_GoodsAuto>Goods: its own choice (its specialty, else its largest surplus).</LW_Tab_Tribute_GoodsAuto>
@@ -1353,7 +1389,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Tributary_GoodsOptionShort>{0}: none to spare (holds {1}, keeps {2})</LW_Tributary_GoodsOptionShort>
   <LW_Tributary_GoodsOptionTooLittle>{0}: too little to spare for one {1}</LW_Tributary_GoodsOptionTooLittle>
   <LW_Tributary_GoodsOptionNotMade>{0}: nothing it can make</LW_Tributary_GoodsOptionNotMade>
-  <LW_Tributary_GoodsLocked>Goods were asked for the next payment: the request holds until it is paid, in about {0}.</LW_Tributary_GoodsLocked>
+  <LW_Tributary_GoodsLocked>Goods were asked for the next payment: the request holds until it is paid, {0}.</LW_Tributary_GoodsLocked>
   <LW_Tributary_NoColony>you have no colony it could pay tribute to</LW_Tributary_NoColony>
   <LW_Tributary_NoLongerApplies>That no longer applies.</LW_Tributary_NoLongerApplies>
   <LW_Tributary_GiftButton>Send a gift ({0} silver)</LW_Tributary_GiftButton>
@@ -1389,7 +1425,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_TributaryThreat_Leave>Leave them</LW_TributaryThreat_Leave>
   <LW_TributaryThreat_NoColony>you have no colony to pay from</LW_TributaryThreat_NoColony>
   <LW_TributaryThreat_NoSilver>you do not have {0} silver at hand in your colony</LW_TributaryThreat_NoSilver>
-  <LW_TributaryThreat_Paid>{0} silver paid: {1} defenders now stand in {2}.</LW_TributaryThreat_Paid>
+  <LW_TributaryThreat_Paid>{0} silver paid: {1} more defenders now stand in {2}.</LW_TributaryThreat_Paid>
   <LW_TributaryAttacked_Plundered>{0} was plundered by {1}, but it is still a free town of yours.</LW_TributaryAttacked_Plundered>
   <LW_TributaryAttacked_Repelled>{0} held out against {1}.</LW_TributaryAttacked_Repelled>
   <LW_Tab_Tributary_Protected>Defended by your colony: its people are steadier for {0} more.</LW_Tab_Tributary_Protected>

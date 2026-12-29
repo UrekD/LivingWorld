@@ -20,6 +20,8 @@ namespace LivingWorld
         internal bool rescueCounted;
         /// <summary>A hostage's rescue (Story/Hostages.cs): the hostage's thingIDNumber; -1 otherwise.</summary>
         public int lw_rescuePawn = -1;
+        /// <summary>The reprisal for a tribute that was not paid (Story/Demands.cs).</summary>
+        public bool lw_tribute;
 
         public void ExposeData()
         {
@@ -31,6 +33,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref queued, "queued");
             Scribe_Values.Look(ref lw_rescuePawn, "lw_rescue", -1);
             Scribe_Values.Look(ref rescueCounted, "lw_rescueCounted", false);
+            Scribe_Values.Look(ref lw_tribute, "lw_tribute", false);
         }
     }
 
@@ -169,6 +172,15 @@ namespace LivingWorld
             if (!Schedule(f, homeId, -1)) return false;
             List<PendingRevenge> list = LivingWorldComponent.Instance.revenge;
             list[list.Count - 1].lw_rescuePawn = pawnId; // Schedule appended it
+            return true;
+        }
+
+        /// <summary>The reprisal for a refused tribute: a vendetta like any other, but its letter names the tribute. False when Revenge's caps refuse it.</summary>
+        internal static bool ScheduleReprisal(Faction f, int homeId)
+        {
+            if (!Schedule(f, homeId, -1)) return false;
+            List<PendingRevenge> list = LivingWorldComponent.Instance.revenge;
+            list[list.Count - 1].lw_tribute = true; // Schedule appended it
             return true;
         }
 

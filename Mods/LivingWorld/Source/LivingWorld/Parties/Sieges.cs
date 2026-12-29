@@ -372,7 +372,7 @@ namespace LivingWorld
             if (overdueNoticed.Contains(band.ID) || StateOf(band, now) != SiegeState.Overdue || !Relevant(town, band)) return;
             overdueNoticed.Add(band.ID);
             string text = "LW_Siege_OverdueNotice".Translate(band.Faction.Name.Named("FACTION"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), CampPlace(band).Named("PLACE"),
-                StatePhrase(band, now).Named("STATE")).Resolve();
+                StatePhrase(band, now).StripTags().Named("STATE")).Resolve();
             LastNoticeText = text;
             StatOverdueNotices++;
             MessageLines.Send(text, new LookTargets(band), MessageTypeDefOf.ThreatSmall);
@@ -450,7 +450,7 @@ namespace LivingWorld
                 if (band == null || band.Destination is not Settlement town || band.Faction == null) continue;
                 int strength = Mathf.RoundToInt(band.strength);
                 TaggedString desc = "LW_Siege_GizmoDesc".Translate(band.Faction.Name.Named("FACTION"), strength.Named("STRENGTH"), town.Label.Named("TOWN"), CampPlace(band).Named("PLACE"),
-                    StatePhrase(band, Find.TickManager.TicksGame).Named("STATE"), DefenderName(town).Named("DEFENDER"), Mathf.RoundToInt(BrokenLine(band.strength)).Named("LINE"));
+                    StatePhrase(band, Find.TickManager.TicksGame).StripTags().Named("STATE"), DefenderName(town).Named("DEFENDER"), Mathf.RoundToInt(BrokenLine(band.strength)).Named("LINE"));
                 if (CreditUsedUp(band, town)) desc += "\n\n" + "LW_Siege_GizmoNoCredit".Translate(DefenderName(town).Named("DEFENDER"));
                 WorldParty b = band;
                 var cmd = new Command_Action
@@ -733,7 +733,7 @@ namespace LivingWorld
         public static string InspectLine(WorldParty band)
         {
             if (band == null || !band.Besieging) return null;
-            return "LW_Siege_Inspect".Translate(band.Destination is Settlement town ? town.Label : "?", StatePhrase(band, Find.TickManager.TicksGame)).Resolve();
+            return "LW_Siege_Inspect".Translate(band.Destination is Settlement town ? town.Label : "?", StatePhrase(band, Find.TickManager.TicksGame).StripTags()).Resolve();
         }
 
         private const int TownLineMax = 3;
@@ -756,7 +756,7 @@ namespace LivingWorld
                     continue;
                 }
                 if (shown++ > 0) sb.Append('\n');
-                sb.Append("LW_Siege_TownLine".Translate(band.Faction?.Name ?? "?", Mathf.RoundToInt(band.strength), CampPlace(band), StatePhrase(band, now)).Resolve());
+                sb.Append("LW_Siege_TownLine".Translate(band.Faction?.Name ?? "?", Mathf.RoundToInt(band.strength), CampPlace(band), StatePhrase(band, now).StripTags()).Resolve());
             }
             if (shown == 0) return null;
             if (more > 0) sb.Append('\n').Append("LW_Region_MattersMore".Translate(more).Resolve());
@@ -812,7 +812,7 @@ namespace LivingWorld
         /// <summary>The camp's own deadline still rules: sieges are on and its town is still held by the owner it was set against (else <see cref="Step"/> storms or ends it next step).</summary>
         private static bool OnOwnClock(WorldParty band) => Active && !(band.Destination is Settlement town && OwnerChanged(band, town));
 
-        /// <summary>The state in words, without the place (null for a band that is neither marching nor camped on a town).</summary>
+        /// <summary>The state in words, without the place (null for a band that is neither marching nor camped on a town). Its periods are coloured: a text that takes it up strips the tags, or it colours them again.</summary>
         public static string StatePhrase(WorldParty band, int now)
         {
             SiegeState state = StateOf(band, now);
@@ -857,7 +857,12 @@ namespace LivingWorld
             if (band == null || band.Destination is not Settlement town) return "?";
             if (band.Tile == town.Tile) return "LW_Siege_CampOnTown".Translate(town.Label.Named("TOWN")).Resolve();
             if (!band.Tile.Valid || band.Tile.Layer != town.Tile.Layer) return town.Label;
-            string dir = Find.WorldGrid.GetDirection8WayFromTo(town.Tile, band.Tile) switch
+            return "LW_Siege_CampPlace".Translate(DirectionWord(town.Tile, band.Tile).Named("DIR"), town.Label.Named("TOWN")).Resolve();
+        }
+
+        /// <summary>The compass word for the way from one tile to another of the same layer.</summary>
+        internal static string DirectionWord(PlanetTile from, PlanetTile to) =>
+            Find.WorldGrid.GetDirection8WayFromTo(from, to) switch
             {
                 Direction8Way.North => "LW_Dir_North".Translate().Resolve(),
                 Direction8Way.NorthEast => "LW_Dir_NorthEast".Translate().Resolve(),
@@ -868,8 +873,6 @@ namespace LivingWorld
                 Direction8Way.West => "LW_Dir_West".Translate().Resolve(),
                 _ => "LW_Dir_NorthWest".Translate().Resolve(),
             };
-            return "LW_Siege_CampPlace".Translate(dir.Named("DIR"), town.Label.Named("TOWN")).Resolve();
-        }
 
         // ---- Lifecycle -------------------------------------------------------------------------------------------
 

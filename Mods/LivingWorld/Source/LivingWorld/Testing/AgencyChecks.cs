@@ -86,6 +86,7 @@ namespace LivingWorld.Testing
             Run("off contract and unavailable states", () => States(home));
             Run("candidates", () => Candidates(comp, home));
             Run("representatives", Representatives);
+            Run("trade bans", TradeBans);
             Run("estimate", Estimate);
             Run("rows", () => Rows(home));
             Run("filters", () => Filters(home));
@@ -140,7 +141,7 @@ namespace LivingWorld.Testing
             internal Caravan Caravan { get; }
             internal ThingOwner<Thing> Stock { get; }
             internal ThingOwner<Thing> Inventory => Carrier.inventory.innerContainer;
-            private ThingDef SellDef { get; }
+            internal ThingDef SellDef { get; }
             internal ThingDef BuyDef { get; }
 
             private static IEnumerable<ThingDef> TradeGoods(TraderKindDef kind) => Goods.Select(DefDatabase<ThingDef>.GetNamedSilentFail)
@@ -581,6 +582,37 @@ namespace LivingWorld.Testing
 
         private static StockGenerator Buys(ThingDef d) => new StockGenerator_BuySingleDef { thingDef = d };
 
+        private static void TradeBans()
+        {
+            CommodityDef drugs = LWDefOf.LW_Drugs;
+            var reps = TradePlanner.RepsOf(drugs);
+            ThingDef beer = DefDatabase<ThingDef>.GetNamed("Beer"), flake = ThingDefOf.Flake;
+            var town = new CompSettlementLife { hookedTold = DrugStage.Epidemic };
+            var settings = LivingWorldMod.Stored;
+            var saved = (settings.simulateEconomy, settings.drugEpidemics, settings.silentTowns);
+            reps.Insert(0, flake); // as if an add-on listed it before beer
+            try
+            {
+                (settings.simulateEconomy, settings.drugEpidemics, settings.silentTowns) = (true, true, true);
+                var seller = Kind(Sells(flake), Sells(beer));
+                var buyer = Kind(Buys(flake), Buys(beer));
+                Expect(!TradePlanner.BuysAny(Kind(Buys(flake)), drugs, town) && TradePlanner.BuysAny(buyer, drugs, town),
+                    "the ban should exclude flake but leave beer");
+                Expect(TradePlanner.RouteRep(seller, buyer, drugs, buyAt: town) == beer
+                    && TradePlanner.RouteRep(seller, buyer, drugs, sellAt: town) == beer, "a route ignored a ban at one end");
+                settings.drugEpidemics = false;
+                Expect(TradePlanner.RouteRep(seller, buyer, drugs, town) == flake, "a disabled epidemic still blocked trade");
+                (town.sickKind, town.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+                Expect(!TradePlanner.SellsAny(seller, drugs, town) && TradePlanner.RouteRep(seller, buyer, drugs, town) == null,
+                    "a shut gate still offered drugs");
+            }
+            finally
+            {
+                reps.RemoveAt(0);
+                (settings.simulateEconomy, settings.drugEpidemics, settings.silentTowns) = saved;
+            }
+        }
+
         private static void Representatives()
         {
             ThingDef gold = ThingDefOf.Gold, herbal = ThingDefOf.MedicineHerbal, industrial = ThingDefOf.MedicineIndustrial;
@@ -762,7 +794,7 @@ namespace LivingWorld.Testing
                     if (Commodities.Of(kv.Key) == r.good)
                     {
                         any = true;
-                        sum += kv.Value;
+                        if (!DrugTrade.Banned(r.town, kv.Key)) sum += kv.Value;
                     }
                 Expect(r.have == (any ? sum : -1), $"{r.good.defName}: have {r.have}, counted {sum}");
             }
@@ -958,6 +990,9 @@ namespace LivingWorld.Testing
             }
         }
 
+        private static ThingDef SellExample(SellRow row) => TradePlanner.RepsOf(row.good).First(item =>
+            TradePlanner.WillBuy(row.town.Settlement.TraderKind, item) && !DrugTrade.Banned(row.town, item));
+
         private static string Plain(string text) => text == null ? null : ColoredText.StripTags(text).ToLowerInvariant();
 
         internal static string AuditMarketTip()
@@ -987,11 +1022,11 @@ namespace LivingWorld.Testing
                 {
                     if (row.note.NullOrEmpty() || !titled.Contains(row.town) || TradePlanner.RepsOf(row.good).Count == 0) continue;
                     titledRows++;
+                    var rep = SellExample(row);
                     foreach (var town in markets)
                     {
-                        if (!TradePlanner.BetterMarket(town, row.good, out var best) || best.town != row.town) continue;
+                        if (!TradePlanner.BetterMarket(town, row.good, out var best, rep) || best.town != row.town) continue;
                         better++;
-                        var rep = TradePlanner.RepsOf(row.good)[0];
                         string tip = lastTip = SellTooltip(town, rep, negotiator);
                         if (tip == null || !Plain(tip).Contains(Plain(best.town.Settlement.Label))
                             || !Plain(tip).Contains(Plain("LW_Routes_NeedsTitle".Translate().Resolve()))) continue;
@@ -1118,7 +1153,7 @@ namespace LivingWorld.Testing
                 Expect(!TradePlanner.BetterMarket(o, good, out _), "a better market was named with a margin of 100");
                 t.marketBetterMargin = margin;
                 // The tooltip: the live patch, through a trade session, with no fame and no fair at this market.
-                ThingDef rep = TradePlanner.RepsOf(good)[0];
+                ThingDef rep = SellExample(back);
                 bool branch = Mathf.Abs(MarketTrade.PlayerFactorAt(o, good, playerBuys: false) - 1f) < 0.01f;
                 string line = "LW_Market_Better".Translate(back.town.Settlement.Label.Named("TOWN"), back.factor.ToString("F2").Named("FACTOR"), good.label.Named("GOOD"),
                     back.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("ETA"), (back.note ?? "").Named("NOTE"),
@@ -1128,7 +1163,7 @@ namespace LivingWorld.Testing
                 Log.Message($"[LivingWorld:test] planner: better market: {o.Settlement.Label} sells {good.defName}, {back.town.Settlement.Label} pays x{back.factor:F2}; the scarcity there was {(branch ? "" : "not ")}within 0.01 of 1 (the early-return branch {(branch ? "hit" : "not hit")})");
                 // The same with a scarcity of exactly 1 (the market lines are not there: the early return of the patch).
                 t.minPriceFactor = t.maxPriceFactor = 1f;
-                bool flat = TradePlanner.BetterMarket(o, good, out SellRow flatRow);
+                bool flat = TradePlanner.BetterMarket(o, good, out SellRow flatRow, rep);
                 if (flat)
                 {
                     string flatLine = "LW_Market_Better".Translate(flatRow.town.Settlement.Label.Named("TOWN"), flatRow.factor.ToString("F2").Named("FACTOR"), good.label.Named("GOOD"),

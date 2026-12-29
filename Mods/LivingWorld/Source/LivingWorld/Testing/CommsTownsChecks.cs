@@ -484,7 +484,9 @@ internal static class CommsTownsChecks
         private readonly Harmony hook = new("urekd.livingworld.test.towns.gui");
         private readonly Dialog_Diplomacy desk;
         private readonly Rect body;
-        private Vector2 origin;
+        private static readonly MethodInfo LinkMethod = AccessTools.Method(typeof(TownLink), nameof(TownLink.Over));
+        private Vector2 origin, pointer;
+        private Rect view;
         private int images;
 
         internal TownsGui(Dialog_Diplomacy desk)
@@ -495,12 +497,20 @@ internal static class CommsTownsChecks
             hook.Patch(LabelMethod, postfix: new HarmonyMethod(typeof(TownsGui), nameof(Label)));
             hook.Patch(ImageMethod, postfix: new HarmonyMethod(typeof(TownsGui), nameof(Image)));
             hook.Patch(ScrollMethod, prefix: new HarmonyMethod(typeof(TownsGui), nameof(Scroll)));
+            hook.Patch(LinkMethod, prefix: new HarmonyMethod(typeof(TownsGui), nameof(Link)));
         }
 
         private static bool Painting => observing != null && Event.current?.type == EventType.Repaint;
         private static void Button(Rect rect, string label, bool active) { if (Painting) observing.Buttons[label] = (rect, active); }
         private static void Label(string label) { if (Painting) observing.Labels.Add(label); }
-        private static void Scroll(Rect outRect) { if (Painting) observing.origin = outRect.position; }
+        private static void Scroll(Rect outRect)
+        {
+            if (observing != null) observing.view = outRect;
+            if (Painting) observing.origin = outRect.position;
+        }
+
+        /// <summary>The game clips clicks to the scrolled area; without a screen a row far down the list would take the click on the button below it.</summary>
+        private static bool Link() => observing == null || Event.current?.type == EventType.Repaint || observing.view.Contains(observing.pointer);
 
         private static void Image(Rect butRect)
         {
@@ -542,6 +552,7 @@ internal static class CommsTownsChecks
             var stack = Find.WindowStack;
             var saved = (Event.current, stack.currentlyDrawnWindow, desk.windowRect);
             observing = this;
+            pointer = point;
             try
             {
                 Event.current = new Event { type = type, mousePosition = point, button = 0 };
@@ -562,6 +573,7 @@ internal static class CommsTownsChecks
             hook.Unpatch(LabelMethod, HarmonyPatchType.Postfix, hook.Id);
             hook.Unpatch(ImageMethod, HarmonyPatchType.Postfix, hook.Id);
             hook.Unpatch(ScrollMethod, HarmonyPatchType.Prefix, hook.Id);
+            hook.Unpatch(LinkMethod, HarmonyPatchType.Prefix, hook.Id);
         }
     }
 }

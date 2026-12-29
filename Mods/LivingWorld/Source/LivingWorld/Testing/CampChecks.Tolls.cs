@@ -155,10 +155,24 @@ namespace LivingWorld.Testing
             WorldParty camp = Camp(x, x.cross, 100f);
             Caravan car = Travellers(x, edge, 1, silver: 1000);
             Expect("c14", !Asked(camp) && Question() == null, "a caravan at rest beside the camp was asked");
+            // The attack command speaks of loot only where there is some.
+            float held = camp.silver;
+            foreach (float purse in new[] { held, held + 100f })
+            {
+                camp.silver = purse;
+                Command attack = Camps.AttackGizmos(car).OfType<Command>().FirstOrDefault();
+                Expect("c14", attack != null && attack.defaultDesc.Contains(Camps.LootLine(true)) == Camps.PlanLoot(camp).Any, $"the attack command of a camp with {purse} silver reads: {attack?.defaultDesc}");
+            }
+            camp.silver = held;
             WalkIn("c14", x, car);
             Neighbourhood.TestSettledIn = false;
             if (Neighbourhood.InFirstDays(Find.TickManager.TicksGame))
+            {
                 Expect("c14", !Asked(camp) && !Tolls.Asks(camp), "a camp asked during the quiet days");
+                string later = TollWarnings.Line(camp);
+                Expect("c14", later == "LW_Toll_Later".Translate(CountLabel.Days(Mathf.CeilToInt(Neighbourhood.FirstDays - (float)Find.TickManager.TicksGame / GenDate.TicksPerDay)).Named("DAYS")).Resolve(), $"in the quiet days the camp's line reads '{later}'");
+                Expect("c14", !NestedTags.In(later), "a colour inside the same colour: " + later);
+            }
             Neighbourhood.TestSettledIn = true;
             Expect("c14", Asked(camp), "a caravan about to step into the camp was not asked");
             if (Question() == null) return;
@@ -388,6 +402,8 @@ namespace LivingWorld.Testing
             Expect("c14", Asked(camp), "a caravan with one of two people in a mental break was let pass as too strong");
             CloseQuestions();
             Expect("c14", other.mindState.mentalStateHandler.TryStartMentalState(MentalStateDefOf.Wander_Sad, forced: true, forceWake: true) && car.AllOwnersHaveMentalBreak && !Asked(camp), "a caravan that cannot go on for mental breaks was asked");
+            Expect("c14", Camps.CannotAttack(car, camp) == "LW_Camp_NoFighters".Translate().Resolve()
+                && !Camps.StartAttack(car, camp), "a caravan in mental breaks could attack the camp");
             one.MentalState?.RecoverFromState();
             other.MentalState?.RecoverFromState();
             Expect("c14", !Asked(camp) && Tolls.StatLetBy == letBy + 1, $"two people in their right mind again: let by {letBy} -> {Tolls.StatLetBy}, expected one more");

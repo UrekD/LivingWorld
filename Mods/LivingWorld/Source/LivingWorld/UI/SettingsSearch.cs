@@ -28,6 +28,8 @@ namespace LivingWorld
             ("LW_Settings_ArmsTrade", "armsTrade", new[] { "weapons", "arms" }),
             ("LW_Settings_DrugEpidemics", "drugEpidemics", new[] { "flake", "addiction", "epidemic" }),
             ("LW_Settings_SilentTowns", "silentTowns", new[] { "plague", "sickness", "medicine" }),
+            ("LW_Settings_AnomalyTowns", "anomalyTowns", new[] { "anomaly", "meals", "outbreak", "walking dead" }),
+            ("LW_Settings_TownPatients", "townPatients", new[] { "hospital", "plague", "beds" }),
             ("LW_Settings_Sieges", "sieges", new[] { "camps", "storm", "marches" }),
             ("LW_Settings_BanditCampFrequency", "banditCampFrequency", new[] { "bandits", "pirates", "camps", "frequency" }),
             ("LW_Settings_ReclaimWars", "reclaimWars", new[] { "claims", "reclaim", "taken towns" }),
@@ -36,7 +38,7 @@ namespace LivingWorld
             // even on an exact label match; the tour compares the drawn controls against these keys.
             ("LW_Settings_Frontier", "frontierExpeditions", new[] { "expeditions", "scouts", "exploration" }),
             ("LW_Settings_FactionsLearn", "factionsLearn", new[] { "knowledge", "ages", "tech", "learn" }),
-            ("LW_Settings_Parties", "worldParties", new[] { "world map", "travel", "visible" }),
+            ("LW_Settings_Parties", "worldParties", new[] { "world map", "travel", "visible", "neighbours", "neighbors", "visitors" }),
             ("LW_Settings_WarBands", "raidsAsWarBands", new[] { "raids", "storyteller" }),
             ("LW_Settings_AidFromTowns", "aidFromTowns", new[] { "aid", "reinforcements", "military aid" }),
             ("LW_Settings_RequestedCaravansWalk", "requestedCaravansWalk", new[] { "requested traders", "walk" }),
@@ -55,6 +57,7 @@ namespace LivingWorld
             ("LW_Settings_Bounties", "bounties", new[] { "warlords", "price", "kill" }),
             ("LW_Settings_WarDead", "warDead", new[] { "bodies", "death", "return home" }),
             ("LW_Settings_Faiths", "faiths", new[] { "ideology", "religion", "beliefs" }),
+            ("LW_Settings_FaithSpread", "faithSpread", new[] { "ideology", "religion", "convert", "preacher" }),
             ("LW_Settings_Xenotypes", "xenotypes", new[] { "biotech", "genes", "peoples", "pollution", "waste" }),
             ("LW_Settings_NpcVisitors", "npcVisitors", new[] { "visitors", "pilgrims", "travellers" }),
             ("LW_Settings_HistoryBeforeLanding", "historyBeforeLanding", new[] { "history", "landing", "generate", "choosing" }),
@@ -90,8 +93,8 @@ namespace LivingWorld
 
         /// <summary>The settings fields the gates and the stored choices read, exactly.</summary>
         private readonly record struct GateState(bool Economy, bool Diplomacy, bool Warfare, bool Parties, bool Roads,
-            bool Figures, LetterPolicy Letters, bool Faiths, bool Xenotypes, bool HireBands,
-            bool RoadContracts, bool QuestsReadWorld, bool DrugEpidemics, bool SilentTowns, bool PurchaseOrders, bool Bounties, bool WarDead, bool Abroad,
+            bool Figures, LetterPolicy Letters, bool Faiths, bool FaithSpread, bool Xenotypes, bool HireBands,
+            bool RoadContracts, bool QuestsReadWorld, bool DrugEpidemics, bool SilentTowns, bool AnomalyTowns, bool TownPatients, bool PurchaseOrders, bool Bounties, bool WarDead, bool Abroad,
             bool NpcVisitors, bool RaidsAsWarBands, bool RequestedCaravansWalk, bool Ideology, bool Biotech, bool Classic);
 
         /// <summary>One match pass: the rows of the index with their live labels resolved once, the keys matching the
@@ -153,8 +156,8 @@ namespace LivingWorld
 
         private static GateState GateNow(LivingWorldSettings s, bool ideology, bool biotech, bool classic) =>
             new(s.simulateEconomy, s.simulateDiplomacy, s.simulateWarfare, s.worldParties, s.roads, s.figures,
-                s.letterPolicy, s.faiths, s.xenotypes, s.hireWarBands, s.roadContracts,
-                s.questsReadWorld, s.drugEpidemics, s.silentTowns, s.purchaseOrders, s.bounties, s.warDead, s.abroad, s.npcVisitors,
+                s.letterPolicy, s.faiths, s.faithSpread, s.xenotypes, s.hireWarBands, s.roadContracts,
+                s.questsReadWorld, s.drugEpidemics, s.silentTowns, s.anomalyTowns, s.townPatients, s.purchaseOrders, s.bounties, s.warDead, s.abroad, s.npcVisitors,
                 s.raidsAsWarBands, s.requestedCaravansWalk, ideology, biotech, classic);
 
         private static List<Row> Index()
@@ -163,9 +166,11 @@ namespace LivingWorld
             var rows = new List<Row>(Inventory.Length);
             foreach (var (key, binding, aliases) in Inventory)
             {
+                if (key == "LW_Settings_AnomalyTowns" && !ModsConfig.AnomalyActive) continue;
+                if (key == "LW_Settings_TownPatients" && !TownPatients.Active) continue;
                 string label = key.Translate().Resolve();
                 // The DLC rows carry the same "needs" suffix the window's grey row shows.
-                if (key == "LW_Settings_Faiths" && !ModsConfig.IdeologyActive) label += Suffix("Ideology");
+                if (key is "LW_Settings_Faiths" or "LW_Settings_FaithSpread" && !ModsConfig.IdeologyActive) label += Suffix("Ideology");
                 if (key == "LW_Settings_Xenotypes" && !ModsConfig.BiotechActive) label += Suffix("Biotech");
                 rows.Add(new Row(key, binding, label, aliases, LiveLabel(key)));
             }
@@ -300,6 +305,7 @@ namespace LivingWorld
         internal static int Gate(string key, LivingWorldSettings s, bool ideology, bool biotech, bool classic) => key switch
         {
             "LW_Settings_Faiths" => !ideology || classic ? GateDlc : GateNone,
+            "LW_Settings_FaithSpread" => !ideology || classic ? GateDlc : s.faiths ? GateNone : GatePrerequisite,
             "LW_Settings_Xenotypes" => biotech ? GateNone : GateDlc,
             "LW_Settings_HireBands" => s.simulateDiplomacy && s.worldParties && s.simulateWarfare ? GateNone : GatePrerequisite,
             "LW_Settings_RoadContracts" => s.roads && s.simulateEconomy ? GateNone : GatePrerequisite,
@@ -308,6 +314,7 @@ namespace LivingWorld
             "LW_Settings_QuestsReadWorld" => s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_DrugEpidemics" => s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_SilentTowns" => s.simulateEconomy ? GateNone : GatePrerequisite,
+            "LW_Settings_AnomalyTowns" or "LW_Settings_TownPatients" => s.simulateEconomy && s.silentTowns ? GateNone : GatePrerequisite,
             "LW_Settings_PurchaseOrders" => s.figures && s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_Bounties" => s.figures ? GateNone : GatePrerequisite,
             "LW_Settings_WarDead" => s.figures ? GateNone : GatePrerequisite,
@@ -327,7 +334,10 @@ namespace LivingWorld
             if (Gate(key, s, ideology, biotech, classic) == GateNone) return null;
             switch (key)
             {
+                case "LW_Settings_FaithSpread" when ideology && !classic:
+                    return Needs("LW_Settings_Faiths");
                 case "LW_Settings_Faiths":
+                case "LW_Settings_FaithSpread":
                     return !ideology ? "LW_Settings_NeedsDlc".Translate("Ideology").Resolve() : "LW_Settings_NeedsNonClassic".Translate().Resolve();
                 case "LW_Settings_Xenotypes":
                     return "LW_Settings_NeedsDlc".Translate("Biotech").Resolve();
@@ -339,6 +349,9 @@ namespace LivingWorld
                 case "LW_Settings_DrugEpidemics":
                 case "LW_Settings_SilentTowns":
                     return Needs("LW_Settings_Economy");
+                case "LW_Settings_AnomalyTowns":
+                case "LW_Settings_TownPatients":
+                    return Needs("LW_Settings_Economy", "LW_Settings_SilentTowns");
                 case "LW_Settings_PurchaseOrders":
                     return Needs("LW_Settings_Figures", "LW_Settings_Economy");
                 case "LW_Settings_Bounties":
@@ -432,12 +445,15 @@ namespace LivingWorld
             bool? stored = key switch
             {
                 "LW_Settings_Faiths" => s.faiths,
+                "LW_Settings_FaithSpread" => s.faithSpread,
                 "LW_Settings_Xenotypes" => s.xenotypes,
                 "LW_Settings_HireBands" => s.hireWarBands,
                 "LW_Settings_RoadContracts" => s.roadContracts,
                 "LW_Settings_QuestsReadWorld" => s.questsReadWorld,
                 "LW_Settings_DrugEpidemics" => s.drugEpidemics,
                 "LW_Settings_SilentTowns" => s.silentTowns,
+                "LW_Settings_AnomalyTowns" => s.anomalyTowns,
+                "LW_Settings_TownPatients" => s.townPatients,
                 "LW_Settings_PurchaseOrders" => s.purchaseOrders,
                 "LW_Settings_Bounties" => s.bounties,
                 "LW_Settings_WarDead" => s.warDead,

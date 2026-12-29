@@ -661,9 +661,9 @@ namespace LivingWorld.Testing
                     StageContract(st, 14, RoadContractPhase.Open, mid.builderId, mid.otherId, new List<long> { shared });
                     string working = CategoryText("LW_Traces_RoadCrew_Work");
                     string before = UpkeepRow(c, a0, a1);
-                    List<string> rowsBefore = SelectTileRows(c, a0, out _);
+                    List<string> rowsBefore = SelectTileRows(c, a0, out TraceSelection selection);
                     ChkU(bad, "RI4", before != null && rowsBefore != null
-                        && rowsBefore.Any(r => r.Contains(dirt.LabelCap.ToString()) && r.Contains(a1.ToString())),
+                        && rowsBefore.Any(r => r.StartsWith(WITab_LocalTraces.RoadLinkRow(selection, a1, dirt, ""), StringComparison.Ordinal)),
                         "the mid-job stretch rendered no link row before the reload");
                     ChkU(bad, "RI4", before != null && before.Contains(working),
                         $"the stone order over the dirt link does not read as crew working before the reload (row: {before ?? "null"})");
@@ -839,8 +839,8 @@ namespace LivingWorld.Testing
                     "the hidden-reverse fault did not fire (the link is not one-way dirt/null)");
                 ChkU(bad, "RI6", WITab_LocalTraces.ReadUpkeep(c, t[0], t[1]) == null && WITab_LocalTraces.ReadUpkeep(c, t[1], t[0]) == null,
                     "a one-way link yielded upkeep facts");
-                List<string> rows = SelectTileRows(c, t[0], out _);
-                ChkU(bad, "RI6", rows == null || !rows.Any(r => r.Contains(t[1].ToString())),
+                List<string> rows = SelectTileRows(c, t[0], out TraceSelection selection);
+                ChkU(bad, "RI6", rows == null || !rows.Any(r => r.StartsWith(WITab_LocalTraces.RoadLinkRow(selection, t[1], dirt, ""), StringComparison.Ordinal)),
                     "a one-way link still rendered a row for its stretch");
                 Roads.RestoreLink(t[0], t[1], null);
                 // Disagreeing sides: the same pair reads as two different defs.

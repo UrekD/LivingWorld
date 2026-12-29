@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- People carry the colony's ideoligion home. {FAITH} is its name, {TOWN} the town, {FACTION} its people, {GOODWILL} "+2" or "-4". -->
+  <!-- The first record of a game: {NAME} is the person. -->
+  <LW_Preach_First>{NAME} is home in {TOWN} and speaks for {FAITH}. The Town tab there shows how it goes.</LW_Preach_First>
+  <LW_Preach_Rooted>{FAITH} has taken root in {TOWN} ({FACTION}). A tenth of its people now follow your ideoligion.</LW_Preach_Rooted>
+  <!-- {MARK} is the share at which the rulers forbid the faith. -->
+  <LW_Preach_BanMark>Its rulers will forbid it at {MARK}.</LW_Preach_BanMark>
+  <!-- The same for a faith the colony has given up since. -->
+  <LW_Preach_RootedFormer>{FAITH} has taken root in {TOWN} ({FACTION}). A tenth of its people now follow it.</LW_Preach_RootedFormer>
+  <LW_Preach_Largest>{FAITH} is now the largest faith in {TOWN} ({FACTION}).</LW_Preach_Largest>
+  <LW_Preach_Glad>{NAME} brought {FAITH} home to {TOWN}. The rulers of {FACTION} share it and are glad. Goodwill: {GOODWILL}.</LW_Preach_Glad>
+  <!-- {NAMES} is "Hal", "Hal and Ree" or LW_Preach_More. -->
+  <LW_Preach_Forbidden>{FACTION} forbids {FAITH} in {TOWN} for a year. No more preaching from {NAMES}.</LW_Preach_Forbidden>
+  <LW_Preach_Goodwill>Goodwill: {GOODWILL}.</LW_Preach_Goodwill>
+  <LW_Preach_More>{NAMES} and {COUNT} more</LW_Preach_More>
+  <!-- The town's tab, one after the other. {SHARE} is "8.5%", {TIME} "42 days". TabPast names those who are done, TabActive those who preach, TabWaiting those who came home during a ban. -->
+  <LW_Preach_Tab>Your ideoligion, {FAITH}: {SHARE}.</LW_Preach_Tab>
+  <LW_Preach_TabFormer>{FAITH}, which your colony followed before: {SHARE}.</LW_Preach_TabFormer>
+  <LW_Preach_TabPast>Brought by {NAMES}.</LW_Preach_TabPast>
+  <LW_Preach_TabActive>Winning people over now: {NAMES}.</LW_Preach_TabActive>
+  <LW_Preach_TabBan>The rulers forbid it for another {TIME}.</LW_Preach_TabBan>
+  <LW_Preach_TabWaiting>Waiting for the ban to end: {NAMES}.</LW_Preach_TabWaiting>
+</LanguageData>

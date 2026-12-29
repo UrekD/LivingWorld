@@ -251,7 +251,8 @@ namespace LivingWorld
                 Cancel(r, problem);
                 return;
             }
-            if (Comp.lw_mournings.Any(x => x.state is MourningState.Outbound or MourningState.AtGrave)
+            if (Sickness.Shut(home.GetComponent<CompSettlementLife>())
+                || Comp.lw_mournings.Any(x => x.state is MourningState.Outbound or MourningState.AtGrave)
                 || !PartyBudget.CanLaunchPeaceful(LWPartyDefOf.LW_KinCollection)) return;
             try
             {

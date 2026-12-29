@@ -168,6 +168,17 @@ namespace LivingWorld.Testing
                     Commissions.DailyCheck(comp);
                     Expect(scope.Seen.Count == 0 && m.commissionDef != null, $"M3: before the lapse the daily check said {Describe(scope.Seen)} (order {(m.commissionDef == null ? "ended" : "open")})");
                 }
+                // Behind shut gates nobody is sent for the goods, and no neighbours come from there.
+                CompSettlementLife life = home.GetComponent<CompSettlementLife>();
+                (life.sickKind, life.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+                try
+                {
+                    m.commissionSummoned = FactionState.Never;
+                    Commissions.DailyCheck(comp);
+                    Expect(m.commissionSummoned == FactionState.Never && m.commissionDef != null, "M3: a merchant was sent from a town with shut gates");
+                    Expect(!Neighbours.Eligible(life, map), "M3: neighbours may come from a town with shut gates");
+                }
+                finally { Sickness.Clear(life); }
                 // Preparing the save for removal (on this merchant alone: the run's other open order stays) is silent.
                 using (var scope = new MessageScope())
                 {
@@ -308,8 +319,8 @@ namespace LivingWorld.Testing
                 ChoiceLetter_Commission delivery = Letters(m, delivery: true).FirstOrDefault();
                 if (delivery == null) return MessageSkip("M8", "no delivery letter was made");
                 string deliveryText = delivery.Text.Resolve();
-                Expect(deliveryText.Contains("forbidden ones too"), "M8: the merchant takes forbidden goods without warning");
-                Expect(deliveryText.Contains("Order: ") && deliveryText.Contains("\nPays") && deliveryText.Contains("\nDue")
+                Expect(deliveryText.Contains("cheapest") && deliveryText.Contains("forbidden"), "M8: the delivery does not explain which goods are taken");
+                Expect(deliveryText.Contains("Order: ") && deliveryText.Contains("\nPayment") && deliveryText.Contains("\nDue")
                     && deliveryText.Contains("\nFill") && deliveryText.Contains("\nIf not") && deliveryText.Contains($"send {m.name} away"),
                     "M8: the delivery letter must carry the five terms lines and what sending the merchant away costs");
                 OrderView handover = OrderView.From(m, Find.TickManager.TicksGame);

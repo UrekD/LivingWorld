@@ -189,6 +189,14 @@ namespace LivingWorld.Testing
             shares = new List<float> { 0.01f, 0.01f };
             TownMix.Normalize(keys, shares, 0.03f, 3, null);
             Expect(bad, g, keys.Count == 1 && keys[0] == "A" && Near(shares[0], 1f, Eps), "Normalize of two tiny shares does not keep the first as the whole");
+            // A kept key takes no place from the others, wherever it stands, and gives none to a fourth.
+            foreach ((string kept, string expected) in new[] { ("E", "A,B,C,E"), ("B", "A,B,C,D"), ("A", "A,B,C,D"), ("Z", "A,B,C"), (null, "A,B,C") })
+            {
+                keys = new List<string> { "A", "B", "C", "D", "E" };
+                shares = new List<float> { 0.4f, 0.3f, 0.2f, 0.09f, 0.01f };
+                TownMix.Normalize(keys, shares, 0.03f, 3, null, kept);
+                Expect(bad, g, string.Join(",", keys) == expected && Near(shares.Sum(), 1f, Eps), $"Normalize that keeps {kept ?? "nothing"} left [{string.Join(",", keys)}], expected {expected}");
+            }
             keys = new List<string> { "A" };
             shares = new List<float> { 1f };
             TownMix.Normalize(keys, shares, 0.03f, 3, key => false);
@@ -1093,6 +1101,7 @@ namespace LivingWorld.Testing
                 CompSettlementLife s = kv.Value;
                 Ideo p = Faiths.OwnerFaith(s);
                 Ideo other = Find.IdeoManager.IdeosListForReading.FirstOrDefault(i => i != p && Faiths.Resolve(i.GetUniqueLoadID()) == i) ?? foreign;
+                Ideo ruler = s.Settlement.Faction.leader?.Ideo;
                 (List<string> keys, List<float> shares) = (s.faithKeys, s.faithShares);
                 try
                 {
@@ -1100,9 +1109,12 @@ namespace LivingWorld.Testing
                     {
                         s.faithKeys = new List<string> { p.GetUniqueLoadID(), other.GetUniqueLoadID() };
                         s.faithShares = new List<float> { own, 1f - own };
-                        float want = Mathf.Min(t.faithUnrest * Mathf.Clamp01((0.5f - own) / 0.5f) * DiversityIntolerance[kv.Key], t.faithUnrestMax);
+                        float rulers = own;
+                        if (ruler != null && ruler != p)
+                            rulers += TownMix.Get(s.faithKeys, s.faithShares, Faiths.KeyOf(ruler));
+                        float want = Mathf.Min(t.faithUnrest * Mathf.Clamp01((0.5f - rulers) / 0.5f) * DiversityIntolerance[kv.Key], t.faithUnrestMax);
                         float got = Faiths.UnrestTerm(s);
-                        Expect(bad, g, Near(got, want, 1e-6f), $"owner share {own:F1} under diversity level {kv.Key} ({p.name}): unrest term {got:F4}, expected {want:F4}");
+                        Expect(bad, g, Near(got, want, 1e-6f), $"owner share {own:F1}, rulers {rulers:F1} under diversity level {kv.Key} ({p.name}): unrest term {got:F4}, expected {want:F4}");
                         if (own >= 0.5f) Expect(bad, g, got == 0f, $"a town that is half its owner's faith has unrest term {got:F4}");
                     }
                     tested.Add(DiversityNames[kv.Key].Replace("IdeoDiversity_", ""));
@@ -1262,7 +1274,7 @@ namespace LivingWorld.Testing
             string line = Faiths.InspectLine(s);
             Faiths.Dominant(s, out Ideo d, out _);
             Expect(bad, g, line != null && line.Contains(d.name) && line.Contains("%"), $"the inspect line '{line}' does not name {d?.name} and its share");
-            Expect(bad, g, s.CompInspectStringExtra()?.Contains(d.name) == true, "the town's inspect text does not carry the faith line");
+            Expect(bad, g, s.InspectLines().Any(l => l.text.Contains(d.name)), "the town's inspect text does not carry the faith line");
             FactionState fs = c.ExistingStateFor(s.Settlement.Faction);
             string fl = fs == null ? null : Faiths.FactionLine(fs);
             Expect(bad, g, fs == null || (fl != null && fl.Contains(Faiths.OwnerFaith(s).name)), $"the faction line '{fl}' does not name the faction's faith");

@@ -11,11 +11,11 @@ namespace LivingWorld.Testing
 {
     /// <summary>
     /// Frontier census observer (specs/frontier-census-plan.md): measurement only, zero perturbation.
-    /// Arms on LIVINGWORLD_FRONTIER_CENSUS=1 (env-only; serves plans life and stress). The stubs draw no RNG,
+    /// Delegates live paired runs to FrontierYears. The older LIVINGWORLD_FRONTIER_CENSUS=1
+    /// dry run serves plans life and stress. Its stubs draw no RNG,
     /// launch no parties, write no save keys, allocate no gameplay IDs and mutate no simulation state: CanFound's
     /// diagnostic counters are saved and restored around every census pass, and the daily stub search reads the
-    /// territory snapshot only. With the variable unset Register() registers NOTHING, so no [LivingWorld:frontier]
-    /// line can appear in any plan's log.
+    /// territory snapshot only. Without a census request Register() registers nothing.
     /// </summary>
     internal static class FrontierCensus
     {
@@ -23,6 +23,11 @@ namespace LivingWorld.Testing
 
         public static void Register()
         {
+            if (FrontierYears.Requested)
+            {
+                FrontierYears.Register();
+                return;
+            }
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_FRONTIER_CENSUS") != "1") return;
             AutoTest.OnBegin.Add(AssertSetup);
             AutoTest.OnWorldReady.Add(WorldGenCensus);

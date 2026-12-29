@@ -77,6 +77,9 @@ namespace LivingWorld
             return lines = result;
         }
 
+        // From the event itself: the chronicle may have let its entry go since.
+        private static string DateOf(FocusEvent e) => ChronicleEntry.DateStringAt(e.ticksAbs, e.tile);
+
         private List<FocusLine> BuildLines(LivingWorldComponent comp, War w, WarFocus focus)
         {
             var result = new List<FocusLine>();
@@ -110,14 +113,14 @@ namespace LivingWorld
                         AddArmsChain(chain);
                         continue;
                     }
-                    string date = comp.chronicle?.Get(e.chronicleId) is { } entry ? entry.DateString : string.Empty;
+                    string date = DateOf(e);
                     Add("LW_WarFocus_Event".Translate(date, e.text).Resolve(), e.chronicleId);
                 }
                 // The colony's own siege-breaking deeds naming this cause: dated rows of their own, shown only while the
                 // cause names exactly one war, so they outlive a credit-ledger prune.
                 foreach (FocusEvent e in focus.ReliefDeeds)
                 {
-                    string date = comp.chronicle?.Get(e.chronicleId) is { } entry ? entry.DateString : string.Empty;
+                    string date = DateOf(e);
                     Add("LW_WarFocus_Event".Translate(date, e.text).Resolve(), e.chronicleId);
                 }
             }
@@ -132,14 +135,13 @@ namespace LivingWorld
             }
             // A change of hands the records date is labelled dated: the live owner below is printed only for the recorded
             // cause town and the towns the records date a change on; every other named town gets its date alone.
-            var dated = new Dictionary<int, (string place, int chronicleId)>();
+            var dated = new Dictionary<int, (string place, string date)>();
             foreach (FocusEvent e in focus.Timeline)
                 if (WarFocus.ChangesHands(e.defName) && e.worldObjectId >= 0)
-                    dated[e.worldObjectId] = (e.placeName.NullOrEmpty() ? "#" + e.worldObjectId : e.placeName, e.chronicleId);
+                    dated[e.worldObjectId] = (e.placeName.NullOrEmpty() ? "#" + e.worldObjectId : e.placeName, DateOf(e));
             foreach ((int townId, var known) in dated)
             {
-                string date = comp.chronicle?.Get(known.chronicleId) is { } entry ? entry.DateString : string.Empty;
-                Add("LW_WarFocus_DatedChange".Translate(known.place, date).Resolve());
+                Add("LW_WarFocus_DatedChange".Translate(known.place, known.date).Resolve());
             }
             // The claim and the owner are separate live facts about the recorded cause town, printed as separate lines.
             if (focus.CauseTownId >= 0 && WarFocus.FindLiveObject(focus.CauseTownId) is Settlement town)
@@ -208,7 +210,7 @@ namespace LivingWorld
             Widgets.DrawMenuSection(rect);
             float width = FocusWidth(rect.width);
             Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(rect.x + 6f, rect.y + 4f, width + 16f, 24f), "LW_WarFocus_Title".Translate(w.nameA, w.nameB));
+            Widgets.Label(new Rect(rect.x + 6f, rect.y + 4f, width + 16f, FocusHead - 4f), "LW_WarFocus_Title".Translate(w.nameA, w.nameB));
             Text.Font = GameFont.Small;
             float[] heights = LineHeights(focusLines, width);
             float contentTop = rect.y + FocusHead;

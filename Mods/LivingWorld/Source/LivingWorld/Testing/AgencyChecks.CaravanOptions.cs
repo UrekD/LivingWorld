@@ -124,11 +124,10 @@ namespace LivingWorld.Testing
             foreach (SellRow row in TradePlanner.Sell)
             {
                 if (!row.exact || row.ticks <= 0) continue;
-                rep = TradePlanner.RepsOf(row.good).FirstOrDefault();
-                if (rep == null) continue;
+                rep = SellExample(row);
                 foreach (CompSettlementLife town in TradePlanner.Towns(true))
                 {
-                    if (!TradePlanner.BetterMarket(town, row.good, out alternative) || !alternative.exact) continue;
+                    if (!TradePlanner.BetterMarket(town, row.good, out alternative, rep) || !alternative.exact) continue;
                     hint = MarketHint(alternative);
                     if (Plain(SellTooltip(town, rep, negotiator))?.Contains(hint) != true) continue;
                     origin = town;
@@ -163,7 +162,7 @@ namespace LivingWorld.Testing
             RouteRow faster = TradePlanner.Routes.FirstOrDefault(r => r.buyAt == route.buyAt && r.sellAt == route.sellAt && r.good == route.good);
             int expected = ExpectedRough(route.buyAt.Settlement.Tile, route.sellAt.Settlement.Tile, 2f);
             Expect(faster.good != null && faster.ticksOnward == expected && route.ticksOnward != expected, "CaravanOptions pinned onward row did not scale once");
-            Expect(TradePlanner.BetterMarket(origin, alternative.good, out SellRow refreshed) &&
+            Expect(TradePlanner.BetterMarket(origin, alternative.good, out SellRow refreshed, rep) &&
                 Plain(SellTooltip(origin, rep, negotiator))?.Contains(MarketHint(refreshed)) == true, "CaravanOptions refreshed tooltip lost a qualifying hint");
             PlanetTile target = alternative.town.Settlement.Tile;
             SellRow fastExact = TradePlanner.Sell.FirstOrDefault(r => r.town == alternative.town && r.good == alternative.good && r.exact);

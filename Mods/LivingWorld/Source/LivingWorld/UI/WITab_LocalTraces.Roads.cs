@@ -22,11 +22,16 @@ namespace LivingWorld
             foreach (var (neighbor, def) in links)
             {
                 RoadEdge edge = ledger.Edge(Roads.EdgeKey(selection.TileIndex, neighbor));
-                rows.Add("LW_Traces_RoadLink".Translate(def.LabelCap, neighbor, RoadSupport(ledger, edge, def)));
+                rows.Add(RoadLinkRow(selection, neighbor, def, RoadSupport(ledger, edge, def)));
                 string upkeep = RoadUpkeepLine(selection.Component, selection.TileIndex, neighbor); // upkeep facts of this stretch
                 if (upkeep != null) rows.Add(upkeep);
             }
         }
+
+        /// <summary>"Stone road to the north-east — maintained by Tarn": where the road leaves the selected tile, and who keeps it.</summary>
+        internal static string RoadLinkRow(TraceSelection selection, int neighbor, RoadDef def, string support) =>
+            "LW_Traces_RoadLinkToward".Translate(def.LabelCap,
+                Sieges.DirectionWord(new PlanetTile(selection.TileIndex, selection.Layer), new PlanetTile(neighbor, selection.Layer)), support);
 
         internal static IEnumerable<(int neighbor, RoadDef def)> VisibleRoadLinks(TraceSelection selection)
         {

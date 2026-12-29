@@ -603,7 +603,7 @@ namespace LivingWorld
             if (!TradeRequests.Active) return;
             try
             {
-                __state = (__instance.ActiveRequest, __instance.requestThingDef, Math.Min(__instance.requestCount, Handover.Count(caravan, __instance.requestThingDef)));
+                __state = (__instance.ActiveRequest, __instance.requestThingDef, Math.Min(__instance.requestCount, Handover.Count(caravan, __instance.requestThingDef, tradeRequest: true)));
             }
             catch (Exception e)
             {

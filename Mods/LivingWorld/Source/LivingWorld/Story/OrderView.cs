@@ -26,21 +26,21 @@ namespace LivingWorld
         public GlobalTargetInfo target;
         internal TradeMatterKey? tradeKey;
 
-        public static OrderView From(Figure f, int now) =>
-            FromFigure(f, now, f.commissionDef, f.commissionCount, f.commissionPrice, TermsKind.CommissionDelivery, f.commissionDue);
+        public static OrderView From(Figure f, int now, bool includeStock = true) =>
+            FromFigure(f, now, f.commissionDef, f.commissionCount, f.commissionPrice, TermsKind.CommissionDelivery, f.commissionDue, includeStock);
 
         public static OrderView From(Figure f, int now, ThingDef thing, int count, int price,
             TermsKind kind = TermsKind.CommissionOffer) =>
             FromFigure(f, now, thing, count, price, kind, now + Commissions.DueDays * GenDate.TicksPerDay);
 
-        private static OrderView FromFigure(Figure f, int now, ThingDef thing, int count, int price, TermsKind kind, int due)
+        private static OrderView FromFigure(Figure f, int now, ThingDef thing, int count, int price, TermsKind kind, int due, bool includeStock = true)
         {
             Settlement town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
             string home = town?.Label ?? f.homeName ?? "?";
             Faction owner = null;
             bool townHandover = false;
             if (kind is TermsKind.CommissionOffer or TermsKind.GoodsOffer)
-                townHandover = Commissions.TownHandoverOpen(f, out owner, out _);
+                townHandover = Commissions.TownHandoverOpen(f, thing, out owner, out _);
             var view = new OrderView
             {
                 direction = OrderDirection.Sell,
@@ -56,7 +56,7 @@ namespace LivingWorld
                 lapseTick = due + Commissions.DueDays * GenDate.TicksPerDay,
                 acceptanceTicks = GenDate.TicksPerDay
             };
-            Map map = Commissions.CollectionMap(f, thing, count);
+            Map map = includeStock ? Commissions.CollectionMap(f, thing, count) : null;
             if (map?.Parent is { } source)
             {
                 view.extraFact = Fact("LW_Order_OnHand", "EXTRA", Mathf.Min(Commissions.CountOn(map, thing, count), count).Named("COUNT"),
@@ -78,8 +78,8 @@ namespace LivingWorld
                     : "LW_Matter_Lapses".Translate(OpenMatters.Left(view.lapseTick - now)).Resolve();
             }
             view.dueTick = tick;
-            view.whenFact = timing.Named("WHEN");
-            view.howFact = RouteText(OpenMatters.RouteFor(f, town)).Named("HOW");
+            view.whenFact = timing.StripTags().Named("WHEN");
+            view.howFact = RouteText(OpenMatters.RouteFor(f, town, thing)).Named("HOW");
             view.urgent = Urgent(tick, now, now > view.lapseTick);
             view.target = Target(f.pawn, f.homeId);
             view.tradeKey = OpenMatters.TradeKey(town, Commodities.Of(thing));
@@ -150,7 +150,7 @@ namespace LivingWorld
                 homeFact = home.Named("HOME"),
                 factionFact = (town?.Faction?.Name ?? LivingWorldComponent.Instance?.FactionById(r.issuerFactionId)?.Name ?? "?").Named("FACTION"),
                 dateFact = date.Named("DATE"),
-                whenFact = OpenMatters.LeftLine(r.deadlineTicks, now).Named("WHEN"),
+                whenFact = OpenMatters.LeftLine(r.deadlineTicks, now).StripTags().Named("WHEN"),
                 howFact = pricing
                     ? Fact("LW_Order_AidHow", "HOW", AidRequests.FilledGoodwill.Named("GOODWILL"))
                     : "LW_Notices2_MattersAidPricesOff".Translate("LW_Settings_Markets".Translate()).Resolve().Named("HOW"),
@@ -308,7 +308,7 @@ namespace LivingWorld
             : Say("LW_Order_TermsCaravanUnavailable", home.Named("HOME"), (owner?.Name ?? "?").Named("FACTION"));
 
         private static NamedArgument Fact(string key, string tag, params NamedArgument[] args) =>
-            key.Translate(args).Resolve().Named(tag);
+            key.Translate(args).RawText.Named(tag); // Terms resolves the whole block: a fact resolved here too had its colours twice
 
         private static string Say(string key, params NamedArgument[] args) => key.Translate(args).Resolve();
 

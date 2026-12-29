@@ -47,6 +47,7 @@ namespace LivingWorld.Testing
                         Run("receipt choices", log => ExerciseDigest(log, home.Tile, local[0], otherTown));
                         Run("history", log => ExerciseHistory(log, local[0]));
                         Run("link bound", log => ExerciseLinkBound(log, local[0]));
+                        Run("intro", log => ExerciseIntro(log, home.Tile));
                     }
                     finally { restore(); }
                     return null;
@@ -448,6 +449,34 @@ namespace LivingWorld.Testing
                 return (loaded, settlement);
             }
             finally { File.Delete(file); }
+        }
+
+        /// <summary>The heading speaks of the radio only while the colony has a console with power.</summary>
+        private static void ExerciseIntro(ChronicleLog log, PlanetTile home)
+        {
+            const string Travellers = "Travellers bring news from across the world:",
+                Radio = "Travellers and radio chatter bring news from across the world:";
+            string Heading()
+            {
+                log.Record(LWChronicleDefOf.LW_SettlementCaptured, DigestFixtureMark + " heading", null, tile: home, involvesPlayer: true);
+                return ForceDigestLetter(log).Text.Resolve().Split('\n')[0].TrimEnd();
+            }
+            void Is(string expected, string when)
+            {
+                string heading = Heading();
+                ExpectDigest(heading == expected, $"{when} the heading was '{heading}'");
+            }
+            ExpectDigest(!Neighbourhood.HasRadio, "the test colony already has a radio");
+            Is(Travellers, "without a console");
+            using (var radio = new CommsHubChecks.RadioFixture())
+            {
+                radio.SetUp();
+                radio.Console.SetFaction(Faction.OfPlayer);
+                Is(Radio, "with a powered console");
+                radio.Console.GetComp<CompPowerTrader>().PowerOn = false;
+                Is(Travellers, "with a console without power");
+            }
+            Log.Message("[LivingWorld:test] notices digest: the heading names the radio only with a powered console");
         }
 
         private static void ExerciseDigest(ChronicleLog log, PlanetTile home, Settlement town, Settlement otherTown)

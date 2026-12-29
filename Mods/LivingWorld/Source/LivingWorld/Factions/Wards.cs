@@ -32,7 +32,13 @@ namespace LivingWorld
         /// <summary>As he was when he fell: the game clears both before it says that he died.</summary>
         [Unsaved] internal bool raging, held;
         internal int downingInjuryId = -1;
+        /// <summary>He broke out of the colony's prison or chains: nobody sent him home.</summary>
+        internal bool fled;
+        /// <summary>The faith he came with (<see cref="Faiths.KeyOf"/>), or has while he is only asked for; null in an older save.</summary>
+        internal string faith;
         [Unsaved] internal int warnedOutpost = -1;
+        /// <summary>The colony was told that no riders can come for now; cleared when some set out.</summary>
+        internal bool warnedRiders;
 
         /// <summary>He is on the road or with the colony, alive and its own while he stays, or of his own people again until the daily step sees it: his house counts him although he is not at home. What an expansion made of him it does not.</summary>
         internal bool Away => state != WardState.Offered && pawn is { Dead: false, Discarded: false, Destroyed: false }
@@ -55,6 +61,9 @@ namespace LivingWorld
             Scribe_Values.Look(ref untilTick, "until", -1);
             Scribe_Values.Look(ref called, "called");
             Scribe_Values.Look(ref downingInjuryId, "downingInjuryId", -1);
+            Scribe_Values.Look(ref fled, "lw_fled");
+            Scribe_Values.Look(ref faith, "lw_faith");
+            Scribe_Values.Look(ref warnedRiders, "warnedRiders");
         }
     }
 
@@ -130,7 +139,7 @@ namespace LivingWorld
             switch (w.state)
             {
                 case WardState.Offered:
-                    if (Now >= w.untilTick || !Stands(comp, w)) Withdraw(comp, w);
+                    if (Now >= w.untilTick || OfferHome(comp, w) == null) Withdraw(comp, w);
                     return;
                 case WardState.Coming:
                     if (party == null) End(comp, w);
@@ -185,16 +194,19 @@ namespace LivingWorld
         }
 
         /// <summary>The house rules a people at peace with the colony, from a town in reach, has its heir at home, and has not sent one here before.</summary>
-        internal static bool CanAsk(LivingWorldComponent comp, HouseRecord house)
+        internal static bool CanAsk(LivingWorldComponent comp, HouseRecord house) => HostHome(comp, house) != null;
+
+        private static Map HostHome(LivingWorldComponent comp, HouseRecord house)
         {
-            if (Neighbourhood.Home is not { Parent: Settlement } home || !house.Alive(comp) || !PartyBudget.CanMake(LWPartyDefOf.LW_HeirRiders)) return false;
+            if (!house.Alive(comp) || !PartyBudget.CanMake(LWPartyDefOf.LW_HeirRiders)) return null;
             Faction people = comp.FactionById(house.factionId);
             if (people.leader == null || people.def.permanentEnemy || !people.HasGoodwill || people.HostileTo(Faction.OfPlayer)
-                || comp.ExistingStateFor(people) is not { pendingNewHouse: false }) return false;
-            if (comp.lw_ties?.Exists(t => t.kind == HouseTieKind.Raised && t.houseId == house.id) == true) return false;
+                || comp.ExistingStateFor(people) is not { pendingNewHouse: false }) return null;
+            if (comp.lw_ties?.Exists(t => t.kind == HouseTieKind.Raised && t.houseId == house.id) == true) return null;
             if (!Houses.HeirAlive(comp, house) || house.HeirFigure(comp) is not { Available: true, pawn: { Downed: false } heir }
-                || heir == people.leader || !heir.DevelopmentalStage.Adult() || Invitations.QuestReserved(heir)) return false;
-            return SeatInReach(comp, house, home.Tile) is { } seat && Find.WorldGrid.ApproxDistanceInTiles(home.Tile, seat.Tile) <= MaxTiles;
+                || heir == people.leader || !heir.DevelopmentalStage.Adult() || Invitations.QuestReserved(heir)) return null;
+            return Neighbourhood.SettlementHome(home => SeatInReach(comp, house, home.Tile) is { } seat
+                && Find.WorldGrid.ApproxDistanceInTiles(home.Tile, seat.Tile) <= MaxTiles);
         }
 
         private static Settlement SeatInReach(LivingWorldComponent comp, HouseRecord house, PlanetTile from) =>
@@ -208,6 +220,7 @@ namespace LivingWorld
             var w = new WardRecord
             {
                 id = comp.NextId(), houseId = house.id, house = house.house, factionId = house.factionId, figureId = heir.id, pawn = heir.pawn, untilTick = Now + AnswerTicks,
+                faith = Faiths.KeyOf(heir.pawn.Ideo),
             };
             comp.lw_ward ??= new List<WardRecord>();
             comp.lw_ward.Add(w);
@@ -226,14 +239,14 @@ namespace LivingWorld
         /// <summary>The offer with this id while it waits for an answer.</summary>
         internal static WardRecord OfferOf(int id) => LivingWorldComponent.Instance?.lw_ward?.Find(w => w.id == id && w.state == WardState.Offered);
 
-        private static bool Stands(LivingWorldComponent comp, WardRecord w) =>
-            Active && Houses.ById(comp, w.houseId) is { } house && house.heirId == w.figureId && CanAsk(comp, house);
+        private static Map OfferHome(LivingWorldComponent comp, WardRecord w) =>
+            Active && Houses.ById(comp, w.houseId) is { } house && house.heirId == w.figureId ? HostHome(comp, house) : null;
 
         internal static void Accept(int id)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (OfferOf(id) is not { } w) return;
-            if (Stands(comp, w) && SetOut(comp, w)) RemoveLetter(w);
+            if (OfferHome(comp, w) is Map home && SetOut(comp, w, home)) RemoveLetter(w);
             else
             {
                 Withdraw(comp, w);
@@ -281,13 +294,13 @@ namespace LivingWorld
                 p.phase = PartyPhase.Returning;
             });
 
-        private static bool SetOut(LivingWorldComponent comp, WardRecord w)
+        private static bool SetOut(LivingWorldComponent comp, WardRecord w, Map home)
         {
             WorldParty party = null;
             try
             {
                 Settlement seat = Houses.SeatTown(comp, Houses.ById(comp, w.houseId));
-                party = Launch(w, seat, Neighbourhood.Home.Parent);
+                party = Launch(w, seat, home.Parent);
                 Find.WorldPawns.RemovePawn(w.pawn);
                 if (party.Board(w.pawn))
                 {
@@ -315,8 +328,15 @@ namespace LivingWorld
             }
             w.warnedOutpost = -1;
             // Away with a caravan, at war or without a road there is nobody to fetch now: asked again tomorrow.
-            if (w.pawn.MapHeld is not { } map || !Neighbourhood.OnSurface(map) || comp.FactionById(w.factionId).HostileTo(Faction.OfPlayer)
-                || !PartyBudget.CanMake(LWPartyDefOf.LW_HeirRiders) || SeatInReach(comp, house, map.Tile) is not { } seat) return;
+            if (w.pawn.MapHeld is not { } map || !Neighbourhood.OnSurface(map)) return;
+            if (comp.FactionById(w.factionId).HostileTo(Faction.OfPlayer) || SeatInReach(comp, house, map.Tile) is not { } seat)
+            {
+                if (!w.warnedRiders) Tell("LW_Ward_NoRiders", w, "", w.pawn, MessageTypeDefOf.NeutralEvent);
+                w.warnedRiders = true;
+                return;
+            }
+            if (!PartyBudget.CanMake(LWPartyDefOf.LW_HeirRiders)) return;
+            w.warnedRiders = false;
             WorldParty riders = Launch(w, seat, map.Parent);
             Tell(w.called ? "LW_Ward_Called" : "LW_Ward_RidersOut", w, seat.Label, new LookTargets(w.pawn, riders), MessageTypeDefOf.NeutralEvent);
         }
@@ -433,6 +453,7 @@ namespace LivingWorld
             if (RecordOf(p) is not { } w) return;
             if (w.state != WardState.Staying && !w.called)
             {
+                if (w.state == WardState.GoingHome) Preach(LivingWorldComponent.Instance, w);
                 End(LivingWorldComponent.Instance, w);
                 return;
             }
@@ -542,6 +563,7 @@ namespace LivingWorld
         internal static bool Join(WardRecord w)
         {
             WardState before = w.state;
+            string faith = Faiths.KeyOf(w.pawn.Ideo);
             w.state = WardState.Staying; // first: the hooks on his change of people ask the record
             if (w.pawn.Faction != Faction.OfPlayer) Roots.RecruitSurvivor(w.pawn); // as for a survivor, no home town is guessed and no parent made
             if (w.pawn.Faction != Faction.OfPlayer)
@@ -551,6 +573,7 @@ namespace LivingWorld
             }
             w.partyId = -1;
             w.untilTick = w.called ? Now : Now + StayTicks;
+            w.faith = faith;
             return true;
         }
 
@@ -617,6 +640,7 @@ namespace LivingWorld
             if (Of(comp, p) is not { state: WardState.Staying, Away: true } w || p.Faction != Faction.OfPlayer || Find.WorldPawns.GetSituation(p) != WorldPawnSituation.Free
                 || Houses.ById(comp, w.houseId, deposed: true) is not { } house || house.heirId != w.figureId || comp.FactionById(house.factionId) is not { } people) return;
             w.factionId = house.factionId;
+            w.fled = Leavers.Held(p);
             p.SetFaction(people);
         }
 
@@ -625,14 +649,35 @@ namespace LivingWorld
         {
             if (people.kidnapped.KidnappedPawnsListForReading.Contains(w.pawn)) people.kidnapped.RemoveKidnappedPawn(w.pawn);
             WorldParty riders = PartyOf(w);
+            w.fled |= RanOff(w.pawn) && Leavers.Held(w.pawn);
             HandBack(comp, w);
             w.partyId = -1;
             if (riders != null) TurnHome(riders);
             Tell("LW_Ward_Back", w, Houses.SeatTown(comp, house)?.Label ?? people.Name, LookTargets.Invalid, MessageTypeDefOf.NeutralEvent);
-            if (!w.called) End(comp, w);
+            if (w.called) return; // counted as the ruler, by Rule
+            Preach(comp, w);
+            End(comp, w);
         }
 
-        /// <summary>Sold, banished, of another people now, or no longer human: the house takes another heir. It costs nothing.</summary>
+        /// <summary>Home at the seat of the house, perhaps with the colony's ideoligion.</summary>
+        private static void Preach(LivingWorldComponent comp, WardRecord w)
+        {
+            if (!w.fled && Houses.ById(comp, w.houseId, deposed: true) is { } house && w.pawn is { } heir && heir.Faction?.loadID == house.factionId)
+                FaithSpread.CameHome(heir, Houses.SeatTown(comp, house), since: 0, w.faith);
+        }
+
+        /// <summary>The colony sells or gives him away to others: the house blames it as for a deliberate killing.</summary>
+        internal static void Notify_Sold(Pawn p, Faction buyer)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (Of(comp, p) is not { state: WardState.Staying } w || comp.FactionById(w.factionId) is not { defeated: false } people || buyer == people) return;
+            Withdraw(comp, w);
+            people.TryAffectGoodwillWith(Faction.OfPlayer, BlameGoodwill, reason: LWHistoryDefOf.LW_SoldOurHeir);
+            Diplomacy.AddGrudge(comp.StateFor(people), Faction.OfPlayer, BlameGrudge, "LW_Grudge_SoldHeir".Translate(p.LabelShort, w.house).Resolve());
+            Tell("LW_Ward_Sold", w, "", LookTargets.Invalid, MessageTypeDefOf.NegativeEvent);
+        }
+
+        /// <summary>Banished, of another people now, or no longer human: the house takes another heir. It costs nothing.</summary>
         private static void Lose(LivingWorldComponent comp, WardRecord w)
         {
             bool rules = Houses.ById(comp, w.houseId, deposed: true) != null;
@@ -685,6 +730,7 @@ namespace LivingWorld
                 Rulers.Succeed(fs, heir, succession: true);
                 fs.lastLeaderThingId = heir.thingIDNumber;
                 fs.lastLeaderName = heir.Name?.ToStringFull;
+                Preach(comp, w);
                 Record(comp, LWChronicleDefOf.LW_GuestHeirRules, w, people, silent: true);
                 Tell("LW_Ward_Rules", w, Houses.SeatTown(comp, house)?.Label ?? people.Name, LookTargets.Invalid, MessageTypeDefOf.PositiveEvent);
             }
@@ -822,16 +868,6 @@ namespace LivingWorld
         {
             base.ExposeData();
             Scribe_Values.Look(ref wardId, "ward", -1);
-        }
-    }
-
-    [HarmonyPatch(typeof(KidnappedPawnsTracker), nameof(KidnappedPawnsTracker.Kidnap))]
-    public static class Patch_KidnappedPawnsTracker_Kidnap_Wards
-    {
-        public static void Postfix(Pawn pawn, Faction ___faction)
-        {
-            try { Wards.Notify_Kidnapped(pawn, ___faction); }
-            catch (Exception e) { LWLog.ErrorOnce("guest heir carried off: " + e, 0x4c570e09); }
         }
     }
 

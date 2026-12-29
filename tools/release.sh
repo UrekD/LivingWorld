@@ -4,12 +4,17 @@
 # package attached, then upload to the Steam Workshop. Re-running after a partial run skips the git, export and
 # GitHub steps already done (a draft or incomplete GitHub release is finished); the Workshop step uploads again,
 # so pass --no-workshop if that upload already succeeded.
-# Usage: tools/release.sh VERSION [--dry-run] [--no-workshop] [--retag]
+# tools/release-checklist.py runs first: a point that is MISSING or not looked at stops the release.
+# The Steam change note is the ```bbcode block of docs/workshop-VERSION-news.md (or -x.y-news.md for x.y.0) when there is
+# such a file, else the CHANGELOG section. GitHub always gets the CHANGELOG section.
+# Usage: tools/release.sh VERSION [--dry-run] [--no-workshop] [--retag] [--built DIR]
 #   VERSION       x.y.z (a leading v is accepted); must be above the current <modVersion> in About.xml
 #   --retag       allow VERSION == current modVersion (the first, retroactive release)
 #   --dry-run     print every step, change nothing (failed checks are reported as WOULD REFUSE); it only reads
 #                 from the remotes (ls-remote, gh release view) and runs the leak check in a temporary folder
 #   --no-workshop skip the Workshop upload
+#   --built DIR   take the DLL out of the checkout DIR, where it was built and tested, instead of building it again;
+#                 refused when the mod's folder there is not the one of the release commit
 # Environment: PUBLIC_DIR (checkout of the public repo, default ../LivingWorld-public),
 #              PUBLIC_REPO (GitHub owner/name, default UrekD/LivingWorld), STEAM_USER/STEAMCMD (see `make publish`),
 #              RIMWORLD_DIR (the game install, see tools/rimworld-dir.sh).
@@ -19,18 +24,20 @@ cd "$(dirname "$0")/.."
 PUBLIC_DIR=${PUBLIC_DIR:-../LivingWorld-public}
 PUBLIC_REPO=${PUBLIC_REPO:-UrekD/LivingWorld}
 ABOUT=Mods/LivingWorld/About/About.xml
-version= dry=0 workshop=1 retag=0
-for a in "$@"; do
+version= dry=0 workshop=1 retag=0 built=
+while (( $# )); do
+  a=$1; shift
   case $a in
     --dry-run) dry=1 ;;
     --no-workshop) workshop=0 ;;
     --retag) retag=1 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    --built) built=${1:?--built needs a checkout}; shift ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     -*) echo "unknown option: $a" >&2; exit 2 ;;
     *) [[ -z $version ]] || { echo "only one VERSION allowed" >&2; exit 2; }; version=${a#v} ;;
   esac
 done
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: tools/release.sh x.y.z [--dry-run] [--no-workshop] [--retag]" >&2; exit 2; }
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: tools/release.sh x.y.z [--dry-run] [--no-workshop] [--retag] [--built DIR]" >&2; exit 2; }
 tag=v$version
 prefix=; (( dry )) && prefix='[dry-run] '
 
@@ -80,11 +87,27 @@ workshop_note() {
       s/\*\*([^*]+)\*\*/[b]\1[\/b]/g
       s/`([^`]*)`/\1/g
       s/\[([^]]+)\]\((https?:[^)]+)\)/[url=\2]\1[\/url]/g' \
-  | tr '\\' '/' \
-  | sed -E 's/(^|[[:space:]([{])"/\1“/g; s/"/”/g' \
+  | steam_plain \
   | cat -s
 }
+# The upload script's file format takes no backslash and no straight quote.
+steam_plain() { tr '\\' '/' | sed -E 's/(^|[[:space:]([{])"/\1“/g; s/"/”/g'; }
 notes=$(changelog_section 2>/dev/null || true)
+
+# The Steam change note: the text written for the players if there is one, else the CHANGELOG section.
+steam_limit=8000   # bytes, with the closing zero: the text itself must stay below
+news=
+for f in "docs/workshop-$version-news.md" "docs/workshop-${version%.0}-news.md"; do
+  [[ ! -f $f ]] || { news=$f; break; }
+done
+if [[ -n $news ]]; then
+  wsource=$news
+  wnote=$(awk '/^```bbcode[[:space:]]*$/ { on = 1; next } on && /^```/ { exit } on' "$news" | steam_plain)
+else
+  wsource="the CHANGELOG section for $version"
+  wnote=$(workshop_note <<< "$notes")
+fi
+wsize=$(printf '%s' "$wnote" | wc -c)
 
 # --- checks -------------------------------------------------------------------------------------------------
 step "Checking preconditions for $tag (current modVersion: ${current:-none})"
@@ -92,6 +115,12 @@ problems=()
 head_subject=$(git log -1 --format=%s)
 resume=0; [[ $head_subject == "Release $tag" && $current == "$version" ]] && resume=1
 will_commit=1; [[ $current == "$version" ]] && will_commit=0
+
+# Changelog, descriptions, roadmap, pictures, proof of the tests (docs/RELEASE-CHECKLIST.md). A resumed run passed it before.
+if (( ! resume )) && ! python3 tools/release-checklist.py "$version"; then
+  (( dry )) || die "the release checklist is not done; repair or confirm the points above"
+  problems+=("the release checklist is not done (see above)")
+fi
 
 [[ $(git branch --show-current) == main ]] || problems+=("not on main (on '$(git branch --show-current)')")
 [[ -z $(git status --porcelain --untracked-files=no) ]] || problems+=("tracked files have uncommitted changes")
@@ -120,6 +149,10 @@ if (( ! resume )); then
   fi
 fi
 [[ -n ${notes//[[:space:]]/} ]] || problems+=("CHANGELOG.md has no section '## [$version]' with content")
+if (( workshop )); then
+  [[ -n ${wnote//[[:space:]]/} ]] || problems+=("the Steam change note from $wsource is empty")
+  (( wsize < steam_limit )) || problems+=("the Steam change note from $wsource has $wsize bytes, Steam takes $(( steam_limit - 1 ))")
+fi
 
 # The tag must not exist anywhere on another commit than the release commit (HEAD, or HEAD once resumed/unchanged).
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
@@ -151,6 +184,22 @@ fi
 rimworld=$(tools/rimworld-dir.sh 2>/dev/null || true)
 [[ -n $rimworld ]] || problems+=("no RimWorld install found for the build (set RIMWORLD_DIR)")
 [[ -x tools/export-public.sh ]] || problems+=("tools/export-public.sh is missing: releases are cut from the dev repo, not from the public export")
+
+# The tested DLL: from the very sources that are released.
+if [[ -n $built ]]; then
+  built_dll=$built/Mods/LivingWorld/Assemblies/LivingWorld.dll
+  if [[ ! -f $built_dll ]] || ! built_commit=$(git -C "$built" rev-parse HEAD 2>/dev/null); then
+    problems+=("--built $built is no checkout with a built DLL")
+  elif [[ -n $(git -C "$built" status --porcelain --untracked-files=no) ]]; then
+    problems+=("--built $built has uncommitted tracked changes")
+  elif ! git diff --quiet "$built_commit" HEAD -- Mods/LivingWorld; then
+    problems+=("the mod's folder has changed since ${built_commit:0:8}, the commit in $built")
+  elif [[ -n $(find "$built/Mods/LivingWorld/Source" -name '*.cs' -newer "$built_dll" -not -path '*/obj/*' -print -quit) ]]; then
+    problems+=("the DLL in $built is older than its sources")
+  else
+    note "DLL of ${built_commit:0:8}: sha256 $(sha256sum "$built_dll" | cut -d' ' -f1)"
+  fi
+fi
 
 # The public checkout: the exact public repo, on main, clean, and level with its remote.
 if [[ -d $PUBLIC_DIR/.git ]]; then
@@ -233,12 +282,18 @@ rel_dir=$dist/release
 stage=$rel_dir/stage-$tag
 if (( dry )); then
   note "would run: git archive HEAD into a temporary folder; make dist there  ->  $stage/LivingWorld.zip"
+  [[ -z $built ]] || note "with the DLL of $built, which make then does not build again"
   note "then check the packaged modVersion is $version and copy to $rel_dir/$asset (+ $asset.sha256)"
 else
   exp=$(mktemp -d); tmpdirs+=("$exp")
   git archive HEAD | tar -x -C "$exp"
   rm -rf -- "$stage"; mkdir -p -- "$stage"
+  if [[ -n $built ]]; then
+    mkdir -p "$exp/Mods/LivingWorld/Assemblies"
+    cp "$built_dll" "$exp/Mods/LivingWorld/Assemblies/"   # newer than every source, so make leaves it alone
+  fi
   make -C "$exp" dist DIST_DIR="$stage" RIMWORLD_DIR="$rimworld"
+  [[ -z $built ]] || cmp "$built_dll" "$stage/LivingWorld/Assemblies/LivingWorld.dll" || die "the package does not carry the DLL of $built"
   grep -q "<modVersion>$version</modVersion>" "$stage/LivingWorld/About/About.xml" \
     || die "the built package does not carry modVersion $version"
   cp -f "$stage/LivingWorld.zip" "$rel_dir/$asset"
@@ -309,8 +364,7 @@ fi
 # --- 6. Workshop --------------------------------------------------------------------------------------------
 step "Steam Workshop"
 if (( workshop )); then
-  wnote=$(workshop_note <<< "$notes")
-  note "change note (Steam BBCode, from the CHANGELOG section for $version):"; sed 's/^/      | /' <<< "$wnote"
+  note "change note (Steam BBCode, from $wsource, $wsize of at most $(( steam_limit - 1 )) bytes):"; sed 's/^/      | /' <<< "$wnote"
   if (( dry )); then
     note "would run: MOD_NAME=LivingWorld CHANGENOTE=<note> tools/publish-workshop.sh publish $stage Mods/LivingWorld"
   else

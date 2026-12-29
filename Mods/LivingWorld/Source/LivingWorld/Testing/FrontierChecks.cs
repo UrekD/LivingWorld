@@ -24,7 +24,8 @@ namespace LivingWorld.Testing
     /// the saved list order, f15 removal preparation settles the frontier obligations and clears every report,
     /// f16 a party acts only on its own verified record (off-site scout, foreign-faction column), f17 an OFF world
     /// drops its rows even while expansion is off (N2), f18 the shortlist spans the whole 30-80 band and far
-    /// candidates stay choosable (N5). Losses and their chronicle entry (F3), the weak-tie tag (F2), breakaway reads (F2)
+    /// candidates stay choosable (N5). f19 live eligibility and protected ruins, f20 waiting reports and traffic,
+    /// f21 lost columns. The weak-tie tag (F2), breakaway reads (F2)
     /// and refugee pushes (F5) are later slices and are not tested here.
     /// Every case builds its own fixture from the world, snapshots every value before it changes one, gives all of it
     /// back, or SKIPs loudly with the reason.
@@ -32,7 +33,7 @@ namespace LivingWorld.Testing
     internal static class FrontierChecks
     {
         private const string T = "[LivingWorld:test] frontier ";
-        private const int Expected = 18;
+        private const int Expected = 21;
         private static readonly List<string> problems = new List<string>();
         private static readonly List<string> skipNotes = new List<string>();
         private static int cases;
@@ -222,7 +223,10 @@ namespace LivingWorld.Testing
         private static void Run()
         {
             ran = true;
-            bool savedSetting = LivingWorldMod.Stored.frontierExpeditions;
+            bool savedSetting = LivingWorldComponent.Instance.frontierEnabled;
+            Expect("f00", FrontierYears.Percentile95(Enumerable.Range(1, 60).Reverse().Select(i => (double)i).ToList()) == 57,
+                "yearly census did not take the nearest-rank p95");
+            Expect("f01", savedSetting == LivingWorldMod.Stored.frontierExpeditions, "new world ignored the menu setting");
             bool savedForce = Frontier.ForceAttempt;
             var held = new List<X>();
             try
@@ -244,11 +248,14 @@ namespace LivingWorld.Testing
                 Case("f16", Case16ArrivalIdentity, held);
                 Case("f17", Case17OffRowsDieWithExpansionOff, held);
                 Case("f18", Case18ShortlistSpansBand, held);
+                Case("f19", Case19SiteChanges, held);
+                Case("f20", Case20WaitingReport, held);
+                Case("f21", Case21ColumnLoss, held);
             }
             finally
             {
                 foreach (X x in held) GiveBack(x);
-                LivingWorldMod.Stored.frontierExpeditions = savedSetting;
+                LivingWorldComponent.Instance.frontierEnabled = savedSetting;
                 Frontier.ForceAttempt = savedForce;
             }
         }
@@ -264,7 +271,7 @@ namespace LivingWorld.Testing
             {
                 x = MakeFixture(id);
                 held.Add(x);
-                LivingWorldMod.Stored.frontierExpeditions = true;
+                LivingWorldComponent.Instance.frontierEnabled = true;
                 Frontier.ForceAttempt = true;
                 string skip = body(x);
                 if (skip != null) SkipNote($"{T}{id}: SKIP {skip}");
@@ -292,7 +299,7 @@ namespace LivingWorld.Testing
 
         private static string Case01GateOff(X x)
         {
-            LivingWorldMod.Stored.frontierExpeditions = false;
+            LivingWorldComponent.Instance.frontierEnabled = false;
             // A world that never enabled F1 allocates nothing and writes no key (R1): the list is absent, and the
             // component's XML carries no frontier element.
             Expect("f01", x.comp.lw_frontierExpeditions == null, $"a never-enabled world allocated the expedition list ({x.comp.lw_frontierExpeditions?.Count} records)");
@@ -309,7 +316,7 @@ namespace LivingWorld.Testing
             Frontier.StepColumns(x.comp);
             Expect("f01", (x.comp.lw_frontierExpeditions?.Count ?? 0) == recordsBefore, "StepColumns kept a record while the setting was off");
             // With the setting on and a record present, the key is written (the additive path still works).
-            LivingWorldMod.Stored.frontierExpeditions = true;
+            LivingWorldComponent.Instance.frontierEnabled = true;
             AddRecord(x, FrontierStatus.ReportedGood, null, FarTile(x.senderTile), Now);
             string withRecord = SaveXml(x.comp);
             Expect("f01", withRecord.Contains("lw_frontierExpeditions"), "an enabled world with a record wrote no expedition key");
@@ -320,17 +327,17 @@ namespace LivingWorld.Testing
             try
             {
                 AddRecord(x, FrontierStatus.ReportedGood, null, FarTile(x.senderTile), Now);
-                LivingWorldMod.Stored.frontierExpeditions = false;
+                LivingWorldComponent.Instance.frontierEnabled = false;
                 Frontier.Notify_SettingChanged(x.comp); // the settings-dialog transition hook
                 Expect("f01", x.comp.lw_frontierExpeditions == null, $"the OFF transition left the list non-null ({x.comp.lw_frontierExpeditions?.Count} rows)");
                 string offImmediate = SaveXml(x.comp);
                 Expect("f01", !offImmediate.Contains("lw_frontierExpeditions"), "an immediate save after OFF wrote the expedition key");
-                LivingWorldMod.Stored.frontierExpeditions = true;
+                LivingWorldComponent.Instance.frontierEnabled = true;
                 int partiesM1 = CountFrontier();
                 Frontier.StepColumns(x.comp);
                 Expect("f01", CountFrontier() == partiesM1, "re-enabling revived a pre-OFF row");
                 // The save guard: a save made while the setting is off never carries the key, even with rows outstanding.
-                LivingWorldMod.Stored.frontierExpeditions = false;
+                LivingWorldComponent.Instance.frontierEnabled = false;
                 var guarded = AddRecord(x, FrontierStatus.ReportedGood, null, FarTile(x.senderTile), Now);
                 string offGuarded = SaveXml(x.comp);
                 Expect("f01", !offGuarded.Contains("lw_frontierExpeditions"), "a save while OFF wrote the expedition key despite the guard");
@@ -343,7 +350,7 @@ namespace LivingWorld.Testing
             finally
             {
                 LivingWorldMod.Stored.simulateEconomy = savedEconomy;
-                LivingWorldMod.Stored.frontierExpeditions = false;
+                LivingWorldComponent.Instance.frontierEnabled = false;
             }
             return null;
         }
@@ -366,6 +373,7 @@ namespace LivingWorld.Testing
             Expect("f02", p.mission == Frontier.ScoutMission, $"the scout mission byte is {p.mission}");
             Expect("f02", Mathf.Approximately(p.population, Frontier.ScoutPopulation) && Mathf.Approximately(p.strength, Frontier.ScoutPopulation),
                 $"the scout carries {p.population} people / {p.strength} strength");
+            Expect("f02", p.Label == "LW_FrontierScouts".Translate().Resolve() && !p.PublicGoal, "scout label missing or private goal exposed");
             Expect("f02", p.Origin == x.sender.Settlement, "the scout did not launch from the sender town");
             float d = Find.WorldGrid.ApproxDistanceInTiles(x.senderTile, p.destinationTile);
             Expect("f02", d >= Frontier.MinTiles && d <= Frontier.MaxTiles, $"the site is {d:F1} tiles out, outside {Frontier.MinTiles}-{Frontier.MaxTiles}");
@@ -437,6 +445,7 @@ namespace LivingWorld.Testing
                 {
                     WorldParty p = LivingWorldComponent.WorldObjectById(col.partyId) as WorldParty;
                     Expect("f04", p != null && p.mission == Frontier.ColumnMission, "the column is not a frontier mission party");
+                    Expect("f04", p != null && col.deadlineTicks == Now + 2 * p.TicksToArrive() + 10 * GenDate.TicksPerDay, "wrong column deadline");
                     float want = Mathf.Max(Tuning.T.minPopulation, popBefore * 0.12f);
                     Expect("f04", p != null && Mathf.Approximately(p.population, want), $"the column carries {p?.population}, expected {want}");
                     Expect("f04", Mathf.Approximately(x.fs.treasury, treasuryBase - 500f), $"the treasury moved to {x.fs.treasury}, expected {treasuryBase - 500f}");
@@ -622,7 +631,7 @@ namespace LivingWorld.Testing
         {
             if (!ran) return;
             cases++;
-            reloadSavedSetting = LivingWorldMod.Stored.frontierExpeditions;
+            reloadSavedSetting = LivingWorldComponent.Instance.frontierEnabled;
             reloadSavedForce = Frontier.ForceAttempt;
             try
             {
@@ -632,7 +641,7 @@ namespace LivingWorld.Testing
                 reloadX = t;
                 // The setting stays ON through the save and the reload: an OFF world resolves outstanding expeditions
                 // on load (R2), which would erase exactly the key this case must prove survives (R9).
-                LivingWorldMod.Stored.frontierExpeditions = true;
+                LivingWorldComponent.Instance.frontierEnabled = true;
                 Frontier.ForceAttempt = true;
                 PlanetTile far = FarTile(t.senderTile);
                 if (!far.Valid) { RestoreSeedSettings(); SkipNote($"{T}f07: SKIP the save round trip (no far tile for the party)"); return; }
@@ -643,7 +652,7 @@ namespace LivingWorld.Testing
                 reloadPartyId = p.ID;
                 // Nondefault values for every field, so Scribe cannot omit any of them and still pass (R9).
                 reloadRecord = AddRecord(t, FrontierStatus.ColumnOut, p, far, Now + 12345);
-                reloadRecord.deadlineTicks = 424242;
+                reloadRecord.deadlineTicks = Now + 424242;
             }
             catch (Exception e)
             {
@@ -655,7 +664,7 @@ namespace LivingWorld.Testing
 
         private static void RestoreSeedSettings()
         {
-            LivingWorldMod.Stored.frontierExpeditions = reloadSavedSetting;
+            LivingWorldComponent.Instance.frontierEnabled = reloadSavedSetting;
             Frontier.ForceAttempt = reloadSavedForce;
         }
 
@@ -666,6 +675,7 @@ namespace LivingWorld.Testing
             {
                 LivingWorldComponent comp = LivingWorldComponent.Instance;
                 FrontierExpedition r = comp?.lw_frontierExpeditions?.FirstOrDefault(rec => rec.partyId == reloadPartyId);
+                f07(comp?.frontierEnabled == true, "the world lost its frontier setting");
                 f07(r != null, "the expedition record did not survive the save/reload");
                 if (r != null)
                 {
@@ -674,7 +684,7 @@ namespace LivingWorld.Testing
                     f07(r.site.tileId == reloadRecord.site.tileId && r.site.Layer == reloadRecord.site.Layer, "the site changed across the reload");
                     f07(r.reportTicks == reloadRecord.reportTicks, $"reportTicks={r.reportTicks}, seeded {reloadRecord.reportTicks}");
                     f07(r.status == (byte)FrontierStatus.ColumnOut, $"status={r.Status}, seeded ColumnOut");
-                    f07(r.deadlineTicks == 424242, $"deadlineTicks={r.deadlineTicks}, seeded 424242");
+                    f07(r.deadlineTicks == reloadRecord.deadlineTicks, "deadline changed across the reload");
                     WorldParty p = LivingWorldComponent.WorldObjectById(r.partyId) as WorldParty;
                     f07(p != null && !p.Destroyed && p.mission == Frontier.ColumnMission, "the party link did not rebind by id across the reload");
                     if (p != null)
@@ -697,7 +707,7 @@ namespace LivingWorld.Testing
             finally
             {
                 if (reloadX != null) GiveBack(reloadX);
-                LivingWorldMod.Stored.frontierExpeditions = reloadSavedSetting;
+                LivingWorldComponent.Instance.frontierEnabled = reloadSavedSetting;
                 Frontier.ForceAttempt = reloadSavedForce;
                 reloadRecord = null;
                 reloadPartyId = -1;
@@ -725,7 +735,7 @@ namespace LivingWorld.Testing
             if (p == null) { problems.Add("f08: no scout party"); return null; }
             x.parties.Add(p);
 
-            LivingWorldMod.Stored.frontierExpeditions = false;
+            LivingWorldComponent.Instance.frontierEnabled = false;
             long iterBefore = Iterations;
             Frontier.Attempt(x.comp, x.fs, x.fs.splitDisposition, 1f);
             Expect("f08", Iterations == iterBefore, "turning the setting off still drew RNG");
@@ -764,11 +774,11 @@ namespace LivingWorld.Testing
             }
 
             // Re-enabling never revives the ended expedition: nothing is left to act on.
-            LivingWorldMod.Stored.frontierExpeditions = true;
+            LivingWorldComponent.Instance.frontierEnabled = true;
             int partiesBefore = CountFrontier();
             Frontier.StepColumns(x.comp);
             Expect("f08", CountFrontier() == partiesBefore, "re-enabling revived an ended expedition");
-            LivingWorldMod.Stored.frontierExpeditions = false;
+            LivingWorldComponent.Instance.frontierEnabled = false;
             return null;
         }
 
@@ -854,11 +864,17 @@ namespace LivingWorld.Testing
             p.Tile = site;
             bool done = p.kind.Worker.ArrivedAtDestination(p);
             Settlement s = Find.WorldObjects.SettlementBaseAt(site);
+            Expect("f12", p.Label == "LW_FrontierColumn".Translate().Resolve(), "column is indistinguishable from nearby settlers");
+            var news = x.comp.chronicle.entries.Where(e => e.id > lastEntry && e.worldObjectId == s?.ID).ToList();
+            Expect("f12", news.Count == 1 && news[0].def == LWChronicleDefOf.LW_SettlementFounded
+                && news[0].text.Contains(s.Label) && news[0].text.Contains(x.sender.Settlement.Label)
+                && news[0].text.Contains("LW_FrontierNews".Translate().Resolve()) && news[0].def.letterDef == null,
+                "far founding did not produce exactly one named frontier story without a letter");
             Expect("f12", done, "the column was not consumed by settling");
             Expect("f12", s != null && s.Faction == x.fs.faction && !s.Destroyed, "no town of the sender faction on the column's site");
             Expect("f12", !x.comp.lw_frontierExpeditions.Contains(r), "the settled column's record outlived the town");
             if (s != null && !s.Destroyed) s.Destroy();
-            x.comp.chronicle.entries.RemoveAll(e => e.id > lastEntry);
+            x.comp.chronicle.RollbackAfter(lastEntry);
             return null;
         }
 
@@ -985,7 +1001,7 @@ namespace LivingWorld.Testing
             cp.strength = 5f;
             col.partyId = cp.ID;
             x.parties.Add(cp);
-            LivingWorldMod.Stored.frontierExpeditions = settingOn;
+            LivingWorldComponent.Instance.frontierEnabled = settingOn;
             float popBefore = x.sender.population;
             Frontier.Notify_PreparedForRemoval(x.comp);
             Expect(tag, sp.phase == PartyPhase.Returning, $"{tag}: the returning scout changed phase ({sp.phase})");
@@ -1012,7 +1028,7 @@ namespace LivingWorld.Testing
             cp.strength = 5f;
             col.partyId = cp.ID;
             x.parties.Add(cp);
-            LivingWorldMod.Stored.frontierExpeditions = settingOn;
+            LivingWorldComponent.Instance.frontierEnabled = settingOn;
             float popBefore = x.sender.population;
             Frontier.Notify_PreparedForRemoval(x.comp);
             Expect(tag, cp.phase == PartyPhase.Returning, $"{tag}: the outbound column did not turn back for removal (phase {cp.phase})");
@@ -1021,7 +1037,7 @@ namespace LivingWorld.Testing
             string xml = SaveXml(x.comp);
             Expect(tag, !xml.Contains("lw_frontierExpeditions"), $"{tag}: a prepared save wrote the expedition key");
             // Re-enabling on the prepared save finds nothing to revive: the daily step launches nothing.
-            LivingWorldMod.Stored.frontierExpeditions = true;
+            LivingWorldComponent.Instance.frontierEnabled = true;
             int partiesBefore = CountFrontier();
             Frontier.StepColumns(x.comp);
             Expect(tag, CountFrontier() == partiesBefore, $"{tag}: a re-enabled prepared save revived an expedition");
@@ -1179,7 +1195,7 @@ namespace LivingWorld.Testing
                 p.Tile = r.site;
                 p.kind.Worker.ArrivedAtDestination(p);
                 Expect("f17", r.status == (byte)FrontierStatus.ReportedGood, $"the scout did not report good before the switch-off ({r.Status})");
-                LivingWorldMod.Stored.frontierExpeditions = false;
+                LivingWorldComponent.Instance.frontierEnabled = false;
                 p.kind.Worker.ArrivedHome(p);
                 Expect("f17", !x.comp.lw_frontierExpeditions.Contains(r), "OnPartyHome kept a ReportedGood row while the setting was off");
                 // A row left behind is resolved by the daily step even while expansion is off (N2).
@@ -1189,7 +1205,7 @@ namespace LivingWorld.Testing
                 Expect("f17", x.comp.lw_frontierExpeditions == null || !x.comp.lw_frontierExpeditions.Contains(stranded),
                     "DailyStep kept a frontier row while allowExpansion was off");
                 // OFF -> ON never revives: nothing is left to act on.
-                LivingWorldMod.Stored.frontierExpeditions = true;
+                LivingWorldComponent.Instance.frontierEnabled = true;
                 int partiesBefore = CountFrontier();
                 Frontier.StepColumns(x.comp);
                 Expect("f17", CountFrontier() == partiesBefore, "re-enabling revived a pre-OFF row");
@@ -1198,7 +1214,7 @@ namespace LivingWorld.Testing
             finally
             {
                 LivingWorldMod.Stored.allowExpansion = savedAllow;
-                LivingWorldMod.Stored.frontierExpeditions = false;
+                LivingWorldComponent.Instance.frontierEnabled = false;
             }
             return null;
         }
@@ -1294,6 +1310,147 @@ namespace LivingWorld.Testing
 
         // ---- helpers ---------------------------------------------------------------------------------------------------
 
+        private static string Case19SiteChanges(X x)
+        {
+            PlanetTile site = EmptyBandSite(x);
+            if (!site.Valid) throw new Skip("no far site");
+            var near = LaunchDecoy(x, Frontier.ColumnMission, x.senderTile);
+            var shortTrip = AddRecord(x, FrontierStatus.ColumnOut, near, x.senderTile, Now);
+            Expect("f19", !Frontier.OnColumnArrival(near), "a column verified a destination outside its band");
+            near.Disband();
+            x.comp.lw_frontierExpeditions.Remove(shortTrip);
+
+            var p = LaunchDecoy(x, Frontier.ColumnMission, site);
+            var row = AddRecord(x, FrontierStatus.ColumnOut, p, site, Now);
+            p.Tile = site;
+            // A capture can fill the cap between index rebuilds. Model the additional owned
+            // settlements in the live collection only. Never run the actual founding here.
+            var towns = Find.WorldObjects.Settlements;
+            int before = towns.Count;
+            try
+            {
+                for (int i = 0; i < Mathf.CeilToInt(Expansion.Cap(x.comp, x.fs)); i++) towns.Add(x.sender.Settlement);
+                Expect("f19", !Frontier.OnColumnArrival(p) && p.phase == PartyPhase.Returning, "column ignored a newly full cap");
+            }
+            finally { towns.RemoveRange(before, towns.Count - before); }
+            p.Disband();
+            x.comp.lw_frontierExpeditions.Remove(row);
+
+            var ruin = (DestroyedSettlement)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.DestroyedSettlement);
+            ruin.Tile = site;
+            Find.WorldObjects.Add(ruin);
+            var saved = x.comp.lw_ruinExpeditions;
+            try
+            {
+                var visit = new RuinExpedition { ruinId = ruin.ID, State = RuinExpeditionState.Outbound };
+                x.comp.lw_ruinExpeditions = new List<RuinExpedition> { visit };
+                bool Chosen() => Frontier.ChooseFromBand(x.fs, x.senderTile, Find.WorldGrid.Surface,
+                    new List<PlanetTile> { site }, new Dictionary<int, DestroyedSettlement> { [site.tileId] = ruin }, out _);
+                Expect("f19", !Chosen(), "scouts chose a ruin a caravan is visiting");
+                visit.State = RuinExpeditionState.Known;
+                Expect("f19", Chosen(), "an idle ruin was excluded");
+                ruin.questTags = new List<string> { "foreignQuest" };
+                Expect("f19", !Chosen(), "scouts chose a quest ruin");
+                var column = LaunchDecoy(x, Frontier.ColumnMission, site);
+                AddRecord(x, FrontierStatus.ColumnOut, column, site, Now);
+                column.Tile = site;
+                Expect("f19", !Frontier.OnColumnArrival(column) && ruin.Spawned, "a late quest did not protect the ruin");
+            }
+            finally
+            {
+                x.comp.lw_ruinExpeditions = saved;
+                ruin.questTags = null;
+                if (!ruin.Destroyed) ruin.Destroy();
+            }
+            return null;
+        }
+
+        private static string Case20WaitingReport(X x)
+        {
+            if (!x.site.Valid) throw new Skip("no far site");
+            var report = AddRecord(x, FrontierStatus.ReportedGood, null, x.site, Now);
+            Frontier.Attempt(x.comp, x.fs, x.fs.splitDisposition, 1f);
+            Expect("f20", PartyBudget.CountOf(LWPartyDefOf.LW_Settlers, x.fs.faction) == 0, "another scout overtook a waiting report");
+            Expect("f20", Frontier.ReportCurrent(1, GenDate.TicksPerYear) && !Frontier.ReportCurrent(1, GenDate.TicksPerYear + 1)
+                && !Frontier.ReportCurrent(2, 1), "report lifetime did not end after a year or accepted a future date");
+            report.reportTicks = Now - GenDate.TicksPerYear;
+            Frontier.StepColumns(x.comp);
+            Expect("f20", !x.comp.lw_frontierExpeditions.Contains(report), "a year-old report was kept or launched");
+            int cap = LivingWorldMod.Stored.maxParties;
+            try
+            {
+                LivingWorldMod.Stored.maxParties = WorldParty.All.Count + PartyBudget.ReservedForPlayer;
+                Frontier.ForceAttempt = false;
+                long before = Iterations;
+                Frontier.Attempt(x.comp, x.fs, x.fs.splitDisposition, 1f);
+                Expect("f20", before == Iterations, "no NPC slot but frontier rolled anyway");
+            }
+            finally { LivingWorldMod.Stored.maxParties = cap; }
+            var missingLayer = new PlanetTile(x.site.tileId, int.MaxValue);
+            var other = AddRecord(x, FrontierStatus.ReportedGood, null, missingLayer, Now);
+            Frontier.StepColumns(x.comp);
+            Expect("f20", !x.comp.lw_frontierExpeditions.Contains(other) && x.fs.treasury == x.savedTreasury,
+                "a report on a missing layer survived or charged the sender");
+            var invalid = AddRecord(x, FrontierStatus.ReportedGood, null, x.senderTile, Now);
+            Frontier.StepColumns(x.comp);
+            Expect("f20", !x.comp.lw_frontierExpeditions.Contains(invalid), "near site survived as a frontier report");
+            return null;
+        }
+
+        private static string Case21ColumnLoss(X x)
+        {
+            if (!x.site.Valid) throw new Skip("no far site");
+            var log = x.comp.chronicle;
+            int last = log.entries.LastOrDefault()?.id ?? 0;
+            int Losses() => log.entries.Count(e => e.id > last && e.defName == "LW_ExpeditionLost");
+            var f = x.fs.faction;
+            try
+            {
+                var column = LaunchDecoy(x, Frontier.ColumnMission, x.site);
+                column.population = 10;
+                var row = AddRecord(x, FrontierStatus.ColumnOut, column, x.site, Now);
+                Frontier.StepColumns(x.comp);
+                Expect("f21", !column.Destroyed && row.deadlineTicks > Now, "old mission did not receive a grace period");
+                row.deadlineTicks = Now;
+                Frontier.StepColumns(x.comp);
+                Frontier.StepColumns(x.comp);
+                Expect("f21", column.Destroyed && !x.comp.lw_frontierExpeditions.Contains(row) && Losses() == 1, "late column did not end exactly once");
+                Expect("f21", x.sender.population == x.savedSenderPop && x.fs.treasury == x.savedTreasury, "lost column refunded people or silver");
+
+                var returning = LaunchDecoy(x, Frontier.ColumnMission, x.site);
+                AddRecord(x, FrontierStatus.ColumnOut, returning, x.site, Now).deadlineTicks = Now;
+                returning.TurnBack();
+                Frontier.StepColumns(x.comp);
+                Expect("f21", !returning.Destroyed && Losses() == 1, "returning settlers counted as lost");
+                returning.Disband();
+
+                var decoy = LaunchDecoy(x, 0, x.site);
+                AddRecord(x, FrontierStatus.ColumnOut, decoy, x.site, Now).deadlineTicks = Now;
+                Frontier.StepColumns(x.comp);
+                Expect("f21", !decoy.Destroyed && Losses() == 1, "bad record consumed ordinary settlers");
+                decoy.Disband();
+
+                var defeated = LaunchDecoy(x, Frontier.ColumnMission, x.site);
+                AddRecord(x, FrontierStatus.ColumnOut, defeated, x.site, Now);
+                f.defeated = true;
+                Frontier.StepColumns(x.comp);
+                Expect("f21", defeated.Destroyed && Losses() == 2, "defeat did not record the loss");
+                f.defeated = false;
+
+                var late = LaunchDecoy(x, Frontier.ColumnMission, x.site);
+                AddRecord(x, FrontierStatus.ColumnOut, late, x.site, Now).deadlineTicks = Now;
+                late.Tile = x.site;
+                Expect("f21", late.kind.Worker.ArrivedAtDestination(late) && Losses() == 3 && Find.WorldObjects.SettlementBaseAt(x.site) == null,
+                    "an overdue arrival beat the daily check");
+            }
+            finally
+            {
+                f.defeated = false;
+                log.RollbackAfter(last);
+            }
+            return null;
+        }
+
         /// <summary>A deterministic empty legal site in the sender's 30-80 band (no ruin, no object, vanilla-valid):
         /// the registered-party cases need a site the ordinary search would not necessarily pick (it prefers ruins).</summary>
         private static PlanetTile EmptyBandSite(X x)
@@ -1307,7 +1464,7 @@ namespace LivingWorld.Testing
                 float d = grid.ApproxDistanceInTiles(x.senderTile, t);
                 if (d < Frontier.MinTiles || d > Frontier.MaxTiles) continue;
                 if (Find.WorldObjects.DestroyedSettlementAt(t) != null) continue;
-                if (Find.WorldObjects.AnyWorldObjectAt(t)) continue;
+                if (Find.WorldObjects.AnyWorldObjectAt(t) || Find.WorldObjects.AnySettlementBaseAtOrAdjacent(t)) continue;
                 if (!Territory.CanFound(x.fs.faction, t)) continue;
                 if (!TileFinder.IsValidTileForNewSettlement(t)) continue;
                 return t;

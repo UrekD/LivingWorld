@@ -136,6 +136,7 @@ namespace LivingWorld
             AddDetails(map, houseCells, damaged, years);
             if (legend?.Silent == true)
             {
+                HouseCells = houseCells;
                 LivingWorldComponent comp = LivingWorldComponent.Instance;
                 RuinPeople.DigGraves(map, comp, legend, comp.FactionById(legend.factionA), houseCells);
             }

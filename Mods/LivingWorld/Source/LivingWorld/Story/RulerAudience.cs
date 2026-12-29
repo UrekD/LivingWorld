@@ -13,6 +13,8 @@ namespace LivingWorld
     public static class RulerAudience
     {
         public const int DeclineGoodwill = -6;
+        /// <summary>For a promise to march with them; taken back when the time runs out (Story/Demands.cs).</summary>
+        internal const int MarchGoodwill = 8;
         public const int TradePactDays = 60;
 
         public static AudienceProposal ProposalFor(LivingWorldComponent comp, FactionState fs, out Faction enemy, out Settlement target)
@@ -194,9 +196,9 @@ namespace LivingWorld
                     if (enemy == f || Commissions.IssuerTown(l.targetId, enemy) is not Settlement target ||
                         Demands.Requested(comp, l.targetId)) return OfferResult.Moot;
                     int reward = Mathf.RoundToInt(Mathf.Clamp(fs.treasury * 0.1f, 400f, 3000f) / 50f) * 50;
-                    Demands.AddWarRequest(f, target, reward, 30);
+                    Demands.AddWarRequest(f, target, reward, 30).promised = true;
                     MessageLines.Send("LW_Audience_MarchAccepted".Translate(target.Label, reward), target, MessageTypeDefOf.PositiveEvent);
-                    goodwill = 8;
+                    goodwill = MarchGoodwill;
                     break;
                 case AudienceProposal.SettleNearby:
                     if (!LivingWorldMod.Settings.allowExpansion || Neighbourhood.Home is not Map home ||

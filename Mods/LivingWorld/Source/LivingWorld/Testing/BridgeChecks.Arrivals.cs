@@ -92,6 +92,7 @@ namespace LivingWorld.Testing
                 {
                     ArrivalCase(map, "A1", () => A1Predicate(map));
                     ArrivalCase(map, "A2", () => A2Begins(map));
+                    ArrivalCase(map, "A2 ask", () => A2Ask(map));
                     ArrivalCase(map, "A3", () => A3Idempotent(map));
                     ArrivalCase(map, "A4", () => A4WayClears(map));
                     ArrivalCase(map, "A5", () => A5RunsOut(map));
@@ -440,11 +441,17 @@ namespace LivingWorld.Testing
             ArrLord(map, pair.B);
             blocked = ArrivalHolds.Blocked(map, pair.F, out who);
             ArrOk(blocked && who == pair.B && NeutralGroupIncidentUtility.AnyBlockingHostileLord(map, pair.F), $"A1b: Blocked {blocked}, blocker {who?.Name} (want {pair.B.Name}, not {C.Name})");
+            var hospital = new IncidentParms { target = map };
+            ArrOk(Patch_Hospital_MassCasualty.Filter(new() { pair.F }, hospital).Count == 0,
+                "A1b: Hospital sent patients among their enemies");
+            PatientPeace(map, pair);
             // (c) the three things that stop B from blocking, each put back.
             FactionRelation fb = pair.F.RelationWith(pair.B);
             (FactionRelationKind kind, int goodwill) = (fb.kind, fb.baseGoodwill);
             ArrSetRelation(pair.F, pair.B, FactionRelationKind.Neutral, 0);
             A1Same("B not hostile to F", map, pair);
+            ArrOk(Patch_Hospital_MassCasualty.Filter(new() { pair.F }, hospital).Single() == pair.F,
+                "A1c: Hospital lost a peaceful choice");
             ArrSetRelation(pair.F, pair.B, kind, goodwill);
             ArrSetRelation(pair.B, Faction.OfPlayer, FactionRelationKind.Hostile, -80);
             A1Same("B hostile to the colony", map, pair);
@@ -455,6 +462,57 @@ namespace LivingWorld.Testing
             pawnB.mindState.Active = true;
             ArrOk(ArrivalHolds.Blocked(map, pair.F, out _), "A1c: B no longer blocks after the changes were put back");
             A1dNoRand(map, pair);
+        }
+
+        private static void PatientPeace(Map map, ArrPair pair)
+        {
+            if (HospitalRoster.Component != null) return;
+            var hooks = new Harmony("LivingWorld.Test.PatientPeace");
+            var hospital = new FakeHospital(map);
+            Pawn patient = ArrFLords(map, pair.B).First().ownedPawns.First();
+            Pawn visitor = TestPeople.New(pair.F.RandomPawnKind(), pair.F);
+            int mark = arrRelations.Count;
+            try
+            {
+                GenSpawn.Spawn(visitor, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+                HospitalRoster.Init(hooks, FakeHospital.Resolve);
+                hospital.PatientArrived(patient, new());
+                ArrOk(!patient.HostileTo(visitor) && !visitor.HostileTo(patient) && !patient.HostileTo(pair.F),
+                    "A1: a patient and a visitor still fight");
+                hospital.DismissPatient(patient);
+                ArrOk(!ArrivalHolds.Blocked(map, pair.F, out _) && !NeutralGroupIncidentUtility.AnyBlockingHostileLord(map, pair.F)
+                    && !visitor.HostileTo(patient), "A1: a dismissed patient blocked a visit");
+                ArrSetRelation(pair.F, Faction.OfPlayer, FactionRelationKind.Hostile, -80);
+                ArrOk(visitor.HostileTo(patient) && patient.HostileTo(visitor) && patient.HostileTo(pair.F),
+                    "A1: a raider lost hostility");
+                ArrUndoRelations(mark);
+                var state = AccessTools.Field(typeof(Verse.AI.MentalStateHandler), "curStateInt");
+                var handler = visitor.mindState.mentalStateHandler;
+                state.SetValue(handler, new Verse.AI.MentalState_Manhunter { pawn = visitor, def = MentalStateDefOf.Manhunter });
+                try
+                {
+                    ArrOk(visitor.HostileTo(patient) && patient.HostileTo(visitor), "A1: a manhunter lost hostility");
+                }
+                finally { state.SetValue(handler, null); }
+                hospital.PatientLeftTheMap(patient);
+                ArrOk(visitor.HostileTo(patient) && ArrivalHolds.Blocked(map, pair.F, out _), "A1: patient protection outlived exit");
+
+                hospital.PatientArrived(visitor, new());
+                hospital.DismissPatient(visitor);
+                visitor.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
+                Pawn guard = map.mapPawns.FreeColonistsSpawned.First();
+                ArrOk(!visitor.HostileTo(guard) && !visitor.HostileTo(Faction.OfPlayer), "A1: a prisoner became hostile before escaping");
+                LordMaker.MakeNewLord(pair.F, new LordJob_PrisonBreak(visitor.Position, map.Center, -1), map, new[] { visitor });
+                ArrOk(guard.HostileTo(visitor) && visitor.HostileTo(guard) && visitor.HostileTo(Faction.OfPlayer),
+                    "A1: a dismissed patient lost prison break hostility");
+            }
+            finally
+            {
+                ArrUndoRelations(mark);
+                hooks.UnpatchAll(hooks.Id);
+                HospitalRoster.Init(hooks, _ => null);
+                visitor.Destroy();
+            }
         }
 
         private static void A1Same(string what, Map map, ArrPair pair)
@@ -502,6 +560,8 @@ namespace LivingWorld.Testing
             if (letters.Count == 1)
             {
                 ArrOk(letters[0].Text.ToString().Contains(pair.B.Name), "A2: the letter does not name the blocking faction");
+                ArrOk(letters[0].Text.ToString().Contains($"({pair.F.Name})"), "A2: the letter does not name the people of the group");
+                ArrOk(!letters[0].Text.ToString().Contains("You can ask"), "A2: the letter says that the game's plain visitors can be asked to leave");
                 ArrOk(letters[0].disappearAtTick == p.holdUntilTick, $"A2: the letter's timeout is {letters[0].disappearAtTick}, the deadline {p.holdUntilTick}");
                 ArrOk(!letters[0].CanDismissWithRightClick, "A2: a right-click dismisses the letter (and with it the only way to send the group home)");
                 // Vanilla opens a letter with a timeout by itself on the last tick before it ends: the boundary is where the override shows.
@@ -519,6 +579,27 @@ namespace LivingWorld.Testing
                 }
                 ArrOk(!letters[0].ShouldAutomaticallyOpenLetter, "A2: the letter opens itself");
             }
+        }
+
+        /// <summary>Blocked by a trade caravan: the letter says how to send it away, with the game's own words. The guests of Hospitality have a button of that mod.</summary>
+        private static void A2Ask(Map map)
+        {
+            ArrPair pair = ArrMakePair(map, out _);
+            if (pair == null) return;
+            Lord visit = ArrLord(map, pair.B);
+            Pawn trader = visit.ownedPawns[0];
+            map.lordManager.RemoveLord(visit);
+            trader.kindDef = DefDatabase<PawnKindDef>.AllDefs.First(k => k.trader);
+            LordMaker.MakeNewLord(pair.B, new LordJob_TradeWithColony(pair.B, map.Center), map, new List<Pawn> { trader });
+            WorldParty p = ArrHeld(pair, lord: false);
+            if (p == null) return;
+            string text = ArrLetters(p).FirstOrDefault()?.Text.ToString() ?? "";
+            ArrOk(text.Contains($"You can ask the people of {pair.B.Name} to leave") && text.Contains("DismissTrader".Translate()), "A2: the letter does not say how to send the caravan away: " + text);
+            Type guests = HospitalityCompat.Active ? HospitalityCompat.VisitorWorkerType?.Assembly?.GetType("Hospitality.LordJob_VisitColony") : null;
+            if (guests == null) return;
+            text = ArrivalHolds.AskText((LordJob)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(guests), null, "X");
+            Log.Message("[LivingWorld:test] arrivals guests asked to leave:" + text);
+            ArrOk(text.Contains("SendAway".Translate()), "A2: the letter does not say how to send Hospitality's guests away");
         }
 
         // ---- A3 idempotent ----
@@ -578,6 +659,8 @@ namespace LivingWorld.Testing
             ArrOk(p.Destroyed, "A4a: the party is still there");
             ArrOk(lords.Count == 1 && lords[0].LordJob is LordJob_TradeWithColony, $"A4a: {lords.Count} lords of F ({string.Join(", ", lords.Select(l => l.LordJob?.GetType().Name))})");
             IncidentContext ctx = lords.Count == 1 ? AidComp.contexts.FirstOrDefault(c => c.lordId == lords[0].loadID) : null;
+            var traders = lords.SelectMany(l => l.ownedPawns).Select(x => x.TraderKind).Where(k => k != null).ToList();
+            ArrOk(traders.Count == 1 && traders[0] == pair.kind, $"A4a: a {pair.kind.label} was announced, {string.Join(", ", traders.Select(k => k.label))} came in");
             ArrOk(ctx != null && ctx.originId == p.originId, $"A4a: the lord's context comes from {ctx?.originId} (the party's {p.originId})");
             ArrOk(Bridge.StatTradesArrived == arrived + 1 && ArrivalHolds.StatEntered == entered + 1, $"A4a: arrived +{Bridge.StatTradesArrived - arrived}, entered +{ArrivalHolds.StatEntered - entered}");
             ArrOk(ArrLetters(p).Count == 0, "A4a: the letter is still in the stack");
@@ -829,9 +912,30 @@ namespace LivingWorld.Testing
                 ArrOk(rows[0].dueTick == p.holdUntilTick && rows[0].target.WorldObject == p && rows[0].what.Contains(p.Label.CapitalizeFirst()),
                     $"A11: the row is due {rows[0].dueTick} (deadline {p.holdUntilTick}), targets {rows[0].target}, says '{rows[0].what}'");
             }
+            A11TraderKind(pair, p);
             ArrivalHolds.Release(p);
             ArrOk(!OpenMatters.Build(ArrTick).Any(m => m.kind == MatterKind.Arrival), "A11: a row is left after the hold ended");
             ArrOk(!p.GetInspectString().Contains("Waiting outside"), "A11: the inspect string still says it waits after the hold ended");
+        }
+
+        /// <summary>Every text about waiting merchants says what kind of trader they are; without a kind, that nobody knows yet, although <see cref="WorldParty.TraderKind"/> would pick one.
+        /// The game writes a capital after the colon.</summary>
+        private static void A11TraderKind(ArrPair pair, WorldParty p)
+        {
+            string Row() => OpenMatters.Build(ArrTick).FirstOrDefault(m => m.kind == MatterKind.Arrival)?.what ?? "";
+            string label = pair.kind.label;
+            string letter = ArrLetters(p).FirstOrDefault()?.Text.ToString() ?? "";
+            ArrOk(letter.Contains($"Kind of trader: {label}.", StringComparison.OrdinalIgnoreCase), $"A11: the letter does not name the kind ({label}): '{letter}'");
+            ArrOk(!(TraderKinds.KnownKey + pair.kind.defName).TryTranslate(out TaggedString known) || letter.Contains(known.Resolve()), $"A11: the letter does not say what a {label} brings");
+            ArrOk(p.GetInspectString().Contains($"Kind of trader: {label}", StringComparison.OrdinalIgnoreCase), $"A11: the inspect string does not name the kind: '{p.GetInspectString()}'");
+            ArrOk(Row().Contains($"({label})"), $"A11: the row does not name the kind: '{Row()}'");
+            string door = PlagueTravel.Door(p, prompt: true);
+            ArrOk(door.Contains($"Kind of trader: {label}.", StringComparison.OrdinalIgnoreCase), $"A11: the question at the door does not name the kind: '{door}'");
+            p.deferredParms.traderKind = null;
+            string[] unknown = { p.GetInspectString(), Row(), PlagueTravel.Door(p, prompt: true) };
+            ArrOk(unknown.All(t => t.Contains("not known yet", StringComparison.OrdinalIgnoreCase)), "A11: a group without a kind does not say so: " + string.Join(" / ", unknown));
+            ArrOk(!pair.F.def.caravanTraderKinds.Any(k => unknown.Any(t => t.Contains(k.label, StringComparison.OrdinalIgnoreCase))), "A11: a group without a kind names one: " + string.Join(" / ", unknown));
+            p.deferredParms.traderKind = pair.kind;
         }
 
         // ---- A12 across the save ----

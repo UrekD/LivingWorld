@@ -155,8 +155,17 @@ internal static class SurvivorChecks
         Expect(stranger != null, "could not make a generated passenger");
         f.CreatedPawns.Add(stranger);
         Find.WorldPawns.PassToWorld(stranger);
+        bool patient = true;
+        Patch_Hospital_ValidPatient.Postfix(stranger, ref patient);
+        Expect(patient, "Hospital lost a free stranger");
+        patient = false;
+        Patch_Hospital_ValidPatient.Postfix(stranger, ref patient);
+        Expect(!patient, "overrode Hospital's refusal");
         Find.WorldPawns.RemovePawn(stranger);
         Expect(p.Board(stranger), "the generated passenger could not board");
+        patient = true;
+        Patch_Hospital_ValidPatient.Postfix(stranger, ref patient);
+        Expect(!patient, "Hospital took a survivor on the road");
         Find.WorldPawns.ForcefullyKeptPawns.Add(stranger);
         p.Disband();
         Expect(p.Destroyed, "the generated passenger's party was not removed");

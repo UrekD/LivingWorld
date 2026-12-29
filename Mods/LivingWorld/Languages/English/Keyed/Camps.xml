@@ -21,18 +21,20 @@
 
   <LW_Camp_Gizmo>Attack the bandit camp</LW_Camp_Gizmo>
   <LW_Camp_GizmoOf>Attack the bandit camp {PLACE}</LW_Camp_GizmoOf>
-  <LW_Camp_GizmoDesc>Fall on the bandit camp of {FACTION} {PLACE}: strength about {STRENGTH}, seen camping since {DATE}.\n\nLeave less than about {LINE} of that strength standing, or put them to flight, and the camp is broken: what they took lies on the ground for the colony. Fall back, and the camp goes on with whoever is left.</LW_Camp_GizmoDesc>
+  <LW_Camp_GizmoDesc>Fall on the bandit camp of {FACTION} {PLACE}: strength about {STRENGTH}, seen camping since {DATE}.\n\nLeave less than about {LINE} of that strength standing, or put them to flight, and the camp is broken. Fall back, and the camp goes on with whoever is left.</LW_Camp_GizmoDesc>
   <LW_Camp_Engaged>Your people are already fighting on this tile.</LW_Camp_Engaged>
   <LW_Camp_Busy>Another fight is being set up. Try again in a moment.</LW_Camp_Busy>
   <LW_Camp_NoField>The ground {PLACE} cannot hold a fight.</LW_Camp_NoField>
   <LW_Camp_NoFighters>Nobody in the caravan can fight.</LW_Camp_NoFighters>
   <LW_Camp_NoBattle>No fight could be set up against the bandit camp {PLACE}.</LW_Camp_NoBattle>
   <LW_Camp_AttackLabel>Attack on a bandit camp</LW_Camp_AttackLabel>
-  <LW_Camp_AttackText>{CARAVAN} falls on the bandit camp of {FACTION} {PLACE}. Strength about {STRENGTH}. Leave less than about {LINE} of that strength standing, or put them to flight, and the camp is broken; what they took lies in their camp. Fall back, and it goes on with whoever is left.</LW_Camp_AttackText>
-  <LW_Camp_Holds>The bandit camp {PLACE} holds: about {REMAINING} of its {BEFORE} strength is left.</LW_Camp_Holds>
+  <LW_Camp_AttackText>{CARAVAN} falls on the bandit camp of {FACTION} {PLACE}. Strength about {STRENGTH}. Leave less than about {LINE} of that strength standing, or put them to flight, and the camp is broken. Fall back, and it goes on with whoever is left.</LW_Camp_AttackText>
+  <LW_Camp_Loot>What they took lies in their camp. Whatever you leave there is lost.</LW_Camp_Loot>
+  <LW_Camp_Holds>The bandit camp {PLACE} holds: about {REMAINING} of its {BEFORE} strength is left. Anything you left on the ground there is lost.</LW_Camp_Holds>
 
   <LW_Toll_Stops>They stop caravans with fewer than {COUNT} people who can fight and ask for a toll.</LW_Toll_Stops>
   <LW_Toll_StopsUnarmed>They stop caravans in which nobody can fight and ask for a toll.</LW_Toll_StopsUnarmed>
+  <LW_Toll_Later>For another {DAYS} no camp stops your caravans. After that they ask weak caravans for a toll.</LW_Toll_Later>
   <LW_Toll_Packing>the caravan you are packing</LW_Toll_Packing>
   <LW_Toll_Quote>They would ask {CARAVAN} for about {TOLL} silver.</LW_Toll_Quote>
   <LW_Toll_QuoteGoods>They would ask {CARAVAN} for about {TOLL} silver. Allow {EXTRA} extra on the part paid in goods.</LW_Toll_QuoteGoods>

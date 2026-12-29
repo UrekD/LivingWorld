@@ -2,8 +2,8 @@
 # Regression suite: runs the autotest plans in parallel on the native Linux build (no Wine lock) and prints one
 # PASS/FAIL line per plan. Core plans need only Harmony + the game; the compat plans run when their save-data
 # folders exist (.work/savedata-hosp with Hospitality enabled, .work/savedata-sp with Hospitality + Spaceports,
-# .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, oath-nodlc, history-nodlc, history-prelanding-nodlc, faiths-nodlc) are skipped without
-# .work/savedata-nodlc (tools/make-savedata.sh --all); the Ideology-only runs (faiths-ideo, faiths-classic) without .work/savedata-ideo.
+# .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, oath-nodlc, history-nodlc, history-prelanding-nodlc, faiths-nodlc, faith-spread-nodlc) are skipped without
+# .work/savedata-nodlc (tools/make-savedata.sh --all); the Ideology-only runs (faiths-ideo, faiths-classic, faith-spread-classic) without .work/savedata-ideo.
 # The compat wave C block runs the heavy mod set from RW_HEAVY_DIR (default ~/rw-heavy), when it links this checkout; the compat wave D block runs the waved mod
 # set (Combat Extended, Trader Ships, Faction Control, Empire Refactored, Rim War, World Tech Level, DPA and RimHUD) from RW_WAVED_DIR (default ~/rw-waved), likewise.
 # Usage: tools/regression.sh     Env: RW_GAME_DIR (default ~/RimWorld-linux), RW_PARALLEL (games at once, default 4;
@@ -64,6 +64,7 @@ run diplomacy 5 diplomacy .work/savedata
 run balance 2 balance .work/savedata
 run drugs 2 drugs .work/savedata
 run silent 2 silent .work/savedata
+run silent-ano 2 silent-ano .work/savedata
 run commshub 1 commshub .work/savedata
 run commshub-nodlc 1 commshub .work/savedata-nodlc
 run comms-access-dealings 1 comms-access-dealings .work/savedata
@@ -80,6 +81,7 @@ run town-page 1 town-page .work/savedata
 run rising 1 rising .work/savedata
 run ruins 1 ruins .work/savedata
 run survivors 3 survivors .work/savedata
+run faults 6 faults .work/savedata
 run mourners 3 mourners .work/savedata
 run seats 2 seats .work/savedata
 run oath 2 oath .work/savedata
@@ -102,6 +104,7 @@ run splits 3 splits .work/savedata
 run followups 3 followups .work/savedata
 run commissions 1 commissions .work/savedata
 run arrivals 1 arrivals .work/savedata
+run locality-odds 1 locality-odds .work/savedata
 run news 3 news .work/savedata
 run notices 1 notices .work/savedata
 run news-nodlc 3 news .work/savedata-nodlc
@@ -120,6 +123,11 @@ run faiths-ideo 4 faiths .work/savedata-ideo
 run faiths-nodlc 4 faiths .work/savedata-nodlc
 LIVINGWORLD_SETTINGS_OFF=faiths run faiths-off 4 faiths .work/savedata
 LIVINGWORLD_IDEO_CLASSIC=1 run faiths-classic 4 faiths .work/savedata-ideo
+# People carry the colony's ideoligion home: every rule, then the switch off, classic mode and no Ideology (nothing may happen).
+LIVINGWORLD_FAITH_SPREAD_CASE=on run faith-spread 2 faith-spread .work/savedata
+LIVINGWORLD_FAITH_SPREAD_CASE=off LIVINGWORLD_SETTINGS_OFF=faithSpread run faith-spread-off 2 faith-spread .work/savedata
+LIVINGWORLD_FAITH_SPREAD_CASE=classic LIVINGWORLD_IDEO_CLASSIC=1 run faith-spread-classic 2 faith-spread .work/savedata-ideo
+LIVINGWORLD_FAITH_SPREAD_CASE=nodlc run faith-spread-nodlc 2 faith-spread .work/savedata-nodlc
 # Town maps with the faith part on (Ideology alone: the defenders carry the town's faiths) and with no DLC (D2).
 run townmaps-ideo 1 townmaps .work/savedata-ideo
 run townmaps-nodlc 1 townmaps .work/savedata-nodlc

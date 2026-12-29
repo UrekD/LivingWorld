@@ -239,7 +239,8 @@ namespace LivingWorld
             {
                 BornToken token = tokens[i];
                 string text = token.text.Truncate(width);
-                float tokenWidth = Text.CalcSize(text).x;
+                // CalcSize leaves out a space at the end, and the next word would stick to this one.
+                float tokenWidth = Text.CalcSize(text + "|").x - Text.CalcSize("|").x;
                 if (x > 0f && x + tokenWidth > width) { y += 22f; x = 0f; }
                 tokens[i] = new BornToken(text, token.factionId, new Rect(x, y, tokenWidth, 22f));
                 x += tokenWidth;

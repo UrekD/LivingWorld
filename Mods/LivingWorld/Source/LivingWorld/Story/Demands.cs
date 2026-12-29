@@ -17,6 +17,8 @@ namespace LivingWorld
         public int reward;
         public int deadlineTicks;
         public bool done;
+        /// <summary>The colony gave its word at an audience and was thanked for it: that goodwill goes again when the time runs out.</summary>
+        public bool promised;
 
         public void ExposeData()
         {
@@ -27,6 +29,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref reward, "reward");
             Scribe_Values.Look(ref deadlineTicks, "deadline");
             Scribe_Values.Look(ref done, "done");
+            Scribe_Values.Look(ref promised, "promised");
         }
     }
 
@@ -53,8 +56,11 @@ namespace LivingWorld
             foreach (WarRequest r in comp.warRequests)
                 if (!r.done && now > r.deadlineTicks && comp.FactionById(r.askerId) is Faction asker && !asker.defeated)
                 {
-                    // A favour asked is no debt: the ally only says that the time is up.
-                    MessageLines.Send("LW_WarRequestExpired".Translate(asker.Name, r.targetName), MessageTypeDefOf.NeutralEvent);
+                    // A favour asked is no debt: the ally only says that the time is up. A promise is: the goodwill given for it goes again.
+                    int before = asker.PlayerGoodwill;
+                    if (r.promised && asker.TryAffectGoodwillWith(Faction.OfPlayer, -RulerAudience.MarchGoodwill, canSendMessage: false, reason: LWHistoryDefOf.LW_IgnoredOurCall))
+                        MessageLines.Send("LW_WarRequestBroken".Translate(asker.Name, r.targetName, before - asker.PlayerGoodwill), MessageTypeDefOf.NegativeEvent);
+                    else MessageLines.Send("LW_WarRequestExpired".Translate(asker.Name, r.targetName), MessageTypeDefOf.NeutralEvent);
                 }
             comp.warRequests.RemoveAll(r => r.done || now > r.deadlineTicks);
             WithdrawTribute(onlyUnbacked: true);
@@ -175,40 +181,54 @@ namespace LivingWorld
             });
         }
 
-        /// <summary>Silver the colony could hand over: unforbidden silver lying on the home map (no trade beacon needed).</summary>
+        private static bool Available(Thing t, Map map) => t.Spawned && t.Map == map && t.def == ThingDefOf.Silver
+            && t.stackCount > 0 && !t.IsForbidden(Faction.OfPlayer);
+
         public static int ColonySilver(Map map)
         {
+            if (map == null || map.Disposed) return 0;
             int n = 0;
             foreach (Thing t in map.listerThings.ThingsOfDef(ThingDefOf.Silver))
-                if (t.Spawned && !t.IsForbidden(Faction.OfPlayer)) n += t.stackCount;
+                if (Available(t, map)) n += t.stackCount;
             return n;
         }
 
-        public static void TakeColonySilver(Map map, int amount) => TakeColonySilverCounted(map, amount);
-
-        // Same order and split/destroy loop. Only the new caller requires evidence of every destroyed piece.
-        internal static int TakeColonySilverCounted(Map map, int amount) => TakeColonySilverCounted(map, amount, out _);
-
-        // A return already made stands even on a short payment. Keep the verified part separate from the all-or-nothing receipt.
-        internal static int TakeColonySilverCounted(Map map, int amount, out int counted)
+        public readonly record struct SilverReceipt(int Requested, int Verified, bool Uncertain)
         {
-            counted = 0;
-            bool ambiguous = false;
-            foreach (Thing t in map.listerThings.ThingsOfDef(ThingDefOf.Silver).ToArray())
+            public bool Full => !Uncertain && Verified == Requested;
+        }
+
+        private static bool collecting;
+
+        // A split or destruction can run other mods' callbacks. Never retry a doubtful debit against another stack.
+        public static SilverReceipt TakeColonySilver(Map map, int amount)
+        {
+            if (collecting || map == null || map.Disposed) return new(amount, 0, true);
+            int paid = 0;
+            collecting = true;
+            try
             {
-                if (amount <= 0) break;
-                if (!t.Spawned || t.Map != map || t.def != ThingDefOf.Silver || t.IsForbidden(Faction.OfPlayer)) continue;
-                int take = Mathf.Min(amount, t.stackCount);
-                if (take <= 0) { ambiguous = true; continue; }
-                Thing part = t.SplitOff(take);
-                bool exact = part.def == ThingDefOf.Silver && part.stackCount == take && !part.Spawned && part.holdingOwner == null;
-                part.Destroy();
-                // Thing.Destroy clears non-pawn stacks. The verified quantity belongs to the split above.
-                if (exact && part.Destroyed && part.stackCount == 0) counted += take;
-                else ambiguous = true;
-                amount -= take;
+                foreach (Thing t in map.listerThings.ThingsOfDef(ThingDefOf.Silver).ToArray())
+                {
+                    if (paid >= amount) break;
+                    if (!Available(t, map)) continue;
+                    int before = t.stackCount, take = Mathf.Min(amount - paid, before);
+                    Thing part = t.SplitOff(take);
+                    if (part == null || part.def != ThingDefOf.Silver || part.stackCount != take || part.Spawned
+                        || part.holdingOwner != null || part.Destroyed || (part == t ? take != before : t.stackCount != before - take))
+                        return new(amount, paid, true);
+                    part.Destroy();
+                    if (!part.Destroyed || part.stackCount != 0) return new(amount, paid, true);
+                    paid += take;
+                }
+                return new(amount, paid, false);
             }
-            return ambiguous ? -1 : counted;
+            catch (System.Exception e)
+            {
+                LWLog.ErrorOnce($"collecting silver: {e}", 0x4c570f09);
+                return new(amount, paid, true);
+            }
+            finally { collecting = false; }
         }
 
         internal static bool CanThreaten(Faction f, int origin) =>
@@ -223,8 +243,10 @@ namespace LivingWorld
             foreach (var demand in Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_TributeDemand>().ToList())
             {
                 if (onlyUnbacked && (demand.answered || CanThreaten(demand.faction, demand.homeId))) continue;
+                bool open = !demand.answered && demand.faction is { defeated: false };
                 demand.answered = true; // removal would otherwise count as refusal
                 Find.LetterStack.RemoveLetter(demand);
+                if (open) MessageLines.Send("LW_TributeWithdrawn".Translate(demand.faction.Name), MessageTypeDefOf.NeutralEvent);
             }
         }
 
@@ -311,7 +333,7 @@ namespace LivingWorld
         {
             if (answered) return;
             answered = true;
-            if (Live) Revenge.Schedule(faction, homeId, -1);
+            if (Live) Revenge.ScheduleReprisal(faction, homeId);
         }
 
         public override void Removed()
@@ -350,11 +372,16 @@ namespace LivingWorld
                                 MessageLines.Send("LW_TributeNoSilver".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                                 return;
                             }
-                            Demands.TakeColonySilver(current, amount);
-                            fs.treasury += amount;
-                            comp.SetTributeTruce(faction, Find.TickManager.TicksGame + GenDate.TicksPerQuadrum);
+                            answered = true;
+                            var receipt = Demands.TakeColonySilver(current, amount);
+                            if (receipt.Full)
+                            {
+                                fs.treasury += receipt.Verified;
+                                comp.SetTributeTruce(faction, Find.TickManager.TicksGame + GenDate.TicksPerQuadrum);
+                            }
+                            else MessageLines.Send("LW_PaymentInterrupted".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                         }
-                        answered = true;
+                        else answered = true;
                         Find.LetterStack.RemoveLetter(this);
                     },
                     resolveTree = true,

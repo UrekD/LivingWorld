@@ -193,13 +193,29 @@ namespace LivingWorld
             return below ? LWPartyDefOf.LW_RaidingParty : LWPartyDefOf.LW_WarBand;
         }
 
+        /// <summary>Why a vendetta's band comes. A raid with no deed and no feud behind it is the ruler's own vengeance: its letter names the ruler below
+        /// (LW_WarBandRulerVengeance), and nobody fell, so there is nothing to say here (null).</summary>
+        internal static TaggedString? RevengeIntro(PendingRevenge q, Faction f, Settlement source)
+        {
+            if (q != null && Hostages.IsRescueFor(q))
+                return "LW_HostageRescueIntro".Translate(f.NameColored, Hostages.NameOf(q).Named("NAME"), source.Label.Named("ORIGIN"));
+            if (q?.lw_tribute == true) return "LW_TributeRaidIntro".Translate(f.NameColored);
+            if (q != null && q.causeId < 0 && q.figureId < 0) return null;
+            return "LW_RevengeIntro".Translate(f.NameColored, source.Label.Named("ORIGIN"));
+        }
+
         /// <summary>Raid: a war band sets out instead of the raid appearing at once. False = fire it the vanilla way.</summary>
         public static bool TryDispatchRaid(IncidentDef def, IncidentParms parms)
         {
             bool revenge = parms.questTag == Revenge.QuestTag;
-            if (!LivingWorldMod.Settings.raidsAsWarBands || parms.forced || parms.quest != null || (!parms.questTag.NullOrEmpty() && !revenge)) return false;
+            if (!LivingWorldMod.Settings.raidsAsWarBands || !LivingWorldMod.Settings.worldParties) return UnmarchedRaids.Refuse(RaidRefusal.SettingOff);
+            if (parms.quest != null || (!parms.questTag.NullOrEmpty() && !revenge)) return UnmarchedRaids.Refuse(RaidRefusal.Quest);
+            if (parms.forced) return UnmarchedRaids.Refuse(RaidRefusal.Forced);
             Map map = TravelTarget(parms);
-            if (map == null || parms.raidArrivalMode == null || !parms.raidArrivalMode.walkIn || !PartiesAllowed(parms.faction)) return false;
+            if (map == null) return UnmarchedRaids.Refuse(RaidRefusal.NoHomeMap);
+            if (parms.raidArrivalMode == null || !parms.raidArrivalMode.walkIn) return UnmarchedRaids.Refuse(RaidRefusal.NotOnFoot);
+            if (parms.faction == null || !FactionState.IsSimulated(parms.faction)) return UnmarchedRaids.Refuse(RaidRefusal.NoPeople);
+            if (!PartiesAllowed(parms.faction)) return UnmarchedRaids.Refuse(RaidRefusal.PartyCap);
             Settlement source = null;
             PendingRevenge q = revenge ? Revenge.PeekQueued(parms.faction) : null; // forgotten once the band is out: a failed dispatch leaves the raid queued, and its entry with it
             int prefId = q?.homeId ?? -1;
@@ -211,14 +227,14 @@ namespace LivingWorld
                 && !Hostages.Diverts(parms.faction, pref, prefFromQueue ? q : null))
                 source = pref;
             source ??= RaidSource(parms.faction, map.Tile);
-            if (!WorldParty.Owned(source, parms.faction)) return false;
+            if (!WorldParty.Owned(source, parms.faction)) return UnmarchedRaids.Refuse(RaidRefusal.NoTown);
             // A dread warlord at its head draws more to the band. The bonus lifts the points before the kind is chosen,
             // so the band launches as the kind those points earn; a kind that is gone refuses the march.
             int requested = q?.figureId ?? -1;
             Figure warlord = LivingWorldMod.Settings.figures && Figures.RaidLeader(source.ID, parms.faction.loadID, requested) is Figure w
                 && w.Available && !Riders.RidesElsewhere(w, -1) ? w : null;
             // Leave an unavailable avenger's return to the ordinary no-march settlement.
-            if (requested >= 0 && LivingWorldMod.Settings.figures && (warlord == null || source.ID != q.homeId)) return false;
+            if (requested >= 0 && LivingWorldMod.Settings.figures && (warlord == null || source.ID != q.homeId)) return UnmarchedRaids.Refuse(RaidRefusal.AvengerAway);
             float basePoints = parms.points;
             // The fighter count is only known on arrival: at dispatch the points bar decides who rides, is named and earns the bonus.
             bool rides = warlord != null && basePoints >= Tuning.T.warlordMinPoints;
@@ -228,7 +244,7 @@ namespace LivingWorld
                 ? Mathf.Min(basePoints * (revenge ? Careers.DreadWarlordPoints / Revenge.PointsFactor : Careers.DreadWarlordPoints), 10000f)
                 : basePoints;
             PartyKindDef raidKind = RaidKindFor(points, EstimatedFighters(points));
-            if (!PartyBudget.CanMake(raidKind)) return false;
+            if (!PartyBudget.CanMake(raidKind)) return UnmarchedRaids.Refuse(RaidRefusal.NoPartyKind);
             CompSettlementLife life = source.GetComponent<CompSettlementLife>();
             float paid = Mathf.Min(life.garrison, basePoints); // the levy is charged on the request: the bonus does not cost the town more
             WorldParty p = WorldParty.Launch(raidKind, parms.faction, source, map.Parent);
@@ -242,7 +258,7 @@ namespace LivingWorld
             {
                 // No way there after all: the storyteller's raid happens the vanilla way.
                 if (!p.Destroyed) p.Disband();
-                return false;
+                return UnmarchedRaids.Refuse(RaidRefusal.NoRoute);
             }
             parms.spawnCenter = IntVec3.Invalid;
             life.garrison -= paid;
@@ -255,10 +271,7 @@ namespace LivingWorld
             int eta = p.TicksToArrive();
             TaggedString text = (small ? "LW_RaidingPartySpottedText" : "LW_WarBandSpottedText").Translate(parms.faction.NameColored, source.Label.Named("ORIGIN"), map.Parent.Label.Named("COLONY"),
                 eta.ToStringTicksToPeriod().Named("ETA"), Mathf.RoundToInt(parms.points).Named("POINTS"));
-            if (revenge)
-                text = (q != null && Hostages.IsRescueFor(q)
-                    ? "LW_HostageRescueIntro".Translate(parms.faction.NameColored, Hostages.NameOf(q).Named("NAME"), source.Label.Named("ORIGIN"))
-                    : "LW_RevengeIntro".Translate(parms.faction.NameColored, source.Label.Named("ORIGIN"))) + "\n\n" + text;
+            if (revenge && RevengeIntro(q, parms.faction, source) is { } intro) text = intro + "\n\n" + text;
             FactionState raiders = LivingWorldComponent.Instance.StateFor(parms.faction);
             if (raiders != null && raiders.goal == RulerGoalKind.Avenge && raiders.goalTargetId == Faction.OfPlayer.loadID && parms.faction.leader != null)
                 text += "\n\n" + "LW_WarBandRulerVengeance".Translate(Rulers.DisplayName(parms.faction.leader).Named("NAME"));
@@ -359,6 +372,7 @@ namespace LivingWorld
             try
             {
                 p = LaunchTraders(def, parms, map, source);
+                p.lw_stopsLeft = 0;
                 if (RequestedTraders.TestLaunchFails && !p.Destroyed) p.kind.Worker.DestinationLost(p);
             }
             finally
@@ -385,18 +399,20 @@ namespace LivingWorld
             {
                 if (p == null || p.Destroyed || !p.Spawned || p.phase != PartyPhase.Outbound
                     || p.deferredParms != parms || p.deferredDef != def) return;
-                NamedArgument origin = source.Label.Named("ORIGIN"), faction = parms.faction.Name.Named("FACTION"), colony = map.Parent.Label.Named("COLONY");
+                NamedArgument origin = source.Label.Named("ORIGIN"), faction = parms.faction.Name.Named("FACTION"), colony = map.Parent.Label.Named("COLONY"),
+                    trader = TraderKinds.Name(parms.traderKind).Named("KIND");
                 int eta = p.TicksToArrive();
+                if (Testing.StorytellerACensus.Enabled) Testing.StorytellerACensus.Departed(parms, p, source, map, eta);
                 if (awaited && eta >= 6 * GenDate.TicksPerHour)
                 {
-                    var notice = new Message("LW_MerchantsOnTheWay".Translate(origin, faction, colony, eta.ToStringTicksToPeriod().Named("ETA")), MessageTypeDefOf.NeutralEvent, new LookTargets(p));
+                    var notice = new Message("LW_MerchantsOnTheWay".Translate(origin, faction, colony, eta.ToStringTicksToPeriod().Named("ETA"), trader), MessageTypeDefOf.NeutralEvent, new LookTargets(p));
                     MessageLines.Send(notice);
                     if (Messages.IsLive(notice)) p.DiscloseMarch(map.Parent);
                     return;
                 }
                 ChronicleEventDef told = p.kind == LWPartyDefOf.LW_Visitors ? LWChronicleDefOf.LW_VisitorsSetOut : LWChronicleDefOf.LW_MerchantsSetOut;
                 string arrival = GenDate.DateFullStringWithHourAt((long)GenTicks.TicksAbs + eta, Find.WorldGrid.LongLatOf(map.Tile));
-                if (LivingWorldComponent.Instance.chronicle.RecordIfAvailable(told, told.text.Formatted(origin, faction, colony, arrival.Named("ETA")).Resolve(),
+                if (LivingWorldComponent.Instance.chronicle.RecordIfAvailable(told, told.text.Formatted(origin, faction, colony, arrival.Named("ETA"), trader).Resolve(),
                     parms.faction, tile: source.Tile, silent: true) != null)
                     p.DiscloseMarch(map.Parent);
             }
@@ -486,6 +502,20 @@ namespace LivingWorld
             return m != null ? (bool)m.Invoke(worker, new object[] { parms }) : worker.TryExecute(parms);
         }
 
+        internal static List<Faction> VisitorCandidates()
+        {
+            var candidates = new List<Faction>();
+            foreach (FactionState fs in LivingWorldComponent.Instance.factionStates)
+                if (fs.faction != null && fs.settlements.Count > 0 && !fs.faction.HostileTo(Faction.OfPlayer) && !fs.faction.def.permanentEnemy
+                    && CanSendVisitors(fs.faction))
+                    candidates.Add(fs.faction);
+            return candidates;
+        }
+
+        /// <summary><see cref="VisitorCandidates"/> is wider than the worker's own choice, which also reads the temperature and the enemies on the map.</summary>
+        internal static bool WorkerAccepts(IncidentDef def, Faction f, IncidentParms parms) =>
+            (def.Worker as IncidentWorker_PawnsArrive)?.FactionCanBeGroupSource(f, parms) != false;
+
         /// <summary>Visitors: a group sets out from a friendly settlement. False = arrive the vanilla (or Hospitality) way.</summary>
         public static bool TryDispatchVisitors(IncidentDef def, IncidentParms parms)
         {
@@ -496,12 +526,14 @@ namespace LivingWorld
             Faction faction = parms.faction;
             if (faction == null)
             {
-                var candidates = new List<Faction>();
-                foreach (FactionState fs in LivingWorldComponent.Instance.factionStates)
-                    if (fs.faction != null && fs.settlements.Count > 0 && !fs.faction.HostileTo(Faction.OfPlayer) && !fs.faction.def.permanentEnemy
-                        && CanSendVisitors(fs.faction))
-                        candidates.Add(fs.faction);
-                if (!candidates.TryRandomElement(out faction)) return false;
+                var candidates = VisitorCandidates();
+                // Hospitality also calls this bridge. Only our own visitor worker opts into locality.
+                if (def == IncidentDefOf.VisitorGroup && !HospitalityCompat.Active && def?.workerClass == typeof(IncidentWorker_VisitorGroup_LW)
+                    && Locality.OpenChoice(parms, LWPartyDefOf.LW_Visitors))
+                {
+                    if (!Locality.TryPick(candidates, map, parms, ContextKind.Visit, out faction, f => WorkerAccepts(def, f, parms))) return false;
+                }
+                else if (!candidates.TryRandomElement(out faction)) return false;
             }
             // A faction without peaceful groups (the Empire) cannot walk in as visitors at all: leave it to vanilla.
             if (!CanSendVisitors(faction)) return Refused("visitors", "no peaceful group makers");
@@ -574,7 +606,8 @@ namespace LivingWorld
                 factionId = p.Faction?.loadID ?? -1,
                 partyId = p.ID,
                 sickDue = PlagueTravel.Marked(p) ? 0 : -1,
-                mayStop = p.lw_stopsLeft == 1,
+                // A requested caravan already on the road in an older save may still have a stop.
+                mayStop = p.lw_stopsLeft == 1 && !(kind == ContextKind.Trade && parms.forced),
                 strengthPaid = p.strengthPaid,
                 points = parms.points,
                 createdTicks = Find.TickManager.TicksGame,
@@ -627,6 +660,7 @@ namespace LivingWorld
                 }
                 if (ok && kind == ContextKind.Trade) StatTradesArrived++;
                 if (ok && kind == ContextKind.Visit) StatVisitsArrived++;
+                if (ok && kind != ContextKind.Raid && Testing.StorytellerACensus.Enabled) Testing.StorytellerACensus.Arrived(p);
                 if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} arrived: {kind} executed={ok} ({outcome})");
                 if (ok) NameArrival(arrivalNotice, p, context);
                 return ok;
@@ -916,6 +950,7 @@ namespace LivingWorld
             if (ctx == null) return;
             ctx.questGroup = (ctx.kind == ContextKind.Trade || ctx.kind == ContextKind.Visit)
                 && (lord.ownedPawns.Count == 0 || lord.ownedPawns.Any(pawn => pawn != null && Invitations.QuestReserved(pawn)));
+            if (ctx.questGroup) ctx.mayStop = false;
             ctx.goodwillAtStart = lord.faction.HasGoodwill ? lord.faction.PlayerGoodwill : 0;
             foreach (Pawn p in lord.ownedPawns) ctx.silverAtStart += SilverOf(p);
             if (ctx.kind == ContextKind.Visit) StatVisitLords++;
@@ -935,10 +970,10 @@ namespace LivingWorld
             }
             if (ctx.awaitingRaidShare) ctx.generatedPower = GroupPower(lord, ctx);
             if (!linked) return;
+            RememberFaiths(lord, ctx);
             if (map.IsPlayerHome)
             {
-                VisitorStories.Thank(LivingWorldComponent.Instance, ctx);
-                VisitorStories.Notify_GroupArrived(lord, ctx);
+                VisitorStories.Notify_GroupArrived(lord, ctx, thank: true);
                 if (ctx.kind == ContextKind.Raid)
                 {
                     RaidMorale.Notify_RaidLordMade(lord, ctx);
@@ -1084,11 +1119,15 @@ namespace LivingWorld
                 if (e.pawn == pawn) e.done = true;
         }
 
-        /// <summary>After Pawn.ExitMap, also when it threw.</summary>
-        internal static void EndExit(SeenExit exit)
+        /// <summary>After Pawn.ExitMap, also when it threw: then it is not <paramref name="completed"/>, and they may still stand on the map.</summary>
+        internal static void EndExit(SeenExit exit, bool completed)
         {
             exiting = exit.outer;
             CountUnheard(exit);
+            if (!completed || exit.pawn.Spawned || exit.pawn.GetLord() != null) return;
+            // A guest on the way home, not one who was recruited, arrested or carried off. Travellers passing by go on, not home.
+            if (exit.ctx.kind is ContextKind.Visit or ContextKind.Trade && exit.pawn is { Dead: false, IsPrisoner: false, Faction: { } people } && Linked(exit.ctx, people))
+                FaithSpread.CameHome(exit.pawn, Commissions.IssuerTown(exit.ctx.originId, people), exit.ctx.createdTicks, exit.ctx.lw_faiths?.GetValueOrDefault(exit.pawn.thingIDNumber));
         }
 
         // Still in the group: the game never got to tell the lord, or the lord keeps those who leave. No sign.
@@ -1266,7 +1305,8 @@ namespace LivingWorld
                 }
                 if (ctx.raidShareAssigned) ctx.lw_raidLost += Mathf.Max(0f, ctx.strengthPaid - MilitaryAid.ReturnStrength(ctx));
                 ChronicleEventDef def = LWChronicleDefOf.LW_RaidEnded;
-                comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), (ctx.originName ?? "?").Named("ORIGIN"), (ctx.mapLabel ?? "?").Named("COLONY"),
+                TaggedString told = start > 1 ? def.text : (fallen > 0 ? "LW_RaidEnded_OneLost" : "LW_RaidEnded_OneHome").TranslateSimple();
+                comp.chronicle.Record(def, told.Formatted(f.Name.Named("FACTION"), (ctx.originName ?? "?").Named("ORIGIN"), (ctx.mapLabel ?? "?").Named("COLONY"),
                     start.Named("COUNT"), fallen.Named("FALLEN")).Resolve(), f, Faction.OfPlayer, origin, silent: true);
             }
             if (ctx.kind == ContextKind.Aid && start > 0 && lord != null) MilitaryAid.Notify_AidEnded(ctx, f, start, fallen, origin);
@@ -1343,21 +1383,22 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>Counts pawns leaving the map while their lord still exists (it may remove itself right after).</summary>
+    /// <summary>Counts pawns leaving the map while their lord still exists (it may remove itself right after), and keeps the town of those who go down.</summary>
     [HarmonyPatch(typeof(Lord), nameof(Lord.Notify_PawnLost))]
     public static class Patch_Lord_Notify_PawnLost
     {
         public static void Prefix(Lord __instance, Pawn pawn, PawnLostCondition cond)
         {
             Bridge.HearExit(pawn);
-            if (cond != PawnLostCondition.ExitedMap || pawn == null) return;
+            if (pawn == null || cond is not (PawnLostCondition.ExitedMap or PawnLostCondition.Incapped or PawnLostCondition.InMentalState)) return;
             try
             {
-                Bridge.Notify_PawnExited(pawn, __instance);
+                if (cond == PawnLostCondition.ExitedMap) Bridge.Notify_PawnExited(pawn, __instance);
+                else Prisoners.Notify_LeftBehind(pawn, __instance);
             }
             catch (System.Exception e)
             {
-                LWLog.Error("pawn exit: " + e);
+                LWLog.Error("pawn lost to their group: " + e);
             }
         }
     }
@@ -1381,12 +1422,12 @@ namespace LivingWorld
             }
         }
 
-        private static void Finalizer(Bridge.SeenExit __state)
+        private static void Finalizer(Bridge.SeenExit __state, System.Exception __exception)
         {
             if (__state == null) return;
             try
             {
-                Bridge.EndExit(__state);
+                Bridge.EndExit(__state, completed: __exception == null);
             }
             catch (System.Exception e)
             {
@@ -2123,6 +2164,7 @@ namespace LivingWorld
                 visit.initialSilverByPawn[pawn] = silver;
                 ctx.silverAtStart += silver;
             }
+            if (ctx.questGroup) ctx.mayStop = false;
             ctx.goodwillAtStart = lord.faction.HasGoodwill ? lord.faction.PlayerGoodwill : 0;
             visit.comp.contexts.Add(ctx);
             PlagueTravel.Register(visit.comp, ctx);
@@ -2131,6 +2173,8 @@ namespace LivingWorld
             {
                 ctx.story = (byte)VisitorStories.StoryOf(visit.comp, Invitations.LiveTown(ctx.originId)?.Settlement);
                 DrugTrade.Notify_GroupArrived(lord, ctx);
+                GreyHosts.Arriving(lord, ctx);
+                RememberFaiths(lord, ctx);
                 return;
             }
             Figures.Notify_GroupArrived(lord, ctx, suppressVisitFigures: Invitations.Expects(visit, lord, visit.roster));
@@ -2143,7 +2187,16 @@ namespace LivingWorld
                 int stored = visit.neutralStore?.IndexOf(replaced) ?? -1;
                 if (stored >= 0) visit.neutralStore[stored] = figure;
             }
+            RememberFaiths(lord, ctx);
             VisitorStories.Notify_GroupArrived(lord, ctx);
+        }
+
+        /// <summary>What guests and traders follow when they come (FaithSpread), once a known figure has taken their place in the group.</summary>
+        private static void RememberFaiths(Lord lord, IncidentContext ctx)
+        {
+            if (ctx.kind is not (ContextKind.Visit or ContextKind.Trade)) return;
+            foreach (Pawn p in lord.ownedPawns)
+                if (Faiths.KeyOf(p?.Ideo) is { } faith) (ctx.lw_faiths ??= new Dictionary<int, string>())[p.thingIDNumber] = faith;
         }
 
         private static bool SuppressProvisionalReturn(IncidentContext context)

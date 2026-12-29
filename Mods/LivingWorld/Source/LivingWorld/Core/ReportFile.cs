@@ -124,6 +124,7 @@ namespace LivingWorld
             Part(text, "LW_Report_Settings", Settings);
             Part(text, "LW_Report_World", lines => World(lines, comp));
             Part(text, "LW_Report_Hooks", lines => lines.AddRange(HookGuard.All.Where(h => h.repairs > 0).Select(h => h.Name + ": " + h.repairs)));
+            Part(text, "LW_Report_Faults", lines => lines.AddRange(LivingWorldComponent.Faults.Select(f => f.Key + ": " + f.Value)));
             Part(text, "LW_Report_Errors", lines => lines.AddRange(Errors(Log.Messages.ToList())));
             return string.Join(Environment.NewLine, text.ToString().Split(Environment.NewLine).Select(line => Clean(line, names)));
         }
@@ -152,12 +153,15 @@ namespace LivingWorld
 
         private static void Versions(List<string> lines)
         {
-            string version = LoadedModManager.GetMod<LivingWorldMod>()?.Content?.ModMetaData?.ModVersion ?? "";
-            lines.Add(Line("LW_Report_Mod", Regex.IsMatch(version, @"\A[0-9]+(?:\.[0-9]+){1,3}(?:-rc[0-9]+)?\z") ? version : "?"));
+            lines.Add(Line("LW_Report_Mod", Version(LoadedModManager.GetMod<LivingWorldMod>()?.Content?.ModMetaData?.ModVersion)));
             lines.Add(Line("LW_Report_Game", VersionControl.CurrentVersionStringWithRev));
             List<string> expansions = ModsConfig.ActiveModsInLoadOrder.Where(m => m != null && m.Official && !m.IsCoreMod).Select(Package).ToList();
             lines.Add(Line("LW_Report_Expansions", expansions.Count == 0 ? Label("LW_Report_None") : string.Join(", ", expansions)));
         }
+
+        /// <summary>A release, a candidate, or a test build with its commit (0.16.0-rc10+b57a85ef).</summary>
+        internal static string Version(string version) =>
+            Regex.IsMatch(version ?? "", @"\A[0-9]+(?:\.[0-9]+){1,3}(?:-rc[0-9]+)?(?:\+[0-9a-f]{7,40})?\z") ? version : "?";
 
         private static void Mods(List<string> lines)
         {
@@ -204,6 +208,12 @@ namespace LivingWorld
             lines.Add(Line("LW_Report_Towns", comp.activeSettlements.Count));
             lines.Add(Line("LW_Report_Groups", WorldParty.All.Count));
             lines.Add(Line("LW_Report_Entries", comp.chronicle.Count));
+            if (comp.lw_historySkipped != null)
+            {
+                lines.Add(Label("LW_Report_Partial") + ":");
+                lines.AddRange(comp.lw_historySkipped.Select(name => "    " + name));
+                if (comp.lw_historySkipped.Count == LivingWorldComponent.MaxSkipped) lines.Add("    …");
+            }
             string costs = string.Join(", ", comp.recentDailyMs.Select(ms => ms.ToString("F1", CultureInfo.InvariantCulture)));
             lines.Add(Line("LW_Report_Cost", costs.Length == 0 ? Label("LW_Report_None") : costs));
         }
@@ -269,15 +279,18 @@ namespace LivingWorld
 
         internal static string Clean(string line, List<string> names)
         {
-            foreach (string name in NamesOfUser()) line = Mask(line, name, RegexOptions.IgnoreCase);
+            foreach (string name in NamesOfUser()) line = MaskUser(line, name);
             foreach (string name in names) line = Mask(line, name, RegexOptions.None);
             return line.Length <= MaxLetters ? line : line.Substring(0, MaxLetters) + "…";
         }
 
-        private static string Mask(string line, string name, RegexOptions options)
+        /// <summary>The IDs of our own mods are public and stay, also for a player whose name is their first part.</summary>
+        internal static string MaskUser(string line, string name) => Mask(line, name, RegexOptions.IgnoreCase, @"(?!\.(?:livingworld|contacttracing)(?:_steam)?(?![\w.]))");
+
+        private static string Mask(string line, string name, RegexOptions options, string unless = "")
         {
             if (string.IsNullOrWhiteSpace(name) || line.IndexOf(name, StringComparison.OrdinalIgnoreCase) < 0) return line;
-            return Regex.Replace(line, @"(?<!\w)" + Regex.Escape(name) + @"(?!\w)", NoName, options | RegexOptions.CultureInvariant);
+            return Regex.Replace(line, @"(?<!\w)" + Regex.Escape(name) + @"(?!\w)" + unless, NoName, options | RegexOptions.CultureInvariant);
         }
 
         internal static IEnumerable<string> NamesOfUser()

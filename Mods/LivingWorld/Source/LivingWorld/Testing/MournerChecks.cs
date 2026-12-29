@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -78,7 +79,48 @@ namespace LivingWorld.Testing
             recordId = main.record?.id ?? -1;
             partyId = main.party?.ID ?? -1;
             Expect(main.kin != null && main.party?.Origin?.ID == main.kin.homeId, "M2 the road party did not start at the parent's town");
+            if (main.kin != null && main.record != null) ParentAtCap(main);
             stage = "Road";
+        }
+
+        private static void ParentAtCap(Case c)
+        {
+            var saved = (Comp.figures, Comp.lw_mournings, Comp.invitation, Comp.IdHighWater, c.kin.kinOfId);
+            try
+            {
+                Pawn newcomer = c.map.mapPawns.FreeColonistsSpawned.First();
+                void Check(bool keep, string reason)
+                {
+                    Comp.figures = new List<Figure> { c.kin };
+                    while (Comp.figures.Count <= Figures.MaxFigures)
+                        Comp.figures.Add(new Figure { id = Comp.NextId(), visits = 10 });
+                    Figure added = Figures.Register(newcomer, FigureRole.Merchant, c.town);
+                    Expect(added != null && Comp.figures.Contains(c.kin) == keep
+                        && Comp.figures.Count == Figures.MaxFigures + (keep ? 1 : 0), "M2 parent at the cap: " + reason);
+                }
+
+                Check(true, "mourning still on the road");
+                Comp.lw_mournings = new List<MourningRecord>
+                {
+                    new MourningRecord { pawnId = c.kin.kinOfId, pawn = c.dead, state = MourningState.Done }
+                };
+                Comp.invitation = new Invitation { figureId = c.kin.id };
+                Check(true, "invitation still open");
+                Comp.invitation = null;
+                c.kin.kinOfId = int.MaxValue;
+                Check(true, "child missing");
+                c.kin.kinOfId = saved.kinOfId;
+                Check(false, "free parent after the visit");
+            }
+            finally
+            {
+                Comp.figures = saved.figures;
+                Comp.lw_mournings = saved.lw_mournings;
+                Comp.invitation = saved.invitation;
+                c.kin.kinOfId = saved.kinOfId;
+                AccessTools.Field(typeof(LivingWorldComponent), "nextId").SetValue(Comp, saved.IdHighWater);
+                Figures.ResetCache();
+            }
         }
 
         /// <summary>True when the runner must save now: once on the road, once at the grave.</summary>
@@ -419,6 +461,15 @@ namespace LivingWorld.Testing
                     Expect(waiting.record is { state: MourningState.AwaitingBurial, graveId: >= 0 }, "M6 the timely burial did not queue");
                     Later(16 * GenDate.TicksPerDay, () => Mourners.Step(Comp));
                     busy.party.Disband();
+                    var home = waiting.town.GetComponent<CompSettlementLife>();
+                    var prior = (home.sickKind, home.sickSince);
+                    try
+                    {
+                        (home.sickKind, home.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+                        Mourners.Step(Comp);
+                        Expect(waiting.record.state == MourningState.AwaitingBurial && waiting.record.partyId < 0, "M6 mourners left a shut town");
+                    }
+                    finally { (home.sickKind, home.sickSince) = prior; }
                     Later(16 * GenDate.TicksPerDay, () => Mourners.Step(Comp));
                     waiting.party = WorldParty.All.FirstOrDefault(p => p.ID == waiting.record.partyId);
                     Expect(waiting.record.state == MourningState.Outbound && waiting.party != null, "M6 the timely burial expired while waiting");
@@ -433,6 +484,18 @@ namespace LivingWorld.Testing
                 c.grave.Destroy();
                 Advance(1);
                 Expect(c.record.state == MourningState.Done && c.party.phase == PartyPhase.Returning, "M5 the party did not turn back when the grave was gone" + Where(c.record, c.party));
+                var home = c.town.GetComponent<CompSettlementLife>();
+                var prior = (home.sickKind, home.sickSince);
+                try
+                {
+                    (home.sickKind, home.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+                    for (int i = 0; i < RoadSteps && !c.party.Destroyed && c.party.Tile != c.town.Tile; i++) c.party.StepForTest();
+                    if (!c.party.Destroyed) c.party.StepForTest();
+                    Expect(!c.party.Destroyed && c.party.Tile == c.town.Tile, "M5 mourners did not wait at the shut gate");
+                }
+                finally { (home.sickKind, home.sickSince) = prior; }
+                if (!c.party.Destroyed) c.party.StepForTest();
+                Expect(c.party.Destroyed, "M5 mourners still waiting after the town reopened");
             });
             Run("M5 grave gone at the visit", MakeCase(), c =>
             {

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Verse;
 
 namespace LivingWorld
@@ -35,7 +36,12 @@ namespace LivingWorld
         public float exitedPower;
         public float exitedSilver;
         public int createdTicks;
-        internal int sickDue = -1; // 0 until the roster settles, then the tick of exposure
+        /// <summary>The faith each of a peaceful group came with (<see cref="Faiths.KeyOf"/>), by pawn id; null for other groups and for those of an older save.</summary>
+        internal Dictionary<int, string> lw_faiths;
+        internal int greyDue = -1;
+        internal int sickDue = -1; // 0 until the roster settles, then the next check
+        internal int sickMap = -1, sickRemaining = -1; // a negative allowance means the first check is still due
+        internal HashSet<int> sickVisitors, sickContacts;
         public string mapLabel;
         public int goodwillAtStart;
         public int silverAtStart;
@@ -80,6 +86,7 @@ namespace LivingWorld
             c.lordId = newLordId;
             c.raidLords = null;
             c.lordRef = null;
+            c.lw_faiths = null;
             // Allocate a deferred raid only once all its lords are known.
             if (kind == ContextKind.Raid && partyId >= 0 && !raidShareAssigned && defendedTownId < 0 && campPartyId < 0)
                 c.strengthPaid = 0f;
@@ -101,7 +108,16 @@ namespace LivingWorld
             Scribe_Values.Look(ref exitedPower, "exitedPower");
             Scribe_Values.Look(ref exitedSilver, "exitedSilver");
             Scribe_Values.Look(ref createdTicks, "created");
+            if (Scribe.mode != LoadSaveMode.Saving || lw_faiths != null) Scribe_Collections.Look(ref lw_faiths, "lw_faiths", LookMode.Value, LookMode.Value);
+            Scribe_Values.Look(ref greyDue, "lw_greyDue", -1);
             Scribe_Values.Look(ref sickDue, "lw_sickDue", -1);
+            if (sickDue > 0)
+            {
+                Scribe_Values.Look(ref sickMap, "lw_sickMap", -1);
+                Scribe_Values.Look(ref sickRemaining, "lw_sickRemaining", -1);
+                Scribe_Collections.Look(ref sickVisitors, "lw_sickVisitors", LookMode.Value);
+                Scribe_Collections.Look(ref sickContacts, "lw_sickContacts", LookMode.Value);
+            }
             Scribe_Values.Look(ref mapLabel, "mapLabel");
             Scribe_Values.Look(ref goodwillAtStart, "goodwillAtStart");
             Scribe_Values.Look(ref silverAtStart, "silverAtStart");

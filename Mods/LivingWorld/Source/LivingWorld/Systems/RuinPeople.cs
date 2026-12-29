@@ -175,12 +175,14 @@ namespace LivingWorld
             OutlawsAllowed(ruin.ID) && caravan.PawnsListForReading.Any(Fighter) && Bands(ruin.Faction).Any();
 
         /// <summary>Outlaws in one of the houses, before the caravan walks in: they defend it and never come out to hunt. Returns their faction, or null when nobody lives there.</summary>
-        internal static Faction Settle(Map map, int ruinId, Caravan caravan)
+        internal static Faction Settle(Map map, int ruinId, Caravan caravan, LegendRecord legend = null)
         {
-            if (!OutlawsAllowed(ruinId)) return null;
+            bool silent = legend?.Silent == true;
+            if (silent ? !SilentDead.Allowed : !OutlawsAllowed(ruinId)) return null;
             var made = new List<Pawn>();
             try
             {
+                if (silent) return SilentDead.InHouses(map, caravan, RuinMapGeneration.AgeYears(legend, SimClock.TicksAbs), made);
                 TraverseParms way = TraverseParms.For(TraverseMode.PassDoors);
                 List<IntVec3> cells = RuinMapGeneration.HouseCells?.Where(c => c.Standable(map) && map.reachability.CanReachMapEdge(c, way)).ToList();
                 if (cells.NullOrEmpty()) return null;
@@ -200,7 +202,7 @@ namespace LivingWorld
             }
             catch (Exception e)
             {
-                LWLog.Error("ruin outlaws: " + e.GetBaseException().Message);
+                LWLog.Error("ruin defenders: " + e.GetBaseException().Message);
                 foreach (Pawn pawn in made)
                     if (!pawn.Destroyed) pawn.Destroy(DestroyMode.Vanish);
                 return null;

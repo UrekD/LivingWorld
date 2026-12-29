@@ -16,7 +16,12 @@ namespace LivingWorld
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
             if (parms.questTag == Revenge.QuestTag && !Revenge.Allowed && !Bridge.BypassesDispatch(this, parms)) return false;
-            if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_RaidEnemy_LW), this)) return base.TryExecuteWorker(parms);
+            if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_RaidEnemy_LW), this))
+            {
+                bool plain = base.TryExecuteWorker(parms);
+                if (plain && !Bridge.BypassesDispatch(this, parms)) UnmarchedRaids.Report(this, parms, RaidRefusal.WorkerNotReady);
+                return plain;
+            }
             if (parms.questTag == Revenge.QuestTag && (!Revenge.Live || LivingWorldComponent.Instance.TributeTruce(parms.faction))) return false;
             Faction asked = parms.faction; // a vendetta's raid names its faction; the tribute truce or vanilla may put another in its place
             // What a failed attempt may have resolved for another faction: strategy, arrival and (scaled) points belong to the faction they were picked for.
@@ -41,35 +46,51 @@ namespace LivingWorld
             // Tribute was paid: this faction's raids go to someone else for a while (storyteller raids only).
             if (Revenge.Live && !Bridge.BypassesDispatch(this, parms) && !parms.forced && parms.quest == null && parms.faction != null && LivingWorldComponent.Instance.TributeTruce(parms.faction))
                 parms.faction = null;
-            if (Bridge.BypassesDispatch(this, parms) || !LivingWorldMod.Settings.raidsAsWarBands || Bridge.TravelTarget(parms) == null) return RunVanilla(parms, asked);
+            if (Bridge.BypassesDispatch(this, parms)) return RunVanilla(parms, asked, RaidRefusal.None);
+            if (!LivingWorldMod.Settings.raidsAsWarBands) return RunVanilla(parms, asked, RaidRefusal.SettingOff);
+            if (Bridge.TravelTarget(parms) == null) return RunVanilla(parms, asked, RaidRefusal.NoHomeMap);
             using (CeCompat.KeepPoints()) ResolveRaidPoints(parms); // CE's strength scales the raid once, when it arrives
             if (!TryResolveRaidFaction(parms)) return false;
             ResolveRaidStrategy(parms, parms.pawnGroupKind ?? PawnGroupKindDefOf.Combat);
             if (parms.raidArrivalMode == null && !TryResolveRaidArriveMode(parms)) return false;
             // A defeated faction sends no war bands, but quest/dev raids of it still run the vanilla way.
             // A faction Combat Extended has broken raids with nothing: its prefix refuses the vanilla raid, and no band is sent to be refused on arrival.
-            if (parms.faction.defeated || !CeCompat.CanRaid(parms.faction)) return RunVanilla(parms, asked);
+            if (parms.faction.defeated) return RunVanilla(parms, asked, RaidRefusal.Defeated);
+            if (!CeCompat.CanRaid(parms.faction)) return RunVanilla(parms, asked, RaidRefusal.CombatExtended);
             if (Bridge.TryDispatchRaid(def, parms)) return true;
-            return RunVanilla(parms, asked);
+            return RunVanilla(parms, asked, UnmarchedRaids.Refusal);
         }
 
         /// <summary>The storyteller's raid runs the vanilla way (no war band took it): a vendetta's entry is spent with it. Not for the war band's own arrival (<see cref="ExecuteNow"/>).</summary>
-        private bool RunVanilla(IncidentParms parms, Faction asked)
+        private bool RunVanilla(IncidentParms parms, Faction asked, RaidRefusal why)
         {
             int lords = HookGuard.BeforeRaid(parms.target as Map);
             bool direct = !Bridge.BypassesDispatch(this, parms);
             int? previous = Hostages.DirectRescue;
+            RaidRefusal running = UnmarchedRaids.Running;
             bool ran;
             try
             {
                 if (direct) Hostages.DirectRescue = parms.questTag == Revenge.QuestTag && asked != null
                     ? Revenge.PeekQueued(asked)?.lw_rescuePawn ?? -1 : -1;
+                UnmarchedRaids.Running = why;
                 ran = base.TryExecuteWorker(parms);
             }
-            finally { Hostages.DirectRescue = previous; }
+            finally
+            {
+                Hostages.DirectRescue = previous;
+                UnmarchedRaids.Running = running;
+            }
+            if (ran && direct) UnmarchedRaids.Report(this, parms, why);
             HookGuard.AfterRaid(parms.target as Map, lords);
             if (ran && direct) Revenge.Notify_RaidFiredByVanilla(parms, asked);
             return ran;
+        }
+
+        protected override string GetLetterText(IncidentParms parms, List<Pawn> pawns)
+        {
+            string text = base.GetLetterText(parms, pawns);
+            return UnmarchedRaids.Sentence(parms, UnmarchedRaids.Running) is { } sentence ? text + "\n\n" + sentence : text;
         }
 
         /// <summary>The war band reached the colony: the vanilla raid, without storyteller bookkeeping.</summary>
@@ -151,9 +172,23 @@ namespace LivingWorld
         {
             if (parms == null) return false;
             if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_TraderCaravanArrival_LW), this)
-                || Bridge.BypassesDispatch(this, parms) || Bridge.TravelTarget(parms) == null) return base.TryExecuteWorker(parms);
+                || Bridge.BypassesDispatch(this, parms) || Bridge.TravelTarget(parms) is not Map home) return base.TryExecuteWorker(parms);
+            if (def == IncidentDefOf.TraderCaravanArrival && Locality.OpenChoice(parms, LWPartyDefOf.LW_Merchants))
+            {
+                // NeutralGroup resolves the entry cell BEFORE drawing a faction. A failed entry costs no
+                // faction draw. With both fields filled, vanilla continues with trader kind and points.
+                if (!parms.spawnCenter.IsValid && !RCellFinder.TryFindRandomPawnEntryCell(out parms.spawnCenter, home, CellFinder.EdgeRoadChance_Neutral))
+                    return false;
+                if (!Locality.TryPick(TraderCandidates(parms), home, parms, ContextKind.Trade, out parms.faction)) return false;
+            }
             if (!TryResolveParms(parms)) return false;
             return Bridge.TryDispatchTraders(def, parms) || Bridge.RunDirectTrade(def, parms, () => base.TryExecuteWorker(parms));
+        }
+
+        internal List<Faction> TraderCandidates(IncidentParms parms)
+        {
+            var candidates = CandidateFactions(parms).ToList();
+            return candidates.Count > 0 ? candidates : CandidateFactions(parms, desperate: true).ToList();
         }
 
         public bool ExecuteNow(IncidentParms parms) => base.TryExecuteWorker(parms);

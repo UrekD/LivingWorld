@@ -105,6 +105,7 @@ namespace LivingWorld.Testing
                 }
                 using (OrderAt(merchants, expired: true))
                     CheckLaunch(IncidentDefOf.TraderCaravanArrival, merchants, threshold + 1, requested: false, count: 0);
+                CheckLineFits();
                 CheckDrawnKind();
                 CheckKnownFor();
                 CheckLaunch(IncidentDefOf.VisitorGroup, visitors, threshold - 1, requested: false, count: 0);
@@ -125,6 +126,21 @@ namespace LivingWorld.Testing
                     RequestedTraders.StatLaunched, Bridge.StatMerchants, Bridge.StatVisitors) = old;
             }
 
+            // The line fits its row with long names (the Chronicle is 1010 wide at every resolution; borders, scroll bar and the row's own margins take 72).
+            void CheckLineFits()
+            {
+                TraderKindDef kind = DefDatabase<TraderKindDef>.AllDefsListForReading.Where(k => k.defName.StartsWith("Caravan_")).MaxBy(k => k.label.Length);
+                long lastHour = GenDate.TicksPerYear - 1; // the 15th of Decembary, 23h: no date is longer
+                string line = LWChronicleDefOf.LW_MerchantsSetOut.text.Formatted("Upper Thornbury Hill".Named("ORIGIN"), "The Free Union of Western Hill".Named("FACTION"),
+                    "New Blackwater Haven".Named("COLONY"), Bridge.ArrivalDate(lastHour, 0f).Named("ETA"), TraderKinds.Head(kind).Named("KIND")).Resolve();
+                GameFont font = Text.Font;
+                Text.Font = GameFont.Small;
+                float width = Text.CalcSize(line).x;
+                Text.Font = font;
+                Expect(width <= 938f, $"the Chronicle cuts a trade caravan's line, {width:F0} wide in 938: {line}");
+                Log.Message($"[LivingWorld:test] merchant ETA: the Chronicle's line is {width:F0} wide in 938: {line}");
+            }
+
             // The storyteller's way: the game draws the kind before the group sets out, so the texts can name it.
             void CheckDrawnKind()
             {
@@ -136,7 +152,7 @@ namespace LivingWorld.Testing
                 if (party == null) return;
                 TraderKindDef kind = parms.traderKind;
                 Expect(kind != null && merchants.Faction.def.caravanTraderKinds.Contains(kind) && party.TraderKind == kind, $"the group set out as {kind?.defName ?? "no kind"}, on the road it trades as {party.TraderKind?.defName}");
-                Expect(kind != null && log.Count == entries + 1 && log.entries[entries].text.Contains($"Kind of trader: {kind.label}.", StringComparison.OrdinalIgnoreCase), "the Chronicle does not name the drawn kind: " + log.entries.Skip(entries).FirstOrDefault()?.text);
+                Expect(kind != null && log.Count == entries + 1 && log.entries[entries].text.StartsWith($"{kind.label} from ", StringComparison.OrdinalIgnoreCase), "the Chronicle does not name the drawn kind: " + log.entries.Skip(entries).FirstOrDefault()?.text);
                 Log.Message($"[LivingWorld:test] merchant ETA: drawn {kind?.defName}, {log.entries.Skip(entries).FirstOrDefault()?.text}");
                 party.Disband();
             }
@@ -207,16 +223,18 @@ namespace LivingWorld.Testing
                 {
                     Expect(written && Page_News.PassesPlayerFilter(log.entries[entries]), label + " missing from Involving you");
                     Expect(party.PublicGoal, label + " is written down, yet the map hides where it goes");
-                    string arrival = GenDate.DateFullStringWithHourAt((long)GenTicks.TicksAbs + eta, Find.WorldGrid.LongLatOf(map.Tile));
+                    string arrival = Bridge.ArrivalDate((long)GenTicks.TicksAbs + eta, Find.WorldGrid.LongLatOf(map.Tile).x);
                     Expect(written && log.entries[entries].text.Contains(arrival), label + " lacks the local arrival date and hour");
                 }
                 if (def == IncidentDefOf.TraderCaravanArrival)
                 {
                     string kind = $"Kind of trader: {parms.traderKind?.label ?? "not known yet"}.";
-                    Expect(receipts.Select(m => m.text).Concat(log.entries.Skip(entries).Select(e => e.text)).All(t => t.Contains(kind, StringComparison.OrdinalIgnoreCase)), $"{label} does not say '{kind}'");
+                    string head = (parms.traderKind?.label ?? "trade caravan") + " from ";
+                    Expect(receipts.All(m => m.text.Contains(kind, StringComparison.OrdinalIgnoreCase)), $"{label} does not say '{kind}'");
+                    Expect(log.entries.Skip(entries).All(e => e.text.StartsWith(head, StringComparison.OrdinalIgnoreCase)), $"{label} the Chronicle does not start with '{head}': {log.entries.Skip(entries).FirstOrDefault()?.text}");
                     Expect(party.GetInspectString().Contains(kind.TrimEnd('.'), StringComparison.OrdinalIgnoreCase) || !party.PublicGoal, $"{label} the inspect pane does not say '{kind}': {party.GetInspectString()}");
                 }
-                else Expect(!log.entries.Skip(entries).Any(e => e.text.Contains("Kind of trader")), label + " calls visitors traders");
+                else Expect(!log.entries.Skip(entries).Any(e => e.text.Contains("trade")), label + " calls visitors traders");
                 Expect(receipts.All(m => m.text.Contains(eta.ToStringTicksToPeriod())), label + " notice did not use the party ETA");
                 Log.Message($"[LivingWorld:test] {label} receipts={receipts.Length} {string.Join(" | ", receipts.Select(m => m.text))}");
                 party.Disband();

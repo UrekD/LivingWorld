@@ -1542,7 +1542,7 @@ namespace LivingWorld.Testing
             CameraJumper.TryJumpAndSelect(siegeCaravan);
             // The command for this band (with two camps in reach the label names the faction and strength, as the gizmo does).
             List<Command_Action> gizmos = siegeCaravan.GetComponent<CompSiegeRelief>()?.GetGizmos().OfType<Command_Action>().ToList() ?? new List<Command_Action>();
-            string label = gizmos.Count == 1 ? "LW_Siege_Gizmo".Translate(town.Label) : "LW_Siege_GizmoOf".Translate(town.Label, band.Faction.Name, Mathf.RoundToInt(band.strength));
+            string label = gizmos.Count == 1 ? "LW_Siege_Gizmo".Translate(town.Label) : "LW_Siege_GizmoOf".Translate(town.Label, band.Faction.Name, BandSize.Word(band.strength));
             Command_Action gizmo = gizmos.FirstOrDefault(g => g.defaultLabel == label);
             string state = gizmo == null ? "missing" + (gizmos.Count > 0 ? $" (offered: {string.Join(" | ", gizmos.Select(g => g.defaultLabel))})" : "")
                 : gizmo.Disabled ? "disabled: " + gizmo.disabledReason : gizmo.defaultLabel;

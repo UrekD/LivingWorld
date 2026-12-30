@@ -23,6 +23,7 @@ namespace LivingWorld.Testing
         /// <summary>Everybody a case made, taken out of the game after it.</summary>
         private static readonly List<Pawn> people = new();
         private static HashSet<WorldParty> partiesBefore;
+        private static int chronicleBefore;
         /// <summary>What a case changed between a people and the colony, put back after it.</summary>
         private static readonly List<(FactionRelation relation, FactionRelationKind kind, int goodwill)> relations = new();
 
@@ -49,6 +50,7 @@ namespace LivingWorld.Testing
             cases++;
             running = name;
             partiesBefore = WorldParty.All.ToHashSet();
+            chronicleBefore = Comp.chronicle.entries.LastOrDefault()?.id ?? -1;
             try { body(); }
             catch (Exception e) { problems.Add($"taken {name}: {e.GetType().Name}: {e.Message}"); }
             if (!clear) return;
@@ -226,7 +228,8 @@ namespace LivingWorld.Testing
         private static string Text(string key, Pawn p, Settlement town, Faction people) =>
             key.Translate(p.Named("PAWN"), town.Label.Named("TOWN"), people.Name.Named("FACTION")).Resolve();
 
-        private static int Entries(ChronicleEventDef def, Pawn p) => Comp.chronicle.entries.Count(e => e.def == def && e.text.Contains(p.Name.ToStringFull));
+        /// <summary>Only those of this case: two colonists can have the same name.</summary>
+        private static int Entries(ChronicleEventDef def, Pawn p) => Comp.chronicle.entries.Count(e => e.id > chronicleBefore && e.def == def && e.text.Contains(p.Name.ToStringFull));
 
         /// <summary>The game still has them: on the captors' list and among the world's pawns, one of the colony.</summary>
         private static bool Kept(Pawn p, Faction captor) =>

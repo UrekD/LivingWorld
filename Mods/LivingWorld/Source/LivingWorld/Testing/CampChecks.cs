@@ -1429,15 +1429,15 @@ namespace LivingWorld.Testing
                 Expect("c8", !s.Contains(x.cross.tileId.ToString()), $"\"{s}\" names the camp's tile");
                 Expect("c8", !s.Contains("117"), $"\"{s}\" gives the camp's exact strength");
             }
-            Expect("c8", Camps.InspectLine(camp).Contains(Camps.Approx(117f).ToString()) && Camps.InspectLine(camp).Contains("about"), $"the inspect line does not say about how strong: {Camps.InspectLine(camp)}");
+            Expect("c8", Camps.InspectLine(camp).Contains(BandSize.Word(117f)) && !Camps.InspectLine(camp).Contains(Camps.Approx(117f).ToString()), $"the inspect line does not say in words how strong: {Camps.InspectLine(camp)}");
             // Raid points are a strength, never a head count; the date is the game's own form, not a day number.
             foreach (string s in seen)
             {
                 Expect("c8", s.IndexOf("fighters", StringComparison.OrdinalIgnoreCase) < 0, $"\"{s}\" counts heads");
                 Expect("c8", !s.Contains("since day"), $"\"{s}\" gives a day number");
             }
-            Expect("c8", Camps.InspectLine(camp).Contains("strength") && Camps.InspectLine(camp).Contains(Camps.DateOf(camp.campSeenTick)), $"the inspect line says neither strength nor the date: {Camps.InspectLine(camp)}");
-            Expect("c8", !xml.Contains("fighters") && xml.Contains("strength about {STRENGTH}") && !xml.Contains("{DAY}"), "Camps.xml still counts fighters or a day number");
+            Expect("c8", Camps.InspectLine(camp).Contains(Camps.DateOf(camp.campSeenTick)), $"the inspect line does not say the date: {Camps.InspectLine(camp)}");
+            Expect("c8", !xml.Contains("fighters") && !xml.Contains("strength about") && !xml.Contains("{DAY}"), "Camps.xml still counts fighters, raid points or a day number");
             Expect("c8", xml.Contains("robbed travellers from {ORIGIN} near {COLONY}"), "the robbery text is not the plain one");
             foreach (string s in seen.Take(2)) Expect("c8", !s.Contains("Heading to") && !s.Contains("ETA"), $"\"{s}\" has the party's heading or ETA");
             // The Region page: a camp near the colony has a row; with the setting off, or far from every colony, none.

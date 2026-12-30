@@ -82,7 +82,7 @@ you can, or choose **Stop here** for free. The caravan stops where it stands and
 building. You can then give it a new route.
 
 - The price is 8% of what the packs are worth, at least 50 silver and at most 100 plus 4 per point of the
-  camp's displayed strength, rounded to the nearest 10. For every 100 silver missing they look for 125 silver
+  camp's strength, rounded to the nearest 10. For every 100 silver missing they look for 125 silver
   worth of goods. Check the list before you agree.
 - They spare people, animals, worn or wielded gear, food, medicine, drugs needed for a chemical dependency
   and anything with a quality.
@@ -91,7 +91,7 @@ building. You can then give it a new route.
 - They let a caravan pass when enough people in it can fight: one for every 30 points of the camp's strength.
   Adult colonists and slaves count if they can fight and are neither downed nor in a mental break. If the
   payment the bandits can put together comes to less than 50 silver, you pass free too.
-- Select your caravan, then the camp: the camp's text says how many people pass free and what it would ask of that caravan.
+- The camp's own text gives its strength only [in words](#raids-on-your-colony). Select your caravan, then the camp: the text then says how many people pass free and what it would ask of that caravan.
 - When you give a caravan a route, the warning names the first visible camp that would stop you, estimates
   its toll and counts any more behind it. You can also see it when packing or reforming a caravan.
 - A caravan already on its way when a camp goes up or you first update to tolls passes free until it stops
@@ -139,6 +139,18 @@ If a raid comes on foot without such a march, the last sentence of its letter sa
 for mechanoids and others without towns. Raids that other mods stage themselves do not march, and their letters stay as they are.
 When a band sets out, the scouts tell you
 where it came from, about how strong it is and when to expect it.
+
+Every text about a band on the road gives its strength in the same words. How many really come is drawn when they
+arrive: well-armed people cost more of the band's strength, so there are fewer of them.
+
+| Words | Usually |
+| --- | --- |
+| one or two people | 1 or 2 |
+| a handful of people | 1 to 8 |
+| a strong band | 2 to 22 |
+| a large band | 5 to 42 |
+| a small army | 12 to 100 |
+| an army | 31 or more |
 
 With major threats on, an enemy war band or raiding party of at least 30 strength can ambush your
 caravan when it enters the caravan's tile. A raid stopped this way never reaches your colony.

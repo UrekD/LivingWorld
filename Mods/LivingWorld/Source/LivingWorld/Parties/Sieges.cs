@@ -149,7 +149,7 @@ namespace LivingWorld
                 SendAlert(one, MessageTypeDefOf.NeutralEvent);
                 return;
             }
-            TaggedString text = "LW_SiegeAlert".Translate(band.Faction.Name.Named("FACTION"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), town.Label.Named("TOWN"),
+            TaggedString text = "LW_SiegeAlert".Translate(band.Faction.Name.Named("FACTION"), BandSize.Word(band.strength).Named("STRENGTH"), town.Label.Named("TOWN"),
                 reason.Translate(town.Faction.Name.Named("DEFENDER")).Named("REASON"), band.TicksToArrive().ToStringTicksToPeriod().Named("ETA"));
             if (window > 0) text += "LW_SiegeAlert_Window".Translate((window / GenDate.TicksPerHour).Named("HOURS"));
             text += Riders.AlertClause(band);
@@ -253,7 +253,7 @@ namespace LivingWorld
                 {
                     campLast[town.ID] = now;
                     StatCampMessages++;
-                    TaggedString camp = "LW_SiegeCamp".Translate(band.Faction.Name.Named("FACTION"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), town.Label.Named("TOWN"),
+                    TaggedString camp = "LW_SiegeCamp".Translate(band.Faction.Name.Named("FACTION"), BandSize.Word(band.strength).Named("STRENGTH"), town.Label.Named("TOWN"),
                         window.ToStringTicksToPeriod().Named("ETA"));
                     camp += CaravanClause(CaravanEta.FromHome(town.Tile), window);
                     MessageLines.Send(camp, new LookTargets(band), MessageTypeDefOf.ThreatSmall, historical: false);
@@ -371,7 +371,7 @@ namespace LivingWorld
         {
             if (overdueNoticed.Contains(band.ID) || StateOf(band, now) != SiegeState.Overdue || !Relevant(town, band)) return;
             overdueNoticed.Add(band.ID);
-            string text = "LW_Siege_OverdueNotice".Translate(band.Faction.Name.Named("FACTION"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), CampPlace(band).Named("PLACE"),
+            string text = "LW_Siege_OverdueNotice".Translate(band.Faction.Name.Named("FACTION"), BandSize.Word(band.strength).Named("STRENGTH"), CampPlace(band).Named("PLACE"),
                 StatePhrase(band, now).StripTags().Named("STATE")).Resolve();
             LastNoticeText = text;
             StatOverdueNotices++;
@@ -448,9 +448,9 @@ namespace LivingWorld
             {
                 WorldParty band = NthCamp(caravan, k); // a scan each, so no buffer is held across the yields
                 if (band == null || band.Destination is not Settlement town || band.Faction == null) continue;
-                int strength = Mathf.RoundToInt(band.strength);
+                string strength = BandSize.Word(band.strength);
                 TaggedString desc = "LW_Siege_GizmoDesc".Translate(band.Faction.Name.Named("FACTION"), strength.Named("STRENGTH"), town.Label.Named("TOWN"), CampPlace(band).Named("PLACE"),
-                    StatePhrase(band, Find.TickManager.TicksGame).StripTags().Named("STATE"), DefenderName(town).Named("DEFENDER"), Mathf.RoundToInt(BrokenLine(band.strength)).Named("LINE"));
+                    StatePhrase(band, Find.TickManager.TicksGame).StripTags().Named("STATE"), DefenderName(town).Named("DEFENDER"), BandSize.Share(BrokenLine(band.strength), band.strength).Named("LINE"));
                 if (CreditUsedUp(band, town)) desc += "\n\n" + "LW_Siege_GizmoNoCredit".Translate(DefenderName(town).Named("DEFENDER"));
                 WorldParty b = band;
                 var cmd = new Command_Action
@@ -622,7 +622,7 @@ namespace LivingWorld
                 SyncThreatLetters(band, band.siegeUntilTick);
                 StatHeld++;
                 if (town != null && CampRelevant(town, band))
-                    MessageLines.Send("LW_Siege_Holds".Translate(band.Faction.Name, town.Label, Mathf.RoundToInt(remaining), Mathf.RoundToInt(before),
+                    MessageLines.Send("LW_Siege_Holds".Translate(band.Faction.Name, town.Label, BandSize.Share(remaining, before),
                         Mathf.Max(0, band.siegeUntilTick - now).ToStringTicksToPeriod()), new LookTargets(town), MessageTypeDefOf.NeutralEvent);
                 return;
             }
@@ -669,7 +669,7 @@ namespace LivingWorld
             if (colonists != null)
                 Legends.AddEvent(colonists, "LW_Deed_BrokeSiege".Translate(townLabel).Resolve());
             Find.LetterStack.ReceiveLetter("LW_SiegeBroken_Label".Translate(townLabel.Named("TOWN")),
-                "LW_SiegeBroken_Text".Translate(attackerName.Named("ATTACKER"), townLabel.Named("TOWN"), Mathf.RoundToInt(remaining).Named("REMAINING"), Mathf.RoundToInt(before).Named("BEFORE"),
+                "LW_SiegeBroken_Text".Translate(attackerName.Named("ATTACKER"), townLabel.Named("TOWN"), BandSize.Share(remaining, before).Named("REMAINING"),
                     defender.Name.Named("DEFENDER")), LetterDefOf.PositiveEvent, new LookTargets(town), defender);
         }
 
@@ -756,7 +756,7 @@ namespace LivingWorld
                     continue;
                 }
                 if (shown++ > 0) sb.Append('\n');
-                sb.Append("LW_Siege_TownLine".Translate(band.Faction?.Name ?? "?", Mathf.RoundToInt(band.strength), CampPlace(band), StatePhrase(band, now).StripTags()).Resolve());
+                sb.Append("LW_Siege_TownLine".Translate(band.Faction?.Name ?? "?", BandSize.Word(band.strength), CampPlace(band), StatePhrase(band, now).StripTags()).Resolve());
             }
             if (shown == 0) return null;
             if (more > 0) sb.Append('\n').Append("LW_Region_MattersMore".Translate(more).Resolve());

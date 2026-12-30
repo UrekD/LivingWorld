@@ -248,7 +248,10 @@ namespace LivingWorld
         private static Settlement AskingTown(PrisonerRecord r, Faction f) =>
             Commissions.IssuerTown(r.lw_ransomTown, f) is { } named && (named.ID == r.homeId || !Sickness.Shut(named.GetComponent<CompSettlementLife>())) ? named : RansomTown(r, f);
 
-        private static string Sender(PrisonerRecord r, Faction f) => AskingTown(r, f) is { } town && town.ID != r.homeId ? town.Label : r.homeName;
+        /// <summary>The town the letter comes from; null: the asker fell or shut its gates and no other can pay in its place.</summary>
+        private static string Sender(PrisonerRecord r, Faction f) => AskingTown(r, f) is { } town ? town.ID != r.homeId ? town.Label : r.homeName : null;
+
+        internal static bool NobodyPays(Pawn prisoner, Faction f) => RecordOf(prisoner) is PrisonerRecord r && AskingTown(r, f) == null;
 
         /// <summary>A people that can spare less silver than this asks for nobody.</summary>
         private const int RansomMin = 50;
@@ -267,9 +270,11 @@ namespace LivingWorld
         internal static TaggedString HostageText(PrisonerRecord r, Faction f, int amount, bool peace)
         {
             NamedArgument faction = f.NameColored.Named("FACTION"), home = r.homeName.Named("HOME"), pawn = r.pawn.Named("PAWN");
-            NamedArgument sender = Sender(r, f).Named("HOME");
+            string town = Sender(r, f);
+            NamedArgument sender = town.Named("HOME");
             NamedArgument kind = Hostages.KindLabel(r).Named("KIND");
-            TaggedString text = amount > 0 ? "LW_HostageOfferText".Translate(sender, faction, pawn, kind, amount.Named("AMOUNT")) : "LW_HostageOfferNoSilver".Translate(sender, faction, pawn, kind);
+            TaggedString text = town == null ? amount > 0 ? "LW_HostageOfferNobody".Translate(faction, pawn, amount.Named("AMOUNT")) : "LW_HostageOfferNobodyNoSilver".Translate(faction, pawn)
+                : amount > 0 ? "LW_HostageOfferText".Translate(sender, faction, pawn, kind, amount.Named("AMOUNT")) : "LW_HostageOfferNoSilver".Translate(sender, faction, pawn, kind);
             if (peace) text += "LW_HostageOfferPeace".Translate(faction, pawn);
             bool counting = Hostages.CountingFor(f) == r;
             if (counting && Hostages.ShieldWorks(f)) text += "LW_HostageOfferShield".Translate(home, pawn);
@@ -284,8 +289,11 @@ namespace LivingWorld
         }
 
         /// <summary>The letter for a prisoner who does not count.</summary>
-        internal static TaggedString RansomText(PrisonerRecord r, Faction f, int amount) =>
-            "LW_RansomText".Translate(f.NameColored.Named("FACTION"), Sender(r, f).Named("HOME"), r.pawn.Named("PAWN"), amount.Named("AMOUNT"));
+        internal static TaggedString RansomText(PrisonerRecord r, Faction f, int amount)
+        {
+            NamedArgument faction = f.NameColored.Named("FACTION"), pawn = r.pawn.Named("PAWN"), silver = amount.Named("AMOUNT");
+            return Sender(r, f) is string town ? "LW_RansomText".Translate(faction, town.Named("HOME"), pawn, silver) : "LW_RansomNobodyText".Translate(faction, pawn, silver);
+        }
 
         /// <summary>Only someone whose kind never counts is asked for just once; a warlord or a ruler's kin may come to count later, and is asked for again.</summary>
         internal static TaggedString WaitsText(PrisonerRecord r) => (r.lw_kind == HostageKind.None ? "LW_RansomAskedOnce" : "LW_RansomWaits").Translate(OfferDays.Named("DAYS"));
@@ -533,6 +541,7 @@ namespace LivingWorld
                         resolveTree = true,
                     };
                     if (blocked != null) accept.Disable(blocked.Translate());
+                    else if (Prisoners.NobodyPays(prisoner, relatedFaction)) accept.Disable("LW_RansomNobodyNow".Translate());
                     yield return accept;
                 }
                 if (peace)

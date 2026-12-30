@@ -477,7 +477,7 @@ namespace LivingWorld
             {
                 launch.party.recordId = c.id;
                 c.bandId = launch.party.ID;
-                TaggedString text = "LW_Hire_YesText".Translate(Names(c, hirer, enemy, c.netFee, ("SENT", Mathf.RoundToInt(sent)), ("ETA", launch.party.TicksToArrive().ToStringTicksToPeriod())));
+                TaggedString text = "LW_Hire_YesText".Translate(Names(c, hirer, enemy, c.netFee, ("SENT", BandSize.Word(sent)), ("ETA", launch.party.TicksToArrive().ToStringTicksToPeriod())));
                 if (c.netFee < c.quotedPrice) text += "\n\n" + "LW_Hire_YesPartial".Translate((c.quotedPrice - c.netFee).Named("BACK"));
                 Letter("LW_Hire_YesLabel".Translate(c.hirerName), text, LetterDefOf.PositiveEvent, new LookTargets(launch.party), hirer);
                 return;

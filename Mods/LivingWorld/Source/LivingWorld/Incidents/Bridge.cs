@@ -270,7 +270,7 @@ namespace LivingWorld
             bool small = raidKind == LWPartyDefOf.LW_RaidingParty;
             int eta = p.TicksToArrive();
             TaggedString text = (small ? "LW_RaidingPartySpottedText" : "LW_WarBandSpottedText").Translate(parms.faction.NameColored, source.Label.Named("ORIGIN"), map.Parent.Label.Named("COLONY"),
-                eta.ToStringTicksToPeriod().Named("ETA"), Mathf.RoundToInt(parms.points).Named("POINTS"));
+                eta.ToStringTicksToPeriod().Named("ETA"), BandSize.Word(parms.points).Named("STRENGTH"));
             if (revenge && RevengeIntro(q, parms.faction, source) is { } intro) text = intro + "\n\n" + text;
             FactionState raiders = LivingWorldComponent.Instance.StateFor(parms.faction);
             if (raiders != null && raiders.goal == RulerGoalKind.Avenge && raiders.goalTargetId == Faction.OfPlayer.loadID && parms.faction.leader != null)
@@ -411,8 +411,8 @@ namespace LivingWorld
                     return;
                 }
                 ChronicleEventDef told = p.kind == LWPartyDefOf.LW_Visitors ? LWChronicleDefOf.LW_VisitorsSetOut : LWChronicleDefOf.LW_MerchantsSetOut;
-                string arrival = GenDate.DateFullStringWithHourAt((long)GenTicks.TicksAbs + eta, Find.WorldGrid.LongLatOf(map.Tile));
-                if (LivingWorldComponent.Instance.chronicle.RecordIfAvailable(told, told.text.Formatted(origin, faction, colony, arrival.Named("ETA"), trader).Resolve(),
+                string arrival = ArrivalDate((long)GenTicks.TicksAbs + eta, Find.WorldGrid.LongLatOf(map.Tile).x);
+                if (LivingWorldComponent.Instance.chronicle.RecordIfAvailable(told, told.text.Formatted(origin, faction, colony, arrival.Named("ETA"), TraderKinds.Head(parms.traderKind).Named("KIND")).Resolve(),
                     parms.faction, tile: source.Tile, silent: true) != null)
                     p.DiscloseMarch(map.Parent);
             }
@@ -421,6 +421,10 @@ namespace LivingWorld
                 IncidentWorkers.Warn(def, $"departure notice failed: {e.GetBaseException().Message}");
             }
         }
+
+        /// <summary>Day and hour of an arrival, "13th of Aprimay, 9h". The year is left out: the entry has its own date, and with the year a caravan's line is cut.</summary>
+        internal static string ArrivalDate(long absTicks, float longitude) =>
+            GenDate.QuadrumDateStringAt(absTicks, longitude) + ", " + GenDate.HourInteger(absTicks, longitude) + "LetterHour".Translate();
 
         /// <summary>The faction has peaceful groups (visitors) to send.</summary>
         public static bool CanSendVisitors(Faction f) =>

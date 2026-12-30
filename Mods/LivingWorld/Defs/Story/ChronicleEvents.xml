@@ -416,7 +416,7 @@
     <label>merchants on the road</label>
     <category>Economy</category>
     <importance>Minor</importance>
-    <text>A trade caravan of {FACTION} set out from {ORIGIN} for {COLONY}. They should arrive around {ETA}. Kind of trader: {KIND}.</text>
+    <text>{KIND} from {ORIGIN} ({FACTION}) to {COLONY}, due {ETA}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_VisitorsSetOut</defName>

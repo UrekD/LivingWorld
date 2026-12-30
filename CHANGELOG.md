@@ -3,6 +3,18 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
+## [0.19.1] - 2026-12-30
+
+A small repair of texts. Thanks to the player on Steam who asked why a war band of "100 something" came as three people.
+
+- The strength of a band was a number of raid points, which read like a number of people. Letters, messages and the world map now say it
+  in words, from "one or two people" to "an army". The raids themselves are as strong as before.
+- Offers of hired bands, military aid and garrisons keep their numbers, because you compare them. The glossary and the
+  offer of a hired band say that such a number is fighting power, not people.
+- The Chronicle's line about a trade caravan on its way starts with the kind of trader and is shorter, so long names no longer cut it off.
+- When a prisoner's home town has fallen and no other town of their people can pay, the ransom letter says that nobody can pay now.
+  It no longer names the fallen town, and you can accept only once a town can pay again.
+
 ## [0.19.0] - 2026-12-29
 
 ### Neighbours come first

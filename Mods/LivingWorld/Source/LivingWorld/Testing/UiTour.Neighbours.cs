@@ -34,8 +34,12 @@ public static partial class UiTour
         var people = "The Union".Named("FACTION");
         var home = "West Ford".Named("HOME");
         var colony = "High Meadow".Named("COLONY");
-        foreach (var def in new[] { LWChronicleDefOf.LW_MerchantsSetOut, LWChronicleDefOf.LW_VisitorsSetOut })
-            Add(def, def.text.Formatted("West Ford".Named("ORIGIN"), people, colony, "6h, 2 Aprimay".Named("ETA"), "bulk goods trader".Named("KIND")).Resolve());
+        // Long names: the line of a trade caravan must not be cut.
+        var merchants = LWChronicleDefOf.LW_MerchantsSetOut;
+        Add(merchants, merchants.text.Formatted("Upper Thornbury Hill".Named("ORIGIN"), "The Free Union of Western Hill".Named("FACTION"), "New Blackwater Haven".Named("COLONY"),
+            "15th of Decembary, 23h".Named("ETA"), "Bulk goods trader".Named("KIND")).Resolve());
+        var visitors = LWChronicleDefOf.LW_VisitorsSetOut;
+        Add(visitors, visitors.text.Formatted("West Ford".Named("ORIGIN"), people, colony, "2nd of Aprimay, 6h".Named("ETA")).Resolve());
         var taken = LWChronicleDefOf.LW_PrisonerTaken;
         Add(taken, taken.text.Formatted(colony, "Kit".Named("NAME"), home, people).Resolve() + " " + "LW_PrisonerTaken_Ransom".Translate().Resolve());
         var paid = LWChronicleDefOf.LW_TributeCame;

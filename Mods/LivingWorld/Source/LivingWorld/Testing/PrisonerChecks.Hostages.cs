@@ -1442,7 +1442,18 @@ namespace LivingWorld.Testing
                 HExpect("h30", Prisoners.TryAcceptRansom(w.pawn, offer.amount, offer.captured) == OfferResult.Moot && Demands.ColonySilver(x.map) == silver && w.pawn.IsPrisonerOfColony,
                     "a ransom was paid although every gate is shut");
                 HExpect("h30", Prisoners.MootReason(w.pawn, offer.captured) == "LW_Moot_Gates".Translate().Resolve(), $"not the true reason: {Prisoners.MootReason(w.pawn, offer.captured)}");
+                string nobody = Text();
+                HExpect("h30", !nobody.Contains(x.k.Label) && !nobody.Contains("A messenger from") && nobody.Contains("nobody can pay now"), $"with every gate shut the letter does not say that nobody can pay: {nobody}");
+                string plain = Prisoners.RansomText(r, x.f, offer.amount).Resolve().StripTags();
+                HExpect("h30", !plain.Contains(x.k.Label) && plain.Contains("nobody can pay now"), $"with every gate shut the letter for a common prisoner does not say so: {plain}");
+                foreach (int amount in new[] { 0, offer.amount })
+                {
+                    string hostage = Prisoners.HostageText(r, x.f, amount, peace: true).Resolve().StripTags();
+                    HExpect("h30", !hostage.Contains(x.k.Label) && hostage.Contains("nobody can pay"), $"with every gate shut the letter for a hostage ({amount} silver) names the fallen town, or does not say that nobody can pay: {hostage}");
+                }
+                HExpect("h30", offer.Choices.Any(o => o.disabled && HText(o).StartsWith("LW_RansomAccept".Translate(offer.amount).Resolve())), "the ransom can be taken although nobody can pay it");
                 foreach (Settlement s in open) Sickness.Clear(s.GetComponent<CompSettlementLife>());
+                HExpect("h30", Text().StartsWith("A messenger from "), $"with the gates open again the letter names no town: {Text()}");
                 HExpect("h30", Prisoners.TryAcceptRansom(w.pawn, offer.amount, offer.captured) == OfferResult.Done && Demands.ColonySilver(x.map) == silver + offer.amount && x.fs.treasury == treasury - offer.amount,
                     $"paid {Demands.ColonySilver(x.map) - silver} silver, expected {offer.amount}");
                 HExpect("h30", Mathf.Abs(next.GetComponent<CompSettlementLife>().garrison - garrison - 10f) < 0.01f && asked.GetComponent<CompSettlementLife>().garrison == before,

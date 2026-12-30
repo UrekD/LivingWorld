@@ -11,6 +11,7 @@ namespace LivingWorld.Testing
             RegisterFairs();
             RegisterDigest();
             RegisterArrivalOrigin();
+            RegisterBandWords();
         }
 
         static partial void RegisterTerms();
@@ -19,5 +20,6 @@ namespace LivingWorld.Testing
         static partial void RegisterFairs();
         static partial void RegisterDigest();
         static partial void RegisterArrivalOrigin();
+        static partial void RegisterBandWords();
     }
 }

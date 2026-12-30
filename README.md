@@ -33,9 +33,12 @@ For RimWorld 1.7. Requires [Harmony](https://github.com/pardeike/HarmonyRimWorld
 [how it differs from similar mods](docs/FAQ.md#how-is-this-different-from-world-domination-20-rim-war-and-hegemony) ·
 [Compatibility](#compatibility) · [Removing the mod](#upgrading-or-removing-the-mod) · [Roadmap](docs/ROADMAP.md)
 
-## What's new in 0.19
+## What's new in 0.19.1
 
-Everything since 0.5.2. Saves from 0.5 load as they are, but make a copy first. Look through the mod settings once:
+**0.19.1** repairs texts: how strong a band is now stands there in words, from "one or two people" to "an army",
+instead of a number that looked like a number of people.
+
+**0.19** brought everything since 0.5.2. Saves from 0.5 load as they are, but make a copy first. Look through the mod settings once:
 some new parts start on in a running save. The full list is in the [changelog](CHANGELOG.md).
 
 - **Worlds with a past.** A new world lives through 30 years before you land (it was two), and you watch its borders
@@ -68,7 +71,7 @@ from town and the three pages of world legends. Some events and offers were stag
 | ![Borders on the world map](docs/screenshots/world-borders.png) | ![War fronts overlay](docs/screenshots/world-war-fronts.png) |
 | Faction territory around the colony | Battles and marching bands on the War fronts overlay |
 | ![Groups on the move overlay](docs/screenshots/movement-map.png) | ![A war band on the world map](docs/screenshots/world-warband.png) |
-| Groups on the move and their known destinations | A selected war band and its strength |
+| Groups on the move and their known destinations | A selected war band and its strength (picture of 0.19.0; since 0.19.1 it says "a handful of people") |
 | ![Settlement tab](docs/screenshots/world-settlement-tab-arms.png) | ![A town held as a tributary](docs/screenshots/world-tributary.png) |
 | A town's tab, with market and history folded | A free town paying tribute |
 | ![Diplomacy dialog](docs/screenshots/diplomacy-dialog.png) | ![A faction's towns on the Regional desk](docs/screenshots/comms-towns-list.png) |

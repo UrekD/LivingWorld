@@ -902,9 +902,9 @@ namespace LivingWorld.Testing
             if (p == null) return;
             string inspect = p.GetInspectString();
             ArrOk(inspect.Contains("Waiting outside") && inspect.Contains(pair.B.Name) && !inspect.Contains("Estimated travel left"), $"A11: the inspect string is '{inspect.Replace("\n", " / ")}'");
-            ArrOk(!p.PublicGoal && !inspect.Contains("Heading to") && !inspect.Contains("Strength: 0"), "A11: a hold disclosed a private route or showed zero strength");
+            ArrOk(!p.PublicGoal && !inspect.Contains("Heading to") && !inspect.Contains("Strength: "), "A11: a hold disclosed a private route or showed zero strength");
             p.strength = p.deferredParms.points;
-            ArrOk(p.GetInspectString().Contains("Strength: 300"), "A11: missing positive strength");
+            ArrOk(p.GetInspectString().Contains("LW_Party_Strength".Translate(BandSize.Word(300f)).Resolve()), "A11: missing positive strength");
             List<Matter> rows = OpenMatters.Build(ArrTick).Where(m => m.kind == MatterKind.Arrival).ToList();
             ArrOk(rows.Count == 1, $"A11: {rows.Count} arrival rows");
             if (rows.Count == 1)

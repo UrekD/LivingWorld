@@ -146,7 +146,7 @@ namespace LivingWorld
                 SiegeState state = Sieges.StateOf(band, now);
                 if (state == SiegeState.None) continue;
                 string key = state == SiegeState.Marching ? "LW_Matter_March" : "LW_Matter_Siege";
-                string what = key.Translate(band.Faction.Name.Named("FACTION"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), town.Label.Named("TOWN")).Resolve();
+                string what = key.Translate(band.Faction.Name.Named("FACTION"), BandSize.Word(band.strength).Named("STRENGTH"), town.Label.Named("TOWN")).Resolve();
                 bool hurry = state == SiegeState.Overdue || state == SiegeState.Fighting;
                 int tick = hurry ? now : Sieges.StormTick(band, now);
                 string due = Sieges.StatePhrase(band, now);
@@ -170,7 +170,7 @@ namespace LivingWorld
             foreach (WorldParty band in Camps.RelevantCamps())
             {
                 string what = "LW_Matter_Camp".Translate(band.Faction.Name.Named("FACTION"), Camps.Place(band.Tile).Named("PLACE"), Camps.DateOf(band.campSeenTick).Named("DATE")).Resolve();
-                string due = band.campEngagedTick >= 0 ? "LW_Matter_CampFight".Translate().Resolve() : "LW_Matter_CampStrength".Translate(Camps.Approx(band.strength).Named("STRENGTH")).Resolve();
+                string due = band.campEngagedTick >= 0 ? "LW_Matter_CampFight".Translate().Resolve() : "LW_Matter_CampStrength".Translate(BandSize.Word(band.strength).Named("STRENGTH")).Resolve();
                 Add(list, now, MatterKind.BanditCamp, band.ID, what, -1, due, new GlobalTargetInfo(band), urgent: band.campEngagedTick >= 0);
             }
         }
@@ -281,7 +281,7 @@ namespace LivingWorld
                 for (int i = 0; i < WorldParty.All.Count && band == null; i++)
                     if (WorldParty.All[i].ID == c.bandId && !WorldParty.All[i].Destroyed) band = WorldParty.All[i];
                 if (band == null || !ShowMarch(band) || HiredBands.ContractOf(band) != c) continue;
-                string what = "LW_Matter_Hire".Translate((comp.FactionById(c.hirerId)?.Name ?? c.hirerName ?? "?").Named("HIRER"), Mathf.RoundToInt(c.sentStrength).Named("STRENGTH"),
+                string what = "LW_Matter_Hire".Translate((comp.FactionById(c.hirerId)?.Name ?? c.hirerName ?? "?").Named("HIRER"), BandSize.Word(c.sentStrength).Named("STRENGTH"),
                     TownLabel(c.sourceId, c.sourceName).Named("SOURCE"), TownLabel(c.targetId, c.targetName).Named("TARGET")).Resolve();
                 int tick = now + band.TicksToArrive();
                 string due = "LW_Matter_Arrives".Translate(Left(tick - now)).Resolve();

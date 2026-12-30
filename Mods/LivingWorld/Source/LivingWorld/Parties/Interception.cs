@@ -236,7 +236,8 @@ namespace LivingWorld
             var ctx = Context(p, caravan, relieved, camp);
             string partyLabel = p.Label;
             int avengerId = -1;
-            int strength = Mathf.RoundToInt(p.strength), line = Mathf.RoundToInt(Sieges.BrokenLine(p.strength));
+            int strength = Mathf.RoundToInt(p.strength);
+            string line = BandSize.Share(Sieges.BrokenLine(p.strength), p.strength);
             if (camp)
             {
                 p.campEngagedTick = Find.TickManager.TicksGame;
@@ -276,7 +277,7 @@ namespace LivingWorld
                     if (relieved != null)
                     {
                         Find.LetterStack.ReceiveLetter("LW_SiegeAttack_Label".Translate(), "LW_SiegeAttack_Text".Translate(caravan.Label.Named("CARAVAN"), f.Name.Named("FACTION"),
-                            relieved.Label.Named("TOWN"), strength.Named("STRENGTH"), line.Named("LINE")), LetterDefOf.ThreatBig, enemies, f);
+                            relieved.Label.Named("TOWN"), BandSize.Word(strength).Named("STRENGTH"), line.Named("LINE")), LetterDefOf.ThreatBig, enemies, f);
                         return; // no chronicle entry for an attack: only its outcome is written down
                     }
                     Announce(f, enemies, ctx, partyLabel, wasRaid, p.kind);

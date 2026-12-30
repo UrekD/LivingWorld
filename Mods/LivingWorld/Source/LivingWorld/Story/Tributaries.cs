@@ -2084,7 +2084,7 @@ namespace LivingWorld
             int eta = Mathf.Max(ThreatMinTicks, band.TicksToArrive());
             var letter = (ChoiceLetter_TributaryThreat)LetterMaker.MakeLetter(LWLetterDefOf.LW_TributaryThreat);
             letter.Label = "LW_TributaryThreat_Label".Translate(r.townName);
-            letter.Text = "LW_TributaryThreat_Text".Translate(band.Faction.NameColored.Named("ATTACKER"), Mathf.RoundToInt(band.strength).Named("STRENGTH"), r.townName.Named("TOWN"),
+            letter.Text = "LW_TributaryThreat_Text".Translate(band.Faction.NameColored.Named("ATTACKER"), BandSize.Word(band.strength).Named("STRENGTH"), r.townName.Named("TOWN"),
                 eta.ToStringTicksToPeriod().Named("ETA"), Mathf.RoundToInt(needed).Named("NEEDED"), price.Named("SILVER"), DefendDays.Named("DAYS"));
             letter.lookTargets = town;
             letter.relatedFaction = band.Faction;

@@ -387,7 +387,7 @@ namespace LivingWorld
 
         private static string Text(WorldParty band, Caravan c, Demand demand, int strength)
         {
-            string text = "LW_Toll_Text".Translate(band.Faction.Name.Named("FACTION"), c.Label.Named("CARAVAN"), Camps.Place(band.Tile).Named("PLACE"), strength.Named("STRENGTH")).Resolve();
+            string text = "LW_Toll_Text".Translate(band.Faction.Name.Named("FACTION"), c.Label.Named("CARAVAN"), Camps.Place(band.Tile).Named("PLACE"), BandSize.Word(strength).Named("STRENGTH")).Resolve();
             if (Riders.RiderOf(band) is Figure leader) text += " " + "LW_Toll_Leader".Translate(leader.name.Named("NAME")).Resolve();
             text += "\n\n" + (demand.goods.Count > 0 ? (demand.silver > 0 ? "LW_Toll_TextGoods" : "LW_Toll_TextOnlyGoods").Translate(demand.price.Named("TOLL"), demand.silver.Named("SILVER"), GoodsList(demand).Named("GOODS"), Mathf.RoundToInt(demand.goodsWorth).Named("VALUE"))
                 : demand.silver >= demand.price ? "LW_Toll_Want".Translate(demand.price.Named("TOLL"))

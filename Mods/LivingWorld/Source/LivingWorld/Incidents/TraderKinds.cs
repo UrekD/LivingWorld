@@ -9,6 +9,9 @@ namespace LivingWorld
     {
         internal static string Name(TraderKindDef kind) => kind?.label ?? "LW_Trader_NotKnownYet".Translate().Resolve();
 
+        /// <summary>The kind at the start of the Chronicle's line about their way: "Bulk goods trader from ...".</summary>
+        internal static string Head(TraderKindDef kind) => (kind?.label ?? "LW_Trader_Caravan".Translate().Resolve()).CapitalizeFirst();
+
         /// <summary>The inspect line; null for any other group.</summary>
         internal static string Line(WorldParty p) =>
             p.CarriesTraderIncident ? "LW_Trader_Kind".Translate(Name(p.deferredParms.traderKind).Named("KIND")).Resolve() : null;

@@ -267,7 +267,7 @@ namespace LivingWorld.Testing
             {
                 int expected = now + m.TicksToArrive() + Sieges.WindowTicks(sT);
                 SExpect(c, rows[0].dueTick == expected, $"the marching row is due at {rows[0].dueTick}, expected {expected} (arrival plus the camp's window)");
-                SExpect(c, Has(rows[0].what, town.Label) && Has(rows[0].what, "200"), $"the row reads '{rows[0].what}': it must name the town and 200");
+                SExpect(c, Has(rows[0].what, town.Label) && Has(rows[0].what, BandSize.Word(200f)), $"the row reads '{rows[0].what}': it must name the town and '{BandSize.Word(200f)}'");
             }
             // Camped: the phrase, due at the deadline.
             ArriveAt(m);

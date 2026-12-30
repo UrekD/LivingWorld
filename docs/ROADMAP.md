@@ -5,6 +5,7 @@ and keep old saves working. There are no dates.
 
 ## In 0.19
 
+- **0.19.1 · Strength in words.** Letters and the world map say how strong a band is in words, not in raid points.
 - **0.19 · [Neighbours come first](guide/trade.md#neighbours-come-first).** Every storyteller favours
   nearby friends when choosing who sends visitors or a trade caravan. You can still meet distant factions.
 - **0.18 · Your ideoligion spreads.** With Ideology, people you convert and send home can win over

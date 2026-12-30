@@ -631,7 +631,7 @@ namespace LivingWorld
             {
                 band.campMsgTick = now;
                 StatMessages++;
-                LastMessage = "LW_Camp_Message".Translate(band.Faction.Name.Named("FACTION"), place.Named("PLACE"), Approx(band.strength).Named("STRENGTH")).Resolve();
+                LastMessage = "LW_Camp_Message".Translate(band.Faction.Name.Named("FACTION"), place.Named("PLACE"), BandSize.Word(band.strength).Named("STRENGTH")).Resolve();
                 if (TollWarnings.Line(band) is string toll) LastMessage += " " + toll;
                 MessageLines.Send(LastMessage, new LookTargets(band), MessageTypeDefOf.ThreatSmall);
             }
@@ -644,7 +644,7 @@ namespace LivingWorld
         /// <summary>Tests: the text of the last camp message.</summary>
         internal static string LastMessage;
 
-        /// <summary>A strength as the colony reads it: about, to the nearest ten.</summary>
+        /// <summary>A strength as the colony judges it (whom a camp stops, Tolls): about, to the nearest ten. Texts say it in words (<see cref="BandSize"/>).</summary>
         internal static int Approx(float strength) => Mathf.Max(10, Mathf.RoundToInt(strength / 10f) * 10);
 
         internal static string LabelOf(WorldParty band) => (band.Camping ? "LW_Camp_Label" : "LW_Camp_LabelRoaming").Translate().Resolve();
@@ -655,9 +655,9 @@ namespace LivingWorld
         internal static string InspectLine(WorldParty band)
         {
             string faction = band.Faction?.Name ?? "?";
-            if (band.phase == PartyPhase.Returning) return "LW_Camp_InspectHome".Translate(faction.Named("FACTION"), Approx(band.strength).Named("STRENGTH")).Resolve();
-            if (!band.Camping) return "LW_Camp_InspectRoaming".Translate(faction.Named("FACTION"), Approx(band.strength).Named("STRENGTH")).Resolve();
-            string seen = "LW_Camp_Inspect".Translate(Place(band.Tile).Named("PLACE"), DateOf(band.campSeenTick).Named("DATE"), Approx(band.strength).Named("STRENGTH")).Resolve();
+            if (band.phase == PartyPhase.Returning) return "LW_Camp_InspectHome".Translate(faction.Named("FACTION"), BandSize.Word(band.strength).Named("STRENGTH")).Resolve();
+            if (!band.Camping) return "LW_Camp_InspectRoaming".Translate(faction.Named("FACTION"), BandSize.Word(band.strength).Named("STRENGTH")).Resolve();
+            string seen = "LW_Camp_Inspect".Translate(Place(band.Tile).Named("PLACE"), DateOf(band.campSeenTick).Named("DATE"), BandSize.Word(band.strength).Named("STRENGTH")).Resolve();
             return TollWarnings.DrawnLine(band) is string toll ? seen + "\n" + toll : seen;
         }
 
@@ -1078,8 +1078,8 @@ namespace LivingWorld
                 var cmd = new Command_Action
                 {
                     defaultLabel = camps.Count == 1 ? "LW_Camp_Gizmo".Translate().Resolve() : "LW_Camp_GizmoOf".Translate(place.Named("PLACE")).Resolve(),
-                    defaultDesc = "LW_Camp_GizmoDesc".Translate(band.Faction.Name.Named("FACTION"), place.Named("PLACE"), Approx(band.strength).Named("STRENGTH"), DateOf(band.campSeenTick).Named("DATE"),
-                        Approx(Sieges.BrokenLine(band.strength)).Named("LINE")).Resolve() + LootLine(PlanLoot(band).Any),
+                    defaultDesc = "LW_Camp_GizmoDesc".Translate(band.Faction.Name.Named("FACTION"), place.Named("PLACE"), BandSize.Word(band.strength).Named("STRENGTH"), DateOf(band.campSeenTick).Named("DATE"),
+                        BandSize.Share(Sieges.BrokenLine(band.strength), band.strength).Named("LINE")).Resolve() + LootLine(PlanLoot(band).Any),
                     icon = Settlement.AttackCommand,
                     groupable = false,
                     action = () => StartAttack(caravan, b),
@@ -1144,7 +1144,7 @@ namespace LivingWorld
             bool loot = MoveLootToMap(band, map, near?.Position ?? map.Center).Count > 0;
             Faction f = band.Faction;
             Find.LetterStack.ReceiveLetter("LW_Camp_AttackLabel".Translate(), "LW_Camp_AttackText".Translate(caravan.Label.Named("CARAVAN"), f.Name.Named("FACTION"), Place(band.Tile).Named("PLACE"),
-                Approx(strength).Named("STRENGTH"), Approx(Sieges.BrokenLine(strength)).Named("LINE")) + LootLine(loot), LetterDefOf.ThreatBig, enemies, f);
+                BandSize.Word(strength).Named("STRENGTH"), BandSize.Share(Sieges.BrokenLine(strength), strength).Named("LINE")) + LootLine(loot), LetterDefOf.ThreatBig, enemies, f);
         }
 
         /// <summary>Debit only what reached the map, including merges. Return only newly spawned stacks so cleanup never destroys a stack that was already there.</summary>
@@ -1313,14 +1313,13 @@ namespace LivingWorld
                 }
                 band.campUntilTick = Mathf.Max(band.campUntilTick, now + Mathf.RoundToInt(Tuning.T.siegeResumeHours * GenDate.TicksPerHour));
                 StatHeld++;
-                MessageLines.Send("LW_Camp_Holds".Translate(Place(band.Tile).Named("PLACE"), Approx(remaining).Named("REMAINING"), Approx(before).Named("BEFORE")), new LookTargets(band), MessageTypeDefOf.NeutralEvent);
+                MessageLines.Send("LW_Camp_Holds".Translate(Place(band.Tile).Named("PLACE"), BandSize.Share(remaining, before).Named("REMAINING")), new LookTargets(band), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             StatBroken++;
             string place = Place(band.Tile);
             PlayerDeeds.Notify_BanditCampBroken(band, place, colonists);
-            Find.LetterStack.ReceiveLetter("LW_CampBroken_Label".Translate(), "LW_CampBroken_Text".Translate(band.Faction.Name.Named("FACTION"), place.Named("PLACE"), Approx(remaining).Named("REMAINING"),
-                Approx(before).Named("BEFORE")), LetterDefOf.PositiveEvent, new LookTargets(band), band.Faction);
+            Find.LetterStack.ReceiveLetter("LW_CampBroken_Label".Translate(), "LW_CampBroken_Text".Translate(band.Faction.Name.Named("FACTION"), place.Named("PLACE"), BandSize.Share(remaining, before).Named("REMAINING")), LetterDefOf.PositiveEvent, new LookTargets(band), band.Faction);
             EndCamp(band);
         }
 

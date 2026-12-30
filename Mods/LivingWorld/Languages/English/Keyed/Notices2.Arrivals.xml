@@ -4,6 +4,8 @@
   <LW_Trader_Kind>Kind of trader: {KIND}</LW_Trader_Kind>
   <LW_Trader_KindSentence>Kind of trader: {KIND}.</LW_Trader_KindSentence>
   <LW_Trader_NotKnownYet>not known yet</LW_Trader_NotKnownYet>
+  <!-- For a Chronicle line that starts with the kind of trader, while no kind is known. -->
+  <LW_Trader_Caravan>trade caravan</LW_Trader_Caravan>
   <LW_Trader_Group>{GROUP} ({KIND})</LW_Trader_Group>
   <LW_Trader_GroupNotKnownYet>{GROUP} (kind of trader not known yet)</LW_Trader_GroupNotKnownYet>
   <!-- What the game's own kinds of caravan always or nearly always have, by the def name of the kind. A kind without a line shows only its name. -->

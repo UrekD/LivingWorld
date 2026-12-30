@@ -3492,8 +3492,8 @@ namespace LivingWorld.Testing
             SExpect(c, Sieges.StatAlerts == alerts + 1, $"a band of a faction hostile to the colony marching on a friend's town made {Sieges.StatAlerts - alerts} alerts, expected 1");
             string text = Sieges.LastAlertText ?? "";
             string window = "LW_SiegeAlert_Window".Translate((Sieges.WindowTicks(sT) / GenDate.TicksPerHour).Named("HOURS")).Resolve();
-            SExpect(c, text.Contains(town.Label) && text.Contains("200") && text.Contains("LW_SiegeAlert_Friend".Translate(sB.Name.Named("DEFENDER")).Resolve())
-                && text.Contains(first.TicksToArrive().ToStringTicksToPeriod()) && text.Contains(window), $"the alert reads '{text}': it must name the town, 200, the friend ('{sB.Name}'), the ETA and '{window}'");
+            SExpect(c, text.Contains(town.Label) && text.Contains(BandSize.Word(200f)) && text.Contains("LW_SiegeAlert_Friend".Translate(sB.Name.Named("DEFENDER")).Resolve())
+                && text.Contains(first.TicksToArrive().ToStringTicksToPeriod()) && text.Contains(window), $"the alert reads '{text}': it must name the town, '{BandSize.Word(200f)}', the friend ('{sB.Name}'), the ETA and '{window}'");
             CaravanEta.Estimate eta = CaravanEta.FromHome(town.Tile);
             string clause = "LW_SiegeAlert_Caravan".Translate(eta.home.Parent.Label.Named("COLONY"), eta.ticks.ToStringTicksToPeriod(allowSeconds: false).Named("CARAVAN")).Resolve();
             SExpect(c, eta.Valid && eta.reachable && text.Contains(clause) && !Sieges.LastAlertShort, $"the alert reads '{text}': it must carry the caravan clause '{clause}' (home {eta.home != null}, reachable {eta.reachable})");
@@ -4155,7 +4155,7 @@ namespace LivingWorld.Testing
             {
                 var cmd1 = (Command)gizmos[0];
                 var cmd2 = (Command)gizmos[1];
-                SExpect(c, cmd1.Label == "LW_Siege_GizmoOf".Translate(town.Label, hEnemy.Name, 200).Resolve() && cmd2.Label == "LW_Siege_GizmoOf".Translate(town.Label, hEnemy.Name, 120).Resolve(), $"the labels of two camps are '{cmd1.Label}' and '{cmd2.Label}'");
+                SExpect(c, cmd1.Label == "LW_Siege_GizmoOf".Translate(town.Label, hEnemy.Name, BandSize.Word(200f)).Resolve() && cmd2.Label == "LW_Siege_GizmoOf".Translate(town.Label, hEnemy.Name, BandSize.Word(120f)).Resolve(), $"the labels of two camps are '{cmd1.Label}' and '{cmd2.Label}'");
                 SExpect(c, !cmd1.GroupsWith(cmd2) && !cmd2.GroupsWith(cmd1), "two relief commands group together");
             }
             // The relief guard: one queued encounter blocks the next.
@@ -4732,7 +4732,7 @@ namespace LivingWorld.Testing
         private static Command_Action ReliefCommand(Caravan car, WorldParty band, Settlement town)
         {
             List<Gizmo> all = Reliefs(car);
-            string one = "LW_Siege_Gizmo".Translate(town.Label).Resolve(), of = "LW_Siege_GizmoOf".Translate(town.Label, band.Faction.Name, Mathf.RoundToInt(band.strength)).Resolve();
+            string one = "LW_Siege_Gizmo".Translate(town.Label).Resolve(), of = "LW_Siege_GizmoOf".Translate(town.Label, band.Faction.Name, BandSize.Word(band.strength)).Resolve();
             return all.OfType<Command_Action>().FirstOrDefault(x => x.Label == of) ?? (all.Count == 1 ? all.OfType<Command_Action>().FirstOrDefault(x => x.Label == one) : null);
         }
 

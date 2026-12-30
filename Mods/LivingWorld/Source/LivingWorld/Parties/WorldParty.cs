@@ -1868,8 +1868,7 @@ namespace LivingWorld
                 Line(Camps.InspectLine(this));
                 return sb.ToString();
             }
-            int points = Mathf.RoundToInt(strength);
-            if (points > 0) Line("LW_Party_Strength".Translate(points));
+            if (Mathf.RoundToInt(strength) > 0) Line("LW_Party_Strength".Translate(BandSize.Word(strength)));
             if (kind?.UsableWorker != true) Line("LW_Party_WorkerUnavailable".Translate());
             if (AwaitingPayment) Line("LW_Audit_Held".Translate(ID.Named("PARTY"), silver.Named("SILVER")));
             bool ownLine = Survivors.Is(this) || Wards.Is(this); // said of the group itself, whoever may know its goal

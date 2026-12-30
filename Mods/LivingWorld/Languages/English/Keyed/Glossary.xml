@@ -20,7 +20,7 @@
   <LW_Glossary_ProsperityDesc>How well off a town is, shown as a share of its full worth: destitute below 20%, poor 20–39%, modest 40–59%, prosperous 60–79%, thriving 80–100%. It rises with full food stores and busy trade, and falls with war, hunger and unrest.</LW_Glossary_ProsperityDesc>
 
   <LW_Glossary_Term_Strength>Strength</LW_Glossary_Term_Strength>
-  <LW_Glossary_StrengthDesc>The fighting power of a faction, a town's garrison or a war band, as one number. Bigger means stronger. What the number counts depends on where you see it — a town's defenders, a hired band or a party on the move — so compare numbers only within the same kind.</LW_Glossary_StrengthDesc>
+  <LW_Glossary_StrengthDesc>The fighting power of a faction, a town's garrison or a band for hire, as one number. Bigger means stronger, and it is never a number of people. What the number counts depends on where you see it, so compare numbers only within the same kind. A band on the road is told in words instead, from smallest to biggest: one or two people, a handful of people, a strong band, a large band, a small army, an army.</LW_Glossary_StrengthDesc>
   <LW_Glossary_Term_NameInTown>Your name in a town</LW_Glossary_Term_NameInTown>
   <LW_Glossary_NameInTownDesc>What the people of one town think of your colony, from -100% to 100%. It is separate from goodwill, which is how much their whole faction likes you. Treating a town's visitors well, filling its orders and helping it in need raise it; broken orders and unhappy visits lower it. With Dynamic market prices on, a good name makes prices there up to 8% better for you, and a bad one up to 8% worse.</LW_Glossary_NameInTownDesc>
   <LW_Glossary_Term_FreeTown>Free town</LW_Glossary_Term_FreeTown>
@@ -36,7 +36,7 @@
 
   <!-- Short tooltips on the raw numbers themselves. -->
   <LW_Glossary_Tip_Goodwill>Goodwill: how much this faction likes you, from -100 to +100. Hostile from -75 until it is back at 0, an ally from +75 until it falls to 0.</LW_Glossary_Tip_Goodwill>
-  <LW_Glossary_Tip_Strength>Strength: the band's fighting power as one number — bigger means stronger.</LW_Glossary_Tip_Strength>
+  <LW_Glossary_Tip_Strength>Strength: the band's fighting power as one number, not how many people it has. Bigger means stronger.</LW_Glossary_Tip_Strength>
   <LW_Glossary_Tip_RelationsScale>Goodwill runs from -100 to +100. Hostile from -75 until it is back at 0, an ally from +75 until it falls to 0.</LW_Glossary_Tip_RelationsScale>
   <LW_Glossary_Tip_Unrest>Unrest: how disgruntled a town's people are, shown as a percentage. If it stays high, the town can rise up.</LW_Glossary_Tip_Unrest>
   <LW_Glossary_Tip_PriceFactor>Local scarcity: how short the town is of this good. ×1 is normal, more means short of it, less means plenty. Prices follow it, but it is not the price itself.</LW_Glossary_Tip_PriceFactor>

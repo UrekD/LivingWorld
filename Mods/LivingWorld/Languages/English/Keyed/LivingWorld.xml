@@ -255,8 +255,8 @@
   <LW_Region_State_Longest>the longest: {0}</LW_Region_State_Longest>
   <LW_Region_State_DarkAge>{0} is in a dark age</LW_Region_State_DarkAge>
   <LW_Region_State_DarkAges>In a dark age: {0}</LW_Region_State_DarkAges>
-  <LW_Matter_Siege>{FACTION}'s war band (strength about {STRENGTH}) before {TOWN}</LW_Matter_Siege>
-  <LW_Matter_March>{FACTION}'s war band (strength about {STRENGTH}) marches on {TOWN}</LW_Matter_March>
+  <LW_Matter_Siege>{FACTION}'s war band ({STRENGTH}) before {TOWN}</LW_Matter_Siege>
+  <LW_Matter_March>{FACTION}'s war band ({STRENGTH}) marches on {TOWN}</LW_Matter_March>
   <LW_Matter_Caravan>a caravan from {COLONY}: about {CARAVAN}</LW_Matter_Caravan>
   <LW_Matter_CaravanInTime>a caravan from {COLONY}: about {CARAVAN}, may be in time</LW_Matter_CaravanInTime>
   <LW_Matter_CaravanLate>a caravan from {COLONY}: about {CARAVAN}, likely too late</LW_Matter_CaravanLate>
@@ -309,6 +309,13 @@
   <LW_Party_Somewhere>somewhere</LW_Party_Somewhere>
   <LW_Figure_FarAway>an unknown place far from any town</LW_Figure_FarAway>
   <LW_Party_Strength>Strength: {0}</LW_Party_Strength>
+  <!-- How strong a band on the road is (Parties/BandSize.cs), the same words in every text about one. Each must fit "They are …", "war band (…)" and "Strength: …". -->
+  <LW_BandSize_OneOrTwo>one or two people</LW_BandSize_OneOrTwo>
+  <LW_BandSize_Handful>a handful of people</LW_BandSize_Handful>
+  <LW_BandSize_Strong>a strong band</LW_BandSize_Strong>
+  <LW_BandSize_Large>a large band</LW_BandSize_Large>
+  <LW_BandSize_SmallArmy>a small army</LW_BandSize_SmallArmy>
+  <LW_BandSize_Army>an army</LW_BandSize_Army>
   <LW_Party_Cargo>Carrying goods worth {0} silver</LW_Party_Cargo>
   <LW_Party_WorkerUnavailable>Travel paused. The worker for this party kind is unavailable.</LW_Party_WorkerUnavailable>
   <LW_Party_ETA>Estimated travel left excluding stops — {0}</LW_Party_ETA>
@@ -316,14 +323,14 @@
   <LW_WarBandSpottedLabel>War band: {0}</LW_WarBandSpottedLabel>
   <LW_WarBandSpottedText>Scouts report a war band of {0} marching out of {ORIGIN} toward {COLONY}.
 
-They will be here in about {ETA}. Their strength is about {POINTS}.
+They will be here in about {ETA}. They are {STRENGTH}.
 
 You can prepare your defenses, or meet them on the way.</LW_WarBandSpottedText>
   <!-- The same recorded facts as LW_WarBandSpottedText, smaller framing. -->
   <LW_RaidingPartySpottedLabel>Raiding party: {0}</LW_RaidingPartySpottedLabel>
   <LW_RaidingPartySpottedText>Scouts report a raiding party of {0} marching out of {ORIGIN} toward {COLONY}.
 
-They will be here in about {ETA}. Their strength is about {POINTS}.
+They will be here in about {ETA}. They are {STRENGTH}.
 
 You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedText>
   <!-- Last sentence of the letter of a raid on foot that did not march from a town. -->
@@ -1084,7 +1091,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Hire_NoLabel>{0} will not send a band</LW_Hire_NoLabel>
   <LW_Hire_NoText>{HIRER} heard your envoy out and would not send the war band of {SOURCE} against {ENEMY} for {SILVER} silver, not now. The envoy is walking home with the silver.</LW_Hire_NoText>
   <LW_Hire_YesLabel>{0} send a war band</LW_Hire_YesLabel>
-  <LW_Hire_YesText>{HIRER} took {SILVER} silver. A war band of strength {SENT} from {SOURCE} is marching on {TARGET} of {ENEMY}, there in about {ETA}. If the town changes hands, or the war ends before they get there, they turn back, and part of the fee comes back to you.</LW_Hire_YesText>
+  <LW_Hire_YesText>{HIRER} took {SILVER} silver. Their war band ({SENT}) from {SOURCE} is marching on {TARGET} of {ENEMY}, there in about {ETA}. If the town changes hands, or the war ends before they get there, they turn back, and part of the fee comes back to you.</LW_Hire_YesText>
   <LW_Hire_YesPartial>{BACK} silver comes home with your envoy: the band is smaller than quoted, so they keep less.</LW_Hire_YesPartial>
   <LW_Hire_ResultLabel_Razed>{0} razed</LW_Hire_ResultLabel_Razed>
   <LW_Hire_ResultLabel_Captured>{0} taken</LW_Hire_ResultLabel_Captured>
@@ -1111,7 +1118,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Hire_MenuOption>{0}: a war band of strength {1} from {2}, {3} silver</LW_Hire_MenuOption>
   <LW_Hire_MenuCannot>{0}: {1}</LW_Hire_MenuCannot>
   <LW_Hire_MenuNone>No faction that is not your enemy is at war with {0}.</LW_Hire_MenuNone>
-  <LW_Hire_Details>{0} would send a war band of strength {1} from {2} against {3} of {4} for {5} silver. Odds that the band wins: {6}. About {7} until it reaches the town. Chance they agree, as things stand: {8}.</LW_Hire_Details>
+  <LW_Hire_Details>{0} would send a war band of strength {1} from {2} against {3} of {4} for {5} silver. Odds that the band wins: {6}. About {7} until it reaches the town. Chance they agree, as things stand: {8}. Strength is fighting power, not a number of people.</LW_Hire_Details>
   <LW_Hire_ConfirmRules>The silver goes with an envoy to the source town. If they refuse, or the deal no longer applies when the envoy arrives, the envoy brings it home. If the band is called off before it fights, {0}% of the fee they kept comes back once, by drop pod.</LW_Hire_ConfirmRules>
   <LW_Hire_OddsLikely>likely ({0})</LW_Hire_OddsLikely>
   <LW_Hire_OddsEven>even ({0})</LW_Hire_OddsEven>
@@ -1139,6 +1146,9 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_PrisonerTaken_Ransom>Their people may offer a ransom.</LW_PrisonerTaken_Ransom>
   <LW_RansomLabel>Ransom offered: {0}</LW_RansomLabel>
   <LW_RansomText>A messenger from {HOME} brings an offer from {FACTION}: {AMOUNT} silver for the return of {PAWN_nameFull}.\n\nIf you accept, {PAWN_pronoun} goes home and the silver is yours. What happens to prisoners is remembered in their towns — freeing them earns goodwill there, letting them die in your cells earns the opposite.</LW_RansomText>
+  <!-- The offer still stands, but the town that asked fell or shut its gates and no other can pay in its place. -->
+  <LW_RansomNobodyText>{FACTION} offered {AMOUNT} silver for the return of {PAWN_nameFull}, but nobody can pay now. The town that asked has fallen or shut its gates, and no other town of theirs can pay in its place. If that changes before the offer runs out, you can still accept.</LW_RansomNobodyText>
+  <LW_RansomNobodyNow>Nobody can pay the ransom now</LW_RansomNobodyNow>
   <LW_RansomAccept>Accept {0} silver</LW_RansomAccept>
   <LW_RansomGone>The prisoner is no longer yours to give</LW_RansomGone>
   <LW_Grudge_PrisonerDied>{0} died as their prisoner</LW_Grudge_PrisonerDied>
@@ -1149,6 +1159,8 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_HostageOfferLabel>{FACTION} want {0} back</LW_HostageOfferLabel>
   <LW_HostageOfferText>A messenger from {HOME} comes for {PAWN_nameFull}, {KIND}. {FACTION} offer {AMOUNT} silver for {PAWN_possessive} return.</LW_HostageOfferText>
   <LW_HostageOfferNoSilver>A messenger from {HOME} comes for {PAWN_nameFull}, {KIND}. {FACTION} cannot pay a ransom.</LW_HostageOfferNoSilver>
+  <LW_HostageOfferNobody>{FACTION} offered {AMOUNT} silver for the return of {PAWN_nameFull}, but nobody can pay now. The town that asked has fallen or shut its gates, and no other town of theirs can pay in its place. If that changes before the offer runs out, you can still accept.</LW_HostageOfferNobody>
+  <LW_HostageOfferNobodyNoSilver>{FACTION} want {PAWN_nameFull} back, but nobody can pay a ransom now.</LW_HostageOfferNobodyNoSilver>
   <LW_HostageOfferPeace>\n\n{FACTION} are at war with you. They will make peace for {PAWN_possessive} return instead.</LW_HostageOfferPeace>
   <LW_HostageOfferShield>\n\nWhile {PAWN_pronoun} is in your hands, {HOME}'s war bands go elsewhere.</LW_HostageOfferShield>
   <LW_HostageOfferRescue>\n\nIf you keep {PAWN_objective}, {FACTION} may send a war band to free {PAWN_objective}, in {ETA} at the earliest. If able, the hostage has a 50% chance to try to escape when the rescuers arrive.</LW_HostageOfferRescue>
@@ -1420,7 +1432,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_TributaryWar_Both>{0} and {1}, two free towns you hold, are at war with each other.</LW_TributaryWar_Both>
   <LW_TributaryWar_Enemy>{0}, a free town you hold, is at war with {1}, which is your enemy already.</LW_TributaryWar_Enemy>
   <LW_TributaryThreat_Label>War band marching on {0}</LW_TributaryThreat_Label>
-  <LW_TributaryThreat_Text>A war band of {ATTACKER} (strength {STRENGTH}) is marching on {TOWN}, the free town you hold, and will arrive in about {ETA}. {TOWN} can have {NEEDED} more defenders for {SILVER} silver from your colony's stores, and its people will be steadier for {DAYS} days. Or you can leave them to face it alone.</LW_TributaryThreat_Text>
+  <LW_TributaryThreat_Text>A war band of {ATTACKER} ({STRENGTH}) is marching on {TOWN}, the free town you hold, and will arrive in about {ETA}. {TOWN} can have {NEEDED} more defenders for {SILVER} silver from your colony's stores, and its people will be steadier for {DAYS} days. Or you can leave them to face it alone.</LW_TributaryThreat_Text>
   <LW_TributaryThreat_Pay>Pay {0} silver for defenders</LW_TributaryThreat_Pay>
   <LW_TributaryThreat_Leave>Leave them</LW_TributaryThreat_Leave>
   <LW_TributaryThreat_NoColony>you have no colony to pay from</LW_TributaryThreat_NoColony>
@@ -1447,11 +1459,11 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <!-- Sieges and relief -->
   <LW_Settings_Sieges>Sieges and relief</LW_Settings_Sieges>
   <LW_Settings_SiegesDesc>A war band that reaches a village, town or city camps before its walls for a day or two (longer for bigger towns) before it storms them, and the town eats into its food meanwhile. A caravan of yours on the camp or next to it can attack the camp: break the band and the siege lifts, and the town's people remember who saved them. You are told when an enemy of yours marches on a friend's town near you, or on a town or faction you follow. Off: bands storm when they arrive, as before.</LW_Settings_SiegesDesc>
-  <LW_SiegeAlert>{FACTION}'s war band (strength about {STRENGTH}) marches on {TOWN}{REASON}. It arrives in about {ETA}.</LW_SiegeAlert>
+  <LW_SiegeAlert>{FACTION}'s war band ({STRENGTH}) marches on {TOWN}{REASON}. It arrives in about {ETA}.</LW_SiegeAlert>
   <LW_SiegeAlert_Friend>, a town of your friends {DEFENDER}</LW_SiegeAlert_Friend>
   <LW_SiegeAlert_Followed>, which you follow</LW_SiegeAlert_Followed>
   <LW_SiegeAlert_Window> It will camp before the walls for about {HOURS} hours before it storms them.</LW_SiegeAlert_Window>
-  <LW_SiegeCamp>{FACTION}'s war band (strength about {STRENGTH}) has camped before {TOWN}. It storms the walls in {ETA}. A caravan of yours on the camp or next to it can attack it.</LW_SiegeCamp>
+  <LW_SiegeCamp>{FACTION}'s war band ({STRENGTH}) has camped before {TOWN}. It storms the walls in {ETA}. A caravan of yours on the camp or next to it can attack it.</LW_SiegeCamp>
   <LW_SiegeAlert_Short>{FACTION}'s war band marches on {TOWN} ({DEFENDER}). A caravan from {COLONY} would likely arrive too late.</LW_SiegeAlert_Short>
   <LW_SiegeAlert_ShortNoWay>{FACTION}'s war band marches on {TOWN} ({DEFENDER}); no caravan of yours can reach it over land.</LW_SiegeAlert_ShortNoWay>
   <LW_SiegeAlert_Caravan> A caravan from {COLONY} needs about {CARAVAN}: it may arrive in time.</LW_SiegeAlert_Caravan>
@@ -1476,12 +1488,12 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Dir_SouthWest>south-west</LW_Dir_SouthWest>
   <LW_Dir_West>west</LW_Dir_West>
   <LW_Dir_NorthWest>north-west</LW_Dir_NorthWest>
-  <LW_Siege_OverdueNotice>{FACTION}'s war band (strength about {STRENGTH}) camps {PLACE}. It is {STATE}.</LW_Siege_OverdueNotice>
+  <LW_Siege_OverdueNotice>{FACTION}'s war band ({STRENGTH}) camps {PLACE}. It is {STATE}.</LW_Siege_OverdueNotice>
   <LW_Siege_Inspect>Besieging {0}: {1}</LW_Siege_Inspect>
-  <LW_Siege_TownLine>Besieged by {0} (strength about {1}), camped {2}: {3}</LW_Siege_TownLine>
+  <LW_Siege_TownLine>Besieged by {0} ({1}), camped {2}: {3}</LW_Siege_TownLine>
   <LW_Siege_Gizmo>Attack the besiegers of {0}</LW_Siege_Gizmo>
-  <LW_Siege_GizmoOf>Attack {1}'s camp (strength about {2}) before {0}</LW_Siege_GizmoOf>
-  <LW_Siege_GizmoDesc>Fall on the camp of {FACTION}'s war band (strength about {STRENGTH}) before {TOWN}. The camp lies {PLACE} ({STATE}).\n\nLeave fewer than {LINE} of them standing, or put them to flight, and the siege is broken: {DEFENDER} will thank the colony, and their war turns. Fall back, and the siege goes on with whoever is left.</LW_Siege_GizmoDesc>
+  <LW_Siege_GizmoOf>Attack {1}'s camp ({2}) before {0}</LW_Siege_GizmoOf>
+  <LW_Siege_GizmoDesc>Fall on the camp of {FACTION}'s war band ({STRENGTH}) before {TOWN}. The camp lies {PLACE} ({STATE}).\n\nLeave less than {LINE} of them standing, or put them to flight, and the siege is broken: {DEFENDER} will thank the colony, and their war turns. Fall back, and the siege goes on with whoever is left.</LW_Siege_GizmoDesc>
   <LW_Siege_GizmoNoCredit>{DEFENDER} have thanked the colony enough in this war: breaking this siege lifts it, but earns nothing more.</LW_Siege_GizmoNoCredit>
   <LW_Siege_Busy>Your people are already on their way to a fight.</LW_Siege_Busy>
   <LW_Siege_Engaged>Your people are already fighting this camp.</LW_Siege_Engaged>
@@ -1490,12 +1502,12 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Siege_NoFighters>No one in the caravan can fight.</LW_Siege_NoFighters>
   <LW_Siege_NoBattle>The war band before {0} could not be met.</LW_Siege_NoBattle>
   <LW_SiegeAttack_Label>Attack on a siege camp</LW_SiegeAttack_Label>
-  <LW_SiegeAttack_Text>{CARAVAN} falls on the camp of {FACTION}'s war band before {TOWN}. Its strength is about {STRENGTH}. Leave fewer than {LINE} of them standing, or put them to flight, and the siege is broken; fall back, and it goes on with whoever is left.</LW_SiegeAttack_Text>
+  <LW_SiegeAttack_Text>{CARAVAN} falls on the camp of {FACTION}'s war band before {TOWN}. They are {STRENGTH}. Leave less than {LINE} of them standing, or put them to flight, and the siege is broken; fall back, and it goes on with whoever is left.</LW_SiegeAttack_Text>
   <LW_SiegeBroken_Label>Siege of {TOWN} broken</LW_SiegeBroken_Label>
-  <LW_SiegeBroken_Text>The war band of {ATTACKER} that besieged {TOWN} is broken: {REMAINING} of its {BEFORE} strength drag themselves home. {DEFENDER} will not forget who saved the town.</LW_SiegeBroken_Text>
+  <LW_SiegeBroken_Text>The war band of {ATTACKER} that besieged {TOWN} is broken and drags itself home with {REMAINING} of its strength. {DEFENDER} will not forget who saved the town.</LW_SiegeBroken_Text>
   <LW_Siege_BrokenNoCredit>The war band of {0} before {1} is broken and goes home. {2} have thanked the colony enough in this war.</LW_Siege_BrokenNoCredit>
   <LW_Siege_BrokenQuiet>The war band of {0} before {1} is broken and goes home.</LW_Siege_BrokenQuiet>
-  <LW_Siege_Holds>The war band of {0} before {1} holds: strength about {2} is left of {3}. It storms the town in {4}.</LW_Siege_Holds>
+  <LW_Siege_Holds>The war band of {0} before {1} holds with {2} of its strength left. It storms the town in {3}.</LW_Siege_Holds>
   <LW_Siege_GaveUp>The war band of {0} gives up its siege of {1} and goes home.</LW_Siege_GaveUp>
   <LW_Deed_BrokeSiege>broke the siege of {0}</LW_Deed_BrokeSiege>
 
